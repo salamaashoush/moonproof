@@ -1,0 +1,43 @@
+[package]
+name = "midnight-prover"
+version = "0.1.0"
+description = "Cross-platform Midnight proof generation app"
+authors = ["Midnight Team"]
+edition = "2021"
+
+# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+
+[lib]
+name = "midnight_prover_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-opener = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["full"] }
+futures = "0.3"
+anyhow = "1"
+thiserror = "1"
+base64 = "0.22"
+hex = "0.4"
+lru = "0.12"
+parking_lot = "0.12"
+num_cpus = "1"
+zstd = "0.13"
+rand = "0.8"
+
+# Link to Midnight crates with correct package names
+midnight-ledger = { path = "../../midnight-ledger/ledger", features = ["proving"] }
+zkir = { path = "../../midnight-ledger/zkir" }
+midnight-transient-crypto = { path = "../../midnight-ledger/transient-crypto" }
+midnight-base-crypto = { path = "../../midnight-ledger/base-crypto" }
+midnight-serialize = { path = "../../midnight-ledger/serialize" }
+midnight-coin-structure = { path = "../../midnight-ledger/coin-structure" }
+midnight-zswap = { path = "../../midnight-ledger/zswap" }
+midnight-storage = { path = "../../midnight-ledger/storage" }
+
