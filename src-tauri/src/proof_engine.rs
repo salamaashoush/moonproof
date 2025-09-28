@@ -267,7 +267,7 @@ impl ProofEngine {
             resolver: &resolver,
         };
 
-        let proof = match ppi {
+        let proof = match ppi.clone() {
             ProofPreimageVersioned::V1(mut ppi) => {
                 if let Some(binding_input) = binding_input {
                     ppi.binding_input = binding_input;
@@ -381,5 +381,93 @@ impl ProofEngine {
                 )
             }
         }
+    }
+
+    pub async fn ensure_k_params(&self, k: u8) -> Result<()> {
+        self.zswap_resolver.0.fetch_k(k).await?;
+        Ok(())
+    }
+
+    pub async fn check_proof_with_ir(
+        &self,
+        ppi: &ProofPreimageVersioned,
+        ir: Option<WrappedIr>,
+    ) -> Result<Vec<Option<u64>>> {
+        let ir = match ir {
+            Some(ir) => ir.0,
+            None => {
+                let proof_data = self
+                    .zswap_resolver
+                    .resolve_key(ppi.key_location().clone())
+                    .await
+                    .map_err(|e| anyhow!("Failed to resolve key: {}", e))?
+                    .ok_or_else(|| {
+                        anyhow!("Couldn't find built-in key {}", &ppi.key_location().0)
+                    })?
+                    .ir_source;
+                proof_data
+            }
+        };
+
+        let result = match ppi {
+            ProofPreimageVersioned::V1(ppi) => {
+                let ir: ZkirV2 = tagged_deserialize(&mut &ir[..])
+                    .map_err(|e| anyhow!("Failed to deserialize IR: {}", e))?;
+                ppi.check(&ir)
+                    .map_err(|e| anyhow!("Check failed: {}", e))?
+            }
+            _ => unreachable!(),
+        };
+
+        Ok(result.into_iter().map(|i| i.map(|i| i as u64)).collect())
+    }
+
+    pub async fn prove_raw_with_data(
+        &self,
+        ppi: &ProofPreimageVersioned,
+        data: Option<ProvingKeyMaterial>,
+        binding_input: Option<Fr>,
+    ) -> Result<ProofVersioned> {
+        let resolver = Resolver::new(
+            self.zswap_resolver.clone(),
+            DustResolver(
+                MidnightDataProvider::new(
+                    FetchMode::OnDemand,
+                    OutputMode::Log,
+                    midnight_ledger::dust::DUST_EXPECTED_FILES.to_owned(),
+                )?,
+            ),
+            Box::new(move |_loc: KeyLocation| {
+                Box::pin(std::future::ready(Ok(data.clone())))
+            }),
+        );
+
+        // Create proving provider
+        let provider = LocalProvingProvider {
+            rng: rand::rngs::OsRng,
+            params: &resolver,
+            resolver: &resolver,
+        };
+
+        let proof = match ppi.clone() {
+            ProofPreimageVersioned::V1(mut ppi) => {
+                if let Some(binding_input) = binding_input {
+                    ppi.binding_input = binding_input;
+                }
+                ProofVersioned::V1(
+                    ppi.prove::<ZkirV2>(
+                        provider.rng,
+                        provider.params,
+                        provider.resolver,
+                    )
+                    .await
+                    .map_err(|e| anyhow!("Failed to generate proof: {}", e))?
+                    .0,
+                )
+            }
+            _ => unreachable!(),
+        };
+
+        Ok(proof)
     }
 }

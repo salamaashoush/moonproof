@@ -1,9 +1,12 @@
 [package]
 name = "midnight-prover"
-version = "0.1.0"
-description = "Cross-platform Midnight proof generation app"
-authors = ["Midnight Team"]
-edition = "2021"
+version.workspace = true
+description.workspace = true
+authors.workspace = true
+edition.workspace = true
+default-run = "midnight-prover"
+
+# No features needed - tray icon is always enabled
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
@@ -11,33 +14,69 @@ edition = "2021"
 name = "midnight_prover_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
+[[bin]]
+name = "midnight-prover"
+path = "src/main.rs"
+
+[[bin]]
+name = "test_prover_api"
+path = "src/bin/test_prover_api.rs"
+
 [build-dependencies]
-tauri-build = { version = "2", features = [] }
+tauri-build.workspace = true
 
 [dependencies]
-tauri = { version = "2", features = [] }
-tauri-plugin-opener = "2"
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
-tokio = { version = "1", features = ["full"] }
-futures = "0.3"
-anyhow = "1"
-thiserror = "1"
-base64 = "0.22"
-hex = "0.4"
-lru = "0.12"
-parking_lot = "0.12"
-num_cpus = "1"
-zstd = "0.13"
-rand = "0.8"
+# Tauri dependencies
+tauri.workspace = true
+tauri-plugin-opener.workspace = true
 
-# Link to Midnight crates with correct package names
-midnight-ledger = { path = "../../midnight-ledger/ledger", features = ["proving"] }
-zkir = { path = "../../midnight-ledger/zkir" }
-midnight-transient-crypto = { path = "../../midnight-ledger/transient-crypto" }
-midnight-base-crypto = { path = "../../midnight-ledger/base-crypto" }
-midnight-serialize = { path = "../../midnight-ledger/serialize" }
-midnight-coin-structure = { path = "../../midnight-ledger/coin-structure" }
-midnight-zswap = { path = "../../midnight-ledger/zswap" }
-midnight-storage = { path = "../../midnight-ledger/storage" }
+# Serialization
+serde.workspace = true
+serde_json.workspace = true
+
+# Async runtime
+tokio.workspace = true
+futures.workspace = true
+
+# Error handling
+anyhow.workspace = true
+thiserror.workspace = true
+
+# HTTP server
+axum.workspace = true
+tower.workspace = true
+tower-http.workspace = true
+reqwest.workspace = true
+
+# Cryptography and encoding
+base64.workspace = true
+hex.workspace = true
+rand.workspace = true
+
+# Utilities
+lru.workspace = true
+parking_lot.workspace = true
+num_cpus.workspace = true
+zstd.workspace = true
+
+# Logging and tracing
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+# Time handling
+time.workspace = true
+
+# Development tools
+introspection.workspace = true
+
+# Midnight ledger dependencies
+midnight-ledger.workspace = true
+zkir.workspace = true
+midnight-transient-crypto.workspace = true
+midnight-base-crypto.workspace = true
+midnight-serialize.workspace = true
+midnight-coin-structure.workspace = true
+midnight-zswap.workspace = true
+midnight-storage.workspace = true
+tauri-plugin-sql = { version = "2.3.0", features = ["sqlite"] }
 
