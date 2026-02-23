@@ -1,66 +1,41 @@
-# Claude Development Guidelines
+# Midnight Proof App — Development Guide
 
-## Core Principles
+## Architecture
 
-### NO WORKAROUNDS OR ESCAPE HATCHES
-- **NEVER** implement workarounds, hacks, or temporary fixes
-- **ALWAYS** fix issues properly at their root cause
-- If a dependency is missing, add it correctly
-- If an API needs introspection, use the proper introspection library
-- If something doesn't compile, fix the actual problem, don't comment it out
-- No "we'll fix this later" approaches
+Rust workspace with 4 crates + 1 NAPI npm package:
 
-### Code Quality Standards
-1. **Complete Solutions Only**: Every implementation must be production-ready
-2. **Proper Dependencies**: Add all required dependencies to Cargo.toml/package.json properly
-3. **Type Safety**: Use proper types, never use `any` or unsafe code without explicit justification
-4. **Error Handling**: Implement comprehensive error handling, no silent failures
-5. **Testing**: Write tests for new functionality
+- `crates/prover` — `midnight-prover-core`: ProverEngine, SrsManager, wraps midnight-zk
+- `crates/proof-backend` — ProverBackend trait, LocalBackend (feature-gated on `local`), RemoteBackend
+- `crates/proof-server` — Axum HTTP server on port 6300, Midnight proof-server compatible
+- `crates/app` — Dioxus desktop/web GUI
+- `packages/midnight-prover` — `@midnight-ntwrk/prover-sdk` NAPI bindings (MidnightProver class)
 
-### Project-Specific Requirements
+## Key Dependencies
 
-#### Midnight Prover Application
-- HTTP server must be fully compatible with proof-server API
-- All endpoints must match the exact behavior of the original proof-server
-- Transaction review UI must be properly integrated with Tauri events
-- System tray functionality must work across all platforms
-- Proof generation must use actual midnight-ledger libraries
+- midnight-zk crates from `ssh://git@github.com/midnightntwrk/midnight-zk.git` (branch: next)
+- SRS files: BLS12-381 Filecoin ceremony params in `./srs/` directory
+- NAPI-RS v3 for Node.js native bindings
 
-#### Dependencies
-- Always check if a dependency exists in midnight-ledger workspace first
+## Build Commands
+
+```bash
+cargo build                                    # All Rust crates
+cargo build -p proof-backend --features local  # With local prover
+cargo run -p midnight-proof-server             # HTTP proof server
+cd packages/midnight-prover && npm run build   # NAPI native binary
+```
+
+## Proof Server Endpoints
+
+- `POST /prove` — Generate proof (binary ZKIR body)
+- `POST /api/prove` — JSON proof generation
+- `POST /api/verify` — JSON verification
+- `GET /health` — Health check
+- `GET /ready` — Readiness (SRS loaded)
+
+## Code Standards
+
+- Fix issues at root cause, no workarounds
+- Complete solutions only, no placeholders
+- Proper error handling throughout
 - Use workspace dependencies when available
-- For external crates, use the exact version that midnight-ledger uses
-
-#### Architecture
-- HTTP server runs on port 6300 by default (same as proof-server)
-- Transaction review opens in a separate window
-- App continues running in background when main window is closed
-- System tray icon provides quick access
-
-## Development Workflow
-1. Understand the requirement fully before implementing
-2. Check existing code patterns in the codebase
-3. Implement the complete solution without shortcuts
-4. Test the implementation thoroughly
-5. Ensure all dependencies are properly resolved
-
-## Forbidden Practices
-- ❌ Commenting out code that doesn't compile
-- ❌ Using placeholder implementations
-- ❌ Adding TODO comments without immediate resolution
-- ❌ Using escape hatches or workarounds
-- ❌ Implementing partial solutions
-- ❌ Ignoring compilation errors
-- ❌ Using mock implementations in production code
-
-## Required Practices
-- ✅ Fix all compilation errors properly
-- ✅ Add all required dependencies correctly
-- ✅ Implement complete, production-ready solutions
-- ✅ Follow existing code patterns and conventions
-- ✅ Test all functionality before marking as complete
-- ✅ Use proper error handling throughout
-- ✅ Maintain type safety at all times
-
-## Remember
-**If something doesn't work, FIX IT PROPERLY. No exceptions.**
