@@ -1,0 +1,103 @@
+{
+  "name": "@midnight-ntwrk/prover-sdk",
+  "version": "0.1.0",
+  "description": "Midnight Proof Generation SDK - Native (Rust) and WASM support",
+  "main": "index.js",
+  "module": "index.mjs",
+  "types": "index.d.ts",
+  "browser": "browser.js",
+  "exports": {
+    ".": {
+      "browser": "./browser.js",
+      "import": "./index.mjs",
+      "require": "./index.js",
+      "default": "./index.js"
+    }
+  },
+  "license": "MIT",
+  "keywords": [
+    "napi-rs",
+    "midnight",
+    "zk-snark",
+    "proof-generation",
+    "plonk",
+    "halo2",
+    "bls12-381"
+  ],
+  "files": [
+    "index.d.ts",
+    "index.js",
+    "index.mjs",
+    "browser.js",
+    "midnight-prover.wasi-browser.js",
+    "midnight-prover.wasi.cjs",
+    "wasi-worker-browser.mjs",
+    "wasi-worker.mjs"
+  ],
+  "napi": {
+    "binaryName": "midnight-prover",
+    "targets": [
+      "x86_64-pc-windows-msvc",
+      "x86_64-apple-darwin",
+      "x86_64-unknown-linux-gnu",
+      "x86_64-unknown-linux-musl",
+      "aarch64-unknown-linux-gnu",
+      "i686-pc-windows-msvc",
+      "armv7-unknown-linux-gnueabihf",
+      "aarch64-apple-darwin",
+      "aarch64-linux-android",
+      "x86_64-unknown-freebsd",
+      "aarch64-unknown-linux-musl",
+      "aarch64-pc-windows-msvc",
+      "armv7-linux-androideabi",
+      "wasm32-wasip1-threads"
+    ],
+    "wasm": {
+      "browser": {
+        "asyncInit": true,
+        "fs": false
+      }
+    }
+  },
+  "engines": {
+    "node": ">= 18"
+  },
+  "scripts": {
+    "build": "napi build --platform --release && napi artifacts -o . --npm-dir npm",
+    "build:debug": "napi build --platform && napi artifacts -o . --npm-dir npm",
+    "build:native": "napi build --platform --release && napi artifacts -o . --npm-dir npm",
+    "build:wasm": "RUSTFLAGS='-C target-feature=-extended-const,-multivalue,-reference-types,-relaxed-simd,-tail-call,-wide-arithmetic' napi build --platform --target wasm32-wasip1-threads --release && napi artifacts -o . --npm-dir npm",
+    "artifacts": "napi artifacts -d ../../artifacts",
+    "prepublishOnly": "napi prepublish -t npm",
+    "test": "bun test",
+    "version": "napi version",
+    "check": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@emnapi/core": "^1.8.1",
+    "@emnapi/runtime": "^1.8.1",
+    "@napi-rs/cli": "^3.5.1",
+    "@tybys/wasm-util": "^0.10.1",
+    "binaryen": "^125.0.0",
+    "typescript": "^5.9.3"
+  },
+  "dependencies": {
+    "@napi-rs/wasm-runtime": "^1.1.1"
+  },
+  "optionalDependencies": {
+    "@midnight-ntwrk/prover-sdk-android-arm-eabi": "0.1.0",
+    "@midnight-ntwrk/prover-sdk-android-arm64": "0.1.0",
+    "@midnight-ntwrk/prover-sdk-darwin-arm64": "0.1.0",
+    "@midnight-ntwrk/prover-sdk-darwin-x64": "0.1.0",
+    "@midnight-ntwrk/prover-sdk-freebsd-x64": "0.1.0",
+    "@midnight-ntwrk/prover-sdk-linux-arm-gnueabihf": "0.1.0",
+    "@midnight-ntwrk/prover-sdk-linux-arm64-gnu": "0.1.0",
+    "@midnight-ntwrk/prover-sdk-linux-arm64-musl": "0.1.0",
+    "@midnight-ntwrk/prover-sdk-linux-x64-gnu": "0.1.0",
+    "@midnight-ntwrk/prover-sdk-linux-x64-musl": "0.1.0",
+    "@midnight-ntwrk/prover-sdk-wasm32-wasi": "0.1.0",
+    "@midnight-ntwrk/prover-sdk-win32-arm64-msvc": "0.1.0",
+    "@midnight-ntwrk/prover-sdk-win32-ia32-msvc": "0.1.0",
+    "@midnight-ntwrk/prover-sdk-win32-x64-msvc": "0.1.0"
+  }
+}

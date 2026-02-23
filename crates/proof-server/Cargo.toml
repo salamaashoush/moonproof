@@ -1,0 +1,29 @@
+[package]
+name = "midnight-proof-server"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+description = "HTTP proof server compatible with the Midnight proof-server protocol"
+
+[[bin]]
+name = "midnight-proof-server"
+path = "src/main.rs"
+
+[dependencies]
+midnight-prover-core.workspace = true
+midnight-zkir.workspace = true
+
+axum.workspace = true
+tokio.workspace = true
+tower.workspace = true
+tower-http.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+hex.workspace = true
+anyhow.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+parking_lot.workspace = true
+lru.workspace = true
+num_cpus.workspace = true

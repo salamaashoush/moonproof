@@ -1,0 +1,26 @@
+[package]
+name = "midnight-proof-app"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license = "MIT"
+description = "Cross-platform ZK proving app for Midnight, built with Dioxus"
+
+[lints]
+workspace = true
+
+[dependencies]
+dioxus = { workspace = true }
+proof-backend = { workspace = true, features = ["local"] }
+midnight-prover-core = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tracing = { workspace = true }
+chrono = { workspace = true }
+
+[features]
+default = ["native"]
+native = ["dioxus/native"]
+desktop = ["dioxus/desktop"]
+web = ["dioxus/web"]
+mobile = ["dioxus/mobile"]
