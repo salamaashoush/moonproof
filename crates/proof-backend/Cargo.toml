@@ -21,7 +21,6 @@ thiserror = { workspace = true }
 tokio = { workspace = true }
 reqwest = { workspace = true }
 tracing = { workspace = true }
-hex = { workspace = true }
 
 # Optional: only pulled in with the "local" feature
 midnight-prover-core = { workspace = true, optional = true }

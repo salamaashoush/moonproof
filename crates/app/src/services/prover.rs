@@ -9,12 +9,13 @@ pub async fn generate_proof(zkir: String, witness: String) {
     let mut state = use_context::<AppState>();
     let mode = *state.backend_mode.read();
     let server_url = state.server_url.read().clone();
-    let srs_dir = state.srs_dir.read().clone();
-
     state.proving_status.set(ProvingStatus::Proving);
 
     let backend: Box<dyn ProverBackend> = match mode {
-        BackendMode::Local => Box::new(proof_backend::local::LocalBackend::new(srs_dir)),
+        BackendMode::Local => Box::new(
+            proof_backend::local::LocalBackend::new()
+                .expect("Failed to initialize local backend"),
+        ),
         BackendMode::Remote => Box::new(proof_backend::remote::RemoteBackend::new(server_url)),
     };
 

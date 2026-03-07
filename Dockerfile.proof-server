@@ -1,0 +1,81 @@
+# Multi-stage build for the Midnight Proof Server
+#
+# Drop-in replacement for midnightntwrk/proof-server with the same
+# binary protocol but using our ProverEngine from midnight-proof-app.
+#
+# Build:
+#   docker build -f Dockerfile.proof-server -t midnight-proof-server .
+#
+# Run:
+#   docker run -p 6300:6300 midnight-proof-server
+#
+# The proof server downloads SRS parameters from Midnight S3 on demand
+# and caches them in /data/midnight/
+
+# ============================================================================
+# Build stage
+# ============================================================================
+FROM rust:1.83-bookworm AS builder
+
+# Install build dependencies
+RUN apt-get update && apt-get install -y \
+    pkg-config \
+    libssl-dev \
+    cmake \
+    git \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /build
+
+# Copy workspace files first for dependency caching
+COPY Cargo.toml Cargo.lock ./
+COPY crates/prover/Cargo.toml crates/prover/Cargo.toml
+COPY crates/proof-server/Cargo.toml crates/proof-server/Cargo.toml
+COPY crates/proof-backend/Cargo.toml crates/proof-backend/Cargo.toml
+COPY crates/app/Cargo.toml crates/app/Cargo.toml
+COPY packages/midnight-prover/Cargo.toml packages/midnight-prover/Cargo.toml
+
+# Create dummy source files for dependency caching
+RUN mkdir -p crates/prover/src && echo "pub fn dummy() {}" > crates/prover/src/lib.rs && \
+    mkdir -p crates/proof-server/src && echo "fn main() {}" > crates/proof-server/src/main.rs && \
+    mkdir -p crates/proof-backend/src && echo "pub fn dummy() {}" > crates/proof-backend/src/lib.rs && \
+    mkdir -p crates/app/src && echo "fn main() {}" > crates/app/src/main.rs && \
+    mkdir -p packages/midnight-prover/src && echo "pub fn dummy() {}" > packages/midnight-prover/src/lib.rs
+
+# Build dependencies only (cached layer)
+RUN cargo build --release -p midnight-proof-server 2>/dev/null || true
+
+# Copy real source
+COPY crates/ crates/
+COPY packages/midnight-prover/src/ packages/midnight-prover/src/
+
+# Build the proof server
+RUN cargo build --release -p midnight-proof-server
+
+# ============================================================================
+# Runtime stage
+# ============================================================================
+FROM debian:bookworm-slim
+
+RUN apt-get update && apt-get install -y \
+    ca-certificates \
+    libssl3 \
+    curl \
+    && rm -rf /var/lib/apt/lists/*
+
+# Create data directory for SRS cache
+RUN mkdir -p /data/midnight
+
+COPY --from=builder /build/target/release/midnight-proof-server /usr/local/bin/
+
+# Default port matching the official proof-server
+ENV PORT=6300
+ENV RUST_LOG=info
+ENV MIDNIGHT_DATA_DIR=/data/midnight
+
+EXPOSE 6300
+
+HEALTHCHECK --interval=10s --timeout=5s --retries=20 --start-period=10s \
+    CMD curl -f http://localhost:6300/version || exit 1
+
+ENTRYPOINT ["midnight-proof-server"]

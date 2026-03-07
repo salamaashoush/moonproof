@@ -1,6 +1,8 @@
 //! HTTP request handlers for the proof server.
+//!
+//! Implements both the standard Midnight binary protocol (for SDK compatibility)
+//! and a JSON convenience API for testing/debugging.
 
-use std::collections::HashMap;
 use axum::{
     body::Bytes,
     extract::State,
@@ -8,13 +10,18 @@ use axum::{
     response::IntoResponse,
     Json,
 };
-use midnight_prover_core::{IrValue, ProverEngine};
-use serde::{Deserialize, Serialize};
-use tracing::error;
+use midnight_prover_core::{
+    tagged_deserialize, tagged_serialize, Fr, ProofPreimage, ProverEngine,
+    ProvingKeyMaterial,
+};
+use midnight_transient_crypto::proofs::Proof;
+use midnight_zkir::IrSource;
+use serde::Deserialize;
+use tracing::{error, info};
 
 use crate::AppState;
 
-// === Standard Midnight proof-server endpoints ===
+// === Standard Midnight proof-server endpoints (binary protocol) ===
 
 /// GET /health - Health check
 pub async fn health() -> impl IntoResponse {
@@ -29,22 +36,13 @@ pub async fn version() -> impl IntoResponse {
     Json(serde_json::json!({
         "version": env!("CARGO_PKG_VERSION"),
         "backend": "midnight-prover-core",
-        "engine": "midnight-zk",
+        "engine": "midnight-ledger-zkir-v2",
     }))
 }
 
 /// GET /ready - Readiness check
-pub async fn ready(State(state): State<AppState>) -> impl IntoResponse {
-    // Check if at least k=10 SRS is available
-    let ready = state.engine.srs().is_cached(10);
-    if ready {
-        (StatusCode::OK, Json(serde_json::json!({ "ready": true })))
-    } else {
-        (
-            StatusCode::SERVICE_UNAVAILABLE,
-            Json(serde_json::json!({ "ready": false, "reason": "SRS not loaded" })),
-        )
-    }
+pub async fn ready() -> impl IntoResponse {
+    (StatusCode::OK, Json(serde_json::json!({ "ready": true })))
 }
 
 /// GET /proof-versions - Available proof types
@@ -56,19 +54,23 @@ pub async fn proof_versions() -> impl IntoResponse {
     }))
 }
 
-/// POST /k - Extract k from a ZKIR circuit
+/// POST /k - Extract k from a ZKIR circuit.
 ///
-/// The standard Midnight protocol sends raw binary (tagged serialization).
-/// We also support JSON for easier integration.
-pub async fn extract_k(
-    State(_state): State<AppState>,
-    body: Bytes,
-) -> impl IntoResponse {
-    // Try JSON first
+/// Accepts either:
+/// - Binary tagged `IrSource` (standard Midnight protocol)
+/// - JSON `{ "zkir": "..." }` (convenience API)
+pub async fn extract_k(body: Bytes) -> impl IntoResponse {
+    // Try binary tagged format first (standard Midnight protocol)
+    if let Ok(ir) = tagged_deserialize::<IrSource>(&body[..]) {
+        let k = ProverEngine::circuit_k(&ir);
+        return (StatusCode::OK, format!("{k}")).into_response();
+    }
+
+    // Try JSON format (convenience)
     if let Ok(req) = serde_json::from_slice::<KRequest>(&body) {
         return match ProverEngine::parse_zkir(&req.zkir) {
-            Ok(relation) => {
-                let k = ProverEngine::circuit_k(&relation);
+            Ok(ir) => {
+                let k = ProverEngine::circuit_k(&ir);
                 (StatusCode::OK, Json(serde_json::json!({ "k": k }))).into_response()
             }
             Err(e) => (
@@ -79,129 +81,161 @@ pub async fn extract_k(
         };
     }
 
-    // For now, return an error for binary format
     (
         StatusCode::BAD_REQUEST,
         Json(serde_json::json!({
-            "error": "Expected JSON body with 'zkir' field. Binary tagged format not yet supported."
+            "error": "Expected binary tagged IrSource or JSON body with 'zkir' field."
         })),
     )
         .into_response()
 }
 
-/// POST /check - Verify a proof
-pub async fn check_proof(
-    State(state): State<AppState>,
-    body: Bytes,
-) -> impl IntoResponse {
-    // Try JSON
-    if let Ok(req) = serde_json::from_slice::<VerifyRequest>(&body) {
-        return match do_verify(&state, &req).await {
-            Ok(valid) => (
-                StatusCode::OK,
-                Json(serde_json::json!({ "valid": valid })),
-            )
-                .into_response(),
-            Err(e) => (
-                StatusCode::BAD_REQUEST,
-                Json(serde_json::json!({ "error": e })),
-            )
-                .into_response(),
-        };
-    }
-
-    (
-        StatusCode::BAD_REQUEST,
-        Json(serde_json::json!({
-            "error": "Expected JSON body. Binary tagged format not yet supported."
-        })),
-    )
-        .into_response()
-}
-
-/// POST /prove - Generate a proof
+/// POST /check - Verify a proof preimage (check constraints without proving).
 ///
-/// Standard Midnight endpoint. Accepts JSON with zkir and witness.
-pub async fn prove(
-    State(state): State<AppState>,
-    body: Bytes,
-) -> impl IntoResponse {
-    // Try JSON
-    if let Ok(req) = serde_json::from_slice::<ProveRequest>(&body) {
-        return match do_prove(&state, &req).await {
-            Ok(result) => (StatusCode::OK, Json(result)).into_response(),
-            Err(e) => {
+/// Accepts binary tagged `(ProofPreimage, Option<WrappedIr>)`.
+pub async fn check_proof(body: Bytes) -> impl IntoResponse {
+    // Try binary tagged format: (ProofPreimage, Option<Vec<u8>>)
+    match tagged_deserialize::<(ProofPreimage, Option<Vec<u8>>)>(&body[..]) {
+        Ok((preimage, ir_bytes)) => {
+            let ir_data = match ir_bytes {
+                Some(data) => data,
+                None => {
+                    return (
+                        StatusCode::BAD_REQUEST,
+                        Json(serde_json::json!({ "error": "IR source required" })),
+                    )
+                        .into_response();
+                }
+            };
+
+            match tagged_deserialize::<IrSource>(&ir_data[..]) {
+                Ok(ir) => match preimage.check(&ir) {
+                    Ok(pi_skips) => {
+                        let result: Vec<Option<u64>> =
+                            pi_skips.into_iter().map(|i| i.map(|i| i as u64)).collect();
+                        let mut response = Vec::new();
+                        match tagged_serialize(&result, &mut response) {
+                            Ok(()) => (StatusCode::OK, response).into_response(),
+                            Err(e) => (
+                                StatusCode::INTERNAL_SERVER_ERROR,
+                                Json(serde_json::json!({ "error": e.to_string() })),
+                            )
+                                .into_response(),
+                        }
+                    }
+                    Err(e) => (
+                        StatusCode::BAD_REQUEST,
+                        Json(serde_json::json!({ "error": e.to_string() })),
+                    )
+                        .into_response(),
+                },
+                Err(e) => (
+                    StatusCode::BAD_REQUEST,
+                    Json(serde_json::json!({ "error": format!("Failed to parse IR: {e}") })),
+                )
+                    .into_response(),
+            }
+        }
+        Err(_) => (
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({
+                "error": "Expected binary tagged (ProofPreimage, Option<WrappedIr>)"
+            })),
+        )
+            .into_response(),
+    }
+}
+
+/// POST /prove - Generate a proof.
+///
+/// Accepts either:
+/// - Binary tagged `(ProofPreimage, Option<ProvingKeyMaterial>, Option<Fr>)` (standard)
+/// - JSON `{ "zkir": "...", "witness": {...} }` (convenience — NOT supported yet,
+///   requires full ProofPreimage construction by the SDK)
+pub async fn prove(State(state): State<AppState>, body: Bytes) -> impl IntoResponse {
+    // Try binary tagged format (standard Midnight protocol)
+    if let Ok((preimage, data, binding_input)) =
+        tagged_deserialize::<(ProofPreimage, Option<ProvingKeyMaterial>, Option<Fr>)>(&body[..])
+    {
+        let proving_key_material = match data {
+            Some(pkm) => pkm,
+            None => {
+                return (
+                    StatusCode::BAD_REQUEST,
+                    Json(serde_json::json!({
+                        "error": "ProvingKeyMaterial required (standalone server has no built-in key resolver)"
+                    })),
+                )
+                    .into_response();
+            }
+        };
+
+        let engine = state.engine.clone();
+        match tokio::task::spawn_blocking(move || {
+            let rt = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .unwrap();
+            rt.block_on(engine.prove_preimage(&preimage, proving_key_material, binding_input))
+        })
+        .await
+        {
+            Ok(Ok(result)) => {
+                let proof = Proof(result.proof);
+                let mut response = Vec::new();
+                match tagged_serialize(&proof, &mut response) {
+                    Ok(()) => (StatusCode::OK, response).into_response(),
+                    Err(e) => {
+                        error!("Failed to serialize proof: {e}");
+                        (
+                            StatusCode::INTERNAL_SERVER_ERROR,
+                            Json(serde_json::json!({ "error": e.to_string() })),
+                        )
+                            .into_response()
+                    }
+                }
+            }
+            Ok(Err(e)) => {
                 error!("Prove failed: {e}");
                 (
                     StatusCode::INTERNAL_SERVER_ERROR,
-                    Json(serde_json::json!({ "error": e })),
+                    Json(serde_json::json!({ "error": e.to_string() })),
                 )
                     .into_response()
             }
-        };
-    }
-
-    (
-        StatusCode::BAD_REQUEST,
-        Json(serde_json::json!({
-            "error": "Expected JSON body. Binary tagged format not yet supported."
-        })),
-    )
-        .into_response()
-}
-
-// === Extended JSON API ===
-
-/// POST /api/prove - JSON proof generation
-pub async fn prove_json(
-    State(state): State<AppState>,
-    Json(req): Json<ProveRequest>,
-) -> impl IntoResponse {
-    match do_prove(&state, &req).await {
-        Ok(result) => (StatusCode::OK, Json(result)).into_response(),
-        Err(e) => {
-            error!("Prove failed: {e}");
-            (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                Json(serde_json::json!({ "error": e })),
-            )
-                .into_response()
+            Err(e) => {
+                error!("Task join error: {e}");
+                (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    Json(serde_json::json!({ "error": e.to_string() })),
+                )
+                    .into_response()
+            }
         }
-    }
-}
-
-/// POST /api/verify - JSON proof verification
-pub async fn verify_json(
-    State(state): State<AppState>,
-    Json(req): Json<VerifyRequest>,
-) -> impl IntoResponse {
-    match do_verify(&state, &req).await {
-        Ok(valid) => (
-            StatusCode::OK,
-            Json(serde_json::json!({ "valid": valid })),
-        )
-            .into_response(),
-        Err(e) => (
+    } else {
+        (
             StatusCode::BAD_REQUEST,
-            Json(serde_json::json!({ "error": e })),
+            Json(serde_json::json!({
+                "error": "Expected binary tagged (ProofPreimage, Option<ProvingKeyMaterial>, Option<Fr>). \
+                          Use the Midnight JS SDK's httpClientProofProvider to send requests."
+            })),
         )
-            .into_response(),
+            .into_response()
     }
 }
 
-/// POST /api/circuit-info - Get circuit information
-pub async fn circuit_info(
-    State(_state): State<AppState>,
-    Json(req): Json<KRequest>,
-) -> impl IntoResponse {
+// === Extended JSON API for testing/debugging ===
+
+/// POST /api/circuit-info - Get circuit information from ZKIR JSON
+pub async fn circuit_info(Json(req): Json<KRequest>) -> impl IntoResponse {
     match ProverEngine::parse_zkir(&req.zkir) {
-        Ok(relation) => {
-            let k = ProverEngine::circuit_k(&relation);
+        Ok(ir) => {
+            let model = ir.model();
             (
                 StatusCode::OK,
                 Json(serde_json::json!({
-                    "k": k,
-                    "rows": 1 << k,
+                    "k": model.k(),
+                    "rows": model.rows(),
                 })),
             )
                 .into_response()
@@ -214,25 +248,30 @@ pub async fn circuit_info(
     }
 }
 
+/// GET /fetch-params/:k - Pre-fetch SRS parameters for a given k value
+pub async fn fetch_params(
+    State(state): State<AppState>,
+    axum::extract::Path(k): axum::extract::Path<u8>,
+) -> impl IntoResponse {
+    if k > 25 {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({ "error": "k must be <= 25" })),
+        )
+            .into_response();
+    }
+    info!(k, "Fetching SRS parameters");
+    match state.engine.fetch_srs(k).await {
+        Ok(()) => (StatusCode::OK, "success").into_response(),
+        Err(e) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(serde_json::json!({ "error": e.to_string() })),
+        )
+            .into_response(),
+    }
+}
+
 // === Request/Response types ===
-
-#[derive(Deserialize)]
-pub struct ProveRequest {
-    /// ZKIR circuit as JSON string
-    pub zkir: String,
-    /// Witness as JSON object mapping names to hex-encoded byte values
-    pub witness: HashMap<String, String>,
-}
-
-#[derive(Deserialize)]
-pub struct VerifyRequest {
-    /// ZKIR circuit as JSON string
-    pub zkir: String,
-    /// Witness for computing public inputs
-    pub witness: HashMap<String, String>,
-    /// Proof as hex-encoded string
-    pub proof: String,
-}
 
 #[derive(Deserialize)]
 pub struct KRequest {
@@ -240,84 +279,9 @@ pub struct KRequest {
     pub zkir: String,
 }
 
-#[derive(Serialize)]
-pub struct ProveResponse {
-    pub proof: String,
-    pub duration_ms: u64,
-    pub k: u32,
-    pub proof_size: usize,
-}
-
 // === Internal helpers ===
 
-async fn do_prove(state: &AppState, req: &ProveRequest) -> Result<ProveResponse, String> {
-    let zkir = req.zkir.clone();
-    let witness_raw = req.witness.clone();
-    let engine = state.engine.clone();
-
-    tokio::task::spawn_blocking(move || {
-        let relation =
-            ProverEngine::parse_zkir(&zkir).map_err(|e| format!("ZKIR parse: {e}"))?;
-
-        let witness = parse_witness_map(&witness_raw)?;
-
-        let result = engine
-            .prove(&relation, witness)
-            .map_err(|e| format!("Prove: {e}"))?;
-
-        Ok(ProveResponse {
-            proof: hex::encode(&result.proof),
-            duration_ms: result.duration_ms,
-            k: result.k,
-            proof_size: result.proof.len(),
-        })
-    })
-    .await
-    .map_err(|e| format!("Task join: {e}"))?
-}
-
-async fn do_verify(state: &AppState, req: &VerifyRequest) -> Result<bool, String> {
-    let zkir = req.zkir.clone();
-    let witness_raw = req.witness.clone();
-    let proof_hex = req.proof.clone();
-    let engine = state.engine.clone();
-
-    tokio::task::spawn_blocking(move || {
-        let relation =
-            ProverEngine::parse_zkir(&zkir).map_err(|e| format!("ZKIR parse: {e}"))?;
-
-        let witness = parse_witness_map(&witness_raw)?;
-        let proof = hex::decode(&proof_hex).map_err(|e| format!("Hex decode: {e}"))?;
-
-        let vk = engine
-            .setup_vk(&relation)
-            .map_err(|e| format!("VK setup: {e}"))?;
-        let instance = ProverEngine::public_inputs(&relation, witness)
-            .map_err(|e| format!("Public inputs: {e}"))?;
-
-        match engine.verify(&vk, &instance, &proof) {
-            Ok(()) => Ok(true),
-            Err(_) => Ok(false),
-        }
-    })
-    .await
-    .map_err(|e| format!("Task join: {e}"))?
-}
-
-fn parse_witness_map(
-    raw: &HashMap<String, String>,
-) -> Result<HashMap<&'static str, IrValue>, String> {
-    let mut witness = HashMap::new();
-    for (k, v) in raw {
-        let key: &'static str = Box::leak(k.clone().into_boxed_str());
-        let bytes = hex::decode(v).map_err(|e| format!("Hex decode for '{k}': {e}"))?;
-        witness.insert(key, IrValue::Bytes(bytes));
-    }
-    Ok(witness)
-}
-
 fn chrono_timestamp() -> String {
-    // Simple timestamp without pulling in chrono
     let duration = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default();

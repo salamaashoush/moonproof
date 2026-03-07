@@ -12,6 +12,9 @@ path = "src/main.rs"
 [dependencies]
 midnight-prover-core.workspace = true
 midnight-zkir.workspace = true
+midnight-transient-crypto.workspace = true
+midnight-base-crypto.workspace = true
+midnight-serialize.workspace = true
 
 axum.workspace = true
 tokio.workspace = true
@@ -25,5 +28,4 @@ thiserror.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 parking_lot.workspace = true
-lru.workspace = true
 num_cpus.workspace = true

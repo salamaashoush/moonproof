@@ -1,0 +1,9 @@
+target/
+node_modules/
+.git/
+*.md
+.env*
+packages/midnight-prover/npm/
+packages/midnight-prover/__test__/
+packages/midnight-prover/*.node
+src-tauri/
