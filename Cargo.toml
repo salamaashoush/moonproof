@@ -43,6 +43,7 @@ base64 = "0.22"
 hex = "0.4"
 rand = "0.8"
 blake2b_simd = "1"
+const-hex = "1"
 
 # Utilities
 lru = "0.12"
@@ -64,18 +65,17 @@ dioxus = { version = "0.7", features = ["router"] }
 napi = { version = "2", features = ["napi9", "async", "serde-json"] }
 napi-derive = "2"
 
-# Midnight ZK dependencies (proof generation) - from GitHub
-midnight-zk-stdlib = { git = "ssh://git@github.com/midnightntwrk/midnight-zk.git", branch = "next", package = "midnight-zk-stdlib" }
-midnight-zkir = { git = "ssh://git@github.com/midnightntwrk/midnight-zk.git", branch = "next", package = "midnight-zkir" }
-midnight-proofs = { git = "ssh://git@github.com/midnightntwrk/midnight-zk.git", branch = "next", package = "midnight-proofs" }
-midnight-curves = { git = "ssh://git@github.com/midnightntwrk/midnight-zk.git", branch = "next", package = "midnight-curves" }
-midnight-circuits = { git = "ssh://git@github.com/midnightntwrk/midnight-zk.git", branch = "next", package = "midnight-circuits" }
+# Midnight ledger crates (ZKIR v2, crypto, serialization) - from GitHub
+midnight-zkir = { git = "https://github.com/midnightntwrk/midnight-ledger.git", branch = "main", package = "midnight-zkir" }
+midnight-transient-crypto = { git = "https://github.com/midnightntwrk/midnight-ledger.git", branch = "main", package = "midnight-transient-crypto", features = ["cli"] }
+midnight-base-crypto = { git = "https://github.com/midnightntwrk/midnight-ledger.git", branch = "main", package = "midnight-base-crypto" }
+midnight-serialize = { git = "https://github.com/midnightntwrk/midnight-ledger.git", branch = "main", package = "midnight-serialize" }
 
-# Patch to ensure consistent midnight-proofs/curves/circuits versions
-[patch.crates-io]
-midnight-proofs = { git = "ssh://git@github.com/midnightntwrk/midnight-zk.git", branch = "next", package = "midnight-proofs" }
-midnight-curves = { git = "ssh://git@github.com/midnightntwrk/midnight-zk.git", branch = "next", package = "midnight-curves" }
-midnight-circuits = { git = "ssh://git@github.com/midnightntwrk/midnight-zk.git", branch = "next", package = "midnight-circuits" }
+# Published Midnight ZK crates (used transitively by midnight-ledger crates)
+midnight-zk-stdlib = "^1.0"
+midnight-proofs = "^0.7"
+midnight-curves = "^0.2"
+midnight-circuits = "^6.0"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

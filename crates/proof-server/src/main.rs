@@ -1,17 +1,20 @@
 //! Midnight-compatible HTTP proof server.
 //!
-//! Implements the standard Midnight proof-server API on port 6300,
-//! using midnight-prover-core for proof generation instead of the
-//! Docker-based proof server.
+//! Implements the standard Midnight proof-server binary protocol,
+//! making it a drop-in replacement for the Docker-based proof server
+//! (`midnightntwrk/proof-server`).
+//!
+//! SRS parameters are downloaded on demand from the Midnight S3 bucket
+//! and cached locally.
 
 use std::sync::Arc;
 
 use axum::routing::{get, post};
 use axum::Router;
-use midnight_prover_core::{ProverEngine, SrsManager};
+use midnight_prover_core::{MidnightDataProvider, ProverEngine};
 use tower_http::cors::CorsLayer;
 use tower_http::trace::TraceLayer;
-use tracing::{error, info};
+use tracing::info;
 use tracing_subscriber::EnvFilter;
 
 mod handlers;
@@ -31,20 +34,22 @@ async fn main() -> anyhow::Result<()> {
         .unwrap_or_else(|_| "6300".to_string())
         .parse::<u16>()?;
 
-    let srs = Arc::new(SrsManager::from_env());
+    // MidnightDataProvider handles SRS download/cache automatically
+    let params = Arc::new(
+        MidnightDataProvider::new(
+            midnight_base_crypto::data_provider::FetchMode::OnDemand,
+            midnight_base_crypto::data_provider::OutputMode::Log,
+            Vec::new(),
+        )
+        .expect("Failed to initialize data provider"),
+    );
 
-    // Preload common SRS sizes
-    info!("Preloading SRS parameters...");
-    if let Err(e) = srs.preload(&[10, 11, 12, 13, 14, 15]) {
-        error!("Failed to preload SRS (will load on demand): {e}");
-    }
-
-    let engine = Arc::new(ProverEngine::new(srs));
+    let engine = Arc::new(ProverEngine::new(params));
 
     let state = AppState { engine };
 
     let app = Router::new()
-        // Standard Midnight proof-server endpoints
+        // Standard Midnight proof-server endpoints (binary protocol)
         .route("/health", get(handlers::health))
         .route("/version", get(handlers::version))
         .route("/ready", get(handlers::ready))
@@ -52,9 +57,9 @@ async fn main() -> anyhow::Result<()> {
         .route("/k", post(handlers::extract_k))
         .route("/check", post(handlers::check_proof))
         .route("/prove", post(handlers::prove))
-        // Extended JSON API for easier integration
-        .route("/api/prove", post(handlers::prove_json))
-        .route("/api/verify", post(handlers::verify_json))
+        // SRS management
+        .route("/fetch-params/{k}", get(handlers::fetch_params))
+        // Extended JSON API for testing/debugging
         .route("/api/circuit-info", post(handlers::circuit_info))
         .layer(CorsLayer::permissive())
         .layer(TraceLayer::new_for_http())
@@ -62,6 +67,7 @@ async fn main() -> anyhow::Result<()> {
 
     let listener = tokio::net::TcpListener::bind(format!("0.0.0.0:{port}")).await?;
     info!("Proof server listening on port {port}");
+    info!("SRS files will be downloaded on demand from Midnight S3");
 
     axum::serve(listener, app).await?;
     Ok(())

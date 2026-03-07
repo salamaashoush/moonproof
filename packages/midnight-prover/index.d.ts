@@ -3,64 +3,57 @@
 /**
  * The main proof generator. Wraps the Midnight ZK proving pipeline.
  *
+ * Supports Compact ZKIR v2 format (the format output by the Compact compiler).
+ * SRS parameters are downloaded on demand from the Midnight S3 bucket.
+ *
  * ```ts
- * const prover = new MidnightProver('./srs');
- * prover.preloadSrs([10, 11, 12, 13, 14, 15]);
- * const result = await prover.prove(zkirJson, witnessJson);
+ * const prover = new MidnightProver();
+ * const k = prover.getCircuitK(zkirJson);
+ * // For actual proving, use the binary protocol via prove()
  * ```
  */
 export declare class MidnightProver {
   /**
    * Creates a new prover instance.
-   * @param srsDir - Directory containing SRS files. Defaults to `SRS_DIR` env var or `./srs`.
+   *
+   * SRS parameters are automatically downloaded from the Midnight S3 bucket
+   * and cached locally in the default data directory.
    */
-  constructor(srsDir?: string | undefined | null)
+  constructor()
   /**
-   * Preloads SRS parameters for the given circuit sizes.
-   * Common values: [10, 11, 12, 13, 14, 15].
+   * Pre-fetch SRS parameters for a given circuit size.
+   * Downloads from the Midnight S3 bucket if not already cached.
    */
-  preloadSrs(kValues: Array<number>): void
-  /** Returns the circuit size (k) for a ZKIR JSON circuit. */
+  fetchSrs(k: number): Promise<void>
+  /** Returns the circuit size (k) for a Compact ZKIR v2 JSON circuit. */
   getCircuitK(zkirJson: string): number
+  /** Get circuit info (k value and row count) from ZKIR JSON. */
+  getCircuitInfo(zkirJson: string): CircuitInfo
   /**
-   * Generates a zk-SNARK proof for a ZKIR circuit.
-   * Runs on the libuv thread pool — does NOT block the event loop.
+   * Generates a zk-SNARK proof using the standard Midnight binary protocol.
    *
-   * @param zkirJson - ZKIR circuit as JSON string (from Compact compiler).
-   * @param witnessJson - Witness as JSON: `{ "key": "hex_bytes", ... }`.
-   * @returns Promise<ProveResult>
+   * @param requestBytes - Binary tagged `(ProofPreimage, ProvingKeyMaterial, Option<Fr>)`.
+   *   This is the same format sent by `httpClientProofProvider` from the Midnight JS SDK.
+   * @returns Promise<Buffer> - Binary tagged `Proof`.
    */
-  prove(zkirJson: string, witnessJson: string): Promise<ProveResult>
+  prove(requestBytes: Buffer): Promise<Buffer>
   /**
-   * Verifies a proof against a ZKIR circuit and witness.
-   * Runs on the libuv thread pool — does NOT block the event loop.
+   * Check a proof preimage without generating a proof.
    *
-   * @param zkirJson - ZKIR circuit as JSON string.
-   * @param witnessJson - Witness as JSON string.
-   * @param proofHex - Proof as hex-encoded string.
-   * @returns Promise<boolean>
+   * @param requestBytes - Binary tagged `(ProofPreimage, Vec<u8>)` where
+   *   the second element is the tagged IrSource.
+   * @returns Promise<Buffer> - Binary tagged `Vec<Option<u64>>` (pi_skips).
    */
-  verify(zkirJson: string, witnessJson: string, proofHex: string): Promise<boolean>
-  /**
-   * Sets up a verifying key for a ZKIR circuit.
-   * Runs on the libuv thread pool — does NOT block the event loop.
-   */
-  setupVk(zkirJson: string): Promise<Buffer>
-  /** Checks if SRS parameters are cached for a given circuit size. */
-  isSrsCached(k: number): boolean
+  check(requestBytes: Buffer): Promise<Buffer>
+}
+
+/** Circuit information. */
+export interface CircuitInfo {
+  /** Circuit size parameter (2^k rows). */
+  k: number
+  /** Number of rows in the circuit. */
+  rows: number
 }
 
 /** Initialize tracing/logging. Call once at startup. */
 export declare function initTracing(level?: string | undefined | null): void
-
-/** Result of proof generation. */
-export interface ProveResult {
-  /** Proof as hex-encoded string. */
-  proof: string
-  /** Time taken in milliseconds. */
-  durationMs: number
-  /** Circuit size parameter (2^k rows). */
-  k: number
-  /** Proof size in bytes. */
-  proofSize: number
-}

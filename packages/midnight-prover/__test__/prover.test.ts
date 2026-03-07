@@ -1,23 +1,19 @@
 import { describe, it, expect, beforeAll } from 'bun:test';
-import { readFileSync, existsSync } from 'fs';
-import { join, resolve } from 'path';
+import { readFileSync } from 'fs';
+import { join } from 'path';
 import { MidnightProver, initTracing } from '../index.js';
 
 const fixturesDir = join(__dirname, 'fixtures');
-const srsDir = resolve(__dirname, '../../../srs');
 
-// Compact compiler ZKIR — uses v2 ops like constrain_bits, persistent_hash, etc.
+// Compact compiler ZKIR v2 — uses ops like constrain_bits, persistent_hash, etc.
 const compactZkir = readFileSync(join(fixturesDir, 'isTrusted.zkir'), 'utf-8');
-
-const hasSrs = existsSync(join(srsDir, 'bls_filecoin_2p19'))
-  || existsSync(join(srsDir, 'bls_filecoin_2p10'));
 
 describe('MidnightProver', () => {
   let prover: MidnightProver;
 
   beforeAll(() => {
     initTracing('warn');
-    prover = new MidnightProver(srsDir);
+    prover = new MidnightProver();
   });
 
   // =========================================================================
@@ -25,48 +21,15 @@ describe('MidnightProver', () => {
   // =========================================================================
 
   describe('instantiation', () => {
-    it('should load the native binary and construct with explicit SRS dir', () => {
-      const p = new MidnightProver(srsDir);
+    it('should load the native binary and construct', () => {
+      const p = new MidnightProver();
       expect(p).toBeDefined();
       expect(p).toBeInstanceOf(MidnightProver);
     });
-
-    it('should construct with null (defaults to SRS_DIR env or ./srs)', () => {
-      const p = new MidnightProver(null);
-      expect(p).toBeDefined();
-    });
-
-    it('should construct with no arguments', () => {
-      const p = new MidnightProver();
-      expect(p).toBeDefined();
-    });
   });
 
   // =========================================================================
-  // SRS cache management
-  // =========================================================================
-
-  describe('SRS cache', () => {
-    it('returns false for unloaded k values', () => {
-      expect(prover.isSrsCached(10)).toBe(false);
-      expect(prover.isSrsCached(15)).toBe(false);
-      expect(prover.isSrsCached(19)).toBe(false);
-    });
-
-    if (hasSrs) {
-      it('preloadSrs loads and caches SRS parameters', () => {
-        prover.preloadSrs([10]);
-        expect(prover.isSrsCached(10)).toBe(true);
-      });
-    } else {
-      it('preloadSrs throws when SRS files are missing', () => {
-        expect(() => prover.preloadSrs([10])).toThrow(/SRS/i);
-      });
-    }
-  });
-
-  // =========================================================================
-  // ZKIR parsing — Compact compiler output
+  // ZKIR parsing — Compact compiler output (ZKIR v2)
   // =========================================================================
 
   describe('ZKIR parsing', () => {
@@ -82,50 +45,32 @@ describe('MidnightProver', () => {
       expect(() => prover.getCircuitK('')).toThrow();
     });
 
-    // The Compact compiler (v0.29) outputs ZKIR v2 with ops like constrain_bits,
-    // persistent_hash, cond_select, pi_skip. The midnight-zk library (branch: next)
-    // expects a different ISA: load, publish, assert_equal, add, sub, mul, etc.
-    //
-    // This will fail until either:
-    // 1. midnight-zk is updated to support Compact's ZKIR v2 ops, or
-    // 2. A translation layer is added between Compact ZKIR and midnight-zk ZKIR
-    it('reports Compact ZKIR v2 format incompatibility', () => {
-      expect(() => prover.getCircuitK(compactZkir)).toThrow(/constrain_bits/);
+    it('parses Compact ZKIR v2 format and returns k', () => {
+      const k = prover.getCircuitK(compactZkir);
+      expect(k).toBeGreaterThanOrEqual(10);
+      expect(k).toBeLessThanOrEqual(25);
+    });
+
+    it('returns circuit info from Compact ZKIR v2', () => {
+      const info = prover.getCircuitInfo(compactZkir);
+      expect(info.k).toBeGreaterThanOrEqual(10);
+      expect(info.rows).toBeGreaterThan(0);
     });
   });
 
   // =========================================================================
-  // Prove/verify error handling
+  // Prove/verify (requires binary protocol with ProofPreimage)
   // =========================================================================
 
-  describe('prove error handling', () => {
-    it('rejects invalid ZKIR in prove', async () => {
-      await expect(prover.prove('{}', '{}')).rejects.toThrow();
+  describe('binary protocol', () => {
+    it('rejects invalid binary in prove', async () => {
+      const buf = Buffer.from([0x00, 0x01, 0x02]);
+      await expect(prover.prove(buf)).rejects.toThrow();
     });
 
-    it('rejects invalid ZKIR in verify', async () => {
-      await expect(prover.verify('{}', '{}', 'deadbeef')).rejects.toThrow();
+    it('rejects invalid binary in check', async () => {
+      const buf = Buffer.from([0x00, 0x01, 0x02]);
+      await expect(prover.check(buf)).rejects.toThrow();
     });
-
-    it('rejects invalid ZKIR in setupVk', async () => {
-      await expect(prover.setupVk('{}')).rejects.toThrow();
-    });
-  });
-
-  // =========================================================================
-  // Full prove/verify cycle (requires SRS + compatible ZKIR)
-  // =========================================================================
-
-  const describeFull = hasSrs ? describe : describe.skip;
-
-  describeFull('full prove/verify cycle (with SRS)', () => {
-    // NOTE: These tests are skipped until we have a ZKIR fixture compatible
-    // with midnight-zk's ZkirRelation format. The Compact compiler ZKIR uses
-    // a different instruction set.
-
-    it.todo('should generate a proof from a compatible ZKIR circuit');
-    it.todo('should verify a valid proof');
-    it.todo('should reject a tampered proof');
-    it.todo('should setup a verifying key');
   });
 });

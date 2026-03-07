@@ -1,20 +1,22 @@
 //! Core proof generation engine.
 //!
-//! Wraps midnight-zk's proving pipeline into a high-level API.
+//! Wraps midnight-ledger's ZKIR v2 pipeline into a high-level API
+//! compatible with Compact compiler output.
 
-use std::collections::HashMap;
+use std::io::Cursor;
 use std::sync::Arc;
 use std::time::Instant;
 
-use midnight_zk_stdlib::{
-    cost_model, setup_pk, setup_vk, MidnightPK, MidnightVK,
+use midnight_base_crypto::data_provider::MidnightDataProvider;
+use midnight_transient_crypto::curve::Fr;
+use midnight_transient_crypto::proofs::{
+    KeyLocation, ProofPreimage, ProvingKeyMaterial, Resolver,
 };
-use midnight_zkir::{IrType, IrValue, ZkirRelation};
+use midnight_zkir::IrSource;
 use rand::rngs::OsRng;
 use tracing::{debug, info};
 
 use crate::error::ProverError;
-use crate::srs::SrsManager;
 
 /// Result of a proof generation.
 #[derive(Debug, Clone)]
@@ -24,194 +26,164 @@ pub struct ProofResult {
     /// Time taken for proof generation in milliseconds.
     pub duration_ms: u64,
     /// The k value (circuit size parameter).
-    pub k: u32,
+    pub k: u8,
+    /// Public input skip sequence.
+    pub pi_skips: Vec<Option<usize>>,
 }
 
 /// High-level proof generation engine.
+///
+/// Uses midnight-ledger's ZKIR v2 pipeline to generate proofs for
+/// circuits compiled by the Compact compiler.
 pub struct ProverEngine {
-    srs: Arc<SrsManager>,
+    params: Arc<MidnightDataProvider>,
 }
 
 impl std::fmt::Debug for ProverEngine {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("ProverEngine")
-            .field("srs", &self.srs)
+            .field("params_dir", &self.params.dir)
             .finish()
     }
 }
 
 impl ProverEngine {
-    /// Creates a new ProverEngine with the given SRS manager.
-    pub fn new(srs: Arc<SrsManager>) -> Self {
-        Self { srs }
-    }
-
-    /// Creates a ProverEngine with default SRS from environment.
-    pub fn from_env() -> Self {
-        Self::new(Arc::new(SrsManager::from_env()))
-    }
-
-    /// Returns the SRS manager.
-    pub fn srs(&self) -> &SrsManager {
-        &self.srs
-    }
-
-    /// Parses a ZKIR JSON string into a relation.
+    /// Creates a new `ProverEngine` with the given data provider.
     ///
-    /// The JSON string must be leaked to satisfy the `&'static str` requirement
-    /// of `ZkirRelation::read`. This is intentional — ZKIR programs are typically
-    /// loaded once and cached for the lifetime of the process.
-    pub fn parse_zkir(json: &str) -> Result<ZkirRelation, ProverError> {
-        // ZkirRelation::read requires &'static str, so we leak the allocation.
-        // This is fine because relations are long-lived (cached per circuit).
-        let static_json: &'static str = Box::leak(json.to_string().into_boxed_str());
-        ZkirRelation::read(static_json).map_err(|e| ProverError::ZkirParse(format!("{e:?}")))
+    /// `MidnightDataProvider` handles downloading and caching SRS files
+    /// from the Midnight S3 bucket automatically.
+    pub fn new(params: Arc<MidnightDataProvider>) -> Self {
+        Self { params }
     }
 
-    /// Determines the circuit size (k) for a given relation.
-    pub fn circuit_k(relation: &ZkirRelation) -> u32 {
-        let model = cost_model(relation);
-        model.k
-    }
-
-    /// Sets up the verifying key for a relation.
-    pub fn setup_vk(
-        &self,
-        relation: &ZkirRelation,
-    ) -> Result<MidnightVK, ProverError> {
-        let k = Self::circuit_k(relation);
-        let params = self.srs.get(k)?;
-        Ok(setup_vk(&params, relation))
-    }
-
-    /// Sets up the proving key for a relation (requires VK first).
-    pub fn setup_pk(
-        relation: &ZkirRelation,
-        vk: &MidnightVK,
-    ) -> MidnightPK<ZkirRelation> {
-        setup_pk(relation, vk)
-    }
-
-    /// Computes public inputs for a relation given a witness.
-    pub fn public_inputs(
-        relation: &ZkirRelation,
-        witness: HashMap<&'static str, IrValue>,
-    ) -> Result<Vec<(IrValue, IrType)>, ProverError> {
-        relation
-            .public_inputs(witness)
-            .map_err(|e| ProverError::InvalidWitness(format!("{e:?}")))
-    }
-
-    /// Generates a proof for a ZKIR relation with the given witness.
+    /// Creates a `ProverEngine` with default settings.
     ///
-    /// This is the main entry point. It:
-    /// 1. Computes the circuit size (k)
-    /// 2. Loads SRS parameters
-    /// 3. Sets up VK and PK
-    /// 4. Computes public inputs
-    /// 5. Generates the proof
-    pub fn prove(
-        &self,
-        relation: &ZkirRelation,
-        witness: HashMap<&'static str, IrValue>,
-    ) -> Result<ProofResult, ProverError> {
-        let start = Instant::now();
-
-        // 1. Compute circuit size
-        let k = Self::circuit_k(relation);
-        debug!(k, "Circuit requires k={k}");
-
-        // 2. Load SRS
-        let params = self.srs.get(k)?;
-
-        // 3. Setup keys
-        let vk = setup_vk(&params, relation);
-        let pk = setup_pk(relation, &vk);
-        debug!(k, "Keys setup complete");
-
-        // 4. Compute public inputs
-        let instance = relation
-            .public_inputs(witness.clone())
-            .map_err(|e| ProverError::InvalidWitness(format!("{e:?}")))?;
-
-        // 5. Generate proof
-        let proof = midnight_zk_stdlib::prove::<ZkirRelation, blake2b_simd::State>(
-            &params, &pk, relation, &instance, witness, OsRng,
+    /// SRS files are downloaded on demand and cached in the default
+    /// Midnight data directory (`~/.midnight/` or `MIDNIGHT_DATA_DIR`).
+    pub fn from_env() -> Result<Self, ProverError> {
+        let provider = MidnightDataProvider::new(
+            midnight_base_crypto::data_provider::FetchMode::OnDemand,
+            midnight_base_crypto::data_provider::OutputMode::Log,
+            Vec::new(),
         )
-        .map_err(|e| ProverError::Proving(format!("{e:?}")))?;
-
-        let duration_ms = start.elapsed().as_millis() as u64;
-        info!(k, duration_ms, proof_size = proof.len(), "Proof generated");
-
-        Ok(ProofResult {
-            proof,
-            duration_ms,
-            k,
+        .map_err(|e| ProverError::SrsLoad(format!("Failed to init data provider: {e}")))?;
+        Ok(Self {
+            params: Arc::new(provider),
         })
     }
 
-    /// Generates a proof with pre-computed keys (faster for repeated proofs of same circuit).
-    pub fn prove_with_keys(
+    /// Returns the data provider.
+    pub fn params(&self) -> &MidnightDataProvider {
+        &self.params
+    }
+
+    /// Parses a Compact ZKIR v2 JSON string into an `IrSource`.
+    pub fn parse_zkir(json: &str) -> Result<IrSource, ProverError> {
+        let cursor = Cursor::new(json.as_bytes());
+        IrSource::load(cursor).map_err(|e| ProverError::ZkirParse(format!("{e}")))
+    }
+
+    /// Determines the circuit size (k) for a given ZKIR.
+    pub fn circuit_k(ir: &IrSource) -> u8 {
+        ir.model().k()
+    }
+
+    /// Fetches SRS parameters for a given k value.
+    ///
+    /// Downloads from the Midnight S3 bucket if not already cached locally.
+    pub async fn fetch_srs(&self, k: u8) -> Result<(), ProverError> {
+        self.params
+            .fetch_k(k)
+            .await
+            .map_err(|e| ProverError::SrsLoad(format!("Failed to fetch SRS for k={k}: {e}")))
+    }
+
+    /// Generates a proof using a `ProofPreimage` and `ProvingKeyMaterial`.
+    ///
+    /// This matches the midnight-ledger proof-server protocol: the client
+    /// sends a serialized `(ProofPreimage, ProvingKeyMaterial, Option<Fr>)`
+    /// and the prover generates a proof.
+    pub async fn prove_preimage(
         &self,
-        relation: &ZkirRelation,
-        pk: &MidnightPK<ZkirRelation>,
-        witness: HashMap<&'static str, IrValue>,
+        preimage: &ProofPreimage,
+        proving_key_material: ProvingKeyMaterial,
+        binding_input: Option<Fr>,
     ) -> Result<ProofResult, ProverError> {
         let start = Instant::now();
-        let k = pk.k() as u32;
-        let params = self.srs.get(k)?;
 
-        let instance = relation
-            .public_inputs(witness.clone())
-            .map_err(|e| ProverError::InvalidWitness(format!("{e:?}")))?;
+        // Apply optional binding input override
+        let preimage = if let Some(bi) = binding_input {
+            let mut p = preimage.clone();
+            p.binding_input = bi;
+            p
+        } else {
+            preimage.clone()
+        };
 
-        let proof = midnight_zk_stdlib::prove::<ZkirRelation, blake2b_simd::State>(
-            &params, pk, relation, &instance, witness, OsRng,
-        )
-        .map_err(|e| ProverError::Proving(format!("{e:?}")))?;
+        // Create a resolver that returns the provided key material
+        let resolver = InlineResolver {
+            key_material: Some(proving_key_material),
+        };
+
+        // Use ProofPreimage::prove with IrSource as the ZKIR type
+        let (proof, pi_skips) = preimage
+            .prove::<IrSource>(OsRng, &*self.params, &resolver)
+            .await
+            .map_err(|e| ProverError::Proving(format!("{e}")))?;
 
         let duration_ms = start.elapsed().as_millis() as u64;
-        info!(k, duration_ms, proof_size = proof.len(), "Proof generated (cached keys)");
+        let k = 0; // k is embedded in the proof key, not easily accessible here
+
+        info!(
+            duration_ms,
+            proof_size = proof.0.len(),
+            "Proof generated"
+        );
 
         Ok(ProofResult {
-            proof,
+            proof: proof.0,
             duration_ms,
             k,
+            pi_skips,
         })
     }
 
-    /// Verifies a proof against a relation and public inputs.
-    pub fn verify(
+    /// Convenience: parse ZKIR JSON, compute k, and check the circuit.
+    ///
+    /// Returns the `IrSource` and its k value.
+    pub fn parse_and_analyze(json: &str) -> Result<(IrSource, u8), ProverError> {
+        let ir = Self::parse_zkir(json)?;
+        let k = Self::circuit_k(&ir);
+        debug!(k, "Circuit analyzed");
+        Ok((ir, k))
+    }
+
+    /// Check a proof preimage without generating a proof.
+    ///
+    /// Validates that the witness satisfies the circuit constraints.
+    pub fn check_preimage(
+        ir: &IrSource,
+        preimage: &ProofPreimage,
+    ) -> Result<Vec<Option<usize>>, ProverError> {
+        preimage
+            .check(ir)
+            .map_err(|e| ProverError::InvalidWitness(format!("{e}")))
+    }
+}
+
+/// A `Resolver` that provides inline key material.
+///
+/// Used when the client sends the proving key material along
+/// with the proof request (the standard Midnight protocol).
+struct InlineResolver {
+    key_material: Option<ProvingKeyMaterial>,
+}
+
+impl Resolver for InlineResolver {
+    async fn resolve_key(
         &self,
-        vk: &MidnightVK,
-        instance: &Vec<(IrValue, IrType)>,
-        proof: &[u8],
-    ) -> Result<(), ProverError> {
-        let k = vk.k() as u32;
-        let params = self.srs.get(k)?;
-        let params_verifier = params.verifier_params();
-
-        midnight_zk_stdlib::verify::<ZkirRelation, blake2b_simd::State>(
-            &params_verifier,
-            vk,
-            instance,
-            None, // no committed instance for ZKIR circuits
-            proof,
-        )
-        .map_err(|e| ProverError::Verification(format!("{e:?}")))
-    }
-
-    /// Serializes a verifying key to bytes.
-    pub fn serialize_vk(vk: &MidnightVK) -> Result<Vec<u8>, ProverError> {
-        let mut buf = Vec::new();
-        vk.write(&mut buf, midnight_proofs::utils::SerdeFormat::RawBytes)?;
-        Ok(buf)
-    }
-
-    /// Deserializes a verifying key from bytes.
-    pub fn deserialize_vk(bytes: &[u8]) -> Result<MidnightVK, ProverError> {
-        let mut reader = std::io::Cursor::new(bytes);
-        MidnightVK::read(&mut reader, midnight_proofs::utils::SerdeFormat::RawBytes)
-            .map_err(|e| ProverError::Serialization(format!("Failed to read VK: {e}")))
+        _key: KeyLocation,
+    ) -> std::io::Result<Option<ProvingKeyMaterial>> {
+        Ok(self.key_material.clone())
     }
 }

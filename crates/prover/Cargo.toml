@@ -3,11 +3,14 @@ name = "midnight-prover-core"
 version.workspace = true
 authors.workspace = true
 edition.workspace = true
-description = "Core proof generation library wrapping midnight-zk"
+description = "Core proof generation library wrapping midnight-ledger's ZKIR v2 pipeline"
 
 [dependencies]
-midnight-zk-stdlib.workspace = true
 midnight-zkir.workspace = true
+midnight-transient-crypto.workspace = true
+midnight-base-crypto.workspace = true
+midnight-serialize.workspace = true
+midnight-zk-stdlib.workspace = true
 midnight-proofs.workspace = true
 midnight-curves.workspace = true
 
@@ -20,3 +23,4 @@ thiserror.workspace = true
 tracing.workspace = true
 parking_lot.workspace = true
 lru.workspace = true
+hex.workspace = true
