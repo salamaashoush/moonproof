@@ -25,7 +25,6 @@ Thumbs.db
 
 # Build artifacts
 *.node
-!packages/midnight-prover/*.node
 
 # SRS files (large)
 srs/
