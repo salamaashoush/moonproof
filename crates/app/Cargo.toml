@@ -1,18 +1,18 @@
 [package]
-name = "midnight-proof-app"
+name = "moonproof-app"
 version.workspace = true
 edition.workspace = true
 authors.workspace = true
 license = "MIT"
-description = "Cross-platform ZK proving app for Midnight, built with Dioxus"
+description = "Cross-platform desktop app for ZK proof generation on the Midnight blockchain"
 
 [lints]
 workspace = true
 
 [dependencies]
 dioxus = { workspace = true }
-proof-backend = { workspace = true, features = ["local"] }
-midnight-prover-core = { workspace = true }
+moonproof-backend = { workspace = true, features = ["local"] }
+moonproof-prover = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 tracing = { workspace = true }

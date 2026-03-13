@@ -1,9 +1,9 @@
 [package]
-name = "midnight-prover-core"
+name = "moonproof-prover"
 version.workspace = true
 authors.workspace = true
 edition.workspace = true
-description = "Core proof generation library wrapping midnight-ledger's ZKIR v2 pipeline"
+description = "Core ZK proof engine for Moonproof, wrapping the Midnight ZKIR v2 pipeline"
 
 [dependencies]
 midnight-zkir.workspace = true

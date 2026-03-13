@@ -1,8 +1,7 @@
-//! Midnight-compatible HTTP proof server.
+//! Moonproof HTTP proof server.
 //!
-//! Implements the standard Midnight proof-server binary protocol,
-//! making it a drop-in replacement for the Docker-based proof server
-//! (`midnightntwrk/proof-server`).
+//! Implements the Midnight proof-server binary protocol for compatibility
+//! with the Midnight JS SDK's `httpClientProofProvider`.
 //!
 //! SRS parameters are downloaded on demand from the Midnight S3 bucket
 //! and cached locally.
@@ -11,7 +10,7 @@ use std::sync::Arc;
 
 use axum::routing::{get, post};
 use axum::Router;
-use midnight_prover_core::{MidnightDataProvider, ProverEngine};
+use moonproof_prover::{MidnightDataProvider, ProverEngine};
 use tower_http::cors::CorsLayer;
 use tower_http::trace::TraceLayer;
 use tracing::info;
@@ -49,7 +48,7 @@ async fn main() -> anyhow::Result<()> {
     let state = AppState { engine };
 
     let app = Router::new()
-        // Standard Midnight proof-server endpoints (binary protocol)
+        // Midnight-compatible proof-server endpoints (binary protocol)
         .route("/health", get(handlers::health))
         .route("/version", get(handlers::version))
         .route("/ready", get(handlers::ready))
@@ -66,8 +65,8 @@ async fn main() -> anyhow::Result<()> {
         .with_state(state);
 
     let listener = tokio::net::TcpListener::bind(format!("0.0.0.0:{port}")).await?;
-    info!("Proof server listening on port {port}");
-    info!("SRS files will be downloaded on demand from Midnight S3");
+    info!("Moonproof server listening on port {port}");
+    info!("SRS parameters will be downloaded on demand");
 
     axum::serve(listener, app).await?;
     Ok(())

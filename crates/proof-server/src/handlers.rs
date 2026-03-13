@@ -1,6 +1,6 @@
-//! HTTP request handlers for the proof server.
+//! HTTP request handlers for the Moonproof server.
 //!
-//! Implements both the standard Midnight binary protocol (for SDK compatibility)
+//! Implements the Midnight binary protocol (for SDK compatibility)
 //! and a JSON convenience API for testing/debugging.
 
 use axum::{
@@ -10,7 +10,7 @@ use axum::{
     response::IntoResponse,
     Json,
 };
-use midnight_prover_core::{
+use moonproof_prover::{
     tagged_deserialize, tagged_serialize, Fr, ProofPreimage, ProverEngine,
     ProvingKeyMaterial,
 };
@@ -21,7 +21,7 @@ use tracing::{error, info};
 
 use crate::AppState;
 
-// === Standard Midnight proof-server endpoints (binary protocol) ===
+// === Midnight-compatible proof-server endpoints (binary protocol) ===
 
 /// GET /health - Health check
 pub async fn health() -> impl IntoResponse {
@@ -35,7 +35,7 @@ pub async fn health() -> impl IntoResponse {
 pub async fn version() -> impl IntoResponse {
     Json(serde_json::json!({
         "version": env!("CARGO_PKG_VERSION"),
-        "backend": "midnight-prover-core",
+        "backend": "moonproof-prover",
         "engine": "midnight-ledger-zkir-v2",
     }))
 }
@@ -60,7 +60,7 @@ pub async fn proof_versions() -> impl IntoResponse {
 /// - Binary tagged `IrSource` (standard Midnight protocol)
 /// - JSON `{ "zkir": "..." }` (convenience API)
 pub async fn extract_k(body: Bytes) -> impl IntoResponse {
-    // Try binary tagged format first (standard Midnight protocol)
+    // Try binary tagged format first (Midnight protocol)
     if let Ok(ir) = tagged_deserialize::<IrSource>(&body[..]) {
         let k = ProverEngine::circuit_k(&ir);
         return (StatusCode::OK, format!("{k}")).into_response();
@@ -153,7 +153,7 @@ pub async fn check_proof(body: Bytes) -> impl IntoResponse {
 /// - JSON `{ "zkir": "...", "witness": {...} }` (convenience — NOT supported yet,
 ///   requires full ProofPreimage construction by the SDK)
 pub async fn prove(State(state): State<AppState>, body: Bytes) -> impl IntoResponse {
-    // Try binary tagged format (standard Midnight protocol)
+    // Try binary tagged format (Midnight protocol)
     if let Ok((preimage, data, binding_input)) =
         tagged_deserialize::<(ProofPreimage, Option<ProvingKeyMaterial>, Option<Fr>)>(&body[..])
     {

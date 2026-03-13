@@ -1,5 +1,5 @@
 use dioxus::prelude::*;
-use proof_backend::BackendMode;
+use moonproof_backend::BackendMode;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq)]

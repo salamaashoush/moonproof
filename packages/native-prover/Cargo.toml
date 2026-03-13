@@ -1,9 +1,9 @@
 [package]
-name = "midnight-prover-napi"
+name = "moonproof-native-prover"
 version = "0.1.0"
-authors = ["Midnight Team"]
+authors = ["sashoush"]
 edition = "2021"
-description = "Midnight Proof Generation - Native SDK (Rust/WASM)"
+description = "Native NAPI-RS bindings for Moonproof ZK proof generation"
 license = "MIT"
 
 [lib]
@@ -14,7 +14,7 @@ napi = { version = "3.0.0", default-features = false, features = ["napi3"] }
 napi-derive = { version = "3.0.0", default-features = false, features = ["type-def"] }
 
 # Core prover library
-midnight-prover-core = { path = "../../crates/prover" }
+moonproof-prover = { path = "../../crates/prover" }
 midnight-transient-crypto = { git = "https://github.com/midnightntwrk/midnight-ledger.git", branch = "main", package = "midnight-transient-crypto", features = ["cli"] }
 
 # Serialization

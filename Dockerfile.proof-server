@@ -1,16 +1,14 @@
-# Multi-stage build for the Midnight Proof Server
+# Multi-stage build for the Moonproof Server
 #
-# Drop-in replacement for midnightntwrk/proof-server with the same
-# binary protocol but using our ProverEngine from midnight-proof-app.
+# Midnight-compatible HTTP proof server using the Moonproof ProverEngine.
 #
 # Build:
-#   docker build -f Dockerfile.proof-server -t midnight-proof-server .
+#   docker build -f Dockerfile.proof-server -t moonproof-server .
 #
 # Run:
-#   docker run -p 6300:6300 midnight-proof-server
+#   docker run -p 6300:6300 moonproof-server
 #
-# The proof server downloads SRS parameters from Midnight S3 on demand
-# and caches them in /data/midnight/
+# SRS parameters are downloaded on demand and cached in /data/moonproof/
 
 # ============================================================================
 # Build stage
@@ -33,24 +31,24 @@ COPY crates/prover/Cargo.toml crates/prover/Cargo.toml
 COPY crates/proof-server/Cargo.toml crates/proof-server/Cargo.toml
 COPY crates/proof-backend/Cargo.toml crates/proof-backend/Cargo.toml
 COPY crates/app/Cargo.toml crates/app/Cargo.toml
-COPY packages/midnight-prover/Cargo.toml packages/midnight-prover/Cargo.toml
+COPY packages/moonproof-sdk/Cargo.toml packages/moonproof-sdk/Cargo.toml
 
 # Create dummy source files for dependency caching
 RUN mkdir -p crates/prover/src && echo "pub fn dummy() {}" > crates/prover/src/lib.rs && \
     mkdir -p crates/proof-server/src && echo "fn main() {}" > crates/proof-server/src/main.rs && \
     mkdir -p crates/proof-backend/src && echo "pub fn dummy() {}" > crates/proof-backend/src/lib.rs && \
     mkdir -p crates/app/src && echo "fn main() {}" > crates/app/src/main.rs && \
-    mkdir -p packages/midnight-prover/src && echo "pub fn dummy() {}" > packages/midnight-prover/src/lib.rs
+    mkdir -p packages/moonproof-sdk/src && echo "pub fn dummy() {}" > packages/moonproof-sdk/src/lib.rs
 
 # Build dependencies only (cached layer)
-RUN cargo build --release -p midnight-proof-server 2>/dev/null || true
+RUN cargo build --release -p moonproof-server 2>/dev/null || true
 
 # Copy real source
 COPY crates/ crates/
-COPY packages/midnight-prover/src/ packages/midnight-prover/src/
+COPY packages/moonproof-sdk/src/ packages/moonproof-sdk/src/
 
 # Build the proof server
-RUN cargo build --release -p midnight-proof-server
+RUN cargo build --release -p moonproof-server
 
 # ============================================================================
 # Runtime stage
@@ -64,18 +62,18 @@ RUN apt-get update && apt-get install -y \
     && rm -rf /var/lib/apt/lists/*
 
 # Create data directory for SRS cache
-RUN mkdir -p /data/midnight
+RUN mkdir -p /data/moonproof
 
-COPY --from=builder /build/target/release/midnight-proof-server /usr/local/bin/
+COPY --from=builder /build/target/release/moonproof-server /usr/local/bin/
 
-# Default port matching the official proof-server
+# Default port matching the Midnight proof-server protocol
 ENV PORT=6300
 ENV RUST_LOG=info
-ENV MIDNIGHT_DATA_DIR=/data/midnight
+ENV MOONPROOF_DATA_DIR=/data/moonproof
 
 EXPOSE 6300
 
 HEALTHCHECK --interval=10s --timeout=5s --retries=20 --start-period=10s \
     CMD curl -f http://localhost:6300/version || exit 1
 
-ENTRYPOINT ["midnight-proof-server"]
+ENTRYPOINT ["moonproof-server"]

@@ -1,16 +1,20 @@
 {
-  "name": "midnight-proof-app",
+  "name": "moonproof",
   "private": true,
   "version": "0.1.0",
-  "description": "Cross-platform Midnight proof generation — Dioxus GUI, HTTP server, and NAPI SDK",
+  "description": "Third-party ZK proof generation toolkit for the Midnight blockchain — desktop app, HTTP server, and Node.js SDK",
   "type": "module",
   "workspaces": [
-    "packages/midnight-prover"
+    "packages/native-prover",
+    "packages/sdk"
   ],
   "scripts": {
-    "build:native": "cd packages/midnight-prover && npm run build:native",
-    "build:wasm": "cd packages/midnight-prover && npm run build:wasm",
-    "test": "cd packages/midnight-prover && bun test"
+    "build:native": "cd packages/native-prover && bun run build:native",
+    "build:wasm": "cd packages/native-prover && bun run build:wasm",
+    "build:sdk": "cd packages/sdk && bun run build",
+    "test": "bun run test:native && bun run test:sdk",
+    "test:native": "cd packages/native-prover && bun test",
+    "test:sdk": "cd packages/sdk && bun test"
   },
   "license": "MIT"
 }

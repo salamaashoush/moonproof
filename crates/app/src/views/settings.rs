@@ -1,5 +1,5 @@
 use dioxus::prelude::*;
-use proof_backend::{BackendMode, ProverBackend};
+use moonproof_backend::{BackendMode, ProverBackend};
 
 use crate::state::AppState;
 
@@ -16,7 +16,7 @@ pub fn SettingsView() -> Element {
     let on_health_check = move |_| {
         let url = server_url.read().clone();
         spawn(async move {
-            let backend = proof_backend::remote::RemoteBackend::new(url);
+            let backend = moonproof_backend::remote::RemoteBackend::new(url);
             match backend.health().await {
                 Ok(h) => health_msg.set(Some(format!(
                     "{}: {}",

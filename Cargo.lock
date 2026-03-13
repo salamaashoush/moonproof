@@ -4990,43 +4990,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "midnight-proof-app"
-version = "0.1.0"
-dependencies = [
- "chrono",
- "dioxus",
- "midnight-prover-core",
- "proof-backend",
- "serde",
- "serde_json",
- "tracing",
-]
-
-[[package]]
-name = "midnight-proof-server"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "axum",
- "hex",
- "midnight-base-crypto",
- "midnight-prover-core",
- "midnight-serialize",
- "midnight-transient-crypto",
- "midnight-zkir",
- "num_cpus",
- "parking_lot",
- "serde",
- "serde_json",
- "thiserror 2.0.18",
- "tokio",
- "tower",
- "tower-http",
- "tracing",
- "tracing-subscriber",
-]
-
-[[package]]
 name = "midnight-proofs"
 version = "0.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5044,46 +5007,6 @@ dependencies = [
  "serde",
  "serde_derive",
  "tracing",
-]
-
-[[package]]
-name = "midnight-prover-core"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "blake2b_simd",
- "hex",
- "lru 0.12.5",
- "midnight-base-crypto",
- "midnight-curves",
- "midnight-proofs",
- "midnight-serialize",
- "midnight-transient-crypto",
- "midnight-zk-stdlib",
- "midnight-zkir",
- "parking_lot",
- "rand 0.8.5",
- "serde",
- "serde_json",
- "thiserror 2.0.18",
- "tracing",
-]
-
-[[package]]
-name = "midnight-prover-napi"
-version = "0.1.0"
-dependencies = [
- "hex",
- "midnight-prover-core",
- "midnight-transient-crypto",
- "napi",
- "napi-build",
- "napi-derive",
- "serde",
- "serde_json",
- "tokio",
- "tracing",
- "tracing-subscriber",
 ]
 
 [[package]]
@@ -5260,6 +5183,97 @@ dependencies = [
  "libc",
  "wasi 0.11.1+wasi-snapshot-preview1",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "moonproof-app"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "dioxus",
+ "moonproof-backend",
+ "moonproof-prover",
+ "serde",
+ "serde_json",
+ "tracing",
+]
+
+[[package]]
+name = "moonproof-backend"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "moonproof-prover",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.18",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "moonproof-native-prover"
+version = "0.1.0"
+dependencies = [
+ "hex",
+ "midnight-transient-crypto",
+ "moonproof-prover",
+ "napi",
+ "napi-build",
+ "napi-derive",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
+name = "moonproof-prover"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "blake2b_simd",
+ "hex",
+ "lru 0.12.5",
+ "midnight-base-crypto",
+ "midnight-curves",
+ "midnight-proofs",
+ "midnight-serialize",
+ "midnight-transient-crypto",
+ "midnight-zk-stdlib",
+ "midnight-zkir",
+ "parking_lot",
+ "rand 0.8.5",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.18",
+ "tracing",
+]
+
+[[package]]
+name = "moonproof-server"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "axum",
+ "hex",
+ "midnight-base-crypto",
+ "midnight-serialize",
+ "midnight-transient-crypto",
+ "midnight-zkir",
+ "moonproof-prover",
+ "num_cpus",
+ "parking_lot",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.18",
+ "tokio",
+ "tower",
+ "tower-http",
+ "tracing",
+ "tracing-subscriber",
 ]
 
 [[package]]
@@ -6552,20 +6566,6 @@ name = "profiling"
 version = "1.0.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3eb8486b569e12e2c32ad3e204dbaba5e4b5b216e9367044f25f1dba42341773"
-
-[[package]]
-name = "proof-backend"
-version = "0.1.0"
-dependencies = [
- "async-trait",
- "midnight-prover-core",
- "reqwest",
- "serde",
- "serde_json",
- "thiserror 2.0.18",
- "tokio",
- "tracing",
-]
 
 [[package]]
 name = "proptest"
