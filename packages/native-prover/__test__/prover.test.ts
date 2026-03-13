@@ -1,19 +1,19 @@
 import { describe, it, expect, beforeAll } from 'bun:test';
 import { readFileSync } from 'fs';
 import { join } from 'path';
-import { MidnightProver, initTracing } from '../index.js';
+import { MoonproofProver, initTracing } from '../index.js';
 
 const fixturesDir = join(__dirname, 'fixtures');
 
 // Compact compiler ZKIR v2 — uses ops like constrain_bits, persistent_hash, etc.
 const compactZkir = readFileSync(join(fixturesDir, 'isTrusted.zkir'), 'utf-8');
 
-describe('MidnightProver', () => {
-  let prover: MidnightProver;
+describe('MoonproofProver', () => {
+  let prover: MoonproofProver;
 
   beforeAll(() => {
     initTracing('warn');
-    prover = new MidnightProver();
+    prover = new MoonproofProver();
   });
 
   // =========================================================================
@@ -22,9 +22,9 @@ describe('MidnightProver', () => {
 
   describe('instantiation', () => {
     it('should load the native binary and construct', () => {
-      const p = new MidnightProver();
+      const p = new MoonproofProver();
       expect(p).toBeDefined();
-      expect(p).toBeInstanceOf(MidnightProver);
+      expect(p).toBeInstanceOf(MoonproofProver);
     });
   });
 

@@ -11,7 +11,7 @@ const __wasi = new __WASI({
   version: 'preview1',
 })
 
-const __wasmUrl = new URL('./midnight-prover.wasm32-wasi.wasm', import.meta.url).href
+const __wasmUrl = new URL('./moonproof-native-prover.wasm32-wasi.wasm', import.meta.url).href
 const __emnapiContext = __emnapiGetDefaultContext()
 
 
@@ -32,7 +32,7 @@ const {
   asyncWorkPoolSize: 4,
   wasi: __wasi,
   onCreateWorker() {
-    const worker = new Worker(new URL('./wasi-worker-browser.mjs', import.meta.url), {
+    const worker = new Worker(new URL('@moonproof/native-prover-wasm32-wasi/wasi-worker-browser.mjs', import.meta.url), {
       type: 'module',
     })
 
@@ -56,5 +56,5 @@ const {
   },
 })
 export default __napiModule.exports
-export const MidnightProver = __napiModule.exports.MidnightProver
+export const MoonproofProver = __napiModule.exports.MoonproofProver
 export const initTracing = __napiModule.exports.initTracing

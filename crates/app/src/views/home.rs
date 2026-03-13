@@ -14,7 +14,7 @@ pub fn HomeView() -> Element {
         div { class: "page",
             div { class: "page-header",
                 h1 { class: "page-title", "Dashboard" }
-                p { class: "page-desc", "Zero-knowledge proof generation for Midnight." }
+                p { class: "page-desc", "ZK proof generation for the Midnight blockchain." }
             }
 
             div { class: "cards",

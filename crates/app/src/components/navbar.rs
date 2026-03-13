@@ -8,7 +8,7 @@ pub fn Navbar() -> Element {
         div { class: "nav",
             div { class: "nav-left",
                 Link { to: Route::Home, class: "nav-brand",
-                    "Midnight Proof"
+                    "Moonproof"
                 }
             }
             div { class: "nav-right",

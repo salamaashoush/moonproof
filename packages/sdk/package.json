@@ -1,0 +1,38 @@
+{
+  "name": "@moonproof/sdk",
+  "version": "0.1.0",
+  "description": "ZK proof generation SDK for the Midnight blockchain — local and remote proving providers",
+  "type": "module",
+  "main": "dist/index.js",
+  "module": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": "./dist/index.js",
+      "types": "./dist/index.d.ts"
+    }
+  },
+  "license": "MIT",
+  "keywords": [
+    "midnight",
+    "moonproof",
+    "zk-snark",
+    "proof-generation",
+    "proof-provider"
+  ],
+  "engines": {
+    "node": ">= 18"
+  },
+  "scripts": {
+    "build": "tsc",
+    "test": "bun test",
+    "check": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@moonproof/native-prover": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^25.5.0",
+    "typescript": "^5.9.3"
+  }
+}

@@ -1,16 +1,16 @@
 [package]
-name = "midnight-proof-server"
+name = "moonproof-server"
 version.workspace = true
 authors.workspace = true
 edition.workspace = true
-description = "HTTP proof server compatible with the Midnight proof-server protocol"
+description = "HTTP proof server for Moonproof, compatible with the Midnight proof-server protocol"
 
 [[bin]]
-name = "midnight-proof-server"
+name = "moonproof-server"
 path = "src/main.rs"
 
 [dependencies]
-midnight-prover-core.workspace = true
+moonproof-prover.workspace = true
 midnight-zkir.workspace = true
 midnight-transient-crypto.workspace = true
 midnight-base-crypto.workspace = true

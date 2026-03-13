@@ -1,16 +1,15 @@
 #![deny(clippy::all)]
 
-//! NAPI bindings for Midnight proof generation.
+//! Moonproof SDK — NAPI bindings for ZK proof generation on the Midnight blockchain.
 //!
 //! Provides native Node.js bindings (via NAPI-RS) for parsing Compact-compiled
-//! ZKIR circuits, analyzing circuit sizes, and generating proofs.
+//! ZKIR circuits, analyzing circuit sizes, and generating zk-SNARK proofs.
 //!
-//! Proof generation uses the standard Midnight protocol with `ProofPreimage`
-//! and `ProvingKeyMaterial`, matching the official Docker proof-server.
+//! Compatible with the Midnight binary protocol (`ProofPreimage` + `ProvingKeyMaterial`).
 
 use std::sync::Arc;
 
-use midnight_prover_core::{
+use moonproof_prover::{
     tagged_deserialize, tagged_serialize, IrSource, ProofPreimage,
     ProverEngine, ProvingKeyMaterial, Fr,
 };
@@ -32,30 +31,30 @@ pub fn init_tracing(level: Option<String>) {
 }
 
 // ============================================================================
-// MidnightProver
+// MoonproofProver
 // ============================================================================
 
-/// The main proof generator. Wraps the Midnight ZK proving pipeline.
+/// ZK proof generator for the Midnight blockchain.
 ///
 /// Supports Compact ZKIR v2 format (the format output by the Compact compiler).
-/// SRS parameters are downloaded on demand from the Midnight S3 bucket.
+/// SRS parameters are downloaded on demand and cached locally.
 ///
 /// ```ts
-/// const prover = new MidnightProver();
+/// const prover = new MoonproofProver();
 /// const k = prover.getCircuitK(zkirJson);
 /// // For actual proving, use the binary protocol via prove()
 /// ```
 #[napi]
-pub struct MidnightProver {
+pub struct MoonproofProver {
     engine: Arc<ProverEngine>,
 }
 
 #[napi]
-impl MidnightProver {
+impl MoonproofProver {
     /// Creates a new prover instance.
     ///
-    /// SRS parameters are automatically downloaded from the Midnight S3 bucket
-    /// and cached locally in the default data directory.
+    /// SRS parameters are automatically downloaded and cached locally
+    /// in the default data directory.
     #[napi(constructor)]
     pub fn new() -> Result<Self> {
         let engine = ProverEngine::from_env()
@@ -66,7 +65,7 @@ impl MidnightProver {
     }
 
     /// Pre-fetch SRS parameters for a given circuit size.
-    /// Downloads from the Midnight S3 bucket if not already cached.
+    /// Downloads if not already cached.
     #[napi(ts_return_type = "Promise<void>")]
     pub fn fetch_srs(&self, k: u8) -> AsyncTask<FetchSrsTask> {
         AsyncTask::new(FetchSrsTask {
@@ -95,7 +94,7 @@ impl MidnightProver {
         })
     }
 
-    /// Generates a zk-SNARK proof using the standard Midnight binary protocol.
+    /// Generates a zk-SNARK proof using the Midnight binary protocol.
     ///
     /// @param requestBytes - Binary tagged `(ProofPreimage, ProvingKeyMaterial, Option<Fr>)`.
     ///   This is the same format sent by `httpClientProofProvider` from the Midnight JS SDK.

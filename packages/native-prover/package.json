@@ -1,7 +1,7 @@
 {
-  "name": "@midnight-ntwrk/prover-sdk",
+  "name": "@moonproof/native-prover",
   "version": "0.1.0",
-  "description": "Midnight Proof Generation SDK - Native (Rust) and WASM support",
+  "description": "Native NAPI-RS bindings for ZK proof generation on the Midnight blockchain",
   "main": "index.js",
   "module": "index.mjs",
   "types": "index.d.ts",
@@ -18,6 +18,7 @@
   "keywords": [
     "napi-rs",
     "midnight",
+    "moonproof",
     "zk-snark",
     "proof-generation",
     "plonk",
@@ -29,13 +30,13 @@
     "index.js",
     "index.mjs",
     "browser.js",
-    "midnight-prover.wasi-browser.js",
-    "midnight-prover.wasi.cjs",
+    "moonproof-native-prover.wasi-browser.js",
+    "moonproof-native-prover.wasi.cjs",
     "wasi-worker-browser.mjs",
     "wasi-worker.mjs"
   ],
   "napi": {
-    "binaryName": "midnight-prover",
+    "binaryName": "moonproof-native-prover",
     "targets": [
       "x86_64-pc-windows-msvc",
       "x86_64-apple-darwin",
@@ -85,19 +86,19 @@
     "@napi-rs/wasm-runtime": "^1.1.1"
   },
   "optionalDependencies": {
-    "@midnight-ntwrk/prover-sdk-android-arm-eabi": "0.1.0",
-    "@midnight-ntwrk/prover-sdk-android-arm64": "0.1.0",
-    "@midnight-ntwrk/prover-sdk-darwin-arm64": "0.1.0",
-    "@midnight-ntwrk/prover-sdk-darwin-x64": "0.1.0",
-    "@midnight-ntwrk/prover-sdk-freebsd-x64": "0.1.0",
-    "@midnight-ntwrk/prover-sdk-linux-arm-gnueabihf": "0.1.0",
-    "@midnight-ntwrk/prover-sdk-linux-arm64-gnu": "0.1.0",
-    "@midnight-ntwrk/prover-sdk-linux-arm64-musl": "0.1.0",
-    "@midnight-ntwrk/prover-sdk-linux-x64-gnu": "0.1.0",
-    "@midnight-ntwrk/prover-sdk-linux-x64-musl": "0.1.0",
-    "@midnight-ntwrk/prover-sdk-wasm32-wasi": "0.1.0",
-    "@midnight-ntwrk/prover-sdk-win32-arm64-msvc": "0.1.0",
-    "@midnight-ntwrk/prover-sdk-win32-ia32-msvc": "0.1.0",
-    "@midnight-ntwrk/prover-sdk-win32-x64-msvc": "0.1.0"
+    "@moonproof/native-prover-android-arm-eabi": "0.1.0",
+    "@moonproof/native-prover-android-arm64": "0.1.0",
+    "@moonproof/native-prover-darwin-arm64": "0.1.0",
+    "@moonproof/native-prover-darwin-x64": "0.1.0",
+    "@moonproof/native-prover-freebsd-x64": "0.1.0",
+    "@moonproof/native-prover-linux-arm-gnueabihf": "0.1.0",
+    "@moonproof/native-prover-linux-arm64-gnu": "0.1.0",
+    "@moonproof/native-prover-linux-arm64-musl": "0.1.0",
+    "@moonproof/native-prover-linux-x64-gnu": "0.1.0",
+    "@moonproof/native-prover-linux-x64-musl": "0.1.0",
+    "@moonproof/native-prover-wasm32-wasi": "0.1.0",
+    "@moonproof/native-prover-win32-arm64-msvc": "0.1.0",
+    "@moonproof/native-prover-win32-ia32-msvc": "0.1.0",
+    "@moonproof/native-prover-win32-x64-msvc": "0.1.0"
   }
 }

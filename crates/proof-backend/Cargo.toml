@@ -1,17 +1,17 @@
 [package]
-name = "proof-backend"
+name = "moonproof-backend"
 version.workspace = true
 edition.workspace = true
 authors.workspace = true
 license = "MIT"
-description = "ProverBackend trait and implementations for local/remote ZK proving"
+description = "ProverBackend trait with local and remote implementations for Moonproof"
 
 [lints]
 workspace = true
 
 [features]
 default = []
-local = ["dep:midnight-prover-core"]
+local = ["dep:moonproof-prover"]
 
 [dependencies]
 async-trait = { workspace = true }
@@ -23,4 +23,4 @@ reqwest = { workspace = true }
 tracing = { workspace = true }
 
 # Optional: only pulled in with the "local" feature
-midnight-prover-core = { workspace = true, optional = true }
+moonproof-prover = { workspace = true, optional = true }

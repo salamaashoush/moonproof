@@ -5,19 +5,19 @@ members = [
     "crates/proof-server",
     "crates/proof-backend",
     "crates/app",
-    "packages/midnight-prover",
+    "packages/native-prover",
 ]
 
 [workspace.package]
 version = "0.1.0"
-authors = ["Midnight Team"]
+authors = ["sashoush"]
 edition = "2021"
-description = "Cross-platform Midnight proof generation app"
+description = "Third-party ZK proof generation toolkit for the Midnight blockchain"
 
 [workspace.dependencies]
 # Internal crates
-midnight-prover-core = { path = "crates/prover" }
-proof-backend = { path = "crates/proof-backend" }
+moonproof-prover = { path = "crates/prover" }
+moonproof-backend = { path = "crates/proof-backend" }
 
 # Serialization
 serde = { version = "1", features = ["derive"] }

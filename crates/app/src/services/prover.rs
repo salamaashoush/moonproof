@@ -1,5 +1,5 @@
 use dioxus::prelude::*;
-use proof_backend::{BackendMode, ProverBackend};
+use moonproof_backend::{BackendMode, ProverBackend};
 
 use crate::state::{AppState, ProofResult, ProvingStatus};
 
@@ -13,10 +13,10 @@ pub async fn generate_proof(zkir: String, witness: String) {
 
     let backend: Box<dyn ProverBackend> = match mode {
         BackendMode::Local => Box::new(
-            proof_backend::local::LocalBackend::new()
+            moonproof_backend::local::LocalBackend::new()
                 .expect("Failed to initialize local backend"),
         ),
-        BackendMode::Remote => Box::new(proof_backend::remote::RemoteBackend::new(server_url)),
+        BackendMode::Remote => Box::new(moonproof_backend::remote::RemoteBackend::new(server_url)),
     };
 
     match backend.prove(&zkir, &witness).await {

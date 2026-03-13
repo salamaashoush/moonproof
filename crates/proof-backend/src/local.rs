@@ -4,19 +4,19 @@ use crate::{BackendError, BackendHealth, CircuitInfo, ProofOutput, ProverBackend
 
 /// Local proving backend for desktop use.
 ///
-/// When the `local` feature is enabled, delegates to `midnight-prover-core`
+/// When the `local` feature is enabled, delegates to `moonproof-prover`
 /// for ZKIR parsing and circuit analysis. Full proving requires the standard
 /// Midnight binary protocol (ProofPreimage + ProvingKeyMaterial).
 #[derive(Debug)]
 pub struct LocalBackend {
     #[cfg(feature = "local")]
-    engine: midnight_prover_core::ProverEngine,
+    engine: moonproof_prover::ProverEngine,
 }
 
 impl LocalBackend {
     #[cfg(feature = "local")]
     pub fn new() -> std::result::Result<Self, String> {
-        let engine = midnight_prover_core::ProverEngine::from_env()
+        let engine = moonproof_prover::ProverEngine::from_env()
             .map_err(|e| format!("Failed to init prover: {e}"))?;
         Ok(Self { engine })
     }
@@ -32,9 +32,9 @@ impl LocalBackend {
 impl ProverBackend for LocalBackend {
     async fn prove(&self, zkir_json: &str, _witness_json: &str) -> Result<ProofOutput> {
         // Parse ZKIR to validate and get circuit info
-        let ir = midnight_prover_core::ProverEngine::parse_zkir(zkir_json)
+        let ir = moonproof_prover::ProverEngine::parse_zkir(zkir_json)
             .map_err(|e| BackendError::ProvingFailed(e.to_string()))?;
-        let k = midnight_prover_core::ProverEngine::circuit_k(&ir);
+        let k = moonproof_prover::ProverEngine::circuit_k(&ir);
 
         // Full proving requires the binary ProofPreimage protocol.
         // This JSON API exists for circuit analysis only.
@@ -56,7 +56,7 @@ impl ProverBackend for LocalBackend {
     }
 
     async fn circuit_info(&self, zkir_json: &str) -> Result<CircuitInfo> {
-        let ir = midnight_prover_core::ProverEngine::parse_zkir(zkir_json)
+        let ir = moonproof_prover::ProverEngine::parse_zkir(zkir_json)
             .map_err(|e| BackendError::InvalidInput(e.to_string()))?;
         let model = ir.model();
 
