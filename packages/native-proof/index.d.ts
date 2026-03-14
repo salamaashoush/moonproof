@@ -6,11 +6,8 @@
  * Supports Compact ZKIR v2 format (the format output by the Compact compiler).
  * SRS parameters are downloaded on demand and cached locally.
  *
- * ```ts
- * const prover = new MoonproofProver();
- * const k = prover.getCircuitK(zkirJson);
- * // For actual proving, use the binary protocol via prove()
- * ```
+ * Includes built-in key resolution for ZSwap and Dust circuits,
+ * matching the official Midnight proof server behavior.
  */
 export declare class MoonproofProver {
   /**
@@ -32,15 +29,17 @@ export declare class MoonproofProver {
   /**
    * Generates a zk-SNARK proof using the Midnight binary protocol.
    *
-   * @param requestBytes - Binary tagged `(ProofPreimage, ProvingKeyMaterial, Option<Fr>)`.
-   *   This is the same format sent by `httpClientProofProvider` from the Midnight JS SDK.
-   * @returns Promise<Buffer> - Binary tagged `Proof`.
+   * @param requestBytes - Binary tagged `(ProofPreimageVersioned, Option<ProvingKeyMaterial>, Option<Fr>)`.
+   *   This is the same format sent by the Midnight JS SDK.
+   *   If ProvingKeyMaterial is None, built-in key resolution is used
+   *   for ZSwap and Dust circuits.
+   * @returns Promise<Buffer> - Binary tagged `ProofVersioned`.
    */
   prove(requestBytes: Buffer): Promise<Buffer>
   /**
    * Check a proof preimage without generating a proof.
    *
-   * @param requestBytes - Binary tagged `(ProofPreimage, Vec<u8>)` where
+   * @param requestBytes - Binary tagged `(ProofPreimageVersioned, Option<Vec<u8>>)` where
    *   the second element is the tagged IrSource.
    * @returns Promise<Buffer> - Binary tagged `Vec<Option<u64>>` (pi_skips).
    */
@@ -55,5 +54,8 @@ export interface CircuitInfo {
   rows: number
 }
 
-/** Initialize tracing/logging. Call once at startup. */
+/**
+ * Initialize tracing/logging. Call once at startup.
+ * No-op on WASM targets.
+ */
 export declare function initTracing(level?: string | undefined | null): void

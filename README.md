@@ -2,7 +2,7 @@
 
 Third-party ZK proof generation toolkit for the [Midnight](https://midnight.network) blockchain.
 
-Moonproof provides a desktop app, HTTP proof server, and Node.js SDK for generating zk-SNARK proofs compatible with Midnight's Compact smart contract language.
+Drop-in replacement for the official Midnight proof server and `@midnight-ntwrk/midnight-js-http-client-proof-provider`. Supports both remote (HTTP) and local (native) proof generation.
 
 > **Note:** This is an independent, community project — not affiliated with or endorsed by Midnight Network.
 
@@ -10,42 +10,73 @@ Moonproof provides a desktop app, HTTP proof server, and Node.js SDK for generat
 
 | Crate / Package | Description |
 |---|---|
-| `crates/prover` | Core proof engine (`moonproof-prover`) wrapping the Midnight ZKIR v2 pipeline |
+| `crates/prover` | Core proof engine (`moonproof-prover`) — ZKIR v2 pipeline, built-in ZSwap/Dust key resolution |
 | `crates/proof-backend` | `ProverBackend` trait with local and remote implementations |
-| `crates/proof-server` | HTTP proof server (port 6300), compatible with the Midnight proof-server protocol |
+| `crates/proof-server` | HTTP proof server (port 6300), 100% compatible with the Midnight proof-server protocol |
 | `crates/app` | Dioxus desktop/web GUI |
-| `packages/native-prover` | `@moonproof/native-prover` — NAPI-RS bindings for Node.js + WASM |
-| `packages/sdk` | `@moonproof/sdk` — TypeScript SDK with local and remote proving providers |
+| `packages/native-proof` | `@moonproof/native-proof` — NAPI-RS native bindings + WASM (wasm32-wasip1-threads) |
+| `packages/sdk` | `@moonproof/sdk` — TypeScript SDK, drop-in for `@midnight-ntwrk/midnight-js-http-client-proof-provider` |
 
 ## SDK
 
-The `@moonproof/sdk` package provides two proving providers compatible with the Midnight JS SDK's `ProvingProvider` interface:
+The `@moonproof/sdk` exports drop-in factory functions matching the official Midnight API:
 
 ```typescript
-import { LocalProvingProvider, HttpProvingProvider } from "@moonproof/sdk";
+// Drop-in replacement — just change the import
+// Before: import { httpClientProofProvider } from "@midnight-ntwrk/midnight-js-http-client-proof-provider";
+import { httpClientProofProvider } from "@moonproof/sdk";
 
-// Local proving — runs the Rust prover in-process via native bindings
-const local = new LocalProvingProvider();
+// Transaction-level proving (used by deployContract / findDeployedContract)
+const proofProvider = httpClientProofProvider(url, zkConfigProvider);
+const provenTx = await proofProvider.proveTx(unprovenTx);
 
-// Remote proving — delegates to a Moonproof or Midnight proof server
-const remote = new HttpProvingProvider("http://localhost:6300");
-
-// Both implement the same ProvingProvider interface
-const proof = await local.prove(serializedPreimage, "circuit-id");
+// Circuit-level proving
+import { httpClientProvingProvider } from "@moonproof/sdk";
+const provingProvider = httpClientProvingProvider(url, zkConfigProvider);
+const proof = await provingProvider.prove(serializedPreimage, "circuit-id");
 ```
+
+### Local native proving
+
+```typescript
+import { localProofProvider, localProvingProvider } from "@moonproof/sdk";
+
+// Transaction-level (same interface as httpClientProofProvider)
+const proofProvider = localProofProvider(zkConfigProvider);
+
+// Circuit-level (same interface as httpClientProvingProvider)
+const provingProvider = localProvingProvider(zkConfigProvider);
+```
+
+### Fallback mode
+
+```typescript
+import {
+  FallbackProofProvider,
+  localProvingProvider,
+  httpClientProvingProvider,
+  createProofProvider,
+} from "@moonproof/sdk";
+
+// Try local first, fall back to remote on failure
+const provingProvider = new FallbackProofProvider(
+  localProvingProvider(zkConfigProvider),
+  httpClientProvingProvider(url, zkConfigProvider),
+);
+const proofProvider = createProofProvider(provingProvider);
+```
+
+### Built-in key resolution
+
+Both the proof server and native prover automatically resolve ZSwap and Dust circuit keys (`midnight/zswap/spend`, `midnight/zswap/output`, `midnight/zswap/sign`, `midnight/dust/spend`) from the Midnight S3 bucket. No manual key management needed for wallet balance proofs.
 
 ## Prerequisites
 
 - Rust toolchain (edition 2021)
 - Node.js >= 18 (for the SDK)
 - Bun (for building/testing the SDK)
-- SRS parameters: download `bls_filecoin_2p19` into `./srs/`
 
-```bash
-mkdir -p srs
-curl -L -o srs/bls_filecoin_2p19 \
-  https://midnight-s3-fileshare-dev-eu-west-1.s3.eu-west-1.amazonaws.com/bls_filecoin_2p19
-```
+SRS parameters are downloaded automatically on demand — no manual setup required.
 
 ## Build
 
@@ -54,7 +85,10 @@ curl -L -o srs/bls_filecoin_2p19 \
 cargo build --release
 
 # Build native prover (NAPI binary)
-cd packages/native-prover && bun run build
+cd packages/native-proof && bun run build
+
+# Build native prover (WASM)
+cd packages/native-proof && bun run build:wasm
 
 # Build TypeScript SDK
 cd packages/sdk && bun run build
@@ -74,11 +108,27 @@ docker build -f Dockerfile.proof-server -t moonproof-server .
 docker run -p 6300:6300 moonproof-server
 ```
 
+## Proof Server API
+
+All endpoints match the official Midnight proof-server protocol:
+
+| Endpoint | Method | Description |
+|---|---|---|
+| `/prove` | POST | Generate proof (binary `ProofPreimageVersioned` body) |
+| `/check` | POST | Check proof preimage constraints |
+| `/k` | POST | Extract circuit size from ZKIR |
+| `/health` | GET | Health check |
+| `/version` | GET | Server version (plain text) |
+| `/ready` | GET | Readiness check with job status |
+| `/proof-versions` | GET | Supported proof versions (`["V2"]`) |
+| `/fetch-params/:k` | GET | Pre-fetch SRS for circuit size |
+| `/api/circuit-info` | POST | JSON circuit analysis |
+
 ## Test
 
 ```bash
 # Native prover tests
-cd packages/native-prover && bun test
+cd packages/native-proof && bun test
 
 # SDK tests
 cd packages/sdk && bun test

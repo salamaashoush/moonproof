@@ -5,15 +5,15 @@
   "description": "Third-party ZK proof generation toolkit for the Midnight blockchain — desktop app, HTTP server, and Node.js SDK",
   "type": "module",
   "workspaces": [
-    "packages/native-prover",
+    "packages/native-proof",
     "packages/sdk"
   ],
   "scripts": {
-    "build:native": "cd packages/native-prover && bun run build:native",
-    "build:wasm": "cd packages/native-prover && bun run build:wasm",
+    "build:native": "cd packages/native-proof && bun run build:native",
+    "build:wasm": "cd packages/native-proof && bun run build:wasm",
     "build:sdk": "cd packages/sdk && bun run build",
     "test": "bun run test:native && bun run test:sdk",
-    "test:native": "cd packages/native-prover && bun test",
+    "test:native": "cd packages/native-proof && bun test",
     "test:sdk": "cd packages/sdk && bun test"
   },
   "license": "MIT"

@@ -4,18 +4,19 @@
 
 Rust workspace with 4 crates + 2 npm packages:
 
-- `crates/prover` — `moonproof-prover`: ProverEngine, SrsManager, wraps Midnight ZKIR v2
+- `crates/prover` — `moonproof-prover`: ProverEngine with built-in ZSwap/Dust key resolution, wraps Midnight ZKIR v2
 - `crates/proof-backend` — `moonproof-backend`: ProverBackend trait, LocalBackend (feature-gated on `local`), RemoteBackend
-- `crates/proof-server` — `moonproof-server`: Axum HTTP server on port 6300, Midnight proof-server compatible
+- `crates/proof-server` — `moonproof-server`: Axum HTTP server on port 6300, 100% Midnight proof-server compatible
 - `crates/app` — `moonproof-app`: Dioxus desktop/web GUI
-- `packages/native-prover` — `@moonproof/native-prover`: NAPI-RS bindings (MoonproofProver class)
-- `packages/sdk` — `@moonproof/sdk`: TypeScript SDK with LocalProvingProvider and HttpProvingProvider
+- `packages/native-proof` — `@moonproof/native-proof`: NAPI-RS v3 bindings (MoonproofProver class), supports native + WASM
+- `packages/sdk` — `@moonproof/sdk`: TypeScript SDK, drop-in replacement for `@midnight-ntwrk/midnight-js-http-client-proof-provider`
 
 ## Key Dependencies
 
 - Midnight ledger crates from `github.com/midnightntwrk/midnight-ledger.git` (branch: main)
-- SRS files: BLS12-381 Filecoin ceremony params in `./srs/` directory
-- NAPI-RS v3 for Node.js native bindings
+- `midnight-zswap` and `midnight-ledger` for built-in key resolution (ZSWAP_EXPECTED_FILES, DUST_EXPECTED_FILES)
+- SRS files: downloaded on demand from Midnight S3 bucket, cached locally
+- NAPI-RS v3 with `tokio_rt` feature for shared async runtime
 
 ## Build Commands
 
@@ -23,35 +24,83 @@ Rust workspace with 4 crates + 2 npm packages:
 cargo build                                       # All Rust crates
 cargo build -p moonproof-backend --features local  # With local prover
 cargo run -p moonproof-server                      # HTTP proof server
-cd packages/native-prover && bun run build         # NAPI native binary
+cd packages/native-proof && bun run build          # NAPI native binary
+cd packages/native-proof && bun run build:wasm     # WASM build (wasm32-wasip1-threads)
 cd packages/sdk && bun run build                   # TypeScript SDK
 ```
 
-## SDK Provider Interface
+## SDK — Drop-in API
 
-The SDK implements `ProvingProvider` compatible with Midnight's `@midnight-ntwrk/ledger`:
+The SDK exports factory functions that match the official `@midnight-ntwrk/midnight-js-http-client-proof-provider` API:
 
 ```typescript
-interface ProvingProvider {
-  check(serializedPreimage: Uint8Array, keyLocation: string): Promise<(bigint | undefined)[]>;
-  prove(serializedPreimage: Uint8Array, keyLocation: string, overwriteBindingInput?: bigint): Promise<Uint8Array>;
-}
+// Drop-in replacement — just change the import
+import { httpClientProofProvider, httpClientProvingProvider } from "@moonproof/sdk";
+
+// Transaction-level (used by deployContract / findDeployedContract)
+const proofProvider = httpClientProofProvider(url, zkConfigProvider);
+
+// Circuit-level
+const provingProvider = httpClientProvingProvider(url, zkConfigProvider);
 ```
 
-- `LocalProvingProvider` — in-process proving via native Rust engine
-- `HttpProvingProvider` — remote proving via HTTP proof server
+### Factory functions
+
+| Function | Returns | Description |
+|---|---|---|
+| `httpClientProvingProvider(url, zkConfigProvider, config?)` | `ProvingProvider` | Circuit-level, drop-in for official |
+| `httpClientProofProvider(url, zkConfigProvider, config?)` | `ProofProvider` | Transaction-level, drop-in for official |
+| `localProvingProvider(zkConfigProvider?, config?)` | `ProvingProvider` | Native in-process proving |
+| `localProofProvider(zkConfigProvider?, config?)` | `ProofProvider` | Native in-process, transaction-level |
+
+### Classes (advanced use)
+
+| Class | Description |
+|---|---|
+| `HttpProofProvider` | HTTP proving with retry logic, timeout, health/ready checks |
+| `LocalProofProvider` | Native proving with SRS pre-fetch, circuit info helpers |
+| `FallbackProofProvider` | Tries primary provider, falls back to secondary on failure |
+| `createProofProvider(provingProvider)` | Wraps circuit-level `ProvingProvider` into transaction-level `ProofProvider` |
+
+### Two-layer proving architecture
+
+- `ProvingProvider` — circuit-level: `prove()`, `check()` (operates on binary payloads)
+- `ProofProvider` — transaction-level: `proveTx()` (used by midnight-js-contracts)
+- `createProofProvider()` bridges the two using `CostModel.initialCostModel()` from `@midnight-ntwrk/ledger-v7`
+
+## Built-in Key Resolution
+
+The shared `ProverEngine` (in `crates/prover`) automatically resolves ZSwap and Dust circuit keys:
+
+- `midnight/zswap/spend`, `midnight/zswap/output`, `midnight/zswap/sign`
+- `midnight/dust/spend`
+
+Key files are fetched on demand from the Midnight S3 bucket using `MidnightDataProvider` with proper `ZSWAP_EXPECTED_FILES` / `DUST_EXPECTED_FILES` registration (SHA-256 verified).
+
+Resolution order: client-provided key material (via `zkConfigProvider`) takes priority over built-in keys.
+
+This is shared between the proof server and native-proof — both use `ProverEngine::prove_preimage()`.
 
 ## Proof Server Endpoints
 
-- `POST /prove` — Generate proof (binary ZKIR body)
+All endpoints match the official Midnight proof-server binary protocol:
+
+- `POST /prove` — Generate proof (binary `ProofPreimageVersioned` + optional `ProvingKeyMaterial` + optional `Fr`)
+- `POST /check` — Check proof preimage (binary `ProofPreimageVersioned` + optional IR)
 - `POST /k` — Extract circuit k from ZKIR
-- `POST /check` — Check proof preimage
-- `GET /health` — Health check
-- `GET /version` — Server version info
-- `GET /ready` — Readiness check
-- `GET /proof-versions` — Supported proof types
+- `GET /health` — `{"status":"ok","timestamp":"..."}`
+- `GET /version` — Plain text version string
+- `GET /ready` — `{"status":"ok","jobsProcessing":0,"jobsPending":0,"jobCapacity":0,"timestamp":"..."}`
+- `GET /proof-versions` — `["V2"]`
 - `GET /fetch-params/:k` — Pre-fetch SRS for circuit size
-- `POST /api/circuit-info` — JSON circuit analysis
+- `POST /api/circuit-info` — JSON circuit analysis (extended, not in official)
+
+## Binary Protocol
+
+- Request: tagged serialization with `midnight-serialize` (`"midnight:<tag>:"` prefix)
+- `ProofPreimageVersioned` (tag: `"proof-preimage-versioned"`, discriminant `1u8` = V2)
+- `ProofVersioned` (tag: `"proof-versioned"`, discriminant `1u8` = V2)
+- SDK uses `createProvingPayload`, `createCheckPayload`, `parseCheckResult` from `@midnight-ntwrk/ledger-v7`
 
 ## Code Standards
 
@@ -59,3 +108,4 @@ interface ProvingProvider {
 - Complete solutions only, no placeholders
 - Proper error handling throughout
 - Use workspace dependencies when available
+- Shared logic goes in `crates/prover`, not duplicated between server and native-proof

@@ -29,7 +29,8 @@
     "check": "tsc --noEmit"
   },
   "dependencies": {
-    "@moonproof/native-prover": "workspace:*"
+    "@moonproof/native-proof": "workspace:*",
+    "@midnight-ntwrk/ledger-v7": "^7.0.0"
   },
   "devDependencies": {
     "@types/node": "^25.5.0",

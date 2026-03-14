@@ -17,6 +17,7 @@ use rand::rngs::OsRng;
 use tracing::{debug, info};
 
 use crate::error::ProverError;
+use crate::resolver::BuiltinResolver;
 
 /// Result of a proof generation.
 #[derive(Debug, Clone)]
@@ -35,6 +36,9 @@ pub struct ProofResult {
 ///
 /// Uses midnight-ledger's ZKIR v2 pipeline to generate proofs for
 /// circuits compiled by the Compact compiler.
+///
+/// Includes built-in key resolution for ZSwap and Dust circuits,
+/// matching the official Midnight proof server behavior.
 pub struct ProverEngine {
     params: Arc<MidnightDataProvider>,
 }
@@ -98,15 +102,20 @@ impl ProverEngine {
             .map_err(|e| ProverError::SrsLoad(format!("Failed to fetch SRS for k={k}: {e}")))
     }
 
-    /// Generates a proof using a `ProofPreimage` and `ProvingKeyMaterial`.
+    /// Generates a proof using a `ProofPreimage` and optional `ProvingKeyMaterial`.
     ///
-    /// This matches the midnight-ledger proof-server protocol: the client
-    /// sends a serialized `(ProofPreimage, ProvingKeyMaterial, Option<Fr>)`
-    /// and the prover generates a proof.
+    /// If `proving_key_material` is `Some`, it is used directly (inline resolution).
+    /// If `None`, built-in key resolution is attempted for ZSwap/Dust circuits
+    /// using the key location from the proof preimage.
+    ///
+    /// This matches the official midnight-ledger proof-server behavior:
+    /// - Client-provided key material takes priority
+    /// - Built-in keys (ZSwap spend/output/sign, Dust spend) are resolved
+    ///   from `MidnightDataProvider` when no key material is provided
     pub async fn prove_preimage(
         &self,
         preimage: &ProofPreimage,
-        proving_key_material: ProvingKeyMaterial,
+        proving_key_material: Option<ProvingKeyMaterial>,
         binding_input: Option<Fr>,
     ) -> Result<ProofResult, ProverError> {
         let start = Instant::now();
@@ -120,9 +129,13 @@ impl ProverEngine {
             preimage.clone()
         };
 
-        // Create a resolver that returns the provided key material
-        let resolver = InlineResolver {
-            key_material: Some(proving_key_material),
+        // Build a resolver that tries inline key material first,
+        // then falls back to built-in ZSwap/Dust key resolution.
+        let builtin = BuiltinResolver::new()
+            .map_err(|e| ProverError::Proving(format!("Failed to init builtin resolver: {e}")))?;
+        let resolver = CombinedResolver {
+            inline: proving_key_material,
+            builtin,
         };
 
         // Use ProofPreimage::prove with IrSource as the ZKIR type
@@ -171,19 +184,25 @@ impl ProverEngine {
     }
 }
 
-/// A `Resolver` that provides inline key material.
+/// Combined resolver: tries inline key material first, then built-in resolution.
 ///
-/// Used when the client sends the proving key material along
-/// with the proof request (the standard Midnight protocol).
-struct InlineResolver {
-    key_material: Option<ProvingKeyMaterial>,
+/// This matches the official proof server behavior where client-provided
+/// key material takes priority over built-in ZSwap/Dust keys.
+struct CombinedResolver {
+    inline: Option<ProvingKeyMaterial>,
+    builtin: BuiltinResolver,
 }
 
-impl Resolver for InlineResolver {
+impl Resolver for CombinedResolver {
     async fn resolve_key(
         &self,
-        _key: KeyLocation,
+        key: KeyLocation,
     ) -> std::io::Result<Option<ProvingKeyMaterial>> {
-        Ok(self.key_material.clone())
+        // If inline key material was provided, use it
+        if let Some(ref km) = self.inline {
+            return Ok(Some(km.clone()));
+        }
+        // Otherwise try built-in resolution (ZSwap/Dust)
+        self.builtin.resolve_key(key).await
     }
 }
