@@ -8,6 +8,7 @@
 
 use std::sync::Arc;
 
+use axum::extract::DefaultBodyLimit;
 use axum::routing::{get, post};
 use axum::Router;
 use moonproof_prover::{MidnightDataProvider, ProverEngine};
@@ -49,6 +50,7 @@ async fn main() -> anyhow::Result<()> {
 
     let app = Router::new()
         // Midnight-compatible proof-server endpoints (binary protocol)
+        .route("/", get(handlers::root_health))
         .route("/health", get(handlers::health))
         .route("/version", get(handlers::version))
         .route("/ready", get(handlers::ready))
@@ -60,6 +62,7 @@ async fn main() -> anyhow::Result<()> {
         .route("/fetch-params/{k}", get(handlers::fetch_params))
         // Extended JSON API for testing/debugging
         .route("/api/circuit-info", post(handlers::circuit_info))
+        .layer(DefaultBodyLimit::max(256 * 1024 * 1024)) // 256MB for large proving keys
         .layer(CorsLayer::permissive())
         .layer(TraceLayer::new_for_http())
         .with_state(state);

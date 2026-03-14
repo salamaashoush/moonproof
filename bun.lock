@@ -5,8 +5,8 @@
     "": {
       "name": "midnight-proof-app",
     },
-    "packages/native-prover": {
-      "name": "@moonproof/native-prover",
+    "packages/native-proof": {
+      "name": "@moonproof/native-proof",
       "version": "0.1.0",
       "dependencies": {
         "@napi-rs/wasm-runtime": "^1.1.1",
@@ -20,27 +20,28 @@
         "typescript": "^5.9.3",
       },
       "optionalDependencies": {
-        "@moonproof/native-prover-android-arm-eabi": "0.1.0",
-        "@moonproof/native-prover-android-arm64": "0.1.0",
-        "@moonproof/native-prover-darwin-arm64": "0.1.0",
-        "@moonproof/native-prover-darwin-x64": "0.1.0",
-        "@moonproof/native-prover-freebsd-x64": "0.1.0",
-        "@moonproof/native-prover-linux-arm-gnueabihf": "0.1.0",
-        "@moonproof/native-prover-linux-arm64-gnu": "0.1.0",
-        "@moonproof/native-prover-linux-arm64-musl": "0.1.0",
-        "@moonproof/native-prover-linux-x64-gnu": "0.1.0",
-        "@moonproof/native-prover-linux-x64-musl": "0.1.0",
-        "@moonproof/native-prover-wasm32-wasi": "0.1.0",
-        "@moonproof/native-prover-win32-arm64-msvc": "0.1.0",
-        "@moonproof/native-prover-win32-ia32-msvc": "0.1.0",
-        "@moonproof/native-prover-win32-x64-msvc": "0.1.0",
+        "@moonproof/native-proof-android-arm-eabi": "0.1.0",
+        "@moonproof/native-proof-android-arm64": "0.1.0",
+        "@moonproof/native-proof-darwin-arm64": "0.1.0",
+        "@moonproof/native-proof-darwin-x64": "0.1.0",
+        "@moonproof/native-proof-freebsd-x64": "0.1.0",
+        "@moonproof/native-proof-linux-arm-gnueabihf": "0.1.0",
+        "@moonproof/native-proof-linux-arm64-gnu": "0.1.0",
+        "@moonproof/native-proof-linux-arm64-musl": "0.1.0",
+        "@moonproof/native-proof-linux-x64-gnu": "0.1.0",
+        "@moonproof/native-proof-linux-x64-musl": "0.1.0",
+        "@moonproof/native-proof-wasm32-wasi": "0.1.0",
+        "@moonproof/native-proof-win32-arm64-msvc": "0.1.0",
+        "@moonproof/native-proof-win32-ia32-msvc": "0.1.0",
+        "@moonproof/native-proof-win32-x64-msvc": "0.1.0",
       },
     },
     "packages/sdk": {
       "name": "@moonproof/sdk",
       "version": "0.1.0",
       "dependencies": {
-        "@moonproof/native-prover": "workspace:*",
+        "@midnight-ntwrk/ledger-v7": "^7.0.0",
+        "@moonproof/native-proof": "workspace:*",
       },
       "devDependencies": {
         "@types/node": "^25.5.0",
@@ -87,7 +88,9 @@
 
     "@inquirer/type": ["@inquirer/type@4.0.3", "", { "peerDependencies": { "@types/node": ">=18" }, "optionalPeers": ["@types/node"] }, "sha512-cKZN7qcXOpj1h+1eTTcGDVLaBIHNMT1Rz9JqJP5MnEJ0JhgVWllx7H/tahUp5YEK1qaByH2Itb8wLG/iScD5kw=="],
 
-    "@moonproof/native-prover": ["@moonproof/native-prover@workspace:packages/native-prover"],
+    "@midnight-ntwrk/ledger-v7": ["@midnight-ntwrk/ledger-v7@7.0.3", "", {}, "sha512-53mmWIWxW90EgIzMosNijmYqsAC3MjNCwckGdYcrfvonCY+ggysj9DxwH/7t78k6+m8A/BaPd+WJ+1q64i7JEg=="],
+
+    "@moonproof/native-proof": ["@moonproof/native-proof@workspace:packages/native-proof"],
 
     "@moonproof/sdk": ["@moonproof/sdk@workspace:packages/sdk"],
 

@@ -11,7 +11,7 @@ const __wasi = new __WASI({
   version: 'preview1',
 })
 
-const __wasmUrl = new URL('./moonproof-native-prover.wasm32-wasi.wasm', import.meta.url).href
+const __wasmUrl = new URL('./moonproof-native-proof.wasm32-wasi.wasm', import.meta.url).href
 const __emnapiContext = __emnapiGetDefaultContext()
 
 

@@ -31,21 +31,21 @@ COPY crates/prover/Cargo.toml crates/prover/Cargo.toml
 COPY crates/proof-server/Cargo.toml crates/proof-server/Cargo.toml
 COPY crates/proof-backend/Cargo.toml crates/proof-backend/Cargo.toml
 COPY crates/app/Cargo.toml crates/app/Cargo.toml
-COPY packages/moonproof-sdk/Cargo.toml packages/moonproof-sdk/Cargo.toml
+COPY packages/native-proof/Cargo.toml packages/native-proof/Cargo.toml
 
 # Create dummy source files for dependency caching
 RUN mkdir -p crates/prover/src && echo "pub fn dummy() {}" > crates/prover/src/lib.rs && \
     mkdir -p crates/proof-server/src && echo "fn main() {}" > crates/proof-server/src/main.rs && \
     mkdir -p crates/proof-backend/src && echo "pub fn dummy() {}" > crates/proof-backend/src/lib.rs && \
     mkdir -p crates/app/src && echo "fn main() {}" > crates/app/src/main.rs && \
-    mkdir -p packages/moonproof-sdk/src && echo "pub fn dummy() {}" > packages/moonproof-sdk/src/lib.rs
+    mkdir -p packages/native-proof/src && echo "pub fn dummy() {}" > packages/native-proof/src/lib.rs
 
 # Build dependencies only (cached layer)
 RUN cargo build --release -p moonproof-server 2>/dev/null || true
 
 # Copy real source
 COPY crates/ crates/
-COPY packages/moonproof-sdk/src/ packages/moonproof-sdk/src/
+COPY packages/native-proof/src/ packages/native-proof/src/
 
 # Build the proof server
 RUN cargo build --release -p moonproof-server

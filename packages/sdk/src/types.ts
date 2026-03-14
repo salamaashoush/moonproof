@@ -50,28 +50,32 @@ export interface ProvingProviderConfig {
 }
 
 /**
- * Resolves proving key material for a given circuit identifier.
+ * Transaction-level proof provider interface.
  *
- * Implementations should return the binary proving key material
- * in the Midnight tagged serialization format, or undefined if
- * the server should use its own keys.
+ * Compatible with the Midnight JS SDK's `ProofProvider` type used by
+ * `deployContract` and `findDeployedContract`. This is a higher-level
+ * interface than {@link ProvingProvider} — it operates on complete
+ * transactions rather than individual circuits.
+ *
+ * Use {@link createProofProvider} from the SDK to wrap a {@link ProvingProvider}
+ * into a `ProofProvider`.
  */
-export interface KeyMaterialProvider {
-  /**
-   * Get binary proving key material for a circuit.
-   *
-   * @param keyLocation - Circuit identifier
-   * @returns Proving key material bytes, or undefined to use server-side keys
-   */
-  getKeyMaterial(keyLocation: string): Promise<Uint8Array | undefined>;
+export interface ProofProvider {
+  proveTx(
+    unprovenTx: UnprovenTx,
+    partialProveTxConfig?: unknown,
+  ): Promise<unknown>;
+}
 
-  /**
-   * Get the ZKIR (zero-knowledge intermediate representation) for a circuit.
-   *
-   * @param keyLocation - Circuit identifier
-   * @returns ZKIR bytes, or undefined if not available
-   */
-  getZKIR(keyLocation: string): Promise<Uint8Array | undefined>;
+/**
+ * An unproven transaction from the Midnight SDK.
+ * Contains all circuits that need to be proven before submission.
+ */
+export interface UnprovenTx {
+  prove(
+    provingProvider: ProvingProvider,
+    costModel: unknown,
+  ): Promise<unknown>;
 }
 
 /**

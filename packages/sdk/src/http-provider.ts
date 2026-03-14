@@ -2,23 +2,47 @@
  * HTTP proving provider that connects to a remote Moonproof or Midnight proof server.
  *
  * Compatible with the Midnight proof-server binary protocol,
- * making it interchangeable with `httpClientProofProvider` from
+ * making it interchangeable with `httpClientProvingProvider` from
  * `@midnight-ntwrk/midnight-js-http-client-proof-provider`.
  */
 
+import {
+  createProvingPayload,
+  createCheckPayload,
+  parseCheckResult,
+} from "@midnight-ntwrk/ledger-v7";
+import type { ProvingKeyMaterial } from "@midnight-ntwrk/ledger-v7";
 import type {
   ProvingProvider,
   ProvingProviderConfig,
-  KeyMaterialProvider,
+  ProofProvider,
 } from "./types.js";
+import { createProofProvider } from "./proof-provider.js";
 
 const DEFAULT_TIMEOUT = 300_000;
 const MAX_RETRIES = 3;
 const RETRY_DELAYS = [1000, 2000, 4000];
 
-export interface HttpProvingProviderOptions extends ProvingProviderConfig {
-  /** Key material provider for resolving circuit proving keys. */
-  keyMaterialProvider?: KeyMaterialProvider;
+/**
+ * Minimal ZK config provider interface.
+ * Compatible with `ZKConfigProvider` from `@midnight-ntwrk/midnight-js-types`.
+ */
+export interface ZKConfigLike {
+  proverKey: Uint8Array;
+  verifierKey: Uint8Array;
+  zkir: Uint8Array;
+}
+
+/**
+ * Provider that resolves ZK config artifacts for a given circuit ID.
+ */
+export interface ZKConfigProviderLike {
+  get(circuitId: string): Promise<ZKConfigLike>;
+}
+
+export interface HttpProofProviderOptions extends ProvingProviderConfig {
+  /** ZK config provider for resolving circuit proving keys (prover key, verifier key, ZKIR). */
+  zkConfigProvider?: ZKConfigProviderLike;
 }
 
 /**
@@ -27,20 +51,28 @@ export interface HttpProvingProviderOptions extends ProvingProviderConfig {
  * Connects to a Moonproof server (`moonproof-server`) or any Midnight-compatible
  * proof server. Uses the same binary protocol as the official Midnight proof server.
  *
+ * Matches the behavior of `httpClientProvingProvider` from
+ * `@midnight-ntwrk/midnight-js-http-client-proof-provider`:
+ * - Resolves key material from `zkConfigProvider` using `keyLocation`
+ * - Constructs binary payloads using `createProvingPayload` from `@midnight-ntwrk/ledger-v7`
+ * - Parses check results using `parseCheckResult` from `@midnight-ntwrk/ledger-v7`
+ *
  * @example
  * ```ts
- * import { HttpProvingProvider } from "@moonproof/sdk";
+ * import { HttpProofProvider } from "@moonproof/sdk";
+ * import { NodeZkConfigProvider } from "@midnight-ntwrk/midnight-js-node-zk-config-provider";
  *
- * const provider = new HttpProvingProvider("http://localhost:6300");
+ * const zkConfigProvider = new NodeZkConfigProvider("/path/to/contract");
+ * const provider = new HttpProofProvider("http://localhost:6300", { zkConfigProvider });
  * const proof = await provider.prove(serializedPreimage, "my-circuit");
  * ```
  */
-export class HttpProvingProvider implements ProvingProvider {
+export class HttpProofProvider implements ProvingProvider {
   private readonly url: string;
   private readonly timeout: number;
-  private readonly keyMaterialProvider?: KeyMaterialProvider;
+  private readonly zkConfigProvider?: ZKConfigProviderLike;
 
-  constructor(url: string, options: HttpProvingProviderOptions = {}) {
+  constructor(url: string, options: HttpProofProviderOptions = {}) {
     if (!url.startsWith("http://") && !url.startsWith("https://")) {
       throw new Error(
         `Invalid proof server URL: ${url}. Must use http:// or https://`,
@@ -48,16 +80,15 @@ export class HttpProvingProvider implements ProvingProvider {
     }
     this.url = url.replace(/\/+$/, "");
     this.timeout = options.timeout ?? DEFAULT_TIMEOUT;
-    this.keyMaterialProvider = options.keyMaterialProvider;
+    this.zkConfigProvider = options.zkConfigProvider;
   }
 
   async check(
     serializedPreimage: Uint8Array,
     keyLocation: string,
   ): Promise<(bigint | undefined)[]> {
-    const ir = this.keyMaterialProvider
-      ? await this.keyMaterialProvider.getZKIR(keyLocation)
-      : undefined;
+    const keyMaterial = await this.getKeyMaterial(keyLocation);
+    const ir = keyMaterial?.ir;
 
     const payload = createCheckPayload(serializedPreimage, ir);
     const response = await this.post("/check", payload);
@@ -70,9 +101,7 @@ export class HttpProvingProvider implements ProvingProvider {
     keyLocation: string,
     overwriteBindingInput?: bigint,
   ): Promise<Uint8Array> {
-    const keyMaterial = this.keyMaterialProvider
-      ? await this.keyMaterialProvider.getKeyMaterial(keyLocation)
-      : undefined;
+    const keyMaterial = await this.getKeyMaterial(keyLocation);
 
     const payload = createProvingPayload(
       serializedPreimage,
@@ -94,17 +123,13 @@ export class HttpProvingProvider implements ProvingProvider {
   }
 
   /**
-   * Get the proof server version info.
+   * Get the proof server version.
    */
-  async version(): Promise<{
-    version: string;
-    backend: string;
-    engine: string;
-  }> {
+  async version(): Promise<string> {
     const res = await fetch(`${this.url}/version`, {
       signal: AbortSignal.timeout(5000),
     });
-    return res.json();
+    return (await res.text()).trim();
   }
 
   /**
@@ -115,10 +140,37 @@ export class HttpProvingProvider implements ProvingProvider {
       const res = await fetch(`${this.url}/ready`, {
         signal: AbortSignal.timeout(5000),
       });
+      if (!res.ok) return false;
       const data = await res.json();
-      return data.ready === true;
+      return data.status === "ok";
     } catch {
       return false;
+    }
+  }
+
+  /**
+   * Resolve proving key material from the zkConfigProvider.
+   *
+   * Matches the official `getKeyMaterial` behavior: tries to get the ZK config
+   * for the given key location, converts it to `ProvingKeyMaterial`, and returns
+   * undefined if resolution fails.
+   */
+  private async getKeyMaterial(
+    keyLocation: string,
+  ): Promise<ProvingKeyMaterial | undefined> {
+    if (!this.zkConfigProvider) {
+      return undefined;
+    }
+
+    try {
+      const zkConfig = await this.zkConfigProvider.get(keyLocation);
+      return {
+        proverKey: zkConfig.proverKey,
+        verifierKey: zkConfig.verifierKey,
+        ir: zkConfig.zkir,
+      };
+    } catch {
+      return undefined;
     }
   }
 
@@ -180,47 +232,65 @@ export class HttpProvingProvider implements ProvingProvider {
   }
 }
 
+// =============================================================================
+// Drop-in factory functions (match official @midnight-ntwrk API)
+// =============================================================================
+
 /**
- * Create the binary payload for the /prove endpoint.
+ * Drop-in replacement for `httpClientProvingProvider` from
+ * `@midnight-ntwrk/midnight-js-http-client-proof-provider`.
  *
- * Format: tagged `(ProofPreimage, Option<ProvingKeyMaterial>, Option<Fr>)`
+ * Returns a circuit-level {@link ProvingProvider} that delegates to a remote
+ * Moonproof or Midnight-compatible proof server.
  *
- * When key material is available, it's included in the payload so the server
- * doesn't need its own copy. When not available, the server uses its built-in
- * key resolver.
+ * @example
+ * ```ts
+ * // Before:
+ * // import { httpClientProvingProvider } from "@midnight-ntwrk/midnight-js-http-client-proof-provider";
+ * // After:
+ * import { httpClientProvingProvider } from "@moonproof/sdk";
+ *
+ * const provingProvider = httpClientProvingProvider(url, zkConfigProvider);
+ * ```
  */
-function createProvingPayload(
-  serializedPreimage: Uint8Array,
-  _overwriteBindingInput?: bigint,
-  _keyMaterial?: Uint8Array,
-): Uint8Array {
-  // The Midnight SDK sends the full tagged tuple via createProvingPayload()
-  // from @midnight-ntwrk/ledger. When used as a standalone provider,
-  // the serializedPreimage already contains the complete tagged payload.
-  // TODO: implement tagged tuple construction for key material injection
-  return serializedPreimage;
+export function httpClientProvingProvider<K extends string>(
+  url: string,
+  zkConfigProvider: ZKConfigProviderLike,
+  config?: ProvingProviderConfig,
+): ProvingProvider {
+  return new HttpProofProvider(url, { ...config, zkConfigProvider });
 }
 
 /**
- * Create the binary payload for the /check endpoint.
+ * Drop-in replacement for `httpClientProofProvider` from
+ * `@midnight-ntwrk/midnight-js-http-client-proof-provider`.
  *
- * Format: tagged `(ProofPreimage, Option<Vec<u8>>)`
+ * Returns a transaction-level {@link ProofProvider} that delegates to a remote
+ * Moonproof or Midnight-compatible proof server.
+ *
+ * @example
+ * ```ts
+ * // Before:
+ * // import { httpClientProofProvider } from "@midnight-ntwrk/midnight-js-http-client-proof-provider";
+ * // After:
+ * import { httpClientProofProvider } from "@moonproof/sdk";
+ *
+ * const proofProvider = httpClientProofProvider(url, zkConfigProvider);
+ * const provenTx = await proofProvider.proveTx(unprovenTx);
+ * ```
  */
-function createCheckPayload(
-  serializedPreimage: Uint8Array,
-  _ir?: Uint8Array,
-): Uint8Array {
-  return serializedPreimage;
+export function httpClientProofProvider<K extends string>(
+  url: string,
+  zkConfigProvider: ZKConfigProviderLike,
+  config?: ProvingProviderConfig,
+): ProofProvider {
+  const provingProvider = httpClientProvingProvider(url, zkConfigProvider, config);
+  return createProofProvider(provingProvider);
 }
 
-/**
- * Parse the check result from binary tagged `Vec<Option<u64>>`
- * into `(bigint | undefined)[]`.
- */
-function parseCheckResult(_data: Uint8Array): (bigint | undefined)[] {
-  // TODO: implement tagged deserialization
-  return [];
-}
+// =============================================================================
+// Internal helpers
+// =============================================================================
 
 function isRetryable(error: unknown): boolean {
   if (error instanceof TypeError) return true; // Network errors

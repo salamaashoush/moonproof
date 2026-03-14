@@ -11,15 +11,19 @@
 
 mod engine;
 mod error;
+mod resolver;
+mod versioned;
 
 pub use engine::{ProofResult, ProverEngine};
 pub use error::ProverError;
+pub use resolver::BuiltinResolver;
+pub use versioned::{ProofPreimageVersioned, ProofVersioned};
 
 // Re-export key types that consumers need
 pub use midnight_base_crypto::data_provider::MidnightDataProvider;
 pub use midnight_serialize::{tagged_deserialize, tagged_serialize};
 pub use midnight_transient_crypto::curve::Fr;
 pub use midnight_transient_crypto::proofs::{
-    KeyLocation, Proof, ProofPreimage, ProvingKeyMaterial, Resolver,
+    KeyLocation, Proof, ProofPreimage, ProvingKeyMaterial, Resolver, WrappedIr,
 };
 pub use midnight_zkir::IrSource;

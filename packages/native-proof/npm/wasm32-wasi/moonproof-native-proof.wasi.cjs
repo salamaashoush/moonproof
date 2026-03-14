@@ -32,16 +32,16 @@ const __sharedMemory = new WebAssembly.Memory({
   shared: true,
 })
 
-let __wasmFilePath = __nodePath.join(__dirname, 'moonproof-native-prover.wasm32-wasi.wasm')
-const __wasmDebugFilePath = __nodePath.join(__dirname, 'moonproof-native-prover.wasm32-wasi.debug.wasm')
+let __wasmFilePath = __nodePath.join(__dirname, 'moonproof-native-proof.wasm32-wasi.wasm')
+const __wasmDebugFilePath = __nodePath.join(__dirname, 'moonproof-native-proof.wasm32-wasi.debug.wasm')
 
 if (__nodeFs.existsSync(__wasmDebugFilePath)) {
   __wasmFilePath = __wasmDebugFilePath
 } else if (!__nodeFs.existsSync(__wasmFilePath)) {
   try {
-    __wasmFilePath = require.resolve('@moonproof/native-prover-wasm32-wasi/moonproof-native-prover.wasm32-wasi.wasm')
+    __wasmFilePath = require.resolve('@moonproof/native-proof-wasm32-wasi/moonproof-native-proof.wasm32-wasi.wasm')
   } catch {
-    throw new Error('Cannot find moonproof-native-prover.wasm32-wasi.wasm file, and @moonproof/native-prover-wasm32-wasi package is not installed.')
+    throw new Error('Cannot find moonproof-native-proof.wasm32-wasi.wasm file, and @moonproof/native-proof-wasm32-wasi package is not installed.')
   }
 }
 
