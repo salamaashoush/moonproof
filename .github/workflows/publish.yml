@@ -12,6 +12,7 @@ env:
   CARGO_INCREMENTAL: 0
   CARGO_NET_RETRY: 10
   RUSTUP_MAX_RETRIES: 10
+  ACTIONS_RUNNER_FORCED_INTERNAL_NODE_VERSION: node24
 
 jobs:
   build:
@@ -152,20 +153,17 @@ jobs:
 
       - name: Generate platform packages
         working-directory: packages/native-proof
+        run: napi prepublish -t npm --no-gh-release
+
+      - name: Create GitHub release
+        working-directory: packages/native-proof
         run: |
           VERSION=$(node -e "console.log(require('./package.json').version)")
-          # Delete stale release if exists
           gh release delete "v${VERSION}" --yes 2>/dev/null || true
-          # Create a proper release
-          RELEASE_ID=$(gh release create "v${VERSION}" \
+          gh release create "v${VERSION}" \
             --title "v${VERSION}" \
             --generate-notes \
-            --json id --jq '.id' 2>/dev/null || true)
-          if [ -n "$RELEASE_ID" ]; then
-            napi prepublish -t npm --no-gh-release --gh-release-id "$RELEASE_ID"
-          else
-            napi prepublish -t npm --no-gh-release
-          fi
+            npm/*/*.node npm/wasm32-wasi/*.wasm 2>/dev/null || true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
