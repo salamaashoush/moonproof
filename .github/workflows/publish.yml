@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 env:
   CARGO_INCREMENTAL: 0
@@ -148,6 +148,8 @@ jobs:
       - name: Generate platform packages
         working-directory: packages/native-proof
         run: napi prepublish -t npm
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: List npm packages
         run: ls -R packages/native-proof/npm/
