@@ -93,8 +93,7 @@ jobs:
         uses: oven-sh/setup-bun@v2
 
       - name: Install emnapi dependencies
-        working-directory: packages/native-proof
-        run: bun install --ignore-scripts
+        run: npm install --prefix packages/native-proof @emnapi/core @emnapi/runtime @tybys/wasm-util --no-save
 
       - name: Build WASM
         working-directory: packages/native-proof
