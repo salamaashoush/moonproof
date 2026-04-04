@@ -127,23 +127,28 @@ jobs:
         with:
           path: artifacts
 
-      - name: List downloaded artifacts
-        run: ls -R artifacts/
-
-      - name: Distribute native artifacts
-        working-directory: packages/native-proof
-        run: napi artifacts -d ../../artifacts -o . --npm-dir npm
-
-      - name: Copy WASM artifacts
+      - name: Distribute artifacts into npm dirs
         run: |
-          if [ -d "artifacts/bindings-wasm32-wasip1-threads/packages/native-proof/npm/wasm32-wasi" ]; then
-            cp -r artifacts/bindings-wasm32-wasip1-threads/packages/native-proof/npm/wasm32-wasi/* packages/native-proof/npm/wasm32-wasi/
-          fi
-          if ls artifacts/bindings-wasm32-wasip1-threads/packages/native-proof/*.js 2>/dev/null; then
-            cp artifacts/bindings-wasm32-wasip1-threads/packages/native-proof/*.js packages/native-proof/ 2>/dev/null || true
-            cp artifacts/bindings-wasm32-wasip1-threads/packages/native-proof/*.mjs packages/native-proof/ 2>/dev/null || true
-            cp artifacts/bindings-wasm32-wasip1-threads/packages/native-proof/*.cjs packages/native-proof/ 2>/dev/null || true
-          fi
+          cd packages/native-proof
+          # Create platform dirs
+          mkdir -p npm/linux-x64-gnu npm/linux-arm64-gnu npm/darwin-arm64 npm/win32-x64-msvc npm/win32-arm64-msvc npm/wasm32-wasi
+
+          # Copy native .node files
+          cp ../../artifacts/bindings-x86_64-unknown-linux-gnu/*.node npm/linux-x64-gnu/
+          cp ../../artifacts/bindings-aarch64-unknown-linux-gnu/*.node npm/linux-arm64-gnu/
+          cp ../../artifacts/bindings-aarch64-apple-darwin/*.node npm/darwin-arm64/
+          cp ../../artifacts/bindings-x86_64-pc-windows-msvc/*.node npm/win32-x64-msvc/
+          cp ../../artifacts/bindings-aarch64-pc-windows-msvc/*.node npm/win32-arm64-msvc/
+
+          # Copy WASM artifacts
+          cp ../../artifacts/bindings-wasm32-wasip1-threads/npm/wasm32-wasi/* npm/wasm32-wasi/
+          cp ../../artifacts/bindings-wasm32-wasip1-threads/*.js . 2>/dev/null || true
+          cp ../../artifacts/bindings-wasm32-wasip1-threads/*.mjs . 2>/dev/null || true
+          cp ../../artifacts/bindings-wasm32-wasip1-threads/*.cjs . 2>/dev/null || true
+
+          # Verify
+          echo "=== Artifacts ==="
+          find npm -type f | sort
 
       - name: Generate platform packages
         working-directory: packages/native-proof
