@@ -128,62 +128,39 @@ jobs:
         with:
           path: artifacts
 
-      - name: Distribute artifacts into npm dirs
+      - name: Create npm dirs
+        working-directory: packages/native-proof
+        run: napi create-npm-dirs
+
+      - name: Move native artifacts
+        working-directory: packages/native-proof
+        run: napi artifacts -d ../../artifacts -o . --npm-dir npm
+
+      - name: Copy WASM artifacts
+        working-directory: packages/native-proof
         run: |
-          cd packages/native-proof
-          # Create platform dirs
-          mkdir -p npm/linux-x64-gnu npm/linux-arm64-gnu npm/darwin-arm64 npm/win32-x64-msvc npm/win32-arm64-msvc npm/wasm32-wasi
-
-          # Copy native .node files
-          cp ../../artifacts/bindings-x86_64-unknown-linux-gnu/*.node npm/linux-x64-gnu/
-          cp ../../artifacts/bindings-aarch64-unknown-linux-gnu/*.node npm/linux-arm64-gnu/
-          cp ../../artifacts/bindings-aarch64-apple-darwin/*.node npm/darwin-arm64/
-          cp ../../artifacts/bindings-x86_64-pc-windows-msvc/*.node npm/win32-x64-msvc/
-          cp ../../artifacts/bindings-aarch64-pc-windows-msvc/*.node npm/win32-arm64-msvc/
-
-          # Copy WASM artifacts
           cp ../../artifacts/bindings-wasm32-wasip1-threads/npm/wasm32-wasi/* npm/wasm32-wasi/
           cp ../../artifacts/bindings-wasm32-wasip1-threads/*.js . 2>/dev/null || true
           cp ../../artifacts/bindings-wasm32-wasip1-threads/*.mjs . 2>/dev/null || true
           cp ../../artifacts/bindings-wasm32-wasip1-threads/*.cjs . 2>/dev/null || true
 
-          # Verify
-          echo "=== Artifacts ==="
-          find npm -type f | sort
+      - name: List packages
+        run: ls -R packages/native-proof/npm/
 
-      - name: Generate platform packages
-        working-directory: packages/native-proof
-        run: napi prepublish -t npm --no-gh-release --skip-optional-publish
-
-      - name: Create GitHub release
+      - name: Delete stale GitHub release
         working-directory: packages/native-proof
         run: |
           VERSION=$(node -e "console.log(require('./package.json').version)")
           gh release delete "v${VERSION}" --yes 2>/dev/null || true
-          gh release create "v${VERSION}" \
-            --title "v${VERSION}" \
-            --generate-notes \
-            npm/*/*.node npm/wasm32-wasi/*.wasm 2>/dev/null || true
+          git push origin ":refs/tags/v${VERSION}" 2>/dev/null || true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: List npm packages
-        run: ls -R packages/native-proof/npm/
-
-      # npm publish is the only npm command — bun has no publish equivalent
-      - name: Publish platform packages
-        working-directory: packages/native-proof
-        run: |
-          for dir in npm/*/; do
-            if [ -f "$dir/package.json" ]; then
-              echo "Publishing $dir..."
-              npm publish "$dir" --access public || echo "Skipped $dir (may already exist)"
-            fi
-          done
 
       - name: Publish @moonproof/native-proof
         working-directory: packages/native-proof
         run: npm publish --access public
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Prepare SDK for publish
         working-directory: packages/sdk
