@@ -90,13 +90,12 @@ jobs:
         with:
           targets: wasm32-wasip1-threads
 
-      - name: Install napi-rs CLI
-        run: npm install -g @napi-rs/cli@3
+      - name: Install napi-rs CLI and WASM deps
+        run: npm install -g @napi-rs/cli@3 binaryen
 
-      - name: Install binaryen
-        run: |
-          npm install -g binaryen
-          echo "$(npm prefix -g)/bin" >> $GITHUB_PATH
+      - name: Install emnapi dependencies
+        working-directory: packages/native-proof
+        run: npm install --ignore-scripts
 
       - name: Build WASM
         working-directory: packages/native-proof
