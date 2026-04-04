@@ -132,13 +132,14 @@ jobs:
         working-directory: packages/native-proof
         run: napi create-npm-dirs
 
-      - name: Move native artifacts
-        working-directory: packages/native-proof
-        run: napi artifacts -d ../../artifacts -o . --npm-dir npm
-
-      - name: Copy WASM artifacts
+      - name: Move artifacts
         working-directory: packages/native-proof
         run: |
+          cp ../../artifacts/bindings-x86_64-unknown-linux-gnu/*.node npm/linux-x64-gnu/
+          cp ../../artifacts/bindings-aarch64-unknown-linux-gnu/*.node npm/linux-arm64-gnu/
+          cp ../../artifacts/bindings-aarch64-apple-darwin/*.node npm/darwin-arm64/
+          cp ../../artifacts/bindings-x86_64-pc-windows-msvc/*.node npm/win32-x64-msvc/
+          cp ../../artifacts/bindings-aarch64-pc-windows-msvc/*.node npm/win32-arm64-msvc/
           cp ../../artifacts/bindings-wasm32-wasip1-threads/npm/wasm32-wasi/* npm/wasm32-wasi/
           cp ../../artifacts/bindings-wasm32-wasip1-threads/*.js . 2>/dev/null || true
           cp ../../artifacts/bindings-wasm32-wasip1-threads/*.mjs . 2>/dev/null || true
