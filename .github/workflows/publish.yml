@@ -37,9 +37,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
+      - uses: oven-sh/setup-bun@v2
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
@@ -53,7 +51,7 @@ jobs:
           sudo apt-get install -y gcc-aarch64-linux-gnu g++-aarch64-linux-gnu
 
       - name: Install napi-rs CLI
-        run: npm install -g @napi-rs/cli@3
+        run: bun install -g @napi-rs/cli@3
 
       - name: Build native
         working-directory: packages/native-proof
@@ -77,23 +75,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
+      - uses: oven-sh/setup-bun@v2
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: wasm32-wasip1-threads
 
-      - name: Install napi-rs CLI and WASM deps
-        run: npm install -g @napi-rs/cli@3 binaryen
-
-      - name: Install bun
-        uses: oven-sh/setup-bun@v2
-
-      - name: Install bun
-        uses: oven-sh/setup-bun@v2
+      - name: Install napi-rs CLI and binaryen
+        run: bun install -g @napi-rs/cli@3 binaryen
 
       - name: Install emnapi dependencies
         run: bun add --cwd packages/native-proof @emnapi/core @emnapi/runtime @tybys/wasm-util
@@ -132,13 +122,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          registry-url: https://registry.npmjs.org
+      - uses: oven-sh/setup-bun@v2
 
       - name: Install napi-rs CLI
-        run: npm install -g @napi-rs/cli@3
+        run: bun install -g @napi-rs/cli@3
+
+      - name: Configure npm auth
+        run: echo "//registry.npmjs.org/:_authToken=${{ secrets.NPM_TOKEN }}" > ~/.npmrc
 
       - name: Download all artifacts
         uses: actions/download-artifact@v4
@@ -154,11 +144,9 @@ jobs:
 
       - name: Copy WASM artifacts
         run: |
-          # Copy WASM package files
           if [ -d "artifacts/bindings-wasm32-wasip1-threads/packages/native-proof/npm/wasm32-wasi" ]; then
             cp -r artifacts/bindings-wasm32-wasip1-threads/packages/native-proof/npm/wasm32-wasi/* packages/native-proof/npm/wasm32-wasi/
           fi
-          # Copy generated JS shims
           if ls artifacts/bindings-wasm32-wasip1-threads/packages/native-proof/*.js 2>/dev/null; then
             cp artifacts/bindings-wasm32-wasip1-threads/packages/native-proof/*.js packages/native-proof/ 2>/dev/null || true
             cp artifacts/bindings-wasm32-wasip1-threads/packages/native-proof/*.mjs packages/native-proof/ 2>/dev/null || true
@@ -172,38 +160,31 @@ jobs:
       - name: List npm packages
         run: ls -R packages/native-proof/npm/
 
+      # npm publish is the only npm command — bun has no publish equivalent
       - name: Publish platform packages
         working-directory: packages/native-proof
         run: |
           for dir in npm/*/; do
             if [ -f "$dir/package.json" ]; then
               echo "Publishing $dir..."
-              npm publish "$dir" --access public --provenance || echo "Skipped $dir (may already exist)"
+              npm publish "$dir" --access public || echo "Skipped $dir (may already exist)"
             fi
           done
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
       - name: Publish @moonproof/native-proof
         working-directory: packages/native-proof
-        run: npm publish --access public --provenance
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: npm publish --access public
 
       - name: Prepare SDK for publish
         working-directory: packages/sdk
         run: |
-          # Replace workspace:* with the actual version from native-proof
-          VERSION=$(node -e "console.log(require('../native-proof/package.json').version)")
-          node -e "
+          VERSION=$(bun -e "console.log(require('../native-proof/package.json').version)")
+          bun -e "
             const pkg = require('./package.json');
             pkg.dependencies['@moonproof/native-proof'] = '^${VERSION}';
             require('fs').writeFileSync('package.json', JSON.stringify(pkg, null, 2) + '\n');
           "
           cat package.json
-
-      - name: Install bun
-        uses: oven-sh/setup-bun@v2
 
       - name: Build SDK
         working-directory: packages/sdk
@@ -213,6 +194,4 @@ jobs:
 
       - name: Publish @moonproof/sdk
         working-directory: packages/sdk
-        run: npm publish --access public --provenance
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: npm publish --access public
