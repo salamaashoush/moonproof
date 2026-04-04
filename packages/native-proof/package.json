@@ -1,6 +1,6 @@
 {
   "name": "@moonproof/native-proof",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Native NAPI-RS bindings for ZK proof generation on the Midnight blockchain",
   "main": "index.js",
   "module": "index.mjs",
