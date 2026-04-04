@@ -153,7 +153,7 @@ jobs:
 
       - name: Generate platform packages
         working-directory: packages/native-proof
-        run: napi prepublish -t npm
+        run: napi prepublish -t npm --no-gh-release --skip-optional-publish
 
       - name: Create GitHub release
         working-directory: packages/native-proof
