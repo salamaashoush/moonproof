@@ -197,11 +197,14 @@ jobs:
           "
           cat package.json
 
+      - name: Install bun
+        uses: oven-sh/setup-bun@v2
+
       - name: Build SDK
         working-directory: packages/sdk
         run: |
-          npm install --ignore-scripts
-          npx tsc
+          bun install --ignore-scripts
+          bunx tsc
 
       - name: Publish @moonproof/sdk
         working-directory: packages/sdk
