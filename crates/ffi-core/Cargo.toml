@@ -1,0 +1,12 @@
+[package]
+name = "moonproof-ffi-core"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+description = "Shared FFI helpers (Tokio runtime singleton, error mapping) used by every Moonproof binding crate"
+
+[dependencies]
+tokio = { workspace = true, features = ["rt-multi-thread"] }
+
+[lints]
+workspace = true
