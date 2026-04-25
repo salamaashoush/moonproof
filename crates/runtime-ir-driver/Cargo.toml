@@ -1,0 +1,37 @@
+[package]
+name        = "moonproof-runtime-ir-driver"
+version     = "0.1.0"
+edition     = "2024"
+description = "Runtime interpreter that drives moonproof's ContractExecutable from a runtime-ir.json IR + a host-supplied Witnesses callback. Lets any host language deploy and call any Compact contract dynamically without per-contract Rust code."
+
+[lints]
+workspace = true
+
+[dependencies]
+async-trait                = { workspace = true }
+serde                      = { workspace = true }
+serde_json                 = { workspace = true }
+thiserror                  = { workspace = true }
+hex                        = { workspace = true }
+ethnum                     = { workspace = true }
+tokio                      = { workspace = true, features = ["rt", "macros", "sync"] }
+
+# IR consumer (already shipped) — the typed mirror of runtime-ir.json.
+moonproof-runtime-ir       = { workspace = true }
+
+# ContractExecutable trait + supporting types — the interface this crate
+# implements via the runtime IR.
+moonproof-runtime          = { workspace = true }
+
+# Midnight ledger primitives — the VM, contract state, aligned values.
+midnight-base-crypto       = { workspace = true }
+midnight-coin-structure    = { workspace = true }
+midnight-onchain-runtime   = { workspace = true }
+midnight-storage           = { workspace = true }
+midnight-serialize         = { workspace = true }
+midnight-transient-crypto  = { workspace = true }
+
+[dev-dependencies]
+tokio                      = { workspace = true, features = ["full", "test-util"] }
+moonproof-test-fixtures    = { workspace = true }
+midnight-ledger            = { workspace = true }
