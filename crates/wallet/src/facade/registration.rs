@@ -1,0 +1,423 @@
+//! Dust generation registration / deregistration recipe builders.
+//!
+//! Port of `WalletFacade.registerNightUtxosForDustGeneration` and
+//! `WalletFacade.deregisterFromDustGeneration` from
+//! `@midnight-ntwrk/wallet-sdk-facade/src/index.ts`.
+//!
+//! # What a registration does
+//!
+//! Registering a NIGHT UTXO for dust generation tells the chain to start
+//! accruing DUST against that UTXO, credited to the wallet's dust
+//! public key. The transaction wraps:
+//!
+//! - An unshielded "self-transfer" offer spending each NIGHT UTXO and
+//!   re-emitting its value to the same owner (so the chain can re-stamp
+//!   each UTXO at the registration's intent_hash — the registered
+//!   identity).
+//! - A [`DustActions`] intent carrying one
+//!   [`DustRegistration`](midnight_ledger::dust::DustRegistration) with
+//!   `dust_address = Some(dust_pk)` and an `allow_fee_payment`
+//!   authorization summed from the freshly-generated dust on the
+//!   guaranteed-section UTXOs.
+//!
+//! # Deregistration
+//!
+//! The TS `deregisterFromDustGeneration` produces the same shape with
+//! `dust_address = None`. Moonproof mirrors the shape. Deregister flows
+//! typically still need dust to pay their own fee (the
+//! `allow_fee_payment = 0` path), so the caller must have spendable
+//! dust in the facade state when submitting a deregister tx.
+//!
+//! # HSM / external signing
+//!
+//! The TS facade accepts a `signDustRegistration(payload)` callback so
+//! hardware wallets can sign the registration without exposing the
+//! NIGHT signing key. Moonproof's Phase 5 builder accepts the signing
+//! key directly — matching the existing pattern in
+//! [`crate::dust::sign_dust_intent`]. HSM integration is a future
+//! extension: split [`build_registration_recipe`] into a
+//! "build-unsigned" + "attach-signatures" pair, with the unsigned form
+//! exposing per-section signature payloads.
+
+use midnight_base_crypto::signatures::{SigningKey, VerifyingKey};
+use midnight_base_crypto::time::Timestamp;
+use midnight_ledger::dust::DustPublicKey;
+use rand::{CryptoRng, Rng};
+
+use crate::dust::{
+    build_dust_generation_intent, build_dust_generation_recipe, build_dust_transaction,
+    sign_dust_intent,
+};
+use crate::error::{Result, WalletError};
+use crate::facade::state::FacadeState;
+use crate::facade::transfer::{UnprovenTransactionRecipe, PRIMARY_SEGMENT_ID};
+use crate::unshielded::UtxoWithMeta;
+
+/// Unsigned registration recipe — the intent and segment are shaped but
+/// the unshielded offer signatures haven't been attached yet. Analogous
+/// to the TS facade's intermediate shape after
+/// `createDustGenerationTransaction` but before
+/// `addDustGenerationSignature`.
+///
+/// Kept as a separate type so a future HSM-friendly builder can expose
+/// the signature payloads without exposing a raw `DustIntent`.
+#[derive(Debug, Clone)]
+pub struct UnsignedRegistrationRecipe {
+    pub intent: crate::dust::DustIntent,
+    pub segment_id: u16,
+    pub ttl: Timestamp,
+}
+
+/// Signed registration recipe — ready to flow into
+/// [`crate::facade::submission::finalize_recipe`]. Identical shape to
+/// [`UnprovenTransactionRecipe`]; exposed as its own type so callers
+/// can pattern-match on the origin of a recipe.
+#[derive(Debug, Clone)]
+pub struct SignedRegistrationRecipe {
+    pub recipe: UnprovenTransactionRecipe,
+}
+
+/// Inputs to [`build_registration_recipe`] /
+/// [`build_deregistration_recipe`]. Bundled so the function signatures
+/// stay under clippy's `too_many_arguments` threshold.
+///
+/// All references live as long as the single synchronous call; the
+/// builder doesn't retain them.
+#[derive(Debug)]
+pub struct RegistrationParams<'a> {
+    pub night_signing_key: &'a SigningKey,
+    pub night_verifying_key: &'a VerifyingKey,
+    pub ttl: Timestamp,
+    pub current_time: Timestamp,
+}
+
+// --- Register --------------------------------------------------------
+
+/// Build a signed registration recipe for `night_utxos`. Returns the
+/// recipe plus the updated [`FacadeState`] (currently no state change —
+/// the dust sub-wallet updates on chain-confirmed registration, not at
+/// recipe-build time).
+///
+/// ## Errors
+///
+/// - [`WalletError::Dust`] if `night_utxos` is empty — registering zero
+///   UTXOs under the caller's dust address is a no-op. TS matches via
+///   `At least one Night UTXO is required`.
+/// - Any error from
+///   [`build_dust_generation_intent`] / [`sign_dust_intent`].
+pub fn build_registration_recipe<R>(
+    rng: &mut R,
+    state: FacadeState,
+    night_utxos: &[UtxoWithMeta],
+    dust_receiver: DustPublicKey,
+    params: &RegistrationParams<'_>,
+) -> Result<(SignedRegistrationRecipe, FacadeState)>
+where
+    R: Rng + CryptoRng,
+{
+    if night_utxos.is_empty() {
+        return Err(WalletError::Dust(
+            "registration recipe requires at least one Night UTXO".to_owned(),
+        ));
+    }
+    build_registration_recipe_inner(rng, state, night_utxos, Some(dust_receiver), params)
+}
+
+/// Build a signed deregistration recipe for `night_utxos`. Empty
+/// `night_utxos` is allowed here — matches the TS reference's
+/// "address-only deregistration" flow where the caller's goal is just
+/// to clear the wallet's dust address from the chain's records.
+///
+/// ## Errors
+///
+/// Any error from [`build_dust_generation_intent`] /
+/// [`sign_dust_intent`].
+pub fn build_deregistration_recipe<R>(
+    rng: &mut R,
+    state: FacadeState,
+    night_utxos: &[UtxoWithMeta],
+    params: &RegistrationParams<'_>,
+) -> Result<(SignedRegistrationRecipe, FacadeState)>
+where
+    R: Rng + CryptoRng,
+{
+    build_registration_recipe_inner(rng, state, night_utxos, None, params)
+}
+
+fn build_registration_recipe_inner<R>(
+    rng: &mut R,
+    state: FacadeState,
+    night_utxos: &[UtxoWithMeta],
+    dust_receiver: Option<DustPublicKey>,
+    params: &RegistrationParams<'_>,
+) -> Result<(SignedRegistrationRecipe, FacadeState)>
+where
+    R: Rng + CryptoRng,
+{
+    let network_label = state.network_id().as_str().to_owned();
+    let dust_state = state.dust.clone();
+
+    let recipe =
+        build_dust_generation_recipe(&dust_state, night_utxos, dust_receiver, params.current_time)?;
+
+    let intent_opt =
+        build_dust_generation_intent(&recipe, params.night_verifying_key, params.ttl, rng)?;
+    let Some(unsigned_intent) = intent_opt else {
+        // The recipe-builder returns `None` only when inputs are empty
+        // AND dust_receiver is None (pure address-only deregister with
+        // no registration change needed). The TS reference handles this
+        // silently by short-circuiting; we surface an error to keep the
+        // flow explicit.
+        return Err(WalletError::Dust(
+            "registration recipe would produce no on-chain effect; refusing to build an empty tx"
+                .to_owned(),
+        ));
+    };
+
+    let signed_intent = sign_dust_intent(
+        unsigned_intent,
+        PRIMARY_SEGMENT_ID,
+        params.night_signing_key,
+        rng,
+    )?;
+    let tx = build_dust_transaction(signed_intent, PRIMARY_SEGMENT_ID, network_label);
+    Ok((
+        SignedRegistrationRecipe {
+            recipe: UnprovenTransactionRecipe { transaction: tx },
+        },
+        state,
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::abstractions::NetworkId;
+    use crate::dust::DustState;
+    use crate::shielded::ShieldedState;
+    use crate::unshielded::{ledger_adapter::signing_key_from_bytes, UnshieldedState};
+    use midnight_base_crypto::time::Duration;
+    use midnight_ledger::dust::{DustParameters, DustSecretKey};
+    use midnight_ledger::structure::Transaction;
+    use midnight_zswap::keys::{SecretKeys as ZswapSecretKeys, Seed as ZswapSeed};
+    use rand::rngs::StdRng;
+    use rand::SeedableRng;
+
+    fn zswap_keys(b: u8) -> ZswapSecretKeys {
+        ZswapSecretKeys::from(ZswapSeed::from([b; 32]))
+    }
+
+    fn dust_params() -> DustParameters {
+        DustParameters {
+            night_dust_ratio: 1_000,
+            generation_decay_rate: 1,
+            dust_grace_period: Duration::from_secs(60),
+        }
+    }
+
+    fn empty_facade(network: NetworkId) -> (FacadeState, DustSecretKey) {
+        let dsk = DustSecretKey::derive_secret_key(&[0x02u8; 32]);
+        let sh = ShieldedState::init_empty(&zswap_keys(0x01), network.clone());
+        let du = DustState::init_empty(dust_params(), &dsk, network.clone());
+        (
+            FacadeState::new(sh, UnshieldedState::empty(), du, network),
+            dsk,
+        )
+    }
+
+    fn night_utxo(intent: u8, value: u128, owner: [u8; 32]) -> UtxoWithMeta {
+        use crate::unshielded::{UnshieldedUtxo, UtxoId, UtxoMeta};
+        use crate::TokenType;
+        UtxoWithMeta::new(
+            UnshieldedUtxo::new(
+                UtxoId::new([intent; 32], 0),
+                value,
+                TokenType::new("native"),
+                owner,
+            ),
+            UtxoMeta::new(0, false),
+        )
+    }
+
+    fn params<'a>(sk: &'a SigningKey, vk: &'a VerifyingKey) -> RegistrationParams<'a> {
+        RegistrationParams {
+            night_signing_key: sk,
+            night_verifying_key: vk,
+            ttl: Timestamp::from_secs(3600),
+            current_time: Timestamp::from_secs(0),
+        }
+    }
+
+    #[test]
+    fn register_with_empty_utxos_errors() {
+        let mut rng = StdRng::seed_from_u64(1);
+        let (f, dsk) = empty_facade(NetworkId::Undeployed);
+        let sk = signing_key_from_bytes(&[0x77u8; 32]).unwrap();
+        let vk = sk.verifying_key();
+        let dust_pk = DustPublicKey::from(dsk);
+        let err =
+            build_registration_recipe(&mut rng, f, &[], dust_pk, &params(&sk, &vk)).unwrap_err();
+        assert!(matches!(err, WalletError::Dust(_)));
+    }
+
+    #[test]
+    fn register_single_utxo_produces_signed_recipe() {
+        let mut rng = StdRng::seed_from_u64(2);
+        let (f, dsk) = empty_facade(NetworkId::Undeployed);
+        let sk = signing_key_from_bytes(&[0x77u8; 32]).unwrap();
+        let vk = sk.verifying_key();
+        let owner = {
+            use midnight_coin_structure::coin::UserAddress;
+            UserAddress::from(vk.clone()).0 .0
+        };
+        let dust_pk = DustPublicKey::from(dsk);
+        let utxos = vec![night_utxo(0x11, 500_000, owner)];
+        let (signed, _) =
+            build_registration_recipe(&mut rng, f, &utxos, dust_pk, &params(&sk, &vk)).unwrap();
+
+        match &signed.recipe.transaction {
+            Transaction::Standard(stx) => {
+                assert_eq!(stx.intents.size(), 1);
+                // Registration intent contains dust_actions with one
+                // registration and no spends.
+                let entry = stx.intents.iter().next().unwrap();
+                let pair = std::ops::Deref::deref(&entry);
+                let intent = std::ops::Deref::deref(&pair.1);
+                let actions = intent.dust_actions.as_ref().unwrap();
+                assert_eq!(actions.registrations.len(), 1);
+                assert_eq!(actions.spends.len(), 0);
+                let reg_entry = actions.registrations.iter().next().unwrap();
+                let reg = std::ops::Deref::deref(&reg_entry);
+                assert!(reg.dust_address.is_some());
+            }
+            Transaction::ClaimRewards(_) => panic!("expected Standard"),
+        }
+    }
+
+    #[test]
+    fn deregister_single_utxo_produces_none_dust_address() {
+        let mut rng = StdRng::seed_from_u64(3);
+        let (f, _dsk) = empty_facade(NetworkId::Undeployed);
+        let sk = signing_key_from_bytes(&[0x77u8; 32]).unwrap();
+        let vk = sk.verifying_key();
+        let owner = {
+            use midnight_coin_structure::coin::UserAddress;
+            UserAddress::from(vk.clone()).0 .0
+        };
+        let utxos = vec![night_utxo(0x22, 500_000, owner)];
+        let (signed, _) =
+            build_deregistration_recipe(&mut rng, f, &utxos, &params(&sk, &vk)).unwrap();
+
+        match &signed.recipe.transaction {
+            Transaction::Standard(stx) => {
+                assert_eq!(stx.intents.size(), 1);
+                let entry = stx.intents.iter().next().unwrap();
+                let pair = std::ops::Deref::deref(&entry);
+                let intent = std::ops::Deref::deref(&pair.1);
+                let actions = intent.dust_actions.as_ref().unwrap();
+                let reg_entry = actions.registrations.iter().next().unwrap();
+                let reg = std::ops::Deref::deref(&reg_entry);
+                assert!(
+                    reg.dust_address.is_none(),
+                    "deregister must produce dust_address = None"
+                );
+                assert_eq!(
+                    reg.allow_fee_payment, 0,
+                    "deregister never authorizes self-fee payment"
+                );
+            }
+            Transaction::ClaimRewards(_) => panic!("expected Standard"),
+        }
+    }
+
+    #[test]
+    fn deregister_with_no_utxos_and_no_address_errors_no_effect() {
+        // Deregister with no UTXOs AND None dust_receiver produces an
+        // empty intent — the builder returns Ok(None), which we convert
+        // to a Dust error since there's no on-chain effect.
+        let mut rng = StdRng::seed_from_u64(4);
+        let (f, _dsk) = empty_facade(NetworkId::Undeployed);
+        let sk = signing_key_from_bytes(&[0x77u8; 32]).unwrap();
+        let vk = sk.verifying_key();
+        let err = build_deregistration_recipe(&mut rng, f, &[], &params(&sk, &vk)).unwrap_err();
+        assert!(matches!(err, WalletError::Dust(_)));
+    }
+
+    #[test]
+    fn register_multiple_utxos_splits_into_guaranteed_plus_fallible() {
+        let mut rng = StdRng::seed_from_u64(5);
+        let (f, dsk) = empty_facade(NetworkId::Undeployed);
+        let sk = signing_key_from_bytes(&[0x77u8; 32]).unwrap();
+        let vk = sk.verifying_key();
+        let owner = {
+            use midnight_coin_structure::coin::UserAddress;
+            UserAddress::from(vk.clone()).0 .0
+        };
+        let dust_pk = DustPublicKey::from(dsk);
+        let utxos = vec![
+            night_utxo(0x11, 100_000, owner),
+            night_utxo(0x22, 500_000, owner),
+            night_utxo(0x33, 300_000, owner),
+        ];
+        let (signed, _) =
+            build_registration_recipe(&mut rng, f, &utxos, dust_pk, &params(&sk, &vk)).unwrap();
+        match &signed.recipe.transaction {
+            Transaction::Standard(stx) => {
+                let entry = stx.intents.iter().next().unwrap();
+                let pair = std::ops::Deref::deref(&entry);
+                let intent = std::ops::Deref::deref(&pair.1);
+                let g_inputs = intent
+                    .guaranteed_unshielded_offer
+                    .as_ref()
+                    .map_or(0, |o| o.inputs.len());
+                let f_inputs = intent
+                    .fallible_unshielded_offer
+                    .as_ref()
+                    .map_or(0, |o| o.inputs.len());
+                assert_eq!(g_inputs, 1, "highest-yield UTXO lands in guaranteed");
+                assert_eq!(f_inputs, 2, "other two land in fallible");
+            }
+            Transaction::ClaimRewards(_) => panic!("expected Standard"),
+        }
+    }
+
+    #[test]
+    fn register_populates_unshielded_offer_signatures() {
+        let mut rng = StdRng::seed_from_u64(6);
+        let (f, dsk) = empty_facade(NetworkId::Undeployed);
+        let sk = signing_key_from_bytes(&[0x77u8; 32]).unwrap();
+        let vk = sk.verifying_key();
+        let owner = {
+            use midnight_coin_structure::coin::UserAddress;
+            UserAddress::from(vk.clone()).0 .0
+        };
+        let dust_pk = DustPublicKey::from(dsk);
+        let utxos = vec![night_utxo(0x11, 500_000, owner)];
+        let (signed, _) =
+            build_registration_recipe(&mut rng, f, &utxos, dust_pk, &params(&sk, &vk)).unwrap();
+        match &signed.recipe.transaction {
+            Transaction::Standard(stx) => {
+                let entry = stx.intents.iter().next().unwrap();
+                let pair = std::ops::Deref::deref(&entry);
+                let intent = std::ops::Deref::deref(&pair.1);
+                let offer = intent.guaranteed_unshielded_offer.as_ref().unwrap();
+                assert_eq!(
+                    offer.inputs.len(),
+                    offer.signatures.len(),
+                    "sign_dust_intent attaches one signature per input"
+                );
+                let reg_entry = intent
+                    .dust_actions
+                    .as_ref()
+                    .unwrap()
+                    .registrations
+                    .iter()
+                    .next()
+                    .unwrap();
+                let reg = std::ops::Deref::deref(&reg_entry);
+                assert!(reg.signature.is_some(), "registration is signed");
+            }
+            Transaction::ClaimRewards(_) => panic!("expected Standard"),
+        }
+    }
+}

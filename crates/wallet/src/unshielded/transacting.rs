@@ -1,0 +1,462 @@
+//! Building blocks for unshielded (public) transactions.
+//!
+//! Port of the pure-logic half of
+//! `@midnight-ntwrk/wallet-sdk-unshielded-wallet/v1/Transacting.ts`. This layer
+//! produces a [`TransferRecipe`] — a typed description of which UTXOs to spend
+//! and which outputs to produce, *including* change back to the sender. It's
+//! fully testable without any ledger or chain state.
+//!
+//! The separate `to_intent` adapter (forthcoming) consumes a [`TransferRecipe`]
+//! and assembles a `midnight_ledger::Intent<(), ProofPreimageMarker,
+//! PedersenRandomness, D>` — the unsigned Intent shape that the prover and
+//! signer work against. Splitting those two responsibilities keeps the core
+//! balancer + selection logic unit-testable, and isolates the midnight-ledger
+//! generic-type dance to one thin adapter.
+//!
+//! # Fee semantics
+//!
+//! Each recipient output incurs an `output_fee_overhead` chain fee paid in
+//! the fee token. We account for those fees in the initial imbalance that we
+//! feed the balancer, so the returned `inputs` cover *everything* — recipient
+//! outputs, their fees, and the `input_fee_overhead` per input.
+//!
+//! Recipient outputs are produced with face value equal to the caller's
+//! specified `amount`. Matches the TS reference: for non-fee tokens the
+//! recipient gets the full amount and the fee is charged separately against
+//! the fee token; for fee-token recipient outputs, the fee is baked in so the
+//! recipient nets `amount - output_fee_overhead` on the wire (same as change
+//! outputs).
+
+use crate::balancer::{balance, BalanceRequest, Imbalances, SmallestFirstSelector};
+use crate::error::{Result, WalletError};
+use crate::types::{Amount, CoinRecipe, TokenType, TransactionCostModel};
+use crate::unshielded::state::{UnshieldedState, UtxoWithMeta};
+
+/// One "send `amount` of `token` to `recipient`" instruction.
+///
+/// Matches `TokenTransfer` from the TS reference. `amount` is the output's
+/// face value — i.e. what the caller wants to put on chain.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnshieldedTransfer {
+    pub amount: u128,
+    pub token_type: TokenType,
+    /// 32-byte unshielded user address (recipient's public key hash).
+    pub recipient: [u8; 32],
+}
+
+impl UnshieldedTransfer {
+    #[inline]
+    #[must_use]
+    pub fn new(amount: u128, token_type: TokenType, recipient: [u8; 32]) -> Self {
+        Self {
+            amount,
+            token_type,
+            recipient,
+        }
+    }
+}
+
+/// A concrete output spec — (value, token, owner) — ready for the ledger
+/// adapter to turn into a `midnight_ledger::UtxoOutput`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnshieldedOutputSpec {
+    pub value: u128,
+    pub token_type: TokenType,
+    /// 32-byte user address of the output's owner.
+    pub owner: [u8; 32],
+}
+
+impl UnshieldedOutputSpec {
+    #[inline]
+    #[must_use]
+    pub fn new(value: u128, token_type: TokenType, owner: [u8; 32]) -> Self {
+        Self {
+            value,
+            token_type,
+            owner,
+        }
+    }
+}
+
+impl CoinRecipe for UnshieldedOutputSpec {
+    #[inline]
+    fn token_type(&self) -> &TokenType {
+        &self.token_type
+    }
+    #[inline]
+    fn value(&self) -> Amount {
+        Amount::try_from(self.value).unwrap_or(Amount::MAX)
+    }
+}
+
+/// Output of [`build_transfer_recipe`] — the concrete plan for an unshielded
+/// transfer. Three disjoint sections:
+///
+/// - `inputs`: UTXOs we'll spend (matched against wallet state).
+/// - `recipient_outputs`: outputs we produce for the caller-specified
+///   destinations, in the same order as the incoming `transfers` argument.
+/// - `change_outputs`: outputs the balancer emitted to absorb excess; their
+///   owner is always the sender.
+///
+/// The ledger-Intent adapter concatenates `recipient_outputs` and
+/// `change_outputs` when assembling the `UnshieldedOffer`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TransferRecipe {
+    pub inputs: Vec<UtxoWithMeta>,
+    pub recipient_outputs: Vec<UnshieldedOutputSpec>,
+    pub change_outputs: Vec<UnshieldedOutputSpec>,
+}
+
+impl TransferRecipe {
+    /// Total inputs + outputs for the ledger adapter — recipient outputs
+    /// first (so their indices line up with the caller's `transfers` slice),
+    /// change outputs second.
+    #[must_use]
+    pub fn all_outputs(&self) -> Vec<&UnshieldedOutputSpec> {
+        let mut out = Vec::with_capacity(self.recipient_outputs.len() + self.change_outputs.len());
+        for o in &self.recipient_outputs {
+            out.push(o);
+        }
+        for o in &self.change_outputs {
+            out.push(o);
+        }
+        out
+    }
+
+    /// Count of all produced outputs.
+    #[inline]
+    #[must_use]
+    pub fn total_output_count(&self) -> usize {
+        self.recipient_outputs.len() + self.change_outputs.len()
+    }
+}
+
+/// Convert a caller-facing `u128` amount into the balancer's signed `Amount`,
+/// returning a typed error on overflow.
+#[inline]
+fn checked_amount(x: u128) -> Result<Amount> {
+    Amount::try_from(x).map_err(|_| WalletError::AmountOverflow)
+}
+
+/// Compute the initial imbalances the balancer should start from for a
+/// given set of transfers. Pulled into its own function because the
+/// accounting is subtle enough to test in isolation.
+fn initial_imbalances(
+    transfers: &[UnshieldedTransfer],
+    fee_token: &TokenType,
+    cost_model: &TransactionCostModel,
+) -> Result<Imbalances> {
+    let mut initial = Imbalances::new();
+    for t in transfers {
+        let amount = checked_amount(t.amount)?;
+
+        // Face value leaves our side: decrement imbalance[token] by amount.
+        let cur = initial.get(&t.token_type);
+        initial.set(
+            t.token_type.clone(),
+            cur.checked_sub(amount).ok_or(WalletError::AmountOverflow)?,
+        );
+
+        // Every produced output pays the output_fee_overhead in fee token.
+        // For fee-token outputs, the TS reference bakes this into the face
+        // value via the balancer's addOutput; for *user-specified* recipient
+        // outputs we emit the full `amount` face (so the recipient nets
+        // `amount - output_fee_overhead` if it's a fee-token output), and the
+        // fee-token imbalance naturally absorbs the shortfall because we
+        // only debit it by `amount` here. For non-fee tokens we debit the
+        // output overhead explicitly so the balancer pulls enough native to
+        // cover it.
+        if t.token_type != *fee_token {
+            let cur_fee = initial.get(fee_token);
+            initial.set(
+                fee_token.clone(),
+                cur_fee
+                    .checked_sub(cost_model.output_fee_overhead)
+                    .ok_or(WalletError::AmountOverflow)?,
+            );
+        }
+    }
+    Ok(initial)
+}
+
+/// Build an unshielded transfer recipe.
+///
+/// - `state`: the wallet's `UnshieldedState` — only `available` UTXOs are
+///   considered as candidate inputs.
+/// - `sender_address`: where change outputs are sent.
+/// - `transfers`: the caller's (recipient, amount, token) list.
+/// - `fee_token`: which token pays fees (typically the native / dust token).
+/// - `cost_model`: per-input / per-output fee overheads.
+///
+/// Returns a [`TransferRecipe`] or `WalletError::InsufficientFunds` /
+/// `WalletError::AmountOverflow`.
+pub fn build_transfer_recipe(
+    state: &UnshieldedState,
+    sender_address: [u8; 32],
+    transfers: &[UnshieldedTransfer],
+    fee_token: TokenType,
+    cost_model: TransactionCostModel,
+) -> Result<TransferRecipe> {
+    // Assemble recipient outputs first so recipe order matches `transfers`.
+    let recipient_outputs: Vec<UnshieldedOutputSpec> = transfers
+        .iter()
+        .map(|t| UnshieldedOutputSpec::new(t.amount, t.token_type.clone(), t.recipient))
+        .collect();
+
+    let initial = initial_imbalances(transfers, &fee_token, &cost_model)?;
+
+    // Clone the available set — the balancer removes selected coins from
+    // its working pool and we don't want to mutate wallet state here.
+    let coins: Vec<UtxoWithMeta> = state.available().cloned().collect();
+
+    let change_owner = sender_address;
+    let br = balance(BalanceRequest {
+        coins,
+        initial_imbalances: initial,
+        target_imbalances: Imbalances::new(),
+        cost_model,
+        fee_token,
+        selector: &SmallestFirstSelector,
+        create_output: move |r| {
+            // Balancer hands us signed Amount; clamp to u128 defensively.
+            let v = u128::try_from(r.value.max(0)).unwrap_or(0);
+            UnshieldedOutputSpec::new(v, r.token_type, change_owner)
+        },
+        is_coin_equal: |a, b| a.id() == b.id(),
+    })?;
+
+    Ok(TransferRecipe {
+        inputs: br.inputs,
+        recipient_outputs,
+        change_outputs: br.outputs,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::unshielded::state::{UnshieldedUpdate, UnshieldedUtxo, UtxoId, UtxoMeta};
+
+    const NATIVE: &str = "native";
+    const CUSTOM: &str = "custom";
+
+    const SENDER: [u8; 32] = [0xAA; 32];
+    const RECIPIENT: [u8; 32] = [0xBB; 32];
+
+    fn tok(s: &str) -> TokenType {
+        TokenType::new(s)
+    }
+
+    fn utxo(intent_byte: u8, output_no: u32, value: u128, tt: &str) -> UtxoWithMeta {
+        UtxoWithMeta::new(
+            UnshieldedUtxo::new(
+                UtxoId::new([intent_byte; 32], output_no),
+                value,
+                tok(tt),
+                SENDER,
+            ),
+            UtxoMeta::new(0, false),
+        )
+    }
+
+    fn seed(utxos: Vec<UtxoWithMeta>) -> UnshieldedState {
+        UnshieldedState::empty()
+            .apply_update(&UnshieldedUpdate::success(utxos, vec![]))
+            .unwrap()
+    }
+
+    fn cm() -> TransactionCostModel {
+        TransactionCostModel::new(1_000, 2_000)
+    }
+
+    // --- Happy-path balancing ------------------------------------------
+
+    #[test]
+    fn single_transfer_emits_recipient_output_and_pulls_inputs() {
+        let state = seed(vec![utxo(0x01, 0, 100_000, NATIVE)]);
+        let transfers = vec![UnshieldedTransfer::new(500, tok(NATIVE), RECIPIENT)];
+        let r = build_transfer_recipe(&state, SENDER, &transfers, tok(NATIVE), cm()).unwrap();
+
+        assert_eq!(r.inputs.len(), 1);
+        assert_eq!(r.recipient_outputs.len(), 1);
+        // For fee-token transfers we don't add an extra fee overhead on the
+        // output (it's baked in by the balancer-style addOutput semantics).
+        assert_eq!(r.recipient_outputs[0].value, 500);
+        assert_eq!(r.recipient_outputs[0].owner, RECIPIENT);
+        // Huge input → change output for remainder.
+        assert_eq!(r.change_outputs.len(), 1);
+        assert_eq!(r.change_outputs[0].owner, SENDER);
+    }
+
+    #[test]
+    fn non_fee_token_transfer_uses_two_inputs_one_for_fees() {
+        let state = seed(vec![
+            utxo(0x01, 0, 500, CUSTOM),
+            utxo(0x02, 0, 100_000, NATIVE),
+        ]);
+        let transfers = vec![UnshieldedTransfer::new(500, tok(CUSTOM), RECIPIENT)];
+        let r = build_transfer_recipe(&state, SENDER, &transfers, tok(NATIVE), cm()).unwrap();
+
+        // Need exactly the custom UTXO for the value + one native UTXO for fees.
+        assert_eq!(r.inputs.len(), 2);
+        let input_tokens: Vec<_> = r.inputs.iter().map(|u| u.utxo.token_type.clone()).collect();
+        assert!(input_tokens.contains(&tok(CUSTOM)));
+        assert!(input_tokens.contains(&tok(NATIVE)));
+
+        assert_eq!(r.recipient_outputs.len(), 1);
+        assert_eq!(r.recipient_outputs[0].value, 500);
+        assert_eq!(r.recipient_outputs[0].token_type, tok(CUSTOM));
+        assert_eq!(r.recipient_outputs[0].owner, RECIPIENT);
+
+        // Change: native leftover back to sender.
+        assert!(!r.change_outputs.is_empty());
+        for c in &r.change_outputs {
+            assert_eq!(c.owner, SENDER);
+        }
+    }
+
+    #[test]
+    fn multi_token_transfer_emits_one_recipient_output_per_transfer() {
+        let state = seed(vec![
+            utxo(0x01, 0, 500, CUSTOM),
+            utxo(0x02, 0, 100_000, NATIVE),
+        ]);
+        let transfers = vec![
+            UnshieldedTransfer::new(500, tok(CUSTOM), RECIPIENT),
+            UnshieldedTransfer::new(1_234, tok(NATIVE), [0xCC; 32]),
+        ];
+        let r = build_transfer_recipe(&state, SENDER, &transfers, tok(NATIVE), cm()).unwrap();
+
+        assert_eq!(r.recipient_outputs.len(), 2);
+        assert_eq!(r.recipient_outputs[0].value, 500);
+        assert_eq!(r.recipient_outputs[0].token_type, tok(CUSTOM));
+        assert_eq!(r.recipient_outputs[0].owner, RECIPIENT);
+        assert_eq!(r.recipient_outputs[1].value, 1_234);
+        assert_eq!(r.recipient_outputs[1].token_type, tok(NATIVE));
+        assert_eq!(r.recipient_outputs[1].owner, [0xCC; 32]);
+    }
+
+    // --- Error paths ---------------------------------------------------
+
+    #[test]
+    fn insufficient_fee_token_errors_with_correct_token() {
+        let state = seed(vec![utxo(0x01, 0, 500, CUSTOM)]);
+        let transfers = vec![UnshieldedTransfer::new(500, tok(CUSTOM), RECIPIENT)];
+        let err = build_transfer_recipe(&state, SENDER, &transfers, tok(NATIVE), cm()).unwrap_err();
+        match err {
+            WalletError::InsufficientFunds { token } => assert_eq!(token, NATIVE),
+            other => panic!("unexpected error: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn insufficient_target_token_errors() {
+        let state = seed(vec![utxo(0x01, 0, 100_000, NATIVE)]);
+        let transfers = vec![UnshieldedTransfer::new(1, tok(CUSTOM), RECIPIENT)];
+        let err = build_transfer_recipe(&state, SENDER, &transfers, tok(NATIVE), cm()).unwrap_err();
+        match err {
+            WalletError::InsufficientFunds { token } => assert_eq!(token, CUSTOM),
+            other => panic!("unexpected error: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn empty_transfer_list_produces_empty_recipe() {
+        let state = seed(vec![utxo(0x01, 0, 100_000, NATIVE)]);
+        let r = build_transfer_recipe(&state, SENDER, &[], tok(NATIVE), cm()).unwrap();
+        assert!(r.inputs.is_empty());
+        assert!(r.recipient_outputs.is_empty());
+        assert!(r.change_outputs.is_empty());
+    }
+
+    // --- Invariants ----------------------------------------------------
+
+    #[test]
+    fn inputs_are_subset_of_wallet_available() {
+        let state = seed(vec![
+            utxo(0x01, 0, 1_000, NATIVE),
+            utxo(0x02, 0, 2_000, NATIVE),
+            utxo(0x03, 0, 50_000, NATIVE),
+        ]);
+        let transfers = vec![UnshieldedTransfer::new(500, tok(NATIVE), RECIPIENT)];
+        let r = build_transfer_recipe(&state, SENDER, &transfers, tok(NATIVE), cm()).unwrap();
+        for inp in &r.inputs {
+            assert!(state.has_available(&inp.id()));
+        }
+    }
+
+    #[test]
+    fn change_outputs_always_go_to_sender() {
+        let state = seed(vec![utxo(0x01, 0, 1_000_000, NATIVE)]);
+        let transfers = vec![UnshieldedTransfer::new(123, tok(NATIVE), RECIPIENT)];
+        let r = build_transfer_recipe(&state, SENDER, &transfers, tok(NATIVE), cm()).unwrap();
+        for c in &r.change_outputs {
+            assert_eq!(c.owner, SENDER, "change must always route back to sender");
+        }
+    }
+
+    #[test]
+    fn all_outputs_iter_returns_recipient_outputs_first_then_change() {
+        let state = seed(vec![utxo(0x01, 0, 1_000_000, NATIVE)]);
+        let transfers = vec![UnshieldedTransfer::new(123, tok(NATIVE), RECIPIENT)];
+        let r = build_transfer_recipe(&state, SENDER, &transfers, tok(NATIVE), cm()).unwrap();
+        let all = r.all_outputs();
+        assert_eq!(all.len(), r.total_output_count());
+        assert_eq!(
+            all.len(),
+            r.recipient_outputs.len() + r.change_outputs.len()
+        );
+        // First r.recipient_outputs.len() entries are the recipients.
+        for (i, ro) in r.recipient_outputs.iter().enumerate() {
+            assert_eq!(all[i], ro);
+        }
+    }
+
+    // --- Imbalance helper unit tests ----------------------------------
+
+    #[test]
+    fn initial_imbalances_handles_fee_token_transfer() {
+        let cm = TransactionCostModel::new(100, 200);
+        let transfers = vec![UnshieldedTransfer::new(1_000, tok(NATIVE), RECIPIENT)];
+        let got = initial_imbalances(&transfers, &tok(NATIVE), &cm).unwrap();
+        // Fee-token output: imbalance[fee] -= amount. No separate overhead
+        // debit (balanced-in to face).
+        assert_eq!(got.get(&tok(NATIVE)), -1_000);
+    }
+
+    #[test]
+    fn initial_imbalances_handles_non_fee_token_transfer() {
+        let cm = TransactionCostModel::new(100, 200);
+        let transfers = vec![UnshieldedTransfer::new(1_000, tok(CUSTOM), RECIPIENT)];
+        let got = initial_imbalances(&transfers, &tok(NATIVE), &cm).unwrap();
+        // Non-fee-token output: imbalance[token] -= amount, AND
+        // imbalance[fee] -= output_fee_overhead.
+        assert_eq!(got.get(&tok(CUSTOM)), -1_000);
+        assert_eq!(got.get(&tok(NATIVE)), -200);
+    }
+
+    #[test]
+    fn initial_imbalances_accumulates_across_transfers() {
+        let cm = TransactionCostModel::new(100, 200);
+        let transfers = vec![
+            UnshieldedTransfer::new(500, tok(CUSTOM), RECIPIENT),
+            UnshieldedTransfer::new(700, tok(CUSTOM), RECIPIENT),
+            UnshieldedTransfer::new(300, tok(NATIVE), RECIPIENT),
+        ];
+        let got = initial_imbalances(&transfers, &tok(NATIVE), &cm).unwrap();
+        assert_eq!(got.get(&tok(CUSTOM)), -1_200);
+        // Two non-fee outputs each cost one output overhead, plus the
+        // fee-token transfer's -300.
+        assert_eq!(got.get(&tok(NATIVE)), -300 - 200 - 200);
+    }
+
+    #[test]
+    fn initial_imbalances_rejects_u128_overflow() {
+        let cm = TransactionCostModel::new(100, 200);
+        let transfers = vec![UnshieldedTransfer::new(u128::MAX, tok(CUSTOM), RECIPIENT)];
+        assert!(matches!(
+            initial_imbalances(&transfers, &tok(NATIVE), &cm),
+            Err(WalletError::AmountOverflow)
+        ));
+    }
+}

@@ -1,0 +1,85 @@
+[package]
+name = "moonproof-wallet"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+description = "Native Rust wallet for the Midnight blockchain — HD derivation, coin balancing, Zswap/unshielded/dust transacting"
+
+[dependencies]
+# HD key derivation and mnemonic
+bip32.workspace = true
+bip39.workspace = true
+bech32.workspace = true
+
+# Big integers for DustAddress / BLS scalars
+num-bigint.workspace = true
+num-traits.workspace = true
+
+# Secret material hygiene
+zeroize.workspace = true
+
+# Ordered maps for deterministic imbalance iteration
+indexmap.workspace = true
+
+# Serialization
+serde.workspace = true
+serde_json.workspace = true
+
+# Async / runtime
+tokio = { workspace = true, features = ["rt", "macros", "sync"] }
+async-trait.workspace = true
+futures.workspace = true
+
+# Errors
+thiserror.workspace = true
+anyhow.workspace = true
+
+# Logging
+tracing.workspace = true
+
+# Midnight ledger — used for primitive types, Intent construction, signing
+midnight-base-crypto.workspace = true
+midnight-ledger.workspace = true
+midnight-zswap.workspace = true
+midnight-transient-crypto.workspace = true
+midnight-serialize.workspace = true
+midnight-coin-structure.workspace = true
+midnight-storage.workspace = true
+midnight-onchain-runtime.workspace = true
+
+# Hashing
+blake2b_simd.workspace = true
+hex.workspace = true
+
+# Randomness (for mnemonic generation)
+rand.workspace = true
+
+# Indexer sync: the chain-replay path in `unshielded::sync` consumes
+# `UnshieldedTxRaw` ticks yielded by the indexer subscription helper.
+moonproof-indexer-client.workspace = true
+
+# Node submission — the facade's `submit_finalized` pipes finalized
+# transaction bytes through a NodeClient to the Midnight node.
+moonproof-node-client.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["full", "test-util"] }
+url.workspace = true
+moonproof-test-fixtures.workspace = true
+moonproof-prover.workspace = true
+futures-util = "0.3"
+# A/B test: use the ledger's own LocalProvingProvider to verify moonproof's
+# EngineProvingProvider produces identical proofs. The `test-utilities`
+# feature on `midnight-ledger` exposes `TestState` and friends — used by
+# our offline shielded integration test to mint coins (which requires
+# `enforce_balancing: false` — only legal in the test-utility path).
+midnight-zkir.workspace = true
+midnight-zswap.workspace = true
+midnight-ledger = { git = "https://github.com/midnightntwrk/midnight-ledger.git", branch = "ledger-8", package = "midnight-ledger", features = ["test-utilities", "proving"] }
+# Serialize integration tests that share the genesis wallet on the live
+# harness. Default cargo parallelism races tests that compete for the
+# same NIGHT / DUST UTXOs.
+serial_test = "3"
+
+[lints]
+workspace = true

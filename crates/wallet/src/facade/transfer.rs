@@ -1,0 +1,1163 @@
+//! Mixed shielded + unshielded transfer orchestration.
+//!
+//! Port of `WalletFacade.transferTransaction` from
+//! `@midnight-ntwrk/wallet-sdk-facade/src/index.ts`. Combines
+//! `shielded.transferTransaction` + `unshielded.transferTransaction` +
+//! `dust.balanceTransactions` into a single builder that:
+//!
+//! 1. Splits the caller's [`CombinedTokenTransfer`]s into shielded vs.
+//!    unshielded buckets.
+//! 2. Builds each bucket's pure recipe + ledger intent/offer and wraps
+//!    them in a [`Transaction<Signature, ProofPreimageMarker,
+//!    PedersenRandomness, InMemoryDB>`].
+//! 3. Merges the two via [`Transaction::merge`].
+//! 4. If `pay_fees`, computes a dust-balancing intent that pays the
+//!    merged transaction's fee, merges it in, and returns the fully
+//!    balanced unproven transaction.
+//!
+//! The result is an [`UnprovenTransactionRecipe`] ready for a
+//! [`crate::facade::submission::finalize_recipe`] call. The unshielded
+//! intent is returned **unsigned** — callers sign via a future
+//! `sign_recipe` helper (mirrors TS `signRecipe`) before finalizing.
+
+use std::collections::BTreeSet;
+
+use midnight_base_crypto::signatures::{Signature, SigningKey, VerifyingKey};
+use midnight_base_crypto::time::Timestamp;
+use midnight_coin_structure::coin::ShieldedTokenType;
+use midnight_ledger::dust::DustSecretKey;
+use midnight_ledger::structure::{ProofPreimageMarker, Transaction, INITIAL_PARAMETERS};
+use midnight_storage::db::InMemoryDB;
+use midnight_storage::storage::HashMap as StorageHashMap;
+use midnight_transient_crypto::commitment::PedersenRandomness;
+use midnight_zswap::keys::SecretKeys as ZswapSecretKeys;
+use rand::rngs::StdRng;
+use rand::{CryptoRng, Rng, SeedableRng};
+
+use crate::address::ShieldedAddress;
+use crate::dust::{
+    build_dust_balancing_intent, compute_fee_balancing_recipe, find_available_segment_id,
+    CoinWithFee, DustBalancingRecipe,
+};
+use crate::error::{Result, WalletError};
+use crate::facade::state::FacadeState;
+use crate::shielded::ledger_adapter::{build_shielded_offer, build_shielded_transaction};
+use crate::shielded::{build_shielded_transfer_recipe, ShieldedTransfer};
+use crate::types::{TokenType, TransactionCostModel};
+use crate::unshielded::ledger_adapter::{build_intent, build_transaction, IntentParams};
+use crate::unshielded::{build_transfer_recipe as build_unshielded_recipe, UnshieldedTransfer};
+
+/// Type alias for the pre-prove, pre-bind transaction shape that flows
+/// between facade stages. Matches
+/// [`crate::unshielded::ledger_adapter::SignedTransaction`] — both
+/// aliases reach the same concrete type.
+pub type UnprovenTransaction =
+    Transaction<Signature, ProofPreimageMarker, PedersenRandomness, InMemoryDB>;
+
+/// One "send `amount` of `token_type` to `recipient`" shielded
+/// instruction. Matches TS `TokenTransfer<ShieldedAddress>`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ShieldedTokenTransfer {
+    pub token_type: ShieldedTokenType,
+    pub recipient: ShieldedAddress,
+    pub amount: u128,
+}
+
+/// One "send `amount` of `token_type` to `recipient`" unshielded
+/// instruction. Matches TS `TokenTransfer<UnshieldedAddress>` — we carry
+/// the raw 32-byte owner directly to match
+/// [`crate::unshielded::UnshieldedTransfer::recipient`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnshieldedTokenTransfer {
+    pub token_type: TokenType,
+    pub recipient: [u8; 32],
+    pub amount: u128,
+}
+
+/// Disjoint union for [`build_transfer_recipe`]'s `outputs` argument.
+/// Mirrors TS `CombinedTokenTransfer`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CombinedTokenTransfer {
+    Shielded(Vec<ShieldedTokenTransfer>),
+    Unshielded(Vec<UnshieldedTokenTransfer>),
+}
+
+/// Secrets + keys the facade's transfer builder needs. The dust key is
+/// used iff `options.pay_fees` is true.
+///
+/// Ownership is by reference — the struct is ephemeral and never
+/// outlives its caller.
+#[derive(Debug)]
+pub struct TransferSigningKeys<'a> {
+    pub shielded_secret_keys: &'a ZswapSecretKeys,
+    pub dust_secret_key: &'a DustSecretKey,
+    pub night_signing_key: &'a SigningKey,
+    pub night_verifying_key: &'a VerifyingKey,
+    /// 32-byte user-address bytes of the spender — used as the sender
+    /// (change) address on the unshielded offer.
+    pub sender_owner: [u8; 32],
+}
+
+/// Options shaping a transfer recipe. `pay_fees` defaults to `true` in
+/// the TS reference; callers pass it explicitly here for clarity.
+#[derive(Debug, Clone, Copy)]
+pub struct TransferOptions {
+    /// TTL stamped on every intent in the resulting transaction.
+    pub ttl: Timestamp,
+    /// "Now" timestamp used for dust-spend `ctime`. Must be derived from
+    /// the chain's latest block, not `SystemTime::now()` (wallet-vs-chain
+    /// ctime drift is a known footgun — see VISION.md "Lessons learned").
+    pub current_time: Timestamp,
+    /// If true, a dust-balancing intent is built and merged in.
+    pub pay_fees: bool,
+}
+
+/// The output of [`build_transfer_recipe`] — a fully merged unproven
+/// transaction containing every shielded offer, unshielded intent, and
+/// dust balancing intent the recipe needed. Ready for
+/// [`crate::facade::submission::finalize_recipe`] after signing.
+#[derive(Debug, Clone)]
+pub struct UnprovenTransactionRecipe {
+    pub transaction: UnprovenTransaction,
+}
+
+// --- Public API ------------------------------------------------------
+
+/// Segment id used for the shielded offer's internal stamping AND for
+/// the unshielded intent. Shielded stamps live in
+/// [`guaranteed_coins`](midnight_ledger::structure::StandardTransaction::guaranteed_coins);
+/// unshielded intents live in
+/// [`intents`](midnight_ledger::structure::StandardTransaction::intents).
+/// The two namespaces are disjoint so sharing the value 1 is fine —
+/// matches the pattern already in
+/// [`crate::shielded::ledger_adapter`] and
+/// [`crate::unshielded::ledger_adapter`] tests.
+pub const PRIMARY_SEGMENT_ID: u16 = 1;
+
+/// Build a [`UnprovenTransactionRecipe`] for a mixed shielded +
+/// unshielded transfer, optionally balancing a dust fee intent.
+///
+/// Returns the recipe plus the updated [`FacadeState`] (sub-wallet
+/// states reflect the locally-pending spends + watched outputs so that
+/// subsequent sync calls don't double-count them).
+///
+/// ## Errors
+///
+/// - [`WalletError::SigningFailed`] if `outputs` is empty — at least
+///   one transfer is required (matches TS
+///   `At least one shielded or unshielded output is required`).
+/// - Any error from the underlying sub-wallet recipe builders
+///   ([`crate::shielded::build_shielded_transfer_recipe`],
+///   [`crate::unshielded::build_transfer_recipe`]).
+/// - [`WalletError::InsufficientFunds`] if the dust balancer can't
+///   cover the merged transaction's fee.
+/// - [`WalletError::Serialization`] if
+///   [`Transaction::merge`](midnight_ledger::structure::Transaction::merge)
+///   refuses to merge (e.g. network id mismatch — shouldn't happen
+///   since all builders use `options.network_id` derived from the
+///   facade).
+pub fn build_transfer_recipe<R>(
+    rng: &mut R,
+    state: FacadeState,
+    outputs: &[CombinedTokenTransfer],
+    keys: &TransferSigningKeys<'_>,
+    options: &TransferOptions,
+) -> Result<(UnprovenTransactionRecipe, FacadeState)>
+where
+    R: Rng + CryptoRng,
+{
+    let (shielded_outputs, unshielded_outputs) = partition_outputs(outputs);
+
+    if shielded_outputs.is_empty() && unshielded_outputs.is_empty() {
+        return Err(WalletError::SigningFailed(
+            "transfer requires at least one shielded or unshielded output".to_owned(),
+        ));
+    }
+
+    let network_label = state.network_id().as_str().to_owned();
+    let mut facade_state = state;
+
+    // --- Shielded leg --------------------------------------------------
+    let shielded_tx_opt: Option<UnprovenTransaction> = if shielded_outputs.is_empty() {
+        None
+    } else {
+        let (new_shielded_state, tx) = build_shielded_leg(
+            rng,
+            facade_state.shielded.clone(),
+            keys.shielded_secret_keys,
+            &shielded_outputs,
+            &network_label,
+        )?;
+        facade_state = facade_state.with_shielded(new_shielded_state);
+        Some(tx)
+    };
+
+    // --- Unshielded leg ------------------------------------------------
+    let unshielded_tx_opt: Option<UnprovenTransaction> = if unshielded_outputs.is_empty() {
+        None
+    } else {
+        let (new_unshielded_state, tx) = build_unshielded_leg(
+            rng,
+            facade_state.unshielded.clone(),
+            keys,
+            &unshielded_outputs,
+            options.ttl,
+            &network_label,
+        )?;
+        facade_state = facade_state.with_unshielded(new_unshielded_state);
+        Some(tx)
+    };
+
+    // --- Merge the two legs ------------------------------------------
+    let base_tx = merge_unproven(shielded_tx_opt, unshielded_tx_opt)?
+        .expect("at least one leg must have produced a tx");
+
+    // --- Dust fee balancing ------------------------------------------
+    let final_tx = if options.pay_fees {
+        let (new_dust_state, balanced_tx) = balance_dust_fee(
+            rng,
+            facade_state.dust.clone(),
+            keys.dust_secret_key,
+            &base_tx,
+            options.current_time,
+            options.ttl,
+            &network_label,
+        )?;
+        facade_state = facade_state.with_dust(new_dust_state);
+        balanced_tx
+    } else {
+        base_tx
+    };
+
+    Ok((
+        UnprovenTransactionRecipe {
+            transaction: final_tx,
+        },
+        facade_state,
+    ))
+}
+
+// --- Internal helpers ------------------------------------------------
+
+/// Split a flat list of [`CombinedTokenTransfer`] entries into separate
+/// shielded + unshielded output vectors. Matches the TS reference's
+/// `outputs.filter(...).flatMap(...)` idiom.
+fn partition_outputs(
+    outputs: &[CombinedTokenTransfer],
+) -> (Vec<ShieldedTokenTransfer>, Vec<UnshieldedTokenTransfer>) {
+    let mut shielded = Vec::new();
+    let mut unshielded = Vec::new();
+    for entry in outputs {
+        match entry {
+            CombinedTokenTransfer::Shielded(outs) => shielded.extend(outs.iter().cloned()),
+            CombinedTokenTransfer::Unshielded(outs) => unshielded.extend(outs.iter().cloned()),
+        }
+    }
+    (shielded, unshielded)
+}
+
+fn build_shielded_leg<R>(
+    rng: &mut R,
+    shielded_state: crate::shielded::ShieldedState,
+    zswap_keys: &ZswapSecretKeys,
+    transfers: &[ShieldedTokenTransfer],
+    network_id: &str,
+) -> Result<(crate::shielded::ShieldedState, UnprovenTransaction)>
+where
+    R: Rng + CryptoRng,
+{
+    let transfers_typed: Vec<ShieldedTransfer> = transfers
+        .iter()
+        .map(|t| ShieldedTransfer::new(t.amount, t.token_type, t.recipient.clone()))
+        .collect();
+
+    let recipe =
+        build_shielded_transfer_recipe(rng, &shielded_state, zswap_keys, &transfers_typed)?;
+
+    let (offer, next_state) =
+        build_shielded_offer(rng, shielded_state, zswap_keys, &recipe, PRIMARY_SEGMENT_ID)?
+            .ok_or_else(|| {
+                WalletError::ShieldedOffer(
+                    "shielded transfer recipe produced empty offer despite non-empty transfers"
+                        .to_owned(),
+                )
+            })?;
+    let tx = build_shielded_transaction(offer, network_id.to_owned());
+    Ok((next_state, tx))
+}
+
+fn build_unshielded_leg<R>(
+    rng: &mut R,
+    unshielded_state: crate::unshielded::UnshieldedState,
+    keys: &TransferSigningKeys<'_>,
+    transfers: &[UnshieldedTokenTransfer],
+    ttl: Timestamp,
+    network_id: &str,
+) -> Result<(crate::unshielded::UnshieldedState, UnprovenTransaction)>
+where
+    R: Rng + CryptoRng,
+{
+    let transfers_typed: Vec<UnshieldedTransfer> = transfers
+        .iter()
+        .map(|t| UnshieldedTransfer::new(t.amount, t.token_type.clone(), t.recipient))
+        .collect();
+
+    // The unshielded cost model MUST be zero for real Midnight
+    // transactions — non-zero overheads make the balancer destroy NIGHT,
+    // which the chain rejects with InvariantViolation (199). Matches
+    // the regression-gated comment in `genesis_submission_integration.rs`
+    // and the TS reference's `Transacting.ts:412-415`.
+    let recipe = build_unshielded_recipe(
+        &unshielded_state,
+        keys.sender_owner,
+        &transfers_typed,
+        TokenType::new("native"),
+        TransactionCostModel::ZERO,
+    )?;
+
+    // Mark every spent UTXO as locally pending in the state.
+    let mut next_state = unshielded_state;
+    for input in &recipe.inputs {
+        next_state = next_state.spend_by_id(input.id())?;
+    }
+
+    let intent = build_intent(
+        &recipe,
+        &IntentParams {
+            spender_verifying_key: keys.night_verifying_key.clone(),
+            ttl,
+        },
+        rng,
+    )?
+    .ok_or_else(|| {
+        WalletError::SigningFailed(
+            "unshielded transfer recipe produced empty intent despite non-empty transfers"
+                .to_owned(),
+        )
+    })?;
+
+    // Leave the intent UNSIGNED — callers sign via `sign_recipe`.
+    let tx = build_transaction(intent, PRIMARY_SEGMENT_ID, network_id.to_owned());
+    Ok((next_state, tx))
+}
+
+/// Merge two [`UnprovenTransaction`]s, respecting the `None` short-
+/// circuit when exactly one side is populated. Returns `None` only if
+/// both are `None`.
+fn merge_unproven(
+    a: Option<UnprovenTransaction>,
+    b: Option<UnprovenTransaction>,
+) -> Result<Option<UnprovenTransaction>> {
+    match (a, b) {
+        (Some(x), Some(y)) => x
+            .merge(&y)
+            .map(Some)
+            .map_err(|e| WalletError::Serialization(format!("Transaction::merge failed: {e:?}"))),
+        (Some(x), None) | (None, Some(x)) => Ok(Some(x)),
+        (None, None) => Ok(None),
+    }
+}
+
+/// Compute the fee-balancing dust intent for `base_tx`, spend the
+/// selected dust coins through the supplied [`crate::dust::DustState`],
+/// build the balancing intent, and merge it into `base_tx`. Returns the
+/// merged transaction plus the updated dust state.
+///
+/// Reusable across the facade's transfer/swap builders AND external
+/// builders (e.g. the contract runtime's `create_unproven_deploy_tx` /
+/// `create_unproven_call_tx`, which merge dust coverage into a
+/// contract intent at the preimage stage so `prove_tx` covers every
+/// preimage in one pass and `balance_tx` stays a pure seal).
+pub fn balance_dust_fee<R>(
+    rng: &mut R,
+    dust_state: crate::dust::DustState,
+    dust_sk: &DustSecretKey,
+    base_tx: &UnprovenTransaction,
+    current_time: Timestamp,
+    ttl: Timestamp,
+    network_id: &str,
+) -> Result<(crate::dust::DustState, UnprovenTransaction)>
+where
+    R: Rng + CryptoRng,
+{
+    let initial_fee = standalone_fee_with_margin(base_tx);
+    let base_tx_for_estimator = base_tx.clone();
+    let dust_state_for_estimator = dust_state.clone();
+    let dust_sk_for_estimator = dust_sk.clone();
+
+    let balance_recipe =
+        compute_fee_balancing_recipe(&dust_state, initial_fee, current_time, |picked| {
+            Ok(estimate_merged_fee(
+                &dust_state_for_estimator,
+                &dust_sk_for_estimator,
+                picked,
+                &base_tx_for_estimator,
+                current_time,
+                ttl,
+                network_id,
+            ))
+        })?;
+
+    // No dust to spend? Then the fee is already zero and there's no
+    // balancing intent to merge.
+    if balance_recipe.inputs.is_empty() {
+        return Ok((dust_state, base_tx.clone()));
+    }
+
+    let (spends, dust_state_after) =
+        dust_state.spend_coins(dust_sk, &balance_recipe.inputs, current_time)?;
+
+    let used_segments = used_intent_segments(base_tx);
+    let bal_segment = find_available_segment_id(&used_segments).ok_or_else(|| {
+        WalletError::Dust("no free segment id for dust-balancing intent".to_owned())
+    })?;
+
+    let bal_intent = build_dust_balancing_intent(&balance_recipe, spends, current_time, ttl, rng)?
+        .ok_or_else(|| {
+            WalletError::Dust(
+                "dust balancing recipe had inputs but no intent was produced".to_owned(),
+            )
+        })?;
+
+    let mut intents: StorageHashMap<u16, _, InMemoryDB> = StorageHashMap::new();
+    intents = intents.insert(bal_segment, bal_intent);
+    let bal_tx: UnprovenTransaction = Transaction::from_intents(network_id.to_owned(), intents);
+
+    let merged = base_tx
+        .merge(&bal_tx)
+        .map_err(|e| WalletError::Serialization(format!("dust balancing merge failed: {e:?}")))?;
+
+    Ok((dust_state_after, merged))
+}
+
+/// Compute `fees_with_margin` against the chain's current ledger
+/// parameters. Exposed here so `swap.rs` can reuse it; live code should
+/// prefer
+/// [`crate::facade::submission::fetch_chain_parameters`] to read the
+/// parameters from the indexer instead of relying on
+/// [`INITIAL_PARAMETERS`].
+pub(crate) fn standalone_fee_with_margin(tx: &UnprovenTransaction) -> u128 {
+    tx.fees_with_margin(&INITIAL_PARAMETERS, FEE_BLOCKS_MARGIN)
+        .unwrap_or(0)
+}
+
+/// Build a synthetic balancing intent for `picked`, merge with
+/// `base_tx`, and return `fees_with_margin`. Mirrors TS `dryRunFee` —
+/// used as the estimator closure inside
+/// [`compute_fee_balancing_recipe`].
+fn estimate_merged_fee(
+    state: &crate::dust::DustState,
+    sk: &DustSecretKey,
+    picked: &[CoinWithFee],
+    base_tx: &UnprovenTransaction,
+    current_time: Timestamp,
+    ttl: Timestamp,
+    network_id: &str,
+) -> u128 {
+    if picked.is_empty() {
+        return standalone_fee_with_margin(base_tx);
+    }
+    let dry = state.clone();
+    let (spends, _after) = match dry.spend_coins(sk, picked, current_time) {
+        Ok(v) => v,
+        // If the dry-run spend fails, return a large number to kill the
+        // convergence loop (the estimator saturates at 2× the standalone
+        // fee — forces `compute_fee_balancing_recipe` to error cleanly).
+        Err(_) => return standalone_fee_with_margin(base_tx).saturating_mul(2),
+    };
+    let mut est_rng = StdRng::seed_from_u64(FEE_ESTIMATOR_RNG_SEED);
+    let bal_intent = match build_dust_balancing_intent(
+        &DustBalancingRecipe {
+            inputs: picked.to_vec(),
+            total_fee: 0,
+        },
+        spends,
+        current_time,
+        ttl,
+        &mut est_rng,
+    ) {
+        Ok(Some(i)) => i,
+        _ => return standalone_fee_with_margin(base_tx),
+    };
+    let used = used_intent_segments(base_tx);
+    let bal_segment = find_available_segment_id(&used).unwrap_or(u16::MAX);
+    let mut intents: StorageHashMap<u16, _, InMemoryDB> = StorageHashMap::new();
+    intents = intents.insert(bal_segment, bal_intent);
+    let bal_tx: UnprovenTransaction = Transaction::from_intents(network_id.to_owned(), intents);
+    match base_tx.merge(&bal_tx) {
+        Ok(merged) => standalone_fee_with_margin(&merged),
+        Err(_) => standalone_fee_with_margin(base_tx).saturating_mul(2),
+    }
+}
+
+/// Collect the set of segment ids used by a transaction's intents map.
+fn used_intent_segments(tx: &UnprovenTransaction) -> BTreeSet<u16> {
+    match tx {
+        Transaction::Standard(stx) => stx.intents.keys().collect(),
+        Transaction::ClaimRewards(_) => BTreeSet::new(),
+    }
+}
+
+/// Standard five-block margin for `fees_with_margin`. Matches the TS
+/// reference's `feeBlocksMargin: 5` in the default configuration.
+const FEE_BLOCKS_MARGIN: usize = 5;
+
+/// Sign every unshielded offer inside `recipe.transaction` using the
+/// supplied NIGHT [`SigningKey`], returning the same recipe with
+/// signatures populated on each intent's `guaranteed_unshielded_offer`.
+///
+/// Mirrors TS `WalletFacade.signRecipe` / `signUnprovenTransaction` but
+/// takes the signing key directly instead of a callback — matching
+/// moonproof's existing [`crate::unshielded::ledger_adapter::sign_intent`]
+/// pattern. Multi-owner wallets can compose with
+/// [`crate::unshielded::ledger_adapter::sign_intent`] directly.
+///
+/// Dust balancing intents (no unshielded inputs, no registrations) are
+/// left alone; `sign_intent` would error on the zero-key / zero-input
+/// mismatch check otherwise. Intents at segments other than
+/// [`PRIMARY_SEGMENT_ID`] are also passed through untouched — the only
+/// intent `build_transfer_recipe` produces that needs signing is the
+/// unshielded transfer at [`PRIMARY_SEGMENT_ID`].
+pub fn sign_recipe<R>(
+    recipe: UnprovenTransactionRecipe,
+    signing_key: &midnight_base_crypto::signatures::SigningKey,
+    rng: &mut R,
+) -> Result<UnprovenTransactionRecipe>
+where
+    R: Rng + CryptoRng,
+{
+    use crate::unshielded::ledger_adapter::sign_intent;
+
+    let tx = recipe.transaction;
+    match tx {
+        Transaction::Standard(stx) => {
+            let mut out_intents: StorageHashMap<u16, _, InMemoryDB> = StorageHashMap::new();
+            for entry in stx.intents.iter() {
+                let pair = std::ops::Deref::deref(&entry);
+                let seg: u16 = *std::ops::Deref::deref(&pair.0);
+                let intent = std::ops::Deref::deref(&pair.1).clone();
+
+                let input_count = intent
+                    .guaranteed_unshielded_offer
+                    .as_ref()
+                    .map_or(0, |o| o.inputs.len());
+
+                let already_signed = intent
+                    .guaranteed_unshielded_offer
+                    .as_ref()
+                    .is_some_and(|o| !o.signatures.is_empty());
+
+                if input_count > 0 && !already_signed {
+                    let signing_keys = vec![signing_key.clone(); input_count];
+                    let signed = sign_intent(intent, seg, &signing_keys, rng)?;
+                    out_intents = out_intents.insert(seg, signed);
+                } else {
+                    out_intents = out_intents.insert(seg, intent);
+                }
+            }
+            let rebuilt: UnprovenTransaction = Transaction::new(
+                stx.network_id.clone(),
+                out_intents,
+                stx.guaranteed_coins.as_ref().map(|sp| (**sp).clone()),
+                stx.fallible_coins.clone(),
+            );
+            Ok(UnprovenTransactionRecipe {
+                transaction: rebuilt,
+            })
+        }
+        Transaction::ClaimRewards(_) => Ok(UnprovenTransactionRecipe { transaction: tx }),
+    }
+}
+
+/// Seed for the [`StdRng`] used inside the fee estimator. The estimator
+/// runs in a tight loop with ephemeral dry-run state — a deterministic
+/// seed keeps runs reproducible without impacting on-chain content
+/// (which uses the caller's rng).
+const FEE_ESTIMATOR_RNG_SEED: u64 = 0xFE_ED_FA_CE;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::abstractions::NetworkId;
+    use crate::address::{ShieldedCoinPublicKey, ShieldedEncryptionPublicKey};
+    use crate::dust::DustState;
+    use crate::shielded::ShieldedState;
+    use crate::unshielded::{
+        ledger_adapter::signing_key_from_bytes, UnshieldedState, UnshieldedUpdate, UnshieldedUtxo,
+        UtxoId, UtxoMeta, UtxoWithMeta,
+    };
+    use midnight_base_crypto::time::Duration;
+    use midnight_ledger::dust::{DustParameters, DustSecretKey};
+    use midnight_serialize::Serializable;
+    use midnight_zswap::keys::{SecretKeys as ZswapSecretKeys, Seed as ZswapSeed};
+    use rand::rngs::StdRng;
+    use rand::SeedableRng;
+
+    fn zswap_keys(b: u8) -> ZswapSecretKeys {
+        ZswapSecretKeys::from(ZswapSeed::from([b; 32]))
+    }
+
+    fn shielded_address_of(keys: &ZswapSecretKeys) -> ShieldedAddress {
+        let coin_pk = ShieldedCoinPublicKey(keys.coin_public_key().0 .0);
+        let mut enc_buf = Vec::new();
+        keys.enc_public_key().serialize(&mut enc_buf).unwrap();
+        let enc_pk = ShieldedEncryptionPublicKey(<[u8; 32]>::try_from(enc_buf.as_slice()).unwrap());
+        ShieldedAddress::new(coin_pk, enc_pk)
+    }
+
+    fn dust_params() -> DustParameters {
+        DustParameters {
+            night_dust_ratio: 1_000,
+            generation_decay_rate: 1,
+            dust_grace_period: Duration::from_secs(60),
+        }
+    }
+
+    fn empty_facade(network: NetworkId) -> FacadeState {
+        let sh = ShieldedState::init_empty(&zswap_keys(0x01), network.clone());
+        let du = DustState::init_empty(
+            dust_params(),
+            &DustSecretKey::derive_secret_key(&[0x02u8; 32]),
+            network.clone(),
+        );
+        FacadeState::new(sh, UnshieldedState::empty(), du, network)
+    }
+
+    fn utxo(intent: u8, value: u128, owner: [u8; 32]) -> UtxoWithMeta {
+        UtxoWithMeta::new(
+            UnshieldedUtxo::new(
+                UtxoId::new([intent; 32], 0),
+                value,
+                TokenType::new("native"),
+                owner,
+            ),
+            UtxoMeta::new(0, false),
+        )
+    }
+
+    fn seeded_unshielded(owner: [u8; 32], utxos: Vec<UtxoWithMeta>) -> UnshieldedState {
+        let _ = owner;
+        UnshieldedState::empty()
+            .apply_update(&UnshieldedUpdate::success(utxos, vec![]))
+            .unwrap()
+    }
+
+    // --- partition_outputs ---------------------------------------------
+
+    #[test]
+    fn partition_outputs_separates_shielded_and_unshielded() {
+        let keys = zswap_keys(0x10);
+        let addr = shielded_address_of(&keys);
+        let inputs = vec![
+            CombinedTokenTransfer::Unshielded(vec![UnshieldedTokenTransfer {
+                token_type: TokenType::new("native"),
+                recipient: [0xAA; 32],
+                amount: 123,
+            }]),
+            CombinedTokenTransfer::Shielded(vec![ShieldedTokenTransfer {
+                token_type: ShieldedTokenType::default(),
+                recipient: addr.clone(),
+                amount: 10,
+            }]),
+        ];
+        let (sh, un) = partition_outputs(&inputs);
+        assert_eq!(sh.len(), 1);
+        assert_eq!(un.len(), 1);
+        assert_eq!(un[0].amount, 123);
+        assert_eq!(sh[0].recipient, addr);
+    }
+
+    #[test]
+    fn empty_transfer_list_errors() {
+        let mut rng = StdRng::seed_from_u64(1);
+        let sk = signing_key_from_bytes(&[0x77u8; 32]).unwrap();
+        let vk = sk.verifying_key();
+        let dsk = DustSecretKey::derive_secret_key(&[0x02u8; 32]);
+        let zsk = zswap_keys(0x01);
+        let keys = TransferSigningKeys {
+            shielded_secret_keys: &zsk,
+            dust_secret_key: &dsk,
+            night_signing_key: &sk,
+            night_verifying_key: &vk,
+            sender_owner: [0; 32],
+        };
+        let f = empty_facade(NetworkId::Undeployed);
+        let err = build_transfer_recipe(
+            &mut rng,
+            f,
+            &[],
+            &keys,
+            &TransferOptions {
+                ttl: Timestamp::from_secs(3600),
+                current_time: Timestamp::from_secs(0),
+                pay_fees: false,
+            },
+        )
+        .unwrap_err();
+        assert!(matches!(err, WalletError::SigningFailed(_)));
+    }
+
+    // --- Unshielded-only transfer (no fees) ----------------------------
+
+    #[test]
+    fn unshielded_only_transfer_produces_merged_standard_tx() {
+        let mut rng = StdRng::seed_from_u64(42);
+        let sk = signing_key_from_bytes(&[0x77u8; 32]).unwrap();
+        let vk = sk.verifying_key();
+        let owner_bytes = {
+            use midnight_coin_structure::coin::UserAddress;
+            UserAddress::from(vk.clone()).0 .0
+        };
+        let dsk = DustSecretKey::derive_secret_key(&[0x02u8; 32]);
+        let zsk = zswap_keys(0x01);
+
+        let f = empty_facade(NetworkId::Undeployed).with_unshielded(seeded_unshielded(
+            owner_bytes,
+            vec![utxo(0x01, 1_000_000, owner_bytes)],
+        ));
+
+        let keys = TransferSigningKeys {
+            shielded_secret_keys: &zsk,
+            dust_secret_key: &dsk,
+            night_signing_key: &sk,
+            night_verifying_key: &vk,
+            sender_owner: owner_bytes,
+        };
+        let outputs = vec![CombinedTokenTransfer::Unshielded(vec![
+            UnshieldedTokenTransfer {
+                token_type: TokenType::new("native"),
+                recipient: [0xBB; 32],
+                amount: 100,
+            },
+        ])];
+        let (recipe, new_state) = build_transfer_recipe(
+            &mut rng,
+            f,
+            &outputs,
+            &keys,
+            &TransferOptions {
+                ttl: Timestamp::from_secs(3600),
+                current_time: Timestamp::from_secs(0),
+                pay_fees: false, // empty dust state → cannot pay fees
+            },
+        )
+        .unwrap();
+
+        match &recipe.transaction {
+            Transaction::Standard(stx) => {
+                assert_eq!(stx.intents.size(), 1, "one unshielded intent at segment 1");
+                assert!(stx.guaranteed_coins.is_none(), "no shielded offer");
+                assert_eq!(stx.fallible_coins.size(), 0);
+            }
+            Transaction::ClaimRewards(_) => panic!("expected Standard"),
+        }
+        // The spent UTXO moved to pending.
+        assert_eq!(new_state.unshielded.pending_len(), 1);
+        assert_eq!(new_state.unshielded.available_len(), 0);
+    }
+
+    // --- Shielded-only transfer (no fees) -----------------------------
+
+    #[test]
+    fn shielded_only_transfer_produces_tx_with_guaranteed_offer() {
+        use midnight_coin_structure::coin::{Info as CoinInfo, Nonce, ShieldedTokenType};
+        use midnight_transient_crypto::hash::HashOutput;
+
+        let mut rng = StdRng::seed_from_u64(7);
+        let sk = signing_key_from_bytes(&[0x77u8; 32]).unwrap();
+        let vk = sk.verifying_key();
+        let dsk = DustSecretKey::derive_secret_key(&[0x02u8; 32]);
+        let zsk = zswap_keys(0x05);
+
+        // Seed a shielded state with one coin.
+        let mut local = midnight_zswap::local::State::<InMemoryDB>::new();
+        let tt = ShieldedTokenType(HashOutput([0xAB; 32]));
+        let coin = CoinInfo {
+            nonce: Nonce(HashOutput([0x01; 32])),
+            type_: tt,
+            value: 500,
+        };
+        local = local.insert_coin(&zsk, coin).unwrap();
+        let sh = ShieldedState::init(local, &zsk, NetworkId::Undeployed);
+        let du = DustState::init_empty(
+            dust_params(),
+            &DustSecretKey::derive_secret_key(&[0x02u8; 32]),
+            NetworkId::Undeployed,
+        );
+        let f = FacadeState::new(sh, UnshieldedState::empty(), du, NetworkId::Undeployed);
+
+        let recipient_keys = zswap_keys(0x99);
+        let addr = shielded_address_of(&recipient_keys);
+
+        let keys = TransferSigningKeys {
+            shielded_secret_keys: &zsk,
+            dust_secret_key: &dsk,
+            night_signing_key: &sk,
+            night_verifying_key: &vk,
+            sender_owner: [0; 32],
+        };
+        let outputs = vec![CombinedTokenTransfer::Shielded(vec![
+            ShieldedTokenTransfer {
+                token_type: tt,
+                recipient: addr,
+                amount: 200,
+            },
+        ])];
+        let (recipe, new_state) = build_transfer_recipe(
+            &mut rng,
+            f,
+            &outputs,
+            &keys,
+            &TransferOptions {
+                ttl: Timestamp::from_secs(3600),
+                current_time: Timestamp::from_secs(0),
+                pay_fees: false,
+            },
+        )
+        .unwrap();
+
+        match &recipe.transaction {
+            Transaction::Standard(stx) => {
+                assert!(stx.guaranteed_coins.is_some(), "shielded offer present");
+                assert_eq!(stx.intents.size(), 0, "no unshielded / dust intents");
+            }
+            Transaction::ClaimRewards(_) => panic!("expected Standard"),
+        }
+        assert_eq!(new_state.shielded.pending_spend_count(), 1);
+    }
+
+    // --- Mixed shielded + unshielded transfer --------------------------
+
+    #[test]
+    fn mixed_transfer_merges_shielded_offer_and_unshielded_intent() {
+        use midnight_coin_structure::coin::{Info as CoinInfo, Nonce, ShieldedTokenType};
+        use midnight_transient_crypto::hash::HashOutput;
+
+        let mut rng = StdRng::seed_from_u64(7);
+        let sk = signing_key_from_bytes(&[0x77u8; 32]).unwrap();
+        let vk = sk.verifying_key();
+        let owner_bytes = {
+            use midnight_coin_structure::coin::UserAddress;
+            UserAddress::from(vk.clone()).0 .0
+        };
+        let dsk = DustSecretKey::derive_secret_key(&[0x02u8; 32]);
+        let zsk = zswap_keys(0x05);
+
+        let mut local = midnight_zswap::local::State::<InMemoryDB>::new();
+        let tt = ShieldedTokenType(HashOutput([0xCD; 32]));
+        let coin = CoinInfo {
+            nonce: Nonce(HashOutput([0x02; 32])),
+            type_: tt,
+            value: 1_000,
+        };
+        local = local.insert_coin(&zsk, coin).unwrap();
+        let sh = ShieldedState::init(local, &zsk, NetworkId::Undeployed);
+
+        let du = DustState::init_empty(
+            dust_params(),
+            &DustSecretKey::derive_secret_key(&[0x02u8; 32]),
+            NetworkId::Undeployed,
+        );
+
+        let unshielded = seeded_unshielded(owner_bytes, vec![utxo(0x11, 500_000, owner_bytes)]);
+        let f = FacadeState::new(sh, unshielded, du, NetworkId::Undeployed);
+
+        let recipient_keys = zswap_keys(0x99);
+        let shielded_recipient = shielded_address_of(&recipient_keys);
+
+        let keys = TransferSigningKeys {
+            shielded_secret_keys: &zsk,
+            dust_secret_key: &dsk,
+            night_signing_key: &sk,
+            night_verifying_key: &vk,
+            sender_owner: owner_bytes,
+        };
+        let outputs = vec![
+            CombinedTokenTransfer::Shielded(vec![ShieldedTokenTransfer {
+                token_type: tt,
+                recipient: shielded_recipient,
+                amount: 100,
+            }]),
+            CombinedTokenTransfer::Unshielded(vec![UnshieldedTokenTransfer {
+                token_type: TokenType::new("native"),
+                recipient: [0xAA; 32],
+                amount: 200,
+            }]),
+        ];
+        let (recipe, _new_state) = build_transfer_recipe(
+            &mut rng,
+            f,
+            &outputs,
+            &keys,
+            &TransferOptions {
+                ttl: Timestamp::from_secs(3600),
+                current_time: Timestamp::from_secs(0),
+                pay_fees: false,
+            },
+        )
+        .unwrap();
+
+        match &recipe.transaction {
+            Transaction::Standard(stx) => {
+                assert!(
+                    stx.guaranteed_coins.is_some(),
+                    "shielded offer landed in guaranteed_coins"
+                );
+                assert_eq!(
+                    stx.intents.size(),
+                    1,
+                    "unshielded intent merged at segment 1"
+                );
+                assert!(
+                    stx.intents.contains_key(&PRIMARY_SEGMENT_ID),
+                    "intent at expected segment"
+                );
+            }
+            Transaction::ClaimRewards(_) => panic!("expected Standard"),
+        }
+    }
+
+    #[test]
+    fn insufficient_unshielded_funds_surfaces_as_insufficient_funds() {
+        let mut rng = StdRng::seed_from_u64(3);
+        let sk = signing_key_from_bytes(&[0x77u8; 32]).unwrap();
+        let vk = sk.verifying_key();
+        let owner_bytes = {
+            use midnight_coin_structure::coin::UserAddress;
+            UserAddress::from(vk.clone()).0 .0
+        };
+        let dsk = DustSecretKey::derive_secret_key(&[0x02u8; 32]);
+        let zsk = zswap_keys(0x01);
+
+        let f = empty_facade(NetworkId::Undeployed).with_unshielded(seeded_unshielded(
+            owner_bytes,
+            vec![utxo(0x01, 10, owner_bytes)],
+        ));
+
+        let keys = TransferSigningKeys {
+            shielded_secret_keys: &zsk,
+            dust_secret_key: &dsk,
+            night_signing_key: &sk,
+            night_verifying_key: &vk,
+            sender_owner: owner_bytes,
+        };
+        let outputs = vec![CombinedTokenTransfer::Unshielded(vec![
+            UnshieldedTokenTransfer {
+                token_type: TokenType::new("native"),
+                recipient: [0xBB; 32],
+                amount: 1_000,
+            },
+        ])];
+        let err = build_transfer_recipe(
+            &mut rng,
+            f,
+            &outputs,
+            &keys,
+            &TransferOptions {
+                ttl: Timestamp::from_secs(3600),
+                current_time: Timestamp::from_secs(0),
+                pay_fees: false,
+            },
+        )
+        .unwrap_err();
+        assert!(matches!(err, WalletError::InsufficientFunds { .. }));
+    }
+
+    // --- pay_fees with empty dust state errors ------------------------
+
+    #[test]
+    fn pay_fees_true_with_no_dust_errors_insufficient() {
+        let mut rng = StdRng::seed_from_u64(9);
+        let sk = signing_key_from_bytes(&[0x77u8; 32]).unwrap();
+        let vk = sk.verifying_key();
+        let owner_bytes = {
+            use midnight_coin_structure::coin::UserAddress;
+            UserAddress::from(vk.clone()).0 .0
+        };
+        let dsk = DustSecretKey::derive_secret_key(&[0x02u8; 32]);
+        let zsk = zswap_keys(0x01);
+
+        let f = empty_facade(NetworkId::Undeployed).with_unshielded(seeded_unshielded(
+            owner_bytes,
+            vec![utxo(0x01, 1_000_000, owner_bytes)],
+        ));
+
+        let keys = TransferSigningKeys {
+            shielded_secret_keys: &zsk,
+            dust_secret_key: &dsk,
+            night_signing_key: &sk,
+            night_verifying_key: &vk,
+            sender_owner: owner_bytes,
+        };
+        let outputs = vec![CombinedTokenTransfer::Unshielded(vec![
+            UnshieldedTokenTransfer {
+                token_type: TokenType::new("native"),
+                recipient: [0xBB; 32],
+                amount: 100,
+            },
+        ])];
+        let err = build_transfer_recipe(
+            &mut rng,
+            f,
+            &outputs,
+            &keys,
+            &TransferOptions {
+                ttl: Timestamp::from_secs(3600),
+                current_time: Timestamp::from_secs(0),
+                pay_fees: true, // empty dust → insufficient funds error
+            },
+        )
+        .unwrap_err();
+        // The exact variant depends on whether standalone_fee is 0 (then
+        // picked_coins=[], merged fee still >0 for any Standard tx, and
+        // convergence fails via InsufficientFunds). Accept both.
+        assert!(
+            matches!(
+                err,
+                WalletError::InsufficientFunds { .. } | WalletError::Dust(_)
+            ),
+            "unexpected variant: {err:?}"
+        );
+    }
+
+    #[test]
+    fn used_intent_segments_reads_standard_intents() {
+        // Quick sanity for the helper — empty map → empty set.
+        let empty: UnprovenTransaction =
+            Transaction::from_intents("undeployed", StorageHashMap::new());
+        assert!(used_intent_segments(&empty).is_empty());
+    }
+
+    // --- sign_recipe ---------------------------------------------------
+
+    #[test]
+    fn sign_recipe_populates_unshielded_offer_signatures() {
+        let mut rng = StdRng::seed_from_u64(0xA11CE);
+        let sk = signing_key_from_bytes(&[0x77u8; 32]).unwrap();
+        let vk = sk.verifying_key();
+        let owner_bytes = {
+            use midnight_coin_structure::coin::UserAddress;
+            UserAddress::from(vk.clone()).0 .0
+        };
+        let dsk = DustSecretKey::derive_secret_key(&[0x02u8; 32]);
+        let zsk = zswap_keys(0x01);
+
+        let f = empty_facade(NetworkId::Undeployed).with_unshielded(seeded_unshielded(
+            owner_bytes,
+            vec![utxo(0x01, 1_000_000, owner_bytes)],
+        ));
+
+        let keys = TransferSigningKeys {
+            shielded_secret_keys: &zsk,
+            dust_secret_key: &dsk,
+            night_signing_key: &sk,
+            night_verifying_key: &vk,
+            sender_owner: owner_bytes,
+        };
+        let outputs = vec![CombinedTokenTransfer::Unshielded(vec![
+            UnshieldedTokenTransfer {
+                token_type: TokenType::new("native"),
+                recipient: [0xBB; 32],
+                amount: 100,
+            },
+        ])];
+        let (unsigned_recipe, _new_state) = build_transfer_recipe(
+            &mut rng,
+            f,
+            &outputs,
+            &keys,
+            &TransferOptions {
+                ttl: Timestamp::from_secs(3600),
+                current_time: Timestamp::from_secs(0),
+                pay_fees: false,
+            },
+        )
+        .unwrap();
+
+        // Before sign_recipe: signatures array is empty.
+        match &unsigned_recipe.transaction {
+            Transaction::Standard(stx) => {
+                let entry = stx.intents.iter().next().unwrap();
+                let pair = std::ops::Deref::deref(&entry);
+                let intent = std::ops::Deref::deref(&pair.1);
+                let offer = intent.guaranteed_unshielded_offer.as_ref().unwrap();
+                assert_eq!(offer.signatures.len(), 0);
+            }
+            Transaction::ClaimRewards(_) => panic!("expected Standard"),
+        }
+
+        let signed = sign_recipe(unsigned_recipe, &sk, &mut rng).unwrap();
+
+        // After sign_recipe: one signature per input.
+        match &signed.transaction {
+            Transaction::Standard(stx) => {
+                let entry = stx.intents.iter().next().unwrap();
+                let pair = std::ops::Deref::deref(&entry);
+                let intent = std::ops::Deref::deref(&pair.1);
+                let offer = intent.guaranteed_unshielded_offer.as_ref().unwrap();
+                assert_eq!(offer.signatures.len(), offer.inputs.len());
+            }
+            Transaction::ClaimRewards(_) => panic!("expected Standard"),
+        }
+    }
+
+    #[test]
+    fn sign_recipe_is_idempotent_for_already_signed_intents() {
+        let mut rng = StdRng::seed_from_u64(0xB0B);
+        let sk = signing_key_from_bytes(&[0x77u8; 32]).unwrap();
+        let vk = sk.verifying_key();
+        let owner_bytes = {
+            use midnight_coin_structure::coin::UserAddress;
+            UserAddress::from(vk.clone()).0 .0
+        };
+        let dsk = DustSecretKey::derive_secret_key(&[0x02u8; 32]);
+        let zsk = zswap_keys(0x01);
+
+        let f = empty_facade(NetworkId::Undeployed).with_unshielded(seeded_unshielded(
+            owner_bytes,
+            vec![utxo(0x01, 1_000_000, owner_bytes)],
+        ));
+
+        let keys = TransferSigningKeys {
+            shielded_secret_keys: &zsk,
+            dust_secret_key: &dsk,
+            night_signing_key: &sk,
+            night_verifying_key: &vk,
+            sender_owner: owner_bytes,
+        };
+        let outputs = vec![CombinedTokenTransfer::Unshielded(vec![
+            UnshieldedTokenTransfer {
+                token_type: TokenType::new("native"),
+                recipient: [0xBB; 32],
+                amount: 100,
+            },
+        ])];
+        let (recipe, _) = build_transfer_recipe(
+            &mut rng,
+            f,
+            &outputs,
+            &keys,
+            &TransferOptions {
+                ttl: Timestamp::from_secs(3600),
+                current_time: Timestamp::from_secs(0),
+                pay_fees: false,
+            },
+        )
+        .unwrap();
+
+        let signed = sign_recipe(recipe, &sk, &mut rng).unwrap();
+        // Second call must not error (the first call populated
+        // signatures; the second call sees them and skips).
+        let signed_twice = sign_recipe(signed, &sk, &mut rng).unwrap();
+        match &signed_twice.transaction {
+            Transaction::Standard(stx) => {
+                let entry = stx.intents.iter().next().unwrap();
+                let pair = std::ops::Deref::deref(&entry);
+                let intent = std::ops::Deref::deref(&pair.1);
+                let offer = intent.guaranteed_unshielded_offer.as_ref().unwrap();
+                assert_eq!(offer.signatures.len(), offer.inputs.len());
+            }
+            Transaction::ClaimRewards(_) => panic!("expected Standard"),
+        }
+    }
+}

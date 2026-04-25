@@ -1,0 +1,186 @@
+//! Finalize + serialize + submit pipeline for facade recipes.
+//!
+//! Port of the `WalletFacade.finalizeRecipe` / `submitTransaction`
+//! pipeline in `@midnight-ntwrk/wallet-sdk-facade/src/index.ts`.
+//!
+//! # Responsibilities
+//!
+//! 1. [`finalize_recipe`] — run the caller-supplied proving provider
+//!    against the recipe's pre-prove transaction, then seal the
+//!    binding commitment. Produces a [`FinalizedTransactionRecipe`]
+//!    carrying the wire-format transaction.
+//! 2. [`serialize_finalized`] — tagged-serialize a
+//!    [`FinalizedTransactionRecipe`] into the byte form
+//!    `pallet_midnight.send_mn_transaction` accepts.
+//! 3. [`submit_finalized`] — drive the bytes through a
+//!    [`moonproof_node_client::NodeClient`] and wait for the requested
+//!    [`SubmissionStage`]. Returns the resulting
+//!    [`SubmissionEvent`].
+//! 4. [`fetch_chain_parameters`] — pull the chain's current
+//!    [`LedgerParameters`] from an indexer endpoint, decoded into the
+//!    [`ChainParameters`] bundle moonproof's builders expect. Replaces
+//!    the integration tests' `fetch_chain_dust_parameters` helper.
+
+use midnight_base_crypto::signatures::Signature;
+use midnight_ledger::dust::DustParameters;
+use midnight_ledger::error::TransactionProvingError;
+use midnight_ledger::structure::{
+    LedgerParameters, ProofMarker, Transaction, TransactionCostModel as LedgerTransactionCostModel,
+};
+use midnight_onchain_runtime::cost_model::INITIAL_COST_MODEL;
+use midnight_serialize::{tagged_deserialize, tagged_serialize};
+use midnight_storage::db::InMemoryDB;
+use midnight_transient_crypto::commitment::PureGeneratorPedersen;
+use midnight_transient_crypto::proofs::ProvingProvider;
+use moonproof_indexer_client::{HttpIndexerClient, PublicDataProvider};
+use moonproof_node_client::{NodeClient, SubmissionEvent, SubmissionStage};
+use rand::rngs::OsRng;
+
+use crate::error::{Result, WalletError};
+use crate::facade::transfer::UnprovenTransactionRecipe;
+
+/// The wire-format transaction shape — post-prove, post-seal.
+pub type FinalizedTransaction =
+    Transaction<Signature, ProofMarker, PureGeneratorPedersen, InMemoryDB>;
+
+/// Chain parameters needed to build recipes that match the live chain.
+#[derive(Debug, Clone)]
+pub struct ChainParameters {
+    pub dust: DustParameters,
+    pub cost_model: LedgerTransactionCostModel,
+    /// Chain tip timestamp, seconds since UNIX epoch. Derived from
+    /// `block.timestamp / 1000` (the indexer reports milliseconds).
+    pub chain_time_secs: u64,
+}
+
+/// Output of [`finalize_recipe`] — a transaction in the wire format
+/// the node's `send_mn_transaction` extrinsic accepts.
+#[derive(Debug, Clone)]
+pub struct FinalizedTransactionRecipe {
+    pub transaction: FinalizedTransaction,
+}
+
+/// Options shaping a submission attempt.
+#[derive(Debug, Clone, Copy)]
+pub struct SubmissionOptions {
+    /// When [`submit_finalized`] should return: the first event
+    /// matching this stage is returned. Defaults to
+    /// [`SubmissionStage::InBlock`], which is the point at which the
+    /// chain has accepted the transaction.
+    pub stage: SubmissionStage,
+}
+
+impl Default for SubmissionOptions {
+    #[inline]
+    fn default() -> Self {
+        Self {
+            stage: SubmissionStage::InBlock,
+        }
+    }
+}
+
+/// Drive the prover against `recipe.transaction` and seal the result.
+/// Analogous to TS `finalizeTransaction` / `finalizeRecipe`.
+///
+/// # Errors
+///
+/// - [`WalletError::Serialization`] wrapping the underlying
+///   [`TransactionProvingError`] when the prover rejects the recipe.
+pub fn finalize_recipe<P: ProvingProvider>(
+    recipe: &UnprovenTransactionRecipe,
+    prover: P,
+) -> Result<FinalizedTransactionRecipe> {
+    let post_prove =
+        futures::executor::block_on(recipe.transaction.prove(prover, &INITIAL_COST_MODEL))
+            .map_err(|e: TransactionProvingError<InMemoryDB>| {
+                WalletError::Serialization(format!("finalize_recipe: prove step failed: {e:?}"))
+            })?;
+    let finalized = post_prove.seal(OsRng);
+    Ok(FinalizedTransactionRecipe {
+        transaction: finalized,
+    })
+}
+
+/// Tagged-serialize a finalized recipe into the byte form
+/// `pallet_midnight.send_mn_transaction` accepts.
+pub fn serialize_finalized(recipe: &FinalizedTransactionRecipe) -> Result<Vec<u8>> {
+    let mut bytes = Vec::with_capacity(4096);
+    tagged_serialize(&recipe.transaction, &mut bytes).map_err(|e| {
+        WalletError::Serialization(format!("tagged_serialize(finalized facade tx): {e}"))
+    })?;
+    Ok(bytes)
+}
+
+/// Submit `bytes` (the output of [`serialize_finalized`]) through the
+/// supplied [`NodeClient`] and wait for the first event at
+/// `options.stage`.
+///
+/// Mirrors TS `WalletFacade.submitTransaction` — except TS queues the
+/// transaction in a pending-transactions service first; moonproof
+/// defers that until a dedicated pending-tx module lands.
+///
+/// # Errors
+///
+/// - [`WalletError::Serialization`] wrapping any
+///   [`moonproof_node_client::NodeClientError`] from the submission.
+pub async fn submit_finalized<C: NodeClient>(
+    client: &C,
+    bytes: Vec<u8>,
+    options: SubmissionOptions,
+) -> Result<SubmissionEvent> {
+    client
+        .send_and_wait_for(bytes, options.stage)
+        .await
+        .map_err(|e| WalletError::Serialization(format!("submit_finalized: {e}")))
+}
+
+/// Fetch [`LedgerParameters`] from the indexer's `block(None)` query
+/// and decode the dust + cost model into the moonproof-facing
+/// [`ChainParameters`] shape.
+///
+/// This replaces the ad-hoc `fetch_chain_dust_parameters` helper
+/// duplicated across the submission integration tests.
+///
+/// The indexer's `block.timestamp` is in **milliseconds** — we divide
+/// by 1000 before returning.
+pub async fn fetch_chain_parameters(indexer_url: &str) -> Result<ChainParameters> {
+    let client = HttpIndexerClient::new(indexer_url).map_err(|e| {
+        WalletError::Serialization(format!("parse indexer url `{indexer_url}`: {e}"))
+    })?;
+    let block = client
+        .block(None)
+        .await
+        .map_err(|e| WalletError::Serialization(format!("indexer block(None): {e}")))?
+        .ok_or_else(|| WalletError::Serialization("indexer returned no block".to_owned()))?;
+    let bytes = hex::decode(&block.ledger_parameters)
+        .map_err(|e| WalletError::Serialization(format!("ledger_parameters not valid hex: {e}")))?;
+    let params: LedgerParameters = tagged_deserialize(&mut bytes.as_slice())
+        .map_err(|e| WalletError::Serialization(format!("deserialize LedgerParameters: {e}")))?;
+    let chain_time_millis: i64 = block.timestamp;
+    let chain_time_secs = u64::try_from(chain_time_millis.max(0) / 1000).unwrap_or(0);
+    Ok(ChainParameters {
+        dust: params.dust,
+        cost_model: params.cost_model,
+        chain_time_secs,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn submission_options_default_is_inblock() {
+        assert_eq!(SubmissionOptions::default().stage, SubmissionStage::InBlock);
+    }
+
+    #[test]
+    fn serialize_finalized_signature_compiles() {
+        // The happy path is exercised end-to-end by
+        // `tests/facade_submission_integration.rs`. This smoke test
+        // keeps the function-pointer type stable so accidental
+        // signature drift trips CI here rather than at integration-test
+        // build time.
+        let _: fn(&FinalizedTransactionRecipe) -> Result<Vec<u8>> = serialize_finalized;
+    }
+}
