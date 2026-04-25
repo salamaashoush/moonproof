@@ -1,0 +1,70 @@
+[package]
+name = "moonproof-ffi-uniffi"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+description = "UniFFI-driven multi-language bindings for Moonproof (Python, Kotlin, Swift, Ruby; Go and C# via third-party bindgen). Surface declared via UniFFI proc-macros — no .udl file."
+
+[lib]
+# `cdylib` for the runtime-loaded shared library that host languages dlopen.
+# `staticlib` so a future xcframework / NuGet runtime package can statically
+# link the same crate without a second build.
+crate-type = ["cdylib", "staticlib", "rlib"]
+name = "moonproof_ffi"
+
+[dependencies]
+moonproof-ffi-core = { path = "../ffi-core" }
+moonproof-keystore.workspace = true
+moonproof-prover.workspace = true
+moonproof-wallet.workspace = true
+moonproof-runtime.workspace = true
+moonproof-runtime-ir.workspace = true
+moonproof-runtime-ir-driver.workspace = true
+moonproof-indexer-client.workspace = true
+moonproof-node-client.workspace = true
+midnight-transient-crypto.workspace = true
+midnight-serialize.workspace = true
+midnight-base-crypto.workspace = true
+midnight-ledger.workspace = true
+midnight-zswap.workspace = true
+midnight-coin-structure.workspace = true
+midnight-onchain-runtime.workspace = true
+midnight-storage.workspace = true
+rand.workspace = true
+uniffi = { version = "0.31", features = ["tokio", "cli"] }
+thiserror.workspace = true
+hex.workspace = true
+url.workspace = true
+async-trait.workspace = true
+futures.workspace = true
+serde_json.workspace = true
+num-bigint.workspace = true
+num-traits.workspace = true
+tokio = { workspace = true, features = ["sync"] }
+
+# Companion binary — Mozilla's recommended pattern for shipping a
+# workspace's own uniffi-bindgen alongside the FFI crate. Pinning the CLI
+# to the same uniffi version the crate compiles against avoids the
+# scaffolding/runtime mismatch that comes from `cargo install uniffi-bindgen`
+# at an unrelated version.
+[[bin]]
+name = "uniffi-bindgen"
+path = "src/bin/uniffi-bindgen.rs"
+
+# UniFFI's `setup_scaffolding!` macro emits `#[unsafe(no_mangle)]` symbols
+# (required for any C-ABI export); the workspace-wide
+# `unsafe_code = "forbid"` would refuse them. We re-declare the workspace
+# clippy lints below so the FFI crate stays under the same correctness
+# gates as the rest of the tree, only loosening the one rust lint that
+# conflicts with the binding generator.
+[lints.rust]
+unsafe_code = "allow"
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }
+correctness = { level = "deny", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+module_name_repetitions = "allow"
+must_use_candidate = "allow"
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
