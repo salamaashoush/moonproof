@@ -1,0 +1,86 @@
+[package]
+name = "moonproof-runtime"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+description = "Native Rust Compact contract runtime for the Midnight blockchain — deploy, call, and sync precompiled ZKIR contracts"
+
+[dependencies]
+# Async / errors
+tokio = { workspace = true, features = ["rt", "macros", "sync"] }
+async-trait.workspace = true
+thiserror.workspace = true
+anyhow.workspace = true
+futures.workspace = true
+
+# Serialization / hashing / encoding
+serde.workspace = true
+serde_json.workspace = true
+hex.workspace = true
+base64.workspace = true
+# sha2 matches midnight-base-crypto's transitive dep — used to compute
+# the Midnight transaction hash from already-serialized tx bytes
+# without a double-deserialize round-trip; also drives PBKDF2-HMAC-SHA256
+# for the private-state export/import KDF.
+sha2.workspace = true
+# Authenticated encryption + KDF for the private-state export/import
+# envelope. Wire-compatible with the TS
+# `@midnight-ntwrk/midnight-js-level-private-state-provider` scheme:
+# version-prefixed [v=2 || salt(32) || iv(12) || tag(16) || ct], base64.
+aes-gcm.workspace = true
+pbkdf2.workspace = true
+hmac.workspace = true
+
+# Logging
+tracing.workspace = true
+
+# Randomness (used when building ContractDeploy + ContractCallPrototype nonces)
+rand.workspace = true
+
+# Midnight ledger primitives — construct contract deploys/calls, run the
+# onchain VM, and deserialize ContractState blobs from the indexer.
+midnight-base-crypto.workspace = true
+midnight-ledger.workspace = true
+midnight-coin-structure.workspace = true
+midnight-serialize.workspace = true
+midnight-storage.workspace = true
+midnight-onchain-runtime.workspace = true
+midnight-transient-crypto.workspace = true
+midnight-zkir.workspace = true
+midnight-zswap.workspace = true
+
+# Indexer-side one-shot query (`find_deployed_contract`) + the typed
+# `ContractActionTickRaw` the sync fold helper consumes.
+moonproof-indexer-client.workspace = true
+
+# Wallet facade — contract recipes merge into `UnprovenTransactionRecipe`
+# the same way shielded/unshielded transfer recipes do.
+moonproof-wallet.workspace = true
+
+# Direct GraphQL-over-HTTP transport for the concrete
+# `IndexerPublicDataProvider`. Keeps query strings + parsing inline so
+# moonproof-indexer-client's typed-query surface stays focused on the
+# wallet-facade consumers.
+reqwest.workspace = true
+url.workspace = true
+
+# Concrete `MoonproofProofProvider` wraps the in-process `ProverEngine`;
+# `NodeClientMidnightProvider` wraps a `NodeClient` impl. Both are
+# top-level concrete providers — required for the runtime crate to
+# produce an end-to-end bundle without callers reaching into three
+# sibling crates themselves.
+moonproof-prover.workspace = true
+moonproof-node-client.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["full", "test-util"] }
+moonproof-test-fixtures.workspace = true
+# `test-utilities` exposes `TestState`, `tx_prove_bind`, `test_intents` —
+# used by our contract-pipeline unit tests to seed LedgerState and prove
+# contract calls against a precompiled ZKIR fixture without a live harness.
+midnight-ledger = { git = "https://github.com/midnightntwrk/midnight-ledger.git", branch = "ledger-8", package = "midnight-ledger", features = ["test-utilities", "proving"] }
+serde_json = { workspace = true }
+serial_test = "3"
+
+[lints]
+workspace = true

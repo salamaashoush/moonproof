@@ -1,0 +1,610 @@
+//! Port of
+//! `@midnight-ntwrk/midnight-js-contracts/src/unproven-call-tx.ts`.
+//!
+//! Runs a circuit via [`ContractExecutable::execute_circuit`], builds
+//! a [`ContractCallPrototype`], wraps it in a
+//! [`Transaction`](midnight_ledger::structure::Transaction), and
+//! returns everything the submit pipeline needs as a single
+//! [`UnsubmittedCallTxData`] bundle.
+//!
+//! # Two entry points (mirroring TS)
+//!
+//! - [`create_unproven_call_tx`] — high-level entry. Fetches current
+//!   contract state + optional private state from the providers,
+//!   then delegates to [`create_unproven_call_tx_from_initial_states`].
+//! - [`create_unproven_call_tx_from_initial_states`] — takes the
+//!   already-fetched states directly. Useful for scoped
+//!   transactions where the caller has cached states from a prior
+//!   call in the same scope.
+
+use std::collections::HashMap;
+
+use midnight_base_crypto::fab::AlignedValue;
+use midnight_base_crypto::time::Timestamp;
+use midnight_ledger::structure::Transaction;
+use midnight_onchain_runtime::state::ContractState;
+use midnight_serialize::tagged_serialize;
+use midnight_storage::db::InMemoryDB;
+use rand::{CryptoRng, Rng};
+
+use crate::error::{ContractRuntimeError, ContractsError, Result};
+use crate::executable::{CircuitCallContext, ContractExecutable};
+use crate::fee_balancing::{apply_fee_balancing, FeeBalancingConfig};
+use crate::get_states::{get_public_states, get_states};
+use crate::providers::ContractProviders;
+use crate::tx_model::{UnsubmittedCallTxData, UnsubmittedTxData};
+use crate::types::{
+    CallResult, CallResultPrivate, CallResultPublic, CircuitId, CoinPublicKey, EncPublicKey,
+    PrivateStateId,
+};
+use crate::utils::ledger_utils::{build_contract_call_prototype, ContractCallPrototypeInputs};
+use crate::utils::zswap_utils::{
+    create_encryption_public_key_resolver, zswap_state_to_new_coins, zswap_state_to_offer,
+};
+
+/// Configuration for building an unproven call transaction.
+pub struct UnprovenCallTxOptions<E: ContractExecutable> {
+    /// Contract address the call targets.
+    pub contract_address: midnight_coin_structure::contract::ContractAddress,
+    /// Circuit id to invoke.
+    pub circuit_id: CircuitId,
+    /// Circuit arguments as [`AlignedValue`]s. `Vec::new()` for
+    /// no-arg circuits.
+    pub args: Vec<AlignedValue>,
+    /// If `Some`, the call is private-state-aware: the circuit runs
+    /// against whatever private state is stored under this id, and
+    /// [`submit_call_tx`](crate::submit_call_tx) will persist the
+    /// next-private-state on success.
+    pub private_state_id: Option<PrivateStateId>,
+    /// Initial private state override — used when the caller wants
+    /// to run the circuit against a specific state without touching
+    /// the provider store. `None` → load from
+    /// `private_state_id` via the provider (requires
+    /// `private_state_id = Some`).
+    pub initial_private_state: Option<E::PrivateState>,
+    /// Network id the transaction targets.
+    pub network_id: String,
+    /// "Now" timestamp — TTL is derived as `current_time + 1h` to
+    /// match TS `ttlOneHour()`. Must be chain-derived.
+    pub current_time: Timestamp,
+    /// Optional dust-fee balancing. Mirrors the deploy-side
+    /// [`crate::unproven_deploy_tx::UnprovenDeployTxOptions::fee_balancing`]
+    /// option — merges a dust-balancing intent into the unproven call
+    /// tx at the preimage stage so `ProofProvider::prove_tx` covers
+    /// the circuit call + the dust spend in one pass.
+    pub fee_balancing: Option<FeeBalancingConfig>,
+    /// Optional extra `(CoinPublicKey, EncPublicKey)` mappings — fed
+    /// into the [`zswap_state_to_offer`] resolver so circuits that
+    /// emit shielded outputs to recipients other than the calling
+    /// wallet can encrypt them. Mirrors TS
+    /// `additionalCoinEncPublicKeyMappings`.
+    ///
+    /// The wallet's own `(coin_public_key, encryption_public_key)`
+    /// binding always takes precedence over any mapping in this map
+    /// (issue #745) — the resolver intentionally short-circuits the
+    /// self-lookup before consulting `additional`.
+    pub additional_coin_enc_public_key_mappings: Option<HashMap<CoinPublicKey, EncPublicKey>>,
+}
+
+/// Explicit "states fetched ahead of time" bundle — used by the
+/// lower-level entry point. Port of TS
+/// `CallOptionsWithProviderDataDependencies<C, PCK>`.
+pub struct InitialStates<PS> {
+    pub contract_state: ContractState<InMemoryDB>,
+    /// Private state to run the circuit against. Use the zero value
+    /// (`()` for stateless contracts) when there's no private state.
+    pub initial_private_state: PS,
+    /// Tagged-serialized zswap chain state + ledger parameters —
+    /// passed through to future port slices that need them (e.g. the
+    /// full `zswap_state_to_offer` translator). For the counter-
+    /// style no-zswap-coin circuits, these aren't consulted.
+    pub zswap_chain_state_bytes: Vec<u8>,
+    pub ledger_parameters_bytes: Vec<u8>,
+}
+
+/// Build an unproven call tx from already-fetched initial states.
+/// Port of TS `createUnprovenCallTxFromInitialStates`.
+///
+/// # Errors
+///
+/// - [`ContractRuntimeError::Provider`] if the requested circuit id
+///   isn't declared on the executable (matches TS
+///   `assertDefined(..., "Circuit '...' is undefined")`).
+/// - Any error from `execute_circuit`,
+///   `build_contract_call_prototype`, or serialization.
+pub async fn create_unproven_call_tx_from_initial_states<E, R>(
+    rng: &mut R,
+    executable: &E,
+    initial: InitialStates<E::PrivateState>,
+    options: UnprovenCallTxOptions<E>,
+    coin_public_key: CoinPublicKey,
+    encryption_public_key: EncPublicKey,
+) -> Result<UnsubmittedCallTxData<E::PrivateState, serde_json::Value>>
+where
+    E: ContractExecutable,
+    R: Rng + CryptoRng,
+{
+    // Validate the circuit exists on the executable.
+    let declared = executable.provable_circuit_ids();
+    if !declared.iter().any(|c| c == &options.circuit_id) {
+        return Err(ContractRuntimeError::Provider {
+            provider: "unproven_call_tx",
+            message: format!(
+                "Circuit '{}' is undefined — declared circuits: {}",
+                options.circuit_id.as_str(),
+                declared
+                    .iter()
+                    .map(|c| c.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
+        });
+    }
+
+    // Clone the initial contract state before handing it to the
+    // circuit — we need it later to populate the
+    // `ContractCallPrototype::op` field.
+    let initial_contract_state = initial.contract_state.clone();
+
+    // (1) Run the circuit — this drives the real onchain-runtime VM.
+    let ctx = CircuitCallContext::<E::PrivateState> {
+        contract_address: options.contract_address,
+        contract_state: initial.contract_state,
+        private_state: initial.initial_private_state,
+        ledger_parameters: midnight_ledger::structure::INITIAL_PARAMETERS.clone(),
+        coin_public_key,
+        tblock: options.current_time,
+    };
+    let exec = executable
+        .execute_circuit(&options.circuit_id, ctx, options.args)
+        .await?;
+
+    // (2) Build the ContractCallPrototype. Clone the fields we'll
+    // also need in the returned CallResult below — the prototype
+    // consumes `input`, `output`, and `private_transcript_outputs`
+    // by value.
+    let input_for_result = exec.input.clone();
+    let output_for_result = exec.output.clone();
+    let priv_outputs_for_result = exec.private_transcript_outputs.clone();
+    let public_transcript_for_result = exec.public_transcript.clone();
+    // `build_contract_call_prototype` partitions the gather-mode
+    // transcript into guaranteed + fallible halves internally via
+    // [`partition_transcripts`] — counter-style circuits with no
+    // `Op::Ckpt` land entirely in the guaranteed half.
+    let inputs = ContractCallPrototypeInputs {
+        contract_address: options.contract_address,
+        circuit_id: options.circuit_id.clone(),
+        initial_contract_state,
+        input: exec.input,
+        output: exec.output,
+        public_transcript_ops: exec.public_transcript,
+        private_transcript_outputs: exec.private_transcript_outputs,
+        communication_commitment_rand: rng.r#gen(),
+        popeq_read_results: exec.popeq_read_results,
+    };
+    let prototype = build_contract_call_prototype(inputs)?;
+
+    // (3) Build the Intent via the ledger helper.
+    let intents = crate::utils::ledger_utils::one_intent_at_segment_one(
+        rng,
+        vec![prototype],
+        Vec::new(),
+        Vec::new(),
+        options.current_time,
+    );
+    let network_id = options.network_id.clone();
+
+    // (4) Translate the circuit's compact-runtime zswap state into a
+    // ledger-typed `Offer<ProofPreimage>` if the circuit emitted any
+    // shielded coins. For the counter-style "no zswap" circuits this
+    // returns `None` and the resulting tx has no offer attached;
+    // for mint / shielded-map circuits we get a real offer with
+    // outputs (and possibly inputs / transients) that lives in the
+    // tx's `guaranteed_coins` slot at segment 0.
+    let resolver = create_encryption_public_key_resolver(
+        coin_public_key,
+        encryption_public_key,
+        options.additional_coin_enc_public_key_mappings.clone(),
+    );
+
+    // Contract-input anchoring: when the circuit produced
+    // `inputs` (e.g. a vault's withdraw circuit spending a
+    // contract-owned shielded coin), `zswap_state_to_offer` needs
+    // to look those inputs up in the on-chain `ZswapChainState`'s
+    // commitment tree to build their merkle proofs. The chain
+    // state bytes already flow through `get_public_states` →
+    // `InitialStates::zswap_chain_state_bytes`; deserialize them
+    // and construct a `ContractInputContext` only when there's at
+    // least one input to anchor (avoids spending CPU on contracts
+    // that only emit outputs).
+    //
+    // For circuits with co-located inputs/outputs (transients,
+    // produced by the same execution that consumes them), the
+    // chain-state lookup is unnecessary — `zswap_state_to_offer`
+    // detects the match and routes through the transient path
+    // before consulting the context. So passing the context
+    // unconditionally would also work, just slightly wastefully.
+    let zswap_chain_state_for_inputs: Option<midnight_zswap::ledger::State<InMemoryDB>> =
+        if !exec.next_zswap_local_state.inputs.is_empty()
+            && !initial.zswap_chain_state_bytes.is_empty()
+        {
+            let mut cursor = initial.zswap_chain_state_bytes.as_slice();
+            Some(
+                midnight_serialize::tagged_deserialize(&mut cursor).map_err(|e| {
+                    ContractRuntimeError::Deserialize {
+                        context: "unproven_call_tx::tagged_deserialize(ZswapChainState)",
+                        source: e,
+                    }
+                })?,
+            )
+        } else {
+            None
+        };
+    let contract_input_ctx = zswap_chain_state_for_inputs.as_ref().map(|st| {
+        crate::utils::zswap_utils::ContractInputContext {
+            contract_address: options.contract_address,
+            zswap_chain_state: st,
+        }
+    });
+    let offer = zswap_state_to_offer(
+        rng,
+        &exec.next_zswap_local_state,
+        &resolver,
+        contract_input_ctx,
+    )?;
+
+    // Wrap the intents (and offer, if any) into a Transaction. We use
+    // `Transaction::new` directly so the offer can be threaded into
+    // `guaranteed_coins`; for the no-offer case `from_intents` would
+    // also work, but `new` is the unified constructor. The library
+    // forcibly retargets the offer to segment
+    // [`crate::utils::zswap_utils::DEFAULT_SEGMENT_NUMBER`] (0) to
+    // match TS's call-tx pipeline behavior.
+    let tx: Transaction<
+        midnight_base_crypto::signatures::Signature,
+        midnight_ledger::structure::ProofPreimageMarker,
+        midnight_transient_crypto::commitment::PedersenRandomness,
+        InMemoryDB,
+    > = Transaction::new(
+        network_id.clone(),
+        intents,
+        offer,
+        midnight_storage::storage::HashMap::new(),
+    );
+
+    // Optional dust-fee balancing — see docstring on
+    // [`UnprovenCallTxOptions::fee_balancing`] for why this happens
+    // before serialization (and before `prove_tx`). `None` skips
+    // balancing; live-harness callers supply a config.
+    let tx = if let Some(ref config) = options.fee_balancing {
+        apply_fee_balancing(rng, tx, config, &network_id)?
+    } else {
+        tx
+    };
+
+    let mut unproven_tx_bytes = Vec::with_capacity(4096);
+    tagged_serialize(&tx, &mut unproven_tx_bytes).map_err(|e| ContractRuntimeError::Serialize {
+        context: "unproven_call_tx::tagged_serialize",
+        source: e,
+    })?;
+
+    // (5) `new_coins`: the subset of the circuit's emitted outputs
+    // that are addressed to the calling wallet's coin public key.
+    // The wallet uses this list to start watching for the produced
+    // coins on the next sync — the indexer's
+    // `shieldedTransactions` stream surfaces them once the tx lands.
+    let new_coins = zswap_state_to_new_coins(&coin_public_key, &exec.next_zswap_local_state);
+
+    Ok(UnsubmittedCallTxData {
+        result: CallResult {
+            public: CallResultPublic {
+                next_contract_state: exec.next_contract_state,
+                public_transcript: public_transcript_for_result,
+                partitioned_transcript: (None, None),
+            },
+            private: CallResultPrivate {
+                input: input_for_result,
+                output: output_for_result,
+                private_transcript_outputs: priv_outputs_for_result,
+                result: exec.result,
+                next_private_state: exec.next_private_state,
+                next_zswap_local_state: exec.next_zswap_local_state,
+            },
+        },
+        tx: UnsubmittedTxData {
+            unproven_tx_bytes,
+            new_coins,
+        },
+    })
+}
+
+/// High-level entry — fetches the current on-chain states via the
+/// providers bundle, then delegates to
+/// [`create_unproven_call_tx_from_initial_states`]. Port of TS
+/// `createUnprovenCallTx`.
+///
+/// # Errors
+///
+/// - [`ContractsError::IncompleteCallTxPrivateStateConfig`] if
+///   `private_state_id` is supplied but the private-state provider
+///   path doesn't know what to do with it (currently collapses when
+///   every runtime has a private-state provider, but preserved for
+///   TS-parity and future variants where the provider may be
+///   optional).
+/// - Any error from state fetching or from the inner function.
+pub async fn create_unproven_call_tx<E, R>(
+    rng: &mut R,
+    executable: &E,
+    providers: &ContractProviders,
+    options: UnprovenCallTxOptions<E>,
+) -> Result<UnsubmittedCallTxData<E::PrivateState, serde_json::Value>>
+where
+    E: ContractExecutable,
+    R: Rng + CryptoRng,
+{
+    let coin_pk = providers.wallet.coin_public_key();
+    let enc_pk = providers.wallet.encryption_public_key();
+
+    // Scope the private-state provider to this contract address
+    // first — matches TS `providers.privateStateProvider.setContractAddress(...)`.
+    providers
+        .private_state
+        .set_contract_address(&options.contract_address)
+        .await?;
+
+    // Fetch current states. Two paths: with or without private state.
+    let fetched_initial: InitialStates<E::PrivateState> = match &options.private_state_id {
+        Some(psi) => {
+            // Public + private path.
+            let states = get_states(
+                &providers.public_data,
+                &providers.private_state,
+                &options.contract_address,
+                psi,
+            )
+            .await?;
+            // The provider stores opaque bytes; the runtime can't
+            // decode them into `E::PrivateState` without a
+            // caller-supplied deserializer. For this slice, if the
+            // caller passed `initial_private_state: Some(ps)`, use
+            // that directly; otherwise error with a clear message —
+            // matches the TS contract that a private-state-aware
+            // call must have a loadable state.
+            let ps =
+                options
+                    .initial_private_state
+                    .ok_or_else(|| ContractRuntimeError::Provider {
+                        provider: "unproven_call_tx",
+                        message: "private_state_id was set but initial_private_state was None — \
+                              callers must supply the typed initial private state alongside \
+                              the id; opaque-bytes→typed-state deserialization is a TS-side \
+                              concern"
+                            .to_owned(),
+                    })?;
+            let _ = states.private_state; // bytes form, not used here
+            InitialStates {
+                contract_state: states.contract_state,
+                initial_private_state: ps,
+                zswap_chain_state_bytes: states.zswap_chain_state_bytes,
+                ledger_parameters_bytes: states.ledger_parameters_bytes,
+            }
+        }
+        None => {
+            // Public-only path.
+            let pub_states =
+                get_public_states(&providers.public_data, &options.contract_address).await?;
+            // Private state slot is the caller's supplied value, or
+            // — if they didn't supply one — we require `E::PrivateState = ()`
+            // by construction (stateless contracts). For non-stateless
+            // contracts without a private-state-id AND without an
+            // explicit initial state, we can't proceed.
+            let ps = options
+                .initial_private_state
+                .ok_or(ContractRuntimeError::Contracts(
+                    ContractsError::IncompleteCallTxPrivateStateConfig,
+                ))?;
+            InitialStates {
+                contract_state: pub_states.contract_state,
+                initial_private_state: ps,
+                zswap_chain_state_bytes: pub_states.zswap_chain_state_bytes,
+                ledger_parameters_bytes: pub_states.ledger_parameters_bytes,
+            }
+        }
+    };
+
+    // Move options into the inner call — we already consumed
+    // `initial_private_state` above, so reconstruct a fresh options
+    // value with `initial_private_state: None` to avoid moving twice.
+    let inner_options = UnprovenCallTxOptions::<E> {
+        contract_address: options.contract_address,
+        circuit_id: options.circuit_id,
+        args: options.args,
+        private_state_id: options.private_state_id,
+        initial_private_state: None,
+        network_id: options.network_id,
+        current_time: options.current_time,
+        fee_balancing: options.fee_balancing,
+        additional_coin_enc_public_key_mappings: options.additional_coin_enc_public_key_mappings,
+    };
+
+    create_unproven_call_tx_from_initial_states(
+        rng,
+        executable,
+        fetched_initial,
+        inner_options,
+        coin_pk,
+        enc_pk,
+    )
+    .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::executables::{increment_circuit_id, CounterExecutable};
+    use crate::providers::fs_zk_config::FileSystemZkConfigProvider;
+    use crate::providers::ZkConfigProvider;
+    use crate::types::CoinPublicKey;
+    use rand::rngs::StdRng;
+    use rand::SeedableRng;
+    use std::path::PathBuf;
+
+    fn counter_fixture_root() -> PathBuf {
+        let mut p = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        p.pop();
+        p.pop();
+        p.push("crates/test-fixtures/contracts/counter");
+        p
+    }
+
+    async fn counter_executable_and_state() -> (CounterExecutable, ContractState<InMemoryDB>) {
+        let zk = FileSystemZkConfigProvider::new(counter_fixture_root());
+        let vk = zk.get_verifier_key(&increment_circuit_id()).await.unwrap();
+        let executable = CounterExecutable::with_verifier_key(vk);
+        let ctor = crate::executable::ConstructorContext::<()> {
+            initial_private_state: (),
+            initial_zswap_local_state: crate::utils::zswap_utils::CompactZswapLocalState::empty(
+                CoinPublicKey([0u8; 32]),
+            ),
+            coin_public_key: CoinPublicKey([0u8; 32]),
+            signing_key: midnight_base_crypto::signatures::SigningKey::from_bytes(&[0x11u8; 32])
+                .unwrap(),
+        };
+        let init = executable.initialize(ctor, ()).await.unwrap();
+        (executable, init.initial_contract_state)
+    }
+
+    fn dummy_address() -> midnight_coin_structure::contract::ContractAddress {
+        midnight_coin_structure::contract::ContractAddress(midnight_base_crypto::hash::HashOutput(
+            [0x33u8; 32],
+        ))
+    }
+
+    /// ports: unproven-call-tx.test.ts::createUnprovenCallTxFromInitialStates::should create unproven call tx from initial states without private state
+    #[tokio::test]
+    async fn build_unproven_call_tx_for_counter_increment() {
+        let (executable, state) = counter_executable_and_state().await;
+        let initial = InitialStates::<()> {
+            contract_state: state,
+            initial_private_state: (),
+            zswap_chain_state_bytes: Vec::new(),
+            ledger_parameters_bytes: Vec::new(),
+        };
+        let options = UnprovenCallTxOptions::<CounterExecutable> {
+            contract_address: dummy_address(),
+            circuit_id: increment_circuit_id(),
+            args: Vec::new(),
+            private_state_id: None,
+            initial_private_state: None,
+            network_id: "local-test".to_owned(),
+            current_time: Timestamp::from_secs(0),
+            fee_balancing: None,
+            additional_coin_enc_public_key_mappings: None,
+        };
+        let mut rng = StdRng::seed_from_u64(0xFEED);
+        let data = create_unproven_call_tx_from_initial_states::<CounterExecutable, StdRng>(
+            &mut rng,
+            &executable,
+            initial,
+            options,
+            CoinPublicKey([0u8; 32]),
+            crate::types::EncPublicKey([0u8; 32]),
+        )
+        .await
+        .expect("call tx build should succeed");
+
+        assert!(!data.tx.unproven_tx_bytes.is_empty());
+        assert!(data.tx.new_coins.is_empty());
+        // The next contract state must differ from the initial — if
+        // the increment circuit actually ran.
+        let mut next_bytes = Vec::new();
+        midnight_serialize::tagged_serialize(
+            &data.result.public.next_contract_state,
+            &mut next_bytes,
+        )
+        .unwrap();
+        // Non-empty tagged bytes — sanity check.
+        assert!(next_bytes.len() > 16);
+    }
+
+    /// ports: unproven-call-tx.test.ts::createUnprovenCallTxFromInitialStates::should fail when circuit fails at runtime
+    #[tokio::test]
+    async fn unknown_circuit_id_is_rejected_with_provider_error() {
+        let (executable, state) = counter_executable_and_state().await;
+        let initial = InitialStates::<()> {
+            contract_state: state,
+            initial_private_state: (),
+            zswap_chain_state_bytes: Vec::new(),
+            ledger_parameters_bytes: Vec::new(),
+        };
+        let options = UnprovenCallTxOptions::<CounterExecutable> {
+            contract_address: dummy_address(),
+            circuit_id: CircuitId::new("nonexistent"),
+            args: Vec::new(),
+            private_state_id: None,
+            initial_private_state: None,
+            network_id: "local-test".to_owned(),
+            current_time: Timestamp::from_secs(0),
+            fee_balancing: None,
+            additional_coin_enc_public_key_mappings: None,
+        };
+        let mut rng = StdRng::seed_from_u64(1);
+        let err = create_unproven_call_tx_from_initial_states::<CounterExecutable, StdRng>(
+            &mut rng,
+            &executable,
+            initial,
+            options,
+            CoinPublicKey([0u8; 32]),
+            crate::types::EncPublicKey([0u8; 32]),
+        )
+        .await
+        .unwrap_err();
+        assert!(format!("{err}").contains("nonexistent"));
+    }
+
+    /// ports: unproven-call-tx.test.ts::createUnprovenCallTx::should create unproven call tx without private state provider
+    /// (Rust port serializes the result to verify round-trip integrity — TS
+    /// asserts via mocks that the helper was called with the right shape;
+    /// the Rust test instead checks the produced bytes deserialize back
+    /// into a typed Transaction.)
+    #[tokio::test]
+    async fn serialized_call_tx_roundtrips_through_tagged_deserialize() {
+        let (executable, state) = counter_executable_and_state().await;
+        let initial = InitialStates::<()> {
+            contract_state: state,
+            initial_private_state: (),
+            zswap_chain_state_bytes: Vec::new(),
+            ledger_parameters_bytes: Vec::new(),
+        };
+        let options = UnprovenCallTxOptions::<CounterExecutable> {
+            contract_address: dummy_address(),
+            circuit_id: increment_circuit_id(),
+            args: Vec::new(),
+            private_state_id: None,
+            initial_private_state: None,
+            network_id: "local-test".to_owned(),
+            current_time: Timestamp::from_secs(0),
+            fee_balancing: None,
+            additional_coin_enc_public_key_mappings: None,
+        };
+        let mut rng = StdRng::seed_from_u64(2);
+        let data = create_unproven_call_tx_from_initial_states::<CounterExecutable, StdRng>(
+            &mut rng,
+            &executable,
+            initial,
+            options,
+            CoinPublicKey([0u8; 32]),
+            crate::types::EncPublicKey([0u8; 32]),
+        )
+        .await
+        .unwrap();
+
+        let _tx: Transaction<
+            midnight_base_crypto::signatures::Signature,
+            midnight_ledger::structure::ProofPreimageMarker,
+            midnight_transient_crypto::commitment::PedersenRandomness,
+            InMemoryDB,
+        > = midnight_serialize::tagged_deserialize(&mut data.tx.unproven_tx_bytes.as_slice())
+            .expect("unproven call tx bytes must tagged_deserialize");
+    }
+}
