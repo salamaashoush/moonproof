@@ -10,10 +10,15 @@ Drop-in replacement for the official Midnight proof server and `@midnight-ntwrk/
 
 | Crate / Package | Description |
 |---|---|
-| `crates/prover` | Core proof engine (`moonproof-prover`) — ZKIR v2 pipeline, built-in ZSwap/Dust key resolution |
+| `crates/prover` | Core proof engine (`moonproof-prover`) — ZKIR v2 pipeline, built-in ZSwap/Dust key resolution, `EngineProvingProvider` adapter |
 | `crates/proof-backend` | `ProverBackend` trait with local and remote implementations |
 | `crates/proof-server` | HTTP proof server (port 6300), 100% compatible with the Midnight proof-server protocol |
-| `crates/app` | Dioxus desktop/web GUI |
+| `crates/indexer-client` | Rust port of `@midnight-ntwrk/midnight-js-indexer-public-data-provider` — GraphQL v4 (28 queries + 2 mutations) + 9 WebSocket subscriptions |
+| `crates/node-client` | Rust port of `@midnight-ntwrk/wallet-sdk-node-client` — Substrate RPC submission to midnight-node |
+| `crates/wallet` | Native Rust port of `@midnight-ntwrk/wallet-sdk-*` — HD derivation, balancer, Bech32m addresses, unshielded + shielded + dust sub-wallets, facade orchestrator |
+| `crates/runtime` | Rust port of `@midnight-ntwrk/midnight-js-contracts` — Compact contract deploy/call/maintenance + sync driver, ships hand-written executables for counter / mint / vault / registry contracts |
+| `crates/test-fixtures` | Shared integration-test helpers (endpoint resolution + reachability gating) + vendored Compact contract fixtures (counter, mint, vault, registry) |
+| `crates/app` | Dioxus desktop GUI for the proof server (history, requests, settings) |
 | `packages/native-proof` | `@moonproof/native-proof` — NAPI-RS native bindings + WASM (wasm32-wasip1-threads) |
 | `packages/sdk` | `@moonproof/sdk` — TypeScript SDK, drop-in for `@midnight-ntwrk/midnight-js-http-client-proof-provider` |
 
@@ -126,13 +131,59 @@ All endpoints match the official Midnight proof-server protocol:
 
 ## Test
 
+### Unit tests
+
 ```bash
+# All Rust crates — no network required, always green
+cargo test --workspace
+
 # Native prover tests
 cd packages/native-proof && bun test
 
 # SDK tests
 cd packages/sdk && bun test
 ```
+
+### Integration tests
+
+Integration tests run against a real Midnight dev network. They're gated by `#[ignore]` so normal `cargo test` stays green without docker.
+
+```bash
+# Start a local Midnight network (midnight-node + indexer + proof-server).
+# Uses the vendored docker-compose definition in harness/.
+scripts/start-local-dev.sh
+
+# Run integration tests
+cargo test --workspace -- --ignored
+
+# Check reachability any time
+scripts/local-dev-status.sh
+
+# Tear down
+scripts/stop-local-dev.sh
+```
+
+Integration tests skip gracefully (printing a message, returning `ok`) when services aren't reachable, so running `-- --ignored` on an un-provisioned machine is safe. See `crates/test-fixtures` for the harness helpers; tests opt in by starting with:
+
+```rust
+let Some(endpoints) = moonproof_test_fixtures::require_local_dev().await else { return; };
+```
+
+The compose file and env vars live in [`harness/`](harness/) — vendored from [midnightntwrk/midnight-local-dev](https://github.com/midnightntwrk/midnight-local-dev) and self-contained, so no sibling-directory checkout is needed. To refresh after upstream ships new container images:
+
+```bash
+scripts/sync-local-dev.sh            # from main
+scripts/sync-local-dev.sh <ref>      # from a branch / tag / sha
+scripts/sync-indexer-schema.sh       # usually needs a matching schema refresh
+```
+
+#### Environment overrides
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `MOONPROOF_INDEXER_URL` | `http://127.0.0.1:8088` | Indexer host (GraphQL at `/api/v4/graphql`) |
+| `MOONPROOF_NODE_URL` | `http://127.0.0.1:9944` | Midnight node RPC |
+| `MOONPROOF_PROOF_SERVER_URL` | `http://127.0.0.1:6300` | Proof server |
 
 ## License
 
