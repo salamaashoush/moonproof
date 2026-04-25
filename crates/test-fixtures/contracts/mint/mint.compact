@@ -1,0 +1,43 @@
+// Moonproof test fixture — minimal shielded-coin-emitting contract.
+//
+// Exports a single `mint(domainSep, value, nonce, recipient)` circuit
+// that mints a fresh shielded coin of size `value` and the
+// per-contract-derived color, and assigns it to `recipient`.
+//
+// The standard-library helper `mintShieldedToken`:
+//   1. Builds a `ShieldedCoinInfo { nonce, color = tokenType(...), value }`,
+//   2. Records `kernel.mintShielded(domainSep, value)` (the kernel-level
+//      mint effect),
+//   3. Calls `createZswapOutput(coin, recipient)` (the bookkeeping hook
+//      that turns into an entry in the local zswap state's `outputs`),
+//   4. Adds the coin commitment to the spend set,
+//   5. If the recipient is `kernel.self()` (i.e. the contract is minting
+//      to itself), claims the coin receipt as well — so the contract's
+//      own balance reflects the mint.
+//
+// Used by the moonproof-runtime integration tests to:
+//   - bootstrap shielded coins on a fresh harness (genesis-wallet-as-
+//     recipient), unblocking the live-harness shielded-submission leg
+//     that previously skipped on empty-coin chains;
+//   - exercise the `zswap_state_to_offer` translator that wires
+//     circuit-emitted outputs into the on-chain Transaction's offer.
+//
+// Compile with `scripts/compile-fixtures.sh`; the compiled `.zkir`,
+// `.bzkir`, `.prover`, and `.verifier` outputs are committed alongside
+// this source so downstream builds don't need `compactc`.
+
+import CompactStandardLibrary;
+
+export circuit mint(
+  domainSep: Bytes<32>,
+  value: Uint<64>,
+  nonce: Bytes<32>,
+  recipient: ZswapCoinPublicKey
+): [] {
+  mintShieldedToken(
+    disclose(domainSep),
+    disclose(value),
+    disclose(nonce),
+    left<ZswapCoinPublicKey, ContractAddress>(disclose(recipient))
+  );
+}

@@ -1,0 +1,18 @@
+// Moonproof test fixture — minimal stateful contract.
+//
+// Exports a single `increment()` circuit that bumps a `Counter` ledger
+// field by one. Used by the `moonproof-runtime` deploy + call
+// integration tests as the simplest end-to-end shape that exercises
+// `ContractDeploy` → `ContractCallPrototype` → proof → submit.
+//
+// Compile with `scripts/compile-fixtures.sh`; the compiled `.zkir`,
+// `.bzkir`, `.prover`, and `.verifier` outputs are committed alongside
+// this source so downstream builds don't need `compactc`.
+
+import CompactStandardLibrary;
+
+export ledger round: Counter;
+
+export circuit increment(): [] {
+  round.increment(1);
+}

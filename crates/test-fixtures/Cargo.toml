@@ -1,0 +1,16 @@
+[package]
+name = "moonproof-test-fixtures"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+description = "Shared integration-test fixtures for moonproof — endpoints, reachability checks, funded test accounts"
+publish = false
+
+[dependencies]
+reqwest = { workspace = true, features = ["json"] }
+tokio = { workspace = true, features = ["rt", "time", "macros"] }
+tracing.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true

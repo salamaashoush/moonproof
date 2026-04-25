@@ -1,0 +1,29 @@
+// Moonproof test fixture — stateful contract with private state.
+//
+// Exports a single `incrementBy(amount)` circuit that reads a private
+// counter (via a witness), advances the on-chain `round` ledger field
+// by `amount`, and returns the witness-read value so the caller can
+// observe it. The caller is responsible for persisting the next-
+// private-state through the moonproof runtime's
+// `PrivateStateSerializer<PS>` closure on `SubmitCallTxOptions`.
+//
+// This fixture exercises the private-state plumbing end-to-end:
+//   - Contract `initialize` returns a non-`()` initial private state.
+//   - `execute_circuit` reads the witness, drives the VM, and returns
+//     `next_private_state` (the caller-rotated counter).
+//   - `submit_call_tx` invokes the serializer on the next private
+//     state, persisting it under the caller's chosen `PrivateStateId`.
+//
+// Compile with `scripts/compile-fixtures.sh`; outputs are committed.
+
+import CompactStandardLibrary;
+
+export ledger round: Counter;
+
+witness localCount(): Uint<64>;
+
+export circuit incrementBy(amount: Uint<16>): Uint<64> {
+  const observed = localCount();
+  round.increment(disclose(amount));
+  return disclose(observed);
+}

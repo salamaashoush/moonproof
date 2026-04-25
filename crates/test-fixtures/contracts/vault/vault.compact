@@ -1,0 +1,45 @@
+// Moonproof test fixture — shielded-coin vault contract.
+//
+// Exports two circuits exercising the contract-owned shielded coin
+// flow:
+//
+//   - `deposit(coin: ShieldedCoinInfo): []` — calls
+//     `receiveShielded(coin)`. The coin lands in the contract's
+//     ownership; the wallet has prepared a `Recipient::Contract`
+//     output in the same tx so the kernel transient consumes it.
+//
+//   - `withdraw(qcoin, recipient, value): ShieldedSendResult` —
+//     calls `sendShielded(qcoin, left(recipient), value)`. The
+//     contract spends a previously-deposited coin (identified by
+//     the caller-supplied `QualifiedShieldedCoinInfo`) and emits a
+//     fresh output to the user.
+//
+// # Why this contract exists
+//
+// `MintExecutable` exercised the OUTPUT side of
+// `zswap_state_to_offer`. This fixture exercises the INPUT side —
+// `CompactZswapLocalState::inputs` populated via `withdraw`'s
+// `sendShielded` call, which the call-tx pipeline must anchor against
+// the live `ZswapChainState` via a `ContractInputContext`.
+//
+// Compile with `scripts/compile-fixtures.sh`; the compiled `.zkir`,
+// `.bzkir`, `.prover`, and `.verifier` outputs are committed
+// alongside this source.
+
+import CompactStandardLibrary;
+
+export circuit deposit(coin: ShieldedCoinInfo): [] {
+  receiveShielded(disclose(coin));
+}
+
+export circuit withdraw(
+  qcoin: QualifiedShieldedCoinInfo,
+  recipient: ZswapCoinPublicKey,
+  value: Uint<128>
+): ShieldedSendResult {
+  return sendShielded(
+    disclose(qcoin),
+    left<ZswapCoinPublicKey, ContractAddress>(disclose(recipient)),
+    disclose(value)
+  );
+}
