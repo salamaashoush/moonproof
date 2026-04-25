@@ -1,0 +1,1134 @@
+//! Runtime callback-interface providers.
+//!
+//! Hosts implement these traits in their host language; the
+//! contract runtime's deploy / call / submit pipelines invoke them
+//! over UniFFI's async-callback bridge.
+//!
+//! Each provider also has a paired *adapter* struct that implements
+//! the runtime crate's Rust trait by delegating to the FFI callback
+//! object — that's what the Rust pipeline actually holds inside
+//! `Arc<dyn Trait>` once a [`ContractProviders`] bundle has been
+//! built.
+//!
+//! Where a provider method takes/returns a midnight ledger value
+//! that isn't FFI-marshalable (`ContractAddress`, `SigningKey`,
+//! `ContractState<InMemoryDB>`, etc.) the wire shape is the
+//! tagged-serialized bytes — the runtime crate's wallet sync layer
+//! already uses this convention so the FFI side simply
+//! `tagged_deserialize`s on receive and `tagged_serialize`s before
+//! sending back.
+
+use std::sync::Arc;
+
+use async_trait::async_trait;
+use midnight_base_crypto::signatures::SigningKey;
+use midnight_coin_structure::contract::ContractAddress;
+use midnight_onchain_runtime::state::ContractState;
+use midnight_serialize::{tagged_deserialize, tagged_serialize};
+use midnight_storage::db::InMemoryDB;
+use moonproof_runtime::error::{ContractRuntimeError, Result as RuntimeResult};
+use moonproof_runtime::providers::{
+    public_data::ZSwapAndContractState as RustZSwapAndContractState, ContractProviders as RustContractProviders,
+    ExportPrivateStatesOptions as RustExportPrivateStatesOptions,
+    ImportConflictStrategy as RustImportConflictStrategy,
+    ImportPrivateStatesOptions as RustImportPrivateStatesOptions,
+    ImportPrivateStatesResult as RustImportPrivateStatesResult,
+    PrivateStateExport as RustPrivateStateExport, ProveTxConfig as RustProveTxConfig,
+    SigningKeyExport as RustSigningKeyExport,
+};
+use moonproof_runtime::types::{
+    CoinPublicKey as RustCoinPublicKey, EncPublicKey as RustEncPublicKey,
+};
+
+use crate::runtime::{
+    CircuitId, ContractStateQueryAt, FinalizedTxData, LoggerProvider, LoggerProviderAdapter,
+    ProverKey, TransactionId, UnshieldedBalance, VerifierKey, ZkConfig, Zkir,
+};
+
+// =============================================================================
+// RuntimeError — flattened FFI error for all provider-callback paths.
+// =============================================================================
+
+/// Error surfaced from the contract runtime's provider stack — the
+/// FFI flattening of [`ContractRuntimeError`].
+#[derive(Debug, thiserror::Error, uniffi::Error)]
+pub enum RuntimeError {
+    #[error("runtime error: {details}")]
+    Runtime { details: String },
+}
+
+impl From<ContractRuntimeError> for RuntimeError {
+    fn from(e: ContractRuntimeError) -> Self {
+        Self::Runtime {
+            details: e.to_string(),
+        }
+    }
+}
+
+impl From<RuntimeError> for ContractRuntimeError {
+    fn from(e: RuntimeError) -> Self {
+        match e {
+            RuntimeError::Runtime { details } => ContractRuntimeError::Provider {
+                provider: "host_callback",
+                message: details,
+            },
+        }
+    }
+}
+
+fn ser<T: midnight_serialize::Serializable + midnight_serialize::Tagged>(
+    value: &T,
+    context: &'static str,
+) -> RuntimeResult<Vec<u8>> {
+    let mut buf = Vec::with_capacity(256);
+    tagged_serialize(value, &mut buf).map_err(|e| ContractRuntimeError::Serialize {
+        context,
+        source: e,
+    })?;
+    Ok(buf)
+}
+
+fn de<T: midnight_serialize::Deserializable + midnight_serialize::Tagged>(
+    bytes: &[u8],
+    context: &'static str,
+) -> RuntimeResult<T> {
+    tagged_deserialize::<T>(&mut std::io::Cursor::new(bytes)).map_err(|e| {
+        ContractRuntimeError::Deserialize {
+            context,
+            source: e,
+        }
+    })
+}
+
+fn into_runtime<T>(r: Result<T, RuntimeError>) -> RuntimeResult<T> {
+    r.map_err(ContractRuntimeError::from)
+}
+
+// =============================================================================
+// Newtype Records that match the runtime's primitive provider types.
+// =============================================================================
+
+/// Caller's Zswap coin public key. 32 bytes.
+#[derive(Clone, uniffi::Record)]
+pub struct CoinPublicKey {
+    pub bytes: Vec<u8>,
+}
+
+impl From<RustCoinPublicKey> for CoinPublicKey {
+    fn from(v: RustCoinPublicKey) -> Self {
+        Self {
+            bytes: v.0.to_vec(),
+        }
+    }
+}
+
+impl TryFrom<CoinPublicKey> for RustCoinPublicKey {
+    type Error = RuntimeError;
+    fn try_from(v: CoinPublicKey) -> Result<Self, Self::Error> {
+        let arr = <[u8; 32]>::try_from(v.bytes.as_slice()).map_err(|_| RuntimeError::Runtime {
+            details: format!("CoinPublicKey: expected 32 bytes, got {}", v.bytes.len()),
+        })?;
+        Ok(RustCoinPublicKey(arr))
+    }
+}
+
+/// Caller's Zswap encryption public key. 32 bytes.
+#[derive(Clone, uniffi::Record)]
+pub struct EncPublicKey {
+    pub bytes: Vec<u8>,
+}
+
+impl From<RustEncPublicKey> for EncPublicKey {
+    fn from(v: RustEncPublicKey) -> Self {
+        Self {
+            bytes: v.0.to_vec(),
+        }
+    }
+}
+
+impl TryFrom<EncPublicKey> for RustEncPublicKey {
+    type Error = RuntimeError;
+    fn try_from(v: EncPublicKey) -> Result<Self, Self::Error> {
+        let arr = <[u8; 32]>::try_from(v.bytes.as_slice()).map_err(|_| RuntimeError::Runtime {
+            details: format!("EncPublicKey: expected 32 bytes, got {}", v.bytes.len()),
+        })?;
+        Ok(RustEncPublicKey(arr))
+    }
+}
+
+/// Tagged-serialized contract address (32 bytes). Hosts that already
+/// hold a Bech32m-encoded address parse via
+/// [`crate::wallet::address`] then call [`Self::bytes`] for the wire
+/// shape the runtime providers expect.
+#[derive(Clone, uniffi::Record)]
+pub struct ContractAddressBytes {
+    pub bytes: Vec<u8>,
+}
+
+impl ContractAddressBytes {
+    pub(crate) fn into_rust(&self) -> RuntimeResult<ContractAddress> {
+        de(&self.bytes, "ContractAddress")
+    }
+
+    pub(crate) fn from_rust(addr: &ContractAddress) -> RuntimeResult<Self> {
+        Ok(Self {
+            bytes: ser(addr, "ContractAddress")?,
+        })
+    }
+}
+
+/// Tagged-serialized signing key. Treat the bytes as secret material.
+#[derive(Clone, uniffi::Record)]
+pub struct SigningKeyBytes {
+    pub bytes: Vec<u8>,
+}
+
+impl SigningKeyBytes {
+    pub(crate) fn into_rust(&self) -> RuntimeResult<SigningKey> {
+        de(&self.bytes, "SigningKey")
+    }
+
+    pub(crate) fn from_rust(key: &SigningKey) -> RuntimeResult<Self> {
+        Ok(Self {
+            bytes: ser(key, "SigningKey")?,
+        })
+    }
+}
+
+/// Per-call configuration for a [`ProofProvider::prove_tx`]
+/// invocation.
+#[derive(Clone, uniffi::Record, Default)]
+pub struct ProveTxConfig {
+    pub timeout_ms: Option<u64>,
+}
+
+impl From<ProveTxConfig> for RustProveTxConfig {
+    fn from(v: ProveTxConfig) -> Self {
+        Self {
+            timeout_ms: v.timeout_ms,
+        }
+    }
+}
+
+impl From<&RustProveTxConfig> for ProveTxConfig {
+    fn from(v: &RustProveTxConfig) -> Self {
+        Self {
+            timeout_ms: v.timeout_ms,
+        }
+    }
+}
+
+// =============================================================================
+// PrivateStateProvider DTOs.
+// =============================================================================
+
+#[derive(Clone, Copy, uniffi::Enum)]
+pub enum ImportConflictStrategy {
+    Skip,
+    Overwrite,
+    Error,
+}
+
+impl From<ImportConflictStrategy> for RustImportConflictStrategy {
+    fn from(v: ImportConflictStrategy) -> Self {
+        match v {
+            ImportConflictStrategy::Skip => Self::Skip,
+            ImportConflictStrategy::Overwrite => Self::Overwrite,
+            ImportConflictStrategy::Error => Self::Error,
+        }
+    }
+}
+
+impl From<RustImportConflictStrategy> for ImportConflictStrategy {
+    fn from(v: RustImportConflictStrategy) -> Self {
+        match v {
+            RustImportConflictStrategy::Skip => Self::Skip,
+            RustImportConflictStrategy::Overwrite => Self::Overwrite,
+            RustImportConflictStrategy::Error => Self::Error,
+        }
+    }
+}
+
+#[derive(Clone, uniffi::Record)]
+pub struct PrivateStateExport {
+    pub format: String,
+    pub encrypted_payload: String,
+    pub salt: String,
+}
+
+impl From<RustPrivateStateExport> for PrivateStateExport {
+    fn from(v: RustPrivateStateExport) -> Self {
+        Self {
+            format: v.format,
+            encrypted_payload: v.encrypted_payload,
+            salt: v.salt,
+        }
+    }
+}
+
+impl From<PrivateStateExport> for RustPrivateStateExport {
+    fn from(v: PrivateStateExport) -> Self {
+        Self {
+            format: v.format,
+            encrypted_payload: v.encrypted_payload,
+            salt: v.salt,
+        }
+    }
+}
+
+#[derive(Clone, uniffi::Record)]
+pub struct SigningKeyExport {
+    pub format: String,
+    pub encrypted_payload: String,
+    pub salt: String,
+}
+
+impl From<RustSigningKeyExport> for SigningKeyExport {
+    fn from(v: RustSigningKeyExport) -> Self {
+        Self {
+            format: v.format,
+            encrypted_payload: v.encrypted_payload,
+            salt: v.salt,
+        }
+    }
+}
+
+impl From<SigningKeyExport> for RustSigningKeyExport {
+    fn from(v: SigningKeyExport) -> Self {
+        Self {
+            format: v.format,
+            encrypted_payload: v.encrypted_payload,
+            salt: v.salt,
+        }
+    }
+}
+
+#[derive(Clone, uniffi::Record, Default)]
+pub struct ExportPrivateStatesOptions {
+    pub password: Option<String>,
+    pub max_states: Option<u64>,
+}
+
+impl From<ExportPrivateStatesOptions> for RustExportPrivateStatesOptions {
+    fn from(v: ExportPrivateStatesOptions) -> Self {
+        Self {
+            password: v.password,
+            max_states: v.max_states.map(|n| n as usize),
+        }
+    }
+}
+
+#[derive(Clone, uniffi::Record, Default)]
+pub struct ImportPrivateStatesOptions {
+    pub password: Option<String>,
+    pub conflict_strategy: Option<ImportConflictStrategy>,
+    pub max_states: Option<u64>,
+}
+
+impl From<ImportPrivateStatesOptions> for RustImportPrivateStatesOptions {
+    fn from(v: ImportPrivateStatesOptions) -> Self {
+        Self {
+            password: v.password,
+            conflict_strategy: v
+                .conflict_strategy
+                .map(Into::into)
+                .unwrap_or_default(),
+            max_states: v.max_states.map(|n| n as usize),
+        }
+    }
+}
+
+#[derive(Clone, uniffi::Record, Default)]
+pub struct ImportPrivateStatesResult {
+    pub imported: u64,
+    pub skipped: u64,
+    pub overwritten: u64,
+}
+
+impl From<RustImportPrivateStatesResult> for ImportPrivateStatesResult {
+    fn from(v: RustImportPrivateStatesResult) -> Self {
+        Self {
+            imported: v.imported as u64,
+            skipped: v.skipped as u64,
+            overwritten: v.overwritten as u64,
+        }
+    }
+}
+
+// =============================================================================
+// Tagged-bytes wrappers for ContractState / UnshieldedBalances /
+// ZSwapAndContractState.
+// =============================================================================
+
+/// Tagged-serialized [`ContractState`] (`ContractState<InMemoryDB>`)
+/// — the wire shape used at FFI for any provider method that
+/// produces a deployed-contract state snapshot.
+#[derive(Clone, uniffi::Record)]
+pub struct ContractStateBytes {
+    pub bytes: Vec<u8>,
+}
+
+impl ContractStateBytes {
+    pub(crate) fn into_rust(&self) -> RuntimeResult<ContractState<InMemoryDB>> {
+        de(&self.bytes, "ContractState")
+    }
+
+    pub(crate) fn from_rust(state: &ContractState<InMemoryDB>) -> RuntimeResult<Self> {
+        Ok(Self {
+            bytes: ser(state, "ContractState")?,
+        })
+    }
+}
+
+/// Wire-shape triple returned by
+/// [`PublicDataProvider::query_zswap_and_contract_state`]. The
+/// midnight types ride as tagged-serialized bytes per the runtime
+/// crate's own `ZSwapAndContractState` definition.
+#[derive(Clone, uniffi::Record)]
+pub struct ZSwapAndContractState {
+    pub zswap_chain_state_bytes: Vec<u8>,
+    pub contract_state: ContractStateBytes,
+    pub ledger_parameters_bytes: Vec<u8>,
+}
+
+impl ZSwapAndContractState {
+    pub(crate) fn from_rust(v: RustZSwapAndContractState) -> RuntimeResult<Self> {
+        Ok(Self {
+            zswap_chain_state_bytes: v.zswap_chain_state_bytes,
+            contract_state: ContractStateBytes::from_rust(&v.contract_state)?,
+            ledger_parameters_bytes: v.ledger_parameters_bytes,
+        })
+    }
+}
+
+// =============================================================================
+// Provider callback interfaces.
+// =============================================================================
+
+/// Retrieves the ZK artifacts (`zkir`, prover key, verifier key) for
+/// a given circuit id. Hosts implement against any storage they
+/// like (filesystem, embedded resources, HTTP, etc.).
+#[uniffi::export(callback_interface, async_runtime = "tokio")]
+#[async_trait]
+pub trait ZkConfigProvider: Send + Sync {
+    async fn get_zkir(&self, circuit_id: CircuitId) -> Result<Zkir, RuntimeError>;
+    async fn get_prover_key(&self, circuit_id: CircuitId) -> Result<ProverKey, RuntimeError>;
+    async fn get_verifier_key(&self, circuit_id: CircuitId) -> Result<VerifierKey, RuntimeError>;
+    async fn get(&self, circuit_id: CircuitId) -> Result<ZkConfig, RuntimeError>;
+}
+
+pub(crate) struct ZkConfigProviderAdapter {
+    inner: Box<dyn ZkConfigProvider>,
+}
+
+impl std::fmt::Debug for ZkConfigProviderAdapter {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ZkConfigProviderAdapter")
+            .finish_non_exhaustive()
+    }
+}
+
+#[async_trait]
+impl moonproof_runtime::providers::ZkConfigProvider for ZkConfigProviderAdapter {
+    async fn get_zkir(
+        &self,
+        circuit_id: &moonproof_runtime::CircuitId,
+    ) -> RuntimeResult<moonproof_runtime::Zkir> {
+        let z = into_runtime(self.inner.get_zkir(circuit_id.clone().into()).await)?;
+        Ok(z.into())
+    }
+
+    async fn get_prover_key(
+        &self,
+        circuit_id: &moonproof_runtime::CircuitId,
+    ) -> RuntimeResult<moonproof_runtime::ProverKey> {
+        let z = into_runtime(self.inner.get_prover_key(circuit_id.clone().into()).await)?;
+        Ok(z.into())
+    }
+
+    async fn get_verifier_key(
+        &self,
+        circuit_id: &moonproof_runtime::CircuitId,
+    ) -> RuntimeResult<moonproof_runtime::VerifierKey> {
+        let z = into_runtime(self.inner.get_verifier_key(circuit_id.clone().into()).await)?;
+        Ok(z.into())
+    }
+
+    async fn get(
+        &self,
+        circuit_id: &moonproof_runtime::CircuitId,
+    ) -> RuntimeResult<moonproof_runtime::ZkConfig> {
+        let z = into_runtime(self.inner.get(circuit_id.clone().into()).await)?;
+        Ok(z.into())
+    }
+}
+
+/// Computes ZK proofs for an unproven transaction. Wire shape is
+/// tagged-serialized transaction bytes both ways.
+#[uniffi::export(callback_interface, async_runtime = "tokio")]
+#[async_trait]
+pub trait ProofProvider: Send + Sync {
+    async fn prove_tx(
+        &self,
+        unproven_tx_bytes: Vec<u8>,
+        config: ProveTxConfig,
+    ) -> Result<Vec<u8>, RuntimeError>;
+}
+
+pub(crate) struct ProofProviderAdapter {
+    inner: Box<dyn ProofProvider>,
+}
+
+impl std::fmt::Debug for ProofProviderAdapter {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ProofProviderAdapter")
+            .finish_non_exhaustive()
+    }
+}
+
+#[async_trait]
+impl moonproof_runtime::providers::ProofProvider for ProofProviderAdapter {
+    async fn prove_tx(
+        &self,
+        unproven_tx_bytes: Vec<u8>,
+        config: &RustProveTxConfig,
+    ) -> RuntimeResult<Vec<u8>> {
+        let cfg = ProveTxConfig::from(config);
+        into_runtime(self.inner.prove_tx(unproven_tx_bytes, cfg).await)
+    }
+}
+
+/// Submits a finalized transaction to a Midnight node. Wire shape:
+/// tagged-serialized finalized-tx bytes in, [`TransactionId`] out.
+#[uniffi::export(callback_interface, async_runtime = "tokio")]
+#[async_trait]
+pub trait MidnightProvider: Send + Sync {
+    async fn submit_tx(
+        &self,
+        finalized_tx_bytes: Vec<u8>,
+    ) -> Result<TransactionId, RuntimeError>;
+}
+
+pub(crate) struct MidnightProviderAdapter {
+    inner: Box<dyn MidnightProvider>,
+}
+
+impl std::fmt::Debug for MidnightProviderAdapter {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("MidnightProviderAdapter")
+            .finish_non_exhaustive()
+    }
+}
+
+#[async_trait]
+impl moonproof_runtime::providers::MidnightProvider for MidnightProviderAdapter {
+    async fn submit_tx(
+        &self,
+        finalized_tx_bytes: Vec<u8>,
+    ) -> RuntimeResult<moonproof_runtime::TransactionId> {
+        let id = into_runtime(self.inner.submit_tx(finalized_tx_bytes).await)?;
+        Ok(id.into())
+    }
+}
+
+/// Balances a proven, not-yet-sealed transaction (attaches dust /
+/// zswap fee coins) and exposes the caller's Zswap public keys.
+#[uniffi::export(callback_interface, async_runtime = "tokio")]
+#[async_trait]
+pub trait WalletProvider: Send + Sync {
+    async fn balance_tx(
+        &self,
+        unbound_tx_bytes: Vec<u8>,
+        ttl_ms: Option<i64>,
+    ) -> Result<Vec<u8>, RuntimeError>;
+
+    async fn coin_public_key(&self) -> Result<CoinPublicKey, RuntimeError>;
+    async fn encryption_public_key(&self) -> Result<EncPublicKey, RuntimeError>;
+}
+
+pub(crate) struct WalletProviderAdapter {
+    inner: Box<dyn WalletProvider>,
+    /// Cached coin / encryption keys — the runtime trait exposes them
+    /// as synchronous getters but UniFFI callback interfaces only
+    /// permit `async fn`. The bundle constructor primes the cache once
+    /// during construction; the synchronous getters return the cached
+    /// value.
+    coin_pk: RustCoinPublicKey,
+    enc_pk: RustEncPublicKey,
+}
+
+impl std::fmt::Debug for WalletProviderAdapter {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("WalletProviderAdapter")
+            .finish_non_exhaustive()
+    }
+}
+
+#[async_trait]
+impl moonproof_runtime::providers::WalletProvider for WalletProviderAdapter {
+    async fn balance_tx(
+        &self,
+        unbound_tx_bytes: Vec<u8>,
+        ttl_ms: Option<i64>,
+    ) -> RuntimeResult<Vec<u8>> {
+        into_runtime(self.inner.balance_tx(unbound_tx_bytes, ttl_ms).await)
+    }
+
+    fn coin_public_key(&self) -> RustCoinPublicKey {
+        self.coin_pk
+    }
+
+    fn encryption_public_key(&self) -> RustEncPublicKey {
+        self.enc_pk
+    }
+}
+
+/// Manages per-`PrivateStateId` state blobs and per-contract-address
+/// signing keys. Mirrors TS `PrivateStateProvider`.
+#[uniffi::export(callback_interface, async_runtime = "tokio")]
+#[async_trait]
+pub trait PrivateStateProvider: Send + Sync {
+    async fn set_contract_address(
+        &self,
+        address: ContractAddressBytes,
+    ) -> Result<(), RuntimeError>;
+
+    async fn set(&self, private_state_id: String, state: Vec<u8>) -> Result<(), RuntimeError>;
+    async fn get(&self, private_state_id: String) -> Result<Option<Vec<u8>>, RuntimeError>;
+    async fn remove(&self, private_state_id: String) -> Result<(), RuntimeError>;
+    async fn clear(&self) -> Result<(), RuntimeError>;
+
+    async fn set_signing_key(
+        &self,
+        address: ContractAddressBytes,
+        signing_key: SigningKeyBytes,
+    ) -> Result<(), RuntimeError>;
+    async fn get_signing_key(
+        &self,
+        address: ContractAddressBytes,
+    ) -> Result<Option<SigningKeyBytes>, RuntimeError>;
+    async fn remove_signing_key(
+        &self,
+        address: ContractAddressBytes,
+    ) -> Result<(), RuntimeError>;
+    async fn clear_signing_keys(&self) -> Result<(), RuntimeError>;
+
+    async fn export_private_states(
+        &self,
+        options: ExportPrivateStatesOptions,
+    ) -> Result<PrivateStateExport, RuntimeError>;
+    async fn import_private_states(
+        &self,
+        export: PrivateStateExport,
+        options: ImportPrivateStatesOptions,
+    ) -> Result<ImportPrivateStatesResult, RuntimeError>;
+    async fn export_signing_keys(
+        &self,
+        options: ExportPrivateStatesOptions,
+    ) -> Result<SigningKeyExport, RuntimeError>;
+    async fn import_signing_keys(
+        &self,
+        export: SigningKeyExport,
+        options: ImportPrivateStatesOptions,
+    ) -> Result<ImportPrivateStatesResult, RuntimeError>;
+}
+
+pub(crate) struct PrivateStateProviderAdapter {
+    inner: Box<dyn PrivateStateProvider>,
+}
+
+impl std::fmt::Debug for PrivateStateProviderAdapter {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PrivateStateProviderAdapter")
+            .finish_non_exhaustive()
+    }
+}
+
+#[async_trait]
+impl moonproof_runtime::providers::PrivateStateProvider for PrivateStateProviderAdapter {
+    async fn set_contract_address(&self, address: &ContractAddress) -> RuntimeResult<()> {
+        let bytes = ContractAddressBytes::from_rust(address)?;
+        into_runtime(self.inner.set_contract_address(bytes).await)
+    }
+
+    async fn set(
+        &self,
+        private_state_id: &moonproof_runtime::PrivateStateId,
+        state: Vec<u8>,
+    ) -> RuntimeResult<()> {
+        into_runtime(self.inner.set(private_state_id.0.clone(), state).await)
+    }
+
+    async fn get(
+        &self,
+        private_state_id: &moonproof_runtime::PrivateStateId,
+    ) -> RuntimeResult<Option<Vec<u8>>> {
+        into_runtime(self.inner.get(private_state_id.0.clone()).await)
+    }
+
+    async fn remove(
+        &self,
+        private_state_id: &moonproof_runtime::PrivateStateId,
+    ) -> RuntimeResult<()> {
+        into_runtime(self.inner.remove(private_state_id.0.clone()).await)
+    }
+
+    async fn clear(&self) -> RuntimeResult<()> {
+        into_runtime(self.inner.clear().await)
+    }
+
+    async fn set_signing_key(
+        &self,
+        address: &ContractAddress,
+        signing_key: SigningKey,
+    ) -> RuntimeResult<()> {
+        let addr_bytes = ContractAddressBytes::from_rust(address)?;
+        let key_bytes = SigningKeyBytes::from_rust(&signing_key)?;
+        into_runtime(self.inner.set_signing_key(addr_bytes, key_bytes).await)
+    }
+
+    async fn get_signing_key(
+        &self,
+        address: &ContractAddress,
+    ) -> RuntimeResult<Option<SigningKey>> {
+        let addr_bytes = ContractAddressBytes::from_rust(address)?;
+        let res = into_runtime(self.inner.get_signing_key(addr_bytes).await)?;
+        match res {
+            None => Ok(None),
+            Some(b) => Ok(Some(b.into_rust()?)),
+        }
+    }
+
+    async fn remove_signing_key(&self, address: &ContractAddress) -> RuntimeResult<()> {
+        let addr_bytes = ContractAddressBytes::from_rust(address)?;
+        into_runtime(self.inner.remove_signing_key(addr_bytes).await)
+    }
+
+    async fn clear_signing_keys(&self) -> RuntimeResult<()> {
+        into_runtime(self.inner.clear_signing_keys().await)
+    }
+
+    async fn export_private_states(
+        &self,
+        options: &RustExportPrivateStatesOptions,
+    ) -> RuntimeResult<RustPrivateStateExport> {
+        let opts = ExportPrivateStatesOptions {
+            password: options.password.clone(),
+            max_states: options.max_states.map(|n| n as u64),
+        };
+        let res = into_runtime(self.inner.export_private_states(opts).await)?;
+        Ok(res.into())
+    }
+
+    async fn import_private_states(
+        &self,
+        export: &RustPrivateStateExport,
+        options: &RustImportPrivateStatesOptions,
+    ) -> RuntimeResult<RustImportPrivateStatesResult> {
+        let exp = PrivateStateExport::from(export.clone());
+        let opts = ImportPrivateStatesOptions {
+            password: options.password.clone(),
+            conflict_strategy: Some(options.conflict_strategy.into()),
+            max_states: options.max_states.map(|n| n as u64),
+        };
+        let res = into_runtime(self.inner.import_private_states(exp, opts).await)?;
+        Ok(RustImportPrivateStatesResult {
+            imported: res.imported as usize,
+            skipped: res.skipped as usize,
+            overwritten: res.overwritten as usize,
+        })
+    }
+
+    async fn export_signing_keys(
+        &self,
+        options: &moonproof_runtime::providers::private_state::ExportSigningKeysOptions,
+    ) -> RuntimeResult<RustSigningKeyExport> {
+        let opts = ExportPrivateStatesOptions {
+            password: options.password.clone(),
+            max_states: options.max_keys.map(|n| n as u64),
+        };
+        let res = into_runtime(self.inner.export_signing_keys(opts).await)?;
+        Ok(res.into())
+    }
+
+    async fn import_signing_keys(
+        &self,
+        export: &RustSigningKeyExport,
+        options: &moonproof_runtime::providers::private_state::ImportSigningKeysOptions,
+    ) -> RuntimeResult<moonproof_runtime::providers::private_state::ImportSigningKeysResult> {
+        let exp = SigningKeyExport::from(export.clone());
+        let opts = ImportPrivateStatesOptions {
+            password: options.password.clone(),
+            conflict_strategy: Some(options.conflict_strategy.into()),
+            max_states: options.max_keys.map(|n| n as u64),
+        };
+        let res = into_runtime(self.inner.import_signing_keys(exp, opts).await)?;
+        Ok(
+            moonproof_runtime::providers::private_state::ImportSigningKeysResult {
+                imported: res.imported as usize,
+                skipped: res.skipped as usize,
+                overwritten: res.overwritten as usize,
+            },
+        )
+    }
+}
+
+/// Read-only chain queries + contract-event watch helpers. Hosts that
+/// don't need a custom impl can use the built-in
+/// [`crate::indexer::IndexerClient`] wrapped via
+/// [`indexer_public_data_provider`].
+#[uniffi::export(callback_interface, async_runtime = "tokio")]
+#[async_trait]
+pub trait PublicDataProvider: Send + Sync {
+    async fn query_contract_state(
+        &self,
+        address: ContractAddressBytes,
+        at: Option<ContractStateQueryAt>,
+    ) -> Result<Option<ContractStateBytes>, RuntimeError>;
+
+    async fn query_zswap_and_contract_state(
+        &self,
+        address: ContractAddressBytes,
+        at: Option<ContractStateQueryAt>,
+    ) -> Result<Option<ZSwapAndContractState>, RuntimeError>;
+
+    async fn query_deploy_contract_state(
+        &self,
+        address: ContractAddressBytes,
+    ) -> Result<Option<ContractStateBytes>, RuntimeError>;
+
+    async fn query_unshielded_balances(
+        &self,
+        address: ContractAddressBytes,
+        at: Option<ContractStateQueryAt>,
+    ) -> Result<Option<Vec<UnshieldedBalance>>, RuntimeError>;
+
+    async fn watch_for_deploy_tx_data(
+        &self,
+        address: ContractAddressBytes,
+    ) -> Result<FinalizedTxData, RuntimeError>;
+
+    async fn watch_for_tx_data(
+        &self,
+        tx_id: TransactionId,
+    ) -> Result<FinalizedTxData, RuntimeError>;
+
+    async fn watch_for_contract_state(
+        &self,
+        address: ContractAddressBytes,
+    ) -> Result<ContractStateBytes, RuntimeError>;
+
+    async fn watch_for_unshielded_balances(
+        &self,
+        address: ContractAddressBytes,
+    ) -> Result<Vec<UnshieldedBalance>, RuntimeError>;
+}
+
+pub(crate) struct PublicDataProviderAdapter {
+    inner: Box<dyn PublicDataProvider>,
+}
+
+impl std::fmt::Debug for PublicDataProviderAdapter {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PublicDataProviderAdapter")
+            .finish_non_exhaustive()
+    }
+}
+
+fn map_query_at(
+    at: Option<&moonproof_runtime::ContractStateQueryAt>,
+) -> Option<ContractStateQueryAt> {
+    at.cloned().map(|v| match v {
+        moonproof_runtime::ContractStateQueryAt::BlockHeight(h) => {
+            ContractStateQueryAt::BlockHeight { height: h }
+        }
+        moonproof_runtime::ContractStateQueryAt::BlockHash(h) => {
+            ContractStateQueryAt::BlockHashAt { hash: h.into() }
+        }
+    })
+}
+
+fn unshielded_balances_to_ffi(
+    v: moonproof_runtime::UnshieldedBalances,
+) -> Vec<UnshieldedBalance> {
+    v.into_iter()
+        .map(|b| UnshieldedBalance::from(b))
+        .collect()
+}
+
+fn unshielded_balances_from_ffi(
+    v: Vec<UnshieldedBalance>,
+) -> RuntimeResult<moonproof_runtime::UnshieldedBalances> {
+    v.into_iter()
+        .map(|b| {
+            let bal = b.balance.parse::<u128>().map_err(|e| {
+                ContractRuntimeError::Provider {
+                    provider: "PublicDataProvider",
+                    message: format!("UnshieldedBalance.balance: {e}"),
+                }
+            })?;
+            let token = hex::decode(&b.token_type_hex).map_err(|e| {
+                ContractRuntimeError::Provider {
+                    provider: "PublicDataProvider",
+                    message: format!("UnshieldedBalance.token_type_hex: {e}"),
+                }
+            })?;
+            let token_arr = <[u8; 32]>::try_from(token.as_slice()).map_err(|_| {
+                ContractRuntimeError::Provider {
+                    provider: "PublicDataProvider",
+                    message: format!(
+                        "UnshieldedBalance.token_type_hex: expected 32 bytes, got {}",
+                        token.len()
+                    ),
+                }
+            })?;
+            Ok(moonproof_runtime::UnshieldedBalance {
+                balance: bal,
+                token_type: token_arr,
+            })
+        })
+        .collect()
+}
+
+fn finalized_to_rust(v: FinalizedTxData) -> RuntimeResult<moonproof_runtime::FinalizedTxData> {
+    use std::collections::BTreeMap;
+    let segment_status_map = match v.segment_status_map {
+        None => None,
+        Some(m) => {
+            let mut out = BTreeMap::new();
+            for (k, v) in m {
+                let id = k.parse::<u16>().map_err(|e| ContractRuntimeError::Provider {
+                    provider: "PublicDataProvider",
+                    message: format!(
+                        "FinalizedTxData.segment_status_map: bad u16 segment id `{k}`: {e}"
+                    ),
+                })?;
+                let status = match v {
+                    crate::runtime::SegmentStatus::Success => moonproof_runtime::SegmentStatus::Success,
+                    crate::runtime::SegmentStatus::Fail => moonproof_runtime::SegmentStatus::Fail,
+                };
+                out.insert(id, status);
+            }
+            Some(out)
+        }
+    };
+    let status = match v.status {
+        crate::runtime::TxStatus::FailEntirely => moonproof_runtime::TxStatus::FailEntirely,
+        crate::runtime::TxStatus::FailFallible => moonproof_runtime::TxStatus::FailFallible,
+        crate::runtime::TxStatus::SucceedEntirely => moonproof_runtime::TxStatus::SucceedEntirely,
+    };
+    Ok(moonproof_runtime::FinalizedTxData {
+        tx_id: v.tx_id.into(),
+        identifiers: v.identifiers.into_iter().map(Into::into).collect(),
+        tx_hash: v.tx_hash.into(),
+        block_hash: v.block_hash.into(),
+        block_height: v.block_height,
+        block_timestamp_ms: v.block_timestamp_ms,
+        block_author: v.block_author,
+        indexer_id: v.indexer_id,
+        protocol_version: v.protocol_version,
+        status,
+        segment_status_map,
+        fees: moonproof_runtime::Fees {
+            paid_fees: v.fees.paid_fees,
+            estimated_fees: v.fees.estimated_fees,
+        },
+        unshielded: moonproof_runtime::UnshieldedUtxos::default(),
+        tx_bytes: v.tx_bytes,
+    })
+}
+
+#[async_trait]
+impl moonproof_runtime::providers::PublicDataProvider for PublicDataProviderAdapter {
+    async fn query_contract_state(
+        &self,
+        address: &ContractAddress,
+        at: Option<moonproof_runtime::ContractStateQueryAt>,
+    ) -> RuntimeResult<Option<ContractState<InMemoryDB>>> {
+        let addr = ContractAddressBytes::from_rust(address)?;
+        let res = into_runtime(self.inner.query_contract_state(addr, map_query_at(at.as_ref())).await)?;
+        match res {
+            None => Ok(None),
+            Some(b) => Ok(Some(b.into_rust()?)),
+        }
+    }
+
+    async fn query_zswap_and_contract_state(
+        &self,
+        address: &ContractAddress,
+        at: Option<moonproof_runtime::ContractStateQueryAt>,
+    ) -> RuntimeResult<Option<RustZSwapAndContractState>> {
+        let addr = ContractAddressBytes::from_rust(address)?;
+        let res = into_runtime(
+            self.inner
+                .query_zswap_and_contract_state(addr, map_query_at(at.as_ref()))
+                .await,
+        )?;
+        match res {
+            None => Ok(None),
+            Some(s) => Ok(Some(RustZSwapAndContractState {
+                zswap_chain_state_bytes: s.zswap_chain_state_bytes,
+                contract_state: s.contract_state.into_rust()?,
+                ledger_parameters_bytes: s.ledger_parameters_bytes,
+            })),
+        }
+    }
+
+    async fn query_deploy_contract_state(
+        &self,
+        address: &ContractAddress,
+    ) -> RuntimeResult<Option<ContractState<InMemoryDB>>> {
+        let addr = ContractAddressBytes::from_rust(address)?;
+        let res = into_runtime(self.inner.query_deploy_contract_state(addr).await)?;
+        match res {
+            None => Ok(None),
+            Some(b) => Ok(Some(b.into_rust()?)),
+        }
+    }
+
+    async fn query_unshielded_balances(
+        &self,
+        address: &ContractAddress,
+        at: Option<moonproof_runtime::ContractStateQueryAt>,
+    ) -> RuntimeResult<Option<moonproof_runtime::UnshieldedBalances>> {
+        let addr = ContractAddressBytes::from_rust(address)?;
+        let res = into_runtime(
+            self.inner
+                .query_unshielded_balances(addr, map_query_at(at.as_ref()))
+                .await,
+        )?;
+        match res {
+            None => Ok(None),
+            Some(v) => Ok(Some(unshielded_balances_from_ffi(v)?)),
+        }
+    }
+
+    async fn watch_for_deploy_tx_data(
+        &self,
+        address: &ContractAddress,
+    ) -> RuntimeResult<moonproof_runtime::FinalizedTxData> {
+        let addr = ContractAddressBytes::from_rust(address)?;
+        let res = into_runtime(self.inner.watch_for_deploy_tx_data(addr).await)?;
+        finalized_to_rust(res)
+    }
+
+    async fn watch_for_tx_data(
+        &self,
+        tx_id: &moonproof_runtime::TransactionId,
+    ) -> RuntimeResult<moonproof_runtime::FinalizedTxData> {
+        let res = into_runtime(self.inner.watch_for_tx_data(tx_id.clone().into()).await)?;
+        finalized_to_rust(res)
+    }
+
+    async fn watch_for_contract_state(
+        &self,
+        address: &ContractAddress,
+    ) -> RuntimeResult<ContractState<InMemoryDB>> {
+        let addr = ContractAddressBytes::from_rust(address)?;
+        let res = into_runtime(self.inner.watch_for_contract_state(addr).await)?;
+        res.into_rust()
+    }
+
+    async fn watch_for_unshielded_balances(
+        &self,
+        address: &ContractAddress,
+    ) -> RuntimeResult<moonproof_runtime::UnshieldedBalances> {
+        let addr = ContractAddressBytes::from_rust(address)?;
+        let res = into_runtime(self.inner.watch_for_unshielded_balances(addr).await)?;
+        unshielded_balances_from_ffi(res)
+    }
+
+    async fn contract_state_stream(
+        &self,
+        _address: &ContractAddress,
+        _start: moonproof_runtime::ContractStateStreamStart,
+    ) -> RuntimeResult<moonproof_runtime::providers::public_data::PublicDataStream<ContractState<InMemoryDB>>>
+    {
+        Err(ContractRuntimeError::Provider {
+            provider: "PublicDataProvider",
+            message: "contract_state_stream is not exposed via FFI; use \
+                      open_contract_action_subscription instead and apply state \
+                      transitions client-side"
+                .to_owned(),
+        })
+    }
+
+    async fn unshielded_balances_stream(
+        &self,
+        _address: &ContractAddress,
+        _start: moonproof_runtime::ContractStateStreamStart,
+    ) -> RuntimeResult<moonproof_runtime::providers::public_data::PublicDataStream<moonproof_runtime::UnshieldedBalances>>
+    {
+        Err(ContractRuntimeError::Provider {
+            provider: "PublicDataProvider",
+            message: "unshielded_balances_stream is not exposed via FFI; poll \
+                      query_unshielded_balances on a host-controlled timer"
+                .to_owned(),
+        })
+    }
+}
+
+// =============================================================================
+// ContractProviders bundle Object.
+// =============================================================================
+
+/// Set of providers needed for transaction construction and
+/// submission. Mirrors [`moonproof_runtime::ContractProviders`]; the
+/// FFI form holds an `Arc<RustContractProviders>` constructed once at
+/// build time so the entry-point free functions can accept it cheaply.
+#[derive(uniffi::Object)]
+pub struct ContractProviders {
+    pub(crate) inner: Arc<RustContractProviders>,
+}
+
+#[uniffi::export(async_runtime = "tokio")]
+impl ContractProviders {
+    /// Build a bundle from individual provider callbacks. The
+    /// wallet's coin / encryption public keys are queried once during
+    /// construction (UniFFI callback interfaces require `async fn`,
+    /// but the runtime's [`WalletProvider::coin_public_key`] is
+    /// synchronous — the bundle caches the result here).
+    #[uniffi::constructor]
+    pub async fn new(
+        private_state: Box<dyn PrivateStateProvider>,
+        public_data: Box<dyn PublicDataProvider>,
+        zk_config: Box<dyn ZkConfigProvider>,
+        proof: Box<dyn ProofProvider>,
+        wallet: Box<dyn WalletProvider>,
+        midnight: Box<dyn MidnightProvider>,
+    ) -> Result<Arc<Self>, RuntimeError> {
+        let coin_pk_ffi = wallet.coin_public_key().await?;
+        let enc_pk_ffi = wallet.encryption_public_key().await?;
+        let coin_pk = RustCoinPublicKey::try_from(coin_pk_ffi)?;
+        let enc_pk = RustEncPublicKey::try_from(enc_pk_ffi)?;
+
+        let inner = RustContractProviders::new(
+            Arc::new(PrivateStateProviderAdapter {
+                inner: private_state,
+            }),
+            Arc::new(PublicDataProviderAdapter {
+                inner: public_data,
+            }),
+            Arc::new(ZkConfigProviderAdapter { inner: zk_config }),
+            Arc::new(ProofProviderAdapter { inner: proof }),
+            Arc::new(WalletProviderAdapter {
+                inner: wallet,
+                coin_pk,
+                enc_pk,
+            }),
+            Arc::new(MidnightProviderAdapter { inner: midnight }),
+        );
+        Ok(Arc::new(Self {
+            inner: Arc::new(inner),
+        }))
+    }
+
+    /// Attach a host-supplied logger.
+    pub fn with_logger(self: Arc<Self>, logger: Box<dyn LoggerProvider>) -> Arc<Self> {
+        let mut next = (*self.inner).clone();
+        next.logger = Some(Arc::new(LoggerProviderAdapter::new(logger)));
+        Arc::new(Self {
+            inner: Arc::new(next),
+        })
+    }
+}
