@@ -9,9 +9,7 @@ use std::time::Instant;
 
 use midnight_base_crypto::data_provider::MidnightDataProvider;
 use midnight_transient_crypto::curve::Fr;
-use midnight_transient_crypto::proofs::{
-    KeyLocation, ProofPreimage, ProvingKeyMaterial, Resolver,
-};
+use midnight_transient_crypto::proofs::{KeyLocation, ProofPreimage, ProvingKeyMaterial, Resolver};
 use midnight_zkir::IrSource;
 use rand::rngs::OsRng;
 use tracing::{debug, info};
@@ -147,11 +145,7 @@ impl ProverEngine {
         let duration_ms = start.elapsed().as_millis() as u64;
         let k = 0; // k is embedded in the proof key, not easily accessible here
 
-        info!(
-            duration_ms,
-            proof_size = proof.0.len(),
-            "Proof generated"
-        );
+        info!(duration_ms, proof_size = proof.0.len(), "Proof generated");
 
         Ok(ProofResult {
             proof: proof.0,
@@ -194,10 +188,7 @@ struct CombinedResolver {
 }
 
 impl Resolver for CombinedResolver {
-    async fn resolve_key(
-        &self,
-        key: KeyLocation,
-    ) -> std::io::Result<Option<ProvingKeyMaterial>> {
+    async fn resolve_key(&self, key: KeyLocation) -> std::io::Result<Option<ProvingKeyMaterial>> {
         // If inline key material was provided, use it
         if let Some(ref km) = self.inline {
             return Ok(Some(km.clone()));

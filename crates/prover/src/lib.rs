@@ -11,11 +11,13 @@
 
 mod engine;
 mod error;
+mod provider;
 mod resolver;
 mod versioned;
 
 pub use engine::{ProofResult, ProverEngine};
 pub use error::ProverError;
+pub use provider::EngineProvingProvider;
 pub use resolver::BuiltinResolver;
 pub use versioned::{ProofPreimageVersioned, ProofVersioned};
 

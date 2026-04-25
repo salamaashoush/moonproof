@@ -91,9 +91,7 @@ impl BuiltinResolver {
             provider
                 .get_file(
                     &format!("{file_root}.verifier"),
-                    &format!(
-                        "failed to find built-in verifier key {file_root}.verifier"
-                    ),
+                    &format!("failed to find built-in verifier key {file_root}.verifier"),
                 )
                 .await?,
         )?;
@@ -124,10 +122,7 @@ impl BuiltinResolver {
 }
 
 impl Resolver for BuiltinResolver {
-    async fn resolve_key(
-        &self,
-        key: KeyLocation,
-    ) -> std::io::Result<Option<ProvingKeyMaterial>> {
+    async fn resolve_key(&self, key: KeyLocation) -> std::io::Result<Option<ProvingKeyMaterial>> {
         if let Some((file_root, provider)) = self.resolve_location(&key.0) {
             debug!(key_location = %key.0, file_root, "Resolving built-in key");
             Ok(Some(Self::resolve_builtin(provider, file_root).await?))
