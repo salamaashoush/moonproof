@@ -34,10 +34,11 @@ use moonproof_runtime::utils::zswap_utils::CompactZswapLocalState;
 use moonproof_runtime_ir::ir::RuntimeIr;
 use serde_json::Value;
 
+use crate::descriptor::decode_aligned_value_full;
 use crate::error::{IrDriverError, Result};
-use crate::interp::{encode_input, encode_output, run_statement, InterpState};
+use crate::interp::{InterpState, encode_input, encode_output, run_statement};
 use crate::state_value::build_state_value;
-use crate::vm_decode::{decode_op, EvalScope};
+use crate::vm_decode::{EvalScope, decode_op};
 use crate::witnesses::Witnesses;
 
 /// Runtime-driven `ContractExecutable` impl backed by a parsed IR.
@@ -106,11 +107,11 @@ impl<W: Witnesses + 'static> ContractExecutable for IrExecutable<W> {
     async fn initialize(
         &self,
         ctx: ConstructorContext<Self::PrivateState>,
-        _args: Self::ConstructorArgs,
+        args: Self::ConstructorArgs,
     ) -> RuntimeResult<InitializeResult<Self::PrivateState>> {
         // 1. Build skeleton ContractState from constructor.initial-state.
-        let skeleton_data = build_state_value(&self.ir.constructor.initial_state)
-            .map_err(driver_to_runtime_err)?;
+        let skeleton_data =
+            build_state_value(&self.ir.constructor.initial_state).map_err(driver_to_runtime_err)?;
 
         // 2. Register one ContractOperation per provable circuit. The
         //    deploy flow installs the verifier-key into these later;
@@ -128,7 +129,59 @@ impl<W: Witnesses + 'static> ContractExecutable for IrExecutable<W> {
             ContractMaintenanceAuthority::default(),
         );
 
-        // 3. Run init-ops: each is an ADT-Op invocation with
+        // 3. Bind constructor arguments by name so init-ops + the
+        //    user-written constructor body can resolve `var(initialOwner)`
+        //    style refs. Accept three input shapes from the host:
+        //    a JSON Object keyed by argument name, a JSON Array
+        //    indexing positionally, or a single value when there's
+        //    exactly one declared argument.
+        let mut args_map = std::collections::HashMap::new();
+        let ctor_args = &self.ir.constructor.arguments;
+        if !ctor_args.is_empty() {
+            // For a single-arg constructor the host passes the arg
+            // value directly (often itself a struct/object). For
+            // multi-arg, prefer Array (positional) — any unambiguous
+            // shape; fall back to Object keyed by arg name when the
+            // arg names are unique top-level keys.
+            if ctor_args.len() == 1 {
+                args_map.insert(ctor_args[0].name.clone(), args.clone());
+            } else {
+                match &args {
+                    Value::Array(arr) => {
+                        if arr.len() != ctor_args.len() {
+                            return Err(driver_to_runtime_err(IrDriverError::ArgCount {
+                                context: "constructor (positional)".into(),
+                                expected: ctor_args.len(),
+                                got: arr.len(),
+                            }));
+                        }
+                        for (def, v) in ctor_args.iter().zip(arr.iter()) {
+                            args_map.insert(def.name.clone(), v.clone());
+                        }
+                    }
+                    Value::Object(map) => {
+                        for arg in ctor_args {
+                            let v = map.get(&arg.name).cloned().ok_or_else(|| {
+                                driver_to_runtime_err(IrDriverError::ArgCount {
+                                    context: format!("constructor arg '{}'", arg.name),
+                                    expected: ctor_args.len(),
+                                    got: map.len(),
+                                })
+                            })?;
+                            args_map.insert(arg.name.clone(), v);
+                        }
+                    }
+                    _ => {
+                        return Err(driver_to_runtime_err(IrDriverError::TypeMismatch(format!(
+                            "constructor expects {} args (use Array or Object); got {args}",
+                            ctor_args.len()
+                        ))));
+                    }
+                }
+            }
+        }
+
+        // 4. Run init-ops: each is an ADT-Op invocation with
         //    pre-expanded vm-ops (e.g. Counter::resetToDefault for the
         //    `round` field). Use a dummy contract address — these run
         //    pre-deploy so there's no real address yet.
@@ -145,12 +198,14 @@ impl<W: Witnesses + 'static> ContractExecutable for IrExecutable<W> {
             let scope = EvalScope {
                 ir: &self.ir,
                 locals: &Default::default(),
-                args: &Default::default(),
+                args: &args_map,
             };
-            let ops: std::result::Result<
-                Vec<Op<ResultModeGather, InMemoryDB>>,
-                IrDriverError,
-            > = invocation.vm_ops.iter().map(|i| decode_op(i, &scope)).collect();
+            let ops: std::result::Result<Vec<Op<ResultModeGather, InMemoryDB>>, IrDriverError> =
+                invocation
+                    .vm_ops
+                    .iter()
+                    .map(|i| decode_op(i, &scope))
+                    .collect();
             let ops = ops.map_err(driver_to_runtime_err)?;
             let qctx = QueryContext::new(contract_state.data.clone(), dummy_address);
             let result = qctx
@@ -164,22 +219,25 @@ impl<W: Witnesses + 'static> ContractExecutable for IrExecutable<W> {
             contract_state.data = result.context.state.clone();
         }
 
-        // 4. Run the user-written constructor body if any. Today the
-        //    interpreter expects a Statement::Noop here; non-trivial
-        //    constructor bodies are a small extension (registry-shape
-        //    contracts have no user constructor body, so this isn't
-        //    on the critical OwlID path).
+        // 5. Run the user-written constructor body. Walks the IR with
+        //    constructor args in scope; emits ADT-ops against the
+        //    contract state we built above.
         let body = &self.ir.constructor.body;
-        if !matches!(
-            body,
-            moonproof_runtime_ir::ir::Statement::Noop
-                | moonproof_runtime_ir::ir::Statement::Expr {
-                    value: moonproof_runtime_ir::ir::Expression::Tuple { items: _ }
-                }
-        ) {
-            return Err(driver_to_runtime_err(IrDriverError::unimplemented(
-                "user-written constructor body (non-empty stmt) — registry-shape contracts have noop bodies",
-            )));
+        if !matches!(body, moonproof_runtime_ir::ir::Statement::Noop) {
+            let mut state = crate::interp::InterpState {
+                ir: &self.ir,
+                contract_state: contract_state.clone(),
+                contract_address: dummy_address,
+                private_state: ctx.initial_private_state.clone(),
+                locals: std::collections::HashMap::new(),
+                args: args_map,
+                public_transcript: Vec::new(),
+                private_transcript_outputs: Vec::new(),
+                popeq_read_results: Vec::new(),
+                witnesses: self.witnesses.clone() as Arc<dyn crate::witnesses::Witnesses>,
+            };
+            crate::interp::run_statement(&mut state, body).map_err(driver_to_runtime_err)?;
+            contract_state = state.contract_state;
         }
 
         Ok(InitializeResult {
@@ -219,7 +277,8 @@ impl<W: Witnesses + 'static> ContractExecutable for IrExecutable<W> {
         // descriptors tell us the alignment shape.
         let mut args_map = std::collections::HashMap::new();
         for (arg_def, av) in circuit.arguments.iter().zip(args.iter()) {
-            let json = aligned_value_to_json(&arg_def.arg_type, av).map_err(driver_to_runtime_err)?;
+            let json =
+                decode_aligned_value_full(&arg_def.arg_type, av).map_err(driver_to_runtime_err)?;
             args_map.insert(arg_def.name.clone(), json);
         }
 
@@ -236,7 +295,8 @@ impl<W: Witnesses + 'static> ContractExecutable for IrExecutable<W> {
             witnesses: self.witnesses.clone() as Arc<dyn Witnesses>,
         };
 
-        let result_value = run_statement(&mut state, &circuit.body).map_err(driver_to_runtime_err)?;
+        let result_value =
+            run_statement(&mut state, &circuit.body).map_err(driver_to_runtime_err)?;
 
         let input_av = encode_input(circuit, &state.args).map_err(driver_to_runtime_err)?;
         let output_av =
@@ -253,71 +313,6 @@ impl<W: Witnesses + 'static> ContractExecutable for IrExecutable<W> {
             private_transcript_outputs: state.private_transcript_outputs,
             popeq_read_results: state.popeq_read_results,
         })
-    }
-}
-
-/// Decode an AlignedValue back to a JSON value for a known descriptor.
-/// Today handles Uint and Bytes — the registry-shape arg types.
-fn aligned_value_to_json(
-    descriptor: &moonproof_runtime_ir::ir::TypeDescriptor,
-    av: &AlignedValue,
-) -> Result<Value> {
-    use moonproof_runtime_ir::ir::TypeDescriptor as T;
-    match descriptor {
-        T::Uint { maxval, .. } => {
-            let max = maxval
-                .as_u128()
-                .ok_or_else(|| IrDriverError::TypeMismatch(format!("Uint maxval out of u128: {maxval}")))?;
-            let n: u128 = if max <= u128::from(u8::MAX) {
-                u128::from(u8::try_from(&av.value.0[0]).map_err(|e| {
-                    IrDriverError::TypeMismatch(format!("aligned-value -> u8 failed: {e:?}"))
-                })?)
-            } else if max <= u128::from(u16::MAX) {
-                u128::from(u16::try_from(&av.value.0[0]).map_err(|e| {
-                    IrDriverError::TypeMismatch(format!("aligned-value -> u16 failed: {e:?}"))
-                })?)
-            } else if max <= u128::from(u32::MAX) {
-                u128::from(u32::try_from(&av.value.0[0]).map_err(|e| {
-                    IrDriverError::TypeMismatch(format!("aligned-value -> u32 failed: {e:?}"))
-                })?)
-            } else if max <= u128::from(u64::MAX) {
-                u128::from(u64::try_from(&av.value.0[0]).map_err(|e| {
-                    IrDriverError::TypeMismatch(format!("aligned-value -> u64 failed: {e:?}"))
-                })?)
-            } else {
-                u128::try_from(&av.value.0[0]).map_err(|e| {
-                    IrDriverError::TypeMismatch(format!("aligned-value -> u128 failed: {e:?}"))
-                })?
-            };
-            // Render as JSON number when it fits in u64, else as
-            // decimal string (matching the IR's big-int convention).
-            if n <= u128::from(u64::MAX) {
-                Ok(Value::Number((n as u64).into()))
-            } else {
-                Ok(Value::String(n.to_string()))
-            }
-        }
-        T::Bytes { length } => {
-            // The IR consumer doesn't need to round-trip Bytes back to
-            // JSON for the registry-shape (no Bytes args). When OwlID's
-            // contracts pull Bytes through the typed boundary, we'll
-            // route them through the `aligned-value -> [u8; N]` extractor.
-            // Surfacing as Unimplemented now keeps the contract honest.
-            Err(IrDriverError::unimplemented(format!(
-                "aligned_value_to_json for Bytes<{length}> (registry shape doesn't need this path)"
-            )))
-        }
-        T::Boolean => {
-            // bool is encoded as a 1-byte aligned value (0 or 1).
-            let n = u8::try_from(&av.value.0[0]).map_err(|e| {
-                IrDriverError::TypeMismatch(format!("bool aligned-value -> u8 failed: {e:?}"))
-            })?;
-            Ok(Value::Bool(n != 0))
-        }
-        T::Alias { of, .. } => aligned_value_to_json(of, av),
-        other => Err(IrDriverError::unimplemented(format!(
-            "aligned_value_to_json for descriptor {other:?}"
-        ))),
     }
 }
 

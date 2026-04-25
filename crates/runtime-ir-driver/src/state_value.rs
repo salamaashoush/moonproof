@@ -10,7 +10,6 @@
 //! `merkle-tree` are planned next slices.
 
 use midnight_onchain_runtime::state::StateValue;
-use midnight_storage::arena::Sp;
 use midnight_storage::db::InMemoryDB;
 use midnight_storage::storage::Array;
 use moonproof_runtime_ir::ir::StateValue as IrStateValue;
@@ -43,18 +42,11 @@ pub fn build_state_value(ir: &IrStateValue) -> Result<StateValue<InMemoryDB>> {
         IrStateValue::CellExpr { .. } => Err(IrDriverError::unimplemented(
             "build_state_value for kind=cell-expr",
         )),
-        IrStateValue::Map { .. } => {
-            Err(IrDriverError::unimplemented("build_state_value for kind=map"))
-        }
+        IrStateValue::Map { .. } => Err(IrDriverError::unimplemented(
+            "build_state_value for kind=map",
+        )),
         IrStateValue::MerkleTree { .. } => Err(IrDriverError::unimplemented(
             "build_state_value for kind=merkle-tree",
         )),
     }
-}
-
-/// Convenience: wrap a `StateValue` in `Sp::new` for callers that
-/// need a smart-pointer-typed state value.
-#[must_use]
-pub fn sp(value: StateValue<InMemoryDB>) -> Sp<StateValue<InMemoryDB>> {
-    Sp::new(value)
 }

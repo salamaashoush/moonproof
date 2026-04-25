@@ -11,10 +11,10 @@
 use std::sync::Arc;
 
 use midnight_base_crypto::fab::AlignedValue;
+use midnight_base_crypto::hash::HashOutput;
 use midnight_base_crypto::signatures::SigningKey;
 use midnight_base_crypto::time::Timestamp;
 use midnight_coin_structure::contract::ContractAddress;
-use midnight_base_crypto::hash::HashOutput;
 use moonproof_runtime::executable::{CircuitCallContext, ConstructorContext, ContractExecutable};
 use moonproof_runtime::types::CircuitId;
 use moonproof_runtime::utils::zswap_utils::CompactZswapLocalState;
@@ -84,7 +84,10 @@ async fn ir_executable_initialize_produces_well_formed_state() {
     let mut buf = Vec::new();
     midnight_serialize::tagged_serialize(&init.initial_contract_state, &mut buf)
         .expect("initial state must tagged_serialize");
-    assert!(!buf.is_empty(), "initial state serializes to non-empty bytes");
+    assert!(
+        !buf.is_empty(),
+        "initial state serializes to non-empty bytes"
+    );
     // Initial private state passes through unchanged.
     assert_eq!(init.initial_private_state.as_u64(), Some(0));
 }
@@ -153,4 +156,3 @@ async fn ir_executable_increment_by_advances_state_and_rotates_private_state() {
 fn midnight_zswap_coin_public_key() -> moonproof_runtime::types::CoinPublicKey {
     moonproof_runtime::types::CoinPublicKey([0u8; 32])
 }
-

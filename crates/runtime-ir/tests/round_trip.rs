@@ -142,8 +142,15 @@ fn identity_registry_loads() {
     // identity_registry is the witness-bearing one.
     assert_eq!(ir.witnesses.len(), 1);
     assert_eq!(ir.witnesses[0].name, "ownerSecretKey");
-    // Has a HistoricMerkleTree ledger field.
-    assert!(ir.ledger.iter().any(|f| f.name == "commitmentTree"));
+    // Membership of registered commitments is tracked via a Set,
+    // not an on-chain MerkleTree (off-chain Merkle proofs are
+    // produced by OwlID's Rust core).
+    assert!(
+        ir.ledger
+            .iter()
+            .any(|f| f.name == "registeredCommitments"),
+        "expected registeredCommitments Set field"
+    );
 }
 
 // ---------------------------------------------------------------------------

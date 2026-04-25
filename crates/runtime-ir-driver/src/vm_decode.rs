@@ -20,7 +20,7 @@ use midnight_storage::storage::Array as StorageArray;
 use moonproof_runtime_ir::ir::{RuntimeIr, VmInstr};
 use serde_json::Value;
 
-use crate::descriptor::{encode_literal, json_as_u128};
+use crate::descriptor::{encode_default, encode_literal, json_as_u128};
 use crate::error::{IrDriverError, Result};
 
 /// Evaluation scope passed to the vm-op decoder so `vm: ref` refs can
@@ -39,14 +39,19 @@ pub struct EvalScope<'a> {
 
 impl EvalScope<'_> {
     /// Resolve an expression IR node against the current scope to a
-    /// JSON value. `Var` references look up in args first (circuit
-    /// inputs) then locals (`Statement::Const` bindings).
-    pub fn resolve_expr(
-        &self,
-        expr: &moonproof_runtime_ir::ir::Expression,
-    ) -> Result<Value> {
+    /// JSON value. Used by VM-op decoding to turn `{vm: ref, value:
+    /// <expr>}` runtime-typed values into JSON for re-encoding via
+    /// the descriptor. The scope here is read-only — only pure
+    /// expressions (`Var`, `Literal`, `EnumRef`, `Default`) are
+    /// supported. Side-effecting expressions (`Call`, `AdtOp`)
+    /// don't reach this decoder; they live in the `arguments` slot
+    /// of an AdtOpInvocation, where they're evaluated by the
+    /// interpreter before the vm-op is decoded.
+    pub fn resolve_expr(&self, expr: &moonproof_runtime_ir::ir::Expression) -> Result<Value> {
+        use moonproof_runtime_ir::ir::Expression as E;
+        use moonproof_runtime_ir::ir::TypeDescriptor as T;
         match expr {
-            moonproof_runtime_ir::ir::Expression::Var { name } => {
+            E::Var { name } => {
                 if let Some(v) = self.args.get(name) {
                     return Ok(v.clone());
                 }
@@ -55,7 +60,20 @@ impl EvalScope<'_> {
                     .cloned()
                     .ok_or_else(|| IrDriverError::UnboundVariable(name.clone()))
             }
-            moonproof_runtime_ir::ir::Expression::Literal { value } => Ok(value.clone()),
+            E::Literal { value } => Ok(value.clone()),
+            E::EnumRef { of_type, variant } => match of_type {
+                T::Enum { elements, name } => {
+                    if !elements.iter().any(|v| v == variant) {
+                        return Err(IrDriverError::TypeMismatch(format!(
+                            "enum {name} has no variant '{variant}' (variants: {elements:?})"
+                        )));
+                    }
+                    Ok(Value::String(variant.clone()))
+                }
+                other => Err(IrDriverError::TypeMismatch(format!(
+                    "enum-ref descriptor not an Enum: {other:?}"
+                ))),
+            },
             other => Err(IrDriverError::unimplemented(format!(
                 "expression in vm-op ref position: {other:?}"
             ))),
@@ -64,7 +82,10 @@ impl EvalScope<'_> {
 }
 
 /// Decode one vm-instr into a typed `Op<ResultModeGather, InMemoryDB>`.
-pub fn decode_op(instr: &VmInstr, scope: &EvalScope<'_>) -> Result<Op<ResultModeGather, InMemoryDB>> {
+pub fn decode_op(
+    instr: &VmInstr,
+    scope: &EvalScope<'_>,
+) -> Result<Op<ResultModeGather, InMemoryDB>> {
     let op_name = instr
         .op()
         .ok_or_else(|| IrDriverError::InvalidIr("vm-op missing 'op' key".into()))?;
@@ -122,8 +143,8 @@ pub fn decode_op(instr: &VmInstr, scope: &EvalScope<'_>) -> Result<Op<ResultMode
             Ok(Op::Popeq { cached, result: () })
         }
         "noop" => {
-            let n_raw = decode_int_arg(instr_field(instr, "n").unwrap_or(&Value::Null), scope)
-                .unwrap_or(0);
+            let n_raw =
+                decode_int_arg(instr_field(instr, "n").unwrap_or(&Value::Null), scope).unwrap_or(0);
             let n_u32 = u32::try_from(n_raw).unwrap_or(0);
             Ok(Op::Noop { n: n_u32 })
         }
@@ -244,10 +265,7 @@ fn decode_path_elt(value: &Value, scope: &EvalScope<'_>) -> Result<Key> {
                 let v = obj
                     .get("value")
                     .ok_or_else(|| IrDriverError::InvalidIr("align missing 'value'".into()))?;
-                let bytes = obj
-                    .get("bytes")
-                    .and_then(Value::as_u64)
-                    .unwrap_or(1);
+                let bytes = obj.get("bytes").and_then(Value::as_u64).unwrap_or(1);
                 let n = json_as_u128(v)?;
                 let av = align_value_with_bytes(n, bytes as u8)?;
                 Ok(Key::Value(av))
@@ -255,14 +273,12 @@ fn decode_path_elt(value: &Value, scope: &EvalScope<'_>) -> Result<Key> {
             "stack" => Ok(Key::Stack),
             "ref" => {
                 let _type_desc = obj.get("type"); // typed-ref descriptor; not needed for the simple cases
-                let inner = obj.get("value").ok_or_else(|| {
-                    IrDriverError::InvalidIr("path ref missing 'value'".into())
-                })?;
+                let inner = obj
+                    .get("value")
+                    .ok_or_else(|| IrDriverError::InvalidIr("path ref missing 'value'".into()))?;
                 let expr: moonproof_runtime_ir::ir::Expression =
                     serde_json::from_value(inner.clone()).map_err(|e| {
-                        IrDriverError::InvalidIr(format!(
-                            "path ref.value not an Expression: {e}"
-                        ))
+                        IrDriverError::InvalidIr(format!("path ref.value not an Expression: {e}"))
                     })?;
                 let resolved = scope.resolve_expr(&expr)?;
                 // For runtime-computed paths we encode the resolved JSON
@@ -292,10 +308,7 @@ fn decode_path_elt(value: &Value, scope: &EvalScope<'_>) -> Result<Key> {
 }
 
 /// Decode a `vm: state-value` object into a ledger `StateValue`.
-pub fn decode_state_value(
-    value: &Value,
-    scope: &EvalScope<'_>,
-) -> Result<StateValue<InMemoryDB>> {
+pub fn decode_state_value(value: &Value, scope: &EvalScope<'_>) -> Result<StateValue<InMemoryDB>> {
     let obj = value
         .as_object()
         .ok_or_else(|| IrDriverError::InvalidIr(format!("state-value not an object: {value}")))?;
@@ -310,14 +323,80 @@ pub fn decode_state_value(
         .ok_or_else(|| IrDriverError::InvalidIr("state-value missing 'kind'".into()))?;
     match kind {
         "null" => Ok(StateValue::Null),
-        "cell" => {
-            let inner = obj
-                .get("value")
-                .ok_or_else(|| IrDriverError::InvalidIr("state-value cell missing 'value'".into()))?;
-            // `value` here is itself a `vm: align ...` describing the
-            // aligned value to push.
+        "cell" | "adt" => {
+            // `cell` and `adt` both produce a `StateValue::Cell`
+            // holding a typed AlignedValue. The Compact emitter
+            // prefers `adt` when the cell is wrapping a typed value
+            // produced via a runtime-evaluated ref (e.g. Map.insert
+            // pushes an `adt` state-value carrying the typed value).
+            // The semantics are identical: a single AlignedValue
+            // wrapped in a Cell.
+            let inner = obj.get("value").ok_or_else(|| {
+                IrDriverError::InvalidIr(format!("state-value {kind} missing 'value'"))
+            })?;
             let av = decode_aligned_value(inner, scope)?;
             Ok(StateValue::Cell(Sp::new(av)))
+        }
+        "map" => {
+            // `Map.resetToDefault` and `Set.resetToDefault` both
+            // emit `{vm: state-value, kind: map, entries: [...]}`.
+            // The runtime represents both as `StateValue::Map` with
+            // an `AlignedValue → StateValue` table; an empty map is
+            // the reset state. Non-empty entries are not produced by
+            // any init-op we've seen — only by user-side
+            // operations (`Map.insert`) — so they'd surface here
+            // only if a contract pre-populated a map at construction
+            // time, which the IR shapes today don't.
+            let entries = obj.get("entries").and_then(Value::as_array);
+            if let Some(entries) = entries {
+                if !entries.is_empty() {
+                    return Err(IrDriverError::unimplemented(
+                        "state-value map with non-empty entries (no contract shape uses this yet)",
+                    ));
+                }
+            }
+            Ok(StateValue::Map(midnight_storage::storage::HashMap::new()))
+        }
+        "array" => {
+            // `state-value: array` carries a list of nested
+            // state-values to construct an `Array(Vec<StateValue>)`.
+            // identity_registry's `MerkleTree.resetToDefault` emits
+            // an Array of `[merkle-tree, cell(u64(0))]` (the tree
+            // pairs with a Counter for the next-leaf index).
+            let values = obj.get("values").and_then(Value::as_array).ok_or_else(|| {
+                IrDriverError::InvalidIr("state-value array missing 'values'".into())
+            })?;
+            let inner: Result<Vec<StateValue<InMemoryDB>>> = values
+                .iter()
+                .map(|v| decode_state_value(v, scope))
+                .collect();
+            Ok(StateValue::Array(StorageArray::from(inner?)))
+        }
+        "merkle-tree" => {
+            // `MerkleTree.resetToDefault` emits a blank merkle tree
+            // of declared depth. Non-empty entries would only show
+            // up if a contract pre-populated the tree at construction
+            // time (no OwlID contract does this today).
+            let depth_v = obj
+                .get("depth")
+                .ok_or_else(|| IrDriverError::InvalidIr("merkle-tree missing 'depth'".into()))?;
+            let depth_u128 = json_as_u128(depth_v)?;
+            let depth = u8::try_from(depth_u128).map_err(|_| {
+                IrDriverError::TypeMismatch(format!(
+                    "merkle-tree depth out of u8 range: {depth_u128}"
+                ))
+            })?;
+            let entries = obj.get("entries").and_then(Value::as_array);
+            if let Some(entries) = entries {
+                if !entries.is_empty() {
+                    return Err(IrDriverError::unimplemented(
+                        "state-value merkle-tree with pre-populated entries",
+                    ));
+                }
+            }
+            Ok(StateValue::BoundedMerkleTree(
+                midnight_transient_crypto::merkle_tree::MerkleTree::<(), InMemoryDB>::blank(depth),
+            ))
         }
         other => Err(IrDriverError::unimplemented(format!(
             "state-value kind '{other}'"
@@ -341,30 +420,56 @@ fn decode_aligned_value(value: &Value, scope: &EvalScope<'_>) -> Result<AlignedV
             let v = obj
                 .get("value")
                 .ok_or_else(|| IrDriverError::InvalidIr("align missing 'value'".into()))?;
-            let bytes = obj
-                .get("bytes")
-                .and_then(Value::as_u64)
-                .unwrap_or(1);
+            let bytes = obj.get("bytes").and_then(Value::as_u64).unwrap_or(1);
             let n = json_as_u128(v)?;
             align_value_with_bytes(n, bytes as u8)
         }
         "ref" => {
-            let type_obj = obj
-                .get("type")
-                .ok_or_else(|| IrDriverError::InvalidIr("aligned-value ref missing 'type'".into()))?;
+            let type_obj = obj.get("type").ok_or_else(|| {
+                IrDriverError::InvalidIr("aligned-value ref missing 'type'".into())
+            })?;
             let descriptor: moonproof_runtime_ir::ir::TypeDescriptor =
                 serde_json::from_value(type_obj.clone()).map_err(|e| {
                     IrDriverError::InvalidIr(format!("ref.type not a TypeDescriptor: {e}"))
                 })?;
-            let inner = obj
-                .get("value")
-                .ok_or_else(|| IrDriverError::InvalidIr("aligned-value ref missing 'value'".into()))?;
-            let expr: moonproof_runtime_ir::ir::Expression =
-                serde_json::from_value(inner.clone()).map_err(|e| {
+            let inner = obj.get("value").ok_or_else(|| {
+                IrDriverError::InvalidIr("aligned-value ref missing 'value'".into())
+            })?;
+            let expr: moonproof_runtime_ir::ir::Expression = serde_json::from_value(inner.clone())
+                .map_err(|e| {
                     IrDriverError::InvalidIr(format!("ref.value not an Expression: {e}"))
                 })?;
             let resolved = scope.resolve_expr(&expr)?;
             encode_literal(&descriptor, &resolved)
+        }
+        "null" => {
+            // `{vm: null, type: <descriptor>}` is the IR's
+            // "wire-format zero of T" pushdown, used by every
+            // `Cell.resetToDefault` init-op. The encoded bytes match
+            // what the JS emitter produces via `_descriptor_N.alignment().toBytes(default)`.
+            let type_obj = obj.get("type").ok_or_else(|| {
+                IrDriverError::InvalidIr("aligned-value null missing 'type'".into())
+            })?;
+            let descriptor: moonproof_runtime_ir::ir::TypeDescriptor =
+                serde_json::from_value(type_obj.clone()).map_err(|e| {
+                    IrDriverError::InvalidIr(format!("null.type not a TypeDescriptor: {e}"))
+                })?;
+            encode_default(&descriptor)
+        }
+        "leaf-hash" => {
+            // `{vm: leaf-hash, value: <inner aligned-value>}` —
+            // produces the 32-byte tree-leaf hash for the inner
+            // value. Mirrors `transient_crypto::merkle_tree::leaf_hash`
+            // (domain-separated SHA-256 over the value's binary repr).
+            let inner = obj
+                .get("value")
+                .ok_or_else(|| IrDriverError::InvalidIr("leaf-hash missing 'value'".into()))?;
+            let inner_av = decode_aligned_value(inner, scope)?;
+            let hash = midnight_transient_crypto::merkle_tree::leaf_hash(
+                &midnight_transient_crypto::fab::ValueReprAlignedValue(inner_av),
+            );
+            let midnight_base_crypto::hash::HashOutput(bytes) = hash;
+            Ok(AlignedValue::from(bytes))
         }
         other => Err(IrDriverError::unimplemented(format!(
             "aligned-value vm wrapper '{other}'"
@@ -385,4 +490,3 @@ fn align_value_with_bytes(value: u128, bytes: u8) -> Result<AlignedValue> {
         ))),
     }
 }
-

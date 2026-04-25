@@ -68,6 +68,7 @@ mod value;
 mod vm_decode;
 pub mod witnesses;
 
+pub use descriptor::{decode_aligned_value_full, encode_literal};
 pub use error::{IrDriverError, Result};
 pub use executable::IrExecutable;
 pub use witnesses::{NoWitnesses, Witnesses};
