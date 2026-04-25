@@ -397,11 +397,19 @@ Behavior identical to `scripts/compile-fixtures.sh:30-57`:
 
 `moonproof build` (RFC 0003) is the one-shot wrapper that calls this followed by `cargo build`. `moonproof contract compile` is the standalone form for when only the contract artifacts changed.
 
+#### `runtime-ir.json` is one of the emitted artifacts
+
+When the active compactc is the patched fork (`salamaashoush/compact:feat/json-ir-emitter`, or once upstreamed, any LFDT-Minokawa release that includes the `runtime-ir-passes` change), compactc emits `compiler/runtime-ir.json` next to the existing `contract-info.json` + `contract/index.{js,d.ts}` + `zkir/*.{zkir,bzkir}` + `keys/*` outputs. This is the language-agnostic contract IR (schema spec at `compact/doc/runtime-ir.md`) that RFC 0004's codegen and RFC 0003's `client.deploy_from_ir(...)` consume.
+
+`moonproof contract compile` is purely a passthrough — the CLI doesn't itself produce `runtime-ir.json`; the pinned compactc does. Until the upstream PR merges, projects pin to the fork via `tools/upstream-pins.toml` (described in `moonproof contract toolchain` below), keeping the same signed-allowlist discipline used for compactc release pinning.
+
+`moonproof build` additionally generates `manifest.toml` (sha256 of the emitted `.prover` / `.verifier` / `.bzkir` keys) so RFC 0004's content-addressed key-loading can detect tampering. The manifest is committed to git; the keys themselves either live in tree (small contracts) or in git LFS (large contracts like mint).
+
 ### `moonproof contract toolchain` — compactc version management
 
 Three subcommands:
 
-- **`install <version>`** — download `compactc-installer.sh` for the requested version (e.g. `0.30.0`), **verify checksum + signature against an in-tree pinned allowlist**, run the installer, then verify the resulting `~/.compact/versions/<version>/<triple>/compactc.bin` is executable.
+- **`install <version>`** — download `compactc-installer.sh` for the requested version (e.g. `0.30.0`) **or a fork URL** (e.g. the patched compactc fork that emits `runtime-ir.json`), **verify checksum + signature against an in-tree pinned allowlist**, run the installer, then verify the resulting `~/.compact/versions/<version>/<triple>/compactc.bin` is executable.
 - **`list`** — enumerate installed versions under `~/.compact/versions/`. Highlight the active one.
 - **`use <version>`** — write `~/.compact/active-version` (a single-line file naming the chosen version). The compile path reads this marker first; falls back to "newest installed" (`compile-fixtures.sh:32-33`) when absent.
 
@@ -416,6 +424,14 @@ The original draft's `--accept` flag is consent theatre — printing the sha256 
 url           = "https://github.com/midnightntwrk/compactc/releases/download/compactc-v0.30.0/compactc-installer.sh"
 sha256        = "a1b2c3...e5f6"          # pinned by maintainer at allowlist time
 minisign      = "RWQ...signature..."     # detached signature over sha256, by Midnight team key
+
+# Patched fork — emits compiler/runtime-ir.json (RFC 0004's canonical input
+# to per-contract codegen and RFC 0003's client.deploy_from_ir).  Pinned to
+# a specific commit until the runtime-ir-passes PR merges to LFDT-Minokawa.
+[compactc.versions."0.30.0-runtime-ir.1".linux-x64]
+url           = "https://github.com/salamaashoush/compact/archive/<commit>.tar.gz"
+sha256        = "f1e2d3...a4b5"
+minisign      = "RWQ...signature..."     # signed by the moonproof maintainer key
 ```
 
 **Install flow**:
@@ -584,6 +600,7 @@ Downloading and running shell scripts from the internet is exactly what the secu
 | 2026-04-25 | **Mainnet refusal verified by chain-id query, not config name** (post-review revision) | A malicious `moonproof.toml` could declare `[networks.localdev]` with `node_ws` pointing at mainnet — config-name-based refusal is bypassed. Querying the live node's chain-id and matching against a CLI-baked-in mainnet constant defeats this. The `assert_not_mainnet(&node_ws)` helper is shared across faucet, destructive env operations, and any future "this would lose funds on mainnet" gate. |
 | 2026-04-25 | **`--password-file` guardrails** (post-review revision) | Refuse if path is in `git ls-files`; refuse if file mode is wider than 0600; refuse if path is git-tracked-able without a `.gitignore` entry. `moonproof new` template ships a `.gitignore` covering `.moonproof/`, `*.password`, `*mnemonic*`, etc. Closes the "tutorial follower runs `git add .` and pushes their password" attack class. |
 | 2026-04-25 | **Phase A+B of this RFC are prerequisites of RFC 0003's Phase A**, not parallel | RFC 0003's `MoonproofClient::builder().wallet_from_keystore(...)` is documented as the recommended path. Shipping 0003 before this RFC's keystore would force a format break for early adopters. The two phase plans now interlock explicitly. |
+| 2026-04-25 | **`tools/upstream-pins.toml` allowlist supports the patched compactc fork** | The `runtime-ir-passes` emitter (the canonical input to RFC 0004's codegen + RFC 0003's `deploy_from_ir`) ships in `salamaashoush/compact:feat/json-ir-emitter` while the upstream PR is in flight at LFDT-Minokawa. The signed-allowlist mechanism this RFC already specifies for compactc release pinning supports fork pins by URL + sha256 + minisign; same discipline, no schema change. Once upstream merges, the fork pin is replaced with a release pin in a single signed commit — same migration shape as any other upstream version bump. |
 
 ## Cross-references
 
@@ -595,6 +612,8 @@ Downloading and running shell scripts from the internet is exactly what the secu
 - [`scripts/sync-local-dev.sh`](../../scripts/sync-local-dev.sh) — current 78-line implementation that `moonproof env sync` partially replaces.
 - [`scripts/sync-indexer-schema.sh`](../../scripts/sync-indexer-schema.sh) — the other half of `moonproof env sync`. Line 23 (`DEFAULT_REF="v4.2.0"`) is the pin that today drifts from `harness/standalone.yml`'s `indexer-standalone:4.2.0`. The new sync makes that drift impossible.
 - [`scripts/compile-fixtures.sh`](../../scripts/compile-fixtures.sh) — current 63-line implementation that `moonproof contract compile` replaces. Lines 32-44 (toolchain-finding logic) move into `moonproof contract toolchain`.
+- [Patched compactc fork — `salamaashoush/compact:feat/json-ir-emitter`](https://github.com/salamaashoush/compact/tree/feat/json-ir-emitter) — adds the `runtime-ir-passes` emitter that produces `compiler/runtime-ir.json`. Pinned via `tools/upstream-pins.toml` until the PR merges to LFDT-Minokawa. Schema spec at `compact/doc/runtime-ir.md`.
+- [`crates/runtime-ir/`](../../crates/runtime-ir/) — typed Rust consumer for the emitted IR. RFC 0003's `client.deploy_from_ir` reads runtime-ir.json via this crate; RFC 0004's codegen does the same.
 - [`harness/standalone.yml`](../../harness/standalone.yml) — the docker-compose file `moonproof env` drives. Unchanged by this RFC.
 - [`crates/wallet/src/hd.rs`](../../crates/wallet/src/hd.rs) — `HDWallet::from_seed` (line 115) and `from_mnemonic` (line 126) are the primitives `moonproof keystore` builds on.
 - [`crates/wallet/src/testing.rs`](../../crates/wallet/src/testing.rs) — `FundedTestWallet::genesis(...)` (line 86) is the primitive `moonproof faucet send` uses to construct the funding wallet.

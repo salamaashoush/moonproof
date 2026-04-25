@@ -15,6 +15,11 @@ Stand up a developer-experience layer on top of `moonproof-runtime` that elimina
 - **`moonproof` CLI** — `moonproof new <name>`, `moonproof build`, `moonproof deploy`, `moonproof call`, `moonproof test`, `moonproof watch`. Modeled after Anchor / Foundry / Soroban CLI shapes.
 - **Starter templates** — counter, escrow, multi-contract dapp scaffolded by `moonproof new`.
 
+The framework exposes two parallel deployment paths against the same `MoonproofClient`:
+
+- **Typed**: `client.deploy(executable)` takes a `ContractExecutable` impl (today: hand-written; via RFC 0004's codegen: generated). Compile-time arg/result types; what user-written dapps will mostly use.
+- **Dynamic**: `client.deploy_from_ir(runtime_ir_path, witnesses)` takes a path to `runtime-ir.json` (the language-agnostic IR emitted by the patched compactc — see RFC 0004 for the schema and emitter) plus a witnesses callback. Runtime-loaded; what `moonproof call` and tooling use to deploy any contract without per-contract Rust code.
+
 The framework is built **on top of `moonproof-runtime`, not into it** — RULES.md §1 forbids silent scaffolding. The runtime crate stays the primitives layer, fully usable by callers who reject the framework's opinions. Everything in this RFC is additive.
 
 ## Motivation
@@ -277,6 +282,30 @@ let receipt = intent.submit().await?;
 
 The convenience `deploy()` is `deploy_intent().await?.submit().await`. Hosts that need to inspect, compose, or cancel between proving and submission have a natural seam; hosts that don't pay nothing extra. The two-phase form also gives RFC 0001's FFI bindings a natural cancellation point — host code can drop the intent without submitting.
 
+#### Dynamic deployment from `runtime-ir.json`: `deploy_from_ir()`
+
+Parallel to the typed `deploy(executable)` path, the SDK exposes a runtime-loaded path that takes a `runtime-ir.json` file (the language-agnostic IR emitted by the patched compactc — see RFC 0004 for the schema):
+
+```rust
+let counter = client
+    .deploy_from_ir(
+        "./zk/counter/compiler/runtime-ir.json",
+        Arc::new(NoWitnesses),                // counter has no witnesses
+    )
+    .await?;
+
+// Calls go through the same DeployedContract surface, just with
+// dynamic JSON-shaped args (matched against runtime-ir.json's
+// circuits[].arguments + descriptors at call time):
+let receipt = counter.call("increment", serde_json::json!([])).await?;
+```
+
+The witnesses callback is the same shape as RFC 0001's `SigningProvider`: a trait object the host implements (`Arc<dyn Witnesses>`), `Send + Sync`, taking witness name + JSON-shaped context and returning JSON-shaped return values. Decoded against `runtime-ir.json::witnesses[]` schemas at runtime; type errors surface at the boundary, not inside the circuit.
+
+`deploy_from_ir` is what makes `moonproof call <contract> <circuit> -- <args>` a real CLI subcommand without per-contract Rust code, what makes RFC 0001's UniFFI surface useful before RFC 0004's typed clients ship, and what lets dapp tooling (debuggers, inspectors, orchestrators) deploy any contract by reading its IR. The typed path is sugar over the dynamic path: a generated `CounterClient` from RFC 0004 is just `deploy_from_ir(...)` plus per-circuit typed wrappers.
+
+Internally, `deploy_from_ir` parses the JSON via `moonproof_runtime_ir::from_path` and constructs a `runtime_ir_driver::IrExecutable` — a `ContractExecutable` impl that walks the IR's `Statement` / `Expression` body, executes pre-expanded `vm-ops` against `midnight_onchain_runtime::QueryContext`, and dispatches witness calls to the host callback. From the runtime's perspective, it's just another `ContractExecutable`.
+
 #### `client.snapshot()` — owned wallet view, never `&FacadeState`
 
 The original draft promised `MoonproofClient::wallet_state() -> &FacadeState` as an escape hatch. Two reviewers flagged this independently: a Rust-borrow on per-call mutable state forces the client into `Arc<RwLock<...>>` plumbing where every snapshot read contends with every fee-balancing refresh, and an unrestricted `&FacadeState` leaks unredacted secret material across the FFI boundary in violation of RFC 0001's secret-handling rules.
@@ -439,6 +468,7 @@ The builder owns six concerns. Each is implemented as a private module under `cr
 | Sync drain | `sync.rs` | Wraps `drain_unshielded` + `drain_dust` (currently inlined in `mint_deploy.rs:231-295`) with a single `MoonproofClient::sync()` method. Re-runs before each transaction-emitting call. |
 | Fee state | `fee.rs` | **No caching.** Per-tx, queries the chain's `generationless_fee_availability` and constructs a fresh `FeeBalancingConfig`. Surfaces `DustNotYetGenerated { ready_at }` as a typed error when registration grace period has not elapsed. |
 | Receipts + errors | `receipt.rs` | Wraps `FinalizedTxData` in a friendlier `Receipt` that exposes `block_height`, `status`, `tx_hash`, `gas_dust` (mapped from `Fees`). |
+| IR-driven deploy | `ir_deploy.rs` | `client.deploy_from_ir(path, witnesses)`. Loads runtime-ir.json via `moonproof_runtime_ir::from_path` (already-shipped crate), constructs an `IrExecutable` (Task #6 — interpreter for `Statement`/`Expression` body IR + vm-ops execution against `midnight_onchain_runtime::QueryContext`), threads through the same `deploy_intent`/`submit` machinery as the typed path. Returns `DeployedContract` with the same surface as `client.deploy(...)`. The `Witnesses` trait is the host-side callback — same shape as RFC 0001's `SigningProvider`, decodes JSON-shaped args/results against `runtime-ir.json::witnesses[]`. |
 
 Each module is a thin wrapper over existing `moonproof-runtime` / `moonproof-wallet` / `moonproof-indexer-client` types — no new chain logic.
 
@@ -461,7 +491,7 @@ moonproof migrate                        # placeholder for ledger version bumps
 - **`moonproof new <name>`** — clones a starter template (default: `counter`) into `<name>/`. Generates a `moonproof.toml`, a `contract/<name>.compact` source file, a `src/main.rs` example calling the SDK, and a `tests/integration.rs` skeleton. Modeled after `forge init` (which scaffolds Counter.sol + test + script).
 - **`moonproof build`** — invokes `compactc` on every `.compact` under `contract/`, places outputs in `zk/<contract>/`, then runs `cargo build` for any Rust crates in the workspace. Fails fast on `compactc` errors with the line range. Modeled after `anchor build` and `cargo contract build`.
 - **`moonproof deploy`** — reads `moonproof.toml` for default contract + network, builds a `MoonproofClient`, calls `client.deploy(...)`. Writes the resulting address to `.moonproof/<network>/addresses.json` so `moonproof call` can find it by name. Modeled after `stellar contract deploy --alias`.
-- **`moonproof call <contract> <circuit> -- args...`** — looks up the contract address from `addresses.json`, builds a `MoonproofClient`, calls the circuit. Args are JSON-decoded to match circuit signature. Modeled after `stellar contract invoke --id <id> -- fn --arg val`.
+- **`moonproof call <contract> <circuit> -- args...`** — looks up the contract address from `addresses.json`, builds a `MoonproofClient`, deploys via `deploy_from_ir(<contract>'s runtime-ir.json, witnesses)`, calls the circuit. Args are JSON-decoded against `runtime-ir.json::circuits[].arguments[]` types resolved through `descriptors[<id>]`. The witnesses callback is configured via `[contracts.<name>.witnesses]` in project config, defaulting to a no-witness implementation when the contract has none. Modeled after `stellar contract invoke --id <id> -- fn --arg val`.
 - **`moonproof test`** — sets the network preset to `LocalDev`, optionally invokes `scripts/start-local-dev.sh`-equivalent (or surfaces "harness not running" if the user prefers manual control), runs `cargo test --all-features`. Modeled after `anchor test` (which auto-starts a validator) and `forge test`.
 - **`moonproof watch <cmd>`** — polls the workspace for changes (`.compact`, `.rs`, `moonproof.toml`) and re-runs `<cmd>`. Default `<cmd>` is `moonproof build && moonproof test`. Modeled after `cargo watch`.
 - **`moonproof migrate`** — placeholder that reads the workspace's pinned ledger version and surfaces upgrade paths. Implementation deferred to a later RFC; the subcommand exists to reserve the namespace.
@@ -633,14 +663,15 @@ Existing example dapps in the moonproof tree (`crates/runtime/examples/mint_depl
 
 | Phase | Scope | Gate |
 |---|---|---|
-| **A** | `moonproof-app-sdk` Rust crate — generic `MoonproofClient<P>`, presets with chain-id verify, per-tx fee state, `WalletSnapshot`, `deploy_intent`/`submit` | **RFC 0002's Phase A+B complete** (keystore crate + `Secret<T>`) |
+| **A** | `moonproof-app-sdk` Rust crate — generic `MoonproofClient<P>`, presets with chain-id verify, per-tx fee state, `WalletSnapshot`, `deploy_intent`/`submit`, `deploy_from_ir` (gated on Phase D below for the IrExecutable interpreter) | **RFC 0002's Phase A+B complete** (keystore crate + `Secret<T>`) |
 | **B** | First starter template (`counter`) + `moonproof new counter <name>` | A complete |
 | **C** | `moonproof build`, `moonproof test`, `moonproof watch` CLI subcommands | B complete; uses RFC 0002's `moonproof env up` (its Phase D) when available, scripts/local-dev as fallback during transition |
-| **D** | `moonproof deploy`, `moonproof call`, `addresses.json` plumbing | C complete |
-| **E** | `escrow` and `multi-contract` templates | D complete; flushes out non-counter use cases |
-| **F** | `moonproof migrate` placeholder + ledger version bump tooling | E complete |
+| **D** | `IrExecutable` interpreter — walks `runtime-ir.json` `Statement`/`Expression` body IR, executes pre-expanded vm-ops via `midnight_onchain_runtime::QueryContext`, dispatches witness calls. Validates against the registry fixture (parity gate: produces byte-identical `UnsubmittedCallTxData` to the hand-written `RegistryExecutable`). | `crates/runtime-ir` shipped (already done) |
+| **E** | `moonproof deploy`, `moonproof call`, `addresses.json` plumbing — uses `client.deploy_from_ir(...)` from Phase D | C + D complete |
+| **F** | `escrow` and `multi-contract` templates | E complete; flushes out non-counter use cases |
+| **G** | `moonproof migrate` placeholder + ledger version bump tooling | F complete |
 
-A→D is the MVP. E adds confidence that the framework holds for non-trivial contracts. F is opportunistic — only relevant when the chain bumps a ledger version.
+A→E is the MVP. The IR-driven path (D + E) gives `moonproof call <contract> <circuit>` against any contract without per-contract Rust code, which is what makes the CLI actually useful before RFC 0004's typed clients ship. RFC 0004 lands later as **typed sugar** over the dynamic surface — `deploy_typed::<Counter, CounterClient>()` is `deploy_from_ir(...)` plus generated typed wrappers, not a separate code path. F adds confidence that the framework holds for non-trivial contracts. G is opportunistic — only relevant when the chain bumps a ledger version.
 
 ### Forward-pointer: RFC 0005 (observability and operations) is a sibling, not a successor
 
@@ -730,6 +761,7 @@ A framework adds surface that needs ongoing care. If only one person maintains i
 | 2026-04-25 | **Compactc pinned per project via `[toolchain] compactc = "<version>"`** (post-review revision) | DX reviewer flagged the "compactc not found at minute 2" cliff. Project pin (`rust-toolchain.toml`-style) + clear "run: moonproof contract toolchain install <version>" diagnostic when missing. Reproducible across machines. |
 | 2026-04-25 | **Phase A depends on RFC 0002's Phase A+B (keystore crate)** (post-review revision) | Architect review flagged: original drafts had RFC 0003 referencing `wallet_from_keystore(...)` while the keystore format was "open question 5" in RFC 0003 and authoritatively defined in RFC 0002. Shipping 0003 first would force a format break for early adopters. Phase plans now interlock explicitly. |
 | 2026-04-25 | **Forward-pointer to RFC 0005 (observability and operations)** added | DX review surfaced day-30 productivity gaps (deterministic addresses, `tx`/`inspect`/`dry-run`/`console`, reorg semantics, log redaction) that this RFC doesn't address and shouldn't try to. Naming the future RFC keeps the gap tracked without expanding scope. |
+| 2026-04-25 | **`client.deploy_from_ir(json, witnesses)` parallel to `client.deploy(executable)`** | The patched compactc fork ships `runtime-ir.json` (RFC 0004's canonical input) and the `crates/runtime-ir` Rust consumer is already shipped (10 round-trip tests across all 7 fixtures). Adding `deploy_from_ir` as a sibling SDK method unblocks two things: (1) `moonproof call <contract> <circuit>` becomes a real CLI subcommand without per-contract Rust code, by reading runtime-ir.json's `circuits[].arguments[]` for arg decoding; (2) RFC 0001's UniFFI surface gets a useful dynamic-loading entry point before RFC 0004's typed clients ship. RFC 0004's typed clients become sugar over `deploy_from_ir` — same execution path, different ergonomics. The Phase plan now explicitly carries an `IrExecutable` interpreter phase (D); RFC 0004 codegen still lands later as typed-method generators on top. |
 
 ## Cross-references
 
@@ -738,6 +770,8 @@ A framework adds surface that needs ongoing care. If only one person maintains i
 - [`docs/HANDOVER.md`](../HANDOVER.md) — current state baseline. Phase 7 is shipped; this RFC depends on that.
 - [`docs/rfcs/0001-multi-language-ffi-bridges.md`](0001-multi-language-ffi-bridges.md) — sibling RFC. The relationship is documented above ("Cross-RFC interaction"). Independent ship orders.
 - [`crates/runtime/src/lib.rs`](../../crates/runtime/src/lib.rs) — L1, the existing primitives the SDK builds on.
+- [`crates/runtime-ir/`](../../crates/runtime-ir/) — typed Rust consumer for compactc's `runtime-ir.json` (already shipped). The SDK's `deploy_from_ir` API reads runtime-ir.json via this crate, then constructs an `IrExecutable` (Task #6, Phase D) that implements `ContractExecutable` for the runtime.
+- [Patched compactc fork — `salamaashoush/compact:feat/json-ir-emitter`](https://github.com/salamaashoush/compact/tree/feat/json-ir-emitter) — emits `compiler/runtime-ir.json` next to the existing TypeScript outputs. Schema spec at `compact/doc/runtime-ir.md`. Verified against all moonproof fixtures + OwlID production contracts.
 - [`crates/runtime/examples/mint_deploy.rs`](../../crates/runtime/examples/mint_deploy.rs) — current 295-line worked example. The framework's job is to make this 15 lines.
 - [`crates/runtime/tests/contract_deploy_and_call_reaches_in_block.rs`](../../crates/runtime/tests/contract_deploy_and_call_reaches_in_block.rs) — current 382-line live-harness test. After the framework, the same test reduces to ~30 lines + assertions.
 - [`crates/wallet/src/facade/mod.rs`](../../crates/wallet/src/facade/mod.rs) — L1's wallet primitives. Unchanged by this RFC.
