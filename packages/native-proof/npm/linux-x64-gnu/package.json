@@ -1,0 +1,32 @@
+{
+  "name": "@moonproof/native-proof-linux-x64-gnu",
+  "version": "0.1.0",
+  "cpu": [
+    "x64"
+  ],
+  "main": "moonproof-native-proof.linux-x64-gnu.node",
+  "files": [
+    "moonproof-native-proof.linux-x64-gnu.node"
+  ],
+  "description": "Native NAPI-RS bindings for ZK proof generation on the Midnight blockchain",
+  "keywords": [
+    "napi-rs",
+    "midnight",
+    "moonproof",
+    "zk-snark",
+    "proof-generation",
+    "plonk",
+    "halo2",
+    "bls12-381"
+  ],
+  "license": "MIT",
+  "engines": {
+    "node": ">= 18"
+  },
+  "os": [
+    "linux"
+  ],
+  "libc": [
+    "glibc"
+  ]
+}

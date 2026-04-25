@@ -12,8 +12,8 @@
 use std::sync::Arc;
 
 use moonproof_prover::{
-    tagged_deserialize, tagged_serialize, IrSource, Proof, ProofPreimageVersioned,
-    ProofVersioned, ProverEngine, ProvingKeyMaterial, Fr, WrappedIr,
+    tagged_deserialize, tagged_serialize, Fr, IrSource, Proof, ProofPreimageVersioned,
+    ProofVersioned, ProverEngine, ProvingKeyMaterial, WrappedIr,
 };
 use napi::bindgen_prelude::*;
 use napi_derive::napi;
@@ -80,8 +80,7 @@ impl MoonproofProver {
     /// in the default data directory.
     #[napi(constructor)]
     pub fn new() -> Result<Self> {
-        let engine = ProverEngine::from_env()
-            .map_err(|e| Error::from_reason(e.to_string()))?;
+        let engine = ProverEngine::from_env().map_err(|e| Error::from_reason(e.to_string()))?;
         Ok(Self {
             engine: Arc::new(engine),
         })
@@ -92,27 +91,24 @@ impl MoonproofProver {
     #[napi]
     pub async fn fetch_srs(&self, k: u8) -> Result<()> {
         let engine = self.engine.clone();
-        run_blocking(move || {
-            tokio::runtime::Handle::current()
-                .block_on(engine.fetch_srs(k))
-        })
-        .await?
-        .map_err(|e| Error::from_reason(e.to_string()))
+        run_blocking(move || tokio::runtime::Handle::current().block_on(engine.fetch_srs(k)))
+            .await?
+            .map_err(|e| Error::from_reason(e.to_string()))
     }
 
     /// Returns the circuit size (k) for a Compact ZKIR v2 JSON circuit.
     #[napi]
     pub fn get_circuit_k(&self, zkir_json: String) -> Result<u8> {
-        let ir = ProverEngine::parse_zkir(&zkir_json)
-            .map_err(|e| Error::from_reason(e.to_string()))?;
+        let ir =
+            ProverEngine::parse_zkir(&zkir_json).map_err(|e| Error::from_reason(e.to_string()))?;
         Ok(ProverEngine::circuit_k(&ir))
     }
 
     /// Get circuit info (k value and row count) from ZKIR JSON.
     #[napi(object)]
     pub fn get_circuit_info(&self, zkir_json: String) -> Result<CircuitInfo> {
-        let ir = ProverEngine::parse_zkir(&zkir_json)
-            .map_err(|e| Error::from_reason(e.to_string()))?;
+        let ir =
+            ProverEngine::parse_zkir(&zkir_json).map_err(|e| Error::from_reason(e.to_string()))?;
         let model = ir.model();
         Ok(CircuitInfo {
             k: model.k(),
@@ -140,8 +136,11 @@ impl MoonproofProver {
 
         let proof_result = run_blocking(move || {
             let preimage = ppi_versioned.inner();
-            tokio::runtime::Handle::current()
-                .block_on(engine.prove_preimage(preimage, key_material, binding_input))
+            tokio::runtime::Handle::current().block_on(engine.prove_preimage(
+                preimage,
+                key_material,
+                binding_input,
+            ))
         })
         .await?
         .map_err(|e| Error::from_reason(e.to_string()))?;
@@ -167,9 +166,9 @@ impl MoonproofProver {
 
         let preimage = ppi_versioned.inner();
 
-        let ir_data = wrapped_ir.map(|w| w.0).ok_or_else(|| {
-            Error::from_reason("IR source is required for check".to_string())
-        })?;
+        let ir_data = wrapped_ir
+            .map(|w| w.0)
+            .ok_or_else(|| Error::from_reason("IR source is required for check".to_string()))?;
 
         let ir: IrSource = tagged_deserialize(&ir_data[..])
             .map_err(|e| Error::from_reason(format!("Failed to parse IR: {e}")))?;
@@ -178,8 +177,7 @@ impl MoonproofProver {
             .check(&ir)
             .map_err(|e| Error::from_reason(format!("Check failed: {e}")))?;
 
-        let result: Vec<Option<u64>> =
-            pi_skips.into_iter().map(|i| i.map(|i| i as u64)).collect();
+        let result: Vec<Option<u64>> = pi_skips.into_iter().map(|i| i.map(|i| i as u64)).collect();
         let mut response = Vec::new();
         tagged_serialize(&result, &mut response)
             .map_err(|e| Error::from_reason(format!("Failed to serialize: {e}")))?;
