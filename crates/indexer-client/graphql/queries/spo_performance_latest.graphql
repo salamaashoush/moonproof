@@ -1,0 +1,12 @@
+query SpoPerformanceLatestQuery($limit: Int, $offset: Int) {
+  spoPerformanceLatest(limit: $limit, offset: $offset) {
+    epochNo
+    spoSkHex
+    produced
+    expected
+    identityLabel
+    stakeSnapshot
+    poolIdHex
+    validatorClass
+  }
+}

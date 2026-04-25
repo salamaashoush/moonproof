@@ -4,6 +4,11 @@ members = [
     "crates/prover",
     "crates/proof-server",
     "crates/proof-backend",
+    "crates/indexer-client",
+    "crates/node-client",
+    "crates/wallet",
+    "crates/runtime",
+    "crates/test-fixtures",
     "crates/app",
     "packages/native-proof",
 ]
@@ -18,6 +23,11 @@ description = "Third-party ZK proof generation toolkit for the Midnight blockcha
 # Internal crates
 moonproof-prover = { path = "crates/prover" }
 moonproof-backend = { path = "crates/proof-backend" }
+moonproof-indexer-client = { path = "crates/indexer-client" }
+moonproof-node-client = { path = "crates/node-client" }
+moonproof-wallet = { path = "crates/wallet" }
+moonproof-runtime = { path = "crates/runtime" }
+moonproof-test-fixtures = { path = "crates/test-fixtures" }
 
 # Serialization
 serde = { version = "1", features = ["derive"] }
@@ -44,6 +54,15 @@ hex = "0.4"
 rand = "0.8"
 blake2b_simd = "1"
 const-hex = "1"
+# AES-256-GCM authenticated encryption + PBKDF2-HMAC-SHA256 key
+# derivation. Used by the in-memory private-state provider's
+# byte-for-byte-compatible export/import implementation (matches the
+# TS @midnight-ntwrk/midnight-js-level-private-state-provider
+# encryption envelope).
+aes-gcm = "0.10"
+pbkdf2 = "0.12"
+hmac = "0.12"
+sha2 = "0.10"
 
 # Utilities
 lru = "0.12"
@@ -53,6 +72,19 @@ chrono = { version = "0.4", features = ["serde"] }
 
 # HTTP client
 reqwest = { version = "0.12", features = ["json"] }
+
+# GraphQL client
+graphql_client = { version = "0.14", features = ["reqwest"] }
+url = "2"
+
+# Wallet / HD derivation / address encoding
+bip32 = { version = "0.5", features = ["alloc", "secp256k1"] }
+bip39 = { version = "2", features = ["rand"] }
+bech32 = "0.11"
+zeroize = { version = "1.8", features = ["zeroize_derive"] }
+indexmap = { version = "2", features = ["serde"] }
+num-bigint = { version = "0.4", features = ["serde"] }
+num-traits = "0.2"
 
 # Logging and tracing
 tracing = "0.1"
@@ -66,12 +98,15 @@ napi = { version = "2", features = ["napi9", "async", "serde-json"] }
 napi-derive = "2"
 
 # Midnight ledger crates (ZKIR v2, crypto, serialization) - from GitHub
-midnight-zkir = { git = "https://github.com/midnightntwrk/midnight-ledger.git", branch = "main", package = "midnight-zkir" }
-midnight-transient-crypto = { git = "https://github.com/midnightntwrk/midnight-ledger.git", branch = "main", package = "midnight-transient-crypto", features = ["cli"] }
-midnight-base-crypto = { git = "https://github.com/midnightntwrk/midnight-ledger.git", branch = "main", package = "midnight-base-crypto" }
-midnight-serialize = { git = "https://github.com/midnightntwrk/midnight-ledger.git", branch = "main", package = "midnight-serialize" }
-midnight-zswap = { git = "https://github.com/midnightntwrk/midnight-ledger.git", branch = "main", package = "midnight-zswap" }
-midnight-ledger = { git = "https://github.com/midnightntwrk/midnight-ledger.git", branch = "main", package = "midnight-ledger" }
+midnight-zkir = { git = "https://github.com/midnightntwrk/midnight-ledger.git", branch = "ledger-8", package = "midnight-zkir" }
+midnight-transient-crypto = { git = "https://github.com/midnightntwrk/midnight-ledger.git", branch = "ledger-8", package = "midnight-transient-crypto", features = ["cli"] }
+midnight-base-crypto = { git = "https://github.com/midnightntwrk/midnight-ledger.git", branch = "ledger-8", package = "midnight-base-crypto" }
+midnight-serialize = { git = "https://github.com/midnightntwrk/midnight-ledger.git", branch = "ledger-8", package = "midnight-serialize" }
+midnight-zswap = { git = "https://github.com/midnightntwrk/midnight-ledger.git", branch = "ledger-8", package = "midnight-zswap" }
+midnight-ledger = { git = "https://github.com/midnightntwrk/midnight-ledger.git", branch = "ledger-8", package = "midnight-ledger" }
+midnight-coin-structure = { git = "https://github.com/midnightntwrk/midnight-ledger.git", branch = "ledger-8", package = "midnight-coin-structure" }
+midnight-storage = { git = "https://github.com/midnightntwrk/midnight-ledger.git", branch = "ledger-8", package = "midnight-storage" }
+midnight-onchain-runtime = { git = "https://github.com/midnightntwrk/midnight-ledger.git", branch = "ledger-8", package = "midnight-onchain-runtime" }
 
 # Published Midnight ZK crates (used transitively by midnight-ledger crates)
 midnight-zk-stdlib = "^1.0"

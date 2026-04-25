@@ -1,0 +1,10 @@
+query PoolMetadataQuery($poolIdHex: String!) {
+  poolMetadata(poolIdHex: $poolIdHex) {
+    poolIdHex
+    hexId
+    name
+    ticker
+    homepageUrl
+    logoUrl
+  }
+}

@@ -1,0 +1,3 @@
+query StakePoolOperatorsQuery($limit: Int) {
+  stakePoolOperators(limit: $limit)
+}

@@ -1,0 +1,6 @@
+query RegisteredFirstValidEpochsQuery($uptoEpoch: Int) {
+  registeredFirstValidEpochs(uptoEpoch: $uptoEpoch) {
+    idKey
+    firstValidEpoch
+  }
+}

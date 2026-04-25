@@ -1,0 +1,3 @@
+mutation ConnectMutation($viewingKey: ViewingKey!, $options: ConnectOptions) {
+  connect(viewingKey: $viewingKey, options: $options)
+}

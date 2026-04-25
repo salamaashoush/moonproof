@@ -1,0 +1,26 @@
+query StakeDistributionQuery(
+  $limit: Int
+  $offset: Int
+  $search: String
+  $orderByStakeDesc: Boolean
+) {
+  stakeDistribution(
+    limit: $limit
+    offset: $offset
+    search: $search
+    orderByStakeDesc: $orderByStakeDesc
+  ) {
+    poolIdHex
+    name
+    ticker
+    homepageUrl
+    logoUrl
+    liveStake
+    activeStake
+    liveDelegators
+    liveSaturation
+    declaredPledge
+    livePledge
+    stakeShare
+  }
+}

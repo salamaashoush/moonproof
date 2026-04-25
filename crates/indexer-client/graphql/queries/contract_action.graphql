@@ -1,0 +1,19 @@
+query ContractActionQuery($address: HexEncoded!, $offset: ContractActionOffset) {
+  contractAction(address: $address, offset: $offset) {
+    __typename
+    address
+    state
+    zswapState
+    transaction {
+      __typename
+      hash
+    }
+    unshieldedBalances {
+      tokenType
+      amount
+    }
+    ... on ContractCall {
+      entryPoint
+    }
+  }
+}

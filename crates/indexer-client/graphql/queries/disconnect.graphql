@@ -1,0 +1,3 @@
+mutation DisconnectMutation($sessionId: HexEncoded!) {
+  disconnect(sessionId: $sessionId)
+}

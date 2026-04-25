@@ -1,0 +1,10 @@
+query PoolMetadataListQuery($limit: Int, $offset: Int, $withNameOnly: Boolean) {
+  poolMetadataList(limit: $limit, offset: $offset, withNameOnly: $withNameOnly) {
+    poolIdHex
+    hexId
+    name
+    ticker
+    homepageUrl
+    logoUrl
+  }
+}

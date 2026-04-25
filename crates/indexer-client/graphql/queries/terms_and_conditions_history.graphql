@@ -1,0 +1,9 @@
+query TermsAndConditionsHistoryQuery {
+  termsAndConditionsHistory {
+    blockHeight
+    blockHash
+    timestamp
+    hash
+    url
+  }
+}

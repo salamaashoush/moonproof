@@ -1,0 +1,13 @@
+query DustGenerationStatusQuery($cardanoRewardAddresses: [CardanoRewardAddress!]!) {
+  dustGenerationStatus(cardanoRewardAddresses: $cardanoRewardAddresses) {
+    cardanoRewardAddress
+    dustAddress
+    registered
+    nightBalance
+    generationRate
+    maxCapacity
+    currentCapacity
+    utxoTxHash
+    utxoOutputIndex
+  }
+}

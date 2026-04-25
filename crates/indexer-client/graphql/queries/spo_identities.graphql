@@ -1,0 +1,9 @@
+query SpoIdentitiesQuery($limit: Int, $offset: Int) {
+  spoIdentities(limit: $limit, offset: $offset) {
+    poolIdHex
+    mainchainPubkeyHex
+    sidechainPubkeyHex
+    auraPubkeyHex
+    validatorClass
+  }
+}

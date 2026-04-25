@@ -1,0 +1,8 @@
+query RegisteredPresenceQuery($fromEpoch: Int!, $toEpoch: Int!) {
+  registeredPresence(fromEpoch: $fromEpoch, toEpoch: $toEpoch) {
+    epochNo
+    idKey
+    source
+    status
+  }
+}

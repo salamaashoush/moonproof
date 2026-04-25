@@ -14,7 +14,8 @@
     "build:sdk": "cd packages/sdk && bun run build",
     "test": "bun run test:native && bun run test:sdk",
     "test:native": "cd packages/native-proof && bun test",
-    "test:sdk": "cd packages/sdk && bun test"
+    "test:sdk": "cd packages/sdk && bun test",
+    "schema:indexer": "bash scripts/sync-indexer-schema.sh"
   },
   "license": "MIT"
 }

@@ -1,0 +1,8 @@
+query ZswapMerkleTreeCollapsedUpdateQuery($startIndex: Int!, $endIndex: Int!) {
+  zswapMerkleTreeCollapsedUpdate(startIndex: $startIndex, endIndex: $endIndex) {
+    startIndex
+    endIndex
+    update
+    protocolVersion
+  }
+}

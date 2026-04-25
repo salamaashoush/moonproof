@@ -1,0 +1,9 @@
+query DParameterHistoryQuery {
+  dParameterHistory {
+    blockHeight
+    blockHash
+    timestamp
+    numPermissionedCandidates
+    numRegisteredCandidates
+  }
+}

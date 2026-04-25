@@ -1,0 +1,9 @@
+query SpoIdentityByPoolIdQuery($poolIdHex: String!) {
+  spoIdentityByPoolId(poolIdHex: $poolIdHex) {
+    poolIdHex
+    mainchainPubkeyHex
+    sidechainPubkeyHex
+    auraPubkeyHex
+    validatorClass
+  }
+}

@@ -1,0 +1,15 @@
+query DustGenerationsQuery($cardanoRewardAddresses: [CardanoRewardAddress!]!) {
+  dustGenerations(cardanoRewardAddresses: $cardanoRewardAddresses) {
+    cardanoRewardAddress
+    registrations {
+      dustAddress
+      valid
+      nightBalance
+      generationRate
+      maxCapacity
+      currentCapacity
+      utxoTxHash
+      utxoOutputIndex
+    }
+  }
+}

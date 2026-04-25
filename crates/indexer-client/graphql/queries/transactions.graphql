@@ -1,0 +1,26 @@
+query TransactionsQuery($offset: TransactionOffset!) {
+  transactions(offset: $offset) {
+    __typename
+    id
+    hash
+    protocolVersion
+    raw
+    block {
+      hash
+      height
+    }
+    dustLedgerEvents {
+      __typename
+      id
+      raw
+      maxId
+    }
+    ... on RegularTransaction {
+      fee
+      zswapMerkleTreeRoot
+      zswapStartIndex
+      zswapEndIndex
+      identifiers
+    }
+  }
+}

@@ -1,0 +1,10 @@
+query RegisteredSpoSeriesQuery($fromEpoch: Int!, $toEpoch: Int!) {
+  registeredSpoSeries(fromEpoch: $fromEpoch, toEpoch: $toEpoch) {
+    epochNo
+    federatedValidCount
+    federatedInvalidCount
+    registeredValidCount
+    registeredInvalidCount
+    dparam
+  }
+}

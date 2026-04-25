@@ -1,0 +1,12 @@
+query SpoByPoolIdQuery($poolIdHex: String!) {
+  spoByPoolId(poolIdHex: $poolIdHex) {
+    poolIdHex
+    validatorClass
+    sidechainPubkeyHex
+    auraPubkeyHex
+    name
+    ticker
+    homepageUrl
+    logoUrl
+  }
+}

@@ -1,0 +1,29 @@
+query SpoCompositeByPoolIdQuery($poolIdHex: String!) {
+  spoCompositeByPoolId(poolIdHex: $poolIdHex) {
+    identity {
+      poolIdHex
+      mainchainPubkeyHex
+      sidechainPubkeyHex
+      auraPubkeyHex
+      validatorClass
+    }
+    metadata {
+      poolIdHex
+      hexId
+      name
+      ticker
+      homepageUrl
+      logoUrl
+    }
+    performance {
+      epochNo
+      spoSkHex
+      produced
+      expected
+      identityLabel
+      stakeSnapshot
+      poolIdHex
+      validatorClass
+    }
+  }
+}

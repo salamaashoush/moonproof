@@ -1,0 +1,12 @@
+query EpochPerformanceQuery($epoch: Int!, $limit: Int, $offset: Int) {
+  epochPerformance(epoch: $epoch, limit: $limit, offset: $offset) {
+    epochNo
+    spoSkHex
+    produced
+    expected
+    identityLabel
+    stakeSnapshot
+    poolIdHex
+    validatorClass
+  }
+}

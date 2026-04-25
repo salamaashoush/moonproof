@@ -1,0 +1,7 @@
+query RegisteredTotalsSeriesQuery($fromEpoch: Int!, $toEpoch: Int!) {
+  registeredTotalsSeries(fromEpoch: $fromEpoch, toEpoch: $toEpoch) {
+    epochNo
+    totalRegistered
+    newlyRegistered
+  }
+}

@@ -1,0 +1,15 @@
+query BlockQuery($offset: BlockOffset) {
+  block(offset: $offset) {
+    hash
+    height
+    protocolVersion
+    timestamp
+    author
+    zswapMerkleTreeRoot
+    ledgerParameters
+    parent {
+      hash
+      height
+    }
+  }
+}

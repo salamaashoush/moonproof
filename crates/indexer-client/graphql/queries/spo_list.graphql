@@ -1,0 +1,12 @@
+query SpoListQuery($limit: Int, $offset: Int, $search: String) {
+  spoList(limit: $limit, offset: $offset, search: $search) {
+    poolIdHex
+    validatorClass
+    sidechainPubkeyHex
+    auraPubkeyHex
+    name
+    ticker
+    homepageUrl
+    logoUrl
+  }
+}

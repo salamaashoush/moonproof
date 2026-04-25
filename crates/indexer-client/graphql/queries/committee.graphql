@@ -1,0 +1,11 @@
+query CommitteeQuery($epoch: Int!) {
+  committee(epoch: $epoch) {
+    epochNo
+    position
+    sidechainPubkeyHex
+    expectedSlots
+    auraPubkeyHex
+    poolIdHex
+    spoSkHex
+  }
+}

@@ -1,0 +1,3 @@
+query EpochUtilizationQuery($epoch: Int!) {
+  epochUtilization(epoch: $epoch)
+}
