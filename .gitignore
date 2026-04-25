@@ -28,3 +28,6 @@ Thumbs.db
 
 # SRS files (large)
 srs/
+
+# Claude Code session artifacts
+.claude/
