@@ -1,0 +1,671 @@
+//! Typed IR mirroring the runtime-ir.json schema 1:1.
+//!
+//! The JSON schema is specified at `compact/doc/runtime-ir.md`.  Every
+//! variant here corresponds to exactly one shape produced by the
+//! emitter pass `compiler/runtime-ir-passes.ss`.
+
+use ethnum::I256;
+use indexmap::IndexMap;
+use serde::de::{self, Visitor};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+/// An integer literal as it appears anywhere in the runtime IR.
+///
+/// Newtype over [`ethnum::I256`], following the same precedent as
+/// [`moonproof_wallet::Amount`] (see `crates/wallet/src/types.rs`):
+/// 256 bits is wide enough for any Compact `Uint<128>` (the largest
+/// fixed-width unsigned type the language supports), stack-allocated
+/// and `Copy`, ~2-3× the cost of `i128` per arithmetic op without the
+/// soundness gap that smaller types have for full-range u128 inputs.
+///
+/// The IR-emitter pass writes integer literals two ways depending on
+/// magnitude — JSON `number` for values in JSON's safe integer range
+/// (±2^53), decimal `string` for anything wider so the wire format
+/// never silently truncates a big int.  The deserializer here accepts
+/// both; the serializer emits a `number` if it fits in `i64` and a
+/// string otherwise (matching the emitter's convention).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
+pub struct IntLit(pub I256);
+
+impl IntLit {
+    pub const ZERO: Self = Self(I256::ZERO);
+    pub const ONE: Self = Self(I256::ONE);
+
+    #[must_use]
+    pub fn from_i128(v: i128) -> Self {
+        Self(I256::from(v))
+    }
+
+    #[must_use]
+    pub fn from_u128(v: u128) -> Self {
+        Self(I256::from(v))
+    }
+
+    /// Try to render as a `u128`. Returns `None` if negative or > 2^128 − 1.
+    #[must_use]
+    pub fn as_u128(&self) -> Option<u128> {
+        if self.0 < I256::ZERO {
+            return None;
+        }
+        let (hi, lo) = self.0.into_words();
+        if hi != 0 {
+            return None;
+        }
+        Some(u128::from_ne_bytes(lo.to_ne_bytes()))
+    }
+
+    /// Try to render as an `i128`. Returns `None` if out of `i128` range.
+    #[must_use]
+    pub fn as_i128(&self) -> Option<i128> {
+        let min = I256::from(i128::MIN);
+        let max = I256::from(i128::MAX);
+        if self.0 < min || self.0 > max {
+            return None;
+        }
+        let (_hi, lo) = self.0.into_words();
+        Some(lo)
+    }
+
+    /// Try to render as a `u32` (used for VM-op `n` / `length` fields).
+    #[must_use]
+    pub fn as_u32(&self) -> Option<u32> {
+        self.as_u128().and_then(|v| u32::try_from(v).ok())
+    }
+
+    /// Try to render as a `u64`.
+    #[must_use]
+    pub fn as_u64(&self) -> Option<u64> {
+        self.as_u128().and_then(|v| u64::try_from(v).ok())
+    }
+}
+
+impl std::fmt::Display for IntLit {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}", self.0)
+    }
+}
+
+impl Serialize for IntLit {
+    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        let min = I256::from(i64::MIN);
+        let max = I256::from(i64::MAX);
+        if self.0 >= min && self.0 <= max {
+            // Fits in i64 — emit as a JSON number.
+            s.serialize_i64(self.as_i128().unwrap() as i64)
+        } else {
+            s.serialize_str(&self.0.to_string())
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for IntLit {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        struct V;
+        impl<'de> Visitor<'de> for V {
+            type Value = IntLit;
+            fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                f.write_str("an integer (JSON number or decimal string)")
+            }
+            fn visit_u64<E: de::Error>(self, v: u64) -> Result<IntLit, E> {
+                Ok(IntLit(I256::from(v)))
+            }
+            fn visit_i64<E: de::Error>(self, v: i64) -> Result<IntLit, E> {
+                Ok(IntLit(I256::from(v)))
+            }
+            fn visit_u128<E: de::Error>(self, v: u128) -> Result<IntLit, E> {
+                Ok(IntLit(I256::from(v)))
+            }
+            fn visit_i128<E: de::Error>(self, v: i128) -> Result<IntLit, E> {
+                Ok(IntLit(I256::from(v)))
+            }
+            fn visit_str<E: de::Error>(self, v: &str) -> Result<IntLit, E> {
+                v.parse::<I256>()
+                    .map(IntLit)
+                    .map_err(|e| E::custom(format!("invalid integer literal '{v}': {e}")))
+            }
+            fn visit_string<E: de::Error>(self, v: String) -> Result<IntLit, E> {
+                self.visit_str(&v)
+            }
+        }
+        d.deserialize_any(V)
+    }
+}
+
+// ===========================================================================
+// Top-level
+// ===========================================================================
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RuntimeIr {
+    #[serde(rename = "schema-version")]
+    pub schema_version: u32,
+    #[serde(rename = "compiler-version")]
+    pub compiler_version: String,
+    #[serde(rename = "language-version")]
+    pub language_version: String,
+    #[serde(rename = "runtime-version")]
+    pub runtime_version: String,
+
+    #[serde(default)]
+    pub ledger: Vec<LedgerField>,
+    #[serde(default)]
+    pub witnesses: Vec<Witness>,
+    #[serde(default)]
+    pub natives: Vec<Native>,
+    #[serde(default)]
+    pub circuits: Vec<CircuitBody>,
+    #[serde(default)]
+    pub descriptors: IndexMap<String, TypeDescriptor>,
+    pub constructor: Constructor,
+    #[serde(rename = "external-contracts", default)]
+    pub external_contracts: Vec<serde_json::Value>,
+    #[serde(rename = "pure-circuits", default)]
+    pub pure_circuits: Vec<serde_json::Value>,
+}
+
+// ===========================================================================
+// Type descriptors
+// ===========================================================================
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "type-name")]
+pub enum TypeDescriptor {
+    Boolean,
+    Field,
+    Uint {
+        maxval: IntLit,
+        #[serde(default, rename = "alignment-bytes")]
+        alignment_bytes: Option<u32>,
+    },
+    Bytes {
+        length: u32,
+    },
+    Opaque {
+        #[serde(rename = "tsType")]
+        ts_type: String,
+    },
+    Vector {
+        length: u32,
+        #[serde(rename = "type")]
+        elt_type: Box<TypeDescriptor>,
+    },
+    Tuple {
+        types: Vec<TypeDescriptor>,
+    },
+    Struct {
+        name: String,
+        elements: Vec<StructField>,
+    },
+    Enum {
+        name: String,
+        elements: Vec<String>,
+    },
+    Alias {
+        name: String,
+        #[serde(rename = "type")]
+        of: Box<TypeDescriptor>,
+    },
+    Contract {
+        name: String,
+        circuits: Vec<ContractCircuitSig>,
+    },
+    Cell {
+        #[serde(rename = "type")]
+        of: Box<TypeDescriptor>,
+    },
+    Counter,
+    Map {
+        key: Box<TypeDescriptor>,
+        value: Box<TypeDescriptor>,
+    },
+    Set {
+        #[serde(rename = "type")]
+        of: Box<TypeDescriptor>,
+    },
+    List {
+        #[serde(rename = "type")]
+        of: Box<TypeDescriptor>,
+    },
+    MerkleTree {
+        depth: IntLit,
+        #[serde(rename = "type")]
+        of: Box<TypeDescriptor>,
+    },
+    HistoricMerkleTree {
+        depth: IntLit,
+        #[serde(rename = "type")]
+        of: Box<TypeDescriptor>,
+    },
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StructField {
+    pub name: String,
+    #[serde(rename = "type")]
+    pub field_type: TypeDescriptor,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ContractCircuitSig {
+    pub name: String,
+    pub pure: bool,
+    #[serde(rename = "argument-types")]
+    pub argument_types: Vec<TypeDescriptor>,
+    #[serde(rename = "result-type")]
+    pub result_type: TypeDescriptor,
+}
+
+// ===========================================================================
+// Ledger fields, witnesses, natives
+// ===========================================================================
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LedgerField {
+    pub name: String,
+    pub index: serde_json::Value,
+    pub exported: bool,
+    #[serde(flatten)]
+    pub storage: serde_json::Value,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Witness {
+    pub name: String,
+    #[serde(default)]
+    pub arguments: Vec<Argument>,
+    #[serde(rename = "result-type")]
+    pub result_type: TypeDescriptor,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Native {
+    pub name: String,
+    #[serde(rename = "host-symbol")]
+    pub host_symbol: String,
+    pub class: String,
+    #[serde(default)]
+    pub arguments: Vec<Argument>,
+    #[serde(rename = "result-type")]
+    pub result_type: TypeDescriptor,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Argument {
+    pub name: String,
+    #[serde(rename = "type")]
+    pub arg_type: TypeDescriptor,
+}
+
+// ===========================================================================
+// Constructor
+// ===========================================================================
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Constructor {
+    #[serde(default)]
+    pub arguments: Vec<Argument>,
+    #[serde(rename = "initial-state")]
+    pub initial_state: StateValue,
+    #[serde(rename = "init-ops", default)]
+    pub init_ops: Vec<Expression>,
+    #[serde(rename = "register-operations", default)]
+    pub register_operations: Vec<String>,
+    pub body: Statement,
+}
+
+// ===========================================================================
+// Circuit body
+// ===========================================================================
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CircuitBody {
+    pub name: String,
+    #[serde(rename = "internal-name")]
+    pub internal_name: String,
+    pub exported: bool,
+    pub pure: bool,
+    pub proof: bool,
+    #[serde(default)]
+    pub arguments: Vec<Argument>,
+    #[serde(rename = "result-type")]
+    pub result_type: TypeDescriptor,
+    pub body: Statement,
+}
+
+// ===========================================================================
+// Statement IR
+// ===========================================================================
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "stmt", rename_all = "kebab-case")]
+pub enum Statement {
+    Seq {
+        items: Vec<Statement>,
+    },
+    If {
+        cond: Expression,
+        then: Box<Statement>,
+        #[serde(default)]
+        r#else: Option<Box<Statement>>,
+    },
+    Const {
+        binding: BindingTarget,
+        value: Expression,
+    },
+    ConstDestructure {
+        bindings: Vec<BindingTarget>,
+    },
+    Expr {
+        value: Expression,
+    },
+    /// Sentinel for an unimplemented body slot.  Useful during emitter
+    /// development; runtime should reject this.
+    Unimplemented,
+    /// Sentinel for "no operation" (used when there's no constructor body).
+    Noop,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BindingTarget {
+    pub name: String,
+    #[serde(rename = "type")]
+    pub binding_type: TypeDescriptor,
+}
+
+// ===========================================================================
+// Expression IR
+// ===========================================================================
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "expr", rename_all = "kebab-case")]
+pub enum Expression {
+    Literal {
+        value: serde_json::Value,
+    },
+    Var {
+        name: String,
+    },
+    Default {
+        #[serde(rename = "type")]
+        of_type: TypeDescriptor,
+    },
+    If {
+        cond: Box<Expression>,
+        then: Box<Expression>,
+        r#else: Box<Expression>,
+    },
+    EltRef {
+        value: Box<Expression>,
+        field: String,
+        index: IntLit,
+    },
+    EnumRef {
+        #[serde(rename = "type")]
+        of_type: TypeDescriptor,
+        variant: String,
+    },
+    Tuple {
+        items: Vec<TupleItem>,
+    },
+    Vector {
+        items: Vec<TupleItem>,
+    },
+    TupleRef {
+        value: Box<Expression>,
+        index: IntLit,
+    },
+    TupleSlice {
+        value: Box<Expression>,
+        start: IntLit,
+        length: IntLit,
+        #[serde(rename = "result-type")]
+        result_type: TypeDescriptor,
+    },
+    VectorRef {
+        value: Box<Expression>,
+        index: Box<Expression>,
+        #[serde(rename = "result-type")]
+        result_type: TypeDescriptor,
+    },
+    VectorSlice {
+        value: Box<Expression>,
+        start: Box<Expression>,
+        length: IntLit,
+        #[serde(rename = "result-type")]
+        result_type: TypeDescriptor,
+    },
+    BytesRef {
+        value: Box<Expression>,
+        index: Box<Expression>,
+        #[serde(rename = "result-type")]
+        result_type: TypeDescriptor,
+    },
+    BytesSlice {
+        value: Box<Expression>,
+        start: Box<Expression>,
+        length: IntLit,
+        #[serde(rename = "result-type")]
+        result_type: TypeDescriptor,
+    },
+    Binop {
+        op: String,
+        bits: Option<u32>,
+        left: Box<Expression>,
+        right: Box<Expression>,
+    },
+    Eq {
+        #[serde(rename = "type", default)]
+        of_type: Option<TypeDescriptor>,
+        left: Box<Expression>,
+        right: Box<Expression>,
+    },
+    Neq {
+        #[serde(rename = "type", default)]
+        of_type: Option<TypeDescriptor>,
+        left: Box<Expression>,
+        right: Box<Expression>,
+    },
+    And {
+        left: Box<Expression>,
+        right: Box<Expression>,
+    },
+    Or {
+        left: Box<Expression>,
+        right: Box<Expression>,
+    },
+    Not {
+        value: Box<Expression>,
+    },
+    Assign {
+        name: String,
+        value: Box<Expression>,
+    },
+    Call {
+        function: String,
+        arguments: Vec<Expression>,
+    },
+    New {
+        #[serde(rename = "type")]
+        of_type: TypeDescriptor,
+        arguments: Vec<Expression>,
+    },
+    Seq {
+        items: Vec<Expression>,
+    },
+    Cast {
+        to: TypeDescriptor,
+        value: Box<Expression>,
+    },
+    SafeCast {
+        to: TypeDescriptor,
+        from: TypeDescriptor,
+        value: Box<Expression>,
+    },
+    DowncastUnsigned {
+        #[serde(rename = "from-bits")]
+        from_bits: Option<IntLit>,
+        #[serde(rename = "to-bits")]
+        to_bits: IntLit,
+        value: Box<Expression>,
+    },
+    #[serde(rename = "field->bytes")]
+    FieldToBytes {
+        length: u32,
+        value: Box<Expression>,
+    },
+    #[serde(rename = "cast-from-bytes")]
+    CastFromBytes {
+        to: TypeDescriptor,
+        length: u32,
+        value: Box<Expression>,
+    },
+    #[serde(rename = "vector->bytes")]
+    VectorToBytes {
+        length: u32,
+        value: Box<Expression>,
+    },
+    #[serde(rename = "bytes->vector")]
+    BytesToVector {
+        length: u32,
+        value: Box<Expression>,
+    },
+    CastFromEnum {
+        from: TypeDescriptor,
+        to: TypeDescriptor,
+        value: Box<Expression>,
+    },
+    CastToEnum {
+        from: TypeDescriptor,
+        to: TypeDescriptor,
+        value: Box<Expression>,
+    },
+    Assert {
+        cond: Box<Expression>,
+        message: String,
+    },
+    Map {
+        length: IntLit,
+        function: serde_json::Value,
+        arguments: Vec<serde_json::Value>,
+    },
+    Fold {
+        length: IntLit,
+        function: serde_json::Value,
+        initial: serde_json::Value,
+        arguments: Vec<serde_json::Value>,
+    },
+    AdtOp(AdtOpInvocation),
+    ContractCall {
+        circuit: String,
+        address: Box<Expression>,
+        #[serde(rename = "address-type")]
+        address_type: TypeDescriptor,
+        arguments: Vec<Expression>,
+    },
+    /// Sentinel for unimplemented expression (development-time only).
+    Unimplemented,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TupleItem {
+    pub kind: String, // "single" or "spread"
+    #[serde(default)]
+    pub length: Option<IntLit>,
+    pub value: Expression,
+}
+
+// ===========================================================================
+// ADT-Op invocation (the load-bearing thing — kernel + ledger ops)
+// ===========================================================================
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AdtOpInvocation {
+    pub adt: String,
+    pub operation: String,
+    #[serde(rename = "op-class")]
+    pub op_class: String,
+    #[serde(default)]
+    pub field: Option<String>,
+    #[serde(rename = "field-path", default)]
+    pub field_path: Vec<PathElement>,
+    #[serde(default)]
+    pub arguments: Vec<Expression>,
+    #[serde(rename = "result-type")]
+    pub result_type: TypeDescriptor,
+    #[serde(rename = "vm-ops")]
+    pub vm_ops: Vec<VmInstr>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "kebab-case")]
+pub enum PathElement {
+    Literal {
+        index: u32,
+    },
+    Expr {
+        #[serde(rename = "type")]
+        of_type: TypeDescriptor,
+        value: Expression,
+    },
+}
+
+// ===========================================================================
+// VM ops (stored as opaque JSON; the consumer interprets via op-name dispatch)
+// ===========================================================================
+
+/// One VM instruction.  We capture the op name + remaining keys as a
+/// raw JSON object since the op-arg shape varies per op.  Consumers
+/// that need typed access can match on `op` and decode manually, or
+/// use the helpers in `crate::vm`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct VmInstr(pub serde_json::Map<String, serde_json::Value>);
+
+impl VmInstr {
+    #[must_use]
+    pub fn op(&self) -> Option<&str> {
+        self.0.get("op").and_then(serde_json::Value::as_str)
+    }
+}
+
+/// One VM-op argument value.  This is a recursive structure because
+/// VM ops can carry nested values: `{"vm": "state-value", "kind": "cell",
+/// "value": {"vm": "align", ...}}`.  We model it as untyped JSON for
+/// flexibility — `crate::vm::VmValue` provides a typed interpretation.
+pub type VmOp = serde_json::Value;
+
+// ===========================================================================
+// Initial state-value tree (for constructor.initial-state)
+// ===========================================================================
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "kebab-case")]
+pub enum StateValue {
+    Null,
+    Cell {
+        #[serde(default)]
+        descriptor: Option<String>,
+        value: serde_json::Value,
+    },
+    CellExpr {
+        #[serde(default)]
+        descriptor: Option<String>,
+        value: Expression,
+    },
+    Array {
+        items: Vec<StateValue>,
+    },
+    Map {
+        entries: Vec<MapEntry>,
+    },
+    MerkleTree {
+        depth: IntLit,
+        #[serde(default)]
+        entries: Vec<MapEntry>,
+    },
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MapEntry {
+    pub key: StateValue,
+    pub value: StateValue,
+}

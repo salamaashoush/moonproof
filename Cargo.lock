@@ -3152,6 +3152,9 @@ name = "ethnum"
 version = "1.5.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ca81e6b4777c89fd810c25a4be2b1bd93ea034fbe58e6a75216a34c6b82c539b"
+dependencies = [
+ "serde",
+]
 
 [[package]]
 name = "euclid"
@@ -6531,6 +6534,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "moonproof-runtime-ir"
+version = "0.1.0"
+dependencies = [
+ "ethnum",
+ "hex",
+ "indexmap",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.18",
+]
+
+[[package]]
 name = "moonproof-server"
 version = "0.1.0"
 dependencies = [
@@ -6575,6 +6590,7 @@ dependencies = [
  "bip32",
  "bip39",
  "blake2b_simd",
+ "ethnum",
  "futures",
  "futures-util",
  "hex",

@@ -8,6 +8,7 @@ members = [
     "crates/node-client",
     "crates/wallet",
     "crates/runtime",
+    "crates/runtime-ir",
     "crates/test-fixtures",
     "crates/app",
     "packages/native-proof",
@@ -27,6 +28,7 @@ moonproof-indexer-client = { path = "crates/indexer-client" }
 moonproof-node-client = { path = "crates/node-client" }
 moonproof-wallet = { path = "crates/wallet" }
 moonproof-runtime = { path = "crates/runtime" }
+moonproof-runtime-ir = { path = "crates/runtime-ir" }
 moonproof-test-fixtures = { path = "crates/test-fixtures" }
 
 # Serialization
@@ -85,6 +87,12 @@ zeroize = { version = "1.8", features = ["zeroize_derive"] }
 indexmap = { version = "2", features = ["serde"] }
 num-bigint = { version = "0.4", features = ["serde"] }
 num-traits = "0.2"
+
+# 256-bit signed/unsigned integer arithmetic — used for `wallet::Amount`
+# and `runtime-ir::IntLit`.  Stack-allocated, `Copy`, ~2-3x i128 cost
+# per op.  Wide enough for any Compact `Uint<128>` literal and any sum
+# of u128 values without overflow.
+ethnum = { version = "1.5", features = ["serde"] }
 
 # Logging and tracing
 tracing = "0.1"

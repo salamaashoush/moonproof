@@ -1,0 +1,25 @@
+//! Rust consumer for compactc's `runtime-ir.json`.
+//!
+//! The runtime IR is a language-agnostic JSON serialization of the post-
+//! analysis Compact IR (`Ltypescript`).  This crate parses it into typed
+//! Rust structures so consumers can drive contract behaviour without the
+//! `@midnight-ntwrk/compact-runtime` JS dependency.
+//!
+//! The IR schema is specified at `compact/doc/runtime-ir.md` (in the
+//! patched compactc fork).  This crate's types mirror the schema 1:1;
+//! every JSON construct the emitter produces has a matching Rust enum
+//! variant.
+
+#![allow(clippy::manual_strip)]
+
+pub mod error;
+pub mod ir;
+pub mod literal;
+pub mod loader;
+
+pub use error::{IrError, Result};
+pub use ir::{
+    AdtOpInvocation, Argument, CircuitBody, Constructor, Expression, LedgerField, PathElement,
+    RuntimeIr, Statement, TypeDescriptor, VmInstr, VmOp, Witness,
+};
+pub use loader::{from_json_str, from_path};

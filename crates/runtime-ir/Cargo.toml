@@ -1,0 +1,22 @@
+[package]
+name        = "moonproof-runtime-ir"
+version     = "0.1.0"
+edition     = "2024"
+description = "Rust consumer for compactc's runtime-ir.json — language-agnostic Compact contract IR. Loads, validates, and (eventually) interprets the IR to drive moonproof's contract runtime."
+
+[lints]
+workspace = true
+
+[dependencies]
+serde      = { workspace = true }
+serde_json = { workspace = true }
+thiserror  = { workspace = true }
+hex        = { workspace = true }
+indexmap   = { version = "2", features = ["serde"] }
+# 256-bit signed integer for IR integer literals.  Matches the
+# `wallet::Amount` precedent (see crates/wallet/src/types.rs):
+# stack-allocated, Copy, ~2-3x i128 cost per op, fits any Compact
+# `Uint<128>` literal cleanly without overflow.
+ethnum     = { workspace = true }
+
+[dev-dependencies]

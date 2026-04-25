@@ -1,0 +1,5322 @@
+{
+  "schema-version": 1,
+  "compiler-version": "0.31.101",
+  "language-version": "0.23.101",
+  "runtime-version": "0.16.0",
+  "ledger": [
+    {
+      "name": "owner",
+      "index": 0,
+      "exported": true,
+      "storage": "Cell",
+      "type": {
+        "type-name": "Struct",
+        "name": "Either",
+        "elements": [
+          {
+            "name": "is_left",
+            "type": {
+              "type-name": "Boolean"
+            }
+          },
+          {
+            "name": "left",
+            "type": {
+              "type-name": "Struct",
+              "name": "ZswapCoinPublicKey",
+              "elements": [
+                {
+                  "name": "bytes",
+                  "type": {
+                    "type-name": "Bytes",
+                    "length": 32
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "name": "right",
+            "type": {
+              "type-name": "Struct",
+              "name": "ContractAddress",
+              "elements": [
+                {
+                  "name": "bytes",
+                  "type": {
+                    "type-name": "Bytes",
+                    "length": 32
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "paused",
+      "index": 1,
+      "exported": true,
+      "storage": "Cell",
+      "type": {
+        "type-name": "Boolean"
+      }
+    },
+    {
+      "name": "commitments",
+      "index": 2,
+      "exported": true,
+      "storage": "Map",
+      "key": {
+        "type-name": "Bytes",
+        "length": 32
+      },
+      "value": {
+        "type-name": "Bytes",
+        "length": 32
+      }
+    },
+    {
+      "name": "commitmentStatuses",
+      "index": 3,
+      "exported": true,
+      "storage": "Map",
+      "key": {
+        "type-name": "Bytes",
+        "length": 32
+      },
+      "value": {
+        "type-name": "Enum",
+        "name": "CommitmentStatus",
+        "elements": [
+          "INACTIVE",
+          "ACTIVE",
+          "EXPIRED"
+        ]
+      }
+    },
+    {
+      "name": "commitmentIssuers",
+      "index": 4,
+      "exported": true,
+      "storage": "Map",
+      "key": {
+        "type-name": "Bytes",
+        "length": 32
+      },
+      "value": {
+        "type-name": "Bytes",
+        "length": 32
+      }
+    },
+    {
+      "name": "didOwners",
+      "index": 5,
+      "exported": true,
+      "storage": "Map",
+      "key": {
+        "type-name": "Bytes",
+        "length": 32
+      },
+      "value": {
+        "type-name": "Bytes",
+        "length": 32
+      }
+    },
+    {
+      "name": "commitmentTree",
+      "index": 6,
+      "exported": true,
+      "storage": "MerkleTree",
+      "depth": 20,
+      "type": {
+        "type-name": "Bytes",
+        "length": 32
+      }
+    },
+    {
+      "name": "identityCount",
+      "index": 7,
+      "exported": true,
+      "storage": "Counter"
+    }
+  ],
+  "witnesses": [
+    {
+      "name": "ownerSecretKey",
+      "arguments": [
+      ],
+      "result-type": {
+        "type-name": "Bytes",
+        "length": 32
+      }
+    }
+  ],
+  "natives": [
+    {
+      "name": "persistentHash",
+      "host-symbol": "__compactRuntime.persistentHash",
+      "class": "circuit",
+      "arguments": [
+        {
+          "name": "value",
+          "type": {
+            "type-name": "Vector",
+            "length": 2,
+            "type": {
+              "type-name": "Bytes",
+              "length": 32
+            }
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "Bytes",
+        "length": 32
+      }
+    },
+    {
+      "name": "ownPublicKey",
+      "host-symbol": "__compactRuntime.ownPublicKey",
+      "class": "witness",
+      "arguments": [
+      ],
+      "result-type": {
+        "type-name": "Struct",
+        "name": "ZswapCoinPublicKey",
+        "elements": [
+          {
+            "name": "bytes",
+            "type": {
+              "type-name": "Bytes",
+              "length": 32
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "kernels": [
+  ],
+  "circuits": [
+    {
+      "name": "left",
+      "internal-name": "left",
+      "exported": false,
+      "pure": true,
+      "proof": false,
+      "arguments": [
+        {
+          "name": "value",
+          "type": {
+            "type-name": "Struct",
+            "name": "ZswapCoinPublicKey",
+            "elements": [
+              {
+                "name": "bytes",
+                "type": {
+                  "type-name": "Bytes",
+                  "length": 32
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "Struct",
+        "name": "Either",
+        "elements": [
+          {
+            "name": "is_left",
+            "type": {
+              "type-name": "Boolean"
+            }
+          },
+          {
+            "name": "left",
+            "type": {
+              "type-name": "Struct",
+              "name": "ZswapCoinPublicKey",
+              "elements": [
+                {
+                  "name": "bytes",
+                  "type": {
+                    "type-name": "Bytes",
+                    "length": 32
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "name": "right",
+            "type": {
+              "type-name": "Struct",
+              "name": "ContractAddress",
+              "elements": [
+                {
+                  "name": "bytes",
+                  "type": {
+                    "type-name": "Bytes",
+                    "length": 32
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "body": {
+        "stmt": "expr",
+        "value": {
+          "expr": "new",
+          "type": {
+            "type-name": "Struct",
+            "name": "Either",
+            "elements": [
+              {
+                "name": "is_left",
+                "type": {
+                  "type-name": "Boolean"
+                }
+              },
+              {
+                "name": "left",
+                "type": {
+                  "type-name": "Struct",
+                  "name": "ZswapCoinPublicKey",
+                  "elements": [
+                    {
+                      "name": "bytes",
+                      "type": {
+                        "type-name": "Bytes",
+                        "length": 32
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "right",
+                "type": {
+                  "type-name": "Struct",
+                  "name": "ContractAddress",
+                  "elements": [
+                    {
+                      "name": "bytes",
+                      "type": {
+                        "type-name": "Bytes",
+                        "length": 32
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "arguments": [
+            {
+              "expr": "literal",
+              "value": true
+            },
+            {
+              "expr": "var",
+              "name": "value"
+            },
+            {
+              "expr": "default",
+              "type": {
+                "type-name": "Struct",
+                "name": "ContractAddress",
+                "elements": [
+                  {
+                    "name": "bytes",
+                    "type": {
+                      "type-name": "Bytes",
+                      "length": 32
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "assertOnlyOwner",
+      "internal-name": "assertOnlyOwner",
+      "exported": false,
+      "pure": false,
+      "proof": false,
+      "arguments": [
+      ],
+      "result-type": {
+        "type-name": "Tuple",
+        "types": [
+        ]
+      },
+      "body": {
+        "stmt": "seq",
+        "items": [
+          {
+            "stmt": "seq",
+            "items": [
+              {
+                "stmt": "const",
+                "binding": {
+                  "name": "caller",
+                  "type": {
+                    "type-name": "Struct",
+                    "name": "Either",
+                    "elements": [
+                      {
+                        "name": "is_left",
+                        "type": {
+                          "type-name": "Boolean"
+                        }
+                      },
+                      {
+                        "name": "left",
+                        "type": {
+                          "type-name": "Struct",
+                          "name": "ZswapCoinPublicKey",
+                          "elements": [
+                            {
+                              "name": "bytes",
+                              "type": {
+                                "type-name": "Bytes",
+                                "length": 32
+                              }
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "name": "right",
+                        "type": {
+                          "type-name": "Struct",
+                          "name": "ContractAddress",
+                          "elements": [
+                            {
+                              "name": "bytes",
+                              "type": {
+                                "type-name": "Bytes",
+                                "length": 32
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                },
+                "value": {
+                  "expr": "call",
+                  "function": "left",
+                  "arguments": [
+                    {
+                      "expr": "call",
+                      "function": "ownPublicKey",
+                      "arguments": [
+                      ]
+                    }
+                  ]
+                }
+              },
+              {
+                "stmt": "expr",
+                "value": {
+                  "expr": "assert",
+                  "cond": {
+                    "expr": "eq",
+                    "type": {
+                      "type-name": "Struct",
+                      "name": "Either",
+                      "elements": [
+                        {
+                          "name": "is_left",
+                          "type": {
+                            "type-name": "Boolean"
+                          }
+                        },
+                        {
+                          "name": "left",
+                          "type": {
+                            "type-name": "Struct",
+                            "name": "ZswapCoinPublicKey",
+                            "elements": [
+                              {
+                                "name": "bytes",
+                                "type": {
+                                  "type-name": "Bytes",
+                                  "length": 32
+                                }
+                              }
+                            ]
+                          }
+                        },
+                        {
+                          "name": "right",
+                          "type": {
+                            "type-name": "Struct",
+                            "name": "ContractAddress",
+                            "elements": [
+                              {
+                                "name": "bytes",
+                                "type": {
+                                  "type-name": "Bytes",
+                                  "length": 32
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      ]
+                    },
+                    "left": {
+                      "expr": "var",
+                      "name": "caller"
+                    },
+                    "right": {
+                      "expr": "adt-op",
+                      "adt": "Cell",
+                      "operation": "read",
+                      "op-class": "read",
+                      "field": "owner",
+                      "field-path": [
+                        {
+                          "kind": "literal",
+                          "index": 0
+                        }
+                      ],
+                      "arguments": [
+                      ],
+                      "result-type": {
+                        "type-name": "Struct",
+                        "name": "Either",
+                        "elements": [
+                          {
+                            "name": "is_left",
+                            "type": {
+                              "type-name": "Boolean"
+                            }
+                          },
+                          {
+                            "name": "left",
+                            "type": {
+                              "type-name": "Struct",
+                              "name": "ZswapCoinPublicKey",
+                              "elements": [
+                                {
+                                  "name": "bytes",
+                                  "type": {
+                                    "type-name": "Bytes",
+                                    "length": 32
+                                  }
+                                }
+                              ]
+                            }
+                          },
+                          {
+                            "name": "right",
+                            "type": {
+                              "type-name": "Struct",
+                              "name": "ContractAddress",
+                              "elements": [
+                                {
+                                  "name": "bytes",
+                                  "type": {
+                                    "type-name": "Bytes",
+                                    "length": 32
+                                  }
+                                }
+                              ]
+                            }
+                          }
+                        ]
+                      },
+                      "vm-ops": [
+                        {
+                          "op": "dup",
+                          "n": 0
+                        },
+                        {
+                          "op": "idx",
+                          "cached": false,
+                          "pushPath": false,
+                          "path": [
+                            {
+                              "vm": "align",
+                              "value": 0,
+                              "bytes": 1
+                            }
+                          ]
+                        },
+                        {
+                          "op": "popeq",
+                          "cached": false,
+                          "result": null
+                        }
+                      ]
+                    }
+                  },
+                  "message": "Only owner can perform this action"
+                }
+              }
+            ]
+          },
+          {
+            "stmt": "expr",
+            "value": {
+              "expr": "tuple",
+              "items": [
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "assertNotPaused",
+      "internal-name": "assertNotPaused",
+      "exported": false,
+      "pure": false,
+      "proof": false,
+      "arguments": [
+      ],
+      "result-type": {
+        "type-name": "Tuple",
+        "types": [
+        ]
+      },
+      "body": {
+        "stmt": "seq",
+        "items": [
+          {
+            "stmt": "expr",
+            "value": {
+              "expr": "assert",
+              "cond": {
+                "expr": "not",
+                "value": {
+                  "expr": "adt-op",
+                  "adt": "Cell",
+                  "operation": "read",
+                  "op-class": "read",
+                  "field": "paused",
+                  "field-path": [
+                    {
+                      "kind": "literal",
+                      "index": 1
+                    }
+                  ],
+                  "arguments": [
+                  ],
+                  "result-type": {
+                    "type-name": "Boolean"
+                  },
+                  "vm-ops": [
+                    {
+                      "op": "dup",
+                      "n": 0
+                    },
+                    {
+                      "op": "idx",
+                      "cached": false,
+                      "pushPath": false,
+                      "path": [
+                        {
+                          "vm": "align",
+                          "value": 1,
+                          "bytes": 1
+                        }
+                      ]
+                    },
+                    {
+                      "op": "popeq",
+                      "cached": false,
+                      "result": null
+                    }
+                  ]
+                }
+              },
+              "message": "Contract is paused"
+            }
+          },
+          {
+            "stmt": "expr",
+            "value": {
+              "expr": "tuple",
+              "items": [
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "deriveOwnerHash",
+      "internal-name": "deriveOwnerHash",
+      "exported": false,
+      "pure": true,
+      "proof": false,
+      "arguments": [
+        {
+          "name": "sk",
+          "type": {
+            "type-name": "Bytes",
+            "length": 32
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "Bytes",
+        "length": 32
+      },
+      "body": {
+        "stmt": "expr",
+        "value": {
+          "expr": "call",
+          "function": "persistentHash",
+          "arguments": [
+            {
+              "expr": "tuple",
+              "items": [
+                {
+                  "kind": "single",
+                  "value": {
+                    "expr": "literal",
+                    "value": "6f776c69643a6469643a6f776e65723a00000000000000000000000000000000"
+                  }
+                },
+                {
+                  "kind": "single",
+                  "value": {
+                    "expr": "var",
+                    "name": "sk"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "registerIdentity",
+      "internal-name": "registerIdentity",
+      "exported": true,
+      "pure": false,
+      "proof": true,
+      "arguments": [
+        {
+          "name": "didHash",
+          "type": {
+            "type-name": "Bytes",
+            "length": 32
+          }
+        },
+        {
+          "name": "commitment",
+          "type": {
+            "type-name": "Bytes",
+            "length": 32
+          }
+        },
+        {
+          "name": "issuerKeyHash",
+          "type": {
+            "type-name": "Bytes",
+            "length": 32
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "Tuple",
+        "types": [
+        ]
+      },
+      "body": {
+        "stmt": "seq",
+        "items": [
+          {
+            "stmt": "seq",
+            "items": [
+              {
+                "stmt": "expr",
+                "value": {
+                  "expr": "call",
+                  "function": "assertNotPaused",
+                  "arguments": [
+                  ]
+                }
+              },
+              {
+                "stmt": "expr",
+                "value": {
+                  "expr": "assert",
+                  "cond": {
+                    "expr": "neq",
+                    "type": {
+                      "type-name": "Bytes",
+                      "length": 32
+                    },
+                    "left": {
+                      "expr": "var",
+                      "name": "didHash"
+                    },
+                    "right": {
+                      "expr": "literal",
+                      "value": "0000000000000000000000000000000000000000000000000000000000000000"
+                    }
+                  },
+                  "message": "Invalid zero DID hash"
+                }
+              },
+              {
+                "stmt": "expr",
+                "value": {
+                  "expr": "assert",
+                  "cond": {
+                    "expr": "neq",
+                    "type": {
+                      "type-name": "Bytes",
+                      "length": 32
+                    },
+                    "left": {
+                      "expr": "var",
+                      "name": "commitment"
+                    },
+                    "right": {
+                      "expr": "literal",
+                      "value": "0000000000000000000000000000000000000000000000000000000000000000"
+                    }
+                  },
+                  "message": "Invalid zero commitment"
+                }
+              },
+              {
+                "stmt": "expr",
+                "value": {
+                  "expr": "assert",
+                  "cond": {
+                    "expr": "neq",
+                    "type": {
+                      "type-name": "Bytes",
+                      "length": 32
+                    },
+                    "left": {
+                      "expr": "var",
+                      "name": "issuerKeyHash"
+                    },
+                    "right": {
+                      "expr": "literal",
+                      "value": "0000000000000000000000000000000000000000000000000000000000000000"
+                    }
+                  },
+                  "message": "Invalid zero issuer hash"
+                }
+              },
+              {
+                "stmt": "seq",
+                "items": [
+                  {
+                    "stmt": "const",
+                    "binding": {
+                      "name": "dDidHash",
+                      "type": {
+                        "type-name": "Bytes",
+                        "length": 32
+                      }
+                    },
+                    "value": {
+                      "expr": "var",
+                      "name": "didHash"
+                    }
+                  },
+                  {
+                    "stmt": "seq",
+                    "items": [
+                      {
+                        "stmt": "if",
+                        "cond": {
+                          "expr": "adt-op",
+                          "adt": "Map",
+                          "operation": "member",
+                          "op-class": "read",
+                          "field": "commitmentStatuses",
+                          "field-path": [
+                            {
+                              "kind": "literal",
+                              "index": 3
+                            }
+                          ],
+                          "arguments": [
+                            {
+                              "expr": "var",
+                              "name": "dDidHash"
+                            }
+                          ],
+                          "result-type": {
+                            "type-name": "Boolean"
+                          },
+                          "vm-ops": [
+                            {
+                              "op": "dup",
+                              "n": 0
+                            },
+                            {
+                              "op": "idx",
+                              "cached": false,
+                              "pushPath": false,
+                              "path": [
+                                {
+                                  "vm": "align",
+                                  "value": 3,
+                                  "bytes": 1
+                                }
+                              ]
+                            },
+                            {
+                              "op": "push",
+                              "storage": false,
+                              "value": {
+                                "vm": "state-value",
+                                "kind": "cell",
+                                "value": {
+                                  "vm": "ref",
+                                  "type": {
+                                    "type-name": "Bytes",
+                                    "length": 32
+                                  },
+                                  "value": {
+                                    "expr": "var",
+                                    "name": "dDidHash"
+                                  }
+                                }
+                              }
+                            },
+                            {
+                              "op": "member"
+                            },
+                            {
+                              "op": "popeq",
+                              "cached": true,
+                              "result": null
+                            }
+                          ]
+                        },
+                        "then": {
+                          "stmt": "expr",
+                          "value": {
+                            "expr": "assert",
+                            "cond": {
+                              "expr": "neq",
+                              "type": {
+                                "type-name": "Enum",
+                                "name": "CommitmentStatus",
+                                "elements": [
+                                  "INACTIVE",
+                                  "ACTIVE",
+                                  "EXPIRED"
+                                ]
+                              },
+                              "left": {
+                                "expr": "adt-op",
+                                "adt": "Map",
+                                "operation": "lookup",
+                                "op-class": "read",
+                                "field": "commitmentStatuses",
+                                "field-path": [
+                                  {
+                                    "kind": "literal",
+                                    "index": 3
+                                  }
+                                ],
+                                "arguments": [
+                                  {
+                                    "expr": "var",
+                                    "name": "dDidHash"
+                                  }
+                                ],
+                                "result-type": {
+                                  "type-name": "Enum",
+                                  "name": "CommitmentStatus",
+                                  "elements": [
+                                    "INACTIVE",
+                                    "ACTIVE",
+                                    "EXPIRED"
+                                  ]
+                                },
+                                "vm-ops": [
+                                  {
+                                    "op": "dup",
+                                    "n": 0
+                                  },
+                                  {
+                                    "op": "idx",
+                                    "cached": false,
+                                    "pushPath": false,
+                                    "path": [
+                                      {
+                                        "vm": "align",
+                                        "value": 3,
+                                        "bytes": 1
+                                      }
+                                    ]
+                                  },
+                                  {
+                                    "op": "idx",
+                                    "cached": false,
+                                    "pushPath": false,
+                                    "path": [
+                                      {
+                                        "vm": "ref",
+                                        "type": {
+                                          "type-name": "Bytes",
+                                          "length": 32
+                                        },
+                                        "value": {
+                                          "expr": "var",
+                                          "name": "dDidHash"
+                                        }
+                                      }
+                                    ]
+                                  },
+                                  {
+                                    "op": "popeq",
+                                    "cached": false,
+                                    "result": null
+                                  }
+                                ]
+                              },
+                              "right": {
+                                "expr": "enum-ref",
+                                "type": {
+                                  "type-name": "Enum",
+                                  "name": "CommitmentStatus",
+                                  "elements": [
+                                    "INACTIVE",
+                                    "ACTIVE",
+                                    "EXPIRED"
+                                  ]
+                                },
+                                "variant": "ACTIVE"
+                              }
+                            },
+                            "message": "DID already has active commitment"
+                          }
+                        }
+                      },
+                      {
+                        "stmt": "seq",
+                        "items": [
+                          {
+                            "stmt": "const",
+                            "binding": {
+                              "name": "sk",
+                              "type": {
+                                "type-name": "Bytes",
+                                "length": 32
+                              }
+                            },
+                            "value": {
+                              "expr": "call",
+                              "function": "ownerSecretKey",
+                              "arguments": [
+                              ]
+                            }
+                          },
+                          {
+                            "stmt": "seq",
+                            "items": [
+                              {
+                                "stmt": "const",
+                                "binding": {
+                                  "name": "ownerHash",
+                                  "type": {
+                                    "type-name": "Bytes",
+                                    "length": 32
+                                  }
+                                },
+                                "value": {
+                                  "expr": "call",
+                                  "function": "deriveOwnerHash",
+                                  "arguments": [
+                                    {
+                                      "expr": "var",
+                                      "name": "sk"
+                                    }
+                                  ]
+                                }
+                              },
+                              {
+                                "stmt": "seq",
+                                "items": [
+                                  {
+                                    "stmt": "expr",
+                                    "value": {
+                                      "expr": "adt-op",
+                                      "adt": "Map",
+                                      "operation": "insert",
+                                      "op-class": "update",
+                                      "field": "commitments",
+                                      "field-path": [
+                                        {
+                                          "kind": "literal",
+                                          "index": 2
+                                        }
+                                      ],
+                                      "arguments": [
+                                        {
+                                          "expr": "var",
+                                          "name": "dDidHash"
+                                        },
+                                        {
+                                          "expr": "var",
+                                          "name": "commitment"
+                                        }
+                                      ],
+                                      "result-type": {
+                                        "type-name": "Tuple",
+                                        "types": [
+                                        ]
+                                      },
+                                      "vm-ops": [
+                                        {
+                                          "op": "idx",
+                                          "cached": false,
+                                          "pushPath": true,
+                                          "path": [
+                                            {
+                                              "vm": "align",
+                                              "value": 2,
+                                              "bytes": 1
+                                            }
+                                          ]
+                                        },
+                                        {
+                                          "op": "push",
+                                          "storage": false,
+                                          "value": {
+                                            "vm": "state-value",
+                                            "kind": "cell",
+                                            "value": {
+                                              "vm": "ref",
+                                              "type": {
+                                                "type-name": "Bytes",
+                                                "length": 32
+                                              },
+                                              "value": {
+                                                "expr": "var",
+                                                "name": "dDidHash"
+                                              }
+                                            }
+                                          }
+                                        },
+                                        {
+                                          "op": "push",
+                                          "storage": true,
+                                          "value": {
+                                            "vm": "state-value",
+                                            "kind": "adt",
+                                            "value": {
+                                              "vm": "ref",
+                                              "type": {
+                                                "type-name": "Bytes",
+                                                "length": 32
+                                              },
+                                              "value": {
+                                                "expr": "var",
+                                                "name": "commitment"
+                                              }
+                                            },
+                                            "type": {
+                                              "type-name": "Bytes",
+                                              "length": 32
+                                            }
+                                          }
+                                        },
+                                        {
+                                          "op": "ins",
+                                          "cached": false,
+                                          "n": 1
+                                        },
+                                        {
+                                          "op": "ins",
+                                          "cached": true,
+                                          "n": 1
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  {
+                                    "stmt": "expr",
+                                    "value": {
+                                      "expr": "adt-op",
+                                      "adt": "Map",
+                                      "operation": "insert",
+                                      "op-class": "update",
+                                      "field": "commitmentStatuses",
+                                      "field-path": [
+                                        {
+                                          "kind": "literal",
+                                          "index": 3
+                                        }
+                                      ],
+                                      "arguments": [
+                                        {
+                                          "expr": "var",
+                                          "name": "dDidHash"
+                                        },
+                                        {
+                                          "expr": "enum-ref",
+                                          "type": {
+                                            "type-name": "Enum",
+                                            "name": "CommitmentStatus",
+                                            "elements": [
+                                              "INACTIVE",
+                                              "ACTIVE",
+                                              "EXPIRED"
+                                            ]
+                                          },
+                                          "variant": "ACTIVE"
+                                        }
+                                      ],
+                                      "result-type": {
+                                        "type-name": "Tuple",
+                                        "types": [
+                                        ]
+                                      },
+                                      "vm-ops": [
+                                        {
+                                          "op": "idx",
+                                          "cached": false,
+                                          "pushPath": true,
+                                          "path": [
+                                            {
+                                              "vm": "align",
+                                              "value": 3,
+                                              "bytes": 1
+                                            }
+                                          ]
+                                        },
+                                        {
+                                          "op": "push",
+                                          "storage": false,
+                                          "value": {
+                                            "vm": "state-value",
+                                            "kind": "cell",
+                                            "value": {
+                                              "vm": "ref",
+                                              "type": {
+                                                "type-name": "Bytes",
+                                                "length": 32
+                                              },
+                                              "value": {
+                                                "expr": "var",
+                                                "name": "dDidHash"
+                                              }
+                                            }
+                                          }
+                                        },
+                                        {
+                                          "op": "push",
+                                          "storage": true,
+                                          "value": {
+                                            "vm": "state-value",
+                                            "kind": "adt",
+                                            "value": {
+                                              "vm": "ref",
+                                              "type": {
+                                                "type-name": "Enum",
+                                                "name": "CommitmentStatus",
+                                                "elements": [
+                                                  "INACTIVE",
+                                                  "ACTIVE",
+                                                  "EXPIRED"
+                                                ]
+                                              },
+                                              "value": {
+                                                "expr": "enum-ref",
+                                                "type": {
+                                                  "type-name": "Enum",
+                                                  "name": "CommitmentStatus",
+                                                  "elements": [
+                                                    "INACTIVE",
+                                                    "ACTIVE",
+                                                    "EXPIRED"
+                                                  ]
+                                                },
+                                                "variant": "ACTIVE"
+                                              }
+                                            },
+                                            "type": {
+                                              "type-name": "Enum",
+                                              "name": "CommitmentStatus",
+                                              "elements": [
+                                                "INACTIVE",
+                                                "ACTIVE",
+                                                "EXPIRED"
+                                              ]
+                                            }
+                                          }
+                                        },
+                                        {
+                                          "op": "ins",
+                                          "cached": false,
+                                          "n": 1
+                                        },
+                                        {
+                                          "op": "ins",
+                                          "cached": true,
+                                          "n": 1
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  {
+                                    "stmt": "expr",
+                                    "value": {
+                                      "expr": "adt-op",
+                                      "adt": "Map",
+                                      "operation": "insert",
+                                      "op-class": "update",
+                                      "field": "commitmentIssuers",
+                                      "field-path": [
+                                        {
+                                          "kind": "literal",
+                                          "index": 4
+                                        }
+                                      ],
+                                      "arguments": [
+                                        {
+                                          "expr": "var",
+                                          "name": "dDidHash"
+                                        },
+                                        {
+                                          "expr": "var",
+                                          "name": "issuerKeyHash"
+                                        }
+                                      ],
+                                      "result-type": {
+                                        "type-name": "Tuple",
+                                        "types": [
+                                        ]
+                                      },
+                                      "vm-ops": [
+                                        {
+                                          "op": "idx",
+                                          "cached": false,
+                                          "pushPath": true,
+                                          "path": [
+                                            {
+                                              "vm": "align",
+                                              "value": 4,
+                                              "bytes": 1
+                                            }
+                                          ]
+                                        },
+                                        {
+                                          "op": "push",
+                                          "storage": false,
+                                          "value": {
+                                            "vm": "state-value",
+                                            "kind": "cell",
+                                            "value": {
+                                              "vm": "ref",
+                                              "type": {
+                                                "type-name": "Bytes",
+                                                "length": 32
+                                              },
+                                              "value": {
+                                                "expr": "var",
+                                                "name": "dDidHash"
+                                              }
+                                            }
+                                          }
+                                        },
+                                        {
+                                          "op": "push",
+                                          "storage": true,
+                                          "value": {
+                                            "vm": "state-value",
+                                            "kind": "adt",
+                                            "value": {
+                                              "vm": "ref",
+                                              "type": {
+                                                "type-name": "Bytes",
+                                                "length": 32
+                                              },
+                                              "value": {
+                                                "expr": "var",
+                                                "name": "issuerKeyHash"
+                                              }
+                                            },
+                                            "type": {
+                                              "type-name": "Bytes",
+                                              "length": 32
+                                            }
+                                          }
+                                        },
+                                        {
+                                          "op": "ins",
+                                          "cached": false,
+                                          "n": 1
+                                        },
+                                        {
+                                          "op": "ins",
+                                          "cached": true,
+                                          "n": 1
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  {
+                                    "stmt": "expr",
+                                    "value": {
+                                      "expr": "adt-op",
+                                      "adt": "Map",
+                                      "operation": "insert",
+                                      "op-class": "update",
+                                      "field": "didOwners",
+                                      "field-path": [
+                                        {
+                                          "kind": "literal",
+                                          "index": 5
+                                        }
+                                      ],
+                                      "arguments": [
+                                        {
+                                          "expr": "var",
+                                          "name": "dDidHash"
+                                        },
+                                        {
+                                          "expr": "var",
+                                          "name": "ownerHash"
+                                        }
+                                      ],
+                                      "result-type": {
+                                        "type-name": "Tuple",
+                                        "types": [
+                                        ]
+                                      },
+                                      "vm-ops": [
+                                        {
+                                          "op": "idx",
+                                          "cached": false,
+                                          "pushPath": true,
+                                          "path": [
+                                            {
+                                              "vm": "align",
+                                              "value": 5,
+                                              "bytes": 1
+                                            }
+                                          ]
+                                        },
+                                        {
+                                          "op": "push",
+                                          "storage": false,
+                                          "value": {
+                                            "vm": "state-value",
+                                            "kind": "cell",
+                                            "value": {
+                                              "vm": "ref",
+                                              "type": {
+                                                "type-name": "Bytes",
+                                                "length": 32
+                                              },
+                                              "value": {
+                                                "expr": "var",
+                                                "name": "dDidHash"
+                                              }
+                                            }
+                                          }
+                                        },
+                                        {
+                                          "op": "push",
+                                          "storage": true,
+                                          "value": {
+                                            "vm": "state-value",
+                                            "kind": "adt",
+                                            "value": {
+                                              "vm": "ref",
+                                              "type": {
+                                                "type-name": "Bytes",
+                                                "length": 32
+                                              },
+                                              "value": {
+                                                "expr": "var",
+                                                "name": "ownerHash"
+                                              }
+                                            },
+                                            "type": {
+                                              "type-name": "Bytes",
+                                              "length": 32
+                                            }
+                                          }
+                                        },
+                                        {
+                                          "op": "ins",
+                                          "cached": false,
+                                          "n": 1
+                                        },
+                                        {
+                                          "op": "ins",
+                                          "cached": true,
+                                          "n": 1
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  {
+                                    "stmt": "expr",
+                                    "value": {
+                                      "expr": "adt-op",
+                                      "adt": "MerkleTree",
+                                      "operation": "insert",
+                                      "op-class": "update",
+                                      "field": "commitmentTree",
+                                      "field-path": [
+                                        {
+                                          "kind": "literal",
+                                          "index": 6
+                                        }
+                                      ],
+                                      "arguments": [
+                                        {
+                                          "expr": "var",
+                                          "name": "commitment"
+                                        }
+                                      ],
+                                      "result-type": {
+                                        "type-name": "Tuple",
+                                        "types": [
+                                        ]
+                                      },
+                                      "vm-ops": [
+                                        {
+                                          "op": "idx",
+                                          "cached": false,
+                                          "pushPath": true,
+                                          "path": [
+                                            {
+                                              "vm": "align",
+                                              "value": 6,
+                                              "bytes": 1
+                                            }
+                                          ]
+                                        },
+                                        {
+                                          "op": "idx",
+                                          "cached": false,
+                                          "pushPath": true,
+                                          "path": [
+                                            {
+                                              "vm": "align",
+                                              "value": 0,
+                                              "bytes": 1
+                                            }
+                                          ]
+                                        },
+                                        {
+                                          "op": "dup",
+                                          "n": 2
+                                        },
+                                        {
+                                          "op": "idx",
+                                          "cached": false,
+                                          "pushPath": false,
+                                          "path": [
+                                            {
+                                              "vm": "align",
+                                              "value": 1,
+                                              "bytes": 1
+                                            }
+                                          ]
+                                        },
+                                        {
+                                          "op": "push",
+                                          "storage": true,
+                                          "value": {
+                                            "vm": "state-value",
+                                            "kind": "cell",
+                                            "value": {
+                                              "vm": "leaf-hash",
+                                              "value": {
+                                                "vm": "ref",
+                                                "type": {
+                                                  "type-name": "Bytes",
+                                                  "length": 32
+                                                },
+                                                "value": {
+                                                  "expr": "var",
+                                                  "name": "commitment"
+                                                }
+                                              }
+                                            }
+                                          }
+                                        },
+                                        {
+                                          "op": "ins",
+                                          "cached": false,
+                                          "n": 1
+                                        },
+                                        {
+                                          "op": "ins",
+                                          "cached": true,
+                                          "n": 1
+                                        },
+                                        {
+                                          "op": "idx",
+                                          "cached": false,
+                                          "pushPath": true,
+                                          "path": [
+                                            {
+                                              "vm": "align",
+                                              "value": 1,
+                                              "bytes": 1
+                                            }
+                                          ]
+                                        },
+                                        {
+                                          "op": "addi",
+                                          "immediate": 1
+                                        },
+                                        {
+                                          "op": "ins",
+                                          "cached": true,
+                                          "n": 2
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  {
+                                    "stmt": "seq",
+                                    "items": [
+                                      {
+                                        "stmt": "const",
+                                        "binding": {
+                                          "name": "tmp",
+                                          "type": {
+                                            "type-name": "Uint",
+                                            "maxval": 65535
+                                          }
+                                        },
+                                        "value": {
+                                          "expr": "safe-cast",
+                                          "to": {
+                                            "type-name": "Uint",
+                                            "maxval": 65535
+                                          },
+                                          "from": {
+                                            "type-name": "Uint",
+                                            "maxval": 1
+                                          },
+                                          "value": {
+                                            "expr": "literal",
+                                            "value": 1
+                                          }
+                                        }
+                                      },
+                                      {
+                                        "stmt": "expr",
+                                        "value": {
+                                          "expr": "adt-op",
+                                          "adt": "Counter",
+                                          "operation": "increment",
+                                          "op-class": "update",
+                                          "field": "identityCount",
+                                          "field-path": [
+                                            {
+                                              "kind": "literal",
+                                              "index": 7
+                                            }
+                                          ],
+                                          "arguments": [
+                                            {
+                                              "expr": "var",
+                                              "name": "tmp"
+                                            }
+                                          ],
+                                          "result-type": {
+                                            "type-name": "Tuple",
+                                            "types": [
+                                            ]
+                                          },
+                                          "vm-ops": [
+                                            {
+                                              "op": "idx",
+                                              "cached": false,
+                                              "pushPath": true,
+                                              "path": [
+                                                {
+                                                  "vm": "align",
+                                                  "value": 7,
+                                                  "bytes": 1
+                                                }
+                                              ]
+                                            },
+                                            {
+                                              "op": "addi",
+                                              "immediate": {
+                                                "vm": "value->int",
+                                                "value": {
+                                                  "vm": "ref",
+                                                  "type": {
+                                                    "type-name": "Uint",
+                                                    "maxval": 65535
+                                                  },
+                                                  "value": {
+                                                    "expr": "var",
+                                                    "name": "tmp"
+                                                  }
+                                                }
+                                              }
+                                            },
+                                            {
+                                              "op": "ins",
+                                              "cached": true,
+                                              "n": 1
+                                            }
+                                          ]
+                                        }
+                                      }
+                                    ]
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "stmt": "expr",
+            "value": {
+              "expr": "tuple",
+              "items": [
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "updateCommitment",
+      "internal-name": "updateCommitment",
+      "exported": true,
+      "pure": false,
+      "proof": true,
+      "arguments": [
+        {
+          "name": "didHash",
+          "type": {
+            "type-name": "Bytes",
+            "length": 32
+          }
+        },
+        {
+          "name": "newCommitment",
+          "type": {
+            "type-name": "Bytes",
+            "length": 32
+          }
+        },
+        {
+          "name": "issuerKeyHash",
+          "type": {
+            "type-name": "Bytes",
+            "length": 32
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "Tuple",
+        "types": [
+        ]
+      },
+      "body": {
+        "stmt": "seq",
+        "items": [
+          {
+            "stmt": "seq",
+            "items": [
+              {
+                "stmt": "expr",
+                "value": {
+                  "expr": "call",
+                  "function": "assertNotPaused",
+                  "arguments": [
+                  ]
+                }
+              },
+              {
+                "stmt": "expr",
+                "value": {
+                  "expr": "assert",
+                  "cond": {
+                    "expr": "neq",
+                    "type": {
+                      "type-name": "Bytes",
+                      "length": 32
+                    },
+                    "left": {
+                      "expr": "var",
+                      "name": "newCommitment"
+                    },
+                    "right": {
+                      "expr": "literal",
+                      "value": "0000000000000000000000000000000000000000000000000000000000000000"
+                    }
+                  },
+                  "message": "Invalid zero commitment"
+                }
+              },
+              {
+                "stmt": "seq",
+                "items": [
+                  {
+                    "stmt": "const",
+                    "binding": {
+                      "name": "dDidHash",
+                      "type": {
+                        "type-name": "Bytes",
+                        "length": 32
+                      }
+                    },
+                    "value": {
+                      "expr": "var",
+                      "name": "didHash"
+                    }
+                  },
+                  {
+                    "stmt": "seq",
+                    "items": [
+                      {
+                        "stmt": "expr",
+                        "value": {
+                          "expr": "assert",
+                          "cond": {
+                            "expr": "adt-op",
+                            "adt": "Map",
+                            "operation": "member",
+                            "op-class": "read",
+                            "field": "commitments",
+                            "field-path": [
+                              {
+                                "kind": "literal",
+                                "index": 2
+                              }
+                            ],
+                            "arguments": [
+                              {
+                                "expr": "var",
+                                "name": "dDidHash"
+                              }
+                            ],
+                            "result-type": {
+                              "type-name": "Boolean"
+                            },
+                            "vm-ops": [
+                              {
+                                "op": "dup",
+                                "n": 0
+                              },
+                              {
+                                "op": "idx",
+                                "cached": false,
+                                "pushPath": false,
+                                "path": [
+                                  {
+                                    "vm": "align",
+                                    "value": 2,
+                                    "bytes": 1
+                                  }
+                                ]
+                              },
+                              {
+                                "op": "push",
+                                "storage": false,
+                                "value": {
+                                  "vm": "state-value",
+                                  "kind": "cell",
+                                  "value": {
+                                    "vm": "ref",
+                                    "type": {
+                                      "type-name": "Bytes",
+                                      "length": 32
+                                    },
+                                    "value": {
+                                      "expr": "var",
+                                      "name": "dDidHash"
+                                    }
+                                  }
+                                }
+                              },
+                              {
+                                "op": "member"
+                              },
+                              {
+                                "op": "popeq",
+                                "cached": true,
+                                "result": null
+                              }
+                            ]
+                          },
+                          "message": "DID not found"
+                        }
+                      },
+                      {
+                        "stmt": "expr",
+                        "value": {
+                          "expr": "assert",
+                          "cond": {
+                            "expr": "eq",
+                            "type": {
+                              "type-name": "Enum",
+                              "name": "CommitmentStatus",
+                              "elements": [
+                                "INACTIVE",
+                                "ACTIVE",
+                                "EXPIRED"
+                              ]
+                            },
+                            "left": {
+                              "expr": "adt-op",
+                              "adt": "Map",
+                              "operation": "lookup",
+                              "op-class": "read",
+                              "field": "commitmentStatuses",
+                              "field-path": [
+                                {
+                                  "kind": "literal",
+                                  "index": 3
+                                }
+                              ],
+                              "arguments": [
+                                {
+                                  "expr": "var",
+                                  "name": "dDidHash"
+                                }
+                              ],
+                              "result-type": {
+                                "type-name": "Enum",
+                                "name": "CommitmentStatus",
+                                "elements": [
+                                  "INACTIVE",
+                                  "ACTIVE",
+                                  "EXPIRED"
+                                ]
+                              },
+                              "vm-ops": [
+                                {
+                                  "op": "dup",
+                                  "n": 0
+                                },
+                                {
+                                  "op": "idx",
+                                  "cached": false,
+                                  "pushPath": false,
+                                  "path": [
+                                    {
+                                      "vm": "align",
+                                      "value": 3,
+                                      "bytes": 1
+                                    }
+                                  ]
+                                },
+                                {
+                                  "op": "idx",
+                                  "cached": false,
+                                  "pushPath": false,
+                                  "path": [
+                                    {
+                                      "vm": "ref",
+                                      "type": {
+                                        "type-name": "Bytes",
+                                        "length": 32
+                                      },
+                                      "value": {
+                                        "expr": "var",
+                                        "name": "dDidHash"
+                                      }
+                                    }
+                                  ]
+                                },
+                                {
+                                  "op": "popeq",
+                                  "cached": false,
+                                  "result": null
+                                }
+                              ]
+                            },
+                            "right": {
+                              "expr": "enum-ref",
+                              "type": {
+                                "type-name": "Enum",
+                                "name": "CommitmentStatus",
+                                "elements": [
+                                  "INACTIVE",
+                                  "ACTIVE",
+                                  "EXPIRED"
+                                ]
+                              },
+                              "variant": "ACTIVE"
+                            }
+                          },
+                          "message": "Commitment not active"
+                        }
+                      },
+                      {
+                        "stmt": "seq",
+                        "items": [
+                          {
+                            "stmt": "const",
+                            "binding": {
+                              "name": "sk",
+                              "type": {
+                                "type-name": "Bytes",
+                                "length": 32
+                              }
+                            },
+                            "value": {
+                              "expr": "call",
+                              "function": "ownerSecretKey",
+                              "arguments": [
+                              ]
+                            }
+                          },
+                          {
+                            "stmt": "seq",
+                            "items": [
+                              {
+                                "stmt": "const",
+                                "binding": {
+                                  "name": "ownerHash",
+                                  "type": {
+                                    "type-name": "Bytes",
+                                    "length": 32
+                                  }
+                                },
+                                "value": {
+                                  "expr": "call",
+                                  "function": "deriveOwnerHash",
+                                  "arguments": [
+                                    {
+                                      "expr": "var",
+                                      "name": "sk"
+                                    }
+                                  ]
+                                }
+                              },
+                              {
+                                "stmt": "seq",
+                                "items": [
+                                  {
+                                    "stmt": "expr",
+                                    "value": {
+                                      "expr": "assert",
+                                      "cond": {
+                                        "expr": "eq",
+                                        "type": {
+                                          "type-name": "Bytes",
+                                          "length": 32
+                                        },
+                                        "left": {
+                                          "expr": "adt-op",
+                                          "adt": "Map",
+                                          "operation": "lookup",
+                                          "op-class": "read",
+                                          "field": "didOwners",
+                                          "field-path": [
+                                            {
+                                              "kind": "literal",
+                                              "index": 5
+                                            }
+                                          ],
+                                          "arguments": [
+                                            {
+                                              "expr": "var",
+                                              "name": "dDidHash"
+                                            }
+                                          ],
+                                          "result-type": {
+                                            "type-name": "Bytes",
+                                            "length": 32
+                                          },
+                                          "vm-ops": [
+                                            {
+                                              "op": "dup",
+                                              "n": 0
+                                            },
+                                            {
+                                              "op": "idx",
+                                              "cached": false,
+                                              "pushPath": false,
+                                              "path": [
+                                                {
+                                                  "vm": "align",
+                                                  "value": 5,
+                                                  "bytes": 1
+                                                }
+                                              ]
+                                            },
+                                            {
+                                              "op": "idx",
+                                              "cached": false,
+                                              "pushPath": false,
+                                              "path": [
+                                                {
+                                                  "vm": "ref",
+                                                  "type": {
+                                                    "type-name": "Bytes",
+                                                    "length": 32
+                                                  },
+                                                  "value": {
+                                                    "expr": "var",
+                                                    "name": "dDidHash"
+                                                  }
+                                                }
+                                              ]
+                                            },
+                                            {
+                                              "op": "popeq",
+                                              "cached": false,
+                                              "result": null
+                                            }
+                                          ]
+                                        },
+                                        "right": {
+                                          "expr": "var",
+                                          "name": "ownerHash"
+                                        }
+                                      },
+                                      "message": "Not the DID owner"
+                                    }
+                                  },
+                                  {
+                                    "stmt": "expr",
+                                    "value": {
+                                      "expr": "adt-op",
+                                      "adt": "Map",
+                                      "operation": "insert",
+                                      "op-class": "update",
+                                      "field": "commitments",
+                                      "field-path": [
+                                        {
+                                          "kind": "literal",
+                                          "index": 2
+                                        }
+                                      ],
+                                      "arguments": [
+                                        {
+                                          "expr": "var",
+                                          "name": "dDidHash"
+                                        },
+                                        {
+                                          "expr": "var",
+                                          "name": "newCommitment"
+                                        }
+                                      ],
+                                      "result-type": {
+                                        "type-name": "Tuple",
+                                        "types": [
+                                        ]
+                                      },
+                                      "vm-ops": [
+                                        {
+                                          "op": "idx",
+                                          "cached": false,
+                                          "pushPath": true,
+                                          "path": [
+                                            {
+                                              "vm": "align",
+                                              "value": 2,
+                                              "bytes": 1
+                                            }
+                                          ]
+                                        },
+                                        {
+                                          "op": "push",
+                                          "storage": false,
+                                          "value": {
+                                            "vm": "state-value",
+                                            "kind": "cell",
+                                            "value": {
+                                              "vm": "ref",
+                                              "type": {
+                                                "type-name": "Bytes",
+                                                "length": 32
+                                              },
+                                              "value": {
+                                                "expr": "var",
+                                                "name": "dDidHash"
+                                              }
+                                            }
+                                          }
+                                        },
+                                        {
+                                          "op": "push",
+                                          "storage": true,
+                                          "value": {
+                                            "vm": "state-value",
+                                            "kind": "adt",
+                                            "value": {
+                                              "vm": "ref",
+                                              "type": {
+                                                "type-name": "Bytes",
+                                                "length": 32
+                                              },
+                                              "value": {
+                                                "expr": "var",
+                                                "name": "newCommitment"
+                                              }
+                                            },
+                                            "type": {
+                                              "type-name": "Bytes",
+                                              "length": 32
+                                            }
+                                          }
+                                        },
+                                        {
+                                          "op": "ins",
+                                          "cached": false,
+                                          "n": 1
+                                        },
+                                        {
+                                          "op": "ins",
+                                          "cached": true,
+                                          "n": 1
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  {
+                                    "stmt": "expr",
+                                    "value": {
+                                      "expr": "adt-op",
+                                      "adt": "Map",
+                                      "operation": "insert",
+                                      "op-class": "update",
+                                      "field": "commitmentIssuers",
+                                      "field-path": [
+                                        {
+                                          "kind": "literal",
+                                          "index": 4
+                                        }
+                                      ],
+                                      "arguments": [
+                                        {
+                                          "expr": "var",
+                                          "name": "dDidHash"
+                                        },
+                                        {
+                                          "expr": "var",
+                                          "name": "issuerKeyHash"
+                                        }
+                                      ],
+                                      "result-type": {
+                                        "type-name": "Tuple",
+                                        "types": [
+                                        ]
+                                      },
+                                      "vm-ops": [
+                                        {
+                                          "op": "idx",
+                                          "cached": false,
+                                          "pushPath": true,
+                                          "path": [
+                                            {
+                                              "vm": "align",
+                                              "value": 4,
+                                              "bytes": 1
+                                            }
+                                          ]
+                                        },
+                                        {
+                                          "op": "push",
+                                          "storage": false,
+                                          "value": {
+                                            "vm": "state-value",
+                                            "kind": "cell",
+                                            "value": {
+                                              "vm": "ref",
+                                              "type": {
+                                                "type-name": "Bytes",
+                                                "length": 32
+                                              },
+                                              "value": {
+                                                "expr": "var",
+                                                "name": "dDidHash"
+                                              }
+                                            }
+                                          }
+                                        },
+                                        {
+                                          "op": "push",
+                                          "storage": true,
+                                          "value": {
+                                            "vm": "state-value",
+                                            "kind": "adt",
+                                            "value": {
+                                              "vm": "ref",
+                                              "type": {
+                                                "type-name": "Bytes",
+                                                "length": 32
+                                              },
+                                              "value": {
+                                                "expr": "var",
+                                                "name": "issuerKeyHash"
+                                              }
+                                            },
+                                            "type": {
+                                              "type-name": "Bytes",
+                                              "length": 32
+                                            }
+                                          }
+                                        },
+                                        {
+                                          "op": "ins",
+                                          "cached": false,
+                                          "n": 1
+                                        },
+                                        {
+                                          "op": "ins",
+                                          "cached": true,
+                                          "n": 1
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  {
+                                    "stmt": "expr",
+                                    "value": {
+                                      "expr": "adt-op",
+                                      "adt": "MerkleTree",
+                                      "operation": "insert",
+                                      "op-class": "update",
+                                      "field": "commitmentTree",
+                                      "field-path": [
+                                        {
+                                          "kind": "literal",
+                                          "index": 6
+                                        }
+                                      ],
+                                      "arguments": [
+                                        {
+                                          "expr": "var",
+                                          "name": "newCommitment"
+                                        }
+                                      ],
+                                      "result-type": {
+                                        "type-name": "Tuple",
+                                        "types": [
+                                        ]
+                                      },
+                                      "vm-ops": [
+                                        {
+                                          "op": "idx",
+                                          "cached": false,
+                                          "pushPath": true,
+                                          "path": [
+                                            {
+                                              "vm": "align",
+                                              "value": 6,
+                                              "bytes": 1
+                                            }
+                                          ]
+                                        },
+                                        {
+                                          "op": "idx",
+                                          "cached": false,
+                                          "pushPath": true,
+                                          "path": [
+                                            {
+                                              "vm": "align",
+                                              "value": 0,
+                                              "bytes": 1
+                                            }
+                                          ]
+                                        },
+                                        {
+                                          "op": "dup",
+                                          "n": 2
+                                        },
+                                        {
+                                          "op": "idx",
+                                          "cached": false,
+                                          "pushPath": false,
+                                          "path": [
+                                            {
+                                              "vm": "align",
+                                              "value": 1,
+                                              "bytes": 1
+                                            }
+                                          ]
+                                        },
+                                        {
+                                          "op": "push",
+                                          "storage": true,
+                                          "value": {
+                                            "vm": "state-value",
+                                            "kind": "cell",
+                                            "value": {
+                                              "vm": "leaf-hash",
+                                              "value": {
+                                                "vm": "ref",
+                                                "type": {
+                                                  "type-name": "Bytes",
+                                                  "length": 32
+                                                },
+                                                "value": {
+                                                  "expr": "var",
+                                                  "name": "newCommitment"
+                                                }
+                                              }
+                                            }
+                                          }
+                                        },
+                                        {
+                                          "op": "ins",
+                                          "cached": false,
+                                          "n": 1
+                                        },
+                                        {
+                                          "op": "ins",
+                                          "cached": true,
+                                          "n": 1
+                                        },
+                                        {
+                                          "op": "idx",
+                                          "cached": false,
+                                          "pushPath": true,
+                                          "path": [
+                                            {
+                                              "vm": "align",
+                                              "value": 1,
+                                              "bytes": 1
+                                            }
+                                          ]
+                                        },
+                                        {
+                                          "op": "addi",
+                                          "immediate": 1
+                                        },
+                                        {
+                                          "op": "ins",
+                                          "cached": true,
+                                          "n": 2
+                                        }
+                                      ]
+                                    }
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "stmt": "expr",
+            "value": {
+              "expr": "tuple",
+              "items": [
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "adminUpdateCommitment",
+      "internal-name": "adminUpdateCommitment",
+      "exported": true,
+      "pure": false,
+      "proof": true,
+      "arguments": [
+        {
+          "name": "didHash",
+          "type": {
+            "type-name": "Bytes",
+            "length": 32
+          }
+        },
+        {
+          "name": "newCommitment",
+          "type": {
+            "type-name": "Bytes",
+            "length": 32
+          }
+        },
+        {
+          "name": "issuerKeyHash",
+          "type": {
+            "type-name": "Bytes",
+            "length": 32
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "Tuple",
+        "types": [
+        ]
+      },
+      "body": {
+        "stmt": "seq",
+        "items": [
+          {
+            "stmt": "seq",
+            "items": [
+              {
+                "stmt": "expr",
+                "value": {
+                  "expr": "call",
+                  "function": "assertOnlyOwner",
+                  "arguments": [
+                  ]
+                }
+              },
+              {
+                "stmt": "seq",
+                "items": [
+                  {
+                    "stmt": "const",
+                    "binding": {
+                      "name": "dDidHash",
+                      "type": {
+                        "type-name": "Bytes",
+                        "length": 32
+                      }
+                    },
+                    "value": {
+                      "expr": "var",
+                      "name": "didHash"
+                    }
+                  },
+                  {
+                    "stmt": "seq",
+                    "items": [
+                      {
+                        "stmt": "expr",
+                        "value": {
+                          "expr": "assert",
+                          "cond": {
+                            "expr": "adt-op",
+                            "adt": "Map",
+                            "operation": "member",
+                            "op-class": "read",
+                            "field": "commitments",
+                            "field-path": [
+                              {
+                                "kind": "literal",
+                                "index": 2
+                              }
+                            ],
+                            "arguments": [
+                              {
+                                "expr": "var",
+                                "name": "dDidHash"
+                              }
+                            ],
+                            "result-type": {
+                              "type-name": "Boolean"
+                            },
+                            "vm-ops": [
+                              {
+                                "op": "dup",
+                                "n": 0
+                              },
+                              {
+                                "op": "idx",
+                                "cached": false,
+                                "pushPath": false,
+                                "path": [
+                                  {
+                                    "vm": "align",
+                                    "value": 2,
+                                    "bytes": 1
+                                  }
+                                ]
+                              },
+                              {
+                                "op": "push",
+                                "storage": false,
+                                "value": {
+                                  "vm": "state-value",
+                                  "kind": "cell",
+                                  "value": {
+                                    "vm": "ref",
+                                    "type": {
+                                      "type-name": "Bytes",
+                                      "length": 32
+                                    },
+                                    "value": {
+                                      "expr": "var",
+                                      "name": "dDidHash"
+                                    }
+                                  }
+                                }
+                              },
+                              {
+                                "op": "member"
+                              },
+                              {
+                                "op": "popeq",
+                                "cached": true,
+                                "result": null
+                              }
+                            ]
+                          },
+                          "message": "DID not found"
+                        }
+                      },
+                      {
+                        "stmt": "expr",
+                        "value": {
+                          "expr": "adt-op",
+                          "adt": "Map",
+                          "operation": "insert",
+                          "op-class": "update",
+                          "field": "commitments",
+                          "field-path": [
+                            {
+                              "kind": "literal",
+                              "index": 2
+                            }
+                          ],
+                          "arguments": [
+                            {
+                              "expr": "var",
+                              "name": "dDidHash"
+                            },
+                            {
+                              "expr": "var",
+                              "name": "newCommitment"
+                            }
+                          ],
+                          "result-type": {
+                            "type-name": "Tuple",
+                            "types": [
+                            ]
+                          },
+                          "vm-ops": [
+                            {
+                              "op": "idx",
+                              "cached": false,
+                              "pushPath": true,
+                              "path": [
+                                {
+                                  "vm": "align",
+                                  "value": 2,
+                                  "bytes": 1
+                                }
+                              ]
+                            },
+                            {
+                              "op": "push",
+                              "storage": false,
+                              "value": {
+                                "vm": "state-value",
+                                "kind": "cell",
+                                "value": {
+                                  "vm": "ref",
+                                  "type": {
+                                    "type-name": "Bytes",
+                                    "length": 32
+                                  },
+                                  "value": {
+                                    "expr": "var",
+                                    "name": "dDidHash"
+                                  }
+                                }
+                              }
+                            },
+                            {
+                              "op": "push",
+                              "storage": true,
+                              "value": {
+                                "vm": "state-value",
+                                "kind": "adt",
+                                "value": {
+                                  "vm": "ref",
+                                  "type": {
+                                    "type-name": "Bytes",
+                                    "length": 32
+                                  },
+                                  "value": {
+                                    "expr": "var",
+                                    "name": "newCommitment"
+                                  }
+                                },
+                                "type": {
+                                  "type-name": "Bytes",
+                                  "length": 32
+                                }
+                              }
+                            },
+                            {
+                              "op": "ins",
+                              "cached": false,
+                              "n": 1
+                            },
+                            {
+                              "op": "ins",
+                              "cached": true,
+                              "n": 1
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "stmt": "expr",
+                        "value": {
+                          "expr": "adt-op",
+                          "adt": "Map",
+                          "operation": "insert",
+                          "op-class": "update",
+                          "field": "commitmentStatuses",
+                          "field-path": [
+                            {
+                              "kind": "literal",
+                              "index": 3
+                            }
+                          ],
+                          "arguments": [
+                            {
+                              "expr": "var",
+                              "name": "dDidHash"
+                            },
+                            {
+                              "expr": "enum-ref",
+                              "type": {
+                                "type-name": "Enum",
+                                "name": "CommitmentStatus",
+                                "elements": [
+                                  "INACTIVE",
+                                  "ACTIVE",
+                                  "EXPIRED"
+                                ]
+                              },
+                              "variant": "ACTIVE"
+                            }
+                          ],
+                          "result-type": {
+                            "type-name": "Tuple",
+                            "types": [
+                            ]
+                          },
+                          "vm-ops": [
+                            {
+                              "op": "idx",
+                              "cached": false,
+                              "pushPath": true,
+                              "path": [
+                                {
+                                  "vm": "align",
+                                  "value": 3,
+                                  "bytes": 1
+                                }
+                              ]
+                            },
+                            {
+                              "op": "push",
+                              "storage": false,
+                              "value": {
+                                "vm": "state-value",
+                                "kind": "cell",
+                                "value": {
+                                  "vm": "ref",
+                                  "type": {
+                                    "type-name": "Bytes",
+                                    "length": 32
+                                  },
+                                  "value": {
+                                    "expr": "var",
+                                    "name": "dDidHash"
+                                  }
+                                }
+                              }
+                            },
+                            {
+                              "op": "push",
+                              "storage": true,
+                              "value": {
+                                "vm": "state-value",
+                                "kind": "adt",
+                                "value": {
+                                  "vm": "ref",
+                                  "type": {
+                                    "type-name": "Enum",
+                                    "name": "CommitmentStatus",
+                                    "elements": [
+                                      "INACTIVE",
+                                      "ACTIVE",
+                                      "EXPIRED"
+                                    ]
+                                  },
+                                  "value": {
+                                    "expr": "enum-ref",
+                                    "type": {
+                                      "type-name": "Enum",
+                                      "name": "CommitmentStatus",
+                                      "elements": [
+                                        "INACTIVE",
+                                        "ACTIVE",
+                                        "EXPIRED"
+                                      ]
+                                    },
+                                    "variant": "ACTIVE"
+                                  }
+                                },
+                                "type": {
+                                  "type-name": "Enum",
+                                  "name": "CommitmentStatus",
+                                  "elements": [
+                                    "INACTIVE",
+                                    "ACTIVE",
+                                    "EXPIRED"
+                                  ]
+                                }
+                              }
+                            },
+                            {
+                              "op": "ins",
+                              "cached": false,
+                              "n": 1
+                            },
+                            {
+                              "op": "ins",
+                              "cached": true,
+                              "n": 1
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "stmt": "expr",
+                        "value": {
+                          "expr": "adt-op",
+                          "adt": "Map",
+                          "operation": "insert",
+                          "op-class": "update",
+                          "field": "commitmentIssuers",
+                          "field-path": [
+                            {
+                              "kind": "literal",
+                              "index": 4
+                            }
+                          ],
+                          "arguments": [
+                            {
+                              "expr": "var",
+                              "name": "dDidHash"
+                            },
+                            {
+                              "expr": "var",
+                              "name": "issuerKeyHash"
+                            }
+                          ],
+                          "result-type": {
+                            "type-name": "Tuple",
+                            "types": [
+                            ]
+                          },
+                          "vm-ops": [
+                            {
+                              "op": "idx",
+                              "cached": false,
+                              "pushPath": true,
+                              "path": [
+                                {
+                                  "vm": "align",
+                                  "value": 4,
+                                  "bytes": 1
+                                }
+                              ]
+                            },
+                            {
+                              "op": "push",
+                              "storage": false,
+                              "value": {
+                                "vm": "state-value",
+                                "kind": "cell",
+                                "value": {
+                                  "vm": "ref",
+                                  "type": {
+                                    "type-name": "Bytes",
+                                    "length": 32
+                                  },
+                                  "value": {
+                                    "expr": "var",
+                                    "name": "dDidHash"
+                                  }
+                                }
+                              }
+                            },
+                            {
+                              "op": "push",
+                              "storage": true,
+                              "value": {
+                                "vm": "state-value",
+                                "kind": "adt",
+                                "value": {
+                                  "vm": "ref",
+                                  "type": {
+                                    "type-name": "Bytes",
+                                    "length": 32
+                                  },
+                                  "value": {
+                                    "expr": "var",
+                                    "name": "issuerKeyHash"
+                                  }
+                                },
+                                "type": {
+                                  "type-name": "Bytes",
+                                  "length": 32
+                                }
+                              }
+                            },
+                            {
+                              "op": "ins",
+                              "cached": false,
+                              "n": 1
+                            },
+                            {
+                              "op": "ins",
+                              "cached": true,
+                              "n": 1
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "stmt": "expr",
+                        "value": {
+                          "expr": "adt-op",
+                          "adt": "MerkleTree",
+                          "operation": "insert",
+                          "op-class": "update",
+                          "field": "commitmentTree",
+                          "field-path": [
+                            {
+                              "kind": "literal",
+                              "index": 6
+                            }
+                          ],
+                          "arguments": [
+                            {
+                              "expr": "var",
+                              "name": "newCommitment"
+                            }
+                          ],
+                          "result-type": {
+                            "type-name": "Tuple",
+                            "types": [
+                            ]
+                          },
+                          "vm-ops": [
+                            {
+                              "op": "idx",
+                              "cached": false,
+                              "pushPath": true,
+                              "path": [
+                                {
+                                  "vm": "align",
+                                  "value": 6,
+                                  "bytes": 1
+                                }
+                              ]
+                            },
+                            {
+                              "op": "idx",
+                              "cached": false,
+                              "pushPath": true,
+                              "path": [
+                                {
+                                  "vm": "align",
+                                  "value": 0,
+                                  "bytes": 1
+                                }
+                              ]
+                            },
+                            {
+                              "op": "dup",
+                              "n": 2
+                            },
+                            {
+                              "op": "idx",
+                              "cached": false,
+                              "pushPath": false,
+                              "path": [
+                                {
+                                  "vm": "align",
+                                  "value": 1,
+                                  "bytes": 1
+                                }
+                              ]
+                            },
+                            {
+                              "op": "push",
+                              "storage": true,
+                              "value": {
+                                "vm": "state-value",
+                                "kind": "cell",
+                                "value": {
+                                  "vm": "leaf-hash",
+                                  "value": {
+                                    "vm": "ref",
+                                    "type": {
+                                      "type-name": "Bytes",
+                                      "length": 32
+                                    },
+                                    "value": {
+                                      "expr": "var",
+                                      "name": "newCommitment"
+                                    }
+                                  }
+                                }
+                              }
+                            },
+                            {
+                              "op": "ins",
+                              "cached": false,
+                              "n": 1
+                            },
+                            {
+                              "op": "ins",
+                              "cached": true,
+                              "n": 1
+                            },
+                            {
+                              "op": "idx",
+                              "cached": false,
+                              "pushPath": true,
+                              "path": [
+                                {
+                                  "vm": "align",
+                                  "value": 1,
+                                  "bytes": 1
+                                }
+                              ]
+                            },
+                            {
+                              "op": "addi",
+                              "immediate": 1
+                            },
+                            {
+                              "op": "ins",
+                              "cached": true,
+                              "n": 2
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "stmt": "expr",
+            "value": {
+              "expr": "tuple",
+              "items": [
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "getCommitment",
+      "internal-name": "getCommitment",
+      "exported": true,
+      "pure": false,
+      "proof": true,
+      "arguments": [
+        {
+          "name": "didHash",
+          "type": {
+            "type-name": "Bytes",
+            "length": 32
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "Bytes",
+        "length": 32
+      },
+      "body": {
+        "stmt": "seq",
+        "items": [
+          {
+            "stmt": "const",
+            "binding": {
+              "name": "dDidHash",
+              "type": {
+                "type-name": "Bytes",
+                "length": 32
+              }
+            },
+            "value": {
+              "expr": "var",
+              "name": "didHash"
+            }
+          },
+          {
+            "stmt": "seq",
+            "items": [
+              {
+                "stmt": "expr",
+                "value": {
+                  "expr": "assert",
+                  "cond": {
+                    "expr": "adt-op",
+                    "adt": "Map",
+                    "operation": "member",
+                    "op-class": "read",
+                    "field": "commitments",
+                    "field-path": [
+                      {
+                        "kind": "literal",
+                        "index": 2
+                      }
+                    ],
+                    "arguments": [
+                      {
+                        "expr": "var",
+                        "name": "dDidHash"
+                      }
+                    ],
+                    "result-type": {
+                      "type-name": "Boolean"
+                    },
+                    "vm-ops": [
+                      {
+                        "op": "dup",
+                        "n": 0
+                      },
+                      {
+                        "op": "idx",
+                        "cached": false,
+                        "pushPath": false,
+                        "path": [
+                          {
+                            "vm": "align",
+                            "value": 2,
+                            "bytes": 1
+                          }
+                        ]
+                      },
+                      {
+                        "op": "push",
+                        "storage": false,
+                        "value": {
+                          "vm": "state-value",
+                          "kind": "cell",
+                          "value": {
+                            "vm": "ref",
+                            "type": {
+                              "type-name": "Bytes",
+                              "length": 32
+                            },
+                            "value": {
+                              "expr": "var",
+                              "name": "dDidHash"
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "op": "member"
+                      },
+                      {
+                        "op": "popeq",
+                        "cached": true,
+                        "result": null
+                      }
+                    ]
+                  },
+                  "message": "DID not found"
+                }
+              },
+              {
+                "stmt": "expr",
+                "value": {
+                  "expr": "adt-op",
+                  "adt": "Map",
+                  "operation": "lookup",
+                  "op-class": "read",
+                  "field": "commitments",
+                  "field-path": [
+                    {
+                      "kind": "literal",
+                      "index": 2
+                    }
+                  ],
+                  "arguments": [
+                    {
+                      "expr": "var",
+                      "name": "dDidHash"
+                    }
+                  ],
+                  "result-type": {
+                    "type-name": "Bytes",
+                    "length": 32
+                  },
+                  "vm-ops": [
+                    {
+                      "op": "dup",
+                      "n": 0
+                    },
+                    {
+                      "op": "idx",
+                      "cached": false,
+                      "pushPath": false,
+                      "path": [
+                        {
+                          "vm": "align",
+                          "value": 2,
+                          "bytes": 1
+                        }
+                      ]
+                    },
+                    {
+                      "op": "idx",
+                      "cached": false,
+                      "pushPath": false,
+                      "path": [
+                        {
+                          "vm": "ref",
+                          "type": {
+                            "type-name": "Bytes",
+                            "length": 32
+                          },
+                          "value": {
+                            "expr": "var",
+                            "name": "dDidHash"
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "op": "popeq",
+                      "cached": false,
+                      "result": null
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "getCommitmentStatus",
+      "internal-name": "getCommitmentStatus",
+      "exported": true,
+      "pure": false,
+      "proof": true,
+      "arguments": [
+        {
+          "name": "didHash",
+          "type": {
+            "type-name": "Bytes",
+            "length": 32
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "Enum",
+        "name": "CommitmentStatus",
+        "elements": [
+          "INACTIVE",
+          "ACTIVE",
+          "EXPIRED"
+        ]
+      },
+      "body": {
+        "stmt": "seq",
+        "items": [
+          {
+            "stmt": "const",
+            "binding": {
+              "name": "dDidHash",
+              "type": {
+                "type-name": "Bytes",
+                "length": 32
+              }
+            },
+            "value": {
+              "expr": "var",
+              "name": "didHash"
+            }
+          },
+          {
+            "stmt": "if",
+            "cond": {
+              "expr": "not",
+              "value": {
+                "expr": "adt-op",
+                "adt": "Map",
+                "operation": "member",
+                "op-class": "read",
+                "field": "commitmentStatuses",
+                "field-path": [
+                  {
+                    "kind": "literal",
+                    "index": 3
+                  }
+                ],
+                "arguments": [
+                  {
+                    "expr": "var",
+                    "name": "dDidHash"
+                  }
+                ],
+                "result-type": {
+                  "type-name": "Boolean"
+                },
+                "vm-ops": [
+                  {
+                    "op": "dup",
+                    "n": 0
+                  },
+                  {
+                    "op": "idx",
+                    "cached": false,
+                    "pushPath": false,
+                    "path": [
+                      {
+                        "vm": "align",
+                        "value": 3,
+                        "bytes": 1
+                      }
+                    ]
+                  },
+                  {
+                    "op": "push",
+                    "storage": false,
+                    "value": {
+                      "vm": "state-value",
+                      "kind": "cell",
+                      "value": {
+                        "vm": "ref",
+                        "type": {
+                          "type-name": "Bytes",
+                          "length": 32
+                        },
+                        "value": {
+                          "expr": "var",
+                          "name": "dDidHash"
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "op": "member"
+                  },
+                  {
+                    "op": "popeq",
+                    "cached": true,
+                    "result": null
+                  }
+                ]
+              }
+            },
+            "then": {
+              "stmt": "expr",
+              "value": {
+                "expr": "enum-ref",
+                "type": {
+                  "type-name": "Enum",
+                  "name": "CommitmentStatus",
+                  "elements": [
+                    "INACTIVE",
+                    "ACTIVE",
+                    "EXPIRED"
+                  ]
+                },
+                "variant": "INACTIVE"
+              }
+            },
+            "else": {
+              "stmt": "expr",
+              "value": {
+                "expr": "adt-op",
+                "adt": "Map",
+                "operation": "lookup",
+                "op-class": "read",
+                "field": "commitmentStatuses",
+                "field-path": [
+                  {
+                    "kind": "literal",
+                    "index": 3
+                  }
+                ],
+                "arguments": [
+                  {
+                    "expr": "var",
+                    "name": "dDidHash"
+                  }
+                ],
+                "result-type": {
+                  "type-name": "Enum",
+                  "name": "CommitmentStatus",
+                  "elements": [
+                    "INACTIVE",
+                    "ACTIVE",
+                    "EXPIRED"
+                  ]
+                },
+                "vm-ops": [
+                  {
+                    "op": "dup",
+                    "n": 0
+                  },
+                  {
+                    "op": "idx",
+                    "cached": false,
+                    "pushPath": false,
+                    "path": [
+                      {
+                        "vm": "align",
+                        "value": 3,
+                        "bytes": 1
+                      }
+                    ]
+                  },
+                  {
+                    "op": "idx",
+                    "cached": false,
+                    "pushPath": false,
+                    "path": [
+                      {
+                        "vm": "ref",
+                        "type": {
+                          "type-name": "Bytes",
+                          "length": 32
+                        },
+                        "value": {
+                          "expr": "var",
+                          "name": "dDidHash"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "op": "popeq",
+                    "cached": false,
+                    "result": null
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "getCommitmentIssuer",
+      "internal-name": "getCommitmentIssuer",
+      "exported": true,
+      "pure": false,
+      "proof": true,
+      "arguments": [
+        {
+          "name": "didHash",
+          "type": {
+            "type-name": "Bytes",
+            "length": 32
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "Bytes",
+        "length": 32
+      },
+      "body": {
+        "stmt": "seq",
+        "items": [
+          {
+            "stmt": "const",
+            "binding": {
+              "name": "dDidHash",
+              "type": {
+                "type-name": "Bytes",
+                "length": 32
+              }
+            },
+            "value": {
+              "expr": "var",
+              "name": "didHash"
+            }
+          },
+          {
+            "stmt": "seq",
+            "items": [
+              {
+                "stmt": "expr",
+                "value": {
+                  "expr": "assert",
+                  "cond": {
+                    "expr": "adt-op",
+                    "adt": "Map",
+                    "operation": "member",
+                    "op-class": "read",
+                    "field": "commitmentIssuers",
+                    "field-path": [
+                      {
+                        "kind": "literal",
+                        "index": 4
+                      }
+                    ],
+                    "arguments": [
+                      {
+                        "expr": "var",
+                        "name": "dDidHash"
+                      }
+                    ],
+                    "result-type": {
+                      "type-name": "Boolean"
+                    },
+                    "vm-ops": [
+                      {
+                        "op": "dup",
+                        "n": 0
+                      },
+                      {
+                        "op": "idx",
+                        "cached": false,
+                        "pushPath": false,
+                        "path": [
+                          {
+                            "vm": "align",
+                            "value": 4,
+                            "bytes": 1
+                          }
+                        ]
+                      },
+                      {
+                        "op": "push",
+                        "storage": false,
+                        "value": {
+                          "vm": "state-value",
+                          "kind": "cell",
+                          "value": {
+                            "vm": "ref",
+                            "type": {
+                              "type-name": "Bytes",
+                              "length": 32
+                            },
+                            "value": {
+                              "expr": "var",
+                              "name": "dDidHash"
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "op": "member"
+                      },
+                      {
+                        "op": "popeq",
+                        "cached": true,
+                        "result": null
+                      }
+                    ]
+                  },
+                  "message": "DID not found"
+                }
+              },
+              {
+                "stmt": "expr",
+                "value": {
+                  "expr": "adt-op",
+                  "adt": "Map",
+                  "operation": "lookup",
+                  "op-class": "read",
+                  "field": "commitmentIssuers",
+                  "field-path": [
+                    {
+                      "kind": "literal",
+                      "index": 4
+                    }
+                  ],
+                  "arguments": [
+                    {
+                      "expr": "var",
+                      "name": "dDidHash"
+                    }
+                  ],
+                  "result-type": {
+                    "type-name": "Bytes",
+                    "length": 32
+                  },
+                  "vm-ops": [
+                    {
+                      "op": "dup",
+                      "n": 0
+                    },
+                    {
+                      "op": "idx",
+                      "cached": false,
+                      "pushPath": false,
+                      "path": [
+                        {
+                          "vm": "align",
+                          "value": 4,
+                          "bytes": 1
+                        }
+                      ]
+                    },
+                    {
+                      "op": "idx",
+                      "cached": false,
+                      "pushPath": false,
+                      "path": [
+                        {
+                          "vm": "ref",
+                          "type": {
+                            "type-name": "Bytes",
+                            "length": 32
+                          },
+                          "value": {
+                            "expr": "var",
+                            "name": "dDidHash"
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "op": "popeq",
+                      "cached": false,
+                      "result": null
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "expireCommitment",
+      "internal-name": "expireCommitment",
+      "exported": true,
+      "pure": false,
+      "proof": true,
+      "arguments": [
+        {
+          "name": "didHash",
+          "type": {
+            "type-name": "Bytes",
+            "length": 32
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "Tuple",
+        "types": [
+        ]
+      },
+      "body": {
+        "stmt": "seq",
+        "items": [
+          {
+            "stmt": "seq",
+            "items": [
+              {
+                "stmt": "expr",
+                "value": {
+                  "expr": "call",
+                  "function": "assertOnlyOwner",
+                  "arguments": [
+                  ]
+                }
+              },
+              {
+                "stmt": "seq",
+                "items": [
+                  {
+                    "stmt": "const",
+                    "binding": {
+                      "name": "dDidHash",
+                      "type": {
+                        "type-name": "Bytes",
+                        "length": 32
+                      }
+                    },
+                    "value": {
+                      "expr": "var",
+                      "name": "didHash"
+                    }
+                  },
+                  {
+                    "stmt": "seq",
+                    "items": [
+                      {
+                        "stmt": "expr",
+                        "value": {
+                          "expr": "assert",
+                          "cond": {
+                            "expr": "adt-op",
+                            "adt": "Map",
+                            "operation": "member",
+                            "op-class": "read",
+                            "field": "commitments",
+                            "field-path": [
+                              {
+                                "kind": "literal",
+                                "index": 2
+                              }
+                            ],
+                            "arguments": [
+                              {
+                                "expr": "var",
+                                "name": "dDidHash"
+                              }
+                            ],
+                            "result-type": {
+                              "type-name": "Boolean"
+                            },
+                            "vm-ops": [
+                              {
+                                "op": "dup",
+                                "n": 0
+                              },
+                              {
+                                "op": "idx",
+                                "cached": false,
+                                "pushPath": false,
+                                "path": [
+                                  {
+                                    "vm": "align",
+                                    "value": 2,
+                                    "bytes": 1
+                                  }
+                                ]
+                              },
+                              {
+                                "op": "push",
+                                "storage": false,
+                                "value": {
+                                  "vm": "state-value",
+                                  "kind": "cell",
+                                  "value": {
+                                    "vm": "ref",
+                                    "type": {
+                                      "type-name": "Bytes",
+                                      "length": 32
+                                    },
+                                    "value": {
+                                      "expr": "var",
+                                      "name": "dDidHash"
+                                    }
+                                  }
+                                }
+                              },
+                              {
+                                "op": "member"
+                              },
+                              {
+                                "op": "popeq",
+                                "cached": true,
+                                "result": null
+                              }
+                            ]
+                          },
+                          "message": "DID not found"
+                        }
+                      },
+                      {
+                        "stmt": "expr",
+                        "value": {
+                          "expr": "assert",
+                          "cond": {
+                            "expr": "eq",
+                            "type": {
+                              "type-name": "Enum",
+                              "name": "CommitmentStatus",
+                              "elements": [
+                                "INACTIVE",
+                                "ACTIVE",
+                                "EXPIRED"
+                              ]
+                            },
+                            "left": {
+                              "expr": "adt-op",
+                              "adt": "Map",
+                              "operation": "lookup",
+                              "op-class": "read",
+                              "field": "commitmentStatuses",
+                              "field-path": [
+                                {
+                                  "kind": "literal",
+                                  "index": 3
+                                }
+                              ],
+                              "arguments": [
+                                {
+                                  "expr": "var",
+                                  "name": "dDidHash"
+                                }
+                              ],
+                              "result-type": {
+                                "type-name": "Enum",
+                                "name": "CommitmentStatus",
+                                "elements": [
+                                  "INACTIVE",
+                                  "ACTIVE",
+                                  "EXPIRED"
+                                ]
+                              },
+                              "vm-ops": [
+                                {
+                                  "op": "dup",
+                                  "n": 0
+                                },
+                                {
+                                  "op": "idx",
+                                  "cached": false,
+                                  "pushPath": false,
+                                  "path": [
+                                    {
+                                      "vm": "align",
+                                      "value": 3,
+                                      "bytes": 1
+                                    }
+                                  ]
+                                },
+                                {
+                                  "op": "idx",
+                                  "cached": false,
+                                  "pushPath": false,
+                                  "path": [
+                                    {
+                                      "vm": "ref",
+                                      "type": {
+                                        "type-name": "Bytes",
+                                        "length": 32
+                                      },
+                                      "value": {
+                                        "expr": "var",
+                                        "name": "dDidHash"
+                                      }
+                                    }
+                                  ]
+                                },
+                                {
+                                  "op": "popeq",
+                                  "cached": false,
+                                  "result": null
+                                }
+                              ]
+                            },
+                            "right": {
+                              "expr": "enum-ref",
+                              "type": {
+                                "type-name": "Enum",
+                                "name": "CommitmentStatus",
+                                "elements": [
+                                  "INACTIVE",
+                                  "ACTIVE",
+                                  "EXPIRED"
+                                ]
+                              },
+                              "variant": "ACTIVE"
+                            }
+                          },
+                          "message": "Commitment not active"
+                        }
+                      },
+                      {
+                        "stmt": "expr",
+                        "value": {
+                          "expr": "adt-op",
+                          "adt": "Map",
+                          "operation": "insert",
+                          "op-class": "update",
+                          "field": "commitmentStatuses",
+                          "field-path": [
+                            {
+                              "kind": "literal",
+                              "index": 3
+                            }
+                          ],
+                          "arguments": [
+                            {
+                              "expr": "var",
+                              "name": "dDidHash"
+                            },
+                            {
+                              "expr": "enum-ref",
+                              "type": {
+                                "type-name": "Enum",
+                                "name": "CommitmentStatus",
+                                "elements": [
+                                  "INACTIVE",
+                                  "ACTIVE",
+                                  "EXPIRED"
+                                ]
+                              },
+                              "variant": "EXPIRED"
+                            }
+                          ],
+                          "result-type": {
+                            "type-name": "Tuple",
+                            "types": [
+                            ]
+                          },
+                          "vm-ops": [
+                            {
+                              "op": "idx",
+                              "cached": false,
+                              "pushPath": true,
+                              "path": [
+                                {
+                                  "vm": "align",
+                                  "value": 3,
+                                  "bytes": 1
+                                }
+                              ]
+                            },
+                            {
+                              "op": "push",
+                              "storage": false,
+                              "value": {
+                                "vm": "state-value",
+                                "kind": "cell",
+                                "value": {
+                                  "vm": "ref",
+                                  "type": {
+                                    "type-name": "Bytes",
+                                    "length": 32
+                                  },
+                                  "value": {
+                                    "expr": "var",
+                                    "name": "dDidHash"
+                                  }
+                                }
+                              }
+                            },
+                            {
+                              "op": "push",
+                              "storage": true,
+                              "value": {
+                                "vm": "state-value",
+                                "kind": "adt",
+                                "value": {
+                                  "vm": "ref",
+                                  "type": {
+                                    "type-name": "Enum",
+                                    "name": "CommitmentStatus",
+                                    "elements": [
+                                      "INACTIVE",
+                                      "ACTIVE",
+                                      "EXPIRED"
+                                    ]
+                                  },
+                                  "value": {
+                                    "expr": "enum-ref",
+                                    "type": {
+                                      "type-name": "Enum",
+                                      "name": "CommitmentStatus",
+                                      "elements": [
+                                        "INACTIVE",
+                                        "ACTIVE",
+                                        "EXPIRED"
+                                      ]
+                                    },
+                                    "variant": "EXPIRED"
+                                  }
+                                },
+                                "type": {
+                                  "type-name": "Enum",
+                                  "name": "CommitmentStatus",
+                                  "elements": [
+                                    "INACTIVE",
+                                    "ACTIVE",
+                                    "EXPIRED"
+                                  ]
+                                }
+                              }
+                            },
+                            {
+                              "op": "ins",
+                              "cached": false,
+                              "n": 1
+                            },
+                            {
+                              "op": "ins",
+                              "cached": true,
+                              "n": 1
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "stmt": "expr",
+            "value": {
+              "expr": "tuple",
+              "items": [
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "pause",
+      "internal-name": "pause",
+      "exported": true,
+      "pure": false,
+      "proof": true,
+      "arguments": [
+      ],
+      "result-type": {
+        "type-name": "Tuple",
+        "types": [
+        ]
+      },
+      "body": {
+        "stmt": "seq",
+        "items": [
+          {
+            "stmt": "expr",
+            "value": {
+              "expr": "call",
+              "function": "assertOnlyOwner",
+              "arguments": [
+              ]
+            }
+          },
+          {
+            "stmt": "expr",
+            "value": {
+              "expr": "assert",
+              "cond": {
+                "expr": "not",
+                "value": {
+                  "expr": "adt-op",
+                  "adt": "Cell",
+                  "operation": "read",
+                  "op-class": "read",
+                  "field": "paused",
+                  "field-path": [
+                    {
+                      "kind": "literal",
+                      "index": 1
+                    }
+                  ],
+                  "arguments": [
+                  ],
+                  "result-type": {
+                    "type-name": "Boolean"
+                  },
+                  "vm-ops": [
+                    {
+                      "op": "dup",
+                      "n": 0
+                    },
+                    {
+                      "op": "idx",
+                      "cached": false,
+                      "pushPath": false,
+                      "path": [
+                        {
+                          "vm": "align",
+                          "value": 1,
+                          "bytes": 1
+                        }
+                      ]
+                    },
+                    {
+                      "op": "popeq",
+                      "cached": false,
+                      "result": null
+                    }
+                  ]
+                }
+              },
+              "message": "Already paused"
+            }
+          },
+          {
+            "stmt": "expr",
+            "value": {
+              "expr": "adt-op",
+              "adt": "Cell",
+              "operation": "write",
+              "op-class": "write",
+              "field": "paused",
+              "field-path": [
+                {
+                  "kind": "literal",
+                  "index": 1
+                }
+              ],
+              "arguments": [
+                {
+                  "expr": "literal",
+                  "value": true
+                }
+              ],
+              "result-type": {
+                "type-name": "Tuple",
+                "types": [
+                ]
+              },
+              "vm-ops": [
+                {
+                  "op": "push",
+                  "storage": false,
+                  "value": {
+                    "vm": "state-value",
+                    "kind": "cell",
+                    "value": {
+                      "vm": "align",
+                      "value": 1,
+                      "bytes": 1
+                    }
+                  }
+                },
+                {
+                  "op": "push",
+                  "storage": true,
+                  "value": {
+                    "vm": "state-value",
+                    "kind": "cell",
+                    "value": {
+                      "vm": "ref",
+                      "type": {
+                        "type-name": "Boolean"
+                      },
+                      "value": {
+                        "expr": "literal",
+                        "value": true
+                      }
+                    }
+                  }
+                },
+                {
+                  "op": "ins",
+                  "cached": false,
+                  "n": 1
+                }
+              ]
+            }
+          },
+          {
+            "stmt": "expr",
+            "value": {
+              "expr": "tuple",
+              "items": [
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "unpause",
+      "internal-name": "unpause",
+      "exported": true,
+      "pure": false,
+      "proof": true,
+      "arguments": [
+      ],
+      "result-type": {
+        "type-name": "Tuple",
+        "types": [
+        ]
+      },
+      "body": {
+        "stmt": "seq",
+        "items": [
+          {
+            "stmt": "expr",
+            "value": {
+              "expr": "call",
+              "function": "assertOnlyOwner",
+              "arguments": [
+              ]
+            }
+          },
+          {
+            "stmt": "expr",
+            "value": {
+              "expr": "assert",
+              "cond": {
+                "expr": "adt-op",
+                "adt": "Cell",
+                "operation": "read",
+                "op-class": "read",
+                "field": "paused",
+                "field-path": [
+                  {
+                    "kind": "literal",
+                    "index": 1
+                  }
+                ],
+                "arguments": [
+                ],
+                "result-type": {
+                  "type-name": "Boolean"
+                },
+                "vm-ops": [
+                  {
+                    "op": "dup",
+                    "n": 0
+                  },
+                  {
+                    "op": "idx",
+                    "cached": false,
+                    "pushPath": false,
+                    "path": [
+                      {
+                        "vm": "align",
+                        "value": 1,
+                        "bytes": 1
+                      }
+                    ]
+                  },
+                  {
+                    "op": "popeq",
+                    "cached": false,
+                    "result": null
+                  }
+                ]
+              },
+              "message": "Not paused"
+            }
+          },
+          {
+            "stmt": "expr",
+            "value": {
+              "expr": "adt-op",
+              "adt": "Cell",
+              "operation": "write",
+              "op-class": "write",
+              "field": "paused",
+              "field-path": [
+                {
+                  "kind": "literal",
+                  "index": 1
+                }
+              ],
+              "arguments": [
+                {
+                  "expr": "literal",
+                  "value": false
+                }
+              ],
+              "result-type": {
+                "type-name": "Tuple",
+                "types": [
+                ]
+              },
+              "vm-ops": [
+                {
+                  "op": "push",
+                  "storage": false,
+                  "value": {
+                    "vm": "state-value",
+                    "kind": "cell",
+                    "value": {
+                      "vm": "align",
+                      "value": 1,
+                      "bytes": 1
+                    }
+                  }
+                },
+                {
+                  "op": "push",
+                  "storage": true,
+                  "value": {
+                    "vm": "state-value",
+                    "kind": "cell",
+                    "value": {
+                      "vm": "ref",
+                      "type": {
+                        "type-name": "Boolean"
+                      },
+                      "value": {
+                        "expr": "literal",
+                        "value": false
+                      }
+                    }
+                  }
+                },
+                {
+                  "op": "ins",
+                  "cached": false,
+                  "n": 1
+                }
+              ]
+            }
+          },
+          {
+            "stmt": "expr",
+            "value": {
+              "expr": "tuple",
+              "items": [
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "transferOwnership",
+      "internal-name": "transferOwnership",
+      "exported": true,
+      "pure": false,
+      "proof": true,
+      "arguments": [
+        {
+          "name": "newOwner",
+          "type": {
+            "type-name": "Struct",
+            "name": "Either",
+            "elements": [
+              {
+                "name": "is_left",
+                "type": {
+                  "type-name": "Boolean"
+                }
+              },
+              {
+                "name": "left",
+                "type": {
+                  "type-name": "Struct",
+                  "name": "ZswapCoinPublicKey",
+                  "elements": [
+                    {
+                      "name": "bytes",
+                      "type": {
+                        "type-name": "Bytes",
+                        "length": 32
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "right",
+                "type": {
+                  "type-name": "Struct",
+                  "name": "ContractAddress",
+                  "elements": [
+                    {
+                      "name": "bytes",
+                      "type": {
+                        "type-name": "Bytes",
+                        "length": 32
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "Tuple",
+        "types": [
+        ]
+      },
+      "body": {
+        "stmt": "seq",
+        "items": [
+          {
+            "stmt": "expr",
+            "value": {
+              "expr": "call",
+              "function": "assertOnlyOwner",
+              "arguments": [
+              ]
+            }
+          },
+          {
+            "stmt": "expr",
+            "value": {
+              "expr": "adt-op",
+              "adt": "Cell",
+              "operation": "write",
+              "op-class": "write",
+              "field": "owner",
+              "field-path": [
+                {
+                  "kind": "literal",
+                  "index": 0
+                }
+              ],
+              "arguments": [
+                {
+                  "expr": "var",
+                  "name": "newOwner"
+                }
+              ],
+              "result-type": {
+                "type-name": "Tuple",
+                "types": [
+                ]
+              },
+              "vm-ops": [
+                {
+                  "op": "push",
+                  "storage": false,
+                  "value": {
+                    "vm": "state-value",
+                    "kind": "cell",
+                    "value": {
+                      "vm": "align",
+                      "value": 0,
+                      "bytes": 1
+                    }
+                  }
+                },
+                {
+                  "op": "push",
+                  "storage": true,
+                  "value": {
+                    "vm": "state-value",
+                    "kind": "cell",
+                    "value": {
+                      "vm": "ref",
+                      "type": {
+                        "type-name": "Struct",
+                        "name": "Either",
+                        "elements": [
+                          {
+                            "name": "is_left",
+                            "type": {
+                              "type-name": "Boolean"
+                            }
+                          },
+                          {
+                            "name": "left",
+                            "type": {
+                              "type-name": "Struct",
+                              "name": "ZswapCoinPublicKey",
+                              "elements": [
+                                {
+                                  "name": "bytes",
+                                  "type": {
+                                    "type-name": "Bytes",
+                                    "length": 32
+                                  }
+                                }
+                              ]
+                            }
+                          },
+                          {
+                            "name": "right",
+                            "type": {
+                              "type-name": "Struct",
+                              "name": "ContractAddress",
+                              "elements": [
+                                {
+                                  "name": "bytes",
+                                  "type": {
+                                    "type-name": "Bytes",
+                                    "length": 32
+                                  }
+                                }
+                              ]
+                            }
+                          }
+                        ]
+                      },
+                      "value": {
+                        "expr": "var",
+                        "name": "newOwner"
+                      }
+                    }
+                  }
+                },
+                {
+                  "op": "ins",
+                  "cached": false,
+                  "n": 1
+                }
+              ]
+            }
+          },
+          {
+            "stmt": "expr",
+            "value": {
+              "expr": "tuple",
+              "items": [
+              ]
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "descriptors": {
+    "0": {
+      "type-name": "Boolean"
+    },
+    "1": {
+      "type-name": "Bytes",
+      "length": 32
+    },
+    "2": {
+      "type-name": "Struct",
+      "name": "ZswapCoinPublicKey",
+      "elements": [
+        {
+          "name": "bytes",
+          "type": {
+            "type-name": "Bytes",
+            "length": 32
+          }
+        }
+      ]
+    },
+    "3": {
+      "type-name": "Struct",
+      "name": "ContractAddress",
+      "elements": [
+        {
+          "name": "bytes",
+          "type": {
+            "type-name": "Bytes",
+            "length": 32
+          }
+        }
+      ]
+    },
+    "4": {
+      "type-name": "Struct",
+      "name": "Either",
+      "elements": [
+        {
+          "name": "is_left",
+          "type": {
+            "type-name": "Boolean"
+          }
+        },
+        {
+          "name": "left",
+          "type": {
+            "type-name": "Struct",
+            "name": "ZswapCoinPublicKey",
+            "elements": [
+              {
+                "name": "bytes",
+                "type": {
+                  "type-name": "Bytes",
+                  "length": 32
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "right",
+          "type": {
+            "type-name": "Struct",
+            "name": "ContractAddress",
+            "elements": [
+              {
+                "name": "bytes",
+                "type": {
+                  "type-name": "Bytes",
+                  "length": 32
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "5": {
+      "type-name": "Enum",
+      "name": "CommitmentStatus",
+      "elements": [
+        "INACTIVE",
+        "ACTIVE",
+        "EXPIRED"
+      ]
+    },
+    "6": {
+      "type-name": "Uint",
+      "maxval": 65535
+    },
+    "7": {
+      "type-name": "Vector",
+      "length": 2,
+      "type": {
+        "type-name": "Bytes",
+        "length": 32
+      }
+    },
+    "8": {
+      "type-name": "Uint",
+      "maxval": "18446744073709551615"
+    },
+    "9": {
+      "type-name": "Struct",
+      "name": "Either",
+      "elements": [
+        {
+          "name": "is_left",
+          "type": {
+            "type-name": "Boolean"
+          }
+        },
+        {
+          "name": "left",
+          "type": {
+            "type-name": "Bytes",
+            "length": 32
+          }
+        },
+        {
+          "name": "right",
+          "type": {
+            "type-name": "Bytes",
+            "length": 32
+          }
+        }
+      ]
+    },
+    "10": {
+      "type-name": "Uint",
+      "maxval": "340282366920938463463374607431768211455"
+    },
+    "11": {
+      "type-name": "Field"
+    },
+    "12": {
+      "type-name": "Struct",
+      "name": "MerkleTreeDigest",
+      "elements": [
+        {
+          "name": "field",
+          "type": {
+            "type-name": "Field"
+          }
+        }
+      ]
+    },
+    "13": {
+      "type-name": "Uint",
+      "maxval": 255
+    }
+  },
+  "constructor": {
+    "arguments": [
+      {
+        "name": "initialOwner",
+        "type": {
+          "type-name": "Struct",
+          "name": "Either",
+          "elements": [
+            {
+              "name": "is_left",
+              "type": {
+                "type-name": "Boolean"
+              }
+            },
+            {
+              "name": "left",
+              "type": {
+                "type-name": "Struct",
+                "name": "ZswapCoinPublicKey",
+                "elements": [
+                  {
+                    "name": "bytes",
+                    "type": {
+                      "type-name": "Bytes",
+                      "length": 32
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "name": "right",
+              "type": {
+                "type-name": "Struct",
+                "name": "ContractAddress",
+                "elements": [
+                  {
+                    "name": "bytes",
+                    "type": {
+                      "type-name": "Bytes",
+                      "length": 32
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "initial-state": {
+      "kind": "array",
+      "items": [
+        {
+          "kind": "null"
+        },
+        {
+          "kind": "null"
+        },
+        {
+          "kind": "null"
+        },
+        {
+          "kind": "null"
+        },
+        {
+          "kind": "null"
+        },
+        {
+          "kind": "null"
+        },
+        {
+          "kind": "null"
+        },
+        {
+          "kind": "null"
+        }
+      ]
+    },
+    "init-ops": [
+      {
+        "expr": "adt-op",
+        "adt": "Cell",
+        "operation": "resetToDefault",
+        "op-class": "remove",
+        "field": "owner",
+        "field-path": [
+          {
+            "kind": "literal",
+            "index": 0
+          }
+        ],
+        "arguments": [
+        ],
+        "result-type": {
+          "type-name": "Tuple",
+          "types": [
+          ]
+        },
+        "vm-ops": [
+          {
+            "op": "push",
+            "storage": false,
+            "value": {
+              "vm": "state-value",
+              "kind": "cell",
+              "value": {
+                "vm": "align",
+                "value": 0,
+                "bytes": 1
+              }
+            }
+          },
+          {
+            "op": "push",
+            "storage": true,
+            "value": {
+              "vm": "state-value",
+              "kind": "cell",
+              "value": {
+                "vm": "null",
+                "type": {
+                  "type-name": "Struct",
+                  "name": "Either",
+                  "elements": [
+                    {
+                      "name": "is_left",
+                      "type": {
+                        "type-name": "Boolean"
+                      }
+                    },
+                    {
+                      "name": "left",
+                      "type": {
+                        "type-name": "Struct",
+                        "name": "ZswapCoinPublicKey",
+                        "elements": [
+                          {
+                            "name": "bytes",
+                            "type": {
+                              "type-name": "Bytes",
+                              "length": 32
+                            }
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "name": "right",
+                      "type": {
+                        "type-name": "Struct",
+                        "name": "ContractAddress",
+                        "elements": [
+                          {
+                            "name": "bytes",
+                            "type": {
+                              "type-name": "Bytes",
+                              "length": 32
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "op": "ins",
+            "cached": false,
+            "n": 1
+          }
+        ]
+      },
+      {
+        "expr": "adt-op",
+        "adt": "Cell",
+        "operation": "resetToDefault",
+        "op-class": "remove",
+        "field": "paused",
+        "field-path": [
+          {
+            "kind": "literal",
+            "index": 1
+          }
+        ],
+        "arguments": [
+        ],
+        "result-type": {
+          "type-name": "Tuple",
+          "types": [
+          ]
+        },
+        "vm-ops": [
+          {
+            "op": "push",
+            "storage": false,
+            "value": {
+              "vm": "state-value",
+              "kind": "cell",
+              "value": {
+                "vm": "align",
+                "value": 1,
+                "bytes": 1
+              }
+            }
+          },
+          {
+            "op": "push",
+            "storage": true,
+            "value": {
+              "vm": "state-value",
+              "kind": "cell",
+              "value": {
+                "vm": "null",
+                "type": {
+                  "type-name": "Boolean"
+                }
+              }
+            }
+          },
+          {
+            "op": "ins",
+            "cached": false,
+            "n": 1
+          }
+        ]
+      },
+      {
+        "expr": "adt-op",
+        "adt": "Map",
+        "operation": "resetToDefault",
+        "op-class": "remove",
+        "field": "commitments",
+        "field-path": [
+          {
+            "kind": "literal",
+            "index": 2
+          }
+        ],
+        "arguments": [
+        ],
+        "result-type": {
+          "type-name": "Tuple",
+          "types": [
+          ]
+        },
+        "vm-ops": [
+          {
+            "op": "push",
+            "storage": false,
+            "value": {
+              "vm": "state-value",
+              "kind": "cell",
+              "value": {
+                "vm": "align",
+                "value": 2,
+                "bytes": 1
+              }
+            }
+          },
+          {
+            "op": "push",
+            "storage": true,
+            "value": {
+              "vm": "state-value",
+              "kind": "map",
+              "entries": [
+              ]
+            }
+          },
+          {
+            "op": "ins",
+            "cached": false,
+            "n": 1
+          }
+        ]
+      },
+      {
+        "expr": "adt-op",
+        "adt": "Map",
+        "operation": "resetToDefault",
+        "op-class": "remove",
+        "field": "commitmentStatuses",
+        "field-path": [
+          {
+            "kind": "literal",
+            "index": 3
+          }
+        ],
+        "arguments": [
+        ],
+        "result-type": {
+          "type-name": "Tuple",
+          "types": [
+          ]
+        },
+        "vm-ops": [
+          {
+            "op": "push",
+            "storage": false,
+            "value": {
+              "vm": "state-value",
+              "kind": "cell",
+              "value": {
+                "vm": "align",
+                "value": 3,
+                "bytes": 1
+              }
+            }
+          },
+          {
+            "op": "push",
+            "storage": true,
+            "value": {
+              "vm": "state-value",
+              "kind": "map",
+              "entries": [
+              ]
+            }
+          },
+          {
+            "op": "ins",
+            "cached": false,
+            "n": 1
+          }
+        ]
+      },
+      {
+        "expr": "adt-op",
+        "adt": "Map",
+        "operation": "resetToDefault",
+        "op-class": "remove",
+        "field": "commitmentIssuers",
+        "field-path": [
+          {
+            "kind": "literal",
+            "index": 4
+          }
+        ],
+        "arguments": [
+        ],
+        "result-type": {
+          "type-name": "Tuple",
+          "types": [
+          ]
+        },
+        "vm-ops": [
+          {
+            "op": "push",
+            "storage": false,
+            "value": {
+              "vm": "state-value",
+              "kind": "cell",
+              "value": {
+                "vm": "align",
+                "value": 4,
+                "bytes": 1
+              }
+            }
+          },
+          {
+            "op": "push",
+            "storage": true,
+            "value": {
+              "vm": "state-value",
+              "kind": "map",
+              "entries": [
+              ]
+            }
+          },
+          {
+            "op": "ins",
+            "cached": false,
+            "n": 1
+          }
+        ]
+      },
+      {
+        "expr": "adt-op",
+        "adt": "Map",
+        "operation": "resetToDefault",
+        "op-class": "remove",
+        "field": "didOwners",
+        "field-path": [
+          {
+            "kind": "literal",
+            "index": 5
+          }
+        ],
+        "arguments": [
+        ],
+        "result-type": {
+          "type-name": "Tuple",
+          "types": [
+          ]
+        },
+        "vm-ops": [
+          {
+            "op": "push",
+            "storage": false,
+            "value": {
+              "vm": "state-value",
+              "kind": "cell",
+              "value": {
+                "vm": "align",
+                "value": 5,
+                "bytes": 1
+              }
+            }
+          },
+          {
+            "op": "push",
+            "storage": true,
+            "value": {
+              "vm": "state-value",
+              "kind": "map",
+              "entries": [
+              ]
+            }
+          },
+          {
+            "op": "ins",
+            "cached": false,
+            "n": 1
+          }
+        ]
+      },
+      {
+        "expr": "adt-op",
+        "adt": "MerkleTree",
+        "operation": "resetToDefault",
+        "op-class": "remove",
+        "field": "commitmentTree",
+        "field-path": [
+          {
+            "kind": "literal",
+            "index": 6
+          }
+        ],
+        "arguments": [
+        ],
+        "result-type": {
+          "type-name": "Tuple",
+          "types": [
+          ]
+        },
+        "vm-ops": [
+          {
+            "op": "push",
+            "storage": false,
+            "value": {
+              "vm": "state-value",
+              "kind": "cell",
+              "value": {
+                "vm": "align",
+                "value": 6,
+                "bytes": 1
+              }
+            }
+          },
+          {
+            "op": "push",
+            "storage": true,
+            "value": {
+              "vm": "state-value",
+              "kind": "array",
+              "values": [
+                {
+                  "vm": "state-value",
+                  "kind": "merkle-tree",
+                  "depth": 20,
+                  "entries": [
+                  ]
+                },
+                {
+                  "vm": "state-value",
+                  "kind": "cell",
+                  "value": {
+                    "vm": "align",
+                    "value": 0,
+                    "bytes": 8
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "op": "ins",
+            "cached": false,
+            "n": 1
+          }
+        ]
+      },
+      {
+        "expr": "adt-op",
+        "adt": "Counter",
+        "operation": "resetToDefault",
+        "op-class": "remove",
+        "field": "identityCount",
+        "field-path": [
+          {
+            "kind": "literal",
+            "index": 7
+          }
+        ],
+        "arguments": [
+        ],
+        "result-type": {
+          "type-name": "Tuple",
+          "types": [
+          ]
+        },
+        "vm-ops": [
+          {
+            "op": "push",
+            "storage": false,
+            "value": {
+              "vm": "state-value",
+              "kind": "cell",
+              "value": {
+                "vm": "align",
+                "value": 7,
+                "bytes": 1
+              }
+            }
+          },
+          {
+            "op": "push",
+            "storage": true,
+            "value": {
+              "vm": "state-value",
+              "kind": "cell",
+              "value": {
+                "vm": "align",
+                "value": 0,
+                "bytes": 8
+              }
+            }
+          },
+          {
+            "op": "ins",
+            "cached": false,
+            "n": 1
+          }
+        ]
+      }
+    ],
+    "register-operations": [
+      "adminUpdateCommitment",
+      "expireCommitment",
+      "getCommitment",
+      "getCommitmentIssuer",
+      "getCommitmentStatus",
+      "pause",
+      "registerIdentity",
+      "transferOwnership",
+      "unpause",
+      "updateCommitment"
+    ],
+    "body": {
+      "stmt": "seq",
+      "items": [
+        {
+          "stmt": "expr",
+          "value": {
+            "expr": "adt-op",
+            "adt": "Cell",
+            "operation": "write",
+            "op-class": "write",
+            "field": "owner",
+            "field-path": [
+              {
+                "kind": "literal",
+                "index": 0
+              }
+            ],
+            "arguments": [
+              {
+                "expr": "var",
+                "name": "initialOwner"
+              }
+            ],
+            "result-type": {
+              "type-name": "Tuple",
+              "types": [
+              ]
+            },
+            "vm-ops": [
+              {
+                "op": "push",
+                "storage": false,
+                "value": {
+                  "vm": "state-value",
+                  "kind": "cell",
+                  "value": {
+                    "vm": "align",
+                    "value": 0,
+                    "bytes": 1
+                  }
+                }
+              },
+              {
+                "op": "push",
+                "storage": true,
+                "value": {
+                  "vm": "state-value",
+                  "kind": "cell",
+                  "value": {
+                    "vm": "ref",
+                    "type": {
+                      "type-name": "Struct",
+                      "name": "Either",
+                      "elements": [
+                        {
+                          "name": "is_left",
+                          "type": {
+                            "type-name": "Boolean"
+                          }
+                        },
+                        {
+                          "name": "left",
+                          "type": {
+                            "type-name": "Struct",
+                            "name": "ZswapCoinPublicKey",
+                            "elements": [
+                              {
+                                "name": "bytes",
+                                "type": {
+                                  "type-name": "Bytes",
+                                  "length": 32
+                                }
+                              }
+                            ]
+                          }
+                        },
+                        {
+                          "name": "right",
+                          "type": {
+                            "type-name": "Struct",
+                            "name": "ContractAddress",
+                            "elements": [
+                              {
+                                "name": "bytes",
+                                "type": {
+                                  "type-name": "Bytes",
+                                  "length": 32
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      ]
+                    },
+                    "value": {
+                      "expr": "var",
+                      "name": "initialOwner"
+                    }
+                  }
+                }
+              },
+              {
+                "op": "ins",
+                "cached": false,
+                "n": 1
+              }
+            ]
+          }
+        },
+        {
+          "stmt": "expr",
+          "value": {
+            "expr": "tuple",
+            "items": [
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "external-contracts": [
+  ],
+  "pure-circuits": [
+  ]
+}
