@@ -12,6 +12,9 @@ members = [
     "crates/runtime-ir-driver",
     "crates/test-fixtures",
     "crates/app",
+    "crates/keystore",
+    "crates/ffi-core",
+    "crates/ffi-uniffi",
     "packages/native-proof",
 ]
 
@@ -31,6 +34,7 @@ moonproof-wallet = { path = "crates/wallet" }
 moonproof-runtime = { path = "crates/runtime" }
 moonproof-runtime-ir = { path = "crates/runtime-ir" }
 moonproof-runtime-ir-driver = { path = "crates/runtime-ir-driver" }
+moonproof-keystore = { path = "crates/keystore" }
 moonproof-test-fixtures = { path = "crates/test-fixtures" }
 
 # Serialization

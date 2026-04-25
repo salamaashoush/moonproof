@@ -1,0 +1,78 @@
+# Project toolchains for Moonproof.
+#
+# Existing Rust toolchain stays managed by `rust-toolchain.toml`.
+# Everything below is here to support RFC 0001 multi-language FFI
+# bindings — Python (UniFFI host + maturin), Node/Bun (NAPI-RS,
+# already shipped), JVM (Kotlin), Swift, Ruby, Go, .NET.
+#
+# Versions chosen for: Node 24 LTS ("Jod", current at time of writing),
+# Java 21 LTS (Temurin), .NET 8 LTS, Go 1.23 (latest stable
+# uniffi-bindgen-go targets), Swift 6.1.3 (latest stable Linux tarball),
+# Ruby 3.3 (latest stable bundler-friendly), Kotlin 2.0.21 against the
+# Java 21 LTS.
+#
+# After running `mise install`, run `mise run setup-bindgens` once to
+# install the cargo-from-git bindgens (uniffi-bindgen-go and
+# uniffi-bindgen-cs from NordSecurity) that aren't on crates.io.
+
+[tools]
+# Host languages that consume the cdylib via UniFFI bindings.
+#
+# Python intentionally NOT managed by mise — CachyOS / Arch ships a
+# working system Python (3.14 at time of writing) that already has the
+# bindgen-friendly `lib/` layout mise's compile sometimes misses. Tests
+# pin the system `python3` directly.
+node = "24"             # current LTS (Jod, since 2025-10)
+go = "1.23"
+java = "temurin-21"     # current LTS
+kotlin = "2.0.21"
+ruby = "3.3"
+dotnet = "8"            # current LTS
+swift = "6.1.3"         # see [settings] below for platform / experimental notes
+
+# Cargo-installable tools the binding pipeline depends on.
+# Quoted key — TOML otherwise parses `cargo:maturin` as a sub-table.
+"cargo:maturin" = "1.7"
+
+[settings]
+# Swift is gated behind mise's experimental flag.
+experimental = true
+
+# swift.org publishes Linux tarballs for Ubuntu / RHEL / Amazon Linux
+# only; Arch derivatives like CachyOS get a 404 on the auto-detected
+# `cachyos` tarball name. Force the Ubuntu 24.04 build — it runs on
+# Arch given the standard runtime libs (`gcc-libs`, `icu`, `libedit`,
+# `libxml2`, `ncurses`, `zlib`, `curl`). The `libncurses.so.6` shim
+# is set up automatically by `tests/bindings/swift/run.sh`. Per
+# https://mise.jdx.dev/lang/swift.html.
+swift.platform = "ubuntu24.04"
+
+[tasks.setup-bindgens]
+description = "Install NordSecurity uniffi bindgens (Go + C#) from git — they aren't on crates.io."
+run = """
+set -euo pipefail
+
+# uniffi-bindgen-go's latest tag tracks UniFFI 0.31.0 — close enough to
+# our pinned 0.31.1 (the wire format is stable across patch releases).
+echo "Installing uniffi-bindgen-go (NordSecurity)..."
+cargo install --quiet --locked --git https://github.com/NordSecurity/uniffi-bindgen-go --tag v0.7.1+v0.31.0 uniffi-bindgen-go
+
+# uniffi-bindgen-cs's latest tag tops out at UniFFI 0.29.4 (NordSecurity
+# hasn't shipped a 0.30+ release yet). We try it against our 0.31 cdylib
+# anyway — the wire format mostly survives — and the binding pipeline
+# documents the C# output as "experimental" until upstream catches up.
+echo "Installing uniffi-bindgen-cs (NordSecurity)..."
+cargo install --quiet --locked --git https://github.com/NordSecurity/uniffi-bindgen-cs --tag v0.10.0+v0.29.4 uniffi-bindgen-cs
+
+echo "Done. Verify:"
+uniffi-bindgen-go --version
+uniffi-bindgen-cs --version
+"""
+
+[tasks.bindings]
+description = "Regenerate every UniFFI host-language binding from the UDL."
+run = "./scripts/generate-bindings.sh"
+
+[tasks."bindings:test"]
+description = "Run per-language smoke tests + cross-binding contract suite for every binding."
+run = "./scripts/test-bindings.sh"
