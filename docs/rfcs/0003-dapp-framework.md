@@ -187,21 +187,44 @@ use moonproof_app_sdk::{MoonproofClient, NetworkPreset};
 
 let client = MoonproofClient::builder()
     .network(NetworkPreset::LocalDev)        // or ::Testnet, ::Mainnet, ::Custom { ... }
-    .wallet_from_seed(seed_hex)              // or .wallet_from_mnemonic, .wallet_from_keystore
+    .wallet_from_keystore("alice")           // RECOMMENDED — uses RFC 0002 keystore
     .zk_artifacts_at("./zk")                 // path to the compactc output dir
     .build()
     .await?;
 ```
 
+#### Generic over providers — `MoonproofClient<P = DefaultProviders>`
+
+The client is generic in its provider stack. Rust users get monomorphized static dispatch on the happy path; FFI exposure stays opaque-handle-friendly via a dyn-erased default. This is the `sqlx::Pool<DB>` pattern adapted for our six-provider bundle:
+
+```rust
+pub struct MoonproofClient<P = DefaultProviders> {
+    providers: Arc<P>,
+    state: Arc<RwLock<ClientState>>,         // internal mutable state, never escapes
+}
+pub type DefaultClient = MoonproofClient<DefaultProviders>;
+
+impl MoonproofClient {                       // inherent impl on the default-typed alias
+    pub fn builder() -> Builder<DefaultProviders> { ... }
+}
+impl<P: ProviderBundle> MoonproofClient<P> {
+    pub async fn deploy_intent<E>(&self, exec: E) -> Result<DeployIntent<E>> { ... }
+    pub async fn snapshot(&self) -> Result<WalletSnapshot> { ... }
+}
+```
+
+This addresses the Rust-engineer review concern that `Arc<dyn ContractProviders>` baked into the type forces every call site to pay dynamic dispatch even when the provider set is statically known. Generic users keep the optimizer happy; FFI users (RFC 0001) consume the `DefaultClient` alias which is the dyn-erased shape UniFFI/NAPI bind.
+
 The `.build()` call internally:
 
-1. Picks indexer / node / proof-server URLs from the preset (or custom).
-2. Constructs `IndexerPublicDataProvider`, `FileSystemZkConfigProvider`, `MoonproofProofProvider`, `NodeClientMidnightProvider`.
-3. Derives BIP44 keys for all three roles (NightExternal, Dust, Zswap) from the seed.
-4. Spins up the `FacadeState` with three sub-wallets and runs the initial sync drain (`fold_unshielded_ticks` + `fold_dust_events` + `fold_shielded_ticks`).
-5. Verifies a non-zero NIGHT balance; if zero on local-dev, bails with a clear "harness isn't seeded" error matching `mint_deploy.rs:106`.
-6. Builds a `FeeBalancingConfig` from the synced dust state.
-7. Returns a `MoonproofClient` that wraps `Arc<ContractProviders>` plus the synced state and a per-call helper to refresh fee balancing.
+1. **Verifies the chain by querying the live node's chain-id**, not by reading the preset name. Asserts the response matches the expected chain-id constant for the named preset. A `LocalDev` preset connecting to a node that returns mainnet's chain-id refuses to build with a clear diagnostic. This is the same `assert_chain_matches(&node_ws, expected)` helper RFC 0002's faucet uses.
+2. Picks indexer / node / proof-server URLs from the preset (or custom).
+3. Constructs `IndexerPublicDataProvider`, `FileSystemZkConfigProvider`, `MoonproofProofProvider`, `NodeClientMidnightProvider`.
+4. Derives BIP44 keys for all three roles (NightExternal, Dust, Zswap) from the keystore-decrypted `Secret<Seed>` (RFC 0002).
+5. Spins up the `FacadeState` with three sub-wallets and runs the initial sync drain (`fold_unshielded_ticks` + `fold_dust_events` + `fold_shielded_ticks`).
+6. Verifies a non-zero NIGHT balance; if zero on local-dev, bails with a clear "harness isn't seeded" error matching `mint_deploy.rs:106`.
+7. **Does NOT cache `FeeBalancingConfig` in the client.** Fee balancing is computed fresh per transaction from the chain's authoritative `generationless_fee_availability` (see "DUST handling" below).
+8. Returns a `MoonproofClient<DefaultProviders>` that wraps `Arc<ContractProviders>` plus the synced state guarded by interior `RwLock`.
 
 #### After: deploy a counter (target shape)
 
@@ -230,6 +253,82 @@ async fn main() -> anyhow::Result<()> {
 ```
 
 That is the entire program. The 295-line `mint_deploy.rs` collapses to ~15 LOC of real logic. The 590 LOC of TS counter wiring collapses comparably (via the JS surface RFC 0001 ships, see `Cross-RFC interaction` below).
+
+#### Two-phase deploy and call: `deploy_intent()` + `submit()`
+
+Collapsing build + prove + submit into a single `client.deploy(...)` await is friendly for examples and hostile for testing, observability, and tx composition. The SDK exposes both forms:
+
+```rust
+// One-shot convenience (the "After" sample above):
+let counter = client.deploy(CounterExecutable::new()).await?;
+
+// Two-phase explicit form — the canonical lower-level API:
+let intent = client.deploy_intent(CounterExecutable::new()).await?;
+//   intent: DeployIntent<CounterExecutable>
+//   - intent.preimage_tx() -> &UnprovenTransaction       // inspect before proving
+//   - intent.estimated_fee() -> DustAmount               // from this RFC's fee model
+//   - intent.merge_with(other_intent) -> ComposedIntent  // for multi-contract atomic deploys
+let counter = intent.submit().await?;
+
+// Same pattern for circuit calls:
+let intent = counter.call_intent("increment", ()).await?;
+let receipt = intent.submit().await?;
+```
+
+The convenience `deploy()` is `deploy_intent().await?.submit().await`. Hosts that need to inspect, compose, or cancel between proving and submission have a natural seam; hosts that don't pay nothing extra. The two-phase form also gives RFC 0001's FFI bindings a natural cancellation point — host code can drop the intent without submitting.
+
+#### `client.snapshot()` — owned wallet view, never `&FacadeState`
+
+The original draft promised `MoonproofClient::wallet_state() -> &FacadeState` as an escape hatch. Two reviewers flagged this independently: a Rust-borrow on per-call mutable state forces the client into `Arc<RwLock<...>>` plumbing where every snapshot read contends with every fee-balancing refresh, and an unrestricted `&FacadeState` leaks unredacted secret material across the FFI boundary in violation of RFC 0001's secret-handling rules.
+
+The replacement is a snapshot type:
+
+```rust
+impl<P: ProviderBundle> MoonproofClient<P> {
+    /// Returns an owned, FFI-safe, redacted snapshot of the wallet at the
+    /// last sync point. Cheap to clone, `Send + 'static`. Crosses RFC 0001's
+    /// FFI boundary as a value type (no Secret<T> fields).
+    pub async fn snapshot(&self) -> Result<WalletSnapshot> { ... }
+}
+
+#[derive(Clone)]                              // intentional — no Secret fields
+pub struct WalletSnapshot {
+    pub addresses: WalletAddresses,           // bech32 strings only
+    pub balances: WalletBalances,             // NIGHT, DUST, shielded — all u128
+    pub dust_state: DustView,                 // available, pending, ready_at
+    pub last_synced: BlockHeight,
+}
+```
+
+`WalletSnapshot` carries everything a UI or status display needs without exposing secret material. Host languages can `print(snapshot)` safely. The full `FacadeState` is still reachable for users who explicitly opt out of the SDK — RFC 0003's `client.providers() -> Arc<ContractProviders>` returns the L1 bundle and they can build a `FacadeState` themselves — but it is not a routine accessor.
+
+#### DUST handling — chain authoritative, never TTL-cached
+
+The original draft proposed caching a `FeeBalancingConfig` in the client with a TTL "aligned to `dust_grace_period` minus a margin." A blockchain-protocol reviewer flagged this as exactly the wrong direction: the wallet-side `available_dust` projection is known to drift from the chain's view (`VISION.md:260`), and the chain's `generationless_fee_availability` is the only authoritative source. TTL-caching makes drift maximally likely.
+
+The corrected model:
+
+- **Every transaction-emitting call re-queries the chain's authoritative dust state** before fee-balancing. The query cost (one indexer round-trip per tx) is negligible compared to proving cost (seconds to minutes).
+- **The client surfaces a typed `DustNotYetGenerated { ready_at: Timestamp }` error** when a freshly-funded wallet's NIGHT UTXOs have been registered for dust generation but the 3-hour grace period hasn't elapsed. The error includes the exact `ready_at` timestamp from chain so callers can `tokio::time::sleep_until(ready_at)` or surface a "wait N minutes" UX.
+- **No `FeeBalancingConfig` in the client struct.** It's a per-call value built from the just-queried chain state.
+
+This trades a small amount of latency per call for correctness against a well-documented foot-gun.
+
+#### `wallet_from_genesis_seed()` is `LocalDev`-only
+
+The genesis seed `0x00..01` (`crates/wallet/src/testing.rs:86-88`) is a local-dev convenience. On testnet/mainnet it derives a wallet that is either useless (no pre-funding) or actively a footgun (a tutorial that pastes the genesis seed into a mainnet config). The builder enforces this:
+
+```rust
+let client = MoonproofClient::builder()
+    .network(NetworkPreset::Testnet)         // <- not LocalDev
+    .wallet_from_genesis_seed()              // <- compile-time refuses or runtime errors
+    .build()
+    .await?;
+// Error: wallet_from_genesis_seed() is only valid for NetworkPreset::LocalDev.
+//        Use .wallet_from_keystore(...) for testnet/mainnet.
+```
+
+The genesis-seed alias also requires a feature flag (`#[cfg(feature = "test-helpers")]`) so it's compile-time excluded from production builds entirely.
 
 #### Before / after, side-by-side
 
@@ -334,11 +433,11 @@ The builder owns six concerns. Each is implemented as a private module under `cr
 
 | Concern | Module | Behavior |
 |---|---|---|
-| Network presets | `network.rs` | Resolves `LocalDev` to `http://127.0.0.1:8088/api/v4/graphql` + `ws://127.0.0.1:9944` + `http://127.0.0.1:6300`. `Testnet` and `Mainnet` ship hard-coded URLs. `Custom { indexer, node_ws, proof_server }` takes them explicitly. |
-| Wallet construction | `wallet.rs` | `from_seed_hex`, `from_mnemonic`, `from_keystore_file`, `from_genesis_seed` (test-only). All paths terminate in a `FacadeState` + cached BIP44 keys. |
-| Provider bundle | `providers.rs` | Composes the six providers from L1's concrete impls. Wraps everything in `Arc<ContractProviders>`. |
-| Sync drain | `sync.rs` | Wraps `drain_unshielded` + `drain_dust` (currently inlined in `mint_deploy.rs:231-295`) with a single `MoonproofClient::sync()` method. Re-runs lazily before each transaction-emitting call. |
-| Fee balancing | `fee.rs` | Builds + refreshes `FeeBalancingConfig` from the latest synced `DustState`. Caches with a TTL aligned to the chain's `dust_grace_period` minus a margin. |
+| Network presets | `network.rs` | Resolves `LocalDev` to `http://127.0.0.1:8088/api/v4/graphql` + `ws://127.0.0.1:9944` + `http://127.0.0.1:6300`. `Testnet`/`Mainnet` ship hard-coded URLs. **All presets verify the live node's chain-id matches the expected constant before `.build()` returns.** `Custom { indexer, node_ws, proof_server, expected_chain_id }` takes the chain-id explicitly so custom networks aren't a chain-id verification escape hatch. |
+| Wallet construction | `wallet.rs` | `from_keystore` (recommended), `from_mnemonic` (interactive), `from_seed_env` (CI, requires `MOONPROOF_INSECURE_SEED_FROM_ENV=yes-i-know`), `from_genesis_seed` (gated behind `feature = "test-helpers"`, refuses non-`LocalDev`). All paths terminate in a `FacadeState` + cached BIP44 keys held as `Secret<T>` (RFC 0002). |
+| Provider bundle | `providers.rs` | Composes the six providers from L1's concrete impls. Wraps everything in `Arc<P>` where `P: ProviderBundle`; `DefaultProviders` is the named alias for the standard production stack. |
+| Sync drain | `sync.rs` | Wraps `drain_unshielded` + `drain_dust` (currently inlined in `mint_deploy.rs:231-295`) with a single `MoonproofClient::sync()` method. Re-runs before each transaction-emitting call. |
+| Fee state | `fee.rs` | **No caching.** Per-tx, queries the chain's `generationless_fee_availability` and constructs a fresh `FeeBalancingConfig`. Surfaces `DustNotYetGenerated { ready_at }` as a typed error when registration grace period has not elapsed. |
 | Receipts + errors | `receipt.rs` | Wraps `FinalizedTxData` in a friendlier `Receipt` that exposes `block_height`, `status`, `tx_hash`, `gas_dust` (mapped from `Fees`). |
 
 Each module is a thin wrapper over existing `moonproof-runtime` / `moonproof-wallet` / `moonproof-indexer-client` types — no new chain logic.
@@ -367,33 +466,71 @@ moonproof migrate                        # placeholder for ledger version bumps
 - **`moonproof watch <cmd>`** — polls the workspace for changes (`.compact`, `.rs`, `moonproof.toml`) and re-runs `<cmd>`. Default `<cmd>` is `moonproof build && moonproof test`. Modeled after `cargo watch`.
 - **`moonproof migrate`** — placeholder that reads the workspace's pinned ledger version and surfaces upgrade paths. Implementation deferred to a later RFC; the subcommand exists to reserve the namespace.
 
-#### `moonproof.toml` schema
+#### Project config — `Cargo.toml` first, `moonproof.toml` for non-Rust hosts
+
+For Rust projects, the SDK reads `[package.metadata.moonproof]` from `Cargo.toml`. Two TOML files of build config is the configuration sprawl Foundry/Anchor ecosystems are already pushing back on (the DX reviewer flagged this directly: "make Rust authors maintain two TOML files of build config" is exactly the wrong default). Soroban does it the right way — embed in `Cargo.toml` — and we follow that pattern.
+
+A non-Rust host (TS, Python, Kotlin) doesn't have `Cargo.toml`; for those projects, a `moonproof.toml` at the project root is the same schema, just standalone.
 
 ```toml
+# Cargo.toml — Rust project layout (recommended)
+[package]
+name = "my-dapp"
+version = "0.1.0"
+
+[package.metadata.moonproof]
+moonproof_version = "0.1.0"
+
+[package.metadata.moonproof.toolchain]
+compactc = "0.30.0"               # pinned per project, like rust-toolchain.toml
+
+[package.metadata.moonproof.contracts.counter]
+source = "contract/counter.compact"
+zk_dir = "zk/counter"
+embedded_vk = true
+
+[package.metadata.moonproof.networks.localdev]
+# All three URLs default from the LocalDev preset; override only if needed.
+# expected_chain_id is pinned per preset and checked at .build() time —
+# it cannot be overridden in user config.
+
+[package.metadata.moonproof.wallet]
+keystore = ".moonproof/keystores/alice.json"
+# seed_env intentionally omitted — see RFC 0002's --insecure-seed-from-env policy
+```
+
+```toml
+# moonproof.toml — non-Rust project layout (TS, Python, etc.)
 [project]
 name = "my-dapp"
 moonproof_version = "0.1.0"
 
+[toolchain]
+compactc = "0.30.0"
+
 [contracts.counter]
 source = "contract/counter.compact"
-zk_dir = "zk/counter"            # output of `moonproof build`
-embedded_vk = true               # whether the counter contract embeds its own VK
+zk_dir = "zk/counter"
+embedded_vk = true
 
-[networks.localdev]
-indexer = "http://127.0.0.1:8088/api/v4/graphql"
-node_ws = "ws://127.0.0.1:9944"
-proof_server = "http://127.0.0.1:6300"
-
-[networks.testnet]
-indexer = "https://indexer.testnet.midnight.network/api/v4/graphql"
-# ...
+# (no [networks.*] block needed — defaults apply)
 
 [wallet]
-keystore = ".moonproof/keystore.json"
-seed_env = "MIDNIGHT_SEED_HEX"   # alternative to keystore
+keystore = ".moonproof/keystores/alice.json"
 ```
 
-The schema is minimal by design — every field has a default for the LocalDev preset.
+The CLI looks for `Cargo.toml` first; if absent or has no `[package.metadata.moonproof]` section, it falls back to `moonproof.toml`. Having both is allowed but discouraged; if both exist, `[package.metadata.moonproof]` wins and the CLI emits a warning.
+
+#### Compactc version pinning — `[toolchain]`
+
+The `[toolchain] compactc = "0.30.0"` field is the project's compactc-version pin. `moonproof build` invokes the version named here regardless of `~/.compact/active-version` (which is a user-global default, overridable per project — same model as `rust-toolchain.toml` over `rustup default`). If the named version isn't installed, `moonproof build` prints:
+
+```
+error: project pinned compactc 0.30.0, not installed.
+       run: moonproof contract toolchain install 0.30.0
+```
+
+This addresses the DX reviewer's "compactc not found at minute 2" cliff: the CLI tells the user exactly what to do, the install path is signed (RFC 0002's hardened installer), and the project's pin is reproducible across machines.
 
 ### L5 — starter templates
 
@@ -415,10 +552,11 @@ The framework's value comes from picking defaults that are correct 90% of the ti
 | Private-state storage | In-memory by default, file-backed via `--persist <path>` | LevelDB password management is a real burden (`level-private-state-provider.ts:701-723`). Defer it to opt-in. The on-disk format is documented so users can swap to LevelDB without breaking layout. |
 | Proof provider | In-process `MoonproofProofProvider` (native Rust prover) on local-dev and testnet; `httpClientProofProvider` on mainnet | Native Rust prover beats the HTTP roundtrip (`VISION.md` lines 12-13). On mainnet, falls back to HTTP for users who don't have SRS files locally. |
 | ZK artifacts | `FileSystemZkConfigProvider::new("./zk/<contract>")` | Mirrors `compactc`'s output layout. `moonproof build` writes there; `moonproof deploy` reads from there. One canonical location. |
-| Wallet keystore | `.moonproof/keystore.json` (encrypted) or `MIDNIGHT_SEED_HEX` env var | Keystore for production, env for CI. Both are explicit; no implicit "uses ~/.midnight by default" magic. |
-| Network ID | `undeployed` for localdev, `testnet` / `mainnet` for those presets | Matches the harness's `setNetworkId('undeployed')` requirement (auto-memory line 19). |
+| Wallet keystore | `.moonproof/keystores/<name>.json` (Argon2id-encrypted, RFC 0002) | Keystore is the recommended path. `--insecure-seed-from-env` is an explicit opt-in only, never the default. |
+| Network ID + chain-id | `undeployed` for localdev, `testnet` / `mainnet` for those presets, **chain-id verified against live node at `.build()`** | Config-name-based gating is bypassable by malicious config; chain-id query against the live node is not. Same `assert_chain_matches` helper RFC 0002's faucet uses. |
 | TTL | 1 hour from chain-time-now | Matches `crates/runtime/src/utils/ledger_utils::ttl_one_hour`. |
-| Fee balancing | Always on for non-ClaimRewards txs; surfaces a clear "no dust available" error with remediation steps if the wallet is unfunded | Matches the dust-required invariant (`VISION.md` lines 228-232) — there is no good reason to make the user opt in to fee balancing. |
+| Fee balancing | Always on for non-ClaimRewards txs; **fee state queried fresh per tx from chain's `generationless_fee_availability`**, never TTL-cached | Matches the dust-required invariant (`VISION.md` lines 228-232). Wallet-side dust projections drift from chain (`VISION.md:260`); chain is authoritative. Cost: one indexer round-trip per tx, negligible vs proving. |
+| DUST grace period | Surfaced as typed `DustNotYetGenerated { ready_at }` error | Freshly-funded wallets have NIGHT but no spendable DUST until 3-hour grace period elapses. Surfacing the timestamp lets callers `sleep_until` or display a wait UX. |
 | Sync model | Pull-on-demand: each transaction re-syncs unshielded + dust before fee balancing | Cheaper than running a long-lived sync task for one-off CLI deploys. The long-lived `Watcher` from `crates/runtime/src/sync.rs` is available for apps that need it via `client.watch(...)`. |
 
 The defaults pick a side on every dimension. The point of the framework is that the picks are correct often enough that overriding them is rare — and when overriding is needed, every option is reachable through the builder.
@@ -491,16 +629,24 @@ Existing example dapps in the moonproof tree (`crates/runtime/examples/mint_depl
 
 ## Phased rollout
 
+**Hard prerequisite**: this RFC's Phase A depends on **RFC 0002's Phase A+B** (`moonproof-keystore` crate including `Secret<T>`, plus the keystore CLI subcommands). The SDK builds on top of the keystore primitive — without it, `wallet_from_keystore(...)` is a stub and the recommended-path samples in this RFC don't compile.
+
 | Phase | Scope | Gate |
 |---|---|---|
-| **A** | `moonproof-app-sdk` Rust crate — builder + presets + sync + fee balancing | Everything below depends on it landing first |
+| **A** | `moonproof-app-sdk` Rust crate — generic `MoonproofClient<P>`, presets with chain-id verify, per-tx fee state, `WalletSnapshot`, `deploy_intent`/`submit` | **RFC 0002's Phase A+B complete** (keystore crate + `Secret<T>`) |
 | **B** | First starter template (`counter`) + `moonproof new counter <name>` | A complete |
-| **C** | `moonproof build`, `moonproof test`, `moonproof watch` CLI subcommands | B complete; uses scripts/local-dev for harness |
+| **C** | `moonproof build`, `moonproof test`, `moonproof watch` CLI subcommands | B complete; uses RFC 0002's `moonproof env up` (its Phase D) when available, scripts/local-dev as fallback during transition |
 | **D** | `moonproof deploy`, `moonproof call`, `addresses.json` plumbing | C complete |
 | **E** | `escrow` and `multi-contract` templates | D complete; flushes out non-counter use cases |
 | **F** | `moonproof migrate` placeholder + ledger version bump tooling | E complete |
 
 A→D is the MVP. E adds confidence that the framework holds for non-trivial contracts. F is opportunistic — only relevant when the chain bumps a ledger version.
+
+### Forward-pointer: RFC 0005 (observability and operations) is a sibling, not a successor
+
+The DX review surfaced day-30 productivity gaps that this RFC does not address: deterministic deployment addresses (Soroban-`--alias`-style), `moonproof tx <hash>` (decode ops/fees/witnesses), `moonproof contract inspect <alias>` (current ledger state), `moonproof call --dry-run`, `moonproof console` REPL, reorg / mempool-eviction semantics, logging redaction policy. Those are the operational surface — what dapp authors reach for once the framework is live in production.
+
+A future **RFC 0005 — observability and operations** owns that surface. It is sequenced after this RFC's Phase D (the typed-deploy + call surface needs to exist before observability can build on it) but before this RFC's Phase E (the templates benefit from showing the observability surface in context). Out of scope here; named here so it doesn't get lost.
 
 ## Risks and honest tradeoffs
 
@@ -512,7 +658,7 @@ The whole point of the framework is to hide six providers behind a builder. Some
 - A multi-tenant service where each request uses a different wallet (the SDK's "one client = one wallet" model is wrong for that shape).
 - A service that wants to share a single sync loop across many calls (the SDK's pull-on-demand model is wasteful here).
 
-**Mitigation: explicit escape hatches.** Every level of the SDK exposes the underlying primitives. `MoonproofClient::providers() -> Arc<ContractProviders>` returns the L1 bundle, and `MoonproofClient::wallet_state() -> &FacadeState` returns the live wallet state. Callers who outgrow the SDK can grab the raw primitives without rewriting from scratch. The escape hatch is documented in `crates/app-sdk/src/lib.rs`'s module doc comment, not buried in a lower-level type.
+**Mitigation: explicit escape hatches that don't leak secrets.** Every level of the SDK exposes the underlying primitives. `MoonproofClient::providers() -> Arc<ContractProviders>` returns the L1 bundle, and `MoonproofClient::snapshot().await -> WalletSnapshot` returns an owned, redacted, FFI-safe view. Callers who outgrow the SDK can grab the raw primitives without rewriting from scratch — but they cannot accidentally print or serialize a secret in the process. The original draft's `wallet_state() -> &FacadeState` accessor was removed because it leaked unredacted secrets across both the lifetime boundary (forced `Arc<RwLock<...>>` plumbing internally) and the FFI boundary (UDL/NAPI host code could print the seed). Users who genuinely need the full `FacadeState` rebuild it themselves from the providers bundle — explicit consent for an explicit risk.
 
 ### Defaults can become wrong with no clear migration
 
@@ -546,13 +692,14 @@ A framework adds surface that needs ongoing care. If only one person maintains i
 
 ## Open questions
 
-1. **Do we ship `moonproof.toml` or piggyback on `Cargo.toml`?** Foundry uses `foundry.toml`, Soroban embeds in `Cargo.toml`, Anchor uses `Anchor.toml`. The current draft picks `moonproof.toml` for clear separation, but a `[package.metadata.moonproof]` section in `Cargo.toml` would avoid a second config file. Decision deferred to implementation.
+1. ~~**Do we ship `moonproof.toml` or piggyback on `Cargo.toml`?**~~ **Resolved**: Cargo.toml metadata for Rust projects, standalone `moonproof.toml` for non-Rust hosts. See "Project config" section above.
 2. **Does `moonproof new` clone from a git repo or vendor templates in the CLI binary?** Embedded templates (in the binary) are reproducible offline; git-cloned templates are easier to update. Anchor vendors; Foundry uses a remote `forge install` model. Lean toward vendoring for the v1 ship — keeps the CLI hermetic.
-3. **How does the SDK handle network-id collisions across a single process?** Today `setNetworkId` is a process-global on the JS side and a per-call argument on the Rust side. The SDK's `MoonproofClient` carries network-id as state, but two clients targeting different networks in the same process need to be safe. Probably fine in Rust (no global state), but worth a unit test.
-4. **Should the SDK ship a "deploy from compactc output without writing a `ContractExecutable`" path?** Today every contract needs a Rust `impl ContractExecutable` (e.g. `CounterExecutable`, `MintExecutable`). RFC 0004 (codegen) will fix this for typed callers. As an interim, should the SDK accept raw VM op sequences + ZK config and let the user deploy without writing Rust glue? Maybe, but the right place for that is RFC 0004, not 0003.
-5. **What's the keystore format?** A custom moonproof format, or BIP39 + standard keystore JSON? Likely BIP39 + a standard JSON shape — interop with existing wallet UIs matters more than custom branding.
-6. **Does the framework take a stance on `compactc` version pinning?** Today the user manages `~/.compact/versions/...` themselves (`HANDOVER.md` line 47). Framework-pinning would be ergonomic but adds another moving part. Lean toward "user manages compactc; we document the supported range."
+3. **How does the SDK handle multiple `MoonproofClient` instances in one process targeting different networks?** Each client owns its own provider bundle and chain-id assertion, so there is no global state to collide on. Worth a regression test (`two_clients_different_networks_dont_cross_state`).
+4. ~~**Should the SDK ship a "deploy from compactc output without writing a `ContractExecutable`" path?**~~ **Deferred to RFC 0004** (typed bindings).
+5. ~~**What's the keystore format?**~~ **Resolved**: defined in RFC 0002 (Argon2id + AES-GCM, seed-only payload, AAD-bound metadata, `Secret<T>` plaintext type).
+6. ~~**Does the framework take a stance on `compactc` version pinning?**~~ **Resolved**: yes, via `[toolchain] compactc = "<version>"` in project config. Pin enforced at `moonproof build`.
 7. **Should `moonproof watch` invoke the proof server in-process or assume it's already running?** In-process is more ergonomic but adds a dependency on `moonproof-prover`'s embedded mode. Existing moonproof users already start the proof server externally via the harness — match that pattern.
+8. **Does `client.deploy_intent()` need a `--dry-run` mode that returns the predicted state diff without proving?** This straddles RFC 0003 (the API) and the future RFC 0005 (operations surface). Lean toward "yes, but its implementation is RFC 0005 work."
 
 ## What this proposal explicitly does NOT promise
 
@@ -573,6 +720,16 @@ A framework adds surface that needs ongoing care. If only one person maintains i
 | 2026-04-25 | Local-dev defaults baked into the SDK as constants synced from `harness/standalone.yml` | Anyone running `scripts/start-local-dev.sh` gets a working SDK with zero config. Mismatches caught at refresh-time per RULES.md §9. |
 | 2026-04-25 | Native Rust prover as the default proof provider on local-dev and testnet | Performance (`VISION.md` lines 12-13) is the whole reason moonproof exists; the framework should expose that win as the default. HTTP fallback for users without SRS files. |
 | 2026-04-25 | Defer typed-per-contract bindings to RFC 0004 | Mixing "framework" and "codegen" concerns in one RFC would balloon the scope and conflate two reviewable decisions. Each RFC is small enough to review in one pass. |
+| 2026-04-25 | **Generic `MoonproofClient<P = DefaultProviders>` instead of `Arc<dyn ContractProviders>` baked into the type** (post-review revision) | Rust-engineer review flagged: `Arc<dyn ...>` forces dynamic dispatch even when provider set is statically known. `sqlx::Pool<DB>` pattern: generic for Rust users, dyn-erased `DefaultClient` alias for FFI exposure. Best of both. |
+| 2026-04-25 | **`client.snapshot() -> WalletSnapshot` replaces `wallet_state() -> &FacadeState`** (post-review revision) | Two reviewers (Rust engineer + Security) flagged independently: borrowed `&FacadeState` forces internal `Arc<RwLock<...>>` that contends with refresh, AND leaks unredacted secret material across FFI. Owned, redacted, FFI-safe snapshot is the correct shape. Users who genuinely need full `FacadeState` rebuild it via `client.providers()` — explicit consent for explicit risk. |
+| 2026-04-25 | **`deploy()` is now `deploy_intent() + submit()` underneath, with `deploy()` as convenience** (post-review revision) | Rust-engineer review flagged: collapsed deploy is hostile to testing, observability, and tx composition. Two-phase form gives natural cancellation point for FFI bindings, lets users inspect/compose unproven txs, lets RFC 0005 build dry-run on top. Convenience preserved for the simple case. |
+| 2026-04-25 | **DUST fee state queried fresh per tx, never TTL-cached** (post-review revision) | Blockchain-protocol review flagged: wallet-side `available_dust` projection drifts from chain (`VISION.md:260`); chain's `generationless_fee_availability` is the only authoritative source. TTL-caching maximizes drift. New typed `DustNotYetGenerated { ready_at }` error gives callers a `sleep_until` UX for the 3-hour grace period. One indexer round-trip per tx is negligible vs proving cost. |
+| 2026-04-25 | **Network presets verified by chain-id query against live node** (post-review revision) | Security review surfaced: malicious `moonproof.toml` could declare `[networks.localdev]` with `node_ws` pointing at mainnet — config-name-based gating is bypassable. Same `assert_chain_matches` helper RFC 0002's faucet uses. `Custom` preset requires `expected_chain_id` explicitly — no escape hatch. |
+| 2026-04-25 | **`wallet_from_genesis_seed()` requires `LocalDev` preset and `feature = "test-helpers"`** (post-review revision) | Blockchain reviewer flagged: a `wallet_from_genesis_seed()` shipped in production builds is a footgun on testnet/mainnet. Compile-time exclusion via feature flag + runtime refusal on non-`LocalDev`. Genesis seed `0x00..01` is local-dev only by design (`crates/wallet/src/testing.rs:86-88`). |
+| 2026-04-25 | **`[package.metadata.moonproof]` in `Cargo.toml` is the primary config; `moonproof.toml` is the non-Rust fallback** (post-review revision) | DX reviewer + Architect both flagged: maintaining `Cargo.toml` + `moonproof.toml` + `rust-toolchain.toml` is the configuration sprawl Foundry/Anchor users push back on. Soroban does it correctly. Single config file for Rust projects; `moonproof.toml` only when no `Cargo.toml` exists. |
+| 2026-04-25 | **Compactc pinned per project via `[toolchain] compactc = "<version>"`** (post-review revision) | DX reviewer flagged the "compactc not found at minute 2" cliff. Project pin (`rust-toolchain.toml`-style) + clear "run: moonproof contract toolchain install <version>" diagnostic when missing. Reproducible across machines. |
+| 2026-04-25 | **Phase A depends on RFC 0002's Phase A+B (keystore crate)** (post-review revision) | Architect review flagged: original drafts had RFC 0003 referencing `wallet_from_keystore(...)` while the keystore format was "open question 5" in RFC 0003 and authoritatively defined in RFC 0002. Shipping 0003 first would force a format break for early adopters. Phase plans now interlock explicitly. |
+| 2026-04-25 | **Forward-pointer to RFC 0005 (observability and operations)** added | DX review surfaced day-30 productivity gaps (deterministic addresses, `tx`/`inspect`/`dry-run`/`console`, reorg semantics, log redaction) that this RFC doesn't address and shouldn't try to. Naming the future RFC keeps the gap tracked without expanding scope. |
 
 ## Cross-references
 

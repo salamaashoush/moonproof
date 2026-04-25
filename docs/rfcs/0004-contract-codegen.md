@@ -9,13 +9,15 @@
 
 ## Summary
 
-Generate idiomatic, typed per-contract clients in every language moonproof supports, from the artifacts `compactc` already emits. After this RFC lands, a developer with a compiled `counter.compact` runs `moonproof codegen` once and gets:
+Generate idiomatic, typed per-contract clients in every language moonproof supports, from the **canonical runtime artifacts** `compactc` emits — `.bzkir` (the structured IR the on-chain VM actually consumes) and `contract-info.json` (the ABI manifest). After this RFC lands, a developer with a compiled `counter.compact` runs `moonproof codegen` once and gets:
 
 - **Rust**: a `Counter` struct implementing `ContractExecutable`, plus a `CounterClient` exposing `counter.increment().await` and `counter.round().await -> u64`.
 - **TypeScript**: a `CounterClient` class with the same surface, typed against the contract's circuits and ledger.
 - **Python / Kotlin / Swift / Go / .NET**: same shape via RFC 0001's UniFFI bindings.
 
-Today every language hand-writes the equivalent. `crates/runtime/src/executables/counter.rs` and `mint.rs` are 200+ LOC each of mechanical translation from the compactc-emitted `contract/index.js` into a Rust `ContractExecutable`. RFC 0003's "How to call a contract from downstream code" recipe (HANDOVER.md "How to call…" section) explicitly notes these are hand-written today and that "a future `#[derive(MoonproofContract)]` macro is noted as out-of-scope" of RFC 0003. This RFC fills that hole, generalized to every host language.
+**The codegen does not depend on `compactc`'s emitted JS or TS** (`contract/index.js`, `contract/index.d.ts`). Those are *outputs* of compactc tailored for the TS host runtime; treating them as inputs would couple moonproof's codegen to an unstable JS-emitter ABI. Instead, the codegen consumes the canonical structured artifacts only: `.bzkir` + `contract-info.json`. The seven languages this RFC generates (including TS) are siblings — each is one of N outputs of moonproof-codegen, none privileged as the source of truth.
+
+Today every language hand-writes the equivalent. `crates/runtime/src/executables/counter.rs` and `mint.rs` are 200+ LOC each of mechanical translation, performed by a human reading the JS and typing the Rust equivalent. RFC 0003's "How to call a contract from downstream code" recipe (HANDOVER.md "How to call…" section) explicitly notes these are hand-written today and that "a future `#[derive(MoonproofContract)]` macro is noted as out-of-scope" of RFC 0003. This RFC fills that hole, generalized to every host language, from canonical runtime IR.
 
 The framework story across RFCs becomes:
 
@@ -41,11 +43,11 @@ Both are mechanical translations of what `contract/index.js` already encodes —
 
 The same translation will happen seven times — once per host language RFC 0001 ships — unless we automate it.
 
-### `compactc` already emits enough structure to generate from
+### Canonical runtime IR — the only inputs we should depend on
 
-The fixture at `crates/test-fixtures/contracts/counter/` carries everything the codegen needs:
+The fixture at `crates/test-fixtures/contracts/counter/` carries the artifacts compactc emits:
 
-- **`compiler/contract-info.json`** — declares `compiler-version: 0.30.0`, `language-version: 0.22.0`, `runtime-version: 0.15.0`, and the circuits array with name + pure/proof flags + arguments + result-type. For counter (line 5-18):
+- **`compiler/contract-info.json`** — the manifest. Declares compiler/language/runtime versions and the circuits array with name, pure/proof flags, arguments, result-type, witnesses, cross-contract refs:
   ```json
   "circuits": [{
     "name": "increment", "pure": false, "proof": true,
@@ -53,26 +55,49 @@ The fixture at `crates/test-fixtures/contracts/counter/` carries everything the 
     "result-type": { "type-name": "Tuple", "types": [] }
   }]
   ```
-- **`contract/index.d.ts`** — TypeScript types. Counter's `Ledger` (line 21-23) is just `readonly round: bigint`; `ImpureCircuits<PS>` (line 6-8) declares `increment(context): CircuitResults<PS, []>`. Already typed, already correct.
-- **`contract/index.js`** — emits literal VM op sequences as JS object literals. Counter's constructor (line 117-124):
-  ```js
-  __compactRuntime.queryLedgerState(context, partialProofData, [
-    { push: { storage: false, value: ...new CompactTypeUnsignedInteger(255n, 1).toValue(0n)... } },
-    { push: { storage: true,  value: ...new CompactTypeUnsignedInteger(...18446744...n, 8).toValue(0n)... } },
-    { ins:  { cached: false, n: 1 } }
-  ]);
-  ```
-  And `_increment_0` (line 137-148):
-  ```js
-  [
-    { idx:  { cached: false, pushPath: true, path: [{ tag: 'value', value: ... }] } },
-    { addi: { immediate: 1 } },
-    { ins:  { cached: true, n: 1 } }
-  ]
-  ```
-  These map 1:1 onto `midnight_onchain_runtime::ops::Op<...>` variants. `MintExecutable`'s op sequence (HANDOVER.md "Lessons learned this session") explicitly notes "byte-for-byte equivalent to what `mint.compact`'s `_mint_0` emits in JS" — the translation is mechanical because the inputs are mechanical.
+- **`zkir/<id>.bzkir`** — the canonical binary IR the on-chain VM consumes. Per `compactc`'s design, this is the **runtime-agnostic** artifact (HANDOVER.md / VISION.md "Compact compiler" lessons line 187-191: "compactc emits both TS/JS … AND raw `.zkir` files"). It encodes the complete circuit op sequence in a structured binary form — no host-runtime ABI, no JS, no TS.
+- **`zkir/<id>.zkir`** — the human-readable text counterpart, useful for debugging.
+- **`keys/<id>.{prover,verifier}`** — ZK key material, content-addressed; used by `ProofProvider`/`ZkConfigProvider` at runtime.
 
-Three structured artifacts. One generator.
+Plus two TS host artifacts that **moonproof-codegen explicitly does NOT consume**:
+
+- ~~**`contract/index.d.ts`**~~ — TypeScript types tailored for `@midnight-ntwrk/compact-runtime`. Treating this as an input would make every other host language's codegen transitively depend on TS type semantics — a layering inversion.
+- ~~**`contract/index.js`**~~ — the off-chain runtime compactc emits for TS hosts. Op sequences here look structured but reference module-local descriptor identifiers (`_descriptor_7.toValue(0n)`) whose values are produced by *runtime calls*, not AST literals. Parsing this with SWC cannot resolve descriptor bytes without partial JS evaluation, and snapshot tests pass because they compare the emitter to itself, not to ground truth. A single compactc release that renames `_descriptor_N` or moves to a `Map` of descriptors silently produces wrong bytes.
+
+The codegen consumes only the canonical pair: `contract-info.json` (signatures, types, witnesses, ledger schema) and `.bzkir` (op sequences). TS/JS gets generated *by* this RFC, alongside Rust and the others — it does not feed *into* it.
+
+#### Phase 0 prerequisite — upstream `contract-info.json` extension
+
+Verifying the counter fixture's `contract-info.json` shows it lacks two fields the codegen needs:
+
+1. **Ledger schema** — `counter.compact`'s `export ledger round: Counter;` declaration appears in `contract/index.d.ts` as `readonly round: bigint`, but **not in `contract-info.json`**. We need it there. The information already exists inside compactc's compilation pipeline; it just isn't exported to the manifest today.
+2. **Witness signatures with structural types** — `contract-info.json` has a top-level `"witnesses": []` array but no schema for entries when present. We need the same `arguments` + `result-type` shape circuits already use.
+
+**Phase 0 of this RFC is contributing these fields upstream to compactc.** This is not a "v2 path" — it is the first deliverable. The architect and codegen reviewers both flagged the original draft's "parse JS, fix later upstream" approach as the wrong dependency direction. Two upstream changes (small, additive, no breaking changes for existing consumers) are the foundation everything else builds on:
+
+```jsonc
+// proposed contract-info.json schema additions (Phase 0):
+{
+  "compiler-version": "0.30.0",
+  // ...existing fields...
+  "ledger": [
+    { "name": "round", "type": { "type-name": "UInt", "max": 18446744073709551615 } }
+  ],
+  "witnesses": [
+    {
+      "name": "local_secret_key",
+      "arguments": [{ "name": "context", "type": { "type-name": "WitnessContext" } }],
+      "result-type": { "type-name": "Bytes", "size": 32 }
+    }
+  ]
+}
+```
+
+Concretely: open a PR against compactc to emit these two fields. Until that PR ships and is consumed by a pinned compactc version, RFC 0004's Phase A (Rust emitter) cannot ship the typed `counter.round()` accessor — only `counter.query_state::<u64>("round")`. The structural typing is gated on the upstream contribution.
+
+This sequencing is honest about the dependency: we are asking compactc for a small, well-defined extension before we can deliver typed clients across seven languages. Without it, we either parse `.d.ts` (TS-coupling) or ship untyped state reads (DX regression). Neither is acceptable.
+
+Two structured artifacts (`.bzkir` + extended `contract-info.json`). One generator. Seven outputs.
 
 ### One source produces every host language
 
@@ -151,75 +176,120 @@ The hand-written counter executable is 169 LOC. The hand-written mint executable
                                    ▼
                 ┌──────────────────────────────────────┐
                 │ Stage 2: type_mapping                │
-                │   crates/codegen-types               │
+                │   crate moonproof-codegen-core       │
                 │                                      │
-                │ Maps Compact types (UInt64,          │
-                │ ContractAddress, Tuple, etc.) to     │
-                │ each target language's idiomatic     │
-                │ equivalent. One canonical mapping    │
-                │ table; per-language emitters         │
-                │ consult it.                          │
+                │ Maps Compact types to a              │
+                │ language-neutral TypedContractIR.    │
+                │ One canonical mapping table; loaded  │
+                │ from a versioned `types.toml`.       │
                 └──────────────────┬───────────────────┘
-                                   │ TypedContractIR
+                                   │ TypedContractIR (serialized as
+                                   │  CodeGenRequest protobuf, on stdin)
                                    ▼
                 ┌──────────────────────────────────────┐
-                │ Stage 3: emit_<language>             │
-                │   crates/codegen-rust                │
-                │   crates/codegen-ts                  │
-                │   crates/codegen-uniffi-py           │
-                │   crates/codegen-uniffi-kotlin       │
-                │   crates/codegen-uniffi-swift        │
-                │   crates/codegen-uniffi-go           │
-                │   crates/codegen-uniffi-cs           │
+                │ Stage 3: per-language plugin process │
                 │                                      │
-                │ Each takes the TypedContractIR and   │
-                │ emits idiomatic source files.        │
-                └──────────────────────────────────────┘
-                                   │
+                │   moonproof-codegen-rust   (Rust)    │
+                │   moonproof-codegen-ts     (TS)      │
+                │   moonproof-codegen-py     (Python)  │
+                │   moonproof-codegen-kotlin (Kotlin)  │
+                │   moonproof-codegen-swift  (Swift)   │
+                │   moonproof-codegen-go     (Go)      │
+                │   moonproof-codegen-cs     (.NET)    │
+                │                                      │
+                │ Each plugin is a SEPARATE PROCESS    │
+                │ written in its OWN host language,    │
+                │ reads CodeGenRequest from stdin,     │
+                │ writes CodeGenResponse to stdout.    │
+                │ Same protocol shape protoc uses.     │
+                └──────────────────┬───────────────────┘
+                                   │ CodeGenResponse (file map)
                                    ▼
                 ┌──────────────────────────────────────┐
                 │ user's project                       │
                 │   src/generated/counter.rs           │
                 │   bindings/ts/counter.ts             │
                 │   bindings/python/counter.py         │
-                │   bindings/kotlin/Counter.kt         │
-                │   bindings/swift/Counter.swift       │
                 │   ...                                │
                 └──────────────────────────────────────┘
 ```
 
-Three stages, each independently testable. Adding a new language is a matter of writing one new emitter against `TypedContractIR` — no parser changes, no type-mapping changes.
+Three stages. Stage 3 is a **plugin protocol**, not a per-language Rust crate. This addresses the codegen reviewer's strongest critique: the original draft's "seven Rust crates of string templates" is the OpenAPI-Generator failure mode (Java template-per-language sprawl, famously hard to maintain consistently). protoc shipped *one core binary* emitting all languages via stable plugin protocol (`CodeGeneratorRequest` / `CodeGeneratorResponse`); each plugin can be written in its native host language. typechain, tonic-build, and protoc-gen-* all do this.
+
+**Why this matters concretely**:
+
+- The TS emitter is written in TS, using `ts-morph` for AST construction, `prettier` for formatting — native idioms, native libraries, TS-shop maintainers can contribute without learning Rust string templating.
+- The Python emitter uses Jinja2 + `black`. Same story.
+- The Rust emitter is written in Rust — `quote!` + `syn` + `prettyplease`, just like `tonic-build`.
+- The Go emitter uses `text/template` and `gofmt`.
+- The plugin protocol is a small, stable, language-neutral schema (CodeGenRequest as protobuf or bincode) — adding an eighth language doesn't touch any other plugin.
 
 ### Crate layout
 
 ```
 moonproof/
 ├── crates/
-│   ├── codegen-parser/          ← Stage 1: artifact → ContractIR
-│   │   └── src/lib.rs           ← parses contract-info.json + index.d.ts + index.js
+│   ├── codegen-core/            ← Stage 1+2: parser + type mapping + plugin runner
+│   │   ├── src/parser.rs        ← reads .bzkir + contract-info.json (NO .js, NO .d.ts)
+│   │   ├── src/types.rs         ← single source of truth for "UInt64 maps to..."
+│   │   ├── src/ir.rs            ← ContractIR + TypedContractIR types
+│   │   ├── src/protocol.rs      ← CodeGenRequest / CodeGenResponse schema
+│   │   └── src/runner.rs        ← spawns plugins, marshals stdin/stdout
 │   │
-│   ├── codegen-types/           ← Stage 2: type mapping table
-│   │   └── src/lib.rs           ← single source of truth for "UInt64 maps to..."
+│   ├── codegen-rust/            ← Stage 3 plugin (Rust); emits Rust code via syn+quote
+│   │   └── src/main.rs          ← reads CodeGenRequest, emits CodeGenResponse
 │   │
-│   ├── codegen-rust/            ← Stage 3: Rust emitter
-│   │   └── src/lib.rs           ← generates ContractExecutable + Client struct
-│   │
-│   ├── codegen-ts/              ← Stage 3: TS emitter (NAPI binding consumer)
-│   │   └── src/lib.rs           ← generates a TS package layout
-│   │
-│   ├── codegen-uniffi-py/       ← Stage 3: Python emitter
-│   │   └── src/lib.rs
-│   │
-│   ├── codegen-uniffi-{kotlin,swift,go,cs}/
-│   │   └── src/lib.rs
-│   │
-│   └── cli/                     ← extended (RFC 0002+0003 introduced this)
-│       └── src/codegen.rs       ← `moonproof codegen` subcommand
+│   └── cli/                     ← `moonproof codegen` subcommand
+│       └── src/codegen.rs       ← invokes codegen-core, which spawns plugins
+│
+└── plugins/                     ← Stage 3 plugins outside the cargo workspace
+    ├── codegen-ts/              ← TS plugin in TS (ts-morph, prettier)
+    │   ├── package.json
+    │   └── src/index.ts
+    ├── codegen-py/              ← Python plugin in Python (jinja2, black)
+    │   ├── pyproject.toml
+    │   └── src/main.py
+    ├── codegen-kotlin/          ← Kotlin plugin in Kotlin
+    ├── codegen-swift/           ← Swift plugin in Swift
+    ├── codegen-go/              ← Go plugin in Go (text/template, gofmt)
+    └── codegen-cs/              ← .NET plugin in C#
 ```
 
-Why so many crates? Because the alternative — one monolithic `moonproof-codegen` crate — would force every binding's host-language formatter library (e.g., `prettier-rs` for TS, `black`-equivalent for Python) into the same dep tree. Per-language crates let each emitter pick its own toolchain. Anyone wanting only the Rust emitter pulls only `codegen-parser` + `codegen-types` + `codegen-rust`.
+Two namespaces:
+- **`crates/codegen-core` + `crates/codegen-rust`** are Rust crates in the cargo workspace. Anyone using only the Rust output pulls only these.
+- **`plugins/codegen-<lang>/`** lives outside cargo. Each is a self-contained host-language project (npm package, Python pyproject, Go module, etc.). CI builds them per-language, distributes them per-language. Adding a new language doesn't touch the cargo workspace at all.
 
-The CLI subcommand wraps all of them; library users can pick and choose.
+The CLI's `moonproof codegen --lang ts` invocation: `codegen-core` parses + type-maps → serializes `CodeGenRequest` → spawns the `codegen-ts` plugin process → pipes the request → reads the response → writes files to disk. Same protocol shape protoc uses, same reasons.
+
+#### Plugin protocol: `CodeGenRequest` / `CodeGenResponse`
+
+```protobuf
+// crates/codegen-core/src/protocol.proto (sketch)
+message CodeGenRequest {
+  string moonproof_codegen_version = 1;
+  TypedContractIR contract = 2;
+  CodeGenOptions options = 3;
+}
+
+message CodeGenResponse {
+  oneof result {
+    GeneratedFiles files = 1;
+    string error = 2;
+  }
+}
+
+message GeneratedFiles {
+  repeated File files = 1;
+}
+
+message File {
+  string path = 1;        // relative to user's --out dir
+  bytes content = 2;
+  string sha256 = 3;      // for the ir.lock.json structural-diff machinery
+}
+```
+
+Plugins emit a `GeneratedFiles` set; the core runner writes them. Plugins emitting `error` produce a clear "plugin <ts> failed: <message>" diagnostic. The protocol is versioned via `moonproof_codegen_version` — plugins reject incompatible core versions explicitly rather than silently producing wrong output.
 
 ## Component detail
 
@@ -246,65 +316,150 @@ pub struct CircuitIR {
     pub proof: bool,                         // true
     pub arguments: Vec<TypedField>,
     pub result_type: CompactType,            // Tuple([])
-    pub op_sequence: Vec<OpIR>,              // parsed from index.js
-    pub partition: TranscriptPartition,      // guaranteed/fallible split (existing concept)
-    pub embedded_vk_bytes: Option<Vec<u8>>,  // from keys/<id>.verifier if present
+    pub op_sequence: Vec<OpIR>,              // from .bzkir
+    pub partition: TranscriptPartition,      // guaranteed/fallible split, structurally derived
+    pub privacy: PrivacyMetadata,            // see "Privacy primitives in IR" below
+    pub vk_digest: [u8; 32],                 // sha256 of keys/<id>.verifier (content-addressed)
+    pub prover_key_digest: [u8; 32],         // sha256 of keys/<id>.prover
+    pub zkir_digest: [u8; 32],               // sha256 of zkir/<id>.bzkir
 }
 ```
 
-The parser has three sub-modules:
+The parser has two sub-modules — both consuming canonical structured artifacts only:
 
-1. **`info_parser`** — reads `contract-info.json` via `serde_json`. Trivial.
-2. **`type_parser`** — reads `index.d.ts` via a TS-AST parser (`swc_ecma_parser` or similar). Extracts the `Ledger` interface and the `Witnesses<PS>` shape. Cross-validates against `contract-info.json` (any mismatch is a hard error — they should be siblings of the same compactc invocation).
-3. **`op_parser`** — reads `index.js` via the same SWC parser. Locates `__compactRuntime.queryLedgerState(context, partialProofData, [...])` calls. Parses each op-list literal into a `Vec<OpIR>`. Maps JS object literals (`{ idx: {...} }`, `{ ins: { cached, n } }`, `{ addi: { immediate } }`, etc.) onto Rust `OpIR` variants.
+1. **`info_parser`** — reads `contract-info.json` via `serde_json`. Carries circuit signatures, witnesses, ledger schema (post Phase 0 upstream contribution), cross-contract refs.
+2. **`bzkir_parser`** — reads `zkir/<id>.bzkir` and decodes its binary structure into `Vec<OpIR>`. The `.bzkir` format is compactc's *runtime IR* — the same bytes the on-chain VM consumes — and is the stable contract between compactc and any consumer. No JS parsing, no SWC, no `_descriptor_N` resolution; just deserializing a structured binary format defined by the compactc/runtime team.
 
-The op parser is the load-bearing piece; the rest is straightforward serde / AST walking. See "Risks" below for what happens when compactc changes its emitted JS shape.
+Two artifacts in, one `ContractIR` out. The "third sub-module" of the original draft (op-parser via SWC over `index.js`) is removed; that path was the load-bearing fragility every reviewer flagged.
+
+#### Privacy primitives in `ContractIR`
+
+The blockchain-protocol reviewer flagged that the original draft's `op_sequence` captured the easy 60% (raw VM ops) but hand-waved the privacy-relevant 40%: zswap coin emission segments (effects[1]/[2]/[4]), dust-action segment IDs, transcript partitioning (gather→verify mode flips), private-state shape, witness signatures with `PS` lifetime, Pedersen randomness threading.
+
+The `PrivacyMetadata` struct in `ContractIR` carries these explicitly, derived from `.bzkir`'s structural information (or, for fields the current `.bzkir` schema doesn't expose, from the Phase 0 upstream contribution that adds them):
+
+```rust
+pub struct PrivacyMetadata {
+    /// Which kernel-effect slots this circuit writes (zswap mints,
+    /// shielded coin spends, dust-action registrations, etc.). Maps to
+    /// VISION.md's "effects" array indices: 1=ZswapCoinReceive,
+    /// 2=ZswapCoinSpend, 4=ShieldedMint, 5=UnshieldedMint, ...
+    pub kernel_effects: Vec<KernelEffect>,
+    /// Segment ID assignments for this circuit's intent + offer.
+    /// Defaults to PRIMARY_SEGMENT_ID=1 (matching `crates/wallet/src/facade::PRIMARY_SEGMENT_ID`);
+    /// dust actions take a `find_available_segment_id`-derived value.
+    pub segment_assignment: SegmentAssignment,
+    /// For circuits that emit Op::Popeq: the gather-mode `()` reads
+    /// translate to verify-mode `AlignedValue` reads. The IR carries
+    /// the concrete read positions so the emitter can route them
+    /// through the `popeq_read_results` mechanism (see VISION.md
+    /// "Contract-runtime capstone gotchas" entry on Op::Popeq).
+    pub popeq_reads: Vec<PopeqReadSlot>,
+    /// Witness call sites: which witnesses this circuit invokes,
+    /// in what order, with what context binding.
+    pub witness_calls: Vec<WitnessCallSite>,
+    /// Whether this circuit reads from / writes to private state.
+    /// Drives whether the generated client takes a private-state arg.
+    pub private_state_io: PrivateStateIO,
+    /// Pedersen randomness slots — driven by the ledger adapter,
+    /// not the circuit author. The IR captures them so the emitter
+    /// can wire `seal()` correctly.
+    pub pedersen_slots: u32,
+}
+```
+
+Each field has a concrete origin in either `.bzkir` (kernel effects, popeq reads, Pedersen slots, witness call positions — all structural) or the Phase 0 extended `contract-info.json` (witness *signatures*, private-state schema). The codegen does not invent any of this; it threads what compactc already knows into the generated client without requiring the user to discover it from `VISION.md`.
 
 ### Stage 2: type mapping
 
-`crates/codegen-types` maintains a single mapping table from Compact's type system to each target language. The table is:
+`moonproof-codegen-core` maintains a single mapping table from Compact's type system to each target language. **The table is exhaustive against Compact's actual type system, not just the obvious primitives** — the codegen reviewer flagged that the original draft's table missed Compact's range-typed `Uint<0..N>`, `Vector`, `Map`, `MerkleTree`, `Field` (BLS scalar), `Opaque<"string">`, `Cell`, `Counter`, `Set`, recursive structs, and `Either` discriminator naming.
 
-| Compact type | Rust | TS | Python | Kotlin | Swift | Go | C# |
-|---|---|---|---|---|---|---|---|
-| `UInt(255)` (1 byte) | `u8` | `number` | `int` | `UByte` | `UInt8` | `uint8` | `byte` |
-| `UInt(65535)` (2 bytes) | `u16` | `number` | `int` | `UShort` | `UInt16` | `uint16` | `ushort` |
-| `UInt(...)` (8 bytes) | `u64` | `bigint` | `int` | `ULong` | `UInt64` | `uint64` | `ulong` |
-| `UInt(...)` (16 bytes) | `u128` | `bigint` | `int` | `BigInteger` | `UInt128`* | `*big.Int` | `BigInteger` |
-| `Bytes(N)` | `[u8; N]` | `Uint8Array` | `bytes` | `ByteArray` | `Data` | `[]byte` | `byte[]` |
-| `Boolean` | `bool` | `boolean` | `bool` | `Boolean` | `Bool` | `bool` | `bool` |
-| `Tuple([])` | `()` | `void` | `None` | `Unit` | `Void` | `()` (no-op) | `void` |
-| `Tuple([T1, T2])` | `(T1, T2)` | `[T1, T2]` | `tuple[T1, T2]` | `Pair<T1, T2>` | `(T1, T2)` | `struct{T1; T2}` | `(T1, T2)` |
-| `Either<L, R>` | `Result<L, R>`-like enum | discriminated union | `Union[L, R]` | `sealed class` | `enum` | `interface` | `OneOf<L, R>` |
-| `ContractAddress` | `ContractAddress` newtype | `string` | `str` | `String` | `String` | `string` | `string` |
-| `CoinPublicKey` | `CoinPublicKey` newtype | `string` | `str` | `String` | `String` | `string` | `string` |
+**Table format**: a versioned `types.toml` in `crates/codegen-core/data/types.toml`, loaded at runtime. Each row is one Compact type with a per-language target type and any required imports. Adding a Compact type is a TOML edit + one regression test per language; no Rust code change.
 
-The table is the only place to update when a Compact type lands. Every emitter consults it. Per-language overrides are explicit (e.g., Swift's `UInt128` is currently behind a feature flag — the table notes it).
+| Compact type | Rust | TS | Python | Kotlin | Swift | Go | C# | Notes |
+|---|---|---|---|---|---|---|---|---|
+| `Uint<0..N>` where N≤255 | `u8` | `number` | `int` | `UByte` | `UInt8` | `uint8` | `byte` | Range-typed; bound carried as runtime assertion |
+| `Uint<0..N>` where N≤65535 | `u16` | `number` | `int` | `UShort` | `UInt16` | `uint16` | `ushort` | |
+| `Uint<0..N>` where N≤u64::MAX | `u64` | `bigint` | `int` | `ULong` | `UInt64` | `uint64` | `ulong` | |
+| `Uint<0..N>` where N≤u128::MAX | `u128` | `bigint` | `int` | `BigInteger` | `UInt128`* | `*big.Int` | `BigInteger` | *Swift `UInt128` requires Swift 6+; pre-6 falls back to two-`UInt64` struct |
+| `Field` (BLS-12-381 scalar) | `Field` newtype (`crates/wallet`) | hex `string` | `bytes` (32) | `ByteArray` | `Data` | `[32]byte` | `byte[]` | **Not 32-byte bytes**; carries arithmetic semantics. Codegen emits a thin `Field` newtype per language with arithmetic operators. |
+| `Bytes<N>` (fixed) | `[u8; N]` | `Uint8Array` | `bytes` (length-asserted) | `ByteArray` | `Data` | `[N]byte` | `byte[]` | Fixed length; runtime-asserted on input. |
+| `Bytes` (variable) | `Vec<u8>` | `Uint8Array` | `bytes` | `ByteArray` | `Data` | `[]byte` | `byte[]` | |
+| `Boolean` | `bool` | `boolean` | `bool` | `Boolean` | `Bool` | `bool` | `bool` | |
+| `Opaque<"string">` | `String` | `string` | `str` | `String` | `String` | `string` | `string` | UTF-8 string; the `Opaque` discriminator hints "treat as opaque to the circuit but as a typed string at the boundary." |
+| `Tuple<>` (empty) | `()` | `void` | `None` | `Unit` | `Void` | (omitted) | `void` | |
+| `Tuple<T1, T2>` | `(T1, T2)` | `[T1, T2]` | `tuple[T1, T2]` | `Pair<T1, T2>` | `(T1, T2)` | `struct{F0 T1; F1 T2}` | `(T1, T2)` | |
+| `Tuple<T1, T2, ..., Tn>` | `(T1, ..., Tn)` | `[T1, ..., Tn]` | `tuple[T1, ..., Tn]` | `data class TupleN(...)` | `(T1, ..., Tn)` | named struct | `record TupleN(...)` | Languages without n-arity tuples get a generated named record. |
+| `Vector<N, T>` | `[T; N]` | `[T, T, ...]` (length-typed via tuple) | `list[T]` (length-asserted) | `Array<T>` | `[T]` | `[N]T` | `T[]` | Fixed-length array. |
+| `Set<T>` | `BTreeSet<T>` (deterministic) | `Set<T>` | `set[T]` | `Set<T>` | `Set<T>` | `map[T]struct{}` | `HashSet<T>` | Iteration order matters on-chain — Rust uses `BTreeSet` for determinism. |
+| `Map<K, V>` | `BTreeMap<K, V>` | `Map<K, V>` | `dict[K, V]` | `Map<K, V>` | `[K: V]` | `map[K]V` | `Dictionary<K, V>` | Same determinism story. |
+| `MerkleTree<N>` | `MerkleTree<N>` newtype | `MerkleTree` class | `MerkleTree` class | `MerkleTree` | `MerkleTree` | `MerkleTree` | `MerkleTree` | Typed wrapper over the on-chain tree representation; methods: `insert`, `root`, `path_for`. |
+| `Cell<T>` | `Cell<T>` newtype | `Cell<T>` | `Cell[T]` | `Cell<T>` | `Cell<T>` | `Cell[T]` | `Cell<T>` | Single-slot ledger cell. |
+| `Counter` | `Counter` newtype | `Counter` | `Counter` | `Counter` | `Counter` | `Counter` | `Counter` | Monotonically-increasing u64; methods `increment(amount)`, `value()`. |
+| `Either<L, R>` | enum `Either<L,R> { Left(L), Right(R) }` | `{ kind: 'left'; value: L } \| { kind: 'right'; value: R }` | `Union[Left[L], Right[R]]` (sealed) | `sealed class Either: Left<L>, Right<R>` | `enum Either { case left(L), right(R) }` | `interface Either; type Left struct{V L}; type Right struct{V R}` | `OneOfBase<L, R>` | **Tag convention is fixed across languages**: `kind: 'left' \| 'right'`, no host-specific tag names. Determinism gate. |
+| `Option<T>` | `Option<T>` | `T \| undefined` | `Optional[T]` | `T?` | `T?` | `*T` | `T?` | |
+| `Struct { foo: T1, bar: T2 }` | `struct Foo { foo: T1, bar: T2 }` | `{ foo: T1; bar: T2 }` | `dataclass` | `data class` | `struct` | named struct | `record` | Field-name preservation across languages. |
+| Recursive types (e.g., `type Tree = Node<i32, Vector<Tree, 2>>`) | `Box<Tree>` | `Tree` (TS handles via reference) | class with `__init__` | class | indirect via class | `*Tree` | `class` | Each language uses its native indirection mechanism. |
+| `ContractAddress` | newtype over `[u8; 32]` | hex `string` | hex `str` | hex `String` | hex `String` | hex `string` | hex `string` | Validation: hex parser checks length + maps invalid input to typed error. |
+| `CoinPublicKey` | newtype | hex `string` | hex `str` | hex `String` | hex `String` | hex `string` | hex `string` | |
+| `EncPublicKey` | newtype | hex `string` | hex `str` | hex `String` | hex `String` | hex `string` | hex `string` | |
+| `Timestamp` | `Timestamp` (`midnight_base_crypto::time`) | `bigint` (ms) | `datetime` | `Instant` | `Date` | `time.Time` | `DateTimeOffset` | Always milliseconds at the boundary. |
+| `Witness<T>` (in circuit args) | not in arg list — see witness handling | | | | | | | Witnesses are user-implemented host-side, never in circuit args. |
 
-### Stage 3: per-language emitters
+Per-language overrides — anywhere a row has language-specific footnote: documented in `types.toml` as a per-language `note` field that ships with the generated code as a comment. Determinism-relevant choices (`BTreeSet` vs `HashSet`, `Either` tag naming) are **mandatory across all emitters** — type-table entries marked `determinism_critical = true` cannot be overridden per language.
 
-Each emitter is ~500–1000 LOC of templated string-building. The Rust emitter is the canonical reference; others mirror its shape.
+Cross-language correctness: every type in this table has a corresponding row in `tests/contract/types/equivalence.toml`. The cross-language contract suite (RFC 0001) iterates every row in every language pair and asserts byte-equal serialization round-trips. Catches `Either`-tag drift, signed/unsigned coercion, BigInt precision loss, etc., per the codegen reviewer's "one assertion per circuit catches almost nothing" critique.
 
-#### Rust emitter — generated output for counter
+### Stage 3: per-language plugins
+
+Each plugin is ~500–1000 LOC of host-language code. The Rust plugin is the canonical reference; others mirror its shape but are written in their respective host languages (per the protoc-plugin architecture above).
+
+#### Key material — content-addressed manifest, NOT `include_bytes!`
+
+The original draft proposed `include_bytes!("../../zk/counter/keys/increment.prover")` to embed the prover/verifier bytes into the generated Rust code. Three reviewers flagged this independently:
+
+- **Rust engineer**: multi-MB prover keys (mint is ~5MB) inside `src/generated/` wreck rust-analyzer's incremental save-analysis.
+- **Security engineer**: committing prover bytes to git with no tamper detection means a malicious PR or compromised maintainer can swap them silently. The `source_hash` in the original draft covered `contract-info.json + index.js` — *not* the key bytes themselves.
+- **Codegen expert**: `include_bytes!` couples generated code to a specific filesystem layout, breaking determinism across machines.
+
+The replacement is a **content-addressed manifest**:
+
+```toml
+# zk/counter/manifest.toml — committed to git, generated by `moonproof build`
+[verifier_keys]
+increment = { path = "keys/increment.verifier", sha256 = "a1b2c3..." }
+
+[prover_keys]
+increment = { path = "keys/increment.prover", sha256 = "d4e5f6..." }
+
+[zkir]
+increment = { path = "zkir/increment.bzkir", sha256 = "789abc..." }
+```
+
+The manifest is small, diffable, signed by CI, and committed alongside the generated code. The actual key bytes either live in the same repo (small contracts like counter — 14kB verifier, fine for git) or in git LFS / a content-addressed cache (large contracts like mint — 5MB+ keys go to LFS, manifest stays in git). Generated code references the manifest path, loads at runtime, **and verifies the loaded sha256 matches the manifest before use**. Tamper detection is automatic.
+
+At deploy time, the SDK additionally cross-checks the loaded verifier-key digest against the on-chain `verifier_key` field of the deployed contract — so a compromised local manifest can't quietly produce a tx that gets rejected at the chain (or worse, accepted under the wrong VK). Two-level integrity: manifest hash, on-chain hash.
+
+#### Rust plugin — generated output for counter
 
 ```rust
 // src/generated/counter.rs
 //
 // AUTO-GENERATED by moonproof-codegen v0.1.0 from:
-//   compiler-version = 0.30.0
-//   language-version = 0.22.0
-//   runtime-version  = 0.15.0
-//   source-hash      = 7a3c9b2e... (sha256 of contract-info.json + index.js)
+//   compiler-version  = 0.30.0
+//   language-version  = 0.22.0
+//   runtime-version   = 0.15.0
+//   contract_info_hash = 7a3c9b2e... (sha256 of contract-info.json)
+//   bzkir_hash         = b4d5e6f7... (sha256 of zkir/increment.bzkir)
+//   ir_lock_version    = 3
 //
 // Do not edit by hand. Re-run `moonproof codegen` after compactc.
 
-use moonproof_runtime::{
-    ContractExecutable, ExecuteCircuitResult, InitializeResult,
-    /* other imports */
-};
+use moonproof_runtime::{ContractExecutable, ExecuteCircuitResult, InitializeResult};
+use moonproof_app_sdk::ContentAddressedManifest;
 
-const VERIFIER_KEY_INCREMENT: &[u8] = include_bytes!("../../zk/counter/keys/increment.verifier");
-const PROVER_KEY_INCREMENT:   &[u8] = include_bytes!("../../zk/counter/keys/increment.prover");
-const ZKIR_INCREMENT:         &[u8] = include_bytes!("../../zk/counter/zkir/increment.bzkir");
+static MANIFEST: ContentAddressedManifest =
+    ContentAddressedManifest::from_path("zk/counter/manifest.toml");
 
 /// Counter contract — generated `ContractExecutable` impl.
 pub struct Counter;
@@ -323,20 +478,14 @@ impl ContractExecutable for Counter {
         vec![Self::circuit_id_increment()]
     }
 
-    fn embedded_verifier_key(&self, id: &CircuitId) -> Option<&'static [u8]> {
-        match id.as_str() {
-            "increment" => Some(VERIFIER_KEY_INCREMENT),
-            _ => None,
-        }
+    fn embedded_verifier_key(&self, id: &CircuitId) -> Option<VerifierKeyHandle> {
+        // Returns a handle that loads + sha256-verifies on first use.
+        MANIFEST.verifier_key_handle(id.as_str())
     }
 
     async fn initialize(&self, ctx: ConstructorContext<()>) -> Result<InitializeResult<()>> {
-        // Generated from index.js's initialState op sequence.
-        let ops = vec![
-            Op::push_cell(/* descriptor_7, value 0u8 */),
-            Op::push_storage(/* descriptor_1, value 0u64 */),
-            Op::ins { cached: false, n: 1 },
-        ];
+        // Generated from .bzkir's constructor op sequence (NOT from index.js).
+        let ops = MANIFEST.constructor_ops()?;
         run_gather(ctx, ops)
     }
 
@@ -345,12 +494,8 @@ impl ContractExecutable for Counter {
     {
         match id.as_str() {
             "increment" => {
-                // args.is_empty() — generated assertion from circuits[0].arguments == []
-                let ops = vec![
-                    Op::idx { cached: false, push_path: true, path: vec![/* descriptor_7 path */] },
-                    Op::addi { immediate: 1 },
-                    Op::ins { cached: true, n: 1 },
-                ];
+                // args.is_empty() — generated assertion from contract-info.json's circuits[0].arguments == []
+                let ops = MANIFEST.circuit_ops("increment")?;
                 run_gather(ctx, ops)
             }
             _ => Err(unknown_circuit(id)),
@@ -369,7 +514,8 @@ impl<'a> CounterClient<'a> {
         self.inner.call("increment", ()).await
     }
 
-    /// Read the `round` ledger field. Generated from index.d.ts's `Ledger.round: bigint`.
+    /// Read the `round` ledger field. Generated from contract-info.json's `ledger[]`
+    /// entry (Phase 0 upstream contribution; not from index.d.ts).
     pub async fn round(&self) -> Result<u64, ContractRuntimeError> {
         self.inner.query_state::<u64>("round").await
     }
@@ -465,20 +611,77 @@ Single subcommand under the binary RFC 0002+0003 establishes:
 ```
 moonproof codegen [--lang rust,ts,python,kotlin,swift,go,cs|all]
                   [--out <dir>]
-                  [--contract <name>]      # default: all in moonproof.toml
-                  [--check]                # exit 1 if regen would change files
-                  [--watch]                # re-run on .compact / index.js changes
+                  [--contract <name>]      # default: all in [contracts.*]
+                  [--check]                # exit non-zero on STRUCTURAL diff (see below)
+                  [--watch]                # re-run on .compact / .bzkir changes
 ```
 
 Behavior:
 
-1. Read `moonproof.toml` for `[contracts.*]` entries.
-2. For each contract, locate its compactc output dir (`zk_dir = "zk/counter"` per RFC 0003).
-3. Pipe through Stage 1 → 2 → 3.
+1. Read `[package.metadata.moonproof.contracts.*]` (Cargo.toml metadata, per RFC 0003) or fall back to `moonproof.toml`'s `[contracts.*]`.
+2. For each contract, locate its compactc output dir (`zk_dir = "zk/counter"` per RFC 0003) — needs `zkir/<id>.bzkir` and `compiler/contract-info.json`.
+3. Pipe through Stage 1 (parser) → Stage 2 (type mapping) → spawn each `--lang` plugin process via the `CodeGenRequest` protocol.
 4. Write to `--out` (default: `src/generated/` for Rust; `bindings/<lang>/` for non-Rust per RFC 0001's repository layout).
-5. If `--check`, diff against existing files; exit 1 with the diff if regeneration would change anything. Used in CI to detect "you forgot to regen after editing the contract."
+5. Update `ir.lock.json` next to the generated source — see structural-diff machinery below.
 
-`moonproof build` (RFC 0003) optionally invokes `moonproof codegen` after `compactc` if `[codegen] auto = true` is set in `moonproof.toml`. Default off — explicit regeneration is the recommended pattern, matching `cargo` over `cmake`-style hidden regen.
+`moonproof build` (RFC 0003) optionally invokes `moonproof codegen` after `compactc` if `[codegen] auto = true` is set. Default off — explicit regeneration is the recommended pattern, matching `cargo` over `cmake`-style hidden regen.
+
+### Contract evolution — `ir.lock.json` and structural diffs
+
+The codegen reviewer flagged that the original draft had no contract-evolution story beyond "we report the breaking change at codegen time." For users renaming a circuit, adding a witness, or changing an argument type, the diff was a text diff against generated source — minimally useful, brittle to formatter churn.
+
+**Replacement: every `moonproof codegen` run writes `ir.lock.json` next to the generated source**, capturing the canonical `TypedContractIR` (post type-mapping) as a stable JSON document. This is a checked-in artifact, like `Cargo.lock` or `package-lock.json`.
+
+```json
+// src/generated/counter.ir.lock.json
+{
+  "ir_lock_version": 3,
+  "moonproof_codegen_version": "0.1.0",
+  "compactc_version": "0.30.0",
+  "contract": {
+    "circuits": [{
+      "name": "increment",
+      "arguments": [],
+      "result_type": { "type_name": "Tuple", "types": [] },
+      "kernel_effects": [],
+      "private_state_io": "none"
+    }],
+    "ledger": [
+      { "name": "round", "type": { "type_name": "UInt", "max": "u64::MAX" } }
+    ],
+    "witnesses": []
+  },
+  "digests": {
+    "contract_info": "7a3c9b2e...",
+    "bzkir": { "increment": "b4d5e6f7..." }
+  }
+}
+```
+
+`moonproof codegen --check` becomes a **structural diff** against the prior `ir.lock.json`, not a text diff against generated source:
+
+```
+$ moonproof codegen --check
+Structural changes since last codegen:
+
+  contract.circuits[0]:
+    + argument added at position 1: Uint<0..18446744073709551615>
+    name: "increment" (unchanged)
+
+  contract.ledger[0]:
+    type changed: Uint<0..u64::MAX> -> Uint<0..u128::MAX>
+                 (potentially breaking — existing read-sites now narrow)
+
+  contract.witnesses:
+    + added witness "local_secret_key": (WitnessContext) -> Bytes<32>
+
+Re-run `moonproof codegen` to regenerate, then update call sites.
+exit 1
+```
+
+This is what users actually want when a contract evolves: machine-readable migration breadcrumbs naming the specific circuit / argument / type that changed, with a "potentially breaking" annotation for type narrowings or witness additions. Each emitter consumes the same `ir.lock.json`, so language-specific regeneration is consistent: a Rust user running `--check` sees the same diff a TS user sees.
+
+The `ir.lock.json` is committed to git. PR reviewers see "this PR added a witness to BBoard" right in the diff, without reading any generated source. Bots that gate merges on "no breaking ABI change" can do so structurally.
 
 ## Witnesses and private state
 
@@ -547,9 +750,9 @@ If RFC 0003 lands without `query_state`, the codegen still works for `call(...)`
 
 ### Unit tests
 
-- **`codegen-parser`** — ~50 tests. Every supported `contract-info.json` shape, every `Op` variant in `index.js`, every TS type in `index.d.ts`. Snapshot-tested against the counter and mint fixtures.
-- **`codegen-types`** — exhaustive table coverage. Every Compact type maps to every host language; one assertion per cell.
-- **Per-language emitters** — snapshot tests. For each fixture (counter, mint), the emitter's output is golden-tested against a checked-in snapshot. Snapshots regenerate via `cargo test -- --update-snapshots`. Reviewer reads the diff like reading codegen output.
+- **`codegen-core::parser`** — ~50 tests. Every supported `contract-info.json` shape (including the Phase 0 ledger + witness extensions), every `Op` variant in `.bzkir`. Snapshot-tested against the counter and mint fixtures. **No tests against `index.js` or `index.d.ts` — they are not consumed.**
+- **`codegen-core::types`** — exhaustive table coverage. Every row in `types.toml` maps to every host language; one assertion per cell. Determinism-critical rows (`Either` tag naming, `BTreeSet` over `HashSet`) are double-tested across all languages — drift fails CI.
+- **Per-language plugins** — snapshot tests in each plugin's native test runner. Rust plugin uses `cargo test` + `insta`; TS plugin uses `vitest` + `vitest --update-snapshots`; Python uses `pytest --snapshot-update`; etc. Each plugin author works in their native idiom.
 
 ### Integration tests (live harness)
 
@@ -559,18 +762,46 @@ Per RULES.md §5 — gated by `#[ignore]` + `require_local_dev`.
 - **`generated_mint_emits_expected_coin`** — same shape against the mint fixture. Asserts the merkle tree advances by exactly 1, matching `mint_then_shielded_transfer_reaches_in_block`.
 - **`generated_clients_match_handwritten_executables_byte_for_byte`** — generates Rust code for counter, compares the resulting `ContractExecutable` impl's behavior (op sequences, embedded VK, circuit IDs) against the existing hand-written `crates/runtime/src/executables/counter.rs`. Per-method equality. Regression gate proving the codegen reproduces what the hand-written code already does correctly.
 
-### Cross-language byte-equivalence (RFC 0001 cross-binding suite)
+### Cross-language byte-equivalence — table-driven, not per-circuit
 
-When RFC 0001's contract test harness ships, generated clients participate. Same scenario in seven languages, one assertion per language: "`counter.increment()` produces a transaction whose tx hash matches the Rust path's tx hash." Catches type-mapping drift between languages.
+The codegen reviewer flagged that "one assertion per circuit" cross-language tests catch almost nothing — they miss `Either`-discriminator drift, `BigInt` precision loss, signed/unsigned coercion, witness callback argument ordering, error-type mapping, decimal scale of dust amounts. The replacement is **table-driven**: every row in `types.toml` has a corresponding scenario in `tests/contract/types/equivalence.toml`:
+
+```toml
+[[scenarios]]
+name = "Either tag determinism"
+type = "Either<UInt<0..255>, Bytes<32>>"
+inputs = [
+  { kind = "left",  value = 42 },
+  { kind = "right", value = "0xa1b2c3..." },
+]
+# Each language must serialize this scenario byte-identically when fed
+# into the same circuit. CI iterates every (language, scenario) pair.
+
+[[scenarios]]
+name = "Map iteration determinism"
+type = "Map<Uint<0..255>, Bytes<8>>"
+inputs = [{...}]
+# Drift here means BTreeMap-vs-HashMap got mixed up in some emitter.
+
+[[scenarios]]
+name = "Field arithmetic round-trip"
+type = "Field"
+inputs = [{...}]
+# Drift here means an emitter mapped Field to plain bytes and lost
+# arithmetic semantics.
+```
+
+The matrix is **types × languages × directions**. Same input fed through every language produces the same `AlignedValue` byte sequence; same output decoded in every language produces the same logical value. Per-circuit tests still exist (one per fixture, one per language) but they are smoke tests; the type-table equivalence suite is where drift is actually caught.
 
 ### Compactc-version compatibility matrix
 
-Per RULES.md §11, regression gates are load-bearing. The codegen is brittle against compactc output changes (see "Risks" below). A version-pinned matrix:
+Per RULES.md §11, regression gates are load-bearing. A version-pinned matrix:
 
-- **`codegen_parses_compactc_v0_30`** — runs the parser against fixtures generated by compactc 0.30.0. Asserts no parse errors.
-- **`codegen_emits_stable_for_unchanged_contract`** — same `.compact` source, same compactc version, two codegen runs → byte-identical output. Determinism gate.
+- **`codegen_parses_compactc_v0_30`** — runs the parser against `.bzkir` + `contract-info.json` fixtures generated by compactc 0.30.0. Asserts no parse errors.
+- **`codegen_emits_stable_for_unchanged_contract`** — same `.compact` source, same compactc version, two codegen runs → byte-identical `ir.lock.json` AND byte-identical generated source per language. Determinism gate.
+- **`codegen_refuses_unrecognized_compactc_version`** — running against `.bzkir` from a compactc version not in the allowlist exits with a clear "this codegen version supports compactc 0.30.x..0.32.x; you are running 0.33.0; upgrade moonproof or pin compactc" message. No silent best-effort parsing.
 
-When compactc bumps versions, a new `codegen_parses_compactc_v0_31` test lands alongside the parser update. Old version stays supported for one deprecation cycle.
+When compactc bumps versions, a new `codegen_parses_compactc_v0_31` test lands alongside the parser update + `tests/contract/types/equivalence.toml` runs cleanly across the new bytes. Old version stays supported for one deprecation cycle.
 
 ## Migration
 
@@ -586,39 +817,52 @@ For users with hand-written executables today (`crates/runtime/src/executables/c
 
 | Phase | Scope | Gate |
 |---|---|---|
-| **A** | `codegen-parser` + `codegen-types` (no emitter) — proves IR is producible | None |
-| **B** | `codegen-rust` emitter — Rust users get the win first | A complete |
-| **C** | `moonproof codegen` CLI subcommand wrapping B | B complete |
-| **D** | `codegen-ts` emitter — depends on RFC 0001 NAPI binding for `moonproof-app-sdk` | RFC 0001 Phase A (NAPI) + RFC 0003 SDK shipped |
-| **E** | `codegen-uniffi-py` — first UniFFI emitter | RFC 0001 Phase B (Python UniFFI) shipped |
-| **F** | `codegen-uniffi-{kotlin,swift}` | RFC 0001 Phase C (mobile) shipped |
-| **G** | `codegen-uniffi-{go,cs}` | RFC 0001 Phase D/E (server-side) shipped |
-| **H** | Cross-language contract test suite | RFC 0001 contract suite framework shipped |
+| **0** | **Upstream contribution to compactc**: extend `contract-info.json` with `ledger[]` (named field types) and `witnesses[]` (signatures with `arguments` + `result-type`). Both additive, no breaking changes. | **Hard prerequisite** — every later phase depends on this being merged + a pinned compactc version that emits it being available. |
+| **A** | `codegen-core` (parser + type mapping) — reads `.bzkir` + extended `contract-info.json` and produces `TypedContractIR`. The plugin protocol (`CodeGenRequest`/`CodeGenResponse` schema) ships here. | Phase 0 complete |
+| **B** | `codegen-rust` plugin — Rust users get the win first | A complete |
+| **C** | `moonproof codegen` CLI subcommand wrapping A+B, structural-diff `--check`, `ir.lock.json` machinery | B complete |
+| **D** | `codegen-ts` plugin (in TypeScript, using `ts-morph` + `prettier`) — depends on RFC 0001 NAPI binding for `moonproof-app-sdk` | RFC 0001 Phase A (NAPI) + RFC 0003 SDK shipped + A complete |
+| **E** | `codegen-py` plugin (in Python, using `jinja2` + `black`) | RFC 0001 Phase B (Python UniFFI) shipped + A complete |
+| **F** | `codegen-{kotlin,swift}` plugins (each in its native language) | RFC 0001 Phase C (mobile) shipped |
+| **G** | `codegen-{go,cs}` plugins | RFC 0001 Phase D/E (server-side) shipped |
+| **H** | Cross-language type-table equivalence suite (`tests/contract/types/equivalence.toml`) | D + E complete (need at least 3 languages to compare) |
 | **I** | Witness-providing user-side traits/interfaces — full coverage of contracts that use witnesses | B complete |
 | **J** | Cross-contract reference resolution (`contract-info.json::contracts`) | All B–G complete |
 
-A → C is a usable v1 — Rust gets typed clients. D adds TS. E onward expand coverage as the FFI bindings land.
+Phase 0 is **the gate** — it cannot be skipped. The architect and codegen reviewers both flagged "make upstream `--emit-ir` a prerequisite, not a v2 path"; that critique applies equally to extending `contract-info.json`. Without Phase 0, typed `counter.round()` accessors require parsing `.d.ts` (TS-coupling), which is the failure mode the canonical-IR strategy is designed to avoid.
+
+A → C is a usable v1 once Phase 0 ships — Rust gets typed clients. D adds TS. E onward expand coverage as the FFI bindings land.
 
 ## Risks and tradeoffs
 
-### Compactc's emitted JS is not a stable ABI
+### Phase 0 upstream contribution can stall
 
-`contract/index.js` is intended for `@midnight-ntwrk/compact-runtime`, not for third-party parsing. The compactc team can change the emitted shape between versions and there's no contract preventing them from doing so.
-
-**Concrete failure mode**: if compactc 0.31 emits `{ pushCell: {...} }` instead of `{ push: { storage: false, ... } }`, the Stage 1 op_parser fails and every codegen invocation breaks.
+The whole pipeline depends on extending `contract-info.json` upstream (ledger field types + witness signatures). If the compactc team rejects, defers, or asks for substantial redesign, the codegen's Phase A is blocked.
 
 **Mitigations:**
-1. Pin to specific compactc versions explicitly. The CLI refuses unrecognized versions with a clear "your compactc emits a format this codegen version doesn't recognize; either pin to <known-version> or wait for a codegen update" message.
-2. Snapshot-test against fixtures committed to tree. Any compactc update that changes the emitted JS surfaces as a test diff before users hit it.
-3. **Upstream collaboration goal**: contribute a `compactc --emit-ir <path>` flag to upstream that emits a structured IR (JSON) alongside the JS. The IR becomes the codegen's input; JS parsing becomes a fallback for old compactc versions. This is the v2 path; v1 ships against JS parsing because that's what's there today.
+1. **The contribution is small, additive, and matches information compactc already produces internally.** No new compiler logic, no breaking changes for existing TS consumers. Designed to be the lowest-friction PR that achieves the goal.
+2. **Engage upstream early** — share this RFC with the compactc team before opening the PR; iterate on schema shape before code lands.
+3. **Fallback during the gap**: while Phase 0 is in review, the codegen can still ship Phase A using `.bzkir` for op sequences and `contract-info.json`'s existing `circuits[]` for signatures. The only thing that doesn't work is typed `counter.round()` ledger accessors — those degrade to `client.query_state::<u64>("round")` until the upstream PR ships. Generated code documents this clearly.
+4. **Worst case: maintain a small forked compactc.** Per RFC 0002's `tools/upstream-pins.toml`, the maintainer-controlled allowlist can pin a fork until upstream resolves. Last-resort, but available.
 
-The v1 risk is real and the RFC does not pretend otherwise. Snapshot tests + version-pinning are the v1 safety net; upstream IR is the v2 fix.
+The risk is real; "we asked compactc nicely" is not a strategy. The phased fallback is the strategy.
+
+### `.bzkir` is a stable runtime IR — but stability is asserted, not guaranteed
+
+The `.bzkir` format is what the on-chain VM consumes; it is far more stable than `index.js` (which is per-host-runtime ergonomic glue), but it is not protocol-versioned in a way that explicitly excludes breaking changes between compactc minor releases.
+
+**Mitigations:**
+1. **Pin to specific compactc + runtime versions explicitly.** The CLI refuses unrecognized versions with a structural diagnostic per the `codegen_refuses_unrecognized_compactc_version` test above.
+2. **Snapshot-test the parser against committed fixtures.** Any compactc update that changes `.bzkir` shape surfaces as a test diff before users hit it — same discipline as the original draft, applied to a more stable input.
+3. **Engage with the runtime team for explicit `.bzkir` versioning.** Same conversation as Phase 0 but for the IR format itself; ideally the on-chain runtime crate emits a `runtime_format_version` constant the codegen can match against.
+
+This is materially less brittle than the original draft's JS-AST parsing, but not zero. The codegen reviewer's point — "snapshot tests pass because they compare the emitter to itself, not to ground truth" — applies less here because `.bzkir` IS the ground truth (the on-chain VM consumes the same bytes), but determinism gates still matter.
 
 ### Generated code goes stale silently
 
 When the user edits `counter.compact` and runs `compactc` but forgets `moonproof codegen`, the generated Rust calls `increment` against on-chain ops that no longer match. The proof generation fails at runtime — possibly hours later under load.
 
-**Mitigation**: every generated file embeds `source-hash: 7a3c9b2e...` (sha256 of the parsed artifacts). The Rust client carries the same hash as a const. Before any call, the SDK can compare the contract's on-chain `verifier_key` against the embedded one and fail-fast. `moonproof codegen --check` runs in CI to surface staleness pre-merge. `moonproof watch` keeps the generated code current during dev.
+**Mitigation**: every generated file embeds `contract_info_hash` and `bzkir_hash`. The Rust client carries the same hashes as consts. Before any call, the SDK compares the contract's on-chain `verifier_key` against the embedded `vk_digest` from `manifest.toml` and fail-fasts. `moonproof codegen --check` runs in CI as a structural-diff gate (above). `moonproof watch` keeps the generated code current during dev. The `ir.lock.json` is committed — `git diff` shows precisely what changed.
 
 ### Multi-language consistency is asserted, not enforced
 
@@ -667,12 +911,17 @@ Calling this the best-in-class multi-language Compact framework is a reasonable 
 | Date | Decision | Rationale |
 |---|---|---|
 | 2026-04-25 | Drafted as RFC 0004 (post RFC 0003) | RFC 0003's "How to call a contract from downstream code" recipe (HANDOVER.md) explicitly notes a `#[derive(MoonproofContract)]` macro is "out-of-scope" for that RFC. Codegen is the slice. Sequential dependency: 0003's `MoonproofClient` and 0001's bindings shape what the codegen emits against. |
-| 2026-04-25 | Three-stage pipeline (parser / type-mapping / per-language emitters) instead of monolithic codegen | Per-language emitters can each pick their own templating tooling. Adding a language is one new crate against `TypedContractIR`, not a fork of the parser. |
-| 2026-04-25 | `contract-info.json` + `index.d.ts` + `index.js` as v1 inputs | They're what compactc ships today. No upstream change required to ship v1. v2 contributes a `--emit-ir` flag upstream and shifts to consuming structured IR. |
-| 2026-04-25 | Generated Rust code lives in `src/generated/` | Inside the user's crate, picks up cargo's existing build cache, lints can be `#[allow]`'d at module level. Separate crate is cleaner; `src/generated/` is enough for v1. |
 | 2026-04-25 | Witnesses are user code; codegen emits the trait/interface only | Anchor's stance — IDL describes shape; user provides bodies. Universal across smart-contract codegen tooling. |
-| 2026-04-25 | Embed `.bzkir` + `.prover` bytes via `include_bytes!` rather than path references | Self-contained binaries match RFC 0003's `MoonproofClient::deploy(Counter::new())` promise. Disk size is acceptable (counter prover key is 14kB; mint is ~5MB — still embed-able). |
 | 2026-04-25 | "Best-in-class" framing in summary, not load-bearing assertions | The technical claims stand on their own. Marketing framing exists to justify the seven-language ambition — an honest assertion (no competitor ships seven from one source today), not a permanent moat. |
+| 2026-04-25 | **Canonical input: `.bzkir` + extended `contract-info.json` ONLY** (post-review revision) | Original draft proposed parsing `index.js` via SWC. Three reviewers + the author flagged this as the wrong dependency direction: index.js references runtime-resolved `_descriptor_N` calls that AST parsing cannot resolve, snapshot tests pass tautologically (emitter compared to itself), and any compactc emit change silently breaks all seven generated languages. **Phase 0 prerequisite: contribute `ledger[]` and `witnesses[]` schema to upstream `contract-info.json`.** This is not a "v2 path" — it is the foundation. Per the user's directive: "we should not depend on generated js — we should depend on the zkir and .json, the canonical runtime representation." |
+| 2026-04-25 | **`index.js` and `index.d.ts` are explicit non-inputs** (post-review revision) | Treating TS host artifacts as input would couple every other host language's codegen to TS type semantics — a layering inversion. The seven generated languages are siblings; none privileged. |
+| 2026-04-25 | **Architecture: protoc-plugin shape, not seven Rust crates of string templates** (post-review revision) | Codegen reviewer flagged the original "seven crates" approach as the OpenAPI-Generator failure mode (Java template-per-language sprawl). protoc shipped one core binary + per-language plugins via `CodeGenRequest`/`CodeGenResponse`; tonic-build + protoc-gen-* + typechain all do this. Plugins written in their NATIVE host language (TS plugin in TS via ts-morph, Python plugin in Python via Jinja2, Go plugin in Go via text/template). Each plugin author works in their native idiom; adding an eighth language doesn't touch the cargo workspace at all. |
+| 2026-04-25 | **Type table expanded to cover all of Compact's actual type system** (post-review revision) | Codegen reviewer flagged missing types: `Vector<N,T>`, `Map<K,V>`, `MerkleTree<N>`, `Field` (BLS scalar — NOT 32-byte bytes), `Opaque<"string">`, `Cell<T>`, `Counter`, `Set<T>`, recursive structs, `Either` discriminator naming convention, `Uint<0..N>` ranges (not byte-multiples). Table now lives in versioned `types.toml` (TOML, not Rust source) so adding a Compact type is a TOML edit + one regression row, not a code change. Determinism-critical rows (Either tag naming, BTreeSet/BTreeMap iteration order) cannot be overridden per language. |
+| 2026-04-25 | **Privacy primitives surfaced as first-class IR fields** (post-review revision) | Blockchain-protocol reviewer flagged that the original `op_sequence: Vec<OpIR>` captured the easy 60% but hand-waved the privacy-relevant 40%: zswap kernel-effect segments, dust-action segment IDs, transcript partitioning (gather→verify mode flips for `Op::Popeq`), witness call sites with PS lifetime, Pedersen randomness slots. New `PrivacyMetadata` struct in `ContractIR` carries each of these explicitly, derived from `.bzkir`'s structural information or Phase 0's extended `contract-info.json`. The codegen does not invent any of this; it threads what compactc already knows into the generated client. |
+| 2026-04-25 | **Key material: content-addressed `manifest.toml`, not `include_bytes!`** (post-review revision) | Three reviewers flagged independently: (Rust) multi-MB prover keys via `include_bytes!` wreck rust-analyzer; (Security) committed prover bytes have no tamper detection; (Codegen) `include_bytes!` couples generated code to a specific filesystem layout. New `manifest.toml` carries `(path, sha256)` per artifact — small, diffable, signed by CI, committed alongside generated code. Generated code references the manifest, loads at runtime, verifies sha256 before use. SDK additionally cross-checks loaded VK digest against on-chain `verifier_key` at deploy time. Two-level integrity: manifest hash + on-chain hash. |
+| 2026-04-25 | **`ir.lock.json` for structured contract-evolution diffs** (post-review revision) | Codegen reviewer flagged: original draft had no contract-evolution story beyond "we report the breaking change." Replacement: every codegen run writes `ir.lock.json` (canonical TypedContractIR as JSON), committed to git like Cargo.lock. `moonproof codegen --check` becomes a STRUCTURAL diff, not a text diff: machine-readable, language-neutral, identifies "potentially breaking" type narrowings or witness additions. PR reviewers see ABI evolution in the diff without reading generated source. |
+| 2026-04-25 | **Cross-language equivalence is table-driven, not per-circuit** (post-review revision) | Codegen reviewer's "one assertion per circuit catches almost nothing" critique. Replacement: every row in `types.toml` has a corresponding scenario in `tests/contract/types/equivalence.toml`. Same input fed through every language must produce byte-identical output. Catches `Either`-tag drift, `BigInt` precision loss, signed/unsigned coercion, decimal-scale mistakes — categorically, not anecdotally. |
+| 2026-04-25 | **Generated Rust code stays in `src/generated/`** (preserved from original) | Inside user's crate, picks up cargo's existing build cache, lints can be `#[allow]`'d at module level. The Rust-engineer review concern about IDE responsiveness is addressed by removing `include_bytes!` (above), not by moving location. |
 
 ## Cross-references
 

@@ -209,21 +209,50 @@ The Rust side defines:
 // In moonproof-runtime or a new moonproof-host-callbacks crate:
 #[uniffi::export(callback_interface)]
 pub trait SigningProvider: Send + Sync {
-    fn sign(&self, payload: Vec<u8>) -> Result<Vec<u8>, SigningError>;
+    fn sign(&self, payload: Secret<Vec<u8>>) -> Result<Signature, SigningError>;
 }
 ```
 
 Each binding generates its host-side equivalent. The host implements it. The runtime calls it transparently.
 
+#### `Send + Sync` is load-bearing — Schnorr nonce-reuse defense
+
+The `Send + Sync` bound on `SigningProvider` is **not** a documentation note; it is a hard correctness property. Midnight uses Schnorr-style signatures (per `crates/wallet/src/unshielded/ledger_adapter.rs::sign_intent`), where signing two different payloads with the **same nonce** leaks the private key in the second signature. If the binding marshals signing requests across host threads (NAPI's `ThreadsafeFunction`, UniFFI's continuation-style callbacks, .NET delegates via `P/Invoke`) and the host-side implementation is not internally synchronized, two concurrent `sign(...)` calls can race the nonce derivation and produce a key-leaking pair.
+
+Mitigations enforced at the FFI boundary:
+
+1. **The trait carries `Send + Sync` always** — no opt-out. UniFFI's UDL and NAPI's `#[napi]` macro both require this; the binding generator refuses any callback interface without it.
+2. **The signing-payload type is `Secret<Vec<u8>>`, not `Vec<u8>`** — see "Secret types across the FFI boundary" below.
+3. **Each binding's generated host stub serializes calls into the host signer** by default — NAPI's `ThreadsafeFunction` queue, UniFFI's callback-interface single-threaded reentrant model, .NET's `lock(this)` wrapper. Hosts that want concurrency opt in by implementing `ParallelSigningProvider` (a separate trait that documents the responsibility).
+4. **Test-suite gate**: every binding's contract-test harness includes a `concurrent_signing_does_not_reuse_nonces` test that drives 1000 parallel `sign(...)` calls and asserts no signature pair shares a nonce. Per RULES.md §11 (load-bearing tests), this test cannot be removed without an RFC.
+
+#### Secret types across the FFI boundary
+
+Three categories of secret material cross the bindings: signing payloads (above), keystore-decrypted seeds (RFC 0002), and dust-fee-balancing intermediate state (RFC 0003). They must not cross as raw `Vec<u8>` for two reasons:
+
+- **`Debug` leaks**: UDL types and `#[napi(object)]` types default to deriving `Debug`/`Display`. A host-language `print(client)` then dumps the secret to stdout, terminal scrollback, CI logs.
+- **No zeroize on drop**: a raw `Vec<u8>` left in the FFI buffer pool stays in heap memory until the next allocator pass.
+
+The boundary rule:
+
+- **`Secret<T>` (defined in RFC 0002's `moonproof-keystore` crate) crosses FFI as an opaque handle, not as raw bytes.** The host receives a class with no public field accessors; methods on the handle (`.sign(payload)`, `.deploy()`, `.transfer(...)`) take typed args and never expose the inner bytes.
+- **No UDL type or NAPI-derived type containing a secret-bearing field auto-derives `Debug`.** UniFFI's UDL syntax and our NAPI macros are configured to refuse the derive on types whose fields include any `Secret<T>`, `SigningKey`, `Mnemonic`, or `KeystoreEntry`. CI gate via a `clippy::missing_debug_implementations`-style lint that runs `cargo expand` over the binding crates.
+- **Redaction happens before the value crosses the boundary**, not on the host side. UniFFI's `Display` traversal happens on the host; if a redaction layer lives only in Rust, the host bypasses it. Generated bindings emit a `Display` impl that prints `<Secret>` for any opaque secret handle.
+
+This rule applies retroactively to RFC 0003's `MoonproofClient::wallet_state(...)` and `FeeBalancingConfig` — see RFC 0003's revisions for the consuming-side consequences.
+
 ## Type marshaling
 
-Three categories of types the bridges have to carry:
+Four categories of types the bridges have to carry:
 
 1. **Primitives** (`u32`, `u64`, `bool`, `String`, `Vec<u8>`): trivial in every binding.
 2. **Domain types** (`Intent`, `TransferRecipe`, `Block`, `ContractAction`, `BalanceSummary`): each binding generates a host-language equivalent — UniFFI from UDL, NAPI-RS via `#[napi(object)]`, PyO3 via `#[pyclass]`, csbindgen via attribute, cgo via hand-written C structs.
 3. **Opaque handles** (`HDWallet`, `ProverEngine`, `Watcher<ContractRuntimeState>`): cross the boundary as opaque pointers / handles. Hosts get methods on a class but never see the inside.
+4. **Secret-bearing types** (`Secret<T>`, signing keys, decrypted seeds, dust-fee state): always category 3 (opaque handle), never category 2. See "Secret types across the FFI boundary" above.
 
 For (2), the binding crate is responsible for serialization symmetry — what goes in must come out the same shape. Property-based tests verify this per type per binding.
+
+For (4), the rule is enforced at the binding-generator level: any UDL `record` (UniFFI), `#[napi(object)]` struct, or `#[pyclass]` whose fields transitively include a `Secret<T>` is rejected at codegen-time with a clear error message pointing the author at the opaque-handle alternative.
 
 ## Distribution
 
@@ -321,6 +350,7 @@ A → C unlocks ~75% of hypothetical demand. D / E unlock the server-side Go and
 |---|---|---|
 | 2026-04-25 | RFC drafted | Runtime is on-chain validated (Phase 7), making FFI surface stable enough to commit to. |
 | 2026-04-25 | Revised "per-host tooling" matrix to use UniFFI for everything except Node | Original draft underrepresented UniFFI's reach: it has third-party bindgens for Go, C#, Dart, Java, Kotlin Multiplatform, React Native, and Node — see [`mozilla/uniffi-rs#third-party-foreign-language-bindings`](https://github.com/mozilla/uniffi-rs#third-party-foreign-language-bindings). Going UniFFI-everywhere collapses 4–5 hand-written bridge crates into one UDL. We keep NAPI-RS for Node only because UniFFI's Node bindings are still "early development." Drops the original PyO3-for-Python recommendation in favor of the maintenance simplification (reversible if Python users push back on the type-stub idiom). |
+| 2026-04-25 | Hardened FFI-boundary rules for secret material (post-review revision) | External security review surfaced three concrete attack scenarios crossing the FFI boundary: Schnorr nonce reuse via concurrent unsynchronized callbacks, `Debug`/`Display` leaks of seed material via host-language `print(client)`, and raw-byte `Vec<u8>` secrets persisting in heap pool. Three load-bearing rules added: `Send + Sync` always required on signing-callback traits with a `concurrent_signing_does_not_reuse_nonces` regression test; `Secret<T>` (RFC 0002) crosses FFI only as an opaque handle, never as raw bytes; UDL/NAPI/PyO3 types containing transitive `Secret<T>` fields are rejected at codegen-time. Re-evaluate the NAPI-RS-vs-`uniffi-bindgen-react-native` decision once the latter ships stable Hermes Turbo Module support — could collapse Node back into the UniFFI-everywhere matrix. |
 
 ## Cross-references
 

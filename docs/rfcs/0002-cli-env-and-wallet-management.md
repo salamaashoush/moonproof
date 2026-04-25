@@ -268,21 +268,50 @@ Keystores live at `.moonproof/keystores/<name>.json` for project-scoped wallets 
 ```json
 {
   "version": 1,
+  "kind": "encrypted_seed",
   "name": "alice",
   "created_at": "2026-04-25T12:00:00Z",
   "kdf": {
-    "algorithm": "scrypt",
-    "params": { "n": 32768, "r": 8, "p": 1, "salt_hex": "..." }
+    "algorithm": "argon2id",
+    "params": { "m_kib": 65536, "t": 3, "p": 1, "salt_hex": "..." }
   },
   "cipher": "aes-256-gcm",
   "iv_hex": "...",
   "ciphertext_hex": "...",
   "mac_hex": "...",
+  "aad_hex": "...",
   "checksum_sha256": "..."
 }
 ```
 
-The plaintext is the BIP39 mnemonic (string, UTF-8). Choosing mnemonic over raw seed bytes preserves the recovery story: a paper backup of the mnemonic is enough to reconstruct any keystore. Choosing AES-256-GCM matches what `level-private-state-provider/src/storage-encryption.ts` already establishes upstream — interop is at the format level, not just the algorithm.
+**Plaintext: the 64-byte BIP39 seed**, not the mnemonic. The mnemonic is a *recovery* artifact — once a user has set up a keystore, the mnemonic only needs to exist on paper. Storing it inside the encrypted blob means an attacker who breaks the password gets the seed *and* a phrase suitable for restoring on any other Midnight wallet. Mnemonic export becomes a separate ceremony (see `moonproof keystore export-mnemonic` below), not a passive read of the encrypted payload.
+
+**KDF: Argon2id with `m=64MiB, t=3, p=1` as default.** The original draft proposed `scrypt n=32768/r=8/p=1` — that's the 2017 OWASP recommendation, and 2026 attack hardware brute-forces it from a leaked keystore in hours. Argon2id with these parameters costs ~250ms per attempt on consumer CPUs and ~2GB-second of memory pressure per parallel guess. Per RFC 9106, Argon2id is the IETF-recommended password KDF; OWASP's 2024+ password-storage cheat sheet endorses these parameters as the floor.
+
+**Backward-compatibility for v1 only**: `kdf.algorithm` may be `"scrypt"` with parameters `{n, r, p, salt_hex}` to interop with `level-private-state-provider/src/storage-encryption.ts` (which already establishes scrypt + AES-GCM upstream). New keystores default to Argon2id; reading scrypt-format keystores stays supported through one minor cycle, then a `moonproof keystore migrate` subcommand re-encrypts under Argon2id.
+
+**AAD-bound metadata**: AES-256-GCM's associated-data field carries `version || kind || name || kdf.algorithm || kdf.params || created_at`, all authenticated. An attacker who tampers with `kdf.params` to downgrade `m_kib` from 65536 to 1024 (cheap brute force) cannot replay the original ciphertext under the weakened parameters — the AAD mismatch fails decryption. Without this, a compromised storage layer (e.g., a synced cloud-backup drive) can downgrade the KDF on disk and feed attackers a low-cost target.
+
+**`kind` discriminator**: present from v1 even though only `"encrypted_seed"` exists initially. `"hardware_ref"` (Ledger / Trezor pubkey reference, no encrypted bytes) and `"kms_ref"` (cloud-KMS-backed signing) land in v2 without a format-version bump. The discriminator is the load-bearing extension point.
+
+#### `Secret<T>` newtype — keystore plaintext after decrypt
+
+The `moonproof-keystore` crate exports a `Secret<T>` wrapper used everywhere a decrypted seed lives:
+
+```rust
+pub struct Secret<T: Zeroize>(T);
+
+impl<T: Zeroize> Drop for Secret<T> {
+    fn drop(&mut self) { self.0.zeroize() }
+}
+impl<T: Zeroize> Debug for Secret<T> {
+    fn fmt(&self, f: &mut Formatter) -> Result { write!(f, "<Secret>") }
+}
+// No Display, no Clone, no Serialize — the only way to read the inner
+// value is through `expose_secret(&self) -> &T`, which is grep-able.
+```
+
+Decrypted seeds, ephemeral signing keys, and dust-secret-key buffers are all `Secret<T>`. Per RFC 0001's "Secret types across the FFI boundary" rule, these cross UniFFI/NAPI/PyO3 only as opaque handles — host-language `print(client)` cannot extract the plaintext. RFC 0003's `MoonproofClient` consumes `Secret<Seed>` from the keystore directly without ever exposing it through its escape hatches.
 
 #### Subcommands
 
@@ -294,9 +323,42 @@ The plaintext is the BIP39 mnemonic (string, UTF-8). Choosing mnemonic over raw 
 - **`moonproof keystore delete <name> [--confirm]`** — remove. Refuses without `--confirm`.
 - **`moonproof keystore change-password <name>`** — interactive: prompt for old + new password, re-encrypt in place via temp file + atomic rename.
 
+#### Mnemonic export — separate ceremony, not a stored payload
+
+Because the keystore stores the **seed**, not the mnemonic, `keystore export-seed` only produces 64 hex bytes (useless to a human paper-backup). Recovering a paper-backup mnemonic requires the user to re-enter the original mnemonic at a separate ceremony — `moonproof keystore export-mnemonic <name>` — which:
+
+1. Decrypts the keystore (password prompt).
+2. Computes `mnemonic_from_seed(seed)` if the seed was originally derived from a 24-word BIP39 phrase. Otherwise refuses with "this keystore was imported as raw seed; mnemonic recovery is not possible — your seed-hex backup is your only recovery."
+3. Prints the mnemonic with a "save this; it will not be shown again" banner and zeroizes immediately.
+4. Refuses to write to a file — stdout-only, designed to be read off the screen.
+
+This forces the recovery story to be deliberate. The keystore is for daily unlock; the paper backup is what survives a stolen laptop. Conflating the two is exactly how leaked-keystore attacks turn into leaked-recovery-phrase attacks.
+
 #### Password management
 
-By default, a password is read interactively from a TTY. CI users can set `MOONPROOF_KEYSTORE_PASSWORD` (matching upstream's `MIDNIGHT_SEED_HEX` convention but for the keystore unlock path). `--password-file <path>` reads from a file. There is **no** "remember password" / agent feature in v1 — explicit per-call entry only.
+By default, a password is read interactively from a TTY. CI users can set `MOONPROOF_KEYSTORE_PASSWORD` (matching upstream's convention for the keystore unlock path). `--password-file <path>` reads from a file with **mandatory guardrails**:
+
+- **Refuse if path is in `git ls-files`** — the password file is not a tracked artifact. The CLI runs `git ls-files --error-unmatch <path>` against the enclosing repo; non-zero exit means the file is not tracked (good); zero exit means it *is* tracked (bad — refuse with diagnostic). Override with the deliberately ugly `--password-file-i-know-its-tracked` flag.
+- **Refuse if file permissions are wider than `0600`** on POSIX. `chmod 0400` or `0600` is fine; `0644` and the like are rejected.
+- **Refuse if the path lives under any `.git/`-tracked tree without an explicit .gitignore entry** — even if the file isn't yet tracked, `git add -A` would catch it. CLI checks `.gitignore` rules and refuses if the file isn't gitignored.
+- **`unsetenv` and zeroize on read** — even when sourced from `MOONPROOF_KEYSTORE_PASSWORD`, the env var is cleared after the value is consumed so that child processes (compactc, docker, cargo) don't inherit it. The original env-var bytes are zeroized.
+
+There is no "remember password" / agent feature in v1 — explicit per-call entry only. v2 may integrate with OS keychains (Keychain Access on macOS, Secret Service on Linux, Credential Manager on Windows); that's a separate RFC.
+
+#### Project-scaffolded `.gitignore`
+
+Every `moonproof new` template ships a `.gitignore` that covers, by default:
+
+```
+.moonproof/
+*.key
+*.password
+*password*
+*mnemonic*
+keystores/
+```
+
+The catch-all `.moonproof/` covers keystores, addresses.json, password files, and the working directory the CLI uses for cached signatures. Belt-and-suspenders for a project layout where any of those leaking via `git push` is a fund-loss event.
 
 ### `moonproof wallet` — day-to-day operations
 
@@ -311,13 +373,18 @@ These are CLI shims over `moonproof-app-sdk` — every command builds a `Moonpro
 
 Behavior:
 
-1. Refuse unless network is `LocalDev` or `Custom { ... }`. On `Testnet`, print the faucet URL. On `Mainnet`, refuse with a clear "no faucet on mainnet" message.
+1. **Verify the chain by querying the live node, not by reading the config string.** Connect to the configured `node_ws`, call the chain-id RPC, and assert the response matches a `LocalDev`-class chain-id (the genesis hash of the local-dev node, well-known and pinned in tree). If it returns mainnet's chain-id, refuse with `error: faucet refused — node at <url> reports mainnet chain-id; mainnet has no faucet`. This defeats a malicious `moonproof.toml` that declares `[networks.localdev]` with `node_ws` pointing at mainnet.
 2. Build a `MoonproofClient` from the **genesis seed** (`FundedTestWallet::genesis(...)` per `crates/wallet/src/testing.rs:86-88`). The genesis seed `0x00..01` is well-known and pre-funded with 250M NIGHT on the harness — there's no secret to manage.
 3. Submit a NIGHT transfer to `<addr>`. Default amount `50_000` NIGHT, matching `midnight-local-dev/src/funding.ts:18` (`NIGHT_AMOUNT = 50_000n * 10n**6n`).
 4. Optionally register the recipient's NIGHT UTXOs for dust generation in the same flow — `--register-dust` flag, default true.
 5. Print the recipient's resulting balance.
+6. **On testnet**, refuse with the testnet faucet URL. **On mainnet**, refuse unconditionally — even before the chain-id check, just on the basis that the preset name says mainnet. (Defense-in-depth: both layers must fail-open for the faucet to actually run.)
 
 This is the single most paper-cut-fixing subcommand in the RFC. Today, getting a dapp's wallet usable on local-dev requires hand-rolling steps the framework already has every primitive for.
+
+#### Chain-id-based mainnet refusal as a cross-cutting primitive
+
+Every CLI subcommand that "refuses on mainnet" — faucet (above), `moonproof env reset --volumes` (would wipe nothing on mainnet but still confuses), test commands that auto-fund — uses the same `assert_not_mainnet(&node_ws)` helper. The helper queries the node's chain-id and matches against a built-in mainnet chain-id constant baked into the CLI binary. Configuration cannot lie about which chain the user is connecting to.
 
 ### `moonproof contract compile` — replaces `compile-fixtures.sh`
 
@@ -334,11 +401,40 @@ Behavior identical to `scripts/compile-fixtures.sh:30-57`:
 
 Three subcommands:
 
-- **`install <version>`** — download `compactc-installer.sh` for the requested version (e.g. `0.30.0`), run it, verify the resulting `~/.compact/versions/<version>/<triple>/compactc.bin` is executable.
+- **`install <version>`** — download `compactc-installer.sh` for the requested version (e.g. `0.30.0`), **verify checksum + signature against an in-tree pinned allowlist**, run the installer, then verify the resulting `~/.compact/versions/<version>/<triple>/compactc.bin` is executable.
 - **`list`** — enumerate installed versions under `~/.compact/versions/`. Highlight the active one.
 - **`use <version>`** — write `~/.compact/active-version` (a single-line file naming the chosen version). The compile path reads this marker first; falls back to "newest installed" (`compile-fixtures.sh:32-33`) when absent.
 
-This deliberately stays compatible with the upstream installer layout — moonproof doesn't fork the toolchain, it just adds a thin selection layer on top. Anyone using upstream compactc tooling continues to work; anyone using `moonproof contract toolchain` gets project-pinned reproducibility.
+#### `install` is a download-and-execute path; treat it accordingly
+
+The original draft's `--accept` flag is consent theatre — printing the sha256 of bytes we're about to run is tautological if the user didn't compute the hash beforehand. Real safety requires verifying the downloaded artifact against a pinned, version-controlled allowlist:
+
+**`tools/upstream-pins.toml`** (in tree, signed commits only):
+
+```toml
+[compactc.versions."0.30.0".linux-x64]
+url           = "https://github.com/midnightntwrk/compactc/releases/download/compactc-v0.30.0/compactc-installer.sh"
+sha256        = "a1b2c3...e5f6"          # pinned by maintainer at allowlist time
+minisign      = "RWQ...signature..."     # detached signature over sha256, by Midnight team key
+```
+
+**Install flow**:
+
+1. Read `tools/upstream-pins.toml` (pinned in CLI binary, refreshed by deliberate signed commit).
+2. Download from the pinned URL.
+3. Compute sha256 of download; compare to `tools/upstream-pins.toml`'s pinned hash. Mismatch → refuse.
+4. Verify the minisign signature over the sha256 using the Midnight team's public key (also in tree, in `tools/midnight-team-pubkey.txt`). Mismatch → refuse.
+5. **Only then** run the installer.
+
+The `--accept` flag is removed. The installer runs only after both hash and signature pass. Refreshing the allowlist for a new compactc version is a deliberate, signed commit — concentrating trust on a small set of maintainer signatures rather than on every GitHub release.
+
+If a user wants to install an unrecognized version, `moonproof contract toolchain install <version> --from-source <url> --hash <sha256>` is the documented escape hatch. Both `--from-source` and `--hash` are required; the user takes the risk explicitly.
+
+This deliberately stays compatible with the upstream installer layout — moonproof doesn't fork the toolchain, it just adds a thin selection layer + signature verification on top. Anyone using upstream compactc tooling continues to work; anyone using `moonproof contract toolchain install` gets supply-chain-checked reproducibility.
+
+#### `moonproof env sync` shares the same pinning discipline
+
+`env sync` (above) downloads `standalone.yml`, `standalone.env.example`, and `schema-v4.graphql`. These follow the same `tools/upstream-pins.toml` flow: pinned URL + pinned sha256 + minisign signature. Schema drift between local-dev and the pinned indexer is the highest-leverage class of bug; signature drift on the compose file would be nearly as bad. Same allowlist, same enforcement.
 
 ## Interaction with RFC 0003
 
@@ -393,16 +489,18 @@ Gated by `#[ignore]` + `require_local_dev` per existing convention.
 
 ## Phased rollout
 
+This RFC's Phase A and B are **prerequisites of RFC 0003's Phase A**, not parallel to it. RFC 0003's `MoonproofClient::builder().wallet_from_keystore(...)` cannot ship without the keystore format being defined here, and shipping RFC 0003 before this RFC's keystore would force a format-break for early adopters.
+
 | Phase | Scope | Gate |
 |---|---|---|
-| **A** | `moonproof-keystore` crate — format, encryption, BIP39 round-trip | None. Zero external deps beyond `bip39`, `aes-gcm`, `scrypt`. |
-| **B** | `moonproof keystore` subcommands | A complete |
-| **C** | `moonproof-docker-harness` crate — `up` / `down` / `status` / `reset` | None |
+| **A** | `moonproof-keystore` crate — Argon2id format, AAD-bound metadata, AES-GCM encryption, BIP39-seed-only payload, `Secret<T>` newtype | None. External deps: `argon2`, `aes-gcm`, `bip39`, `zeroize`. **Prerequisite of RFC 0003's Phase A.** |
+| **B** | `moonproof keystore` subcommands (`new`/`import`/`export-seed`/`export-mnemonic`/`list`/`delete`/`change-password`) + `--password-file` guardrails | A complete. **Prerequisite of RFC 0003's Phase A.** |
+| **C** | `moonproof-docker-harness` crate — `up` / `down` / `status` / `reset`, with chain-id-checked refusal helpers | None |
 | **D** | `moonproof env` subcommands | C complete |
-| **E** | `moonproof wallet` subcommands | RFC 0003's `MoonproofClient` shipped (Phase A in 0003) |
-| **F** | `moonproof faucet send` | E complete (depends on `wallet transfer` infra) |
-| **G** | `moonproof env sync` (lockstep refresh) — the highest-leverage piece | D complete |
-| **H** | `moonproof contract compile` + `toolchain` | None |
+| **E** | `moonproof wallet` subcommands | RFC 0003's `MoonproofClient` shipped (Phase A in 0003), which itself depends on this RFC's A+B |
+| **F** | `moonproof faucet send` with chain-id verification | E complete (depends on `wallet transfer` infra) |
+| **G** | `moonproof env sync` (lockstep refresh) with `tools/upstream-pins.toml` allowlist + minisign verification — the highest-leverage piece | D complete + maintainer signing key established |
+| **H** | `moonproof contract compile` + `toolchain` (with signed installer pinning) | Maintainer signing key established |
 | **I** | Deprecation banners on `scripts/*.sh` | A–H complete |
 | **J** | `rm scripts/*.sh` | I shipped one minor cycle |
 
@@ -478,6 +576,14 @@ Downloading and running shell scripts from the internet is exactly what the secu
 | 2026-04-25 | `moonproof env sync` collapses two scripts into one transaction | The lockstep pin between `harness/standalone.yml` and the indexer schema is a known foot-gun (`VISION.md:288-291`). Two scripts running independently is exactly how that drift sneaks in. |
 | 2026-04-25 | `moonproof contract toolchain` writes into `~/.compact/versions/...` (not its own location) | Stays interoperable with upstream tooling. We add selection on top, not a fork of the toolchain. |
 | 2026-04-25 | Migration is three phases (ship, deprecate, delete), not a single cutover | Scripts have known-correct behavior; treating them as the "reference impl" during the transition catches CLI regressions before deletion. |
+| 2026-04-25 | **Default KDF bumped from scrypt(32768/8/1) to Argon2id(m=64MiB, t=3, p=1)** (post-review revision) | Security review surfaced that scrypt with these parameters is the 2017 OWASP recommendation; 2024+ guidance is Argon2id at the named parameters. Brute-force cost on consumer GPUs against scrypt(32768) is hours for short passwords. RFC 9106 + OWASP 2024 cheatsheet endorse the new defaults. v1 keystores written under scrypt remain readable through one minor cycle, then `moonproof keystore migrate` re-encrypts. |
+| 2026-04-25 | **Keystore plaintext is the 64-byte BIP39 seed, not the mnemonic** (post-review revision) | Security review observation: storing the mnemonic inside the encrypted blob means an attacker who breaks the password gets a paper-recovery-grade artifact, not just a daily-use seed. Mnemonic export becomes a separate ceremony (`keystore export-mnemonic`) requiring decrypt + a "save this once" UI. Recovery-on-paper is the user's responsibility, not the keystore's. |
+| 2026-04-25 | **AES-GCM AAD binds keystore metadata** (post-review revision) | An attacker who controls the on-disk keystore file (synced cloud backup, supply-chain compromise of a backup tool) could otherwise rewrite `kdf.params` to weaken the KDF and replay the original ciphertext under cheap brute-force. AAD binding makes downgrade attacks fail at decryption time. |
+| 2026-04-25 | **`Secret<T>` newtype as a foundational primitive in `moonproof-keystore`** (post-review revision) | RFC 0001's FFI-boundary rule (Secret types cross only as opaque handles) needs a Rust-side primitive to enforce. Defining it here, in the keystore crate, gives every downstream RFC (especially 0003's `MoonproofClient`) a typed wrapper that zeroizes on drop, redacts Debug, and refuses to cross FFI as raw bytes. Single source of truth for "this is secret material." |
+| 2026-04-25 | **Compactc installer hardened with sha256 + minisign + in-tree allowlist** (post-review revision) | Original draft's `--accept` flag was consent theatre — printing the hash of bytes about to run is tautological. Real safety requires pinning the expected hash and verifying a maintainer signature against a tracked, signed-commit-only allowlist (`tools/upstream-pins.toml`). Defeats supply-chain compromise of upstream releases. The same pinning discipline applies to `env sync`'s downloads. |
+| 2026-04-25 | **Mainnet refusal verified by chain-id query, not config name** (post-review revision) | A malicious `moonproof.toml` could declare `[networks.localdev]` with `node_ws` pointing at mainnet — config-name-based refusal is bypassed. Querying the live node's chain-id and matching against a CLI-baked-in mainnet constant defeats this. The `assert_not_mainnet(&node_ws)` helper is shared across faucet, destructive env operations, and any future "this would lose funds on mainnet" gate. |
+| 2026-04-25 | **`--password-file` guardrails** (post-review revision) | Refuse if path is in `git ls-files`; refuse if file mode is wider than 0600; refuse if path is git-tracked-able without a `.gitignore` entry. `moonproof new` template ships a `.gitignore` covering `.moonproof/`, `*.password`, `*mnemonic*`, etc. Closes the "tutorial follower runs `git add .` and pushes their password" attack class. |
+| 2026-04-25 | **Phase A+B of this RFC are prerequisites of RFC 0003's Phase A**, not parallel | RFC 0003's `MoonproofClient::builder().wallet_from_keystore(...)` is documented as the recommended path. Shipping 0003 before this RFC's keystore would force a format break for early adopters. The two phase plans now interlock explicitly. |
 
 ## Cross-references
 
