@@ -18,6 +18,26 @@ serde_json = { workspace = true }
 tracing = { workspace = true }
 chrono = { workspace = true }
 
+# Embedded proof server
+axum = { workspace = true }
+tokio = { workspace = true }
+tower-http = { workspace = true }
+
+# Midnight binary protocol (re-exported via moonproof-prover, but needed for handler types)
+midnight-zkir = { workspace = true }
+
+# Persistence
+sled = "0.34"
+
+# Utilities
+uuid = { version = "1", features = ["v4", "serde"] }
+reqwest = { workspace = true }
+anyhow = { workspace = true }
+dirs = "6"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["full"] }
+
 [features]
 default = ["native"]
 native = ["dioxus/native"]
