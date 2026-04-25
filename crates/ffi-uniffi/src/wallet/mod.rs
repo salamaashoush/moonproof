@@ -1,0 +1,26 @@
+//! Wallet surface — abstractions, HD derivation, addresses, value types.
+//!
+//! Each sub-module mirrors a Rust file in `moonproof_wallet`:
+//!
+//! - [`abstractions`] ↔ `moonproof_wallet::abstractions` (NetworkId,
+//!   ProtocolVersion, SyncProgress, WalletSeed)
+//! - [`hd`] ↔ `moonproof_wallet::hd` (HDWallet, Role, SecretKey;
+//!   the `AccountKey<'_>`/`RoleKey<'_>` lifetime-borrowed intermediates
+//!   collapse to a flat `derive(account, role, index)` API since UniFFI
+//!   can't model lifetimes)
+//! - [`address`] ↔ `moonproof_wallet::address` (MidnightBech32m and
+//!   the specific shielded / unshielded / dust address types)
+//! - [`types`] ↔ `moonproof_wallet::types` (TokenType, SimpleCoin,
+//!   TransactionCostModel; `Amount` (i128) marshals natively under
+//!   proc-macros)
+
+pub mod abstractions;
+pub mod address;
+pub mod balancer;
+pub mod dust;
+pub mod facade;
+pub mod hd;
+pub mod midnight_keys;
+pub mod shielded;
+pub mod types;
+pub mod unshielded;
