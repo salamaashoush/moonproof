@@ -1,0 +1,498 @@
+# RFC 0002 — CLI environment and wallet management
+
+| Status | Draft |
+|---|---|
+| Author | (pending) |
+| Created | 2026-04-25 |
+| Phase | Parallel to RFC 0003 (dapp framework) |
+| Supersedes | — |
+
+## Summary
+
+Fold the existing `scripts/*.sh` shell helpers and the missing wallet/keystore/faucet workflow into first-class `moonproof` CLI subcommands. After this RFC lands, a developer goes from a fresh checkout to a deployed, called, observable contract using nothing but `moonproof` invocations — no `bash scripts/*.sh`, no hand-rolled wallet derivation snippets, no copy-paste from the README.
+
+Concretely the CLI grows three subcommand groups:
+
+- **`moonproof env`** — `up`, `down`, `status`, `logs`, `reset`, `pull`, `sync`. Replaces the current `scripts/start-local-dev.sh`, `stop-local-dev.sh`, `local-dev-status.sh`, `reset-local-dev.sh`, and `sync-local-dev.sh` + `sync-indexer-schema.sh` shell scripts.
+- **`moonproof keystore`** — `new`, `import`, `export-seed`, `export-pubkeys`, `list`, `delete`, `change-password`. Manages BIP39 mnemonics + encrypted keystore JSON files in `.moonproof/keystores/`.
+- **`moonproof wallet`** — `address`, `balance`, `transfer`, `register-dust`. Day-to-day wallet operations against any configured network.
+- **`moonproof faucet`** — `send <addr> [amount]`. Local-dev convenience: drives a transfer from the genesis-seed wallet to fund a target address with NIGHT (and registers it for dust generation in one shot).
+- **`moonproof contract`** — wraps `compactc` invocation with version-pinned toolchain selection (replaces `scripts/compile-fixtures.sh`).
+
+The CLI surface from RFC 0003 (`moonproof new / build / deploy / call / test / watch`) stays untouched — this RFC is additive within the same `moonproof` binary.
+
+## Motivation
+
+### "No external scripts" closes the loop on RFC 0003's promise
+
+RFC 0003 claims the framework handles "the full development cycle from code to deploy." That claim leaks today: a real cycle is `bash scripts/start-local-dev.sh && moonproof build && moonproof deploy && bash scripts/stop-local-dev.sh`. Two of the four steps are bash scripts the developer has to remember exist. Either the framework owns the env lifecycle or it doesn't — half-ownership is a documentation burden in disguise.
+
+### The scripts are already wrappers around tools the CLI already has access to
+
+Every shell script in `scripts/` does one of three things:
+
+1. **Wraps `docker compose` against `harness/standalone.yml`** — `start-local-dev.sh:42`, `stop-local-dev.sh`, `reset-local-dev.sh:41`.
+2. **Curls a URL and parses JSON** — `local-dev-status.sh:12-37`, `start-local-dev.sh:51-86` (health probes), `sync-local-dev.sh:34-49` (vendor refresh).
+3. **Walks a filesystem and shells out** — `compile-fixtures.sh:50-57` (compactc invocation across fixtures).
+
+None of those are anything Rust can't do — and arguably should do, since `moonproof-indexer-client` already ships an HTTP client, `moonproof-cli` will already ship subprocess management for `cargo`/`compactc`, and `tokio::process::Command` plus `bollard` (or just `tokio::process::Command` invoking the `docker` CLI) is a reasonable docker-compose driver. The shell scripts exist because they were the fastest path; this RFC argues they were never the right path.
+
+### Wallet/keystore management is a gap, not a fix
+
+There is no script to fix here — wallet construction is currently inlined in every dapp, hand-written from `HDWallet::from_seed` (`crates/wallet/src/hd.rs:115`) or `from_mnemonic` (`hd.rs:126`). `example-counter/counter-cli/src/api.ts:290-307` derives keys from a hex seed; `example-bboard/bboard-cli/src/wallet-utils.ts` does the same dance with slightly different choices. Every dapp re-implements the same flow.
+
+The framework's job is to stop developers re-implementing the same wallet flow. A `moonproof keystore new` that produces a BIP39 mnemonic + encrypted JSON file at a documented path is the obvious primitive. With it, RFC 0003's `MoonproofClient::builder().wallet_from_keystore(...)` becomes the recommended path — and the `MIDNIGHT_SEED_HEX` env-var fallback becomes a CI-only convenience instead of the default.
+
+### Faucet and dust-registration are local-dev paper cuts
+
+Today, funding a fresh wallet on local-dev means:
+
+1. Start the harness (`scripts/start-local-dev.sh`).
+2. Find the genesis-seed wallet's `0x00..01` constant by reading the codebase.
+3. Hand-write a Rust binary that derives the genesis wallet, builds a transfer to the target address, signs, balances dust, submits.
+4. Wait for in-block.
+5. Build *another* binary (or reuse the same with a different mode) that registers the new wallet's NIGHT UTXOs for dust generation.
+
+`midnight-local-dev`'s upstream TS package (`midnight-local-dev/src/funding.ts:1-20`) ships this as `fundFromConfigFile` with `NIGHT_AMOUNT = 50_000n * 10n**6n` and `MAX_ACCOUNTS = 10`. Moonproof has nothing equivalent. `moonproof faucet send <addr>` plus `moonproof wallet register-dust` would make a fresh local-dev workspace usable in one minute instead of one hour.
+
+### Compactc version management is a second paper cut
+
+`scripts/compile-fixtures.sh:30-44` carries 15 lines of comments explaining why `~/.compact/bin/compactc` is broken and how to find the real binary under `~/.compact/versions/<version>/<triple>/`. That logic belongs in one place that *every* call to `compactc` goes through — which means inside `moonproof contract build` (already promised by RFC 0003) plus a `moonproof contract toolchain` set of subcommands for installing / selecting / listing versions.
+
+## Non-goals
+
+- **Replacing `cargo`.** `moonproof env`, `moonproof keystore`, and `moonproof wallet` are CLI wrappers; `moonproof build` and `moonproof test` (RFC 0003) still shell out to `cargo`. We do not vendor a build system.
+- **Mainnet faucet.** `moonproof faucet send` is local-dev-only. On testnet, the CLI prints the faucet's URL (`https://faucet.preprod.midnight.network/`) and exits — same UX as today, just less friction. On mainnet, the subcommand refuses to run.
+- **Embedded docker daemon.** The CLI shells out to the user's installed `docker` / `docker compose`. We do not bundle docker, runc, or a VM. Users without docker get a clear error and a pointer to install instructions.
+- **A wallet GUI.** This RFC stays terminal-only. A future RFC could ship a TUI or browser-based wallet manager; not this one.
+- **Cross-platform hardware-wallet integration.** No Ledger / Trezor support in v1. The keystore format is designed to be hardware-wallet-friendly (signing happens via an injectable trait per RFC 0003), but actual integration is a follow-up.
+- **Replacing `~/.compact/...` with our own toolchain manager.** `moonproof contract toolchain install <version>` writes into `~/.compact/versions/...` so it stays interoperable with anyone using upstream tooling. We don't fork the toolchain.
+
+## Background — what scripts/ does today
+
+Quoting current behavior, file-by-file, so the RFC's claims are auditable.
+
+### `scripts/start-local-dev.sh` (95 LOC)
+
+Picks `docker compose` vs legacy `docker-compose` (`start-local-dev.sh:31-38`), brings up `harness/standalone.yml` (`:42`), then polls three URLs with curl until they respond (`:51-86`). Default URLs: `http://127.0.0.1:9944/health` (node), `http://127.0.0.1:6300/health` (proof-server), and a POST GraphQL introspection probe at `http://127.0.0.1:8088/api/v4/graphql` (`:70-86`). 180s timeout per service.
+
+### `scripts/local-dev-status.sh` (43 LOC)
+
+Same three URL probes, no compose action, exit 0/1 based on reachability. Used by tests' `require_local_dev` (`crates/test-fixtures/src/lib.rs`) and recommended in `HANDOVER.md:25-26` as the "is the harness up" check.
+
+### `scripts/stop-local-dev.sh` (26 LOC)
+
+`docker compose -f standalone.yml down`. That's it.
+
+### `scripts/reset-local-dev.sh` (49 LOC)
+
+`down --volumes --remove-orphans` (`reset-local-dev.sh:41`) followed by `start-local-dev.sh`. The volume wipe is critical: `midnight-node` persists chain DB in a Docker volume, and tests that consume dust become non-idempotent after a single run (`reset-local-dev.sh:5-13`).
+
+### `scripts/sync-local-dev.sh` (78 LOC)
+
+Curls `standalone.yml` + `standalone.env.example` from `midnightntwrk/midnight-local-dev` at a given ref (default `main`), validates the fetched files contain expected services + env keys (`sync-local-dev.sh:40-49`), rewrites the env_file reference to match the local rename (`:53`), prepends a "vendored from" header, and writes to `harness/`.
+
+### `scripts/sync-indexer-schema.sh` (56 LOC)
+
+Curls `schema-v4.graphql` from `midnightntwrk/midnight-indexer` at the default `v4.2.0` ref (`sync-indexer-schema.sh:23`) — pinned to match the harness's `indexer-standalone:4.2.0` image. Validates the fetched file looks like a GraphQL schema (`:41`), writes to `crates/indexer-client/graphql/schema.graphql`.
+
+### `scripts/compile-fixtures.sh` (63 LOC)
+
+Walks `crates/test-fixtures/contracts/**/*.compact` (`:50-57`), finds the newest installed compactc under `~/.compact/versions/<version>/<triple>/compactc.bin` (`:32-40`), prepends that directory to PATH (since compactc shells out to `zkir` from the same directory — `:43-44`), and invokes the binary on each source.
+
+### Total
+
+410 LOC across 7 shell scripts. Every line is a CLI surface waiting to be promoted into the binary that already wraps the rest of the workflow.
+
+## Proposed architecture
+
+### Subcommand tree
+
+```
+moonproof
+├── new                            # RFC 0003 — scaffold a project
+├── build                          # RFC 0003 — compactc + cargo build
+├── deploy                         # RFC 0003 — deploy a contract
+├── call                           # RFC 0003 — invoke a circuit
+├── test                           # RFC 0003 — run integration tests
+├── watch                          # RFC 0003 — re-run on file changes
+│
+├── env                            # THIS RFC
+│   ├── up                         #   replaces start-local-dev.sh
+│   ├── down                       #   replaces stop-local-dev.sh
+│   ├── status                     #   replaces local-dev-status.sh
+│   ├── reset                      #   replaces reset-local-dev.sh
+│   ├── logs <service>             #   docker compose logs wrapper
+│   ├── pull                       #   docker compose pull (image refresh)
+│   └── sync                       #   replaces sync-local-dev.sh + sync-indexer-schema.sh
+│
+├── keystore                       # THIS RFC
+│   ├── new <name>                 #   generate BIP39 + encrypted JSON
+│   ├── import <name>              #   import from mnemonic / hex / file
+│   ├── export-seed <name>         #   reveal mnemonic (gated, --confirm)
+│   ├── export-pubkeys <name>      #   public addresses + xpub
+│   ├── list                       #   enumerate known keystores
+│   ├── delete <name>              #   remove (with --confirm)
+│   └── change-password <name>     #   re-encrypt under new password
+│
+├── wallet                         # THIS RFC
+│   ├── address [--keystore <n>]   #   print bech32 addresses
+│   ├── balance                    #   NIGHT + DUST balances, all sub-wallets
+│   ├── transfer <addr> <amount>   #   submit a transfer
+│   └── register-dust              #   register NIGHT UTXOs for DUST generation
+│
+├── faucet                         # THIS RFC (local-dev only)
+│   └── send <addr> [amount]       #   transfer NIGHT from genesis-seed wallet
+│
+└── contract                       # THIS RFC
+    ├── compile [path]             #   replaces compile-fixtures.sh
+    └── toolchain
+        ├── install <version>      #   download compactc tarball
+        ├── list                   #   enumerate installed versions
+        └── use <version>          #   set active version (writes a marker)
+```
+
+### Crate layout
+
+This RFC adds two crates and extends one.
+
+```
+moonproof/
+├── crates/
+│   ├── cli/                  ← extended (RFC 0003 introduced this)
+│   │   └── src/
+│   │       ├── main.rs       ← clap subcommand router
+│   │       ├── env.rs        ← THIS RFC: env up/down/status/reset/logs/pull/sync
+│   │       ├── keystore.rs   ← THIS RFC: keystore subcommands
+│   │       ├── wallet.rs     ← THIS RFC: wallet subcommands
+│   │       ├── faucet.rs     ← THIS RFC: faucet subcommand
+│   │       └── contract.rs   ← THIS RFC: contract compile + toolchain
+│   │
+│   ├── docker-harness/       ← THIS RFC: docker-compose driver
+│   │   └── src/lib.rs        ← invokes `docker compose` against harness/standalone.yml,
+│   │                            health-polls services, parses logs streams.
+│   │
+│   └── keystore/             ← THIS RFC: wallet keystore format + crypto
+│       └── src/lib.rs        ← BIP39 mnemonic + encrypted JSON read/write
+│                                using AES-256-GCM + scrypt KDF (matching upstream TS
+│                                level-private-state-provider conventions where possible).
+```
+
+`docker-harness` and `keystore` are separate crates — not folded into `cli` — for the same reason `moonproof-app-sdk` is separate from `moonproof-cli` in RFC 0003: the underlying capabilities should be reachable from a non-CLI host. A long-lived service that wants to manage its own harness lifecycle (e.g., a CI runner orchestrating ephemeral test networks) should depend on `moonproof-docker-harness` directly without pulling in clap.
+
+### Layer boundaries
+
+```
+                                ┌──────────────────┐
+                                │  moonproof CLI   │
+                                └────────┬─────────┘
+                                         │
+                ┌────────────────────────┼──────────────────────────────┐
+                │                        │                              │
+                ▼                        ▼                              ▼
+     ┌──────────────────┐     ┌─────────────────────┐      ┌────────────────────┐
+     │  moonproof-      │     │  moonproof-app-sdk  │      │  moonproof-        │
+     │  docker-harness  │     │  (RFC 0003)         │      │  keystore          │
+     └──────────┬───────┘     └──────────┬──────────┘      └─────────┬──────────┘
+                │                        │                            │
+                │ docker / docker-compose│                            │
+                │                        │                            │
+                ▼                        ▼                            ▼
+       ┌─────────────────┐    ┌─────────────────────┐      ┌──────────────────┐
+       │ user's docker   │    │  moonproof-runtime  │      │  moonproof-      │
+       │ daemon          │    │  (existing)         │      │  wallet::hd      │
+       └─────────────────┘    └─────────────────────┘      │  (existing)      │
+                                                           └──────────────────┘
+```
+
+`moonproof-docker-harness` and `moonproof-keystore` are leaf crates (no dependency on the SDK or runtime). The CLI composes them with the SDK to deliver each subcommand.
+
+## Component detail
+
+### `moonproof env` — docker-compose lifecycle
+
+#### `moonproof env up`
+
+Replaces `scripts/start-local-dev.sh`. Behavior:
+
+1. Locate `harness/standalone.yml` relative to either `moonproof.toml` (if running inside a project — RFC 0003 schema) or the moonproof source tree's vendored path.
+2. Detect `docker compose` (plugin) vs `docker-compose` (legacy) — same precedence as `start-local-dev.sh:31-38`.
+3. Run `docker compose -f standalone.yml up -d`.
+4. Health-poll node, proof-server, and indexer with the same 180s/2s deadlines. Indexer probe sends the GraphQL introspection POST — match `start-local-dev.sh:70-86` byte-for-byte.
+5. On success, print the three URLs + the genesis-seed reminder.
+6. On failure, surface which service failed and dump that service's last 50 log lines.
+
+Flags:
+- `--detach / --foreground` — default detach.
+- `--no-wait` — skip health probes (CI shortcut for piped commands).
+- `--harness <path>` — override the `standalone.yml` location for users not in a moonproof project.
+
+#### `moonproof env down [--volumes]`
+
+`docker compose -f standalone.yml down` (default: containers only). `--volumes` adds `--volumes --remove-orphans` to wipe chain state — same as `reset-local-dev.sh:41` minus the auto-restart. `moonproof env reset` is the auto-restart variant.
+
+#### `moonproof env status`
+
+Replaces `scripts/local-dev-status.sh`. Same three probes, same exit codes (0 = all up, 1 = any down). Output is structured (table by default; `--json` for machine consumption).
+
+#### `moonproof env reset`
+
+`down --volumes` + `up`. Identical semantics to `reset-local-dev.sh`.
+
+#### `moonproof env logs [<service>] [--follow] [--tail <n>]`
+
+`docker compose -f standalone.yml logs <service>`. Three named services valid: `node`, `indexer`, `proof-server`. With no service, multiplexes all three with prefixes. Modeled after `kubectl logs` UX.
+
+#### `moonproof env pull`
+
+`docker compose -f standalone.yml pull`. Useful after a `moonproof env sync` that bumps image tags — old images stay cached but pinned tags resolve to the new digests.
+
+#### `moonproof env sync [<ref>]`
+
+Combines `sync-local-dev.sh` + `sync-indexer-schema.sh` into one transactional refresh. Behavior:
+
+1. Curl `standalone.yml` + `standalone.env.example` from `midnightntwrk/midnight-local-dev@<ref>`. Default ref: `main`.
+2. Curl `schema-v4.graphql` from `midnightntwrk/midnight-indexer@<schema-ref>`, where `<schema-ref>` is **derived from the new `standalone.yml`'s `indexer-standalone:<tag>` line** (today: `4.2.0`). This eliminates the cross-file pin drift that `sync-indexer-schema.sh:21-23` warns about and that VISION.md "Indexer schema / harness version lockstep" lessons-learned section calls out.
+3. Validate fetched files (compose declares all three services; env file has `APP__INFRA__NODE__URL`; schema declares `type Query`). Same checks as the existing scripts.
+4. Write all three files atomically — either all three succeed or none get written. Rollback on any validation failure.
+5. Optionally run `cargo check -p moonproof-indexer-client` to verify codegen still compiles. Off by default; gated on `--check`.
+
+This is the change with the highest leverage in the RFC: today the schema-vs-harness drift is a foot-gun (`VISION.md:288-291` calls out two failure modes — runtime field-not-found errors and `BlockOffset` u32 overflow). Pulling both refreshes through one transaction eliminates that class of bug.
+
+### `moonproof keystore` — encrypted wallet storage
+
+#### Storage format
+
+Keystores live at `.moonproof/keystores/<name>.json` for project-scoped wallets and `~/.moonproof/keystores/<name>.json` for user-global. Format:
+
+```json
+{
+  "version": 1,
+  "name": "alice",
+  "created_at": "2026-04-25T12:00:00Z",
+  "kdf": {
+    "algorithm": "scrypt",
+    "params": { "n": 32768, "r": 8, "p": 1, "salt_hex": "..." }
+  },
+  "cipher": "aes-256-gcm",
+  "iv_hex": "...",
+  "ciphertext_hex": "...",
+  "mac_hex": "...",
+  "checksum_sha256": "..."
+}
+```
+
+The plaintext is the BIP39 mnemonic (string, UTF-8). Choosing mnemonic over raw seed bytes preserves the recovery story: a paper backup of the mnemonic is enough to reconstruct any keystore. Choosing AES-256-GCM matches what `level-private-state-provider/src/storage-encryption.ts` already establishes upstream — interop is at the format level, not just the algorithm.
+
+#### Subcommands
+
+- **`moonproof keystore new <name> [--scope project|user] [--words 24]`** — generate a fresh BIP39 mnemonic, prompt for a password (with confirmation), encrypt, write. Echoes the mnemonic *once* with a "save this; it will not be shown again" banner — same UX as `example-counter/counter-cli/src/api.ts:512-523`.
+- **`moonproof keystore import <name> [--from mnemonic|seed-hex|file]`** — three import modes. Mnemonic is interactive (read from stdin, no echo). Hex is for migrating from `MIDNIGHT_SEED_HEX`-style env vars. File is for migrating from upstream-format keystores.
+- **`moonproof keystore export-seed <name> [--confirm]`** — decrypt and print the mnemonic. Refuses without `--confirm`. Prints to stdout, never to a file.
+- **`moonproof keystore export-pubkeys <name>`** — print the BIP44 public addresses (NightExternal, Dust, Zswap) without unlocking the keystore-stored secret. Useful for sharing receive addresses without password entry.
+- **`moonproof keystore list [--scope project|user|both]`** — enumerate keystores by name, created-at, scope. No password required.
+- **`moonproof keystore delete <name> [--confirm]`** — remove. Refuses without `--confirm`.
+- **`moonproof keystore change-password <name>`** — interactive: prompt for old + new password, re-encrypt in place via temp file + atomic rename.
+
+#### Password management
+
+By default, a password is read interactively from a TTY. CI users can set `MOONPROOF_KEYSTORE_PASSWORD` (matching upstream's `MIDNIGHT_SEED_HEX` convention but for the keystore unlock path). `--password-file <path>` reads from a file. There is **no** "remember password" / agent feature in v1 — explicit per-call entry only.
+
+### `moonproof wallet` — day-to-day operations
+
+These are CLI shims over `moonproof-app-sdk` — every command builds a `MoonproofClient` from a keystore + network preset and calls one SDK method. The CLI's job is argument parsing and human-readable output.
+
+- **`moonproof wallet address [--keystore <n>] [--role night|dust|shielded|all]`** — print bech32 addresses derived from the keystore. `--all` (default) prints all three sub-wallet addresses + the shielded composite address.
+- **`moonproof wallet balance [--keystore <n>] [--network <preset>]`** — sync + print NIGHT, DUST, and shielded balances. Output mirrors `example-counter/counter-cli/src/api.ts:400-427`'s formatted summary.
+- **`moonproof wallet transfer <addr> <amount> [--token NIGHT|DUST|<hex>] [--network ...]`** — submit a transfer. Calls `client.transfer(...)`. Awaits InBlock by default; `--wait submitted|finalized` to change.
+- **`moonproof wallet register-dust [--keystore <n>]`** — wraps the `registerForDustGeneration` ritual from `example-counter/counter-cli/src/api.ts:343-394`. Idempotent: skips if all UTXOs are already registered.
+
+### `moonproof faucet send <addr> [amount]` — local-dev funding
+
+Behavior:
+
+1. Refuse unless network is `LocalDev` or `Custom { ... }`. On `Testnet`, print the faucet URL. On `Mainnet`, refuse with a clear "no faucet on mainnet" message.
+2. Build a `MoonproofClient` from the **genesis seed** (`FundedTestWallet::genesis(...)` per `crates/wallet/src/testing.rs:86-88`). The genesis seed `0x00..01` is well-known and pre-funded with 250M NIGHT on the harness — there's no secret to manage.
+3. Submit a NIGHT transfer to `<addr>`. Default amount `50_000` NIGHT, matching `midnight-local-dev/src/funding.ts:18` (`NIGHT_AMOUNT = 50_000n * 10n**6n`).
+4. Optionally register the recipient's NIGHT UTXOs for dust generation in the same flow — `--register-dust` flag, default true.
+5. Print the recipient's resulting balance.
+
+This is the single most paper-cut-fixing subcommand in the RFC. Today, getting a dapp's wallet usable on local-dev requires hand-rolling steps the framework already has every primitive for.
+
+### `moonproof contract compile` — replaces `compile-fixtures.sh`
+
+Behavior identical to `scripts/compile-fixtures.sh:30-57`:
+
+1. Find the active compactc version via `moonproof contract toolchain` (or the `~/.compact/versions/...` precedence path matching `compile-fixtures.sh:32-40`).
+2. Prepend that directory to `PATH` so `zkir` resolves (per `compile-fixtures.sh:43-44`).
+3. Walk every `.compact` source under either `--path <dir>` or the project's `[contracts.*]` entries in `moonproof.toml`.
+4. Invoke compactc, write outputs to the appropriate `zk/` directory.
+
+`moonproof build` (RFC 0003) is the one-shot wrapper that calls this followed by `cargo build`. `moonproof contract compile` is the standalone form for when only the contract artifacts changed.
+
+### `moonproof contract toolchain` — compactc version management
+
+Three subcommands:
+
+- **`install <version>`** — download `compactc-installer.sh` for the requested version (e.g. `0.30.0`), run it, verify the resulting `~/.compact/versions/<version>/<triple>/compactc.bin` is executable.
+- **`list`** — enumerate installed versions under `~/.compact/versions/`. Highlight the active one.
+- **`use <version>`** — write `~/.compact/active-version` (a single-line file naming the chosen version). The compile path reads this marker first; falls back to "newest installed" (`compile-fixtures.sh:32-33`) when absent.
+
+This deliberately stays compatible with the upstream installer layout — moonproof doesn't fork the toolchain, it just adds a thin selection layer on top. Anyone using upstream compactc tooling continues to work; anyone using `moonproof contract toolchain` gets project-pinned reproducibility.
+
+## Interaction with RFC 0003
+
+RFC 0003 introduced the `moonproof` binary and the subcommand surface. This RFC fills it out. There is no API conflict; the two RFCs were always intended to ship together, and this one is being separated only because:
+
+- The env / wallet / faucet / toolchain subcommands form a coherent unit reviewable on its own merits.
+- Some users will adopt RFC 0003 (the `MoonproofClient` SDK) before they need the env tooling — e.g., users who already have a custom harness and just want the framework's deploy ergonomics.
+- The migration of `scripts/*.sh` is itself a non-trivial decision and deserves a focused review pass.
+
+Concretely:
+
+- RFC 0003's `moonproof.toml` schema gains a `[wallet]` section's `keystore = ".moonproof/keystores/<name>.json"` field, populated by `moonproof keystore new` and consumed by `MoonproofClient::builder().wallet_from_keystore(...)`.
+- RFC 0003's `MoonproofClient::builder().wallet_from_keystore(<path>)` becomes the recommended path; `wallet_from_seed_env` stays as a CI / advanced fallback.
+- RFC 0003's `moonproof test` subcommand can opt to `moonproof env up` automatically when invoked without a running harness — gated on a `--auto-env` flag (off by default to keep test runs deterministic).
+
+## Migration
+
+Per RULES.md §1, an RFC is a design proposal — landing this RFC does not delete `scripts/*.sh`. The migration plan once accepted:
+
+1. **Phase 1 — CLI subcommands ship.** Both old scripts and new CLI work. Documentation flips to recommending CLI; scripts retained.
+2. **Phase 2 — scripts become deprecation shims.** Each script prints a deprecation banner pointing at its CLI equivalent, then exits 0 after performing the same action. Banner stays for one minor version.
+3. **Phase 3 — scripts deleted.** After Phase 2 has shipped a release cycle, `rm scripts/*.sh` in a single commit. Tests that depended on the scripts (e.g., CI workflows) get migrated in the same PR.
+
+Test fixtures (`require_local_dev` etc.) are independent of the scripts: they probe URLs directly. They stay unchanged.
+
+The shell scripts' content is itself documentation of correct behavior — the CLI subcommands must match it byte-for-byte during Phase 1, including timeout values (180s health, 2s sleep) and validation rules. The deprecation banner phase exists specifically so any divergence surfaces before deletion.
+
+## Testing strategy
+
+Per RULES.md §5 (unit AND integration required).
+
+### Unit tests
+
+- **`moonproof-docker-harness`** — every subcommand of `env` against a stubbed `docker compose` driver (mock subprocess + scripted exit codes + scripted stdout). Covers the happy path, the missing-yml path, the missing-docker-binary path, the health-probe-timeout path. ~40 tests.
+- **`moonproof-keystore`** — round-trip test (write + read), wrong-password test, KDF parameter sanity, AES-GCM tampering rejection, mnemonic ↔ seed derivation correctness (cross-checked against `bip39` crate's test vectors per RULES.md §11 — same test-vector pattern as `hd::tests::bip32_test_vector_1_interop`). ~30 tests.
+- **CLI argument parsing** — `clap`-based test suite for every subcommand's flag / positional combinations. No I/O. ~50 tests.
+
+### Integration tests (live harness)
+
+Gated by `#[ignore]` + `require_local_dev` per existing convention.
+
+- **`env_up_then_status_then_down`** — full lifecycle. Asserts the three URLs respond mid-test, don't respond after.
+- **`env_reset_clears_volume`** — start, send a tx, reset, verify the tx is gone (chain state wiped). Regression gate for the `--volumes` semantics.
+- **`env_sync_pulls_matching_versions`** — run `moonproof env sync v4.2.0`, verify both `harness/standalone.yml` and `crates/indexer-client/graphql/schema.graphql` reference the matching version. Regression gate for the lockstep pin (the highest-leverage change in this RFC).
+- **`faucet_funds_then_balance_reflects`** — `moonproof keystore new`, `moonproof faucet send <addr>`, `moonproof wallet balance` — assert the balance shows up.
+- **`wallet_transfer_round_trips`** — fund Alice, transfer to Bob, assert Bob's balance.
+
+### Cross-check tests
+
+- **`compile_fixtures_via_cli_matches_script`** — invoke `moonproof contract compile` and `scripts/compile-fixtures.sh` against the same fixtures, byte-diff the output trees. Regression gate for the migration phase.
+- **`env_up_via_cli_matches_script_health_probes`** — record both code paths' HTTP probe sequences, assert they're identical (same URLs, same payloads, same timing windows).
+
+## Phased rollout
+
+| Phase | Scope | Gate |
+|---|---|---|
+| **A** | `moonproof-keystore` crate — format, encryption, BIP39 round-trip | None. Zero external deps beyond `bip39`, `aes-gcm`, `scrypt`. |
+| **B** | `moonproof keystore` subcommands | A complete |
+| **C** | `moonproof-docker-harness` crate — `up` / `down` / `status` / `reset` | None |
+| **D** | `moonproof env` subcommands | C complete |
+| **E** | `moonproof wallet` subcommands | RFC 0003's `MoonproofClient` shipped (Phase A in 0003) |
+| **F** | `moonproof faucet send` | E complete (depends on `wallet transfer` infra) |
+| **G** | `moonproof env sync` (lockstep refresh) — the highest-leverage piece | D complete |
+| **H** | `moonproof contract compile` + `toolchain` | None |
+| **I** | Deprecation banners on `scripts/*.sh` | A–H complete |
+| **J** | `rm scripts/*.sh` | I shipped one minor cycle |
+
+A → D is a usable v1 — env management lands without the wallet pieces. E → F follows once RFC 0003's SDK ships. G is the leverage payoff; it should not slip past D.
+
+## Risks and tradeoffs
+
+### Bundling docker management is taking on real surface
+
+Today, if `docker compose` breaks on the user's machine, the user knows it's docker. Once we wrap it, the failure surface includes "docker problem" *and* "moonproof's docker wrapper problem." Expanding the blast radius for failures we don't directly cause is a real cost.
+
+**Mitigation**: `moonproof env` errors always surface the underlying `docker compose` invocation verbatim — exact command, exact stderr. Users diagnose as if they ran docker themselves; we just save them the typing. No silent retry, no fancy parsing.
+
+### The keystore format is a long-term commitment
+
+Once users have `.moonproof/keystores/alice.json` files saved with a particular format, breaking that format means breaking everyone's wallets. Format choices made today need to last.
+
+**Mitigation**: explicit `version: 1` field in every keystore. The reader code matches on version and refuses to load unknown versions with a clear "your keystore was written by a newer moonproof; upgrade" error. Format additions go through `version: 2` + a `moonproof keystore migrate` subcommand. AES-256-GCM + scrypt is well-studied; we do not invent crypto.
+
+### A faucet that "just works" hides the dust-fee model
+
+`moonproof faucet send <addr>` with `--register-dust` (default on) means a new user can deploy a contract on local-dev without ever hearing about DUST. They will hit DUST issues on testnet/mainnet anyway. Hiding the lesson on local-dev defers the surprise.
+
+**Mitigation**: faucet's success output explicitly prints "registered N NIGHT UTXOs for DUST generation; testnet does not have a faucet that does this for you." The lesson is offered once at faucet time, not deferred. Doc links included.
+
+### `moonproof env sync` failures are now silent in a subtle way
+
+Today, running `sync-local-dev.sh` and `sync-indexer-schema.sh` separately means the user sees both succeed. Bundling them into one transaction means a partial failure aborts both — but a fully-successful `moonproof env sync` produces no diff (because both files were already current) which looks suspiciously similar to a no-op.
+
+**Mitigation**: `moonproof env sync` always prints the version it pulled (`harness ref=main, indexer-image=4.2.0, schema=v4.2.0`) even when no diff results. Provides positive evidence the sync ran without inferring it from absence of error.
+
+### Hardware wallet integration is a foreseeable v2 change
+
+Users will want Ledger/Trezor support for production deployments. The keystore format above does not include a "this key lives on a hardware wallet" type. Adding it later means another `version` bump.
+
+**Mitigation**: design the v1 format with a `kind: "encrypted_mnemonic" | "hardware_ref"` discriminator, even though only one variant exists initially. This lets v2 add `kind: "ledger"` without bumping format version. Documented as "the format is enum-shaped on purpose."
+
+### `moonproof contract toolchain install` is a downloader
+
+Downloading and running shell scripts from the internet is exactly what the security model says not to do. Even though we're pinning to `github.com/midnightntwrk/compactc/releases/...`, we're invoking arbitrary code at install time.
+
+**Mitigation**: every install is gated behind an explicit `--accept` (`moonproof contract toolchain install 0.30.0 --accept`) and prints the URL + sha256 of the installer before invoking it. Anyone uncomfortable with the auto-install path stays on the upstream `compactc-installer.sh` they would have run by hand. The CLI does not lock users into our download path.
+
+## Open questions
+
+1. **Does `moonproof env logs` follow the format `docker compose logs` outputs, or do we re-format?** Re-formatting is more pleasant (timestamps, color, service prefixes); pass-through is more predictable. Current lean: pass-through, with a `--pretty` opt-in for the formatted view.
+2. **Does `moonproof keystore new` also create the wallet on-chain (faucet-fund it)?** Coupling the two is convenient for local-dev. Decoupling them is correct for testnet where there's no auto-faucet. Current lean: decouple. `moonproof keystore new && moonproof faucet send $(moonproof wallet address)` is two commands; pipelines are fine.
+3. **Should `moonproof faucet` work on testnet by hitting the public Midnight faucet's HTTP API?** Tempting but adds a moving target — the faucet API is third-party and could change without notice. Current lean: print the URL + the expected address; let the user complete the loop in a browser.
+4. **Where does `moonproof env up` log to when run detached?** Docker captures container stdout via its log driver. The CLI's own status output (probe results) goes to the user's terminal. We don't cache anywhere. Acceptable because `moonproof env logs` has full retrospective access.
+5. **Do we ship a `moonproof env shell <service>` for `docker exec` convenience?** `docker compose exec node bash` is one keystroke shorter than `docker exec midnight-node bash`. Adding our own thin wrapper is borderline; current lean: skip it. Users who want to drop into a container know what `docker exec` is.
+6. **Cross-platform docker support: WSL2 / Docker Desktop / Colima / Podman?** v1 supports whatever `docker compose version` resolves to. Podman with the docker-compose shim should work. Colima works the same way. Lima/nerdctl is untested. Document the matrix in the CLI's `moonproof env doctor` output (a new subcommand worth adding).
+7. **Does `moonproof keystore` integrate with the OS keychain (Keychain Access on macOS, GNOME Secret Service on Linux, Credential Manager on Windows)?** A keychain-backed password unlock is meaningfully more usable. Adds a per-platform dep (`security-framework`, `secret-service`, `wincred`). Current lean: defer to v2; v1 stays file-based.
+
+## What this proposal explicitly does NOT promise
+
+- **A replacement for `docker`.** We invoke it, we do not embed it. Users still need to install Docker / Docker Desktop / Colima / Podman themselves.
+- **Compatibility with arbitrary docker-compose files.** `moonproof env` knows about `harness/standalone.yml` specifically. If the user wants to run something else with `moonproof env`, they're using the wrong tool.
+- **Hardware-wallet support in v1.** The keystore format is designed to allow it; the implementation is v2.
+- **A stable keystore-format ABI before 1.0.** Breaking format changes pre-1.0 are explicit and migrate via `moonproof keystore migrate`. Post-1.0 the format is frozen modulo additive changes.
+- **An OS-keychain integration in v1.** File-based keystores only; agent / keychain integration deferred.
+- **A faucet on testnet or mainnet.** Local-dev only.
+- **Full ledger version migration tooling.** `moonproof migrate` is reserved by RFC 0003 as a placeholder. This RFC does not implement it.
+
+## Decision log
+
+| Date | Decision | Rationale |
+|---|---|---|
+| 2026-04-25 | Drafted as RFC 0002, alongside RFC 0003 | The "no external scripts" goal closes the loop on RFC 0003's "full dev cycle" claim. Drafting them in parallel keeps the surface coherent. |
+| 2026-04-25 | Three new crates (`docker-harness`, `keystore`) instead of folding into `cli` | Same reasoning RFC 0003 used for splitting `app-sdk` from `cli`: the underlying capabilities should be reachable from non-CLI hosts. |
+| 2026-04-25 | Wrap `docker` rather than embed it | Embedding a container runtime is a non-starter (size, complexity, security). Wrapping the user's installed docker keeps blast radius bounded. |
+| 2026-04-25 | Keystore format modeled on upstream's AES-256-GCM + scrypt convention | `level-private-state-provider/src/storage-encryption.ts` already establishes this for private state. Re-using the algorithm is interop-friendly even if the file format differs. |
+| 2026-04-25 | `moonproof faucet` is local-dev-only | Testnet faucet is a third-party HTTP API outside our control; mainnet has no faucet. Scope discipline. |
+| 2026-04-25 | `moonproof env sync` collapses two scripts into one transaction | The lockstep pin between `harness/standalone.yml` and the indexer schema is a known foot-gun (`VISION.md:288-291`). Two scripts running independently is exactly how that drift sneaks in. |
+| 2026-04-25 | `moonproof contract toolchain` writes into `~/.compact/versions/...` (not its own location) | Stays interoperable with upstream tooling. We add selection on top, not a fork of the toolchain. |
+| 2026-04-25 | Migration is three phases (ship, deprecate, delete), not a single cutover | Scripts have known-correct behavior; treating them as the "reference impl" during the transition catches CLI regressions before deletion. |
+
+## Cross-references
+
+- [`docs/RULES.md`](../RULES.md) — §1 (no silent scaffolding), §3 (read source first), §6 (Rust core, thin wrappers), §9 (pin upstream versions), §11 (load-bearing tests, including the lockstep harness/schema pin).
+- [`docs/VISION.md`](../VISION.md) — "Indexer schema / harness version lockstep" section (lines 286-291) is the existing-pain reference for `moonproof env sync`.
+- [`docs/HANDOVER.md`](../HANDOVER.md) — "Recipe for the start of the next session" walks the current script-based workflow this RFC retires.
+- [`docs/rfcs/0003-dapp-framework.md`](0003-dapp-framework.md) — the SDK + CLI shape this RFC extends. Specifically, RFC 0003's `MoonproofClient` is what `moonproof wallet` and `moonproof faucet` build on.
+- [`scripts/start-local-dev.sh`](../../scripts/start-local-dev.sh) — current 95-line implementation that `moonproof env up` replaces. Lines 31-38 (compose detection), 51-86 (health probes) become `moonproof-docker-harness` internals.
+- [`scripts/sync-local-dev.sh`](../../scripts/sync-local-dev.sh) — current 78-line implementation that `moonproof env sync` partially replaces.
+- [`scripts/sync-indexer-schema.sh`](../../scripts/sync-indexer-schema.sh) — the other half of `moonproof env sync`. Line 23 (`DEFAULT_REF="v4.2.0"`) is the pin that today drifts from `harness/standalone.yml`'s `indexer-standalone:4.2.0`. The new sync makes that drift impossible.
+- [`scripts/compile-fixtures.sh`](../../scripts/compile-fixtures.sh) — current 63-line implementation that `moonproof contract compile` replaces. Lines 32-44 (toolchain-finding logic) move into `moonproof contract toolchain`.
+- [`harness/standalone.yml`](../../harness/standalone.yml) — the docker-compose file `moonproof env` drives. Unchanged by this RFC.
+- [`crates/wallet/src/hd.rs`](../../crates/wallet/src/hd.rs) — `HDWallet::from_seed` (line 115) and `from_mnemonic` (line 126) are the primitives `moonproof keystore` builds on.
+- [`crates/wallet/src/testing.rs`](../../crates/wallet/src/testing.rs) — `FundedTestWallet::genesis(...)` (line 86) is the primitive `moonproof faucet send` uses to construct the funding wallet.
+- [`midnight-local-dev/src/funding.ts`](https://github.com/midnightntwrk/midnight-local-dev/blob/main/src/funding.ts) — upstream prior art for the faucet flow (`NIGHT_AMOUNT = 50_000n * 10n**6n`, `MAX_ACCOUNTS = 10`).
+- [Anchor — `anchor test`](https://www.anchor-lang.com/docs/installation) — prior art for "test command auto-starts a local validator." Influences `moonproof test --auto-env`.
+- [Foundry — `anvil`](https://getfoundry.sh/getting-started/first-steps) — prior art for "local node bundled with the toolchain." We don't bundle the node, but we standardize the way it gets started.
+- [Hardhat Network](https://v2.hardhat.org/hardhat-runner/docs/getting-started) — prior art for the auto-start pattern in JS toolchains.

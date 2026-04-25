@@ -1,0 +1,340 @@
+# RFC 0001 — Multi-language FFI bridges
+
+| Status | Draft / Experimental |
+|---|---|
+| Author | (pending) |
+| Created | 2026-04-25 |
+| Phase | Post-runtime (after Phase 7 cleanup) |
+| Supersedes | — |
+
+## Summary
+
+Expose `moonproof-runtime` (and its underlying wallet / proof / indexer crates) as **idiomatic native libraries in every host language we care about, using two tools and only two**:
+
+- **UniFFI** (Mozilla, plus its third-party bindgen ecosystem) — covers Python, Kotlin, Swift, Ruby (first-party); Go, C#, Java, Dart, Kotlin Multiplatform, React Native, Node (third-party). One `.udl` interface, N generated bindings.
+- **NAPI-RS** — Node / Bun / Deno only. Already in place via `packages/native-proof`. Kept on its own tool because UniFFI's Node bindings are still "early development" and NAPI-RS produces materially better JS today.
+
+That's it. Two tools, one Rust runtime, every host language we want covered.
+
+The goal: any host-language app that currently uses `@midnight-ntwrk/*` JS packages (or wants Midnight bindings in its native language) can swap to a moonproof binding and get the same surface at native speed, without a JavaScript sidecar in the loop.
+
+## Motivation
+
+### Why now
+
+1. **The runtime is real.** As of Phase 7 the `moonproof-runtime` crate is end-to-end on-chain validated (`contract_deploy_and_call_reaches_in_block`, `mint_then_shielded_transfer_reaches_in_block`). It is a stable codegen / FFI target rather than a moving one.
+2. **Demand is asymmetric across languages.** The Midnight ecosystem today has mature TS bindings and nothing else of comparable depth. Python (data tooling), JVM (mobile + enterprise), Swift (iOS), and Go / .NET (services) are entirely uncovered. A wallet/contract SDK in those languages is the kind of leverage that grows the platform faster than building yet another TS feature.
+3. **The Rust core was designed for this.** RULES.md §6 explicitly says "Rust is the core. NAPI and WASM are thin wrappers." This RFC is the natural extension — same principle, more host targets.
+
+### Why a structured proposal
+
+Six host languages multiplied by six concerns each (build, package, distribute, test, version, document) is 36 small decisions. Made ad-hoc, they diverge. Made in writing, they cohere. Each per-language binding becomes a focused PR rather than an architecture conversation.
+
+## Non-goals
+
+- **A new RPC layer.** This is about in-process FFI bridges to the existing Rust crates. There is no out-of-process moonproof daemon; that's a different proposal.
+- **Browser support beyond what already exists.** WASM browser builds are out of scope for this RFC. The existing `wasm32-wasip1-threads` target stays.
+- **A new on-chain feature.** No new behavior — this is the same `moonproof-runtime` exposed in six new languages.
+- **Compact contract codegen.** Generating idiomatic per-language bindings *for individual contracts* (à la what `compactc` does for TS) is a separate RFC (provisionally RFC 0002 — `moonproof-codegen`). This RFC is about exposing the **runtime**; that one will be about exposing **specific compiled contracts**.
+
+## Background — why not the tree-sitter approach
+
+[`tree-sitter`](https://tree-sitter.github.io/) is the canonical "one C library, N language wrappers" project. It's tempting to copy. It would not work for moonproof at acceptable cost.
+
+Tree-sitter exposes ~10 functions through `tree_sitter.h`, all synchronous, returning either primitive values or opaque handles to a `TSTree` / `TSNode`. The data model — parse trees — is essentially one shape. The C ABI suits it perfectly.
+
+`moonproof-runtime` exposes:
+
+- **Async everywhere.** `submit_tx`, `prove`, `subscribe_*` all return futures.
+- **Streams.** Indexer subscriptions are unbounded async streams of typed events.
+- **Callbacks back into the host.** Hosts supply signing providers, private-state stores, proving providers — Rust calls *into* the host language and awaits results.
+- **Rich typed payloads.** `Intent`, `TransferRecipe`, `ContractState`, `ZkConfig`, `ProofPreimage`, dozens of typed errors. Not bytes-in/bytes-out.
+
+Forcing all of this through a flat C ABI strips every type guarantee and ergonomic affordance. Hosts would marshal everything through `(handle, byte_buffer)` pairs and reconstruct types on each side. We'd pay FFI ceremony AND lose host-language idiom — the worst of both worlds.
+
+The alternative — per-host-language native bridges, each generating idiomatic bindings — is the pattern Mozilla landed on for `application-services` (sync, places, logins, autofill) shipped to hundreds of millions of devices via the `UniFFI` framework. It's the same shape this RFC adopts.
+
+## Proposed architecture
+
+### Two layers
+
+```
+                      Host application (Python/JS/Kotlin/…)
+                                   │
+                                   │ idiomatic native API
+                                   ▼
+                       ┌─────────────────────────┐
+                       │  Per-host binding crate │   ← thin, no business logic
+                       │  (PyO3 / NAPI-RS / …)   │
+                       └────────────┬────────────┘
+                                    │
+                                    │ Rust function calls
+                                    ▼
+                      ┌──────────────────────────────┐
+                      │  moonproof-runtime           │   ← single source of truth
+                      │  + moonproof-wallet          │
+                      │  + moonproof-prover          │
+                      │  + moonproof-indexer-client  │
+                      │  + moonproof-node-client     │
+                      └──────────────────────────────┘
+```
+
+The bridge layer **never** holds business logic — RULES.md §6 enforced. A binding contains: type conversions, async runtime bridging, error mapping, and stream adaptation. Anything else belongs in the Rust core.
+
+### Per-host tooling
+
+UniFFI's reach is broader than the original draft of this RFC implied. First-party support covers Kotlin / Swift / Python / Ruby; third-party bindgen crates extend it to Go, C#, Dart, Java, Kotlin-Multiplatform (via Gobley), JavaScript / React Native, and Node. See [mozilla/uniffi-rs#third-party-foreign-language-bindings](https://github.com/mozilla/uniffi-rs#third-party-foreign-language-bindings) for the canonical list.
+
+This collapses most of the per-host tooling decision into one question: **UniFFI everywhere, or per-host native bindings?** The honest answer is "UniFFI everywhere it's mature enough; per-host native bindings only where UniFFI either doesn't exist yet or is meaningfully worse."
+
+| Host | Tool | Maintainer | Reason |
+|---|---|---|---|
+| Node / Bun / Deno | **NAPI-RS** | community, mature | Already in place (`packages/native-proof`). UniFFI's Node bindings are explicitly tagged "early development" — NAPI-RS produces measurably more idiomatic JS today (real `Promise`s, native async support, `ThreadsafeFunction`, `Buffer` interop). Re-evaluate once UniFFI Node lands stable. |
+| Python | **UniFFI** (first-party) | Mozilla | Drops the original draft's PyO3 recommendation. UniFFI's Python is first-party, supports async via callback interfaces, and removes one binding crate from the matrix. Trade: slightly less idiomatic than hand-written PyO3 (no native `dataclass` derives, type stubs are coarser). Worth it for the maintenance reduction. *Re-evaluate per use case if Python users want richer typing.* |
+| Java / Kotlin | **UniFFI** (first-party for Kotlin/JVM); optionally **Gobley** for Kotlin Multiplatform | Mozilla / Gobley project | Kotlin/JVM straight from UniFFI gates Android adoption. If we want to ship Kotlin/Native for iOS too (avoiding a separate Swift binding), Gobley extends UniFFI to Kotlin Multiplatform. Vanilla Java exists via [`IronCoreLabs/uniffi-bindgen-java`](https://github.com/IronCoreLabs/uniffi-bindgen-java) — useful for legacy JVM consumers that aren't on Kotlin. |
+| Swift | **UniFFI** (first-party) | Mozilla | Built-in. Async via Swift `async/await` integration. xcframework distribution. Already proven by Mozilla's iOS apps. |
+| Ruby | **UniFFI** (first-party) | Mozilla | Built-in. Lower-priority target; ships free from the same UDL. |
+| Go | **[NordSecurity/uniffi-bindgen-go](https://github.com/NordSecurity/uniffi-bindgen-go)** | NordSecurity | Replaces the original draft's `cbindgen + cgo` recommendation. Maintained by NordSecurity (NordVPN), used in their production VPN clients — meaningful production signal for a third-party binding. Avoids the awkward hand-written cgo layer. |
+| C# / .NET | **[NordSecurity/uniffi-bindgen-cs](https://github.com/NordSecurity/uniffi-bindgen-cs)** | NordSecurity | Replaces the original draft's `csbindgen` recommendation. Same maintainer story as Go (NordVPN production use). UniFFI's call-back model gives us native `Task<T>` async semantics. |
+| Dart / Flutter | (Optional) **[NiallBunting/uniffi-rs-dart](https://github.com/NiallBunting/uniffi-rs-dart)** | single-maintainer | Out of v1 scope. If Flutter adoption matters later, this is the route. Single-maintainer status means more risk than the NordSecurity bindings — gate on demand. |
+| React Native | (Optional) **[jhugman/uniffi-bindgen-react-native](https://github.com/jhugman/uniffi-bindgen-react-native)** | community | Generates JS bindings against React Native's Hermes Turbo Modules AND a `wasm-bindgen` crate for the browser. Future-interesting because it could fold our existing WASM browser story into the same UDL. Out of v1 scope. |
+
+**Architectural simplification vs the original draft:** five host languages (Python, Kotlin, Swift, Ruby, plus Java if we want it) come from one UDL via Mozilla-maintained UniFFI. Two more (Go, C#) come from the same UDL via NordSecurity-maintained third-party bindgen tools — one extra dependency per target, no per-language hand-written bridge. Only Node stays on its own tool (NAPI-RS) for now.
+
+That's a much smaller maintenance footprint than the original draft proposed. The main thing we lose is the slightly-better-than-UniFFI Python idiom that PyO3 would have given us — survivable, and reversible later if we judge the trade was wrong.
+
+### Maturity / risk profile per third-party binding
+
+| Binding | Maintainer | Production reference | Risk for moonproof |
+|---|---|---|---|
+| Go (NordSecurity) | NordSecurity team | NordVPN client | Low — corporate-backed, used in shipped product |
+| C# (NordSecurity) | NordSecurity team | NordVPN client | Low — same |
+| Java (IronCoreLabs) | IronCoreLabs team | IronCore products | Low-moderate — corporate-backed but smaller scale |
+| Kotlin Multiplatform (Gobley) | open-source project | community | Moderate — gate on adoption signal before committing |
+| Dart (NiallBunting) | single maintainer | unknown | Higher — hold for now |
+| Node (livekit/criccomini) | LiveKit / single maintainer | early | Higher — stay on NAPI-RS |
+
+The corporate-backed third-party bindings (NordSecurity Go and C#) are the ones that change the analysis. They convert "we'd have to maintain a hand-written cgo bridge" into "we add one tool to the toolchain and inherit production-grade output." That's the win this update encodes.
+
+### Repository layout
+
+```
+moonproof/
+├── crates/
+│   ├── runtime/           ← existing
+│   ├── wallet/            ← existing
+│   ├── prover/            ← existing
+│   ├── indexer-client/    ← existing
+│   ├── node-client/       ← existing
+│   │
+│   ├── ffi-core/          ← NEW: shared FFI helpers (Tokio runtime singleton,
+│   │                            error mapping, common type conversions). Optional
+│   │                            but reduces duplication between the UDL crate and
+│   │                            the NAPI-RS bindings.
+│   │
+│   └── ffi-uniffi/        ← NEW: UDL interface + UniFFI scaffolding. ONE crate
+│                                 covers Python / Kotlin / Swift / Ruby / Go / C#
+│                                 (and optionally Java, Dart, Kotlin Multiplatform).
+│                                 No separate ffi-python / ffi-dotnet / ffi-go.
+│
+├── packages/
+│   ├── native-proof/      ← existing — NAPI-RS for Node/Bun/Deno
+│   ├── native-wallet/     ← NEW: NAPI-RS binding for wallet
+│   ├── native-runtime/    ← NEW: NAPI-RS binding for runtime
+│   ├── native-indexer/    ← NEW: NAPI-RS binding for indexer-client
+│   └── sdk/               ← existing — TS facade re-exporting the native packages
+│
+├── bindings/
+│   ├── python/            ← uniffi-bindgen-python output: .whl, sdist, examples
+│   ├── kotlin/            ← uniffi-bindgen-kotlin output: AAR, Maven artifacts
+│   ├── swift/             ← uniffi-bindgen-swift output: xcframework, SwiftPM
+│   ├── ruby/              ← uniffi-bindgen-ruby output: gem
+│   ├── go/                ← uniffi-bindgen-go (NordSecurity) output: Go module
+│   └── dotnet/            ← uniffi-bindgen-cs (NordSecurity) output: NuGet
+│
+└── docs/
+    └── rfcs/
+        ├── 0001-multi-language-ffi-bridges.md  ← this file
+        └── ...
+```
+
+Two directory namespaces:
+
+- `crates/ffi-*` and `packages/native-*` hold the **source** (Rust + minimal host-language scaffolding).
+- `bindings/<lang>/` holds the **distributable artifacts** (wheels, gems, AARs, NuGet packages, Go modules) plus any host-language-only example/README/test code that lives outside cargo. CI publishes from here.
+
+This separation keeps cargo's view of the workspace clean (only Rust crates show up in `cargo build`) while giving each host-language ecosystem a natural home for their non-Rust artifacts.
+
+## Async, streams, callbacks — the hard parts
+
+Three concerns that don't compose trivially across host languages.
+
+### Async
+
+| Host | Mapping |
+|---|---|
+| Node/Bun | `napi::Promise` or `async fn` (NAPI-RS native support) |
+| Python | `pyo3-asyncio::tokio::future_into_py` returns a Python awaitable |
+| Kotlin | `suspend fun` mapped via UniFFI's continuation-style callback interface |
+| Swift | `async fn` via UniFFI's `Foundation.Task` integration |
+| Java | `CompletableFuture<T>` (UniFFI generates) |
+| Go | Synchronous blocking call on cgo thread; user calls inside a goroutine. Documented limitation. |
+| C# / .NET | `Task<T>` (csbindgen generates) |
+
+The Tokio runtime itself is a **singleton inside the binding**, lazy-initialized on first call. Each binding pulls from `crates/ffi-core` to share the runtime so that across-binding scenarios (extremely rare but possible: e.g. Python embedding Node) don't multi-init.
+
+### Streams
+
+| Host | Mapping |
+|---|---|
+| Node/Bun | `AsyncIterator` / `ReadableStream` |
+| Python | `async generator` (`async def __aiter__`) |
+| Kotlin | `Flow<T>` |
+| Swift | `AsyncStream<T>` |
+| Java | `Flow.Publisher<T>` (Java 9+ Reactive Streams) |
+| Go | Receive on `<-chan T` |
+| C# / .NET | `IAsyncEnumerable<T>` |
+
+Each is implemented by the binding crate as a thin adapter over `tokio_stream::Stream`. Per-language patterns in the binding source.
+
+### Callback interfaces (signing provider, private-state provider)
+
+Signing is the canonical case: the wallet needs to sign an Intent, but the host language holds the keys (via hardware wallet, KMS, or local store). Rust calls back into the host.
+
+UniFFI calls these "callback interfaces" and supports them natively for Kotlin/Swift/Python/Ruby. PyO3 supports them via `Py<PyAny>` callbacks. NAPI-RS supports `ThreadsafeFunction`. Go and .NET need explicit pattern (function pointers across cgo, delegates across P/Invoke).
+
+The Rust side defines:
+
+```rust
+// In moonproof-runtime or a new moonproof-host-callbacks crate:
+#[uniffi::export(callback_interface)]
+pub trait SigningProvider: Send + Sync {
+    fn sign(&self, payload: Vec<u8>) -> Result<Vec<u8>, SigningError>;
+}
+```
+
+Each binding generates its host-side equivalent. The host implements it. The runtime calls it transparently.
+
+## Type marshaling
+
+Three categories of types the bridges have to carry:
+
+1. **Primitives** (`u32`, `u64`, `bool`, `String`, `Vec<u8>`): trivial in every binding.
+2. **Domain types** (`Intent`, `TransferRecipe`, `Block`, `ContractAction`, `BalanceSummary`): each binding generates a host-language equivalent — UniFFI from UDL, NAPI-RS via `#[napi(object)]`, PyO3 via `#[pyclass]`, csbindgen via attribute, cgo via hand-written C structs.
+3. **Opaque handles** (`HDWallet`, `ProverEngine`, `Watcher<ContractRuntimeState>`): cross the boundary as opaque pointers / handles. Hosts get methods on a class but never see the inside.
+
+For (2), the binding crate is responsible for serialization symmetry — what goes in must come out the same shape. Property-based tests verify this per type per binding.
+
+## Distribution
+
+| Host | Package format | Artifact location | CI publishing |
+|---|---|---|---|
+| Node/Bun/Deno | npm | `npm registry` | `napi prepublish` (existing) |
+| Python | wheels (per platform) + sdist | PyPI | `maturin publish` (or cibuildwheel for cross-platform wheels) |
+| Kotlin / Java / Android | Maven AAR / JAR | Maven Central | Gradle plugin from UniFFI |
+| Swift / iOS | SwiftPM + xcframework | GitHub Releases (xcframework binary) + Swift Package Index | UniFFI generator + `xcodebuild -create-xcframework` |
+| Ruby | gem | RubyGems | UniFFI bindgen-ruby + `rake release` |
+| Go | Go module + cgo | `pkg.go.dev` (vendored cdylib pulled at build) | Tagged releases on GitHub |
+| C# / .NET | NuGet | nuget.org | csbindgen + `dotnet pack` |
+
+**Distribution model** for native artifacts:
+
+- **Statically link the cdylib** into each binding where the host's package format allows (Python wheels, Node `.node` files, Swift xcframeworks, .NET runtime packages). Avoids "you also need to install libmoonproof.so" friction.
+- **Dynamically link** for Go (cgo's natural model) and Java (one shared `.so` / `.dylib` / `.dll` per platform shipped inside the JAR resources directory).
+
+Per-platform binaries: `linux-x64-gnu`, `linux-aarch64-gnu`, `darwin-x64`, `darwin-aarch64`, `win32-x64-msvc`, `win32-aarch64-msvc`. WASM is a separate target (Node only, existing).
+
+## Versioning
+
+Three version axes:
+
+1. **Rust crate version** (`moonproof-runtime = "x.y.z"`): canonical.
+2. **Per-binding version**: tracks the Rust version. When `moonproof-runtime` bumps minor, every binding bumps minor in lockstep. Patch versions can drift per binding for binding-only fixes.
+3. **Per-host-language ABI version**: incremented on UDL changes. Forces a major bump to the binding even if the runtime is patch-level.
+
+A release script in `scripts/release-bindings.sh` drives all three from one canonical version source (probably the workspace `Cargo.toml`'s `[workspace.package].version`).
+
+## Testing strategy
+
+### Per-binding native tests
+
+Each binding has its own host-language test suite. NAPI: existing Bun tests. PyO3: pytest. UniFFI: per-output (kotlinTest, XCTest, pytest, RSpec). cgo: `go test`. csbindgen: `xUnit`.
+
+### Cross-binding contract tests
+
+A **shared contract suite** in `tests/contract/` describes scenarios in language-agnostic form (JSON or YAML), and a per-binding harness runs them and asserts identical behavior. Example scenarios:
+
+- "HDWallet from a known mnemonic at `m/44'/2400'/0'/0/0` produces the BIP32-test-vector private key" — must pass identically in all bindings.
+- "Build a transfer recipe with two outputs, assert the total input value matches the expected" — must produce the same recipe across bindings.
+- "Submit a counter-deploy + call against the harness, assert on-chain state changes" — runs in each binding, asserts equivalent end-state.
+
+This pattern catches binding-specific drift (`String` vs `bytes` mismatch, async race in one runtime, etc.) that no per-binding test would notice.
+
+### Integration tests against the harness
+
+Existing `scripts/start-local-dev.sh` brings up the docker-compose stack. Each binding has at least one `#[ignore]`-equivalent gated test that runs against the live harness. Same skip-gracefully-when-down pattern as the Rust tests.
+
+## Phased rollout
+
+Not all six languages at once. Order matters.
+
+| Phase | Targets | Rationale |
+|---|---|---|
+| **A** (existing) | Node/Bun via NAPI-RS | Already there. Move to standardized binding shape, document the pattern. |
+| **B** | UniFFI scaffolding + Python | First UDL crate. Python first because it's the highest-leverage uncovered ecosystem. Establishes the UDL design conventions every later phase builds on. |
+| **C** | UniFFI Kotlin + Swift | Free outputs from B's UDL. Mobile coverage (Android via Kotlin, iOS via Swift). Each is mostly a CI / packaging pull request once the UDL exists. |
+| **D** | UniFFI Go (NordSecurity bindgen) | Adds one bindgen tool dependency, no UDL changes. Demand-driven (server-side Midnight clients in Go ecosystem). |
+| **E** | UniFFI C# / .NET (NordSecurity bindgen) | Same shape as D. Demand-driven. |
+| **F** | UniFFI Ruby + Java | Genuinely free from B's UDL. Ship if adoption signal appears; skip otherwise. |
+| **G** | UniFFI Kotlin Multiplatform (via Gobley), Dart, React Native | Ecosystem-specific bets. Requires evaluating each third-party bindgen's maturity individually. Hold until concrete demand. |
+
+A → C unlocks ~75% of hypothetical demand. D / E unlock the server-side Go and .NET ecosystems. F is free; G is opportunistic and risk-gated.
+
+## Open questions
+
+1. **Synchronous wrapper API for blocking-only host languages?** Some hosts (especially Go and parts of .NET) prefer a sync API. Should we expose `runtime::block_on(future)`-style sync wrappers for non-streaming operations? Pro: ergonomic for those hosts. Con: easy to misuse (blocks runtime threads). Default: lean on host-side async, document the cost.
+
+2. **Hosting the Tokio runtime: per-binding or shared?** A multi-tenant single Tokio runtime keeps memory and thread footprint down. But cross-binding hosting is rare (you don't usually run Python and Kotlin in the same process). Likely: per-binding, lazy-init.
+
+3. **Should `moonproof-codegen` (the per-contract bindings RFC) build on this?** Yes, almost certainly. The contract codegen tool emits per-language wrappers that *use* the host-language SDK from this RFC. Two RFCs, sequential — runtime SDK first, then contract codegen on top.
+
+4. **What about Erlang/Elixir, Lua, Nim, Zig?** Out of scope for v1. Anyone who wants them implements via the C-ABI escape hatch (which we'll publish a header for as a side-effect of cbindgen for Go) and contributes back if it goes well.
+
+5. **Are we taking on too much maintenance?** Yes, potentially. Phased rollout (A→F) is the safety valve. Each phase requires a sustained maintainer commitment in that ecosystem before it ships. If no one wants to own .NET, no .NET shipped.
+
+## Risks
+
+- **API surface bloat** — if every binding adds host-specific extensions, the SDKs diverge. Mitigation: hard rule that all features land in the Rust core first, bindings only re-expose.
+- **Breaking changes propagate slowly** — N bindings means N release cycles. Mitigation: synchronized release script; major bumps batched.
+- **Test matrix size** — N bindings × M test scenarios × K platforms. CI cost real. Mitigation: contract test suite runs on PR, full per-binding suites on tag.
+- **Maintainer fatigue** — supporting 6 languages by 1–2 people is a recipe for stale bindings. Mitigation: make each binding's maintenance cost tiny by leaning on the right tools (UniFFI for the triad, etc.) and leave room for community ownership of less-trafficked targets.
+
+## What this proposal explicitly does NOT promise
+
+- **All six bindings shipping at once.** Phase A is already in production; B–F gated on demand and maintainer commitment.
+- **Identical UX across hosts.** Each ecosystem has conventions. Python returns `dataclass`es; Kotlin returns `data class`es; Go returns flat structs. Bindings honor the host idiom; behavior is identical, syntax differs.
+- **Coverage of every Rust crate from day one.** Bindings will start with the most-asked surfaces (wallet, runtime call/deploy, indexer reads) and grow out. Unstable surfaces stay Rust-only until they settle.
+
+## Decision log
+
+| Date | Decision | Rationale |
+|---|---|---|
+| 2026-04-25 | RFC drafted | Runtime is on-chain validated (Phase 7), making FFI surface stable enough to commit to. |
+| 2026-04-25 | Revised "per-host tooling" matrix to use UniFFI for everything except Node | Original draft underrepresented UniFFI's reach: it has third-party bindgens for Go, C#, Dart, Java, Kotlin Multiplatform, React Native, and Node — see [`mozilla/uniffi-rs#third-party-foreign-language-bindings`](https://github.com/mozilla/uniffi-rs#third-party-foreign-language-bindings). Going UniFFI-everywhere collapses 4–5 hand-written bridge crates into one UDL. We keep NAPI-RS for Node only because UniFFI's Node bindings are still "early development." Drops the original PyO3-for-Python recommendation in favor of the maintenance simplification (reversible if Python users push back on the type-stub idiom). |
+
+## Cross-references
+
+- [`docs/RULES.md`](../RULES.md) — §6 ("Rust is the core. NAPI and WASM are thin wrappers") establishes the architectural principle this RFC extends.
+- [`docs/VISION.md`](../VISION.md) — phase plan; this RFC slots in post-Phase 7 cleanup.
+- [`crates/runtime/`](../../crates/runtime/) — the Rust source-of-truth.
+- [`packages/native-proof/`](../../packages/native-proof/) — existing NAPI-RS pattern used as template.
+- [UniFFI](https://mozilla.github.io/uniffi-rs/) — Mozilla's docs.
+- [`mozilla/uniffi-rs#third-party-foreign-language-bindings`](https://github.com/mozilla/uniffi-rs#third-party-foreign-language-bindings) — canonical list of community bindgens for Go, C#, Dart, Java, KMP, React Native, Node.
+- [`NordSecurity/uniffi-bindgen-go`](https://github.com/NordSecurity/uniffi-bindgen-go) and [`NordSecurity/uniffi-bindgen-cs`](https://github.com/NordSecurity/uniffi-bindgen-cs) — the corporate-backed third-party bindgens that change the per-host tooling math.
+- [NAPI-RS](https://napi.rs/) — Node binding (kept).
+- [Mozilla `application-services`](https://github.com/mozilla/application-services) — production reference for the UniFFI-everywhere pattern, ships in Firefox iOS/Android.
+- [`tree-sitter`](https://tree-sitter.github.io/) — discussed in Background as the canonical alternative we're explicitly *not* adopting and why.
+
+## Provisional next RFC
+
+**RFC 0002 — `moonproof-codegen`**: per-contract binding generation. Reads `compactc` output (`contract-info.json` + ZKIR), emits idiomatic per-language client classes that call into the runtime SDK shipped by *this* RFC. Sequential dependency: 0001 must land first.

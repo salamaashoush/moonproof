@@ -1,0 +1,27 @@
+# RFCs
+
+Design proposals for moonproof. RFC = "Request for Comments" — a written-down architectural proposal that can be reviewed, debated, accepted, rejected, or superseded.
+
+## When to write an RFC
+
+- Introducing a new sub-crate or top-level layer
+- Adopting a new external dependency that becomes load-bearing
+- Cross-cutting changes that affect multiple crates
+- Anything where the cost of building the wrong thing is high relative to the cost of writing it down first
+
+Routine feature work doesn't need an RFC — `HANDOVER.md` "Next up" is enough.
+
+## Convention
+
+- Numbered sequentially: `0001-foo.md`, `0002-bar.md`, …
+- Front matter declares status: `Draft`, `Experimental`, `Accepted`, `Implemented`, `Rejected`, `Superseded by NNNN`
+- Once accepted and implemented, link from `VISION.md` (lessons-learned or phase plan) and update the status
+
+## Index
+
+| # | Title | Status |
+|---|---|---|
+| [0001](0001-multi-language-ffi-bridges.md) | Multi-language FFI bridges (Python, Go, JVM/Kotlin/Swift, .NET, plus existing Node) | Draft |
+| [0002](0002-cli-env-and-wallet-management.md) | CLI environment and wallet management (docker harness, keystores, faucet, compactc toolchain) | Draft |
+| [0003](0003-dapp-framework.md) | Dapp framework: opinionated SDK, CLI, and templates for Compact contract authors | Draft |
+| [0004](0004-contract-codegen.md) | Per-contract typed bindings (`moonproof-codegen`) — one Compact source, idiomatic clients in seven languages | Draft |
