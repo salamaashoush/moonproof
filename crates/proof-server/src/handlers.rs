@@ -3,18 +3,12 @@
 //! Implements the Midnight binary protocol for SDK compatibility.
 //! Response formats match the official midnight-ledger proof-server exactly.
 
-use axum::{
-    body::Bytes,
-    extract::State,
-    http::StatusCode,
-    response::IntoResponse,
-    Json,
-};
+use axum::{body::Bytes, extract::State, http::StatusCode, response::IntoResponse, Json};
+use midnight_zkir::IrSource;
 use moonproof_prover::{
     tagged_deserialize, tagged_serialize, Fr, Proof, ProofPreimageVersioned, ProofVersioned,
     ProverEngine, ProvingKeyMaterial, WrappedIr,
 };
-use midnight_zkir::IrSource;
 use serde::Deserialize;
 use tracing::{error, info};
 
@@ -93,8 +87,7 @@ pub async fn extract_k(body: Bytes) -> impl IntoResponse {
 /// Request: binary tagged `(ProofPreimageVersioned, Option<WrappedIr>)`
 /// Response: binary tagged `Vec<Option<u64>>`
 pub async fn check_proof(body: Bytes) -> impl IntoResponse {
-    let result =
-        tagged_deserialize::<(ProofPreimageVersioned, Option<WrappedIr>)>(&body[..]);
+    let result = tagged_deserialize::<(ProofPreimageVersioned, Option<WrappedIr>)>(&body[..]);
 
     let (ppi_versioned, wrapped_ir) = match result {
         Ok(v) => v,
@@ -121,11 +114,7 @@ pub async fn check_proof(body: Bytes) -> impl IntoResponse {
     let ir = match tagged_deserialize::<IrSource>(&ir_data[..]) {
         Ok(ir) => ir,
         Err(e) => {
-            return (
-                StatusCode::BAD_REQUEST,
-                format!("Failed to parse IR: {e}"),
-            )
-                .into_response();
+            return (StatusCode::BAD_REQUEST, format!("Failed to parse IR: {e}")).into_response();
         }
     };
 
