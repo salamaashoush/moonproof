@@ -49,10 +49,19 @@ export {
 
 export type { LocalProofProviderOptions } from "./local-provider.js";
 
+// App-aware provider (auto-launches Moonproof app via deep link)
+export {
+  appProvingProvider,
+  appProofProvider,
+} from "./app-provider.js";
+
+export type { AppProviderOptions } from "./app-provider.js";
+
 // Classes (for advanced use cases: fallback, custom composition)
 export { HttpProofProvider } from "./http-provider.js";
 export { LocalProofProvider } from "./local-provider.js";
 export { FallbackProofProvider } from "./fallback-provider.js";
+export { AppProofProvider } from "./app-provider.js";
 
 // Lower-level helpers
 export { createProofProvider } from "./proof-provider.js";
