@@ -1,0 +1,33 @@
+[package]
+name = "moonproof-node-client"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+description = "Rust client for the Midnight node's Substrate submission RPC"
+
+[dependencies]
+# Async runtime
+tokio = { workspace = true, features = ["rt", "macros", "time"] }
+async-trait.workspace = true
+futures.workspace = true
+
+# URL + errors + tracing + hex
+url.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+hex.workspace = true
+
+# Substrate client (optional — pure-logic layer is usable without)
+subxt = { version = "0.50", optional = true, default-features = false, features = ["jsonrpsee", "native"] }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["full", "test-util"] }
+url.workspace = true
+moonproof-test-fixtures.workspace = true
+
+[features]
+default = ["polkadot"]
+polkadot = ["dep:subxt"]
+
+[lints]
+workspace = true
