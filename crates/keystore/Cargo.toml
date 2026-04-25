@@ -1,0 +1,13 @@
+[package]
+name = "moonproof-keystore"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+description = "Secret-bearing types (Secret<T>, SecretBytes) and the SigningProvider trait for Moonproof. v0 surface scoped to what RFC 0001's FFI bridges depend on; full RFC 0002 keystore expands this later."
+
+[dependencies]
+zeroize.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true
