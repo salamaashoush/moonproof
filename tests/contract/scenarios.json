@@ -1,0 +1,67 @@
+{
+  "_doc": [
+    "Cross-binding contract test scenarios. Every host-language harness ",
+    "(Python / Kotlin / Swift / Go / .NET) loads this file and runs each ",
+    "scenario, asserting identical output. Per RFC 0001 §'Cross-binding ",
+    "contract tests': catches binding-specific drift (e.g. one runtime ",
+    "rounds u32 differently, another decodes UTF-8 differently) that no ",
+    "per-binding test could see.",
+    "",
+    "Scenario shape: {",
+    "  name: human-readable test name",
+    "  call: which UDL function/method to invoke",
+    "  args: arguments (bytes encoded as base64)",
+    "  expect: expected return value (bytes encoded as base64)",
+    "}",
+    "",
+    "All scenarios MUST be deterministic — no clocks, no random.",
+    "Adding a scenario here adds it to every host-language harness ",
+    "automatically; remove via the same single edit."
+  ],
+  "scenarios": [
+    {
+      "name": "moonproof_version is non-empty",
+      "call": "moonproof_version",
+      "expect_kind": "non_empty_string"
+    },
+    {
+      "name": "proof_versions includes V2",
+      "call": "proof_versions",
+      "expect_contains": "V2"
+    },
+    {
+      "name": "secret_bytes round-trips a 32-byte secret",
+      "call": "secret_bytes_round_trip",
+      "args": { "plaintext_b64": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=" },
+      "expect_b64": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="
+    },
+    {
+      "name": "secret_bytes empty handle reports zero len",
+      "call": "secret_bytes_len",
+      "args": { "plaintext_b64": "" },
+      "expect_int": 0
+    },
+    {
+      "name": "secret_bytes 64-byte handle reports correct len",
+      "call": "secret_bytes_len",
+      "args": {
+        "plaintext_b64": "qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqg=="
+      },
+      "expect_int": 64
+    },
+    {
+      "name": "circuit_k rejects non-JSON",
+      "call": "circuit_k_throws",
+      "args": { "zkir_json": "not valid json" },
+      "expect_error": "ZkirParse"
+    },
+    {
+      "name": "sign_payloads returns reversed bytes via reverser provider",
+      "call": "sign_payloads_with_reverser",
+      "args": {
+        "payloads_b64": ["YWxwaGE=", "YnJhdm8=", "Y2hhcmxpZQ=="]
+      },
+      "expect_b64_list": ["YWhwbGE=", "b3ZhcmI=", "ZWlscmFoYw=="]
+    }
+  ]
+}
