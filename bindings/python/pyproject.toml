@@ -1,0 +1,68 @@
+# Python wheel packaging for the Moonproof binding.
+#
+# Why setuptools instead of maturin: maturin's `bindings = "uniffi"`
+# integration in 1.7 ships a .so under one name (`libuniffi_<crate>`)
+# while invoking uniffi-bindgen in UDL mode (which generates a Python
+# module that looks for `libuniffi`). The mismatch causes ImportError
+# at wheel install. setuptools, by contrast, has no opinions about the
+# .so name — we generate the `.py` + cdylib via our existing
+# `scripts/generate-bindings.sh` and let setuptools pack them straight.
+#
+# Build the wheel:
+#   ./scripts/generate-bindings.sh              # produces moonproof.py + .so
+#   cd bindings/python
+#   python3 -m pip wheel . -w dist/             # produces dist/moonproof-*.whl
+#
+# Or via the convenience driver:
+#   ./scripts/build-python-wheel.sh
+#
+# `pip install moonproof-*.whl` produces a working `import moonproof`
+# with no further setup. The wheel bundles the cdylib for the host
+# platform; release CI cross-compiles for linux-aarch64, darwin-x64,
+# darwin-aarch64, win32-x64, win32-aarch64 the same way
+# `packages/native-proof` does for NAPI-RS.
+
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "moonproof"
+version = "0.1.0"
+description = "Python bindings for the Moonproof Midnight ZK toolkit — full crate surface (prover, wallet, runtime, indexer, node-client, keystore)."
+readme = "README.md"
+license = { text = "MIT" }
+authors = [{ name = "sashoush" }]
+requires-python = ">=3.9"
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Programming Language :: Rust",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Security :: Cryptography",
+    "Topic :: Software Development :: Libraries",
+]
+
+[project.urls]
+Homepage = "https://github.com/salamaashoush/moonproof"
+Repository = "https://github.com/salamaashoush/moonproof"
+
+# The project is a single-module package (`moonproof.py`) plus the
+# cdylib bundled as package data. Setuptools picks up the file
+# automatically via `py_modules`; the cdylib comes in via `package_data`.
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["moonproof*"]
+exclude = ["__pycache__"]
+
+[tool.setuptools.package-data]
+moonproof = [
+    "libmoonproof_ffi.so",
+    "libmoonproof_ffi.dylib",
+    "moonproof_ffi.dll",
+]
