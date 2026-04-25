@@ -15,6 +15,12 @@ bech32.workspace = true
 num-bigint.workspace = true
 num-traits.workspace = true
 
+# 256-bit signed integer for `Amount`. The on-chain `Coin::value` is
+# `u128`; `Amount` is signed (the balancer works in imbalances) and
+# wraps `ethnum::I256` so single-coin values + multi-coin sums + signed
+# differences all stay in range without heap allocation.
+ethnum.workspace = true
+
 # Secret material hygiene
 zeroize.workspace = true
 

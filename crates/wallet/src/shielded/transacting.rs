@@ -344,7 +344,7 @@ pub fn build_shielded_transfer_recipe<R: Rng + CryptoRng + ?Sized>(
             selector: &SmallestFirstSelector,
             create_output: |r| {
                 // Safe: the balancer only emits positive-valued change.
-                let v = u128::try_from(r.value.max(0)).unwrap_or(0);
+                let v = u128::try_from(r.value.max(crate::types::Amount::ZERO)).unwrap_or(0);
                 // The balancer only echoes token types it received from
                 // our own candidate inputs, which we always populated
                 // via `token_type_to_wallet_string`; the inverse thus

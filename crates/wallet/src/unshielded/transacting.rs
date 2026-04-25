@@ -219,7 +219,7 @@ pub fn build_transfer_recipe(
         selector: &SmallestFirstSelector,
         create_output: move |r| {
             // Balancer hands us signed Amount; clamp to u128 defensively.
-            let v = u128::try_from(r.value.max(0)).unwrap_or(0);
+            let v = u128::try_from(r.value.max(Amount::ZERO)).unwrap_or(0);
             UnshieldedOutputSpec::new(v, r.token_type, change_owner)
         },
         is_coin_equal: |a, b| a.id() == b.id(),
@@ -421,7 +421,7 @@ mod tests {
         let got = initial_imbalances(&transfers, &tok(NATIVE), &cm).unwrap();
         // Fee-token output: imbalance[fee] -= amount. No separate overhead
         // debit (balanced-in to face).
-        assert_eq!(got.get(&tok(NATIVE)), -1_000);
+        assert_eq!(got.get(&tok(NATIVE)), Amount::from(-1_000));
     }
 
     #[test]
@@ -431,8 +431,8 @@ mod tests {
         let got = initial_imbalances(&transfers, &tok(NATIVE), &cm).unwrap();
         // Non-fee-token output: imbalance[token] -= amount, AND
         // imbalance[fee] -= output_fee_overhead.
-        assert_eq!(got.get(&tok(CUSTOM)), -1_000);
-        assert_eq!(got.get(&tok(NATIVE)), -200);
+        assert_eq!(got.get(&tok(CUSTOM)), Amount::from(-1_000));
+        assert_eq!(got.get(&tok(NATIVE)), Amount::from(-200));
     }
 
     #[test]
@@ -444,19 +444,21 @@ mod tests {
             UnshieldedTransfer::new(300, tok(NATIVE), RECIPIENT),
         ];
         let got = initial_imbalances(&transfers, &tok(NATIVE), &cm).unwrap();
-        assert_eq!(got.get(&tok(CUSTOM)), -1_200);
+        assert_eq!(got.get(&tok(CUSTOM)), Amount::from(-1_200));
         // Two non-fee outputs each cost one output overhead, plus the
         // fee-token transfer's -300.
-        assert_eq!(got.get(&tok(NATIVE)), -300 - 200 - 200);
+        assert_eq!(got.get(&tok(NATIVE)), Amount::from(-300 - 200 - 200));
     }
 
     #[test]
-    fn initial_imbalances_rejects_u128_overflow() {
+    fn initial_imbalances_lifts_full_u128_range() {
+        // `Amount` is now `I256`, so a single transfer with `u128::MAX` lifts
+        // cleanly into the imbalance map — the i128-era overflow path is
+        // unreachable for any single u128 input by construction.
         let cm = TransactionCostModel::new(100, 200);
         let transfers = vec![UnshieldedTransfer::new(u128::MAX, tok(CUSTOM), RECIPIENT)];
-        assert!(matches!(
-            initial_imbalances(&transfers, &tok(NATIVE), &cm),
-            Err(WalletError::AmountOverflow)
-        ));
+        let got = initial_imbalances(&transfers, &tok(NATIVE), &cm).unwrap();
+        assert_eq!(got.get(&tok(CUSTOM)), -Amount::from(u128::MAX));
+        assert_eq!(got.get(&tok(NATIVE)), Amount::from(-200));
     }
 }

@@ -744,13 +744,13 @@ mod tests {
     fn unshielded_utxo_implements_coin_recipe() {
         let u = UnshieldedUtxo::new(UtxoId::new([0; 32], 0), 42, token(), [0; 32]);
         assert_eq!(u.token_type(), &token());
-        assert_eq!(u.value(), 42);
+        assert_eq!(u.value(), Amount::from(42_u32));
     }
 
     #[test]
     fn utxo_with_meta_implements_coin_recipe() {
         let u = mock_utxo(0xAA, 0);
         assert_eq!(u.token_type(), &token());
-        assert_eq!(u.value(), 1_000);
+        assert_eq!(u.value(), Amount::from(1_000_u32));
     }
 }

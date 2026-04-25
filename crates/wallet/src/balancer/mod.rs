@@ -243,7 +243,7 @@ mod tests {
         TokenType::new(OTHER)
     }
 
-    fn coin(token: &str, value: Amount) -> SimpleCoin {
+    fn coin(token: &str, value: impl Into<Amount>) -> SimpleCoin {
         SimpleCoin::new(token, value)
     }
 
@@ -278,7 +278,7 @@ mod tests {
     #[test]
     fn uses_exactly_one_coin_when_value_matches_with_fee() {
         let cm = default_cost_model();
-        let exact = coin(NATIVE, 1_000 + cm.input_fee_overhead);
+        let exact = coin(NATIVE, Amount::from(1_000) + cm.input_fee_overhead);
         let recipe = balance_test(
             vec![exact.clone()],
             Imbalances::from_entry(native(), -1_000),
@@ -313,7 +313,7 @@ mod tests {
         let recipe = balance_test(coins, Imbalances::from_entry(native(), -10), cm).unwrap();
         assert_eq!(recipe.inputs.len(), 1);
         assert_eq!(recipe.outputs.len(), 1);
-        assert_eq!(recipe.outputs[0].value, 90);
+        assert_eq!(recipe.outputs[0].value, Amount::from(90));
         assert_eq!(recipe.outputs[0].token_type, native());
     }
 
@@ -334,20 +334,30 @@ mod tests {
         // OTHER had 50 excess that must come back as a change output.
         assert_eq!(recipe.outputs.len(), 1);
         assert_eq!(recipe.outputs[0].token_type, other());
-        assert_eq!(recipe.outputs[0].value, 50);
+        assert_eq!(recipe.outputs[0].value, Amount::from(50));
     }
 
     #[test]
     fn smallest_first_selector_picks_min_coin() {
         let coins = vec![coin(NATIVE, 100), coin(NATIVE, 5), coin(NATIVE, 50)];
-        let idx = SmallestFirstSelector.select(&coins, &native(), 10, &TransactionCostModel::ZERO);
+        let idx = SmallestFirstSelector.select(
+            &coins,
+            &native(),
+            Amount::from(10),
+            &TransactionCostModel::ZERO,
+        );
         assert_eq!(idx, Some(1));
     }
 
     #[test]
     fn smallest_first_selector_ignores_wrong_tokens() {
         let coins = vec![coin(OTHER, 1), coin(NATIVE, 100), coin(OTHER, 2)];
-        let idx = SmallestFirstSelector.select(&coins, &native(), 10, &TransactionCostModel::ZERO);
+        let idx = SmallestFirstSelector.select(
+            &coins,
+            &native(),
+            Amount::from(10),
+            &TransactionCostModel::ZERO,
+        );
         assert_eq!(idx, Some(1));
     }
 
@@ -361,7 +371,7 @@ mod tests {
         let recipe = balance_test(coins, Imbalances::from_entry(native(), -100), cm).unwrap();
         assert_eq!(recipe.inputs.len(), 1);
         assert_eq!(recipe.outputs.len(), 1);
-        assert_eq!(recipe.outputs[0].value, 70);
+        assert_eq!(recipe.outputs[0].value, Amount::from(70));
     }
 
     #[test]
@@ -467,8 +477,8 @@ mod tests {
         // Coin value exactly input_fee + 5 → credits 5 to imbalance.
         // Deficit is -(5 + output_fee) → net excess 5 after input, can't mint
         // an output smaller than output_fee.
-        let coin_val = cm.input_fee_overhead + 5;
-        let deficit = -(5 + cm.output_fee_overhead);
+        let coin_val = cm.input_fee_overhead + Amount::from(5);
+        let deficit = -(Amount::from(5) + cm.output_fee_overhead);
         let err = balance_test(
             vec![coin(NATIVE, coin_val)],
             Imbalances::from_entry(native(), deficit),
@@ -516,9 +526,13 @@ mod tests {
         })
         .unwrap();
         assert_eq!(recipe.inputs.len(), 1);
-        assert_eq!(recipe.inputs[0].value, 100, "largest-first should pick 100");
+        assert_eq!(
+            recipe.inputs[0].value,
+            Amount::from(100),
+            "largest-first should pick 100"
+        );
         assert_eq!(recipe.outputs.len(), 1);
-        assert_eq!(recipe.outputs[0].value, 60);
+        assert_eq!(recipe.outputs[0].value, Amount::from(60));
     }
 
     /// TS: "Reaches target imbalances" — a non-empty `target_imbalances` means

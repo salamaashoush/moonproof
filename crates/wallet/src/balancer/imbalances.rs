@@ -24,22 +24,23 @@ impl Imbalances {
 
     /// Build from a single (token, value) pair.
     #[must_use]
-    pub fn from_entry(token: impl Into<TokenType>, value: Amount) -> Self {
+    pub fn from_entry(token: impl Into<TokenType>, value: impl Into<Amount>) -> Self {
         let mut m = IndexMap::with_capacity(1);
-        m.insert(token.into(), value);
+        m.insert(token.into(), value.into());
         Self(m)
     }
 
     /// Build by summing values per token (duplicates accumulate).
-    pub fn from_entries<I, K>(entries: I) -> Self
+    pub fn from_entries<I, K, V>(entries: I) -> Self
     where
-        I: IntoIterator<Item = (K, Amount)>,
+        I: IntoIterator<Item = (K, V)>,
         K: Into<TokenType>,
+        V: Into<Amount>,
     {
         let mut m: IndexMap<TokenType, Amount> = IndexMap::new();
         for (k, v) in entries {
             let key = k.into();
-            *m.entry(key).or_insert(0) += v;
+            *m.entry(key).or_insert(Amount::ZERO) += v.into();
         }
         Self(m)
     }
@@ -48,13 +49,13 @@ impl Imbalances {
     #[inline]
     #[must_use]
     pub fn get(&self, token: &TokenType) -> Amount {
-        self.0.get(token).copied().unwrap_or(0)
+        self.0.get(token).copied().unwrap_or(Amount::ZERO)
     }
 
     /// Write the imbalance for `token`, replacing any previous value.
     #[inline]
-    pub fn set(&mut self, token: TokenType, value: Amount) {
-        self.0.insert(token, value);
+    pub fn set(&mut self, token: TokenType, value: impl Into<Amount>) {
+        self.0.insert(token, value.into());
     }
 
     /// Ensure each token in `tokens` has an entry (value unchanged if present,
@@ -65,7 +66,7 @@ impl Imbalances {
         I: IntoIterator<Item = &'a TokenType>,
     {
         for t in tokens {
-            self.0.entry(t.clone()).or_insert(0);
+            self.0.entry(t.clone()).or_insert(Amount::ZERO);
         }
     }
 
@@ -100,9 +101,9 @@ impl Imbalances {
     /// pruned for a cleaner state.
     pub fn merge_in(&mut self, other: &Imbalances) {
         for (k, v) in &other.0 {
-            let slot = self.0.entry(k.clone()).or_insert(0);
-            *slot += v;
+            let slot = self.0.entry(k.clone()).or_insert(Amount::ZERO);
+            *slot += *v;
         }
-        self.0.retain(|_, v| *v != 0);
+        self.0.retain(|_, v| !v.is_zero());
     }
 }
