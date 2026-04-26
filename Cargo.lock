@@ -6717,6 +6717,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "moonproof-native-indexer"
+version = "0.1.0"
+dependencies = [
+ "moonproof-indexer-client",
+ "napi",
+ "napi-build",
+ "napi-derive",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "moonproof-native-proof"
 version = "0.1.0"
 dependencies = [
@@ -6728,6 +6740,29 @@ dependencies = [
  "tokio",
  "tracing",
  "tracing-subscriber",
+]
+
+[[package]]
+name = "moonproof-native-runtime"
+version = "0.1.0"
+dependencies = [
+ "moonproof-runtime-ir",
+ "napi",
+ "napi-build",
+ "napi-derive",
+ "tokio",
+]
+
+[[package]]
+name = "moonproof-native-wallet"
+version = "0.1.0"
+dependencies = [
+ "hex",
+ "moonproof-wallet",
+ "napi",
+ "napi-build",
+ "napi-derive",
+ "tokio",
 ]
 
 [[package]]

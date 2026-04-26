@@ -16,6 +16,9 @@ members = [
     "crates/ffi-core",
     "crates/ffi-uniffi",
     "packages/native-proof",
+    "packages/native-wallet",
+    "packages/native-runtime",
+    "packages/native-indexer",
     "xtask",
 ]
 

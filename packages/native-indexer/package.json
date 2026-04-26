@@ -1,0 +1,84 @@
+{
+  "name": "@moonproof/native-indexer",
+  "version": "0.1.0",
+  "description": "Native NAPI-RS bindings for moonproof-indexer-client — Midnight indexer GraphQL queries",
+  "main": "index.js",
+  "module": "index.mjs",
+  "types": "index.d.ts",
+  "browser": "browser.js",
+  "exports": {
+    ".": {
+      "browser": "./browser.js",
+      "import": "./index.mjs",
+      "require": "./index.js",
+      "default": "./index.js"
+    }
+  },
+  "license": "MIT",
+  "keywords": [
+    "napi-rs",
+    "midnight",
+    "moonproof",
+    "indexer",
+    "graphql"
+  ],
+  "files": [
+    "index.d.ts",
+    "index.js",
+    "index.mjs",
+    "browser.js",
+    "moonproof-native-indexer.wasi-browser.js",
+    "moonproof-native-indexer.wasi.cjs",
+    "moonproof-native-indexer.wasm32-wasi.wasm",
+    "wasi-worker.mjs",
+    "wasi-worker-browser.mjs"
+  ],
+  "napi": {
+    "binaryName": "moonproof-native-indexer",
+    "targets": [
+      "x86_64-unknown-linux-gnu",
+      "aarch64-unknown-linux-gnu",
+      "aarch64-apple-darwin",
+      "x86_64-pc-windows-msvc",
+      "aarch64-pc-windows-msvc",
+      "wasm32-wasip1-threads"
+    ],
+    "wasm": {
+      "browser": {
+        "asyncInit": true,
+        "fs": false
+      }
+    }
+  },
+  "engines": {
+    "node": ">= 18"
+  },
+  "scripts": {
+    "build": "napi build --platform --release && napi artifacts -o . --npm-dir npm",
+    "build:debug": "napi build --platform && napi artifacts -o . --npm-dir npm",
+    "build:wasm": "RUSTFLAGS='-C target-feature=-extended-const,-multivalue,-reference-types,-relaxed-simd,-tail-call,-wide-arithmetic' napi build --platform --target wasm32-wasip1-threads --release && napi artifacts -o . --npm-dir npm",
+    "artifacts": "napi artifacts -d ../../artifacts",
+    "prepublishOnly": "napi prepublish -t npm",
+    "version": "napi version",
+    "check": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@emnapi/core": "^1.8.1",
+    "@emnapi/runtime": "^1.8.1",
+    "@napi-rs/cli": "^3.5.1",
+    "@tybys/wasm-util": "^0.10.1",
+    "binaryen": "^125.0.0",
+    "typescript": "^5.9.3"
+  },
+  "dependencies": {
+    "@napi-rs/wasm-runtime": "^1.1.1"
+  },
+  "optionalDependencies": {
+    "@moonproof/native-indexer-linux-x64-gnu": "0.1.0",
+    "@moonproof/native-indexer-linux-arm64-gnu": "0.1.0",
+    "@moonproof/native-indexer-darwin-arm64": "0.1.0",
+    "@moonproof/native-indexer-win32-x64-msvc": "0.1.0",
+    "@moonproof/native-indexer-win32-arm64-msvc": "0.1.0",
+    "@moonproof/native-indexer-wasm32-wasi": "0.1.0"
+  }
+}

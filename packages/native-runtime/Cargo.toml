@@ -1,0 +1,27 @@
+[package]
+name = "moonproof-native-runtime"
+version = "0.1.0"
+authors = ["sashoush"]
+edition = "2021"
+description = "Native NAPI-RS bindings for moonproof-runtime — RuntimeIrHandle introspection + dynamic-loading entry points"
+license = "MIT"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+napi = { version = "3.0.0", default-features = false, features = ["napi3", "tokio_rt", "async"] }
+napi-derive = { version = "3.0.0", default-features = false, features = ["type-def"] }
+
+# Core runtime — runtime-ir handles parsing of compactc artifacts;
+# the runtime crate itself drives contract deploy / call pipelines.
+moonproof-runtime-ir = { path = "../../crates/runtime-ir" }
+
+# Async runtime
+tokio = { version = "1", features = ["rt"] }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+tokio = { version = "1", features = ["rt-multi-thread"] }
+
+[build-dependencies]
+napi-build = "2"
