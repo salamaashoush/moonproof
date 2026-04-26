@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Regenerate the Python bindings for moonproof-ffi-uniffi.
 #
-# Reads:   crates/ffi-uniffi/src/moonproof.udl   (interface, source of truth)
+# Reads:   crates/ffi-uniffi/src/*.rs            (proc-macro-declared FFI surface)
 # Writes:  bindings/python/moonproof.py          (generated module — gitignored)
 #          bindings/python/libmoonproof_ffi.{so,dylib,dll}  (copied cdylib)
 #

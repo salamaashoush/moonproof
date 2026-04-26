@@ -82,6 +82,13 @@ enum Cmd {
     /// interfaces declared via `#[uniffi::export(callback_interface)]`
     /// are picked up by the same path.
     AuditSurfaceList,
+
+    /// Build the Python wheel under `bindings/python/dist/`.
+    /// Regenerates the bindings + cdylib first, then invokes
+    /// `python3 -m build --wheel` against the bindings/python pyproject.
+    /// Requires `python3 -m build` and `setuptools>=68` — install with
+    /// `python3 -m pip install --user build` (or `mise install python:3.12 + pip install build` if running in a sandbox).
+    BuildPythonWheel,
 }
 
 fn main() -> Result<()> {
@@ -100,7 +107,30 @@ fn main() -> Result<()> {
         Cmd::CheckDebugSecrets => check_debug_secrets::run(&workspace_root()?),
         Cmd::AuditSurface => print_audit_surface(),
         Cmd::AuditSurfaceList => audit_surface::run(&workspace_root()?),
+        Cmd::BuildPythonWheel => build_python_wheel(),
     }
+}
+
+fn build_python_wheel() -> Result<()> {
+    let root = workspace_root()?;
+    // 1. Regenerate bindings + cdylib so the wheel pulls in fresh artifacts.
+    run_script("scripts/generate-bindings.sh")?;
+    // 2. Invoke `python3 -m build --wheel` from bindings/python.
+    let bindings_dir = root.join("bindings/python");
+    let status = Command::new("python3")
+        .args(["-m", "build", "--wheel", "--no-isolation"])
+        .current_dir(&bindings_dir)
+        .status()
+        .context(
+            "failed to spawn `python3 -m build` — install with \
+             `python3 -m pip install --user build setuptools wheel`",
+        )?;
+    require_success(&status, "python3 -m build --wheel")?;
+    println!(
+        "ok: wheel under {}",
+        bindings_dir.join("dist").display()
+    );
+    Ok(())
 }
 
 /// Locate the workspace root by walking up from the xtask crate's
