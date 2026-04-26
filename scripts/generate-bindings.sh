@@ -141,6 +141,25 @@ generate_third_party() {
   case "$bindgen" in
     uniffi-bindgen-go)
       "$bindgen" --library "$CDYLIB_PATH" --out-dir "$out"
+      # uniffi-bindgen-go emits a per-crate subpackage
+      # (`moonproof_ffi/moonproof_ffi.{go,h}`) keyed off the cdylib
+      # lib name. Same as Kotlin/Swift, we rename to `moonproof` so
+      # consumers `import "moonproof/moonproof"` regardless of the
+      # internal Rust crate name. The generated `.go` references
+      # `moonproof.h` and declares package `moonproof_ffi`; both get
+      # rewritten to `moonproof` here.
+      if [[ -d "$out/moonproof_ffi" ]]; then
+        rm -rf "$out/moonproof"
+        mv "$out/moonproof_ffi" "$out/moonproof"
+        if [[ -f "$out/moonproof/moonproof_ffi.go" ]]; then
+          mv "$out/moonproof/moonproof_ffi.go" "$out/moonproof/moonproof.go"
+          sed -i 's/^package moonproof_ffi$/package moonproof/' "$out/moonproof/moonproof.go"
+          sed -i 's|moonproof_ffi\.h|moonproof.h|g' "$out/moonproof/moonproof.go"
+        fi
+        if [[ -f "$out/moonproof/moonproof_ffi.h" ]]; then
+          mv "$out/moonproof/moonproof_ffi.h" "$out/moonproof/moonproof.h"
+        fi
+      fi
       ;;
     uniffi-bindgen-cs)
       "$bindgen" --library "$CDYLIB_PATH" --out-dir "$out"
