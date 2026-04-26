@@ -54,6 +54,8 @@ src/
     ├── balancer.rs               — UnshieldedBalancer
     ├── dust.rs                   — DustState + sync-progress accessors
     ├── dust_balances.rs          — dust balances projections
+    ├── dust_ledger.rs            — build_dust_*_intent + sign + finalize_dust_only
+    ├── dust_recipes.rs           — DustGenerationRecipe / DustBalancingRecipe + builders
     ├── facade.rs                 — FacadeState composition
     ├── hd.rs                     — HD wallet derivation
     ├── midnight_keys.rs          — ZswapSecretKeys / Dust{Public,Secret}Key
@@ -330,6 +332,26 @@ Unshielded sync (no proving):
 Dust state lifecycle: `is_pending`, `apply_failed`,
 `revert_transaction`, plus the free `dust_state_restore` rebuild
 helper.
+
+Dust recipes (`wallet/dust_recipes.rs`): pure record types
+(`DustGenerationRecipe` / `DustBalancingRecipe` / `DustRegistrationSpec` /
+`CoinWithFee`) + builders (`build_dust_generation_recipe`,
+`compute_fee_balancing_recipe`, `find_available_segment_id`,
+`next_segment_id_after`). The `compute_fee_balancing_recipe` driver
+takes a `DustFeeEstimator` callback so hosts wire the merged-fee
+estimation closure their pipeline already owns.
+
+Dust ledger adapter (`wallet/dust_ledger.rs`): registration intents
+(`build_dust_generation_intent`), balancing intents
+(`build_dust_balancing_intent`), single- + multi-key signing
+(`sign_dust_intent`, `sign_dust_intent_multi`), signed transaction
+assembly (`build_dust_transaction`), no-spend finalize
+(`finalize_dust_only_transaction`), the
+`serialize_signed_dust_transaction` /
+`serialize_finalized_dust_transaction` round-trip helpers, and
+`dust_used_segment_ids` for picking a balancing-intent slot.
+Spend-bearing finalize goes through
+`wallet/proving::finalize_unproven_transaction`.
 
 Testing: `FundedTestWallet.genesis(network)` /
 `FundedTestWallet.from_hex_seed(hex, network)` +

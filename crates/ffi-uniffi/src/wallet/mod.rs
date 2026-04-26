@@ -19,6 +19,8 @@ pub mod address;
 pub mod balancer;
 pub mod dust;
 pub mod dust_balances;
+pub mod dust_ledger;
+pub mod dust_recipes;
 pub mod facade;
 pub mod hd;
 pub mod midnight_keys;
