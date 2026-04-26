@@ -150,6 +150,118 @@ impl DustState {
     pub fn set_protocol_version(&self, v: ProtocolVersion) {
         self.mutate(|s| s.with_protocol_version(RustProtocolVersion::from(v)));
     }
+
+    /// True if `nullifier_bytes` (a tagged-serialized `DustNullifier`)
+    /// is in the local pending-spends set.
+    pub fn is_pending(&self, nullifier_bytes: Vec<u8>) -> Result<bool, WalletError> {
+        let n: midnight_ledger::dust::DustNullifier =
+            midnight_serialize::tagged_deserialize(&mut nullifier_bytes.as_slice())
+                .map_err(|e| WalletError::Serialization {
+                    details: format!("DustState.is_pending: deserialize nullifier: {e}"),
+                })?;
+        Ok(self.read(|s| s.is_pending(&n)))
+    }
+
+    /// Apply the chain's "failed" verdict for a transaction whose dust
+    /// spends originated from this wallet. `tx_bytes` is a
+    /// tagged-serialized
+    /// `midnight_ledger::structure::Transaction<Signature, ProofMarker,
+    ///  PureGeneratorPedersen, InMemoryDB>` — the wire form returned by
+    /// the facade's submission pipeline.
+    pub fn apply_failed(&self, tx_bytes: Vec<u8>) -> Result<(), WalletError> {
+        use midnight_base_crypto::signatures::Signature;
+        use midnight_ledger::structure::{ProofMarker, Transaction};
+        use midnight_storage::db::InMemoryDB;
+        use midnight_transient_crypto::commitment::PureGeneratorPedersen;
+        let tx: Transaction<Signature, ProofMarker, PureGeneratorPedersen, InMemoryDB> =
+            midnight_serialize::tagged_deserialize(&mut tx_bytes.as_slice()).map_err(|e| {
+                WalletError::Serialization {
+                    details: format!("DustState.apply_failed: deserialize tx: {e}"),
+                }
+            })?;
+        self.mutate(|s| s.apply_failed(&tx));
+        Ok(())
+    }
+
+    /// Alias for [`Self::apply_failed`] — matches the TS reference's
+    /// `CoreWallet.revertTransaction`.
+    pub fn revert_transaction(&self, tx_bytes: Vec<u8>) -> Result<(), WalletError> {
+        self.apply_failed(tx_bytes)
+    }
+}
+
+/// Re-hydrate a [`DustState`] from externally-persisted parts. The
+/// inverse of "snapshot every accessor"; useful for hosts that load
+/// state from disk after a restart. `local_bytes` is the
+/// tagged-serialized `DustLocalState<InMemoryDB>`; `pending_dust` is
+/// a list of `(qualified_dust_output_bytes, dust_nullifier_bytes)`
+/// pairs.
+#[derive(Clone, uniffi::Record)]
+pub struct PendingDustSpend {
+    pub utxo_bytes: Vec<u8>,
+    pub nullifier_bytes: Vec<u8>,
+}
+
+#[uniffi::export]
+pub fn dust_state_restore(
+    local_bytes: Vec<u8>,
+    public_key: Arc<DustPublicKey>,
+    pending_dust: Vec<PendingDustSpend>,
+    applied_index: u64,
+    highest_relevant_wallet_index: u64,
+    highest_index: u64,
+    highest_relevant_index: u64,
+    is_connected: bool,
+    network_id: NetworkId,
+) -> Result<Arc<DustState>, WalletError> {
+    use midnight_ledger::dust::{DustLocalState, DustNullifier, QualifiedDustOutput};
+    use midnight_storage::db::InMemoryDB;
+    use moonproof_wallet::dust::PendingDustSpend as RustPendingDustSpend;
+    use moonproof_wallet::SyncProgress as RustSyncProgress;
+
+    let local: DustLocalState<InMemoryDB> =
+        midnight_serialize::tagged_deserialize(&mut local_bytes.as_slice()).map_err(|e| {
+            WalletError::Serialization {
+                details: format!("dust_state_restore: deserialize local: {e}"),
+            }
+        })?;
+
+    let mut pending = Vec::with_capacity(pending_dust.len());
+    for p in pending_dust {
+        let utxo: QualifiedDustOutput =
+            midnight_serialize::tagged_deserialize(&mut p.utxo_bytes.as_slice()).map_err(|e| {
+                WalletError::Serialization {
+                    details: format!("dust_state_restore: deserialize utxo: {e}"),
+                }
+            })?;
+        let nullifier: DustNullifier = midnight_serialize::tagged_deserialize(
+            &mut p.nullifier_bytes.as_slice(),
+        )
+        .map_err(|e| WalletError::Serialization {
+            details: format!("dust_state_restore: deserialize nullifier: {e}"),
+        })?;
+        pending.push(RustPendingDustSpend::new(utxo, nullifier));
+    }
+
+    let progress = RustSyncProgress {
+        applied_index,
+        highest_relevant_wallet_index,
+        highest_index,
+        highest_relevant_index,
+        is_connected,
+    };
+
+    let inner = RustDustState::restore(
+        local,
+        public_key.inner.clone(),
+        pending,
+        progress,
+        moonproof_wallet::ProtocolVersion::MIN_SUPPORTED,
+        network_id.into(),
+    );
+    Ok(Arc::new(DustState {
+        inner: Mutex::new(inner),
+    }))
 }
 
 /// Dust wallet balance projected at `time_secs` (seconds since the
