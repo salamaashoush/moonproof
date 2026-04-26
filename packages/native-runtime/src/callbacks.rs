@@ -17,19 +17,27 @@
 
 use std::sync::Arc;
 
+use midnight_base_crypto::signatures::SigningKey;
+use midnight_coin_structure::contract::ContractAddress;
+use midnight_onchain_runtime::state::ContractState;
+use midnight_serialize::{tagged_deserialize, tagged_serialize};
+use midnight_storage::db::InMemoryDB;
 use moonproof_runtime::{ContractRuntimeError, Result as RtResult};
 use moonproof_runtime::providers as rt;
+use moonproof_runtime::providers::public_data::ZSwapAndContractState as RtZSwapAndContractState;
 use moonproof_runtime::types::{
-    BlockHash, CircuitId as RtCircuitId, FinalizedTxData,
-    PrivateStateId as RtPrivateStateId, ProverKey as RtProverKey, SegmentStatus,
-    TransactionHash, TransactionId as RtTransactionId, TxStatus, VerifierKey as RtVerifierKey,
-    Zkir as RtZkir,
+    BlockHash as RtBlockHash, CircuitId as RtCircuitId, ContractStateQueryAt as RtContractStateQueryAt,
+    FinalizedTxData as RtFinalizedTxData, PrivateStateId as RtPrivateStateId,
+    ProverKey as RtProverKey, SegmentStatus as RtSegmentStatus, TransactionHash as RtTransactionHash,
+    TransactionId as RtTransactionId, TxStatus as RtTxStatus, UnshieldedBalance as RtUnshieldedBalance,
+    UnshieldedBalances as RtUnshieldedBalances, VerifierKey as RtVerifierKey, Zkir as RtZkir,
 };
 use moonproof_runtime_ir_driver::IrDriverError;
 use moonproof_runtime_ir_driver::witnesses::{WitnessResult, Witnesses as RtWitnesses};
 use napi::bindgen_prelude::*;
 use napi::threadsafe_function::ThreadsafeFunction;
 use napi_derive::napi;
+use serde::{Deserialize, Serialize};
 use serde_json::Value as JsonValue;
 
 // ============================================================================
@@ -590,9 +598,1455 @@ impl rt::logger::LoggerProvider for JsLoggerAdapter {
 }
 
 // ============================================================================
+// Tagged-serialize helpers — orphan-rule pattern for ledger types that
+// can't ride the FFI wire directly (ContractAddress, SigningKey,
+// ContractState).
+// ============================================================================
+
+fn rt_ser<T>(value: &T, context: &'static str) -> RtResult<Vec<u8>>
+where
+    T: midnight_serialize::Serializable + midnight_serialize::Tagged,
+{
+    let mut buf = Vec::with_capacity(256);
+    tagged_serialize(value, &mut buf).map_err(|source| ContractRuntimeError::Serialize {
+        context,
+        source,
+    })?;
+    Ok(buf)
+}
+
+fn rt_de<T>(bytes: &[u8], context: &'static str) -> RtResult<T>
+where
+    T: midnight_serialize::Deserializable + midnight_serialize::Tagged,
+{
+    tagged_deserialize::<T>(&mut std::io::Cursor::new(bytes)).map_err(|source| {
+        ContractRuntimeError::Deserialize {
+            context,
+            source,
+        }
+    })
+}
+
+// ============================================================================
+// JsPrivateStateProvider — host-implemented PrivateStateProvider.
+//
+// The trait has 13 async methods. Each becomes its own threadsafe
+// function in the constructor; the adapter dispatches per-method to
+// the matching callback.
+//
+// Wire shape: ContractAddress + SigningKey ride as tagged-serialize
+// Buffers; private-state blobs are opaque Buffers; the
+// export/import options + records ride as typed `#[napi(object)]`
+// records that mirror the runtime crate's option / result shapes.
+// ============================================================================
+
+/// Conflict resolution for private-state / signing-key imports.
+/// Mirror of the runtime's `ImportConflictStrategy`.
+#[napi(string_enum)]
+#[derive(Debug, Clone, Copy)]
+pub enum ImportConflictStrategy {
+    Skip,
+    Overwrite,
+    Error,
+}
+
+impl From<ImportConflictStrategy> for rt::ImportConflictStrategy {
+    fn from(v: ImportConflictStrategy) -> Self {
+        match v {
+            ImportConflictStrategy::Skip => Self::Skip,
+            ImportConflictStrategy::Overwrite => Self::Overwrite,
+            ImportConflictStrategy::Error => Self::Error,
+        }
+    }
+}
+
+impl From<rt::ImportConflictStrategy> for ImportConflictStrategy {
+    fn from(v: rt::ImportConflictStrategy) -> Self {
+        match v {
+            rt::ImportConflictStrategy::Skip => Self::Skip,
+            rt::ImportConflictStrategy::Overwrite => Self::Overwrite,
+            rt::ImportConflictStrategy::Error => Self::Error,
+        }
+    }
+}
+
+/// Encrypted bundle returned by `export_private_states`.
+#[napi(object)]
+#[derive(Clone)]
+pub struct PrivateStateExport {
+    pub format: String,
+    pub encrypted_payload: String,
+    pub salt: String,
+}
+
+impl From<rt::PrivateStateExport> for PrivateStateExport {
+    fn from(v: rt::PrivateStateExport) -> Self {
+        Self {
+            format: v.format,
+            encrypted_payload: v.encrypted_payload,
+            salt: v.salt,
+        }
+    }
+}
+
+impl From<PrivateStateExport> for rt::PrivateStateExport {
+    fn from(v: PrivateStateExport) -> Self {
+        Self {
+            format: v.format,
+            encrypted_payload: v.encrypted_payload,
+            salt: v.salt,
+        }
+    }
+}
+
+/// Encrypted bundle returned by `export_signing_keys`.
+#[napi(object)]
+#[derive(Clone)]
+pub struct SigningKeyExport {
+    pub format: String,
+    pub encrypted_payload: String,
+    pub salt: String,
+}
+
+impl From<rt::SigningKeyExport> for SigningKeyExport {
+    fn from(v: rt::SigningKeyExport) -> Self {
+        Self {
+            format: v.format,
+            encrypted_payload: v.encrypted_payload,
+            salt: v.salt,
+        }
+    }
+}
+
+impl From<SigningKeyExport> for rt::SigningKeyExport {
+    fn from(v: SigningKeyExport) -> Self {
+        Self {
+            format: v.format,
+            encrypted_payload: v.encrypted_payload,
+            salt: v.salt,
+        }
+    }
+}
+
+/// Options for `export_private_states` / `export_signing_keys`.
+/// `max_entries` is `usize` on the runtime side; rides as `i64`
+/// (truncated to non-negative) on the wire.
+#[napi(object)]
+#[derive(Clone)]
+pub struct ExportOptions {
+    pub password: Option<String>,
+    pub max_entries: Option<i64>,
+}
+
+fn max_entries_to_usize(v: Option<i64>) -> Option<usize> {
+    v.map(|n| usize::try_from(n.max(0)).unwrap_or(usize::MAX))
+}
+
+fn max_entries_from_usize(v: Option<usize>) -> Option<i64> {
+    v.map(|n| i64::try_from(n).unwrap_or(i64::MAX))
+}
+
+impl From<ExportOptions> for rt::ExportPrivateStatesOptions {
+    fn from(v: ExportOptions) -> Self {
+        Self {
+            password: v.password,
+            max_states: max_entries_to_usize(v.max_entries),
+        }
+    }
+}
+
+impl From<&rt::ExportPrivateStatesOptions> for ExportOptions {
+    fn from(v: &rt::ExportPrivateStatesOptions) -> Self {
+        Self {
+            password: v.password.clone(),
+            max_entries: max_entries_from_usize(v.max_states),
+        }
+    }
+}
+
+impl From<&rt::private_state::ExportSigningKeysOptions> for ExportOptions {
+    fn from(v: &rt::private_state::ExportSigningKeysOptions) -> Self {
+        Self {
+            password: v.password.clone(),
+            max_entries: max_entries_from_usize(v.max_keys),
+        }
+    }
+}
+
+/// Options for `import_private_states` / `import_signing_keys`.
+#[napi(object)]
+#[derive(Clone)]
+pub struct ImportOptions {
+    pub password: Option<String>,
+    pub conflict_strategy: Option<ImportConflictStrategy>,
+    pub max_entries: Option<i64>,
+}
+
+impl From<&rt::ImportPrivateStatesOptions> for ImportOptions {
+    fn from(v: &rt::ImportPrivateStatesOptions) -> Self {
+        Self {
+            password: v.password.clone(),
+            conflict_strategy: Some(v.conflict_strategy.into()),
+            max_entries: max_entries_from_usize(v.max_states),
+        }
+    }
+}
+
+impl From<&rt::private_state::ImportSigningKeysOptions> for ImportOptions {
+    fn from(v: &rt::private_state::ImportSigningKeysOptions) -> Self {
+        Self {
+            password: v.password.clone(),
+            conflict_strategy: Some(v.conflict_strategy.into()),
+            max_entries: max_entries_from_usize(v.max_keys),
+        }
+    }
+}
+
+/// Result of `import_private_states` / `import_signing_keys`.
+#[napi(object)]
+#[derive(Clone, Copy, Default)]
+pub struct ImportResult {
+    pub imported: i64,
+    pub skipped: i64,
+    pub overwritten: i64,
+}
+
+impl From<rt::ImportPrivateStatesResult> for ImportResult {
+    fn from(v: rt::ImportPrivateStatesResult) -> Self {
+        Self {
+            imported: i64::try_from(v.imported).unwrap_or(i64::MAX),
+            skipped: i64::try_from(v.skipped).unwrap_or(i64::MAX),
+            overwritten: i64::try_from(v.overwritten).unwrap_or(i64::MAX),
+        }
+    }
+}
+
+impl From<ImportResult> for rt::ImportPrivateStatesResult {
+    fn from(v: ImportResult) -> Self {
+        Self {
+            imported: usize::try_from(v.imported.max(0)).unwrap_or(0),
+            skipped: usize::try_from(v.skipped.max(0)).unwrap_or(0),
+            overwritten: usize::try_from(v.overwritten.max(0)).unwrap_or(0),
+        }
+    }
+}
+
+impl From<rt::private_state::ImportSigningKeysResult> for ImportResult {
+    fn from(v: rt::private_state::ImportSigningKeysResult) -> Self {
+        Self {
+            imported: i64::try_from(v.imported).unwrap_or(i64::MAX),
+            skipped: i64::try_from(v.skipped).unwrap_or(i64::MAX),
+            overwritten: i64::try_from(v.overwritten).unwrap_or(i64::MAX),
+        }
+    }
+}
+
+impl From<ImportResult> for rt::private_state::ImportSigningKeysResult {
+    fn from(v: ImportResult) -> Self {
+        Self {
+            imported: usize::try_from(v.imported.max(0)).unwrap_or(0),
+            skipped: usize::try_from(v.skipped.max(0)).unwrap_or(0),
+            overwritten: usize::try_from(v.overwritten.max(0)).unwrap_or(0),
+        }
+    }
+}
+
+#[napi(object)]
+pub struct SetPrivateStateArgs {
+    pub private_state_id: String,
+    pub state: Buffer,
+}
+
+#[napi(object)]
+pub struct SetSigningKeyArgs {
+    /// Tagged-serialized `ContractAddress`.
+    pub address_bytes: Buffer,
+    /// Tagged-serialized `SigningKey`.
+    pub signing_key_bytes: Buffer,
+}
+
+#[napi(object)]
+pub struct ImportPrivateStateArgs {
+    pub export: PrivateStateExport,
+    pub options: ImportOptions,
+}
+
+#[napi(object)]
+pub struct ImportSigningKeyArgs {
+    pub export: SigningKeyExport,
+    pub options: ImportOptions,
+}
+
+type TsfnSetAddress =
+    ThreadsafeFunction<Buffer, Promise<()>, Buffer, Status, false, true, 0>;
+type TsfnSetState =
+    ThreadsafeFunction<SetPrivateStateArgs, Promise<()>, SetPrivateStateArgs, Status, false, true, 0>;
+type TsfnGetState =
+    ThreadsafeFunction<String, Promise<Option<Buffer>>, String, Status, false, true, 0>;
+type TsfnRemoveState =
+    ThreadsafeFunction<String, Promise<()>, String, Status, false, true, 0>;
+type TsfnUnit = ThreadsafeFunction<(), Promise<()>, (), Status, false, true, 0>;
+type TsfnSetSigningKey = ThreadsafeFunction<
+    SetSigningKeyArgs,
+    Promise<()>,
+    SetSigningKeyArgs,
+    Status,
+    false,
+    true,
+    0,
+>;
+type TsfnGetSigningKey =
+    ThreadsafeFunction<Buffer, Promise<Option<Buffer>>, Buffer, Status, false, true, 0>;
+type TsfnRemoveSigningKey =
+    ThreadsafeFunction<Buffer, Promise<()>, Buffer, Status, false, true, 0>;
+type TsfnExportStates = ThreadsafeFunction<
+    ExportOptions,
+    Promise<PrivateStateExport>,
+    ExportOptions,
+    Status,
+    false,
+    true,
+    0,
+>;
+type TsfnImportStates = ThreadsafeFunction<
+    ImportPrivateStateArgs,
+    Promise<ImportResult>,
+    ImportPrivateStateArgs,
+    Status,
+    false,
+    true,
+    0,
+>;
+type TsfnExportSigningKeys = ThreadsafeFunction<
+    ExportOptions,
+    Promise<SigningKeyExport>,
+    ExportOptions,
+    Status,
+    false,
+    true,
+    0,
+>;
+type TsfnImportSigningKeys = ThreadsafeFunction<
+    ImportSigningKeyArgs,
+    Promise<ImportResult>,
+    ImportSigningKeyArgs,
+    Status,
+    false,
+    true,
+    0,
+>;
+
+#[napi(object)]
+pub struct PrivateStateProviderCallbacks<'a> {
+    pub set_contract_address: Function<'a, Buffer, Promise<()>>,
+    pub set: Function<'a, SetPrivateStateArgs, Promise<()>>,
+    pub get: Function<'a, String, Promise<Option<Buffer>>>,
+    pub remove: Function<'a, String, Promise<()>>,
+    pub clear: Function<'a, (), Promise<()>>,
+    pub set_signing_key: Function<'a, SetSigningKeyArgs, Promise<()>>,
+    pub get_signing_key: Function<'a, Buffer, Promise<Option<Buffer>>>,
+    pub remove_signing_key: Function<'a, Buffer, Promise<()>>,
+    pub clear_signing_keys: Function<'a, (), Promise<()>>,
+    pub export_private_states: Function<'a, ExportOptions, Promise<PrivateStateExport>>,
+    pub import_private_states:
+        Function<'a, ImportPrivateStateArgs, Promise<ImportResult>>,
+    pub export_signing_keys: Function<'a, ExportOptions, Promise<SigningKeyExport>>,
+    pub import_signing_keys: Function<'a, ImportSigningKeyArgs, Promise<ImportResult>>,
+}
+
+#[napi]
+pub struct JsPrivateStateProvider {
+    set_contract_address_cb: Arc<TsfnSetAddress>,
+    set_cb: Arc<TsfnSetState>,
+    get_cb: Arc<TsfnGetState>,
+    remove_cb: Arc<TsfnRemoveState>,
+    clear_cb: Arc<TsfnUnit>,
+    set_signing_key_cb: Arc<TsfnSetSigningKey>,
+    get_signing_key_cb: Arc<TsfnGetSigningKey>,
+    remove_signing_key_cb: Arc<TsfnRemoveSigningKey>,
+    clear_signing_keys_cb: Arc<TsfnUnit>,
+    export_states_cb: Arc<TsfnExportStates>,
+    import_states_cb: Arc<TsfnImportStates>,
+    export_signing_keys_cb: Arc<TsfnExportSigningKeys>,
+    import_signing_keys_cb: Arc<TsfnImportSigningKeys>,
+}
+
+#[napi]
+impl JsPrivateStateProvider {
+    /// Construct from one async callback per trait method. Each
+    /// callback's signature matches the matching method on the runtime
+    /// trait (see `crates/runtime/src/providers/private_state.rs`).
+    #[napi(constructor)]
+    pub fn new(callbacks: PrivateStateProviderCallbacks<'_>) -> Result<Self> {
+        let set_contract_address_cb = Arc::new(
+            callbacks
+                .set_contract_address
+                .build_threadsafe_function()
+                .callee_handled::<false>()
+                .weak::<true>()
+                .max_queue_size::<0>()
+                .build()?,
+        );
+        let set_cb = Arc::new(
+            callbacks
+                .set
+                .build_threadsafe_function()
+                .callee_handled::<false>()
+                .weak::<true>()
+                .max_queue_size::<0>()
+                .build()?,
+        );
+        let get_cb = Arc::new(
+            callbacks
+                .get
+                .build_threadsafe_function()
+                .callee_handled::<false>()
+                .weak::<true>()
+                .max_queue_size::<0>()
+                .build()?,
+        );
+        let remove_cb = Arc::new(
+            callbacks
+                .remove
+                .build_threadsafe_function()
+                .callee_handled::<false>()
+                .weak::<true>()
+                .max_queue_size::<0>()
+                .build()?,
+        );
+        let clear_cb = Arc::new(
+            callbacks
+                .clear
+                .build_threadsafe_function()
+                .callee_handled::<false>()
+                .weak::<true>()
+                .max_queue_size::<0>()
+                .build()?,
+        );
+        let set_signing_key_cb = Arc::new(
+            callbacks
+                .set_signing_key
+                .build_threadsafe_function()
+                .callee_handled::<false>()
+                .weak::<true>()
+                .max_queue_size::<0>()
+                .build()?,
+        );
+        let get_signing_key_cb = Arc::new(
+            callbacks
+                .get_signing_key
+                .build_threadsafe_function()
+                .callee_handled::<false>()
+                .weak::<true>()
+                .max_queue_size::<0>()
+                .build()?,
+        );
+        let remove_signing_key_cb = Arc::new(
+            callbacks
+                .remove_signing_key
+                .build_threadsafe_function()
+                .callee_handled::<false>()
+                .weak::<true>()
+                .max_queue_size::<0>()
+                .build()?,
+        );
+        let clear_signing_keys_cb = Arc::new(
+            callbacks
+                .clear_signing_keys
+                .build_threadsafe_function()
+                .callee_handled::<false>()
+                .weak::<true>()
+                .max_queue_size::<0>()
+                .build()?,
+        );
+        let export_states_cb = Arc::new(
+            callbacks
+                .export_private_states
+                .build_threadsafe_function()
+                .callee_handled::<false>()
+                .weak::<true>()
+                .max_queue_size::<0>()
+                .build()?,
+        );
+        let import_states_cb = Arc::new(
+            callbacks
+                .import_private_states
+                .build_threadsafe_function()
+                .callee_handled::<false>()
+                .weak::<true>()
+                .max_queue_size::<0>()
+                .build()?,
+        );
+        let export_signing_keys_cb = Arc::new(
+            callbacks
+                .export_signing_keys
+                .build_threadsafe_function()
+                .callee_handled::<false>()
+                .weak::<true>()
+                .max_queue_size::<0>()
+                .build()?,
+        );
+        let import_signing_keys_cb = Arc::new(
+            callbacks
+                .import_signing_keys
+                .build_threadsafe_function()
+                .callee_handled::<false>()
+                .weak::<true>()
+                .max_queue_size::<0>()
+                .build()?,
+        );
+        Ok(Self {
+            set_contract_address_cb,
+            set_cb,
+            get_cb,
+            remove_cb,
+            clear_cb,
+            set_signing_key_cb,
+            get_signing_key_cb,
+            remove_signing_key_cb,
+            clear_signing_keys_cb,
+            export_states_cb,
+            import_states_cb,
+            export_signing_keys_cb,
+            import_signing_keys_cb,
+        })
+    }
+}
+
+impl JsPrivateStateProvider {
+    pub(crate) fn as_runtime(&self) -> Arc<dyn rt::private_state::PrivateStateProvider> {
+        Arc::new(JsPrivateStateAdapter {
+            set_contract_address: Arc::clone(&self.set_contract_address_cb),
+            set: Arc::clone(&self.set_cb),
+            get: Arc::clone(&self.get_cb),
+            remove: Arc::clone(&self.remove_cb),
+            clear: Arc::clone(&self.clear_cb),
+            set_signing_key: Arc::clone(&self.set_signing_key_cb),
+            get_signing_key: Arc::clone(&self.get_signing_key_cb),
+            remove_signing_key: Arc::clone(&self.remove_signing_key_cb),
+            clear_signing_keys: Arc::clone(&self.clear_signing_keys_cb),
+            export_states: Arc::clone(&self.export_states_cb),
+            import_states: Arc::clone(&self.import_states_cb),
+            export_signing_keys: Arc::clone(&self.export_signing_keys_cb),
+            import_signing_keys: Arc::clone(&self.import_signing_keys_cb),
+        })
+    }
+}
+
+struct JsPrivateStateAdapter {
+    set_contract_address: Arc<TsfnSetAddress>,
+    set: Arc<TsfnSetState>,
+    get: Arc<TsfnGetState>,
+    remove: Arc<TsfnRemoveState>,
+    clear: Arc<TsfnUnit>,
+    set_signing_key: Arc<TsfnSetSigningKey>,
+    get_signing_key: Arc<TsfnGetSigningKey>,
+    remove_signing_key: Arc<TsfnRemoveSigningKey>,
+    clear_signing_keys: Arc<TsfnUnit>,
+    export_states: Arc<TsfnExportStates>,
+    import_states: Arc<TsfnImportStates>,
+    export_signing_keys: Arc<TsfnExportSigningKeys>,
+    import_signing_keys: Arc<TsfnImportSigningKeys>,
+}
+
+impl std::fmt::Debug for JsPrivateStateAdapter {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("JsPrivateStateAdapter")
+            .finish_non_exhaustive()
+    }
+}
+
+#[async_trait::async_trait]
+impl rt::private_state::PrivateStateProvider for JsPrivateStateAdapter {
+    async fn set_contract_address(&self, address: &ContractAddress) -> RtResult<()> {
+        let bytes = rt_ser(address, "ContractAddress")?;
+        let promise = self
+            .set_contract_address
+            .call_async(Buffer::from(bytes))
+            .await
+            .map_err(|e| rt_provider_err("PrivateStateProvider.set_contract_address", e))?;
+        promise
+            .await
+            .map_err(|e| rt_provider_err("PrivateStateProvider.set_contract_address", e))
+    }
+
+    async fn set(&self, private_state_id: &RtPrivateStateId, state: Vec<u8>) -> RtResult<()> {
+        let payload = SetPrivateStateArgs {
+            private_state_id: private_state_id.0.clone(),
+            state: Buffer::from(state),
+        };
+        let promise = self
+            .set
+            .call_async(payload)
+            .await
+            .map_err(|e| rt_provider_err("PrivateStateProvider.set", e))?;
+        promise
+            .await
+            .map_err(|e| rt_provider_err("PrivateStateProvider.set", e))
+    }
+
+    async fn get(&self, private_state_id: &RtPrivateStateId) -> RtResult<Option<Vec<u8>>> {
+        let promise = self
+            .get
+            .call_async(private_state_id.0.clone())
+            .await
+            .map_err(|e| rt_provider_err("PrivateStateProvider.get", e))?;
+        let res = promise
+            .await
+            .map_err(|e| rt_provider_err("PrivateStateProvider.get", e))?;
+        Ok(res.map(|b| b.to_vec()))
+    }
+
+    async fn remove(&self, private_state_id: &RtPrivateStateId) -> RtResult<()> {
+        let promise = self
+            .remove
+            .call_async(private_state_id.0.clone())
+            .await
+            .map_err(|e| rt_provider_err("PrivateStateProvider.remove", e))?;
+        promise
+            .await
+            .map_err(|e| rt_provider_err("PrivateStateProvider.remove", e))
+    }
+
+    async fn clear(&self) -> RtResult<()> {
+        let promise = self
+            .clear
+            .call_async(())
+            .await
+            .map_err(|e| rt_provider_err("PrivateStateProvider.clear", e))?;
+        promise
+            .await
+            .map_err(|e| rt_provider_err("PrivateStateProvider.clear", e))
+    }
+
+    async fn set_signing_key(
+        &self,
+        address: &ContractAddress,
+        signing_key: SigningKey,
+    ) -> RtResult<()> {
+        let payload = SetSigningKeyArgs {
+            address_bytes: Buffer::from(rt_ser(address, "ContractAddress")?),
+            signing_key_bytes: Buffer::from(rt_ser(&signing_key, "SigningKey")?),
+        };
+        let promise = self
+            .set_signing_key
+            .call_async(payload)
+            .await
+            .map_err(|e| rt_provider_err("PrivateStateProvider.set_signing_key", e))?;
+        promise
+            .await
+            .map_err(|e| rt_provider_err("PrivateStateProvider.set_signing_key", e))
+    }
+
+    async fn get_signing_key(
+        &self,
+        address: &ContractAddress,
+    ) -> RtResult<Option<SigningKey>> {
+        let bytes = rt_ser(address, "ContractAddress")?;
+        let promise = self
+            .get_signing_key
+            .call_async(Buffer::from(bytes))
+            .await
+            .map_err(|e| rt_provider_err("PrivateStateProvider.get_signing_key", e))?;
+        let res = promise
+            .await
+            .map_err(|e| rt_provider_err("PrivateStateProvider.get_signing_key", e))?;
+        match res {
+            None => Ok(None),
+            Some(b) => Ok(Some(rt_de::<SigningKey>(b.as_ref(), "SigningKey")?)),
+        }
+    }
+
+    async fn remove_signing_key(&self, address: &ContractAddress) -> RtResult<()> {
+        let bytes = rt_ser(address, "ContractAddress")?;
+        let promise = self
+            .remove_signing_key
+            .call_async(Buffer::from(bytes))
+            .await
+            .map_err(|e| rt_provider_err("PrivateStateProvider.remove_signing_key", e))?;
+        promise
+            .await
+            .map_err(|e| rt_provider_err("PrivateStateProvider.remove_signing_key", e))
+    }
+
+    async fn clear_signing_keys(&self) -> RtResult<()> {
+        let promise = self
+            .clear_signing_keys
+            .call_async(())
+            .await
+            .map_err(|e| rt_provider_err("PrivateStateProvider.clear_signing_keys", e))?;
+        promise
+            .await
+            .map_err(|e| rt_provider_err("PrivateStateProvider.clear_signing_keys", e))
+    }
+
+    async fn export_private_states(
+        &self,
+        options: &rt::ExportPrivateStatesOptions,
+    ) -> RtResult<rt::PrivateStateExport> {
+        let promise = self
+            .export_states
+            .call_async(ExportOptions::from(options))
+            .await
+            .map_err(|e| rt_provider_err("PrivateStateProvider.export_private_states", e))?;
+        let exp = promise
+            .await
+            .map_err(|e| rt_provider_err("PrivateStateProvider.export_private_states", e))?;
+        Ok(exp.into())
+    }
+
+    async fn import_private_states(
+        &self,
+        export: &rt::PrivateStateExport,
+        options: &rt::ImportPrivateStatesOptions,
+    ) -> RtResult<rt::ImportPrivateStatesResult> {
+        let payload = ImportPrivateStateArgs {
+            export: PrivateStateExport::from(export.clone()),
+            options: ImportOptions::from(options),
+        };
+        let promise = self
+            .import_states
+            .call_async(payload)
+            .await
+            .map_err(|e| rt_provider_err("PrivateStateProvider.import_private_states", e))?;
+        let res = promise
+            .await
+            .map_err(|e| rt_provider_err("PrivateStateProvider.import_private_states", e))?;
+        Ok(res.into())
+    }
+
+    async fn export_signing_keys(
+        &self,
+        options: &rt::private_state::ExportSigningKeysOptions,
+    ) -> RtResult<rt::SigningKeyExport> {
+        let promise = self
+            .export_signing_keys
+            .call_async(ExportOptions::from(options))
+            .await
+            .map_err(|e| rt_provider_err("PrivateStateProvider.export_signing_keys", e))?;
+        let exp = promise
+            .await
+            .map_err(|e| rt_provider_err("PrivateStateProvider.export_signing_keys", e))?;
+        Ok(exp.into())
+    }
+
+    async fn import_signing_keys(
+        &self,
+        export: &rt::SigningKeyExport,
+        options: &rt::private_state::ImportSigningKeysOptions,
+    ) -> RtResult<rt::private_state::ImportSigningKeysResult> {
+        let payload = ImportSigningKeyArgs {
+            export: SigningKeyExport::from(export.clone()),
+            options: ImportOptions::from(options),
+        };
+        let promise = self
+            .import_signing_keys
+            .call_async(payload)
+            .await
+            .map_err(|e| rt_provider_err("PrivateStateProvider.import_signing_keys", e))?;
+        let res = promise
+            .await
+            .map_err(|e| rt_provider_err("PrivateStateProvider.import_signing_keys", e))?;
+        Ok(res.into())
+    }
+}
+
+// ============================================================================
+// JsPublicDataProvider — host-implemented PublicDataProvider.
+//
+// Eight async query / watch methods. The two stream methods at the
+// bottom of the trait are not exposed to the host (matching UniFFI):
+// hosts that want streams use the typed indexer subscription Objects
+// from `@moonproof/native-indexer`.
+//
+// Wire shape: ContractAddress + ContractState ride as tagged-serialize
+// Buffers; ContractStateQueryAt rides as Option<JSON String>;
+// FinalizedTxData rides as JSON String (host stringifies); each
+// UnshieldedBalance is a typed record with `balance` as decimal string
+// + `tokenTypeHex` as hex.
+// ============================================================================
+
+/// Single unshielded-balance entry on the FFI wire. `balance` is a
+/// decimal string because u128 doesn't fit in JS numbers;
+/// `token_type_hex` is the lowercase 64-char hex of the 32-byte token
+/// type tag.
+#[napi(object)]
+#[derive(Clone)]
+pub struct UnshieldedBalanceEntry {
+    pub balance: String,
+    pub token_type_hex: String,
+}
+
+impl From<&RtUnshieldedBalance> for UnshieldedBalanceEntry {
+    fn from(v: &RtUnshieldedBalance) -> Self {
+        Self {
+            balance: v.balance.to_string(),
+            token_type_hex: hex::encode(v.token_type),
+        }
+    }
+}
+
+fn balances_from_ffi(v: Vec<UnshieldedBalanceEntry>) -> RtResult<RtUnshieldedBalances> {
+    v.into_iter()
+        .map(|e| {
+            let balance = e.balance.parse::<u128>().map_err(|err| {
+                rt_provider_err(
+                    "PublicDataProvider",
+                    format!("UnshieldedBalance.balance `{}`: {err}", e.balance),
+                )
+            })?;
+            let bytes = hex::decode(&e.token_type_hex).map_err(|err| {
+                rt_provider_err(
+                    "PublicDataProvider",
+                    format!("UnshieldedBalance.token_type_hex: {err}"),
+                )
+            })?;
+            let token_type = <[u8; 32]>::try_from(bytes.as_slice()).map_err(|_| {
+                rt_provider_err(
+                    "PublicDataProvider",
+                    format!(
+                        "UnshieldedBalance.token_type_hex: expected 32 bytes, got {}",
+                        bytes.len()
+                    ),
+                )
+            })?;
+            Ok(RtUnshieldedBalance {
+                balance,
+                token_type,
+            })
+        })
+        .collect()
+}
+
+/// Wire shape returned from `query_zswap_and_contract_state`. The
+/// zswap chain state + ledger parameters ride as tagged-serialize
+/// bytes; the contract state rides as tagged-serialize bytes too.
+#[napi(object)]
+pub struct ZSwapAndContractState {
+    pub zswap_chain_state_bytes: Buffer,
+    pub contract_state_bytes: Buffer,
+    pub ledger_parameters_bytes: Buffer,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+enum ContractStateQueryAtJson {
+    BlockHeight { height: u64 },
+    BlockHash { hash: String },
+}
+
+fn query_at_to_json(at: Option<&RtContractStateQueryAt>) -> RtResult<Option<String>> {
+    let Some(at) = at else { return Ok(None) };
+    let dto = match at {
+        RtContractStateQueryAt::BlockHeight(h) => {
+            ContractStateQueryAtJson::BlockHeight { height: *h }
+        }
+        RtContractStateQueryAt::BlockHash(h) => {
+            ContractStateQueryAtJson::BlockHash {
+                hash: h.0.clone(),
+            }
+        }
+    };
+    serde_json::to_string(&dto)
+        .map(Some)
+        .map_err(|e| rt_provider_err("PublicDataProvider.contract_state_query_at", e))
+}
+
+#[derive(Serialize, Deserialize)]
+struct UnshieldedUtxoJson {
+    /// Tagged-serialized `ContractAddress` as lowercase hex.
+    owner_hex: String,
+    intent_hash_hex: String,
+    token_type_hex: String,
+    /// Decimal string (u128).
+    value: String,
+}
+
+#[derive(Serialize, Deserialize)]
+struct UnshieldedUtxosJson {
+    created: Vec<UnshieldedUtxoJson>,
+    spent: Vec<UnshieldedUtxoJson>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct FeesJson {
+    paid_fees: String,
+    estimated_fees: String,
+}
+
+#[derive(Serialize, Deserialize)]
+struct FinalizedTxDataJson {
+    tx_id: String,
+    identifiers: Vec<String>,
+    tx_hash: String,
+    block_hash: String,
+    block_height: u64,
+    block_timestamp_ms: i64,
+    block_author: Option<String>,
+    indexer_id: i64,
+    protocol_version: u64,
+    /// "FailEntirely" / "FailFallible" / "SucceedEntirely".
+    status: String,
+    /// Map from segment id (decimal string of u16) to "Success" / "Fail".
+    segment_status_map: Option<std::collections::BTreeMap<String, String>>,
+    fees: FeesJson,
+    unshielded: UnshieldedUtxosJson,
+    /// Tagged-serialize wire bytes, as a hex string.
+    tx_bytes_hex: String,
+}
+
+fn finalized_from_json(s: &str) -> RtResult<RtFinalizedTxData> {
+    use std::collections::BTreeMap;
+    let dto: FinalizedTxDataJson = serde_json::from_str(s)
+        .map_err(|e| rt_provider_err("PublicDataProvider.finalized_from_json", e))?;
+    let status = match dto.status.as_str() {
+        "FailEntirely" => RtTxStatus::FailEntirely,
+        "FailFallible" => RtTxStatus::FailFallible,
+        "SucceedEntirely" => RtTxStatus::SucceedEntirely,
+        other => {
+            return Err(rt_provider_err(
+                "PublicDataProvider",
+                format!("FinalizedTxData.status: unknown `{other}`"),
+            ))
+        }
+    };
+    let segment_status_map = match dto.segment_status_map {
+        None => None,
+        Some(m) => {
+            let mut out: BTreeMap<u16, RtSegmentStatus> = BTreeMap::new();
+            for (k, v) in m {
+                let id = k.parse::<u16>().map_err(|e| {
+                    rt_provider_err(
+                        "PublicDataProvider",
+                        format!("FinalizedTxData.segment_status_map: bad u16 `{k}`: {e}"),
+                    )
+                })?;
+                let status = match v.as_str() {
+                    "Success" => RtSegmentStatus::Success,
+                    "Fail" => RtSegmentStatus::Fail,
+                    other => {
+                        return Err(rt_provider_err(
+                            "PublicDataProvider",
+                            format!("FinalizedTxData.segment_status_map: unknown `{other}`"),
+                        ))
+                    }
+                };
+                out.insert(id, status);
+            }
+            Some(out)
+        }
+    };
+    let unshielded = moonproof_runtime::types::UnshieldedUtxos {
+        created: dto
+            .unshielded
+            .created
+            .into_iter()
+            .map(decode_utxo_json)
+            .collect::<RtResult<Vec<_>>>()?,
+        spent: dto
+            .unshielded
+            .spent
+            .into_iter()
+            .map(decode_utxo_json)
+            .collect::<RtResult<Vec<_>>>()?,
+    };
+    let tx_bytes = hex::decode(&dto.tx_bytes_hex)
+        .map_err(|e| rt_provider_err("PublicDataProvider.tx_bytes_hex", e))?;
+    Ok(RtFinalizedTxData {
+        tx_id: RtTransactionId(dto.tx_id),
+        identifiers: dto.identifiers.into_iter().map(RtTransactionId).collect(),
+        tx_hash: RtTransactionHash(dto.tx_hash),
+        block_hash: RtBlockHash(dto.block_hash),
+        block_height: dto.block_height,
+        block_timestamp_ms: dto.block_timestamp_ms,
+        block_author: dto.block_author,
+        indexer_id: dto.indexer_id,
+        protocol_version: dto.protocol_version,
+        status,
+        segment_status_map,
+        fees: moonproof_runtime::types::Fees {
+            paid_fees: dto.fees.paid_fees,
+            estimated_fees: dto.fees.estimated_fees,
+        },
+        unshielded,
+        tx_bytes,
+    })
+}
+
+fn decode_utxo_json(u: UnshieldedUtxoJson) -> RtResult<moonproof_runtime::types::UnshieldedUtxo> {
+    let owner_bytes = hex::decode(&u.owner_hex)
+        .map_err(|e| rt_provider_err("PublicDataProvider.unshielded.owner_hex", e))?;
+    let owner: ContractAddress = rt_de(&owner_bytes, "ContractAddress")?;
+    let intent_bytes = hex::decode(&u.intent_hash_hex)
+        .map_err(|e| rt_provider_err("PublicDataProvider.unshielded.intent_hash_hex", e))?;
+    let intent_hash = <[u8; 32]>::try_from(intent_bytes.as_slice()).map_err(|_| {
+        rt_provider_err(
+            "PublicDataProvider",
+            format!(
+                "UnshieldedUtxo.intent_hash_hex: expected 32 bytes, got {}",
+                intent_bytes.len()
+            ),
+        )
+    })?;
+    let token_bytes = hex::decode(&u.token_type_hex)
+        .map_err(|e| rt_provider_err("PublicDataProvider.unshielded.token_type_hex", e))?;
+    let token_type = <[u8; 32]>::try_from(token_bytes.as_slice()).map_err(|_| {
+        rt_provider_err(
+            "PublicDataProvider",
+            format!(
+                "UnshieldedUtxo.token_type_hex: expected 32 bytes, got {}",
+                token_bytes.len()
+            ),
+        )
+    })?;
+    let value = u
+        .value
+        .parse::<u128>()
+        .map_err(|e| rt_provider_err("PublicDataProvider.unshielded.value", e))?;
+    Ok(moonproof_runtime::types::UnshieldedUtxo {
+        owner,
+        intent_hash,
+        token_type,
+        value,
+    })
+}
+
+#[napi(object)]
+pub struct QueryAddressArgs {
+    /// Tagged-serialized `ContractAddress`.
+    pub address_bytes: Buffer,
+    /// JSON-encoded `ContractStateQueryAt` (`{kind:"blockHeight", height}` or
+    /// `{kind:"blockHash", hash}`). `null` queries the latest state.
+    pub at_json: Option<String>,
+}
+
+#[napi(object)]
+pub struct QueryUnshieldedBalancesResult {
+    pub balances: Vec<UnshieldedBalanceEntry>,
+}
+
+type TsfnQueryContractState = ThreadsafeFunction<
+    QueryAddressArgs,
+    Promise<Option<Buffer>>,
+    QueryAddressArgs,
+    Status,
+    false,
+    true,
+    0,
+>;
+type TsfnQueryZSwapAndContractState = ThreadsafeFunction<
+    QueryAddressArgs,
+    Promise<Option<ZSwapAndContractState>>,
+    QueryAddressArgs,
+    Status,
+    false,
+    true,
+    0,
+>;
+type TsfnQueryDeployContractState = ThreadsafeFunction<
+    Buffer,
+    Promise<Option<Buffer>>,
+    Buffer,
+    Status,
+    false,
+    true,
+    0,
+>;
+type TsfnQueryUnshieldedBalances = ThreadsafeFunction<
+    QueryAddressArgs,
+    Promise<Option<QueryUnshieldedBalancesResult>>,
+    QueryAddressArgs,
+    Status,
+    false,
+    true,
+    0,
+>;
+type TsfnWatchAddress =
+    ThreadsafeFunction<Buffer, Promise<String>, Buffer, Status, false, true, 0>;
+type TsfnWatchTxId =
+    ThreadsafeFunction<String, Promise<String>, String, Status, false, true, 0>;
+type TsfnWatchAddressBuf =
+    ThreadsafeFunction<Buffer, Promise<Buffer>, Buffer, Status, false, true, 0>;
+type TsfnWatchAddressBalances = ThreadsafeFunction<
+    Buffer,
+    Promise<QueryUnshieldedBalancesResult>,
+    Buffer,
+    Status,
+    false,
+    true,
+    0,
+>;
+
+#[napi(object)]
+pub struct PublicDataProviderCallbacks<'a> {
+    pub query_contract_state: Function<'a, QueryAddressArgs, Promise<Option<Buffer>>>,
+    pub query_zswap_and_contract_state:
+        Function<'a, QueryAddressArgs, Promise<Option<ZSwapAndContractState>>>,
+    pub query_deploy_contract_state: Function<'a, Buffer, Promise<Option<Buffer>>>,
+    pub query_unshielded_balances:
+        Function<'a, QueryAddressArgs, Promise<Option<QueryUnshieldedBalancesResult>>>,
+    /// Returns a JSON-encoded `FinalizedTxData`. See `finalizedTxDataJson`
+    /// shape in the README.
+    pub watch_for_deploy_tx_data: Function<'a, Buffer, Promise<String>>,
+    /// Tx id is `TransactionId.value`. Returns JSON-encoded `FinalizedTxData`.
+    pub watch_for_tx_data: Function<'a, String, Promise<String>>,
+    pub watch_for_contract_state: Function<'a, Buffer, Promise<Buffer>>,
+    pub watch_for_unshielded_balances:
+        Function<'a, Buffer, Promise<QueryUnshieldedBalancesResult>>,
+}
+
+#[napi]
+pub struct JsPublicDataProvider {
+    query_contract_state_cb: Arc<TsfnQueryContractState>,
+    query_zswap_and_contract_state_cb: Arc<TsfnQueryZSwapAndContractState>,
+    query_deploy_contract_state_cb: Arc<TsfnQueryDeployContractState>,
+    query_unshielded_balances_cb: Arc<TsfnQueryUnshieldedBalances>,
+    watch_for_deploy_tx_data_cb: Arc<TsfnWatchAddress>,
+    watch_for_tx_data_cb: Arc<TsfnWatchTxId>,
+    watch_for_contract_state_cb: Arc<TsfnWatchAddressBuf>,
+    watch_for_unshielded_balances_cb: Arc<TsfnWatchAddressBalances>,
+}
+
+#[napi]
+impl JsPublicDataProvider {
+    /// Construct from one async callback per trait method. The two
+    /// stream methods on the runtime trait
+    /// (`contract_state_stream` / `unshielded_balances_stream`) are not
+    /// exposed — hosts that need streams use the typed indexer
+    /// subscription Objects from `@moonproof/native-indexer`.
+    #[napi(constructor)]
+    pub fn new(callbacks: PublicDataProviderCallbacks<'_>) -> Result<Self> {
+        let query_contract_state_cb = Arc::new(
+            callbacks
+                .query_contract_state
+                .build_threadsafe_function()
+                .callee_handled::<false>()
+                .weak::<true>()
+                .max_queue_size::<0>()
+                .build()?,
+        );
+        let query_zswap_and_contract_state_cb = Arc::new(
+            callbacks
+                .query_zswap_and_contract_state
+                .build_threadsafe_function()
+                .callee_handled::<false>()
+                .weak::<true>()
+                .max_queue_size::<0>()
+                .build()?,
+        );
+        let query_deploy_contract_state_cb = Arc::new(
+            callbacks
+                .query_deploy_contract_state
+                .build_threadsafe_function()
+                .callee_handled::<false>()
+                .weak::<true>()
+                .max_queue_size::<0>()
+                .build()?,
+        );
+        let query_unshielded_balances_cb = Arc::new(
+            callbacks
+                .query_unshielded_balances
+                .build_threadsafe_function()
+                .callee_handled::<false>()
+                .weak::<true>()
+                .max_queue_size::<0>()
+                .build()?,
+        );
+        let watch_for_deploy_tx_data_cb = Arc::new(
+            callbacks
+                .watch_for_deploy_tx_data
+                .build_threadsafe_function()
+                .callee_handled::<false>()
+                .weak::<true>()
+                .max_queue_size::<0>()
+                .build()?,
+        );
+        let watch_for_tx_data_cb = Arc::new(
+            callbacks
+                .watch_for_tx_data
+                .build_threadsafe_function()
+                .callee_handled::<false>()
+                .weak::<true>()
+                .max_queue_size::<0>()
+                .build()?,
+        );
+        let watch_for_contract_state_cb = Arc::new(
+            callbacks
+                .watch_for_contract_state
+                .build_threadsafe_function()
+                .callee_handled::<false>()
+                .weak::<true>()
+                .max_queue_size::<0>()
+                .build()?,
+        );
+        let watch_for_unshielded_balances_cb = Arc::new(
+            callbacks
+                .watch_for_unshielded_balances
+                .build_threadsafe_function()
+                .callee_handled::<false>()
+                .weak::<true>()
+                .max_queue_size::<0>()
+                .build()?,
+        );
+        Ok(Self {
+            query_contract_state_cb,
+            query_zswap_and_contract_state_cb,
+            query_deploy_contract_state_cb,
+            query_unshielded_balances_cb,
+            watch_for_deploy_tx_data_cb,
+            watch_for_tx_data_cb,
+            watch_for_contract_state_cb,
+            watch_for_unshielded_balances_cb,
+        })
+    }
+}
+
+impl JsPublicDataProvider {
+    pub(crate) fn as_runtime(&self) -> Arc<dyn rt::public_data::PublicDataProvider> {
+        Arc::new(JsPublicDataAdapter {
+            query_contract_state: Arc::clone(&self.query_contract_state_cb),
+            query_zswap_and_contract_state: Arc::clone(
+                &self.query_zswap_and_contract_state_cb,
+            ),
+            query_deploy_contract_state: Arc::clone(&self.query_deploy_contract_state_cb),
+            query_unshielded_balances: Arc::clone(&self.query_unshielded_balances_cb),
+            watch_for_deploy_tx_data: Arc::clone(&self.watch_for_deploy_tx_data_cb),
+            watch_for_tx_data: Arc::clone(&self.watch_for_tx_data_cb),
+            watch_for_contract_state: Arc::clone(&self.watch_for_contract_state_cb),
+            watch_for_unshielded_balances: Arc::clone(
+                &self.watch_for_unshielded_balances_cb,
+            ),
+        })
+    }
+}
+
+struct JsPublicDataAdapter {
+    query_contract_state: Arc<TsfnQueryContractState>,
+    query_zswap_and_contract_state: Arc<TsfnQueryZSwapAndContractState>,
+    query_deploy_contract_state: Arc<TsfnQueryDeployContractState>,
+    query_unshielded_balances: Arc<TsfnQueryUnshieldedBalances>,
+    watch_for_deploy_tx_data: Arc<TsfnWatchAddress>,
+    watch_for_tx_data: Arc<TsfnWatchTxId>,
+    watch_for_contract_state: Arc<TsfnWatchAddressBuf>,
+    watch_for_unshielded_balances: Arc<TsfnWatchAddressBalances>,
+}
+
+impl std::fmt::Debug for JsPublicDataAdapter {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("JsPublicDataAdapter").finish_non_exhaustive()
+    }
+}
+
+#[async_trait::async_trait]
+impl rt::public_data::PublicDataProvider for JsPublicDataAdapter {
+    async fn query_contract_state(
+        &self,
+        address: &ContractAddress,
+        at: Option<RtContractStateQueryAt>,
+    ) -> RtResult<Option<ContractState<InMemoryDB>>> {
+        let payload = QueryAddressArgs {
+            address_bytes: Buffer::from(rt_ser(address, "ContractAddress")?),
+            at_json: query_at_to_json(at.as_ref())?,
+        };
+        let promise = self
+            .query_contract_state
+            .call_async(payload)
+            .await
+            .map_err(|e| rt_provider_err("PublicDataProvider.query_contract_state", e))?;
+        let res = promise
+            .await
+            .map_err(|e| rt_provider_err("PublicDataProvider.query_contract_state", e))?;
+        match res {
+            None => Ok(None),
+            Some(b) => Ok(Some(rt_de::<ContractState<InMemoryDB>>(
+                b.as_ref(),
+                "ContractState",
+            )?)),
+        }
+    }
+
+    async fn query_zswap_and_contract_state(
+        &self,
+        address: &ContractAddress,
+        at: Option<RtContractStateQueryAt>,
+    ) -> RtResult<Option<RtZSwapAndContractState>> {
+        let payload = QueryAddressArgs {
+            address_bytes: Buffer::from(rt_ser(address, "ContractAddress")?),
+            at_json: query_at_to_json(at.as_ref())?,
+        };
+        let promise = self
+            .query_zswap_and_contract_state
+            .call_async(payload)
+            .await
+            .map_err(|e| {
+                rt_provider_err("PublicDataProvider.query_zswap_and_contract_state", e)
+            })?;
+        let res = promise.await.map_err(|e| {
+            rt_provider_err("PublicDataProvider.query_zswap_and_contract_state", e)
+        })?;
+        match res {
+            None => Ok(None),
+            Some(s) => Ok(Some(RtZSwapAndContractState {
+                zswap_chain_state_bytes: s.zswap_chain_state_bytes.to_vec(),
+                contract_state: rt_de::<ContractState<InMemoryDB>>(
+                    s.contract_state_bytes.as_ref(),
+                    "ContractState",
+                )?,
+                ledger_parameters_bytes: s.ledger_parameters_bytes.to_vec(),
+            })),
+        }
+    }
+
+    async fn query_deploy_contract_state(
+        &self,
+        address: &ContractAddress,
+    ) -> RtResult<Option<ContractState<InMemoryDB>>> {
+        let bytes = rt_ser(address, "ContractAddress")?;
+        let promise = self
+            .query_deploy_contract_state
+            .call_async(Buffer::from(bytes))
+            .await
+            .map_err(|e| rt_provider_err("PublicDataProvider.query_deploy_contract_state", e))?;
+        let res = promise.await.map_err(|e| {
+            rt_provider_err("PublicDataProvider.query_deploy_contract_state", e)
+        })?;
+        match res {
+            None => Ok(None),
+            Some(b) => Ok(Some(rt_de::<ContractState<InMemoryDB>>(
+                b.as_ref(),
+                "ContractState",
+            )?)),
+        }
+    }
+
+    async fn query_unshielded_balances(
+        &self,
+        address: &ContractAddress,
+        at: Option<RtContractStateQueryAt>,
+    ) -> RtResult<Option<RtUnshieldedBalances>> {
+        let payload = QueryAddressArgs {
+            address_bytes: Buffer::from(rt_ser(address, "ContractAddress")?),
+            at_json: query_at_to_json(at.as_ref())?,
+        };
+        let promise = self
+            .query_unshielded_balances
+            .call_async(payload)
+            .await
+            .map_err(|e| {
+                rt_provider_err("PublicDataProvider.query_unshielded_balances", e)
+            })?;
+        let res = promise.await.map_err(|e| {
+            rt_provider_err("PublicDataProvider.query_unshielded_balances", e)
+        })?;
+        match res {
+            None => Ok(None),
+            Some(r) => Ok(Some(balances_from_ffi(r.balances)?)),
+        }
+    }
+
+    async fn watch_for_deploy_tx_data(
+        &self,
+        address: &ContractAddress,
+    ) -> RtResult<RtFinalizedTxData> {
+        let bytes = rt_ser(address, "ContractAddress")?;
+        let promise = self
+            .watch_for_deploy_tx_data
+            .call_async(Buffer::from(bytes))
+            .await
+            .map_err(|e| rt_provider_err("PublicDataProvider.watch_for_deploy_tx_data", e))?;
+        let json = promise.await.map_err(|e| {
+            rt_provider_err("PublicDataProvider.watch_for_deploy_tx_data", e)
+        })?;
+        finalized_from_json(&json)
+    }
+
+    async fn watch_for_tx_data(
+        &self,
+        tx_id: &RtTransactionId,
+    ) -> RtResult<RtFinalizedTxData> {
+        let promise = self
+            .watch_for_tx_data
+            .call_async(tx_id.0.clone())
+            .await
+            .map_err(|e| rt_provider_err("PublicDataProvider.watch_for_tx_data", e))?;
+        let json = promise
+            .await
+            .map_err(|e| rt_provider_err("PublicDataProvider.watch_for_tx_data", e))?;
+        finalized_from_json(&json)
+    }
+
+    async fn watch_for_contract_state(
+        &self,
+        address: &ContractAddress,
+    ) -> RtResult<ContractState<InMemoryDB>> {
+        let bytes = rt_ser(address, "ContractAddress")?;
+        let promise = self
+            .watch_for_contract_state
+            .call_async(Buffer::from(bytes))
+            .await
+            .map_err(|e| rt_provider_err("PublicDataProvider.watch_for_contract_state", e))?;
+        let buf = promise
+            .await
+            .map_err(|e| rt_provider_err("PublicDataProvider.watch_for_contract_state", e))?;
+        rt_de::<ContractState<InMemoryDB>>(buf.as_ref(), "ContractState")
+    }
+
+    async fn watch_for_unshielded_balances(
+        &self,
+        address: &ContractAddress,
+    ) -> RtResult<RtUnshieldedBalances> {
+        let bytes = rt_ser(address, "ContractAddress")?;
+        let promise = self
+            .watch_for_unshielded_balances
+            .call_async(Buffer::from(bytes))
+            .await
+            .map_err(|e| {
+                rt_provider_err("PublicDataProvider.watch_for_unshielded_balances", e)
+            })?;
+        let res = promise.await.map_err(|e| {
+            rt_provider_err("PublicDataProvider.watch_for_unshielded_balances", e)
+        })?;
+        balances_from_ffi(res.balances)
+    }
+
+    async fn contract_state_stream(
+        &self,
+        _address: &ContractAddress,
+        _start: moonproof_runtime::ContractStateStreamStart,
+    ) -> RtResult<rt::public_data::PublicDataStream<ContractState<InMemoryDB>>> {
+        Err(rt_provider_err(
+            "PublicDataProvider.contract_state_stream",
+            "not exposed via NAPI; use the indexer subscription Objects from \
+             @moonproof/native-indexer and apply contract-state transitions \
+             client-side",
+        ))
+    }
+
+    async fn unshielded_balances_stream(
+        &self,
+        _address: &ContractAddress,
+        _start: moonproof_runtime::ContractStateStreamStart,
+    ) -> RtResult<rt::public_data::PublicDataStream<RtUnshieldedBalances>> {
+        Err(rt_provider_err(
+            "PublicDataProvider.unshielded_balances_stream",
+            "not exposed via NAPI; poll query_unshielded_balances on a \
+             host-controlled timer",
+        ))
+    }
+}
+
+// ============================================================================
 // _unused — silence false-positive dead-code warnings on enum variants
 // the compiler doesn't see used through trait dispatch.
 // ============================================================================
 
 #[allow(dead_code)]
-fn _silence_unused(_: BlockHash, _: TransactionHash, _: TxStatus, _: SegmentStatus, _: FinalizedTxData, _: RtPrivateStateId) {}
+fn _silence_unused(
+    _: RtBlockHash,
+    _: RtTransactionHash,
+    _: RtTxStatus,
+    _: RtSegmentStatus,
+    _: RtFinalizedTxData,
+    _: RtPrivateStateId,
+) {
+}

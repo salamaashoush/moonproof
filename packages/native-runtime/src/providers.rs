@@ -400,6 +400,22 @@ impl ContractProvidersBuilder {
     // ----------------------------------------------------------------
 
     #[napi]
+    pub fn set_private_state(&self, provider: &crate::callbacks::JsPrivateStateProvider) {
+        self.state
+            .lock()
+            .expect("builder lock poisoned")
+            .private_state = Some(provider.as_runtime());
+    }
+
+    #[napi]
+    pub fn set_public_data(&self, provider: &crate::callbacks::JsPublicDataProvider) {
+        self.state
+            .lock()
+            .expect("builder lock poisoned")
+            .public_data = Some(provider.as_runtime());
+    }
+
+    #[napi]
     pub fn set_proof(&self, provider: &crate::callbacks::JsProofProvider) {
         self.state.lock().expect("builder lock poisoned").proof = Some(provider.as_runtime());
     }
