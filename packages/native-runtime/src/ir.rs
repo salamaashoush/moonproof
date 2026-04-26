@@ -6,6 +6,8 @@
 //! (TypeDescriptor / Expression / Statement / VmInstr) rides as JSON
 //! strings — same architectural trade-off the UniFFI surface makes.
 
+use std::sync::Arc;
+
 use moonproof_runtime_ir::{
     from_json_str, ir::Native as RustNative, Argument as RustArgument,
     CircuitBody as RustCircuitBody, LedgerField as RustLedgerField, RuntimeIr,
@@ -155,7 +157,15 @@ fn ledger_field_to_ffi(f: &RustLedgerField) -> Result<LedgerFieldInfo> {
 
 #[napi]
 pub struct RuntimeIrHandle {
-    inner: RuntimeIr,
+    inner: Arc<RuntimeIr>,
+}
+
+impl RuntimeIrHandle {
+    /// Sibling-module accessor: clone the inner Arc<RuntimeIr> for
+    /// the entry-points module's deploy_from_ir / find_deployed_from_ir.
+    pub(crate) fn inner_ir(&self) -> Arc<RuntimeIr> {
+        Arc::clone(&self.inner)
+    }
 }
 
 #[napi]
@@ -172,7 +182,9 @@ impl RuntimeIrHandle {
     #[napi(factory)]
     pub fn from_json(json_str: String) -> Result<Self> {
         let inner = from_json_str(&json_str).map_err(|e| Error::from_reason(e.to_string()))?;
-        Ok(Self { inner })
+        Ok(Self {
+            inner: Arc::new(inner),
+        })
     }
 
     /// Top-level metadata block.

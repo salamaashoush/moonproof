@@ -90,23 +90,31 @@ impl JsWitnesses {
 
 impl JsWitnesses {
     pub(crate) fn as_runtime(&self) -> Arc<dyn RtWitnesses> {
-        Arc::new(JsWitnessesAdapter {
+        Arc::new(WitnessesAdapter {
+            invoke: Arc::clone(&self.invoke_cb),
+        })
+    }
+
+    /// Concrete-type accessor used by the entry points module so the
+    /// `IrExecutable<WitnessesAdapter>` generic parameter resolves.
+    pub(crate) fn as_runtime_adapter(&self) -> Arc<WitnessesAdapter> {
+        Arc::new(WitnessesAdapter {
             invoke: Arc::clone(&self.invoke_cb),
         })
     }
 }
 
-struct JsWitnessesAdapter {
+pub(crate) struct WitnessesAdapter {
     invoke: Arc<TsfnInvoke>,
 }
 
-impl std::fmt::Debug for JsWitnessesAdapter {
+impl std::fmt::Debug for WitnessesAdapter {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("JsWitnessesAdapter").finish_non_exhaustive()
+        f.debug_struct("WitnessesAdapter").finish_non_exhaustive()
     }
 }
 
-impl RtWitnesses for JsWitnessesAdapter {
+impl RtWitnesses for WitnessesAdapter {
     fn invoke(
         &self,
         witness_name: &str,

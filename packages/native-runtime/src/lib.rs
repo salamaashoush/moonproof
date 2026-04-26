@@ -20,6 +20,7 @@
 //!   + `ttl_one_hour_secs` + `contract_address_to_hex`.
 
 pub mod callbacks;
+pub mod entry_points;
 pub mod ir;
 pub mod maintenance;
 pub mod providers;
