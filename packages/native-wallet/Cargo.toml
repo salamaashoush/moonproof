@@ -21,9 +21,18 @@ hex = "0.4"
 # public key types we wrap as NAPI Objects with tagged-serialize
 # round trips.
 midnight-base-crypto = { workspace = true }
+midnight-coin-structure = { workspace = true }
 midnight-ledger = { workspace = true }
+midnight-onchain-runtime = { workspace = true }
 midnight-serialize = { workspace = true }
+midnight-storage = { workspace = true }
+midnight-transient-crypto = { workspace = true }
 midnight-zswap = { workspace = true }
+moonproof-indexer-client = { workspace = true }
+moonproof-node-client = { workspace = true }
+moonproof-prover = { workspace = true }
+rand = "0.8"
+url = "2"
 
 # Async runtime — wallet crate has async indexer fan-in helpers; we
 # give NAPI-RS a tokio runtime to drive them.

@@ -6759,14 +6759,23 @@ version = "0.1.0"
 dependencies = [
  "hex",
  "midnight-base-crypto 1.0.0 (git+https://github.com/midnightntwrk/midnight-ledger.git?branch=ledger-8)",
+ "midnight-coin-structure",
  "midnight-ledger",
+ "midnight-onchain-runtime",
  "midnight-serialize 1.1.0",
+ "midnight-storage",
+ "midnight-transient-crypto 2.1.0",
  "midnight-zswap",
+ "moonproof-indexer-client",
+ "moonproof-node-client",
+ "moonproof-prover",
  "moonproof-wallet",
  "napi",
  "napi-build",
  "napi-derive",
+ "rand 0.8.5",
  "tokio",
+ "url",
 ]
 
 [[package]]

@@ -23,8 +23,10 @@
 
 pub mod abstractions;
 pub mod address;
+pub mod facade;
 pub mod hd;
 pub mod midnight_keys;
+pub mod proving;
 pub mod state;
 pub mod types;
 
