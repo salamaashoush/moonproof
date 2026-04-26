@@ -28,3 +28,4 @@ pub mod shielded_sync;
 pub mod testing;
 pub mod types;
 pub mod unshielded;
+pub mod unshielded_sync;
