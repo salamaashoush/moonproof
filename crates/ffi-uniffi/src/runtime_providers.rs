@@ -421,6 +421,12 @@ pub(crate) struct ZkConfigProviderAdapter {
     inner: Box<dyn ZkConfigProvider>,
 }
 
+impl ZkConfigProviderAdapter {
+    pub(crate) fn new(inner: Box<dyn ZkConfigProvider>) -> Self {
+        Self { inner }
+    }
+}
+
 impl std::fmt::Debug for ZkConfigProviderAdapter {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("ZkConfigProviderAdapter")
@@ -479,6 +485,12 @@ pub(crate) struct ProofProviderAdapter {
     inner: Box<dyn ProofProvider>,
 }
 
+impl ProofProviderAdapter {
+    pub(crate) fn new(inner: Box<dyn ProofProvider>) -> Self {
+        Self { inner }
+    }
+}
+
 impl std::fmt::Debug for ProofProviderAdapter {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("ProofProviderAdapter")
@@ -511,6 +523,12 @@ pub trait MidnightProvider: Send + Sync {
 
 pub(crate) struct MidnightProviderAdapter {
     inner: Box<dyn MidnightProvider>,
+}
+
+impl MidnightProviderAdapter {
+    pub(crate) fn new(inner: Box<dyn MidnightProvider>) -> Self {
+        Self { inner }
+    }
 }
 
 impl std::fmt::Debug for MidnightProviderAdapter {
@@ -555,6 +573,20 @@ pub(crate) struct WalletProviderAdapter {
     /// value.
     coin_pk: RustCoinPublicKey,
     enc_pk: RustEncPublicKey,
+}
+
+impl WalletProviderAdapter {
+    pub(crate) fn new(
+        inner: Box<dyn WalletProvider>,
+        coin_pk: RustCoinPublicKey,
+        enc_pk: RustEncPublicKey,
+    ) -> Self {
+        Self {
+            inner,
+            coin_pk,
+            enc_pk,
+        }
+    }
 }
 
 impl std::fmt::Debug for WalletProviderAdapter {
@@ -635,6 +667,12 @@ pub trait PrivateStateProvider: Send + Sync {
 
 pub(crate) struct PrivateStateProviderAdapter {
     inner: Box<dyn PrivateStateProvider>,
+}
+
+impl PrivateStateProviderAdapter {
+    pub(crate) fn new(inner: Box<dyn PrivateStateProvider>) -> Self {
+        Self { inner }
+    }
 }
 
 impl std::fmt::Debug for PrivateStateProviderAdapter {
@@ -826,6 +864,12 @@ pub trait PublicDataProvider: Send + Sync {
 
 pub(crate) struct PublicDataProviderAdapter {
     inner: Box<dyn PublicDataProvider>,
+}
+
+impl PublicDataProviderAdapter {
+    pub(crate) fn new(inner: Box<dyn PublicDataProvider>) -> Self {
+        Self { inner }
+    }
 }
 
 impl std::fmt::Debug for PublicDataProviderAdapter {
@@ -1079,6 +1123,17 @@ impl moonproof_runtime::providers::PublicDataProvider for PublicDataProviderAdap
 #[derive(uniffi::Object)]
 pub struct ContractProviders {
     pub(crate) inner: Arc<RustContractProviders>,
+}
+
+impl ContractProviders {
+    /// Wrap an already-constructed runtime bundle. Used by
+    /// [`crate::runtime_builtin_providers::ContractProvidersBuilder`]
+    /// to materialize the FFI Object once every slot is filled.
+    pub(crate) fn from_runtime(bundle: RustContractProviders) -> Self {
+        Self {
+            inner: Arc::new(bundle),
+        }
+    }
 }
 
 #[uniffi::export(async_runtime = "tokio")]

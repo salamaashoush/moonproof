@@ -167,6 +167,17 @@ pub struct NodeClient {
     inner: Arc<RustPolkadotNodeClient>,
 }
 
+impl NodeClient {
+    /// Borrow the wrapped [`PolkadotNodeClient`](RustPolkadotNodeClient)
+    /// — used by sibling FFI modules that build a
+    /// [`NodeClientMidnightProvider`](
+    /// crate::runtime_builtin_providers::NodeClientMidnightProvider) on
+    /// top of an already-constructed FFI [`NodeClient`].
+    pub(crate) fn inner(&self) -> Arc<RustPolkadotNodeClient> {
+        self.inner.clone()
+    }
+}
+
 #[uniffi::export(async_runtime = "tokio")]
 impl NodeClient {
     /// Build a client for the given WebSocket URL. Construction blocks
