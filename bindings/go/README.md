@@ -50,10 +50,11 @@ The full FFI surface is enumerated in
 [`crates/ffi-uniffi/README.md`](../../crates/ffi-uniffi/README.md).
 A few Go-specific notes:
 
-- Async functions block — `uniffi-bindgen-go` calls into the Tokio
-  runtime singleton in `moonproof-ffi-core` and waits for the future
-  to complete. Goroutines and `context.Context` aren't threaded
-  through the FFI boundary.
+- Async functions block — `uniffi-bindgen-go` runs the future on
+  UniFFI's Tokio executor (selected per
+  `#[uniffi::export(async_runtime = "tokio")]`) and waits for it to
+  complete. Goroutines and `context.Context` aren't threaded through
+  the FFI boundary.
 - Errors are concrete `error` values matching `errors.Is` against
   `moonproof.Err<TypeName><Variant>` sentinels.
 - Callback interfaces are plain Go interfaces; implementations must

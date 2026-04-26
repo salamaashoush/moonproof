@@ -89,7 +89,7 @@ zk_config = moonproof.FileSystemZkConfigProvider("/path/to/contract/artifacts")
 private_state = moonproof.InMemoryPrivateStateProvider()
 public_data = moonproof.IndexerPublicDataProvider("http://localhost:8088")
 proof = moonproof.MoonproofProofProvider(prover)
-node = moonproof.NodeClient("ws://localhost:9944")
+node = asyncio.run(moonproof.NodeClient("ws://localhost:9944"))
 midnight = moonproof.NodeClientMidnightProvider(node)
 wallet = moonproof.FacadeWalletProvider.zero_keys()  # tests / stateless flows
 

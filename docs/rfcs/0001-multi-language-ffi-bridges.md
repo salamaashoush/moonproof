@@ -126,11 +126,6 @@ moonproof/
 │   ├── indexer-client/    ← existing
 │   ├── node-client/       ← existing
 │   │
-│   ├── ffi-core/          ← NEW: shared FFI helpers (Tokio runtime singleton,
-│   │                            error mapping, common type conversions). Optional
-│   │                            but reduces duplication between the UniFFI
-│   │                            crate and the NAPI-RS bindings.
-│   │
 │   └── ffi-uniffi/        ← NEW: UniFFI proc-macro annotations + scaffolding.
 │                                 ONE crate covers Python / Kotlin / Swift / Ruby
 │                                 / Go / C# (and optionally Java, Dart, Kotlin
@@ -183,7 +178,7 @@ Three concerns that don't compose trivially across host languages.
 | Go | Synchronous blocking call on cgo thread; user calls inside a goroutine. Documented limitation. |
 | C# / .NET | `Task<T>` (csbindgen generates) |
 
-The Tokio runtime itself is a **singleton inside the binding**, lazy-initialized on first call. Each binding pulls from `crates/ffi-core` to share the runtime so that across-binding scenarios (extremely rare but possible: e.g. Python embedding Node) don't multi-init.
+The Tokio runtime is selected per-call by UniFFI via `#[uniffi::export(async_runtime = "tokio")]` and per-call by NAPI-RS via the `tokio_rt` feature. Each binding owns its executor; we do not share a singleton between bindings, since the across-binding scenario (e.g. Python embedding Node) is too rare to justify the cross-crate coupling that a shared runtime would impose.
 
 ### Streams
 
@@ -395,6 +390,7 @@ Optional third-party bindgens — Kotlin Multiplatform (Gobley), Dart, React Nat
 | 2026-04-25 | Revised "per-host tooling" matrix to use UniFFI for everything except Node | Original draft underrepresented UniFFI's reach: it has third-party bindgens for Go, C#, Dart, Java, Kotlin Multiplatform, React Native, and Node — see [`mozilla/uniffi-rs#third-party-foreign-language-bindings`](https://github.com/mozilla/uniffi-rs#third-party-foreign-language-bindings). Going UniFFI-everywhere collapses 4–5 hand-written bridge crates into one. We keep NAPI-RS for Node only because UniFFI's Node bindings are still "early development." Drops the original PyO3-for-Python recommendation in favor of the maintenance simplification (reversible if Python users push back on the type-stub idiom). |
 | 2026-04-25 | Hardened FFI-boundary rules for secret material (post-review revision) | External security review surfaced three concrete attack scenarios crossing the FFI boundary: Schnorr nonce reuse via concurrent unsynchronized callbacks, `Debug`/`Display` leaks of seed material via host-language `print(client)`, and raw-byte `Vec<u8>` secrets persisting in heap pool. Three load-bearing rules added: `Send + Sync` always required on signing-callback traits with a `concurrent_signing_does_not_reuse_nonces` regression test; `Secret<T>` (RFC 0002) crosses FFI only as an opaque handle, never as raw bytes; `#[derive(uniffi::Record)]`/NAPI/PyO3 types containing transitive `Secret<T>` fields are rejected at codegen-time. Re-evaluate the NAPI-RS-vs-`uniffi-bindgen-react-native` decision once the latter ships stable Hermes Turbo Module support — could collapse Node back into the UniFFI-everywhere matrix. |
 | 2026-04-25 | **Added `MoonproofClient::deploy_from_ir(json, witnesses)` as a cross-FFI dynamic-loading primitive** | The patched compactc fork (`salamaashoush/compact:feat/json-ir-emitter`) emits `runtime-ir.json` — a language-agnostic IR carrying everything every host needs to deploy + call any Compact contract. The Rust consumer (`crates/runtime-ir`) is shipped with 10 round-trip tests across all moonproof + OwlID production fixtures. Adding `deploy_from_ir` as one new `#[uniffi::export]` entry point on `MoonproofClient` gives every host language a dynamic-loading path: tooling, CLIs, debuggers, and browser dapp shells can deploy any contract at runtime by passing the JSON, without per-contract codegen. Witnesses cross via the same callback-interface pattern as `SigningProvider` (with the same `Send + Sync` Schnorr-safety rules). RFC 0004's typed per-contract clients become **sugar** over this primitive — same execution path, typed wrappers per contract per language. Decouples this RFC's shipping order from RFC 0004's; hosts get the dynamic surface immediately, the typed surface as each language's codegen plugin lands. |
+| 2026-04-26 | Dropped `crates/ffi-core` | The original draft posited a shared FFI helper crate carrying a Tokio runtime singleton + common type conversions. In practice it ended up holding a single `runtime()` function with one consumer (`NodeClient::new`'s sync constructor), and the "common conversions" angle never materialized because lift/lower semantics diverge per bindgen. Converting `NodeClient::new` to an async constructor (matching the established pattern in `runtime_providers.rs`) drops the only call site, so the crate adds dependency surface without earning its keep. UniFFI's `#[uniffi::export(async_runtime = "tokio")]` and NAPI-RS's `tokio_rt` feature each select a Tokio executor per binding; the across-binding scenario (Python embedding Node) was the only justification for sharing a singleton, and it's too rare to warrant the cross-crate coupling. |
 
 ## Cross-references
 

@@ -13,7 +13,6 @@ crate-type = ["cdylib", "staticlib", "rlib"]
 name = "moonproof_ffi"
 
 [dependencies]
-moonproof-ffi-core = { path = "../ffi-core" }
 moonproof-keystore.workspace = true
 moonproof-prover.workspace = true
 moonproof-wallet.workspace = true

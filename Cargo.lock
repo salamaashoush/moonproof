@@ -6648,13 +6648,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "moonproof-ffi-core"
-version = "0.1.0"
-dependencies = [
- "tokio",
-]
-
-[[package]]
 name = "moonproof-ffi-uniffi"
 version = "0.1.0"
 dependencies = [
@@ -6669,7 +6662,6 @@ dependencies = [
  "midnight-storage",
  "midnight-transient-crypto 2.1.0",
  "midnight-zswap",
- "moonproof-ffi-core",
  "moonproof-indexer-client",
  "moonproof-keystore",
  "moonproof-node-client",

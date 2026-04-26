@@ -16,9 +16,9 @@ version is pinned in lockstep with the crate's UniFFI version.
 
 UniFFI gives us a single Rust source of truth driving Python, Kotlin,
 Swift, Go, and .NET bindings. Each binding sees the same surface, the
-same callback semantics (`Send + Sync` enforced), the same async
-runtime (Tokio singleton in `moonproof-ffi-core`), and the same error
-shape. Node.js intentionally stays on NAPI-RS (in
+same callback semantics (`Send + Sync` enforced), the same Tokio
+executor (selected per `#[uniffi::export(async_runtime = "tokio")]`),
+and the same error shape. Node.js intentionally stays on NAPI-RS (in
 `packages/native-*`) — UniFFI's Node bindgen is "early development"
 upstream, and NAPI-RS is the proven path for that ecosystem.
 

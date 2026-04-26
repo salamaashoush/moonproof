@@ -180,18 +180,17 @@ impl NodeClient {
 
 #[uniffi::export(async_runtime = "tokio")]
 impl NodeClient {
-    /// Build a client for the given WebSocket URL. Construction blocks
-    /// the calling host thread on the FFI Tokio runtime while the
-    /// initial connect handshake completes.
+    /// Build a client for the given WebSocket URL. The initial connect
+    /// handshake runs on UniFFI's Tokio executor — hosts await the
+    /// constructor like any other async method.
     #[uniffi::constructor]
-    pub fn new(node_url: String) -> Result<Arc<Self>, NodeClientError> {
+    pub async fn new(node_url: String) -> Result<Arc<Self>, NodeClientError> {
         let url = Url::parse(&node_url).map_err(|e| NodeClientError::Connection {
             details: format!("invalid node URL '{node_url}': {e}"),
         })?;
         let config = RustNodeConfig::new(url);
-        let runtime = moonproof_ffi_core::runtime();
-        let client = runtime
-            .block_on(RustPolkadotNodeClient::connect(config))
+        let client = RustPolkadotNodeClient::connect(config)
+            .await
             .map_err(NodeClientError::from)?;
         Ok(Arc::new(Self {
             inner: Arc::new(client),
