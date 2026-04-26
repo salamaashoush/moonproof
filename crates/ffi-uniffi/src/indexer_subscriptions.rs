@@ -83,6 +83,21 @@ impl From<RustUnshieldedUtxoRaw> for UnshieldedUtxoRaw {
     }
 }
 
+impl From<UnshieldedUtxoRaw> for RustUnshieldedUtxoRaw {
+    fn from(v: UnshieldedUtxoRaw) -> Self {
+        Self {
+            owner: v.owner,
+            token_type: v.token_type,
+            value: v.value,
+            intent_hash: v.intent_hash,
+            output_index: v.output_index,
+            ctime: v.ctime,
+            initial_nonce: v.initial_nonce,
+            registered_for_dust_generation: v.registered_for_dust_generation,
+        }
+    }
+}
+
 #[derive(Clone, uniffi::Record)]
 pub struct UnshieldedTxRaw {
     pub kind: String,
@@ -98,6 +113,22 @@ pub struct UnshieldedTxRaw {
 
 impl From<RustUnshieldedTxRaw> for UnshieldedTxRaw {
     fn from(v: RustUnshieldedTxRaw) -> Self {
+        Self {
+            kind: v.kind,
+            status: v.status,
+            transaction_id: v.transaction_id,
+            transaction_hash: v.transaction_hash,
+            block: v.block.map(Into::into),
+            block_time_secs: v.block_time_secs,
+            created_utxos: v.created_utxos.into_iter().map(Into::into).collect(),
+            spent_utxos: v.spent_utxos.into_iter().map(Into::into).collect(),
+            highest_transaction_id: v.highest_transaction_id,
+        }
+    }
+}
+
+impl From<UnshieldedTxRaw> for RustUnshieldedTxRaw {
+    fn from(v: UnshieldedTxRaw) -> Self {
         Self {
             kind: v.kind,
             status: v.status,
@@ -129,6 +160,16 @@ impl From<RustZswapLedgerEventRaw> for ZswapLedgerEventRaw {
     }
 }
 
+impl From<ZswapLedgerEventRaw> for RustZswapLedgerEventRaw {
+    fn from(v: ZswapLedgerEventRaw) -> Self {
+        Self {
+            id: v.id,
+            raw: v.raw,
+            max_id: v.max_id,
+        }
+    }
+}
+
 #[derive(Clone, uniffi::Record)]
 pub struct ShieldedTxRaw {
     pub kind: String,
@@ -147,6 +188,25 @@ pub struct ShieldedTxRaw {
 
 impl From<RustShieldedTxRaw> for ShieldedTxRaw {
     fn from(v: RustShieldedTxRaw) -> Self {
+        Self {
+            kind: v.kind,
+            status: v.status,
+            transaction_id: v.transaction_id,
+            transaction_hash: v.transaction_hash,
+            block: v.block.map(Into::into),
+            block_time_secs: v.block_time_secs,
+            zswap_end_index: v.zswap_end_index,
+            zswap_ledger_events: v.zswap_ledger_events.into_iter().map(Into::into).collect(),
+            zswap_collapsed_update: v.zswap_collapsed_update.map(Into::into),
+            highest_zswap_end_index: v.highest_zswap_end_index,
+            highest_checked_zswap_end_index: v.highest_checked_zswap_end_index,
+            highest_relevant_zswap_end_index: v.highest_relevant_zswap_end_index,
+        }
+    }
+}
+
+impl From<ShieldedTxRaw> for RustShieldedTxRaw {
+    fn from(v: ShieldedTxRaw) -> Self {
         Self {
             kind: v.kind,
             status: v.status,

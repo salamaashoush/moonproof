@@ -57,6 +57,10 @@ src/
     ├── dust_ledger.rs            — build_dust_*_intent + sign + finalize_dust_only
     ├── dust_recipes.rs           — DustGenerationRecipe / DustBalancingRecipe + builders
     ├── facade.rs                 — FacadeState composition
+    ├── facade_registration.rs    — build_*registration_recipe + RegistrationParams
+    ├── facade_submission.rs      — fetch_chain_parameters + submit_finalized
+    ├── facade_swap.rs            — build_init_swap_recipe + SwapInputs/Options/Keys
+    ├── facade_sync.rs            — fold_*_ticks + fold_dust_events
     ├── facade_transfer.rs        — build_transfer_recipe + sign + balance_dust_fee
     ├── hd.rs                     — HD wallet derivation
     ├── midnight_keys.rs          — ZswapSecretKeys / Dust{Public,Secret}Key
@@ -366,6 +370,45 @@ the standalone fee balancer reusable by tests + advanced flows. The
 `UnshieldedTokenTransfer`, `TransferSigningKeys`, `TransferOptions`,
 `UnprovenTransactionRecipe`. Enum: `CombinedTokenTransfer` (Shielded
 or Unshielded variant).
+
+Facade submission (`wallet/facade_submission.rs`):
+`fetch_chain_parameters(indexer_url)` async-pulls dust + cost-model
+parameters from the indexer's `block(None)` query;
+`submit_finalized(client, bytes, options)` async-submits wire-format
+bytes through an FFI `NodeClient` and waits for the chosen
+`SubmissionStage`; `serialize_finalized_transaction(recipe)` is the
+round-trip helper for the wire bytes. Records: `ChainParameters`,
+`FinalizedTransactionRecipe`, `SubmissionOptions`. The
+`finalize_recipe` step lives at `wallet/proving::finalize_unproven_transaction`
+— same input shape, same `MoonproofProofProvider`.
+
+Facade swap (`wallet/facade_swap.rs`): `build_init_swap_recipe(state,
+shielded_leg_bytes?, unshielded_leg_bytes?, keys, options)` merges
+caller-built unbalanced legs and optionally attaches a dust-balancing
+intent. Records: `SwapInputs` (with `SwapInputAmount` entries),
+`SwapOptions`, `SwapSigningKeys`. `pay_fees` defaults to `false` —
+swaps usually go through a DEX pool / bridge contract that pays its
+own fees.
+
+Facade registration (`wallet/facade_registration.rs`):
+`build_registration_recipe(state, night_utxos, dust_receiver, params)`
+and `build_deregistration_recipe(state, night_utxos, params)` produce
+signed registration intents wrapped in a `SignedRegistrationRecipe`.
+Records: `RegistrationParams`, `SignedRegistrationRecipe`,
+`UnsignedRegistrationRecipe` (forward-looking — included for HSM
+integration parity with the wallet crate's surface; no FFI function
+currently produces it).
+
+Facade sync (`wallet/facade_sync.rs`): one-shot drains for each
+sub-wallet's subscription stream. `fold_unshielded_ticks(state,
+owner, ticks)` advances the facade-owned unshielded `SyncProgress`
+and replays each tx through the unshielded sub-wallet;
+`fold_shielded_ticks(state, secret_keys, ticks)` delegates to the
+shielded sub-wallet's existing replay; `fold_dust_events(state,
+secret_key, event_hex_blobs, current_time_secs)` returns per-tx
+`DustStateChangesBytes` (received_utxos / spent_utxos /
+source_bytes — all tagged-serialize bytes, since the wallet's
+`DustStateChanges` doesn't itself implement `Serializable`).
 
 Testing: `FundedTestWallet.genesis(network)` /
 `FundedTestWallet.from_hex_seed(hex, network)` +

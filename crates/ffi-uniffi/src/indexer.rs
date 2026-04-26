@@ -114,6 +114,15 @@ impl From<RustBlockRef> for BlockRef {
     }
 }
 
+impl From<BlockRef> for RustBlockRef {
+    fn from(b: BlockRef) -> Self {
+        Self {
+            hash: b.hash,
+            height: b.height,
+        }
+    }
+}
+
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct Block {
     pub hash: String,
@@ -258,6 +267,17 @@ pub struct MerkleTreeCollapsedUpdate {
 
 impl From<RustMerkleTreeCollapsedUpdate> for MerkleTreeCollapsedUpdate {
     fn from(m: RustMerkleTreeCollapsedUpdate) -> Self {
+        Self {
+            start_index: m.start_index,
+            end_index: m.end_index,
+            update: m.update,
+            protocol_version: m.protocol_version,
+        }
+    }
+}
+
+impl From<MerkleTreeCollapsedUpdate> for RustMerkleTreeCollapsedUpdate {
+    fn from(m: MerkleTreeCollapsedUpdate) -> Self {
         Self {
             start_index: m.start_index,
             end_index: m.end_index,
