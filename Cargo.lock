@@ -6746,10 +6746,18 @@ dependencies = [
 name = "moonproof-native-runtime"
 version = "0.1.0"
 dependencies = [
+ "hex",
+ "midnight-coin-structure",
+ "midnight-onchain-runtime",
+ "midnight-serialize 1.1.0",
+ "midnight-storage",
+ "moonproof-runtime",
  "moonproof-runtime-ir",
  "napi",
  "napi-build",
  "napi-derive",
+ "serde",
+ "serde_json",
  "tokio",
 ]
 
