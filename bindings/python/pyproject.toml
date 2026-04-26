@@ -2,10 +2,11 @@
 #
 # Why setuptools instead of maturin: maturin's `bindings = "uniffi"`
 # integration in 1.7 ships a .so under one name (`libuniffi_<crate>`)
-# while invoking uniffi-bindgen in UDL mode (which generates a Python
-# module that looks for `libuniffi`). The mismatch causes ImportError
-# at wheel install. setuptools, by contrast, has no opinions about the
-# .so name — we generate the `.py` + cdylib via our existing
+# while invoking uniffi-bindgen with library-mode discovery — the
+# generated Python module looks for `libuniffi_<crate>` but our cdylib
+# is `libmoonproof_ffi`. The mismatch causes ImportError at wheel
+# install. setuptools, by contrast, has no opinions about the .so
+# name — we generate the `.py` + cdylib via our existing
 # `scripts/generate-bindings.sh` and let setuptools pack them straight.
 #
 # Build the wheel:

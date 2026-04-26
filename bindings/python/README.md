@@ -6,8 +6,9 @@ generated output and host-language-only scaffolding (examples, packaging
 metadata, README).
 
 Produced from [RFC 0001 — Multi-language FFI
-bridges](../../docs/rfcs/0001-multi-language-ffi-bridges.md). Same UDL drives
-every other binding (Kotlin, Swift, Go, .NET, …); behavior is identical
+bridges](../../docs/rfcs/0001-multi-language-ffi-bridges.md). The same
+proc-macro-declared FFI surface in `crates/ffi-uniffi` drives every
+other binding (Kotlin, Swift, Go, .NET, …); behavior is identical
 across hosts and verified by a cross-binding contract suite.
 
 ## Install
@@ -21,31 +22,41 @@ bindings/python && python3 -m build --wheel`.)
 
 ## Surface
 
-The Python module re-exports every public type and function from the Moonproof
-crates:
+The full FFI surface is enumerated in
+[`crates/ffi-uniffi/README.md`](../../crates/ffi-uniffi/README.md).
+At a glance:
 
-- `moonproof.Prover` — wraps `moonproof-prover::ProverEngine`. Sync helpers
-  (`circuit_k`, `check_preimage_count`, `parse_zkir`) plus async `prove`,
-  `fetch_srs`.
-- `moonproof.HDWallet`, `moonproof.AccountKey`, `moonproof.RoleKey`,
-  `moonproof.Role` — wallet HD derivation; opaque `SecretKey` handles
-  zeroize on drop.
-- Address types — `ShieldedAddress`, `UnshieldedAddress`, `DustAddress`,
-  `ShieldedCoinPublicKey`, `ShieldedEncryptionPublicKey`,
-  `ShieldedEncryptionSecretKey`, plus the bech32m base type.
-- Wallet sub-modules — balancer, dust, shielded, unshielded — each
-  exposing the same recipe / state / utility shapes the Rust facade has.
-- `moonproof.IndexerClient` — wraps `HttpIndexerClient` with every
-  `PublicDataProvider` method, plus subscription iterators
-  (`subscribe_blocks`, `subscribe_contract_actions`, …).
-- `moonproof.NodeClient` — submission + status streams.
-- `moonproof.ContractRuntimeState`, `moonproof.deploy_contract`,
-  `moonproof.find_deployed_contract`, plus the providers
-  (`PrivateStateProvider`, `MidnightProvider`, `ProofProvider`, …) as
-  callback interfaces hosts can implement.
+- `moonproof.Prover` / `moonproof.IrSource` — proof generation, SRS
+  pre-fetch, ZKIR parsing.
+- `moonproof.HDWallet` + the address family (`ShieldedAddress`,
+  `UnshieldedAddress`, `DustAddress`, `MidnightBech32m`) — BIP-32
+  derivation + bech32m encoding.
+- `moonproof.ShieldedState` / `UnshieldedState` / `DustState` /
+  `FacadeState` — the four wallet state machines, each with chain-event
+  applicators + balance projections.
+- `moonproof.IndexerClient` + 24 governance/SPO/epoch query free
+  functions + nine typed subscription Objects.
+- `moonproof.NodeClient` + `SubmissionStream` — Polkadot-backed tx
+  submission with lifecycle event streams.
+- `moonproof.RuntimeIrHandle` — typed introspection over a parsed
+  `runtime-ir.json` (circuit / witness / native / ledger field
+  signatures + named type descriptors).
+- `moonproof.deploy_from_ir` / `find_deployed_from_ir` — the cross-FFI
+  dynamic-loading primitive RFC 0001 §Architecture mandates. Plus the
+  bundled-contract typed handles (`Counter`, `Registry`, `Mint`,
+  `Vault`).
+- `moonproof.ContractProvidersBuilder` — fluent assembly of the
+  six-provider bundle from any mix of built-in providers
+  (`use_facade_wallet`, `use_filesystem_zk_config`,
+  `use_in_memory_private_state`, `use_indexer_public_data`,
+  `use_moonproof_proof`, `use_node_client_midnight`) and host
+  callbacks (`set_*`).
+- `moonproof.submit_insert_verifier_key_tx` /
+  `submit_remove_verifier_key_tx` /
+  `submit_replace_authority_tx` — contract-maintenance transactions.
 - `moonproof.SecretBytes` + `moonproof.SigningProvider` — the
-  RFC 0001 §"Secret types across the FFI boundary" opaque-handle pattern,
-  with `Send + Sync` enforced by the binding generator.
+  RFC 0001 §"Secret types across the FFI boundary" opaque-handle
+  pattern, with `Send + Sync` enforced for parallel-signing safety.
 
 ## Usage
 
@@ -53,25 +64,51 @@ crates:
 import asyncio
 import moonproof
 
-# Prover
-prover = moonproof.Prover()
+# Module identity + supported proof versions.
 print(moonproof.moonproof_version(), moonproof.proof_versions())
 
-# HD wallet
-wallet = moonproof.HDWallet.from_seed(b"\x00" * 64, network=moonproof.NetworkId.MAIN_NET)
-account = wallet.account(0)
-addr = account.shielded_address(role=moonproof.Role.NIGHT_EXTERNAL, index=0)
+# Prover — SRS files are fetched on demand.
+prover = moonproof.Prover()
 
-# Indexer client
+# Indexer client — pass the indexer's HTTP base URL or full GraphQL URL.
 indexer = moonproof.IndexerClient("http://localhost:8088")
-latest = asyncio.run(indexer.latest_block())
+latest_block = asyncio.run(indexer.block(None))
 
-# Custom signer
+# A typed concurrent-safe signer — Send + Sync enforced under the hood.
 class HardwareWalletSigner(moonproof.SigningProvider):
     def sign(self, payload: moonproof.SecretBytes) -> bytes:
         return my_hardware_wallet.sign(payload.expose())
 
-sigs = asyncio.run(moonproof.sign_payloads(HardwareWalletSigner(), [intent_a, intent_b]))
+sigs = asyncio.run(
+    moonproof.sign_payloads(HardwareWalletSigner(), [b"intent_a", b"intent_b"])
+)
+
+# Built-in providers — assemble a contract-pipeline bundle without
+# implementing the six callback interfaces by hand.
+zk_config = moonproof.FileSystemZkConfigProvider("/path/to/contract/artifacts")
+private_state = moonproof.InMemoryPrivateStateProvider()
+public_data = moonproof.IndexerPublicDataProvider("http://localhost:8088")
+proof = moonproof.MoonproofProofProvider(prover)
+node = moonproof.NodeClient("ws://localhost:9944")
+midnight = moonproof.NodeClientMidnightProvider(node)
+wallet = moonproof.FacadeWalletProvider.zero_keys()  # tests / stateless flows
+
+bundle = asyncio.run(
+    moonproof.ContractProvidersBuilder()
+    .use_in_memory_private_state(private_state)
+    .use_indexer_public_data(public_data)
+    .use_filesystem_zk_config(zk_config)
+    .use_moonproof_proof(proof)
+    .use_facade_wallet(wallet)
+    .use_node_client_midnight(midnight)
+    .build()
+)
+
+# Dynamic-loading primitive — drives any contract from its
+# runtime-ir.json without per-contract Rust specialization.
+ir = moonproof.RuntimeIrHandle.from_path("contract/runtime-ir.json")
+print(ir.contract_metadata().compiler_version)
+print([sig.name for sig in ir.circuit_signatures()])
 ```
 
 ## Regenerating
