@@ -1,22 +1,27 @@
 #![deny(clippy::all)]
 
-//! Moonproof native-runtime — NAPI-RS bindings for the
-//! [`moonproof_runtime_ir`] introspection surface plus the runtime
-//! crate's storage-bound state primitives.
+//! Moonproof native-runtime — NAPI-RS bindings for the contract
+//! pipeline runtime.
 //!
-//! Mirrors `crates/ffi-uniffi/src/{runtime,runtime_ir_introspection,runtime_state,runtime_maintenance}.rs`.
+//! Mirrors `crates/ffi-uniffi/src/{runtime,runtime_ir_introspection,
+//! runtime_state,runtime_maintenance,runtime_builtin_providers,
+//! runtime_providers}.rs` across the Node-side surface.
 //!
-//! Callback-interface-bound surfaces (the six provider traits, the
-//! ContractProvidersBuilder, deploy_from_ir / find_deployed_from_ir,
-//! the bundled-contract typed handles, and the submit_*_vk_tx
-//! maintenance helpers) live in `crates/ffi-uniffi` — those need a
-//! full Tokio runtime and host callback adapters, which is more
-//! cleanly modeled with UniFFI's trait-callback bindgen than with
-//! NAPI-RS's JsFunction. Hosts that need the contract-pipeline
-//! runtime use the UniFFI binding (e.g. `crates/ffi-uniffi`'s
-//! Python / Kotlin / Swift / Go / .NET surface).
+//! Module layout matches the FFI-uniffi crate:
+//!
+//! - [`ir`] — Typed introspection over a parsed `runtime-ir.json`.
+//! - [`types`] — Runtime value types + status enums.
+//! - [`state`] — ContractRuntimeState + fold + hex codecs.
+//! - [`providers`] — Built-in providers + ContractProviders bundle +
+//!   ContractProvidersBuilder.
+//! - [`maintenance`] — `submit_insert_verifier_key_tx` /
+//!   `submit_remove_verifier_key_tx` /
+//!   `submit_replace_authority_tx` + `MaintenanceFeeBalancingConfig`
+//!   + `ttl_one_hour_secs` + `contract_address_to_hex`.
 
 pub mod ir;
+pub mod maintenance;
+pub mod providers;
 pub mod state;
 pub mod types;
 

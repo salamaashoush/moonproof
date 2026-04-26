@@ -17,13 +17,20 @@ napi-derive = { version = "3.0.0", default-features = false, features = ["type-d
 # the runtime crate itself drives contract deploy / call pipelines.
 moonproof-runtime-ir = { path = "../../crates/runtime-ir" }
 moonproof-runtime = { workspace = true }
+moonproof-prover = { workspace = true }
+moonproof-node-client = { workspace = true }
+moonproof-wallet = { workspace = true }
+midnight-base-crypto = { workspace = true }
 midnight-coin-structure = { workspace = true }
+midnight-ledger = { workspace = true }
 midnight-onchain-runtime = { workspace = true }
 midnight-serialize = { workspace = true }
 midnight-storage = { workspace = true }
+rand = "0.8"
 serde = { workspace = true }
 serde_json = { workspace = true }
 hex = "0.4"
+url = "2"
 
 # Async runtime
 tokio = { version = "1", features = ["rt"] }

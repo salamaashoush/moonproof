@@ -6748,18 +6748,25 @@ name = "moonproof-native-runtime"
 version = "0.1.0"
 dependencies = [
  "hex",
+ "midnight-base-crypto 1.0.0 (git+https://github.com/midnightntwrk/midnight-ledger.git?branch=ledger-8)",
  "midnight-coin-structure",
+ "midnight-ledger",
  "midnight-onchain-runtime",
  "midnight-serialize 1.1.0",
  "midnight-storage",
+ "moonproof-node-client",
+ "moonproof-prover",
  "moonproof-runtime",
  "moonproof-runtime-ir",
+ "moonproof-wallet",
  "napi",
  "napi-build",
  "napi-derive",
+ "rand 0.8.5",
  "serde",
  "serde_json",
  "tokio",
+ "url",
 ]
 
 [[package]]
