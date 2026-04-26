@@ -132,6 +132,15 @@ pub struct RuntimeIrHandle {
     inner: Arc<RuntimeIr>,
 }
 
+impl RuntimeIrHandle {
+    /// Borrow the underlying parsed IR. Crate-private accessor used by
+    /// [`crate::runtime_ir_introspection`] to add typed introspection
+    /// methods without having to reach into the private `inner` field.
+    pub(crate) fn inner_ir(&self) -> Arc<RuntimeIr> {
+        self.inner.clone()
+    }
+}
+
 #[uniffi::export]
 impl RuntimeIrHandle {
     /// Parse a runtime-ir.json string.
