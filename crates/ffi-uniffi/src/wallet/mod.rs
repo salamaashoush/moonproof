@@ -22,6 +22,7 @@ pub mod dust_balances;
 pub mod facade;
 pub mod hd;
 pub mod midnight_keys;
+pub mod proving;
 pub mod shielded;
 pub mod shielded_balances;
 pub mod shielded_ledger;

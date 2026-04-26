@@ -27,9 +27,10 @@ use midnight_ledger::structure::{ProofMarker, ProofPreimageMarker, Transaction};
 use midnight_onchain_runtime::cost_model::{CostModel, INITIAL_COST_MODEL};
 use midnight_serialize::{tagged_deserialize, tagged_serialize};
 use midnight_storage::db::InMemoryDB;
-use midnight_transient_crypto::commitment::PedersenRandomness;
+use midnight_transient_crypto::commitment::{PedersenRandomness, PureGeneratorPedersen};
 use midnight_transient_crypto::proofs::ProvingKeyMaterial;
 use moonproof_prover::EngineProvingProvider;
+use rand::rngs::OsRng;
 
 use crate::error::{ContractRuntimeError, Result};
 use crate::providers::proof::{ProofProvider, ProveTxConfig};
@@ -97,6 +98,63 @@ impl MoonproofProofProvider {
     pub fn with_zk_config(mut self, zk_config: Arc<dyn ZkConfigProvider>) -> Self {
         self.zk_config = Some(zk_config);
         self
+    }
+
+    /// Borrow the underlying [`EngineProvingProvider`].
+    ///
+    /// Useful for wallet sub-wallet pipelines (transfer / dust-with-spends /
+    /// shielded-only) that build their own
+    /// [`midnight_transient_crypto::proofs::ProvingProvider`] flow without
+    /// going through the runtime's contract-tx
+    /// `prove_tx` → `balance_tx` two-step.
+    #[inline]
+    #[must_use]
+    pub fn engine(&self) -> &EngineProvingProvider {
+        &self.engine
+    }
+
+    /// Prove **and seal** an unproven transaction in one step. Suitable
+    /// for the wallet sub-wallet path — transfer/registration/swap recipes
+    /// from `moonproof_wallet::facade` and dust-spend-bearing flows from
+    /// `moonproof_wallet::dust::ledger_adapter`. Both go from
+    /// `Transaction<Signature, ProofPreimageMarker, PedersenRandomness, InMemoryDB>`
+    /// straight to wire-format
+    /// `Transaction<Signature, ProofMarker, PureGeneratorPedersen, InMemoryDB>`
+    /// without a separate balance/seal stage.
+    ///
+    /// Contract-call key resolution is identical to
+    /// [`ProofProvider::prove_tx`] — when the unproven tx contains
+    /// contract-call prototypes AND a [`ZkConfigProvider`] is attached,
+    /// the matching circuit keys are pre-loaded into the engine before
+    /// `Transaction::prove` runs.
+    pub async fn prove_and_seal_tx(&self, unproven_tx_bytes: Vec<u8>) -> Result<Vec<u8>> {
+        let unproven: Transaction<Signature, ProofPreimageMarker, PedersenRandomness, InMemoryDB> =
+            tagged_deserialize(&mut unproven_tx_bytes.as_slice()).map_err(|e| {
+                ContractRuntimeError::Deserialize {
+                    context: "MoonproofProofProvider::prove_and_seal_tx(unproven)",
+                    source: e,
+                }
+            })?;
+
+        let contract_keys =
+            collect_contract_key_materials(&unproven, self.zk_config.as_deref()).await?;
+        let engine_with_keys = self.engine.clone().with_contract_keys(contract_keys);
+
+        let proven = unproven
+            .prove(engine_with_keys, &self.cost_model)
+            .await
+            .map_err(|e| {
+                ContractRuntimeError::Proving(format!("prove_and_seal_tx(prove): {e:?}"))
+            })?;
+        let sealed: Transaction<Signature, ProofMarker, PureGeneratorPedersen, InMemoryDB> =
+            proven.seal(OsRng);
+
+        let mut out = Vec::with_capacity(unproven_tx_bytes.len());
+        tagged_serialize(&sealed, &mut out).map_err(|e| ContractRuntimeError::Serialize {
+            context: "MoonproofProofProvider::prove_and_seal_tx(serialize sealed)",
+            source: e,
+        })?;
+        Ok(out)
     }
 }
 

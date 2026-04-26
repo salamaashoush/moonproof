@@ -273,6 +273,15 @@ impl MoonproofProofProvider {
     fn as_runtime(&self) -> Arc<dyn rt::proof::ProofProvider> {
         self.inner.clone()
     }
+
+    /// Borrow the wrapped runtime [`rt::moonproof_proof::MoonproofProofProvider`]
+    /// — used by the wallet proving bridge in
+    /// [`crate::wallet::proving`] to call the runtime's
+    /// `prove_and_seal_tx` directly without a second FFI hop.
+    #[inline]
+    pub(crate) fn runtime(&self) -> &Arc<rt::moonproof_proof::MoonproofProofProvider> {
+        &self.inner
+    }
 }
 
 // =============================================================================

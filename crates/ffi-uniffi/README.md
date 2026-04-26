@@ -57,6 +57,7 @@ src/
     ├── facade.rs                 — FacadeState composition
     ├── hd.rs                     — HD wallet derivation
     ├── midnight_keys.rs          — ZswapSecretKeys / Dust{Public,Secret}Key
+    ├── proving.rs                — finalize_unproven_transaction (prove + seal)
     ├── shielded.rs               — ShieldedState + transfer recipe
     ├── shielded_balances.rs      — shielded balances projections
     ├── shielded_ledger.rs        — build_shielded_offer / _transaction
@@ -308,6 +309,16 @@ nullifier without a state handle.
 Shielded ledger adapter (no proving): `build_shielded_offer(state,
 secret_keys, recipe, segment)` + `build_shielded_transaction(offer,
 network)` + `serialize_finalized_shielded_transaction(tx)`.
+
+Proving bridge (`wallet/proving.rs`):
+`finalize_unproven_transaction(tx_bytes, prover) -> bytes` — single-step
+prove + seal for the wallet sub-wallet path. Takes the pre-prove signed
+transaction bytes that `build_shielded_transaction` /
+`build_dust_transaction` (forthcoming) / `build_transaction`
+(unshielded) and the facade builders emit; returns the wire-format
+bytes the node accepts. Same `MoonproofProofProvider` the contract
+runtime uses — contract-call key resolution stays consistent across
+both pipelines when a `FileSystemZkConfigProvider` is attached.
 
 Shielded sync (no proving): `decode_zswap_event(hex)` +
 `replay_hex_zswap_events(state, keys, hex_events)`.
