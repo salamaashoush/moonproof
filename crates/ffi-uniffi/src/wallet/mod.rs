@@ -21,6 +21,7 @@ pub mod dust;
 pub mod dust_balances;
 pub mod dust_ledger;
 pub mod dust_recipes;
+pub mod dust_sync;
 pub mod facade;
 pub mod facade_registration;
 pub mod facade_submission;

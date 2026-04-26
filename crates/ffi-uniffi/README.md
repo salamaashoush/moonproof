@@ -56,6 +56,7 @@ src/
     ├── dust_balances.rs          — dust balances projections
     ├── dust_ledger.rs            — build_dust_*_intent + sign + finalize_dust_only
     ├── dust_recipes.rs           — DustGenerationRecipe / DustBalancingRecipe + builders
+    ├── dust_sync.rs              — replay_hex_dust_events / spend_coins / decode_dust_event
     ├── facade.rs                 — FacadeState composition
     ├── facade_registration.rs    — build_*registration_recipe + RegistrationParams
     ├── facade_submission.rs      — fetch_chain_parameters + submit_finalized
@@ -345,6 +346,16 @@ Dust recipes (`wallet/dust_recipes.rs`): pure record types
 `next_segment_id_after`). The `compute_fee_balancing_recipe` driver
 takes a `DustFeeEstimator` callback so hosts wire the merged-fee
 estimation closure their pipeline already owns.
+
+Dust event replay + spend (`wallet/dust_sync.rs`):
+`decode_dust_event(hex_event)` round-trips one indexer-side event
+into canonical tagged bytes; `dust_state_apply_events_with_changes` /
+`replay_hex_dust_events` drive a batch of hex blobs into the
+`DustState` and return per-tx `DustStateChangesBytes`;
+`dust_state_spend_coins(state, sk, coins, current_time_secs)`
+materializes one tagged-serialized
+`DustSpend<ProofPreimageMarker, InMemoryDB>` per input — exactly the
+shape `build_dust_balancing_intent` consumes.
 
 Dust ledger adapter (`wallet/dust_ledger.rs`): registration intents
 (`build_dust_generation_intent`), balancing intents
