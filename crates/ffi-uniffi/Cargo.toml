@@ -43,6 +43,12 @@ num-bigint.workspace = true
 num-traits.workspace = true
 tokio = { workspace = true, features = ["sync"] }
 
+[dev-dependencies]
+# Property-based round-trip testing for the orphan-rule byte
+# wrappers. Pinned to a current 1.x; the proptest API is stable
+# enough that minor version drift is fine.
+proptest = "1"
+
 # Companion binary — Mozilla's recommended pattern for shipping a
 # workspace's own uniffi-bindgen alongside the FFI crate. Pinning the CLI
 # to the same uniffi version the crate compiles against avoids the
