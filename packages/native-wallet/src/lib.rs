@@ -28,6 +28,7 @@ pub mod hd;
 pub mod midnight_keys;
 pub mod proving;
 pub mod state;
+pub mod testing;
 pub mod types;
 
 use napi_derive::napi;
