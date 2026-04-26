@@ -142,6 +142,156 @@ impl ShieldedState {
         })?;
         Ok(Arc::new(ShieldedAddress::from_rust(addr)))
     }
+
+    /// True if `nullifier_bytes` (a tagged-serialized `Nullifier`) is
+    /// in the local pending-spends set.
+    pub fn is_pending_spend(&self, nullifier_bytes: Vec<u8>) -> Result<bool, WalletError> {
+        let n = de_tagged::<midnight_coin_structure::coin::Nullifier>(
+            &nullifier_bytes,
+            "is_pending_spend(nullifier)",
+        )?;
+        Ok(self.read(|s| s.is_pending_spend(&n)))
+    }
+
+    /// Compute the commitment for a coin (`coin_bytes` is a
+    /// tagged-serialized `Info`) under this wallet's coin public key.
+    /// Returns the tagged-serialized `Commitment`.
+    pub fn commitment_for(&self, coin_bytes: Vec<u8>) -> Result<Vec<u8>, WalletError> {
+        let coin = de_tagged::<midnight_coin_structure::coin::Info>(
+            &coin_bytes,
+            "commitment_for(coin)",
+        )?;
+        let c = self.read(|s| s.commitment_for(&coin));
+        ser_tagged(&c, "commitment_for(commitment)")
+    }
+
+    /// Tagged-serialized `Nonce` for every coin the wallet currently
+    /// owns (confirmed unspent + pending output). Order: confirmed
+    /// coins first, then pending outputs.
+    pub fn all_coin_nonces(&self) -> Result<Vec<Vec<u8>>, WalletError> {
+        let nonces = self.read(|s| s.all_coin_nonces());
+        nonces
+            .iter()
+            .map(|n| ser_tagged(n, "all_coin_nonces(nonce)"))
+            .collect()
+    }
+
+    /// Apply a collapsed Merkle-tree update.
+    /// `update_bytes` is a tagged-serialized
+    /// `midnight_transient_crypto::merkle_tree::MerkleTreeCollapsedUpdate`.
+    pub fn apply_collapsed_update(&self, update_bytes: Vec<u8>) -> Result<(), WalletError> {
+        let update = de_tagged::<
+            midnight_transient_crypto::merkle_tree::MerkleTreeCollapsedUpdate,
+        >(&update_bytes, "apply_collapsed_update(update)")?;
+        let mut g = self
+            .inner
+            .lock()
+            .expect("ShieldedState mutex poisoned");
+        let next = g
+            .clone()
+            .apply_collapsed_update(&update)
+            .map_err(|e| WalletError::ShieldedSync {
+                details: format!("apply_collapsed_update: {e}"),
+            })?;
+        *g = next;
+        Ok(())
+    }
+
+    /// Apply a chain-confirmed [`ZswapOffer`] to the state. `offer_bytes`
+    /// is a tagged-serialized
+    /// `midnight_zswap::Offer<P, InMemoryDB>` produced by the indexer
+    /// or extracted from a finalized transaction.
+    pub fn apply_offer(
+        &self,
+        secret_keys: Arc<ZswapSecretKeys>,
+        offer_bytes: Vec<u8>,
+    ) -> Result<(), WalletError> {
+        let offer = de_tagged::<
+            midnight_zswap::Offer<midnight_transient_crypto::proofs::Proof, midnight_storage::db::InMemoryDB>,
+        >(&offer_bytes, "apply_offer(offer)")?;
+        let mut g = self
+            .inner
+            .lock()
+            .expect("ShieldedState mutex poisoned");
+        let next = g
+            .clone()
+            .apply(&secret_keys.inner, &offer)
+            .map_err(|e| WalletError::ShieldedSync {
+                details: format!("apply_offer: {e}"),
+            })?;
+        *g = next;
+        Ok(())
+    }
+
+    /// Roll back a chain-rejected offer — drops local pending spends
+    /// and pending outputs that show up in the offer.
+    pub fn apply_failed_offer(&self, offer_bytes: Vec<u8>) -> Result<(), WalletError> {
+        let offer = de_tagged::<
+            midnight_zswap::Offer<midnight_transient_crypto::proofs::Proof, midnight_storage::db::InMemoryDB>,
+        >(&offer_bytes, "apply_failed_offer(offer)")?;
+        let mut g = self
+            .inner
+            .lock()
+            .expect("ShieldedState mutex poisoned");
+        let next = g.clone().apply_failed(&offer);
+        *g = next;
+        Ok(())
+    }
+
+    /// Track a future output we expect to receive (e.g. a change coin
+    /// we're emitting to ourselves). `coin_bytes` is a tagged-
+    /// serialized `Info`.
+    pub fn watch_for(&self, coin_bytes: Vec<u8>) -> Result<(), WalletError> {
+        let coin = de_tagged::<midnight_coin_structure::coin::Info>(
+            &coin_bytes,
+            "watch_for(coin)",
+        )?;
+        self.mutate(|s| s.watch_for(&coin));
+        Ok(())
+    }
+}
+
+/// Compute the nullifier for a coin under a given set of zswap secret
+/// keys. `coin_bytes` is a tagged-serialized `Info`; the returned
+/// bytes are a tagged-serialized `Nullifier`.
+#[uniffi::export]
+pub fn shielded_nullifier_for(
+    coin_bytes: Vec<u8>,
+    secret_keys: Arc<ZswapSecretKeys>,
+) -> Result<Vec<u8>, WalletError> {
+    let coin = de_tagged::<midnight_coin_structure::coin::Info>(
+        &coin_bytes,
+        "shielded_nullifier_for(coin)",
+    )?;
+    let n = RustShieldedState::nullifier_for(&coin, &secret_keys.inner);
+    ser_tagged(&n, "shielded_nullifier_for(nullifier)")
+}
+
+// =============================================================================
+// Tagged-serialize helpers — local to this module so the surface tier
+// stays self-contained.
+// =============================================================================
+
+fn ser_tagged<T: midnight_serialize::Serializable + midnight_serialize::Tagged>(
+    value: &T,
+    context: &'static str,
+) -> Result<Vec<u8>, WalletError> {
+    let mut buf = Vec::with_capacity(64);
+    midnight_serialize::tagged_serialize(value, &mut buf).map_err(|e| WalletError::Serialization {
+        details: format!("{context}: {e}"),
+    })?;
+    Ok(buf)
+}
+
+fn de_tagged<T: midnight_serialize::Deserializable + midnight_serialize::Tagged>(
+    bytes: &[u8],
+    context: &'static str,
+) -> Result<T, WalletError> {
+    midnight_serialize::tagged_deserialize::<T>(&mut std::io::Cursor::new(bytes)).map_err(|e| {
+        WalletError::Serialization {
+            details: format!("{context}: {e}"),
+        }
+    })
 }
 
 // =============================================================================
