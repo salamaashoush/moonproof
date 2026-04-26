@@ -78,6 +78,9 @@ fn main() -> Result<()> {
         Cmd::TestBindings => run_script("scripts/test-bindings.sh"),
         Cmd::Test => cargo_test_workspace(),
         Cmd::TestAll => {
+            // Order: cheapest gate first (lint) → Rust tests → bindings.
+            // Lint failure aborts before we burn time on the slower tests.
+            check_debug_secrets::run(&workspace_root()?)?;
             cargo_test_workspace()?;
             run_script("scripts/test-bindings.sh")
         }
