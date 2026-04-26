@@ -6720,6 +6720,7 @@ dependencies = [
 name = "moonproof-native-indexer"
 version = "0.1.0"
 dependencies = [
+ "futures",
  "moonproof-indexer-client",
  "napi",
  "napi-build",

@@ -1,21 +1,15 @@
 #![deny(clippy::all)]
 
 //! Moonproof native-indexer — NAPI-RS bindings for the
-//! [`moonproof_indexer_client`] HTTP query surface.
+//! [`moonproof_indexer_client`] HTTP + subscription surface.
 //!
-//! Mirrors `crates/ffi-uniffi/src/{indexer,indexer_queries}.rs`.
-//! Subscriptions (`indexer_subscriptions`) are out of scope for
-//! this initial cut — they need a JsFunction/ThreadsafeFunction
-//! bridge that's substantially more involved than the polling-style
-//! `next()` Objects UniFFI uses. Hosts that need subscriptions should
-//! use the UniFFI surface in `crates/ffi-uniffi`.
-//!
-//! Complex record types (Block, Transaction, ContractAction, etc.)
-//! are returned as JSON strings — hosts `JSON.parse` to access fields
-//! directly. This trades typed parity at the FFI boundary for a much
-//! tighter surface (no per-field record translation per query). The
-//! UniFFI surface offers fully-typed record access for hosts that
-//! need it.
+//! Mirrors `crates/ffi-uniffi/src/{indexer,indexer_queries,
+//! indexer_subscriptions}.rs`. Complex record types (Block,
+//! Transaction, ContractAction, subscription ticks) ride as JSON
+//! strings — hosts `JSON.parse` for typed access. The UniFFI
+//! surface offers fully-typed record access for hosts that need it.
+
+pub mod subscriptions;
 
 use moonproof_indexer_client::{
     BlockOffset as RustBlockOffset, ContractActionOffset as RustCAOffset, HttpIndexerClient,

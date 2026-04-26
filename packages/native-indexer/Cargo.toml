@@ -17,6 +17,7 @@ napi-derive = { version = "3.0.0", default-features = false, features = ["type-d
 moonproof-indexer-client = { path = "../../crates/indexer-client" }
 serde = { workspace = true }
 serde_json = { workspace = true }
+futures = { workspace = true }
 
 # Async runtime — every indexer call is async; NAPI-RS's tokio_rt
 # feature drives them.
