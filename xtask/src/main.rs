@@ -16,6 +16,7 @@
 //! - `audit-surface`  — print the FFI audit-surface enumeration from
 //!                      `crates/ffi-uniffi/README.md`
 
+mod audit_surface;
 mod check_debug_secrets;
 
 use std::path::PathBuf;
@@ -66,9 +67,21 @@ enum Cmd {
 
     /// Print the FFI audit-surface README. Useful in CI / docs
     /// pipelines that want to check the README is in sync with
-    /// reality (a follow-up xtask subcommand will diff the README's
-    /// listed entities against the actual export set).
+    /// reality. Pair with `audit-surface-list` to list the actual
+    /// exports the README is supposed to enumerate.
     AuditSurface,
+
+    /// List every UniFFI-exported entity discovered by a textual scan
+    /// over `crates/ffi-uniffi/src/`. Pair with `audit-surface` to
+    /// verify the README enumeration is complete — anything in this
+    /// list but not in the README is undocumented; anything in the
+    /// README but not in this list is stale.
+    ///
+    /// The scan is pragmatic: it counts `#[uniffi::export]` / `#[derive(uniffi::*)]`
+    /// attributes adjacent to `pub` items. Hand-rolled callback
+    /// interfaces declared via `#[uniffi::export(callback_interface)]`
+    /// are picked up by the same path.
+    AuditSurfaceList,
 }
 
 fn main() -> Result<()> {
@@ -86,6 +99,7 @@ fn main() -> Result<()> {
         }
         Cmd::CheckDebugSecrets => check_debug_secrets::run(&workspace_root()?),
         Cmd::AuditSurface => print_audit_surface(),
+        Cmd::AuditSurfaceList => audit_surface::run(&workspace_root()?),
     }
 }
 
