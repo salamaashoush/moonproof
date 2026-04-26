@@ -46,6 +46,8 @@ src/
 ├── runtime_entry_points.rs      — deploy_from_ir + DeployedFromIr handle
 ├── runtime_bundled.rs           — typed handles for shipped contracts
 ├── runtime_ir_introspection.rs  — typed introspection over runtime-ir.json
+├── runtime_maintenance.rs       — submit_*_vk_tx / submit_replace_authority_tx
+├── runtime_state.rs             — ContractRuntimeState + fold_contract_actions
 └── wallet/
     ├── abstractions.rs          — NetworkId / ProtocolVersion / SyncProgress
     ├── address.rs                — MidnightBech32m + variant addresses
@@ -99,10 +101,17 @@ Errors are typed enums with per-variant `details: String` fields. The
   `is_empty()`, `expose()`.
 - `SigningProvider` callback interface (`Send + Sync` mandated by RFC
   0001's Schnorr nonce-reuse defense). Method: `sign(payload)`.
+- `ParallelSigningProvider` callback interface — opt-in variant with
+  the same `sign(payload)` shape. Hosts implement this *instead of*
+  `SigningProvider` when their signer is provably thread-safe; the
+  two traits are intentionally distinct so a host can't accidentally
+  upgrade a serial implementation to parallel by flipping a flag.
 - `sign_payloads(provider, payloads) -> Vec<bytes>` — RFC-mandated
-  concurrent-signing reference function. Drives the provider in
-  parallel; tested per-binding under
+  serial-by-default driver. Tested per-binding under
   `tests/bindings/<lang>/test_concurrent_signing.*`.
+- `sign_payloads_parallel(provider, payloads) -> Vec<bytes>` —
+  parallel variant for hosts implementing `ParallelSigningProvider`.
+  Output order matches input order regardless of completion order.
 
 ### Prover — `prover.rs`
 
@@ -239,6 +248,30 @@ Typed FFI handles for the four shipped reference contracts, each with
 its own deploy / find / call methods: `Counter / Registry / Mint /
 Vault`.
 
+### Maintenance + utility helpers — `runtime_maintenance.rs`
+
+- `MaintenanceFeeBalancingConfig` Object — dust state + dust secret
+  key + current/ttl timestamps; passed `None` to skip fee balancing
+  entirely.
+- `submit_insert_verifier_key_tx(providers, options) -> FinalizedTxData`
+- `submit_remove_verifier_key_tx(providers, options) -> FinalizedTxData`
+- `submit_replace_authority_tx(providers, options) -> FinalizedTxData`
+- `ttl_one_hour_secs(current_time_secs) -> u64`
+- `contract_address_to_hex(address) -> String`
+
+### Per-contract runtime state — `runtime_state.rs`
+
+- `ContractRuntimeState` Object — per-contract client-side state.
+  Constructors: `new(address, initial_state)` (post-deploy fast path),
+  `from_observed(expected_address, tick)` (indexer first-tick path).
+  Accessors: `address_hex / address / current_state /
+  last_observed_tx_id / last_observed_block_height`.
+- `fold_contract_actions(state, ticks) -> ContractRuntimeState` —
+  replays a batch of `ContractActionTickRaw` ticks into the state.
+- `decode_contract_state_hex / encode_contract_state_hex` — hex codec
+  round-trip helpers matching the indexer's `contractAction.state`
+  wire convention.
+
 ### Wallet — `wallet/`
 
 The TS reference wallet's surface, ported. Key Objects:
@@ -260,6 +293,13 @@ The TS reference wallet's surface, ported. Key Objects:
 
 Free functions for balances projections (`shielded_*` /
 `dust_*`), recipe builders, and address helpers.
+
+Shielded `ShieldedState` exposes derived helpers + chain-event
+applicators directly: `is_pending_spend`, `commitment_for`,
+`all_coin_nonces`, `apply_collapsed_update`, `apply_offer`,
+`apply_failed_offer`, `watch_for`. Free function
+`shielded_nullifier_for(coin_bytes, secret_keys)` derives a
+nullifier without a state handle.
 
 ### Provider safety properties — RFC-mandated invariants
 
