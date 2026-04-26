@@ -1,0 +1,313 @@
+# `moonproof-ffi-uniffi`
+
+Multi-language host bindings for Moonproof, generated via UniFFI. The
+crate compiles to a `cdylib` (`libmoonproof_ffi.so` / `.dylib` /
+`.dll`) plus a hand-rolled `staticlib` for `xcframework`-style packing,
+and ships a companion `uniffi-bindgen` binary so the binding-generator
+version is pinned in lockstep with the crate's UniFFI version.
+
+> **Audit-surface property (RFC 0001 §Decisions).** This README is the
+> definitive enumeration of the FFI surface. Every public type, free
+> function, callback interface, and Object exposed across host
+> bindings is listed below, grouped by module. Anything reachable to a
+> host but not in this list is a documentation gap — file an issue.
+
+## Why UniFFI (and where Node.js sits)
+
+UniFFI gives us a single Rust source of truth driving Python, Kotlin,
+Swift, Go, and .NET bindings. Each binding sees the same surface, the
+same callback semantics (`Send + Sync` enforced), the same async
+runtime (Tokio singleton in `moonproof-ffi-core`), and the same error
+shape. Node.js intentionally stays on NAPI-RS (in
+`packages/native-*`) — UniFFI's Node bindgen is "early development"
+upstream, and NAPI-RS is the proven path for that ecosystem.
+
+## Module layout
+
+The surface is declared via UniFFI proc-macros (`#[uniffi::export]`,
+`#[derive(uniffi::Record)]`, `#[derive(uniffi::Enum)]`,
+`#[derive(uniffi::Object)]`, `#[derive(uniffi::Error)]`,
+`#[uniffi::export(callback_interface)]`). There is no `.udl` file —
+the bindgen reads the cdylib's embedded metadata.
+
+```text
+src/
+├── lib.rs                       — crate root, namespace functions
+├── error.rs                     — every FFI-facing error enum
+├── keystore.rs                  — SecretBytes + SigningProvider callback
+├── prover.rs                    — Prover + IrSource + ProofResult
+├── node.rs                      — Polkadot NodeClient + SubmissionStream
+├── indexer.rs                   — HTTP IndexerClient
+├── indexer_queries.rs           — 24 governance / SPO / epoch queries
+├── indexer_subscriptions.rs     — 9 typed GraphQL-WS subscription Objects
+├── runtime.rs                   — runtime value types + LoggerProvider
+├── runtime_providers.rs         — 6 provider callback interfaces + bundle
+├── runtime_builtin_providers.rs — 6 built-in providers + builder
+├── runtime_entry_points.rs      — deploy_from_ir + DeployedFromIr handle
+├── runtime_bundled.rs           — typed handles for shipped contracts
+├── runtime_ir_introspection.rs  — typed introspection over runtime-ir.json
+└── wallet/
+    ├── abstractions.rs          — NetworkId / ProtocolVersion / SyncProgress
+    ├── address.rs                — MidnightBech32m + variant addresses
+    ├── balancer.rs               — UnshieldedBalancer
+    ├── dust.rs                   — DustState + sync-progress accessors
+    ├── dust_balances.rs          — dust balances projections
+    ├── facade.rs                 — FacadeState composition
+    ├── hd.rs                     — HD wallet derivation
+    ├── midnight_keys.rs          — ZswapSecretKeys / Dust{Public,Secret}Key
+    ├── shielded.rs               — ShieldedState + transfer recipe
+    ├── shielded_balances.rs      — shielded balances projections
+    ├── types.rs                  — TokenType / SimpleCoin / TransactionCostModel
+    └── unshielded.rs             — UnshieldedState + transfer recipe
+```
+
+## Public surface — per-module index
+
+The lists below name every UniFFI-exposed entity. Names follow Rust's
+snake_case for free functions and PascalCase for types; per-language
+casing is bindgen-determined.
+
+### Crate root — `lib.rs`
+
+- `moonproof_version() -> String`
+- `proof_versions() -> Vec<String>`
+
+### Errors — `error.rs`
+
+Errors are typed enums with per-variant `details: String` fields. The
+`details` field name is load-bearing — it dodges Java/Kotlin's
+`Throwable.message` collision under uniffi-bindgen-kotlin.
+
+- `ProverError` — `EnvSetup` / `SrsFetch` / `ZkirParse` / `Check` /
+  `Prove` / `Deserialization` / `Internal` variants.
+- `WalletError` — `Mnemonic` / `SeedLength` / `InvalidSeed` /
+  `Derivation` / `KeyOutOfBounds` / `Bech32` / `InsufficientFunds` /
+  `AmountOverflow` / `UtxoNotFound` / `InvalidUpdateStatus` /
+  `InvalidTokenType` / `SigningFailed` / `Serialization` /
+  `InvalidAmount` / `DustReplay` / `DustSpend` / `Dust` /
+  `UnshieldedSync` / `ShieldedOffer` / `ShieldedSync` / `Io`.
+- `NodeClientError` — `Connection` / `Subscription` /
+  `SubmissionFailed` / `Other`.
+- `IndexerError` — `Http` / `Schema` / `NotFound` / `WebSocket`.
+- `SigningError` — `Refused` / `Hardware` / `Internal`.
+- `RuntimeError` — `Runtime` (single variant; the runtime crate's
+  flattened error surface).
+
+### Secrets + signing — `keystore.rs`
+
+- `SecretBytes` Object — `from_plaintext(bytes)`, `len()`,
+  `is_empty()`, `expose()`.
+- `SigningProvider` callback interface (`Send + Sync` mandated by RFC
+  0001's Schnorr nonce-reuse defense). Method: `sign(payload)`.
+- `sign_payloads(provider, payloads) -> Vec<bytes>` — RFC-mandated
+  concurrent-signing reference function. Drives the provider in
+  parallel; tested per-binding under
+  `tests/bindings/<lang>/test_concurrent_signing.*`.
+
+### Prover — `prover.rs`
+
+- `Prover` Object — `new()`, `parse_zkir(json)`, `circuit_k(json)`,
+  `fetch_srs(k)`, `check_preimage(zkir, preimage)`,
+  `prove_preimage(preimage, key_material?, binding_input?)`.
+- `IrSource` Object — `k()`.
+- `ProofResult` Record — `proof: bytes`, `duration_ms: u64`,
+  `k: u8`, `pi_skips: Vec<Option<u32>>`.
+
+### Node client — `node.rs`
+
+- `NodeClient` Object — `new(url)`, `send_midnight_transaction(tx) -> SubmissionStream`,
+  `send_and_wait_for(tx, stage)`, `get_genesis()`.
+- `SubmissionStream` Object — `next() -> Option<SubmissionEvent>`.
+- `Genesis` Record — `transactions: Vec<bytes>`.
+- `SubmissionStage` Enum — `Submitted / InBlock / Finalized`.
+- `SubmissionEvent` Enum — `Submitted / InBlock / Finalized` variants
+  carrying tx + tx_hash + (where applicable) block_hash + block_height.
+- Helpers: `submission_stage_as_tag(stage)`,
+  `submission_event_stage(event)`, `submission_event_tx_hash(event)`.
+
+### Indexer client — `indexer.rs`
+
+- `IndexerClient` Object — `new(base_url)`, `block(offset?)`,
+  `transactions(offset)`, `contract_action(address, offset?)`,
+  `zswap_merkle_tree_collapsed_update(start, end)`,
+  `dust_commitment_merkle_tree_update(start, end)`,
+  `dust_generation_merkle_tree_update(start, end)`.
+- Records: `Block / BlockRef / Transaction / RegularTransactionData /
+  ContractAction / ContractBalance / DustLedgerEventRaw /
+  MerkleTreeCollapsedUpdate`.
+- Enums: `BlockOffset / TransactionOffset / ContractActionOffset /
+  ContractActionKind / TransactionKind`.
+
+### Indexer queries — `indexer_queries.rs`
+
+24 free functions exposing every governance / SPO / epoch / committee
+query the indexer's GraphQL surface offers, plus connect/disconnect
+session helpers. Three of these carry a `query_` prefix
+(`query_dust_generation_status`, `query_dust_generations`,
+`query_pool_metadata`) because uniffi-bindgen-go's PascalCase mapping
+otherwise collides them with their same-named return Records.
+
+### Indexer subscriptions — `indexer_subscriptions.rs`
+
+Nine typed GraphQL-WS subscription Objects, each with an `async next()`:
+`BlockSubscription / ContractActionSubscription /
+DustGenerationsSubscription / DustLedgerEventSubscription /
+DustNullifierSubscription / ShieldedNullifierSubscription /
+ShieldedTxSubscription / UnshieldedTxSubscription /
+ZswapLedgerEventSubscription`.
+
+### Runtime value types — `runtime.rs`
+
+- Newtype Records: `PrivateStateId / BlockHash / TransactionId /
+  TransactionHash / CircuitId`.
+- Records: `Zkir / ProverKey / VerifierKey / ZkConfig /
+  UnshieldedBalance / RuntimeUnshieldedUtxo / FinalizedTxData /
+  Fees`.
+- Enums: `TxStatus / SegmentStatus / ContractStateQueryAt /
+  ContractStateStreamStart / LogLevel`.
+- `LoggerProvider` callback interface — `log(level, message)`.
+
+### Runtime providers — `runtime_providers.rs`
+
+Six callback interfaces hosts implement directly; each comes with an
+internal `*Adapter` bridging to the runtime crate's Rust trait:
+
+- `ZkConfigProvider` (`get_zkir / get_prover_key / get_verifier_key / get`)
+- `ProofProvider` (`prove_tx`)
+- `MidnightProvider` (`submit_tx`)
+- `WalletProvider` (`balance_tx / coin_public_key / encryption_public_key`)
+- `PrivateStateProvider` (14 methods covering scoped state CRUD,
+  signing-key management, and encrypted import/export)
+- `PublicDataProvider` (8 methods — streams intentionally not exposed;
+  hosts use the typed indexer subscription Objects above)
+
+`ContractProviders` Object bundles the six providers + an optional
+`LoggerProvider`.
+
+### Built-in providers — `runtime_builtin_providers.rs`
+
+Six built-in implementations that hosts can pass to the bundle
+without writing the corresponding callback:
+
+- `FacadeWalletProvider` — stateless balancer + zswap pubkeys.
+- `FileSystemZkConfigProvider` — `compactc` artifact tree on disk.
+- `InMemoryPrivateStateProvider` — HashMap-backed, encrypted
+  import/export.
+- `IndexerPublicDataProvider` — Midnight indexer over HTTP/GraphQL.
+- `MoonproofProofProvider` — wraps the FFI `Prover`.
+- `NodeClientMidnightProvider` — wraps the FFI `NodeClient`.
+
+`ContractProvidersBuilder` Object lets each slot be filled with either
+a built-in (`use_*`) or a host callback (`set_*`); `build()`
+validates every slot is populated and returns a `ContractProviders`
+bundle.
+
+### Runtime entry points — `runtime_entry_points.rs`
+
+The cross-FFI dynamic-loading primitive RFC 0001 §Architecture mandates:
+
+- `Witnesses` callback interface (`Send + Sync`; sibling to
+  `SigningProvider` per the parallel-callback safety rule).
+- `RuntimeIrHandle` Object — parses `runtime-ir.json`. Constructors:
+  `from_json(s) / from_path(p)`. Methods: `provable_circuit_ids /
+  witness_names / to_json` (plus the introspection methods listed
+  in the next section).
+- `deploy_from_ir(ir, providers, witnesses, options) -> DeployedFromIr`
+- `find_deployed_from_ir(ir, providers, witnesses, options) -> DeployedFromIr`
+- `DeployedFromIr` Object — `address()`, `call(circuit_id, args_json, options) -> CallResult`
+- Records: `DeployFromIrOptions / FindFromIrOptions / CallOptions /
+  PersistentStateEntry / WitnessInvocation / CallResult`.
+
+### Runtime IR introspection — `runtime_ir_introspection.rs`
+
+Typed inspection over a parsed IR. Methods on `RuntimeIrHandle`:
+`contract_metadata / circuit_signatures / witness_signatures /
+native_signatures / ledger_fields / descriptor_entries /
+descriptor_by_name / constructor_json / constructor_arguments`.
+Records: `ContractMetadata / ArgumentSignature / CircuitSignature /
+WitnessSignature / NativeSignature / LedgerFieldInfo /
+DescriptorEntry`.
+
+Free helpers: `type_descriptor_kind(json)`,
+`type_descriptor_name(json)`. Recursive enum tails (`TypeDescriptor`,
+`Expression`, `Statement`, `VmInstr`) ride as JSON strings — the
+architectural trade-off is documented in the module header.
+
+### Bundled contracts — `runtime_bundled.rs`
+
+Typed FFI handles for the four shipped reference contracts, each with
+its own deploy / find / call methods: `Counter / Registry / Mint /
+Vault`.
+
+### Wallet — `wallet/`
+
+The TS reference wallet's surface, ported. Key Objects:
+
+- `ShieldedState / UnshieldedState / DustState` — Mutex-wrapped state
+  machines with chain-event applicators (`apply_offer /
+  apply_failed_offer / apply_collapsed_update /
+  apply_update / apply_failed_update`).
+- `FacadeState` — composition of the three sub-wallets.
+- `ZswapSecretKeys / DustSecretKey / DustPublicKey / DustParameters`
+  — key material handles.
+- `MidnightBech32m / ShieldedAddress / ShieldedCoinPublicKey /
+  ShieldedEncryptionPublicKey / UnshieldedAddress / DustAddress`
+  — address types.
+- `HDWallet` — BIP-32 derivation.
+- `TokenType / SimpleCoin / TransactionCostModel` — ledger value types.
+- `ShieldedTransferRecipe / TransferRecipe` (unshielded) — opaque
+  recipe handles produced by `build_*_transfer_recipe`.
+
+Free functions for balances projections (`shielded_*` /
+`dust_*`), recipe builders, and address helpers.
+
+### Provider safety properties — RFC-mandated invariants
+
+- **`Send + Sync` on every callback interface.** UniFFI's
+  `#[uniffi::export(callback_interface)]` requires this; we declare
+  it explicitly on `SigningProvider` and `Witnesses` because their
+  Schnorr-nonce-reuse / parallel-witness-call safety stories depend on
+  hosts not assuming single-threaded invocation. Tested per-binding
+  under `tests/bindings/<lang>/test_concurrent_signing.*`.
+- **Secrets cross as opaque interfaces, never as records.** See
+  `SecretBytes` in `keystore.rs` — secrets ride as `Arc<SecretBytes>`
+  Objects so host languages get destructor semantics that align with
+  the underlying `moonproof_keystore::Secret<T>`'s zero-on-drop.
+- **No 128-bit integers in FFI signatures.** `u128` / `i128` / `I256`
+  are surfaced as decimal strings and parsed via `Display` / `FromStr`.
+  Hosts use their native bignum (Python `int`, Java/Kotlin
+  `BigInteger`, Swift `Decimal`, Go `*big.Int`).
+- **Storage-bound midnight types ride as tagged-serialize bytes.**
+  `ContractState<InMemoryDB>`, `Transaction<...>`, `CoinInfo`,
+  `QualifiedInfo`, `Offer`, `ContractAddress`, `SigningKey` etc. are
+  not directly UniFFI-marshalable. The orphan-rule pattern: opaque
+  byte-wrapper Records (`ContractStateBytes` /
+  `ContractAddressBytes` / `SigningKeyBytes`) serialize on send and
+  deserialize on receive via `midnight_serialize::tagged_serialize` /
+  `tagged_deserialize`.
+
+## Per-binding maturity
+
+| Binding | Bindgen     | Status                                                      |
+|---------|-------------|-------------------------------------------------------------|
+| Python  | first-party | Generated, smoke + concurrent-signing + contract suite pass |
+| Kotlin  | first-party | Generated, smoke + concurrent-signing + contract suite pass |
+| Swift   | first-party | Generated, smoke + concurrent-signing + contract suite pass |
+| Ruby    | first-party | Skipped — bindgen lacks callback-interface support upstream |
+| Go      | NordSecurity| Generated, smoke + concurrent-signing + contract suite pass |
+| .NET    | NordSecurity| Generated, BLOCKED upstream (bindgen caps at UniFFI 0.29.4)  |
+| Node.js | NAPI-RS     | Lives in `packages/native-proof` (separate package layout)   |
+
+## Build + test
+
+```sh
+cargo build --workspace --lib
+./scripts/generate-bindings.sh    # regenerates Python / Kotlin / Swift / Go / .NET
+./scripts/test-bindings.sh        # per-binding smoke + cross-binding contract
+```
+
+The `tests/bindings/<lang>/` harnesses exercise the binding's own
+surface; `tests/contract/<lang>/` runs every scenario in
+`tests/contract/scenarios.json` against every binding so divergence
+between bindings surfaces as a single test failure naming the
+diverged language.
