@@ -1,0 +1,145 @@
+name: Publish Swift Package
+
+# Build a `moonproof.xcframework` per release tag, attach it as a
+# GitHub Release asset, and rewrite Package.swift's binaryTarget URL
+# + checksum. SPM consumers resolve the package by tag; the manifest
+# at that tag carries the correct URL + checksum so `swift build`
+# downloads the matching xcframework with no extra steps.
+#
+# Targets in the bundled xcframework:
+#   - macOS x86_64 + arm64  (universal binary via lipo)
+#   - iOS arm64 + iOS-simulator universal  (when SKIP_IOS=0)
+#
+# iOS support is gated behind SKIP_IOS=0; the default
+# (SKIP_IOS=1) ships a macOS-only xcframework. Adding iOS in CI
+# requires installing the iOS SDK via xcode-select; the runner
+# `macos-14` has the SDK pre-installed, so the gate is just a
+# correctness latch — flip via the workflow_dispatch input.
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      include_ios:
+        description: "Include iOS targets in the xcframework"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+env:
+  CARGO_INCREMENTAL: 0
+  CARGO_NET_RETRY: 10
+  RUSTUP_MAX_RETRIES: 10
+
+jobs:
+  build-and-publish:
+    name: Build xcframework + publish to GitHub Release
+    # macos-14 = M-series runner with full Xcode.
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain (host + Apple targets)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-apple-darwin, aarch64-apple-darwin
+
+      - name: Install iOS Rust targets (conditional)
+        if: github.event_name == 'workflow_dispatch' && inputs.include_ios
+        run: rustup target add aarch64-apple-ios x86_64-apple-ios aarch64-apple-ios-sim
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: publish-swift
+
+      - name: Resolve version from tag
+        id: version
+        shell: bash
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            VERSION="${GITHUB_REF#refs/tags/v}"
+          else
+            VERSION="0.0.0-dispatch-${GITHUB_RUN_NUMBER}"
+          fi
+          echo "VERSION=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "TAG=v$VERSION" >> "$GITHUB_OUTPUT"
+          echo "==> publishing version $VERSION"
+
+      - name: Build xcframework
+        shell: bash
+        env:
+          SKIP_IOS: ${{ (github.event_name == 'workflow_dispatch' && inputs.include_ios) && '0' || '1' }}
+        run: ./scripts/build-swift-xcframework.sh
+
+      - name: Compute checksum
+        id: checksum
+        shell: bash
+        run: |
+          source build/swift-xcframework/checksum.txt
+          echo "ZIP=$xcframework_zip_path" >> "$GITHUB_OUTPUT"
+          echo "CHECKSUM=$xcframework_zip_checksum" >> "$GITHUB_OUTPUT"
+
+      - name: Upload xcframework to GitHub Release
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.version.outputs.TAG }}
+          ZIP: ${{ steps.checksum.outputs.ZIP }}
+        shell: bash
+        run: |
+          # gh release upload errors if the release doesn't exist; ensure it.
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" \
+            --title "$TAG" \
+            --notes "Automated release — see CHANGELOG.md for details."
+          gh release upload "$TAG" "$ZIP" --clobber
+
+      - name: Rewrite Package.swift binaryTarget URL + checksum
+        if: github.event_name == 'push'
+        shell: bash
+        env:
+          TAG: ${{ steps.version.outputs.TAG }}
+          CHECKSUM: ${{ steps.checksum.outputs.CHECKSUM }}
+        run: |
+          PKG=Package.swift
+          NEW_URL="https://github.com/salamaashoush/moonproof/releases/download/$TAG/moonproof.xcframework.zip"
+          # macOS sed needs the empty -i argument; gnu sed needs no arg.
+          # We're on macos-14 which is BSD sed.
+          sed -i '' \
+            -E "s|url: \".*moonproof\\.xcframework\\.zip\"|url: \"$NEW_URL\"|" \
+            "$PKG"
+          sed -i '' \
+            -E "s|checksum: \"[a-f0-9]+\"|checksum: \"$CHECKSUM\"|" \
+            "$PKG"
+          cat "$PKG"
+
+      - name: Commit Package.swift onto the tag
+        if: github.event_name == 'push'
+        shell: bash
+        env:
+          TAG: ${{ steps.version.outputs.TAG }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email 'github-actions[bot]@users.noreply.github.com'
+          git add Package.swift
+          if git diff --cached --quiet; then
+            echo "Package.swift unchanged — skipping commit"
+            exit 0
+          fi
+          git commit -m "chore(swift): pin Package.swift to $TAG xcframework"
+          # Force-update the tag to point at the post-rewrite commit so
+          # SPM consumers see the patched manifest.
+          git tag -f "$TAG"
+          git push --force origin "$TAG"
+
+      - name: Upload xcframework as workflow artifact (workflow_dispatch only)
+        if: github.event_name != 'push'
+        uses: actions/upload-artifact@v4
+        with:
+          name: moonproof-xcframework
+          path: build/swift-xcframework/moonproof.xcframework.zip
+          if-no-files-found: error
+          retention-days: 30
