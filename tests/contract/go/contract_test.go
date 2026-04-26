@@ -17,6 +17,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"moonproof/moonproof"
@@ -59,6 +60,30 @@ func findScenarios(t *testing.T) string {
 		dir = filepath.Dir(dir)
 	}
 	t.Fatal("could not locate tests/contract/scenarios.json")
+	return ""
+}
+
+// counterIrFixturePath finds crates/runtime-ir/tests/fixtures/counter.json
+// by walking up like findScenarios does.
+func counterIrFixturePath(t *testing.T) string {
+	t.Helper()
+	if v := os.Getenv("MOONPROOF_COUNTER_IR_FIXTURE"); v != "" {
+		return v
+	}
+	dir, err := os.Getwd()
+	if err != nil {
+		t.Fatalf("getwd: %v", err)
+	}
+	for i := 0; i < 6; i++ {
+		candidate := filepath.Join(
+			dir, "crates", "runtime-ir", "tests", "fixtures", "counter.json",
+		)
+		if _, err := os.Stat(candidate); err == nil {
+			return candidate
+		}
+		dir = filepath.Dir(dir)
+	}
+	t.Fatal("could not locate crates/runtime-ir/tests/fixtures/counter.json")
 	return ""
 }
 
@@ -177,6 +202,57 @@ func runScenario(t *testing.T, call string, s map[string]any) {
 			if !bytes.Equal(sigs[i], want) {
 				t.Errorf("sig[%d] = %x, want %x", i, sigs[i], want)
 			}
+		}
+	case "runtime_ir_handle_parses_counter_fixture":
+		_, err := moonproof.RuntimeIrHandleFromPath(counterIrFixturePath(t))
+		if err != nil {
+			t.Fatalf("RuntimeIrHandleFromPath: %v", err)
+		}
+	case "runtime_ir_handle_compiler_version_starts_with":
+		args, _ := s["args"].(map[string]any)
+		want, _ := args["expected_prefix"].(string)
+		ir, err := moonproof.RuntimeIrHandleFromPath(counterIrFixturePath(t))
+		if err != nil {
+			t.Fatalf("RuntimeIrHandleFromPath: %v", err)
+		}
+		meta := ir.ContractMetadata()
+		if !strings.HasPrefix(meta.CompilerVersion, want) {
+			t.Fatalf("compiler_version %q does not start with %q",
+				meta.CompilerVersion, want)
+		}
+	case "runtime_ir_handle_has_at_least_one_circuit":
+		ir, err := moonproof.RuntimeIrHandleFromPath(counterIrFixturePath(t))
+		if err != nil {
+			t.Fatalf("RuntimeIrHandleFromPath: %v", err)
+		}
+		if ir.ContractMetadata().CircuitCount < 1 {
+			t.Fatalf("circuit_count = %d, want >= 1",
+				ir.ContractMetadata().CircuitCount)
+		}
+	case "runtime_ir_handle_circuit_signature_includes":
+		args, _ := s["args"].(map[string]any)
+		want, _ := args["expected_circuit_name"].(string)
+		ir, err := moonproof.RuntimeIrHandleFromPath(counterIrFixturePath(t))
+		if err != nil {
+			t.Fatalf("RuntimeIrHandleFromPath: %v", err)
+		}
+		sigs, err := ir.CircuitSignatures()
+		if err != nil {
+			t.Fatalf("CircuitSignatures: %v", err)
+		}
+		found := false
+		for _, sig := range sigs {
+			if sig.Name == want {
+				found = true
+				break
+			}
+		}
+		if !found {
+			names := make([]string, len(sigs))
+			for i, sig := range sigs {
+				names[i] = sig.Name
+			}
+			t.Fatalf("circuit %q not in %v", want, names)
 		}
 	default:
 		t.Fatalf("unknown call: %s", call)

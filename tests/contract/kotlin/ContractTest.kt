@@ -34,6 +34,10 @@ private class Reverser : SigningProvider {
     override fun sign(payload: SecretBytes): ByteArray = payload.expose().reversedArray()
 }
 
+private fun counterIrFixturePath(): String =
+    System.getenv("MOONPROOF_COUNTER_IR_FIXTURE")
+        ?: "crates/runtime-ir/tests/fixtures/counter.json"
+
 private fun runScenario(scenario: JSONObject) {
     val name = scenario.getString("name")
     val call = scenario.getString("call")
@@ -94,6 +98,29 @@ private fun runScenario(scenario: JSONObject) {
                         sigs.zip(expected).all { (a, b) -> a.contentEquals(b) }
                     if (ok) pass(name) else fail(name, "signature mismatch")
                 }
+            }
+            "runtime_ir_handle_parses_counter_fixture" -> {
+                RuntimeIrHandle.fromPath(counterIrFixturePath())
+                pass(name)
+            }
+            "runtime_ir_handle_compiler_version_starts_with" -> {
+                val expected = scenario.getJSONObject("args").getString("expected_prefix")
+                val ir = RuntimeIrHandle.fromPath(counterIrFixturePath())
+                val cv = ir.contractMetadata().compilerVersion
+                if (cv.startsWith(expected)) pass(name)
+                else fail(name, "compiler_version $cv does not start with $expected")
+            }
+            "runtime_ir_handle_has_at_least_one_circuit" -> {
+                val ir = RuntimeIrHandle.fromPath(counterIrFixturePath())
+                if (ir.contractMetadata().circuitCount >= 1u) pass(name)
+                else fail(name, "circuit_count = ${ir.contractMetadata().circuitCount}")
+            }
+            "runtime_ir_handle_circuit_signature_includes" -> {
+                val expected = scenario.getJSONObject("args").getString("expected_circuit_name")
+                val ir = RuntimeIrHandle.fromPath(counterIrFixturePath())
+                val names = ir.circuitSignatures().map { it.name }
+                if (names.contains(expected)) pass(name)
+                else fail(name, "circuit $expected not in $names")
             }
             else -> fail(name, "unknown call: $call")
         }

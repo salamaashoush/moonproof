@@ -62,6 +62,24 @@
         "payloads_b64": ["YWxwaGE=", "YnJhdm8=", "Y2hhcmxpZQ=="]
       },
       "expect_b64_list": ["YWhwbGE=", "b3ZhcmI=", "ZWlscmFoYw=="]
+    },
+    {
+      "name": "runtime_ir_handle parses counter fixture without error",
+      "call": "runtime_ir_handle_parses_counter_fixture"
+    },
+    {
+      "name": "runtime_ir_handle reports counter compiler version",
+      "call": "runtime_ir_handle_compiler_version_starts_with",
+      "args": { "expected_prefix": "0.31" }
+    },
+    {
+      "name": "runtime_ir_handle reports at least one circuit",
+      "call": "runtime_ir_handle_has_at_least_one_circuit"
+    },
+    {
+      "name": "runtime_ir_handle exposes increment circuit signature",
+      "call": "runtime_ir_handle_circuit_signature_includes",
+      "args": { "expected_circuit_name": "increment" }
     }
   ]
 }

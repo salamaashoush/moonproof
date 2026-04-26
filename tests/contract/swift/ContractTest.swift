@@ -30,6 +30,13 @@ final class Reverser: SigningProvider, @unchecked Sendable {
     }
 }
 
+func counterIrFixturePath() -> String {
+    if let env = ProcessInfo.processInfo.environment["MOONPROOF_COUNTER_IR_FIXTURE"], !env.isEmpty {
+        return env
+    }
+    return "crates/runtime-ir/tests/fixtures/counter.json"
+}
+
 func runScenario(_ scenario: [String: Any]) async {
     guard let name = scenario["name"] as? String,
           let call = scenario["call"] as? String else {
@@ -98,6 +105,32 @@ func runScenario(_ scenario: [String: Any]) async {
             let sigs = try await signPayloads(provider: Reverser(), payloads: payloads)
             let ok = sigs.count == expected.count && zip(sigs, expected).allSatisfy { $0 == $1 }
             ok ? pass(name) : fail(name, "signatures mismatch")
+
+        case "runtime_ir_handle_parses_counter_fixture":
+            _ = try RuntimeIrHandle.fromPath(path: counterIrFixturePath())
+            pass(name)
+
+        case "runtime_ir_handle_compiler_version_starts_with":
+            let want = (scenario["args"] as! [String: Any])["expected_prefix"] as! String
+            let ir = try RuntimeIrHandle.fromPath(path: counterIrFixturePath())
+            let cv = ir.contractMetadata().compilerVersion
+            cv.hasPrefix(want)
+                ? pass(name)
+                : fail(name, "compiler_version \(cv) does not start with \(want)")
+
+        case "runtime_ir_handle_has_at_least_one_circuit":
+            let ir = try RuntimeIrHandle.fromPath(path: counterIrFixturePath())
+            ir.contractMetadata().circuitCount >= 1
+                ? pass(name)
+                : fail(name, "circuit_count = \(ir.contractMetadata().circuitCount)")
+
+        case "runtime_ir_handle_circuit_signature_includes":
+            let want = (scenario["args"] as! [String: Any])["expected_circuit_name"] as! String
+            let ir = try RuntimeIrHandle.fromPath(path: counterIrFixturePath())
+            let names = try ir.circuitSignatures().map { $0.name }
+            names.contains(want)
+                ? pass(name)
+                : fail(name, "circuit \(want) not in \(names)")
 
         default:
             fail(name, "unknown call: \(call)")

@@ -27,6 +27,9 @@ if BINDINGS not in sys.path:
 import moonproof  # noqa: E402
 
 SCENARIOS_PATH = os.path.join(REPO_ROOT, "tests", "contract", "scenarios.json")
+COUNTER_IR_FIXTURE = os.path.join(
+    REPO_ROOT, "crates", "runtime-ir", "tests", "fixtures", "counter.json"
+)
 
 
 def b64d(s: str) -> bytes:
@@ -84,6 +87,29 @@ async def _run_scenario(scenario: dict[str, Any], case: unittest.TestCase) -> No
         sigs = await moonproof.sign_payloads(_Reverser(), payloads)
         expected = [b64d(p) for p in scenario["expect_b64_list"]]
         case.assertEqual(sigs, expected)
+
+    elif call == "runtime_ir_handle_parses_counter_fixture":
+        ir = moonproof.RuntimeIrHandle.from_path(COUNTER_IR_FIXTURE)
+        case.assertIsNotNone(ir)
+
+    elif call == "runtime_ir_handle_compiler_version_starts_with":
+        ir = moonproof.RuntimeIrHandle.from_path(COUNTER_IR_FIXTURE)
+        meta = ir.contract_metadata()
+        prefix = scenario["args"]["expected_prefix"]
+        case.assertTrue(
+            meta.compiler_version.startswith(prefix),
+            f"compiler_version {meta.compiler_version!r} does not start with {prefix!r}",
+        )
+
+    elif call == "runtime_ir_handle_has_at_least_one_circuit":
+        ir = moonproof.RuntimeIrHandle.from_path(COUNTER_IR_FIXTURE)
+        meta = ir.contract_metadata()
+        case.assertGreaterEqual(meta.circuit_count, 1)
+
+    elif call == "runtime_ir_handle_circuit_signature_includes":
+        ir = moonproof.RuntimeIrHandle.from_path(COUNTER_IR_FIXTURE)
+        names = [sig.name for sig in ir.circuit_signatures()]
+        case.assertIn(scenario["args"]["expected_circuit_name"], names)
 
     else:
         case.fail(f"unhandled scenario call: {call}")
