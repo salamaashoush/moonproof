@@ -17,6 +17,14 @@ napi-derive = { version = "3.0.0", default-features = false, features = ["type-d
 moonproof-wallet = { path = "../../crates/wallet" }
 hex = "0.4"
 
+# Midnight ledger crates — needed for the storage-bound secret /
+# public key types we wrap as NAPI Objects with tagged-serialize
+# round trips.
+midnight-base-crypto = { git = "https://github.com/midnightntwrk/midnight-ledger.git", branch = "main", package = "midnight-base-crypto" }
+midnight-ledger = { git = "https://github.com/midnightntwrk/midnight-ledger.git", branch = "main", package = "midnight-ledger" }
+midnight-serialize = { git = "https://github.com/midnightntwrk/midnight-ledger.git", branch = "main", package = "midnight-serialize" }
+midnight-zswap = { git = "https://github.com/midnightntwrk/midnight-ledger.git", branch = "main", package = "midnight-zswap" }
+
 # Async runtime — wallet crate has async indexer fan-in helpers; we
 # give NAPI-RS a tokio runtime to drive them.
 tokio = { version = "1", features = ["rt"] }
