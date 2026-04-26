@@ -46,6 +46,7 @@ pub mod runtime_entry_points;
 pub mod runtime_ir_introspection;
 pub mod runtime_maintenance;
 pub mod runtime_providers;
+pub mod runtime_state;
 pub mod wallet;
 
 // ---------------------------------------------------------------------------
