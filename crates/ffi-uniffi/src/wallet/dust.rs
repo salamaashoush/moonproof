@@ -51,6 +51,14 @@ impl DustState {
         let next = f(g.clone());
         *g = next;
     }
+
+    /// Sibling-module helper: overwrite the inner state. Used by the
+    /// facade pipeline to commit a transformed `DustState` back to the
+    /// caller-visible Object handle.
+    pub(crate) fn replace_inner(&self, next: RustDustState) {
+        let mut g = self.inner.lock().expect("DustState mutex poisoned");
+        *g = next;
+    }
 }
 
 #[uniffi::export]

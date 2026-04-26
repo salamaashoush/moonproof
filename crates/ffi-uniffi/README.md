@@ -57,6 +57,7 @@ src/
     ├── dust_ledger.rs            — build_dust_*_intent + sign + finalize_dust_only
     ├── dust_recipes.rs           — DustGenerationRecipe / DustBalancingRecipe + builders
     ├── facade.rs                 — FacadeState composition
+    ├── facade_transfer.rs        — build_transfer_recipe + sign + balance_dust_fee
     ├── hd.rs                     — HD wallet derivation
     ├── midnight_keys.rs          — ZswapSecretKeys / Dust{Public,Secret}Key
     ├── proving.rs                — finalize_unproven_transaction (prove + seal)
@@ -352,6 +353,19 @@ assembly (`build_dust_transaction`), no-spend finalize
 `dust_used_segment_ids` for picking a balancing-intent slot.
 Spend-bearing finalize goes through
 `wallet/proving::finalize_unproven_transaction`.
+
+Facade transfer composition (`wallet/facade_transfer.rs`):
+`build_transfer_recipe(state, outputs, keys, options)` orchestrates
+shielded + unshielded transfers and optionally merges a dust-fee
+balancing intent. `sign_transfer_recipe(recipe, signing_key_bytes)`
+populates unshielded-offer signatures (idempotent on already-signed
+recipes). `balance_dust_fee(dust_state, dsk, base_tx, ...)` exposes
+the standalone fee balancer reusable by tests + advanced flows. The
+`primary_segment_id()` constant matches the wallet crate's
+`PRIMARY_SEGMENT_ID = 1`. Records: `ShieldedTokenTransfer`,
+`UnshieldedTokenTransfer`, `TransferSigningKeys`, `TransferOptions`,
+`UnprovenTransactionRecipe`. Enum: `CombinedTokenTransfer` (Shielded
+or Unshielded variant).
 
 Testing: `FundedTestWallet.genesis(network)` /
 `FundedTestWallet.from_hex_seed(hex, network)` +

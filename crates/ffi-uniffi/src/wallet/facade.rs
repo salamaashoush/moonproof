@@ -121,6 +121,32 @@ impl FacadeState {
         let next = f(g.clone());
         *g = next;
     }
+
+    /// Sibling-module helper: snapshot + transform + commit.
+    ///
+    /// Hands the closure a clone of the inner state. If it returns
+    /// `Ok((result, next_state))`, the inner state is replaced and
+    /// `result` is forwarded; if it returns `Err`, the inner state is
+    /// left untouched and the error propagates.
+    pub(crate) fn transform_with<R, F>(&self, f: F) -> Result<R, crate::error::WalletError>
+    where
+        F: FnOnce(RustFacadeState) -> Result<(R, RustFacadeState), crate::error::WalletError>,
+    {
+        let mut g = self.inner.lock().expect("FacadeState mutex poisoned");
+        let (result, next) = f(g.clone())?;
+        *g = next;
+        Ok(result)
+    }
+
+    /// Shared snapshot for read-only sibling helpers (sync folds, swap
+    /// recipe builders) that need a complete `RustFacadeState` without
+    /// committing changes back.
+    pub(crate) fn snapshot(&self) -> RustFacadeState {
+        self.inner
+            .lock()
+            .expect("FacadeState mutex poisoned")
+            .clone()
+    }
 }
 
 #[uniffi::export]

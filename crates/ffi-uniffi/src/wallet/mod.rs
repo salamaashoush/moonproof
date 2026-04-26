@@ -22,6 +22,7 @@ pub mod dust_balances;
 pub mod dust_ledger;
 pub mod dust_recipes;
 pub mod facade;
+pub mod facade_transfer;
 pub mod hd;
 pub mod midnight_keys;
 pub mod proving;
