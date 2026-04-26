@@ -16,6 +16,7 @@ members = [
     "crates/ffi-core",
     "crates/ffi-uniffi",
     "packages/native-proof",
+    "xtask",
 ]
 
 [workspace.package]

@@ -1,0 +1,147 @@
+//! Build / test / lint orchestration for the moonproof workspace.
+//!
+//! Run via `cargo xtask <subcommand>` — the alias is wired up in
+//! `.cargo/config.toml`. Subcommands:
+//!
+//! - `gen-bindings`   — regenerate every UniFFI host-language binding
+//! - `test-bindings`  — run per-binding smoke + concurrent-signing +
+//!                      cross-binding contract suite
+//! - `test`           — `cargo test --workspace --lib`
+//! - `test-all`       — Rust tests + bindings tests, in dep order
+//! - `check-debug-secrets` — RFC 0001 §"Send + Sync is load-bearing"
+//!                           gate: refuse `#[derive(Debug)]` on any
+//!                           type that holds a `Secret<T>` field, since
+//!                           `Secret<T>`'s redaction semantics depend
+//!                           on a hand-written `Debug` impl.
+//! - `audit-surface`  — print the FFI audit-surface enumeration from
+//!                      `crates/ffi-uniffi/README.md`
+
+mod check_debug_secrets;
+
+use std::path::PathBuf;
+use std::process::{Command, ExitStatus};
+
+use anyhow::{anyhow, bail, Context, Result};
+use clap::{Parser, Subcommand};
+
+#[derive(Parser)]
+#[command(
+    name = "xtask",
+    about = "moonproof workspace build / test / lint orchestrator",
+    long_about = None,
+)]
+struct Cli {
+    #[command(subcommand)]
+    command: Cmd,
+}
+
+#[derive(Subcommand)]
+enum Cmd {
+    /// Regenerate every UniFFI host-language binding (Python /
+    /// Kotlin / Swift / Go / .NET). Wraps
+    /// `scripts/generate-bindings.sh`.
+    GenBindings,
+
+    /// Run per-binding smoke + concurrent-signing + cross-binding
+    /// contract suite. Wraps `scripts/test-bindings.sh`. .NET exits 0
+    /// with "BLOCKED upstream" until uniffi-bindgen-cs catches up.
+    TestBindings,
+
+    /// `cargo test --workspace --lib`.
+    Test,
+
+    /// Rust tests then bindings tests, in dep order. Convenience for
+    /// "make sure nothing's broken" before opening a PR.
+    TestAll,
+
+    /// RFC 0001 §"Send + Sync is load-bearing" gate. Walks every
+    /// public `pub struct` / `pub enum` in the binding-facing crates
+    /// (`ffi-uniffi`, `keystore`) and refuses `#[derive(Debug)]` if
+    /// the type holds a `Secret<T>` field. The check runs over Rust
+    /// source, not `cargo expand`'s output, since the source-level
+    /// rule is what matters: `Secret<T>` redacts via a hand-written
+    /// `Debug` impl, so a derive on the parent type would re-export
+    /// the inner buffer.
+    CheckDebugSecrets,
+
+    /// Print the FFI audit-surface README. Useful in CI / docs
+    /// pipelines that want to check the README is in sync with
+    /// reality (a follow-up xtask subcommand will diff the README's
+    /// listed entities against the actual export set).
+    AuditSurface,
+}
+
+fn main() -> Result<()> {
+    let cli = Cli::parse();
+    match cli.command {
+        Cmd::GenBindings => run_script("scripts/generate-bindings.sh"),
+        Cmd::TestBindings => run_script("scripts/test-bindings.sh"),
+        Cmd::Test => cargo_test_workspace(),
+        Cmd::TestAll => {
+            cargo_test_workspace()?;
+            run_script("scripts/test-bindings.sh")
+        }
+        Cmd::CheckDebugSecrets => check_debug_secrets::run(&workspace_root()?),
+        Cmd::AuditSurface => print_audit_surface(),
+    }
+}
+
+/// Locate the workspace root by walking up from the xtask crate's
+/// `CARGO_MANIFEST_DIR`. The xtask crate lives at `<root>/xtask`, so
+/// the workspace root is one level up.
+fn workspace_root() -> Result<PathBuf> {
+    let manifest_dir = std::env::var("CARGO_MANIFEST_DIR")
+        .context("xtask requires CARGO_MANIFEST_DIR — invoke via `cargo xtask`")?;
+    let path = PathBuf::from(&manifest_dir)
+        .parent()
+        .map(PathBuf::from)
+        .ok_or_else(|| anyhow!("xtask manifest dir has no parent: {manifest_dir}"))?;
+    Ok(path)
+}
+
+fn run_script(rel_path: &str) -> Result<()> {
+    let root = workspace_root()?;
+    let script = root.join(rel_path);
+    if !script.exists() {
+        bail!("script not found: {}", script.display());
+    }
+    let status = Command::new("bash")
+        .arg(&script)
+        .current_dir(&root)
+        .status()
+        .with_context(|| format!("failed to spawn bash {}", script.display()))?;
+    require_success(&status, rel_path)
+}
+
+fn cargo_test_workspace() -> Result<()> {
+    let root = workspace_root()?;
+    let status = Command::new("cargo")
+        .args(["test", "--workspace", "--lib"])
+        .current_dir(&root)
+        .status()
+        .context("failed to spawn cargo test")?;
+    require_success(&status, "cargo test --workspace --lib")
+}
+
+fn require_success(status: &ExitStatus, what: &str) -> Result<()> {
+    if status.success() {
+        Ok(())
+    } else {
+        bail!(
+            "{what} exited with {}",
+            status
+                .code()
+                .map(|c| format!("status {c}"))
+                .unwrap_or_else(|| "no exit code (signal?)".to_owned())
+        )
+    }
+}
+
+fn print_audit_surface() -> Result<()> {
+    let root = workspace_root()?;
+    let readme = root.join("crates/ffi-uniffi/README.md");
+    let contents =
+        std::fs::read_to_string(&readme).with_context(|| format!("read {}", readme.display()))?;
+    print!("{contents}");
+    Ok(())
+}

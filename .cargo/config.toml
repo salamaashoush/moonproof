@@ -1,0 +1,9 @@
+# `cargo xtask <subcommand>` is the canonical entry point for build,
+# test, and lint orchestration in this workspace. The xtask crate
+# itself lives at `xtask/`; this alias dispatches every invocation
+# through it.
+#
+# See `xtask --help` for the full subcommand list, or the per-binding
+# notes in `crates/ffi-uniffi/README.md`.
+[alias]
+xtask = "run --quiet --package xtask --"
