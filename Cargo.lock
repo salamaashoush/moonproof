@@ -6140,22 +6140,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "midnight-coin-structure"
-version = "2.0.1"
-source = "git+https://github.com/midnightntwrk/midnight-ledger.git?branch=main#730dba0875e75bb317e3ac81200326ef634249be"
-dependencies = [
- "fake",
- "lazy_static",
- "midnight-base-crypto 1.0.0 (git+https://github.com/midnightntwrk/midnight-ledger.git?branch=main)",
- "midnight-serialize 1.0.0",
- "midnight-storage-core 1.1.0",
- "midnight-transient-crypto 2.0.1",
- "rand 0.8.5",
- "serde",
- "zeroize",
-]
-
-[[package]]
 name = "midnight-curves"
 version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6184,38 +6168,6 @@ dependencies = [
 
 [[package]]
 name = "midnight-ledger"
-version = "8.0.3"
-source = "git+https://github.com/midnightntwrk/midnight-ledger.git?branch=main#730dba0875e75bb317e3ac81200326ef634249be"
-dependencies = [
- "anyhow",
- "derive-where",
- "fake",
- "futures",
- "introspection",
- "introspection-derive",
- "is_sorted",
- "itertools",
- "lazy_static",
- "midnight-base-crypto 1.0.0 (git+https://github.com/midnightntwrk/midnight-ledger.git?branch=main)",
- "midnight-coin-structure 2.0.1 (git+https://github.com/midnightntwrk/midnight-ledger.git?branch=main)",
- "midnight-ledger-static 9.0.0 (git+https://github.com/midnightntwrk/midnight-ledger.git?branch=main)",
- "midnight-onchain-runtime 3.0.0",
- "midnight-serialize 1.0.0",
- "midnight-storage 2.0.1 (git+https://github.com/midnightntwrk/midnight-ledger.git?branch=main)",
- "midnight-transient-crypto 2.0.1",
- "midnight-zswap 8.0.3",
- "rand 0.8.5",
- "rayon",
- "serde",
- "sha2 0.10.9",
- "tokio",
- "tracing",
- "tracing-subscriber",
- "zeroize",
-]
-
-[[package]]
-name = "midnight-ledger"
 version = "8.1.0-rc.1"
 source = "git+https://github.com/midnightntwrk/midnight-ledger.git?branch=ledger-8#66802e9e63d649faeca1dd99eda3f20388b28658"
 dependencies = [
@@ -6229,14 +6181,14 @@ dependencies = [
  "itertools",
  "lazy_static",
  "midnight-base-crypto 1.0.0 (git+https://github.com/midnightntwrk/midnight-ledger.git?branch=ledger-8)",
- "midnight-coin-structure 2.0.1 (git+https://github.com/midnightntwrk/midnight-ledger.git?branch=ledger-8)",
- "midnight-ledger-static 9.0.0 (git+https://github.com/midnightntwrk/midnight-ledger.git?branch=ledger-8)",
- "midnight-onchain-runtime 3.1.0",
+ "midnight-coin-structure",
+ "midnight-ledger-static",
+ "midnight-onchain-runtime",
  "midnight-serialize 1.1.0",
- "midnight-storage 2.0.1 (git+https://github.com/midnightntwrk/midnight-ledger.git?branch=ledger-8)",
+ "midnight-storage",
  "midnight-transient-crypto 2.1.0",
  "midnight-zkir",
- "midnight-zswap 8.1.0-rc.1",
+ "midnight-zswap",
  "rand 0.8.5",
  "rayon",
  "reqwest 0.13.2",
@@ -6258,40 +6210,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "midnight-ledger-static"
-version = "9.0.0"
-source = "git+https://github.com/midnightntwrk/midnight-ledger.git?branch=main#730dba0875e75bb317e3ac81200326ef634249be"
-dependencies = [
- "proc-macro2",
- "quote 1.0.44",
-]
-
-[[package]]
-name = "midnight-onchain-runtime"
-version = "3.0.0"
-source = "git+https://github.com/midnightntwrk/midnight-ledger.git?branch=main#730dba0875e75bb317e3ac81200326ef634249be"
-dependencies = [
- "derive-where",
- "enum_index",
- "enum_index_derive",
- "fake",
- "hex",
- "konst 0.3.16",
- "lazy_static",
- "midnight-base-crypto 1.0.0 (git+https://github.com/midnightntwrk/midnight-ledger.git?branch=main)",
- "midnight-coin-structure 2.0.1 (git+https://github.com/midnightntwrk/midnight-ledger.git?branch=main)",
- "midnight-onchain-state 3.0.0 (git+https://github.com/midnightntwrk/midnight-ledger.git?branch=main)",
- "midnight-onchain-vm 3.0.0",
- "midnight-serialize 1.0.0",
- "midnight-storage 2.0.1 (git+https://github.com/midnightntwrk/midnight-ledger.git?branch=main)",
- "midnight-transient-crypto 2.0.1",
- "rand 0.8.5",
- "serde",
- "serde_bytes",
- "tracing",
-]
-
-[[package]]
 name = "midnight-onchain-runtime"
 version = "3.1.0"
 source = "git+https://github.com/midnightntwrk/midnight-ledger.git?branch=ledger-8#66802e9e63d649faeca1dd99eda3f20388b28658"
@@ -6304,11 +6222,11 @@ dependencies = [
  "konst 0.4.3",
  "lazy_static",
  "midnight-base-crypto 1.0.0 (git+https://github.com/midnightntwrk/midnight-ledger.git?branch=ledger-8)",
- "midnight-coin-structure 2.0.1 (git+https://github.com/midnightntwrk/midnight-ledger.git?branch=ledger-8)",
- "midnight-onchain-state 3.0.0 (git+https://github.com/midnightntwrk/midnight-ledger.git?branch=ledger-8)",
- "midnight-onchain-vm 3.1.0",
+ "midnight-coin-structure",
+ "midnight-onchain-state",
+ "midnight-onchain-vm",
  "midnight-serialize 1.1.0",
- "midnight-storage 2.0.1 (git+https://github.com/midnightntwrk/midnight-ledger.git?branch=ledger-8)",
+ "midnight-storage",
  "midnight-transient-crypto 2.1.0",
  "rand 0.8.5",
  "serde",
@@ -6325,50 +6243,11 @@ dependencies = [
  "fake",
  "hex",
  "midnight-base-crypto 1.0.0 (git+https://github.com/midnightntwrk/midnight-ledger.git?branch=ledger-8)",
- "midnight-coin-structure 2.0.1 (git+https://github.com/midnightntwrk/midnight-ledger.git?branch=ledger-8)",
+ "midnight-coin-structure",
  "midnight-serialize 1.1.0",
- "midnight-storage 2.0.1 (git+https://github.com/midnightntwrk/midnight-ledger.git?branch=ledger-8)",
+ "midnight-storage",
  "midnight-transient-crypto 2.1.0",
  "rand 0.8.5",
- "serde",
- "serde_bytes",
-]
-
-[[package]]
-name = "midnight-onchain-state"
-version = "3.0.0"
-source = "git+https://github.com/midnightntwrk/midnight-ledger.git?branch=main#730dba0875e75bb317e3ac81200326ef634249be"
-dependencies = [
- "derive-where",
- "fake",
- "hex",
- "midnight-base-crypto 1.0.0 (git+https://github.com/midnightntwrk/midnight-ledger.git?branch=main)",
- "midnight-coin-structure 2.0.1 (git+https://github.com/midnightntwrk/midnight-ledger.git?branch=main)",
- "midnight-serialize 1.0.0",
- "midnight-storage 2.0.1 (git+https://github.com/midnightntwrk/midnight-ledger.git?branch=main)",
- "midnight-transient-crypto 2.0.1",
- "rand 0.8.5",
- "serde",
- "serde_bytes",
-]
-
-[[package]]
-name = "midnight-onchain-vm"
-version = "3.0.0"
-source = "git+https://github.com/midnightntwrk/midnight-ledger.git?branch=main#730dba0875e75bb317e3ac81200326ef634249be"
-dependencies = [
- "derive-where",
- "fake",
- "hex",
- "konst 0.3.16",
- "midnight-base-crypto 1.0.0 (git+https://github.com/midnightntwrk/midnight-ledger.git?branch=main)",
- "midnight-coin-structure 2.0.1 (git+https://github.com/midnightntwrk/midnight-ledger.git?branch=main)",
- "midnight-onchain-state 3.0.0 (git+https://github.com/midnightntwrk/midnight-ledger.git?branch=main)",
- "midnight-serialize 1.0.0",
- "midnight-storage 2.0.1 (git+https://github.com/midnightntwrk/midnight-ledger.git?branch=main)",
- "midnight-transient-crypto 2.0.1",
- "rand 0.8.5",
- "rpds 0.13.0",
  "serde",
  "serde_bytes",
 ]
@@ -6383,13 +6262,13 @@ dependencies = [
  "hex",
  "konst 0.4.3",
  "midnight-base-crypto 1.0.0 (git+https://github.com/midnightntwrk/midnight-ledger.git?branch=ledger-8)",
- "midnight-coin-structure 2.0.1 (git+https://github.com/midnightntwrk/midnight-ledger.git?branch=ledger-8)",
- "midnight-onchain-state 3.0.0 (git+https://github.com/midnightntwrk/midnight-ledger.git?branch=ledger-8)",
+ "midnight-coin-structure",
+ "midnight-onchain-state",
  "midnight-serialize 1.1.0",
- "midnight-storage 2.0.1 (git+https://github.com/midnightntwrk/midnight-ledger.git?branch=ledger-8)",
+ "midnight-storage",
  "midnight-transient-crypto 2.1.0",
  "rand 0.8.5",
- "rpds 1.2.0",
+ "rpds",
  "serde",
  "serde_bytes",
 ]
@@ -6470,24 +6349,6 @@ dependencies = [
  "midnight-base-crypto 1.0.0 (git+https://github.com/midnightntwrk/midnight-ledger.git?branch=ledger-8)",
  "midnight-serialize 1.1.0",
  "midnight-storage-core 1.2.0",
- "parking_lot 0.12.5",
- "rand 0.8.5",
- "serde",
- "sha2 0.10.9",
- "sysinfo",
- "tempfile",
-]
-
-[[package]]
-name = "midnight-storage"
-version = "2.0.1"
-source = "git+https://github.com/midnightntwrk/midnight-ledger.git?branch=main#730dba0875e75bb317e3ac81200326ef634249be"
-dependencies = [
- "crypto",
- "derive-where",
- "midnight-base-crypto 1.0.0 (git+https://github.com/midnightntwrk/midnight-ledger.git?branch=main)",
- "midnight-serialize 1.0.0",
- "midnight-storage-core 1.1.0",
  "parking_lot 0.12.5",
  "rand 0.8.5",
  "serde",
@@ -6685,30 +6546,6 @@ dependencies = [
 
 [[package]]
 name = "midnight-zswap"
-version = "8.0.3"
-source = "git+https://github.com/midnightntwrk/midnight-ledger.git?branch=main#730dba0875e75bb317e3ac81200326ef634249be"
-dependencies = [
- "derive-where",
- "fake",
- "futures",
- "is_sorted",
- "itertools",
- "lazy_static",
- "midnight-base-crypto 1.0.0 (git+https://github.com/midnightntwrk/midnight-ledger.git?branch=main)",
- "midnight-coin-structure 2.0.1 (git+https://github.com/midnightntwrk/midnight-ledger.git?branch=main)",
- "midnight-ledger-static 9.0.0 (git+https://github.com/midnightntwrk/midnight-ledger.git?branch=main)",
- "midnight-onchain-runtime 3.0.0",
- "midnight-serialize 1.0.0",
- "midnight-storage 2.0.1 (git+https://github.com/midnightntwrk/midnight-ledger.git?branch=main)",
- "midnight-transient-crypto 2.0.1",
- "rand 0.8.5",
- "serde",
- "tracing",
- "zeroize",
-]
-
-[[package]]
-name = "midnight-zswap"
 version = "8.1.0-rc.1"
 source = "git+https://github.com/midnightntwrk/midnight-ledger.git?branch=ledger-8#66802e9e63d649faeca1dd99eda3f20388b28658"
 dependencies = [
@@ -6719,11 +6556,11 @@ dependencies = [
  "itertools",
  "lazy_static",
  "midnight-base-crypto 1.0.0 (git+https://github.com/midnightntwrk/midnight-ledger.git?branch=ledger-8)",
- "midnight-coin-structure 2.0.1 (git+https://github.com/midnightntwrk/midnight-ledger.git?branch=ledger-8)",
- "midnight-ledger-static 9.0.0 (git+https://github.com/midnightntwrk/midnight-ledger.git?branch=ledger-8)",
- "midnight-onchain-runtime 3.1.0",
+ "midnight-coin-structure",
+ "midnight-ledger-static",
+ "midnight-onchain-runtime",
  "midnight-serialize 1.1.0",
- "midnight-storage 2.0.1 (git+https://github.com/midnightntwrk/midnight-ledger.git?branch=ledger-8)",
+ "midnight-storage",
  "midnight-transient-crypto 2.1.0",
  "rand 0.8.5",
  "serde",
@@ -6825,13 +6662,13 @@ dependencies = [
  "futures",
  "hex",
  "midnight-base-crypto 1.0.0 (git+https://github.com/midnightntwrk/midnight-ledger.git?branch=ledger-8)",
- "midnight-coin-structure 2.0.1 (git+https://github.com/midnightntwrk/midnight-ledger.git?branch=ledger-8)",
- "midnight-ledger 8.1.0-rc.1",
- "midnight-onchain-runtime 3.1.0",
+ "midnight-coin-structure",
+ "midnight-ledger",
+ "midnight-onchain-runtime",
  "midnight-serialize 1.1.0",
- "midnight-storage 2.0.1 (git+https://github.com/midnightntwrk/midnight-ledger.git?branch=ledger-8)",
+ "midnight-storage",
  "midnight-transient-crypto 2.1.0",
- "midnight-zswap 8.1.0-rc.1",
+ "midnight-zswap",
  "moonproof-ffi-core",
  "moonproof-indexer-client",
  "moonproof-keystore",
@@ -6921,10 +6758,10 @@ name = "moonproof-native-wallet"
 version = "0.1.0"
 dependencies = [
  "hex",
- "midnight-base-crypto 1.0.0 (git+https://github.com/midnightntwrk/midnight-ledger.git?branch=main)",
- "midnight-ledger 8.0.3",
- "midnight-serialize 1.0.0",
- "midnight-zswap 8.0.3",
+ "midnight-base-crypto 1.0.0 (git+https://github.com/midnightntwrk/midnight-ledger.git?branch=ledger-8)",
+ "midnight-ledger",
+ "midnight-serialize 1.1.0",
+ "midnight-zswap",
  "moonproof-wallet",
  "napi",
  "napi-build",
@@ -6957,13 +6794,13 @@ dependencies = [
  "lru 0.12.5",
  "midnight-base-crypto 1.0.0 (git+https://github.com/midnightntwrk/midnight-ledger.git?branch=ledger-8)",
  "midnight-curves",
- "midnight-ledger 8.1.0-rc.1",
+ "midnight-ledger",
  "midnight-proofs",
  "midnight-serialize 1.1.0",
  "midnight-transient-crypto 2.1.0",
  "midnight-zk-stdlib",
  "midnight-zkir",
- "midnight-zswap 8.1.0-rc.1",
+ "midnight-zswap",
  "parking_lot 0.12.5",
  "rand 0.8.5",
  "serde",
@@ -6984,14 +6821,14 @@ dependencies = [
  "hex",
  "hmac 0.12.1",
  "midnight-base-crypto 1.0.0 (git+https://github.com/midnightntwrk/midnight-ledger.git?branch=ledger-8)",
- "midnight-coin-structure 2.0.1 (git+https://github.com/midnightntwrk/midnight-ledger.git?branch=ledger-8)",
- "midnight-ledger 8.1.0-rc.1",
- "midnight-onchain-runtime 3.1.0",
+ "midnight-coin-structure",
+ "midnight-ledger",
+ "midnight-onchain-runtime",
  "midnight-serialize 1.1.0",
- "midnight-storage 2.0.1 (git+https://github.com/midnightntwrk/midnight-ledger.git?branch=ledger-8)",
+ "midnight-storage",
  "midnight-transient-crypto 2.1.0",
  "midnight-zkir",
- "midnight-zswap 8.1.0-rc.1",
+ "midnight-zswap",
  "moonproof-indexer-client",
  "moonproof-node-client",
  "moonproof-prover",
@@ -7030,11 +6867,11 @@ dependencies = [
  "ethnum",
  "hex",
  "midnight-base-crypto 1.0.0 (git+https://github.com/midnightntwrk/midnight-ledger.git?branch=ledger-8)",
- "midnight-coin-structure 2.0.1 (git+https://github.com/midnightntwrk/midnight-ledger.git?branch=ledger-8)",
- "midnight-ledger 8.1.0-rc.1",
- "midnight-onchain-runtime 3.1.0",
+ "midnight-coin-structure",
+ "midnight-ledger",
+ "midnight-onchain-runtime",
  "midnight-serialize 1.1.0",
- "midnight-storage 2.0.1 (git+https://github.com/midnightntwrk/midnight-ledger.git?branch=ledger-8)",
+ "midnight-storage",
  "midnight-transient-crypto 2.1.0",
  "moonproof-runtime",
  "moonproof-runtime-ir",
@@ -7096,14 +6933,14 @@ dependencies = [
  "hex",
  "indexmap",
  "midnight-base-crypto 1.0.0 (git+https://github.com/midnightntwrk/midnight-ledger.git?branch=ledger-8)",
- "midnight-coin-structure 2.0.1 (git+https://github.com/midnightntwrk/midnight-ledger.git?branch=ledger-8)",
- "midnight-ledger 8.1.0-rc.1",
- "midnight-onchain-runtime 3.1.0",
+ "midnight-coin-structure",
+ "midnight-ledger",
+ "midnight-onchain-runtime",
  "midnight-serialize 1.1.0",
- "midnight-storage 2.0.1 (git+https://github.com/midnightntwrk/midnight-ledger.git?branch=ledger-8)",
+ "midnight-storage",
  "midnight-transient-crypto 2.1.0",
  "midnight-zkir",
- "midnight-zswap 8.1.0-rc.1",
+ "midnight-zswap",
  "moonproof-indexer-client",
  "moonproof-node-client",
  "moonproof-prover",
@@ -9203,15 +9040,6 @@ name = "roxmltree"
 version = "0.20.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6c20b6793b5c2fa6553b250154b78d6d0db37e72700ae35fad9387a46f487c97"
-
-[[package]]
-name = "rpds"
-version = "0.13.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9bd6ce569b15c331b1e5fd8cf6adb0bf240678b5f0cdc4d0f41e11683f6feba9"
-dependencies = [
- "archery 0.5.0",
-]
 
 [[package]]
 name = "rpds"

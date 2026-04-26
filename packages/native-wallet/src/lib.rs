@@ -25,6 +25,7 @@ pub mod abstractions;
 pub mod address;
 pub mod hd;
 pub mod midnight_keys;
+pub mod state;
 pub mod types;
 
 use napi_derive::napi;
