@@ -59,8 +59,12 @@ src/
     ├── midnight_keys.rs          — ZswapSecretKeys / Dust{Public,Secret}Key
     ├── shielded.rs               — ShieldedState + transfer recipe
     ├── shielded_balances.rs      — shielded balances projections
+    ├── shielded_ledger.rs        — build_shielded_offer / _transaction
+    ├── shielded_sync.rs          — decode_zswap_event / replay_hex_zswap_events
+    ├── testing.rs                — FundedTestWallet + GENESIS_MINT_WALLET_SEED_HEX
     ├── types.rs                  — TokenType / SimpleCoin / TransactionCostModel
-    └── unshielded.rs             — UnshieldedState + transfer recipe
+    ├── unshielded.rs             — UnshieldedState + transfer recipe
+    └── unshielded_sync.rs        — decode_and_extract_for_owner / synthesize_claim
 ```
 
 ## Public surface — per-module index
@@ -300,6 +304,25 @@ applicators directly: `is_pending_spend`, `commitment_for`,
 `apply_failed_offer`, `watch_for`. Free function
 `shielded_nullifier_for(coin_bytes, secret_keys)` derives a
 nullifier without a state handle.
+
+Shielded ledger adapter (no proving): `build_shielded_offer(state,
+secret_keys, recipe, segment)` + `build_shielded_transaction(offer,
+network)` + `serialize_finalized_shielded_transaction(tx)`.
+
+Shielded sync (no proving): `decode_zswap_event(hex)` +
+`replay_hex_zswap_events(state, keys, hex_events)`.
+
+Unshielded sync (no proving):
+`unshielded_decode_and_extract_for_owner(tx, owner, token?)` +
+`unshielded_synthesize_claim_rewards_utxo(tx, target_owner)`.
+
+Dust state lifecycle: `is_pending`, `apply_failed`,
+`revert_transaction`, plus the free `dust_state_restore` rebuild
+helper.
+
+Testing: `FundedTestWallet.genesis(network)` /
+`FundedTestWallet.from_hex_seed(hex, network)` +
+`genesis_mint_wallet_seed_hex()`.
 
 ### Provider safety properties — RFC-mandated invariants
 
