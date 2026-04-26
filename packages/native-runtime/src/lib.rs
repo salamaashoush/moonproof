@@ -18,7 +18,10 @@
 //!   `submit_remove_verifier_key_tx` /
 //!   `submit_replace_authority_tx` + `MaintenanceFeeBalancingConfig`
 //!   + `ttl_one_hour_secs` + `contract_address_to_hex`.
+//! - [`bundled`] — typed `Deployed*` handles for the four shipped
+//!   reference contracts (Counter / Registry / Mint / Vault).
 
+pub mod bundled;
 pub mod callbacks;
 pub mod entry_points;
 pub mod ir;
