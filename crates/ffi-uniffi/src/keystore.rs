@@ -107,7 +107,10 @@ pub trait SigningProvider: Send + Sync {
 ///
 /// The async marker lets hosts `await` the result without blocking
 /// their event loop while the per-call work progresses. It does NOT
-/// authorize parallelism in the host signer.
+/// authorize parallelism in the host signer. Hosts that *do* want
+/// parallel signing (because their key material is thread-safe and
+/// their per-call work is expensive) opt in via
+/// [`ParallelSigningProvider`] + [`sign_payloads_parallel`].
 #[uniffi::export(async_runtime = "tokio")]
 pub async fn sign_payloads(
     provider: Box<dyn SigningProvider>,
@@ -129,6 +132,62 @@ pub async fn sign_payloads(
             .map_err(|e| SigningError::Internal {
                 details: format!("join error: {e}"),
             })??;
+        signatures.push(signature);
+    }
+    Ok(signatures)
+}
+
+/// Opt-in parallel-signing trait. Hosts that implement this commit to
+/// safely handling concurrent `sign` calls — their per-key nonce
+/// counter / keystream / hardware token must be thread-safe.
+///
+/// **Why a separate trait, not a flag on `SigningProvider`?** RFC 0001
+/// §"`Send + Sync` is load-bearing" is explicit: serial-by-default is
+/// the safe baseline, and opting into parallelism must be a
+/// trait-level affirmative act so a host can't accidentally upgrade
+/// their existing serial implementation by changing one constructor
+/// argument. The two traits are intentionally distinct types.
+///
+/// `Send + Sync` is mandated by UniFFI's callback-interface codegen
+/// and is doubly load-bearing here — without it, the parallel
+/// dispatch in [`sign_payloads_parallel`] couldn't share the
+/// `Arc<dyn ParallelSigningProvider>` across worker threads.
+#[uniffi::export(callback_interface)]
+pub trait ParallelSigningProvider: Send + Sync {
+    /// Sign `payload`. Implementations MUST be safe to call
+    /// concurrently from multiple threads.
+    fn sign(&self, payload: Arc<SecretBytes>) -> Result<Vec<u8>, SigningError>;
+}
+
+/// Parallel variant of [`sign_payloads`]. Calls into the host
+/// `ParallelSigningProvider` may run concurrently — hosts assert
+/// thread-safety by implementing the parallel trait rather than the
+/// serial one. Output order matches input order regardless of
+/// completion order.
+///
+/// Use this only when:
+/// 1. The host's signer is provably thread-safe (e.g. a hardware
+///    token with internal serialization, or a deterministic
+///    keyed hash like HMAC).
+/// 2. Per-call work is expensive enough that parallelism is worth
+///    the risk surface.
+#[uniffi::export(async_runtime = "tokio")]
+pub async fn sign_payloads_parallel(
+    provider: Box<dyn ParallelSigningProvider>,
+    payloads: Vec<Vec<u8>>,
+) -> Result<Vec<Vec<u8>>, SigningError> {
+    let provider: Arc<dyn ParallelSigningProvider> = Arc::from(provider);
+    let mut handles = Vec::with_capacity(payloads.len());
+    for payload in payloads {
+        let provider = Arc::clone(&provider);
+        let secret = SecretBytes::build(payload);
+        handles.push(tokio::task::spawn_blocking(move || provider.sign(secret)));
+    }
+    let mut signatures = Vec::with_capacity(handles.len());
+    for h in handles {
+        let signature = h.await.map_err(|e| SigningError::Internal {
+            details: format!("join error: {e}"),
+        })??;
         signatures.push(signature);
     }
     Ok(signatures)
