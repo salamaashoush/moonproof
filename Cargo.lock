@@ -6747,6 +6747,7 @@ dependencies = [
 name = "moonproof-native-runtime"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "hex",
  "midnight-base-crypto 1.0.0 (git+https://github.com/midnightntwrk/midnight-ledger.git?branch=ledger-8)",
  "midnight-coin-structure",
@@ -6758,6 +6759,7 @@ dependencies = [
  "moonproof-prover",
  "moonproof-runtime",
  "moonproof-runtime-ir",
+ "moonproof-runtime-ir-driver",
  "moonproof-wallet",
  "napi",
  "napi-build",

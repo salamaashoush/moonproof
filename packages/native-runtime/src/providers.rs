@@ -392,6 +392,38 @@ impl ContractProvidersBuilder {
         self.state.lock().expect("builder lock poisoned").midnight = Some(provider.as_runtime());
     }
 
+    // ----------------------------------------------------------------
+    // Host-callback variants — set_* methods take a JsXxxProvider
+    // backed by ThreadsafeFunction callbacks the host implemented in
+    // JS. Each call replaces whatever the matching `use_*` may have
+    // installed previously.
+    // ----------------------------------------------------------------
+
+    #[napi]
+    pub fn set_proof(&self, provider: &crate::callbacks::JsProofProvider) {
+        self.state.lock().expect("builder lock poisoned").proof = Some(provider.as_runtime());
+    }
+
+    #[napi]
+    pub fn set_wallet(&self, provider: &crate::callbacks::JsWalletProvider) {
+        self.state.lock().expect("builder lock poisoned").wallet = Some(provider.as_runtime());
+    }
+
+    #[napi]
+    pub fn set_midnight(&self, provider: &crate::callbacks::JsMidnightProvider) {
+        self.state.lock().expect("builder lock poisoned").midnight = Some(provider.as_runtime());
+    }
+
+    #[napi]
+    pub fn set_zk_config(&self, provider: &crate::callbacks::JsZkConfigProvider) {
+        self.state.lock().expect("builder lock poisoned").zk_config = Some(provider.as_runtime());
+    }
+
+    #[napi]
+    pub fn set_logger(&self, provider: &crate::callbacks::JsLoggerProvider) {
+        self.state.lock().expect("builder lock poisoned").logger = Some(provider.as_runtime());
+    }
+
     /// Validate every slot is populated and assemble the bundle.
     #[napi]
     pub fn build(&self) -> Result<ContractProviders> {

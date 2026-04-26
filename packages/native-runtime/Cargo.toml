@@ -17,9 +17,11 @@ napi-derive = { version = "3.0.0", default-features = false, features = ["type-d
 # the runtime crate itself drives contract deploy / call pipelines.
 moonproof-runtime-ir = { path = "../../crates/runtime-ir" }
 moonproof-runtime = { workspace = true }
+moonproof-runtime-ir-driver = { workspace = true }
 moonproof-prover = { workspace = true }
 moonproof-node-client = { workspace = true }
 moonproof-wallet = { workspace = true }
+async-trait = "0.1"
 midnight-base-crypto = { workspace = true }
 midnight-coin-structure = { workspace = true }
 midnight-ledger = { workspace = true }
@@ -32,8 +34,9 @@ serde_json = { workspace = true }
 hex = "0.4"
 url = "2"
 
-# Async runtime
-tokio = { version = "1", features = ["rt"] }
+# Async runtime — block_in_place + Handle::current.block_on need
+# rt-multi-thread to avoid deadlocking the executor.
+tokio = { version = "1", features = ["rt", "rt-multi-thread"] }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 tokio = { version = "1", features = ["rt-multi-thread"] }
