@@ -115,6 +115,92 @@ private fun testSignPayloadsRefusalPropagates() = runBlocking {
 }
 
 // ---------------------------------------------------------------------------
+// Built-in providers — constructor reachability + error surfaces.
+// ---------------------------------------------------------------------------
+
+private fun testFacadeWalletZeroKeys() {
+    val provider = FacadeWalletProvider.zeroKeys()
+    val cpk = provider.coinPublicKey()
+    val epk = provider.encryptionPublicKey()
+    assertTrue("FacadeWalletProvider.zeroKeys coin pk all-zero", cpk.bytes.all { it == 0.toByte() })
+    assertTrue("FacadeWalletProvider.zeroKeys enc pk all-zero", epk.bytes.all { it == 0.toByte() })
+}
+
+private fun testFacadeWalletWithKeys() {
+    val cpk = ByteArray(32) { 0xAB.toByte() }
+    val epk = ByteArray(32) { 0xCD.toByte() }
+    val provider = FacadeWalletProvider(
+        coinPublicKey = CoinPublicKey(cpk),
+        encryptionPublicKey = EncPublicKey(epk),
+    )
+    assertTrue("FacadeWalletProvider preserves coin pk", provider.coinPublicKey().bytes.contentEquals(cpk))
+    assertTrue("FacadeWalletProvider preserves enc pk", provider.encryptionPublicKey().bytes.contentEquals(epk))
+}
+
+private fun testFacadeWalletRejectsShortKey() {
+    var caught = false
+    try {
+        FacadeWalletProvider(
+            coinPublicKey = CoinPublicKey(ByteArray(4)),
+            encryptionPublicKey = EncPublicKey(ByteArray(32)),
+        )
+    } catch (e: uniffi.moonproof.RuntimeException.Runtime) {
+        // Kotlin renames the FFI `RuntimeError` to `RuntimeException2`
+        // because `RuntimeError` collides with kotlin.RuntimeException.
+        caught = true
+    } catch (e: Exception) {
+        // Some bindgen versions surface the typed error as the bare
+        // exception. Accept any exception bearing the expected message.
+        if (e.message?.contains("32 bytes") == true) caught = true
+    }
+    assertTrue("FacadeWalletProvider rejects 4-byte coin pk", caught)
+}
+
+private fun testFilesystemZkConfigRoot() {
+    val provider = FileSystemZkConfigProvider("/tmp/moonproof-test-fixture")
+    assertEquals("FileSystemZkConfigProvider.root round-trips", provider.root(), "/tmp/moonproof-test-fixture")
+}
+
+private fun testInMemoryPrivateStateConstructs() {
+    val provider = InMemoryPrivateStateProvider()
+    assertTrue("InMemoryPrivateStateProvider() succeeds", provider != null)
+}
+
+private fun testIndexerPublicDataConstructs() {
+    val provider = IndexerPublicDataProvider("http://127.0.0.1:65535")
+    assertTrue("IndexerPublicDataProvider() succeeds", provider != null)
+}
+
+private fun testIndexerPublicDataRejectsBadUrl() {
+    var caught = false
+    try {
+        IndexerPublicDataProvider("not a url")
+    } catch (e: IndexerException.Http) {
+        caught = true
+    } catch (e: Exception) {
+        if (e.message?.contains("invalid") == true) caught = true
+    }
+    assertTrue("IndexerPublicDataProvider rejects garbage URL", caught)
+}
+
+private fun testBuilderRejectsEmpty() = runBlocking {
+    val builder = ContractProvidersBuilder()
+    var caught = false
+    try {
+        builder.build()
+    } catch (e: uniffi.moonproof.RuntimeException.Runtime) {
+        caught = true
+        assertTrue(
+            "Builder error names the missing private_state slot",
+            (e.message ?: "").contains("private_state slot is empty"),
+        )
+    } catch (e: Exception) {
+        if (e.message?.contains("private_state") == true) caught = true
+    }
+    assertTrue("Empty builder.build() raises", caught)
+}
+
+// ---------------------------------------------------------------------------
 // main
 // ---------------------------------------------------------------------------
 
@@ -125,6 +211,14 @@ fun main() {
     testProverRejectsBadJson()
     testSignPayloadsHappyPath()
     testSignPayloadsRefusalPropagates()
+    testFacadeWalletZeroKeys()
+    testFacadeWalletWithKeys()
+    testFacadeWalletRejectsShortKey()
+    testFilesystemZkConfigRoot()
+    testInMemoryPrivateStateConstructs()
+    testIndexerPublicDataConstructs()
+    testIndexerPublicDataRejectsBadUrl()
+    testBuilderRejectsEmpty()
 
     println()
     if (failures == 0) {

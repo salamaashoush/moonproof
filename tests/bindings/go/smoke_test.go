@@ -150,3 +150,102 @@ func TestSignPayloadsRefusalPropagates(t *testing.T) {
 		t.Fatalf("expected SigningErrorRefused, got %T: %v", err, err)
 	}
 }
+
+// ---------------------------------------------------------------------------
+// Built-in providers — constructor reachability + error surfaces.
+// ---------------------------------------------------------------------------
+
+func TestFacadeWalletZeroKeys(t *testing.T) {
+	provider := moonproof.FacadeWalletProviderZeroKeys()
+	cpk := provider.CoinPublicKey()
+	epk := provider.EncryptionPublicKey()
+	for i, b := range cpk.Bytes {
+		if b != 0 {
+			t.Fatalf("zeroKeys coin pk[%d] = %x, want 0", i, b)
+		}
+	}
+	for i, b := range epk.Bytes {
+		if b != 0 {
+			t.Fatalf("zeroKeys enc pk[%d] = %x, want 0", i, b)
+		}
+	}
+}
+
+func TestFacadeWalletWithKeys(t *testing.T) {
+	cpk := make([]byte, 32)
+	for i := range cpk {
+		cpk[i] = 0xAB
+	}
+	epk := make([]byte, 32)
+	for i := range epk {
+		epk[i] = 0xCD
+	}
+	provider, err := moonproof.NewFacadeWalletProvider(
+		moonproof.CoinPublicKey{Bytes: cpk},
+		moonproof.EncPublicKey{Bytes: epk},
+	)
+	if err != nil {
+		t.Fatalf("NewFacadeWalletProvider: %v", err)
+	}
+	if string(provider.CoinPublicKey().Bytes) != string(cpk) {
+		t.Fatal("coin pk did not round-trip")
+	}
+	if string(provider.EncryptionPublicKey().Bytes) != string(epk) {
+		t.Fatal("enc pk did not round-trip")
+	}
+}
+
+func TestFacadeWalletRejectsShortKey(t *testing.T) {
+	_, err := moonproof.NewFacadeWalletProvider(
+		moonproof.CoinPublicKey{Bytes: []byte{0, 1, 2, 3}},
+		moonproof.EncPublicKey{Bytes: make([]byte, 32)},
+	)
+	if err == nil {
+		t.Fatal("expected error, got nil")
+	}
+	if !errors.Is(err, moonproof.ErrRuntimeErrorRuntime) {
+		t.Fatalf("expected RuntimeErrorRuntime, got %T: %v", err, err)
+	}
+}
+
+func TestFilesystemZkConfigRoot(t *testing.T) {
+	provider := moonproof.NewFileSystemZkConfigProvider("/tmp/moonproof-test-fixture")
+	if got := provider.Root(); got != "/tmp/moonproof-test-fixture" {
+		t.Fatalf("Root = %q, want '/tmp/moonproof-test-fixture'", got)
+	}
+}
+
+func TestInMemoryPrivateStateConstructs(t *testing.T) {
+	_ = moonproof.NewInMemoryPrivateStateProvider()
+}
+
+func TestIndexerPublicDataConstructs(t *testing.T) {
+	_, err := moonproof.NewIndexerPublicDataProvider("http://127.0.0.1:65535")
+	if err != nil {
+		t.Fatalf("NewIndexerPublicDataProvider: %v", err)
+	}
+}
+
+func TestIndexerPublicDataRejectsBadUrl(t *testing.T) {
+	_, err := moonproof.NewIndexerPublicDataProvider("not a url")
+	if err == nil {
+		t.Fatal("expected error, got nil")
+	}
+	if !errors.Is(err, moonproof.ErrIndexerErrorHttp) {
+		t.Fatalf("expected IndexerErrorHttp, got %T: %v", err, err)
+	}
+}
+
+func TestBuilderRejectsEmpty(t *testing.T) {
+	builder := moonproof.NewContractProvidersBuilder()
+	_, err := builder.Build()
+	if err == nil {
+		t.Fatal("expected error from empty builder, got nil")
+	}
+	if !errors.Is(err, moonproof.ErrRuntimeErrorRuntime) {
+		t.Fatalf("expected RuntimeErrorRuntime, got %T: %v", err, err)
+	}
+	if !strings.Contains(err.Error(), "private_state slot is empty") {
+		t.Fatalf("expected message about private_state slot, got: %v", err)
+	}
+}

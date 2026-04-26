@@ -117,6 +117,86 @@ check("signPayloads happy path", asyncOK, asyncDetail)
 check("RefusingProvider raises SigningError.Refused", refusalCaught)
 
 // ---------------------------------------------------------------------------
+// Built-in providers — constructor reachability + error surfaces.
+// ---------------------------------------------------------------------------
+
+let zeroWallet = FacadeWalletProvider.zeroKeys()
+let zeroCpk = zeroWallet.coinPublicKey()
+let zeroEpk = zeroWallet.encryptionPublicKey()
+check("FacadeWalletProvider.zeroKeys coin pk all-zero", zeroCpk.bytes == Data(repeating: 0, count: 32))
+check("FacadeWalletProvider.zeroKeys enc pk all-zero", zeroEpk.bytes == Data(repeating: 0, count: 32))
+
+let cpkBytes = Data(repeating: 0xAB, count: 32)
+let epkBytes = Data(repeating: 0xCD, count: 32)
+do {
+    let provider = try FacadeWalletProvider(
+        coinPublicKey: CoinPublicKey(bytes: cpkBytes),
+        encryptionPublicKey: EncPublicKey(bytes: epkBytes)
+    )
+    check("FacadeWalletProvider preserves coin pk", provider.coinPublicKey().bytes == cpkBytes)
+    check("FacadeWalletProvider preserves enc pk", provider.encryptionPublicKey().bytes == epkBytes)
+} catch {
+    check("FacadeWalletProvider 32-byte construction succeeds", false, "got error: \(error)")
+}
+
+do {
+    _ = try FacadeWalletProvider(
+        coinPublicKey: CoinPublicKey(bytes: Data([0x00, 0x01, 0x02, 0x03])),
+        encryptionPublicKey: EncPublicKey(bytes: Data(repeating: 0, count: 32))
+    )
+    check("FacadeWalletProvider rejects 4-byte coin pk", false, "expected throw")
+} catch is RuntimeError {
+    check("FacadeWalletProvider rejects 4-byte coin pk via RuntimeError", true)
+} catch {
+    check("FacadeWalletProvider rejects 4-byte coin pk", false, "wrong type: \(error)")
+}
+
+let fsZk = FileSystemZkConfigProvider(root: "/tmp/moonproof-test-fixture")
+check("FileSystemZkConfigProvider.root round-trips", fsZk.root() == "/tmp/moonproof-test-fixture")
+
+_ = InMemoryPrivateStateProvider()
+check("InMemoryPrivateStateProvider() succeeds", true)
+
+do {
+    _ = try IndexerPublicDataProvider(baseUrl: "http://127.0.0.1:65535")
+    check("IndexerPublicDataProvider() succeeds", true)
+} catch {
+    check("IndexerPublicDataProvider() succeeds", false, "got: \(error)")
+}
+
+do {
+    _ = try IndexerPublicDataProvider(baseUrl: "not a url")
+    check("IndexerPublicDataProvider rejects garbage URL", false, "expected throw")
+} catch is IndexerError {
+    check("IndexerPublicDataProvider rejects garbage URL via IndexerError", true)
+} catch {
+    check("IndexerPublicDataProvider rejects garbage URL", false, "wrong type: \(error)")
+}
+
+let builderSemaphore = DispatchSemaphore(value: 0)
+var builderCaught = false
+var builderDetail = ""
+Task {
+    let builder = ContractProvidersBuilder()
+    do {
+        _ = try await builder.build()
+    } catch let error as RuntimeError {
+        builderCaught = true
+        switch error {
+        case .Runtime(let details):
+            if !details.contains("private_state slot is empty") {
+                builderDetail = "wrong message: \(details)"
+            }
+        }
+    } catch {
+        builderDetail = "wrong type: \(error)"
+    }
+    builderSemaphore.signal()
+}
+builderSemaphore.wait()
+check("Empty builder.build() raises RuntimeError", builderCaught, builderDetail)
+
+// ---------------------------------------------------------------------------
 // Exit code
 // ---------------------------------------------------------------------------
 
