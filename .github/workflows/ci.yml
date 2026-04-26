@@ -1,0 +1,77 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_INCREMENTAL: 0
+  CARGO_NET_RETRY: 10
+  RUSTUP_MAX_RETRIES: 10
+
+jobs:
+  rust:
+    name: cargo test + lints
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache cargo registry + target
+        uses: Swatinem/rust-cache@v2
+
+      # The Secret<T> Debug-derive gate. Cheap; runs first so a lint
+      # failure aborts before we burn time on the heavier test phase.
+      - name: cargo xtask check-debug-secrets
+        run: cargo xtask check-debug-secrets
+
+      - name: cargo build --workspace --lib
+        run: cargo build --workspace --lib
+
+      - name: cargo test --workspace --lib
+        run: cargo test --workspace --lib
+
+      - name: cargo clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+        continue-on-error: false
+
+  bindings:
+    name: per-binding smoke + cross-binding contract
+    runs-on: ubuntu-latest
+    needs: rust
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache cargo registry + target
+        uses: Swatinem/rust-cache@v2
+
+      # mise pins every host-language toolchain (Node 24, Go 1.23,
+      # JDK 21, Kotlin 2.0.21, Ruby 3.3, .NET 8, Swift 6.1.3) plus the
+      # NordSecurity bindgens (uniffi-bindgen-go, uniffi-bindgen-cs).
+      - name: Install mise
+        uses: jdx/mise-action@v2
+        with:
+          version: latest
+          cache: true
+
+      - name: mise install + setup-bindgens
+        run: |
+          mise install
+          mise run setup-bindgens || true
+
+      - name: Generate bindings
+        run: cargo xtask gen-bindings
+
+      - name: Run binding tests
+        run: cargo xtask test-bindings

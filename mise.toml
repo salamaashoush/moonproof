@@ -70,9 +70,21 @@ uniffi-bindgen-cs --version
 """
 
 [tasks.bindings]
-description = "Regenerate every UniFFI host-language binding from the UDL."
-run = "./scripts/generate-bindings.sh"
+description = "Regenerate every UniFFI host-language binding from the proc-macro-declared FFI surface in crates/ffi-uniffi."
+run = "cargo xtask gen-bindings"
 
 [tasks."bindings:test"]
 description = "Run per-language smoke tests + cross-binding contract suite for every binding."
-run = "./scripts/test-bindings.sh"
+run = "cargo xtask test-bindings"
+
+[tasks.test]
+description = "Run cargo test --workspace --lib via xtask."
+run = "cargo xtask test"
+
+[tasks."test:all"]
+description = "Run check-debug-secrets + cargo test + every binding test in dep order."
+run = "cargo xtask test-all"
+
+[tasks."check:debug-secrets"]
+description = "RFC 0001 §'Send + Sync is load-bearing' gate — fail if any binding-facing type auto-derives Debug while holding a Secret<T> field."
+run = "cargo xtask check-debug-secrets"
