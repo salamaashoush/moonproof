@@ -470,6 +470,39 @@ cargo build --workspace --lib
 ./scripts/test-bindings.sh        # per-binding smoke + cross-binding contract
 ```
 
+## Release
+
+```sh
+cargo xtask release-bindings 0.2.0           # bumps + tags
+cargo xtask release-bindings --dry-run 0.2.0 # preview without committing
+```
+
+`scripts/release-bindings.sh` rewrites the workspace
+`[workspace.package].version`, the per-NAPI-RS-package `Cargo.toml` +
+`package.json` versions, the Python `pyproject.toml` `[project].version`,
+and pins every `optionalDependencies` to the same value. Pushing the
+resulting tag triggers every publish workflow:
+
+| Channel       | Workflow                  | Output                                |
+|---------------|---------------------------|---------------------------------------|
+| npm           | `publish.yml`             | `@moonproof/native-proof` + `@moonproof/sdk` |
+| npm           | `publish-native.yml`      | `@moonproof/native-{wallet,runtime,indexer}` |
+| PyPI          | `publish-python.yml`      | `moonproof-X.Y.Z-py3-none-<plat>.whl` (six platforms) |
+| Maven Central | `publish-kotlin.yml`      | fat JAR (Maven Central staging — promote via Sonatype UI) |
+| GitHub Release| `publish-swift.yml`       | `moonproof.xcframework.zip` + `Package.swift` rewrite |
+| GitHub Release| `publish-go.yml`          | per-platform tarballs (`moonproof-go-vX.Y.Z-<platform>.tar.gz`) |
+
+Kotlin / Swift / Go don't have static versions in their manifests —
+the publish workflows derive the version from the tag at run time, so
+the release script doesn't need to touch them.
+
+.NET (NuGet) is BLOCKED upstream — `uniffi-bindgen-cs` caps at UniFFI
+0.29.4 while we target 0.31.x. Auto-resumes on the next bindgen
+release; no NuGet workflow ships until then.
+
+Ruby is intentionally skipped per RFC §"Maturity / risk profile" —
+`uniffi-bindgen-ruby` lacks callback-interface support upstream.
+
 The `tests/bindings/<lang>/` harnesses exercise the binding's own
 surface; `tests/contract/<lang>/` runs every scenario in
 `tests/contract/scenarios.json` against every binding so divergence

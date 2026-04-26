@@ -89,6 +89,25 @@ enum Cmd {
     /// Requires `python3 -m build` and `setuptools>=68` — install with
     /// `python3 -m pip install --user build` (or `mise install python:3.12 + pip install build` if running in a sandbox).
     BuildPythonWheel,
+
+    /// Synchronized version bump + tag across every Moonproof binding.
+    /// Wraps `scripts/release-bindings.sh`. Pass `--dry-run` to
+    /// preview the rewrites without committing.
+    ///
+    /// Usage:
+    ///   cargo xtask release-bindings 0.2.0
+    ///   cargo xtask release-bindings --dry-run 0.3.0
+    ///
+    /// The resulting tag triggers every publish workflow that keys
+    /// off `tags: ['v*']` (npm / PyPI / Maven Central / SwiftPM /
+    /// GitHub Releases for Go).
+    ReleaseBindings {
+        /// Pass-through args forwarded verbatim to
+        /// `scripts/release-bindings.sh` (typically the version,
+        /// optionally with `--dry-run`).
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
 }
 
 fn main() -> Result<()> {
@@ -108,7 +127,23 @@ fn main() -> Result<()> {
         Cmd::AuditSurface => print_audit_surface(),
         Cmd::AuditSurfaceList => audit_surface::run(&workspace_root()?),
         Cmd::BuildPythonWheel => build_python_wheel(),
+        Cmd::ReleaseBindings { args } => release_bindings(args),
     }
+}
+
+fn release_bindings(args: Vec<String>) -> Result<()> {
+    let root = workspace_root()?;
+    let script = root.join("scripts/release-bindings.sh");
+    if !script.exists() {
+        bail!("script not found: {}", script.display());
+    }
+    let status = Command::new("bash")
+        .arg(&script)
+        .args(&args)
+        .current_dir(&root)
+        .status()
+        .with_context(|| format!("failed to spawn bash {}", script.display()))?;
+    require_success(&status, "scripts/release-bindings.sh")
 }
 
 fn build_python_wheel() -> Result<()> {
