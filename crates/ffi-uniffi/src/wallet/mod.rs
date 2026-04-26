@@ -24,6 +24,7 @@ pub mod hd;
 pub mod midnight_keys;
 pub mod shielded;
 pub mod shielded_balances;
+pub mod shielded_sync;
 pub mod testing;
 pub mod types;
 pub mod unshielded;

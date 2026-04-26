@@ -49,6 +49,15 @@ impl ShieldedState {
             .clone()
     }
 
+    /// Wrap an already-constructed `RustShieldedState` in the FFI
+    /// Object. Used by sync helpers that produce a fresh state and
+    /// hand it back to the host.
+    pub(crate) fn from_inner(inner: RustShieldedState) -> Self {
+        Self {
+            inner: Mutex::new(inner),
+        }
+    }
+
     fn read<R, F>(&self, f: F) -> R
     where
         F: FnOnce(&RustShieldedState) -> R,
