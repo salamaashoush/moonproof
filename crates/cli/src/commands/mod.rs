@@ -1,0 +1,45 @@
+//! Top-level command dispatcher.
+//!
+//! Two commands are wired end-to-end in this build: `completions` and
+//! `version`. The remaining subcommand handlers return an explicit
+//! `not-implemented` error — each one is replaced by a follow-up
+//! commit that wires the real behaviour. The error path is
+//! deliberate: the binary refuses to fake success, so users (and CI)
+//! see exactly which surfaces have shipped.
+
+use anyhow::{bail, Result};
+
+use crate::cli::{Cli, Command};
+
+mod completions;
+mod version;
+
+pub fn dispatch(cli: Cli) -> Result<()> {
+    let verbose = cli.verbose > 0;
+    match cli.command {
+        Command::Completions(args) => {
+            completions::run(&args);
+            Ok(())
+        }
+        Command::Version(args) => {
+            version::run(&args, verbose);
+            Ok(())
+        }
+
+        Command::Init(_) => not_yet_wired("init"),
+        Command::Dev(_) => not_yet_wired("dev"),
+        Command::Wallet(_) => not_yet_wired("wallet"),
+        Command::Keystore(_) => not_yet_wired("keystore"),
+        Command::Faucet(_) => not_yet_wired("faucet"),
+        Command::Toolchain(_) => not_yet_wired("toolchain"),
+        Command::Doctor(_) => not_yet_wired("doctor"),
+        Command::Config(_) => not_yet_wired("config"),
+    }
+}
+
+fn not_yet_wired(name: &str) -> Result<()> {
+    bail!(
+        "`moonproof {name}` is not implemented in this build of the binary; \
+         install a newer release once the corresponding handler ships"
+    )
+}

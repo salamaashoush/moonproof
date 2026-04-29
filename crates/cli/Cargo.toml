@@ -1,0 +1,27 @@
+[package]
+name = "moonproof-cli"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+description = "moonproof — single-binary CLI for the Compact contract dev workflow on Midnight (project scaffolding, harness lifecycle, keystore, wallet, faucet, toolchain, diagnostics)."
+build = "build.rs"
+
+[[bin]]
+name = "moonproof"
+path = "src/main.rs"
+
+[dependencies]
+clap = { workspace = true }
+clap_complete = { workspace = true }
+anyhow = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+
+[build-dependencies]
+vergen-gix = { workspace = true }
+anyhow = { workspace = true }
+
+[lints]
+workspace = true

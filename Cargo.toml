@@ -12,6 +12,7 @@ members = [
     "crates/test-fixtures",
     "crates/app",
     "crates/keystore",
+    "crates/cli",
     "crates/ffi-uniffi",
     "packages/native-proof",
     "packages/native-wallet",
@@ -103,7 +104,16 @@ ethnum = { version = "1.5", features = ["serde"] }
 
 # Logging and tracing
 tracing = "0.1"
-tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
+
+# CLI argument parsing + shell completion generation.
+clap = { version = "4", features = ["derive", "env"] }
+clap_complete = "4"
+
+# Build-time stamping of binary identity (git sha, build timestamp,
+# rustc version, cargo profile). Exact patch pin — vergen's API has
+# changed shape between minor versions.
+vergen-gix = { version = "=9.1.0", features = ["build", "cargo", "rustc"] }
 
 # GUI
 dioxus = { version = "0.7", features = ["router"] }

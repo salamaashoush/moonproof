@@ -1,0 +1,865 @@
+//! `clap` definitions for every `moonproof` subcommand.
+//!
+//! This file owns the **shape** of the CLI surface: argument names,
+//! types, mutual-exclusion groups, defaults. Behaviour lives in
+//! [`crate::commands`].
+
+use std::path::PathBuf;
+use std::time::Duration;
+
+use clap::{ArgGroup, Args, Parser, Subcommand, ValueEnum};
+
+use crate::logging::LogFormat;
+
+const LONG_ABOUT: &str = "\
+moonproof — single-binary toolchain for the Compact contract dev workflow on Midnight.
+
+Bring up the local harness, manage encrypted keystores (with optional
+OS keychain caching and Ledger hardware-wallet signing), fund local-dev
+accounts, install pinned compactc toolchains, and diagnose the lot —
+all from one binary, against Docker / Podman / Colima.
+
+Run `moonproof <COMMAND> --help` for command-specific help.";
+
+#[derive(Debug, Parser)]
+#[command(
+    name = "moonproof",
+    bin_name = "moonproof",
+    version,
+    about = "Compact contract dev workflow CLI for Midnight",
+    long_about = LONG_ABOUT,
+    propagate_version = true,
+    disable_help_subcommand = true,
+)]
+pub struct Cli {
+    /// Increase log verbosity (-v = debug, -vv = trace).
+    #[arg(short = 'v', long = "verbose", action = clap::ArgAction::Count, global = true)]
+    pub verbose: u8,
+
+    /// Decrease log verbosity (-q = warn, -qq = error).
+    #[arg(short = 'q', long = "quiet", action = clap::ArgAction::Count, global = true)]
+    pub quiet: u8,
+
+    /// Log output format.
+    #[arg(long = "log-format", value_enum, default_value_t = LogFormat::Human, global = true)]
+    pub log_format: LogFormat,
+
+    /// Bypass the OS keychain for this invocation; never read a cached
+    /// unlock and never store a new one.
+    #[arg(long = "no-keychain", global = true)]
+    pub no_keychain: bool,
+
+    #[command(subcommand)]
+    pub command: Command,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum Command {
+    /// Scaffold a new moonproof project.
+    Init(InitArgs),
+    /// Manage the local-dev container harness.
+    Dev(DevArgs),
+    /// Create and manage wallets, accounts, balances, transfers.
+    Wallet(WalletArgs),
+    /// Format-level keystore operations (advanced).
+    Keystore(KeystoreArgs),
+    /// Fund a local-dev wallet, account, or address from the genesis seed.
+    Faucet(FaucetArgs),
+    /// Install and select pinned compactc toolchain versions.
+    Toolchain(ToolchainArgs),
+    /// Run diagnostic checks on the local environment.
+    Doctor(DoctorArgs),
+    /// Read, write, and inspect layered moonproof configuration.
+    Config(ConfigArgs),
+    /// Generate shell completion scripts.
+    Completions(CompletionsArgs),
+    /// Print version, build, and toolchain identity.
+    Version(VersionArgs),
+}
+
+// ---------- shared enums ----------
+
+#[derive(Copy, Clone, Debug, PartialEq, Eq, ValueEnum)]
+#[value(rename_all = "lowercase")]
+pub enum Language {
+    Rust,
+    Typescript,
+    Python,
+    Go,
+    Kotlin,
+    Swift,
+    Csharp,
+}
+
+#[derive(Copy, Clone, Debug, PartialEq, Eq, ValueEnum)]
+#[value(rename_all = "lowercase")]
+pub enum Scope {
+    Project,
+    User,
+}
+
+#[derive(Copy, Clone, Debug, PartialEq, Eq, ValueEnum)]
+#[value(rename_all = "lowercase")]
+pub enum ScopeQuery {
+    Project,
+    User,
+    Both,
+}
+
+#[derive(Copy, Clone, Debug, PartialEq, Eq, ValueEnum)]
+#[value(rename_all = "lowercase")]
+pub enum TableJson {
+    Table,
+    Json,
+}
+
+#[derive(Copy, Clone, Debug, PartialEq, Eq, ValueEnum)]
+#[value(rename_all = "lowercase")]
+pub enum PubkeyFormat {
+    Bech32,
+    Hex,
+    Json,
+}
+
+#[derive(Copy, Clone, Debug, PartialEq, Eq, ValueEnum)]
+#[value(rename_all = "lowercase")]
+pub enum ConfigFormat {
+    Table,
+    Json,
+    Toml,
+}
+
+#[derive(Copy, Clone, Debug, PartialEq, Eq, ValueEnum)]
+#[value(rename_all = "lowercase")]
+pub enum WalletRole {
+    Night,
+    Dust,
+    Shielded,
+    All,
+}
+
+#[derive(Copy, Clone, Debug, PartialEq, Eq, ValueEnum)]
+#[value(rename_all = "kebab-case")]
+pub enum WaitMode {
+    Submitted,
+    InBlock,
+    Finalized,
+}
+
+#[derive(Copy, Clone, Debug, PartialEq, Eq, ValueEnum)]
+#[value(rename_all = "lowercase")]
+pub enum ImportSource {
+    Mnemonic,
+    SeedHex,
+    File,
+    Hardware,
+}
+
+#[derive(Copy, Clone, Debug, PartialEq, Eq, ValueEnum)]
+#[value(rename_all = "lowercase")]
+pub enum HardwareDevice {
+    Ledger,
+}
+
+#[derive(Copy, Clone, Debug, PartialEq, Eq, ValueEnum)]
+#[value(rename_all = "lowercase")]
+pub enum DoctorArea {
+    Harness,
+    Keychain,
+    Toolchain,
+    Languages,
+    All,
+}
+
+#[derive(Copy, Clone, Debug, PartialEq, Eq, ValueEnum)]
+#[value(rename_all = "lowercase")]
+pub enum ConfigPathScope {
+    Project,
+    User,
+    Effective,
+}
+
+// ---------- init ----------
+
+#[derive(Debug, Args)]
+pub struct InitArgs {
+    /// Project name. Becomes the directory name and the `[project]
+    /// name` field in moonproof.toml.
+    pub name: String,
+
+    /// Source language for the dApp scaffolding.
+    #[arg(long = "language", value_enum, default_value_t = Language::Rust)]
+    pub language: Language,
+
+    /// Template variant within the chosen language. Currently only
+    /// "counter" ships per language.
+    #[arg(long = "template", default_value = "counter")]
+    pub template: String,
+}
+
+// ---------- dev ----------
+
+#[derive(Debug, Args)]
+pub struct DevArgs {
+    #[command(subcommand)]
+    pub command: DevCommand,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum DevCommand {
+    /// Pull, create, and start the harness containers; wait for ready.
+    Start(DevStartArgs),
+    /// Stop and remove the harness containers.
+    Stop(DevStopArgs),
+    /// Report container + health status of every harness service.
+    Status(DevStatusArgs),
+    /// `stop --volumes` followed by `start` (full chain-state wipe).
+    Reset,
+    /// Stream container logs.
+    Logs(DevLogsArgs),
+    /// Pull harness images by digest, verifying against the binary's pin.
+    Pull,
+    /// Emit an equivalent docker-compose.yml on stdout (debugging aid).
+    ComposeYaml,
+    /// Refresh the vendored indexer GraphQL schema from upstream.
+    SyncSchema(DevSyncSchemaArgs),
+}
+
+#[derive(Debug, Args)]
+pub struct DevStartArgs {
+    /// Return as soon as containers are up; default behaviour.
+    #[arg(long, conflicts_with = "foreground")]
+    pub detach: bool,
+    /// Stream multiplexed container logs to stdout until interrupted.
+    #[arg(long)]
+    pub foreground: bool,
+    /// Skip the readiness wait (containers may not yet be serving).
+    #[arg(long = "no-wait")]
+    pub no_wait: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct DevStopArgs {
+    /// Also remove the chain-state volumes (full wipe).
+    #[arg(long)]
+    pub volumes: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct DevStatusArgs {
+    #[arg(long)]
+    pub json: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct DevLogsArgs {
+    /// Service name (node, indexer, proof-server). Omit to multiplex
+    /// every service with colour-coded prefixes.
+    pub service: Option<String>,
+    #[arg(short, long)]
+    pub follow: bool,
+    /// Number of lines to show from the tail.
+    #[arg(long, default_value_t = 100)]
+    pub tail: usize,
+    /// Only show events emitted within this duration (e.g. `5m`, `1h`).
+    #[arg(long, value_parser = parse_humantime)]
+    pub since: Option<Duration>,
+}
+
+#[derive(Debug, Args)]
+pub struct DevSyncSchemaArgs {
+    /// Indexer git ref to fetch the schema from. Defaults to the
+    /// version pinned in `tools/upstream-pins.toml`.
+    #[arg(long = "ref")]
+    pub git_ref: Option<String>,
+}
+
+// ---------- wallet ----------
+
+#[derive(Debug, Args)]
+pub struct WalletArgs {
+    #[command(subcommand)]
+    pub command: WalletCommand,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum WalletCommand {
+    /// Generate a fresh BIP39 mnemonic and write an encrypted keystore.
+    New(WalletNewArgs),
+    /// Import an existing wallet (mnemonic / seed-hex / file / hardware).
+    Import(WalletImportArgs),
+    /// List keystores on disk.
+    List(WalletListArgs),
+    /// Show addresses, balances, and lock state for a keystore.
+    Show(WalletShowArgs),
+    /// Rename a keystore (re-encrypts under the new name's AAD).
+    Rename(WalletRenameArgs),
+    /// Delete a keystore from disk.
+    Delete(WalletDeleteArgs),
+    /// Decrypt a keystore and (optionally) cache the unlock in the OS keychain.
+    Unlock(WalletUnlockArgs),
+    /// Purge a cached unlock from the OS keychain.
+    Lock(WalletLockArgs),
+    /// Print public keys / addresses for a keystore (no password required).
+    ExportPubkeys(WalletExportPubkeysArgs),
+    /// Print the configured wallet's bech32 address(es).
+    Address(WalletAddressArgs),
+    /// Print the configured wallet's balances by token.
+    Balance(WalletBalanceArgs),
+    /// Build, sign, submit, and wait for a transfer.
+    Transfer(WalletTransferArgs),
+    /// Register the wallet's NIGHT UTXOs for DUST generation.
+    RegisterDust(WalletRegisterDustArgs),
+    /// Manage the project-level [dev.accounts] aliases.
+    Account(WalletAccountArgs),
+}
+
+#[derive(Debug, Args)]
+pub struct WalletNewArgs {
+    pub name: String,
+    #[arg(long, value_enum, default_value_t = Scope::Project)]
+    pub scope: Scope,
+    /// BIP39 mnemonic word count (12, 15, 18, 21, 24).
+    #[arg(long, default_value_t = 24)]
+    pub words: u32,
+    /// Echo the generated mnemonic to stdout once after creation.
+    #[arg(long = "show-mnemonic")]
+    pub show_mnemonic: bool,
+    /// Cache the unlocked seed in the OS keychain immediately.
+    #[arg(long = "cache-in-keychain")]
+    pub cache_in_keychain: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct WalletImportArgs {
+    pub name: String,
+    #[arg(long = "from", value_enum, default_value_t = ImportSource::Mnemonic)]
+    pub from: ImportSource,
+    /// Required when `--from hardware` is passed.
+    #[arg(long = "hardware", value_enum, required_if_eq("from", "hardware"))]
+    pub hardware: Option<HardwareDevice>,
+    /// File path; required when `--from file` is passed.
+    #[arg(long = "file", required_if_eq("from", "file"))]
+    pub file: Option<PathBuf>,
+    #[arg(long, value_enum, default_value_t = Scope::Project)]
+    pub scope: Scope,
+    #[arg(long = "cache-in-keychain")]
+    pub cache_in_keychain: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct WalletListArgs {
+    #[arg(long, value_enum, default_value_t = ScopeQuery::Both)]
+    pub scope: ScopeQuery,
+    #[arg(long, value_enum, default_value_t = TableJson::Table)]
+    pub format: TableJson,
+}
+
+#[derive(Debug, Args)]
+pub struct WalletShowArgs {
+    pub name: String,
+    #[arg(long, value_enum, default_value_t = TableJson::Table)]
+    pub format: TableJson,
+}
+
+#[derive(Debug, Args)]
+pub struct WalletRenameArgs {
+    pub old: String,
+    pub new: String,
+}
+
+#[derive(Debug, Args)]
+pub struct WalletDeleteArgs {
+    pub name: String,
+    #[arg(long)]
+    pub confirm: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct WalletUnlockArgs {
+    pub name: String,
+    #[arg(long = "cache-in-keychain")]
+    pub cache_in_keychain: bool,
+    /// Override the configured keychain TTL (e.g. `1h`, `30m`, `8h`).
+    #[arg(long, value_parser = parse_humantime)]
+    pub ttl: Option<Duration>,
+}
+
+#[derive(Debug, Args)]
+pub struct WalletLockArgs {
+    pub name: String,
+}
+
+#[derive(Debug, Args)]
+pub struct WalletExportPubkeysArgs {
+    pub name: String,
+    #[arg(long, value_enum, default_value_t = PubkeyFormat::Bech32)]
+    pub format: PubkeyFormat,
+}
+
+#[derive(Debug, Args)]
+pub struct WalletAddressArgs {
+    /// Keystore name; defaults to `[wallet] default_keystore` in config.
+    #[arg(long)]
+    pub keystore: Option<String>,
+    #[arg(long, value_enum, default_value_t = WalletRole::All)]
+    pub role: WalletRole,
+}
+
+#[derive(Debug, Args)]
+pub struct WalletBalanceArgs {
+    #[arg(long)]
+    pub keystore: Option<String>,
+    /// Network preset name from `[networks.<name>]` in config.
+    #[arg(long)]
+    pub network: Option<String>,
+}
+
+#[derive(Debug, Args)]
+pub struct WalletTransferArgs {
+    /// Recipient bech32 address.
+    pub address: String,
+    /// Amount in smallest units of the chosen token.
+    pub amount: u128,
+    /// Token to transfer: `NIGHT`, `dust`, or a hex-encoded token type.
+    #[arg(long, default_value = "NIGHT")]
+    pub token: String,
+    #[arg(long)]
+    pub memo: Option<String>,
+    #[arg(long, value_enum, default_value_t = WaitMode::InBlock)]
+    pub wait: WaitMode,
+    #[arg(long)]
+    pub keystore: Option<String>,
+}
+
+#[derive(Debug, Args)]
+pub struct WalletRegisterDustArgs {
+    #[arg(long)]
+    pub keystore: Option<String>,
+}
+
+#[derive(Debug, Args)]
+pub struct WalletAccountArgs {
+    #[command(subcommand)]
+    pub command: WalletAccountCommand,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum WalletAccountCommand {
+    /// Add a named test account to [dev.accounts].
+    Add(WalletAccountAddArgs),
+    /// List configured test accounts (resolved across config layers).
+    List(WalletAccountListArgs),
+    /// Show one account's source style + resolved address + layer.
+    Show(WalletAccountShowArgs),
+    /// Remove a test account from the chosen scope.
+    Remove(WalletAccountRemoveArgs),
+}
+
+#[derive(Debug, Args)]
+#[command(group(
+    ArgGroup::new("source")
+        .required(true)
+        .args(["mnemonic", "mnemonic_env", "keystore"]),
+))]
+pub struct WalletAccountAddArgs {
+    pub name: String,
+    /// Inline BIP39 mnemonic (committed plain in the TOML — only use
+    /// for canonical test vectors).
+    #[arg(long)]
+    pub mnemonic: Option<String>,
+    /// Name of the env var holding the mnemonic at runtime.
+    #[arg(long = "mnemonic-env")]
+    pub mnemonic_env: Option<String>,
+    /// Reference to an existing moonproof-managed keystore.
+    #[arg(long = "keystore")]
+    pub keystore: Option<String>,
+    #[arg(long, value_enum, default_value_t = Scope::Project)]
+    pub scope: Scope,
+}
+
+#[derive(Debug, Args)]
+pub struct WalletAccountListArgs {
+    #[arg(long, value_enum, default_value_t = ScopeQuery::Both)]
+    pub scope: ScopeQuery,
+    /// Print the resolution trace for each account.
+    #[arg(long = "show-resolution")]
+    pub show_resolution: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct WalletAccountShowArgs {
+    pub name: String,
+}
+
+#[derive(Debug, Args)]
+pub struct WalletAccountRemoveArgs {
+    pub name: String,
+    #[arg(long)]
+    pub confirm: bool,
+    #[arg(long, value_enum, default_value_t = Scope::Project)]
+    pub scope: Scope,
+}
+
+// ---------- keystore (advanced) ----------
+
+#[derive(Debug, Args)]
+pub struct KeystoreArgs {
+    #[command(subcommand)]
+    pub command: KeystoreCommand,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum KeystoreCommand {
+    /// Decrypt with the old password, re-encrypt with a new one.
+    ChangePassword(KeystoreNameArgs),
+    /// Re-encrypt under the current default KDF parameters.
+    Migrate(KeystoreNameArgs),
+    /// Print the raw 64-byte hex seed.
+    ExportSeed(KeystoreConfirmArgs),
+    /// Print the BIP39 mnemonic.
+    ExportMnemonic(KeystoreConfirmArgs),
+    /// Validate format integrity without decrypting.
+    Verify(KeystoreNameArgs),
+    /// Print the keystore file path on disk.
+    Path(KeystoreNameArgs),
+}
+
+#[derive(Debug, Args)]
+pub struct KeystoreNameArgs {
+    pub name: String,
+}
+
+#[derive(Debug, Args)]
+pub struct KeystoreConfirmArgs {
+    pub name: String,
+    #[arg(long)]
+    pub confirm: bool,
+}
+
+// ---------- faucet ----------
+
+#[derive(Debug, Args)]
+#[command(group(
+    ArgGroup::new("target")
+        .required(true)
+        .args(["keystore", "account", "address", "batch"]),
+))]
+pub struct FaucetArgs {
+    /// Fund a moonproof-managed encrypted keystore (NIGHT + auto-DUST).
+    #[arg(long = "keystore")]
+    pub keystore: Option<String>,
+    /// Fund a single account from `[dev.accounts]` in moonproof.toml.
+    #[arg(long = "account")]
+    pub account: Option<String>,
+    /// Fund an arbitrary bech32 address (NIGHT only; recipient handles DUST).
+    #[arg(long = "address")]
+    pub address: Option<String>,
+    /// Fund the first N accounts from `[dev.accounts]` (default 3).
+    #[arg(long = "batch")]
+    pub batch: bool,
+    /// Number of accounts to fund when `--batch` is used.
+    #[arg(
+        long,
+        default_value_t = 3,
+        conflicts_with_all = ["keystore", "account", "address"],
+    )]
+    pub count: u32,
+    /// Amount in smallest NIGHT units; defaults to the binary's audited constant.
+    #[arg(long)]
+    pub amount: Option<u128>,
+}
+
+// ---------- toolchain ----------
+
+#[derive(Debug, Args)]
+pub struct ToolchainArgs {
+    #[command(subcommand)]
+    pub command: ToolchainCommand,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum ToolchainCommand {
+    /// Install a pinned compactc version, verifying sha256 + signature.
+    Install(ToolchainInstallArgs),
+    /// List installed compactc versions; highlight the active one.
+    List,
+    /// Switch the active compactc version.
+    #[command(name = "use")]
+    Use(ToolchainUseArgs),
+    /// Re-verify every installed compactc against its pin.
+    Verify,
+}
+
+#[derive(Debug, Args)]
+// Disable the inherited `-V` / `--version` short-circuit on this
+// subcommand: its first positional is itself called `version`, and
+// clap rejects the collision otherwise.
+#[command(disable_version_flag = true)]
+pub struct ToolchainInstallArgs {
+    pub version: String,
+    /// Install from an arbitrary URL with explicit sha256 (escape hatch
+    /// for unrecognised versions; bypasses signature verification).
+    #[arg(long = "from-source", requires = "hash")]
+    pub from_source: Option<String>,
+    /// Required when `--from-source` is used.
+    #[arg(long, requires = "from_source")]
+    pub hash: Option<String>,
+}
+
+#[derive(Debug, Args)]
+#[command(disable_version_flag = true)]
+pub struct ToolchainUseArgs {
+    pub version: String,
+}
+
+// ---------- doctor ----------
+
+#[derive(Debug, Args)]
+pub struct DoctorArgs {
+    #[arg(long)]
+    pub json: bool,
+    /// Run a focused deep-dive on a specific subsystem.
+    #[arg(long = "deep", value_enum)]
+    pub deep: Option<DoctorArea>,
+    /// Exit non-zero if any check is yellow (warning).
+    #[arg(long = "fail-on-warn")]
+    pub fail_on_warn: bool,
+}
+
+// ---------- config ----------
+
+#[derive(Debug, Args)]
+pub struct ConfigArgs {
+    #[command(subcommand)]
+    pub command: ConfigCommand,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum ConfigCommand {
+    /// Print the resolved value + source layer for one key.
+    Get(ConfigGetArgs),
+    /// Write a value to the chosen scope.
+    Set(ConfigSetArgs),
+    /// Remove a key from the chosen scope.
+    Unset(ConfigUnsetArgs),
+    /// Print every resolved value with its source.
+    List(ConfigListArgs),
+    /// Print the path of one or every config layer.
+    Path(ConfigPathArgs),
+    /// Open `$EDITOR` on the chosen scope's config file.
+    Edit(ConfigEditArgs),
+}
+
+#[derive(Debug, Args)]
+pub struct ConfigGetArgs {
+    pub key: String,
+    #[arg(long, value_enum)]
+    pub scope: Option<Scope>,
+}
+
+#[derive(Debug, Args)]
+pub struct ConfigSetArgs {
+    pub key: String,
+    pub value: String,
+    #[arg(long, value_enum, default_value_t = Scope::Project)]
+    pub scope: Scope,
+}
+
+#[derive(Debug, Args)]
+pub struct ConfigUnsetArgs {
+    pub key: String,
+    #[arg(long, value_enum, default_value_t = Scope::Project)]
+    pub scope: Scope,
+}
+
+#[derive(Debug, Args)]
+pub struct ConfigListArgs {
+    #[arg(long, value_enum, default_value_t = ConfigFormat::Table)]
+    pub format: ConfigFormat,
+}
+
+#[derive(Debug, Args)]
+pub struct ConfigPathArgs {
+    #[arg(long, value_enum, default_value_t = ConfigPathScope::Effective)]
+    pub scope: ConfigPathScope,
+}
+
+#[derive(Debug, Args)]
+pub struct ConfigEditArgs {
+    #[arg(long, value_enum, default_value_t = Scope::Project)]
+    pub scope: Scope,
+}
+
+// ---------- completions ----------
+
+#[derive(Debug, Args)]
+pub struct CompletionsArgs {
+    /// Target shell.
+    #[arg(value_enum)]
+    pub shell: clap_complete::Shell,
+}
+
+// ---------- version ----------
+
+#[derive(Debug, Args)]
+// Verbosity is taken from the inherited global `-v` count rather than
+// a per-subcommand flag — the global `--verbose` would otherwise
+// collide with a same-named bool here.
+pub struct VersionArgs {}
+
+// ---------- helpers ----------
+
+fn parse_humantime(s: &str) -> Result<Duration, String> {
+    parse_duration(s)
+}
+
+/// Tiny duration parser covering the suffixes the RFC actually uses
+/// (`s`, `m`, `h`, `d`). Avoids pulling in `humantime` for one parser.
+fn parse_duration(s: &str) -> Result<Duration, String> {
+    let s = s.trim();
+    if s.is_empty() {
+        return Err("duration is empty".to_owned());
+    }
+    let (num_part, unit_part) =
+        s.split_at(s.find(|c: char| !c.is_ascii_digit()).unwrap_or(s.len()));
+    if num_part.is_empty() {
+        return Err(format!("duration `{s}` is missing a numeric part"));
+    }
+    let n: u64 = num_part
+        .parse()
+        .map_err(|e| format!("duration `{s}` numeric parse failed: {e}"))?;
+    let secs = match unit_part {
+        "s" | "" => n,
+        "m" => n.checked_mul(60).ok_or("duration overflow")?,
+        "h" => n.checked_mul(3600).ok_or("duration overflow")?,
+        "d" => n.checked_mul(86_400).ok_or("duration overflow")?,
+        other => {
+            return Err(format!(
+                "unknown duration unit `{other}` in `{s}` (use s/m/h/d)"
+            ))
+        }
+    };
+    Ok(Duration::from_secs(secs))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use clap::CommandFactory;
+
+    #[test]
+    fn cli_tree_is_well_formed() {
+        Cli::command().debug_assert();
+    }
+
+    #[test]
+    fn parses_dev_start() {
+        let cli = Cli::try_parse_from(["moonproof", "dev", "start", "--detach"]).unwrap();
+        let Command::Dev(DevArgs {
+            command: DevCommand::Start(args),
+        }) = cli.command
+        else {
+            panic!("expected dev start");
+        };
+        assert!(args.detach);
+        assert!(!args.foreground);
+        assert!(!args.no_wait);
+    }
+
+    #[test]
+    fn dev_start_rejects_detach_and_foreground_together() {
+        let r = Cli::try_parse_from(["moonproof", "dev", "start", "--detach", "--foreground"]);
+        assert!(r.is_err(), "clap should refuse mutually-exclusive flags");
+    }
+
+    #[test]
+    fn faucet_requires_exactly_one_mode() {
+        // None of the four mode flags → error.
+        assert!(Cli::try_parse_from(["moonproof", "faucet"]).is_err());
+        // Two mode flags → error.
+        assert!(
+            Cli::try_parse_from(["moonproof", "faucet", "--keystore", "dev", "--batch"]).is_err()
+        );
+        // Exactly one → ok.
+        let cli = Cli::try_parse_from(["moonproof", "faucet", "--keystore", "dev"]).unwrap();
+        let Command::Faucet(args) = cli.command else {
+            panic!()
+        };
+        assert_eq!(args.keystore.as_deref(), Some("dev"));
+        assert!(!args.batch);
+    }
+
+    #[test]
+    fn faucet_count_requires_batch() {
+        // --count without --batch is rejected (clap `requires`).
+        assert!(
+            Cli::try_parse_from(["moonproof", "faucet", "--address", "x", "--count", "5"]).is_err()
+        );
+        let cli = Cli::try_parse_from(["moonproof", "faucet", "--batch", "--count", "5"]).unwrap();
+        let Command::Faucet(args) = cli.command else {
+            panic!()
+        };
+        assert!(args.batch);
+        assert_eq!(args.count, 5);
+    }
+
+    #[test]
+    fn wallet_account_add_requires_one_source() {
+        assert!(Cli::try_parse_from(["moonproof", "wallet", "account", "add", "alice"]).is_err());
+        let cli = Cli::try_parse_from([
+            "moonproof",
+            "wallet",
+            "account",
+            "add",
+            "alice",
+            "--mnemonic",
+            "abandon ... art",
+        ])
+        .unwrap();
+        let Command::Wallet(WalletArgs {
+            command:
+                WalletCommand::Account(WalletAccountArgs {
+                    command: WalletAccountCommand::Add(args),
+                }),
+        }) = cli.command
+        else {
+            panic!()
+        };
+        assert_eq!(args.name, "alice");
+        assert_eq!(args.mnemonic.as_deref(), Some("abandon ... art"));
+    }
+
+    #[test]
+    fn toolchain_use_subcommand_resolves() {
+        let cli = Cli::try_parse_from(["moonproof", "toolchain", "use", "0.30.0"]).unwrap();
+        let Command::Toolchain(ToolchainArgs {
+            command: ToolchainCommand::Use(args),
+        }) = cli.command
+        else {
+            panic!()
+        };
+        assert_eq!(args.version, "0.30.0");
+    }
+
+    #[test]
+    fn completions_accepts_every_supported_shell() {
+        for shell in ["bash", "zsh", "fish", "powershell", "elvish"] {
+            let cli = Cli::try_parse_from(["moonproof", "completions", shell])
+                .unwrap_or_else(|e| panic!("shell {shell}: {e}"));
+            assert!(matches!(cli.command, Command::Completions(_)));
+        }
+    }
+
+    #[test]
+    fn parse_duration_handles_documented_units() {
+        assert_eq!(parse_duration("30s").unwrap(), Duration::from_secs(30));
+        assert_eq!(parse_duration("5m").unwrap(), Duration::from_secs(300));
+        assert_eq!(parse_duration("1h").unwrap(), Duration::from_secs(3600));
+        assert_eq!(parse_duration("2d").unwrap(), Duration::from_secs(172_800));
+        assert_eq!(parse_duration("42").unwrap(), Duration::from_secs(42));
+        assert!(parse_duration("").is_err());
+        assert!(parse_duration("12y").is_err());
+        assert!(parse_duration("nope").is_err());
+    }
+}
