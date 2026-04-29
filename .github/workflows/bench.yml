@@ -1,0 +1,36 @@
+name: bench smoke
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_INCREMENTAL: 0
+  CARGO_NET_RETRY: 10
+  RUSTUP_MAX_RETRIES: 10
+
+# Builds and runs the criterion bench suite under crates/cli/benches/
+# in `--quick` mode so a regression in the bench surface itself
+# (compile errors, panics, missing helpers) trips CI early. The
+# regression-vs-main numerical comparison ships as a separate gate
+# once a baseline is captured.
+jobs:
+  bench:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache cargo registry + target
+        uses: Swatinem/rust-cache@v2
+
+      - name: cargo bench --bench cli_perf -- --quick
+        run: cargo bench -p moonproof-cli --bench cli_perf -- --quick

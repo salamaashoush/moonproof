@@ -52,6 +52,11 @@ minisign-verify = { workspace = true }
 
 [dev-dependencies]
 tempfile = { workspace = true }
+criterion = { workspace = true }
+
+[[bench]]
+name = "cli_perf"
+harness = false
 
 [build-dependencies]
 vergen-gix = { workspace = true }

@@ -1,0 +1,92 @@
+name: CLI cross-platform matrix
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_INCREMENTAL: 0
+  CARGO_NET_RETRY: 10
+  RUSTUP_MAX_RETRIES: 10
+
+# Platform matrix per RFC 0002 §"Cross-platform support".
+# Tier-1 targets: linux/macos/windows × x64/arm64. Each runner builds,
+# tests, and clippies the workspace; Linux runners additionally
+# exercise `moonproof dev start / doctor / dev stop` against the
+# pre-installed Docker daemon. Container engines on macOS / Windows
+# runners are not reliably available — those jobs stop at the build /
+# test / clippy line.
+jobs:
+  build-test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux-x64
+            os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+            run-dev-smoke: true
+          - name: linux-arm64
+            os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+            run-dev-smoke: true
+          - name: macos-x64
+            os: macos-13
+            target: x86_64-apple-darwin
+            run-dev-smoke: false
+          - name: macos-arm64
+            os: macos-14
+            target: aarch64-apple-darwin
+            run-dev-smoke: false
+          - name: windows-x64
+            os: windows-latest
+            target: x86_64-pc-windows-msvc
+            run-dev-smoke: false
+          - name: windows-arm64
+            os: windows-11-arm
+            target: aarch64-pc-windows-msvc
+            run-dev-smoke: false
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Cache cargo registry + target
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+
+      - name: cargo build --workspace
+        run: cargo build --workspace --target ${{ matrix.target }}
+
+      - name: cargo test --workspace --tests
+        run: cargo test --workspace --tests --target ${{ matrix.target }}
+
+      - name: cargo clippy --workspace --all-targets
+        run: cargo clippy --workspace --all-targets --target ${{ matrix.target }} -- -D warnings
+
+      # Linux runners come with Docker out of the box; macOS + Windows
+      # GitHub-hosted runners need extra setup for Docker Desktop and
+      # are skipped here. Local macOS / Windows users still get the
+      # build + test + clippy gates above.
+      - name: dev start / doctor / dev stop smoke
+        if: matrix.run-dev-smoke
+        env:
+          MOONPROOF_HARNESS_TIMEOUT_SECS: "300"
+        run: |
+          set -euo pipefail
+          ./target/${{ matrix.target }}/debug/moonproof dev start --no-wait
+          ./target/${{ matrix.target }}/debug/moonproof dev status --json
+          ./target/${{ matrix.target }}/debug/moonproof doctor
+          ./target/${{ matrix.target }}/debug/moonproof dev stop

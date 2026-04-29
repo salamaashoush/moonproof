@@ -1,17 +1,12 @@
 //! `moonproof` — single-binary CLI for the Compact contract dev
-//! workflow on Midnight.
-
-mod cli;
-mod commands;
-mod config;
-mod dev;
-mod logging;
-mod toolchain;
-mod wallet;
+//! workflow on Midnight. Internal modules live in the sibling
+//! [`moonproof_cli`] library crate so benches and downstream tooling
+//! can exercise them.
 
 use std::process::ExitCode;
 
 use clap::Parser;
+use moonproof_cli::{cli, commands, logging};
 
 fn main() -> ExitCode {
     let cli = cli::Cli::parse();
