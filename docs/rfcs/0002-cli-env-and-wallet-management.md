@@ -1,12 +1,12 @@
 # RFC 0002 — Compact dev workflow CLI
 
-| Status | Draft (revision 5) |
+| Status | Draft (revision 6) |
 |---|---|
 | Author | (pending) |
 | Created | 2026-04-25 |
-| Revised | 2026-04-29 — design principle pass: provide upstream's functionality with better DX, don't replicate bad shape. Single `moonproof.toml` (no separate `accounts.json` / `standalone.env`); harness spec lives in moonproof binary (signed via `tools/upstream-pins.toml`), projects don't carry copies; faucet collapsed into one command with `--keystore` / `--account` / `--address` / `--batch` flags; test accounts declared in `moonproof.toml`'s `[dev.accounts]` (three source styles: inline mnemonic / env-sourced / keystore reference), not in a separate file and not hardcoded in the binary. |
+| Revised | 2026-04-29 — crate-layout audit: ONE new crate (`crates/cli/`), not five. The proposed `keychain-bridge` and `ledger-bridge` collapse into modules under existing `crates/keystore/` and `crates/wallet/`. The proposed `cli-core` library was YAGNI; cli is a single binary crate with internal modules. Existing `crates/keystore/` (already ships `Secret<T>`) and `crates/wallet/` (already ships HD / facade / balancer / dust) get new modules to fill in what the RFC needs. |
 | Phase | Prerequisite of RFC 0003 (the SDK + build/deploy/call/test/watch) |
-| Supersedes | revision 4 (2026-04-29) |
+| Supersedes | revision 5 (2026-04-29) |
 
 ## Summary
 
@@ -194,72 +194,79 @@ moonproof
 
 ## Crate layout
 
+**One new crate** (`crates/cli/`). Two existing crates get new modules. Nothing else.
+
 ```
 moonproof/
 ├── crates/
-│   ├── cli/                          ← THIS RFC: the binary
+│   ├── cli/                          ← NEW (this RFC): the moonproof binary
 │   │   └── src/
-│   │       ├── main.rs               ← clap router only
-│   │       ├── init.rs / dev.rs / ... ← thin subcommand wrappers
-│   │       └── output.rs             ← table / json / tracing formatting
-│   │
-│   ├── cli-core/                     ← THIS RFC: every CLI op as a Rust API
-│   │   └── src/                      ←   no clap; consumable via FFI (RFC 0001)
-│   │       ├── init/
+│   │       ├── main.rs               ← clap router
+│   │       ├── output.rs             ← table / json / tracing formatting
+│   │       │
+│   │       ├── init/                 ← project scaffolding
 │   │       │   ├── mod.rs
-│   │       │   └── templates/        ←   one dir per language
-│   │       │       ├── rust/         ←     v1: ships
-│   │       │       ├── typescript/   ←     v1: ships (uses midnight-js packages)
-│   │       │       ├── python/       ←     v1: stub
-│   │       │       ├── go/           ←     v1: stub
-│   │       │       ├── kotlin/       ←     v1: stub
-│   │       │       ├── swift/        ←     v1: stub
-│   │       │       └── csharp/       ←     v1: stub
-│   │       ├── dev/
-│   │       │   ├── compose.rs        ← parses harness/standalone.yml
-│   │       │   ├── orchestrator.rs   ← bollard calls: pull/create/start/stop/logs
-│   │       │   └── health.rs         ← node + indexer + proof-server probes
-│   │       ├── keystore/             ← re-exports moonproof-keystore
-│   │       ├── wallet/               ← composes keystore + runtime providers
-│   │       ├── faucet/
+│   │       │   └── templates/        ← one dir per language
+│   │       │       ├── rust/         ← v1: ships
+│   │       │       ├── typescript/   ← v1: ships (uses midnight-js packages)
+│   │       │       ├── python/       ← v1: stub
+│   │       │       ├── go/           ← v1: stub
+│   │       │       ├── kotlin/       ← v1: stub
+│   │       │       ├── swift/        ← v1: stub
+│   │       │       └── csharp/       ← v1: stub
+│   │       │
+│   │       ├── dev/                  ← bollard-based harness orchestration
+│   │       │   ├── mod.rs
+│   │       │   ├── spec.rs           ← DEFAULT_HARNESS_SPEC (Rust constant)
+│   │       │   ├── orchestrator.rs   ← bollard pull / create / start / stop / logs
+│   │       │   ├── health.rs         ← log-tail + HTTP readiness probes
+│   │       │   └── compose_yaml.rs   ← emit equivalent docker-compose.yml on demand
+│   │       │
+│   │       ├── wallet.rs             ← thin command surface over moonproof-wallet
+│   │       ├── keystore.rs           ← thin command surface over moonproof-keystore
+│   │       ├── faucet.rs             ← chain-id-verified mainnet refusal + four modes
 │   │       ├── toolchain/
-│   │       │   └── pins.rs           ← reads tools/upstream-pins.toml
-│   │       ├── doctor.rs
-│   │       └── config.rs             ← layered XDG resolution
+│   │       │   ├── mod.rs
+│   │       │   └── pins.rs           ← reads tools/upstream-pins.toml + minisign verify
+│   │       ├── doctor.rs             ← top-level + --deep <area> diagnostics
+│   │       └── config.rs             ← layered XDG-compliant resolver
 │   │
-│   ├── keystore/                     ← THIS RFC: format + crypto + Secret<T>
+│   ├── keystore/                     ← EXTENDED (already exists with Secret<T>)
 │   │   └── src/
-│   │       ├── format.rs             ← envelope schema (kind discriminator)
-│   │       ├── kdf.rs                ← Argon2id with named params
-│   │       ├── cipher.rs             ← AES-256-GCM + AAD binding
-│   │       ├── secret.rs             ← Secret<T> + zeroize
-│   │       ├── seed.rs               ← BIP39 ↔ seed
-│   │       └── migrate.rs            ← v1→v2 migration plumbing
+│   │       ├── lib.rs                ← Secret<T> stays where it is
+│   │       ├── format.rs             ← NEW: v1 envelope schema (kind discriminator)
+│   │       ├── kdf.rs                ← NEW: Argon2id with named params
+│   │       ├── cipher.rs             ← NEW: AES-256-GCM + AAD binding
+│   │       ├── seed.rs               ← NEW: BIP39 ↔ seed
+│   │       ├── migrate.rs            ← NEW: v1→v2 plumbing
+│   │       └── keychain/             ← NEW: OS keychain integration
+│   │           ├── mod.rs            ← `KeychainBridge` trait
+│   │           ├── macos.rs          ← `security-framework`
+│   │           ├── linux.rs          ← `secret-service` (D-Bus)
+│   │           └── windows.rs        ← `wincred` / `windows-rs`
 │   │
-│   ├── keychain-bridge/              ← THIS RFC: OS keychain integration
-│   │   └── src/
-│   │       ├── lib.rs                ← cfg-gated platform impls
-│   │       ├── macos.rs              ← `security-framework`
-│   │       ├── linux.rs              ← `secret-service` (D-Bus)
-│   │       └── windows.rs            ← `wincred` / `windows-rs`
-│   │
-│   └── ledger-bridge/                ← THIS RFC: Ledger hardware wallet
+│   └── wallet/                       ← EXTENDED (already exists with HD / facade / balancer)
 │       └── src/
-│           ├── transport.rs          ← `ledger-transport-hid`
-│           ├── apdu.rs               ← Midnight app's APDU command set
-│           └── signer.rs             ← implements the `Signer` trait the wallet uses
+│           ├── ...                   ← existing modules unchanged
+│           ├── signer.rs             ← NEW: Signer trait the wallet uses for tx signing
+│           └── ledger.rs             ← NEW: LedgerSigner via `ledger-transport-hid`
 │
-├── harness/
-│   └── standalone.yml                ← moonproof-owned (NOT synced from upstream)
-│
-└── tools/
-    ├── upstream-pins.toml            ← signed pin allowlist
+└── tools/                            ← NEW directory
+    ├── upstream-pins.toml            ← signed pin allowlist (sha256 + minisign per artifact)
     └── moonproof-pubkey.pub          ← minisign public key
 ```
 
-The `cli`/`cli-core` split mirrors `RULES.md` §6: business logic in the library, presentation in the binary. RFC 0001's UniFFI bindings expose `cli-core` operations to host languages.
+### Why one crate, not five
 
-`keystore` / `keychain-bridge` / `ledger-bridge` are leaf crates: usable independently of the CLI by RFC 0003's SDK or any direct Rust caller.
+The original RFC sketch proposed `cli` + `cli-core` + `keystore` + `keychain-bridge` + `ledger-bridge`. Honest audit of what we already ship rejects that layout:
+
+- `crates/keystore/` already exists. Its `lib.rs` literally says: "v0 surface, scoped to what RFC 0001 needs. RFC 0002's full keystore (mnemonic decryption, KMS adapters, etc.) is a strict superset." We extend it, not replace it.
+- `crates/wallet/` already has the HD derivation chain, the facade, the balancer, the dust/shielded/unshielded sub-wallets, and `FundedTestWallet::genesis(...)` for the faucet's master wallet. Hardware-wallet signing is wallet-domain logic; it lives where the wallet lives.
+- A separate `keychain-bridge` crate adds nothing — it would have one consumer (`crates/keystore/`'s unlock flow), three platform impls, and would force a circular dep if keystore wanted typed errors back. A `keystore::keychain` module is the right shape.
+- A separate `ledger-bridge` crate similarly adds nothing — one consumer (`crates/wallet/`'s transfer flow), one HID transport, one Signer impl. A `wallet::ledger` module is the right shape.
+- A separate `cli-core` library was speculative ("RFC 0001 might want to UniFFI-expose CLI orchestration"). RFC 0001's actual scope is `moonproof-runtime`, not CLI ops. The split is YAGNI; collapse into the cli binary's internal modules.
+
+The CLI is the only genuinely new thing this RFC adds. Everything else is filling in modules in crates that already exist.
 
 ## Harness specification — binary-baked, not vendored per project
 
@@ -280,7 +287,7 @@ The harness is moonproof's concern, not the project's. Projects describe their d
 
 ### What lives in the binary
 
-A Rust constant (`cli_core::dev::DEFAULT_HARNESS_SPEC`) carries the full container spec:
+A Rust constant (`crates/cli/src/dev/spec.rs::DEFAULT_HARNESS_SPEC`) carries the full container spec:
 
 ```rust
 pub struct HarnessSpec {
@@ -385,7 +392,7 @@ bollard makes the orchestrator **predictable**. Every state transition (pull / c
 
 ### bollard connection discovery
 
-`cli-core::dev::orchestrator` connects in this priority order:
+`crates/cli/src/dev/orchestrator.rs` connects in this priority order:
 
 1. `MOONPROOF_DOCKER_HOST` env var (override, useful for CI).
 2. `DOCKER_HOST` env var (standard Docker convention).
@@ -498,9 +505,9 @@ default_keystore = "dev"
 
 ### Adding a new language template later
 
-1. Add `crates/cli-core/src/init/templates/<lang>/`.
+1. Add `crates/cli/src/init/templates/<lang>/`.
 2. Write a `template.toml` declaring the file tree + variable substitutions.
-3. Register in `crates/cli-core/src/init/templates/mod.rs`.
+3. Register in `crates/cli/src/init/templates/mod.rs`.
 
 No CLI surface change. The stubs become real templates as RFC 0001 / RFC 0004 ship.
 
@@ -557,12 +564,12 @@ error: failed to pull midnightntwrk/midnight-node:1.0.0-rc.3
 
 No silent retries. No invented messages. `moonproof doctor --deep harness` is the structured-diagnostic counterpart.
 
-### Orchestrator primitives in `cli-core::dev`
+### Orchestrator primitives
 
-These are the Rust-side equivalents of upstream `midnight-local-dev/src/network.ts`'s helpers, exposed as a typed API the CLI binary consumes. RFC 0001's UniFFI bindings will surface them to other host languages.
+These are the Rust-side equivalents of upstream `midnight-local-dev/src/network.ts`'s helpers, internal to the cli binary. RFC 0003's `MoonproofClient` SDK does not consume these directly — it consumes the existing `crates/runtime/`. If a future RFC needs programmatic harness orchestration outside the CLI, this module can be lifted into a library; YAGNI today.
 
 ```rust
-// crates/cli-core/src/dev/orchestrator.rs
+// crates/cli/src/dev/orchestrator.rs
 
 pub async fn is_network_running(docker: &Docker) -> Result<bool>;
 //   Lists containers with name in CONTAINER_NAMES, returns true iff all
@@ -588,10 +595,10 @@ pub async fn wait_for_http_health(url: &Url, deadline: Duration) -> Result<()>;
 //   Polled HTTP probe with exponential backoff. Used for node readiness.
 ```
 
-Wallet sync helpers live in `cli-core::wallet`, mirroring `wallet.ts`'s RxJS patterns:
+Wallet sync helpers live in `crates/cli/src/wallet.rs`, mirroring `wallet.ts`'s RxJS patterns. They wrap the existing facade in `crates/wallet/`:
 
 ```rust
-// crates/cli-core/src/wallet/sync.rs
+// crates/cli/src/wallet.rs (sync helpers section)
 
 pub async fn wait_for_sync(client: &MoonproofClient, deadline: Duration) -> Result<()>;
 //   Polls the wallet facade's state stream, returns when isSynced=true.
@@ -669,7 +676,7 @@ moonproof wallet transfer <addr> <amount> --keystore alice
 # > Submitted: tx_hash=...
 ```
 
-`crates/ledger-bridge` exposes a `Signer` trait the wallet uses. Wallet builds the unsigned tx; signer streams it to the device via `ledger-transport-hid`'s APDU protocol; device signs; wallet attaches signature and submits.
+`crates/wallet/src/signer.rs` defines a `Signer` trait the transfer flow uses. `crates/wallet/src/ledger.rs` ships `LedgerSigner`: it streams the unsigned tx to the device via `ledger-transport-hid`'s APDU protocol; device signs; wallet attaches signature and submits.
 
 Trezor is not supported in v1. The `device.kind` field can hold `"trezor"` later — same format, different bridge crate.
 
@@ -921,7 +928,7 @@ Power users who want full key control use the `keystore = "<name>"` source style
 
 Any subcommand that refuses on mainnet (faucet, `dev reset --volumes`, future fund-loss commands) calls the same helper. Queries chain-id, matches against the binary-baked mainnet constant, refuses on match. Configuration cannot lie about which chain the user is connecting to.
 
-### Named constants in `cli-core::faucet`
+### Named constants in `crates/cli/src/faucet.rs`
 
 | Constant | Value | Methodology source |
 |---|---|---|
@@ -1183,28 +1190,27 @@ Path handling: `std::path::PathBuf` exclusively. Config dir resolution via `dirs
 
 Per project direction: there is no phase 2. Everything specified above ships in v1.
 
-| Component | Notes |
-|---|---|
-| `moonproof-keystore` crate | Argon2id + AES-256-GCM + AAD + Secret<T> + atomic writes + migrate plumbing |
-| `moonproof-keychain-bridge` crate | macOS / Linux / Windows OS keychain integration |
-| `moonproof-ledger-bridge` crate | Ledger device transport + APDU + Signer trait |
-| `moonproof-cli-core` library | every CLI op as Rust API; no clap |
-| `moonproof-cli` binary | clap router; uses `bollard` for Docker; `tracing` for logging |
-| `moonproof init` | Rust + TypeScript templates working; 5 stubs |
-| `moonproof dev` | bollard pull/start/stop/logs/status; sync-schema |
-| `moonproof keystore` | full surface: new/import/unlock/lock/export-*/list/delete/change-password/migrate |
-| `moonproof wallet` | address/balance/transfer/register-dust; integrates keystore + Ledger + OS keychain |
-| `moonproof faucet send` | with chain-id-verified mainnet refusal |
-| `moonproof toolchain` | install/list/use/verify with full sha256 + minisign |
-| `moonproof doctor` | top-level + `--deep <area>` modes |
-| `moonproof config` | layered XDG resolution; project + user + legacy migration |
-| `moonproof completions` | bash, zsh, fish, PowerShell |
-| `tools/upstream-pins.toml` | initial entries for compactc + images + indexer schema |
-| `tools/moonproof-pubkey.pub` | maintainer public key in tree |
-| GitHub Releases via cargo-dist | signed binaries, install.sh script |
-| CI gate | verifies pin signatures on every PR |
-| Performance benchmarks | `criterion` under `benches/` |
-| Cross-platform CI | Linux x64/arm64 + Docker + Podman; macOS x64/arm64; Windows x64/arm64 |
+| Component | Where | Notes |
+|---|---|---|
+| Keystore format + crypto | extend `crates/keystore/` | Argon2id + AES-256-GCM + AAD + atomic writes + migrate plumbing. `Secret<T>` already lives there. |
+| OS keychain integration | extend `crates/keystore/` (`keychain/{macos,linux,windows}.rs` modules) | macOS / Linux / Windows; cfg-gated; single `KeychainBridge` trait. |
+| Hardware-wallet signer | extend `crates/wallet/` (`signer.rs` + `ledger.rs` modules) | `Signer` trait + `LedgerSigner` via `ledger-transport-hid`. |
+| `moonproof` binary | NEW `crates/cli/` | clap router + internal modules (init, dev, wallet/keystore/faucet command surfaces, toolchain, doctor, config, output). Uses `bollard` for Docker; `tracing` for logging. |
+| `moonproof init` | `crates/cli/src/init/` | Rust + TypeScript templates working; 5 stubs (Python / Go / Kotlin / Swift / C#). |
+| `moonproof dev` | `crates/cli/src/dev/` | bollard pull/start/stop/logs/status/compose-yaml; sync-schema. `DEFAULT_HARNESS_SPEC` Rust constant populated by build.rs from `tools/upstream-pins.toml`. |
+| `moonproof wallet` (primary surface) | `crates/cli/src/wallet.rs` | new/import/list/show/rename/delete/unlock/lock/export-pubkeys + address/balance/transfer/register-dust + wallet account add/list/show/remove. |
+| `moonproof keystore` (advanced) | `crates/cli/src/keystore.rs` | change-password/migrate/export-seed/export-mnemonic/verify/path. |
+| `moonproof faucet` | `crates/cli/src/faucet.rs` | one command, four modes; chain-id-verified mainnet refusal. |
+| `moonproof toolchain` | `crates/cli/src/toolchain/` | install/list/use/verify with full sha256 + minisign signature verification. |
+| `moonproof doctor` | `crates/cli/src/doctor.rs` | top-level + `--deep <area>` modes. |
+| `moonproof config` | `crates/cli/src/config.rs` | layered XDG resolution; project + user + built-in default; same schema across layers. |
+| `moonproof completions` | `crates/cli/src/main.rs` | bash, zsh, fish, PowerShell via `clap_complete`. |
+| `tools/upstream-pins.toml` | NEW directory in repo root | initial entries for compactc + images + indexer schema. |
+| `tools/moonproof-pubkey.pub` | NEW | maintainer public key in tree. |
+| GitHub Releases via cargo-dist | release infra | signed binaries, install.sh script that verifies signature before extracting. |
+| CI gate | `.github/workflows/` | verifies pin signatures on every PR. |
+| Performance benchmarks | `crates/cli/benches/` | `criterion`. Regressions fail CI. |
+| Cross-platform CI | `.github/workflows/` | Linux x64/arm64 (Docker Engine + Podman); macOS x64/arm64 (Docker Desktop + Colima); Windows x64/arm64 (Docker Desktop). |
 
 Exit criterion: a fresh user on any Tier 1 platform can run the 60-second story end-to-end against either Docker or Podman, with the keystore optionally cached in their OS keychain or signed by a connected Ledger.
 
@@ -1216,7 +1222,7 @@ After v1 ships, the existing `scripts/*.sh` get a single deletion PR (the script
 
 bollard's API has historically had breaking changes between minor versions (it auto-generates from the Docker OpenAPI spec). Our code becomes coupled to a specific bollard version.
 
-**Mitigation**: Pin bollard to an exact patch version in `Cargo.toml`. Wrap bollard calls in a `cli-core::dev::orchestrator` module so a future swap (to `shiplift`, or back to subprocess) is bounded. Subscribe to bollard release notes; bumps are deliberate.
+**Mitigation**: Pin bollard to an exact patch version in `Cargo.toml`. Wrap bollard calls in `crates/cli/src/dev/orchestrator.rs` so a future swap (to `shiplift`, or back to subprocess) is bounded to one module. Subscribe to bollard release notes; bumps are deliberate.
 
 ### Vendored harness drifts from upstream
 
@@ -1234,7 +1240,7 @@ Maintaining a minisign key + signing every pin update costs operational discipli
 
 Three platform-specific crates (`security-framework`, `secret-service`, `wincred`). Each has its own quirks. Adds CI matrix cost.
 
-**Mitigation**: `moonproof-keychain-bridge` exposes a single trait, three platform impls. `--no-keychain` flag bypasses entirely. Tier 2 platforms can ship without keychain support; users get a clear error pointing at `--no-keychain`.
+**Mitigation**: the `crates/keystore/keychain/` module exposes a single `KeychainBridge` trait, three platform impls. `--no-keychain` flag bypasses entirely. Tier 2 platforms can ship without keychain support; users get a clear error pointing at `--no-keychain`.
 
 ### Ledger hardware-wallet flow is hard to test in CI
 
@@ -1302,14 +1308,15 @@ Bug reports are users' choice. Without telemetry, we won't know which platforms 
 | 2026-04-29 (rev 4) | **`accounts.example.json` shipped in `init` template** | Upstream's bulk-funding flow uses a JSON file with named mnemonics; we ship the same shape committed (canonical `abandon...art` / `zoo...vote` test mnemonics) plus `.gitignore` covering the active `accounts.json` variant. |
 | 2026-04-29 (rev 4) | **`standalone.env` documented as a first-class artifact** | The indexer requires `APP__INFRA__SECRET` etc. Original RFC text omitted this file. It ships in tree alongside `standalone.yml`. |
 | 2026-04-29 (rev 4) | **Image registry corrected to Docker Hub (`midnightntwrk/...`)** | Original RFC wrote `ghcr.io/midnight-ntwrk/...`; moonproof's actual vendored YAML (and upstream) uses Docker Hub. |
-| 2026-04-29 (rev 4) | **Container readiness primitives + wallet sync helpers in `cli-core`** | Rust-side equivalents of upstream's `isNetworkRunning` / `freshStart` / `waitForSync` / `waitForFunds` / `waitForDust` are exposed as typed APIs in `cli-core::dev` and `cli-core::wallet`, not buried in CLI binary code. Reusable from RFC 0001's UniFFI bindings. |
-| 2026-04-29 (rev 4) | **Audited named constants surfaced in `cli-core::faucet`** | `GENESIS_MINT_WALLET_SEED_HEX`, `NIGHT_AMOUNT_DEFAULT` (50_000 * 10^6), `MAX_ACCOUNTS` (10), wallet facade defaults `additional_fee_overhead` / `fee_blocks_margin`. `moonproof doctor --deep harness` reports any divergence between moonproof defaults and these audited upstream values. |
+| 2026-04-29 (rev 4) | **Container readiness primitives + wallet sync helpers** | Rust-side equivalents of upstream's `isNetworkRunning` / `freshStart` / `waitForSync` / `waitForFunds` / `waitForDust`. Originally proposed for a `cli-core` library (rev 6 collapsed this — they're internal cli-binary modules now). |
+| 2026-04-29 (rev 4) | **Audited named constants** | `GENESIS_MINT_WALLET_SEED_HEX`, `NIGHT_AMOUNT_DEFAULT` (50_000 * 10^6), `MAX_ACCOUNTS` (10), wallet facade defaults `additional_fee_overhead` / `fee_blocks_margin`. `moonproof doctor --deep harness` reports any divergence between moonproof defaults and these audited upstream values. |
 | 2026-04-29 (rev 5) | **Single project config file: `moonproof.toml`** | No separate `accounts.json`, no `standalone.env`, no `harness/standalone.yml` in user projects. The user owns one file. Mnemonics, harness env, harness pins all consolidated. Upstream's multi-file pattern is bad design — replicating it would just spread the badness. |
 | 2026-04-29 (rev 5) | **Harness spec lives in the moonproof binary, signed via `tools/upstream-pins.toml`** | Image pins, env, healthchecks bake into the binary as a Rust constant (`DEFAULT_HARNESS_SPEC`). Projects don't carry copies; bumps land via signed moonproof commits + binary releases. Projects can override specific entries via `[dev.harness]` in `moonproof.toml`, but doing so requires `image_digest` explicitly (no signature verification — explicit user opt-out of supply-chain checking, deliberately friction-loaded). Eliminates per-project drift. |
 | 2026-04-29 (rev 5) | **Faucet collapsed into one command with mode flags** | `moonproof faucet [--keystore <name> \| --address <bech32> \| --batch [--count N]]`. Users think "fund this thing," not "which faucet subcommand do I need." Three subcommands → one with mutually-exclusive target flags. Mode is chosen by which flag is set. |
 | 2026-04-29 (rev 5) | **Test accounts declared in `moonproof.toml` `[dev.accounts]`, not in a separate file and not hardcoded in the binary** | No `accounts.json` (one config file per project). No binary-baked account list (users configure their own test identities). Three source styles per account: inline `mnemonic` (BIP39 test vectors), `mnemonic-env` (env-sourced; never on disk in tree), `keystore` (encrypted, password-protected). `init` template seeds `alice` and `bob` with canonical BIP39 test vectors so `--batch` works out of the box; users edit / replace / extend at will. Layered XDG resolution lets a user's `~/.config/moonproof/config.toml` carry default accounts inherited by every project. |
 | 2026-04-29 (rev 5) | **`moonproof dev compose-yaml`: emit docker-compose for ad-hoc debugging** | Power users sometimes want a `.yml` they can pipe into `docker compose up -f -` when our binary is broken. The CLI emits one on demand from the binary-baked spec. Read-only for inspection. Not used by `dev start`. |
 | 2026-04-29 (rev 5) | **Don't replicate upstream's bad design** | Where upstream (`midnight-local-dev`) has design flaws — multi-file project state, plaintext mnemonics in committed JSON, scripts as the only interface — moonproof provides the same functionality in a better shape: one config file, binary-baked test accounts, typed CLI with bollard. Methodology is borrowed; the design is owned. |
+| 2026-04-29 (rev 6) | **One new crate (`crates/cli/`), not five** | Audit of existing workspace: `crates/keystore/` already ships `Secret<T>` and explicitly declares itself as the v0 surface for an RFC 0002 superset; `crates/wallet/` already ships HD / facade / balancer. The original "five new crates" sketch was over-engineering. Honest delta: extend `crates/keystore/` (new modules: `format.rs`, `kdf.rs`, `cipher.rs`, `seed.rs`, `migrate.rs`, `keychain/{macos,linux,windows}.rs`); extend `crates/wallet/` (new modules: `signer.rs`, `ledger.rs`); add ONE new crate `crates/cli/` for the binary. The proposed `cli-core` library was YAGNI (RFC 0001 wants `moonproof-runtime`, not CLI ops); proposed `keychain-bridge` / `ledger-bridge` standalone crates each had one consumer and added boilerplate without benefit. |
 
 ## Cross-references
 
@@ -1331,8 +1338,8 @@ Audited as **prior art for technique, not for adopting versions**. moonproof own
 
 - [`midnight-local-dev/src/index.ts`](https://github.com/midnightntwrk/midnight-local-dev/blob/main/src/index.ts) — top-level lifecycle: detect-or-start network, init master wallet from genesis seed, register DUST, interactive funding menu. moonproof's CLI replicates the lifecycle with non-interactive subcommands.
 - [`midnight-local-dev/src/funding.ts`](https://github.com/midnightntwrk/midnight-local-dev/blob/main/src/funding.ts) — `fundFromConfigFile` (mnemonic-list batch, NIGHT + DUST register) and `fundFromPublicKeys` (Bech32-list, NIGHT only). moonproof's `faucet --batch` and `faucet --address` provide the same functionality with better DX (single command, target-flag selection, no separate `accounts.json` file). `NIGHT_AMOUNT = 50_000 * 10^6`, `MAX_ACCOUNTS = 10` lifted as constants.
-- [`midnight-local-dev/src/wallet.ts`](https://github.com/midnightntwrk/midnight-local-dev/blob/main/src/wallet.ts) — wallet derivation chain (`HDWallet.fromSeed` → `selectAccount(0).selectRoles([Zswap, NightExternal, Dust]).deriveKeysAt(0)`); `waitForSync` / `waitForFunds` RxJS-based readiness; `registerNightForDust` recipe (filter unregistered UTXOs, build + finalize + submit). moonproof's `cli-core::wallet::sync` exposes the equivalents as tokio Stream APIs.
-- [`midnight-local-dev/src/network.ts`](https://github.com/midnightntwrk/midnight-local-dev/blob/main/src/network.ts) — testcontainers-based harness orchestration; `Wait.forLogMessage` readiness signals for proof-server (`Actix runtime found; starting in Actix runtime`) and indexer (`/starting indexing/`); HTTP `/health` for node. moonproof's `cli-core::dev::orchestrator` mirrors via bollard.
+- [`midnight-local-dev/src/wallet.ts`](https://github.com/midnightntwrk/midnight-local-dev/blob/main/src/wallet.ts) — wallet derivation chain (`HDWallet.fromSeed` → `selectAccount(0).selectRoles([Zswap, NightExternal, Dust]).deriveKeysAt(0)`); `waitForSync` / `waitForFunds` RxJS-based readiness; `registerNightForDust` recipe (filter unregistered UTXOs, build + finalize + submit). moonproof's wallet sync helpers in `crates/cli/src/wallet.rs` are tokio Stream equivalents that wrap the existing `crates/wallet/` facade.
+- [`midnight-local-dev/src/network.ts`](https://github.com/midnightntwrk/midnight-local-dev/blob/main/src/network.ts) — testcontainers-based harness orchestration; `Wait.forLogMessage` readiness signals for proof-server (`Actix runtime found; starting in Actix runtime`) and indexer (`/starting indexing/`); HTTP `/health` for node. moonproof's `crates/cli/src/dev/orchestrator.rs` mirrors via bollard.
 - [`midnight-local-dev/src/config.ts`](https://github.com/midnightntwrk/midnight-local-dev/blob/main/src/config.ts) — endpoint URLs (`http://127.0.0.1:9944`, `http://127.0.0.1:8088/api/v3/graphql`, `http://127.0.0.1:6300`) and the `'undeployed'` network ID for local-dev. moonproof targets `/api/v4/graphql` (current indexer version).
 - [`midnight-local-dev/standalone.yml`](https://github.com/midnightntwrk/midnight-local-dev/blob/main/standalone.yml) — service shape + healthcheck definitions. moonproof's `harness/standalone.yml` follows the same shape with our own pinned image tags.
 - [`midnight-local-dev/standalone.env.example`](https://github.com/midnightntwrk/midnight-local-dev/blob/main/standalone.env.example) — indexer environment variables (`APP__INFRA__NODE__URL`, `APP__INFRA__SECRET`, etc.). moonproof ships `harness/standalone.env`.
