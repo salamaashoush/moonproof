@@ -1,16 +1,16 @@
 # RFC 0002 — Compact dev workflow CLI
 
-| Status | Draft (revision 6) |
+| Status | Draft (revision 7) |
 |---|---|
 | Author | (pending) |
 | Created | 2026-04-25 |
-| Revised | 2026-04-29 — crate-layout audit: ONE new crate (`crates/cli/`), not five. The proposed `keychain-bridge` and `ledger-bridge` collapse into modules under existing `crates/keystore/` and `crates/wallet/`. The proposed `cli-core` library was YAGNI; cli is a single binary crate with internal modules. Existing `crates/keystore/` (already ships `Secret<T>`) and `crates/wallet/` (already ships HD / facade / balancer / dust) get new modules to fill in what the RFC needs. |
+| Revised | 2026-04-29 (rev 7) — Ledger hardware-wallet integration is **deferred / not planned for v1**. Verified there is no published `LedgerHQ/app-midnight` upstream and the public Ledger / Midnight statements describe support as "announced, timeline being finalized." With nothing signable upstream, the v1 keystore ships software-signing only (envelope-encrypted seed), the `wallet import --from hardware` flag stays in the clap surface for forward-compat but its handler refuses with a "Midnight Ledger app not yet published — track upstream at github.com/LedgerHQ" error, and `crates/wallet/src/{signer,ledger}.rs` are dropped from the implementation plan. Re-open when upstream ships an app. Earlier (rev 6): crate-layout audit: ONE new crate (`crates/cli/`), not five. |
 | Phase | Prerequisite of RFC 0003 (the SDK + build/deploy/call/test/watch) |
 | Supersedes | revision 5 (2026-04-29) |
 
 ## Summary
 
-Ship `moonproof` — a single-binary CLI that takes a Compact contract author from `cargo install moonproof-cli` to a deployed, called, observable contract on a local harness in under sixty seconds. v1 is **complete**: no deferred features, no "we'll add it later," no v2 escape hatches for anything specified here. The CLI owns the entire dev surface: project scaffolding, harness lifecycle, keystore (with OS keychain caching + Ledger hardware-wallet support), wallet, faucet, toolchain pinning with full minisign signature verification, layered XDG-compliant config, and diagnostics.
+Ship `moonproof` — a single-binary CLI that takes a Compact contract author from `cargo install moonproof-cli` to a deployed, called, observable contract on a local harness in under sixty seconds. v1 is **complete** for software signing: no deferred features, no "we'll add it later," no v2 escape hatches for anything specified here. The CLI owns the entire dev surface: project scaffolding, harness lifecycle, keystore (with OS keychain caching), wallet, faucet, toolchain pinning with full minisign signature verification, layered XDG-compliant config, and diagnostics. **Ledger hardware-wallet signing is deferred** — there is no published Midnight Ledger app upstream as of rev 7; the `wallet import --from hardware` flag stays for forward-compat but its handler refuses until upstream ships.
 
 The CLI drives Docker via the [`bollard`](https://github.com/fussybeaver/bollard) Rust library — the Docker daemon's HTTP API directly, no `docker compose` subprocess. Same binary works on Docker Desktop, Docker Engine, Podman (via `podman.socket`), Colima, and Docker for Windows.
 
@@ -18,7 +18,7 @@ The RFC scopes:
 
 - **Project scaffolding** — `moonproof init <name> --language <rust|typescript>`. Single `moonproof.toml` per project — no `accounts.json`, no `standalone.env`. Rust + TypeScript ship in v1; other languages stub out.
 - **Harness lifecycle** — `moonproof dev start/stop/status/reset/logs/pull` driven by [`bollard`](https://github.com/fussybeaver/bollard) (Rust Docker API). Harness spec (image pins, env, healthchecks) lives **in the moonproof binary**, signed via `tools/upstream-pins.toml`. Projects don't carry copies. Power users who want a `docker-compose.yml` for ad-hoc debugging get one via `moonproof dev compose-yaml`.
-- **Wallet & keystore** — `moonproof keystore` with Argon2id KDF, AES-256-GCM with AAD binding, BIP39-seed plaintext, `Secret<T>` newtype, **OS keychain integration** (Keychain Access / Secret Service / Credential Manager) and **Ledger hardware-wallet support**.
+- **Wallet & keystore** — `moonproof keystore` with Argon2id KDF, AES-256-GCM with AAD binding, BIP39-seed plaintext, `Secret<T>` newtype, **OS keychain integration** (Keychain Access / Secret Service / Credential Manager). Ledger hardware-wallet support is deferred until the upstream Midnight Ledger app ships.
 - **Local-dev faucet** — single `moonproof faucet` command, three target modes via mutually-exclusive flags: `--keystore <name>` (NIGHT + auto-DUST), `--address <bech32>` (NIGHT only), `--batch [--count N]` (fund N built-in canonical test accounts; mnemonics baked into binary). Chain-id-verified mainnet refusal.
 - **Toolchain management** — `moonproof toolchain install/list/use/verify` with full sha256 + minisign signature verification against `tools/upstream-pins.toml`.
 - **Diagnostics & config** — `moonproof doctor` (top-level + `--deep <area>`), `moonproof config` (layered XDG-compliant: project `moonproof.toml` → user `~/.config/moonproof/config.toml` → defaults).
@@ -30,7 +30,7 @@ The RFC does not scope `build` / `deploy` / `call` / `test` / `watch` — those 
 1. **Hassle-free dev workflow.** A new user, one CLI install, one project init, one `dev start`, and they're calling a contract. Every other goal serves this.
 2. **Reliable harness we own.** Zero runtime dependency on `midnight-local-dev` or any other upstream repository. Image tags + digests pinned in tree; refresh is a deliberate signed commit.
 3. **Programmatic Docker orchestration.** Use `bollard` (Rust Docker API library) instead of shelling out to `docker compose`. Better error surfacing, native async, no subprocess management, identical binary works against Docker Desktop / Engine / Podman / Colima.
-4. **Production-grade keystore from day one.** Argon2id, AES-256-GCM with AAD binding, BIP39 seed plaintext, atomic writes, `Secret<T>` zeroize-on-drop, **OS keychain caching for unlocked sessions**, **Ledger hardware-wallet signing**.
+4. **Production-grade keystore from day one.** Argon2id, AES-256-GCM with AAD binding, BIP39 seed plaintext, atomic writes, `Secret<T>` zeroize-on-drop, **OS keychain caching for unlocked sessions**. Ledger hardware-wallet signing deferred — see "Ledger integration deferred" below.
 5. **Supply-chain integrity.** Every external artifact (compactc, container images, GraphQL schemas) pinned by sha256 + verified by minisign signature against an in-tree maintainer allowlist. From day one. No deferral.
 6. **Layered XDG-compliant configuration.** Same TOML schema across all layers; precedence: CLI flag > env var > project `moonproof.toml` (PWD walk) > user `~/.config/moonproof/config.toml` > built-in default. Industry standard.
 7. **Multi-language extensibility hooks.** `moonproof init --language <lang>` is designed to scale across the languages RFC 0001/0004 will ship. v1 has Rust + TypeScript working; others stub clearly.
@@ -42,7 +42,7 @@ The RFC does not scope `build` / `deploy` / `call` / `test` / `watch` — those 
 - **`moonproof self-update`.** Users update via `cargo install --force` or by re-downloading a GitHub release binary. No auto-update mechanism in any form.
 - **Homebrew tap, Scoop bucket, system package managers.** Distribution is `cargo install` + signed GitHub Releases binaries only.
 - **AWS KMS / GCP KMS / HashiCorp Vault signing backends.** The keystore `kind` discriminator allows them additively (no format break needed) but no adapter ships in v1.
-- **Trezor hardware-wallet support.** Ledger only. Trezor's protocol is significantly different and adds disproportionate complexity for the user base on Midnight.
+- **Hardware-wallet signing of any kind in v1.** Ledger was originally targeted, but no published Midnight Ledger app exists upstream as of rev 7. Trezor remains explicitly out (different protocol, smaller user base on Midnight). Re-open the question once the upstream Ledger app ships; Trezor stays out either way.
 - **Long-lived password agent (à la `ssh-agent`, `gpg-agent`).** OS keychain integration replaces this — same DX, better security guarantees, no daemon to manage.
 - **Sync from `midnight-local-dev` or any other upstream repo.** We author `harness/standalone.yml` ourselves; image bumps land via signed commits to `tools/upstream-pins.toml`.
 - **Compact contract building.** RFC 0003 owns `moonproof build`. This RFC owns `moonproof toolchain` (compactc version management) — a setup concern.
@@ -94,13 +94,12 @@ moonproof dev stop
 
 Targeted total wall-clock: **60 seconds**, excluding image pull on first `dev start`. No bash, no copy-paste from README, no hand-rolled wallet derivation. Every command is the same `moonproof` binary.
 
-For users who want to deploy from a Ledger:
-
-```bash
-moonproof wallet import alice --from hardware --hardware ledger   # registers a hardware_ref
-moonproof wallet transfer <addr> <amount> --keystore alice
-# > Confirm transaction on Ledger device... ✓
-```
+_Hardware-wallet signing (Ledger) is deferred in v1 — there is no
+published Midnight Ledger app upstream. The CLI keeps the
+`wallet import --from hardware` flag in its surface for
+forward-compat but the handler refuses with a clear "Midnight Ledger
+app not yet published — track upstream at `github.com/LedgerHQ`"
+message. Re-opens once upstream ships._
 
 For users running on Podman:
 
@@ -245,11 +244,9 @@ moonproof/
 │   │           ├── linux.rs          ← `secret-service` (D-Bus)
 │   │           └── windows.rs        ← `wincred` / `windows-rs`
 │   │
-│   └── wallet/                       ← EXTENDED (already exists with HD / facade / balancer)
-│       └── src/
-│           ├── ...                   ← existing modules unchanged
-│           ├── signer.rs             ← NEW: Signer trait the wallet uses for tx signing
-│           └── ledger.rs             ← NEW: LedgerSigner via `ledger-transport-hid`
+│   └── wallet/                       ← unchanged in v1 (existing facade signs)
+│       └── src/...                   ← existing modules. Ledger Signer abstraction
+│                                       deferred — no upstream Midnight Ledger app yet.
 │
 └── tools/                            ← NEW directory
     ├── upstream-pins.toml            ← signed pin allowlist (sha256 + minisign per artifact)
@@ -661,24 +658,28 @@ The `[dev.accounts]` section in `moonproof.toml` declares named test-account ali
 
 - **`wallet account remove <name> [--confirm]`** — Remove from the layered config. Refuses without `--confirm`. Removing only takes effect at the layer the account is declared at; an account inherited from user config is removed only if `--scope user` is specified.
 
-### Hardware wallet flow (Ledger)
+### Hardware wallet flow — deferred
 
-```bash
-# Import: queries the connected device for its pubkey at the BIP44 path.
-moonproof wallet import alice --from hardware --hardware ledger
-# > Connect Ledger, open Midnight app, confirm address...
-# > Address: midnight1q...
+Hardware-wallet signing is **not in v1**. There is no published
+Midnight Ledger app upstream as of rev 7
+(`github.com/LedgerHQ/app-midnight` returns 404; public Ledger /
+Midnight statements describe support as "announced, timeline being
+finalized"). Shipping a Rust signer against an unspecified protocol
+would be a stub.
 
-# Transfer: routes signing through the device.
-moonproof wallet transfer <addr> <amount> --keystore alice
-# > Reviewing transaction on device...
-# > [user confirms on device]
-# > Submitted: tx_hash=...
-```
+What ships in v1:
+- `wallet import --from hardware --hardware ledger` is reserved in
+  the clap surface (forward-compat) but its handler refuses with
+  `error: Midnight Ledger app not yet published — track upstream at github.com/LedgerHQ`.
+- `kind: "hardware_ref"` keystore-format variant is reserved (the
+  `format::KeystoreBody` enum already carries it, so existing
+  software-keystore code doesn't need to change when Ledger ships).
+- No `Signer` trait is added — the existing
+  `crates/wallet/src/facade/` carries software signing.
 
-`crates/wallet/src/signer.rs` defines a `Signer` trait the transfer flow uses. `crates/wallet/src/ledger.rs` ships `LedgerSigner`: it streams the unsigned tx to the device via `ledger-transport-hid`'s APDU protocol; device signs; wallet attaches signature and submits.
-
-Trezor is not supported in v1. The `device.kind` field can hold `"trezor"` later — same format, different bridge crate.
+When upstream ships an app: re-open this section, write
+`crates/wallet/src/{signer,ledger}.rs` against the published
+APDU protocol, and wire the CLI handler.
 
 ---
 
@@ -1194,7 +1195,7 @@ Per project direction: there is no phase 2. Everything specified above ships in 
 |---|---|---|
 | Keystore format + crypto | extend `crates/keystore/` | Argon2id + AES-256-GCM + AAD + atomic writes + migrate plumbing. `Secret<T>` already lives there. |
 | OS keychain integration | extend `crates/keystore/` (`keychain/{macos,linux,windows}.rs` modules) | macOS / Linux / Windows; cfg-gated; single `KeychainBridge` trait. |
-| Hardware-wallet signer | extend `crates/wallet/` (`signer.rs` + `ledger.rs` modules) | `Signer` trait + `LedgerSigner` via `ledger-transport-hid`. |
+| Hardware-wallet signer | DEFERRED | No Midnight Ledger app upstream as of rev 7. CLI flag stays for forward-compat; handler refuses. Re-open when upstream ships. |
 | `moonproof` binary | NEW `crates/cli/` | clap router + internal modules (init, dev, wallet/keystore/faucet command surfaces, toolchain, doctor, config, output). Uses `bollard` for Docker; `tracing` for logging. |
 | `moonproof init` | `crates/cli/src/init/` | Rust + TypeScript templates working; 5 stubs (Python / Go / Kotlin / Swift / C#). |
 | `moonproof dev` | `crates/cli/src/dev/` | bollard pull/start/stop/logs/status/compose-yaml; sync-schema. `DEFAULT_HARNESS_SPEC` Rust constant populated by build.rs from `tools/upstream-pins.toml`. |
@@ -1212,7 +1213,7 @@ Per project direction: there is no phase 2. Everything specified above ships in 
 | Performance benchmarks | `crates/cli/benches/` | `criterion`. Regressions fail CI. |
 | Cross-platform CI | `.github/workflows/` | Linux x64/arm64 (Docker Engine + Podman); macOS x64/arm64 (Docker Desktop + Colima); Windows x64/arm64 (Docker Desktop). |
 
-Exit criterion: a fresh user on any Tier 1 platform can run the 60-second story end-to-end against either Docker or Podman, with the keystore optionally cached in their OS keychain or signed by a connected Ledger.
+Exit criterion: a fresh user on any Tier 1 platform can run the 60-second story end-to-end against either Docker or Podman, with the keystore optionally cached in their OS keychain.
 
 After v1 ships, the existing `scripts/*.sh` get a single deletion PR (the scripts have no semantic role anymore — every workflow is a `moonproof` invocation).
 
@@ -1244,9 +1245,12 @@ Three platform-specific crates (`security-framework`, `secret-service`, `wincred
 
 ### Ledger hardware-wallet flow is hard to test in CI
 
-Real device interaction requires hardware. CI can't verify the full flow.
-
-**Mitigation**: Mock the Ledger transport in unit tests (canned APDU responses). Manual hardware-walking tests gated under `--features hardware-wallet-tests` for release candidates. The `Signer` trait is the abstraction boundary; correctness above that line is testable without devices.
+(Moot in rev 7: hardware-wallet signing is deferred until upstream
+ships a Midnight Ledger app. When that lands, the original mitigation
+applies: mock the Ledger transport in unit tests with canned APDU
+responses, gate manual hardware-walking tests under
+`--features hardware-wallet-tests`, and treat the `Signer` trait as
+the abstraction boundary.)
 
 ### A faucet that "just works" hides DUST
 
@@ -1271,7 +1275,7 @@ Bug reports are users' choice. Without telemetry, we won't know which platforms 
 1. **`moonproof.toml` walk depth** — like cargo, walk from `$PWD` up to repo root. What if there's no repo root (user runs `moonproof` outside any project)? Lean: fall back to user config + built-in defaults; print a hint that `moonproof init` would scaffold a project.
 2. **Keychain item naming when multiple moonproof projects exist** — service `org.moonproof.cli` + account `<keystore_name>` collides if two projects both have a `dev` keystore. Lean: prefix with project hash (sha256 of project root path, first 8 chars). Document in §OS keychain.
 3. **bollard connection failure UX** — if no Docker/Podman socket is reachable, we fail at `dev start`. Should `moonproof doctor` proactively check this? Lean: yes, and `moonproof init` runs `doctor` at the end as a smoke test.
-4. **Ledger app — Midnight needs a custom Ledger app** — does Midnight already have one published? If not, this RFC is design-blocked on the upstream Ledger app shipping. Action: confirm with Midnight team; if no app exists, mark Ledger support as "ships when upstream Ledger app is published" in the implementation phase.
+4. **Ledger app — Midnight Ledger app is not published upstream as of rev 7.** Verified 2026-04-29: `LedgerHQ/app-midnight` returns 404; public Ledger / Midnight statements describe support as "announced, timeline being finalized" with no signable artefact. Resolution: marked Ledger integration **deferred / not planned for v1**. CLI keeps `wallet import --from hardware` reserved (forward-compat); handler refuses with a clear "Midnight Ledger app not yet published" error. Re-open this slice when upstream ships an app.
 5. **Cross-platform completions install** — bash/zsh/fish completions go to known directories on Linux/macOS; on Windows, PowerShell profiles. Lean: `moonproof completions install` does the right thing per-platform; documentation in `init` output.
 
 ## Decision log
@@ -1294,6 +1298,7 @@ Bug reports are users' choice. Without telemetry, we won't know which platforms 
 | 2026-04-29 (rev 3) | **bollard for Docker orchestration, not subprocess** | Programmatic API access; native async; better error surfacing; uniform across Docker/Podman/Colima/Docker Desktop. |
 | 2026-04-29 (rev 3) | **OS keychain integration in v1, no separate agent** | Native platform secret stores (Keychain Access / Secret Service / Credential Manager) replace `ssh-agent`-style daemons. Better security guarantees, no daemon lifecycle to manage. |
 | 2026-04-29 (rev 3) | **Ledger hardware-wallet support in v1; Trezor explicitly out** | Ledger is the dominant hardware wallet on Midnight's user base. Trezor's protocol is significantly different and adds disproportionate complexity for v1. |
+| 2026-04-29 (rev 7) | **Ledger integration deferred — no upstream Midnight Ledger app exists** | Verified `LedgerHQ/app-midnight` is 404; public statements describe support as "announced, timeline being finalized." Shipping a Rust signer against an unspecified APDU protocol would be a stub. CLI keeps the `--from hardware` flag reserved (forward-compat); handler refuses with a clear error pointing at the upstream tracking URL. Re-open when upstream ships. |
 | 2026-04-29 (rev 3) | **No AWS KMS / GCP / Vault adapters in v1** | `kind` discriminator allows them additively (no format break needed) but no adapter ships. Production-grade users can add them post-v1 without RFC churn. |
 | 2026-04-29 (rev 3) | **No Homebrew / Scoop / system package managers** | `cargo install` + signed GitHub Releases binaries cover the install paths. Tap maintenance + per-PM signing infrastructure is operational overhead we're not taking on. |
 | 2026-04-29 (rev 3) | **No `self-update` in any form** | Users update via `cargo install --force` or new GitHub release downloads. Auto-update mechanisms add attack surface without strong justification. |
