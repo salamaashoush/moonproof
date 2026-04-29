@@ -597,6 +597,20 @@ pub struct AdtOpInvocation {
     pub operation: String,
     #[serde(rename = "op-class")]
     pub op_class: String,
+    /// Positional index of the coin argument when `op-class` is the
+    /// parameterised `update-with-coin-check` variant. The patched
+    /// compactc fork emits this for any ADT-Op invocation whose
+    /// op-class records a coin argument index (e.g. micro-dao's
+    /// `cashOut` / `buyIn`). Consumers that need to anchor the coin
+    /// against the on-chain commitment tree read this to find which
+    /// arg slot carries the coin info.
+    #[serde(rename = "op-class-coin-index", default)]
+    pub op_class_coin_index: Option<u32>,
+    /// Positional index of the recipient argument when the op-class
+    /// records one. Same emission rule as
+    /// [`op_class_coin_index`](Self::op_class_coin_index).
+    #[serde(rename = "op-class-recipient-index", default)]
+    pub op_class_recipient_index: Option<u32>,
     #[serde(default)]
     pub field: Option<String>,
     #[serde(rename = "field-path", default)]

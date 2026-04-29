@@ -330,3 +330,37 @@ fn walk_expression(e: &ir::Expression, on_expr: &impl Fn(&ir::Expression)) {
         _ => {}
     }
 }
+
+/// Asserts the typed mirror's `op_class_coin_index` /
+/// `op_class_recipient_index` fields round-trip cleanly off the
+/// micro-dao fixture. The patched compactc fork emits these on the
+/// `update-with-coin-check` ADT-Op invocations (e.g. `cashOut`'s
+/// `pot.send` / `buyIn`'s `pot.writeCoin`); consumers that anchor
+/// the coin against the on-chain commitment tree need them.
+#[test]
+fn micro_dao_carries_op_class_coin_recipient_indices() {
+    use std::cell::Cell;
+    let ir = load("micro_dao");
+    let saw_coin_index = Cell::new(false);
+    let saw_recipient_index = Cell::new(false);
+    for circuit in &ir.circuits {
+        walk_statement(&circuit.body, &|e| {
+            if let ir::Expression::AdtOp(op) = e {
+                if op.op_class_coin_index.is_some() {
+                    saw_coin_index.set(true);
+                }
+                if op.op_class_recipient_index.is_some() {
+                    saw_recipient_index.set(true);
+                }
+            }
+        });
+    }
+    assert!(
+        saw_coin_index.get(),
+        "micro_dao must carry at least one op-class-coin-index"
+    );
+    assert!(
+        saw_recipient_index.get(),
+        "micro_dao must carry at least one op-class-recipient-index"
+    );
+}
