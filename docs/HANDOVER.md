@@ -2,7 +2,49 @@
 
 > **Read [RULES.md](RULES.md) and [VISION.md](VISION.md) first.** RULES are non-negotiable. VISION is the big picture. This file is the live "where are we right now" snapshot — updated continuously during a session, finalized at session end.
 
-**Last updated**: 2026-04-29 (RFC 0002 implementation in progress — slice 4 paused on Ledger-app upstream blocker; see Open questions).
+**Last updated**: 2026-04-29 (RFC 0002 implementation — most of the v1 surface is wired and verified end-to-end against the live harness; see "RFC 0002 implementation status" below for the per-slice rundown).
+
+## RFC 0002 implementation status
+
+**Workspace tests**: 814 passed, 25 ignored. fmt clean. Clippy clean for every new crate; pre-existing errors in `xtask` + `runtime-ir` + `wallet` (one `try_from` infallible series) are unchanged from this session.
+
+**Live-verified surfaces** (against the running harness):
+
+- `moonproof --help` shows the full subcommand tree (init / dev / wallet / keystore / faucet / toolchain / doctor / config / completions / version).
+- `moonproof completions <bash|zsh|fish|powershell|elvish>` emits non-empty scripts.
+- `moonproof version [-v]` prints vergen-stamped build identity.
+- `moonproof init <name> [--language rust|typescript]` scaffolds a project tree with seeded moonproof.toml, .gitignore, contracts/counter.compact, src/, README.md.
+- `moonproof dev start / stop / status [--json] / reset / logs` brings up the bollard-driven harness (node + indexer + proof-server) on the `moonproof-harness` Docker network with topo-sorted start over `depends_on`.
+- `moonproof config get / set / unset / list / path / edit` walks the layered XDG resolver (`moonproof.toml` → `~/.config/moonproof/config.toml` → defaults), edits via format-preserving `toml_edit`.
+- `moonproof wallet new / import (mnemonic, seed-hex) / list / show / rename / delete / unlock / lock / address / export-pubkeys` — full local-state lifecycle. Embedded address bundle (night, shielded, coin_pk hex, enc_pk hex) lives in the encrypted_seed envelope so address-style reads need no password. OS keychain caching via `keyring-core` 1.0 + per-target store crates.
+- `moonproof wallet account add / list [--show-resolution] / show / remove` edits `[dev.accounts]` in the chosen scope via toml_edit (comment-preserving).
+- `moonproof keystore change-password / migrate / export-seed / verify / path` operates on existing keystores. `export-mnemonic` was dropped from the surface — PBKDF2-derived 64-byte seed is mathematically not invertible to the BIP39 entropy.
+- `moonproof toolchain install / list / use / verify` reads `tools/upstream-pins.toml` (sha256 + minisign), downloads + caches + runs the installer, refuses unverified artefacts when a sha is set; `verify` re-checks every cached installer + reports the indexer-schema pin signing state. Maintainer key infrastructure: `tools/moonproof-pubkey.pub`, `tools/sign-pin.sh`, `docs/MAINTAINERS.md`, `.github/workflows/verify-pins.yml` CI gate.
+- `moonproof doctor [--json] [--deep <area>] [--fail-on-warn]` diagnoses every subsystem with ✓ / ! / ✗ status per check.
+
+**Deferred**:
+
+- `moonproof wallet import --from hardware` and the wallet `Signer` / `LedgerSigner` modules — Midnight has no published Ledger app upstream as of rev 7. Re-open when `LedgerHQ/app-midnight` ships. Handler refuses with a clear pointer.
+- `moonproof wallet balance / transfer / register-dust` and `moonproof faucet` — these need the full chain integration (indexer streams + node submit + proof-server proving). The wallet-side primitives all exist in `crates/runtime/`; the CLI handlers are stubbed with `bail_not_wired`. Land in a dedicated chain-integration follow-up.
+- `cargo-dist` signed-binary release config + cross-platform CI matrix + `criterion` performance benches — operational infrastructure; ship when the codebase stabilises.
+- `scripts/*.sh` cleanup + README rewrite — deferred until `wallet transfer` + `faucet` ship so users have a working flow that doesn't depend on the bash scripts.
+
+## Slice 4 — Ledger integration: deferred (not planned)
+
+Decided 2026-04-29: Ledger hardware-wallet support is out of scope
+until Midnight ships a Ledger app upstream. Verified there is no
+`LedgerHQ/app-midnight` repo and the public statements from
+Ledger / Midnight (Q1/Q2 2026) describe the integration as
+"announced, timeline being finalized" — nothing signable.
+
+Wallet signing routes through the existing wallet facade in
+`crates/wallet/src/facade/`. No `Signer` trait is added in this RFC.
+The CLI's `wallet import --from hardware` flag is preserved in the
+clap surface but its handler returns a clear "Midnight Ledger app
+not yet published — track upstream at github.com/LedgerHQ" error.
+
+When the upstream Ledger app ships: revisit and re-open slice 4
+with the upstream protocol details.
 
 ## Slice 4 — Ledger integration: deferred (not planned)
 

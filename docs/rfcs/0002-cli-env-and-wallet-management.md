@@ -1,10 +1,10 @@
 # RFC 0002 — Compact dev workflow CLI
 
-| Status | Draft (revision 7) |
+| Status | Partially implemented (rev 7) |
 |---|---|
 | Author | (pending) |
 | Created | 2026-04-25 |
-| Revised | 2026-04-29 (rev 7) — Ledger hardware-wallet integration is **deferred / not planned for v1**. Verified there is no published `LedgerHQ/app-midnight` upstream and the public Ledger / Midnight statements describe support as "announced, timeline being finalized." With nothing signable upstream, the v1 keystore ships software-signing only (envelope-encrypted seed), the `wallet import --from hardware` flag stays in the clap surface for forward-compat but its handler refuses with a "Midnight Ledger app not yet published — track upstream at github.com/LedgerHQ" error, and `crates/wallet/src/{signer,ledger}.rs` are dropped from the implementation plan. Re-open when upstream ships an app. Earlier (rev 6): crate-layout audit: ONE new crate (`crates/cli/`), not five. |
+| Revised | 2026-04-29 (rev 7) — Most of the v1 surface is wired and verified end-to-end against the live harness: clap tree, vergen, logging, keystore (Argon2id + AES-256-GCM + AAD + embedded address bundle), `keyring-core` 1.0 + per-target store crates, bollard orchestrator, dev start/stop/status/reset/logs, layered XDG config + edit, wallet new/import/list/show/rename/delete/unlock/lock/address/export-pubkeys, wallet account add/list/show/remove, keystore change-password/migrate/export-seed/verify/path, toolchain install/list/use/verify with minisign signature verification + maintainer key + sign-pin.sh + MAINTAINERS.md + CI gate, doctor, init (rust + typescript). Deferred: `wallet balance / transfer / register-dust` and `moonproof faucet` (need the full chain integration — primitives live in `crates/runtime/`, CLI handlers are stubbed with explicit `bail_not_wired`); Ledger hardware-wallet support (`LedgerHQ/app-midnight` is 404 — no upstream); cargo-dist signed binaries, cross-platform CI matrix, criterion perf benches; `scripts/*.sh` removal + README rewrite (queued behind the chain-integration work so the bash scripts stay usable until the CLI flows replace them). |
 | Phase | Prerequisite of RFC 0003 (the SDK + build/deploy/call/test/watch) |
 | Supersedes | revision 5 (2026-04-29) |
 
