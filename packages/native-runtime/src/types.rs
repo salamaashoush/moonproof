@@ -6,8 +6,8 @@
 //! surface here as `#[napi(object)]` records.
 
 use moonproof_runtime::types::{
-    BlockHash as RustBlockHash, CircuitId as RustCircuitId,
-    PrivateStateId as RustPrivateStateId, ProverKey as RustProverKey, SegmentStatus as RustSegmentStatus,
+    BlockHash as RustBlockHash, CircuitId as RustCircuitId, PrivateStateId as RustPrivateStateId,
+    ProverKey as RustProverKey, SegmentStatus as RustSegmentStatus,
     TransactionHash as RustTransactionHash, TransactionId as RustTransactionId,
     TxStatus as RustTxStatus, VerifierKey as RustVerifierKey, ZkConfig as RustZkConfig,
     Zkir as RustZkir,

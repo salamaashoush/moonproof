@@ -22,18 +22,19 @@ use midnight_coin_structure::contract::ContractAddress;
 use midnight_onchain_runtime::state::ContractState;
 use midnight_serialize::{tagged_deserialize, tagged_serialize};
 use midnight_storage::db::InMemoryDB;
-use moonproof_runtime::{ContractRuntimeError, Result as RtResult};
 use moonproof_runtime::providers as rt;
 use moonproof_runtime::providers::public_data::ZSwapAndContractState as RtZSwapAndContractState;
 use moonproof_runtime::types::{
-    BlockHash as RtBlockHash, CircuitId as RtCircuitId, ContractStateQueryAt as RtContractStateQueryAt,
-    FinalizedTxData as RtFinalizedTxData, PrivateStateId as RtPrivateStateId,
-    ProverKey as RtProverKey, SegmentStatus as RtSegmentStatus, TransactionHash as RtTransactionHash,
-    TransactionId as RtTransactionId, TxStatus as RtTxStatus, UnshieldedBalance as RtUnshieldedBalance,
-    UnshieldedBalances as RtUnshieldedBalances, VerifierKey as RtVerifierKey, Zkir as RtZkir,
+    BlockHash as RtBlockHash, CircuitId as RtCircuitId,
+    ContractStateQueryAt as RtContractStateQueryAt, FinalizedTxData as RtFinalizedTxData,
+    PrivateStateId as RtPrivateStateId, ProverKey as RtProverKey, SegmentStatus as RtSegmentStatus,
+    TransactionHash as RtTransactionHash, TransactionId as RtTransactionId, TxStatus as RtTxStatus,
+    UnshieldedBalance as RtUnshieldedBalance, UnshieldedBalances as RtUnshieldedBalances,
+    VerifierKey as RtVerifierKey, Zkir as RtZkir,
 };
-use moonproof_runtime_ir_driver::IrDriverError;
-use moonproof_runtime_ir_driver::witnesses::{WitnessResult, Witnesses as RtWitnesses};
+use moonproof_runtime::witnesses::{WitnessResult, Witnesses as RtWitnesses};
+use moonproof_runtime::IrDriverError;
+use moonproof_runtime::{ContractRuntimeError, Result as RtResult};
 use napi::bindgen_prelude::*;
 use napi::threadsafe_function::ThreadsafeFunction;
 use napi_derive::napi;
@@ -128,7 +129,7 @@ impl RtWitnesses for WitnessesAdapter {
         witness_name: &str,
         args: &JsonValue,
         private_state: &JsonValue,
-    ) -> moonproof_runtime_ir_driver::Result<WitnessResult> {
+    ) -> std::result::Result<WitnessResult, IrDriverError> {
         let cb = Arc::clone(&self.invoke);
         let payload = WitnessInvokeArgs {
             witness_name: witness_name.to_string(),
@@ -148,9 +149,10 @@ impl RtWitnesses for WitnessesAdapter {
         })?;
         let observed: JsonValue = serde_json::from_str(&result.observed_json)
             .map_err(|e| IrDriverError::Witness(format!("observed_json parse: {e}")))?;
-        let next_private_state: JsonValue =
-            serde_json::from_str(&result.next_private_state_json)
-                .map_err(|e| IrDriverError::Witness(format!("next_private_state_json parse: {e}")))?;
+        let next_private_state: JsonValue = serde_json::from_str(&result.next_private_state_json)
+            .map_err(|e| {
+            IrDriverError::Witness(format!("next_private_state_json parse: {e}"))
+        })?;
         Ok(WitnessResult {
             observed,
             next_private_state,
@@ -179,15 +181,8 @@ pub struct ProveTxArgs {
     pub timeout_ms: Option<i64>,
 }
 
-type TsfnProveTx = ThreadsafeFunction<
-    ProveTxArgs,
-    Promise<Buffer>,
-    ProveTxArgs,
-    Status,
-    false,
-    true,
-    0,
->;
+type TsfnProveTx =
+    ThreadsafeFunction<ProveTxArgs, Promise<Buffer>, ProveTxArgs, Status, false, true, 0>;
 
 /// Host-implemented [`rt::proof::ProofProvider`].
 #[napi]
@@ -263,15 +258,8 @@ pub struct BalanceTxArgs {
     pub ttl_ms: Option<i64>,
 }
 
-type TsfnBalanceTx = ThreadsafeFunction<
-    BalanceTxArgs,
-    Promise<Buffer>,
-    BalanceTxArgs,
-    Status,
-    false,
-    true,
-    0,
->;
+type TsfnBalanceTx =
+    ThreadsafeFunction<BalanceTxArgs, Promise<Buffer>, BalanceTxArgs, Status, false, true, 0>;
 
 #[napi]
 pub struct JsWalletProvider {
@@ -333,7 +321,11 @@ impl std::fmt::Debug for JsWalletAdapter {
 
 #[async_trait::async_trait]
 impl rt::wallet::WalletProvider for JsWalletAdapter {
-    async fn balance_tx(&self, unbound_tx_bytes: Vec<u8>, ttl_ms: Option<i64>) -> RtResult<Vec<u8>> {
+    async fn balance_tx(
+        &self,
+        unbound_tx_bytes: Vec<u8>,
+        ttl_ms: Option<i64>,
+    ) -> RtResult<Vec<u8>> {
         let payload = BalanceTxArgs {
             unbound_tx_bytes: Buffer::from(unbound_tx_bytes),
             ttl_ms,
@@ -362,15 +354,7 @@ impl rt::wallet::WalletProvider for JsWalletAdapter {
 // JsMidnightProvider
 // ============================================================================
 
-type TsfnSubmitTx = ThreadsafeFunction<
-    Buffer,
-    Promise<String>,
-    Buffer,
-    Status,
-    false,
-    true,
-    0,
->;
+type TsfnSubmitTx = ThreadsafeFunction<Buffer, Promise<String>, Buffer, Status, false, true, 0>;
 
 #[napi]
 pub struct JsMidnightProvider {
@@ -432,8 +416,7 @@ impl rt::midnight::MidnightProvider for JsMidnightAdapter {
 // JsZkConfigProvider
 // ============================================================================
 
-type TsfnGetBuf =
-    ThreadsafeFunction<String, Promise<Buffer>, String, Status, false, true, 0>;
+type TsfnGetBuf = ThreadsafeFunction<String, Promise<Buffer>, String, Status, false, true, 0>;
 
 #[napi]
 pub struct JsZkConfigProvider {
@@ -509,7 +492,12 @@ async fn fetch_buf(
 #[async_trait::async_trait]
 impl rt::zk_config::ZkConfigProvider for JsZkConfigAdapter {
     async fn get_zkir(&self, circuit_id: &RtCircuitId) -> RtResult<RtZkir> {
-        let bytes = fetch_buf(&self.zkir, circuit_id.as_str().to_string(), "ZkConfigProvider.get_zkir").await?;
+        let bytes = fetch_buf(
+            &self.zkir,
+            circuit_id.as_str().to_string(),
+            "ZkConfigProvider.get_zkir",
+        )
+        .await?;
         Ok(RtZkir(bytes))
     }
 
@@ -593,7 +581,10 @@ impl rt::logger::LoggerProvider for JsLoggerAdapter {
             message: message.to_string(),
         };
         // Logger calls don't await — fire-and-forget.
-        let _ = self.cb.call(payload, napi::threadsafe_function::ThreadsafeFunctionCallMode::Blocking);
+        let _ = self.cb.call(
+            payload,
+            napi::threadsafe_function::ThreadsafeFunctionCallMode::Blocking,
+        );
     }
 }
 
@@ -608,10 +599,8 @@ where
     T: midnight_serialize::Serializable + midnight_serialize::Tagged,
 {
     let mut buf = Vec::with_capacity(256);
-    tagged_serialize(value, &mut buf).map_err(|source| ContractRuntimeError::Serialize {
-        context,
-        source,
-    })?;
+    tagged_serialize(value, &mut buf)
+        .map_err(|source| ContractRuntimeError::Serialize { context, source })?;
     Ok(buf)
 }
 
@@ -619,12 +608,8 @@ fn rt_de<T>(bytes: &[u8], context: &'static str) -> RtResult<T>
 where
     T: midnight_serialize::Deserializable + midnight_serialize::Tagged,
 {
-    tagged_deserialize::<T>(&mut std::io::Cursor::new(bytes)).map_err(|source| {
-        ContractRuntimeError::Deserialize {
-            context,
-            source,
-        }
-    })
+    tagged_deserialize::<T>(&mut std::io::Cursor::new(bytes))
+        .map_err(|source| ContractRuntimeError::Deserialize { context, source })
 }
 
 // ============================================================================
@@ -877,28 +862,25 @@ pub struct ImportSigningKeyArgs {
     pub options: ImportOptions,
 }
 
-type TsfnSetAddress =
-    ThreadsafeFunction<Buffer, Promise<()>, Buffer, Status, false, true, 0>;
-type TsfnSetState =
-    ThreadsafeFunction<SetPrivateStateArgs, Promise<()>, SetPrivateStateArgs, Status, false, true, 0>;
-type TsfnGetState =
-    ThreadsafeFunction<String, Promise<Option<Buffer>>, String, Status, false, true, 0>;
-type TsfnRemoveState =
-    ThreadsafeFunction<String, Promise<()>, String, Status, false, true, 0>;
-type TsfnUnit = ThreadsafeFunction<(), Promise<()>, (), Status, false, true, 0>;
-type TsfnSetSigningKey = ThreadsafeFunction<
-    SetSigningKeyArgs,
+type TsfnSetAddress = ThreadsafeFunction<Buffer, Promise<()>, Buffer, Status, false, true, 0>;
+type TsfnSetState = ThreadsafeFunction<
+    SetPrivateStateArgs,
     Promise<()>,
-    SetSigningKeyArgs,
+    SetPrivateStateArgs,
     Status,
     false,
     true,
     0,
 >;
+type TsfnGetState =
+    ThreadsafeFunction<String, Promise<Option<Buffer>>, String, Status, false, true, 0>;
+type TsfnRemoveState = ThreadsafeFunction<String, Promise<()>, String, Status, false, true, 0>;
+type TsfnUnit = ThreadsafeFunction<(), Promise<()>, (), Status, false, true, 0>;
+type TsfnSetSigningKey =
+    ThreadsafeFunction<SetSigningKeyArgs, Promise<()>, SetSigningKeyArgs, Status, false, true, 0>;
 type TsfnGetSigningKey =
     ThreadsafeFunction<Buffer, Promise<Option<Buffer>>, Buffer, Status, false, true, 0>;
-type TsfnRemoveSigningKey =
-    ThreadsafeFunction<Buffer, Promise<()>, Buffer, Status, false, true, 0>;
+type TsfnRemoveSigningKey = ThreadsafeFunction<Buffer, Promise<()>, Buffer, Status, false, true, 0>;
 type TsfnExportStates = ThreadsafeFunction<
     ExportOptions,
     Promise<PrivateStateExport>,
@@ -948,8 +930,7 @@ pub struct PrivateStateProviderCallbacks<'a> {
     pub remove_signing_key: Function<'a, Buffer, Promise<()>>,
     pub clear_signing_keys: Function<'a, (), Promise<()>>,
     pub export_private_states: Function<'a, ExportOptions, Promise<PrivateStateExport>>,
-    pub import_private_states:
-        Function<'a, ImportPrivateStateArgs, Promise<ImportResult>>,
+    pub import_private_states: Function<'a, ImportPrivateStateArgs, Promise<ImportResult>>,
     pub export_signing_keys: Function<'a, ExportOptions, Promise<SigningKeyExport>>,
     pub import_signing_keys: Function<'a, ImportSigningKeyArgs, Promise<ImportResult>>,
 }
@@ -1238,10 +1219,7 @@ impl rt::private_state::PrivateStateProvider for JsPrivateStateAdapter {
             .map_err(|e| rt_provider_err("PrivateStateProvider.set_signing_key", e))
     }
 
-    async fn get_signing_key(
-        &self,
-        address: &ContractAddress,
-    ) -> RtResult<Option<SigningKey>> {
+    async fn get_signing_key(&self, address: &ContractAddress) -> RtResult<Option<SigningKey>> {
         let bytes = rt_ser(address, "ContractAddress")?;
         let promise = self
             .get_signing_key
@@ -1442,9 +1420,7 @@ fn query_at_to_json(at: Option<&RtContractStateQueryAt>) -> RtResult<Option<Stri
             ContractStateQueryAtJson::BlockHeight { height: *h }
         }
         RtContractStateQueryAt::BlockHash(h) => {
-            ContractStateQueryAtJson::BlockHash {
-                hash: h.0.clone(),
-            }
+            ContractStateQueryAtJson::BlockHash { hash: h.0.clone() }
         }
     };
     serde_json::to_string(&dto)
@@ -1643,15 +1619,8 @@ type TsfnQueryZSwapAndContractState = ThreadsafeFunction<
     true,
     0,
 >;
-type TsfnQueryDeployContractState = ThreadsafeFunction<
-    Buffer,
-    Promise<Option<Buffer>>,
-    Buffer,
-    Status,
-    false,
-    true,
-    0,
->;
+type TsfnQueryDeployContractState =
+    ThreadsafeFunction<Buffer, Promise<Option<Buffer>>, Buffer, Status, false, true, 0>;
 type TsfnQueryUnshieldedBalances = ThreadsafeFunction<
     QueryAddressArgs,
     Promise<Option<QueryUnshieldedBalancesResult>>,
@@ -1661,10 +1630,8 @@ type TsfnQueryUnshieldedBalances = ThreadsafeFunction<
     true,
     0,
 >;
-type TsfnWatchAddress =
-    ThreadsafeFunction<Buffer, Promise<String>, Buffer, Status, false, true, 0>;
-type TsfnWatchTxId =
-    ThreadsafeFunction<String, Promise<String>, String, Status, false, true, 0>;
+type TsfnWatchAddress = ThreadsafeFunction<Buffer, Promise<String>, Buffer, Status, false, true, 0>;
+type TsfnWatchTxId = ThreadsafeFunction<String, Promise<String>, String, Status, false, true, 0>;
 type TsfnWatchAddressBuf =
     ThreadsafeFunction<Buffer, Promise<Buffer>, Buffer, Status, false, true, 0>;
 type TsfnWatchAddressBalances = ThreadsafeFunction<
@@ -1691,8 +1658,7 @@ pub struct PublicDataProviderCallbacks<'a> {
     /// Tx id is `TransactionId.value`. Returns JSON-encoded `FinalizedTxData`.
     pub watch_for_tx_data: Function<'a, String, Promise<String>>,
     pub watch_for_contract_state: Function<'a, Buffer, Promise<Buffer>>,
-    pub watch_for_unshielded_balances:
-        Function<'a, Buffer, Promise<QueryUnshieldedBalancesResult>>,
+    pub watch_for_unshielded_balances: Function<'a, Buffer, Promise<QueryUnshieldedBalancesResult>>,
 }
 
 #[napi]
@@ -1805,17 +1771,13 @@ impl JsPublicDataProvider {
     pub(crate) fn as_runtime(&self) -> Arc<dyn rt::public_data::PublicDataProvider> {
         Arc::new(JsPublicDataAdapter {
             query_contract_state: Arc::clone(&self.query_contract_state_cb),
-            query_zswap_and_contract_state: Arc::clone(
-                &self.query_zswap_and_contract_state_cb,
-            ),
+            query_zswap_and_contract_state: Arc::clone(&self.query_zswap_and_contract_state_cb),
             query_deploy_contract_state: Arc::clone(&self.query_deploy_contract_state_cb),
             query_unshielded_balances: Arc::clone(&self.query_unshielded_balances_cb),
             watch_for_deploy_tx_data: Arc::clone(&self.watch_for_deploy_tx_data_cb),
             watch_for_tx_data: Arc::clone(&self.watch_for_tx_data_cb),
             watch_for_contract_state: Arc::clone(&self.watch_for_contract_state_cb),
-            watch_for_unshielded_balances: Arc::clone(
-                &self.watch_for_unshielded_balances_cb,
-            ),
+            watch_for_unshielded_balances: Arc::clone(&self.watch_for_unshielded_balances_cb),
         })
     }
 }
@@ -1833,7 +1795,8 @@ struct JsPublicDataAdapter {
 
 impl std::fmt::Debug for JsPublicDataAdapter {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("JsPublicDataAdapter").finish_non_exhaustive()
+        f.debug_struct("JsPublicDataAdapter")
+            .finish_non_exhaustive()
     }
 }
 
@@ -1878,12 +1841,10 @@ impl rt::public_data::PublicDataProvider for JsPublicDataAdapter {
             .query_zswap_and_contract_state
             .call_async(payload)
             .await
-            .map_err(|e| {
-                rt_provider_err("PublicDataProvider.query_zswap_and_contract_state", e)
-            })?;
-        let res = promise.await.map_err(|e| {
-            rt_provider_err("PublicDataProvider.query_zswap_and_contract_state", e)
-        })?;
+            .map_err(|e| rt_provider_err("PublicDataProvider.query_zswap_and_contract_state", e))?;
+        let res = promise
+            .await
+            .map_err(|e| rt_provider_err("PublicDataProvider.query_zswap_and_contract_state", e))?;
         match res {
             None => Ok(None),
             Some(s) => Ok(Some(RtZSwapAndContractState {
@@ -1907,9 +1868,9 @@ impl rt::public_data::PublicDataProvider for JsPublicDataAdapter {
             .call_async(Buffer::from(bytes))
             .await
             .map_err(|e| rt_provider_err("PublicDataProvider.query_deploy_contract_state", e))?;
-        let res = promise.await.map_err(|e| {
-            rt_provider_err("PublicDataProvider.query_deploy_contract_state", e)
-        })?;
+        let res = promise
+            .await
+            .map_err(|e| rt_provider_err("PublicDataProvider.query_deploy_contract_state", e))?;
         match res {
             None => Ok(None),
             Some(b) => Ok(Some(rt_de::<ContractState<InMemoryDB>>(
@@ -1932,12 +1893,10 @@ impl rt::public_data::PublicDataProvider for JsPublicDataAdapter {
             .query_unshielded_balances
             .call_async(payload)
             .await
-            .map_err(|e| {
-                rt_provider_err("PublicDataProvider.query_unshielded_balances", e)
-            })?;
-        let res = promise.await.map_err(|e| {
-            rt_provider_err("PublicDataProvider.query_unshielded_balances", e)
-        })?;
+            .map_err(|e| rt_provider_err("PublicDataProvider.query_unshielded_balances", e))?;
+        let res = promise
+            .await
+            .map_err(|e| rt_provider_err("PublicDataProvider.query_unshielded_balances", e))?;
         match res {
             None => Ok(None),
             Some(r) => Ok(Some(balances_from_ffi(r.balances)?)),
@@ -1954,16 +1913,13 @@ impl rt::public_data::PublicDataProvider for JsPublicDataAdapter {
             .call_async(Buffer::from(bytes))
             .await
             .map_err(|e| rt_provider_err("PublicDataProvider.watch_for_deploy_tx_data", e))?;
-        let json = promise.await.map_err(|e| {
-            rt_provider_err("PublicDataProvider.watch_for_deploy_tx_data", e)
-        })?;
+        let json = promise
+            .await
+            .map_err(|e| rt_provider_err("PublicDataProvider.watch_for_deploy_tx_data", e))?;
         finalized_from_json(&json)
     }
 
-    async fn watch_for_tx_data(
-        &self,
-        tx_id: &RtTransactionId,
-    ) -> RtResult<RtFinalizedTxData> {
+    async fn watch_for_tx_data(&self, tx_id: &RtTransactionId) -> RtResult<RtFinalizedTxData> {
         let promise = self
             .watch_for_tx_data
             .call_async(tx_id.0.clone())
@@ -2000,12 +1956,10 @@ impl rt::public_data::PublicDataProvider for JsPublicDataAdapter {
             .watch_for_unshielded_balances
             .call_async(Buffer::from(bytes))
             .await
-            .map_err(|e| {
-                rt_provider_err("PublicDataProvider.watch_for_unshielded_balances", e)
-            })?;
-        let res = promise.await.map_err(|e| {
-            rt_provider_err("PublicDataProvider.watch_for_unshielded_balances", e)
-        })?;
+            .map_err(|e| rt_provider_err("PublicDataProvider.watch_for_unshielded_balances", e))?;
+        let res = promise
+            .await
+            .map_err(|e| rt_provider_err("PublicDataProvider.watch_for_unshielded_balances", e))?;
         balances_from_ffi(res.balances)
     }
 

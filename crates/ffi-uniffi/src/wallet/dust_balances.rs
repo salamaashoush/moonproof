@@ -80,9 +80,12 @@ pub struct NightUtxoForDust {
 
 impl NightUtxoForDust {
     fn into_rust(self) -> Result<rust::NightUtxoForDust, WalletError> {
-        let value = self.value.parse::<u128>().map_err(|e| WalletError::InvalidAmount {
-            details: format!("NightUtxoForDust.value: {e}"),
-        })?;
+        let value = self
+            .value
+            .parse::<u128>()
+            .map_err(|e| WalletError::InvalidAmount {
+                details: format!("NightUtxoForDust.value: {e}"),
+            })?;
         Ok(rust::NightUtxoForDust::new(
             value,
             Timestamp::from_secs(self.ctime_secs),
@@ -223,11 +226,8 @@ pub fn dust_estimate_dust_generation(
         .map(NightUtxoForDust::into_rust)
         .collect::<Result<_, _>>()?;
     let snap = state.snapshot();
-    let estimates = rust::estimate_dust_generation(
-        &snap,
-        &rust_utxos,
-        Timestamp::from_secs(current_time_secs),
-    );
+    let estimates =
+        rust::estimate_dust_generation(&snap, &rust_utxos, Timestamp::from_secs(current_time_secs));
     Ok(estimates
         .into_iter()
         .map(|e| UtxoWithDustEstimate {

@@ -9,7 +9,6 @@ members = [
     "crates/wallet",
     "crates/runtime",
     "crates/runtime-ir",
-    "crates/runtime-ir-driver",
     "crates/test-fixtures",
     "crates/app",
     "crates/keystore",
@@ -36,7 +35,6 @@ moonproof-node-client = { path = "crates/node-client" }
 moonproof-wallet = { path = "crates/wallet" }
 moonproof-runtime = { path = "crates/runtime" }
 moonproof-runtime-ir = { path = "crates/runtime-ir" }
-moonproof-runtime-ir-driver = { path = "crates/runtime-ir-driver" }
 moonproof-keystore = { path = "crates/keystore" }
 moonproof-test-fixtures = { path = "crates/test-fixtures" }
 

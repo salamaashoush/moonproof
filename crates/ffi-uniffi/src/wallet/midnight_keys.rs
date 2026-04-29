@@ -23,7 +23,7 @@ use midnight_ledger::dust::{
     DustSecretKey as RustDustSecretKey,
 };
 use midnight_serialize::{tagged_deserialize, tagged_serialize};
-use midnight_zswap::keys::{Seed as RustZswapSeed, SecretKeys as RustZswapSecretKeys};
+use midnight_zswap::keys::{SecretKeys as RustZswapSecretKeys, Seed as RustZswapSeed};
 
 use crate::error::WalletError;
 

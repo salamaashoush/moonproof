@@ -13,9 +13,7 @@
 use std::sync::{Arc, Mutex};
 
 use midnight_base_crypto::time::Timestamp;
-use moonproof_wallet::dust::{
-    wallet_balance as rust_wallet_balance, DustState as RustDustState,
-};
+use moonproof_wallet::dust::{wallet_balance as rust_wallet_balance, DustState as RustDustState};
 use moonproof_wallet::{NetworkId as RustNetworkId, ProtocolVersion as RustProtocolVersion};
 
 use crate::error::WalletError;
@@ -29,10 +27,7 @@ pub struct DustState {
 
 impl DustState {
     pub(crate) fn snapshot(&self) -> RustDustState {
-        self.inner
-            .lock()
-            .expect("DustState mutex poisoned")
-            .clone()
+        self.inner.lock().expect("DustState mutex poisoned").clone()
     }
 
     fn read<R, F>(&self, f: F) -> R
@@ -89,9 +84,7 @@ impl DustState {
     /// Sync time tracked by the underlying ledger state, in seconds
     /// since the UNIX epoch.
     pub fn sync_time_seconds(&self) -> i64 {
-        self.read(|s| {
-            i64::try_from(s.sync_time().to_secs()).unwrap_or(i64::MAX)
-        })
+        self.read(|s| i64::try_from(s.sync_time().to_secs()).unwrap_or(i64::MAX))
     }
 
     pub fn network_id(&self) -> NetworkId {
@@ -162,11 +155,12 @@ impl DustState {
     /// True if `nullifier_bytes` (a tagged-serialized `DustNullifier`)
     /// is in the local pending-spends set.
     pub fn is_pending(&self, nullifier_bytes: Vec<u8>) -> Result<bool, WalletError> {
-        let n: midnight_ledger::dust::DustNullifier =
-            midnight_serialize::tagged_deserialize(&mut nullifier_bytes.as_slice())
-                .map_err(|e| WalletError::Serialization {
-                    details: format!("DustState.is_pending: deserialize nullifier: {e}"),
-                })?;
+        let n: midnight_ledger::dust::DustNullifier = midnight_serialize::tagged_deserialize(
+            &mut nullifier_bytes.as_slice(),
+        )
+        .map_err(|e| WalletError::Serialization {
+            details: format!("DustState.is_pending: deserialize nullifier: {e}"),
+        })?;
         Ok(self.read(|s| s.is_pending(&n)))
     }
 
@@ -275,10 +269,7 @@ pub fn dust_state_restore(
 /// Dust wallet balance projected at `time_secs` (seconds since the
 /// UNIX epoch). Available coins only — pending spends are excluded.
 #[uniffi::export]
-pub fn dust_wallet_balance(
-    state: Arc<DustState>,
-    time_secs: i64,
-) -> Result<String, WalletError> {
+pub fn dust_wallet_balance(state: Arc<DustState>, time_secs: i64) -> Result<String, WalletError> {
     let snap = state.snapshot();
     let secs = u64::try_from(time_secs).map_err(|_| WalletError::InvalidAmount {
         details: format!("dust_wallet_balance: time_secs must be non-negative, got {time_secs}"),

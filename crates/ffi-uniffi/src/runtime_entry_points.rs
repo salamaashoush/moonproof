@@ -8,7 +8,7 @@
 //! as a string, supply a [`Witnesses`] callback, and call
 //! [`deploy_from_ir`] / [`find_deployed_from_ir`] — the runtime
 //! interprets the IR generically via
-//! [`moonproof_runtime_ir_driver::IrExecutable`], so no per-contract
+//! [`moonproof_runtime::IrExecutable`], so no per-contract
 //! Rust specialization is needed.
 //!
 //! Hosts that *do* want typed per-contract surfaces (RFC 0004's
@@ -20,11 +20,13 @@ use std::sync::Arc;
 use midnight_base_crypto::time::Timestamp;
 use midnight_coin_structure::contract::ContractAddress;
 use moonproof_runtime::deploy_contract::{deploy_contract, DeployContractOptions};
-use moonproof_runtime::find_deployed_contract::{find_deployed_contract, FindDeployedContractOptions};
+use moonproof_runtime::find_deployed_contract::{
+    find_deployed_contract, FindDeployedContractOptions,
+};
 use moonproof_runtime::tx_interfaces::{CallOptions, CircuitCallTx};
+use moonproof_runtime::witnesses::WitnessResult;
+use moonproof_runtime::{encode_literal, IrExecutable, Witnesses as DriverWitnesses};
 use moonproof_runtime_ir::RuntimeIr;
-use moonproof_runtime_ir_driver::witnesses::WitnessResult;
-use moonproof_runtime_ir_driver::{encode_literal, IrExecutable, Witnesses as DriverWitnesses};
 use rand::rngs::OsRng;
 use serde_json::Value;
 
@@ -88,31 +90,28 @@ impl DriverWitnesses for WitnessesAdapter {
         witness_name: &str,
         args: &Value,
         private_state: &Value,
-    ) -> moonproof_runtime_ir_driver::Result<WitnessResult> {
+    ) -> std::result::Result<WitnessResult, moonproof_runtime::IrDriverError> {
         let args_json = serde_json::to_string(args).map_err(|e| {
-            moonproof_runtime_ir_driver::IrDriverError::Witness(format!(
-                "args serialize failed: {e}"
-            ))
+            moonproof_runtime::IrDriverError::Witness(format!("args serialize failed: {e}"))
         })?;
         let ps_json = serde_json::to_string(private_state).map_err(|e| {
-            moonproof_runtime_ir_driver::IrDriverError::Witness(format!(
+            moonproof_runtime::IrDriverError::Witness(format!(
                 "private_state serialize failed: {e}"
             ))
         })?;
         let result = self
             .inner
             .invoke(witness_name.to_owned(), args_json, ps_json)
-            .map_err(|e| moonproof_runtime_ir_driver::IrDriverError::Witness(format!("{e:?}")))?;
+            .map_err(|e| moonproof_runtime::IrDriverError::Witness(format!("{e:?}")))?;
         let observed: Value = serde_json::from_str(&result.observed_json).map_err(|e| {
-            moonproof_runtime_ir_driver::IrDriverError::Witness(format!(
-                "observed_json parse failed: {e}"
-            ))
+            moonproof_runtime::IrDriverError::Witness(format!("observed_json parse failed: {e}"))
         })?;
-        let next_ps: Value = serde_json::from_str(&result.next_private_state_json).map_err(|e| {
-            moonproof_runtime_ir_driver::IrDriverError::Witness(format!(
-                "next_private_state_json parse failed: {e}"
-            ))
-        })?;
+        let next_ps: Value =
+            serde_json::from_str(&result.next_private_state_json).map_err(|e| {
+                moonproof_runtime::IrDriverError::Witness(format!(
+                    "next_private_state_json parse failed: {e}"
+                ))
+            })?;
         Ok(WitnessResult {
             observed,
             next_private_state: next_ps,
@@ -247,7 +246,7 @@ pub struct CallFromIrOptions {
 #[derive(uniffi::Object)]
 pub struct DeployedFromIr {
     contract_address: ContractAddress,
-    call_tx: Arc<CircuitCallTx<IrExecutable<WitnessesAdapter>>>,
+    call_tx: Arc<CircuitCallTx<WitnessesAdapter>>,
     ir: Arc<RuntimeIr>,
 }
 
@@ -284,61 +283,13 @@ impl DeployedFromIr {
             serde_json::from_str(&args_json).map_err(|e| RuntimeError::Runtime {
                 details: format!("call args_json parse failed: {e}"),
             })?;
-        let args_array = match args_value {
-            Value::Array(arr) => arr,
-            _ => {
-                return Err(RuntimeError::Runtime {
-                    details: "call args_json must be a JSON array".to_owned(),
-                })
-            }
-        };
-
-        let circuit_sig = self
-            .ir
-            .circuits
-            .iter()
-            .find(|c| c.name == circuit_id.value)
-            .ok_or_else(|| RuntimeError::Runtime {
-                details: format!(
-                    "DeployedFromIr.call: circuit '{}' not found in IR",
-                    circuit_id.value
-                ),
-            })?;
-        if circuit_sig.arguments.len() != args_array.len() {
-            return Err(RuntimeError::Runtime {
-                details: format!(
-                    "DeployedFromIr.call: circuit '{}' takes {} args, got {} JSON entries",
-                    circuit_id.value,
-                    circuit_sig.arguments.len(),
-                    args_array.len()
-                ),
-            });
-        }
-        let mut aligned_args = Vec::with_capacity(args_array.len());
-        for (i, (arg_def, arg_json)) in circuit_sig
-            .arguments
-            .iter()
-            .zip(args_array.into_iter())
-            .enumerate()
-        {
-            let encoded = encode_literal(&arg_def.arg_type, &arg_json).map_err(|e| {
-                RuntimeError::Runtime {
-                    details: format!(
-                        "DeployedFromIr.call: circuit '{}' arg #{i} encode failed: {e:?}",
-                        circuit_id.value
-                    ),
-                }
-            })?;
-            aligned_args.push(encoded);
-        }
 
         let initial_private_state = match options.initial_private_state_json {
             None => None,
             Some(json) => {
-                let v: Value =
-                    serde_json::from_str(&json).map_err(|e| RuntimeError::Runtime {
-                        details: format!("call initial_private_state_json parse failed: {e}"),
-                    })?;
+                let v: Value = serde_json::from_str(&json).map_err(|e| RuntimeError::Runtime {
+                    details: format!("call initial_private_state_json parse failed: {e}"),
+                })?;
                 Some(v)
             }
         };
@@ -356,7 +307,7 @@ impl DeployedFromIr {
         let mut rng = OsRng;
         let result = self
             .call_tx
-            .call(&mut rng, &circuit_rust, aligned_args, call_options)
+            .call(&mut rng, &circuit_rust, args_value, call_options)
             .await
             .map_err(|e| RuntimeError::Runtime {
                 details: format!("DeployedFromIr.call failed: {e}"),
@@ -396,16 +347,15 @@ pub async fn deploy_from_ir(
     witnesses: Box<dyn Witnesses>,
     options: DeployFromIrOptions,
 ) -> Result<Arc<DeployedFromIr>, RuntimeError> {
-    let constructor_args: Value = serde_json::from_str(&options.constructor_args_json).map_err(
-        |e| RuntimeError::Runtime {
-            details: format!("constructor_args_json parse failed: {e}"),
-        },
-    )?;
-    let initial_private_state: Value =
-        serde_json::from_str(&options.initial_private_state_json).map_err(|e| {
+    let constructor_args: Value =
+        serde_json::from_str(&options.constructor_args_json).map_err(|e| {
             RuntimeError::Runtime {
-                details: format!("initial_private_state_json parse failed: {e}"),
+                details: format!("constructor_args_json parse failed: {e}"),
             }
+        })?;
+    let initial_private_state: Value = serde_json::from_str(&options.initial_private_state_json)
+        .map_err(|e| RuntimeError::Runtime {
+            details: format!("initial_private_state_json parse failed: {e}"),
         })?;
     let signing_key = match options.signing_key {
         None => None,
@@ -424,7 +374,7 @@ pub async fn deploy_from_ir(
         Arc::new(WitnessesAdapter { inner: witnesses }),
     ));
 
-    let deploy_opts = DeployContractOptions::<IrExecutable<WitnessesAdapter>> {
+    let deploy_opts = DeployContractOptions {
         constructor_args,
         initial_private_state,
         signing_key,

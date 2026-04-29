@@ -72,6 +72,10 @@ url.workspace = true
 moonproof-prover.workspace = true
 moonproof-node-client.workspace = true
 
+# Runtime IR (the runtime-ir.json schema) — the IR-driver module under
+# `moonproof_runtime::ir` interprets parsed IR at runtime.
+moonproof-runtime-ir.workspace = true
+
 [dev-dependencies]
 tokio = { workspace = true, features = ["full", "test-util"] }
 moonproof-test-fixtures.workspace = true

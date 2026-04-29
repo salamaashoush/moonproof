@@ -1,0 +1,1481 @@
+//! Statement / Expression walker — the runtime interpreter.
+//!
+//! Holds the mutable bookkeeping a circuit accumulates during
+//! execution (public transcript, witness outputs, popeq reads, the
+//! current contract state, the local variable scope) and walks the
+//! body IR producing an [`ExecuteCircuitResult`]-shaped output.
+//!
+//! Today this handles the registry-shape body — `Statement::Seq` /
+//! `Const` / `Expr`, `Expression::Var` / `Literal` / `Call` (witness
+//! only) / `AdtOp` / `EltRef`. Surfaces a clear `Unimplemented`
+//! error for anything else so callers know exactly which IR node
+//! the interpreter needs to grow next.
+
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use midnight_base_crypto::fab::AlignedValue;
+use midnight_base_crypto::hash::HashOutput;
+use midnight_coin_structure::contract::ContractAddress;
+use midnight_onchain_runtime::context::QueryContext;
+use midnight_onchain_runtime::cost_model::INITIAL_COST_MODEL;
+use midnight_onchain_runtime::ops::Op;
+use midnight_onchain_runtime::result_mode::{GatherEvent, ResultModeGather};
+use midnight_onchain_runtime::state::ContractState;
+use midnight_storage::db::InMemoryDB;
+use moonproof_runtime_ir::ir::{
+    AdtOpInvocation, CircuitBody, Expression, RuntimeIr, Statement, TypeDescriptor,
+};
+use serde_json::Value;
+
+use super::descriptor::{decode_aligned_value_full, encode_literal};
+use super::error::{IrDriverError, Result};
+use super::vm_decode::{decode_op, EvalScope};
+use super::witnesses::Witnesses;
+
+/// Mutable state the interpreter maintains during a single circuit
+/// execution.
+pub struct InterpState<'a> {
+    pub ir: &'a RuntimeIr,
+    pub contract_state: ContractState<InMemoryDB>,
+    pub contract_address: ContractAddress,
+    pub private_state: Value,
+    pub locals: HashMap<String, Value>,
+    pub args: HashMap<String, Value>,
+    pub public_transcript: Vec<Op<ResultModeGather, InMemoryDB>>,
+    pub private_transcript_outputs: Vec<AlignedValue>,
+    pub popeq_read_results: Vec<AlignedValue>,
+    pub witnesses: Arc<dyn Witnesses>,
+    /// Pre-registered coin commitments for `update-with-coin-check`
+    /// op-classes. The on-chain VM walks `context[1] (com_indices)`
+    /// to look up the coin's merkle-tree index when executing
+    /// `Cell.writeCoin` and similar ops. The wallet normally injects
+    /// these from the live chain state; for offline/test runs the
+    /// host can pre-populate them. Empty by default.
+    pub coin_commitments: Vec<(midnight_coin_structure::coin::Commitment, u64)>,
+}
+
+/// Walk a Statement tree, threading mutable interpreter state. Returns
+/// the last-expression value (the circuit's implicit return), or
+/// `Value::Null` if no expression contributed a value.
+pub fn run_statement(state: &mut InterpState<'_>, stmt: &Statement) -> Result<Value> {
+    match stmt {
+        Statement::Seq { items } => {
+            let mut last = Value::Null;
+            for item in items {
+                last = run_statement(state, item)?;
+            }
+            Ok(last)
+        }
+        Statement::Const { binding, value } => {
+            let evaluated = eval_expression(state, value)?;
+            state.locals.insert(binding.name.clone(), evaluated);
+            Ok(Value::Null)
+        }
+        Statement::ConstDestructure { bindings } => {
+            // Compact `const`-without-value: forward-declare locals so
+            // a subsequent `Expression::Assign` to the same name can
+            // bind them. Mirrors Compact source like `let t: Uint<128>;`
+            // where `t` is filled in by an `assign` later in the same
+            // block.
+            for binding in bindings {
+                state.locals.insert(binding.name.clone(), Value::Null);
+            }
+            Ok(Value::Null)
+        }
+        Statement::If { cond, then, r#else } => {
+            let cond_v = eval_expression(state, cond)?;
+            let cond_b = cond_v.as_bool().ok_or_else(|| {
+                IrDriverError::TypeMismatch(format!("if cond not bool: {cond_v}"))
+            })?;
+            if cond_b {
+                run_statement(state, then)
+            } else if let Some(else_b) = r#else {
+                run_statement(state, else_b)
+            } else {
+                Ok(Value::Null)
+            }
+        }
+        Statement::Expr { value } => eval_expression(state, value),
+        Statement::Unimplemented => Err(IrDriverError::unimplemented(
+            "Statement::Unimplemented sentinel from IR",
+        )),
+        Statement::Noop => Ok(Value::Null),
+    }
+}
+
+/// Evaluate an expression, possibly with side effects on
+/// `InterpState` (witness calls update private_transcript_outputs;
+/// adt-op invocations append to public_transcript and update
+/// contract_state).
+pub fn eval_expression(state: &mut InterpState<'_>, expr: &Expression) -> Result<Value> {
+    match expr {
+        Expression::Var { name } => {
+            // First check args (circuit inputs), then locals
+            // (Const-bound values).
+            if let Some(v) = state.args.get(name) {
+                return Ok(v.clone());
+            }
+            state
+                .locals
+                .get(name)
+                .cloned()
+                .ok_or_else(|| IrDriverError::UnboundVariable(name.clone()))
+        }
+        Expression::Literal { value } => Ok(value.clone()),
+        Expression::Default { of_type } => default_value_for_descriptor(of_type),
+        Expression::Call {
+            function,
+            function_uniq,
+            arguments,
+        } => eval_call(state, function, *function_uniq, arguments),
+        Expression::AdtOp(invocation) => execute_adt_op(state, invocation),
+        Expression::EltRef { value, field, .. } => {
+            let v = eval_expression(state, value)?;
+            let obj = v.as_object().ok_or_else(|| {
+                IrDriverError::TypeMismatch(format!("elt-ref on non-object: {v}"))
+            })?;
+            obj.get(field).cloned().ok_or_else(|| {
+                IrDriverError::TypeMismatch(format!("field '{field}' not in struct {v}"))
+            })
+        }
+        Expression::Tuple { items } | Expression::Vector { items } => {
+            // Tuple and Vector use the same JSON shape — both produce
+            // an array of items. The IR distinguishes them only at the
+            // type level (Tuple is a tuple of mixed types, Vector is a
+            // homogeneous fixed-length array). Runtime semantics are
+            // identical.
+            let mut resolved: Vec<Value> = Vec::with_capacity(items.len());
+            for item in items {
+                match item.kind.as_str() {
+                    "single" => resolved.push(eval_expression(state, &item.value)?),
+                    "spread" => {
+                        // `[...rest, x]` — the inner value is itself an
+                        // array; flatten its elements into the parent
+                        // sequence.
+                        let inner = eval_expression(state, &item.value)?;
+                        let arr = inner.as_array().cloned().ok_or_else(|| {
+                            IrDriverError::TypeMismatch(format!("spread item not array: {inner}"))
+                        })?;
+                        resolved.extend(arr);
+                    }
+                    other => {
+                        return Err(IrDriverError::unimplemented(format!(
+                            "TupleItem kind '{other}'"
+                        )));
+                    }
+                }
+            }
+            Ok(Value::Array(resolved))
+        }
+        Expression::TupleSlice {
+            value,
+            start,
+            length,
+            ..
+        } => {
+            // Compact's `slice<N>(vec, k)` lowers to TupleSlice when
+            // `k` is a literal constant: take `length` consecutive
+            // elements starting at `start`.
+            let v = eval_expression(state, value)?;
+            let arr = v.as_array().ok_or_else(|| {
+                IrDriverError::TypeMismatch(format!("tuple-slice on non-array: {v}"))
+            })?;
+            let start_u = start.as_u32().ok_or_else(|| {
+                IrDriverError::InvalidIr(format!("tuple-slice start out of u32: {start}"))
+            })? as usize;
+            let length_u = length.as_u32().ok_or_else(|| {
+                IrDriverError::InvalidIr(format!("tuple-slice length out of u32: {length}"))
+            })? as usize;
+            if start_u
+                .checked_add(length_u)
+                .map(|end| end > arr.len())
+                .unwrap_or(true)
+            {
+                return Err(IrDriverError::TypeMismatch(format!(
+                    "tuple-slice [{start_u}..{}] out of bounds (input len={})",
+                    start_u.saturating_add(length_u),
+                    arr.len()
+                )));
+            }
+            Ok(Value::Array(arr[start_u..start_u + length_u].to_vec()))
+        }
+        Expression::VectorSlice {
+            value,
+            start,
+            length,
+            ..
+        } => {
+            // Like TupleSlice but `start` is a runtime Expression.
+            let v = eval_expression(state, value)?;
+            let arr = v.as_array().ok_or_else(|| {
+                IrDriverError::TypeMismatch(format!("vector-slice on non-array: {v}"))
+            })?;
+            let start_v = eval_expression(state, start)?;
+            let start_u = super::descriptor::json_as_u128(&start_v)? as usize;
+            let length_u = length.as_u32().ok_or_else(|| {
+                IrDriverError::InvalidIr(format!("vector-slice length out of u32: {length}"))
+            })? as usize;
+            if start_u
+                .checked_add(length_u)
+                .map(|end| end > arr.len())
+                .unwrap_or(true)
+            {
+                return Err(IrDriverError::TypeMismatch(format!(
+                    "vector-slice [{start_u}..{}] out of bounds (input len={})",
+                    start_u.saturating_add(length_u),
+                    arr.len()
+                )));
+            }
+            Ok(Value::Array(arr[start_u..start_u + length_u].to_vec()))
+        }
+        Expression::BytesSlice {
+            value,
+            start,
+            length,
+            ..
+        } => {
+            // Slice on a hex-encoded Bytes<N>. Returns a hex string of
+            // `length` bytes starting at byte index `start`.
+            let v = eval_expression(state, value)?;
+            let s = v.as_str().ok_or_else(|| {
+                IrDriverError::TypeMismatch(format!("bytes-slice on non-hex-string: {v}"))
+            })?;
+            let bytes = hex::decode(s).map_err(|e| {
+                IrDriverError::TypeMismatch(format!("bytes-slice invalid hex: {e}"))
+            })?;
+            let start_v = eval_expression(state, start)?;
+            let start_u = super::descriptor::json_as_u128(&start_v)? as usize;
+            let length_u = length.as_u32().ok_or_else(|| {
+                IrDriverError::InvalidIr(format!("bytes-slice length out of u32: {length}"))
+            })? as usize;
+            if start_u
+                .checked_add(length_u)
+                .map(|end| end > bytes.len())
+                .unwrap_or(true)
+            {
+                return Err(IrDriverError::TypeMismatch(format!(
+                    "bytes-slice [{start_u}..{}] out of bounds (input len={})",
+                    start_u.saturating_add(length_u),
+                    bytes.len()
+                )));
+            }
+            Ok(Value::String(hex::encode(
+                &bytes[start_u..start_u + length_u],
+            )))
+        }
+        Expression::TupleRef { value, index } => {
+            let v = eval_expression(state, value)?;
+            let arr = v.as_array().ok_or_else(|| {
+                IrDriverError::TypeMismatch(format!("tuple-ref on non-array: {v}"))
+            })?;
+            let idx = index.as_u32().ok_or_else(|| {
+                IrDriverError::InvalidIr(format!("tuple-ref index out of u32: {index}"))
+            })? as usize;
+            arr.get(idx).cloned().ok_or_else(|| {
+                IrDriverError::TypeMismatch(format!(
+                    "tuple-ref index {idx} out of bounds (len={})",
+                    arr.len()
+                ))
+            })
+        }
+        Expression::VectorRef { value, index, .. } => {
+            // Like TupleRef but `index` is itself an Expression
+            // (computed at runtime). Same indexing semantics.
+            let v = eval_expression(state, value)?;
+            let arr = v.as_array().ok_or_else(|| {
+                IrDriverError::TypeMismatch(format!("vector-ref on non-array: {v}"))
+            })?;
+            let idx_v = eval_expression(state, index)?;
+            let idx = super::descriptor::json_as_u128(&idx_v)? as usize;
+            arr.get(idx).cloned().ok_or_else(|| {
+                IrDriverError::TypeMismatch(format!(
+                    "vector-ref index {idx} out of bounds (len={})",
+                    arr.len()
+                ))
+            })
+        }
+        Expression::Fold {
+            length,
+            function,
+            initial,
+            arguments,
+        } => eval_fold(state, length, function, initial, arguments),
+        Expression::Map {
+            length,
+            function,
+            arguments,
+        } => eval_map(state, length, function, arguments),
+        Expression::Seq { items } => {
+            let mut last = Value::Null;
+            for item in items {
+                last = eval_expression(state, item)?;
+            }
+            Ok(last)
+        }
+        Expression::If { cond, then, r#else } => {
+            let c = eval_expression(state, cond)?;
+            let cb = c
+                .as_bool()
+                .ok_or_else(|| IrDriverError::TypeMismatch(format!("if cond not bool: {c}")))?;
+            if cb {
+                eval_expression(state, then)
+            } else {
+                eval_expression(state, r#else)
+            }
+        }
+        Expression::Not { value } => {
+            let v = eval_expression(state, value)?;
+            let b = v
+                .as_bool()
+                .ok_or_else(|| IrDriverError::TypeMismatch(format!("not on non-bool: {v}")))?;
+            Ok(Value::Bool(!b))
+        }
+        Expression::And { left, right } => {
+            let l = eval_expression(state, left)?
+                .as_bool()
+                .ok_or_else(|| IrDriverError::TypeMismatch("and lhs not bool".into()))?;
+            if !l {
+                return Ok(Value::Bool(false));
+            }
+            let r = eval_expression(state, right)?
+                .as_bool()
+                .ok_or_else(|| IrDriverError::TypeMismatch("and rhs not bool".into()))?;
+            Ok(Value::Bool(r))
+        }
+        Expression::Or { left, right } => {
+            let l = eval_expression(state, left)?
+                .as_bool()
+                .ok_or_else(|| IrDriverError::TypeMismatch("or lhs not bool".into()))?;
+            if l {
+                return Ok(Value::Bool(true));
+            }
+            let r = eval_expression(state, right)?
+                .as_bool()
+                .ok_or_else(|| IrDriverError::TypeMismatch("or rhs not bool".into()))?;
+            Ok(Value::Bool(r))
+        }
+        Expression::Eq { left, right, .. } => {
+            let l = eval_expression(state, left)?;
+            let r = eval_expression(state, right)?;
+            Ok(Value::Bool(l == r))
+        }
+        Expression::Neq { left, right, .. } => {
+            let l = eval_expression(state, left)?;
+            let r = eval_expression(state, right)?;
+            Ok(Value::Bool(l != r))
+        }
+        Expression::Assert { cond, message } => {
+            let c = eval_expression(state, cond)?;
+            let cb = c
+                .as_bool()
+                .ok_or_else(|| IrDriverError::TypeMismatch(format!("assert cond not bool: {c}")))?;
+            if !cb {
+                return Err(IrDriverError::VmOp(format!("assert failed: {message}")));
+            }
+            // The assert returns a unit (empty tuple). Use null to
+            // surface "no value" — every consumer ignores asserts'
+            // return values.
+            Ok(Value::Null)
+        }
+        Expression::New { of_type, arguments } => eval_new(state, of_type, arguments),
+        Expression::SafeCast { value, .. } | Expression::Cast { value, .. } => {
+            // Casts only matter at the AlignedValue boundary —
+            // descriptors carry the alignment widths. The JSON-typed
+            // value is invariant under Compact's static casts.
+            eval_expression(state, value)
+        }
+        Expression::DowncastUnsigned { value, to_bits, .. } => {
+            // Verify the runtime value fits in the target width.
+            let v = eval_expression(state, value)?;
+            let n = super::descriptor::json_as_u128(&v)?;
+            let bits = to_bits.as_u32().ok_or_else(|| {
+                IrDriverError::InvalidIr(format!("downcast to-bits not u32: {to_bits}"))
+            })?;
+            if bits < 128 && n >= (1u128 << bits) {
+                return Err(IrDriverError::TypeMismatch(format!(
+                    "downcast to {bits} bits overflows: {n}"
+                )));
+            }
+            Ok(v)
+        }
+        Expression::CastFromBytes { to, length, value } => {
+            eval_cast_from_bytes(state, to, *length, value)
+        }
+        Expression::FieldToBytes { length, value } => {
+            // Compact's `field->bytes`: take a Field, write it
+            // little-endian as N bytes, error if it exceeds N. Mirrors
+            // `compact-runtime/dist/casts.js::convertFieldToBytes`.
+            let v = eval_expression(state, value)?;
+            let n = *length as usize;
+            // Field JSON is a hex-encoded LE byte string; numerics are
+            // also accepted (Binop produces them).
+            let bytes = if let Some(s) = v.as_str() {
+                if let Ok(b) = hex::decode(s) {
+                    b
+                } else {
+                    let big: u128 = s.parse().map_err(|e| {
+                        IrDriverError::TypeMismatch(format!(
+                            "field->bytes input not hex/decimal: '{s}' ({e})"
+                        ))
+                    })?;
+                    big.to_le_bytes().to_vec()
+                }
+            } else if let Some(big) = v.as_u64() {
+                u128::from(big).to_le_bytes().to_vec()
+            } else {
+                return Err(IrDriverError::TypeMismatch(format!(
+                    "field->bytes input neither hex nor numeric: {v}"
+                )));
+            };
+            // Verify the value fits in N bytes (any non-zero high bytes are an overflow).
+            for (i, &byte) in bytes.iter().enumerate() {
+                if i >= n && byte != 0 {
+                    return Err(IrDriverError::VmOp(format!(
+                        "field->bytes: value 0x{} does not fit in {n} bytes",
+                        hex::encode(&bytes)
+                    )));
+                }
+            }
+            let mut out = vec![0u8; n];
+            let copy_len = bytes.len().min(n);
+            out[..copy_len].copy_from_slice(&bytes[..copy_len]);
+            Ok(Value::String(hex::encode(out)))
+        }
+        Expression::VectorToBytes { length, value } => {
+            // Compact's `vector->bytes` only applies to
+            // `Vector<N, Uint<8>>`: pack the per-element bytes into a
+            // single Bytes<N> hex string in declaration order.
+            let v = eval_expression(state, value)?;
+            let arr = v.as_array().ok_or_else(|| {
+                IrDriverError::TypeMismatch(format!("vector->bytes input not array: {v}"))
+            })?;
+            let n = *length as usize;
+            if arr.len() != n {
+                return Err(IrDriverError::TypeMismatch(format!(
+                    "vector->bytes expected {n} elements, got {}",
+                    arr.len()
+                )));
+            }
+            let mut out = Vec::with_capacity(n);
+            for elt in arr {
+                let byte = elt
+                    .as_u64()
+                    .and_then(|n| u8::try_from(n).ok())
+                    .ok_or_else(|| {
+                        IrDriverError::TypeMismatch(format!("vector->bytes element not u8: {elt}"))
+                    })?;
+                out.push(byte);
+            }
+            Ok(Value::String(hex::encode(out)))
+        }
+        Expression::BytesToVector { length, value } => {
+            // Inverse of VectorToBytes: split a Bytes<N> hex string
+            // into N u8 elements.
+            let v = eval_expression(state, value)?;
+            let s = v.as_str().ok_or_else(|| {
+                IrDriverError::TypeMismatch(format!("bytes->vector input not hex string: {v}"))
+            })?;
+            let bytes = hex::decode(s).map_err(|e| {
+                IrDriverError::TypeMismatch(format!("bytes->vector invalid hex: {e}"))
+            })?;
+            let n = *length as usize;
+            if bytes.len() != n {
+                return Err(IrDriverError::TypeMismatch(format!(
+                    "bytes->vector expected {n} bytes, got {}",
+                    bytes.len()
+                )));
+            }
+            Ok(Value::Array(
+                bytes.into_iter().map(|b| Value::Number(b.into())).collect(),
+            ))
+        }
+        Expression::BytesRef { value, index, .. } => {
+            // Indexed read into a Bytes<N> — returns a single Uint<8>.
+            let v = eval_expression(state, value)?;
+            let s = v.as_str().ok_or_else(|| {
+                IrDriverError::TypeMismatch(format!("bytes-ref input not hex string: {v}"))
+            })?;
+            let bytes = hex::decode(s)
+                .map_err(|e| IrDriverError::TypeMismatch(format!("bytes-ref invalid hex: {e}")))?;
+            let idx_v = eval_expression(state, index)?;
+            let idx = super::descriptor::json_as_u128(&idx_v)? as usize;
+            let byte = *bytes.get(idx).ok_or_else(|| {
+                IrDriverError::TypeMismatch(format!(
+                    "bytes-ref index {idx} out of bounds (len={})",
+                    bytes.len()
+                ))
+            })?;
+            Ok(Value::Number(byte.into()))
+        }
+        Expression::Assign { name, value } => {
+            // Compact `name = expr` — re-bind the local. Used inside
+            // `Expression::Seq` to fold computation into a previously
+            // forward-declared `Statement::ConstDestructure` binding,
+            // or to mutate a regular local. The expression's value is
+            // the assigned value, so e.g. `(assign t = x; assert (>= t
+            // y); t - y)` works.
+            let v = eval_expression(state, value)?;
+            state.locals.insert(name.clone(), v.clone());
+            Ok(v)
+        }
+        Expression::Binop {
+            op, left, right, ..
+        } => {
+            let l = eval_expression(state, left)?;
+            let r = eval_expression(state, right)?;
+            eval_binop(op, &l, &r)
+        }
+        Expression::EnumRef { of_type, variant } => {
+            // Variant strings are produced as JSON strings; the type
+            // descriptor is carried so encoders can re-resolve to a
+            // u8 atom on the wire.
+            match of_type {
+                TypeDescriptor::Enum { elements, name } => {
+                    if !elements.iter().any(|v| v == variant) {
+                        return Err(IrDriverError::TypeMismatch(format!(
+                            "enum {name} has no variant '{variant}' (variants: {elements:?})"
+                        )));
+                    }
+                    Ok(Value::String(variant.clone()))
+                }
+                other => Err(IrDriverError::TypeMismatch(format!(
+                    "enum-ref descriptor not an Enum: {other:?}"
+                ))),
+            }
+        }
+        other => Err(IrDriverError::unimplemented(format!(
+            "Expression variant: {other:?}"
+        ))),
+    }
+}
+
+/// Evaluate `Expression::CastFromBytes` for any target type that the
+/// JS runtime's `casts.js` supports: `Field`, `Uint<bits>`, and
+/// `Bytes<L>` (no-op).
+///
+/// Bytes are read **little-endian** per
+/// `compact-runtime/dist/casts.js::convertBytesTo*`. The input
+/// expression's evaluated JSON form must be a hex-encoded byte string
+/// of exactly `length` bytes.
+fn eval_cast_from_bytes(
+    state: &mut InterpState<'_>,
+    to: &TypeDescriptor,
+    length: u32,
+    value: &Expression,
+) -> Result<Value> {
+    let v = eval_expression(state, value)?;
+    let s = v.as_str().ok_or_else(|| {
+        IrDriverError::TypeMismatch(format!("cast-from-bytes input not hex string: {v}"))
+    })?;
+    let bytes = hex::decode(s).map_err(|e| {
+        IrDriverError::TypeMismatch(format!(
+            "cast-from-bytes invalid hex for length {length}: {e}"
+        ))
+    })?;
+    let length_u = length as usize;
+    if bytes.len() != length_u {
+        return Err(IrDriverError::TypeMismatch(format!(
+            "cast-from-bytes Bytes<{length_u}> received {} bytes",
+            bytes.len()
+        )));
+    }
+    match to {
+        TypeDescriptor::Field => {
+            // Zero-pad to 32 bytes (Fr's LE repr length); validate.
+            let mut buf = bytes;
+            buf.resize(32, 0);
+            if midnight_transient_crypto::curve::Fr::from_le_bytes(&buf).is_none() {
+                return Err(IrDriverError::TypeMismatch(format!(
+                    "cast-from-bytes: value 0x{} exceeds Fr modulus",
+                    hex::encode(&buf)
+                )));
+            }
+            Ok(Value::String(hex::encode(&buf)))
+        }
+        TypeDescriptor::Uint { maxval, .. } => {
+            // Per `convertBytesToUint`: read LE, verify ≤ maxval.
+            let max = maxval.as_u128().ok_or_else(|| {
+                IrDriverError::TypeMismatch(format!(
+                    "cast-from-bytes Uint maxval out of u128: {maxval}"
+                ))
+            })?;
+            // Build the integer value LE.
+            if bytes.len() > 16 {
+                return Err(IrDriverError::unimplemented(format!(
+                    "cast-from-bytes Bytes<{}> -> Uint exceeds u128 (would need bignum)",
+                    bytes.len()
+                )));
+            }
+            let mut buf = [0u8; 16];
+            buf[..bytes.len()].copy_from_slice(&bytes);
+            let n = u128::from_le_bytes(buf);
+            if n > max {
+                return Err(IrDriverError::TypeMismatch(format!(
+                    "cast-from-bytes: value {n} exceeds Uint maxval {max}"
+                )));
+            }
+            if n <= u128::from(u64::MAX) {
+                Ok(Value::Number((n as u64).into()))
+            } else {
+                Ok(Value::String(n.to_string()))
+            }
+        }
+        TypeDescriptor::Bytes { length: target_len } => {
+            // Bytes<N> -> Bytes<M> is a width re-tag (N must equal M
+            // since the source descriptor enforces exact length). We
+            // already validated the input length above.
+            if *target_len != length {
+                return Err(IrDriverError::TypeMismatch(format!(
+                    "cast-from-bytes Bytes<{length}> -> Bytes<{target_len}> width mismatch"
+                )));
+            }
+            Ok(v)
+        }
+        TypeDescriptor::Alias { of, .. } => eval_cast_from_bytes(state, of, length, value),
+        other => Err(IrDriverError::unimplemented(format!(
+            "cast-from-bytes target type {other:?}"
+        ))),
+    }
+}
+
+/// Evaluate a `Expression::Binop`. Compact's binops cover seven ops:
+/// `+`, `-`, `*` (arithmetic), and `<`, `<=`, `>`, `>=` (comparison).
+/// Equality is `Expression::Eq` / `Expression::Neq`, not a binop.
+///
+/// Both operands must be u128-shaped (the IR's IntLit / Uint
+/// descriptor surface). Arithmetic uses `checked_*` so an overflow
+/// surfaces as a `VmOp` error — matching Compact's semantics where
+/// `Uint<N>` overflow is a runtime failure (the JS path's
+/// `_descriptor_N` checks bounds at `toValue`).
+fn eval_binop(op: &str, left: &Value, right: &Value) -> Result<Value> {
+    let l = super::descriptor::json_as_u128(left).map_err(|e| {
+        IrDriverError::TypeMismatch(format!("binop '{op}' lhs not u128: {left} ({e})"))
+    })?;
+    let r = super::descriptor::json_as_u128(right).map_err(|e| {
+        IrDriverError::TypeMismatch(format!("binop '{op}' rhs not u128: {right} ({e})"))
+    })?;
+    let arith = |out: Option<u128>, sym: &str| -> Result<Value> {
+        let v = out
+            .ok_or_else(|| IrDriverError::VmOp(format!("binop '{sym}' overflow: {l} {sym} {r}")))?;
+        // JSON safe-integer range — emit number for ≤u64, string above.
+        if v <= u128::from(u64::MAX) {
+            Ok(Value::Number((v as u64).into()))
+        } else {
+            Ok(Value::String(v.to_string()))
+        }
+    };
+    match op {
+        "+" => arith(l.checked_add(r), "+"),
+        "-" => arith(l.checked_sub(r), "-"),
+        "*" => arith(l.checked_mul(r), "*"),
+        "<" => Ok(Value::Bool(l < r)),
+        "<=" => Ok(Value::Bool(l <= r)),
+        ">" => Ok(Value::Bool(l > r)),
+        ">=" => Ok(Value::Bool(l >= r)),
+        other => Err(IrDriverError::unimplemented(format!(
+            "Binop op '{other}' (expected one of +, -, *, <, <=, >, >=)"
+        ))),
+    }
+}
+
+/// Build a JSON-shape default value for any `TypeDescriptor`.
+/// Mirrors `encode_default` in the descriptor module — primitives
+/// produce zero, structs/tuples produce nested defaults, enums pick
+/// the first variant.
+fn default_value_for_descriptor(descriptor: &TypeDescriptor) -> Result<Value> {
+    use serde_json::Map as JsonMap;
+    match descriptor {
+        TypeDescriptor::Boolean => Ok(Value::Bool(false)),
+        TypeDescriptor::Uint { .. } | TypeDescriptor::Counter => Ok(Value::Number(0.into())),
+        TypeDescriptor::Bytes { length } => Ok(Value::String("00".repeat(*length as usize))),
+        TypeDescriptor::Field => Ok(Value::String("00".repeat(32))),
+        TypeDescriptor::Alias { of, .. } | TypeDescriptor::Cell { of } => {
+            default_value_for_descriptor(of)
+        }
+        TypeDescriptor::Struct { elements, .. } => {
+            let mut obj = JsonMap::with_capacity(elements.len());
+            for f in elements {
+                obj.insert(f.name.clone(), default_value_for_descriptor(&f.field_type)?);
+            }
+            Ok(Value::Object(obj))
+        }
+        TypeDescriptor::Tuple { types } => {
+            let mut arr = Vec::with_capacity(types.len());
+            for t in types {
+                arr.push(default_value_for_descriptor(t)?);
+            }
+            Ok(Value::Array(arr))
+        }
+        TypeDescriptor::Vector { elt_type, length } => {
+            let mut arr = Vec::with_capacity(*length as usize);
+            for _ in 0..*length {
+                arr.push(default_value_for_descriptor(elt_type)?);
+            }
+            Ok(Value::Array(arr))
+        }
+        TypeDescriptor::Enum { elements, .. } => {
+            // First variant is the default. (Compact convention —
+            // matches what `_descriptor_N.alignment().toBytes(default)`
+            // produces in the JS emit.)
+            elements
+                .first()
+                .map(|s| Value::String(s.clone()))
+                .ok_or_else(|| IrDriverError::InvalidIr("enum descriptor has no variants".into()))
+        }
+        TypeDescriptor::Opaque { ts_type } => match ts_type.as_str() {
+            "string" => Ok(Value::String(String::new())),
+            other => Err(IrDriverError::unimplemented(format!(
+                "default_value for Opaque<{other}>"
+            ))),
+        },
+        other => Err(IrDriverError::unimplemented(format!(
+            "default_value for descriptor {other:?}"
+        ))),
+    }
+}
+
+/// Evaluate `Expression::New` — construct a struct/tuple/vector
+/// from positional arguments. Compact's `new` operator carries a
+/// descriptor + a list of arg expressions whose order matches the
+/// type's field order.
+fn eval_new(
+    state: &mut InterpState<'_>,
+    of_type: &TypeDescriptor,
+    arguments: &[Expression],
+) -> Result<Value> {
+    let arg_values: Result<Vec<Value>> = arguments
+        .iter()
+        .map(|e| eval_expression(state, e))
+        .collect();
+    let arg_values = arg_values?;
+    match of_type {
+        TypeDescriptor::Struct { elements, name } => {
+            if arg_values.len() != elements.len() {
+                return Err(IrDriverError::ArgCount {
+                    context: format!("new {name}"),
+                    expected: elements.len(),
+                    got: arg_values.len(),
+                });
+            }
+            let mut obj = serde_json::Map::with_capacity(elements.len());
+            for (field, v) in elements.iter().zip(arg_values.into_iter()) {
+                obj.insert(field.name.clone(), v);
+            }
+            Ok(Value::Object(obj))
+        }
+        TypeDescriptor::Tuple { types } => {
+            if arg_values.len() != types.len() {
+                return Err(IrDriverError::ArgCount {
+                    context: "new tuple".into(),
+                    expected: types.len(),
+                    got: arg_values.len(),
+                });
+            }
+            Ok(Value::Array(arg_values))
+        }
+        TypeDescriptor::Vector { length, .. } => {
+            if arg_values.len() != *length as usize {
+                return Err(IrDriverError::ArgCount {
+                    context: "new vector".into(),
+                    expected: *length as usize,
+                    got: arg_values.len(),
+                });
+            }
+            Ok(Value::Array(arg_values))
+        }
+        TypeDescriptor::Alias { of, .. } => eval_new(state, of, arguments),
+        other => Err(IrDriverError::unimplemented(format!(
+            "Expression::New for descriptor {other:?}"
+        ))),
+    }
+}
+
+/// Invoke a Function (lambda or fref) with positional argument values.
+/// Used by [`eval_map`] and [`eval_fold`] to call the user's per-element
+/// function. Lambdas execute their `body` Statement against a fresh
+/// `locals` scope seeded with the argument bindings; the body's last
+/// expression value is the return. Frefs resolve to a named circuit
+/// helper and forward to [`eval_circuit_call`].
+fn invoke_function(
+    state: &mut InterpState<'_>,
+    function: &Value,
+    arg_values: Vec<Value>,
+) -> Result<Value> {
+    let obj = function
+        .as_object()
+        .ok_or_else(|| IrDriverError::InvalidIr(format!("function not an object: {function}")))?;
+    let kind = obj
+        .get("kind")
+        .and_then(Value::as_str)
+        .ok_or_else(|| IrDriverError::InvalidIr(format!("function missing 'kind': {function}")))?;
+    match kind {
+        "fref" => {
+            let name = obj
+                .get("name")
+                .and_then(Value::as_str)
+                .ok_or_else(|| IrDriverError::InvalidIr("fref function missing 'name'".into()))?;
+            let callee = state
+                .ir
+                .circuits
+                .iter()
+                .find(|c| c.name == name)
+                .cloned()
+                .ok_or_else(|| {
+                    IrDriverError::unimplemented(format!("fref '{name}' not found in circuits[]"))
+                })?;
+            eval_circuit_call(state, &callee, &arg_values)
+        }
+        "lambda" => {
+            let arg_defs = obj
+                .get("arguments")
+                .and_then(Value::as_array)
+                .ok_or_else(|| IrDriverError::InvalidIr("lambda missing 'arguments'".into()))?;
+            if arg_defs.len() != arg_values.len() {
+                return Err(IrDriverError::ArgCount {
+                    context: "lambda invocation".into(),
+                    expected: arg_defs.len(),
+                    got: arg_values.len(),
+                });
+            }
+            let body_v = obj
+                .get("body")
+                .ok_or_else(|| IrDriverError::InvalidIr("lambda missing 'body'".into()))?;
+            let body: Statement = serde_json::from_value(body_v.clone())
+                .map_err(|e| IrDriverError::InvalidIr(format!("lambda body deserialize: {e}")))?;
+            // Run the lambda in a sub-scope: fresh locals + args bound
+            // to the supplied values. Mutations to contract_state /
+            // private_state / transcripts propagate to the caller (the
+            // lambda is invoked inline within the calling circuit, not
+            // as a separate execution).
+            let saved_args = std::mem::take(&mut state.args);
+            let saved_locals = std::mem::take(&mut state.locals);
+            for (def, v) in arg_defs.iter().zip(arg_values.into_iter()) {
+                let name = def
+                    .get("name")
+                    .and_then(Value::as_str)
+                    .ok_or_else(|| IrDriverError::InvalidIr("lambda arg missing 'name'".into()))?;
+                state.args.insert(name.to_string(), v);
+            }
+            let result = run_statement(state, &body);
+            state.args = saved_args;
+            state.locals = saved_locals;
+            result
+        }
+        other => Err(IrDriverError::unimplemented(format!(
+            "function kind '{other}'"
+        ))),
+    }
+}
+
+/// Evaluate `Expression::Fold`: reduce a parallel zip of input vectors
+/// using the supplied function with the running accumulator.
+///
+/// Semantics (matches Compact's `for (const v of vec) { ... }` lowering):
+/// 1. Evaluate `initial.value` → accumulator.
+/// 2. Evaluate each `arguments[k].value` → input array of length `length`.
+/// 3. For each `i` in `0..length`: invoke `function(acc, arr1[i], ..., argN[i])`,
+///    take the result as the new accumulator.
+/// 4. Return the final accumulator.
+fn eval_fold(
+    state: &mut InterpState<'_>,
+    length: &moonproof_runtime_ir::ir::IntLit,
+    function: &Value,
+    initial: &Value,
+    arguments: &[Value],
+) -> Result<Value> {
+    let len = length
+        .as_u32()
+        .ok_or_else(|| IrDriverError::InvalidIr(format!("fold length not u32: {length}")))?
+        as usize;
+    let init_obj = initial
+        .as_object()
+        .ok_or_else(|| IrDriverError::InvalidIr(format!("fold.initial not object: {initial}")))?;
+    let init_value_expr = init_obj
+        .get("value")
+        .ok_or_else(|| IrDriverError::InvalidIr("fold.initial missing 'value'".into()))?;
+    let init_expr: Expression = serde_json::from_value(init_value_expr.clone())
+        .map_err(|e| IrDriverError::InvalidIr(format!("fold.initial.value deserialize: {e}")))?;
+    let mut acc = eval_expression(state, &init_expr)?;
+    let arg_arrays = eval_map_arguments(state, arguments)?;
+    for i in 0..len {
+        let mut call_args: Vec<Value> = Vec::with_capacity(1 + arg_arrays.len());
+        call_args.push(acc);
+        for arr in &arg_arrays {
+            let elt = arr.get(i).cloned().ok_or_else(|| {
+                IrDriverError::TypeMismatch(format!(
+                    "fold input array shorter than length {len} at index {i}"
+                ))
+            })?;
+            call_args.push(elt);
+        }
+        acc = invoke_function(state, function, call_args)?;
+    }
+    Ok(acc)
+}
+
+/// Evaluate `Expression::Map`: zip-apply the function over input
+/// vectors, collecting results into a fresh array.
+fn eval_map(
+    state: &mut InterpState<'_>,
+    length: &moonproof_runtime_ir::ir::IntLit,
+    function: &Value,
+    arguments: &[Value],
+) -> Result<Value> {
+    let len = length
+        .as_u32()
+        .ok_or_else(|| IrDriverError::InvalidIr(format!("map length not u32: {length}")))?
+        as usize;
+    let arg_arrays = eval_map_arguments(state, arguments)?;
+    let mut out: Vec<Value> = Vec::with_capacity(len);
+    for i in 0..len {
+        let mut call_args: Vec<Value> = Vec::with_capacity(arg_arrays.len());
+        for arr in &arg_arrays {
+            let elt = arr.get(i).cloned().ok_or_else(|| {
+                IrDriverError::TypeMismatch(format!(
+                    "map input array shorter than length {len} at index {i}"
+                ))
+            })?;
+            call_args.push(elt);
+        }
+        out.push(invoke_function(state, function, call_args)?);
+    }
+    Ok(Value::Array(out))
+}
+
+/// Helper for [`eval_fold`] / [`eval_map`]: evaluate each
+/// `MapArgument`'s `value` Expression to an array. Each `MapArgument`
+/// JSON has `{value: <expr>, type: <descriptor>, cast-to: <descriptor>}`;
+/// today we evaluate only `value` (the cast-to descriptor is
+/// type-system metadata that doesn't change runtime semantics in our
+/// JSON-typed interpretation).
+fn eval_map_arguments(state: &mut InterpState<'_>, arguments: &[Value]) -> Result<Vec<Vec<Value>>> {
+    let mut arrs: Vec<Vec<Value>> = Vec::with_capacity(arguments.len());
+    for arg in arguments {
+        let obj = arg.as_object().ok_or_else(|| {
+            IrDriverError::InvalidIr(format!("map/fold argument not object: {arg}"))
+        })?;
+        let value_v = obj
+            .get("value")
+            .ok_or_else(|| IrDriverError::InvalidIr("map/fold argument missing 'value'".into()))?;
+        let value_expr: Expression = serde_json::from_value(value_v.clone())
+            .map_err(|e| IrDriverError::InvalidIr(format!("map/fold argument deserialize: {e}")))?;
+        let v = eval_expression(state, &value_expr)?;
+        let arr = v.as_array().cloned().ok_or_else(|| {
+            IrDriverError::TypeMismatch(format!("map/fold argument value not array: {v}"))
+        })?;
+        arrs.push(arr);
+    }
+    Ok(arrs)
+}
+
+/// Evaluate a Call expression. Routes to:
+///
+/// 1. Contract `witnesses[]` entries — the host callback,
+///    appending the observed value to the private transcript and
+///    rotating private state.
+/// 2. `natives[]` with `class=witness` — also routed through the
+///    host callback (e.g. `ownPublicKey`); the IR places these in
+///    `natives` rather than `witnesses` because they're host-side
+///    builtins, not contract-defined witnesses, but the binding
+///    mechanism is identical.
+/// 3. `natives[]` with `class=circuit` — pure host functions
+///    (`persistentHash`, `transientHash`, etc.). Implemented
+///    directly in [`eval_native_circuit`].
+/// 4. Entries in `circuits[]` — non-exported helpers like
+///    `left()`, `assertOnlyOwner()`. Recursively walks the body
+///    with a fresh local scope; effects on contract state and
+///    private state propagate to the caller.
+fn eval_call(
+    state: &mut InterpState<'_>,
+    function: &str,
+    function_uniq: Option<u64>,
+    arguments: &[Expression],
+) -> Result<Value> {
+    let arg_values: Result<Vec<Value>> = arguments
+        .iter()
+        .map(|e| eval_expression(state, e))
+        .collect();
+    let arg_values = arg_values?;
+    let args_json = Value::Array(arg_values.clone());
+
+    // Contract witness — appears in `witnesses[]`.
+    if let Some(witness_def) = state.ir.witnesses.iter().find(|w| w.name == function) {
+        let result = state
+            .witnesses
+            .invoke(function, &args_json, &state.private_state)?;
+        let observed_av = encode_literal(&witness_def.result_type, &result.observed)?;
+        state.private_transcript_outputs.push(observed_av);
+        state.private_state = result.next_private_state;
+        return Ok(result.observed);
+    }
+
+    // Native — appears in `natives[]`. Dispatch by class.
+    //
+    // Compactc emits one `natives[]` entry per generic instantiation
+    // of the same source-level native (e.g. `persistentCommit<Bytes<13>>`
+    // and `persistentCommit<RoundPreimage>` both register as
+    // `name: "persistentCommit"`). Since the IR's `Expression::Call`
+    // carries only the source name, we resolve the right
+    // instantiation by structural argument match: try each candidate
+    // and pick the first one whose declared `arg_type`s successfully
+    // encode the runtime values via `encode_literal`. This matches
+    // what the JS path does with separate monomorphized helpers
+    // (e.g. `_persistentCommit_0` / `_persistentCommit_1`).
+    let native_candidates: Vec<&moonproof_runtime_ir::ir::Native> = state
+        .ir
+        .natives
+        .iter()
+        .filter(|n| n.name == function)
+        .collect();
+    if !native_candidates.is_empty() {
+        let native_def = if native_candidates.len() == 1 {
+            native_candidates[0]
+        } else {
+            // Multiple monomorphized entries — pick the one whose
+            // argument descriptors match the runtime values.
+            native_candidates
+                .iter()
+                .copied()
+                .find(|cand| {
+                    cand.arguments.len() == arg_values.len()
+                        && cand
+                            .arguments
+                            .iter()
+                            .zip(arg_values.iter())
+                            .all(|(arg_def, v)| encode_literal(&arg_def.arg_type, v).is_ok())
+                })
+                .ok_or_else(|| {
+                    IrDriverError::TypeMismatch(format!(
+                        "no native '{function}' matches {} runtime arg(s); \
+                         {} candidates rejected on encode",
+                        arg_values.len(),
+                        native_candidates.len()
+                    ))
+                })?
+        };
+        match native_def.class.as_str() {
+            "witness" => {
+                let result = state
+                    .witnesses
+                    .invoke(function, &args_json, &state.private_state)?;
+                let observed_av = encode_literal(&native_def.result_type, &result.observed)?;
+                state.private_transcript_outputs.push(observed_av);
+                state.private_state = result.next_private_state;
+                return Ok(result.observed);
+            }
+            "circuit" => {
+                return eval_native_circuit(
+                    function,
+                    &arg_values,
+                    &native_def.arguments,
+                    &native_def.result_type,
+                );
+            }
+            other => {
+                return Err(IrDriverError::unimplemented(format!(
+                    "native class '{other}' for '{function}'"
+                )));
+            }
+        }
+    }
+
+    // Non-exported circuit helper — recursively walk its body.
+    //
+    // Compactc emits one `circuits[]` entry per generic instantiation
+    // of the same source-level circuit (e.g. `none<Opaque<string>>`,
+    // `none<ShieldedCoinInfo>`, `none<ZswapCoinPublicKey>` all share
+    // `name: "none"`). The patched fork emits `internal-uniq` on each
+    // definition and `function-uniq` on each call site so consumers
+    // can disambiguate. When `function_uniq` is present, prefer the
+    // candidate whose `internal_uniq` matches; otherwise fall back to
+    // the first match by name (older fixtures without uniq).
+    let circuit_candidates: Vec<&CircuitBody> = state
+        .ir
+        .circuits
+        .iter()
+        .filter(|c| c.name == function)
+        .collect();
+    if !circuit_candidates.is_empty() {
+        let callee = match function_uniq {
+            Some(uniq) => circuit_candidates
+                .iter()
+                .copied()
+                .find(|c| c.internal_uniq == Some(uniq))
+                .ok_or_else(|| {
+                    IrDriverError::TypeMismatch(format!(
+                        "no circuit '{function}' with uniq {uniq} \
+                         (got {} candidates with uniqs {:?})",
+                        circuit_candidates.len(),
+                        circuit_candidates
+                            .iter()
+                            .map(|c| c.internal_uniq)
+                            .collect::<Vec<_>>()
+                    ))
+                })?,
+            None => circuit_candidates[0],
+        };
+        return eval_circuit_call(state, callee, &arg_values);
+    }
+
+    Err(IrDriverError::unimplemented(format!(
+        "Call to unknown function '{function}' (not in witnesses, natives, or circuits)"
+    )))
+}
+
+/// Recursively run another circuit's body. The callee shares the
+/// caller's contract state, address, and witnesses (so its ADT-ops
+/// affect the caller's state and its witness calls rotate the
+/// caller's private state) but gets a fresh `locals` map and a
+/// fresh `args` map seeded from this call's arguments.
+fn eval_circuit_call(
+    caller: &mut InterpState<'_>,
+    callee: &CircuitBody,
+    arg_values: &[Value],
+) -> Result<Value> {
+    if arg_values.len() != callee.arguments.len() {
+        return Err(IrDriverError::ArgCount {
+            context: format!("circuit call '{}'", callee.name),
+            expected: callee.arguments.len(),
+            got: arg_values.len(),
+        });
+    }
+    let mut callee_args = HashMap::new();
+    for (def, v) in callee.arguments.iter().zip(arg_values.iter()) {
+        callee_args.insert(def.name.clone(), v.clone());
+    }
+    // Build a fresh InterpState that shares the load-bearing
+    // mutable state with the caller. Run the body; on return,
+    // splat the (possibly mutated) contract_state + private_state +
+    // transcripts back onto the caller.
+    let (
+        next_contract_state,
+        next_private_state,
+        public_transcript,
+        private_transcript_outputs,
+        popeq_read_results,
+        result,
+    ) = {
+        let mut callee_state = InterpState {
+            ir: caller.ir,
+            contract_state: caller.contract_state.clone(),
+            contract_address: caller.contract_address,
+            private_state: caller.private_state.clone(),
+            locals: HashMap::new(),
+            args: callee_args,
+            public_transcript: std::mem::take(&mut caller.public_transcript),
+            private_transcript_outputs: std::mem::take(&mut caller.private_transcript_outputs),
+            popeq_read_results: std::mem::take(&mut caller.popeq_read_results),
+            witnesses: caller.witnesses.clone(),
+            coin_commitments: caller.coin_commitments.clone(),
+        };
+        let result = run_statement(&mut callee_state, &callee.body)?;
+        (
+            callee_state.contract_state,
+            callee_state.private_state,
+            callee_state.public_transcript,
+            callee_state.private_transcript_outputs,
+            callee_state.popeq_read_results,
+            result,
+        )
+    };
+    caller.contract_state = next_contract_state;
+    caller.private_state = next_private_state;
+    caller.public_transcript = public_transcript;
+    caller.private_transcript_outputs = private_transcript_outputs;
+    caller.popeq_read_results = popeq_read_results;
+    Ok(result)
+}
+
+/// Implement the host-side natives Compact contracts call directly.
+/// These are pure functions (no side effects, no host capability
+/// needed) that the IR would otherwise require a sidecar to compute.
+///
+/// **persistentHash**: matches the WASM-exposed
+/// `persistentHash(alignment, value)` from
+/// `onchain-runtime-wasm/src/primitives.rs`: encode the input via
+/// its declared descriptor into an `AlignedValue`, then run
+/// `ValueReprAlignedValue::binary_repr` through a
+/// `PersistentHashWriter` (which is SHA-256 underneath).
+fn eval_native_circuit(
+    function: &str,
+    arg_values: &[Value],
+    arg_defs: &[moonproof_runtime_ir::ir::Argument],
+    _result_type: &TypeDescriptor,
+) -> Result<Value> {
+    match function {
+        "persistentHash" => {
+            if arg_values.len() != 1 || arg_defs.len() != 1 {
+                return Err(IrDriverError::ArgCount {
+                    context: "persistentHash".into(),
+                    expected: 1,
+                    got: arg_values.len(),
+                });
+            }
+            let av = encode_literal(&arg_defs[0].arg_type, &arg_values[0])?;
+            // Replicate the WASM impl: feed `binary_repr` of the
+            // (value, alignment) pair into a SHA-256 sink.
+            use midnight_base_crypto::hash::PersistentHashWriter;
+            use midnight_base_crypto::repr::BinaryHashRepr;
+            use midnight_transient_crypto::fab::ValueReprAlignedValue;
+            let mut hasher = PersistentHashWriter::default();
+            ValueReprAlignedValue(av).binary_repr(&mut hasher);
+            let HashOutput(bytes) = hasher.finalize();
+            Ok(Value::String(hex::encode(bytes)))
+        }
+        // `transientHash(value) -> Field` — Poseidon hash of the
+        // value's `field_vec()` representation. Mirrors
+        // `transient-crypto/src/hash.rs:76`.
+        "transientHash" => {
+            if arg_values.len() != 1 || arg_defs.len() != 1 {
+                return Err(IrDriverError::ArgCount {
+                    context: "transientHash".into(),
+                    expected: 1,
+                    got: arg_values.len(),
+                });
+            }
+            let av = encode_literal(&arg_defs[0].arg_type, &arg_values[0])?;
+            use midnight_transient_crypto::fab::ValueReprAlignedValue;
+            use midnight_transient_crypto::repr::FieldRepr;
+            let repr = ValueReprAlignedValue(av).field_vec();
+            let fr = midnight_transient_crypto::hash::transient_hash(&repr);
+            Ok(Value::String(hex::encode(fr.as_le_bytes())))
+        }
+        // `transientCommit(value, opening) -> Field` — commits to a
+        // value with a Field opening via Poseidon. Mirrors
+        // `transient-crypto/src/hash.rs:84`: prepend `opening` to the
+        // value's field-repr, then `transient_hash`.
+        "transientCommit" => {
+            if arg_values.len() != 2 || arg_defs.len() != 2 {
+                return Err(IrDriverError::ArgCount {
+                    context: "transientCommit".into(),
+                    expected: 2,
+                    got: arg_values.len(),
+                });
+            }
+            let value_av = encode_literal(&arg_defs[0].arg_type, &arg_values[0])?;
+            let opening_av = encode_literal(&arg_defs[1].arg_type, &arg_values[1])?;
+            // The opening AlignedValue is a Field — decode back to Fr.
+            let opening_atom = opening_av.value.0.first().ok_or_else(|| {
+                IrDriverError::TypeMismatch("transientCommit opening AlignedValue empty".into())
+            })?;
+            let mut opening_buf = opening_atom.0.clone();
+            opening_buf.resize(32, 0);
+            let opening_fr = midnight_transient_crypto::curve::Fr::from_le_bytes(&opening_buf)
+                .ok_or_else(|| {
+                    IrDriverError::TypeMismatch("transientCommit opening not a valid Fr".into())
+                })?;
+            use midnight_transient_crypto::fab::ValueReprAlignedValue;
+            use midnight_transient_crypto::repr::FieldRepr;
+            let mut preimage = vec![opening_fr];
+            ValueReprAlignedValue(value_av).field_repr(&mut preimage);
+            let fr = midnight_transient_crypto::hash::transient_hash(&preimage);
+            Ok(Value::String(hex::encode(fr.as_le_bytes())))
+        }
+        // `degradeToTransient(persistent) -> Field` — extracts the
+        // 2nd field-element of a 32-byte `HashOutput`'s `field_vec`
+        // representation. Mirrors `transient-crypto/src/hash.rs:71`.
+        "degradeToTransient" => {
+            if arg_values.len() != 1 || arg_defs.len() != 1 {
+                return Err(IrDriverError::ArgCount {
+                    context: "degradeToTransient".into(),
+                    expected: 1,
+                    got: arg_values.len(),
+                });
+            }
+            // Input is `Bytes<32>`. Decode to HashOutput.
+            let av = encode_literal(&arg_defs[0].arg_type, &arg_values[0])?;
+            let atom = av.value.0.first().ok_or_else(|| {
+                IrDriverError::TypeMismatch("degradeToTransient input AlignedValue empty".into())
+            })?;
+            let mut buf = atom.0.clone();
+            buf.resize(32, 0);
+            let mut arr = [0u8; 32];
+            arr.copy_from_slice(&buf);
+            let fr = midnight_transient_crypto::hash::degrade_to_transient(HashOutput(arr));
+            Ok(Value::String(hex::encode(fr.as_le_bytes())))
+        }
+        // `upgradeFromTransient(transient) -> Bytes<32>` — converts a
+        // Field to a 32-byte HashOutput by taking its LE byte repr.
+        // Mirrors `transient-crypto/src/hash.rs:64`.
+        "upgradeFromTransient" => {
+            if arg_values.len() != 1 || arg_defs.len() != 1 {
+                return Err(IrDriverError::ArgCount {
+                    context: "upgradeFromTransient".into(),
+                    expected: 1,
+                    got: arg_values.len(),
+                });
+            }
+            let s = arg_values[0].as_str().ok_or_else(|| {
+                IrDriverError::TypeMismatch(format!(
+                    "upgradeFromTransient input not hex string: {}",
+                    arg_values[0]
+                ))
+            })?;
+            let bytes = hex::decode(s).map_err(|e| {
+                IrDriverError::TypeMismatch(format!("upgradeFromTransient hex decode: {e}"))
+            })?;
+            let fr =
+                midnight_transient_crypto::curve::Fr::from_le_bytes(&bytes).ok_or_else(|| {
+                    IrDriverError::TypeMismatch("upgradeFromTransient: input not a valid Fr".into())
+                })?;
+            let HashOutput(out) = midnight_transient_crypto::hash::upgrade_from_transient(fr);
+            Ok(Value::String(hex::encode(out)))
+        }
+        // `persistentCommit(value, opening) -> Bytes<32>` mirrors the
+        // canonical Rust impl at
+        // `midnight-ledger/base-crypto/src/hash.rs:98`: write the
+        // opening hash, then the value's binary_repr, into a SHA-256
+        // PersistentHashWriter. Used by Compact's `_tokenType_0`
+        // helper to derive a per-contract token color.
+        "persistentCommit" => {
+            if arg_values.len() != 2 || arg_defs.len() != 2 {
+                return Err(IrDriverError::ArgCount {
+                    context: "persistentCommit".into(),
+                    expected: 2,
+                    got: arg_values.len(),
+                });
+            }
+            let value_av = encode_literal(&arg_defs[0].arg_type, &arg_values[0])?;
+            let opening_av = encode_literal(&arg_defs[1].arg_type, &arg_values[1])?;
+            // Decode the opening AlignedValue back to a 32-byte
+            // HashOutput. The IR's `rand` arg is `Bytes<32>`.
+            let opening_bytes = opening_av
+                .value
+                .0
+                .first()
+                .ok_or_else(|| {
+                    IrDriverError::TypeMismatch(
+                        "persistentCommit opening AlignedValue is empty".into(),
+                    )
+                })?
+                .0
+                .clone();
+            if opening_bytes.len() > 32 {
+                return Err(IrDriverError::TypeMismatch(format!(
+                    "persistentCommit opening must be ≤32 bytes, got {}",
+                    opening_bytes.len()
+                )));
+            }
+            let mut opening_arr = [0u8; 32];
+            opening_arr[..opening_bytes.len()].copy_from_slice(&opening_bytes);
+            use midnight_base_crypto::hash::persistent_commit;
+            use midnight_transient_crypto::fab::ValueReprAlignedValue;
+            let HashOutput(bytes) =
+                persistent_commit(&ValueReprAlignedValue(value_av), HashOutput(opening_arr));
+            Ok(Value::String(hex::encode(bytes)))
+        }
+        other => Err(IrDriverError::unimplemented(format!(
+            "native circuit '{other}'"
+        ))),
+    }
+}
+
+/// Run an ADT-Op invocation: decode the IR's pre-expanded vm-ops into
+/// typed Op<ResultModeGather>, execute against a QueryContext seeded
+/// from the current contract state, fold the resulting state back in,
+/// append the executed ops to the public_transcript.
+///
+/// Returns the JSON-decoded read result if the op produced one
+/// (Cell.read, Map.lookup, Map.member, etc.). Pure-write ops (like
+/// Cell.write) return `Value::Null`. The decoder picks between these
+/// modes by inspecting the `result-type` descriptor — an empty Tuple
+/// means no return value.
+fn execute_adt_op(state: &mut InterpState<'_>, invocation: &AdtOpInvocation) -> Result<Value> {
+    let scope = EvalScope {
+        ir: state.ir,
+        locals: &state.locals,
+        args: &state.args,
+    };
+    let ops: Result<Vec<Op<ResultModeGather, InMemoryDB>>> = invocation
+        .vm_ops
+        .iter()
+        .map(|i| decode_op(i, &scope))
+        .collect();
+    let ops = ops?;
+    let mut qctx = QueryContext::new(state.contract_state.data.clone(), state.contract_address);
+    // Pre-register coin commitments into call_context.com_indices so
+    // `update-with-coin-check` op-classes (e.g. `Cell.writeCoin`) can
+    // resolve their merkle-tree index lookup. Without this, the
+    // upstream VM raises `ExpectedCell(null)` when walking
+    // `context[1] (com_indices)` for an unregistered coin.
+    if !state.coin_commitments.is_empty() {
+        for (commitment, mt_index) in &state.coin_commitments {
+            // `Map::insert` returns the new map (functional update)
+            // rather than mutating in place — assign back.
+            qctx.call_context.com_indices =
+                qctx.call_context.com_indices.insert(*commitment, *mt_index);
+        }
+    }
+    let result = qctx
+        .query::<ResultModeGather>(&ops, None, &INITIAL_COST_MODEL)
+        .map_err(|e| {
+            IrDriverError::VmOp(format!(
+                "{}.{} VM exec: {e:?}",
+                invocation.adt, invocation.operation
+            ))
+        })?;
+    state.contract_state.data = result.context.state.clone();
+    state.public_transcript.extend(ops);
+
+    // Each `popeq` op fires a `GatherEvent::Read(av)` carrying the
+    // value that landed at the top of the stack. Capture them all
+    // for the transcript (so consumers can audit reads), then use
+    // the first one as the op's return value.
+    let mut reads: Vec<AlignedValue> = result
+        .events
+        .into_iter()
+        .filter_map(|e| match e {
+            GatherEvent::Read(av) => Some(av),
+            GatherEvent::Log(_) => None,
+        })
+        .collect();
+    state.popeq_read_results.extend(reads.iter().cloned());
+
+    let return_is_unit = matches!(
+        &invocation.result_type,
+        TypeDescriptor::Tuple { types } if types.is_empty()
+    );
+    if return_is_unit {
+        return Ok(Value::Null);
+    }
+    let av = reads.pop().ok_or_else(|| {
+        IrDriverError::VmOp(format!(
+            "{}.{} declared a non-unit return-type {:?} but produced no popeq read",
+            invocation.adt, invocation.operation, invocation.result_type
+        ))
+    })?;
+    decode_aligned_value_full(&invocation.result_type, &av)
+}
+
+/// Encode the circuit's input arguments as a single concatenated
+/// AlignedValue (matching the JS-emit
+/// `partialProofData.input = _descriptor_N.toValue(arg)` shape).
+pub fn encode_input(circuit: &CircuitBody, args: &HashMap<String, Value>) -> Result<AlignedValue> {
+    if circuit.arguments.is_empty() {
+        return Ok(AlignedValue::concat(std::iter::empty::<&AlignedValue>()));
+    }
+    let avs: Result<Vec<AlignedValue>> = circuit
+        .arguments
+        .iter()
+        .map(|arg| {
+            let v = args.get(&arg.name).ok_or_else(|| IrDriverError::ArgCount {
+                context: format!("circuit '{}' arg '{}'", circuit.name, arg.name),
+                expected: circuit.arguments.len(),
+                got: args.len(),
+            })?;
+            encode_literal(&arg.arg_type, v)
+        })
+        .collect();
+    let avs = avs?;
+    let refs: Vec<&AlignedValue> = avs.iter().collect();
+    Ok(AlignedValue::concat(refs.into_iter()))
+}
+
+/// Encode the circuit's result value as an AlignedValue.
+pub fn encode_output(result_type: &TypeDescriptor, result: &Value) -> Result<AlignedValue> {
+    if matches!(result_type, TypeDescriptor::Tuple { types } if types.is_empty()) {
+        return Ok(AlignedValue::concat(std::iter::empty::<&AlignedValue>()));
+    }
+    encode_literal(result_type, result)
+}

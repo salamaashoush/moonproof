@@ -35,10 +35,7 @@ use crate::indexer_subscriptions::{ShieldedTxRaw, UnshieldedTxRaw};
 use crate::wallet::facade::FacadeState;
 use crate::wallet::midnight_keys::{DustSecretKey, ZswapSecretKeys};
 
-fn ser<T: Serializable + Tagged>(
-    value: &T,
-    context: &'static str,
-) -> Result<Vec<u8>, WalletError> {
+fn ser<T: Serializable + Tagged>(value: &T, context: &'static str) -> Result<Vec<u8>, WalletError> {
     let mut buf = Vec::with_capacity(256);
     tagged_serialize(value, &mut buf).map_err(|e| WalletError::Serialization {
         details: format!("{context}: {e}"),
@@ -72,7 +69,8 @@ pub fn fold_unshielded_ticks(
     let owner = bytes32("fold_unshielded_ticks.owner_bytes", &owner_bytes)?;
     let rust_ticks: Vec<RustUnshieldedTxRaw> = ticks.into_iter().map(Into::into).collect();
     state.transform_with(|inner| {
-        let next = rust::fold_unshielded_ticks(inner, owner, rust_ticks).map_err(WalletError::from)?;
+        let next =
+            rust::fold_unshielded_ticks(inner, owner, rust_ticks).map_err(WalletError::from)?;
         Ok(((), next))
     })
 }
@@ -94,7 +92,8 @@ pub fn fold_shielded_ticks(
     let zswap = secret_keys.inner.clone();
     let rust_ticks: Vec<RustShieldedTxRaw> = ticks.into_iter().map(Into::into).collect();
     state.transform_with(|inner| {
-        let next = rust::fold_shielded_ticks(inner, &zswap, rust_ticks).map_err(WalletError::from)?;
+        let next =
+            rust::fold_shielded_ticks(inner, &zswap, rust_ticks).map_err(WalletError::from)?;
         Ok(((), next))
     })
 }

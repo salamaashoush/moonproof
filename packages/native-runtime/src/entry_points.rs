@@ -19,11 +19,11 @@ use moonproof_runtime::find_deployed_contract::{
     find_deployed_contract, FindDeployedContractOptions,
 };
 use moonproof_runtime::tx_interfaces::{CallOptions, CircuitCallTx};
+use moonproof_runtime::{encode_literal, IrExecutable};
 use moonproof_runtime::{
     CircuitId as RtCircuitId, FinalizedCallTxData, PrivateStateId as RtPrivateStateId,
 };
 use moonproof_runtime_ir::RuntimeIr;
-use moonproof_runtime_ir_driver::{encode_literal, IrExecutable};
 use napi::bindgen_prelude::*;
 use napi_derive::napi;
 use rand::rngs::OsRng;
@@ -120,7 +120,7 @@ impl CallFromIrResult {
 #[napi]
 pub struct DeployedFromIr {
     contract_address: ContractAddress,
-    call_tx: Arc<CircuitCallTx<IrExecutable<crate::callbacks::WitnessesAdapter>>>,
+    call_tx: Arc<CircuitCallTx<crate::callbacks::WitnessesAdapter>>,
     ir: Arc<RuntimeIr>,
 }
 
@@ -155,43 +155,6 @@ impl DeployedFromIr {
     ) -> Result<CallFromIrResult> {
         let args_value: JsonValue = serde_json::from_str(&args_json)
             .map_err(|e| Error::from_reason(format!("call args_json parse: {e}")))?;
-        let args_array = match args_value {
-            JsonValue::Array(arr) => arr,
-            _ => {
-                return Err(Error::from_reason(
-                    "call args_json must be a JSON array",
-                ))
-            }
-        };
-
-        let circuit_sig = self
-            .ir
-            .circuits
-            .iter()
-            .find(|c| c.name == circuit_id)
-            .ok_or_else(|| {
-                Error::from_reason(format!("circuit '{circuit_id}' not found in IR"))
-            })?;
-        if circuit_sig.arguments.len() != args_array.len() {
-            return Err(Error::from_reason(format!(
-                "circuit '{}' takes {} args, got {} JSON entries",
-                circuit_id,
-                circuit_sig.arguments.len(),
-                args_array.len()
-            )));
-        }
-        let mut aligned_args = Vec::with_capacity(args_array.len());
-        for (i, (arg_def, arg_json)) in circuit_sig
-            .arguments
-            .iter()
-            .zip(args_array.into_iter())
-            .enumerate()
-        {
-            let encoded = encode_literal(&arg_def.arg_type, &arg_json).map_err(|e| {
-                Error::from_reason(format!("circuit '{circuit_id}' arg #{i} encode: {e:?}"))
-            })?;
-            aligned_args.push(encoded);
-        }
 
         let initial_private_state = match options.initial_private_state_json {
             None => None,
@@ -204,7 +167,9 @@ impl DeployedFromIr {
         };
 
         let call_options = CallOptions::<JsonValue> {
-            current_time: Timestamp::from_secs(u64::try_from(options.current_time_secs).unwrap_or(0)),
+            current_time: Timestamp::from_secs(
+                u64::try_from(options.current_time_secs).unwrap_or(0),
+            ),
             network_id: options.network_id_label,
             fee_balancing: None,
             initial_private_state,
@@ -216,7 +181,7 @@ impl DeployedFromIr {
         let mut rng = OsRng;
         let result = self
             .call_tx
-            .call(&mut rng, &circuit_rust, aligned_args, call_options)
+            .call(&mut rng, &circuit_rust, args_value, call_options)
             .await
             .map_err(|e| Error::from_reason(format!("call failed: {e}")))?;
         Ok(CallFromIrResult::from_rust(result))
@@ -255,7 +220,7 @@ pub async fn deploy_from_ir(
     let witnesses_adapter = witnesses.as_runtime_adapter();
     let executable = Arc::new(IrExecutable::new(ir_arc.clone(), witnesses_adapter));
 
-    let deploy_opts = DeployContractOptions::<IrExecutable<crate::callbacks::WitnessesAdapter>> {
+    let deploy_opts = DeployContractOptions {
         constructor_args,
         initial_private_state,
         signing_key,
@@ -295,9 +260,7 @@ pub async fn find_deployed_from_ir(
 ) -> Result<DeployedFromIr> {
     let address = de_address(&options.contract_address_bytes)?;
     let private_state_id = options.private_state_id.map(RtPrivateStateId);
-    let initial_private_state_bytes = options
-        .initial_private_state_json
-        .map(|j| j.into_bytes());
+    let initial_private_state_bytes = options.initial_private_state_json.map(|j| j.into_bytes());
     let signing_key = match options.signing_key_bytes {
         None => None,
         Some(b) => Some(de_signing_key(&b)?),

@@ -1,0 +1,22 @@
+// Synthetic — exercises tuple-slice, bytes-slice via Compact's
+// `slice<N>(input, start)` function.
+import CompactStandardLibrary;
+
+export ledger first_two: Vector<2, Uint<8>>;
+export ledger middle_field: Vector<3, Field>;
+export ledger result_bytes: Bytes<3>;
+
+export circuit slice_vector(xs: Vector<5, Uint<8>>): [] {
+  const window: Vector<2, Uint<8>> = slice<2>(xs, 1);
+  first_two = disclose(window);
+}
+
+export circuit slice_fields(xs: Vector<6, Field>): [] {
+  const window: Vector<3, Field> = slice<3>(xs, 2);
+  middle_field = disclose(window);
+}
+
+export circuit slice_bytes(input: Bytes<8>): [] {
+  const window: Bytes<3> = slice<3>(input, 2);
+  result_bytes = disclose(window);
+}

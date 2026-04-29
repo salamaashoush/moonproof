@@ -22,7 +22,10 @@ fn json_ok<T: serde::Serialize + ?Sized>(value: &T, context: &'static str) -> Re
     serde_json::to_string(value).map_err(|e| Error::from_reason(format!("{context}: {e}")))
 }
 
-fn json_opt<T: serde::Serialize>(value: Option<T>, context: &'static str) -> Result<Option<String>> {
+fn json_opt<T: serde::Serialize>(
+    value: Option<T>,
+    context: &'static str,
+) -> Result<Option<String>> {
     match value {
         None => Ok(None),
         Some(v) => Ok(Some(json_ok(&v, context)?)),
@@ -185,10 +188,7 @@ impl IndexerClient {
 
     /// Fetch the latest contract action for the given contract.
     #[napi]
-    pub async fn contract_action_latest(
-        &self,
-        address: String,
-    ) -> Result<Option<String>> {
+    pub async fn contract_action_latest(&self, address: String) -> Result<Option<String>> {
         let action = self
             .inner
             .contract_action(&address, None)
@@ -263,10 +263,7 @@ impl IndexerClient {
 
     /// Dust generations for the given Cardano reward addresses.
     #[napi]
-    pub async fn dust_generations(
-        &self,
-        cardano_reward_addresses: Vec<String>,
-    ) -> Result<String> {
+    pub async fn dust_generations(&self, cardano_reward_addresses: Vec<String>) -> Result<String> {
         let result = self
             .inner
             .dust_generations(cardano_reward_addresses)
@@ -301,11 +298,7 @@ impl IndexerClient {
 
     /// Paged SPO identities.
     #[napi]
-    pub async fn spo_identities(
-        &self,
-        limit: Option<i64>,
-        offset: Option<i64>,
-    ) -> Result<String> {
+    pub async fn spo_identities(&self, limit: Option<i64>, offset: Option<i64>) -> Result<String> {
         let result = self
             .inner
             .spo_identities(limit, offset)
@@ -490,11 +483,7 @@ impl IndexerClient {
 
     /// Registered totals series across an epoch range.
     #[napi]
-    pub async fn registered_totals_series(
-        &self,
-        from_epoch: i64,
-        to_epoch: i64,
-    ) -> Result<String> {
+    pub async fn registered_totals_series(&self, from_epoch: i64, to_epoch: i64) -> Result<String> {
         let series = self
             .inner
             .registered_totals_series(from_epoch, to_epoch)
@@ -505,11 +494,7 @@ impl IndexerClient {
 
     /// Registered SPO series across an epoch range.
     #[napi]
-    pub async fn registered_spo_series(
-        &self,
-        from_epoch: i64,
-        to_epoch: i64,
-    ) -> Result<String> {
+    pub async fn registered_spo_series(&self, from_epoch: i64, to_epoch: i64) -> Result<String> {
         let series = self
             .inner
             .registered_spo_series(from_epoch, to_epoch)

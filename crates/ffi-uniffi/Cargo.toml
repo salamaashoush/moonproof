@@ -18,7 +18,6 @@ moonproof-prover.workspace = true
 moonproof-wallet.workspace = true
 moonproof-runtime.workspace = true
 moonproof-runtime-ir.workspace = true
-moonproof-runtime-ir-driver.workspace = true
 moonproof-indexer-client.workspace = true
 moonproof-node-client.workspace = true
 midnight-transient-crypto.workspace = true

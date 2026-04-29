@@ -12,17 +12,19 @@
 
 use std::sync::Mutex;
 
-use moonproof_wallet::dust::{DustState as RustDustState, SyncProgressUpdate as RustDustProgressUpdate};
+use moonproof_wallet::dust::{
+    DustState as RustDustState, SyncProgressUpdate as RustDustProgressUpdate,
+};
 use moonproof_wallet::facade::{
     FacadeState as RustFacadeState, FacadeSyncProgress as RustFacadeSyncProgress,
 };
 use moonproof_wallet::shielded::ShieldedState as RustShieldedState;
+use moonproof_wallet::types::Amount as RustAmount;
 use moonproof_wallet::unshielded::{
     UnshieldedState as RustUnshieldedState, UnshieldedUpdate as RustUnshieldedUpdate,
-    UpdateStatus as RustUpdateStatus, UtxoId as RustUtxoId, UtxoMeta as RustUtxoMeta,
-    UtxoWithMeta as RustUtxoWithMeta, UnshieldedUtxo as RustUnshieldedUtxo,
+    UnshieldedUtxo as RustUnshieldedUtxo, UpdateStatus as RustUpdateStatus, UtxoId as RustUtxoId,
+    UtxoMeta as RustUtxoMeta, UtxoWithMeta as RustUtxoWithMeta,
 };
-use moonproof_wallet::types::Amount as RustAmount;
 use moonproof_wallet::ProtocolVersion as RustProtocolVersion;
 use napi::bindgen_prelude::*;
 use napi_derive::napi;
@@ -32,9 +34,8 @@ use crate::midnight_keys::{DustParameters, DustPublicKey, DustSecretKey, ZswapSe
 use crate::types::TokenType;
 
 fn bytes32(name: &str, v: &[u8]) -> Result<[u8; 32]> {
-    <[u8; 32]>::try_from(v).map_err(|_| {
-        Error::from_reason(format!("{name}: expected 32 bytes, got {}", v.len()))
-    })
+    <[u8; 32]>::try_from(v)
+        .map_err(|_| Error::from_reason(format!("{name}: expected 32 bytes, got {}", v.len())))
 }
 
 // ============================================================================
@@ -315,13 +316,17 @@ impl ShieldedState {
         fn parse_idx(name: &str, v: &Option<String>) -> Result<Option<u64>> {
             match v {
                 None => Ok(None),
-                Some(s) => Ok(Some(s.parse().map_err(|e| {
-                    Error::from_reason(format!("{name}: {e}"))
-                })?)),
+                Some(s) => Ok(Some(
+                    s.parse()
+                        .map_err(|e| Error::from_reason(format!("{name}: {e}")))?,
+                )),
             }
         }
         let a = parse_idx("applied_index", &applied_index)?;
-        let h_w = parse_idx("highest_relevant_wallet_index", &highest_relevant_wallet_index)?;
+        let h_w = parse_idx(
+            "highest_relevant_wallet_index",
+            &highest_relevant_wallet_index,
+        )?;
         let h = parse_idx("highest_index", &highest_index)?;
         let h_r = parse_idx("highest_relevant_index", &highest_relevant_index)?;
         self.mutate(|s| s.with_progress_update(a, h_w, h, h_r, is_connected));
@@ -439,14 +444,20 @@ impl UnshieldedState {
     #[napi]
     pub fn spend(&self, utxo: UtxoWithMeta) -> Result<()> {
         let utxo: RustUtxoWithMeta = utxo.try_into()?;
-        self.replace(|s| s.spend(&utxo).map_err(|e| Error::from_reason(e.to_string())))
+        self.replace(|s| {
+            s.spend(&utxo)
+                .map_err(|e| Error::from_reason(e.to_string()))
+        })
     }
 
     /// Spend by raw UTXO id.
     #[napi]
     pub fn spend_by_id(&self, id: UtxoId) -> Result<()> {
         let id: RustUtxoId = id.try_into()?;
-        self.replace(|s| s.spend_by_id(id).map_err(|e| Error::from_reason(e.to_string())))
+        self.replace(|s| {
+            s.spend_by_id(id)
+                .map_err(|e| Error::from_reason(e.to_string()))
+        })
     }
 
     /// Restore a pending UTXO back to `available`. No-op if not pending.
@@ -466,7 +477,10 @@ impl UnshieldedState {
     #[napi]
     pub fn apply_update(&self, update: UnshieldedUpdate) -> Result<()> {
         let upd: RustUnshieldedUpdate = update.try_into()?;
-        self.replace(|s| s.apply_update(&upd).map_err(|e| Error::from_reason(e.to_string())))
+        self.replace(|s| {
+            s.apply_update(&upd)
+                .map_err(|e| Error::from_reason(e.to_string()))
+        })
     }
 
     /// Apply a chain-reported `Failure` — restores spent UTXOs.
@@ -491,10 +505,7 @@ pub struct DustState {
 
 impl DustState {
     pub(crate) fn snapshot(&self) -> RustDustState {
-        self.inner
-            .lock()
-            .expect("DustState mutex poisoned")
-            .clone()
+        self.inner.lock().expect("DustState mutex poisoned").clone()
     }
 
     fn read<R, F: FnOnce(&RustDustState) -> R>(&self, f: F) -> R {
@@ -585,9 +596,10 @@ impl DustState {
             );
         }
         if let Some(s) = highest_relevant_wallet_index {
-            upd = upd.with_highest_relevant_wallet_index(s.parse().map_err(|e| {
-                Error::from_reason(format!("highest_relevant_wallet_index: {e}"))
-            })?);
+            upd =
+                upd.with_highest_relevant_wallet_index(s.parse().map_err(|e| {
+                    Error::from_reason(format!("highest_relevant_wallet_index: {e}"))
+                })?);
         }
         if let Some(s) = highest_index {
             upd.highest_index = Some(

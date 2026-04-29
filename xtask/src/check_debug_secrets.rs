@@ -42,8 +42,7 @@ pub fn run(workspace_root: &Path) -> Result<()> {
         if !dir.exists() {
             continue;
         }
-        scan_dir(&dir, &mut violations)
-            .with_context(|| format!("scanning {}", dir.display()))?;
+        scan_dir(&dir, &mut violations).with_context(|| format!("scanning {}", dir.display()))?;
     }
 
     if violations.is_empty() {
@@ -59,10 +58,7 @@ pub fn run(workspace_root: &Path) -> Result<()> {
         violations.len(),
     );
     for v in &violations {
-        eprintln!(
-            "  {}:{} — `{}`: {}",
-            v.file, v.line, v.type_name, v.detail
-        );
+        eprintln!("  {}:{} — `{}`: {}", v.file, v.line, v.type_name, v.detail);
     }
     eprintln!();
     std::process::exit(1);
@@ -81,8 +77,7 @@ fn scan_dir(dir: &Path, out: &mut Vec<Violation>) -> Result<()> {
                 .and_then(|e| e.to_str())
                 .is_some_and(|s| s == "rs")
         {
-            scan_file(&path, out)
-                .with_context(|| format!("scanning {}", path.display()))?;
+            scan_file(&path, out).with_context(|| format!("scanning {}", path.display()))?;
         }
     }
     Ok(())

@@ -24,8 +24,9 @@ use midnight_coin_structure::contract::ContractAddress;
 use rand::{CryptoRng, Rng};
 
 use crate::error::Result;
-use crate::executable::ContractExecutable;
 use crate::fee_balancing::FeeBalancingConfig;
+use crate::ir::witnesses::Witnesses;
+use crate::ir_executable::IrExecutable;
 use crate::providers::ContractProviders;
 use crate::submit_call_tx::{submit_call_tx, PrivateStateSerializer, SubmitCallTxOptions};
 use crate::submit_insert_vk_tx::{submit_insert_verifier_key_tx, SubmitInsertVerifierKeyTxOptions};
@@ -144,14 +145,14 @@ impl<PS> std::fmt::Debug for CallOptions<PS> {
 /// dynamically typed at the edge (via `AlignedValue`). Typed wrappers
 /// are trivial to write on top (e.g. `counter.increment()` →
 /// `call_tx.call(&CircuitId::new("increment"), vec![], ...)`).
-pub struct CircuitCallTx<E: ContractExecutable> {
+pub struct CircuitCallTx<W: Witnesses + 'static> {
     providers: Arc<ContractProviders>,
-    executable: Arc<E>,
+    executable: Arc<IrExecutable<W>>,
     contract_address: ContractAddress,
     private_state_id: Option<PrivateStateId>,
 }
 
-impl<E: ContractExecutable> std::fmt::Debug for CircuitCallTx<E> {
+impl<W: Witnesses + 'static> std::fmt::Debug for CircuitCallTx<W> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("CircuitCallTx")
             .field("contract_address", &self.contract_address)
@@ -160,13 +161,13 @@ impl<E: ContractExecutable> std::fmt::Debug for CircuitCallTx<E> {
     }
 }
 
-impl<E: ContractExecutable> CircuitCallTx<E> {
+impl<W: Witnesses + 'static> CircuitCallTx<W> {
     /// Construct a new call-tx interface for `contract_address`.
     /// Port of TS `createCircuitCallTxInterface`.
     #[must_use]
     pub fn new(
         providers: Arc<ContractProviders>,
-        executable: Arc<E>,
+        executable: Arc<IrExecutable<W>>,
         contract_address: ContractAddress,
         private_state_id: Option<PrivateStateId>,
     ) -> Self {
@@ -209,12 +210,12 @@ impl<E: ContractExecutable> CircuitCallTx<E> {
         &self,
         rng: &mut R,
         circuit_id: &CircuitId,
-        args: Vec<AlignedValue>,
-        options: CallOptions<E::PrivateState>,
-    ) -> Result<FinalizedCallTxData<E::PrivateState, serde_json::Value>>
+        args: serde_json::Value,
+        options: CallOptions<serde_json::Value>,
+    ) -> Result<FinalizedCallTxData<serde_json::Value, serde_json::Value>>
     where
         R: Rng + CryptoRng,
-        E::PrivateState: Clone + Send + Sync + 'static,
+        serde_json::Value: Clone + Send + Sync + 'static,
     {
         let outcome = self
             .call_with_optional_scope(rng, circuit_id, args, options, None)
@@ -238,17 +239,17 @@ impl<E: ContractExecutable> CircuitCallTx<E> {
         &self,
         rng: &mut R,
         circuit_id: &CircuitId,
-        args: Vec<AlignedValue>,
-        options: CallOptions<E::PrivateState>,
+        args: serde_json::Value,
+        options: CallOptions<serde_json::Value>,
         tx_ctx: Option<
-            &Arc<crate::transaction::TransactionContextImpl<E::PrivateState, serde_json::Value>>,
+            &Arc<crate::transaction::TransactionContextImpl<serde_json::Value, serde_json::Value>>,
         >,
-    ) -> Result<crate::submit_call_tx::CallTxOutcome<E::PrivateState, serde_json::Value>>
+    ) -> Result<crate::submit_call_tx::CallTxOutcome<serde_json::Value, serde_json::Value>>
     where
         R: Rng + CryptoRng,
-        E::PrivateState: Clone + Send + Sync + 'static,
+        serde_json::Value: Clone + Send + Sync + 'static,
     {
-        let unproven = UnprovenCallTxOptions::<E> {
+        let unproven = UnprovenCallTxOptions {
             contract_address: self.contract_address,
             circuit_id: circuit_id.clone(),
             args,
@@ -260,7 +261,7 @@ impl<E: ContractExecutable> CircuitCallTx<E> {
             additional_coin_enc_public_key_mappings: options
                 .additional_coin_enc_public_key_mappings,
         };
-        let submit_opts = SubmitCallTxOptions::<E> {
+        let submit_opts = SubmitCallTxOptions {
             unproven,
             serialize_next_private_state: options.serialize_next_private_state,
         };

@@ -54,8 +54,10 @@ fn ser_tx<T: midnight_serialize::Serializable + Tagged>(
     context: &'static str,
 ) -> Result<Vec<u8>, WalletError> {
     let mut buf = Vec::with_capacity(4096);
-    midnight_serialize::tagged_serialize(value, &mut buf).map_err(|e| WalletError::Serialization {
-        details: format!("{context}: {e}"),
+    midnight_serialize::tagged_serialize(value, &mut buf).map_err(|e| {
+        WalletError::Serialization {
+            details: format!("{context}: {e}"),
+        }
     })?;
     Ok(buf)
 }
@@ -122,8 +124,10 @@ pub fn build_registration_recipe(
         .map(RustUtxoWithMeta::try_from)
         .collect::<Result<Vec<_>, _>>()?;
     let receiver = dust_receiver.inner;
-    let signing_key: SigningKey =
-        de(&params.night_signing_key_bytes, "RegistrationParams.night_signing_key")?;
+    let signing_key: SigningKey = de(
+        &params.night_signing_key_bytes,
+        "RegistrationParams.night_signing_key",
+    )?;
     let verifying_key: VerifyingKey = de(
         &params.night_verifying_key_bytes,
         "RegistrationParams.night_verifying_key",
@@ -142,7 +146,10 @@ pub fn build_registration_recipe(
         let (signed, next_state) =
             rust::build_registration_recipe(&mut rng, inner, &utxos, receiver, &rust_params)
                 .map_err(WalletError::from)?;
-        let bytes = ser_tx(&signed.recipe.transaction, "build_registration_recipe.transaction")?;
+        let bytes = ser_tx(
+            &signed.recipe.transaction,
+            "build_registration_recipe.transaction",
+        )?;
         Ok((
             SignedRegistrationRecipe {
                 recipe: UnprovenTransactionRecipe {
@@ -173,8 +180,10 @@ pub fn build_deregistration_recipe(
         .into_iter()
         .map(RustUtxoWithMeta::try_from)
         .collect::<Result<Vec<_>, _>>()?;
-    let signing_key: SigningKey =
-        de(&params.night_signing_key_bytes, "RegistrationParams.night_signing_key")?;
+    let signing_key: SigningKey = de(
+        &params.night_signing_key_bytes,
+        "RegistrationParams.night_signing_key",
+    )?;
     let verifying_key: VerifyingKey = de(
         &params.night_verifying_key_bytes,
         "RegistrationParams.night_verifying_key",

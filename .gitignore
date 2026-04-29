@@ -76,3 +76,4 @@ bindings/*/uniffi_*.dll
 # Go test caches in the binding harness
 tests/bindings/go/.go-build/
 tests/contract/go/.go-build/
+.salvage/

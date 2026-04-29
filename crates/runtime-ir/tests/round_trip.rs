@@ -14,8 +14,7 @@ fn fixture(name: &str) -> PathBuf {
 }
 
 fn load(name: &str) -> ir::RuntimeIr {
-    ir::from_path(fixture(name))
-        .unwrap_or_else(|e| panic!("loading {name}.json: {e}"))
+    ir::from_path(fixture(name)).unwrap_or_else(|e| panic!("loading {name}.json: {e}"))
 }
 
 #[test]
@@ -42,10 +41,11 @@ fn mint_loads() {
     // (mintShieldedToken, tokenType, coinCommitment, left).
     assert!(ir.circuits.len() >= 5);
     assert!(ir.circuits.iter().any(|c| c.name == "mint" && c.exported));
-    assert!(ir
-        .circuits
-        .iter()
-        .any(|c| c.name == "mintShieldedToken" && !c.exported));
+    assert!(
+        ir.circuits
+            .iter()
+            .any(|c| c.name == "mintShieldedToken" && !c.exported)
+    );
 }
 
 #[test]
@@ -146,9 +146,7 @@ fn identity_registry_loads() {
     // not an on-chain MerkleTree (off-chain Merkle proofs are
     // produced by OwlID's Rust core).
     assert!(
-        ir.ledger
-            .iter()
-            .any(|f| f.name == "registeredCommitments"),
+        ir.ledger.iter().any(|f| f.name == "registeredCommitments"),
         "expected registeredCommitments Set field"
     );
 }
@@ -249,11 +247,7 @@ fn walk_statement(s: &ir::Statement, on_expr: &impl Fn(&ir::Expression)) {
                 walk_statement(item, on_expr);
             }
         }
-        ir::Statement::If {
-            cond,
-            then,
-            r#else,
-        } => {
+        ir::Statement::If { cond, then, r#else } => {
             walk_expression(cond, on_expr);
             walk_statement(then, on_expr);
             if let Some(e) = r#else {
@@ -270,11 +264,7 @@ fn walk_statement(s: &ir::Statement, on_expr: &impl Fn(&ir::Expression)) {
 fn walk_expression(e: &ir::Expression, on_expr: &impl Fn(&ir::Expression)) {
     on_expr(e);
     match e {
-        ir::Expression::If {
-            cond,
-            then,
-            r#else,
-        } => {
+        ir::Expression::If { cond, then, r#else } => {
             walk_expression(cond, on_expr);
             walk_expression(then, on_expr);
             walk_expression(r#else, on_expr);

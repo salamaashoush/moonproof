@@ -28,7 +28,8 @@ use midnight_serialize::{tagged_deserialize, tagged_serialize};
 use midnight_storage::db::InMemoryDB;
 use moonproof_runtime::error::{ContractRuntimeError, Result as RuntimeResult};
 use moonproof_runtime::providers::{
-    public_data::ZSwapAndContractState as RustZSwapAndContractState, ContractProviders as RustContractProviders,
+    public_data::ZSwapAndContractState as RustZSwapAndContractState,
+    ContractProviders as RustContractProviders,
     ExportPrivateStatesOptions as RustExportPrivateStatesOptions,
     ImportConflictStrategy as RustImportConflictStrategy,
     ImportPrivateStatesOptions as RustImportPrivateStatesOptions,
@@ -81,10 +82,8 @@ fn ser<T: midnight_serialize::Serializable + midnight_serialize::Tagged>(
     context: &'static str,
 ) -> RuntimeResult<Vec<u8>> {
     let mut buf = Vec::with_capacity(256);
-    tagged_serialize(value, &mut buf).map_err(|e| ContractRuntimeError::Serialize {
-        context,
-        source: e,
-    })?;
+    tagged_serialize(value, &mut buf)
+        .map_err(|e| ContractRuntimeError::Serialize { context, source: e })?;
     Ok(buf)
 }
 
@@ -92,12 +91,8 @@ fn de<T: midnight_serialize::Deserializable + midnight_serialize::Tagged>(
     bytes: &[u8],
     context: &'static str,
 ) -> RuntimeResult<T> {
-    tagged_deserialize::<T>(&mut std::io::Cursor::new(bytes)).map_err(|e| {
-        ContractRuntimeError::Deserialize {
-            context,
-            source: e,
-        }
-    })
+    tagged_deserialize::<T>(&mut std::io::Cursor::new(bytes))
+        .map_err(|e| ContractRuntimeError::Deserialize { context, source: e })
 }
 
 fn into_runtime<T>(r: Result<T, RuntimeError>) -> RuntimeResult<T> {
@@ -329,10 +324,7 @@ impl From<ImportPrivateStatesOptions> for RustImportPrivateStatesOptions {
     fn from(v: ImportPrivateStatesOptions) -> Self {
         Self {
             password: v.password,
-            conflict_strategy: v
-                .conflict_strategy
-                .map(Into::into)
-                .unwrap_or_default(),
+            conflict_strategy: v.conflict_strategy.map(Into::into).unwrap_or_default(),
             max_states: v.max_states.map(|n| n as usize),
         }
     }
@@ -515,10 +507,7 @@ impl moonproof_runtime::providers::ProofProvider for ProofProviderAdapter {
 #[uniffi::export(callback_interface, async_runtime = "tokio")]
 #[async_trait]
 pub trait MidnightProvider: Send + Sync {
-    async fn submit_tx(
-        &self,
-        finalized_tx_bytes: Vec<u8>,
-    ) -> Result<TransactionId, RuntimeError>;
+    async fn submit_tx(&self, finalized_tx_bytes: Vec<u8>) -> Result<TransactionId, RuntimeError>;
 }
 
 pub(crate) struct MidnightProviderAdapter {
@@ -620,10 +609,8 @@ impl moonproof_runtime::providers::WalletProvider for WalletProviderAdapter {
 #[uniffi::export(callback_interface, async_runtime = "tokio")]
 #[async_trait]
 pub trait PrivateStateProvider: Send + Sync {
-    async fn set_contract_address(
-        &self,
-        address: ContractAddressBytes,
-    ) -> Result<(), RuntimeError>;
+    async fn set_contract_address(&self, address: ContractAddressBytes)
+        -> Result<(), RuntimeError>;
 
     async fn set(&self, private_state_id: String, state: Vec<u8>) -> Result<(), RuntimeError>;
     async fn get(&self, private_state_id: String) -> Result<Option<Vec<u8>>, RuntimeError>;
@@ -639,10 +626,7 @@ pub trait PrivateStateProvider: Send + Sync {
         &self,
         address: ContractAddressBytes,
     ) -> Result<Option<SigningKeyBytes>, RuntimeError>;
-    async fn remove_signing_key(
-        &self,
-        address: ContractAddressBytes,
-    ) -> Result<(), RuntimeError>;
+    async fn remove_signing_key(&self, address: ContractAddressBytes) -> Result<(), RuntimeError>;
     async fn clear_signing_keys(&self) -> Result<(), RuntimeError>;
 
     async fn export_private_states(
@@ -892,12 +876,8 @@ fn map_query_at(
     })
 }
 
-fn unshielded_balances_to_ffi(
-    v: moonproof_runtime::UnshieldedBalances,
-) -> Vec<UnshieldedBalance> {
-    v.into_iter()
-        .map(|b| UnshieldedBalance::from(b))
-        .collect()
+fn unshielded_balances_to_ffi(v: moonproof_runtime::UnshieldedBalances) -> Vec<UnshieldedBalance> {
+    v.into_iter().map(|b| UnshieldedBalance::from(b)).collect()
 }
 
 fn unshielded_balances_from_ffi(
@@ -905,18 +885,18 @@ fn unshielded_balances_from_ffi(
 ) -> RuntimeResult<moonproof_runtime::UnshieldedBalances> {
     v.into_iter()
         .map(|b| {
-            let bal = b.balance.parse::<u128>().map_err(|e| {
-                ContractRuntimeError::Provider {
+            let bal = b
+                .balance
+                .parse::<u128>()
+                .map_err(|e| ContractRuntimeError::Provider {
                     provider: "PublicDataProvider",
                     message: format!("UnshieldedBalance.balance: {e}"),
-                }
-            })?;
-            let token = hex::decode(&b.token_type_hex).map_err(|e| {
-                ContractRuntimeError::Provider {
+                })?;
+            let token =
+                hex::decode(&b.token_type_hex).map_err(|e| ContractRuntimeError::Provider {
                     provider: "PublicDataProvider",
                     message: format!("UnshieldedBalance.token_type_hex: {e}"),
-                }
-            })?;
+                })?;
             let token_arr = <[u8; 32]>::try_from(token.as_slice()).map_err(|_| {
                 ContractRuntimeError::Provider {
                     provider: "PublicDataProvider",
@@ -941,14 +921,18 @@ fn finalized_to_rust(v: FinalizedTxData) -> RuntimeResult<moonproof_runtime::Fin
         Some(m) => {
             let mut out = BTreeMap::new();
             for (k, v) in m {
-                let id = k.parse::<u16>().map_err(|e| ContractRuntimeError::Provider {
-                    provider: "PublicDataProvider",
-                    message: format!(
-                        "FinalizedTxData.segment_status_map: bad u16 segment id `{k}`: {e}"
-                    ),
-                })?;
+                let id = k
+                    .parse::<u16>()
+                    .map_err(|e| ContractRuntimeError::Provider {
+                        provider: "PublicDataProvider",
+                        message: format!(
+                            "FinalizedTxData.segment_status_map: bad u16 segment id `{k}`: {e}"
+                        ),
+                    })?;
                 let status = match v {
-                    crate::runtime::SegmentStatus::Success => moonproof_runtime::SegmentStatus::Success,
+                    crate::runtime::SegmentStatus::Success => {
+                        moonproof_runtime::SegmentStatus::Success
+                    }
                     crate::runtime::SegmentStatus::Fail => moonproof_runtime::SegmentStatus::Fail,
                 };
                 out.insert(id, status);
@@ -990,7 +974,11 @@ impl moonproof_runtime::providers::PublicDataProvider for PublicDataProviderAdap
         at: Option<moonproof_runtime::ContractStateQueryAt>,
     ) -> RuntimeResult<Option<ContractState<InMemoryDB>>> {
         let addr = ContractAddressBytes::from_rust(address)?;
-        let res = into_runtime(self.inner.query_contract_state(addr, map_query_at(at.as_ref())).await)?;
+        let res = into_runtime(
+            self.inner
+                .query_contract_state(addr, map_query_at(at.as_ref()))
+                .await,
+        )?;
         match res {
             None => Ok(None),
             Some(b) => Ok(Some(b.into_rust()?)),
@@ -1086,8 +1074,9 @@ impl moonproof_runtime::providers::PublicDataProvider for PublicDataProviderAdap
         &self,
         _address: &ContractAddress,
         _start: moonproof_runtime::ContractStateStreamStart,
-    ) -> RuntimeResult<moonproof_runtime::providers::public_data::PublicDataStream<ContractState<InMemoryDB>>>
-    {
+    ) -> RuntimeResult<
+        moonproof_runtime::providers::public_data::PublicDataStream<ContractState<InMemoryDB>>,
+    > {
         Err(ContractRuntimeError::Provider {
             provider: "PublicDataProvider",
             message: "contract_state_stream is not exposed via FFI; use \
@@ -1101,8 +1090,11 @@ impl moonproof_runtime::providers::PublicDataProvider for PublicDataProviderAdap
         &self,
         _address: &ContractAddress,
         _start: moonproof_runtime::ContractStateStreamStart,
-    ) -> RuntimeResult<moonproof_runtime::providers::public_data::PublicDataStream<moonproof_runtime::UnshieldedBalances>>
-    {
+    ) -> RuntimeResult<
+        moonproof_runtime::providers::public_data::PublicDataStream<
+            moonproof_runtime::UnshieldedBalances,
+        >,
+    > {
         Err(ContractRuntimeError::Provider {
             provider: "PublicDataProvider",
             message: "unshielded_balances_stream is not exposed via FFI; poll \
@@ -1161,9 +1153,7 @@ impl ContractProviders {
             Arc::new(PrivateStateProviderAdapter {
                 inner: private_state,
             }),
-            Arc::new(PublicDataProviderAdapter {
-                inner: public_data,
-            }),
+            Arc::new(PublicDataProviderAdapter { inner: public_data }),
             Arc::new(ZkConfigProviderAdapter { inner: zk_config }),
             Arc::new(ProofProviderAdapter { inner: proof }),
             Arc::new(WalletProviderAdapter {

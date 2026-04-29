@@ -8,8 +8,7 @@ use std::sync::Arc;
 
 use moonproof_wallet::address::{
     bls_scalar_modulus, DustAddress as RustDustAddress, MidnightBech32m as RustMidnightBech32m,
-    ShieldedAddress as RustShieldedAddress,
-    ShieldedCoinPublicKey as RustShieldedCoinPublicKey,
+    ShieldedAddress as RustShieldedAddress, ShieldedCoinPublicKey as RustShieldedCoinPublicKey,
     ShieldedEncryptionPublicKey as RustShieldedEncryptionPublicKey,
     ShieldedEncryptionSecretKey as RustShieldedEncryptionSecretKey,
     UnshieldedAddress as RustUnshieldedAddress,
@@ -42,8 +41,8 @@ impl MidnightBech32m {
         network: NetworkId,
         data: Vec<u8>,
     ) -> Result<Arc<Self>, WalletError> {
-        let inner = RustMidnightBech32m::new(type_tag, network.into(), data)
-            .map_err(WalletError::from)?;
+        let inner =
+            RustMidnightBech32m::new(type_tag, network.into(), data).map_err(WalletError::from)?;
         Ok(Arc::new(Self { inner }))
     }
 

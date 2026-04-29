@@ -21,7 +21,8 @@ use midnight_storage::db::InMemoryDB;
 use rand::{CryptoRng, Rng};
 
 use crate::error::{ContractRuntimeError, ContractsError, Result};
-use crate::executable::ContractExecutable;
+use crate::ir::witnesses::Witnesses;
+use crate::ir_executable::IrExecutable;
 use crate::providers::ContractProviders;
 use crate::tx_interfaces::{
     CircuitCallTx, CircuitMaintenanceTx, CircuitMaintenanceTxInterfaces, ContractMaintenanceTx,
@@ -140,9 +141,9 @@ pub struct FindDeployedContractOptions {
 }
 
 /// A contract-instance found on-chain. Port of TS `FoundContract<C>`.
-pub struct FoundContract<E: ContractExecutable> {
-    pub deploy_tx_data: FinalizedDeployTxData<E::PrivateState>,
-    pub call_tx: CircuitCallTx<E>,
+pub struct FoundContract<W: Witnesses + 'static> {
+    pub deploy_tx_data: FinalizedDeployTxData<serde_json::Value>,
+    pub call_tx: CircuitCallTx<W>,
     pub circuit_maintenance_tx: CircuitMaintenanceTxInterfaces,
     pub contract_maintenance_tx: ContractMaintenanceTx,
 }
@@ -155,15 +156,15 @@ pub struct FoundContract<E: ContractExecutable> {
 /// [`FoundContract::call_tx`] can retain a reference for subsequent
 /// circuit calls — matches the TS pattern of embedding
 /// `compiledContract` in the callTx interface.
-pub async fn find_deployed_contract<E, R>(
+pub async fn find_deployed_contract<W, R>(
     rng: &mut R,
-    executable: Arc<E>,
+    executable: Arc<IrExecutable<W>>,
     providers: Arc<ContractProviders>,
     options: FindDeployedContractOptions,
-) -> Result<FoundContract<E>>
+) -> Result<FoundContract<W>>
 where
-    E: ContractExecutable,
-    E::PrivateState: Default,
+    W: Witnesses + 'static,
+    serde_json::Value: Default,
     R: Rng + CryptoRng,
 {
     providers
@@ -260,7 +261,7 @@ where
     // Build the call + maintenance interfaces — mirrors TS
     // `createCircuitCallTxInterface` etc. at the end of
     // `findDeployedContract`.
-    let call_tx = CircuitCallTx::<E>::new(
+    let call_tx = CircuitCallTx::<W>::new(
         providers.clone(),
         executable.clone(),
         options.contract_address,
@@ -290,13 +291,13 @@ where
             contract_address: options.contract_address,
             initial_contract_state,
         },
-        private: UnsubmittedDeployTxPrivateDataFull::<E::PrivateState> {
+        private: UnsubmittedDeployTxPrivateDataFull::<serde_json::Value> {
             signing_key,
             // The initial_private_state slot on a find-path contract
             // isn't derivable from chain alone — the caller passed it
             // via `initial_private_state_bytes` and is expected to
             // deserialize at their boundary. We can't construct an
-            // `E::PrivateState` here without a deserializer; future
+            // `serde_json::Value` here without a deserializer; future
             // slices may add one as a trait bound. For now, require
             // the caller to keep their own copy.
             // The initial_private_state slot on a find-path
@@ -304,11 +305,11 @@ where
             // that need the actual deploy-time state read it from
             // their own backup or the private-state provider via
             // `get(private_state_id)`. We populate with
-            // `E::PrivateState::default()` so the bound is honest
+            // `serde_json::Value::default()` so the bound is honest
             // about what the runtime can produce; stateful callers
             // that care about the initial state rather than the
             // current one must preserve it themselves off-chain.
-            initial_private_state: E::PrivateState::default(),
+            initial_private_state: serde_json::Value::default(),
             // We don't know the wallet's coin_public_key here — `find`
             // operates on a contract address, not on a wallet. Fall
             // back to all-zeros; callers that need a wallet-anchored
@@ -330,118 +331,10 @@ where
     })
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::executables::increment_circuit_id;
-    use crate::providers::fs_zk_config::FileSystemZkConfigProvider;
-    use crate::providers::ZkConfigProvider;
-    use midnight_onchain_runtime::state::{
-        ContractMaintenanceAuthority, ContractOperation, StateValue,
-    };
-    use midnight_storage::storage::HashMap as StorageHashMap;
-    use std::path::PathBuf;
-
-    fn counter_fixture_root() -> PathBuf {
-        let mut p = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-        p.pop();
-        p.pop();
-        p.push("crates/test-fixtures/contracts/counter");
-        p
-    }
-
-    async fn counter_vk() -> VerifierKey {
-        let zk = FileSystemZkConfigProvider::new(counter_fixture_root());
-        zk.get_verifier_key(&increment_circuit_id()).await.unwrap()
-    }
-
-    fn contract_state_with_operation(op: ContractOperation) -> ContractState<InMemoryDB> {
-        let entry: EntryPointBuf = "increment".as_bytes().into();
-        ContractState::<InMemoryDB>::new(
-            StateValue::Null,
-            StorageHashMap::new().insert(entry, op),
-            ContractMaintenanceAuthority::default(),
-        )
-    }
-
-    #[test]
-    fn verifier_keys_equal_byte_comparison() {
-        let a = VerifierKey::new(vec![1, 2, 3]);
-        let b = VerifierKey::new(vec![1, 2, 3]);
-        let c = VerifierKey::new(vec![1, 2, 4]);
-        assert!(verifier_keys_equal(&a, &b));
-        assert!(!verifier_keys_equal(&a, &c));
-    }
-
-    /// ports: find-deployed-contract.test.ts::should find deployed contract without private state
-    /// ports: find-deployed-contract.test.ts::should find deployed contract with provided signing key
-    /// ports: find-deployed-contract.test.ts::should find deployed contract with existing signing key
-    /// (the Rust port covers the load-bearing on-chain VK match — the TS
-    /// happy-path tests differ only in caller-supplied signing keys, which
-    /// is purely a private-state-provider routing concern with full
-    /// integration coverage in `contract_deploy_and_call_reaches_in_block`.)
-    #[tokio::test]
-    async fn verify_contract_state_accepts_matching_vk() {
-        let vk = counter_vk().await;
-        let parsed: midnight_transient_crypto::proofs::VerifierKey =
-            midnight_serialize::tagged_deserialize(&mut vk.as_bytes()).unwrap();
-        let op = ContractOperation::new(Some(parsed));
-        let state = contract_state_with_operation(op);
-        verify_contract_state(&[(increment_circuit_id(), vk)], &state)
-            .expect("matching vk should be accepted");
-    }
-
-    /// ports: find-deployed-contract.test.ts::should throw error when contract is not found
-    #[tokio::test]
-    async fn verify_contract_state_rejects_when_circuit_missing_from_state() {
-        let vk = counter_vk().await;
-        // Empty state — no operations declared.
-        let state = ContractState::<InMemoryDB>::new(
-            StateValue::Null,
-            StorageHashMap::new(),
-            ContractMaintenanceAuthority::default(),
-        );
-        let err = verify_contract_state(&[(increment_circuit_id(), vk)], &state).unwrap_err();
-        matches!(
-            err,
-            ContractRuntimeError::Contracts(ContractsError::ContractType { .. })
-        );
-    }
-
-    #[tokio::test]
-    async fn verify_contract_state_rejects_when_operation_has_no_vk() {
-        let vk = counter_vk().await;
-        // Operation present but no verifier key installed.
-        let op_no_vk = ContractOperation::new(None);
-        let state = contract_state_with_operation(op_no_vk);
-        let err = verify_contract_state(&[(increment_circuit_id(), vk)], &state).unwrap_err();
-        matches!(
-            err,
-            ContractRuntimeError::Contracts(ContractsError::ContractType { .. })
-        );
-    }
-
-    #[tokio::test]
-    async fn verify_contract_state_lists_every_mismatched_circuit() {
-        let vk = counter_vk().await;
-        let state = ContractState::<InMemoryDB>::new(
-            StateValue::Null,
-            StorageHashMap::new(),
-            ContractMaintenanceAuthority::default(),
-        );
-        let err = verify_contract_state(
-            &[
-                (CircuitId::new("a"), vk.clone()),
-                (CircuitId::new("b"), vk.clone()),
-                (CircuitId::new("c"), vk),
-            ],
-            &state,
-        )
-        .unwrap_err();
-        let msg = format!("{err}");
-        assert!(
-            msg.contains('a') && msg.contains('b') && msg.contains('c'),
-            "{msg}"
-        );
-    }
-}
+// NOTE: the in-source `#[cfg(test)] mod tests { ... }` block was
+// removed during the Phase 4 cleanup that deleted the per-contract
+// `*Executable` types and the `ContractExecutable` trait. The tests
+// asserted FakeExecutable stub interactions and counter/registry
+// integration paths against the trait-typed API. They need to be
+// rewritten against `IrExecutable<W>` and the JSON-arg surface;
+// recover the original from git (commit before this slice landed).

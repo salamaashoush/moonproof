@@ -52,8 +52,9 @@ pub fn build_shielded_offer(
     let snap = state.snapshot();
     let recipe_inner = recipe.inner.clone();
     let mut rng = OsRng;
-    let result = rust::build_shielded_offer(&mut rng, snap, &secret_keys.inner, &recipe_inner, segment)
-        .map_err(WalletError::from)?;
+    let result =
+        rust::build_shielded_offer(&mut rng, snap, &secret_keys.inner, &recipe_inner, segment)
+            .map_err(WalletError::from)?;
     match result {
         None => Ok(None),
         Some((offer, new_state)) => {
@@ -94,8 +95,10 @@ pub fn build_shielded_transaction(
         })?;
     let tx = rust::build_shielded_transaction(offer, network_id);
     let mut buf = Vec::with_capacity(2048);
-    midnight_serialize::tagged_serialize(&tx, &mut buf).map_err(|e| WalletError::Serialization {
-        details: format!("build_shielded_transaction: serialize tx: {e}"),
+    midnight_serialize::tagged_serialize(&tx, &mut buf).map_err(|e| {
+        WalletError::Serialization {
+            details: format!("build_shielded_transaction: serialize tx: {e}"),
+        }
     })?;
     Ok(buf)
 }
@@ -109,15 +112,11 @@ pub fn build_shielded_transaction(
 /// This helper validates parses + re-serializes — useful as a sanity
 /// check before submission.
 #[uniffi::export]
-pub fn serialize_finalized_shielded_transaction(
-    tx_bytes: Vec<u8>,
-) -> Result<Vec<u8>, WalletError> {
+pub fn serialize_finalized_shielded_transaction(tx_bytes: Vec<u8>) -> Result<Vec<u8>, WalletError> {
     let tx: rust::ShieldedFinalizedTransaction =
         midnight_serialize::tagged_deserialize(&mut tx_bytes.as_slice()).map_err(|e| {
             WalletError::Serialization {
-                details: format!(
-                    "serialize_finalized_shielded_transaction: deserialize: {e}"
-                ),
+                details: format!("serialize_finalized_shielded_transaction: deserialize: {e}"),
             }
         })?;
     rust::serialize_finalized_shielded_transaction(&tx).map_err(WalletError::from)

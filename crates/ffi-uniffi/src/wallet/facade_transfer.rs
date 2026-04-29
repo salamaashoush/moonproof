@@ -53,13 +53,9 @@ use crate::wallet::midnight_keys::{DustSecretKey, ZswapSecretKeys};
 use crate::wallet::types::TokenType;
 
 type Db = InMemoryDB;
-type UnprovenTransaction =
-    Transaction<Signature, ProofPreimageMarker, PedersenRandomness, Db>;
+type UnprovenTransaction = Transaction<Signature, ProofPreimageMarker, PedersenRandomness, Db>;
 
-fn ser<T: Serializable + Tagged>(
-    value: &T,
-    context: &'static str,
-) -> Result<Vec<u8>, WalletError> {
+fn ser<T: Serializable + Tagged>(value: &T, context: &'static str) -> Result<Vec<u8>, WalletError> {
     let mut buf = Vec::with_capacity(4096);
     tagged_serialize(value, &mut buf).map_err(|e| WalletError::Serialization {
         details: format!("{context}: {e}"),
@@ -79,10 +75,9 @@ fn de<T: midnight_serialize::Deserializable + Tagged>(
 }
 
 fn parse_u128(s: &str, context: &'static str) -> Result<u128, WalletError> {
-    s.parse::<u128>()
-        .map_err(|e| WalletError::InvalidAmount {
-            details: format!("{context}: {e}"),
-        })
+    s.parse::<u128>().map_err(|e| WalletError::InvalidAmount {
+        details: format!("{context}: {e}"),
+    })
 }
 
 fn bytes32(name: &str, v: &[u8]) -> Result<[u8; 32], WalletError> {

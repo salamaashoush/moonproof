@@ -234,7 +234,11 @@ impl RuntimeIrHandle {
     /// Names of every witness declared in the IR.
     #[napi]
     pub fn witness_names(&self) -> Vec<String> {
-        self.inner.witnesses.iter().map(|w| w.name.clone()).collect()
+        self.inner
+            .witnesses
+            .iter()
+            .map(|w| w.name.clone())
+            .collect()
     }
 
     /// Names of every ledger field declared in the IR.

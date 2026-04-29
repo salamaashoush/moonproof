@@ -14,10 +14,10 @@ use midnight_storage::db::InMemoryDB;
 use midnight_transient_crypto::commitment::PedersenRandomness;
 use midnight_transient_crypto::hash::HashOutput;
 use moonproof_indexer_client::{HttpIndexerClient, PublicDataProvider};
+use moonproof_wallet::address::ShieldedAddress as RustShieldedAddress;
 use moonproof_wallet::facade::{
     registration as rust_reg, swap as rust_swap, sync as rust_sync, transfer as rust_xfer,
 };
-use moonproof_wallet::address::ShieldedAddress as RustShieldedAddress;
 use moonproof_wallet::UtxoWithMeta as RustUtxoWithMeta;
 use napi::bindgen_prelude::*;
 use napi_derive::napi;
@@ -32,8 +32,7 @@ type UnprovenTransaction = Transaction<Signature, ProofPreimageMarker, PedersenR
 
 fn ser<T: Serializable + Tagged>(value: &T, context: &'static str) -> Result<Buffer> {
     let mut buf = Vec::with_capacity(4096);
-    tagged_serialize(value, &mut buf)
-        .map_err(|e| Error::from_reason(format!("{context}: {e}")))?;
+    tagged_serialize(value, &mut buf).map_err(|e| Error::from_reason(format!("{context}: {e}")))?;
     Ok(Buffer::from(buf))
 }
 
@@ -51,9 +50,8 @@ fn parse_u128(s: &str, context: &'static str) -> Result<u128> {
 }
 
 fn bytes32(name: &str, v: &[u8]) -> Result<[u8; 32]> {
-    <[u8; 32]>::try_from(v).map_err(|_| {
-        Error::from_reason(format!("{name}: expected 32 bytes, got {}", v.len()))
-    })
+    <[u8; 32]>::try_from(v)
+        .map_err(|_| Error::from_reason(format!("{name}: expected 32 bytes, got {}", v.len())))
 }
 
 fn parse_shielded_token_type(hex_str: &str) -> Result<ShieldedTokenType> {
@@ -62,7 +60,10 @@ fn parse_shielded_token_type(hex_str: &str) -> Result<ShieldedTokenType> {
     }
     let bytes = hex::decode(hex_str)
         .map_err(|e| Error::from_reason(format!("token_type_hex `{hex_str}`: {e}")))?;
-    Ok(ShieldedTokenType(HashOutput(bytes32("token_type_hex", &bytes)?)))
+    Ok(ShieldedTokenType(HashOutput(bytes32(
+        "token_type_hex",
+        &bytes,
+    )?)))
 }
 
 // ============================================================================
@@ -145,7 +146,9 @@ pub struct UnprovenTransactionRecipe {
     pub transaction_bytes: Buffer,
 }
 
-fn outputs_to_rust(outputs: Vec<CombinedTokenTransfer>) -> Result<Vec<rust_xfer::CombinedTokenTransfer>> {
+fn outputs_to_rust(
+    outputs: Vec<CombinedTokenTransfer>,
+) -> Result<Vec<rust_xfer::CombinedTokenTransfer>> {
     outputs
         .into_iter()
         .map(|t| match (t.shielded, t.unshielded) {
@@ -161,12 +164,13 @@ fn outputs_to_rust(outputs: Vec<CombinedTokenTransfer>) -> Result<Vec<rust_xfer:
                     .map(|x| {
                         Ok::<_, napi::Error>(rust_xfer::ShieldedTokenTransfer {
                             token_type: parse_shielded_token_type(&x.token_type_hex)?,
-                            recipient: RustShieldedAddress::parse(&x.recipient_bech32m)
-                                .map_err(|e| {
+                            recipient: RustShieldedAddress::parse(&x.recipient_bech32m).map_err(
+                                |e| {
                                     Error::from_reason(format!(
                                         "ShieldedTokenTransfer.recipient_bech32m: {e}"
                                     ))
-                                })?,
+                                },
+                            )?,
                             amount: parse_u128(&x.amount, "ShieldedTokenTransfer.amount")?,
                         })
                     })
@@ -203,7 +207,8 @@ pub fn build_transfer_recipe(
     let sender_owner = bytes32("TransferSigningKeys.sender_owner", &keys.sender_owner)?;
     let zswap_seed_arr = bytes32("TransferSigningKeys.zswap_seed", &keys.zswap_seed)?;
     let dust_seed_arr = bytes32("TransferSigningKeys.dust_seed", &keys.dust_seed)?;
-    let zswap = midnight_zswap::keys::SecretKeys::from(midnight_zswap::keys::Seed::from(zswap_seed_arr));
+    let zswap =
+        midnight_zswap::keys::SecretKeys::from(midnight_zswap::keys::Seed::from(zswap_seed_arr));
     let dust = midnight_ledger::dust::DustSecretKey::derive_secret_key(&dust_seed_arr);
     let opts = rust_xfer::TransferOptions {
         ttl: Timestamp::from_secs(u64::try_from(options.ttl_secs).unwrap_or(0)),
@@ -211,10 +216,7 @@ pub fn build_transfer_recipe(
         pay_fees: options.pay_fees,
     };
 
-    let mut g = state
-        .inner
-        .lock()
-        .expect("FacadeState mutex poisoned");
+    let mut g = state.inner.lock().expect("FacadeState mutex poisoned");
     let snap = g.clone();
     let mut rng = OsRng;
     let rust_keys = rust_xfer::TransferSigningKeys {
@@ -273,10 +275,7 @@ pub fn balance_dust_fee(
         &network_id_label,
     )
     .map_err(|e| Error::from_reason(e.to_string()))?;
-    let mut g = dust_state
-        .inner
-        .lock()
-        .expect("DustState mutex poisoned");
+    let mut g = dust_state.inner.lock().expect("DustState mutex poisoned");
     *g = next_state;
     drop(g);
     ser(&merged, "balance_dust_fee.merged_tx")
@@ -305,11 +304,9 @@ pub struct FinalizedTransactionRecipe {
 /// Round-trip a [`FinalizedTransactionRecipe`] to bytes. Useful as a
 /// sanity check that the recipe parses cleanly into the wire shape.
 #[napi]
-pub fn serialize_finalized_transaction(
-    recipe: FinalizedTransactionRecipe,
-) -> Result<Buffer> {
-    use midnight_transient_crypto::commitment::PureGeneratorPedersen;
+pub fn serialize_finalized_transaction(recipe: FinalizedTransactionRecipe) -> Result<Buffer> {
     use midnight_ledger::structure::ProofMarker;
+    use midnight_transient_crypto::commitment::PureGeneratorPedersen;
     let tx: Transaction<Signature, ProofMarker, PureGeneratorPedersen, Db> =
         de(&recipe.transaction_bytes, "FinalizedTransactionRecipe")?;
     ser(&tx, "serialize_finalized_transaction")
@@ -466,15 +463,9 @@ pub fn build_init_swap_recipe(
     let rust_keys = rust_swap::SwapSigningKeys {
         dust_secret_key: &dsk,
     };
-    let (recipe, next_state) = rust_swap::build_init_swap_recipe(
-        &mut rng,
-        snap,
-        shielded,
-        unshielded,
-        &rust_keys,
-        &opts,
-    )
-    .map_err(|e| Error::from_reason(e.to_string()))?;
+    let (recipe, next_state) =
+        rust_swap::build_init_swap_recipe(&mut rng, snap, shielded, unshielded, &rust_keys, &opts)
+            .map_err(|e| Error::from_reason(e.to_string()))?;
     *g = next_state;
     Ok(UnprovenTransactionRecipe {
         transaction_bytes: ser(&recipe.transaction, "build_init_swap_recipe.transaction")?,

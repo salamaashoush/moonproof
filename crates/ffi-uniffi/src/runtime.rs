@@ -413,10 +413,9 @@ impl From<ContractStateStreamStart> for RustContractStateStreamStart {
                 tx_id: tx_id.into(),
                 inclusive,
             },
-            ContractStateStreamStart::BlockHeight { height, inclusive } => Self::BlockHeight {
-                height,
-                inclusive,
-            },
+            ContractStateStreamStart::BlockHeight { height, inclusive } => {
+                Self::BlockHeight { height, inclusive }
+            }
             ContractStateStreamStart::BlockHashAt { hash, inclusive } => Self::BlockHash {
                 hash: hash.into(),
                 inclusive,

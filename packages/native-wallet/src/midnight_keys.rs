@@ -10,14 +10,13 @@ use midnight_ledger::dust::{
     DustSecretKey as RustDustSecretKey,
 };
 use midnight_serialize::{tagged_deserialize, tagged_serialize, Serializable, Tagged};
-use midnight_zswap::keys::{Seed as RustZswapSeed, SecretKeys as RustZswapSecretKeys};
+use midnight_zswap::keys::{SecretKeys as RustZswapSecretKeys, Seed as RustZswapSeed};
 use napi::bindgen_prelude::*;
 use napi_derive::napi;
 
 fn ser<T: Serializable + Tagged>(value: &T, context: &'static str) -> Result<Buffer> {
     let mut buf = Vec::with_capacity(256);
-    tagged_serialize(value, &mut buf)
-        .map_err(|e| Error::from_reason(format!("{context}: {e}")))?;
+    tagged_serialize(value, &mut buf).map_err(|e| Error::from_reason(format!("{context}: {e}")))?;
     Ok(Buffer::from(buf))
 }
 
@@ -50,8 +49,9 @@ impl ZswapSecretKeys {
     /// Derive both coin + encryption secret keys from a 32-byte seed.
     #[napi(factory)]
     pub fn from_seed(seed: Buffer) -> Result<Self> {
-        let arr = <[u8; 32]>::try_from(&seed[..])
-            .map_err(|_| Error::from_reason(format!("expected 32-byte seed, got {}", seed.len())))?;
+        let arr = <[u8; 32]>::try_from(&seed[..]).map_err(|_| {
+            Error::from_reason(format!("expected 32-byte seed, got {}", seed.len()))
+        })?;
         Ok(Self {
             inner: RustZswapSecretKeys::from(RustZswapSeed::from(arr)),
         })
@@ -74,8 +74,9 @@ impl DustSecretKey {
     /// `DustSecretKey::derive_secret_key`).
     #[napi(factory)]
     pub fn derive(seed: Buffer) -> Result<Self> {
-        let arr = <[u8; 32]>::try_from(&seed[..])
-            .map_err(|_| Error::from_reason(format!("expected 32-byte seed, got {}", seed.len())))?;
+        let arr = <[u8; 32]>::try_from(&seed[..]).map_err(|_| {
+            Error::from_reason(format!("expected 32-byte seed, got {}", seed.len()))
+        })?;
         Ok(Self {
             inner: RustDustSecretKey::derive_secret_key(&arr),
         })

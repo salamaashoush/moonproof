@@ -1,0 +1,14 @@
+// Synthetic — exercises Expression::Vector + tuple-ref + iteration.
+import CompactStandardLibrary;
+
+export ledger total: Counter;
+
+export circuit add_all(xs: Vector<3, Uint<8>>): Field {
+  // Inline vector literal — Expression::Vector.
+  const ys: Vector<3, Uint<16>> = [xs[0] as Uint<16>, xs[1] as Uint<16>, xs[2] as Uint<16>];
+  // For-loop over a vector — should lower to Expression::Map / Fold.
+  for (const v of ys) {
+    total.increment(disclose(v));
+  }
+  return (ys[0] as Field) + (ys[1] as Field) + (ys[2] as Field);
+}

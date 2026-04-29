@@ -1,0 +1,186 @@
+//! End-to-end test: drive the vault contract's `runtime-ir.json`
+//! through the generic [`IrExecutable`].
+//!
+//! Vault has two provable circuits — `deposit(coin)` and
+//! `withdraw(qcoin, recipient, value)` — and exercises the input
+//! flow (sendShielded) plus the output flow (receiveShielded) of the
+//! shielded-coin kernel ops.
+
+use std::sync::Arc;
+
+use midnight_base_crypto::hash::HashOutput;
+use midnight_base_crypto::signatures::SigningKey;
+use midnight_base_crypto::time::Timestamp;
+use midnight_coin_structure::contract::ContractAddress;
+use midnight_ledger::structure::INITIAL_PARAMETERS;
+use moonproof_runtime::executable::{CircuitCallContext, ConstructorContext};
+use moonproof_runtime::types::CoinPublicKey;
+use moonproof_runtime::utils::zswap_utils::CompactZswapLocalState;
+use moonproof_runtime::{IrDriverError, IrExecutable, Witnesses};
+
+#[derive(Debug, Default)]
+struct VaultWitnesses;
+
+impl Witnesses for VaultWitnesses {
+    fn invoke(
+        &self,
+        witness_name: &str,
+        _args: &serde_json::Value,
+        private_state: &serde_json::Value,
+    ) -> Result<moonproof_runtime::witnesses::WitnessResult, IrDriverError> {
+        match witness_name {
+            "createZswapInput" | "createZswapOutput" => {
+                Ok(moonproof_runtime::witnesses::WitnessResult {
+                    observed: serde_json::Value::Array(Vec::new()),
+                    next_private_state: private_state.clone(),
+                })
+            }
+            other => Err(IrDriverError::Witness(format!(
+                "unexpected witness '{other}' for vault contract"
+            ))),
+        }
+    }
+}
+
+fn vault_ir_path() -> std::path::PathBuf {
+    let mut p = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    p.pop();
+    p.push("runtime-ir");
+    p.push("tests/fixtures/vault.json");
+    p
+}
+
+fn dummy_signing_key() -> SigningKey {
+    SigningKey::from_bytes(&[0xABu8; 32]).expect("32 bytes parse")
+}
+
+fn dummy_coin_public_key() -> CoinPublicKey {
+    CoinPublicKey([0u8; 32])
+}
+
+fn dummy_contract_address() -> ContractAddress {
+    ContractAddress(HashOutput([0xCDu8; 32]))
+}
+
+#[tokio::test]
+async fn ir_executable_vault_provable_circuits_match_ir() {
+    let exec =
+        IrExecutable::from_path(vault_ir_path(), Arc::new(VaultWitnesses)).expect("vault IR loads");
+    let names: Vec<String> = exec
+        .provable_circuit_ids()
+        .iter()
+        .map(|c| c.as_str().to_owned())
+        .collect();
+    assert_eq!(names.len(), 2);
+    assert!(names.contains(&"deposit".to_string()));
+    assert!(names.contains(&"withdraw".to_string()));
+}
+
+#[tokio::test]
+async fn ir_executable_vault_initialize_registers_both_circuits() {
+    let exec =
+        IrExecutable::from_path(vault_ir_path(), Arc::new(VaultWitnesses)).expect("vault IR loads");
+    let init = exec
+        .initialize(
+            ConstructorContext {
+                initial_private_state: serde_json::Value::Null,
+                initial_zswap_local_state: CompactZswapLocalState::empty(dummy_coin_public_key()),
+                coin_public_key: dummy_coin_public_key(),
+                signing_key: dummy_signing_key(),
+            },
+            serde_json::Value::Null,
+        )
+        .await
+        .expect("vault initialize succeeds");
+    use midnight_onchain_runtime::state::EntryPointBuf;
+    let dep: EntryPointBuf = b"deposit".as_ref().into();
+    let wit: EntryPointBuf = b"withdraw".as_ref().into();
+    assert!(init.initial_contract_state.operations.get(&dep).is_some());
+    assert!(init.initial_contract_state.operations.get(&wit).is_some());
+}
+
+#[tokio::test]
+async fn ir_executable_vault_deposit_executes_without_unimplemented() {
+    let exec =
+        IrExecutable::from_path(vault_ir_path(), Arc::new(VaultWitnesses)).expect("vault IR loads");
+    let init = exec
+        .initialize(
+            ConstructorContext {
+                initial_private_state: serde_json::Value::Null,
+                initial_zswap_local_state: CompactZswapLocalState::empty(dummy_coin_public_key()),
+                coin_public_key: dummy_coin_public_key(),
+                signing_key: dummy_signing_key(),
+            },
+            serde_json::Value::Null,
+        )
+        .await
+        .unwrap();
+
+    let coin = serde_json::json!({
+        "nonce": "11".repeat(32),
+        "color": "22".repeat(32),
+        "value": 1_000u64,
+    });
+
+    let call_ctx = CircuitCallContext {
+        contract_address: dummy_contract_address(),
+        contract_state: init.initial_contract_state,
+        private_state: serde_json::Value::Null,
+        ledger_parameters: INITIAL_PARAMETERS.clone(),
+        coin_public_key: dummy_coin_public_key(),
+        tblock: Timestamp::from_secs(0),
+    };
+    let result = exec
+        .execute_circuit("deposit", call_ctx, coin)
+        .await
+        .expect("vault.deposit executes (kernel_self + kernel_claim_zswap_coin_receive)");
+    assert!(!result.public_transcript.is_empty());
+    assert_eq!(result.popeq_read_results.len(), 1);
+    assert_eq!(result.private_transcript_outputs.len(), 1);
+}
+
+#[tokio::test]
+async fn ir_executable_vault_withdraw_executes_without_unimplemented() {
+    let exec =
+        IrExecutable::from_path(vault_ir_path(), Arc::new(VaultWitnesses)).expect("vault IR loads");
+    let init = exec
+        .initialize(
+            ConstructorContext {
+                initial_private_state: serde_json::Value::Null,
+                initial_zswap_local_state: CompactZswapLocalState::empty(dummy_coin_public_key()),
+                coin_public_key: dummy_coin_public_key(),
+                signing_key: dummy_signing_key(),
+            },
+            serde_json::Value::Null,
+        )
+        .await
+        .unwrap();
+
+    // withdraw takes 3 args: qcoin (struct), recipient (struct), value (uint128)
+    let args = serde_json::json!({
+        "qcoin": {
+            "nonce": "11".repeat(32),
+            "color": "22".repeat(32),
+            "value": 1_000u64,
+            "mt_index": 7u64,
+        },
+        "recipient": { "bytes": "99".repeat(32) },
+        "value": 1_000u64,
+    });
+
+    let call_ctx = CircuitCallContext {
+        contract_address: dummy_contract_address(),
+        contract_state: init.initial_contract_state,
+        private_state: serde_json::Value::Null,
+        ledger_parameters: INITIAL_PARAMETERS.clone(),
+        coin_public_key: dummy_coin_public_key(),
+        tblock: Timestamp::from_secs(0),
+    };
+    let result = exec
+        .execute_circuit("withdraw", call_ctx, args)
+        .await
+        .expect("vault.withdraw executes (sendShielded full-value path)");
+    assert!(!result.public_transcript.is_empty());
+    assert_eq!(result.popeq_read_results.len(), 1);
+    assert!(result.private_transcript_outputs.len() >= 2);
+}

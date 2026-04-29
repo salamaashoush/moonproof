@@ -81,9 +81,7 @@ fn token_type_hex(t: &midnight_coin_structure::coin::ShieldedTokenType) -> Strin
     hex::encode(t.0 .0)
 }
 
-fn available_coin_to_ffi(
-    c: &rust::AvailableCoin,
-) -> Result<ShieldedAvailableCoin, WalletError> {
+fn available_coin_to_ffi(c: &rust::AvailableCoin) -> Result<ShieldedAvailableCoin, WalletError> {
     Ok(ShieldedAvailableCoin {
         coin_bytes: ser(&c.coin, "ShieldedAvailableCoin.coin")?,
         commitment_bytes: ser(&c.commitment, "ShieldedAvailableCoin.commitment")?,

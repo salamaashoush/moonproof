@@ -55,8 +55,8 @@ pub fn make_token_type(label: String) -> TokenType {
 /// non-digit input.
 #[napi]
 pub fn parse_amount(s: String) -> Result<String> {
-    let amt = rust_parse_amount(&s)
-        .map_err(|e| Error::from_reason(format!("parse_amount: {e}")))?;
+    let amt =
+        rust_parse_amount(&s).map_err(|e| Error::from_reason(format!("parse_amount: {e}")))?;
     Ok(amt.to_string())
 }
 
@@ -218,7 +218,10 @@ impl TryFrom<SimpleCoin> for RustSimpleCoin {
             .value
             .parse()
             .map_err(|e| Error::from_reason(format!("SimpleCoin.value: {e}")))?;
-        Ok(RustSimpleCoin::new(RustTokenType::from(v.token_type), value))
+        Ok(RustSimpleCoin::new(
+            RustTokenType::from(v.token_type),
+            value,
+        ))
     }
 }
 
@@ -248,14 +251,12 @@ impl From<RustTransactionCostModel> for TransactionCostModel {
 impl TryFrom<TransactionCostModel> for RustTransactionCostModel {
     type Error = napi::Error;
     fn try_from(v: TransactionCostModel) -> napi::Result<Self> {
-        let i: RustAmount = v
-            .input_fee_overhead
-            .parse()
-            .map_err(|e| Error::from_reason(format!("TransactionCostModel.input_fee_overhead: {e}")))?;
-        let o: RustAmount = v
-            .output_fee_overhead
-            .parse()
-            .map_err(|e| Error::from_reason(format!("TransactionCostModel.output_fee_overhead: {e}")))?;
+        let i: RustAmount = v.input_fee_overhead.parse().map_err(|e| {
+            Error::from_reason(format!("TransactionCostModel.input_fee_overhead: {e}"))
+        })?;
+        let o: RustAmount = v.output_fee_overhead.parse().map_err(|e| {
+            Error::from_reason(format!("TransactionCostModel.output_fee_overhead: {e}"))
+        })?;
         Ok(RustTransactionCostModel::new(i, o))
     }
 }

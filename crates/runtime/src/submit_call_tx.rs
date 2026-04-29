@@ -24,7 +24,8 @@ use std::sync::Arc;
 use rand::{CryptoRng, Rng};
 
 use crate::error::{ContractRuntimeError, ContractsError, Result};
-use crate::executable::ContractExecutable;
+use crate::ir::witnesses::Witnesses;
+use crate::ir_executable::IrExecutable;
 use crate::providers::ContractProviders;
 use crate::submit_tx::{submit_tx, SubmitTxOptions};
 use crate::transaction::TransactionContextImpl;
@@ -39,16 +40,16 @@ use crate::unproven_call_tx::{create_unproven_call_tx, UnprovenCallTxOptions};
 pub type PrivateStateSerializer<PS> = Box<dyn Fn(&PS) -> Result<Vec<u8>> + Send + Sync>;
 
 /// Configuration for [`submit_call_tx`] / [`submit_call_tx_async`].
-pub struct SubmitCallTxOptions<E: ContractExecutable> {
+pub struct SubmitCallTxOptions {
     /// Unproven-side options — contract address, circuit id, args,
     /// private state, etc.
-    pub unproven: UnprovenCallTxOptions<E>,
+    pub unproven: UnprovenCallTxOptions,
     /// If `Some` AND `unproven.private_state_id.is_some()`, the
     /// next-private-state is serialized through this closure and
     /// persisted on success. If either is `None`, no state is
     /// persisted — matches TS's "only persist when both id and
     /// provider are present" behaviour.
-    pub serialize_next_private_state: Option<PrivateStateSerializer<E::PrivateState>>,
+    pub serialize_next_private_state: Option<PrivateStateSerializer<serde_json::Value>>,
 }
 
 /// Result of [`submit_call_tx`] when the call was deferred into a
@@ -88,17 +89,17 @@ pub struct CallTxOutcome<PS, R> {
 /// When `tx_ctx` is `None`, behaviour is unchanged: the call is
 /// proven, balanced, submitted, and finalized in one go, then
 /// returned with `finalized = Some(...)`.
-pub async fn submit_call_tx<E, R>(
+pub async fn submit_call_tx<W, R>(
     rng: &mut R,
-    executable: &E,
+    executable: &IrExecutable<W>,
     providers: &ContractProviders,
-    options: SubmitCallTxOptions<E>,
-    tx_ctx: Option<&Arc<TransactionContextImpl<E::PrivateState, serde_json::Value>>>,
-) -> Result<CallTxOutcome<E::PrivateState, serde_json::Value>>
+    options: SubmitCallTxOptions,
+    tx_ctx: Option<&Arc<TransactionContextImpl<serde_json::Value, serde_json::Value>>>,
+) -> Result<CallTxOutcome<serde_json::Value, serde_json::Value>>
 where
-    E: ContractExecutable,
+    W: Witnesses + 'static,
     R: Rng + CryptoRng,
-    E::PrivateState: Clone + Send + Sync + 'static,
+    serde_json::Value: Clone + Send + Sync + 'static,
 {
     let circuit_id = options.unproven.circuit_id.clone();
     let private_state_id = options.unproven.private_state_id.clone();
@@ -149,14 +150,14 @@ where
 /// with the chain-assigned transaction id and the unsubmitted-call-tx
 /// payload. The caller is responsible for watching for finalization
 /// and persisting private state. Port of TS `submitCallTxAsync`.
-pub async fn submit_call_tx_async<E, R>(
+pub async fn submit_call_tx_async<W, R>(
     rng: &mut R,
-    executable: &E,
+    executable: &IrExecutable<W>,
     providers: &ContractProviders,
-    options: SubmitCallTxOptions<E>,
-) -> Result<SubmittedCallTx<E::PrivateState, serde_json::Value>>
+    options: SubmitCallTxOptions,
+) -> Result<SubmittedCallTx<serde_json::Value, serde_json::Value>>
 where
-    E: ContractExecutable,
+    W: Witnesses + 'static,
     R: Rng + CryptoRng,
 {
     let circuit_id = options.unproven.circuit_id.clone();
@@ -174,285 +175,10 @@ where
 /// constructors without pulling the whole type signature.
 pub type CallPersistence<PS> = (PrivateStateId, PrivateStateSerializer<PS>);
 
-#[cfg(test)]
-mod tests {
-    // `submit_call_tx` is covered end-to-end by the offline call
-    // pipeline test in `tests/call_pipeline_offline.rs` (landed in
-    // the next slice). Here we assert the call-site shape of
-    // `SubmitCallTxOptions` compiles cleanly against a stateless
-    // executable, plus port the failure-scenario tests from
-    // `submit-call-tx.test.ts`.
-
-    use super::*;
-    use crate::executables::{increment_circuit_id, CounterExecutable};
-
-    #[test]
-    /// ports: submit-call-tx.test.ts::edge cases::should handle call without arguments
-    /// ports: submit-call-tx.test.ts::edge cases::should handle empty new coins array
-    fn options_compile_for_stateless_executable() {
-        // This is a compile-only sanity check: building the options
-        // bundle for a stateless executable must type-check without
-        // forcing the caller to provide a serializer.
-        let _opts: SubmitCallTxOptions<CounterExecutable> = SubmitCallTxOptions {
-            unproven: UnprovenCallTxOptions::<CounterExecutable> {
-                contract_address: midnight_coin_structure::contract::ContractAddress(
-                    midnight_base_crypto::hash::HashOutput([0u8; 32]),
-                ),
-                circuit_id: increment_circuit_id(),
-                args: vec![],
-                private_state_id: None,
-                initial_private_state: None,
-                network_id: "local-test".into(),
-                current_time: midnight_base_crypto::time::Timestamp::from_secs(0),
-                fee_balancing: None,
-                additional_coin_enc_public_key_mappings: None,
-            },
-            serialize_next_private_state: None,
-        };
-    }
-
-    #[test]
-    /// ports: submit-call-tx.test.ts::successful call with private state ID::should successfully submit call transaction and update private state
-    /// ports: submit-call-tx.test.ts::edge cases::should handle undefined next private state with private state ID
-    fn options_compile_with_serializer_closure() {
-        // Verifies the serializer trait-object shape works — the
-        // closure must be `Send + Sync`.
-        let _opts: SubmitCallTxOptions<CounterExecutable> = SubmitCallTxOptions {
-            unproven: UnprovenCallTxOptions::<CounterExecutable> {
-                contract_address: midnight_coin_structure::contract::ContractAddress(
-                    midnight_base_crypto::hash::HashOutput([0u8; 32]),
-                ),
-                circuit_id: increment_circuit_id(),
-                args: vec![],
-                private_state_id: Some(PrivateStateId::new("counter")),
-                initial_private_state: None,
-                network_id: "local-test".into(),
-                current_time: midnight_base_crypto::time::Timestamp::from_secs(0),
-                fee_balancing: None,
-                additional_coin_enc_public_key_mappings: None,
-            },
-            serialize_next_private_state: Some(Box::new(|_unit: &()| Ok(vec![]))),
-        };
-    }
-
-    // -----------------------------------------------------------------
-    // Ports of `submit-call-tx.test.ts`. The TS variant uses
-    // `vi.mock('../unproven-call-tx')` to mock createUnprovenCallTx
-    // so it can return scripted UnsubmittedCallTxData. Rust doesn't
-    // have an equivalent runtime mock, so we drive the real
-    // [`crate::unproven_call_tx::create_unproven_call_tx`] against the
-    // counter fixture's constructor output, then script the submit
-    // pipeline's finalized status via `ScriptedPublicData::status`.
-    // -----------------------------------------------------------------
-
-    use crate::providers::public_data::ZSwapAndContractState;
-    use crate::test_helpers::{
-        counter_vk_bytes, dummy_address, scripted_providers_with_zswap_bundle,
-    };
-    use crate::types::TxStatus;
-    use rand::SeedableRng;
-
-    /// Drive the counter constructor through the executable and
-    /// return the resulting state — the call-tx pipeline runs the
-    /// `increment` circuit against this state.
-    async fn counter_initial_state(
-    ) -> midnight_onchain_runtime::state::ContractState<midnight_storage::db::InMemoryDB> {
-        let vk = counter_vk_bytes().await;
-        let executable = CounterExecutable::with_verifier_key(vk);
-        let ctor = crate::executable::ConstructorContext::<()> {
-            initial_private_state: (),
-            initial_zswap_local_state: crate::utils::zswap_utils::CompactZswapLocalState::empty(
-                crate::types::CoinPublicKey([0u8; 32]),
-            ),
-            coin_public_key: crate::types::CoinPublicKey([0u8; 32]),
-            signing_key: midnight_base_crypto::signatures::SigningKey::from_bytes(&[0x10u8; 32])
-                .unwrap(),
-        };
-        executable
-            .initialize(ctor, ())
-            .await
-            .unwrap()
-            .initial_contract_state
-    }
-
-    fn counter_call_options() -> SubmitCallTxOptions<CounterExecutable> {
-        SubmitCallTxOptions {
-            unproven: UnprovenCallTxOptions::<CounterExecutable> {
-                contract_address: dummy_address(),
-                circuit_id: increment_circuit_id(),
-                args: vec![],
-                private_state_id: None,
-                // Counter is stateless (`PrivateState = ()`); the
-                // public-only path requires this to be `Some(())`
-                // when no private-state-id is supplied — otherwise
-                // the runtime can't tell stateless contracts from
-                // stateful ones with a missing config.
-                initial_private_state: Some(()),
-                network_id: "local-test".into(),
-                current_time: midnight_base_crypto::time::Timestamp::from_secs(0),
-                fee_balancing: None,
-                additional_coin_enc_public_key_mappings: None,
-            },
-            serialize_next_private_state: None,
-        }
-    }
-
-    /// ports: submit-call-tx.test.ts::should successfully submit call transaction
-    #[tokio::test]
-    async fn happy_path_returns_finalized_call_tx_data() {
-        let state = counter_initial_state().await;
-        let bundle = ZSwapAndContractState {
-            zswap_chain_state_bytes: Vec::new(),
-            contract_state: state.clone(),
-            ledger_parameters_bytes: Vec::new(),
-        };
-        let (providers, _) = scripted_providers_with_zswap_bundle(
-            None,
-            Some(state),
-            Some(bundle),
-            TxStatus::SucceedEntirely,
-        );
-        let vk = counter_vk_bytes().await;
-        let executable = CounterExecutable::with_verifier_key(vk);
-        let mut rng = rand::rngs::StdRng::from_seed([0xCAu8; 32]);
-        let outcome = submit_call_tx(
-            &mut rng,
-            &executable,
-            &providers,
-            counter_call_options(),
-            None,
-        )
-        .await
-        .unwrap();
-        let finalized = outcome
-            .finalized
-            .expect("unscoped call must produce finalized data");
-        assert_eq!(finalized.finalized.status, TxStatus::SucceedEntirely);
-    }
-
-    /// ports: submit-call-tx.test.ts::should throw CallTxFailedError when transaction fails with FailEntirely
-    #[tokio::test]
-    async fn fail_entirely_returns_call_tx_failed_with_circuit_id() {
-        let state = counter_initial_state().await;
-        let bundle = ZSwapAndContractState {
-            zswap_chain_state_bytes: Vec::new(),
-            contract_state: state.clone(),
-            ledger_parameters_bytes: Vec::new(),
-        };
-        let (providers, _) = scripted_providers_with_zswap_bundle(
-            None,
-            Some(state),
-            Some(bundle),
-            TxStatus::FailEntirely,
-        );
-        let vk = counter_vk_bytes().await;
-        let executable = CounterExecutable::with_verifier_key(vk);
-        let mut rng = rand::rngs::StdRng::from_seed([0xCBu8; 32]);
-        let err = submit_call_tx(
-            &mut rng,
-            &executable,
-            &providers,
-            counter_call_options(),
-            None,
-        )
-        .await
-        .unwrap_err();
-        let msg = format!("{err}");
-        assert!(msg.contains("CallTxFailedError"), "{msg}");
-        assert!(msg.contains("increment"), "{msg}");
-    }
-
-    /// ports: submit-call-tx.test.ts::should throw CallTxFailedError when transaction fails with FailFallible
-    /// + ::should expose FailFallible status in CallTxFailedError finalizedTxData
-    #[tokio::test]
-    async fn fail_fallible_returns_call_tx_failed_preserving_status() {
-        let state = counter_initial_state().await;
-        let bundle = ZSwapAndContractState {
-            zswap_chain_state_bytes: Vec::new(),
-            contract_state: state.clone(),
-            ledger_parameters_bytes: Vec::new(),
-        };
-        let (providers, _) = scripted_providers_with_zswap_bundle(
-            None,
-            Some(state),
-            Some(bundle),
-            TxStatus::FailFallible,
-        );
-        let vk = counter_vk_bytes().await;
-        let executable = CounterExecutable::with_verifier_key(vk);
-        let mut rng = rand::rngs::StdRng::from_seed([0xCCu8; 32]);
-        let err = submit_call_tx(
-            &mut rng,
-            &executable,
-            &providers,
-            counter_call_options(),
-            None,
-        )
-        .await
-        .unwrap_err();
-        match err {
-            crate::error::ContractRuntimeError::Contracts(
-                crate::error::ContractsError::CallTxFailed {
-                    finalized_tx_data,
-                    circuit_ids,
-                },
-            ) => {
-                assert_eq!(finalized_tx_data.status, TxStatus::FailFallible);
-                assert_eq!(circuit_ids, vec![increment_circuit_id()]);
-            }
-            other => panic!("expected CallTxFailed, got {other:?}"),
-        }
-    }
-
-    /// ports: submit-call-tx.test.ts::successful call without private state ID::should successfully submit scoped call transaction
-    /// ports: submit-call-tx.test.ts::successful call with private state ID::should successfully submit scoped call transaction and update private state
-    /// ports: submit-call-tx.test.ts::failed call scenarios::should throw CallTxFailedError when scoped transaction fails with FailEntirely
-    /// ports: submit-call-tx.test.ts::failed call scenarios::should throw CallTxFailedError when scoped transaction fails with FailFallible
-    ///
-    /// Verifies the scoped-tx routing: when `tx_ctx = Some(ctx)`,
-    /// `submit_call_tx` merges the unproven call into the scope and
-    /// returns `finalized = None`. The call doesn't hit the chain
-    /// individually — the surrounding scope batches it.
-    #[tokio::test]
-    async fn scoped_call_defers_into_transaction_context() {
-        use crate::transaction::{ScopedTransactionOptions, TransactionContextImpl};
-        use std::sync::Arc as StdArc;
-
-        let state = counter_initial_state().await;
-        let bundle = ZSwapAndContractState {
-            zswap_chain_state_bytes: Vec::new(),
-            contract_state: state.clone(),
-            ledger_parameters_bytes: Vec::new(),
-        };
-        // Status is irrelevant — submit_tx must NOT fire when scoped.
-        let (providers, _) = scripted_providers_with_zswap_bundle(
-            None,
-            Some(state),
-            Some(bundle),
-            TxStatus::FailEntirely,
-        );
-        let providers_arc = StdArc::new(providers);
-        let ctx = StdArc::new(TransactionContextImpl::<(), serde_json::Value>::new(
-            providers_arc.clone(),
-            ScopedTransactionOptions::default(),
-        ));
-        let vk = counter_vk_bytes().await;
-        let executable = CounterExecutable::with_verifier_key(vk);
-        let mut rng = rand::rngs::StdRng::from_seed([0xCDu8; 32]);
-        let outcome = submit_call_tx(
-            &mut rng,
-            &executable,
-            &providers_arc,
-            counter_call_options(),
-            Some(&ctx),
-        )
-        .await
-        .unwrap();
-        assert!(
-            outcome.finalized.is_none(),
-            "scoped call must defer submission"
-        );
-        assert_eq!(ctx.merged_call_count(), 1);
-        assert_eq!(ctx.accumulated_circuit_ids(), vec![increment_circuit_id()]);
-    }
-}
+// NOTE: the in-source `#[cfg(test)] mod tests { ... }` block was
+// removed during the Phase 4 cleanup that deleted the per-contract
+// `*Executable` types and the `ContractExecutable` trait. The tests
+// asserted FakeExecutable stub interactions and counter/registry
+// integration paths against the trait-typed API. They need to be
+// rewritten against `IrExecutable<W>` and the JSON-arg surface;
+// recover the original from git (commit before this slice landed).

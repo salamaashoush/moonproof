@@ -106,11 +106,7 @@ fn scan_dir_recursive(
     Ok(())
 }
 
-fn scan_file(
-    base: &Path,
-    path: &Path,
-    out: &mut BTreeMap<String, Vec<Export>>,
-) -> Result<()> {
+fn scan_file(base: &Path, path: &Path, out: &mut BTreeMap<String, Vec<Export>>) -> Result<()> {
     let module = module_label(base, path);
     let contents = std::fs::read_to_string(path)?;
     let lines: Vec<&str> = contents.lines().collect();
@@ -127,22 +123,18 @@ fn scan_file(
                 match item {
                     PubItem::Fn { name } => {
                         // sign_payloads etc are functions
-                        out.entry(module.clone())
-                            .or_default()
-                            .push(Export {
-                                kind: Kind::Function,
-                                name,
-                            });
+                        out.entry(module.clone()).or_default().push(Export {
+                            kind: Kind::Function,
+                            name,
+                        });
                         i = next_line + 1;
                         continue;
                     }
                     PubItem::Trait { name } if is_callback => {
-                        out.entry(module.clone())
-                            .or_default()
-                            .push(Export {
-                                kind: Kind::CallbackInterface,
-                                name,
-                            });
+                        out.entry(module.clone()).or_default().push(Export {
+                            kind: Kind::CallbackInterface,
+                            name,
+                        });
                         i = next_line + 1;
                         continue;
                     }
@@ -166,10 +158,9 @@ fn scan_file(
                 if let Some((next_line, item)) = next_pub_item(&lines, i + 1) {
                     match item {
                         PubItem::Struct { name } | PubItem::Enum { name } => {
-                            out.entry(module.clone()).or_default().push(Export {
-                                kind,
-                                name,
-                            });
+                            out.entry(module.clone())
+                                .or_default()
+                                .push(Export { kind, name });
                             i = next_line + 1;
                             continue;
                         }
@@ -205,22 +196,37 @@ fn next_pub_item(lines: &[&str], start_idx: usize) -> Option<(usize, PubItem)> {
         // Recognise: `pub fn X`, `pub async fn X`, `pub struct X`, `pub enum X`,
         // `pub trait X`, `impl … for X { … }`. Tolerates `pub(crate)`.
         let head = strip_visibility(line);
-        if let Some(rest) = head.strip_prefix("async fn ").or_else(|| head.strip_prefix("fn ")) {
-            return Some((i, PubItem::Fn {
-                name: ident(rest)?.to_owned(),
-            }));
+        if let Some(rest) = head
+            .strip_prefix("async fn ")
+            .or_else(|| head.strip_prefix("fn "))
+        {
+            return Some((
+                i,
+                PubItem::Fn {
+                    name: ident(rest)?.to_owned(),
+                },
+            ));
         } else if let Some(rest) = head.strip_prefix("struct ") {
-            return Some((i, PubItem::Struct {
-                name: ident(rest)?.to_owned(),
-            }));
+            return Some((
+                i,
+                PubItem::Struct {
+                    name: ident(rest)?.to_owned(),
+                },
+            ));
         } else if let Some(rest) = head.strip_prefix("enum ") {
-            return Some((i, PubItem::Enum {
-                name: ident(rest)?.to_owned(),
-            }));
+            return Some((
+                i,
+                PubItem::Enum {
+                    name: ident(rest)?.to_owned(),
+                },
+            ));
         } else if let Some(rest) = head.strip_prefix("trait ") {
-            return Some((i, PubItem::Trait {
-                name: ident(rest)?.to_owned(),
-            }));
+            return Some((
+                i,
+                PubItem::Trait {
+                    name: ident(rest)?.to_owned(),
+                },
+            ));
         } else if line.starts_with("impl") {
             return Some((i, PubItem::Impl));
         }

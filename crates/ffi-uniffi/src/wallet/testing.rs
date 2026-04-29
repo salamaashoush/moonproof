@@ -54,8 +54,7 @@ impl FundedTestWallet {
     /// Derive the genesis wallet for the given network.
     #[uniffi::constructor]
     pub fn genesis(network: NetworkId) -> Result<Arc<Self>, WalletError> {
-        let inner =
-            RustFundedTestWallet::genesis(network.into()).map_err(WalletError::from)?;
+        let inner = RustFundedTestWallet::genesis(network.into()).map_err(WalletError::from)?;
         Ok(Arc::new(Self { inner }))
     }
 
@@ -117,8 +116,6 @@ impl FundedTestWallet {
     /// `mn_shield-esk_<network>…` string — the payload the indexer's
     /// `connect(viewingKey)` mutation accepts.
     pub fn viewing_key_bech32m(&self) -> Result<String, WalletError> {
-        self.inner
-            .viewing_key_bech32m()
-            .map_err(WalletError::from)
+        self.inner.viewing_key_bech32m().map_err(WalletError::from)
     }
 }

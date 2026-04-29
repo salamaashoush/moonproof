@@ -161,10 +161,7 @@ fn build_python_wheel() -> Result<()> {
              `python3 -m pip install --user build setuptools wheel`",
         )?;
     require_success(&status, "python3 -m build --wheel")?;
-    println!(
-        "ok: wheel under {}",
-        bindings_dir.join("dist").display()
-    );
+    println!("ok: wheel under {}", bindings_dir.join("dist").display());
     Ok(())
 }
 

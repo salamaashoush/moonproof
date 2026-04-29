@@ -100,13 +100,20 @@ impl Imbalances {
     /// defaults to "0").
     #[must_use]
     pub fn get(&self, token: Arc<TokenType>) -> String {
-        self.inner.lock().expect("Imbalances mutex poisoned").get(&token.rust()).to_string()
+        self.inner
+            .lock()
+            .expect("Imbalances mutex poisoned")
+            .get(&token.rust())
+            .to_string()
     }
 
     /// Replace the imbalance for `token` with `value` (decimal string).
     pub fn set(&self, token: Arc<TokenType>, value: String) -> Result<(), WalletError> {
         let amount = super::types::parse_decimal(&value)?;
-        self.inner.lock().expect("Imbalances mutex poisoned").set(token.rust(), amount);
+        self.inner
+            .lock()
+            .expect("Imbalances mutex poisoned")
+            .set(token.rust(), amount);
         Ok(())
     }
 
@@ -119,7 +126,10 @@ impl Imbalances {
     /// True iff no tokens are tracked.
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.inner.lock().expect("Imbalances mutex poisoned").is_empty()
+        self.inner
+            .lock()
+            .expect("Imbalances mutex poisoned")
+            .is_empty()
     }
 
     /// Return entries in insertion order. Each `value` is a
@@ -141,7 +151,11 @@ impl Imbalances {
     /// only in `other` are inserted; shared tokens are added; resulting
     /// zeros are pruned.
     pub fn merge_in(&self, other: Arc<Imbalances>) {
-        let snapshot = other.inner.lock().expect("Imbalances mutex poisoned").clone();
+        let snapshot = other
+            .inner
+            .lock()
+            .expect("Imbalances mutex poisoned")
+            .clone();
         self.inner
             .lock()
             .expect("Imbalances mutex poisoned")

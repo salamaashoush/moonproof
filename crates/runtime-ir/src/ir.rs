@@ -322,6 +322,11 @@ pub struct CircuitBody {
     pub name: String,
     #[serde(rename = "internal-name")]
     pub internal_name: String,
+    /// Disambiguator for monomorphized generic circuits — see
+    /// `Expression::Call::function_uniq`. Optional; absent in older
+    /// fixtures.
+    #[serde(rename = "internal-uniq", default)]
+    pub internal_uniq: Option<u64>,
     pub exported: bool,
     pub pure: bool,
     pub proof: bool,
@@ -482,6 +487,14 @@ pub enum Expression {
     },
     Call {
         function: String,
+        /// Optional disambiguator for monomorphized generics — the
+        /// patched compactc fork emits `function-uniq: <number>` so
+        /// consumers can pick the right instantiation among multiple
+        /// circuits sharing the same source-level `name`. Older
+        /// fixtures don't carry this field; consumers fall back to
+        /// "first match by name" when absent.
+        #[serde(rename = "function-uniq", default)]
+        function_uniq: Option<u64>,
         arguments: Vec<Expression>,
     },
     New {

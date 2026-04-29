@@ -6668,7 +6668,6 @@ dependencies = [
  "moonproof-prover",
  "moonproof-runtime",
  "moonproof-runtime-ir",
- "moonproof-runtime-ir-driver",
  "moonproof-wallet",
  "num-bigint",
  "num-traits",
@@ -6753,7 +6752,6 @@ dependencies = [
  "moonproof-prover",
  "moonproof-runtime",
  "moonproof-runtime-ir",
- "moonproof-runtime-ir-driver",
  "moonproof-wallet",
  "napi",
  "napi-build",
@@ -6853,6 +6851,7 @@ dependencies = [
  "moonproof-indexer-client",
  "moonproof-node-client",
  "moonproof-prover",
+ "moonproof-runtime-ir",
  "moonproof-test-fixtures",
  "moonproof-wallet",
  "pbkdf2",
@@ -6878,29 +6877,6 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror 2.0.18",
-]
-
-[[package]]
-name = "moonproof-runtime-ir-driver"
-version = "0.1.0"
-dependencies = [
- "async-trait",
- "ethnum",
- "hex",
- "midnight-base-crypto 1.0.0 (git+https://github.com/midnightntwrk/midnight-ledger.git?branch=ledger-8)",
- "midnight-coin-structure",
- "midnight-ledger",
- "midnight-onchain-runtime",
- "midnight-serialize 1.1.0",
- "midnight-storage",
- "midnight-transient-crypto 2.1.0",
- "moonproof-runtime",
- "moonproof-runtime-ir",
- "moonproof-test-fixtures",
- "serde",
- "serde_json",
- "thiserror 2.0.18",
- "tokio",
 ]
 
 [[package]]

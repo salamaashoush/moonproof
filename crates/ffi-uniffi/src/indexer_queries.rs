@@ -28,13 +28,12 @@ use std::sync::Arc;
 
 use moonproof_indexer_client::{
     CommitteeMember as RustCommitteeMember, ConnectOptions as RustConnectOptions,
-    DParameterChange as RustDParameterChange, DustGenerations as RustDustGenerations,
-    DustGenerationStatus as RustDustGenerationStatus, DustRegistration as RustDustRegistration,
+    DParameterChange as RustDParameterChange, DustGenerationStatus as RustDustGenerationStatus,
+    DustGenerations as RustDustGenerations, DustRegistration as RustDustRegistration,
     EpochInfo as RustEpochInfo, EpochPerf as RustEpochPerf, FirstValidEpoch as RustFirstValidEpoch,
     PoolMetadata as RustPoolMetadata, PresenceEvent as RustPresenceEvent, PublicDataProvider,
-    RegisteredStat as RustRegisteredStat, RegisteredTotals as RustRegisteredTotals,
-    Spo as RustSpo, SpoComposite as RustSpoComposite, SpoIdentity as RustSpoIdentity,
-    StakeShare as RustStakeShare,
+    RegisteredStat as RustRegisteredStat, RegisteredTotals as RustRegisteredTotals, Spo as RustSpo,
+    SpoComposite as RustSpoComposite, SpoIdentity as RustSpoIdentity, StakeShare as RustStakeShare,
     TermsAndConditionsChange as RustTermsAndConditionsChange,
 };
 

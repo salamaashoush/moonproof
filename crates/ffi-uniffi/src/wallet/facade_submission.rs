@@ -36,13 +36,9 @@ use crate::node::{NodeClient, SubmissionEvent, SubmissionStage};
 use crate::wallet::midnight_keys::DustParameters;
 
 type Db = InMemoryDB;
-type FinalizedTransaction =
-    Transaction<Signature, ProofMarker, PureGeneratorPedersen, Db>;
+type FinalizedTransaction = Transaction<Signature, ProofMarker, PureGeneratorPedersen, Db>;
 
-fn ser<T: Serializable + Tagged>(
-    value: &T,
-    context: &'static str,
-) -> Result<Vec<u8>, WalletError> {
+fn ser<T: Serializable + Tagged>(value: &T, context: &'static str) -> Result<Vec<u8>, WalletError> {
     let mut buf = Vec::with_capacity(4096);
     tagged_serialize(value, &mut buf).map_err(|e| WalletError::Serialization {
         details: format!("{context}: {e}"),
@@ -162,9 +158,7 @@ pub async fn fetch_chain_parameters(indexer_url: String) -> Result<ChainParamete
     let chain_time_millis: i64 = block.timestamp;
     let chain_time_secs = u64::try_from(chain_time_millis.max(0) / 1000).unwrap_or(0);
     let cost_model_bytes = ser(&params.cost_model, "ChainParameters.cost_model")?;
-    let dust_parameters = Arc::new(DustParameters {
-        inner: params.dust,
-    });
+    let dust_parameters = Arc::new(DustParameters { inner: params.dust });
     Ok(ChainParameters {
         dust_parameters,
         cost_model_bytes,

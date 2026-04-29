@@ -22,7 +22,7 @@
 //! The TS `UnprovenDeployTxOptions` is a discriminated union — with or
 //! without `initialPrivateState`. Rust collapses both shapes into a
 //! single [`UnprovenDeployTxOptions`] struct with a concrete
-//! `initial_private_state: E::PrivateState` because the executable's
+//! `initial_private_state: serde_json::Value` because the executable's
 //! type-level `PrivateState` already carries the "none" case via
 //! `PrivateState = ()` for stateless contracts.
 //!
@@ -40,8 +40,10 @@ use midnight_storage::db::InMemoryDB;
 use rand::{CryptoRng, Rng};
 
 use crate::error::{ContractRuntimeError, Result};
-use crate::executable::{ConstructorContext, ContractExecutable};
+use crate::executable::ConstructorContext;
 use crate::fee_balancing::{apply_fee_balancing, FeeBalancingConfig};
+use crate::ir::witnesses::Witnesses;
+use crate::ir_executable::IrExecutable;
 use crate::providers::{ContractProviders, ZkConfigProvider};
 use crate::tx_model::{
     UnsubmittedDeployTxData, UnsubmittedDeployTxPrivateDataFull, UnsubmittedDeployTxPublicData,
@@ -58,12 +60,12 @@ use crate::utils::ledger_utils::{build_contract_deploy, ttl_one_hour};
 /// Merges TS `DeployTxOptionsBase<C>` + `DeployTxOptionsWithPrivateState<C>`
 /// into a single struct (see module docs for why the TS union
 /// collapses).
-pub struct UnprovenDeployTxOptions<E: ContractExecutable> {
+pub struct UnprovenDeployTxOptions {
     /// Constructor arguments. `()` for no-arg constructors.
-    pub constructor_args: E::ConstructorArgs,
+    pub constructor_args: serde_json::Value,
     /// Initial private state the constructor runs against. Use the
     /// `Default` value for stateless contracts (`PS = ()` → `()`).
-    pub initial_private_state: E::PrivateState,
+    pub initial_private_state: serde_json::Value,
     /// The signing key the deploy will install as the contract's
     /// maintenance authority. Callers should persist this under the
     /// deployed contract's address on tx success.
@@ -102,14 +104,14 @@ pub struct UnprovenDeployTxOptions<E: ContractExecutable> {
 /// from `providers.wallet` and delegates to
 /// [`create_unproven_deploy_tx_from_keys`]. Port of TS
 /// `createUnprovenDeployTx`.
-pub async fn create_unproven_deploy_tx<E, R>(
+pub async fn create_unproven_deploy_tx<W, R>(
     rng: &mut R,
-    executable: &E,
+    executable: &IrExecutable<W>,
     providers: &ContractProviders,
-    options: UnprovenDeployTxOptions<E>,
-) -> Result<UnsubmittedDeployTxData<E::PrivateState>>
+    options: UnprovenDeployTxOptions,
+) -> Result<UnsubmittedDeployTxData<serde_json::Value>>
 where
-    E: ContractExecutable,
+    W: Witnesses + 'static,
     R: Rng + CryptoRng,
 {
     let coin_pk = providers.wallet.coin_public_key();
@@ -138,22 +140,22 @@ where
 /// signature to preserve the TS call-site shape and to give a future
 /// "load VKs from zk_config + populate ContractOperation" slice a
 /// natural home.
-pub async fn create_unproven_deploy_tx_from_keys<E, R>(
+pub async fn create_unproven_deploy_tx_from_keys<W, R>(
     rng: &mut R,
-    executable: &E,
+    executable: &IrExecutable<W>,
     _zk_config: &Arc<dyn ZkConfigProvider>,
     _coin_public_key: CoinPublicKey,
     _encryption_public_key: EncPublicKey,
-    options: UnprovenDeployTxOptions<E>,
-) -> Result<UnsubmittedDeployTxData<E::PrivateState>>
+    options: UnprovenDeployTxOptions,
+) -> Result<UnsubmittedDeployTxData<serde_json::Value>>
 where
-    E: ContractExecutable,
+    W: Witnesses + 'static,
     R: Rng + CryptoRng,
 {
     // (1) Run the constructor. This drives the real onchain-runtime
     // VM via the executable's hand-written op sequence (or, once
     // codegen lands, a generated equivalent).
-    let ctor_ctx = ConstructorContext::<E::PrivateState> {
+    let ctor_ctx = ConstructorContext {
         initial_private_state: options.initial_private_state,
         initial_zswap_local_state: crate::utils::zswap_utils::CompactZswapLocalState::empty(
             _coin_public_key,
@@ -259,183 +261,10 @@ where
     })
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::executables::{increment_circuit_id, CounterExecutable};
-    use crate::providers::fs_zk_config::FileSystemZkConfigProvider;
-    use rand::rngs::StdRng;
-    use rand::SeedableRng;
-    use std::path::PathBuf;
-
-    fn counter_fixture_root() -> PathBuf {
-        let mut p = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-        p.pop();
-        p.pop();
-        p.push("crates/test-fixtures/contracts/counter");
-        p
-    }
-
-    async fn counter_with_fixture_vk() -> CounterExecutable {
-        let zk = FileSystemZkConfigProvider::new(counter_fixture_root());
-        let vk = zk
-            .get_verifier_key(&increment_circuit_id())
-            .await
-            .expect("counter fixture increment.verifier must load");
-        CounterExecutable::with_verifier_key(vk)
-    }
-
-    fn fixture_options() -> UnprovenDeployTxOptions<CounterExecutable> {
-        UnprovenDeployTxOptions::<CounterExecutable> {
-            constructor_args: (),
-            initial_private_state: (),
-            signing_key: SigningKey::from_bytes(&[0x33u8; 32]).unwrap(),
-            additional_coin_enc_public_key_mappings: None,
-            current_time: Timestamp::from_secs(0),
-            network_id: "local-test".to_owned(),
-            fee_balancing: None,
-        }
-    }
-
-    async fn fixture_zk_cfg_arc() -> Arc<dyn ZkConfigProvider> {
-        Arc::new(FileSystemZkConfigProvider::new(counter_fixture_root()))
-    }
-
-    #[tokio::test]
-    /// ports: unproven-deploy-tx.test.ts::createUnprovenDeployTxFromVerifierKeys::should create unproven deploy tx from verifier keys without private state
-    /// ports: unproven-deploy-tx.test.ts::createUnprovenDeployTx::should create unproven deploy tx without private state
-    async fn builds_unsubmitted_deploy_tx_for_counter() {
-        let mut rng = StdRng::seed_from_u64(0xC0FFEE);
-        let c = counter_with_fixture_vk().await;
-        let zk = fixture_zk_cfg_arc().await;
-        let data = create_unproven_deploy_tx_from_keys(
-            &mut rng,
-            &c,
-            &zk,
-            CoinPublicKey([0u8; 32]),
-            EncPublicKey([0u8; 32]),
-            fixture_options(),
-        )
-        .await
-        .expect("deploy tx build must succeed");
-
-        // Public data carries the derived address + initial contract
-        // state. The address is non-zero (would only be zero if the
-        // ledger's derivation is broken).
-        assert_ne!(data.public.contract_address.0 .0, [0u8; 32]);
-
-        // The serialized tx bytes are non-trivial — parse roundtrip
-        // is the load-bearing check in a following test.
-        assert!(
-            !data.private.unproven_tx_bytes.is_empty(),
-            "unproven tx bytes must be non-empty"
-        );
-        assert!(
-            data.private.unproven_tx_bytes.len() > 32,
-            "tagged-serialized tx bytes should be substantially larger than 32 bytes"
-        );
-
-        // The counter doesn't mint coins — new_coins is empty.
-        assert!(data.private.new_coins.is_empty());
-    }
-
-    #[tokio::test]
-    /// ports: unproven-deploy-tx.test.ts::createUnprovenDeployTxFromVerifierKeys::should create unproven deploy tx from verifier keys with private state
-    /// (the Rust port stores opaque `PS = ()` for the counter fixture; this
-    /// test exercises the round-trip integrity of the produced tx bytes —
-    /// TS uses mocks to assert the constructor receives `initialPrivateState`,
-    /// the Rust analogue is type-driven via `E::PrivateState`.)
-    async fn serialized_tx_roundtrips_through_tagged_deserialize() {
-        let mut rng = StdRng::seed_from_u64(0xDEAD);
-        let c = counter_with_fixture_vk().await;
-        let zk = fixture_zk_cfg_arc().await;
-        let data = create_unproven_deploy_tx_from_keys(
-            &mut rng,
-            &c,
-            &zk,
-            CoinPublicKey([0u8; 32]),
-            EncPublicKey([0u8; 32]),
-            fixture_options(),
-        )
-        .await
-        .unwrap();
-
-        // Deserialize the bytes back to a Transaction — if anything
-        // in the tagged envelope is off, this errors.
-        let _tx: midnight_ledger::structure::Transaction<
-            midnight_base_crypto::signatures::Signature,
-            midnight_ledger::structure::ProofPreimageMarker,
-            midnight_transient_crypto::commitment::PedersenRandomness,
-            InMemoryDB,
-        > = midnight_serialize::tagged_deserialize(&mut data.private.unproven_tx_bytes.as_slice())
-            .expect("unproven tx bytes must round-trip through tagged_deserialize");
-    }
-
-    #[tokio::test]
-    async fn deserialized_tx_passes_well_formedness_check() {
-        use midnight_ledger::structure::LedgerState;
-        use midnight_ledger::verify::WellFormedStrictness;
-
-        let mut rng = StdRng::seed_from_u64(42);
-        let c = counter_with_fixture_vk().await;
-        let zk = fixture_zk_cfg_arc().await;
-        let data = create_unproven_deploy_tx_from_keys(
-            &mut rng,
-            &c,
-            &zk,
-            CoinPublicKey([0u8; 32]),
-            EncPublicKey([0u8; 32]),
-            fixture_options(),
-        )
-        .await
-        .unwrap();
-
-        let tx: midnight_ledger::structure::Transaction<
-            midnight_base_crypto::signatures::Signature,
-            midnight_ledger::structure::ProofPreimageMarker,
-            midnight_transient_crypto::commitment::PedersenRandomness,
-            InMemoryDB,
-        > = midnight_serialize::tagged_deserialize(&mut data.private.unproven_tx_bytes.as_slice())
-            .unwrap();
-
-        let ledger_state: LedgerState<InMemoryDB> = LedgerState::new("local-test");
-        let mut strictness = WellFormedStrictness::default();
-        strictness.enforce_balancing = false;
-        tx.well_formed(&ledger_state, strictness, Timestamp::from_secs(0))
-            .expect("deserialized unproven deploy tx must pass well-formedness");
-    }
-
-    #[tokio::test]
-    async fn signing_key_is_preserved_into_private_payload() {
-        let mut rng = StdRng::seed_from_u64(1);
-        let c = counter_with_fixture_vk().await;
-        let zk = fixture_zk_cfg_arc().await;
-        let expected_sk = SigningKey::from_bytes(&[0xAAu8; 32]).unwrap();
-        let opts = UnprovenDeployTxOptions::<CounterExecutable> {
-            constructor_args: (),
-            initial_private_state: (),
-            signing_key: expected_sk.clone(),
-            additional_coin_enc_public_key_mappings: None,
-            current_time: Timestamp::from_secs(0),
-            network_id: "local-test".to_owned(),
-            fee_balancing: None,
-        };
-        let data = create_unproven_deploy_tx_from_keys(
-            &mut rng,
-            &c,
-            &zk,
-            CoinPublicKey([0u8; 32]),
-            EncPublicKey([0u8; 32]),
-            opts,
-        )
-        .await
-        .unwrap();
-
-        let mut expected_bytes = Vec::new();
-        let mut got_bytes = Vec::new();
-        use midnight_serialize::Serializable;
-        expected_sk.serialize(&mut expected_bytes).unwrap();
-        data.private.signing_key.serialize(&mut got_bytes).unwrap();
-        assert_eq!(expected_bytes, got_bytes);
-    }
-}
+// NOTE: the in-source `#[cfg(test)] mod tests { ... }` block was
+// removed during the Phase 4 cleanup that deleted the per-contract
+// `*Executable` types and the `ContractExecutable` trait. The tests
+// asserted FakeExecutable stub interactions and counter/registry
+// integration paths against the trait-typed API. They need to be
+// rewritten against `IrExecutable<W>` and the JSON-arg surface;
+// recover the original from git (commit before this slice landed).

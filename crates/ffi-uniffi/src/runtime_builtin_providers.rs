@@ -35,7 +35,9 @@ use std::time::Duration;
 
 use moonproof_runtime::providers as rt;
 use moonproof_runtime::providers::ContractProviders as RustContractProviders;
-use moonproof_runtime::types::{CoinPublicKey as RustCoinPublicKey, EncPublicKey as RustEncPublicKey};
+use moonproof_runtime::types::{
+    CoinPublicKey as RustCoinPublicKey, EncPublicKey as RustEncPublicKey,
+};
 
 use crate::error::IndexerError;
 use crate::node::{NodeClient, SubmissionStage};
@@ -191,11 +193,12 @@ impl IndexerPublicDataProvider {
     /// with `/api/v4/graphql`; a full GraphQL URL is used as-is.
     #[uniffi::constructor]
     pub fn new(base_url: String) -> Result<Arc<Self>, IndexerError> {
-        let provider = rt::indexer_public_data::IndexerPublicDataProvider::new(&base_url).map_err(
-            |e| IndexerError::Http {
-                details: e.to_string(),
-            },
-        )?;
+        let provider =
+            rt::indexer_public_data::IndexerPublicDataProvider::new(&base_url).map_err(|e| {
+                IndexerError::Http {
+                    details: e.to_string(),
+                }
+            })?;
         Ok(Arc::new(Self {
             inner: Arc::new(provider),
         }))
@@ -217,7 +220,6 @@ impl IndexerPublicDataProvider {
             inner: Arc::new(provider),
         }))
     }
-
 }
 
 impl IndexerPublicDataProvider {
@@ -260,9 +262,7 @@ impl MoonproofProofProvider {
         self: Arc<Self>,
         zk_config: Arc<FileSystemZkConfigProvider>,
     ) -> Arc<Self> {
-        let next = (*self.inner)
-            .clone()
-            .with_zk_config(zk_config.as_runtime());
+        let next = (*self.inner).clone().with_zk_config(zk_config.as_runtime());
         Arc::new(Self {
             inner: Arc::new(next),
         })
@@ -382,8 +382,10 @@ impl ContractProvidersBuilder {
         self: Arc<Self>,
         provider: Arc<InMemoryPrivateStateProvider>,
     ) -> Arc<Self> {
-        self.state.lock().expect("builder mutex poisoned").private_state =
-            Some(provider.as_runtime());
+        self.state
+            .lock()
+            .expect("builder mutex poisoned")
+            .private_state = Some(provider.as_runtime());
         self
     }
 
@@ -391,9 +393,10 @@ impl ContractProvidersBuilder {
         self: Arc<Self>,
         provider: Box<dyn FfiPrivateStateProvider>,
     ) -> Arc<Self> {
-        self.state.lock().expect("builder mutex poisoned").private_state = Some(Arc::new(
-            PrivateStateProviderAdapter::new(provider),
-        ));
+        self.state
+            .lock()
+            .expect("builder mutex poisoned")
+            .private_state = Some(Arc::new(PrivateStateProviderAdapter::new(provider)));
         self
     }
 
@@ -405,17 +408,18 @@ impl ContractProvidersBuilder {
         self: Arc<Self>,
         provider: Arc<IndexerPublicDataProvider>,
     ) -> Arc<Self> {
-        self.state.lock().expect("builder mutex poisoned").public_data =
-            Some(provider.as_runtime());
+        self.state
+            .lock()
+            .expect("builder mutex poisoned")
+            .public_data = Some(provider.as_runtime());
         self
     }
 
-    pub fn set_public_data(
-        self: Arc<Self>,
-        provider: Box<dyn FfiPublicDataProvider>,
-    ) -> Arc<Self> {
-        self.state.lock().expect("builder mutex poisoned").public_data =
-            Some(Arc::new(PublicDataProviderAdapter::new(provider)));
+    pub fn set_public_data(self: Arc<Self>, provider: Box<dyn FfiPublicDataProvider>) -> Arc<Self> {
+        self.state
+            .lock()
+            .expect("builder mutex poisoned")
+            .public_data = Some(Arc::new(PublicDataProviderAdapter::new(provider)));
         self
     }
 
@@ -427,15 +431,11 @@ impl ContractProvidersBuilder {
         self: Arc<Self>,
         provider: Arc<FileSystemZkConfigProvider>,
     ) -> Arc<Self> {
-        self.state.lock().expect("builder mutex poisoned").zk_config =
-            Some(provider.as_runtime());
+        self.state.lock().expect("builder mutex poisoned").zk_config = Some(provider.as_runtime());
         self
     }
 
-    pub fn set_zk_config(
-        self: Arc<Self>,
-        provider: Box<dyn FfiZkConfigProvider>,
-    ) -> Arc<Self> {
+    pub fn set_zk_config(self: Arc<Self>, provider: Box<dyn FfiZkConfigProvider>) -> Arc<Self> {
         self.state.lock().expect("builder mutex poisoned").zk_config =
             Some(Arc::new(ZkConfigProviderAdapter::new(provider)));
         self
@@ -449,8 +449,7 @@ impl ContractProvidersBuilder {
         self: Arc<Self>,
         provider: Arc<MoonproofProofProvider>,
     ) -> Arc<Self> {
-        self.state.lock().expect("builder mutex poisoned").proof =
-            Some(provider.as_runtime());
+        self.state.lock().expect("builder mutex poisoned").proof = Some(provider.as_runtime());
         self
     }
 
@@ -464,10 +463,7 @@ impl ContractProvidersBuilder {
     // wallet
     // -----------------------------------------------------------------
 
-    pub fn use_facade_wallet(
-        self: Arc<Self>,
-        provider: Arc<FacadeWalletProvider>,
-    ) -> Arc<Self> {
+    pub fn use_facade_wallet(self: Arc<Self>, provider: Arc<FacadeWalletProvider>) -> Arc<Self> {
         let mut s = self.state.lock().expect("builder mutex poisoned");
         s.wallet_builtin = Some(provider.as_runtime());
         s.wallet_callback = None;
@@ -491,8 +487,7 @@ impl ContractProvidersBuilder {
         self: Arc<Self>,
         provider: Arc<NodeClientMidnightProvider>,
     ) -> Arc<Self> {
-        self.state.lock().expect("builder mutex poisoned").midnight =
-            Some(provider.as_runtime());
+        self.state.lock().expect("builder mutex poisoned").midnight = Some(provider.as_runtime());
         self
     }
 

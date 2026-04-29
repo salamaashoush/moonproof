@@ -24,7 +24,8 @@ use moonproof_indexer_client::subscription::{
     DustNullifierStream as RustDustNullifierStream,
     ShieldedNullifierStream as RustShieldedNullifierStream,
     ShieldedTxStream as RustShieldedTxStream, SubscriptionError,
-    UnshieldedTxStream as RustUnshieldedTxStream, ZswapLedgerEventStream as RustZswapLedgerEventStream,
+    UnshieldedTxStream as RustUnshieldedTxStream,
+    ZswapLedgerEventStream as RustZswapLedgerEventStream,
 };
 use moonproof_indexer_client::{
     BlockTickRaw as RustBlockTickRaw, BlockTickTransactionRef as RustBlockTickTransactionRef,
@@ -33,9 +34,9 @@ use moonproof_indexer_client::{
     DustGenerationsProgressRaw as RustDustGenerationsProgressRaw,
     DustGenerationsTickRaw as RustDustGenerationsTickRaw,
     DustNullifierMatchRaw as RustDustNullifierMatchRaw,
-    ShieldedNullifierMatchRaw as RustShieldedNullifierMatchRaw,
-    ShieldedTxRaw as RustShieldedTxRaw, UnshieldedTxRaw as RustUnshieldedTxRaw,
-    UnshieldedUtxoRaw as RustUnshieldedUtxoRaw, ZswapLedgerEventRaw as RustZswapLedgerEventRaw,
+    ShieldedNullifierMatchRaw as RustShieldedNullifierMatchRaw, ShieldedTxRaw as RustShieldedTxRaw,
+    UnshieldedTxRaw as RustUnshieldedTxRaw, UnshieldedUtxoRaw as RustUnshieldedUtxoRaw,
+    ZswapLedgerEventRaw as RustZswapLedgerEventRaw,
 };
 use tokio::sync::Mutex as AsyncMutex;
 

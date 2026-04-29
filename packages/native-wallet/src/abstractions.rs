@@ -183,17 +183,19 @@ impl TryFrom<SyncProgress> for RustSyncProgress {
     type Error = napi::Error;
     fn try_from(v: SyncProgress) -> napi::Result<Self> {
         Ok(Self {
-            applied_index: v
-                .applied_index
-                .parse()
-                .map_err(|e| napi::Error::from_reason(format!("SyncProgress.applied_index: {e}")))?,
+            applied_index: v.applied_index.parse().map_err(|e| {
+                napi::Error::from_reason(format!("SyncProgress.applied_index: {e}"))
+            })?,
             highest_relevant_wallet_index: v.highest_relevant_wallet_index.parse().map_err(
-                |e| napi::Error::from_reason(format!("SyncProgress.highest_relevant_wallet_index: {e}")),
+                |e| {
+                    napi::Error::from_reason(format!(
+                        "SyncProgress.highest_relevant_wallet_index: {e}"
+                    ))
+                },
             )?,
-            highest_index: v
-                .highest_index
-                .parse()
-                .map_err(|e| napi::Error::from_reason(format!("SyncProgress.highest_index: {e}")))?,
+            highest_index: v.highest_index.parse().map_err(|e| {
+                napi::Error::from_reason(format!("SyncProgress.highest_index: {e}"))
+            })?,
             highest_relevant_index: v.highest_relevant_index.parse().map_err(|e| {
                 napi::Error::from_reason(format!("SyncProgress.highest_relevant_index: {e}"))
             })?,

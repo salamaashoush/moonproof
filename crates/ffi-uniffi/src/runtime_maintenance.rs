@@ -108,7 +108,10 @@ pub async fn submit_insert_verifier_key_tx(
     options: SubmitInsertVerifierKeyTxOptions,
 ) -> Result<FinalizedTxData, RuntimeError> {
     let opts = RustInsertOpts {
-        contract_address: options.contract_address.into_rust().map_err(RuntimeError::from)?,
+        contract_address: options
+            .contract_address
+            .into_rust()
+            .map_err(RuntimeError::from)?,
         circuit_id: options.circuit_id.into(),
         new_vk: options.new_vk.into(),
         current_time: Timestamp::from_secs(options.current_time_secs),
@@ -144,7 +147,10 @@ pub async fn submit_remove_verifier_key_tx(
     options: SubmitRemoveVerifierKeyTxOptions,
 ) -> Result<FinalizedTxData, RuntimeError> {
     let opts = RustRemoveOpts {
-        contract_address: options.contract_address.into_rust().map_err(RuntimeError::from)?,
+        contract_address: options
+            .contract_address
+            .into_rust()
+            .map_err(RuntimeError::from)?,
         circuit_id: options.circuit_id.into(),
         current_time: Timestamp::from_secs(options.current_time_secs),
         network_id: options.network_id,
@@ -186,7 +192,10 @@ pub async fn submit_replace_authority_tx(
         .into_rust()
         .map_err(RuntimeError::from)?;
     let opts = RustReplaceOpts {
-        contract_address: options.contract_address.into_rust().map_err(RuntimeError::from)?,
+        contract_address: options
+            .contract_address
+            .into_rust()
+            .map_err(RuntimeError::from)?,
         new_authority,
         current_time: Timestamp::from_secs(options.current_time_secs),
         network_id: options.network_id,
@@ -217,9 +226,7 @@ pub fn ttl_one_hour_secs(current_time_secs: u64) -> u64 {
 /// [`moonproof_runtime::contract_address_to_hex`] but takes the FFI
 /// byte-wrapper shape.
 #[uniffi::export]
-pub fn contract_address_to_hex(
-    address: ContractAddressBytes,
-) -> Result<String, RuntimeError> {
+pub fn contract_address_to_hex(address: ContractAddressBytes) -> Result<String, RuntimeError> {
     let addr = address.into_rust().map_err(RuntimeError::from)?;
     Ok(moonproof_runtime::contract_address_to_hex(&addr))
 }

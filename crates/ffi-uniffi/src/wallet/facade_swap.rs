@@ -38,13 +38,9 @@ use crate::wallet::facade_transfer::UnprovenTransactionRecipe;
 use crate::wallet::midnight_keys::DustSecretKey;
 
 type Db = InMemoryDB;
-type UnprovenTransaction =
-    Transaction<Signature, ProofPreimageMarker, PedersenRandomness, Db>;
+type UnprovenTransaction = Transaction<Signature, ProofPreimageMarker, PedersenRandomness, Db>;
 
-fn ser<T: Serializable + Tagged>(
-    value: &T,
-    context: &'static str,
-) -> Result<Vec<u8>, WalletError> {
+fn ser<T: Serializable + Tagged>(value: &T, context: &'static str) -> Result<Vec<u8>, WalletError> {
     let mut buf = Vec::with_capacity(4096);
     tagged_serialize(value, &mut buf).map_err(|e| WalletError::Serialization {
         details: format!("{context}: {e}"),
@@ -161,4 +157,3 @@ pub fn build_init_swap_recipe(
         ))
     })
 }
-

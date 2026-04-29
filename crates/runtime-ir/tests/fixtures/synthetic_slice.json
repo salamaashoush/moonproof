@@ -1,0 +1,778 @@
+{
+  "schema-version": 1,
+  "compiler-version": "0.31.101",
+  "language-version": "0.23.101",
+  "runtime-version": "0.16.0",
+  "ledger": [
+    {
+      "name": "first_two",
+      "index": 0,
+      "exported": true,
+      "storage": "Cell",
+      "type": {
+        "type-name": "Vector",
+        "length": 2,
+        "type": {
+          "type-name": "Uint",
+          "maxval": 255
+        }
+      }
+    },
+    {
+      "name": "middle_field",
+      "index": 1,
+      "exported": true,
+      "storage": "Cell",
+      "type": {
+        "type-name": "Vector",
+        "length": 3,
+        "type": {
+          "type-name": "Field"
+        }
+      }
+    },
+    {
+      "name": "result_bytes",
+      "index": 2,
+      "exported": true,
+      "storage": "Cell",
+      "type": {
+        "type-name": "Bytes",
+        "length": 3
+      }
+    }
+  ],
+  "witnesses": [
+  ],
+  "natives": [
+  ],
+  "kernels": [
+  ],
+  "circuits": [
+    {
+      "name": "slice_vector",
+      "internal-name": "slice_vector",
+      "exported": true,
+      "pure": false,
+      "proof": true,
+      "arguments": [
+        {
+          "name": "xs",
+          "type": {
+            "type-name": "Vector",
+            "length": 5,
+            "type": {
+              "type-name": "Uint",
+              "maxval": 255
+            }
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "Tuple",
+        "types": [
+        ]
+      },
+      "body": {
+        "stmt": "seq",
+        "items": [
+          {
+            "stmt": "seq",
+            "items": [
+              {
+                "stmt": "const",
+                "binding": {
+                  "name": "window",
+                  "type": {
+                    "type-name": "Vector",
+                    "length": 2,
+                    "type": {
+                      "type-name": "Uint",
+                      "maxval": 255
+                    }
+                  }
+                },
+                "value": {
+                  "expr": "tuple-slice",
+                  "value": {
+                    "expr": "var",
+                    "name": "xs"
+                  },
+                  "start": 1,
+                  "length": 2,
+                  "result-type": {
+                    "type-name": "Vector",
+                    "length": 5,
+                    "type": {
+                      "type-name": "Uint",
+                      "maxval": 255
+                    }
+                  }
+                }
+              },
+              {
+                "stmt": "expr",
+                "value": {
+                  "expr": "adt-op",
+                  "adt": "Cell",
+                  "operation": "write",
+                  "op-class": "write",
+                  "field": "first_two",
+                  "field-path": [
+                    {
+                      "kind": "literal",
+                      "index": 0
+                    }
+                  ],
+                  "arguments": [
+                    {
+                      "expr": "var",
+                      "name": "window"
+                    }
+                  ],
+                  "result-type": {
+                    "type-name": "Tuple",
+                    "types": [
+                    ]
+                  },
+                  "vm-ops": [
+                    {
+                      "op": "push",
+                      "storage": false,
+                      "value": {
+                        "vm": "state-value",
+                        "kind": "cell",
+                        "value": {
+                          "vm": "align",
+                          "value": 0,
+                          "bytes": 1
+                        }
+                      }
+                    },
+                    {
+                      "op": "push",
+                      "storage": true,
+                      "value": {
+                        "vm": "state-value",
+                        "kind": "cell",
+                        "value": {
+                          "vm": "ref",
+                          "type": {
+                            "type-name": "Vector",
+                            "length": 2,
+                            "type": {
+                              "type-name": "Uint",
+                              "maxval": 255
+                            }
+                          },
+                          "value": {
+                            "expr": "var",
+                            "name": "window"
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "op": "ins",
+                      "cached": false,
+                      "n": 1
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "stmt": "expr",
+            "value": {
+              "expr": "tuple",
+              "items": [
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "slice_fields",
+      "internal-name": "slice_fields",
+      "exported": true,
+      "pure": false,
+      "proof": true,
+      "arguments": [
+        {
+          "name": "xs",
+          "type": {
+            "type-name": "Vector",
+            "length": 6,
+            "type": {
+              "type-name": "Field"
+            }
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "Tuple",
+        "types": [
+        ]
+      },
+      "body": {
+        "stmt": "seq",
+        "items": [
+          {
+            "stmt": "seq",
+            "items": [
+              {
+                "stmt": "const",
+                "binding": {
+                  "name": "window",
+                  "type": {
+                    "type-name": "Vector",
+                    "length": 3,
+                    "type": {
+                      "type-name": "Field"
+                    }
+                  }
+                },
+                "value": {
+                  "expr": "tuple-slice",
+                  "value": {
+                    "expr": "var",
+                    "name": "xs"
+                  },
+                  "start": 2,
+                  "length": 3,
+                  "result-type": {
+                    "type-name": "Vector",
+                    "length": 6,
+                    "type": {
+                      "type-name": "Field"
+                    }
+                  }
+                }
+              },
+              {
+                "stmt": "expr",
+                "value": {
+                  "expr": "adt-op",
+                  "adt": "Cell",
+                  "operation": "write",
+                  "op-class": "write",
+                  "field": "middle_field",
+                  "field-path": [
+                    {
+                      "kind": "literal",
+                      "index": 1
+                    }
+                  ],
+                  "arguments": [
+                    {
+                      "expr": "var",
+                      "name": "window"
+                    }
+                  ],
+                  "result-type": {
+                    "type-name": "Tuple",
+                    "types": [
+                    ]
+                  },
+                  "vm-ops": [
+                    {
+                      "op": "push",
+                      "storage": false,
+                      "value": {
+                        "vm": "state-value",
+                        "kind": "cell",
+                        "value": {
+                          "vm": "align",
+                          "value": 1,
+                          "bytes": 1
+                        }
+                      }
+                    },
+                    {
+                      "op": "push",
+                      "storage": true,
+                      "value": {
+                        "vm": "state-value",
+                        "kind": "cell",
+                        "value": {
+                          "vm": "ref",
+                          "type": {
+                            "type-name": "Vector",
+                            "length": 3,
+                            "type": {
+                              "type-name": "Field"
+                            }
+                          },
+                          "value": {
+                            "expr": "var",
+                            "name": "window"
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "op": "ins",
+                      "cached": false,
+                      "n": 1
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "stmt": "expr",
+            "value": {
+              "expr": "tuple",
+              "items": [
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "slice_bytes",
+      "internal-name": "slice_bytes",
+      "exported": true,
+      "pure": false,
+      "proof": true,
+      "arguments": [
+        {
+          "name": "input",
+          "type": {
+            "type-name": "Bytes",
+            "length": 8
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "Tuple",
+        "types": [
+        ]
+      },
+      "body": {
+        "stmt": "seq",
+        "items": [
+          {
+            "stmt": "seq",
+            "items": [
+              {
+                "stmt": "const",
+                "binding": {
+                  "name": "window",
+                  "type": {
+                    "type-name": "Bytes",
+                    "length": 3
+                  }
+                },
+                "value": {
+                  "expr": "bytes-slice",
+                  "value": {
+                    "expr": "var",
+                    "name": "input"
+                  },
+                  "start": {
+                    "expr": "literal",
+                    "value": 2
+                  },
+                  "length": 3,
+                  "result-type": {
+                    "type-name": "Bytes",
+                    "length": 8
+                  }
+                }
+              },
+              {
+                "stmt": "expr",
+                "value": {
+                  "expr": "adt-op",
+                  "adt": "Cell",
+                  "operation": "write",
+                  "op-class": "write",
+                  "field": "result_bytes",
+                  "field-path": [
+                    {
+                      "kind": "literal",
+                      "index": 2
+                    }
+                  ],
+                  "arguments": [
+                    {
+                      "expr": "var",
+                      "name": "window"
+                    }
+                  ],
+                  "result-type": {
+                    "type-name": "Tuple",
+                    "types": [
+                    ]
+                  },
+                  "vm-ops": [
+                    {
+                      "op": "push",
+                      "storage": false,
+                      "value": {
+                        "vm": "state-value",
+                        "kind": "cell",
+                        "value": {
+                          "vm": "align",
+                          "value": 2,
+                          "bytes": 1
+                        }
+                      }
+                    },
+                    {
+                      "op": "push",
+                      "storage": true,
+                      "value": {
+                        "vm": "state-value",
+                        "kind": "cell",
+                        "value": {
+                          "vm": "ref",
+                          "type": {
+                            "type-name": "Bytes",
+                            "length": 3
+                          },
+                          "value": {
+                            "expr": "var",
+                            "name": "window"
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "op": "ins",
+                      "cached": false,
+                      "n": 1
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "stmt": "expr",
+            "value": {
+              "expr": "tuple",
+              "items": [
+              ]
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "descriptors": {
+    "0": {
+      "type-name": "Bytes",
+      "length": 3
+    },
+    "1": {
+      "type-name": "Bytes",
+      "length": 8
+    },
+    "2": {
+      "type-name": "Uint",
+      "maxval": 255
+    },
+    "3": {
+      "type-name": "Vector",
+      "length": 2,
+      "type": {
+        "type-name": "Uint",
+        "maxval": 255
+      }
+    },
+    "4": {
+      "type-name": "Vector",
+      "length": 5,
+      "type": {
+        "type-name": "Uint",
+        "maxval": 255
+      }
+    },
+    "5": {
+      "type-name": "Field"
+    },
+    "6": {
+      "type-name": "Vector",
+      "length": 3,
+      "type": {
+        "type-name": "Field"
+      }
+    },
+    "7": {
+      "type-name": "Vector",
+      "length": 6,
+      "type": {
+        "type-name": "Field"
+      }
+    },
+    "8": {
+      "type-name": "Uint",
+      "maxval": "18446744073709551615"
+    },
+    "9": {
+      "type-name": "Boolean"
+    },
+    "10": {
+      "type-name": "Bytes",
+      "length": 32
+    },
+    "11": {
+      "type-name": "Struct",
+      "name": "Either",
+      "elements": [
+        {
+          "name": "is_left",
+          "type": {
+            "type-name": "Boolean"
+          }
+        },
+        {
+          "name": "left",
+          "type": {
+            "type-name": "Bytes",
+            "length": 32
+          }
+        },
+        {
+          "name": "right",
+          "type": {
+            "type-name": "Bytes",
+            "length": 32
+          }
+        }
+      ]
+    },
+    "12": {
+      "type-name": "Uint",
+      "maxval": "340282366920938463463374607431768211455"
+    },
+    "13": {
+      "type-name": "Struct",
+      "name": "ContractAddress",
+      "elements": [
+        {
+          "name": "bytes",
+          "type": {
+            "type-name": "Bytes",
+            "length": 32
+          }
+        }
+      ]
+    }
+  },
+  "constructor": {
+    "arguments": [
+    ],
+    "initial-state": {
+      "kind": "array",
+      "items": [
+        {
+          "kind": "null"
+        },
+        {
+          "kind": "null"
+        },
+        {
+          "kind": "null"
+        }
+      ]
+    },
+    "init-ops": [
+      {
+        "expr": "adt-op",
+        "adt": "Cell",
+        "operation": "resetToDefault",
+        "op-class": "remove",
+        "field": "first_two",
+        "field-path": [
+          {
+            "kind": "literal",
+            "index": 0
+          }
+        ],
+        "arguments": [
+        ],
+        "result-type": {
+          "type-name": "Tuple",
+          "types": [
+          ]
+        },
+        "vm-ops": [
+          {
+            "op": "push",
+            "storage": false,
+            "value": {
+              "vm": "state-value",
+              "kind": "cell",
+              "value": {
+                "vm": "align",
+                "value": 0,
+                "bytes": 1
+              }
+            }
+          },
+          {
+            "op": "push",
+            "storage": true,
+            "value": {
+              "vm": "state-value",
+              "kind": "cell",
+              "value": {
+                "vm": "null",
+                "type": {
+                  "type-name": "Vector",
+                  "length": 2,
+                  "type": {
+                    "type-name": "Uint",
+                    "maxval": 255
+                  }
+                }
+              }
+            }
+          },
+          {
+            "op": "ins",
+            "cached": false,
+            "n": 1
+          }
+        ]
+      },
+      {
+        "expr": "adt-op",
+        "adt": "Cell",
+        "operation": "resetToDefault",
+        "op-class": "remove",
+        "field": "middle_field",
+        "field-path": [
+          {
+            "kind": "literal",
+            "index": 1
+          }
+        ],
+        "arguments": [
+        ],
+        "result-type": {
+          "type-name": "Tuple",
+          "types": [
+          ]
+        },
+        "vm-ops": [
+          {
+            "op": "push",
+            "storage": false,
+            "value": {
+              "vm": "state-value",
+              "kind": "cell",
+              "value": {
+                "vm": "align",
+                "value": 1,
+                "bytes": 1
+              }
+            }
+          },
+          {
+            "op": "push",
+            "storage": true,
+            "value": {
+              "vm": "state-value",
+              "kind": "cell",
+              "value": {
+                "vm": "null",
+                "type": {
+                  "type-name": "Vector",
+                  "length": 3,
+                  "type": {
+                    "type-name": "Field"
+                  }
+                }
+              }
+            }
+          },
+          {
+            "op": "ins",
+            "cached": false,
+            "n": 1
+          }
+        ]
+      },
+      {
+        "expr": "adt-op",
+        "adt": "Cell",
+        "operation": "resetToDefault",
+        "op-class": "remove",
+        "field": "result_bytes",
+        "field-path": [
+          {
+            "kind": "literal",
+            "index": 2
+          }
+        ],
+        "arguments": [
+        ],
+        "result-type": {
+          "type-name": "Tuple",
+          "types": [
+          ]
+        },
+        "vm-ops": [
+          {
+            "op": "push",
+            "storage": false,
+            "value": {
+              "vm": "state-value",
+              "kind": "cell",
+              "value": {
+                "vm": "align",
+                "value": 2,
+                "bytes": 1
+              }
+            }
+          },
+          {
+            "op": "push",
+            "storage": true,
+            "value": {
+              "vm": "state-value",
+              "kind": "cell",
+              "value": {
+                "vm": "null",
+                "type": {
+                  "type-name": "Bytes",
+                  "length": 3
+                }
+              }
+            }
+          },
+          {
+            "op": "ins",
+            "cached": false,
+            "n": 1
+          }
+        ]
+      }
+    ],
+    "register-operations": [
+      "slice_bytes",
+      "slice_fields",
+      "slice_vector"
+    ],
+    "body": {
+      "stmt": "expr",
+      "value": {
+        "expr": "tuple",
+        "items": [
+        ]
+      }
+    }
+  },
+  "external-contracts": [
+  ],
+  "pure-circuits": [
+  ]
+}

@@ -38,8 +38,7 @@ fn ser<T: midnight_serialize::Serializable + Tagged>(
     context: &'static str,
 ) -> Result<Buffer> {
     let mut buf = Vec::with_capacity(4096);
-    tagged_serialize(value, &mut buf)
-        .map_err(|e| Error::from_reason(format!("{context}: {e}")))?;
+    tagged_serialize(value, &mut buf).map_err(|e| Error::from_reason(format!("{context}: {e}")))?;
     Ok(Buffer::from(buf))
 }
 

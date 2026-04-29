@@ -9,7 +9,9 @@ use std::sync::Arc;
 
 use midnight_serialize::tagged_deserialize;
 use midnight_transient_crypto::curve::Fr as RustFr;
-use midnight_transient_crypto::proofs::{ProofPreimage, ProvingKeyMaterial as RustProvingKeyMaterial};
+use midnight_transient_crypto::proofs::{
+    ProofPreimage, ProvingKeyMaterial as RustProvingKeyMaterial,
+};
 use moonproof_prover::{IrSource as RustIrSource, ProofPreimageVersioned, ProverEngine};
 
 use crate::error::ProverError;
@@ -141,11 +143,11 @@ impl Prover {
 
         let key_material = proving_key_material
             .map(|bytes| {
-                tagged_deserialize::<RustProvingKeyMaterial>(Cursor::new(&bytes[..])).map_err(
-                    |e| ProverError::Deserialization {
+                tagged_deserialize::<RustProvingKeyMaterial>(Cursor::new(&bytes[..])).map_err(|e| {
+                    ProverError::Deserialization {
                         details: format!("decode proving key material: {e}"),
-                    },
-                )
+                    }
+                })
             })
             .transpose()?;
 

@@ -36,10 +36,7 @@ use crate::wallet::midnight_keys::DustSecretKey;
 
 type Db = InMemoryDB;
 
-fn ser<T: Serializable + Tagged>(
-    value: &T,
-    context: &'static str,
-) -> Result<Vec<u8>, WalletError> {
+fn ser<T: Serializable + Tagged>(value: &T, context: &'static str) -> Result<Vec<u8>, WalletError> {
     let mut buf = Vec::with_capacity(512);
     tagged_serialize(value, &mut buf).map_err(|e| WalletError::Serialization {
         details: format!("{context}: {e}"),
@@ -57,8 +54,7 @@ fn ser<T: Serializable + Tagged>(
 /// committing to a state mutation.
 #[uniffi::export]
 pub fn decode_dust_event(hex_event: String) -> Result<Vec<u8>, WalletError> {
-    let event: Event<Db> =
-        rust::decode_dust_event(&hex_event).map_err(WalletError::from)?;
+    let event: Event<Db> = rust::decode_dust_event(&hex_event).map_err(WalletError::from)?;
     ser(&event, "decode_dust_event")
 }
 
@@ -108,9 +104,13 @@ pub fn dust_state_apply_events_with_changes(
 ) -> Result<Vec<DustStateChangesBytes>, WalletError> {
     let dsk = secret_key.inner.clone();
     let snap = state.snapshot();
-    let (next, changes) =
-        rust::replay_hex_events(snap, &dsk, &hex_events, Timestamp::from_secs(current_time_secs))
-            .map_err(WalletError::from)?;
+    let (next, changes) = rust::replay_hex_events(
+        snap,
+        &dsk,
+        &hex_events,
+        Timestamp::from_secs(current_time_secs),
+    )
+    .map_err(WalletError::from)?;
     state.replace_inner(next);
     changes_to_bytes(changes)
 }
@@ -166,4 +166,3 @@ pub fn dust_state_spend_coins(
         .map(|s| ser(s, "dust_state_spend_coins.spend"))
         .collect()
 }
-

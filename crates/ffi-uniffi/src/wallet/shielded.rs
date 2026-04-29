@@ -166,10 +166,8 @@ impl ShieldedState {
     /// tagged-serialized `Info`) under this wallet's coin public key.
     /// Returns the tagged-serialized `Commitment`.
     pub fn commitment_for(&self, coin_bytes: Vec<u8>) -> Result<Vec<u8>, WalletError> {
-        let coin = de_tagged::<midnight_coin_structure::coin::Info>(
-            &coin_bytes,
-            "commitment_for(coin)",
-        )?;
+        let coin =
+            de_tagged::<midnight_coin_structure::coin::Info>(&coin_bytes, "commitment_for(coin)")?;
         let c = self.read(|s| s.commitment_for(&coin));
         ser_tagged(&c, "commitment_for(commitment)")
     }
@@ -189,19 +187,17 @@ impl ShieldedState {
     /// `update_bytes` is a tagged-serialized
     /// `midnight_transient_crypto::merkle_tree::MerkleTreeCollapsedUpdate`.
     pub fn apply_collapsed_update(&self, update_bytes: Vec<u8>) -> Result<(), WalletError> {
-        let update = de_tagged::<
-            midnight_transient_crypto::merkle_tree::MerkleTreeCollapsedUpdate,
-        >(&update_bytes, "apply_collapsed_update(update)")?;
-        let mut g = self
-            .inner
-            .lock()
-            .expect("ShieldedState mutex poisoned");
-        let next = g
-            .clone()
-            .apply_collapsed_update(&update)
-            .map_err(|e| WalletError::ShieldedSync {
-                details: format!("apply_collapsed_update: {e}"),
-            })?;
+        let update = de_tagged::<midnight_transient_crypto::merkle_tree::MerkleTreeCollapsedUpdate>(
+            &update_bytes,
+            "apply_collapsed_update(update)",
+        )?;
+        let mut g = self.inner.lock().expect("ShieldedState mutex poisoned");
+        let next =
+            g.clone()
+                .apply_collapsed_update(&update)
+                .map_err(|e| WalletError::ShieldedSync {
+                    details: format!("apply_collapsed_update: {e}"),
+                })?;
         *g = next;
         Ok(())
     }
@@ -216,18 +212,18 @@ impl ShieldedState {
         offer_bytes: Vec<u8>,
     ) -> Result<(), WalletError> {
         let offer = de_tagged::<
-            midnight_zswap::Offer<midnight_transient_crypto::proofs::Proof, midnight_storage::db::InMemoryDB>,
+            midnight_zswap::Offer<
+                midnight_transient_crypto::proofs::Proof,
+                midnight_storage::db::InMemoryDB,
+            >,
         >(&offer_bytes, "apply_offer(offer)")?;
-        let mut g = self
-            .inner
-            .lock()
-            .expect("ShieldedState mutex poisoned");
-        let next = g
-            .clone()
-            .apply(&secret_keys.inner, &offer)
-            .map_err(|e| WalletError::ShieldedSync {
-                details: format!("apply_offer: {e}"),
-            })?;
+        let mut g = self.inner.lock().expect("ShieldedState mutex poisoned");
+        let next =
+            g.clone()
+                .apply(&secret_keys.inner, &offer)
+                .map_err(|e| WalletError::ShieldedSync {
+                    details: format!("apply_offer: {e}"),
+                })?;
         *g = next;
         Ok(())
     }
@@ -236,12 +232,12 @@ impl ShieldedState {
     /// and pending outputs that show up in the offer.
     pub fn apply_failed_offer(&self, offer_bytes: Vec<u8>) -> Result<(), WalletError> {
         let offer = de_tagged::<
-            midnight_zswap::Offer<midnight_transient_crypto::proofs::Proof, midnight_storage::db::InMemoryDB>,
+            midnight_zswap::Offer<
+                midnight_transient_crypto::proofs::Proof,
+                midnight_storage::db::InMemoryDB,
+            >,
         >(&offer_bytes, "apply_failed_offer(offer)")?;
-        let mut g = self
-            .inner
-            .lock()
-            .expect("ShieldedState mutex poisoned");
+        let mut g = self.inner.lock().expect("ShieldedState mutex poisoned");
         let next = g.clone().apply_failed(&offer);
         *g = next;
         Ok(())
@@ -251,10 +247,8 @@ impl ShieldedState {
     /// we're emitting to ourselves). `coin_bytes` is a tagged-
     /// serialized `Info`.
     pub fn watch_for(&self, coin_bytes: Vec<u8>) -> Result<(), WalletError> {
-        let coin = de_tagged::<midnight_coin_structure::coin::Info>(
-            &coin_bytes,
-            "watch_for(coin)",
-        )?;
+        let coin =
+            de_tagged::<midnight_coin_structure::coin::Info>(&coin_bytes, "watch_for(coin)")?;
         self.mutate(|s| s.watch_for(&coin));
         Ok(())
     }
@@ -286,8 +280,10 @@ fn ser_tagged<T: midnight_serialize::Serializable + midnight_serialize::Tagged>(
     context: &'static str,
 ) -> Result<Vec<u8>, WalletError> {
     let mut buf = Vec::with_capacity(64);
-    midnight_serialize::tagged_serialize(value, &mut buf).map_err(|e| WalletError::Serialization {
-        details: format!("{context}: {e}"),
+    midnight_serialize::tagged_serialize(value, &mut buf).map_err(|e| {
+        WalletError::Serialization {
+            details: format!("{context}: {e}"),
+        }
     })?;
     Ok(buf)
 }
@@ -330,21 +326,25 @@ fn parse_token_type(hex_str: &str) -> Result<RustShieldedTokenType, WalletError>
     let bytes = hex::decode(hex_str).map_err(|e| WalletError::InvalidTokenType {
         details: format!("token_type_hex `{hex_str}`: {e}"),
     })?;
-    let arr = <[u8; 32]>::try_from(bytes.as_slice()).map_err(|_| WalletError::InvalidTokenType {
-        details: format!(
-            "token_type_hex `{hex_str}` decoded to {} bytes; expected 32",
-            bytes.len()
-        ),
-    })?;
+    let arr =
+        <[u8; 32]>::try_from(bytes.as_slice()).map_err(|_| WalletError::InvalidTokenType {
+            details: format!(
+                "token_type_hex `{hex_str}` decoded to {} bytes; expected 32",
+                bytes.len()
+            ),
+        })?;
     Ok(RustShieldedTokenType(HashOutput(arr)))
 }
 
 impl TryFrom<ShieldedTransfer> for RustShieldedTransfer {
     type Error = WalletError;
     fn try_from(v: ShieldedTransfer) -> Result<Self, Self::Error> {
-        let amount = v.amount.parse::<u128>().map_err(|e| WalletError::InvalidAmount {
-            details: format!("ShieldedTransfer.amount: {e}"),
-        })?;
+        let amount = v
+            .amount
+            .parse::<u128>()
+            .map_err(|e| WalletError::InvalidAmount {
+                details: format!("ShieldedTransfer.amount: {e}"),
+            })?;
         let token = parse_token_type(&v.token_type_hex)?;
         let recipient: RustShieldedAddress = v.recipient.into_rust();
         Ok(RustShieldedTransfer::new(amount, token, recipient))

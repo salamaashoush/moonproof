@@ -60,11 +60,12 @@ pub mod deploy;
 pub mod deploy_contract;
 pub mod error;
 pub mod executable;
-pub mod executables;
 pub mod fee_balancing;
 pub mod find_deployed_contract;
 pub mod get_states;
 pub mod get_unshielded_balances;
+pub mod ir;
+pub mod ir_executable;
 pub mod maintenance;
 pub mod providers;
 pub mod query;
@@ -121,18 +122,16 @@ pub use transaction::{
     TransactionContextImpl,
 };
 
-// Executable trait + bundled concrete contracts. Downstream callers
-// that author their own contracts will mainly extend
-// [`ContractExecutable`].
+// Off-chain executor data types and the single executor type
+// (`IrExecutable<W>`). There is no per-contract typed `*Executable`
+// anymore — every contract goes through the IR-driven executor.
 pub use executable::{
-    CircuitCallContext, ConstructorContext, ContractExecutable, ExecuteCircuitResult,
-    InitializeResult,
+    CircuitCallContext, ConstructorContext, ExecuteCircuitResult, InitializeResult,
 };
-pub use executables::{
-    deposit_circuit_id, evolve_recipient_nonce, increment_by_circuit_id, increment_circuit_id,
-    mint_circuit_id, vault_recipient, withdraw_circuit_id, CounterExecutable, DepositArgs,
-    IncrementByArgs, MintArgs, MintExecutable, RegistryExecutable, VaultExecutable, WithdrawArgs,
-};
+pub use ir::descriptor::{decode_aligned_value_full, encode_literal};
+pub use ir::error::{IrDriverError, Result as IrResult};
+pub use ir::witnesses::{self, NoWitnesses, Witnesses};
+pub use ir_executable::IrExecutable;
 
 // Top-level deploy + find + maintenance entry points.
 pub use deploy_contract::{deploy_contract, DeployContractOptions, DeployedContract};

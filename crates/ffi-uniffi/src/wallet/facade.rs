@@ -10,7 +10,9 @@
 
 use std::sync::{Arc, Mutex};
 
-use moonproof_wallet::facade::{FacadeState as RustFacadeState, FacadeSyncProgress as RustFacadeSyncProgress};
+use moonproof_wallet::facade::{
+    FacadeState as RustFacadeState, FacadeSyncProgress as RustFacadeSyncProgress,
+};
 use moonproof_wallet::{NetworkId as RustNetworkId, ProtocolVersion as RustProtocolVersion};
 
 use crate::wallet::abstractions::{NetworkId, ProtocolVersion, SyncProgress};

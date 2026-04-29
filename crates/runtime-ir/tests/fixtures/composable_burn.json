@@ -1,0 +1,1130 @@
+{
+  "schema-version": 1,
+  "compiler-version": "0.31.101",
+  "language-version": "0.23.101",
+  "runtime-version": "0.16.0",
+  "ledger": [
+  ],
+  "witnesses": [
+  ],
+  "natives": [
+    {
+      "name": "persistentHash",
+      "host-symbol": "__compactRuntime.persistentHash",
+      "class": "circuit",
+      "arguments": [
+        {
+          "name": "value",
+          "type": {
+            "type-name": "Struct",
+            "name": "CoinPreimage",
+            "elements": [
+              {
+                "name": "domain_sep",
+                "type": {
+                  "type-name": "Bytes",
+                  "length": 21
+                }
+              },
+              {
+                "name": "info",
+                "type": {
+                  "type-name": "Struct",
+                  "name": "ShieldedCoinInfo",
+                  "elements": [
+                    {
+                      "name": "nonce",
+                      "type": {
+                        "type-name": "Bytes",
+                        "length": 32
+                      }
+                    },
+                    {
+                      "name": "color",
+                      "type": {
+                        "type-name": "Bytes",
+                        "length": 32
+                      }
+                    },
+                    {
+                      "name": "value",
+                      "type": {
+                        "type-name": "Uint",
+                        "maxval": "340282366920938463463374607431768211455"
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "dataType",
+                "type": {
+                  "type-name": "Boolean"
+                }
+              },
+              {
+                "name": "data",
+                "type": {
+                  "type-name": "Bytes",
+                  "length": 32
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "Bytes",
+        "length": 32
+      }
+    },
+    {
+      "name": "createZswapOutput",
+      "host-symbol": "__compactRuntime.createZswapOutput",
+      "class": "witness",
+      "arguments": [
+        {
+          "name": "coin",
+          "type": {
+            "type-name": "Struct",
+            "name": "ShieldedCoinInfo",
+            "elements": [
+              {
+                "name": "nonce",
+                "type": {
+                  "type-name": "Bytes",
+                  "length": 32
+                }
+              },
+              {
+                "name": "color",
+                "type": {
+                  "type-name": "Bytes",
+                  "length": 32
+                }
+              },
+              {
+                "name": "value",
+                "type": {
+                  "type-name": "Uint",
+                  "maxval": "340282366920938463463374607431768211455"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "recipient",
+          "type": {
+            "type-name": "Struct",
+            "name": "Either",
+            "elements": [
+              {
+                "name": "is_left",
+                "type": {
+                  "type-name": "Boolean"
+                }
+              },
+              {
+                "name": "left",
+                "type": {
+                  "type-name": "Struct",
+                  "name": "ZswapCoinPublicKey",
+                  "elements": [
+                    {
+                      "name": "bytes",
+                      "type": {
+                        "type-name": "Bytes",
+                        "length": 32
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "right",
+                "type": {
+                  "type-name": "Struct",
+                  "name": "ContractAddress",
+                  "elements": [
+                    {
+                      "name": "bytes",
+                      "type": {
+                        "type-name": "Bytes",
+                        "length": 32
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "Tuple",
+        "types": [
+        ]
+      }
+    }
+  ],
+  "kernels": [
+  ],
+  "circuits": [
+    {
+      "name": "right",
+      "internal-name": "right",
+      "exported": false,
+      "pure": true,
+      "proof": false,
+      "arguments": [
+        {
+          "name": "value",
+          "type": {
+            "type-name": "Struct",
+            "name": "ContractAddress",
+            "elements": [
+              {
+                "name": "bytes",
+                "type": {
+                  "type-name": "Bytes",
+                  "length": 32
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "Struct",
+        "name": "Either",
+        "elements": [
+          {
+            "name": "is_left",
+            "type": {
+              "type-name": "Boolean"
+            }
+          },
+          {
+            "name": "left",
+            "type": {
+              "type-name": "Struct",
+              "name": "ZswapCoinPublicKey",
+              "elements": [
+                {
+                  "name": "bytes",
+                  "type": {
+                    "type-name": "Bytes",
+                    "length": 32
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "name": "right",
+            "type": {
+              "type-name": "Struct",
+              "name": "ContractAddress",
+              "elements": [
+                {
+                  "name": "bytes",
+                  "type": {
+                    "type-name": "Bytes",
+                    "length": 32
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "body": {
+        "stmt": "expr",
+        "value": {
+          "expr": "new",
+          "type": {
+            "type-name": "Struct",
+            "name": "Either",
+            "elements": [
+              {
+                "name": "is_left",
+                "type": {
+                  "type-name": "Boolean"
+                }
+              },
+              {
+                "name": "left",
+                "type": {
+                  "type-name": "Struct",
+                  "name": "ZswapCoinPublicKey",
+                  "elements": [
+                    {
+                      "name": "bytes",
+                      "type": {
+                        "type-name": "Bytes",
+                        "length": 32
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "right",
+                "type": {
+                  "type-name": "Struct",
+                  "name": "ContractAddress",
+                  "elements": [
+                    {
+                      "name": "bytes",
+                      "type": {
+                        "type-name": "Bytes",
+                        "length": 32
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "arguments": [
+            {
+              "expr": "literal",
+              "value": false
+            },
+            {
+              "expr": "default",
+              "type": {
+                "type-name": "Struct",
+                "name": "ZswapCoinPublicKey",
+                "elements": [
+                  {
+                    "name": "bytes",
+                    "type": {
+                      "type-name": "Bytes",
+                      "length": 32
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "expr": "var",
+              "name": "value"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "receiveShielded",
+      "internal-name": "receiveShielded",
+      "exported": false,
+      "pure": false,
+      "proof": false,
+      "arguments": [
+        {
+          "name": "coin",
+          "type": {
+            "type-name": "Struct",
+            "name": "ShieldedCoinInfo",
+            "elements": [
+              {
+                "name": "nonce",
+                "type": {
+                  "type-name": "Bytes",
+                  "length": 32
+                }
+              },
+              {
+                "name": "color",
+                "type": {
+                  "type-name": "Bytes",
+                  "length": 32
+                }
+              },
+              {
+                "name": "value",
+                "type": {
+                  "type-name": "Uint",
+                  "maxval": "340282366920938463463374607431768211455"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "Tuple",
+        "types": [
+        ]
+      },
+      "body": {
+        "stmt": "seq",
+        "items": [
+          {
+            "stmt": "seq",
+            "items": [
+              {
+                "stmt": "const",
+                "binding": {
+                  "name": "recipient",
+                  "type": {
+                    "type-name": "Struct",
+                    "name": "Either",
+                    "elements": [
+                      {
+                        "name": "is_left",
+                        "type": {
+                          "type-name": "Boolean"
+                        }
+                      },
+                      {
+                        "name": "left",
+                        "type": {
+                          "type-name": "Struct",
+                          "name": "ZswapCoinPublicKey",
+                          "elements": [
+                            {
+                              "name": "bytes",
+                              "type": {
+                                "type-name": "Bytes",
+                                "length": 32
+                              }
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "name": "right",
+                        "type": {
+                          "type-name": "Struct",
+                          "name": "ContractAddress",
+                          "elements": [
+                            {
+                              "name": "bytes",
+                              "type": {
+                                "type-name": "Bytes",
+                                "length": 32
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                },
+                "value": {
+                  "expr": "call",
+                  "function": "right",
+                  "arguments": [
+                    {
+                      "expr": "adt-op",
+                      "adt": "Kernel",
+                      "operation": "self",
+                      "op-class": "read",
+                      "field": "kernel",
+                      "field-path": [
+                      ],
+                      "arguments": [
+                      ],
+                      "result-type": {
+                        "type-name": "Struct",
+                        "name": "ContractAddress",
+                        "elements": [
+                          {
+                            "name": "bytes",
+                            "type": {
+                              "type-name": "Bytes",
+                              "length": 32
+                            }
+                          }
+                        ]
+                      },
+                      "vm-ops": [
+                        {
+                          "op": "dup",
+                          "n": 2
+                        },
+                        {
+                          "op": "idx",
+                          "cached": true,
+                          "pushPath": false,
+                          "path": [
+                            {
+                              "vm": "align",
+                              "value": 0,
+                              "bytes": 1
+                            }
+                          ]
+                        },
+                        {
+                          "op": "popeq",
+                          "cached": true,
+                          "result": null
+                        }
+                      ]
+                    }
+                  ]
+                }
+              },
+              {
+                "stmt": "seq",
+                "items": [
+                  {
+                    "stmt": "expr",
+                    "value": {
+                      "expr": "call",
+                      "function": "createZswapOutput",
+                      "arguments": [
+                        {
+                          "expr": "var",
+                          "name": "coin"
+                        },
+                        {
+                          "expr": "var",
+                          "name": "recipient"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "stmt": "seq",
+                    "items": [
+                      {
+                        "stmt": "const",
+                        "binding": {
+                          "name": "tmp",
+                          "type": {
+                            "type-name": "Bytes",
+                            "length": 32
+                          }
+                        },
+                        "value": {
+                          "expr": "call",
+                          "function": "coinCommitment",
+                          "arguments": [
+                            {
+                              "expr": "var",
+                              "name": "coin"
+                            },
+                            {
+                              "expr": "var",
+                              "name": "recipient"
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "stmt": "expr",
+                        "value": {
+                          "expr": "adt-op",
+                          "adt": "Kernel",
+                          "operation": "claimZswapCoinReceive",
+                          "op-class": "update",
+                          "field": "kernel",
+                          "field-path": [
+                          ],
+                          "arguments": [
+                            {
+                              "expr": "var",
+                              "name": "tmp"
+                            }
+                          ],
+                          "result-type": {
+                            "type-name": "Tuple",
+                            "types": [
+                            ]
+                          },
+                          "vm-ops": [
+                            {
+                              "op": "swap",
+                              "n": 0
+                            },
+                            {
+                              "op": "idx",
+                              "cached": true,
+                              "pushPath": true,
+                              "path": [
+                                {
+                                  "vm": "align",
+                                  "value": 1,
+                                  "bytes": 1
+                                }
+                              ]
+                            },
+                            {
+                              "op": "push",
+                              "storage": false,
+                              "value": {
+                                "vm": "state-value",
+                                "kind": "cell",
+                                "value": {
+                                  "vm": "ref",
+                                  "type": {
+                                    "type-name": "Bytes",
+                                    "length": 32
+                                  },
+                                  "value": {
+                                    "expr": "var",
+                                    "name": "tmp"
+                                  }
+                                }
+                              }
+                            },
+                            {
+                              "op": "push",
+                              "storage": false,
+                              "value": {
+                                "vm": "state-value",
+                                "kind": "null"
+                              }
+                            },
+                            {
+                              "op": "ins",
+                              "cached": true,
+                              "n": 2
+                            },
+                            {
+                              "op": "swap",
+                              "n": 0
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "stmt": "expr",
+            "value": {
+              "expr": "tuple",
+              "items": [
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "coinCommitment",
+      "internal-name": "coinCommitment",
+      "exported": false,
+      "pure": true,
+      "proof": false,
+      "arguments": [
+        {
+          "name": "coin",
+          "type": {
+            "type-name": "Struct",
+            "name": "ShieldedCoinInfo",
+            "elements": [
+              {
+                "name": "nonce",
+                "type": {
+                  "type-name": "Bytes",
+                  "length": 32
+                }
+              },
+              {
+                "name": "color",
+                "type": {
+                  "type-name": "Bytes",
+                  "length": 32
+                }
+              },
+              {
+                "name": "value",
+                "type": {
+                  "type-name": "Uint",
+                  "maxval": "340282366920938463463374607431768211455"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "recipient",
+          "type": {
+            "type-name": "Struct",
+            "name": "Either",
+            "elements": [
+              {
+                "name": "is_left",
+                "type": {
+                  "type-name": "Boolean"
+                }
+              },
+              {
+                "name": "left",
+                "type": {
+                  "type-name": "Struct",
+                  "name": "ZswapCoinPublicKey",
+                  "elements": [
+                    {
+                      "name": "bytes",
+                      "type": {
+                        "type-name": "Bytes",
+                        "length": 32
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "right",
+                "type": {
+                  "type-name": "Struct",
+                  "name": "ContractAddress",
+                  "elements": [
+                    {
+                      "name": "bytes",
+                      "type": {
+                        "type-name": "Bytes",
+                        "length": 32
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "Bytes",
+        "length": 32
+      },
+      "body": {
+        "stmt": "expr",
+        "value": {
+          "expr": "call",
+          "function": "persistentHash",
+          "arguments": [
+            {
+              "expr": "new",
+              "type": {
+                "type-name": "Struct",
+                "name": "CoinPreimage",
+                "elements": [
+                  {
+                    "name": "domain_sep",
+                    "type": {
+                      "type-name": "Bytes",
+                      "length": 21
+                    }
+                  },
+                  {
+                    "name": "info",
+                    "type": {
+                      "type-name": "Struct",
+                      "name": "ShieldedCoinInfo",
+                      "elements": [
+                        {
+                          "name": "nonce",
+                          "type": {
+                            "type-name": "Bytes",
+                            "length": 32
+                          }
+                        },
+                        {
+                          "name": "color",
+                          "type": {
+                            "type-name": "Bytes",
+                            "length": 32
+                          }
+                        },
+                        {
+                          "name": "value",
+                          "type": {
+                            "type-name": "Uint",
+                            "maxval": "340282366920938463463374607431768211455"
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "name": "dataType",
+                    "type": {
+                      "type-name": "Boolean"
+                    }
+                  },
+                  {
+                    "name": "data",
+                    "type": {
+                      "type-name": "Bytes",
+                      "length": 32
+                    }
+                  }
+                ]
+              },
+              "arguments": [
+                {
+                  "expr": "literal",
+                  "value": "6d69646e696768743a7a737761702d63635b76315d"
+                },
+                {
+                  "expr": "var",
+                  "name": "coin"
+                },
+                {
+                  "expr": "elt-ref",
+                  "value": {
+                    "expr": "var",
+                    "name": "recipient"
+                  },
+                  "field": "is_left",
+                  "index": 0
+                },
+                {
+                  "expr": "if",
+                  "cond": {
+                    "expr": "elt-ref",
+                    "value": {
+                      "expr": "var",
+                      "name": "recipient"
+                    },
+                    "field": "is_left",
+                    "index": 0
+                  },
+                  "then": {
+                    "expr": "elt-ref",
+                    "value": {
+                      "expr": "elt-ref",
+                      "value": {
+                        "expr": "var",
+                        "name": "recipient"
+                      },
+                      "field": "left",
+                      "index": 1
+                    },
+                    "field": "bytes",
+                    "index": 0
+                  },
+                  "else": {
+                    "expr": "elt-ref",
+                    "value": {
+                      "expr": "elt-ref",
+                      "value": {
+                        "expr": "var",
+                        "name": "recipient"
+                      },
+                      "field": "right",
+                      "index": 2
+                    },
+                    "field": "bytes",
+                    "index": 0
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "burn",
+      "internal-name": "burn",
+      "exported": true,
+      "pure": false,
+      "proof": true,
+      "arguments": [
+        {
+          "name": "coin",
+          "type": {
+            "type-name": "Struct",
+            "name": "ShieldedCoinInfo",
+            "elements": [
+              {
+                "name": "nonce",
+                "type": {
+                  "type-name": "Bytes",
+                  "length": 32
+                }
+              },
+              {
+                "name": "color",
+                "type": {
+                  "type-name": "Bytes",
+                  "length": 32
+                }
+              },
+              {
+                "name": "value",
+                "type": {
+                  "type-name": "Uint",
+                  "maxval": "340282366920938463463374607431768211455"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "Tuple",
+        "types": [
+        ]
+      },
+      "body": {
+        "stmt": "seq",
+        "items": [
+          {
+            "stmt": "expr",
+            "value": {
+              "expr": "call",
+              "function": "receiveShielded",
+              "arguments": [
+                {
+                  "expr": "var",
+                  "name": "coin"
+                }
+              ]
+            }
+          },
+          {
+            "stmt": "expr",
+            "value": {
+              "expr": "tuple",
+              "items": [
+              ]
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "descriptors": {
+    "0": {
+      "type-name": "Bytes",
+      "length": 32
+    },
+    "1": {
+      "type-name": "Uint",
+      "maxval": "340282366920938463463374607431768211455"
+    },
+    "2": {
+      "type-name": "Struct",
+      "name": "ShieldedCoinInfo",
+      "elements": [
+        {
+          "name": "nonce",
+          "type": {
+            "type-name": "Bytes",
+            "length": 32
+          }
+        },
+        {
+          "name": "color",
+          "type": {
+            "type-name": "Bytes",
+            "length": 32
+          }
+        },
+        {
+          "name": "value",
+          "type": {
+            "type-name": "Uint",
+            "maxval": "340282366920938463463374607431768211455"
+          }
+        }
+      ]
+    },
+    "3": {
+      "type-name": "Boolean"
+    },
+    "4": {
+      "type-name": "Struct",
+      "name": "ZswapCoinPublicKey",
+      "elements": [
+        {
+          "name": "bytes",
+          "type": {
+            "type-name": "Bytes",
+            "length": 32
+          }
+        }
+      ]
+    },
+    "5": {
+      "type-name": "Struct",
+      "name": "ContractAddress",
+      "elements": [
+        {
+          "name": "bytes",
+          "type": {
+            "type-name": "Bytes",
+            "length": 32
+          }
+        }
+      ]
+    },
+    "6": {
+      "type-name": "Struct",
+      "name": "Either",
+      "elements": [
+        {
+          "name": "is_left",
+          "type": {
+            "type-name": "Boolean"
+          }
+        },
+        {
+          "name": "left",
+          "type": {
+            "type-name": "Struct",
+            "name": "ZswapCoinPublicKey",
+            "elements": [
+              {
+                "name": "bytes",
+                "type": {
+                  "type-name": "Bytes",
+                  "length": 32
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "right",
+          "type": {
+            "type-name": "Struct",
+            "name": "ContractAddress",
+            "elements": [
+              {
+                "name": "bytes",
+                "type": {
+                  "type-name": "Bytes",
+                  "length": 32
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "7": {
+      "type-name": "Bytes",
+      "length": 21
+    },
+    "8": {
+      "type-name": "Struct",
+      "name": "CoinPreimage",
+      "elements": [
+        {
+          "name": "domain_sep",
+          "type": {
+            "type-name": "Bytes",
+            "length": 21
+          }
+        },
+        {
+          "name": "info",
+          "type": {
+            "type-name": "Struct",
+            "name": "ShieldedCoinInfo",
+            "elements": [
+              {
+                "name": "nonce",
+                "type": {
+                  "type-name": "Bytes",
+                  "length": 32
+                }
+              },
+              {
+                "name": "color",
+                "type": {
+                  "type-name": "Bytes",
+                  "length": 32
+                }
+              },
+              {
+                "name": "value",
+                "type": {
+                  "type-name": "Uint",
+                  "maxval": "340282366920938463463374607431768211455"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "dataType",
+          "type": {
+            "type-name": "Boolean"
+          }
+        },
+        {
+          "name": "data",
+          "type": {
+            "type-name": "Bytes",
+            "length": 32
+          }
+        }
+      ]
+    },
+    "9": {
+      "type-name": "Uint",
+      "maxval": "18446744073709551615"
+    },
+    "10": {
+      "type-name": "Struct",
+      "name": "Either",
+      "elements": [
+        {
+          "name": "is_left",
+          "type": {
+            "type-name": "Boolean"
+          }
+        },
+        {
+          "name": "left",
+          "type": {
+            "type-name": "Bytes",
+            "length": 32
+          }
+        },
+        {
+          "name": "right",
+          "type": {
+            "type-name": "Bytes",
+            "length": 32
+          }
+        }
+      ]
+    },
+    "11": {
+      "type-name": "Uint",
+      "maxval": 255
+    }
+  },
+  "constructor": {
+    "arguments": [
+    ],
+    "initial-state": {
+      "kind": "array",
+      "items": [
+      ]
+    },
+    "init-ops": [
+    ],
+    "register-operations": [
+      "burn"
+    ],
+    "body": {
+      "stmt": "expr",
+      "value": {
+        "expr": "tuple",
+        "items": [
+        ]
+      }
+    }
+  },
+  "external-contracts": [
+  ],
+  "pure-circuits": [
+  ]
+}

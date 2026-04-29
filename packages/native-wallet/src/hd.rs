@@ -78,8 +78,8 @@ impl HDWallet {
     /// typically 64).
     #[napi(factory)]
     pub fn from_seed(seed: Buffer) -> Result<Self> {
-        let inner = RustHDWallet::from_seed(&seed[..])
-            .map_err(|e| Error::from_reason(e.to_string()))?;
+        let inner =
+            RustHDWallet::from_seed(&seed[..]).map_err(|e| Error::from_reason(e.to_string()))?;
         Ok(Self { inner })
     }
 
@@ -90,8 +90,8 @@ impl HDWallet {
         let trimmed = hex_seed.strip_prefix("0x").unwrap_or(&hex_seed);
         let bytes =
             hex::decode(trimmed).map_err(|e| Error::from_reason(format!("hex decode: {e}")))?;
-        let inner = RustHDWallet::from_seed(&bytes)
-            .map_err(|e| Error::from_reason(e.to_string()))?;
+        let inner =
+            RustHDWallet::from_seed(&bytes).map_err(|e| Error::from_reason(e.to_string()))?;
         Ok(Self { inner })
     }
 

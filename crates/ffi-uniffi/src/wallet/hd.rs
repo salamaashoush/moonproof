@@ -14,9 +14,7 @@
 use std::fmt;
 use std::sync::{Arc, Mutex};
 
-use moonproof_wallet::{
-    HDWallet as RustHDWallet, Role as RustRole, SecretKey as RustSecretKey,
-};
+use moonproof_wallet::{HDWallet as RustHDWallet, Role as RustRole, SecretKey as RustSecretKey};
 
 use crate::error::WalletError;
 
@@ -116,8 +114,7 @@ impl HDWallet {
     /// BIP39.
     #[uniffi::constructor]
     pub fn from_mnemonic(phrase: String, passphrase: String) -> Result<Arc<Self>, WalletError> {
-        let inner =
-            RustHDWallet::from_mnemonic(&phrase, &passphrase).map_err(WalletError::from)?;
+        let inner = RustHDWallet::from_mnemonic(&phrase, &passphrase).map_err(WalletError::from)?;
         Ok(Arc::new(Self {
             inner: Mutex::new(inner),
         }))

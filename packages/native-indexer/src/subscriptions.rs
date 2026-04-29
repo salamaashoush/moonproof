@@ -67,15 +67,47 @@ macro_rules! stream_object {
     };
 }
 
-stream_object!(DustLedgerEventStream, RustDustLedgerEventStream, "DustLedgerEventStream.next");
-stream_object!(UnshieldedTxStream, RustUnshieldedTxStream, "UnshieldedTxStream.next");
-stream_object!(ShieldedTxStream, RustShieldedTxStream, "ShieldedTxStream.next");
+stream_object!(
+    DustLedgerEventStream,
+    RustDustLedgerEventStream,
+    "DustLedgerEventStream.next"
+);
+stream_object!(
+    UnshieldedTxStream,
+    RustUnshieldedTxStream,
+    "UnshieldedTxStream.next"
+);
+stream_object!(
+    ShieldedTxStream,
+    RustShieldedTxStream,
+    "ShieldedTxStream.next"
+);
 stream_object!(BlockStream, RustBlockStream, "BlockStream.next");
-stream_object!(ContractActionStream, RustContractActionStream, "ContractActionStream.next");
-stream_object!(ZswapLedgerEventStream, RustZswapLedgerEventStream, "ZswapLedgerEventStream.next");
-stream_object!(DustGenerationsStream, RustDustGenerationsStream, "DustGenerationsStream.next");
-stream_object!(DustNullifierStream, RustDustNullifierStream, "DustNullifierStream.next");
-stream_object!(ShieldedNullifierStream, RustShieldedNullifierStream, "ShieldedNullifierStream.next");
+stream_object!(
+    ContractActionStream,
+    RustContractActionStream,
+    "ContractActionStream.next"
+);
+stream_object!(
+    ZswapLedgerEventStream,
+    RustZswapLedgerEventStream,
+    "ZswapLedgerEventStream.next"
+);
+stream_object!(
+    DustGenerationsStream,
+    RustDustGenerationsStream,
+    "DustGenerationsStream.next"
+);
+stream_object!(
+    DustNullifierStream,
+    RustDustNullifierStream,
+    "DustNullifierStream.next"
+);
+stream_object!(
+    ShieldedNullifierStream,
+    RustShieldedNullifierStream,
+    "ShieldedNullifierStream.next"
+);
 
 // ============================================================================
 // Subscription factory functions

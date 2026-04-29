@@ -28,7 +28,8 @@ use moonproof_wallet::dust::{
     compute_fee_balancing_recipe as rust_compute_fee_balancing_recipe,
     find_available_segment_id as rust_find_available_segment_id,
     next_segment_id_after as rust_next_segment_id_after, CoinWithFee as RustCoinWithFee,
-    DustBalancingRecipe as RustDustBalancingRecipe, DustGenerationRecipe as RustDustGenerationRecipe,
+    DustBalancingRecipe as RustDustBalancingRecipe,
+    DustGenerationRecipe as RustDustGenerationRecipe,
     DustRegistrationSpec as RustDustRegistrationSpec,
 };
 use moonproof_wallet::WalletError as RustWalletError;
@@ -38,10 +39,7 @@ use crate::wallet::dust::DustState;
 use crate::wallet::midnight_keys::DustPublicKey;
 use crate::wallet::unshielded::UtxoWithMeta;
 
-fn ser<T: Serializable + Tagged>(
-    value: &T,
-    context: &'static str,
-) -> Result<Vec<u8>, WalletError> {
+fn ser<T: Serializable + Tagged>(value: &T, context: &'static str) -> Result<Vec<u8>, WalletError> {
     let mut buf = Vec::with_capacity(256);
     tagged_serialize(value, &mut buf).map_err(|e| WalletError::Serialization {
         details: format!("{context}: {e}"),
@@ -61,10 +59,9 @@ fn de<T: midnight_serialize::Deserializable + Tagged>(
 }
 
 fn parse_u128(s: &str, context: &'static str) -> Result<u128, WalletError> {
-    s.parse::<u128>()
-        .map_err(|e| WalletError::InvalidAmount {
-            details: format!("{context}: {e}"),
-        })
+    s.parse::<u128>().map_err(|e| WalletError::InvalidAmount {
+        details: format!("{context}: {e}"),
+    })
 }
 
 // =============================================================================

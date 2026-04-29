@@ -16,8 +16,7 @@ use crate::abstractions::NetworkId;
 
 fn ser<T: Serializable + Tagged>(value: &T, context: &'static str) -> Result<Buffer> {
     let mut buf = Vec::with_capacity(64);
-    tagged_serialize(value, &mut buf)
-        .map_err(|e| Error::from_reason(format!("{context}: {e}")))?;
+    tagged_serialize(value, &mut buf).map_err(|e| Error::from_reason(format!("{context}: {e}")))?;
     Ok(Buffer::from(buf))
 }
 

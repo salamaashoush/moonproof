@@ -221,7 +221,11 @@ impl TryFrom<UnshieldedUpdate> for RustUnshieldedUpdate {
 impl From<RustUnshieldedUpdate> for UnshieldedUpdate {
     fn from(v: RustUnshieldedUpdate) -> Self {
         Self {
-            created_utxos: v.created_utxos.into_iter().map(UtxoWithMeta::from).collect(),
+            created_utxos: v
+                .created_utxos
+                .into_iter()
+                .map(UtxoWithMeta::from)
+                .collect(),
             spent_utxos: v.spent_utxos.into_iter().map(UtxoWithMeta::from).collect(),
             status: v.status.into(),
         }
@@ -494,8 +498,7 @@ pub fn build_unshielded_transfer_recipe(
         .collect::<Result<_, _>>()?;
     let cm = cost_model.try_into()?;
 
-    let recipe = state.map(|s| {
-        rust_build_transfer_recipe(s, sender, &transfers, fee_token.rust(), cm)
-    })?;
+    let recipe =
+        state.map(|s| rust_build_transfer_recipe(s, sender, &transfers, fee_token.rust(), cm))?;
     Ok(recipe.into())
 }

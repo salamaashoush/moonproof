@@ -22,9 +22,7 @@ use std::collections::BTreeSet;
 
 use midnight_base_crypto::signatures::{Signature, SigningKey, VerifyingKey};
 use midnight_base_crypto::time::Timestamp;
-use midnight_ledger::structure::{
-    Intent, ProofMarker, ProofPreimageMarker, Transaction,
-};
+use midnight_ledger::structure::{Intent, ProofMarker, ProofPreimageMarker, Transaction};
 use midnight_serialize::{tagged_deserialize, tagged_serialize, Serializable, Tagged};
 use midnight_storage::db::InMemoryDB;
 use midnight_transient_crypto::commitment::{PedersenRandomness, PureGeneratorPedersen};
@@ -36,17 +34,11 @@ use crate::wallet::dust_recipes::{DustBalancingRecipe, DustGenerationRecipe};
 
 type Db = InMemoryDB;
 type DustIntent = Intent<Signature, ProofPreimageMarker, PedersenRandomness, Db>;
-type SignedDustTransaction =
-    Transaction<Signature, ProofPreimageMarker, PedersenRandomness, Db>;
-type FinalizedDustTransaction =
-    Transaction<Signature, ProofMarker, PureGeneratorPedersen, Db>;
-type UnprovenDustSpend =
-    midnight_ledger::dust::DustSpend<ProofPreimageMarker, Db>;
+type SignedDustTransaction = Transaction<Signature, ProofPreimageMarker, PedersenRandomness, Db>;
+type FinalizedDustTransaction = Transaction<Signature, ProofMarker, PureGeneratorPedersen, Db>;
+type UnprovenDustSpend = midnight_ledger::dust::DustSpend<ProofPreimageMarker, Db>;
 
-fn ser<T: Serializable + Tagged>(
-    value: &T,
-    context: &'static str,
-) -> Result<Vec<u8>, WalletError> {
+fn ser<T: Serializable + Tagged>(value: &T, context: &'static str) -> Result<Vec<u8>, WalletError> {
     let mut buf = Vec::with_capacity(2048);
     tagged_serialize(value, &mut buf).map_err(|e| WalletError::Serialization {
         details: format!("{context}: {e}"),
@@ -90,8 +82,7 @@ pub fn build_dust_generation_intent(
     ttl_secs: u64,
 ) -> Result<Option<Vec<u8>>, WalletError> {
     let recipe = recipe.into_rust()?;
-    let vk: VerifyingKey =
-        de(&spender_verifying_key_bytes, "spender_verifying_key")?;
+    let vk: VerifyingKey = de(&spender_verifying_key_bytes, "spender_verifying_key")?;
     let mut rng = OsRng;
     let intent =
         rust::build_dust_generation_intent(&recipe, &vk, Timestamp::from_secs(ttl_secs), &mut rng)
@@ -160,8 +151,8 @@ pub fn sign_dust_intent(
     let intent: DustIntent = de(&intent_bytes, "DustIntent")?;
     let key = de_signing_key(&night_signing_key_bytes, "sign_dust_intent.signing_key")?;
     let mut rng = OsRng;
-    let signed = rust::sign_dust_intent(intent, segment_id, &key, &mut rng)
-        .map_err(WalletError::from)?;
+    let signed =
+        rust::sign_dust_intent(intent, segment_id, &key, &mut rng).map_err(WalletError::from)?;
     ser(&signed, "sign_dust_intent")
 }
 
@@ -264,9 +255,7 @@ pub fn finalize_dust_only_transaction(tx_bytes: Vec<u8>) -> Result<Vec<u8>, Wall
 /// `pallet_midnight.send_mn_transaction` accepts. Round-trip helper —
 /// the wire form is what every other "serialize_finalized_*" returns.
 #[uniffi::export]
-pub fn serialize_finalized_dust_transaction(
-    tx_bytes: Vec<u8>,
-) -> Result<Vec<u8>, WalletError> {
+pub fn serialize_finalized_dust_transaction(tx_bytes: Vec<u8>) -> Result<Vec<u8>, WalletError> {
     let tx: FinalizedDustTransaction = de(&tx_bytes, "FinalizedDustTransaction")?;
     rust::serialize_finalized_dust_transaction(&tx).map_err(WalletError::from)
 }

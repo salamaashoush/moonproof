@@ -237,11 +237,7 @@ impl RuntimeIrHandle {
 
     /// Ledger schema fields, one entry per top-level ledger declaration.
     pub fn ledger_fields(&self) -> Result<Vec<LedgerFieldInfo>, RuntimeError> {
-        self.ir()
-            .ledger
-            .iter()
-            .map(ledger_field_to_ffi)
-            .collect()
+        self.ir().ledger.iter().map(ledger_field_to_ffi).collect()
     }
 
     /// Named type descriptors from the IR's `descriptors` map. Order
