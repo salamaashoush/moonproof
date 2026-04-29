@@ -386,3 +386,26 @@ pub async fn counter_vk_bytes() -> VerifierKey {
         .await
         .unwrap()
 }
+
+/// Path to the vendored counter `runtime-ir.json`.
+#[must_use]
+pub fn counter_ir_path() -> std::path::PathBuf {
+    let mut p = counter_fixture_root();
+    p.push("runtime-ir.json");
+    p
+}
+
+/// Build an `IrExecutable<NoWitnesses>` for the counter fixture with
+/// the vendored verifier key attached. Most in-source unit tests want
+/// this exact shape — the only off-chain executor in the post-Phase-4
+/// world.
+pub async fn counter_ir_executable(
+) -> crate::ir_executable::IrExecutable<crate::ir::witnesses::NoWitnesses> {
+    let vk = counter_vk_bytes().await;
+    crate::ir_executable::IrExecutable::from_path(
+        counter_ir_path(),
+        Arc::new(crate::ir::witnesses::NoWitnesses),
+    )
+    .expect("counter runtime-ir.json loads")
+    .with_verifier_key("increment", vk)
+}

@@ -180,10 +180,111 @@ where
     })
 }
 
-// NOTE: the in-source `#[cfg(test)] mod tests { ... }` block was
-// removed during the Phase 4 cleanup that deleted the per-contract
-// `*Executable` types and the `ContractExecutable` trait. The tests
-// asserted FakeExecutable stub interactions and counter/registry
-// integration paths against the trait-typed API. They need to be
-// rewritten against `IrExecutable<W>` and the JSON-arg surface;
-// recover the original from git (commit before this slice landed).
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_helpers::{counter_ir_executable, scripted_providers};
+    use crate::types::{PrivateStateId, TxStatus};
+    use rand::SeedableRng;
+    use serde_json::Value;
+
+    fn baseline_options() -> DeployContractOptions {
+        DeployContractOptions {
+            constructor_args: Value::Null,
+            initial_private_state: Value::Null,
+            signing_key: None,
+            additional_coin_enc_public_key_mappings: None,
+            current_time: midnight_base_crypto::time::Timestamp::from_secs(0),
+            network_id: "local-test".to_owned(),
+            persistent_state: None,
+            fee_balancing: None,
+        }
+    }
+
+    /// ports: deploy-contract.test.ts::should deploy contract without private state
+    #[tokio::test]
+    async fn deploys_without_private_state_and_samples_signing_key_when_absent() {
+        let (providers, ps) = scripted_providers(None, None, TxStatus::SucceedEntirely);
+        let executable = Arc::new(counter_ir_executable().await);
+        let mut rng = rand::rngs::StdRng::from_seed([0xD0u8; 32]);
+        let deployed = deploy_contract(
+            &mut rng,
+            executable.clone(),
+            Arc::new(providers),
+            baseline_options(),
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(
+            deployed.deploy_tx_data.public.finalized.status,
+            TxStatus::SucceedEntirely
+        );
+        assert!(deployed
+            .circuit_maintenance_tx
+            .get(&crate::types::CircuitId::new("increment"))
+            .is_some());
+        assert_eq!(
+            deployed.contract_maintenance_tx.contract_address(),
+            &deployed.deploy_tx_data.public.contract_address,
+        );
+        assert_eq!(ps.set_signing_key_calls.lock().unwrap().len(), 1);
+    }
+
+    /// ports: deploy-contract.test.ts::should deploy contract with provided signing key
+    #[tokio::test]
+    async fn deploys_with_caller_supplied_signing_key() {
+        let (providers, ps) = scripted_providers(None, None, TxStatus::SucceedEntirely);
+        let executable = Arc::new(counter_ir_executable().await);
+        let provided = SigningKey::from_bytes(&[0x77u8; 32]).unwrap();
+        let mut opts = baseline_options();
+        opts.signing_key = Some(provided.clone());
+        let mut rng = rand::rngs::StdRng::from_seed([0xD1u8; 32]);
+        let deployed = deploy_contract(&mut rng, executable.clone(), Arc::new(providers), opts)
+            .await
+            .unwrap();
+        assert_eq!(
+            deployed.deploy_tx_data.private.signing_key.verifying_key(),
+            provided.verifying_key(),
+        );
+        let calls = ps.set_signing_key_calls.lock().unwrap();
+        assert_eq!(calls.len(), 1);
+        assert_eq!(calls[0].1.verifying_key(), provided.verifying_key());
+    }
+
+    /// ports: deploy-contract.test.ts::should deploy contract with private state
+    #[tokio::test]
+    async fn deploys_with_private_state_persists_under_id() {
+        let (providers, ps) = scripted_providers(None, None, TxStatus::SucceedEntirely);
+        let executable = Arc::new(counter_ir_executable().await);
+        let mut opts = baseline_options();
+        opts.persistent_state = Some((PrivateStateId::new("counter"), b"seeded".to_vec()));
+        let mut rng = rand::rngs::StdRng::from_seed([0xD2u8; 32]);
+        deploy_contract(&mut rng, executable.clone(), Arc::new(providers), opts)
+            .await
+            .unwrap();
+        assert_eq!(ps.set_signing_key_calls.lock().unwrap().len(), 1);
+    }
+
+    /// ports: deploy-contract.test.ts::should deploy contract with both custom signing key and private state
+    #[tokio::test]
+    async fn deploys_with_both_custom_signing_key_and_private_state() {
+        let (providers, ps) = scripted_providers(None, None, TxStatus::SucceedEntirely);
+        let executable = Arc::new(counter_ir_executable().await);
+        let provided = SigningKey::from_bytes(&[0xB7u8; 32]).unwrap();
+        let mut opts = baseline_options();
+        opts.signing_key = Some(provided.clone());
+        opts.persistent_state = Some((PrivateStateId::new("counter"), b"seeded".to_vec()));
+        let mut rng = rand::rngs::StdRng::from_seed([0xD3u8; 32]);
+        let deployed = deploy_contract(&mut rng, executable, Arc::new(providers), opts)
+            .await
+            .unwrap();
+        assert_eq!(
+            deployed.deploy_tx_data.private.signing_key.verifying_key(),
+            provided.verifying_key(),
+        );
+        let calls = ps.set_signing_key_calls.lock().unwrap();
+        assert_eq!(calls.len(), 1);
+        assert_eq!(calls[0].1.verifying_key(), provided.verifying_key());
+    }
+}

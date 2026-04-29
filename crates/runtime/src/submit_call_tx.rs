@@ -175,10 +175,239 @@ where
 /// constructors without pulling the whole type signature.
 pub type CallPersistence<PS> = (PrivateStateId, PrivateStateSerializer<PS>);
 
-// NOTE: the in-source `#[cfg(test)] mod tests { ... }` block was
-// removed during the Phase 4 cleanup that deleted the per-contract
-// `*Executable` types and the `ContractExecutable` trait. The tests
-// asserted FakeExecutable stub interactions and counter/registry
-// integration paths against the trait-typed API. They need to be
-// rewritten against `IrExecutable<W>` and the JSON-arg surface;
-// recover the original from git (commit before this slice landed).
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::providers::public_data::ZSwapAndContractState;
+    use crate::test_helpers::{
+        counter_ir_executable, dummy_address, scripted_providers_with_zswap_bundle,
+    };
+    use crate::types::{CircuitId, TxStatus};
+    use crate::unproven_call_tx::UnprovenCallTxOptions;
+    use rand::SeedableRng;
+    use serde_json::Value;
+
+    #[test]
+    fn options_compile_for_stateless_executable() {
+        let _opts: SubmitCallTxOptions = SubmitCallTxOptions {
+            unproven: UnprovenCallTxOptions {
+                contract_address: midnight_coin_structure::contract::ContractAddress(
+                    midnight_base_crypto::hash::HashOutput([0u8; 32]),
+                ),
+                circuit_id: CircuitId::new("increment"),
+                args: Value::Null,
+                private_state_id: None,
+                initial_private_state: None,
+                network_id: "local-test".into(),
+                current_time: midnight_base_crypto::time::Timestamp::from_secs(0),
+                fee_balancing: None,
+                additional_coin_enc_public_key_mappings: None,
+            },
+            serialize_next_private_state: None,
+        };
+    }
+
+    #[test]
+    fn options_compile_with_serializer_closure() {
+        let _opts: SubmitCallTxOptions = SubmitCallTxOptions {
+            unproven: UnprovenCallTxOptions {
+                contract_address: midnight_coin_structure::contract::ContractAddress(
+                    midnight_base_crypto::hash::HashOutput([0u8; 32]),
+                ),
+                circuit_id: CircuitId::new("increment"),
+                args: Value::Null,
+                private_state_id: Some(PrivateStateId::new("counter")),
+                initial_private_state: None,
+                network_id: "local-test".into(),
+                current_time: midnight_base_crypto::time::Timestamp::from_secs(0),
+                fee_balancing: None,
+                additional_coin_enc_public_key_mappings: None,
+            },
+            serialize_next_private_state: Some(Box::new(|_v: &Value| Ok(vec![]))),
+        };
+    }
+
+    async fn counter_initial_state(
+    ) -> midnight_onchain_runtime::state::ContractState<midnight_storage::db::InMemoryDB> {
+        let executable = counter_ir_executable().await;
+        let ctor = crate::executable::ConstructorContext {
+            initial_private_state: Value::Null,
+            initial_zswap_local_state: crate::utils::zswap_utils::CompactZswapLocalState::empty(
+                crate::types::CoinPublicKey([0u8; 32]),
+            ),
+            coin_public_key: crate::types::CoinPublicKey([0u8; 32]),
+            signing_key: midnight_base_crypto::signatures::SigningKey::from_bytes(&[0x10u8; 32])
+                .unwrap(),
+        };
+        executable
+            .initialize(ctor, Value::Null)
+            .await
+            .unwrap()
+            .initial_contract_state
+    }
+
+    fn counter_call_options() -> SubmitCallTxOptions {
+        SubmitCallTxOptions {
+            unproven: UnprovenCallTxOptions {
+                contract_address: dummy_address(),
+                circuit_id: CircuitId::new("increment"),
+                args: Value::Null,
+                private_state_id: None,
+                initial_private_state: Some(Value::Null),
+                network_id: "local-test".into(),
+                current_time: midnight_base_crypto::time::Timestamp::from_secs(0),
+                fee_balancing: None,
+                additional_coin_enc_public_key_mappings: None,
+            },
+            serialize_next_private_state: None,
+        }
+    }
+
+    /// ports: submit-call-tx.test.ts::should successfully submit call transaction
+    #[tokio::test]
+    async fn happy_path_returns_finalized_call_tx_data() {
+        let state = counter_initial_state().await;
+        let bundle = ZSwapAndContractState {
+            zswap_chain_state_bytes: Vec::new(),
+            contract_state: state.clone(),
+            ledger_parameters_bytes: Vec::new(),
+        };
+        let (providers, _) = scripted_providers_with_zswap_bundle(
+            None,
+            Some(state),
+            Some(bundle),
+            TxStatus::SucceedEntirely,
+        );
+        let executable = counter_ir_executable().await;
+        let mut rng = rand::rngs::StdRng::from_seed([0xCAu8; 32]);
+        let outcome = submit_call_tx(
+            &mut rng,
+            &executable,
+            &providers,
+            counter_call_options(),
+            None,
+        )
+        .await
+        .unwrap();
+        let finalized = outcome
+            .finalized
+            .expect("unscoped call must produce finalized data");
+        assert_eq!(finalized.finalized.status, TxStatus::SucceedEntirely);
+    }
+
+    /// ports: submit-call-tx.test.ts::should throw CallTxFailedError on FailEntirely
+    #[tokio::test]
+    async fn fail_entirely_returns_call_tx_failed_with_circuit_id() {
+        let state = counter_initial_state().await;
+        let bundle = ZSwapAndContractState {
+            zswap_chain_state_bytes: Vec::new(),
+            contract_state: state.clone(),
+            ledger_parameters_bytes: Vec::new(),
+        };
+        let (providers, _) = scripted_providers_with_zswap_bundle(
+            None,
+            Some(state),
+            Some(bundle),
+            TxStatus::FailEntirely,
+        );
+        let executable = counter_ir_executable().await;
+        let mut rng = rand::rngs::StdRng::from_seed([0xCBu8; 32]);
+        let err = submit_call_tx(
+            &mut rng,
+            &executable,
+            &providers,
+            counter_call_options(),
+            None,
+        )
+        .await
+        .unwrap_err();
+        let msg = format!("{err}");
+        assert!(msg.contains("CallTxFailedError"), "{msg}");
+        assert!(msg.contains("increment"), "{msg}");
+    }
+
+    /// ports: submit-call-tx.test.ts::FailFallible scenario
+    #[tokio::test]
+    async fn fail_fallible_returns_call_tx_failed_preserving_status() {
+        let state = counter_initial_state().await;
+        let bundle = ZSwapAndContractState {
+            zswap_chain_state_bytes: Vec::new(),
+            contract_state: state.clone(),
+            ledger_parameters_bytes: Vec::new(),
+        };
+        let (providers, _) = scripted_providers_with_zswap_bundle(
+            None,
+            Some(state),
+            Some(bundle),
+            TxStatus::FailFallible,
+        );
+        let executable = counter_ir_executable().await;
+        let mut rng = rand::rngs::StdRng::from_seed([0xCCu8; 32]);
+        let err = submit_call_tx(
+            &mut rng,
+            &executable,
+            &providers,
+            counter_call_options(),
+            None,
+        )
+        .await
+        .unwrap_err();
+        match err {
+            crate::error::ContractRuntimeError::Contracts(
+                crate::error::ContractsError::CallTxFailed {
+                    finalized_tx_data,
+                    circuit_ids,
+                },
+            ) => {
+                assert_eq!(finalized_tx_data.status, TxStatus::FailFallible);
+                assert_eq!(circuit_ids, vec![CircuitId::new("increment")]);
+            }
+            other => panic!("expected CallTxFailed, got {other:?}"),
+        }
+    }
+
+    /// ports: submit-call-tx.test.ts::scoped call deferral
+    #[tokio::test]
+    async fn scoped_call_defers_into_transaction_context() {
+        use crate::transaction::{ScopedTransactionOptions, TransactionContextImpl};
+        use std::sync::Arc as StdArc;
+
+        let state = counter_initial_state().await;
+        let bundle = ZSwapAndContractState {
+            zswap_chain_state_bytes: Vec::new(),
+            contract_state: state.clone(),
+            ledger_parameters_bytes: Vec::new(),
+        };
+        let (providers, _) = scripted_providers_with_zswap_bundle(
+            None,
+            Some(state),
+            Some(bundle),
+            TxStatus::FailEntirely,
+        );
+        let providers_arc = StdArc::new(providers);
+        let ctx = StdArc::new(TransactionContextImpl::<Value, Value>::new(
+            providers_arc.clone(),
+            ScopedTransactionOptions::default(),
+        ));
+        let executable = counter_ir_executable().await;
+        let mut rng = rand::rngs::StdRng::from_seed([0xCDu8; 32]);
+        let outcome = submit_call_tx(
+            &mut rng,
+            &executable,
+            &providers_arc,
+            counter_call_options(),
+            Some(&ctx),
+        )
+        .await
+        .unwrap();
+        assert!(
+            outcome.finalized.is_none(),
+            "scoped call must defer submission"
+        );
+        assert_eq!(ctx.merged_call_count(), 1);
+        assert_eq!(
+            ctx.accumulated_circuit_ids(),
+            vec![CircuitId::new("increment")]
+        );
+    }
+}

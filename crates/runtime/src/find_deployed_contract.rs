@@ -331,10 +331,99 @@ where
     })
 }
 
-// NOTE: the in-source `#[cfg(test)] mod tests { ... }` block was
-// removed during the Phase 4 cleanup that deleted the per-contract
-// `*Executable` types and the `ContractExecutable` trait. The tests
-// asserted FakeExecutable stub interactions and counter/registry
-// integration paths against the trait-typed API. They need to be
-// rewritten against `IrExecutable<W>` and the JSON-arg surface;
-// recover the original from git (commit before this slice landed).
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_helpers::counter_vk_bytes;
+    use crate::types::{CircuitId, VerifierKey};
+    use midnight_onchain_runtime::state::{
+        ContractMaintenanceAuthority, ContractOperation, StateValue,
+    };
+    use midnight_storage::storage::HashMap as StorageHashMap;
+
+    async fn counter_vk() -> VerifierKey {
+        counter_vk_bytes().await
+    }
+
+    fn contract_state_with_operation(op: ContractOperation) -> ContractState<InMemoryDB> {
+        let entry: EntryPointBuf = "increment".as_bytes().into();
+        ContractState::<InMemoryDB>::new(
+            StateValue::Null,
+            StorageHashMap::new().insert(entry, op),
+            ContractMaintenanceAuthority::default(),
+        )
+    }
+
+    #[test]
+    fn verifier_keys_equal_byte_comparison() {
+        let a = VerifierKey::new(vec![1, 2, 3]);
+        let b = VerifierKey::new(vec![1, 2, 3]);
+        let c = VerifierKey::new(vec![1, 2, 4]);
+        assert!(verifier_keys_equal(&a, &b));
+        assert!(!verifier_keys_equal(&a, &c));
+    }
+
+    /// ports: find-deployed-contract.test.ts::should find deployed contract without private state
+    #[tokio::test]
+    async fn verify_contract_state_accepts_matching_vk() {
+        let vk = counter_vk().await;
+        let parsed: midnight_transient_crypto::proofs::VerifierKey =
+            midnight_serialize::tagged_deserialize(&mut vk.as_bytes()).unwrap();
+        let op = ContractOperation::new(Some(parsed));
+        let state = contract_state_with_operation(op);
+        verify_contract_state(&[(CircuitId::new("increment"), vk)], &state)
+            .expect("matching vk should be accepted");
+    }
+
+    /// ports: find-deployed-contract.test.ts::should throw error when contract is not found
+    #[tokio::test]
+    async fn verify_contract_state_rejects_when_circuit_missing_from_state() {
+        let vk = counter_vk().await;
+        let state = ContractState::<InMemoryDB>::new(
+            StateValue::Null,
+            StorageHashMap::new(),
+            ContractMaintenanceAuthority::default(),
+        );
+        let err = verify_contract_state(&[(CircuitId::new("increment"), vk)], &state).unwrap_err();
+        matches!(
+            err,
+            ContractRuntimeError::Contracts(ContractsError::ContractType { .. })
+        );
+    }
+
+    #[tokio::test]
+    async fn verify_contract_state_rejects_when_operation_has_no_vk() {
+        let vk = counter_vk().await;
+        let op_no_vk = ContractOperation::new(None);
+        let state = contract_state_with_operation(op_no_vk);
+        let err = verify_contract_state(&[(CircuitId::new("increment"), vk)], &state).unwrap_err();
+        matches!(
+            err,
+            ContractRuntimeError::Contracts(ContractsError::ContractType { .. })
+        );
+    }
+
+    #[tokio::test]
+    async fn verify_contract_state_lists_every_mismatched_circuit() {
+        let vk = counter_vk().await;
+        let state = ContractState::<InMemoryDB>::new(
+            StateValue::Null,
+            StorageHashMap::new(),
+            ContractMaintenanceAuthority::default(),
+        );
+        let err = verify_contract_state(
+            &[
+                (CircuitId::new("a"), vk.clone()),
+                (CircuitId::new("b"), vk.clone()),
+                (CircuitId::new("c"), vk),
+            ],
+            &state,
+        )
+        .unwrap_err();
+        let msg = format!("{err}");
+        assert!(
+            msg.contains('a') && msg.contains('b') && msg.contains('c'),
+            "{msg}"
+        );
+    }
+}

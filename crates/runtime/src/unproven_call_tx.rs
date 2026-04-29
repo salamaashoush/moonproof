@@ -440,10 +440,158 @@ where
     .await
 }
 
-// NOTE: the in-source `#[cfg(test)] mod tests { ... }` block was
-// removed during the Phase 4 cleanup that deleted the per-contract
-// `*Executable` types and the `ContractExecutable` trait. The tests
-// asserted FakeExecutable stub interactions and counter/registry
-// integration paths against the trait-typed API. They need to be
-// rewritten against `IrExecutable<W>` and the JSON-arg surface;
-// recover the original from git (commit before this slice landed).
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ir::witnesses::NoWitnesses;
+    use crate::ir_executable::IrExecutable;
+    use crate::test_helpers::counter_ir_executable;
+    use rand::rngs::StdRng;
+    use rand::SeedableRng;
+    use serde_json::Value;
+
+    async fn counter_executable_and_state() -> (
+        IrExecutable<NoWitnesses>,
+        midnight_onchain_runtime::state::ContractState<InMemoryDB>,
+    ) {
+        let executable = counter_ir_executable().await;
+        let ctor = crate::executable::ConstructorContext {
+            initial_private_state: Value::Null,
+            initial_zswap_local_state: crate::utils::zswap_utils::CompactZswapLocalState::empty(
+                CoinPublicKey([0u8; 32]),
+            ),
+            coin_public_key: CoinPublicKey([0u8; 32]),
+            signing_key: midnight_base_crypto::signatures::SigningKey::from_bytes(&[0x11u8; 32])
+                .unwrap(),
+        };
+        let init = executable.initialize(ctor, Value::Null).await.unwrap();
+        (executable, init.initial_contract_state)
+    }
+
+    fn dummy_address() -> midnight_coin_structure::contract::ContractAddress {
+        midnight_coin_structure::contract::ContractAddress(midnight_base_crypto::hash::HashOutput(
+            [0x33u8; 32],
+        ))
+    }
+
+    /// ports: unproven-call-tx.test.ts::createUnprovenCallTxFromInitialStates::should create unproven call tx from initial states without private state
+    #[tokio::test]
+    async fn build_unproven_call_tx_for_counter_increment() {
+        let (executable, state) = counter_executable_and_state().await;
+        let initial = InitialStates::<Value> {
+            contract_state: state,
+            initial_private_state: Value::Null,
+            zswap_chain_state_bytes: Vec::new(),
+            ledger_parameters_bytes: Vec::new(),
+        };
+        let options = UnprovenCallTxOptions {
+            contract_address: dummy_address(),
+            circuit_id: CircuitId::new("increment"),
+            args: Value::Null,
+            private_state_id: None,
+            initial_private_state: None,
+            network_id: "local-test".to_owned(),
+            current_time: Timestamp::from_secs(0),
+            fee_balancing: None,
+            additional_coin_enc_public_key_mappings: None,
+        };
+        let mut rng = StdRng::seed_from_u64(0xFEED);
+        let data = create_unproven_call_tx_from_initial_states(
+            &mut rng,
+            &executable,
+            initial,
+            options,
+            CoinPublicKey([0u8; 32]),
+            EncPublicKey([0u8; 32]),
+        )
+        .await
+        .expect("call tx build should succeed");
+
+        assert!(!data.tx.unproven_tx_bytes.is_empty());
+        assert!(data.tx.new_coins.is_empty());
+        let mut next_bytes = Vec::new();
+        midnight_serialize::tagged_serialize(
+            &data.result.public.next_contract_state,
+            &mut next_bytes,
+        )
+        .unwrap();
+        assert!(next_bytes.len() > 16);
+    }
+
+    /// ports: unproven-call-tx.test.ts::createUnprovenCallTxFromInitialStates::should fail when circuit fails at runtime
+    #[tokio::test]
+    async fn unknown_circuit_id_is_rejected_with_provider_error() {
+        let (executable, state) = counter_executable_and_state().await;
+        let initial = InitialStates::<Value> {
+            contract_state: state,
+            initial_private_state: Value::Null,
+            zswap_chain_state_bytes: Vec::new(),
+            ledger_parameters_bytes: Vec::new(),
+        };
+        let options = UnprovenCallTxOptions {
+            contract_address: dummy_address(),
+            circuit_id: CircuitId::new("nonexistent"),
+            args: Value::Null,
+            private_state_id: None,
+            initial_private_state: None,
+            network_id: "local-test".to_owned(),
+            current_time: Timestamp::from_secs(0),
+            fee_balancing: None,
+            additional_coin_enc_public_key_mappings: None,
+        };
+        let mut rng = StdRng::seed_from_u64(1);
+        let err = create_unproven_call_tx_from_initial_states(
+            &mut rng,
+            &executable,
+            initial,
+            options,
+            CoinPublicKey([0u8; 32]),
+            EncPublicKey([0u8; 32]),
+        )
+        .await
+        .unwrap_err();
+        assert!(format!("{err}").contains("nonexistent"));
+    }
+
+    /// ports: unproven-call-tx.test.ts::createUnprovenCallTx::should create unproven call tx without private state provider
+    #[tokio::test]
+    async fn serialized_call_tx_roundtrips_through_tagged_deserialize() {
+        let (executable, state) = counter_executable_and_state().await;
+        let initial = InitialStates::<Value> {
+            contract_state: state,
+            initial_private_state: Value::Null,
+            zswap_chain_state_bytes: Vec::new(),
+            ledger_parameters_bytes: Vec::new(),
+        };
+        let options = UnprovenCallTxOptions {
+            contract_address: dummy_address(),
+            circuit_id: CircuitId::new("increment"),
+            args: Value::Null,
+            private_state_id: None,
+            initial_private_state: None,
+            network_id: "local-test".to_owned(),
+            current_time: Timestamp::from_secs(0),
+            fee_balancing: None,
+            additional_coin_enc_public_key_mappings: None,
+        };
+        let mut rng = StdRng::seed_from_u64(2);
+        let data = create_unproven_call_tx_from_initial_states(
+            &mut rng,
+            &executable,
+            initial,
+            options,
+            CoinPublicKey([0u8; 32]),
+            EncPublicKey([0u8; 32]),
+        )
+        .await
+        .unwrap();
+
+        let _tx: Transaction<
+            midnight_base_crypto::signatures::Signature,
+            midnight_ledger::structure::ProofPreimageMarker,
+            midnight_transient_crypto::commitment::PedersenRandomness,
+            InMemoryDB,
+        > = midnight_serialize::tagged_deserialize(&mut data.tx.unproven_tx_bytes.as_slice())
+            .expect("unproven call tx bytes must tagged_deserialize");
+    }
+}

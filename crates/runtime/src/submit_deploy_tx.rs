@@ -115,10 +115,229 @@ where
     })
 }
 
-// NOTE: the in-source `#[cfg(test)] mod tests { ... }` block was
-// removed during the Phase 4 cleanup that deleted the per-contract
-// `*Executable` types and the `ContractExecutable` trait. The tests
-// asserted FakeExecutable stub interactions and counter/registry
-// integration paths against the trait-typed API. They need to be
-// rewritten against `IrExecutable<W>` and the JSON-arg surface;
-// recover the original from git (commit before this slice landed).
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_helpers::counter_ir_executable;
+    use crate::types::{PrivateStateId, TxStatus};
+    use midnight_base_crypto::signatures::SigningKey;
+    use midnight_base_crypto::time::Timestamp;
+    use rand::SeedableRng;
+    use serde_json::Value;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::{Arc, Mutex};
+
+    /// Recording private-state provider — captures set + set_signing_key
+    /// invocations for assertion. Different from the
+    /// `ScriptedPrivateState` in test_helpers.rs which only records
+    /// signing-key calls.
+    #[derive(Debug, Default)]
+    struct RecordingPrivateState {
+        set_contract_address_calls: AtomicUsize,
+        set_calls: Mutex<Vec<(PrivateStateId, Vec<u8>)>>,
+        set_signing_key_calls: Mutex<Vec<midnight_coin_structure::contract::ContractAddress>>,
+    }
+
+    #[async_trait::async_trait]
+    impl crate::providers::PrivateStateProvider for RecordingPrivateState {
+        async fn set_contract_address(
+            &self,
+            _address: &midnight_coin_structure::contract::ContractAddress,
+        ) -> Result<()> {
+            self.set_contract_address_calls
+                .fetch_add(1, Ordering::Relaxed);
+            Ok(())
+        }
+        async fn set(&self, private_state_id: &PrivateStateId, state: Vec<u8>) -> Result<()> {
+            self.set_calls
+                .lock()
+                .unwrap()
+                .push((private_state_id.clone(), state));
+            Ok(())
+        }
+        async fn get(&self, _: &PrivateStateId) -> Result<Option<Vec<u8>>> {
+            Ok(None)
+        }
+        async fn remove(&self, _: &PrivateStateId) -> Result<()> {
+            Ok(())
+        }
+        async fn clear(&self) -> Result<()> {
+            Ok(())
+        }
+        async fn set_signing_key(
+            &self,
+            address: &midnight_coin_structure::contract::ContractAddress,
+            _signing_key: SigningKey,
+        ) -> Result<()> {
+            self.set_signing_key_calls.lock().unwrap().push(*address);
+            Ok(())
+        }
+        async fn get_signing_key(
+            &self,
+            _: &midnight_coin_structure::contract::ContractAddress,
+        ) -> Result<Option<SigningKey>> {
+            Ok(None)
+        }
+        async fn remove_signing_key(
+            &self,
+            _: &midnight_coin_structure::contract::ContractAddress,
+        ) -> Result<()> {
+            Ok(())
+        }
+        async fn clear_signing_keys(&self) -> Result<()> {
+            Ok(())
+        }
+        async fn export_private_states(
+            &self,
+            _options: &crate::providers::ExportPrivateStatesOptions,
+        ) -> Result<crate::providers::PrivateStateExport> {
+            unimplemented!()
+        }
+        async fn import_private_states(
+            &self,
+            _export: &crate::providers::PrivateStateExport,
+            _options: &crate::providers::ImportPrivateStatesOptions,
+        ) -> Result<crate::providers::ImportPrivateStatesResult> {
+            unimplemented!()
+        }
+        async fn export_signing_keys(
+            &self,
+            _options: &crate::providers::private_state::ExportSigningKeysOptions,
+        ) -> Result<crate::providers::SigningKeyExport> {
+            unimplemented!()
+        }
+        async fn import_signing_keys(
+            &self,
+            _export: &crate::providers::SigningKeyExport,
+            _options: &crate::providers::private_state::ImportSigningKeysOptions,
+        ) -> Result<crate::providers::private_state::ImportSigningKeysResult> {
+            unimplemented!()
+        }
+    }
+
+    fn providers_with_status(
+        status: TxStatus,
+    ) -> (
+        crate::providers::ContractProviders,
+        Arc<RecordingPrivateState>,
+    ) {
+        let ps = Arc::new(RecordingPrivateState::default());
+        let bundle = crate::providers::ContractProviders::new(
+            ps.clone(),
+            Arc::new(crate::test_helpers::ScriptedPublicData {
+                state: None,
+                status,
+                zswap_bundle: None,
+            }),
+            Arc::new(crate::test_helpers::NoopZkConfig),
+            Arc::new(crate::test_helpers::PassThroughProof),
+            Arc::new(crate::test_helpers::PassThroughWallet),
+            Arc::new(crate::test_helpers::StubMidnight),
+        );
+        (bundle, ps)
+    }
+
+    fn deploy_opts() -> UnprovenDeployTxOptions {
+        UnprovenDeployTxOptions {
+            constructor_args: Value::Null,
+            initial_private_state: Value::Null,
+            signing_key: SigningKey::from_bytes(&[0x55u8; 32]).unwrap(),
+            additional_coin_enc_public_key_mappings: None,
+            current_time: Timestamp::from_secs(0),
+            network_id: "local-test".to_owned(),
+            fee_balancing: None,
+        }
+    }
+
+    /// ports: submit-deploy-tx.test.ts::successful deployment with private state ID
+    #[tokio::test]
+    async fn succeed_entirely_persists_private_state_and_signing_key() {
+        let (providers, ps) = providers_with_status(TxStatus::SucceedEntirely);
+        let executable = counter_ir_executable().await;
+
+        let opts = SubmitDeployTxOptions {
+            unproven: deploy_opts(),
+            persistent_state: Some((PrivateStateId::new("counter"), b"seeded".to_vec())),
+        };
+
+        let mut rng = rand::rngs::StdRng::from_seed([0u8; 32]);
+        let data = submit_deploy_tx(&mut rng, &executable, &providers, opts)
+            .await
+            .unwrap();
+
+        assert_eq!(data.public.finalized.status, TxStatus::SucceedEntirely);
+        assert!(ps.set_contract_address_calls.load(Ordering::Relaxed) >= 1);
+        let sets = ps.set_calls.lock().unwrap();
+        assert_eq!(sets.len(), 1);
+        assert_eq!(sets[0].0.as_str(), "counter");
+        assert_eq!(sets[0].1, b"seeded");
+        let sks = ps.set_signing_key_calls.lock().unwrap();
+        assert_eq!(sks.len(), 1);
+        assert_eq!(sks[0], data.public.contract_address);
+    }
+
+    /// ports: submit-deploy-tx.test.ts::successful deployment without private state ID
+    #[tokio::test]
+    async fn no_private_state_id_means_no_state_persist_but_signing_key_still_set() {
+        let (providers, ps) = providers_with_status(TxStatus::SucceedEntirely);
+        let executable = counter_ir_executable().await;
+
+        let opts = SubmitDeployTxOptions {
+            unproven: deploy_opts(),
+            persistent_state: None,
+        };
+
+        let mut rng = rand::rngs::StdRng::from_seed([0u8; 32]);
+        submit_deploy_tx(&mut rng, &executable, &providers, opts)
+            .await
+            .unwrap();
+
+        assert_eq!(ps.set_calls.lock().unwrap().len(), 0);
+        assert_eq!(ps.set_signing_key_calls.lock().unwrap().len(), 1);
+    }
+
+    /// ports: submit-deploy-tx.test.ts::failed deployment scenarios::FailEntirely
+    #[tokio::test]
+    async fn fail_entirely_surfaces_deploy_tx_failed_and_does_not_persist() {
+        let (providers, ps) = providers_with_status(TxStatus::FailEntirely);
+        let executable = counter_ir_executable().await;
+
+        let opts = SubmitDeployTxOptions {
+            unproven: deploy_opts(),
+            persistent_state: Some((PrivateStateId::new("c"), b"never".to_vec())),
+        };
+
+        let mut rng = rand::rngs::StdRng::from_seed([0u8; 32]);
+        let err = submit_deploy_tx(&mut rng, &executable, &providers, opts)
+            .await
+            .unwrap_err();
+        matches!(
+            err,
+            ContractRuntimeError::Contracts(ContractsError::DeployTxFailed { .. }),
+        );
+        assert_eq!(ps.set_calls.lock().unwrap().len(), 0);
+        assert_eq!(ps.set_signing_key_calls.lock().unwrap().len(), 0);
+    }
+
+    /// ports: submit-deploy-tx.test.ts::failed deployment scenarios::FailFallible
+    #[tokio::test]
+    async fn fail_fallible_also_blocks_persist() {
+        let (providers, ps) = providers_with_status(TxStatus::FailFallible);
+        let executable = counter_ir_executable().await;
+
+        let opts = SubmitDeployTxOptions {
+            unproven: deploy_opts(),
+            persistent_state: None,
+        };
+
+        let mut rng = rand::rngs::StdRng::from_seed([0u8; 32]);
+        let err = submit_deploy_tx(&mut rng, &executable, &providers, opts)
+            .await
+            .unwrap_err();
+        matches!(
+            err,
+            ContractRuntimeError::Contracts(ContractsError::DeployTxFailed { .. }),
+        );
+        assert_eq!(ps.set_signing_key_calls.lock().unwrap().len(), 0);
+    }
+}
