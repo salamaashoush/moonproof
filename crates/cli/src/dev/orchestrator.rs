@@ -1,0 +1,392 @@
+//! bollard-driven orchestrator for the local-dev harness.
+//!
+//! Connection priority (highest first):
+//!   1. `MOONPROOF_DOCKER_HOST` env var (CI override)
+//!   2. `DOCKER_HOST`            env var (Docker convention)
+//!   3. Platform default — Unix socket on Linux/macOS, Named Pipe on
+//!      Windows — via `Docker::connect_with_local_defaults`
+//!
+//! The orchestrator owns: pull, create, start, stop, remove, logs,
+//! inspect. Health probes live in [`crate::dev::health`].
+
+use std::collections::HashMap;
+use std::time::Duration;
+
+use anyhow::{Context, Result};
+use bollard::container::LogOutput;
+use bollard::errors::Error as BollardError;
+use bollard::models::{
+    ContainerCreateBody, ContainerSummary, EndpointSettings, HostConfig, NetworkCreateRequest,
+    NetworkingConfig, PortBinding,
+};
+use bollard::query_parameters::{
+    CreateContainerOptionsBuilder, CreateImageOptionsBuilder, ListContainersOptionsBuilder,
+    ListNetworksOptionsBuilder, LogsOptionsBuilder, RemoveContainerOptionsBuilder,
+    StopContainerOptionsBuilder,
+};
+use bollard::Docker;
+use futures::Stream;
+use futures::StreamExt;
+
+use super::spec::{HarnessService, HarnessSpec, PortMapping};
+
+const DEFAULT_TIMEOUT_SECS: u64 = 120;
+
+/// Connect to the Docker daemon honouring the documented env-var
+/// override chain.
+pub fn connect() -> Result<Docker> {
+    let explicit = std::env::var("MOONPROOF_DOCKER_HOST")
+        .ok()
+        .or_else(|| std::env::var("DOCKER_HOST").ok());
+
+    if let Some(host) = explicit {
+        let path = strip_socket_scheme(&host).to_owned();
+        Docker::connect_with_socket(&path, DEFAULT_TIMEOUT_SECS, bollard::API_DEFAULT_VERSION)
+            .with_context(|| format!("connecting to docker socket at {path}"))
+    } else {
+        Docker::connect_with_local_defaults().context("connecting to docker via local defaults")
+    }
+}
+
+fn strip_socket_scheme(host: &str) -> &str {
+    host.strip_prefix("unix://")
+        .or_else(|| host.strip_prefix("npipe://"))
+        .unwrap_or(host)
+}
+
+/// Pull every image in the spec.
+pub async fn pull_all(docker: &Docker, spec: &HarnessSpec) -> Result<()> {
+    for svc in &spec.services {
+        pull_one(docker, &svc.image_ref, svc.digest.as_deref()).await?;
+    }
+    Ok(())
+}
+
+/// Ensure a Docker bridge network named `spec.docker_network` exists.
+/// Idempotent — returns Ok if the network already exists, creates it
+/// otherwise. Other harness containers join this network so they can
+/// resolve each other by their `key` alias (e.g. the indexer reaches
+/// the node container via `ws://node:9944`).
+pub async fn ensure_network(docker: &Docker, spec: &HarnessSpec) -> Result<()> {
+    let filters: HashMap<String, Vec<String>> =
+        [("name".to_owned(), vec![spec.docker_network.clone()])]
+            .into_iter()
+            .collect();
+    let opts = ListNetworksOptionsBuilder::default()
+        .filters(&filters)
+        .build();
+    let existing = docker
+        .list_networks(Some(opts))
+        .await
+        .context("listing docker networks")?;
+    if existing
+        .iter()
+        .any(|n| n.name.as_deref() == Some(spec.docker_network.as_str()))
+    {
+        return Ok(());
+    }
+    let req = NetworkCreateRequest {
+        name: spec.docker_network.clone(),
+        driver: Some("bridge".to_owned()),
+        ..Default::default()
+    };
+    docker
+        .create_network(req)
+        .await
+        .with_context(|| format!("creating docker network {}", spec.docker_network))?;
+    Ok(())
+}
+
+async fn pull_one(docker: &Docker, image_ref: &str, expected_digest: Option<&str>) -> Result<()> {
+    tracing::info!(image = %image_ref, "pulling");
+    let opts = CreateImageOptionsBuilder::default()
+        .from_image(image_ref)
+        .build();
+    let mut stream = docker.create_image(Some(opts), None, None);
+    while let Some(item) = stream.next().await {
+        let info = item.with_context(|| format!("pulling {image_ref}"))?;
+        if let Some(status) = info.status {
+            tracing::debug!(image = %image_ref, %status, "pull progress");
+        }
+    }
+    if let Some(expected) = expected_digest {
+        let inspected = docker
+            .inspect_image(image_ref)
+            .await
+            .with_context(|| format!("inspecting pulled image {image_ref}"))?;
+        let matched = inspected
+            .repo_digests
+            .as_ref()
+            .map(|digests| digests.iter().any(|d| d.contains(expected)))
+            .unwrap_or(false);
+        if !matched {
+            anyhow::bail!(
+                "image {image_ref}: expected digest {expected} not present in repo digests \
+                 reported by daemon; refusing to use unverified image"
+            );
+        }
+    } else {
+        tracing::warn!(
+            image = %image_ref,
+            "no digest pinned for image; supply-chain verification skipped"
+        );
+    }
+    Ok(())
+}
+
+/// Create + start every service in the order they appear in `spec`.
+/// `depends_on` is satisfied by ordering, not by Docker's
+/// healthcheck-based dependency engine. Every container is attached
+/// to `spec.docker_network` with its service `key` as a network
+/// alias so peers resolve it by hostname.
+pub async fn create_and_start_all(docker: &Docker, spec: &HarnessSpec) -> Result<()> {
+    for svc in &spec.services {
+        create_and_start(docker, &spec.docker_network, svc).await?;
+    }
+    Ok(())
+}
+
+async fn create_and_start(
+    docker: &Docker,
+    docker_network: &str,
+    svc: &HarnessService,
+) -> Result<()> {
+    // Idempotent start: if a container with this name already exists,
+    // start it (no-op if already running). The image-pin mismatch
+    // case is reported and refused — the caller should `dev stop` +
+    // restart to pick up a new pin.
+    if let Some(existing) = inspect_by_name(docker, &svc.container_name).await? {
+        // The top-level `image` field is the resolved image-id sha;
+        // the original `image:tag` reference the container was
+        // created with lives on `Config.Image`. Compare against that.
+        let existing_image_ref = existing
+            .config
+            .as_ref()
+            .and_then(|c| c.image.clone())
+            .unwrap_or_default();
+        if !existing_image_ref.is_empty() && existing_image_ref != svc.image_ref {
+            tracing::warn!(
+                container = %svc.container_name,
+                existing = %existing_image_ref,
+                wanted = %svc.image_ref,
+                "container exists with a different image pin; leaving it as-is. \
+                 Run `moonproof dev stop` first to recreate against the new pin"
+            );
+        }
+        let state = existing
+            .state
+            .as_ref()
+            .and_then(|s| s.status.as_ref().map(ToString::to_string))
+            .unwrap_or_default();
+        if state != "running" {
+            docker
+                .start_container(
+                    &svc.container_name,
+                    None::<bollard::query_parameters::StartContainerOptions>,
+                )
+                .await
+                .with_context(|| format!("starting existing container {}", svc.container_name))?;
+        }
+        return Ok(());
+    }
+
+    let exposed_ports = svc
+        .ports
+        .iter()
+        .map(|p| format!("{}/tcp", p.container))
+        .collect::<Vec<_>>();
+    let port_bindings = build_port_bindings(&svc.ports);
+    let env = svc
+        .env
+        .iter()
+        .map(|(k, v)| format!("{k}={v}"))
+        .collect::<Vec<_>>();
+
+    let host_config = HostConfig {
+        port_bindings: Some(port_bindings),
+        ..Default::default()
+    };
+
+    let endpoints: HashMap<String, EndpointSettings> = [(
+        docker_network.to_owned(),
+        EndpointSettings {
+            aliases: Some(vec![svc.key.to_owned()]),
+            ..Default::default()
+        },
+    )]
+    .into_iter()
+    .collect();
+    let networking_config = NetworkingConfig {
+        endpoints_config: Some(endpoints),
+    };
+
+    let body = ContainerCreateBody {
+        image: Some(svc.image_ref.clone()),
+        cmd: if svc.command.is_empty() {
+            None
+        } else {
+            Some(svc.command.clone())
+        },
+        env: Some(env),
+        exposed_ports: Some(exposed_ports),
+        host_config: Some(host_config),
+        networking_config: Some(networking_config),
+        ..Default::default()
+    };
+
+    let opts = CreateContainerOptionsBuilder::default()
+        .name(&svc.container_name)
+        .build();
+    docker
+        .create_container(Some(opts), body)
+        .await
+        .with_context(|| format!("creating container {}", svc.container_name))?;
+    docker
+        .start_container(
+            &svc.container_name,
+            None::<bollard::query_parameters::StartContainerOptions>,
+        )
+        .await
+        .with_context(|| format!("starting container {}", svc.container_name))?;
+    Ok(())
+}
+
+async fn inspect_by_name(
+    docker: &Docker,
+    name: &str,
+) -> Result<Option<bollard::models::ContainerInspectResponse>> {
+    match docker.inspect_container(name, None).await {
+        Ok(info) => Ok(Some(info)),
+        Err(BollardError::DockerResponseServerError {
+            status_code: 404, ..
+        }) => Ok(None),
+        Err(e) => Err(anyhow::anyhow!(e).context(format!("inspecting container {name}"))),
+    }
+}
+
+fn build_port_bindings(ports: &[PortMapping]) -> HashMap<String, Option<Vec<PortBinding>>> {
+    ports
+        .iter()
+        .map(|p| {
+            (
+                format!("{}/tcp", p.container),
+                Some(vec![PortBinding {
+                    host_ip: Some("127.0.0.1".to_owned()),
+                    host_port: Some(p.host.to_string()),
+                }]),
+            )
+        })
+        .collect()
+}
+
+/// Stop + remove every service in reverse order. With
+/// `drop_volumes = true`, the Docker network is also removed (so the
+/// next `start` builds a fresh network with no stale state).
+pub async fn stop_and_remove_all(
+    docker: &Docker,
+    spec: &HarnessSpec,
+    drop_volumes: bool,
+) -> Result<()> {
+    for svc in spec.services.iter().rev() {
+        stop_and_remove(docker, &svc.container_name, drop_volumes).await?;
+    }
+    if drop_volumes {
+        // Best-effort: a network with active endpoints can't be
+        // removed; we already stopped + removed the containers above.
+        let _ = docker.remove_network(&spec.docker_network).await;
+    }
+    Ok(())
+}
+
+async fn stop_and_remove(docker: &Docker, name: &str, drop_volumes: bool) -> Result<()> {
+    let stop_opts = StopContainerOptionsBuilder::default().t(10).build();
+    let _ = docker.stop_container(name, Some(stop_opts)).await;
+    let remove_opts = RemoveContainerOptionsBuilder::default()
+        .force(true)
+        .v(drop_volumes)
+        .build();
+    let _ = docker.remove_container(name, Some(remove_opts)).await;
+    Ok(())
+}
+
+/// List the harness containers that are currently visible to the
+/// daemon (regardless of state). Used by `dev status`.
+pub async fn list_harness_containers(
+    docker: &Docker,
+    spec: &HarnessSpec,
+) -> Result<Vec<ContainerSummary>> {
+    let mut wanted_names = Vec::new();
+    for svc in &spec.services {
+        wanted_names.push(format!("/{}", svc.container_name));
+    }
+    let mut filters: HashMap<String, Vec<String>> = HashMap::new();
+    filters.insert("name".to_owned(), wanted_names);
+    let opts = ListContainersOptionsBuilder::default()
+        .all(true)
+        .filters(&filters)
+        .build();
+    let summaries = docker
+        .list_containers(Some(opts))
+        .await
+        .context("listing containers")?;
+    Ok(summaries)
+}
+
+/// Tail logs for one container.
+pub fn tail_logs(
+    docker: &Docker,
+    container: &str,
+    follow: bool,
+    tail: usize,
+    since: Option<Duration>,
+) -> impl Stream<Item = Result<LogOutput, BollardError>> + use<> {
+    let mut builder = LogsOptionsBuilder::default()
+        .stdout(true)
+        .stderr(true)
+        .follow(follow)
+        .tail(&tail.to_string());
+    if let Some(d) = since {
+        let secs: i64 = i64::try_from(d.as_secs()).unwrap_or(i64::MAX);
+        let unix_now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX))
+            .unwrap_or(0);
+        let cutoff_i32: i32 = i32::try_from(unix_now.saturating_sub(secs)).unwrap_or(i32::MAX);
+        builder = builder.since(cutoff_i32);
+    }
+    let opts = builder.build();
+    docker.logs(container, Some(opts))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn strip_socket_scheme_drops_unix_prefix() {
+        assert_eq!(
+            strip_socket_scheme("unix:///var/run/docker.sock"),
+            "/var/run/docker.sock"
+        );
+        assert_eq!(
+            strip_socket_scheme("/var/run/docker.sock"),
+            "/var/run/docker.sock"
+        );
+        assert_eq!(
+            strip_socket_scheme("npipe:////./pipe/docker_engine"),
+            "//./pipe/docker_engine"
+        );
+    }
+
+    #[test]
+    fn build_port_bindings_targets_loopback() {
+        let ports = vec![PortMapping {
+            host: 9944,
+            container: 9944,
+        }];
+        let map = build_port_bindings(&ports);
+        let bindings = map.get("9944/tcp").unwrap().as_ref().unwrap();
+        assert_eq!(bindings[0].host_ip.as_deref(), Some("127.0.0.1"));
+        assert_eq!(bindings[0].host_port.as_deref(), Some("9944"));
+    }
+}

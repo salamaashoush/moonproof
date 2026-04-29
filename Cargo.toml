@@ -92,6 +92,20 @@ apple-native-keyring-store = "1"
 dbus-secret-service-keyring-store = { version = "1", features = ["crypto-rust", "vendored"] }
 windows-native-keyring-store = "1"
 
+# Docker daemon API client. Pinned to an exact patch — bollard's
+# generated API shape has historically shifted between minor releases.
+bollard = { version = "=0.20.2", default-features = false, features = ["pipe", "http"] }
+
+# Regex for log-tail readiness pattern matching + indexer URL parsing.
+regex = "1"
+
+# TOML parsing for tools/upstream-pins.toml at build time and for
+# moonproof.toml at runtime.
+toml = "0.9"
+
+# YAML emitter for `moonproof dev compose-yaml`.
+serde_yaml = "0.9"
+
 # Utilities
 lru = "0.12"
 parking_lot = "0.12"

@@ -1,0 +1,388 @@
+//! Harness specification — defaults baked as Rust constants in this
+//! file, with per-service overrides from the layered config (see
+//! [`SpecOverrides`]).
+//!
+//! Bumping a default image tag is a normal source-code edit, commit,
+//! release; project- or user-level config can override the same
+//! fields without rebuilding the binary.
+
+/// Default image pin shipped with the binary.
+#[derive(Debug, Clone)]
+pub struct ImagePin {
+    pub container_name: String,
+    pub image: String,
+    pub tag: String,
+    /// Optional `sha256:...` digest. When set, the orchestrator
+    /// refuses to use a pulled image whose RepoDigest doesn't match.
+    /// When unset, the pull proceeds with a `tracing::warn`.
+    pub digest: Option<String>,
+}
+
+impl ImagePin {
+    pub fn image_ref(&self) -> String {
+        match &self.digest {
+            Some(d) => format!("{}@{}", self.image, d),
+            None => format!("{}:{}", self.image, self.tag),
+        }
+    }
+}
+
+/// Override fragment from layered config. Each field is optional;
+/// `None` means "keep the default".
+#[derive(Debug, Default, Clone)]
+pub struct ImageOverride {
+    pub container_name: Option<String>,
+    pub image: Option<String>,
+    pub tag: Option<String>,
+    pub digest: Option<String>,
+}
+
+impl ImagePin {
+    pub fn with_override(mut self, ov: &ImageOverride) -> Self {
+        if let Some(v) = ov.container_name.clone() {
+            self.container_name = v;
+        }
+        if let Some(v) = ov.image.clone() {
+            self.image = v;
+        }
+        if let Some(v) = ov.tag.clone() {
+            self.tag = v;
+        }
+        if ov.digest.is_some() {
+            self.digest = ov.digest.clone();
+        }
+        self
+    }
+}
+
+/// Default image pin set. The defaults track the same tags the
+/// vendored `harness/standalone.yml` carries; bumping them is a
+/// commit + release in this file.
+pub fn default_proof_server() -> ImagePin {
+    ImagePin {
+        container_name: "midnight-proof-server".to_owned(),
+        image: "midnightntwrk/proof-server".to_owned(),
+        tag: "8.1.0-rc.1".to_owned(),
+        digest: None,
+    }
+}
+
+pub fn default_indexer() -> ImagePin {
+    ImagePin {
+        container_name: "midnight-indexer".to_owned(),
+        image: "midnightntwrk/indexer-standalone".to_owned(),
+        tag: "4.2.0".to_owned(),
+        digest: None,
+    }
+}
+
+pub fn default_node() -> ImagePin {
+    ImagePin {
+        container_name: "midnight-node".to_owned(),
+        image: "midnightntwrk/midnight-node".to_owned(),
+        tag: "1.0.0-rc.3".to_owned(),
+        digest: None,
+    }
+}
+
+/// Readiness signal a service emits when it's safe to send traffic.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ReadinessSignal {
+    /// Tail container logs and match each line against this regex.
+    /// Used for services that don't expose an HTTP `/health` endpoint.
+    LogPattern(String),
+    /// Poll the URL until it returns 2xx.
+    HttpHealth(String),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PortMapping {
+    pub host: u16,
+    pub container: u16,
+}
+
+/// One service in the harness. The orchestrator pulls the image,
+/// creates the container with these settings, starts it, then waits
+/// for the readiness signal.
+#[derive(Debug, Clone)]
+pub struct HarnessService {
+    pub key: &'static str,
+    pub container_name: String,
+    pub image_ref: String,
+    pub digest: Option<String>,
+    pub command: Vec<String>,
+    pub ports: Vec<PortMapping>,
+    pub env: Vec<(String, String)>,
+    pub depends_on: Vec<&'static str>,
+    pub readiness: ReadinessSignal,
+}
+
+/// Midnight **chain** network ID baked into the harness — the same
+/// value the indexer publishes via `APP__APPLICATION__NETWORK_ID` and
+/// the runtime stamps on every transaction. Local-dev is always
+/// `"undeployed"`; testnet / mainnet have their own values.
+pub const CHAIN_NETWORK_ID: &str = "undeployed";
+
+/// Docker network name the orchestrator creates and attaches every
+/// harness container to. Not the same as the chain network ID — this
+/// is purely the bridge name Docker's embedded DNS resolves on, so
+/// the indexer's `ws://node:9944` env var can find the node container
+/// by hostname.
+pub const DOCKER_NETWORK_NAME: &str = "moonproof-harness";
+
+#[derive(Debug, Clone)]
+pub struct HarnessSpec {
+    /// Midnight chain network ID. Constant `CHAIN_NETWORK_ID` for
+    /// the harness; field is exposed so future test harnesses with
+    /// their own genesis can supply a different value without
+    /// rewriting downstream consumers.
+    pub network_id: String,
+    /// Docker network name for inter-container DNS.
+    pub docker_network: String,
+    pub services: Vec<HarnessService>,
+}
+
+impl HarnessSpec {
+    pub fn service(&self, key: &str) -> Option<&HarnessService> {
+        self.services.iter().find(|s| s.key == key)
+    }
+}
+
+/// Per-service config overrides keyed by the same identifiers
+/// `default_spec` uses (`node`, `indexer`, `proof-server`).
+#[derive(Debug, Default, Clone)]
+pub struct SpecOverrides {
+    pub node: Option<ImageOverride>,
+    pub indexer: Option<ImageOverride>,
+    pub proof_server: Option<ImageOverride>,
+}
+
+/// Build a fresh harness spec from defaults + the supplied overrides.
+/// Service order is `node` → `indexer` → `proof-server` so the
+/// orchestrator's start loop satisfies depends_on naturally.
+pub fn default_spec_with_overrides(overrides: &SpecOverrides) -> HarnessSpec {
+    let node_pin =
+        default_node().with_override(overrides.node.as_ref().unwrap_or(&ImageOverride::default()));
+    let indexer_pin = default_indexer().with_override(
+        overrides
+            .indexer
+            .as_ref()
+            .unwrap_or(&ImageOverride::default()),
+    );
+    let proof_pin = default_proof_server().with_override(
+        overrides
+            .proof_server
+            .as_ref()
+            .unwrap_or(&ImageOverride::default()),
+    );
+
+    HarnessSpec {
+        network_id: CHAIN_NETWORK_ID.to_owned(),
+        docker_network: DOCKER_NETWORK_NAME.to_owned(),
+        services: vec![
+            HarnessService {
+                key: "node",
+                container_name: node_pin.container_name.clone(),
+                image_ref: node_pin.image_ref(),
+                digest: node_pin.digest.clone(),
+                command: vec![],
+                ports: vec![PortMapping {
+                    host: 9944,
+                    container: 9944,
+                }],
+                env: vec![
+                    ("CFG_PRESET".to_owned(), "dev".to_owned()),
+                    (
+                        "SIDECHAIN_BLOCK_BENEFICIARY".to_owned(),
+                        "04bcf7ad3be7a5c790460be82a713af570f22e0f801f6659ab8e84a52be6969e"
+                            .to_owned(),
+                    ),
+                ],
+                depends_on: vec![],
+                readiness: ReadinessSignal::HttpHealth("http://127.0.0.1:9944/health".to_owned()),
+            },
+            HarnessService {
+                key: "indexer",
+                container_name: indexer_pin.container_name.clone(),
+                image_ref: indexer_pin.image_ref(),
+                digest: indexer_pin.digest.clone(),
+                command: vec![],
+                ports: vec![PortMapping {
+                    host: 8088,
+                    container: 8088,
+                }],
+                env: vec![
+                    (
+                        "APP__APPLICATION__NETWORK_ID".to_owned(),
+                        "undeployed".to_owned(),
+                    ),
+                    (
+                        "APP__INFRA__NODE__URL".to_owned(),
+                        "ws://node:9944".to_owned(),
+                    ),
+                    (
+                        "APP__INFRA__STORAGE__PASSWORD".to_owned(),
+                        "indexer".to_owned(),
+                    ),
+                    (
+                        "APP__INFRA__PUB_SUB__PASSWORD".to_owned(),
+                        "indexer".to_owned(),
+                    ),
+                    (
+                        "APP__INFRA__LEDGER_STATE_STORAGE__PASSWORD".to_owned(),
+                        "indexer".to_owned(),
+                    ),
+                    (
+                        "APP__INFRA__SECRET".to_owned(),
+                        "303132333435363738393031323334353637383930313233343536373839303132"
+                            .to_owned(),
+                    ),
+                    (
+                        "RUST_LOG".to_owned(),
+                        "indexer=info,chain_indexer=info,indexer_api=info,wallet_indexer=info,\
+                         indexer_common=info,fastrace_opentelemetry=off,info"
+                            .to_owned(),
+                    ),
+                ],
+                depends_on: vec!["node"],
+                readiness: ReadinessSignal::LogPattern("starting indexing".to_owned()),
+            },
+            HarnessService {
+                key: "proof-server",
+                container_name: proof_pin.container_name.clone(),
+                image_ref: proof_pin.image_ref(),
+                digest: proof_pin.digest.clone(),
+                command: vec!["midnight-proof-server -v".to_owned()],
+                ports: vec![PortMapping {
+                    host: 6300,
+                    container: 6300,
+                }],
+                env: vec![("RUST_BACKTRACE".to_owned(), "full".to_owned())],
+                depends_on: vec![],
+                readiness: ReadinessSignal::LogPattern(
+                    "Actix runtime found; starting in Actix runtime".to_owned(),
+                ),
+            },
+        ],
+    }
+}
+
+/// Build the default harness spec with no overrides applied.
+pub fn default_spec() -> HarnessSpec {
+    default_spec_with_overrides(&SpecOverrides::default())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn image_ref_uses_tag_when_digest_is_absent() {
+        let p = ImagePin {
+            container_name: "c".to_owned(),
+            image: "registry/img".to_owned(),
+            tag: "1.2.3".to_owned(),
+            digest: None,
+        };
+        assert_eq!(p.image_ref(), "registry/img:1.2.3");
+    }
+
+    #[test]
+    fn image_ref_uses_digest_when_present() {
+        let p = ImagePin {
+            container_name: "c".to_owned(),
+            image: "registry/img".to_owned(),
+            tag: "1.2.3".to_owned(),
+            digest: Some("sha256:abc".to_owned()),
+        };
+        assert_eq!(p.image_ref(), "registry/img@sha256:abc");
+    }
+
+    #[test]
+    fn override_replaces_only_specified_fields() {
+        let pin = default_node().with_override(&ImageOverride {
+            tag: Some("9.9.9".to_owned()),
+            ..Default::default()
+        });
+        assert_eq!(pin.image, "midnightntwrk/midnight-node");
+        assert_eq!(pin.tag, "9.9.9");
+        assert!(pin.digest.is_none());
+    }
+
+    #[test]
+    fn override_can_pin_digest() {
+        let pin = default_indexer().with_override(&ImageOverride {
+            digest: Some("sha256:cafebabe".to_owned()),
+            ..Default::default()
+        });
+        assert_eq!(pin.digest.as_deref(), Some("sha256:cafebabe"));
+        assert!(pin.image_ref().contains("@sha256:cafebabe"));
+    }
+
+    #[test]
+    fn default_spec_orders_indexer_after_node() {
+        let spec = default_spec();
+        let node_idx = spec.services.iter().position(|s| s.key == "node").unwrap();
+        let indexer_idx = spec
+            .services
+            .iter()
+            .position(|s| s.key == "indexer")
+            .unwrap();
+        assert!(node_idx < indexer_idx);
+        assert_eq!(spec.service("indexer").unwrap().depends_on, vec!["node"]);
+    }
+
+    #[test]
+    fn default_spec_carries_undeployed_chain_network() {
+        assert_eq!(default_spec().network_id, "undeployed");
+    }
+
+    #[test]
+    fn default_spec_carries_moonproof_harness_docker_network() {
+        assert_eq!(default_spec().docker_network, "moonproof-harness");
+    }
+
+    #[test]
+    fn proof_server_carries_log_pattern_readiness() {
+        let spec = default_spec();
+        let ps = spec.service("proof-server").unwrap();
+        match &ps.readiness {
+            ReadinessSignal::LogPattern(p) => {
+                assert!(p.contains("Actix runtime"));
+            }
+            other => panic!("expected log-pattern readiness, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn node_carries_http_health_readiness() {
+        let spec = default_spec();
+        let n = spec.service("node").unwrap();
+        match &n.readiness {
+            ReadinessSignal::HttpHealth(url) => {
+                assert!(url.contains("9944/health"));
+            }
+            other => panic!("expected http-health readiness, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn override_applied_to_full_spec_changes_image_ref() {
+        let overrides = SpecOverrides {
+            node: Some(ImageOverride {
+                tag: Some("0.0.0-test".to_owned()),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let spec = default_spec_with_overrides(&overrides);
+        let node = spec.service("node").unwrap();
+        assert!(node.image_ref.ends_with(":0.0.0-test"));
+        // Indexer + proof-server still on defaults.
+        assert!(spec
+            .service("indexer")
+            .unwrap()
+            .image_ref
+            .contains(":4.2.0"));
+    }
+}

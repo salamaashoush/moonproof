@@ -3,6 +3,7 @@
 
 mod cli;
 mod commands;
+mod dev;
 mod logging;
 
 use std::process::ExitCode;
