@@ -104,6 +104,12 @@ pub struct PortMapping {
 /// One service in the harness. The orchestrator pulls the image,
 /// creates the container with these settings, starts it, then waits
 /// for the readiness signal.
+///
+/// `depends_on` carries the keys of other services this one needs
+/// running first (e.g. `indexer` depends on `node` for its
+/// `ws://node:9944` env var to resolve). The orchestrator
+/// topologically sorts on this field; the `services` Vec order is
+/// not load-bearing.
 #[derive(Debug, Clone)]
 pub struct HarnessService {
     pub key: &'static str,
@@ -143,6 +149,8 @@ pub struct HarnessSpec {
 }
 
 impl HarnessSpec {
+    /// Look up a service by its `key` (`node`, `indexer`,
+    /// `proof-server`). Returns `None` for unknown keys.
     pub fn service(&self, key: &str) -> Option<&HarnessService> {
         self.services.iter().find(|s| s.key == key)
     }
@@ -320,16 +328,11 @@ mod tests {
     }
 
     #[test]
-    fn default_spec_orders_indexer_after_node() {
+    fn indexer_depends_on_node() {
         let spec = default_spec();
-        let node_idx = spec.services.iter().position(|s| s.key == "node").unwrap();
-        let indexer_idx = spec
-            .services
-            .iter()
-            .position(|s| s.key == "indexer")
-            .unwrap();
-        assert!(node_idx < indexer_idx);
         assert_eq!(spec.service("indexer").unwrap().depends_on, vec!["node"]);
+        assert!(spec.service("node").unwrap().depends_on.is_empty());
+        assert!(spec.service("proof-server").unwrap().depends_on.is_empty());
     }
 
     #[test]

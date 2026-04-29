@@ -7,10 +7,8 @@ use bollard::container::LogOutput;
 use bollard::Docker;
 use futures::StreamExt;
 
-use crate::cli::{
-    DevArgs, DevCommand, DevLogsArgs, DevStartArgs, DevStatusArgs, DevStopArgs, DevSyncSchemaArgs,
-};
-use crate::dev::{compose_yaml, health, orchestrator, spec};
+use crate::cli::{DevArgs, DevCommand, DevLogsArgs, DevStartArgs, DevStatusArgs, DevStopArgs};
+use crate::dev::{health, orchestrator, spec};
 
 pub fn run(args: DevArgs) -> Result<()> {
     match args.command {
@@ -19,9 +17,6 @@ pub fn run(args: DevArgs) -> Result<()> {
         DevCommand::Status(a) => run_async(status(a)),
         DevCommand::Reset => run_async(reset()),
         DevCommand::Logs(a) => run_async(logs(a)),
-        DevCommand::Pull => run_async(pull()),
-        DevCommand::ComposeYaml => emit_compose_yaml(),
-        DevCommand::SyncSchema(a) => run_async(sync_schema(a)),
     }
 }
 
@@ -229,23 +224,4 @@ async fn wait_for_ready(docker: &Docker, spec: &spec::HarnessSpec) -> Result<()>
         tracing::info!(service = %key, "ready");
     }
     Ok(())
-}
-
-async fn pull() -> Result<()> {
-    let docker = orchestrator::connect()?;
-    let spec = spec::default_spec();
-    orchestrator::pull_all(&docker, &spec).await
-}
-
-fn emit_compose_yaml() -> Result<()> {
-    let spec = spec::default_spec();
-    let yaml = compose_yaml::render(&spec).context("rendering compose yaml")?;
-    println!("{yaml}");
-    Ok(())
-}
-
-async fn sync_schema(_args: DevSyncSchemaArgs) -> Result<()> {
-    anyhow::bail!(
-        "`moonproof dev sync-schema` is not yet wired in this build; it lands together with the toolchain pinning slice"
-    )
 }

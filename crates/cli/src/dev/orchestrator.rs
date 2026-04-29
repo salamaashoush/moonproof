@@ -134,16 +134,74 @@ async fn pull_one(docker: &Docker, image_ref: &str, expected_digest: Option<&str
     Ok(())
 }
 
-/// Create + start every service in the order they appear in `spec`.
-/// `depends_on` is satisfied by ordering, not by Docker's
-/// healthcheck-based dependency engine. Every container is attached
-/// to `spec.docker_network` with its service `key` as a network
-/// alias so peers resolve it by hostname.
+/// Create + start every service in topological order over each
+/// service's `depends_on` keys. Every container is attached to
+/// `spec.docker_network` with its service `key` as a network alias
+/// so peers resolve it by hostname. Errors with a diagnostic that
+/// names the offending service if the dependency graph has a cycle
+/// or references an unknown key.
 pub async fn create_and_start_all(docker: &Docker, spec: &HarnessSpec) -> Result<()> {
-    for svc in &spec.services {
+    for svc in topo_sort(spec)? {
         create_and_start(docker, &spec.docker_network, svc).await?;
     }
     Ok(())
+}
+
+/// Kahn's algorithm. Returns services in start order: a service
+/// appears after every service named in its `depends_on`.
+fn topo_sort(spec: &HarnessSpec) -> Result<Vec<&HarnessService>> {
+    use std::collections::{HashMap, HashSet, VecDeque};
+
+    let mut indegree: HashMap<&str, usize> = spec.services.iter().map(|s| (s.key, 0)).collect();
+    let mut reverse_edges: HashMap<&str, Vec<&str>> = HashMap::new();
+    for svc in &spec.services {
+        for dep in &svc.depends_on {
+            if spec.service(dep).is_none() {
+                anyhow::bail!("service {} depends_on unknown service key {}", svc.key, dep);
+            }
+            *indegree.get_mut(svc.key).unwrap() += 1;
+            reverse_edges.entry(*dep).or_default().push(svc.key);
+        }
+    }
+
+    let mut queue: VecDeque<&str> = indegree
+        .iter()
+        .filter_map(|(k, &deg)| if deg == 0 { Some(*k) } else { None })
+        .collect();
+    let mut visited: HashSet<&str> = HashSet::new();
+    let mut order: Vec<&HarnessService> = Vec::with_capacity(spec.services.len());
+
+    while let Some(key) = queue.pop_front() {
+        if !visited.insert(key) {
+            continue;
+        }
+        let svc = spec
+            .services
+            .iter()
+            .find(|s| s.key == key)
+            .ok_or_else(|| anyhow::anyhow!("service {key} disappeared during topo sort"))?;
+        order.push(svc);
+        if let Some(downstream) = reverse_edges.get(key) {
+            for next in downstream {
+                let entry = indegree.get_mut(*next).unwrap();
+                *entry = entry.saturating_sub(1);
+                if *entry == 0 {
+                    queue.push_back(*next);
+                }
+            }
+        }
+    }
+
+    if order.len() != spec.services.len() {
+        let unresolved: Vec<&str> = spec
+            .services
+            .iter()
+            .map(|s| s.key)
+            .filter(|k| !visited.contains(*k))
+            .collect();
+        anyhow::bail!("depends_on cycle detected; unresolved services: {unresolved:?}");
+    }
+    Ok(order)
 }
 
 async fn create_and_start(
@@ -279,7 +337,8 @@ fn build_port_bindings(ports: &[PortMapping]) -> HashMap<String, Option<Vec<Port
         .collect()
 }
 
-/// Stop + remove every service in reverse order. With
+/// Stop + remove every service in reverse topological order so each
+/// service is gone before its dependencies. With
 /// `drop_volumes = true`, the Docker network is also removed (so the
 /// next `start` builds a fresh network with no stale state).
 pub async fn stop_and_remove_all(
@@ -287,7 +346,9 @@ pub async fn stop_and_remove_all(
     spec: &HarnessSpec,
     drop_volumes: bool,
 ) -> Result<()> {
-    for svc in spec.services.iter().rev() {
+    let mut order = topo_sort(spec)?;
+    order.reverse();
+    for svc in order {
         stop_and_remove(docker, &svc.container_name, drop_volumes).await?;
     }
     if drop_volumes {
@@ -361,6 +422,74 @@ pub fn tail_logs(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::dev::spec::{default_spec, HarnessService, ReadinessSignal};
+
+    fn synthetic(key: &'static str, depends_on: Vec<&'static str>) -> HarnessService {
+        HarnessService {
+            key,
+            container_name: format!("midnight-{key}"),
+            image_ref: format!("img:{key}"),
+            digest: None,
+            command: vec![],
+            ports: vec![],
+            env: vec![],
+            depends_on,
+            readiness: ReadinessSignal::LogPattern(".".to_owned()),
+        }
+    }
+
+    #[test]
+    fn topo_sort_returns_default_spec_in_dependency_order() {
+        let spec = default_spec();
+        let order = topo_sort(&spec).unwrap();
+        let keys: Vec<&str> = order.iter().map(|s| s.key).collect();
+        let node_idx = keys.iter().position(|k| *k == "node").unwrap();
+        let indexer_idx = keys.iter().position(|k| *k == "indexer").unwrap();
+        assert!(node_idx < indexer_idx);
+    }
+
+    #[test]
+    fn topo_sort_detects_unknown_depends_on_target() {
+        let spec = HarnessSpec {
+            network_id: "x".to_owned(),
+            docker_network: "x".to_owned(),
+            services: vec![synthetic("a", vec!["nope"])],
+        };
+        let r = topo_sort(&spec);
+        let err = r.expect_err("unknown dep should fail");
+        assert!(format!("{err}").contains("unknown service key"));
+    }
+
+    #[test]
+    fn topo_sort_detects_cycle() {
+        // a -> b -> a
+        let spec = HarnessSpec {
+            network_id: "x".to_owned(),
+            docker_network: "x".to_owned(),
+            services: vec![synthetic("a", vec!["b"]), synthetic("b", vec!["a"])],
+        };
+        let r = topo_sort(&spec);
+        let err = r.expect_err("cycle should fail");
+        assert!(format!("{err}").contains("cycle"));
+    }
+
+    #[test]
+    fn topo_sort_reverses_for_shutdown_correctness() {
+        // Verify start order != input order: define services in
+        // reverse-dep order and check topo_sort still puts the leaf
+        // first.
+        let spec = HarnessSpec {
+            network_id: "x".to_owned(),
+            docker_network: "x".to_owned(),
+            services: vec![
+                synthetic("dependent", vec!["root"]),
+                synthetic("root", vec![]),
+            ],
+        };
+        let order = topo_sort(&spec).unwrap();
+        assert_eq!(order[0].key, "root");
+        assert_eq!(order[1].key, "dependent");
+    }
 
     #[test]
     fn strip_socket_scheme_drops_unix_prefix() {

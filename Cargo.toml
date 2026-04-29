@@ -103,8 +103,6 @@ regex = "1"
 # moonproof.toml at runtime.
 toml = "0.9"
 
-# YAML emitter for `moonproof dev compose-yaml`.
-serde_yaml = "0.9"
 
 # Utilities
 lru = "0.12"

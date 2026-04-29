@@ -217,12 +217,6 @@ pub enum DevCommand {
     Reset,
     /// Stream container logs.
     Logs(DevLogsArgs),
-    /// Pull harness images by digest, verifying against the binary's pin.
-    Pull,
-    /// Emit an equivalent docker-compose.yml on stdout (debugging aid).
-    ComposeYaml,
-    /// Refresh the vendored indexer GraphQL schema from upstream.
-    SyncSchema(DevSyncSchemaArgs),
 }
 
 #[derive(Debug, Args)]
@@ -264,14 +258,6 @@ pub struct DevLogsArgs {
     /// Only show events emitted within this duration (e.g. `5m`, `1h`).
     #[arg(long, value_parser = parse_humantime)]
     pub since: Option<Duration>,
-}
-
-#[derive(Debug, Args)]
-pub struct DevSyncSchemaArgs {
-    /// Indexer git ref to fetch the schema from. Defaults to the
-    /// version pinned in `tools/upstream-pins.toml`.
-    #[arg(long = "ref")]
-    pub git_ref: Option<String>,
 }
 
 // ---------- wallet ----------
