@@ -6,6 +6,7 @@ mod commands;
 mod config;
 mod dev;
 mod logging;
+mod wallet;
 
 use std::process::ExitCode;
 

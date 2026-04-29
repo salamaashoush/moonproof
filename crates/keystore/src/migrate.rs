@@ -31,7 +31,18 @@ pub fn change_password<R: CryptoRng + RngCore>(
         ));
     }
     let seed = unlock_encrypted_seed(file, old_password)?;
-    build_encrypted_seed(rng, new_password, &file.name, file.created_at, &seed)
+    let addresses = match &file.body {
+        KeystoreBody::EncryptedSeed(b) => b.addresses.clone(),
+        KeystoreBody::HardwareRef(_) => None,
+    };
+    build_encrypted_seed(
+        rng,
+        new_password,
+        &file.name,
+        file.created_at,
+        &seed,
+        addresses,
+    )
 }
 
 /// Re-encrypt `file` under the same password but with fresh KDF
@@ -49,6 +60,10 @@ pub fn migrate_kdf<R: CryptoRng + RngCore>(
         ));
     }
     let seed = unlock_encrypted_seed(file, password)?;
+    let addresses = match &file.body {
+        KeystoreBody::EncryptedSeed(b) => b.addresses.clone(),
+        KeystoreBody::HardwareRef(_) => None,
+    };
     build_encrypted_seed_with_params(
         rng,
         password,
@@ -56,6 +71,7 @@ pub fn migrate_kdf<R: CryptoRng + RngCore>(
         file.created_at,
         &seed,
         new_params,
+        addresses,
     )
 }
 
@@ -74,10 +90,14 @@ pub fn rename<R: CryptoRng + RngCore>(
         ));
     }
     let seed = unlock_encrypted_seed(file, password)?;
+    let addresses = match &file.body {
+        KeystoreBody::EncryptedSeed(b) => b.addresses.clone(),
+        KeystoreBody::HardwareRef(_) => None,
+    };
     // Created-at intentionally bumps so the renamed file isn't
     // confused with the historical original; downstream tooling that
     // relies on created_at for ordering sees the correct event time.
-    build_encrypted_seed(rng, password, new_name, Utc::now(), &seed)
+    build_encrypted_seed(rng, password, new_name, Utc::now(), &seed, addresses)
 }
 
 #[cfg(test)]
@@ -93,8 +113,8 @@ mod tests {
         let pw = b"old-pw".to_vec();
         let params = KdfParams::with_costs(&mut rng, 1024, 1, 1);
         let now = Utc::now();
-        let file =
-            build_encrypted_seed_with_params(&mut rng, &pw, "dev", now, &seed, params).unwrap();
+        let file = build_encrypted_seed_with_params(&mut rng, &pw, "dev", now, &seed, params, None)
+            .unwrap();
         (file, pw)
     }
 

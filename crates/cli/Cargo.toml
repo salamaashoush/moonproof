@@ -11,6 +11,11 @@ name = "moonproof"
 path = "src/main.rs"
 
 [dependencies]
+moonproof-keystore = { workspace = true }
+moonproof-wallet = { workspace = true }
+midnight-zswap = { workspace = true }
+midnight-transient-crypto = { workspace = true }
+midnight-serialize = { workspace = true }
 clap = { workspace = true }
 clap_complete = { workspace = true }
 anyhow = { workspace = true }
@@ -29,6 +34,11 @@ dirs = { workspace = true }
 toml = { workspace = true }
 toml_edit = { workspace = true }
 tempfile = { workspace = true }
+rpassword = { workspace = true }
+chrono = { workspace = true }
+hex = { workspace = true }
+rand = { workspace = true }
+zeroize = { workspace = true }
 
 [dev-dependencies]
 tempfile = { workspace = true }

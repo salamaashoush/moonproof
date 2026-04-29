@@ -107,6 +107,9 @@ toml_edit = "0.25"
 # layered config resolver to locate the user-level config file.
 dirs = "6"
 
+# Echo-suppressed password prompts.
+rpassword = "7"
+
 
 # Utilities
 lru = "0.12"

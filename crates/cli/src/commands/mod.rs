@@ -15,6 +15,7 @@ mod completions;
 mod config;
 mod dev;
 mod version;
+mod wallet;
 
 pub fn dispatch(cli: Cli) -> Result<()> {
     let verbose = cli.verbose > 0;
@@ -29,9 +30,9 @@ pub fn dispatch(cli: Cli) -> Result<()> {
         }
         Command::Dev(args) => dev::run(args),
         Command::Config(args) => config::run(args),
+        Command::Wallet(args) => wallet::run(args),
 
         Command::Init(_) => not_yet_wired("init"),
-        Command::Wallet(_) => not_yet_wired("wallet"),
         Command::Keystore(_) => not_yet_wired("keystore"),
         Command::Faucet(_) => not_yet_wired("faucet"),
         Command::Toolchain(_) => not_yet_wired("toolchain"),

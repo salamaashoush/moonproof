@@ -52,7 +52,10 @@ pub struct KeystoreFile {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum KeystoreBody {
-    EncryptedSeed(EncryptedSeed),
+    /// `EncryptedSeed` is large (KDF block + addresses); the variant
+    /// is boxed so the enum stays compact when the rare `HardwareRef`
+    /// arm is selected.
+    EncryptedSeed(Box<EncryptedSeed>),
     HardwareRef(HardwareRef),
 }
 
@@ -65,6 +68,40 @@ pub struct EncryptedSeed {
     pub tag_hex: String,
     pub aad_hex: String,
     pub checksum_sha256: String,
+    /// Public addresses derived from the encrypted seed at create
+    /// time. Stored alongside the ciphertext so `wallet
+    /// export-pubkeys` and `wallet address` can read them without
+    /// asking for the password. Cryptographically bound to the seed
+    /// (re-derive matches), and carried inside `checksum_sha256` so
+    /// hand-edits surface as ChecksumMismatch on `keystore verify`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub addresses: Option<KeystoreAddresses>,
+}
+
+/// Public-key + bech32-address bundle the wallet derives from a
+/// seed at keystore-create time. Bech32 fields are optional so the
+/// format can grow new role kinds without a version bump. `network`
+/// and the two zswap pubkeys are always required, since every other
+/// address derives from them.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct KeystoreAddresses {
+    /// Network ID this bundle was derived against (e.g. `"undeployed"`).
+    pub network: String,
+    /// Bech32m unshielded (NIGHT) address.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub night_bech32: Option<String>,
+    /// Bech32m dust address.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dust_bech32: Option<String>,
+    /// Bech32m shielded address (composite of coin + encryption pks).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shielded_bech32: Option<String>,
+    /// Hex of the 32-byte zswap coin public key — what the proof
+    /// server / runtime stamps onto coins addressed to this wallet.
+    pub coin_pk_hex: String,
+    /// Hex of the 32-byte zswap encryption public key — what other
+    /// wallets target when sending shielded coins to this wallet.
+    pub enc_pk_hex: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -87,16 +124,18 @@ pub struct HardwareDevice {
 
 /// Build a fresh `EncryptedSeed` envelope by deriving a key from
 /// `password` under default v1 KDF params, then sealing `seed` under
-/// AAD bound to the envelope's metadata.
+/// AAD bound to the envelope's metadata. `addresses` are stored
+/// alongside the ciphertext so they're available without unlocking.
 pub fn build_encrypted_seed<R: CryptoRng + RngCore>(
     rng: &mut R,
     password: &[u8],
     name: &str,
     created_at: DateTime<Utc>,
     seed: &Seed,
+    addresses: Option<KeystoreAddresses>,
 ) -> Result<KeystoreFile> {
     let kdf_params = KdfParams::default_v1(rng);
-    build_encrypted_seed_with_params(rng, password, name, created_at, seed, kdf_params)
+    build_encrypted_seed_with_params(rng, password, name, created_at, seed, kdf_params, addresses)
 }
 
 /// Same as [`build_encrypted_seed`] but with caller-chosen KDF params.
@@ -108,6 +147,7 @@ pub fn build_encrypted_seed_with_params<R: CryptoRng + RngCore>(
     created_at: DateTime<Utc>,
     seed: &Seed,
     kdf_params: KdfParams,
+    addresses: Option<KeystoreAddresses>,
 ) -> Result<KeystoreFile> {
     let aad = compute_aad(
         KEYSTORE_VERSION,
@@ -129,12 +169,13 @@ pub fn build_encrypted_seed_with_params<R: CryptoRng + RngCore>(
         tag_hex: hex::encode(sealed.tag),
         aad_hex: hex::encode(&aad),
         checksum_sha256: String::new(),
+        addresses,
     };
     let mut file = KeystoreFile {
         version: KEYSTORE_VERSION,
         name: name.to_owned(),
         created_at,
-        body: KeystoreBody::EncryptedSeed(body),
+        body: KeystoreBody::EncryptedSeed(Box::new(body)),
     };
     set_checksum(&mut file)?;
     Ok(file)
@@ -372,8 +413,8 @@ mod tests {
         let pw = b"correct horse battery staple".to_vec();
         let now = Utc::now();
         let params = fast_kdf(&mut rng);
-        let file =
-            build_encrypted_seed_with_params(&mut rng, &pw, name, now, &seed, params).unwrap();
+        let file = build_encrypted_seed_with_params(&mut rng, &pw, name, now, &seed, params, None)
+            .unwrap();
         (file, pw, seed)
     }
 
