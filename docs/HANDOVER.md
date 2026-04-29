@@ -2,7 +2,39 @@
 
 > **Read [RULES.md](RULES.md) and [VISION.md](VISION.md) first.** RULES are non-negotiable. VISION is the big picture. This file is the live "where are we right now" snapshot — updated continuously during a session, finalized at session end.
 
-**Last updated**: 2026-04-29 (IR-coverage matrix collapse — corpus extraction + remaining 🟡 partials closed; the matrix is all-✅).
+**Last updated**: 2026-04-29 (RFC 0002 implementation in progress — slice 4 paused on Ledger-app upstream blocker; see Open questions).
+
+## Open questions (RFC 0002 implementation)
+
+1. **Midnight has no published Ledger hardware-wallet app.** Slice 4
+   of the RFC 0002 build order is `crates/wallet/src/{signer,ledger}.rs`
+   (Signer trait + LedgerSigner via `ledger-transport-hid`). RFC 0002
+   itself flagged this as Open Question 4 ("Ledger app — Midnight
+   needs a custom Ledger app — does Midnight already have one
+   published?").
+   Verified 2026-04-29 against current sources:
+   - `https://github.com/LedgerHQ/app-midnight` → 404
+   - GitHub search for `LedgerHQ midnight` returns no app repo;
+     `midnightntwrk/midnight-ledger` is the chain's tx-format crate
+     (not a hardware-wallet app)
+   - Recent (Q1/Q2 2026) Ledger / Midnight communications mention
+     "support announced, timeline being finalized" but no signable
+     app has shipped
+   The stop condition for this slice ("if Midnight has no published
+   Ledger app yet; do not ship a stub") is therefore active.
+
+   **Decision needed before proceeding**:
+   - (A) Ship `Signer` trait + `KeystoreSigner` impl (software signing
+     using the keystore-derived seed) now, defer `LedgerSigner` until
+     the upstream Ledger app ships. Wallet flows that don't need
+     hardware support get the full feature; `wallet import --from
+     hardware` errors with "Midnight Ledger app not yet published".
+   - (B) Skip slice 4 entirely until upstream is ready, leave the
+     wallet `signer.rs` / `ledger.rs` modules unwritten. Subsequent
+     slices (8: `moonproof wallet`, 10: `moonproof faucet`) will need
+     a `Signer` abstraction to sign tx — this would force them to
+     reach into the existing wallet facade directly.
+   - (C) Other.
 
 ## TL;DR for the next session
 
