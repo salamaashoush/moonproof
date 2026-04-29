@@ -144,6 +144,19 @@ async fn extracted_basic_bytes_initialize_walks_without_unimplemented() {
         .expect("extracted_basic_bytes constructor walks without Unimplemented");
 }
 
+/// Calculator's constructor pre-populates a `Map<Field, Field>` with
+/// 100 entries via a runtime `for (const i of 0..100) square.insert(i,
+/// i*i)` loop. Exercises Map.insert at construction time — a code
+/// path the smaller fixtures didn't reach.
+#[tokio::test]
+async fn extracted_calculator_initialize_walks_without_unimplemented() {
+    let exec = IrExecutable::from_path(fixture_path("extracted_calculator"), Arc::new(NoWitnesses))
+        .expect("extracted_calculator IR loads");
+    exec.initialize(dummy_ctor_ctx(), Value::Null)
+        .await
+        .expect("extracted_calculator constructor walks without Unimplemented");
+}
+
 /// Each extracted fixture's exported provable circuits have valid
 /// IR shapes — the `provable_circuit_ids` accessor enumerates them
 /// without panicking, and each id is non-empty. This is a cheap
@@ -156,6 +169,7 @@ async fn extracted_fixtures_expose_provable_circuit_ids() {
         "extracted_zerocash",
         "extracted_advanced_casts",
         "extracted_basic_bytes",
+        "extracted_calculator",
     ] {
         let exec = IrExecutable::from_path(fixture_path(name), Arc::new(PanicOnWitnessInvocation))
             .unwrap_or_else(|e| panic!("{name} loads: {e}"));

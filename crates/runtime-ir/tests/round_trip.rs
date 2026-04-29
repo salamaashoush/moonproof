@@ -170,6 +170,7 @@ const ALL_FIXTURES: &[&str] = &[
     "extracted_zerocash",
     "extracted_advanced_casts",
     "extracted_basic_bytes",
+    "extracted_calculator",
 ];
 
 #[test]

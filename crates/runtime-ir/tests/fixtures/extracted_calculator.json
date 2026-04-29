@@ -1,0 +1,1727 @@
+{
+  "schema-version": 1,
+  "compiler-version": "0.31.101",
+  "language-version": "0.23.101",
+  "runtime-version": "0.16.0",
+  "ledger": [
+    {
+      "name": "square",
+      "index": 0,
+      "exported": false,
+      "storage": "Map",
+      "key": {
+        "type-name": "Field"
+      },
+      "value": {
+        "type-name": "Field"
+      }
+    }
+  ],
+  "witnesses": [
+  ],
+  "natives": [
+  ],
+  "kernels": [
+  ],
+  "circuits": [
+    {
+      "name": "get_square",
+      "internal-name": "get_square",
+      "internal-uniq": 3,
+      "exported": true,
+      "pure": false,
+      "proof": true,
+      "arguments": [
+        {
+          "name": "i",
+          "type": {
+            "type-name": "Field"
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "Field"
+      },
+      "body": {
+        "stmt": "expr",
+        "value": {
+          "expr": "adt-op",
+          "adt": "Map",
+          "operation": "lookup",
+          "op-class": "read",
+          "op-class-coin-index": null,
+          "op-class-recipient-index": null,
+          "field": "square",
+          "field-path": [
+            {
+              "kind": "literal",
+              "index": 0
+            }
+          ],
+          "arguments": [
+            {
+              "expr": "var",
+              "name": "i"
+            }
+          ],
+          "result-type": {
+            "type-name": "Field"
+          },
+          "vm-ops": [
+            {
+              "op": "dup",
+              "n": 0
+            },
+            {
+              "op": "idx",
+              "cached": false,
+              "pushPath": false,
+              "path": [
+                {
+                  "vm": "align",
+                  "value": 0,
+                  "bytes": 1
+                }
+              ]
+            },
+            {
+              "op": "idx",
+              "cached": false,
+              "pushPath": false,
+              "path": [
+                {
+                  "vm": "ref",
+                  "type": {
+                    "type-name": "Field"
+                  },
+                  "value": {
+                    "expr": "var",
+                    "name": "i"
+                  }
+                }
+              ]
+            },
+            {
+              "op": "popeq",
+              "cached": false,
+              "result": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "get_cube",
+      "internal-name": "get_cube",
+      "internal-uniq": 2,
+      "exported": true,
+      "pure": false,
+      "proof": true,
+      "arguments": [
+        {
+          "name": "i",
+          "type": {
+            "type-name": "Field"
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "Field"
+      },
+      "body": {
+        "stmt": "expr",
+        "value": {
+          "expr": "binop",
+          "op": "*",
+          "bits": null,
+          "left": {
+            "expr": "adt-op",
+            "adt": "Map",
+            "operation": "lookup",
+            "op-class": "read",
+            "op-class-coin-index": null,
+            "op-class-recipient-index": null,
+            "field": "square",
+            "field-path": [
+              {
+                "kind": "literal",
+                "index": 0
+              }
+            ],
+            "arguments": [
+              {
+                "expr": "var",
+                "name": "i"
+              }
+            ],
+            "result-type": {
+              "type-name": "Field"
+            },
+            "vm-ops": [
+              {
+                "op": "dup",
+                "n": 0
+              },
+              {
+                "op": "idx",
+                "cached": false,
+                "pushPath": false,
+                "path": [
+                  {
+                    "vm": "align",
+                    "value": 0,
+                    "bytes": 1
+                  }
+                ]
+              },
+              {
+                "op": "idx",
+                "cached": false,
+                "pushPath": false,
+                "path": [
+                  {
+                    "vm": "ref",
+                    "type": {
+                      "type-name": "Field"
+                    },
+                    "value": {
+                      "expr": "var",
+                      "name": "i"
+                    }
+                  }
+                ]
+              },
+              {
+                "op": "popeq",
+                "cached": false,
+                "result": null
+              }
+            ]
+          },
+          "right": {
+            "expr": "var",
+            "name": "i"
+          }
+        }
+      }
+    }
+  ],
+  "descriptors": {
+    "0": {
+      "type-name": "Field"
+    },
+    "1": {
+      "type-name": "Uint",
+      "maxval": "18446744073709551615"
+    },
+    "2": {
+      "type-name": "Boolean"
+    },
+    "3": {
+      "type-name": "Bytes",
+      "length": 32
+    },
+    "4": {
+      "type-name": "Struct",
+      "name": "Either",
+      "elements": [
+        {
+          "name": "is_left",
+          "type": {
+            "type-name": "Boolean"
+          }
+        },
+        {
+          "name": "left",
+          "type": {
+            "type-name": "Bytes",
+            "length": 32
+          }
+        },
+        {
+          "name": "right",
+          "type": {
+            "type-name": "Bytes",
+            "length": 32
+          }
+        }
+      ]
+    },
+    "5": {
+      "type-name": "Uint",
+      "maxval": "340282366920938463463374607431768211455"
+    },
+    "6": {
+      "type-name": "Struct",
+      "name": "ContractAddress",
+      "elements": [
+        {
+          "name": "bytes",
+          "type": {
+            "type-name": "Bytes",
+            "length": 32
+          }
+        }
+      ]
+    },
+    "7": {
+      "type-name": "Uint",
+      "maxval": 255
+    }
+  },
+  "constructor": {
+    "arguments": [
+    ],
+    "initial-state": {
+      "kind": "array",
+      "items": [
+        {
+          "kind": "null"
+        }
+      ]
+    },
+    "init-ops": [
+      {
+        "expr": "adt-op",
+        "adt": "Map",
+        "operation": "resetToDefault",
+        "op-class": "remove",
+        "field": "square",
+        "field-path": [
+          {
+            "kind": "literal",
+            "index": 0
+          }
+        ],
+        "arguments": [
+        ],
+        "result-type": {
+          "type-name": "Tuple",
+          "types": [
+          ]
+        },
+        "vm-ops": [
+          {
+            "op": "push",
+            "storage": false,
+            "value": {
+              "vm": "state-value",
+              "kind": "cell",
+              "value": {
+                "vm": "align",
+                "value": 0,
+                "bytes": 1
+              }
+            }
+          },
+          {
+            "op": "push",
+            "storage": true,
+            "value": {
+              "vm": "state-value",
+              "kind": "map",
+              "entries": [
+              ]
+            }
+          },
+          {
+            "op": "ins",
+            "cached": false,
+            "n": 1
+          }
+        ]
+      }
+    ],
+    "register-operations": [
+      "get_cube",
+      "get_square"
+    ],
+    "body": {
+      "stmt": "seq",
+      "items": [
+        {
+          "stmt": "expr",
+          "value": {
+            "expr": "fold",
+            "length": 100,
+            "function": {
+              "kind": "lambda",
+              "arguments": [
+                {
+                  "name": "t",
+                  "type": {
+                    "type-name": "Tuple",
+                    "types": [
+                    ]
+                  }
+                },
+                {
+                  "name": "i",
+                  "type": {
+                    "type-name": "Uint",
+                    "maxval": 99
+                  }
+                }
+              ],
+              "result-type": {
+                "type-name": "Tuple",
+                "types": [
+                ]
+              },
+              "body": {
+                "stmt": "seq",
+                "items": [
+                  {
+                    "stmt": "seq",
+                    "items": [
+                      {
+                        "stmt": "seq",
+                        "items": [
+                          {
+                            "stmt": "const",
+                            "binding": {
+                              "name": "tmp",
+                              "type": {
+                                "type-name": "Field"
+                              }
+                            },
+                            "value": {
+                              "expr": "safe-cast",
+                              "to": {
+                                "type-name": "Field"
+                              },
+                              "from": {
+                                "type-name": "Uint",
+                                "maxval": 99
+                              },
+                              "value": {
+                                "expr": "var",
+                                "name": "i"
+                              }
+                            }
+                          },
+                          {
+                            "stmt": "seq",
+                            "items": [
+                              {
+                                "stmt": "const",
+                                "binding": {
+                                  "name": "tmp",
+                                  "type": {
+                                    "type-name": "Field"
+                                  }
+                                },
+                                "value": {
+                                  "expr": "safe-cast",
+                                  "to": {
+                                    "type-name": "Field"
+                                  },
+                                  "from": {
+                                    "type-name": "Uint",
+                                    "maxval": 9801
+                                  },
+                                  "value": {
+                                    "expr": "binop",
+                                    "op": "*",
+                                    "bits": 14,
+                                    "left": {
+                                      "expr": "safe-cast",
+                                      "to": {
+                                        "type-name": "Uint",
+                                        "maxval": 9801
+                                      },
+                                      "from": {
+                                        "type-name": "Uint",
+                                        "maxval": 99
+                                      },
+                                      "value": {
+                                        "expr": "var",
+                                        "name": "i"
+                                      }
+                                    },
+                                    "right": {
+                                      "expr": "safe-cast",
+                                      "to": {
+                                        "type-name": "Uint",
+                                        "maxval": 9801
+                                      },
+                                      "from": {
+                                        "type-name": "Uint",
+                                        "maxval": 99
+                                      },
+                                      "value": {
+                                        "expr": "var",
+                                        "name": "i"
+                                      }
+                                    }
+                                  }
+                                }
+                              },
+                              {
+                                "stmt": "expr",
+                                "value": {
+                                  "expr": "adt-op",
+                                  "adt": "Map",
+                                  "operation": "insert",
+                                  "op-class": "update",
+                                  "op-class-coin-index": null,
+                                  "op-class-recipient-index": null,
+                                  "field": "square",
+                                  "field-path": [
+                                    {
+                                      "kind": "literal",
+                                      "index": 0
+                                    }
+                                  ],
+                                  "arguments": [
+                                    {
+                                      "expr": "var",
+                                      "name": "tmp"
+                                    },
+                                    {
+                                      "expr": "var",
+                                      "name": "tmp"
+                                    }
+                                  ],
+                                  "result-type": {
+                                    "type-name": "Tuple",
+                                    "types": [
+                                    ]
+                                  },
+                                  "vm-ops": [
+                                    {
+                                      "op": "idx",
+                                      "cached": false,
+                                      "pushPath": true,
+                                      "path": [
+                                        {
+                                          "vm": "align",
+                                          "value": 0,
+                                          "bytes": 1
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "op": "push",
+                                      "storage": false,
+                                      "value": {
+                                        "vm": "state-value",
+                                        "kind": "cell",
+                                        "value": {
+                                          "vm": "ref",
+                                          "type": {
+                                            "type-name": "Field"
+                                          },
+                                          "value": {
+                                            "expr": "var",
+                                            "name": "tmp"
+                                          }
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "op": "push",
+                                      "storage": true,
+                                      "value": {
+                                        "vm": "state-value",
+                                        "kind": "adt",
+                                        "value": {
+                                          "vm": "ref",
+                                          "type": {
+                                            "type-name": "Field"
+                                          },
+                                          "value": {
+                                            "expr": "var",
+                                            "name": "tmp"
+                                          }
+                                        },
+                                        "type": {
+                                          "type-name": "Field"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "op": "ins",
+                                      "cached": false,
+                                      "n": 1
+                                    },
+                                    {
+                                      "op": "ins",
+                                      "cached": true,
+                                      "n": 1
+                                    }
+                                  ]
+                                }
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "stmt": "expr",
+                        "value": {
+                          "expr": "tuple",
+                          "items": [
+                          ]
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "stmt": "expr",
+                    "value": {
+                      "expr": "var",
+                      "name": "t"
+                    }
+                  }
+                ]
+              }
+            },
+            "initial": {
+              "value": {
+                "expr": "tuple",
+                "items": [
+                ]
+              },
+              "type": {
+                "type-name": "Tuple",
+                "types": [
+                ]
+              }
+            },
+            "arguments": [
+              {
+                "value": {
+                  "expr": "tuple",
+                  "items": [
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 0
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 1
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 2
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 3
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 4
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 5
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 6
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 7
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 8
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 9
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 10
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 11
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 12
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 13
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 14
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 15
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 16
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 17
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 18
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 19
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 20
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 21
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 22
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 23
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 24
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 25
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 26
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 27
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 28
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 29
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 30
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 31
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 32
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 33
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 34
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 35
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 36
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 37
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 38
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 39
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 40
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 41
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 42
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 43
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 44
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 45
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 46
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 47
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 48
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 49
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 50
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 51
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 52
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 53
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 54
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 55
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 56
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 57
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 58
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 59
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 60
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 61
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 62
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 63
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 64
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 65
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 66
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 67
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 68
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 69
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 70
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 71
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 72
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 73
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 74
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 75
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 76
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 77
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 78
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 79
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 80
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 81
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 82
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 83
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 84
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 85
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 86
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 87
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 88
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 89
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 90
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 91
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 92
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 93
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 94
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 95
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 96
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 97
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 98
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": 99
+                      }
+                    }
+                  ]
+                },
+                "type": {
+                  "type-name": "Tuple",
+                  "types": [
+                    {
+                      "type-name": "Uint",
+                      "maxval": 0
+                    },
+                    {
+                      "type-name": "Uint",
+                      "maxval": 1
+                    },
+                    {
+                      "type-name": "Uint",
+                      "maxval": 2
+                    },
+                    {
+                      "type-name": "Uint",
+                      "maxval": 3
+                    },
+                    {
+                      "type-name": "Uint",
+                      "maxval": 4
+                    },
+                    {
+                      "type-name": "Uint",
+                      "maxval": 5
+                    },
+                    {
+                      "type-name": "Uint",
+                      "maxval": 6
+                    },
+                    {
+                      "type-name": "Uint",
+                      "maxval": 7
+                    },
+                    {
+                      "type-name": "Uint",
+                      "maxval": 8
+                    },
+                    {
+                      "type-name": "Uint",
+                      "maxval": 9
+                    },
+                    {
+                      "type-name": "Uint",
+                      "maxval": 10
+                    },
+                    {
+                      "type-name": "Uint",
+                      "maxval": 11
+                    },
+                    {
+                      "type-name": "Uint",
+                      "maxval": 12
+                    },
+                    {
+                      "type-name": "Uint",
+                      "maxval": 13
+                    },
+                    {
+                      "type-name": "Uint",
+                      "maxval": 14
+                    },
+                    {
+                      "type-name": "Uint",
+                      "maxval": 15
+                    },
+                    {
+                      "type-name": "Uint",
+                      "maxval": 16
+                    },
+                    {
+                      "type-name": "Uint",
+                      "maxval": 17
+                    },
+                    {
+                      "type-name": "Uint",
+                      "maxval": 18
+                    },
+                    {
+                      "type-name": "Uint",
+                      "maxval": 19
+                    },
+                    {
+                      "type-name": "Uint",
+                      "maxval": 20
+                    },
+                    {
+                      "type-name": "Uint",
+                      "maxval": 21
+                    },
+                    {
+                      "type-name": "Uint",
+                      "maxval": 22
+                    },
+                    {
+                      "type-name": "Uint",
+                      "maxval": 23
+                    },
+                    {
+                      "type-name": "Uint",
+                      "maxval": 24
+                    },
+                    {
+                      "type-name": "Uint",
+                      "maxval": 25
+                    },
+                    {
+                      "type-name": "Uint",
+                      "maxval": 26
+                    },
+                    {
+                      "type-name": "Uint",
+                      "maxval": 27
+                    },
+                    {
+                      "type-name": "Uint",
+                      "maxval": 28
+                    },
+                    {
+                      "type-name": "Uint",
+                      "maxval": 29
+                    },
+                    {
+                      "type-name": "Uint",
+                      "maxval": 30
+                    },
+                    {
+                      "type-name": "Uint",
+                      "maxval": 31
+                    },
+                    {
+                      "type-name": "Uint",
+                      "maxval": 32
+                    },
+                    {
+                      "type-name": "Uint",
+                      "maxval": 33
+                    },
+                    {
+                      "type-name": "Uint",
+                      "maxval": 34
+                    },
+                    {
+                      "type-name": "Uint",
+                      "maxval": 35
+                    },
+                    {
+                      "type-name": "Uint",
+                      "maxval": 36
+                    },
+                    {
+                      "type-name": "Uint",
+                      "maxval": 37
+                    },
+                    {
+                      "type-name": "Uint",
+                      "maxval": 38
+                    },
+                    {
+                      "type-name": "Uint",
+                      "maxval": 39
+                    },
+                    {
+                      "type-name": "Uint",
+                      "maxval": 40
+                    },
+                    {
+                      "type-name": "Uint",
+                      "maxval": 41
+                    },
+                    {
+                      "type-name": "Uint",
+                      "maxval": 42
+                    },
+                    {
+                      "type-name": "Uint",
+                      "maxval": 43
+                    },
+                    {
+                      "type-name": "Uint",
+                      "maxval": 44
+                    },
+                    {
+                      "type-name": "Uint",
+                      "maxval": 45
+                    },
+                    {
+                      "type-name": "Uint",
+                      "maxval": 46
+                    },
+                    {
+                      "type-name": "Uint",
+                      "maxval": 47
+                    },
+                    {
+                      "type-name": "Uint",
+                      "maxval": 48
+                    },
+                    {
+                      "type-name": "Uint",
+                      "maxval": 49
+                    },
+                    {
+                      "type-name": "Uint",
+                      "maxval": 50
+                    },
+                    {
+                      "type-name": "Uint",
+                      "maxval": 51
+                    },
+                    {
+                      "type-name": "Uint",
+                      "maxval": 52
+                    },
+                    {
+                      "type-name": "Uint",
+                      "maxval": 53
+                    },
+                    {
+                      "type-name": "Uint",
+                      "maxval": 54
+                    },
+                    {
+                      "type-name": "Uint",
+                      "maxval": 55
+                    },
+                    {
+                      "type-name": "Uint",
+                      "maxval": 56
+                    },
+                    {
+                      "type-name": "Uint",
+                      "maxval": 57
+                    },
+                    {
+                      "type-name": "Uint",
+                      "maxval": 58
+                    },
+                    {
+                      "type-name": "Uint",
+                      "maxval": 59
+                    },
+                    {
+                      "type-name": "Uint",
+                      "maxval": 60
+                    },
+                    {
+                      "type-name": "Uint",
+                      "maxval": 61
+                    },
+                    {
+                      "type-name": "Uint",
+                      "maxval": 62
+                    },
+                    {
+                      "type-name": "Uint",
+                      "maxval": 63
+                    },
+                    {
+                      "type-name": "Uint",
+                      "maxval": 64
+                    },
+                    {
+                      "type-name": "Uint",
+                      "maxval": 65
+                    },
+                    {
+                      "type-name": "Uint",
+                      "maxval": 66
+                    },
+                    {
+                      "type-name": "Uint",
+                      "maxval": 67
+                    },
+                    {
+                      "type-name": "Uint",
+                      "maxval": 68
+                    },
+                    {
+                      "type-name": "Uint",
+                      "maxval": 69
+                    },
+                    {
+                      "type-name": "Uint",
+                      "maxval": 70
+                    },
+                    {
+                      "type-name": "Uint",
+                      "maxval": 71
+                    },
+                    {
+                      "type-name": "Uint",
+                      "maxval": 72
+                    },
+                    {
+                      "type-name": "Uint",
+                      "maxval": 73
+                    },
+                    {
+                      "type-name": "Uint",
+                      "maxval": 74
+                    },
+                    {
+                      "type-name": "Uint",
+                      "maxval": 75
+                    },
+                    {
+                      "type-name": "Uint",
+                      "maxval": 76
+                    },
+                    {
+                      "type-name": "Uint",
+                      "maxval": 77
+                    },
+                    {
+                      "type-name": "Uint",
+                      "maxval": 78
+                    },
+                    {
+                      "type-name": "Uint",
+                      "maxval": 79
+                    },
+                    {
+                      "type-name": "Uint",
+                      "maxval": 80
+                    },
+                    {
+                      "type-name": "Uint",
+                      "maxval": 81
+                    },
+                    {
+                      "type-name": "Uint",
+                      "maxval": 82
+                    },
+                    {
+                      "type-name": "Uint",
+                      "maxval": 83
+                    },
+                    {
+                      "type-name": "Uint",
+                      "maxval": 84
+                    },
+                    {
+                      "type-name": "Uint",
+                      "maxval": 85
+                    },
+                    {
+                      "type-name": "Uint",
+                      "maxval": 86
+                    },
+                    {
+                      "type-name": "Uint",
+                      "maxval": 87
+                    },
+                    {
+                      "type-name": "Uint",
+                      "maxval": 88
+                    },
+                    {
+                      "type-name": "Uint",
+                      "maxval": 89
+                    },
+                    {
+                      "type-name": "Uint",
+                      "maxval": 90
+                    },
+                    {
+                      "type-name": "Uint",
+                      "maxval": 91
+                    },
+                    {
+                      "type-name": "Uint",
+                      "maxval": 92
+                    },
+                    {
+                      "type-name": "Uint",
+                      "maxval": 93
+                    },
+                    {
+                      "type-name": "Uint",
+                      "maxval": 94
+                    },
+                    {
+                      "type-name": "Uint",
+                      "maxval": 95
+                    },
+                    {
+                      "type-name": "Uint",
+                      "maxval": 96
+                    },
+                    {
+                      "type-name": "Uint",
+                      "maxval": 97
+                    },
+                    {
+                      "type-name": "Uint",
+                      "maxval": 98
+                    },
+                    {
+                      "type-name": "Uint",
+                      "maxval": 99
+                    }
+                  ]
+                },
+                "cast-to": {
+                  "type-name": "Uint",
+                  "maxval": 99
+                }
+              }
+            ]
+          }
+        },
+        {
+          "stmt": "expr",
+          "value": {
+            "expr": "tuple",
+            "items": [
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "external-contracts": [
+  ],
+  "pure-circuits": [
+  ]
+}

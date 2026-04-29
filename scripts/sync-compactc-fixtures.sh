@@ -49,6 +49,9 @@ FIXTURES=(
   "examples/zerocash.compact:zerocash"
   "examples/casts/advanced_casts.compact:advanced_casts"
   "examples/bytes/test_basic_bytes.compact:basic_bytes"
+  # Pre-populates a Map<Field, Field> with 100 entries in its
+  # constructor — exercises Map.insert at construction time.
+  "examples/composable/direct/Calculator.compact:calculator"
 )
 
 log() { printf '==> %s\n' "$*" >&2; }

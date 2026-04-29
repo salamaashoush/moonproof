@@ -412,6 +412,22 @@ Consequence: no Compact source can author a 2-fixture pair (caller + callee) whe
 
 The driver's existing `Unimplemented("Expression variant: ContractCall { … }")` arm stays as a defensive guardrail — unreachable from any compactc-emitted IR; it fires only if a future compactc version unblocks the construct (at which point this gap reopens with a real fixture and the implementation guidance above for `eval_expression`'s ContractCall arm + an `IrExecutable::with_callee_states` builder applies).
 
+## Closed-by-stdlib-shape: non-empty `state-value: map` / `state-value: merkle-tree`
+
+**Status: unreachable through the patched compactc 0.30.0 stdlib.** The two `state-value` shapes in §6 that the matrix flags as 🟡 ("non-empty entries") never surface in real IR JSON because the standard library's `Map`/`Set`/`MerkleTree` ADT lowering structurally avoids them.
+
+For `Map.resetToDefault` / `Set.resetToDefault`, the stdlib emits:
+```
+(push [storage #t] [value (state-value 'map ())])
+```
+— always an empty map. The same applies to `MerkleTree.resetToDefault` (empty tree of declared depth).
+
+For `Map.insert` / `Map.remove` / `MerkleTree.insert` and similar mutating ops, the stdlib uses `idx` + `push (state-value 'cell ...)` + `ins n=1` sequences against the parent state, NOT a `state-value: map`/`state-value: merkle-tree` push with non-empty entries. The entries arrive through stack manipulation, one at a time.
+
+**Verified via a 100-entry Map population**: `compact/examples/composable/direct/Calculator.compact` populates a `Map<Field, Field>` with `for (const i of 0..100) square.insert(i, i*i)` in its constructor. The emitted `runtime-ir.json` (committed as `extracted_calculator.json`) contains **zero** non-empty `state-value: map` records — every insertion goes through the individual ADT-Op path. A grep across every committed fixture (counter, registry, mint, vault, identity_registry, issuer_registry, revocation_registry, micro_dao, simple_merkle_tree, composable_*, synthetic_*, extracted_*) confirms the same: 0 non-empty `state-value: map`, 0 non-empty `state-value: merkle-tree`.
+
+The driver's existing `Unimplemented("state-value map with non-empty entries (no contract shape uses this yet)")` and `Unimplemented("state-value merkle-tree with pre-populated entries")` arms stay as defensive guardrails — unreachable from any compactc-emitted IR through the current stdlib; they would fire only if a future stdlib evolution changed the lowering to push pre-populated state directly (at which point the reachable-via-grep audit above reopens both gaps with real fixtures).
+
 ## Closed-by-language-constraint: container descriptors at the circuit boundary
 
 **Status: structurally impossible at the source level.** Compactc rejects every container ADT (`Map`, `Set`, `List`, `MerkleTree`, `HistoricMerkleTree`) when used as a circuit argument or return type with the diagnostic:
