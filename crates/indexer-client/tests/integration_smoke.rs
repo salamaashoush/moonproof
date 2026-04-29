@@ -4,7 +4,7 @@
 //! live network. Run them with:
 //!
 //! ```bash
-//! scripts/start-local-dev.sh
+//! moonproof dev start
 //! cargo test -p moonproof-indexer-client -- --ignored
 //! ```
 //!
@@ -23,7 +23,7 @@ use moonproof_test_fixtures::require_local_dev;
 use std::time::Duration as StdDuration;
 
 #[tokio::test]
-#[ignore = "requires local midnight network (see scripts/start-local-dev.sh)"]
+#[ignore = "requires local midnight network (see moonproof dev start)"]
 async fn latest_block_is_fetchable() {
     let Some(eps) = require_local_dev().await else {
         return;
@@ -49,7 +49,7 @@ async fn latest_block_is_fetchable() {
 }
 
 #[tokio::test]
-#[ignore = "requires local midnight network (see scripts/start-local-dev.sh)"]
+#[ignore = "requires local midnight network (see moonproof dev start)"]
 async fn block_by_height_zero_returns_a_block_eventually() {
     let Some(eps) = require_local_dev().await else {
         return;
@@ -74,7 +74,7 @@ async fn block_by_height_zero_returns_a_block_eventually() {
 }
 
 #[tokio::test]
-#[ignore = "requires local midnight network (see scripts/start-local-dev.sh)"]
+#[ignore = "requires local midnight network (see moonproof dev start)"]
 async fn nonexistent_block_height_returns_none() {
     let Some(eps) = require_local_dev().await else {
         return;
@@ -101,7 +101,7 @@ async fn nonexistent_block_height_returns_none() {
 }
 
 #[tokio::test]
-#[ignore = "requires local midnight network (see scripts/start-local-dev.sh)"]
+#[ignore = "requires local midnight network (see moonproof dev start)"]
 async fn zswap_merkle_tree_collapsed_update_is_callable() {
     let Some(eps) = require_local_dev().await else {
         return;
@@ -120,7 +120,7 @@ async fn zswap_merkle_tree_collapsed_update_is_callable() {
 }
 
 #[tokio::test]
-#[ignore = "requires local midnight network (see scripts/start-local-dev.sh)"]
+#[ignore = "requires local midnight network (see moonproof dev start)"]
 async fn dust_ledger_events_subscription_handshake_succeeds() {
     // Pure handshake test: open the WebSocket, complete connection_init →
     // connection_ack → subscribe, and either receive at least one event
@@ -176,7 +176,7 @@ async fn dust_ledger_events_subscription_handshake_succeeds() {
 // =====================================================================
 
 #[tokio::test]
-#[ignore = "requires local midnight network (see scripts/start-local-dev.sh)"]
+#[ignore = "requires local midnight network (see moonproof dev start)"]
 async fn blocks_subscription_handshake_succeeds() {
     let Some(eps) = require_local_dev().await else {
         return;
@@ -200,7 +200,7 @@ async fn blocks_subscription_handshake_succeeds() {
 }
 
 #[tokio::test]
-#[ignore = "requires local midnight network (see scripts/start-local-dev.sh)"]
+#[ignore = "requires local midnight network (see moonproof dev start)"]
 async fn zswap_ledger_events_subscription_handshake_succeeds() {
     let Some(eps) = require_local_dev().await else {
         return;
@@ -224,7 +224,7 @@ async fn zswap_ledger_events_subscription_handshake_succeeds() {
 }
 
 #[tokio::test]
-#[ignore = "requires local midnight network (see scripts/start-local-dev.sh)"]
+#[ignore = "requires local midnight network (see moonproof dev start)"]
 async fn contract_actions_subscription_handshake_succeeds() {
     let Some(eps) = require_local_dev().await else {
         return;
@@ -252,7 +252,7 @@ async fn contract_actions_subscription_handshake_succeeds() {
 }
 
 #[tokio::test]
-#[ignore = "requires local midnight network (see scripts/start-local-dev.sh)"]
+#[ignore = "requires local midnight network (see moonproof dev start)"]
 async fn dust_generations_subscription_handshake_succeeds() {
     let Some(eps) = require_local_dev().await else {
         return;
@@ -281,7 +281,7 @@ async fn dust_generations_subscription_handshake_succeeds() {
 }
 
 #[tokio::test]
-#[ignore = "requires local midnight network (see scripts/start-local-dev.sh)"]
+#[ignore = "requires local midnight network (see moonproof dev start)"]
 async fn dust_nullifier_transactions_subscription_handshake_succeeds() {
     let Some(eps) = require_local_dev().await else {
         return;
@@ -306,7 +306,7 @@ async fn dust_nullifier_transactions_subscription_handshake_succeeds() {
 }
 
 #[tokio::test]
-#[ignore = "requires local midnight network (see scripts/start-local-dev.sh)"]
+#[ignore = "requires local midnight network (see moonproof dev start)"]
 async fn shielded_nullifier_transactions_subscription_handshake_succeeds() {
     let Some(eps) = require_local_dev().await else {
         return;

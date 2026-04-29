@@ -148,7 +148,7 @@ Sticky facts discovered while building. Don't re-derive these.
 
 ### Live-harness fee-balancing on a fresh reset
 
-- **Genesis wallet's qualified dust UTXOs take time to surface after a fresh `scripts/reset-local-dev.sh`.** The first ~30 seconds of a fresh harness run can return `Wallet(InsufficientFunds { token: "dust" })` from `deploy_contract` even though dust events are flowing through the indexer subscription. The dust events arrive but the qualified set (matured UTXOs the balancer can spend) lags. Workaround: wrap the first deploy in a retry loop that waits ~30s on InsufficientFunds, re-syncs the dust state, and retries (up to 4 attempts is plenty). The `maintenance_tx_reaches_in_block` live tests demonstrate the pattern via `Harness::deploy_counter_with_dust_retry`.
+- **Genesis wallet's qualified dust UTXOs take time to surface after a fresh `moonproof dev reset`.** The first ~30 seconds of a fresh harness run can return `Wallet(InsufficientFunds { token: "dust" })` from `deploy_contract` even though dust events are flowing through the indexer subscription. The dust events arrive but the qualified set (matured UTXOs the balancer can spend) lags. Workaround: wrap the first deploy in a retry loop that waits ~30s on InsufficientFunds, re-syncs the dust state, and retries (up to 4 attempts is plenty). The `maintenance_tx_reaches_in_block` live tests demonstrate the pattern via `Harness::deploy_counter_with_dust_retry`.
 - **`Harness::rng()` re-seeded across deploy + maintenance-tx is wrong.** Seeding with the same harness seed twice produces the same byte stream, which collides with whatever the deploy already consumed (signature randomness, deploy-time signing key when not caller-supplied). Either thread one rng across deploy + downstream txs, or — when a tx genuinely needs fresh entropy (e.g. generating a new authority key for `replace_authority`) — use `rand::thread_rng()` for that specific value.
 
 ### BIP32 / HD
@@ -355,9 +355,9 @@ cargo check --workspace --exclude moonproof-app  # quick check (Dioxus app pulls
 ### Harness
 
 ```bash
-scripts/start-local-dev.sh         # bring up node + indexer + proof-server (vendored compose)
-scripts/local-dev-status.sh        # quick reachability check
-scripts/stop-local-dev.sh          # tear down
+moonproof dev start         # bring up node + indexer + proof-server (vendored compose)
+moonproof dev status        # quick reachability check
+moonproof dev stop          # tear down
 
 scripts/sync-local-dev.sh          # refresh harness/standalone.yml from upstream main
 scripts/sync-indexer-schema.sh     # refresh indexer-client/graphql/schema.graphql from upstream main

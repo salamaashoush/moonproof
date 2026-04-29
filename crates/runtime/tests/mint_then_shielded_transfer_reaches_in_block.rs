@@ -115,7 +115,7 @@ fn moonproof_encryption_public_key(state: &ShieldedState) -> EncPublicKey {
 }
 
 #[tokio::test]
-#[ignore = "requires local midnight network + proof-server (see scripts/start-local-dev.sh)"]
+#[ignore = "requires local midnight network + proof-server (see moonproof dev start)"]
 #[serial_test::serial(harness)]
 async fn mint_then_genesis_wallet_observes_shielded_coin() {
     let Some(endpoints) = require_local_dev().await else {

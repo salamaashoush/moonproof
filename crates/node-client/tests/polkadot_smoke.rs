@@ -11,7 +11,7 @@ use moonproof_test_fixtures::require_local_dev;
 use url::Url;
 
 #[tokio::test]
-#[ignore = "requires local midnight network (see scripts/start-local-dev.sh)"]
+#[ignore = "requires local midnight network (see moonproof dev start)"]
 async fn polkadot_client_connects_and_fetches_genesis() {
     let Some(endpoints) = require_local_dev().await else {
         return;

@@ -156,9 +156,9 @@ If any of these fail, the commit doesn't happen. There is no "I'll fix it in the
 For changes that touch the wallet or any crypto-adjacent code, also run:
 
 ```bash
-scripts/start-local-dev.sh
+moonproof dev start
 cargo test --workspace -- --ignored                   # integration tests against live network
-scripts/stop-local-dev.sh
+moonproof dev stop
 ```
 
 Do this even if "the change is small." Crypto regressions don't announce themselves in obvious places.

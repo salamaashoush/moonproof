@@ -10,6 +10,7 @@ Drop-in replacement for the official Midnight proof server and `@midnight-ntwrk/
 
 | Crate / Package | Description |
 |---|---|
+| `crates/cli` | `moonproof` — single-binary CLI: project scaffolding, harness lifecycle, encrypted keystore + OS keychain caching, wallet (balance/transfer/register-dust/account), faucet, toolchain pinning, layered XDG config, doctor diagnostics |
 | `crates/prover` | Core proof engine (`moonproof-prover`) — ZKIR v2 pipeline, built-in ZSwap/Dust key resolution, `EngineProvingProvider` adapter |
 | `crates/proof-backend` | `ProverBackend` trait with local and remote implementations |
 | `crates/proof-server` | HTTP proof server (port 6300), 100% compatible with the Midnight proof-server protocol |
@@ -17,10 +18,36 @@ Drop-in replacement for the official Midnight proof server and `@midnight-ntwrk/
 | `crates/node-client` | Rust port of `@midnight-ntwrk/wallet-sdk-node-client` — Substrate RPC submission to midnight-node |
 | `crates/wallet` | Native Rust port of `@midnight-ntwrk/wallet-sdk-*` — HD derivation, balancer, Bech32m addresses, unshielded + shielded + dust sub-wallets, facade orchestrator |
 | `crates/runtime` | Rust port of `@midnight-ntwrk/midnight-js-contracts` — Compact contract deploy/call/maintenance + sync driver, ships hand-written executables for counter / mint / vault / registry contracts |
+| `crates/keystore` | Argon2id + AES-256-GCM keystore format with OS-keychain bridges (macOS Keychain Access / Linux Secret Service / Windows Credential Manager) |
 | `crates/test-fixtures` | Shared integration-test helpers (endpoint resolution + reachability gating) + vendored Compact contract fixtures (counter, mint, vault, registry) |
 | `crates/app` | Dioxus desktop GUI for the proof server (history, requests, settings) |
 | `packages/native-proof` | `@moonproof/native-proof` — NAPI-RS native bindings + WASM (wasm32-wasip1-threads) |
 | `packages/sdk` | `@moonproof/sdk` — TypeScript SDK, drop-in for `@midnight-ntwrk/midnight-js-http-client-proof-provider` |
+
+## 60-second story
+
+```bash
+# 1. install (verifies the binary's minisign signature before extracting)
+curl -sSfL https://github.com/salamaashoush/moonproof/releases/latest/download/install.sh | sh
+
+# 2. scaffold a project + bring up the harness
+moonproof init my-counter
+cd my-counter
+moonproof dev start
+
+# 3. encrypted keystore + funding
+moonproof wallet new dev
+moonproof faucet --keystore dev      # 50000 NIGHT + auto-DUST registration
+
+# 4. day-to-day operations
+moonproof wallet balance --keystore dev
+moonproof wallet transfer <addr> <amount> --keystore dev
+moonproof wallet register-dust --keystore dev   # for fresh NIGHT UTXOs
+
+# 5. diagnostics + teardown
+moonproof doctor
+moonproof dev stop
+```
 
 ## SDK
 
@@ -151,16 +178,16 @@ Integration tests run against a real Midnight dev network. They're gated by `#[i
 ```bash
 # Start a local Midnight network (midnight-node + indexer + proof-server).
 # Uses the vendored docker-compose definition in harness/.
-scripts/start-local-dev.sh
+moonproof dev start
 
 # Run integration tests
 cargo test --workspace -- --ignored
 
 # Check reachability any time
-scripts/local-dev-status.sh
+moonproof dev status
 
 # Tear down
-scripts/stop-local-dev.sh
+moonproof dev stop
 ```
 
 Integration tests skip gracefully (printing a message, returning `ok`) when services aren't reachable, so running `-- --ignored` on an un-provisioned machine is safe. See `crates/test-fixtures` for the harness helpers; tests opt in by starting with:
@@ -169,13 +196,9 @@ Integration tests skip gracefully (printing a message, returning `ok`) when serv
 let Some(endpoints) = moonproof_test_fixtures::require_local_dev().await else { return; };
 ```
 
-The compose file and env vars live in [`harness/`](harness/) — vendored from [midnightntwrk/midnight-local-dev](https://github.com/midnightntwrk/midnight-local-dev) and self-contained, so no sibling-directory checkout is needed. To refresh after upstream ships new container images:
+The compose file and env vars live in [`harness/`](harness/) — vendored from [midnightntwrk/midnight-local-dev](https://github.com/midnightntwrk/midnight-local-dev) and self-contained, so no sibling-directory checkout is needed. The `moonproof` binary embeds the same harness spec at build time via `tools/upstream-pins.toml`, so end users don't need the harness directory cloned.
 
-```bash
-scripts/sync-local-dev.sh            # from main
-scripts/sync-local-dev.sh <ref>      # from a branch / tag / sha
-scripts/sync-indexer-schema.sh       # usually needs a matching schema refresh
-```
+Upstream image refresh is a maintainer-only step (see `tools/sign-pin.sh` + `docs/MAINTAINERS.md` for the signed-pin update flow).
 
 #### Environment overrides
 

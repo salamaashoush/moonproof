@@ -110,7 +110,7 @@ fn registry_serializer() -> RegistrySerializer {
 }
 
 #[tokio::test]
-#[ignore = "requires local midnight network + proof-server (see scripts/start-local-dev.sh)"]
+#[ignore = "requires local midnight network + proof-server (see moonproof dev start)"]
 #[serial_test::serial(harness)]
 async fn registry_two_calls_round_trip_private_state() {
     let Some(endpoints) = require_local_dev().await else {

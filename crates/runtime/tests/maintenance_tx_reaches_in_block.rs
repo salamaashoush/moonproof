@@ -299,7 +299,7 @@ fn build_counter_executable(
 }
 
 #[tokio::test]
-#[ignore = "requires local midnight network + proof-server (see scripts/start-local-dev.sh)"]
+#[ignore = "requires local midnight network + proof-server (see moonproof dev start)"]
 #[serial_test::serial(harness)]
 async fn insert_verifier_key_reaches_in_block() {
     let Some(endpoints) = require_local_dev().await else {
@@ -363,7 +363,7 @@ async fn insert_verifier_key_reaches_in_block() {
 }
 
 #[tokio::test]
-#[ignore = "requires local midnight network + proof-server (see scripts/start-local-dev.sh)"]
+#[ignore = "requires local midnight network + proof-server (see moonproof dev start)"]
 #[serial_test::serial(harness)]
 async fn remove_verifier_key_reaches_in_block() {
     let Some(endpoints) = require_local_dev().await else {
@@ -419,7 +419,7 @@ async fn remove_verifier_key_reaches_in_block() {
 }
 
 #[tokio::test]
-#[ignore = "requires local midnight network + proof-server (see scripts/start-local-dev.sh)"]
+#[ignore = "requires local midnight network + proof-server (see moonproof dev start)"]
 #[serial_test::serial(harness)]
 async fn replace_authority_reaches_in_block() {
     let Some(endpoints) = require_local_dev().await else {

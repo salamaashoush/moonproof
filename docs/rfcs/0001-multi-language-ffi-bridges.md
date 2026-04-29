@@ -352,7 +352,7 @@ This pattern catches binding-specific drift (`String` vs `bytes` mismatch, async
 
 ### Integration tests against the harness
 
-Existing `scripts/start-local-dev.sh` brings up the docker-compose stack. Each binding has at least one `#[ignore]`-equivalent gated test that runs against the live harness. Same skip-gracefully-when-down pattern as the Rust tests.
+Existing `moonproof dev start` brings up the docker-compose stack. Each binding has at least one `#[ignore]`-equivalent gated test that runs against the live harness. Same skip-gracefully-when-down pattern as the Rust tests.
 
 ## Coverage
 

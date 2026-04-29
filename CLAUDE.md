@@ -2,14 +2,36 @@
 
 ## Architecture
 
-Rust workspace with 4 crates + 2 npm packages:
+Rust workspace with multiple crates + npm packages:
 
+- `crates/cli` — `moonproof`: single-binary CLI for the Compact dev workflow (project scaffolding, harness lifecycle, keystore, wallet, faucet, toolchain pinning, layered XDG config, doctor diagnostics). Library + binary; benches and tests reuse internal modules via `moonproof_cli::`.
 - `crates/prover` — `moonproof-prover`: ProverEngine with built-in ZSwap/Dust key resolution, wraps Midnight ZKIR v2
 - `crates/proof-backend` — `moonproof-backend`: ProverBackend trait, LocalBackend (feature-gated on `local`), RemoteBackend
 - `crates/proof-server` — `moonproof-server`: Axum HTTP server on port 6300, 100% Midnight proof-server compatible
+- `crates/wallet` — `moonproof-wallet`: HD derivation, BIP44 roles, balancer, addresses, unshielded/shielded/dust sub-wallets, facade orchestrator (transfer/register-dust/swap/sync/submission)
+- `crates/runtime` — `moonproof-runtime`: contract deploy/call/maintenance, sync driver, IR-driven executor, providers (indexer/node/proof/wallet)
+- `crates/keystore` — Argon2id + AES-256-GCM keystore format + OS-keychain bridges (macOS / Linux / Windows)
+- `crates/indexer-client`, `crates/node-client` — GraphQL/RPC clients to the Midnight indexer + node
 - `crates/app` — `moonproof-app`: Dioxus desktop/web GUI
 - `packages/native-proof` — `@moonproof/native-proof`: NAPI-RS v3 bindings (MoonproofProver class), supports native + WASM
 - `packages/sdk` — `@moonproof/sdk`: TypeScript SDK, drop-in replacement for `@midnight-ntwrk/midnight-js-http-client-proof-provider`
+
+## CLI workflow
+
+The `moonproof` binary is the entry point for everything dev-loop. The bash scripts under `scripts/` only cover binding-publish + fixture maintenance now; the local-dev workflow flows through `moonproof dev`:
+
+```bash
+moonproof init my-counter            # scaffold project (rust | typescript template)
+moonproof dev start                  # bring up node + indexer + proof-server via bollard
+moonproof wallet new dev             # encrypted keystore (Argon2id+AES, OS keychain optional)
+moonproof faucet --keystore dev      # 50000 NIGHT from genesis seed + auto register-dust
+moonproof wallet balance --keystore dev
+moonproof wallet transfer <addr> <amount> --keystore dev
+moonproof doctor                     # all subsystem diagnostics
+moonproof dev stop
+```
+
+Layered config: project `moonproof.toml` → user `~/.config/moonproof/config.toml` → built-in defaults. Same schema across layers; project overrides user.
 
 ## Key Dependencies
 
@@ -22,11 +44,13 @@ Rust workspace with 4 crates + 2 npm packages:
 
 ```bash
 cargo build                                       # All Rust crates
+cargo build -p moonproof-cli                       # CLI binary
 cargo build -p moonproof-backend --features local  # With local prover
 cargo run -p moonproof-server                      # HTTP proof server
 cd packages/native-proof && bun run build          # NAPI native binary
 cd packages/native-proof && bun run build:wasm     # WASM build (wasm32-wasip1-threads)
 cd packages/sdk && bun run build                   # TypeScript SDK
+cargo bench -p moonproof-cli --bench cli_perf      # Performance budget benches
 ```
 
 ## SDK — Drop-in API

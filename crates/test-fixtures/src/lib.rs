@@ -14,7 +14,7 @@
 //! ```no_run
 //! # async fn example() {
 //! #[tokio::test]
-//! #[ignore = "requires local midnight network (see scripts/start-local-dev.sh)"]
+//! #[ignore = "requires local midnight network (see moonproof dev start)"]
 //! async fn my_integration_test() {
 //!     let Some(endpoints) = moonproof_test_fixtures::require_local_dev().await
 //!     else { return; };
@@ -184,7 +184,7 @@ pub async fn require_local_dev() -> Option<LocalDevEndpoints> {
         eprintln!("     indexer:      {}", eps.indexer_url);
         eprintln!("     proof-server: {}", eps.proof_server_url);
         eprintln!();
-        eprintln!("  start it with: scripts/start-local-dev.sh");
+        eprintln!("  start it with: moonproof dev start");
         eprintln!("  (skipping test)");
         eprintln!();
         None

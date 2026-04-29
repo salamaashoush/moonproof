@@ -2,11 +2,11 @@
 
 > **Read [RULES.md](RULES.md) and [VISION.md](VISION.md) first.** RULES are non-negotiable. VISION is the big picture. This file is the live "where are we right now" snapshot — updated continuously during a session, finalized at session end.
 
-**Last updated**: 2026-04-29 (RFC 0002 implementation — most of the v1 surface is wired and verified end-to-end against the live harness; see "RFC 0002 implementation status" below for the per-slice rundown).
+**Last updated**: 2026-04-30 (RFC 0002 implementation — v1 complete, every Tier-1 surface wired and live-verified against the harness).
 
 ## RFC 0002 implementation status
 
-**Workspace tests**: 814 passed, 25 ignored. fmt clean. Clippy clean for every new crate; pre-existing errors in `xtask` + `runtime-ir` + `wallet` (one `try_from` infallible series) are unchanged from this session.
+**Workspace tests**: 822 passed, 25 ignored. fmt clean. No new clippy errors anywhere; pre-existing errors in `xtask` + `runtime-ir` + `wallet` (one `try_from` infallible series) are unchanged from this RFC.
 
 **Live-verified surfaces** (against the running harness):
 
@@ -17,17 +17,29 @@
 - `moonproof dev start / stop / status [--json] / reset / logs` brings up the bollard-driven harness (node + indexer + proof-server) on the `moonproof-harness` Docker network with topo-sorted start over `depends_on`.
 - `moonproof config get / set / unset / list / path / edit` walks the layered XDG resolver (`moonproof.toml` → `~/.config/moonproof/config.toml` → defaults), edits via format-preserving `toml_edit`.
 - `moonproof wallet new / import (mnemonic, seed-hex) / list / show / rename / delete / unlock / lock / address / export-pubkeys` — full local-state lifecycle. Embedded address bundle (night, shielded, coin_pk hex, enc_pk hex) lives in the encrypted_seed envelope so address-style reads need no password. OS keychain caching via `keyring-core` 1.0 + per-target store crates.
+- `moonproof wallet balance [--keystore <n>] [--network <preset>]` — syncs the facade against the configured indexer with a 60s hard timeout and prints NIGHT / DUST / shielded balances per token, plus keystore source + unlock path.
+- `moonproof wallet transfer <addr> <amount> [--token NIGHT|<hex>] [--wait submitted|in-block|finalized] [--keystore <n>]` — facade transfer recipe → sign → local prove → submit → wait. Refuses `--memo` (ledger-8 unshielded carries no chain-visible memo channel) and `--token DUST` (DUST flows are fees, not user transfers).
+- `moonproof wallet register-dust [--keystore <n>]` — dust-generation registration recipe for unregistered NIGHT UTXOs. Idempotent; skips the call when nothing is unregistered.
 - `moonproof wallet account add / list [--show-resolution] / show / remove` edits `[dev.accounts]` in the chosen scope via toml_edit (comment-preserving).
+- `moonproof faucet --keystore <n> | --account <n> | --address <bech32> | --batch [--count <N>]` — refuses on `chain_kind=mainnet` before connecting; sends NIGHT from the genesis seed; auto-registers DUST on the recipient (when keys are available) with a retry loop that polls fresh `block_ts` so the registration's `allow_fee_payment` covers the chain's fee.
 - `moonproof keystore change-password / migrate / export-seed / verify / path` operates on existing keystores. `export-mnemonic` was dropped from the surface — PBKDF2-derived 64-byte seed is mathematically not invertible to the BIP39 entropy.
-- `moonproof toolchain install / list / use / verify` reads `tools/upstream-pins.toml` (sha256 + minisign), downloads + caches + runs the installer, refuses unverified artefacts when a sha is set; `verify` re-checks every cached installer + reports the indexer-schema pin signing state. Maintainer key infrastructure: `tools/moonproof-pubkey.pub`, `tools/sign-pin.sh`, `docs/MAINTAINERS.md`, `.github/workflows/verify-pins.yml` CI gate.
+- `moonproof toolchain install / list / use / verify` reads `tools/upstream-pins.toml` (sha256 + minisign), downloads + caches + runs the installer, refuses unverified artefacts when a sha is set; `verify` re-checks every cached installer + reports the indexer-schema pin signing state.
 - `moonproof doctor [--json] [--deep <area>] [--fail-on-warn]` diagnoses every subsystem with ✓ / ! / ✗ status per check.
 
-**Deferred**:
+**Operational infrastructure shipped this RFC**:
 
-- `moonproof wallet import --from hardware` and the wallet `Signer` / `LedgerSigner` modules — Midnight has no published Ledger app upstream as of rev 7. Re-open when `LedgerHQ/app-midnight` ships. Handler refuses with a clear pointer.
-- `moonproof wallet balance / transfer / register-dust` and `moonproof faucet` — these need the full chain integration (indexer streams + node submit + proof-server proving). The wallet-side primitives all exist in `crates/runtime/`; the CLI handlers are stubbed with `bail_not_wired`. Land in a dedicated chain-integration follow-up.
-- `cargo-dist` signed-binary release config + cross-platform CI matrix + `criterion` performance benches — operational infrastructure; ship when the codebase stabilises.
-- `scripts/*.sh` cleanup + README rewrite — deferred until `wallet transfer` + `faucet` ship so users have a working flow that doesn't depend on the bash scripts.
+- `dist-workspace.toml` pins cargo-dist 0.30.0 across six Tier 1 release targets.
+- `tools/install.sh` is the curl-pipe-sh installer. Verifies the release archive's minisign signature against the in-tree `tools/moonproof-pubkey.pub` before extracting; refuses on signature mismatch.
+- `tools/sign-release.sh` is the maintainer signing helper (offline secret key, mirrors `tools/sign-pin.sh`).
+- `.github/workflows/cli-matrix.yml` runs the full Tier 1 matrix (linux/macos/windows × x64/arm64) for build + test + clippy. Linux jobs additionally smoke `dev start / status / doctor / dev stop` against the pre-installed Docker daemon.
+- `.github/workflows/bench.yml` runs `cargo bench --quick` so the criterion bench surface (`crates/cli/benches/cli_perf.rs`) stays buildable on every PR; the numerical regression-vs-main gate is a follow-up.
+- `crates/cli/benches/cli_perf.rs` exercises CLI parse, BIP44 address derivation, keystore seal, keystore decrypt — all comfortably under the RFC §"Performance budget" ceilings.
+- README.md + the in-tree CLAUDE.md point at the `moonproof` CLI as the canonical workflow; the obsolete `scripts/{start,stop,reset,local-dev-status,sync-local-dev}.sh` are removed.
+
+**Deferred (intentionally, with explicit reopening conditions)**:
+
+- `moonproof wallet import --from hardware` and any `Signer` / `LedgerSigner` modules — Midnight has no published Ledger app upstream. Re-open when `LedgerHQ/app-midnight` ships. Handler refuses with a clear pointer.
+- `moonproof dev sync-schema` — explicitly out of the user CLI; schema refresh is a maintainer-only step that lives under `tools/` (sign-pin.sh + upstream-pins.toml). Confirmed with the user mid-RFC.
 
 ## Slice 4 — Ledger integration: deferred (not planned)
 
@@ -93,11 +105,11 @@ with the upstream protocol details.
    - `CounterExecutable::extract_public_transcript` returns the actual `increment_ops()` (previously stubbed to `Vec::new()`).
 4. **Phase 5/6 status unchanged.** Wallet facade + all 9 indexer subscriptions remain intact — Phase 7 builds on top of them, doesn't change them.
 5. **Always start by running `cargo test --workspace`** to confirm the baseline is green before touching anything.
-6. **Don't blindly run `scripts/start-local-dev.sh`**; the harness is usually already up — `scripts/local-dev-status.sh` first.
+6. **Don't blindly run `moonproof dev start`**; the harness is usually already up — `moonproof dev status` first.
 7. **Don't run `scripts/compile-fixtures.sh` unnecessarily.** The compiled `counter.compact` outputs are committed to git under `crates/test-fixtures/contracts/counter/`. Only re-run if you change a `.compact` source or bump the compiler.
 4. **Phase 5/6 status unchanged.** Wallet facade + all 9 indexer subscriptions remain intact — Phase 7 builds on top of them, doesn't change them.
 5. **Always start by running `cargo test --workspace`** to confirm the baseline is green before touching anything.
-6. **Don't blindly run `scripts/start-local-dev.sh`**; the harness is usually already up — `scripts/local-dev-status.sh` first.
+6. **Don't blindly run `moonproof dev start`**; the harness is usually already up — `moonproof dev status` first.
 7. **Don't run `scripts/compile-fixtures.sh` unnecessarily.** The compiled `counter.compact` outputs are committed to git under `crates/test-fixtures/contracts/counter/`. Only re-run if you change a `.compact` source or bump the compiler.
 
 ## Phase 7 — what's landed, what's not
@@ -864,7 +876,7 @@ git log -5 --oneline
 cargo test --workspace 2>&1 | grep "test result"
 # Expect 322 passed, 17 ignored. If anything is red, fix that first.
 # Harness-gated tests:
-#   scripts/local-dev-status.sh              # should already be up; only start if not
+#   moonproof dev status              # should already be up; only start if not
 #   cargo test --workspace -- --ignored       # expect 17 passed, 0 failed
 
 # 2. Refresh upstream caches if it's been a while (optional but recommended)

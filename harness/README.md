@@ -12,9 +12,9 @@ Vendored `docker compose` definition for a local Midnight dev network, used by m
 From the repository root:
 
 ```bash
-scripts/start-local-dev.sh       # pulls images, brings everything up, polls until healthy
-scripts/local-dev-status.sh      # quick reachability check
-scripts/stop-local-dev.sh        # tears the stack down
+moonproof dev start       # pulls images, brings everything up, polls until healthy
+moonproof dev status      # quick reachability check
+moonproof dev stop        # tears the stack down
 ```
 
 After start, the services are reachable at:

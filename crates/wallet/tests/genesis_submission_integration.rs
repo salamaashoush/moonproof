@@ -57,7 +57,7 @@ const DUST_EVENT_TIMEOUT_SECS: u64 = 60;
 // =====================================================================
 
 #[tokio::test]
-#[ignore = "requires local midnight network (see scripts/start-local-dev.sh)"]
+#[ignore = "requires local midnight network (see moonproof dev start)"]
 #[serial_test::serial(harness)]
 async fn dust_free_transfer_is_rejected_with_balance_check() {
     let Some(endpoints) = require_local_dev().await else {
@@ -107,7 +107,7 @@ async fn dust_free_transfer_is_rejected_with_balance_check() {
 // =====================================================================
 
 #[tokio::test]
-#[ignore = "requires local midnight network + proof-server (see scripts/start-local-dev.sh)"]
+#[ignore = "requires local midnight network + proof-server (see moonproof dev start)"]
 #[serial_test::serial(harness)]
 async fn funded_transfer_with_dust_fee_reaches_in_block() {
     let Some(endpoints) = require_local_dev().await else {

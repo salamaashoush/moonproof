@@ -1,6 +1,6 @@
 //! Harness-gated integration test for the unshielded transfer pipeline.
 //!
-//! Uses the local Midnight network (started via `scripts/start-local-dev.sh`)
+//! Uses the local Midnight network (started via `moonproof dev start`)
 //! to:
 //!
 //! 1. Confirm reachability and pull the chain's current time from the latest
@@ -44,7 +44,7 @@ fn native() -> TokenType {
 }
 
 #[tokio::test]
-#[ignore = "requires local midnight network (see scripts/start-local-dev.sh)"]
+#[ignore = "requires local midnight network (see moonproof dev start)"]
 async fn pipeline_against_real_chain_time() {
     let Some(eps) = require_local_dev().await else {
         return;

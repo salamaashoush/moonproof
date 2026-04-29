@@ -61,7 +61,7 @@ fn counter_ir_path() -> PathBuf {
 }
 
 #[tokio::test]
-#[ignore = "requires local midnight network + proof-server (see scripts/start-local-dev.sh)"]
+#[ignore = "requires local midnight network + proof-server (see moonproof dev start)"]
 #[serial_test::serial(harness)]
 async fn contract_deploy_and_call_reaches_in_block() {
     let Some(endpoints) = require_local_dev().await else {

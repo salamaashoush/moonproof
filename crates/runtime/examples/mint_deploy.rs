@@ -1,17 +1,17 @@
 //! Worked example: deploy the mint contract against a local-dev
-//! harness and print the resulting contract address + tx id.
+//! harness, call its `mint` circuit, and print the resulting contract
+//! address + tx ids.
 //!
-//! This is the simplest end-to-end "I want to use moonproof to deploy
-//! a contract" demo. Mirrors what
+//! This is the canonical "I want to use moonproof to deploy + call a
+//! Compact contract" demo — distilled from
 //! [`crates/runtime/tests/mint_then_shielded_transfer_reaches_in_block.rs`]
-//! does, but distilled to the minimum: harness sync → providers
-//! bundle → deploy → print result.
+//! to a single binary.
 //!
 //! # Usage
 //!
 //! ```bash
-//! # The harness must be up — see scripts/start-local-dev.sh.
-//! scripts/local-dev-status.sh
+//! # The harness must be up — see moonproof dev start.
+//! moonproof dev status
 //! cargo run -p moonproof-runtime --example mint_deploy
 //!
 //! # Or against a custom harness URL set:
@@ -25,6 +25,7 @@
 //! On success:
 //! ```text
 //! mint contract deployed: address=<hex>, tx_id=<hash>, block=<height>
+//! mint call landed: tx_id=<hash>, block=<height>
 //! ```
 //!
 //! On failure: a structured `ContractRuntimeError` with the
@@ -33,10 +34,25 @@
 //! # Why this exists
 //!
 //! Downstream Rust crates that want to use moonproof's runtime can
-//! copy this file as a template. The full type-machinery on display
-//! here (provider construction, fee balancing, executable wiring) is
-//! the same surface a real app would write — there's no hidden helper
-//! crate to depend on.
+//! copy this file as a template. Every piece on display here —
+//! provider construction, IR loading, witness wiring, fee balancing,
+//! deploy + call — is the same surface a real app would write. There
+//! is no hidden helper crate to depend on.
+//!
+//! # The IR-driven executor
+//!
+//! Contract execution goes through [`IrExecutable<W>`]: a single
+//! generic executor that interprets the `runtime-ir.json` emitted by
+//! the patched compactc fork. Args are `serde_json::Value` — the IR's
+//! own argument descriptors handle the typing. There is no
+//! per-contract typed-args struct, no `*_circuit_id()` helper, no
+//! `*Executable` newtype.
+//!
+//! For contracts with witnesses (mint, vault, registry, etc.),
+//! implement the [`Witnesses`] trait once and pass `Arc<YourWitnesses>`
+//! into [`IrExecutable::from_path`]. The runtime invokes
+//! `witnesses.invoke(name, args, private_state)` whenever the IR's
+//! body calls a witness function.
 
 use std::env;
 use std::path::PathBuf;
@@ -48,6 +64,7 @@ use futures::StreamExt;
 use midnight_base_crypto::time::{Duration, Timestamp};
 use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
+use serde_json::Value;
 use url::Url;
 
 use moonproof_indexer_client::{
@@ -55,18 +72,56 @@ use moonproof_indexer_client::{
 };
 use moonproof_node_client::{Config as NodeClientConfig, PolkadotNodeClient};
 use moonproof_prover::{EngineProvingProvider, ProverEngine};
-use moonproof_runtime::{
-    contract_address_to_hex, deploy_contract, ContractProviders, DeployContractOptions,
-    FacadeWalletProvider, FeeBalancingConfig, FileSystemZkConfigProvider,
-    InMemoryPrivateStateProvider, IndexerPublicDataProvider, MintExecutable,
-    MoonproofProofProvider, NodeClientMidnightProvider, TxStatus,
+use moonproof_runtime::deploy_contract::{deploy_contract, DeployContractOptions};
+use moonproof_runtime::fee_balancing::FeeBalancingConfig;
+use moonproof_runtime::providers::{
+    ContractProviders, FacadeWalletProvider, FileSystemZkConfigProvider,
+    InMemoryPrivateStateProvider, IndexerPublicDataProvider, MoonproofProofProvider,
+    NodeClientMidnightProvider, ZkConfigProvider,
 };
+use moonproof_runtime::state::contract_address_to_hex;
+use moonproof_runtime::tx_interfaces::CallOptions;
+use moonproof_runtime::types::{CircuitId, CoinPublicKey, EncPublicKey, TxStatus};
+use moonproof_runtime::{IrDriverError, IrExecutable, Witnesses};
 use moonproof_wallet::abstractions::NetworkId;
 use moonproof_wallet::shielded::ShieldedState;
 use moonproof_wallet::{
     fetch_chain_parameters, fold_dust_events, fold_unshielded_ticks, DustState, FacadeState,
     FundedTestWallet, UnshieldedState,
 };
+
+/// Mint contract's witness table. The mint stdlib helper invokes
+/// `createZswapOutput(coin, recipient)` once per emitted shielded
+/// coin; the runtime's witness bridge converts the typed args back
+/// into a `CompactZswapOutput` entry on the host-side
+/// `next_zswap_local_state.outputs` (so the call-tx pipeline can
+/// attach a `guaranteed_coins` offer to the resulting transaction).
+///
+/// The host-side observed value is unit (`Value::Array(empty)`); the
+/// useful work happens in the bridge. The witness callback is also
+/// where a contract that mutates private state would rotate the
+/// state across the call.
+#[derive(Debug, Default)]
+struct MintWitnesses;
+
+impl Witnesses for MintWitnesses {
+    fn invoke(
+        &self,
+        witness_name: &str,
+        _args: &Value,
+        private_state: &Value,
+    ) -> Result<moonproof_runtime::witnesses::WitnessResult, IrDriverError> {
+        match witness_name {
+            "createZswapOutput" => Ok(moonproof_runtime::witnesses::WitnessResult {
+                observed: Value::Array(Vec::new()),
+                next_private_state: private_state.clone(),
+            }),
+            other => Err(IrDriverError::Witness(format!(
+                "unexpected witness '{other}' for mint contract"
+            ))),
+        }
+    }
+}
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> anyhow::Result<()> {
@@ -116,7 +171,14 @@ async fn main() -> anyhow::Result<()> {
 
     // -----------------------------------------------------------------
     // Step 2: Build the ContractProviders bundle.
+    //
+    // The wallet provider needs the wallet's real shielded keys so
+    // that the freshly minted output's ciphertext is encrypted to a
+    // public key the wallet can decrypt later (otherwise the indexer
+    // would never surface the coin via `shieldedTransactions`).
     // -----------------------------------------------------------------
+    use midnight_serialize::Serializable;
+
     let private_state = Arc::new(InMemoryPrivateStateProvider::new());
     let public_data = Arc::new(
         IndexerPublicDataProvider::new(&indexer_http).context("build IndexerPublicDataProvider")?,
@@ -128,22 +190,20 @@ async fn main() -> anyhow::Result<()> {
         MoonproofProofProvider::new(EngineProvingProvider::new(prover_engine))
             .with_zk_config(zk_config.clone()),
     );
-    // Mint emits coins addressed to the calling wallet → wallet
-    // provider needs the wallet's real shielded keys so the freshly
-    // minted output is encrypted to a key the wallet can decrypt.
-    use midnight_serialize::Serializable;
+
     let mut epk_bytes = Vec::with_capacity(32);
     zswap_keys
         .enc_public_key()
         .serialize(&mut epk_bytes)
         .context("serialize encryption public key")?;
-    let wallet =
-        Arc::new(FacadeWalletProvider::new(
-            moonproof_runtime::CoinPublicKey(zswap_keys.coin_public_key().0 .0),
-            moonproof_runtime::EncPublicKey(epk_bytes.try_into().map_err(|_| {
-                anyhow::anyhow!("encryption public key did not serialize to 32 bytes")
-            })?),
-        ));
+    let wallet_cpk = CoinPublicKey(zswap_keys.coin_public_key().0 .0);
+    let wallet_epk = EncPublicKey(
+        epk_bytes
+            .try_into()
+            .map_err(|_| anyhow::anyhow!("encryption public key did not serialize to 32 bytes"))?,
+    );
+    let wallet = Arc::new(FacadeWalletProvider::new(wallet_cpk, wallet_epk));
+
     let node_client = Arc::new(
         PolkadotNodeClient::connect(NodeClientConfig::new(
             Url::parse(&node_ws).context("invalid node ws url")?,
@@ -163,20 +223,37 @@ async fn main() -> anyhow::Result<()> {
     ));
 
     // -----------------------------------------------------------------
-    // Step 3: Deploy the mint contract.
+    // Step 3: Build the IR-driven executable for the mint contract.
+    //
+    // Loads `runtime-ir.json` from the vendored fixture, attaches the
+    // verifier key compactc emitted alongside it (required for
+    // `Transaction::well_formed` to accept the deploy), and binds the
+    // mint contract's witness table.
     // -----------------------------------------------------------------
-    let executable = Arc::new(MintExecutable::new());
+    let mint_vk = zk_config
+        .get_verifier_key(&CircuitId::new("mint"))
+        .await
+        .context("load mint.verifier from fixture")?;
+    let mint = Arc::new(
+        IrExecutable::from_path(mint_ir_path(), Arc::new(MintWitnesses))
+            .context("load mint runtime-ir.json")?
+            .with_verifier_key("mint", mint_vk),
+    );
+
+    // -----------------------------------------------------------------
+    // Step 4: Deploy the mint contract.
+    // -----------------------------------------------------------------
     let ttl = block_ts + Duration::from_secs(3_600);
     let fee_balancing = FeeBalancingConfig::new(facade.dust, dust_sk.clone(), block_ts, ttl);
     let mut rng = StdRng::seed_from_u64(rand::thread_rng().r#gen());
     eprintln!("=> submitting deploy tx (this may take a few minutes — proving)");
     let deployed = deploy_contract(
         &mut rng,
-        executable,
+        mint.clone(),
         providers.clone(),
-        DeployContractOptions::<MintExecutable> {
-            constructor_args: (),
-            initial_private_state: (),
+        DeployContractOptions {
+            constructor_args: Value::Null,
+            initial_private_state: Value::Null,
             signing_key: None,
             additional_coin_enc_public_key_mappings: None,
             current_time: block_ts,
@@ -188,12 +265,6 @@ async fn main() -> anyhow::Result<()> {
     .await
     .context("deploy_contract")?;
 
-    // -----------------------------------------------------------------
-    // Step 4: Print the result. A real app would now hold the
-    // returned [`DeployedContract::call_tx`] and use
-    // `.call(rng, &mint_circuit_id(), MintArgs { ... }.to_aligned_values(), CallOptions { ... })`
-    // to mint coins.
-    // -----------------------------------------------------------------
     if !matches!(
         deployed.deploy_tx_data.public.finalized.status,
         TxStatus::SucceedEntirely
@@ -210,6 +281,74 @@ async fn main() -> anyhow::Result<()> {
         deployed.deploy_tx_data.public.finalized.tx_id,
         deployed.deploy_tx_data.public.finalized.block_height,
     );
+
+    // -----------------------------------------------------------------
+    // Step 5: Call the mint circuit. Args are JSON shaped per the IR's
+    // argument descriptors:
+    //   - `domainSep: Bytes<32>`           → hex string
+    //   - `value: Uint<64>`                → number
+    //   - `nonce: Bytes<32>`               → hex string
+    //   - `recipient: ZswapCoinPublicKey`  → struct `{bytes: hex}`
+    // -----------------------------------------------------------------
+    let params2 = fetch_chain_parameters(&indexer_http)
+        .await
+        .context("fetch chain parameters post-deploy")?;
+    let block_ts2 = Timestamp::from_secs(params2.chain_time_secs);
+
+    let facade2 = FacadeState::new(
+        ShieldedState::init_empty(&zswap_keys, NetworkId::Undeployed),
+        UnshieldedState::empty(),
+        DustState::init_empty(params2.dust, &dust_sk, NetworkId::Undeployed),
+        NetworkId::Undeployed,
+    );
+    let unshielded_ticks2 = drain_unshielded(&indexer_http, &sender.bech32_address).await;
+    let facade2 = fold_unshielded_ticks(facade2, sender.owner_bytes(), unshielded_ticks2)
+        .context("fold unshielded ticks post-deploy")?;
+    let dust_blobs2 = drain_dust(&indexer_http).await;
+    let (facade2, _) = fold_dust_events(facade2, &dust_sk, &dust_blobs2, block_ts2)
+        .context("fold dust events post-deploy")?;
+    let ttl2 = block_ts2 + Duration::from_secs(3_600);
+    let fee_balancing2 = FeeBalancingConfig::new(facade2.dust, dust_sk.clone(), block_ts2, ttl2);
+
+    let mint_args = serde_json::json!({
+        "domainSep": "01".repeat(32),
+        "value": 1_000_000u64,
+        "nonce": format!("{:02x}", rand::thread_rng().r#gen::<u8>()).repeat(32),
+        // Mint to the wallet's own coin public key — the resulting
+        // ciphertext decrypts with the wallet's enc_secret_key.
+        "recipient": { "bytes": hex::encode(wallet_cpk.0) },
+    });
+
+    eprintln!("=> submitting mint call");
+    let call_result = deployed
+        .call_tx
+        .call(
+            &mut rng,
+            &CircuitId::new("mint"),
+            mint_args,
+            CallOptions {
+                current_time: block_ts2,
+                network_id: "undeployed".to_owned(),
+                fee_balancing: Some(fee_balancing2),
+                initial_private_state: Some(Value::Null),
+                serialize_next_private_state: None,
+                additional_coin_enc_public_key_mappings: None,
+            },
+        )
+        .await
+        .context("call_tx.call mint")?;
+
+    if !matches!(call_result.finalized.status, TxStatus::SucceedEntirely) {
+        anyhow::bail!(
+            "mint call did not succeed — status: {:?}",
+            call_result.finalized.status
+        );
+    }
+
+    println!(
+        "mint call landed: tx_id={}, block={}",
+        call_result.finalized.tx_id, call_result.finalized.block_height,
+    );
     Ok(())
 }
 
@@ -222,6 +361,12 @@ fn mint_fixture_root() -> PathBuf {
     p.pop();
     p.pop();
     p.push("crates/test-fixtures/contracts/mint");
+    p
+}
+
+fn mint_ir_path() -> PathBuf {
+    let mut p = mint_fixture_root();
+    p.push("runtime-ir.json");
     p
 }
 
