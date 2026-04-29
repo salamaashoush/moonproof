@@ -4,21 +4,18 @@
 //! call-tx pipeline for `deposit` and `withdraw`. Asserts:
 //!
 //! 1. `deposit` — the call-tx pipeline runs end-to-end, the resulting
-//!    tx bytes round-trip through `tagged_deserialize`, and the
-//!    public transcript is non-empty (evidence the IR walked the
-//!    kernel `receiveShielded` ops).
-//! 2. `withdraw` — `execute_circuit` succeeds, fires the
-//!    `createZswapInput` and `createZswapOutput` witnesses, and emits
-//!    a non-empty public transcript covering the `sendShielded`
-//!    kernel-spend path.
-//!
-//! # Scope (post-Phase-4)
-//!
-//! Same caveat as the mint test: the IR-driven executor doesn't
-//! bridge `createZswapInput`/`createZswapOutput` witness invocations
-//! into `CompactZswapLocalState`, so `next_zswap_local_state` is
-//! empty post-call. Tracked under "Re-introduce host-language
-//! bindings" in `docs/IR_COVERAGE.md`.
+//!    tx carries a `guaranteed_coins` offer holding the contract-
+//!    owned output, and `new_coins` is empty (the deposit's output
+//!    is contract-recipient, not user-recipient).
+//! 2. `withdraw` with a non-empty `inputs` list — the pipeline
+//!    correctly **errors** when `zswap_chain_state_bytes` is empty,
+//!    surfacing the missing `ContractInputContext` diagnostic. This
+//!    is the load-bearing claim that the call-tx pipeline DOES try
+//!    to anchor inputs against a chain state.
+//! 3. `withdraw` (direct `execute_circuit`) — fires the
+//!    `createZswapInput` + `createZswapOutput` witnesses, and the
+//!    resulting `next_zswap_local_state` carries one input + one
+//!    (or two, for the partial case) typed outputs.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -175,13 +172,106 @@ async fn deposit_call_runs_end_to_end_and_tx_round_trips() {
         "deposit must produce a non-empty public transcript (kernel receiveShielded)"
     );
 
-    let _tx: Transaction<
+    let tx: Transaction<
         midnight_base_crypto::signatures::Signature,
         midnight_ledger::structure::ProofPreimageMarker,
         midnight_transient_crypto::commitment::PedersenRandomness,
         InMemoryDB,
     > = midnight_serialize::tagged_deserialize(&mut data.tx.unproven_tx_bytes.as_slice())
         .expect("vault deposit tx must round-trip through tagged_deserialize");
+
+    // The deposit's output is contract-recipient, so it lands in
+    // the offer's `outputs` list and `new_coins` (which only
+    // surfaces user-recipient outputs) stays empty.
+    let standard = match &tx {
+        Transaction::Standard(stx) => stx,
+        Transaction::ClaimRewards(_) => panic!("vault deposit must be Standard"),
+    };
+    let offer = standard
+        .guaranteed_coins
+        .as_ref()
+        .expect("vault deposit must carry a guaranteed_coins offer — the contract-owned output");
+    assert_eq!(
+        offer.outputs.len(),
+        1,
+        "deposit offer carries exactly one output — the deposited coin"
+    );
+    assert!(
+        data.tx.new_coins.is_empty(),
+        "deposit's output goes to the contract, not the wallet — \
+         new_coins must be empty"
+    );
+}
+
+/// Withdraw produces a `CompactZswapLocalState::inputs` entry — the
+/// IR's `createZswapInput` witness invocation pushes the spent
+/// `QualifiedShieldedCoinInfo` into the local state. With an empty
+/// `zswap_chain_state_bytes` the call-tx pipeline cannot anchor that
+/// input, and `zswap_state_to_offer` must error with a clear
+/// "ContractInputContext" diagnostic — the load-bearing signal that
+/// the pipeline DOES try to anchor inputs (and so a real chain
+/// state, supplied via `get_public_states`, would unblock it).
+#[tokio::test]
+async fn withdraw_with_empty_chain_state_errors_with_contract_input_context_diagnostic() {
+    let mut rng = StdRng::seed_from_u64(0x57_44_57); // ASCII "WDW"
+
+    let executable = vault_executable_with_fixture_vks().await;
+    let init = executable
+        .initialize(dummy_ctor_ctx(), Value::Null)
+        .await
+        .expect("vault constructor must run");
+    let (_deploy, contract_address, initial_contract_state) =
+        build_contract_deploy(&mut rng, init.initial_contract_state.clone())
+            .expect("deploy build must succeed");
+
+    let initial = InitialStates::<Value> {
+        contract_state: initial_contract_state,
+        initial_private_state: Value::Null,
+        zswap_chain_state_bytes: Vec::new(),
+        ledger_parameters_bytes: Vec::new(),
+    };
+
+    let qcoin_value: u128 = 1_500;
+    let args = serde_json::json!({
+        "qcoin": {
+            "nonce": "33".repeat(32),
+            "color": "00".repeat(32),
+            "value": qcoin_value,
+            "mt_index": 0u64,
+        },
+        "recipient": { "bytes": hex::encode(wallet_coin_public_key().0) },
+        "value": qcoin_value, // full withdrawal — no change
+    });
+
+    let options = UnprovenCallTxOptions {
+        contract_address,
+        circuit_id: CircuitId::new("withdraw"),
+        args,
+        private_state_id: None,
+        initial_private_state: Some(Value::Null),
+        network_id: "local-test".to_owned(),
+        current_time: Timestamp::from_secs(0),
+        fee_balancing: None,
+        additional_coin_enc_public_key_mappings: None,
+    };
+
+    let err = create_unproven_call_tx_from_initial_states(
+        &mut rng,
+        &executable,
+        initial,
+        options,
+        wallet_coin_public_key(),
+        wallet_encryption_public_key(),
+    )
+    .await
+    .expect_err("withdraw with empty chain state must error");
+
+    let msg = format!("{err}");
+    assert!(
+        msg.contains("ContractInputContext"),
+        "expected the error to mention ContractInputContext (the missing-anchor diagnostic), \
+         got: {msg}"
+    );
 }
 
 #[tokio::test]
@@ -230,6 +320,23 @@ async fn withdraw_executes_and_fires_zswap_witnesses() {
         !result.public_transcript.is_empty(),
         "kernel sendShielded ops must produce a non-empty transcript"
     );
+    // The witness bridge populates next_zswap_local_state with one
+    // input (the spent QualifiedInfo) and exactly one output (the
+    // recipient coin — full-value spend leaves no change).
+    assert_eq!(
+        result.next_zswap_local_state.inputs.len(),
+        1,
+        "full withdraw must record exactly one zswap input"
+    );
+    assert_eq!(
+        result.next_zswap_local_state.inputs[0].mt_index, 0,
+        "input mt_index must round-trip through the witness bridge"
+    );
+    assert_eq!(
+        result.next_zswap_local_state.outputs.len(),
+        1,
+        "full withdraw must produce exactly one zswap output (no change)"
+    );
 }
 
 #[tokio::test]
@@ -274,5 +381,16 @@ async fn withdraw_partial_fires_extra_change_witness() {
         result.private_transcript_outputs.len() >= 3,
         "partial withdraw must fire input + recipient-output + change-output witnesses, got {}",
         result.private_transcript_outputs.len()
+    );
+    // The witness bridge populates next_zswap_local_state with one
+    // input plus two outputs (recipient + change).
+    assert_eq!(result.next_zswap_local_state.inputs.len(), 1);
+    assert_eq!(result.next_zswap_local_state.inputs[0].mt_index, 9);
+    assert_eq!(result.next_zswap_local_state.outputs.len(), 2);
+    let nonce_a = result.next_zswap_local_state.outputs[0].coin_info.nonce;
+    let nonce_b = result.next_zswap_local_state.outputs[1].coin_info.nonce;
+    assert_ne!(
+        nonce_a.0 .0, nonce_b.0 .0,
+        "recipient + change must use distinct nonces (different domain separators)"
     );
 }

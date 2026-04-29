@@ -249,6 +249,7 @@ impl<W: Witnesses + 'static> IrExecutable<W> {
         // constructor args in scope; emits ADT-ops against the contract
         // state we built above.
         let body = &self.ir.constructor.body;
+        let mut zswap_state = CompactZswapLocalState::empty(ctx.coin_public_key);
         if !matches!(body, moonproof_runtime_ir::ir::Statement::Noop) {
             let mut state = crate::ir::interp::InterpState {
                 ir: &self.ir,
@@ -262,15 +263,17 @@ impl<W: Witnesses + 'static> IrExecutable<W> {
                 popeq_read_results: Vec::new(),
                 witnesses: self.witnesses.clone() as Arc<dyn crate::witnesses::Witnesses>,
                 coin_commitments: Vec::new(),
+                next_zswap_local_state: zswap_state,
             };
             crate::ir::interp::run_statement(&mut state, body).map_err(driver_to_runtime_err)?;
             contract_state = state.contract_state;
+            zswap_state = state.next_zswap_local_state;
         }
 
         Ok(InitializeResult {
             initial_contract_state: contract_state,
             initial_private_state: ctx.initial_private_state,
-            initial_zswap_local_state: CompactZswapLocalState::empty(ctx.coin_public_key),
+            initial_zswap_local_state: zswap_state,
         })
     }
 
@@ -308,6 +311,7 @@ impl<W: Witnesses + 'static> IrExecutable<W> {
             popeq_read_results: Vec::new(),
             witnesses: self.witnesses.clone() as Arc<dyn Witnesses>,
             coin_commitments: self.coin_commitments.clone(),
+            next_zswap_local_state: CompactZswapLocalState::empty(ctx.coin_public_key),
         };
 
         let result_value =
@@ -320,7 +324,7 @@ impl<W: Witnesses + 'static> IrExecutable<W> {
         Ok(ExecuteCircuitResult {
             next_contract_state: state.contract_state,
             next_private_state: state.private_state,
-            next_zswap_local_state: CompactZswapLocalState::empty(ctx.coin_public_key),
+            next_zswap_local_state: state.next_zswap_local_state,
             input: input_av,
             output: output_av,
             result: result_value,

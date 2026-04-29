@@ -32,6 +32,7 @@ use super::descriptor::{decode_aligned_value_full, encode_literal};
 use super::error::{IrDriverError, Result};
 use super::vm_decode::{decode_op, EvalScope};
 use super::witnesses::Witnesses;
+use crate::utils::zswap_utils::{CompactZswapLocalState, CompactZswapOutput};
 
 /// Mutable state the interpreter maintains during a single circuit
 /// execution.
@@ -53,6 +54,13 @@ pub struct InterpState<'a> {
     /// these from the live chain state; for offline/test runs the
     /// host can pre-populate them. Empty by default.
     pub coin_commitments: Vec<(midnight_coin_structure::coin::Commitment, u64)>,
+    /// Compact-runtime-side zswap local state — accumulates
+    /// `CompactZswapOutput`s and `QualifiedInfo` inputs as the
+    /// circuit invokes the `createZswapOutput` / `createZswapInput`
+    /// kernel witnesses. The call-tx pipeline reads this and runs
+    /// it through `zswap_state_to_offer` to attach the resulting
+    /// `Offer<ProofPreimage>` to the wrapped `Transaction`.
+    pub next_zswap_local_state: CompactZswapLocalState,
 }
 
 /// Walk a Statement tree, threading mutable interpreter state. Returns
@@ -1082,6 +1090,7 @@ fn eval_call(
         let observed_av = encode_literal(&witness_def.result_type, &result.observed)?;
         state.private_transcript_outputs.push(observed_av);
         state.private_state = result.next_private_state;
+        bridge_zswap_kernel_witness(state, function, &witness_def.arguments, &arg_values)?;
         return Ok(result.observed);
     }
 
@@ -1137,6 +1146,7 @@ fn eval_call(
                 let observed_av = encode_literal(&native_def.result_type, &result.observed)?;
                 state.private_transcript_outputs.push(observed_av);
                 state.private_state = result.next_private_state;
+                bridge_zswap_kernel_witness(state, function, &native_def.arguments, &arg_values)?;
                 return Ok(result.observed);
             }
             "circuit" => {
@@ -1229,6 +1239,7 @@ fn eval_circuit_call(
         public_transcript,
         private_transcript_outputs,
         popeq_read_results,
+        next_zswap_local_state,
         result,
     ) = {
         let mut callee_state = InterpState {
@@ -1243,6 +1254,13 @@ fn eval_circuit_call(
             popeq_read_results: std::mem::take(&mut caller.popeq_read_results),
             witnesses: caller.witnesses.clone(),
             coin_commitments: caller.coin_commitments.clone(),
+            next_zswap_local_state: {
+                let cpk = caller.next_zswap_local_state.coin_public_key;
+                std::mem::replace(
+                    &mut caller.next_zswap_local_state,
+                    CompactZswapLocalState::empty(cpk),
+                )
+            },
         };
         let result = run_statement(&mut callee_state, &callee.body)?;
         (
@@ -1251,6 +1269,7 @@ fn eval_circuit_call(
             callee_state.public_transcript,
             callee_state.private_transcript_outputs,
             callee_state.popeq_read_results,
+            callee_state.next_zswap_local_state,
             result,
         )
     };
@@ -1259,6 +1278,7 @@ fn eval_circuit_call(
     caller.public_transcript = public_transcript;
     caller.private_transcript_outputs = private_transcript_outputs;
     caller.popeq_read_results = popeq_read_results;
+    caller.next_zswap_local_state = next_zswap_local_state;
     Ok(result)
 }
 
@@ -1520,6 +1540,83 @@ fn eval_native_circuit(
             "native circuit '{other}'"
         ))),
     }
+}
+
+/// Bridge `createZswapOutput` / `createZswapInput` kernel witness
+/// invocations into [`InterpState::next_zswap_local_state`]. Both
+/// witnesses observe a unit value (`[]`) — their semantic effect is
+/// recording the coin move on the host side, which the call-tx
+/// pipeline reads out of the local state to materialize the
+/// `Offer<ProofPreimage>` attached to the resulting `Transaction`.
+///
+/// `createZswapOutput(coin: ShieldedCoinInfo, recipient: Either<ZswapCoinPublicKey, ContractAddress>)`
+/// — pushes a `CompactZswapOutput { coin_info, recipient }` onto
+/// `state.next_zswap_local_state.outputs`.
+///
+/// `createZswapInput(coin: QualifiedShieldedCoinInfo)` — pushes a
+/// `QualifiedInfo` onto `state.next_zswap_local_state.inputs`.
+///
+/// Other witnesses are no-ops here.
+fn bridge_zswap_kernel_witness(
+    state: &mut InterpState<'_>,
+    function: &str,
+    arg_defs: &[moonproof_runtime_ir::ir::Argument],
+    arg_values: &[Value],
+) -> Result<()> {
+    use midnight_base_crypto::fab::Value as FabValue;
+    use midnight_coin_structure::coin::{Info as CoinInfo, QualifiedInfo as QualifiedCoinInfo};
+    use midnight_coin_structure::transfer::Recipient;
+    match function {
+        "createZswapOutput" => {
+            if arg_values.len() != 2 || arg_defs.len() != 2 {
+                return Err(IrDriverError::ArgCount {
+                    context: "createZswapOutput".into(),
+                    expected: 2,
+                    got: arg_values.len(),
+                });
+            }
+            let coin_av = encode_literal(&arg_defs[0].arg_type, &arg_values[0])?;
+            let recipient_av = encode_literal(&arg_defs[1].arg_type, &arg_values[1])?;
+            let coin: CoinInfo = CoinInfo::try_from(&**AsRef::<FabValue>::as_ref(&coin_av))
+                .map_err(|e| {
+                    IrDriverError::TypeMismatch(format!("createZswapOutput coin → CoinInfo: {e:?}"))
+                })?;
+            let recipient: Recipient =
+                Recipient::try_from(&**AsRef::<FabValue>::as_ref(&recipient_av)).map_err(|e| {
+                    IrDriverError::TypeMismatch(format!(
+                        "createZswapOutput recipient → Recipient: {e:?}"
+                    ))
+                })?;
+            state
+                .next_zswap_local_state
+                .outputs
+                .push(CompactZswapOutput {
+                    coin_info: coin,
+                    recipient,
+                });
+            state.next_zswap_local_state.current_index =
+                state.next_zswap_local_state.current_index.saturating_add(1);
+        }
+        "createZswapInput" => {
+            if arg_values.is_empty() || arg_defs.is_empty() {
+                return Err(IrDriverError::ArgCount {
+                    context: "createZswapInput".into(),
+                    expected: 1,
+                    got: arg_values.len(),
+                });
+            }
+            let qcoin_av = encode_literal(&arg_defs[0].arg_type, &arg_values[0])?;
+            let qcoin: QualifiedCoinInfo = QualifiedCoinInfo::try_from(
+                &**AsRef::<FabValue>::as_ref(&qcoin_av),
+            )
+            .map_err(|e| {
+                IrDriverError::TypeMismatch(format!("createZswapInput coin → QualifiedInfo: {e:?}"))
+            })?;
+            state.next_zswap_local_state.inputs.push(qcoin);
+        }
+        _ => {}
+    }
+    Ok(())
 }
 
 /// Run an ADT-Op invocation: decode the IR's pre-expanded vm-ops into

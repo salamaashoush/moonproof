@@ -149,3 +149,72 @@ async fn ir_executable_mint_executes_without_unimplemented() {
         result.result
     );
 }
+
+/// The kernel-witness bridge populates
+/// `next_zswap_local_state.outputs` directly from the IR — verifies
+/// the typed `CoinInfo` + `Recipient::User` end up in the local
+/// state without going through the call-tx pipeline.
+#[tokio::test]
+async fn ir_executable_mint_bridges_create_zswap_output_into_local_state() {
+    let exec =
+        IrExecutable::from_path(mint_ir_path(), Arc::new(MintWitnesses)).expect("mint IR loads");
+    let ctor_ctx = ConstructorContext {
+        initial_private_state: serde_json::Value::Null,
+        initial_zswap_local_state: CompactZswapLocalState::empty(dummy_coin_public_key()),
+        coin_public_key: dummy_coin_public_key(),
+        signing_key: dummy_signing_key(),
+    };
+    let init = exec
+        .initialize(ctor_ctx, serde_json::Value::Null)
+        .await
+        .expect("mint initialize");
+
+    let recipient_pk = CoinPublicKey([0xCC; 32]);
+    let args = serde_json::json!({
+        "domainSep": "11".repeat(32),
+        "value": 4_242u64,
+        "nonce": "22".repeat(32),
+        "recipient": { "bytes": hex::encode(recipient_pk.0) },
+    });
+
+    let call_ctx = CircuitCallContext {
+        contract_address: dummy_contract_address(),
+        contract_state: init.initial_contract_state,
+        private_state: serde_json::Value::Null,
+        ledger_parameters: INITIAL_PARAMETERS.clone(),
+        coin_public_key: dummy_coin_public_key(),
+        tblock: Timestamp::from_secs(0),
+    };
+
+    let result = exec
+        .execute_circuit("mint", call_ctx, args)
+        .await
+        .expect("mint executes");
+
+    // Exactly one zswap output recorded in the local state.
+    assert_eq!(
+        result.next_zswap_local_state.outputs.len(),
+        1,
+        "createZswapOutput must push one output into next_zswap_local_state"
+    );
+    let entry = &result.next_zswap_local_state.outputs[0];
+    assert_eq!(
+        entry.coin_info.value, 4_242,
+        "coin_info.value must round-trip through the witness bridge"
+    );
+    match &entry.recipient {
+        midnight_coin_structure::transfer::Recipient::User(pk) => {
+            assert_eq!(
+                pk.0 .0, recipient_pk.0,
+                "recipient ZswapCoinPublicKey must round-trip"
+            );
+        }
+        midnight_coin_structure::transfer::Recipient::Contract(_) => {
+            panic!("expected User recipient; got Contract");
+        }
+    }
+    // The bridge increments current_index for each emitted output.
+    assert_eq!(result.next_zswap_local_state.current_index, 1);
+    // No inputs for a mint call.
+    assert!(result.next_zswap_local_state.inputs.is_empty());
+}

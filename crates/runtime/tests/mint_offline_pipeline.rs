@@ -3,19 +3,10 @@
 //! Drives [`IrExecutable<MintWitnesses>`] through
 //! [`create_unproven_call_tx_from_initial_states`], asserts the
 //! resulting transaction tagged-serializes round-trip, and verifies
-//! the IR-driven kernel ops produce a non-empty public transcript.
-//!
-//! # Scope (post-Phase-4)
-//!
-//! The hand-written `MintExecutable` populated `next_zswap_local_state`
-//! directly so the call-tx pipeline could attach a `guaranteed_coins`
-//! offer to the resulting transaction. The IR-driven executor walks
-//! the kernel ops correctly but does not bridge `createZswapOutput`
-//! witness invocations into `CompactZswapLocalState`. Tracked in
-//! `docs/IR_COVERAGE.md` under "Re-introduce host-language
-//! bindings". Until that lands, the offline mint pipeline test scope
-//! is the wire-format round-trip + the IR-driver-walked-kernel-ops
-//! signal (non-empty public transcript).
+//! the IR-driven kernel `createZswapOutput` invocation populates a
+//! `guaranteed_coins` offer (one output, retargeted to segment 0)
+//! in the wrapped `Transaction` and that `new_coins` lists the
+//! freshly minted coin addressed to the caller wallet.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -171,14 +162,193 @@ async fn mint_call_composes_into_round_trippable_tx() {
         "mint must emit a non-empty public transcript",
     );
 
-    // Tx must round-trip through tagged_deserialize.
-    let _tx: Transaction<
+    // The mint emits one new coin to the wallet — `new_coins` must
+    // list it. Without the zswap-witness bridge wired into the IR
+    // executor, this list would be empty even though the circuit
+    // emitted an output.
+    assert_eq!(
+        data.tx.new_coins.len(),
+        1,
+        "mint emits one coin to the wallet — new_coins must list it",
+    );
+
+    // Tx must round-trip through tagged_deserialize, and the
+    // deserialized form must carry a `guaranteed_coins` offer at
+    // segment 0 with one output (the freshly minted coin).
+    let tx: Transaction<
         midnight_base_crypto::signatures::Signature,
         midnight_ledger::structure::ProofPreimageMarker,
         midnight_transient_crypto::commitment::PedersenRandomness,
         InMemoryDB,
     > = midnight_serialize::tagged_deserialize(&mut data.tx.unproven_tx_bytes.as_slice())
         .expect("mint tx must round-trip through tagged_deserialize");
+
+    let standard = match &tx {
+        Transaction::Standard(stx) => stx,
+        Transaction::ClaimRewards(_) => panic!("mint tx should be Standard, not ClaimRewards"),
+    };
+    let offer = standard.guaranteed_coins.as_ref().expect(
+        "mint tx must carry a guaranteed_coins offer at segment 0 — \
+         the load-bearing zswap-witness-bridge wiring",
+    );
+    assert_eq!(
+        offer.outputs.len(),
+        1,
+        "the offer must carry exactly one output — the freshly minted coin"
+    );
+    for output in offer.outputs.iter() {
+        assert_eq!(
+            output.segment().unwrap_or(0),
+            0,
+            "guaranteed_coins outputs must live at segment 0 — that's the \
+             load-bearing retargeting that `Transaction::new` performs",
+        );
+    }
+}
+
+/// The offline mint call's emitted output must carry a ciphertext
+/// that decrypts with the same wallet's `ZswapSecretKeys` we
+/// produced the encryption public key from. Recovers the
+/// pre-Phase-4 assertion: with the zswap-witness bridge in place,
+/// the offer's user-recipient output now exists; this test nails
+/// down whether the encrypt path uses the right key.
+#[tokio::test]
+async fn mint_call_output_ciphertext_decrypts_with_wallet_keys() {
+    use midnight_serialize::Serializable;
+    use midnight_zswap::keys::{SecretKeys as ZswapSecretKeys, Seed as ZswapSeed};
+
+    // Build the same ZswapSecretKeys the live test uses (genesis
+    // seed). The corresponding enc_public_key is what we want to
+    // pass into the call-tx pipeline as `wallet_epk`.
+    let mut seed_bytes = [0u8; 32];
+    seed_bytes[31] = 0x01;
+    let zswap_keys = ZswapSecretKeys::from(ZswapSeed::from(seed_bytes));
+
+    let real_wallet_cpk = CoinPublicKey(zswap_keys.coin_public_key().0 .0);
+
+    let mut epk_bytes = Vec::new();
+    zswap_keys
+        .enc_public_key()
+        .serialize(&mut epk_bytes)
+        .expect("serialize wallet enc_public_key");
+    let epk_arr: [u8; 32] = epk_bytes.try_into().expect("epk is 32 bytes");
+    let real_wallet_epk = EncPublicKey(epk_arr);
+
+    let executable = mint_executable_with_fixture_vk().await;
+    let init = executable
+        .initialize(dummy_ctor_ctx(), Value::Null)
+        .await
+        .unwrap();
+    let mut rng = StdRng::seed_from_u64(0xCAFEF00D);
+    let (_, contract_address, initial_state) =
+        build_contract_deploy(&mut rng, init.initial_contract_state.clone()).unwrap();
+
+    let mut options = mint_call_options(contract_address);
+    options.args = serde_json::json!({
+        "domainSep": "a1".repeat(32),
+        "value": 1_000_000u64,
+        "nonce": "77".repeat(32),
+        "recipient": { "bytes": hex::encode(real_wallet_cpk.0) },
+    });
+
+    let initial = InitialStates::<Value> {
+        contract_state: initial_state,
+        initial_private_state: Value::Null,
+        zswap_chain_state_bytes: Vec::new(),
+        ledger_parameters_bytes: Vec::new(),
+    };
+
+    let data = create_unproven_call_tx_from_initial_states(
+        &mut rng,
+        &executable,
+        initial,
+        options,
+        real_wallet_cpk,
+        real_wallet_epk,
+    )
+    .await
+    .expect("offline mint call");
+
+    let tx: Transaction<
+        midnight_base_crypto::signatures::Signature,
+        midnight_ledger::structure::ProofPreimageMarker,
+        midnight_transient_crypto::commitment::PedersenRandomness,
+        InMemoryDB,
+    > = midnight_serialize::tagged_deserialize(&mut data.tx.unproven_tx_bytes.as_slice())
+        .expect("tagged_deserialize");
+
+    let stx = match &tx {
+        Transaction::Standard(s) => s,
+        Transaction::ClaimRewards(_) => panic!("expected Standard tx"),
+    };
+    let offer_sp = stx.guaranteed_coins.as_ref().expect("guaranteed_coins");
+    let offer = &**offer_sp;
+    let output_sp = offer.outputs.iter().next().expect("at least one output");
+    let output = &*output_sp;
+    let ciph_sp = output
+        .ciphertext
+        .as_ref()
+        .expect("user-recipient output must have a ciphertext");
+    let ciph: midnight_transient_crypto::encryption::Ciphertext = (**ciph_sp).clone().into();
+    let decrypted: Option<midnight_coin_structure::coin::Info> =
+        zswap_keys.encryption_secret_key.decrypt(&ciph);
+    let decrypted = decrypted.expect(
+        "the offline mint pipeline must produce a ciphertext decryptable by the same \
+         wallet's encryption_secret_key — if this fails, the resolver isn't actually \
+         using the wallet's EPK or the encrypt path is broken",
+    );
+    assert_eq!(decrypted.value, 1_000_000);
+}
+
+/// Minting to a recipient the resolver doesn't recognise must error
+/// loudly. With the zswap-witness bridge in place, the call-tx
+/// pipeline now reaches `zswap_state_to_offer` for every mint, and
+/// the resolver's "Unable to resolve encryption public key for
+/// recipient" diagnostic is the security-critical guard preventing
+/// a DApp from redirecting coins to an address whose encryption
+/// key the wallet doesn't trust.
+#[tokio::test]
+async fn mint_to_unknown_recipient_errors_with_resolver_diagnostic() {
+    let executable = mint_executable_with_fixture_vk().await;
+    let init = executable
+        .initialize(dummy_ctor_ctx(), Value::Null)
+        .await
+        .unwrap();
+    let mut rng = StdRng::seed_from_u64(0xBAD);
+    let (_, contract_address, initial_state) =
+        build_contract_deploy(&mut rng, init.initial_contract_state.clone()).unwrap();
+
+    let unknown_recipient = CoinPublicKey([0xBB; 32]);
+    let mut opts = mint_call_options(contract_address);
+    opts.args = serde_json::json!({
+        "domainSep": "01".repeat(32),
+        "value": 1u64,
+        "nonce": "02".repeat(32),
+        "recipient": { "bytes": hex::encode(unknown_recipient.0) },
+    });
+
+    let initial = InitialStates::<Value> {
+        contract_state: initial_state,
+        initial_private_state: Value::Null,
+        zswap_chain_state_bytes: Vec::new(),
+        ledger_parameters_bytes: Vec::new(),
+    };
+
+    let err = create_unproven_call_tx_from_initial_states(
+        &mut rng,
+        &executable,
+        initial,
+        opts,
+        wallet_coin_public_key(),
+        wallet_encryption_public_key(),
+    )
+    .await
+    .expect_err("mint to unknown recipient must error");
+    let msg = format!("{err}");
+    assert!(
+        msg.contains("Unable to resolve encryption public key"),
+        "expected resolver diagnostic in error, got: {msg}"
+    );
 }
 
 /// Two independent mint calls (different RNG seeds) produce
