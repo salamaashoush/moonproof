@@ -14,6 +14,7 @@ use crate::cli::{Cli, Command};
 mod completions;
 mod config;
 mod dev;
+mod doctor;
 mod keystore;
 mod toolchain;
 mod version;
@@ -35,10 +36,10 @@ pub fn dispatch(cli: Cli) -> Result<()> {
         Command::Wallet(args) => wallet::run(args),
         Command::Keystore(args) => keystore::run(args),
         Command::Toolchain(args) => toolchain::run(args),
+        Command::Doctor(args) => doctor::run(args),
 
         Command::Init(_) => not_yet_wired("init"),
         Command::Faucet(_) => not_yet_wired("faucet"),
-        Command::Doctor(_) => not_yet_wired("doctor"),
     }
 }
 
