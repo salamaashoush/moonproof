@@ -3,11 +3,26 @@ name = "moonproof-keystore"
 version.workspace = true
 authors.workspace = true
 edition.workspace = true
-description = "Secret-bearing types (Secret<T>, SecretBytes) and the SigningProvider trait for Moonproof. v0 surface scoped to what RFC 0001's FFI bridges depend on; full RFC 0002 keystore expands this later."
+description = "Keystore for moonproof — Secret<T>, Argon2id-derived AES-256-GCM envelopes with AAD binding, BIP39 seed handling, atomic on-disk format, and the SigningProvider trait the FFI bridges depend on."
 
 [dependencies]
 zeroize.workspace = true
 thiserror.workspace = true
+
+# Crypto + format primitives for the v1 keystore envelope.
+argon2.workspace = true
+aes-gcm.workspace = true
+bip39.workspace = true
+rand.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+chrono.workspace = true
+hex.workspace = true
+sha2.workspace = true
+tempfile.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
 
 [lints]
 workspace = true

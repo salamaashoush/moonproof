@@ -73,6 +73,13 @@ aes-gcm = "0.10"
 pbkdf2 = "0.12"
 hmac = "0.12"
 sha2 = "0.10"
+# Argon2id KDF for the moonproof keystore. RustCrypto's pure-Rust
+# implementation. Default-feature `password-hash` not needed here —
+# we use the raw `hash_password_into` key-derivation API.
+argon2 = { version = "0.5", default-features = false, features = ["alloc"] }
+
+# Atomic-write helper for the keystore on-disk format.
+tempfile = "3"
 
 # Utilities
 lru = "0.12"

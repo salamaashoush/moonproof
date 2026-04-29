@@ -1,19 +1,21 @@
-//! Generic secret primitive for Moonproof.
+//! Keystore primitives for moonproof.
 //!
-//! RFC 0001 §"Secret types across the FFI boundary" specifies that any
-//! value marked secret crosses the FFI boundary as an **opaque handle**,
-//! not as raw bytes. This crate ships the *generic* secret primitive —
-//! [`Secret`] — that wraps a value, zeroizes it on drop, and redacts
-//! `Debug` output. Concrete handles that cross FFI live in
-//! [`moonproof_ffi_uniffi`] (orphan rule: UniFFI's lift / lower trait
-//! impls have to be in the same crate as the type).
-//!
-//! v0 surface, scoped to what RFC 0001 needs. RFC 0002's full keystore
-//! (mnemonic decryption, KMS adapters, etc.) is a strict superset.
+//! - [`Secret`] — generic zeroize-on-drop wrapper.
+//! - [`kdf`] — Argon2id key derivation with named parameter sets.
+//! - [`cipher`] — AES-256-GCM authenticated encryption with caller-supplied AAD.
+//! - [`seed`] — BIP39 mnemonic ↔ 64-byte seed.
+//! - [`format`] — on-disk JSON envelope (v1) and atomic file I/O.
+//! - [`migrate`] — re-encryption under newer KDF parameters.
 
 use std::fmt;
 
 use zeroize::Zeroize;
+
+pub mod cipher;
+pub mod format;
+pub mod kdf;
+pub mod migrate;
+pub mod seed;
 
 /// Wraps a secret value so it zeroizes on drop and never leaks via
 /// `Debug` / `Display`. Wrapping is intentional: every value the type
@@ -49,6 +51,62 @@ impl<T: Zeroize> fmt::Debug for Secret<T> {
     }
 }
 
+/// Top-level error surface for the keystore crate.
+///
+/// Variants intentionally collapse details that would leak information
+/// to a timing oracle or a brute-force attacker — e.g. wrong-password
+/// and corrupted-ciphertext both surface as [`Error::Decrypt`] with no
+/// distinguishing payload.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    #[error("I/O error: {0}")]
+    Io(#[from] std::io::Error),
+
+    #[error("JSON serialisation error: {0}")]
+    Json(#[from] serde_json::Error),
+
+    #[error("hex decode error: {0}")]
+    Hex(#[from] hex::FromHexError),
+
+    #[error("BIP39 error: {0}")]
+    Bip39(String),
+
+    #[error("Argon2 error: {0}")]
+    Kdf(String),
+
+    #[error("decryption failed (wrong password or tampered file)")]
+    Decrypt,
+
+    #[error("unsupported keystore format version: {0}")]
+    UnsupportedVersion(u8),
+
+    #[error("unsupported KDF algorithm: {0}")]
+    UnsupportedKdf(String),
+
+    #[error("unsupported cipher: {0}")]
+    UnsupportedCipher(String),
+
+    #[error(
+        "keystore checksum mismatch (expected {expected}, computed {actual}); the file on disk \
+         is corrupted or has been edited by hand"
+    )]
+    ChecksumMismatch { expected: String, actual: String },
+
+    #[error("keystore name `{0}` is empty or contains path separators")]
+    InvalidName(String),
+
+    #[error(
+        "keystore at `{path}` already exists; refusing to overwrite without an explicit \
+         caller-side rotation"
+    )]
+    AlreadyExists { path: std::path::PathBuf },
+
+    #[error("keystore at `{path}` not found")]
+    NotFound { path: std::path::PathBuf },
+}
+
+pub type Result<T> = std::result::Result<T, Error>;
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -61,13 +119,9 @@ mod tests {
 
     #[test]
     fn secret_zeroizes_inner_on_expose_then_drop() {
-        // Take a snapshot of the inner via expose, drop the secret,
-        // verify the inner was zeroized in place. (We can only observe
-        // this through a controlled clone — Rust drop semantics don't
-        // give us a hook on the dropped buffer.)
         let s = Secret::new(vec![9u8, 9, 9]);
         let snapshot = s.expose(Clone::clone);
         drop(s);
-        assert_eq!(snapshot, vec![9, 9, 9]); // snapshot is independent
+        assert_eq!(snapshot, vec![9, 9, 9]);
     }
 }
