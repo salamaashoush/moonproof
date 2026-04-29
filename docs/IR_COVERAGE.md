@@ -385,10 +385,24 @@ The byte-identity tests for counter/registry/mint/vault execute-level transcript
 
 Remaining gaps:
 
-1. **`Expression::ContractCall`** — cross-contract invocation. No committed fixture exercises it; would need a 2-fixture pair where contract A calls a circuit on contract B.
-2. **Aligned-value VM wrapper `max-sizeof`** — used by some zswap-aware contracts. No fixture exercises it; the driver still surfaces `Unimplemented("aligned-value vm wrapper 'max-sizeof'")`.
+1. **Aligned-value VM wrapper `max-sizeof`** — used by some zswap-aware contracts. No fixture exercises it; the driver still surfaces `Unimplemented("aligned-value vm wrapper 'max-sizeof'")`.
 
 The patched compactc fork builds reproducibly via `compact:scripts/build-compactc.sh`. Building synthetic fixtures for the remaining gaps no longer requires nix.
+
+## Closed-by-language-constraint: `Expression::ContractCall` (cross-contract invocation)
+
+**Status: structurally impossible at the source level.** Compact 0.30.0 (the version the patched fork is based on) parses and type-checks the cross-contract syntax (`contract Callee { circuit f(...): T; }` declaration + `obj.f(args...)` invocation), but the lowering pass refuses with the explicit diagnostic:
+
+```
+Exception: Main.compact line 28 char 16:
+  cross-contract calls are not yet supported
+```
+
+This was confirmed by attempting to compile `compact/examples/composable/direct/Main.compact` (an upstream example bundled with the compactc tree) and hitting the message reproducibly. The same message gates every other variant: contract-as-circuit-arg (`Main-export-circuit-parameter.compact`), contract-as-ledger-field (`Main.compact`), and constructor-binding patterns. The four committed `composable-*.compact` fixtures in midnight-ledger work around this with a witness-based stub (`tmpDoCall` / `tmpCallRand` returning the cross-contract result; `kernel.claimContractCall` recording the commitment) — their inline comment names this explicitly: "These are temporary, to work around compact not yet having appropriate syntax for the call."
+
+Consequence: no Compact source can author a 2-fixture pair (caller + callee) where the caller's IR carries an `Expression::ContractCall` node. The IR's typed variant exists in `langs.ss` and the JSON emitter in `runtime-ir-passes.ss` is wired up because the language-internals plan for it, but the front-end pipeline rejects it before the IR pass ever runs.
+
+The driver's existing `Unimplemented("Expression variant: ContractCall { … }")` arm stays as a defensive guardrail — unreachable from any compactc-emitted IR; it fires only if a future compactc version unblocks the construct (at which point this gap reopens with a real fixture and the implementation guidance above for `eval_expression`'s ContractCall arm + an `IrExecutable::with_callee_states` builder applies).
 
 ## Closed-by-language-constraint: container descriptors at the circuit boundary
 
