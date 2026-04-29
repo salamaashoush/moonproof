@@ -61,8 +61,8 @@ Listed in the order they appear in the emitter source.
 | `cast-from-bytes` | `(cast-from-bytes type len expr)` line 513 | ✅ | targets `Field`, `Uint<bits>` (bounds-checked against maxval), `Bytes<L>` (no-op width re-tag), and `Alias` (recurses). LE byte read per JS `convertBytesTo*` |
 | `vector->bytes` | `(vector->bytes len expr)` line 518 | ✅ | packs `Vector<N, Uint<8>>` element bytes into a hex-encoded `Bytes<N>` |
 | `bytes->vector` | `(bytes->vector len expr)` line 522 | ✅ | inverse of above — splits a `Bytes<N>` hex string into N `Uint<8>` elements |
-| `cast-from-enum` | `(cast-from-enum type type^ expr)` line 526 | ❌ `Expression variant: CastFromEnum { … }` (no committed fixture exercises it; closure deferred to a future synthetic-fixture slice) |
-| `cast-to-enum` | `(cast-to-enum type type^ expr)` line 531 | ❌ `Expression variant: CastToEnum { … }` (same status as cast-from-enum) |
+| `cast-from-enum` | `(cast-from-enum type type^ expr)` line 526 | ✅ — Phase 5 closing slice. Walks the source `Enum` descriptor's `elements` list to map a variant name to its numeric tag, bound-checks against the target `Uint`'s maxval. Verified by `synthetic_enum_casts::color_to_index`. |
+| `cast-to-enum` | `(cast-to-enum type type^ expr)` line 531 | ✅ — Phase 5 closing slice. Walks the target `Enum` descriptor's `elements` list to map a numeric tag back to its variant name. Verified by `synthetic_enum_casts::index_to_color`. |
 | `safe-cast` | `(safe-cast type type^ expr)` line 536 | ✅ | invariant under our JSON shape |
 | `downcast-unsigned` | `(downcast-unsigned nat? nat expr)` line 541 | ✅ | range-checks against `to-bits` |
 | `assert` | `(assert expr mesg)` line 546 | ✅ | returns `Value::Null` (unit) |
@@ -383,13 +383,14 @@ The byte-identity tests for counter/registry/mint/vault execute-level transcript
 
 The byte-identity tests for counter/registry/mint/vault execute-level transcripts are gone — they were tautological in the post-Phase-4 world (both sides would route through the same `IrExecutable<W>`). Their job was to certify equivalence between the deleted hand-written reference and the IR-driven path; with the hand-written impls deleted, the certification is what unlocked Phase 4. The shape-differs + well_formed gates remain as the regression coverage.
 
-Remaining gaps (forward work — each blocked on a synthetic .compact + IR JSON fixture that requires the patched compactc fork at `salamaashoush/compact:feat/json-ir-emitter` to regenerate):
+Remaining gaps:
 
-1. **`Expression::CastFromEnum` / `CastToEnum`** — enum width casts. No committed fixture exercises them; the driver still surfaces `Unimplemented`.
-2. **`Expression::ContractCall`** — cross-contract invocation. Same status.
-3. **Aligned-value VM wrapper `max-sizeof`** — used by some zswap-aware contracts. No fixture exercises it; the driver still surfaces `Unimplemented("aligned-value vm wrapper 'max-sizeof'")`.
-4. **Container descriptors at the circuit boundary** (`Map`, `Set`, `List`, `MerkleTree`, `HistoricMerkleTree`) — only relevant for circuits that take/return one of these as an arg. `encode_literal` / `encode_default` / `decode_aligned_value_full` would need new arms.
-5. **Bridge `createZswapInput` / `createZswapOutput` witness invocations into `CompactZswapLocalState`** — the IR-driven executor walks the kernel ops correctly but does not currently materialize the resulting zswap output / input entries into `next_zswap_local_state`, so circuits that emit shielded coins produce a tx with no `guaranteed_coins` offer attached. Tracked here as a forward gap; the recovered mint / vault offline + live-harness tests note this in their module doc and assert against the IR-driver-walked-kernel-ops signal (non-empty public transcript) instead of the offer-presence assertions the pre-Phase-4 hand-written executors enabled.
+1. **`Expression::ContractCall`** — cross-contract invocation. No committed fixture exercises it; would need a 2-fixture pair where contract A calls a circuit on contract B.
+2. **Aligned-value VM wrapper `max-sizeof`** — used by some zswap-aware contracts. No fixture exercises it; the driver still surfaces `Unimplemented("aligned-value vm wrapper 'max-sizeof'")`.
+3. **Container descriptors at the circuit boundary** (`Map`, `Set`, `List`, `MerkleTree`, `HistoricMerkleTree`) — only relevant for circuits that take/return one of these as an arg. `encode_literal` / `encode_default` / `decode_aligned_value_full` would need new arms.
+4. **Bridge `createZswapInput` / `createZswapOutput` witness invocations into `CompactZswapLocalState`** — the IR-driven executor walks the kernel ops correctly but does not currently materialize the resulting zswap output / input entries into `next_zswap_local_state`, so circuits that emit shielded coins produce a tx with no `guaranteed_coins` offer attached. Tracked here as a forward gap; the recovered mint / vault offline + live-harness tests note this in their module doc and assert against the IR-driver-walked-kernel-ops signal (non-empty public transcript) instead of the offer-presence assertions the pre-Phase-4 hand-written executors enabled.
+
+The patched compactc fork builds reproducibly via `compact:scripts/build-compactc.sh`. Building synthetic fixtures for the remaining gaps no longer requires nix.
 
 Two further items are theoretical but unblocked by current fixtures:
 
