@@ -26,6 +26,16 @@ pub fn read_new_password(label: &str) -> Result<Vec<u8>> {
     Ok(pw1.into_bytes())
 }
 
+/// Prompt once for an existing password.
+pub fn read_password(label: &str) -> Result<Vec<u8>> {
+    if let Some(pw) = take_password_from_env() {
+        return Ok(pw);
+    }
+    let pw = rpassword::prompt_password(format!("{label}: "))
+        .with_context(|| format!("reading {label}"))?;
+    Ok(pw.into_bytes())
+}
+
 /// Read `MOONPROOF_KEYSTORE_PASSWORD` once + remove it from the
 /// process env so subsequent prompts don't reuse it. Returns `None`
 /// when the var is unset.

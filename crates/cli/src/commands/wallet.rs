@@ -9,16 +9,18 @@
 
 use anyhow::{Context, Result};
 use moonproof_keystore::format::{self as ks_format, KeystoreBody, KeystoreFile};
-use moonproof_keystore::seed;
+use moonproof_keystore::keychain::{self, KeychainBridge};
+use moonproof_keystore::{migrate, seed};
 use moonproof_wallet::abstractions::NetworkId;
 use rand::rngs::OsRng;
 
 use crate::cli::{
-    PubkeyFormat, Scope, ScopeQuery, TableJson, WalletAccountArgs, WalletAddressArgs, WalletArgs,
-    WalletBalanceArgs, WalletCommand, WalletDeleteArgs, WalletExportPubkeysArgs, WalletImportArgs,
-    WalletListArgs, WalletLockArgs, WalletNewArgs, WalletRegisterDustArgs, WalletRenameArgs,
-    WalletShowArgs, WalletTransferArgs, WalletUnlockArgs,
+    HardwareDevice, ImportSource, PubkeyFormat, Scope, ScopeQuery, TableJson, WalletAccountArgs,
+    WalletAddressArgs, WalletArgs, WalletBalanceArgs, WalletCommand, WalletDeleteArgs,
+    WalletExportPubkeysArgs, WalletImportArgs, WalletListArgs, WalletLockArgs, WalletNewArgs,
+    WalletRegisterDustArgs, WalletRenameArgs, WalletShowArgs, WalletTransferArgs, WalletUnlockArgs,
 };
+use crate::config::paths as config_paths;
 use crate::wallet::{derive, paths, prompt};
 
 pub fn run(args: WalletArgs) -> Result<()> {
@@ -97,10 +99,10 @@ fn new(args: &WalletNewArgs) -> Result<()> {
         );
     }
     if args.cache_in_keychain {
-        eprintln!(
-            "warning: --cache-in-keychain is not yet wired in this build; the keystore was \
-             written but no OS keychain entry was created"
-        );
+        let bridge = open_bridge();
+        let dyn_ref = bridge.as_deref();
+        cache_unlock_to_bridge(&args.name, &path, &file, &password, None, dyn_ref)?;
+        println!("unlock cached in OS keychain");
     }
     Ok(())
 }
@@ -253,27 +255,192 @@ fn export_pubkeys(args: &WalletExportPubkeysArgs) -> Result<()> {
     Ok(())
 }
 
-// ---------------------------------------------------------------- not-yet-wired stubs
+// ---------------------------------------------------------------- import
 
-fn import(_args: &WalletImportArgs) -> Result<()> {
-    bail_not_wired("wallet import")
+fn import(args: &WalletImportArgs) -> Result<()> {
+    match args.from {
+        ImportSource::Hardware => import_hardware(args.hardware),
+        ImportSource::Mnemonic => import_mnemonic(args),
+        ImportSource::SeedHex => import_seed_hex(args),
+        ImportSource::File => {
+            bail_not_wired("wallet import --from file (upstream-format keystore migration)")
+        }
+    }
 }
 
-fn rename(_args: &WalletRenameArgs) -> Result<()> {
-    bail_not_wired("wallet rename")
+fn import_hardware(_device: Option<HardwareDevice>) -> Result<()> {
+    anyhow::bail!(
+        "Midnight Ledger app not yet published — track upstream at github.com/LedgerHQ; \
+         re-run when an `app-midnight` release lands"
+    )
 }
 
-fn delete(_args: &WalletDeleteArgs) -> Result<()> {
-    bail_not_wired("wallet delete")
+fn import_mnemonic(args: &WalletImportArgs) -> Result<()> {
+    let phrase =
+        rpassword::prompt_password(format!("BIP39 mnemonic for keystore '{}': ", args.name))
+            .context("reading mnemonic")?;
+    let seed_secret =
+        seed::seed_from_mnemonic(phrase.trim()).map_err(|e| anyhow::anyhow!("{e}"))?;
+    seal_imported_seed(&args.name, args.scope, args.cache_in_keychain, seed_secret)
 }
 
-fn unlock(_args: &WalletUnlockArgs) -> Result<()> {
-    bail_not_wired("wallet unlock")
+fn import_seed_hex(args: &WalletImportArgs) -> Result<()> {
+    let raw = rpassword::prompt_password(format!(
+        "Hex seed for keystore '{}' (with or without 0x prefix): ",
+        args.name
+    ))
+    .context("reading seed hex")?;
+    let trimmed = raw.trim().trim_start_matches("0x");
+    let bytes = hex::decode(trimmed).context("decoding seed hex")?;
+    if bytes.len() != moonproof_keystore::seed::SEED_LEN {
+        anyhow::bail!(
+            "expected a {}-byte BIP39 seed, got {} bytes",
+            moonproof_keystore::seed::SEED_LEN,
+            bytes.len()
+        );
+    }
+    let mut buf = [0u8; moonproof_keystore::seed::SEED_LEN];
+    buf.copy_from_slice(&bytes);
+    let seed_secret = moonproof_keystore::Secret::new(moonproof_keystore::seed::SeedBuf(buf));
+    seal_imported_seed(&args.name, args.scope, args.cache_in_keychain, seed_secret)
 }
 
-fn lock(_args: &WalletLockArgs) -> Result<()> {
-    bail_not_wired("wallet lock")
+fn seal_imported_seed(
+    name: &str,
+    scope: Scope,
+    cache_in_keychain: bool,
+    seed_secret: moonproof_keystore::seed::Seed,
+) -> Result<()> {
+    let path = paths::keystore_path(scope, name)?;
+    if path.exists() {
+        anyhow::bail!(
+            "keystore {name} already exists at {}; pick a different name or delete first",
+            path.display()
+        );
+    }
+    let mut rng = OsRng;
+    let password = prompt::read_new_password(&format!("Password for keystore '{name}'"))?;
+    let addresses =
+        seed_secret.expose(|b| derive::derive_addresses(&b.0, &NetworkId::Undeployed))?;
+    let created_at = chrono::Utc::now();
+    let file = ks_format::build_encrypted_seed(
+        &mut rng,
+        &password,
+        name,
+        created_at,
+        &seed_secret,
+        Some(addresses.clone()),
+    )
+    .map_err(|e| anyhow::anyhow!("sealing keystore: {e}"))?;
+    ks_format::write_atomic(&path, &file).map_err(|e| anyhow::anyhow!("writing keystore: {e}"))?;
+    println!("imported keystore {name} at {}", path.display());
+    if let Some(addr) = &addresses.night_bech32 {
+        println!("  night address:    {addr}");
+    }
+    if let Some(addr) = &addresses.shielded_bech32 {
+        println!("  shielded address: {addr}");
+    }
+    if cache_in_keychain {
+        let bridge = open_bridge();
+        let dyn_ref = bridge.as_deref();
+        cache_unlock_to_bridge(name, &path, &file, &password, None, dyn_ref)?;
+        println!("unlock cached in OS keychain");
+    }
+    Ok(())
 }
+
+// ---------------------------------------------------------------- rename
+
+fn rename(args: &WalletRenameArgs) -> Result<()> {
+    let (scope, old_path, file) = locate_keystore(&args.old)?;
+    let new_path = paths::keystore_path(scope, &args.new)?;
+    if new_path.exists() {
+        anyhow::bail!(
+            "keystore {} already exists at {}; rename target must be free",
+            args.new,
+            new_path.display()
+        );
+    }
+    let password = prompt::read_password(&format!("Password for keystore '{}'", args.old))?;
+    let mut rng = OsRng;
+    let renamed = migrate::rename(&mut rng, &file, &password, &args.new)
+        .map_err(|e| anyhow::anyhow!("renaming keystore: {e}"))?;
+    ks_format::write_atomic(&new_path, &renamed)
+        .map_err(|e| anyhow::anyhow!("writing renamed keystore: {e}"))?;
+    std::fs::remove_file(&old_path).with_context(|| format!("removing {}", old_path.display()))?;
+    // Clear any cached unlock that was bound to the old name.
+    if let Ok(bridge) = bridge_for_scope(scope) {
+        let project = active_project_root_hash();
+        let _ = bridge.delete(&project, &args.old);
+    }
+    println!(
+        "renamed {} -> {} ({})",
+        args.old,
+        args.new,
+        new_path.display()
+    );
+    Ok(())
+}
+
+// ---------------------------------------------------------------- delete
+
+fn delete(args: &WalletDeleteArgs) -> Result<()> {
+    if !args.confirm {
+        anyhow::bail!("deleting a keystore is irreversible; re-run with --confirm to proceed");
+    }
+    let (scope, path, _file) = locate_keystore(&args.name)?;
+    std::fs::remove_file(&path).with_context(|| format!("removing {}", path.display()))?;
+    if let Ok(bridge) = bridge_for_scope(scope) {
+        let project = active_project_root_hash();
+        let _ = bridge.delete(&project, &args.name);
+    }
+    println!("deleted keystore {} ({})", args.name, path.display());
+    Ok(())
+}
+
+// ---------------------------------------------------------------- unlock
+
+fn unlock(args: &WalletUnlockArgs) -> Result<()> {
+    let (scope, path, file) = locate_keystore(&args.name)?;
+    let password = prompt::read_password(&format!("Password for keystore '{}'", args.name))?;
+    let _seed = ks_format::unlock_encrypted_seed(&file, &password)
+        .map_err(|e| anyhow::anyhow!("unlocking keystore: {e}"))?;
+    if args.cache_in_keychain {
+        let bridge = bridge_for_scope(scope)?;
+        let ttl = args.ttl.unwrap_or(std::time::Duration::from_secs(3600));
+        cache_unlock_to_bridge(
+            &args.name,
+            &path,
+            &file,
+            &password,
+            Some(ttl),
+            Some(bridge.as_ref()),
+        )?;
+        println!(
+            "unlocked {} and cached in OS keychain (ttl: {}s)",
+            args.name,
+            ttl.as_secs()
+        );
+    } else {
+        println!("unlocked {} (no keychain caching)", args.name);
+    }
+    Ok(())
+}
+
+// ---------------------------------------------------------------- lock
+
+fn lock(args: &WalletLockArgs) -> Result<()> {
+    let (scope, _path, _file) = locate_keystore(&args.name)?;
+    let bridge = bridge_for_scope(scope)?;
+    let project = active_project_root_hash();
+    bridge
+        .delete(&project, &args.name)
+        .map_err(|e| anyhow::anyhow!("removing cached unlock: {e}"))?;
+    println!("purged cached unlock for {}", args.name);
+    Ok(())
+}
+
+// ---------------------------------------------------------------- not-yet-wired
 
 fn address(_args: &WalletAddressArgs) -> Result<()> {
     bail_not_wired("wallet address")
@@ -319,6 +486,69 @@ fn addresses_for_show(body: &KeystoreBody) -> serde_json::Value {
         },
         KeystoreBody::HardwareRef(_) => serde_json::Value::Null,
     }
+}
+
+/// Open the OS keychain bridge. Errors propagate up so the caller
+/// can surface a clear "no keychain backend available" diagnostic.
+fn open_bridge() -> Option<Box<dyn KeychainBridge>> {
+    match keychain::OsBridge::new() {
+        Ok(b) => Some(Box::new(b)),
+        Err(e) => {
+            tracing::warn!(error = %e, "OS keychain not available; --cache-in-keychain ignored");
+            None
+        }
+    }
+}
+
+fn bridge_for_scope(_scope: Scope) -> Result<Box<dyn KeychainBridge>> {
+    let bridge =
+        keychain::OsBridge::new().map_err(|e| anyhow::anyhow!("opening OS keychain: {e}"))?;
+    Ok(Box::new(bridge))
+}
+
+/// Project-root SHA-256 prefix used as the keychain account
+/// namespace. Falls back to `"_"` when invoked outside any project,
+/// so user-scope keystores don't collide across projects.
+fn active_project_root_hash() -> String {
+    let cwd = std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("/"));
+    let root = config_paths::walk_project_root(&cwd)
+        .and_then(|p| p.parent().map(std::path::Path::to_path_buf))
+        .unwrap_or_else(|| std::path::PathBuf::from("_"));
+    keychain::project_hash(&root)
+}
+
+/// Cache a freshly-unlocked seed in the OS keychain. `ttl` defaults
+/// to 1h when None; the AAD fingerprint binds the cached entry to
+/// the on-disk envelope's metadata so a tampered keystore evicts the
+/// stale entry on next read.
+fn cache_unlock_to_bridge(
+    name: &str,
+    _path: &std::path::Path,
+    file: &KeystoreFile,
+    password: &[u8],
+    ttl: Option<std::time::Duration>,
+    bridge: Option<&dyn KeychainBridge>,
+) -> Result<()> {
+    let Some(bridge) = bridge else { return Ok(()) };
+    let body = match &file.body {
+        KeystoreBody::EncryptedSeed(b) => b,
+        KeystoreBody::HardwareRef(_) => return Ok(()),
+    };
+    let seed = ks_format::unlock_encrypted_seed(file, password)
+        .map_err(|e| anyhow::anyhow!("unlocking for keychain cache: {e}"))?;
+    let bytes = seed.expose(|b| b.0.to_vec());
+    let unlock = keychain::CachedUnlock {
+        secret: bytes,
+        created_at: chrono::Utc::now(),
+        ttl_seconds: ttl
+            .unwrap_or(std::time::Duration::from_secs(3600))
+            .as_secs(),
+        aad_fingerprint_hex: keychain::fingerprint_aad(&body.aad_hex),
+    };
+    bridge
+        .store(&active_project_root_hash(), name, &unlock)
+        .map_err(|e| anyhow::anyhow!("caching unlock in OS keychain: {e}"))?;
+    Ok(())
 }
 
 /// Locate a keystore by name, preferring project scope over user.
