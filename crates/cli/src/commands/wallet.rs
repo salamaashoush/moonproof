@@ -15,12 +15,14 @@ use moonproof_wallet::abstractions::NetworkId;
 use rand::rngs::OsRng;
 
 use crate::cli::{
-    HardwareDevice, ImportSource, PubkeyFormat, Scope, ScopeQuery, TableJson, WalletAccountArgs,
-    WalletAddressArgs, WalletArgs, WalletBalanceArgs, WalletCommand, WalletDeleteArgs,
-    WalletExportPubkeysArgs, WalletImportArgs, WalletListArgs, WalletLockArgs, WalletNewArgs,
-    WalletRegisterDustArgs, WalletRenameArgs, WalletShowArgs, WalletTransferArgs, WalletUnlockArgs,
+    HardwareDevice, ImportSource, PubkeyFormat, Scope, ScopeQuery, TableJson, WalletAccountAddArgs,
+    WalletAccountArgs, WalletAccountCommand, WalletAccountListArgs, WalletAccountRemoveArgs,
+    WalletAccountShowArgs, WalletAddressArgs, WalletArgs, WalletBalanceArgs, WalletCommand,
+    WalletDeleteArgs, WalletExportPubkeysArgs, WalletImportArgs, WalletListArgs, WalletLockArgs,
+    WalletNewArgs, WalletRegisterDustArgs, WalletRenameArgs, WalletShowArgs, WalletTransferArgs,
+    WalletUnlockArgs,
 };
-use crate::config::paths as config_paths;
+use crate::config::{edit as config_edit, paths as config_paths, resolver};
 use crate::wallet::{derive, paths, prompt};
 
 pub fn run(args: WalletArgs) -> Result<()> {
@@ -458,8 +460,151 @@ fn register_dust(_args: &WalletRegisterDustArgs) -> Result<()> {
     bail_not_wired("wallet register-dust")
 }
 
-fn account(_args: WalletAccountArgs) -> Result<()> {
-    bail_not_wired("wallet account")
+// ---------------------------------------------------------------- account sub-tree
+
+fn account(args: WalletAccountArgs) -> Result<()> {
+    match args.command {
+        WalletAccountCommand::Add(a) => account_add(&a),
+        WalletAccountCommand::List(a) => account_list(&a),
+        WalletAccountCommand::Show(a) => account_show(&a),
+        WalletAccountCommand::Remove(a) => account_remove(&a),
+    }
+}
+
+fn account_add(args: &WalletAccountAddArgs) -> Result<()> {
+    let path = config_path_for(args.scope)?;
+    // Exactly one source is enforced by clap's ArgGroup; just pick.
+    if let Some(m) = &args.mnemonic {
+        config_edit::set(&path, &format!("dev.accounts.{}.mnemonic", args.name), m)?;
+    } else if let Some(env) = &args.mnemonic_env {
+        config_edit::set(
+            &path,
+            &format!("dev.accounts.{}.mnemonic-env", args.name),
+            env,
+        )?;
+    } else if let Some(ks) = &args.keystore {
+        config_edit::set(&path, &format!("dev.accounts.{}.keystore", args.name), ks)?;
+    } else {
+        anyhow::bail!(
+            "clap should have enforced exactly one of --mnemonic / --mnemonic-env / --keystore"
+        );
+    }
+    eprintln!("added account {} to {}", args.name, path.display());
+    Ok(())
+}
+
+fn account_list(args: &WalletAccountListArgs) -> Result<()> {
+    let resolved = resolver::resolve()?;
+    let mut printed = false;
+    for (scope, layer) in scopes_for_listing(args.scope, &resolved) {
+        let dev = layer.dev.as_ref();
+        if let Some(dev) = dev {
+            for (name, acct) in &dev.accounts {
+                let kind = if acct.mnemonic.is_some() {
+                    "mnemonic"
+                } else if acct.mnemonic_env.is_some() {
+                    "mnemonic-env"
+                } else if acct.keystore.is_some() {
+                    "keystore"
+                } else {
+                    "(empty)"
+                };
+                if args.show_resolution {
+                    println!("{name:<16} {kind:<14} {scope}");
+                } else {
+                    println!("{name:<16} {kind}");
+                }
+                printed = true;
+            }
+        }
+    }
+    if !printed {
+        println!("(no accounts configured)");
+    }
+    Ok(())
+}
+
+fn account_show(args: &WalletAccountShowArgs) -> Result<()> {
+    let resolved = resolver::resolve()?;
+    for (scope, layer) in [
+        ("project", resolved.project_layer.as_ref()),
+        ("user", resolved.user_layer.as_ref()),
+    ] {
+        if let Some(layer) = layer {
+            if let Some(dev) = &layer.dev {
+                if let Some(acct) = dev.accounts.get(&args.name) {
+                    println!("name:    {}", args.name);
+                    println!("scope:   {scope}");
+                    if let Some(m) = &acct.mnemonic {
+                        println!("source:  inline mnemonic");
+                        println!("words:   {} word(s)", m.split_whitespace().count());
+                    } else if let Some(env) = &acct.mnemonic_env {
+                        println!("source:  env var {env}");
+                    } else if let Some(ks) = &acct.keystore {
+                        println!("source:  keystore reference {ks}");
+                    } else {
+                        println!("source:  (empty record)");
+                    }
+                    return Ok(());
+                }
+            }
+        }
+    }
+    anyhow::bail!("no account named {} in project or user config", args.name)
+}
+
+fn account_remove(args: &WalletAccountRemoveArgs) -> Result<()> {
+    if !args.confirm {
+        anyhow::bail!(
+            "removing an account is irreversible at the chosen scope; re-run with --confirm"
+        );
+    }
+    let path = config_path_for(args.scope)?;
+    // Removing the table itself zaps every source style for the
+    // account; toml_edit handles missing keys idempotently.
+    config_edit::unset(&path, &format!("dev.accounts.{}", args.name))?;
+    eprintln!("removed account {} from {}", args.name, path.display());
+    Ok(())
+}
+
+fn config_path_for(scope: Scope) -> Result<std::path::PathBuf> {
+    match scope {
+        Scope::Project => config_paths::project_path()?.ok_or_else(|| {
+            anyhow::anyhow!(
+                "no project moonproof.toml in this directory tree; cd into a project, run \
+                 `moonproof init`, or pass --scope user"
+            )
+        }),
+        Scope::User => Ok(config_paths::user_path()?),
+    }
+}
+
+fn scopes_for_listing<'a>(
+    scope: ScopeQuery,
+    resolved: &'a resolver::ResolvedConfig,
+) -> Vec<(&'static str, &'a crate::config::schema::Config)> {
+    let mut out: Vec<(&'static str, &crate::config::schema::Config)> = Vec::new();
+    match scope {
+        ScopeQuery::Project => {
+            if let Some(c) = resolved.project_layer.as_ref() {
+                out.push(("project", c));
+            }
+        }
+        ScopeQuery::User => {
+            if let Some(c) = resolved.user_layer.as_ref() {
+                out.push(("user", c));
+            }
+        }
+        ScopeQuery::Both => {
+            if let Some(c) = resolved.project_layer.as_ref() {
+                out.push(("project", c));
+            }
+            if let Some(c) = resolved.user_layer.as_ref() {
+                out.push(("user", c));
+            }
+        }
+    }
+    out
 }
 
 // ---------------------------------------------------------------- helpers
