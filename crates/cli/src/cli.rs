@@ -503,8 +503,6 @@ pub enum KeystoreCommand {
     Migrate(KeystoreNameArgs),
     /// Print the raw 64-byte hex seed.
     ExportSeed(KeystoreConfirmArgs),
-    /// Print the BIP39 mnemonic.
-    ExportMnemonic(KeystoreConfirmArgs),
     /// Validate format integrity without decrypting.
     Verify(KeystoreNameArgs),
     /// Print the keystore file path on disk.

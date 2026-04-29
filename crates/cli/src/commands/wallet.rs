@@ -95,9 +95,9 @@ fn new(args: &WalletNewArgs) -> Result<()> {
     } else {
         println!();
         println!(
-            "Mnemonic was not displayed. Re-run with --show-mnemonic, or use \
-             `moonproof keystore export-mnemonic {}` later (after typed-confirmation prompt).",
-            args.name
+            "Mnemonic was not displayed; pass --show-mnemonic at create time to see it once. \
+             It cannot be recovered after the fact (PBKDF2 is one-way); the keystore stores \
+             only the derived 64-byte seed."
         );
     }
     if args.cache_in_keychain {
@@ -697,6 +697,14 @@ fn cache_unlock_to_bridge(
 }
 
 /// Locate a keystore by name, preferring project scope over user.
+/// Re-exported under a more explicit name for the sibling `keystore`
+/// handler which shares the same precedence rules.
+pub(super) fn locate_keystore_for_keystore_cmd(
+    name: &str,
+) -> Result<(Scope, std::path::PathBuf, KeystoreFile)> {
+    locate_keystore(name)
+}
+
 fn locate_keystore(name: &str) -> Result<(Scope, std::path::PathBuf, KeystoreFile)> {
     for scope in [Scope::Project, Scope::User] {
         // Project scope errors when no project root exists; skip the

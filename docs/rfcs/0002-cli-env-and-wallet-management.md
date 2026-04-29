@@ -158,7 +158,6 @@ moonproof
 │   ├── change-password <name>
 │   ├── migrate <name>         # re-encrypt under newer KDF params
 │   ├── export-seed <name>     [--confirm]                   # raw 64-byte hex
-│   ├── export-mnemonic <name> [--confirm]                   # BIP39 mnemonic
 │   ├── verify <name>          # check format integrity, AAD, KDF params
 │   └── path <name>            # print keystore file path
 │
@@ -690,7 +689,7 @@ APDU protocol, and wire the CLI handler.
 - **`keystore change-password <name>`** — Decrypt with old password, re-encrypt with new. Atomic via tempfile rename.
 - **`keystore migrate <name>`** — Re-encrypt under current default KDF parameters (e.g., user's keystore was written under v1 Argon2id m=64MiB; new default bumps to m=128MiB). Path for security-policy upgrades without forcing a format-version bump.
 - **`keystore export-seed <name> [--confirm]`** — Decrypt and print the 64-byte hex seed. Refuses on a TTY without `--confirm` and a typed-confirmation prompt.
-- **`keystore export-mnemonic <name> [--confirm]`** — Decrypt seed → derive BIP39 mnemonic → print to stdout once with "save this; not shown again" banner. Refuses if seed wasn't BIP39-derived. stdout-only; refuses to write to a file.
+- ~~`keystore export-mnemonic <name>`~~ — **dropped**. BIP39 mnemonic recovery from a 64-byte seed is mathematically impossible (PBKDF2-HMAC-SHA512 is one-way). The mnemonic is shown once at `wallet new --show-mnemonic` time and never written to disk. For paper backup of an existing keystore, `keystore export-seed` is the equivalent — the 64-byte seed is what HD derivation actually consumes.
 - **`keystore verify <name>`** — Validate format integrity: AAD fingerprint matches recomputed AAD over current metadata, KDF params parse cleanly, GCM tag valid for the ciphertext (does NOT decrypt — runs without the password). Useful for "is my keystore corrupted?" diagnostics.
 - **`keystore path <name>`** — Print the file path of the keystore. Useful for piping into other tools (`xxd`, `jq`, etc.).
 
@@ -1200,7 +1199,7 @@ Per project direction: there is no phase 2. Everything specified above ships in 
 | `moonproof init` | `crates/cli/src/init/` | Rust + TypeScript templates working; 5 stubs (Python / Go / Kotlin / Swift / C#). |
 | `moonproof dev` | `crates/cli/src/dev/` | bollard pull/start/stop/logs/status/compose-yaml; sync-schema. `DEFAULT_HARNESS_SPEC` Rust constant populated by build.rs from `tools/upstream-pins.toml`. |
 | `moonproof wallet` (primary surface) | `crates/cli/src/wallet.rs` | new/import/list/show/rename/delete/unlock/lock/export-pubkeys + address/balance/transfer/register-dust + wallet account add/list/show/remove. |
-| `moonproof keystore` (advanced) | `crates/cli/src/keystore.rs` | change-password/migrate/export-seed/export-mnemonic/verify/path. |
+| `moonproof keystore` (advanced) | `crates/cli/src/commands/keystore.rs` | change-password/migrate/export-seed/verify/path. |
 | `moonproof faucet` | `crates/cli/src/faucet.rs` | one command, four modes; chain-id-verified mainnet refusal. |
 | `moonproof toolchain` | `crates/cli/src/toolchain/` | install/list/use/verify with full sha256 + minisign signature verification. |
 | `moonproof doctor` | `crates/cli/src/doctor.rs` | top-level + `--deep <area>` modes. |
