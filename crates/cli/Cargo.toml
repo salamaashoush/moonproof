@@ -3,6 +3,8 @@ name = "moonproof-cli"
 version.workspace = true
 authors.workspace = true
 edition.workspace = true
+license.workspace = true
+repository.workspace = true
 description = "moonproof — single-binary CLI for the Compact contract dev workflow on Midnight (project scaffolding, harness lifecycle, keystore, wallet, faucet, toolchain, diagnostics)."
 build = "build.rs"
 
