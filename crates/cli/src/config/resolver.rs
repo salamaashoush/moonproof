@@ -1,0 +1,423 @@
+//! Layered loader. Walks the four sources (project file, user file,
+//! defaults; CLI flag and env var are layered per-command above this)
+//! and merges them into a [`ResolvedConfig`].
+
+use std::path::PathBuf;
+
+use anyhow::{Context, Result};
+
+use super::paths::{project_path, user_path};
+use super::schema::{
+    defaults, AccountSection, Config, ContractSection, DevSection, HarnessOverrideSection,
+    NetworkSection, ProjectSection, WalletSection,
+};
+
+/// Identifies which layer a value resolved against.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LayerSource {
+    Project(PathBuf),
+    User(PathBuf),
+    Defaults,
+}
+
+#[derive(Debug, Clone)]
+pub struct ResolvedConfig {
+    pub merged: Config,
+    pub project_path: Option<PathBuf>,
+    pub user_path: PathBuf,
+    pub project_layer: Option<Config>,
+    pub user_layer: Option<Config>,
+}
+
+impl ResolvedConfig {
+    /// Walk every layer in priority order and report the source of
+    /// the first non-`None` value for `key` (a dotted path like
+    /// `wallet.default_keystore` or `networks.localdev.node_ws`).
+    pub fn lookup(&self, key: &str) -> Option<(String, LayerSource)> {
+        let pjt = self
+            .project_layer
+            .as_ref()
+            .and_then(|c| read_dotted(c, key));
+        if let Some(v) = pjt {
+            return Some((
+                v,
+                LayerSource::Project(
+                    self.project_path
+                        .clone()
+                        .unwrap_or_else(|| PathBuf::from("(project)")),
+                ),
+            ));
+        }
+        let usr = self.user_layer.as_ref().and_then(|c| read_dotted(c, key));
+        if let Some(v) = usr {
+            return Some((v, LayerSource::User(self.user_path.clone())));
+        }
+        let dft = read_dotted(&defaults(), key);
+        dft.map(|v| (v, LayerSource::Defaults))
+    }
+}
+
+pub fn resolve() -> Result<ResolvedConfig> {
+    let project = project_path()?;
+    let user = user_path()?;
+
+    let project_layer = match &project {
+        Some(p) => Some(load_layer(p)?),
+        None => None,
+    };
+    let user_layer = if user.is_file() {
+        Some(load_layer(&user)?)
+    } else {
+        None
+    };
+
+    let mut merged = defaults();
+    if let Some(u) = &user_layer {
+        merge_into(&mut merged, u);
+    }
+    if let Some(p) = &project_layer {
+        merge_into(&mut merged, p);
+    }
+
+    Ok(ResolvedConfig {
+        merged,
+        project_path: project,
+        user_path: user,
+        project_layer,
+        user_layer,
+    })
+}
+
+fn load_layer(path: &std::path::Path) -> Result<Config> {
+    let raw = std::fs::read_to_string(path)
+        .with_context(|| format!("reading config layer {}", path.display()))?;
+    let cfg: Config =
+        toml::from_str(&raw).with_context(|| format!("parsing config layer {}", path.display()))?;
+    Ok(cfg)
+}
+
+/// Merge `incoming` over `base` in place. Higher-priority layers
+/// supply incoming; their values overwrite base's. `None` fields and
+/// missing map entries are skipped (i.e. don't wipe lower-priority
+/// values).
+fn merge_into(base: &mut Config, incoming: &Config) {
+    if let Some(p) = &incoming.project {
+        let dst = base.project.get_or_insert_with(ProjectSection::default);
+        merge_project(dst, p);
+    }
+    for (key, val) in &incoming.networks {
+        let dst = base.networks.entry(key.clone()).or_default();
+        merge_network(dst, val);
+    }
+    if let Some(w) = &incoming.wallet {
+        let dst = base.wallet.get_or_insert_with(WalletSection::default);
+        merge_wallet(dst, w);
+    }
+    if let Some(d) = &incoming.dev {
+        let dst = base.dev.get_or_insert_with(DevSection::default);
+        merge_dev(dst, d);
+    }
+    for (key, val) in &incoming.contracts {
+        let dst = base.contracts.entry(key.clone()).or_default();
+        merge_contract(dst, val);
+    }
+}
+
+fn merge_project(dst: &mut ProjectSection, src: &ProjectSection) {
+    if src.name.is_some() {
+        dst.name.clone_from(&src.name);
+    }
+    if src.language.is_some() {
+        dst.language.clone_from(&src.language);
+    }
+}
+
+fn merge_network(dst: &mut NetworkSection, src: &NetworkSection) {
+    if src.node_ws.is_some() {
+        dst.node_ws.clone_from(&src.node_ws);
+    }
+    if src.indexer_http.is_some() {
+        dst.indexer_http.clone_from(&src.indexer_http);
+    }
+    if src.proof_server_url.is_some() {
+        dst.proof_server_url.clone_from(&src.proof_server_url);
+    }
+    if src.chain_kind.is_some() {
+        dst.chain_kind.clone_from(&src.chain_kind);
+    }
+}
+
+fn merge_wallet(dst: &mut WalletSection, src: &WalletSection) {
+    if src.default_keystore.is_some() {
+        dst.default_keystore.clone_from(&src.default_keystore);
+    }
+    if src.cache_unlock_in_keychain.is_some() {
+        dst.cache_unlock_in_keychain
+            .clone_from(&src.cache_unlock_in_keychain);
+    }
+    if src.default_unlock_ttl.is_some() {
+        dst.default_unlock_ttl.clone_from(&src.default_unlock_ttl);
+    }
+}
+
+fn merge_dev(dst: &mut DevSection, src: &DevSection) {
+    if src.docker_socket.is_some() {
+        dst.docker_socket.clone_from(&src.docker_socket);
+    }
+    if src.log_level.is_some() {
+        dst.log_level.clone_from(&src.log_level);
+    }
+    if src.log_format.is_some() {
+        dst.log_format.clone_from(&src.log_format);
+    }
+    if src.default_network.is_some() {
+        dst.default_network.clone_from(&src.default_network);
+    }
+    for (k, v) in &src.harness {
+        let entry = dst.harness.entry(k.clone()).or_default();
+        merge_harness(entry, v);
+    }
+    for (k, v) in &src.accounts {
+        let entry = dst.accounts.entry(k.clone()).or_default();
+        merge_account(entry, v);
+    }
+}
+
+fn merge_harness(dst: &mut HarnessOverrideSection, src: &HarnessOverrideSection) {
+    if src.container_name.is_some() {
+        dst.container_name.clone_from(&src.container_name);
+    }
+    if src.image.is_some() {
+        dst.image.clone_from(&src.image);
+    }
+    if src.tag.is_some() {
+        dst.tag.clone_from(&src.tag);
+    }
+    if src.digest.is_some() {
+        dst.digest.clone_from(&src.digest);
+    }
+}
+
+fn merge_account(dst: &mut AccountSection, src: &AccountSection) {
+    if src.mnemonic.is_some() {
+        dst.mnemonic.clone_from(&src.mnemonic);
+    }
+    if src.mnemonic_env.is_some() {
+        dst.mnemonic_env.clone_from(&src.mnemonic_env);
+    }
+    if src.keystore.is_some() {
+        dst.keystore.clone_from(&src.keystore);
+    }
+}
+
+fn merge_contract(dst: &mut ContractSection, src: &ContractSection) {
+    if src.source.is_some() {
+        dst.source.clone_from(&src.source);
+    }
+}
+
+/// Read a dotted-path key out of a `Config`. Returns `None` for
+/// missing intermediate sections or unknown keys. Stringifies leaf
+/// values via `Display`/`format!` for uniform reporting.
+fn read_dotted(cfg: &Config, key: &str) -> Option<String> {
+    let parts: Vec<&str> = key.split('.').collect();
+    match parts.as_slice() {
+        ["project", "name"] => cfg.project.as_ref().and_then(|p| p.name.clone()),
+        ["project", "language"] => cfg.project.as_ref().and_then(|p| p.language.clone()),
+
+        ["networks", net, "node_ws"] => cfg.networks.get(*net).and_then(|n| n.node_ws.clone()),
+        ["networks", net, "indexer_http"] => {
+            cfg.networks.get(*net).and_then(|n| n.indexer_http.clone())
+        }
+        ["networks", net, "proof_server_url"] => cfg
+            .networks
+            .get(*net)
+            .and_then(|n| n.proof_server_url.clone()),
+        ["networks", net, "chain_kind"] => {
+            cfg.networks.get(*net).and_then(|n| n.chain_kind.clone())
+        }
+
+        ["wallet", "default_keystore"] => {
+            cfg.wallet.as_ref().and_then(|w| w.default_keystore.clone())
+        }
+        ["wallet", "cache_unlock_in_keychain"] => cfg
+            .wallet
+            .as_ref()
+            .and_then(|w| w.cache_unlock_in_keychain.map(|b| b.to_string())),
+        ["wallet", "default_unlock_ttl"] => cfg
+            .wallet
+            .as_ref()
+            .and_then(|w| w.default_unlock_ttl.clone()),
+
+        ["dev", "docker_socket"] => cfg.dev.as_ref().and_then(|d| d.docker_socket.clone()),
+        ["dev", "log_level"] => cfg.dev.as_ref().and_then(|d| d.log_level.clone()),
+        ["dev", "log_format"] => cfg.dev.as_ref().and_then(|d| d.log_format.clone()),
+        ["dev", "default_network"] => cfg.dev.as_ref().and_then(|d| d.default_network.clone()),
+
+        ["dev", "harness", svc, "image"] => cfg
+            .dev
+            .as_ref()
+            .and_then(|d| d.harness.get(*svc).and_then(|h| h.image.clone())),
+        ["dev", "harness", svc, "tag"] => cfg
+            .dev
+            .as_ref()
+            .and_then(|d| d.harness.get(*svc).and_then(|h| h.tag.clone())),
+        ["dev", "harness", svc, "digest"] => cfg
+            .dev
+            .as_ref()
+            .and_then(|d| d.harness.get(*svc).and_then(|h| h.digest.clone())),
+        ["dev", "harness", svc, "container_name"] => cfg
+            .dev
+            .as_ref()
+            .and_then(|d| d.harness.get(*svc).and_then(|h| h.container_name.clone())),
+
+        ["dev", "accounts", acct, "mnemonic"] => cfg
+            .dev
+            .as_ref()
+            .and_then(|d| d.accounts.get(*acct).and_then(|a| a.mnemonic.clone())),
+        ["dev", "accounts", acct, "mnemonic-env"] => cfg
+            .dev
+            .as_ref()
+            .and_then(|d| d.accounts.get(*acct).and_then(|a| a.mnemonic_env.clone())),
+        ["dev", "accounts", acct, "keystore"] => cfg
+            .dev
+            .as_ref()
+            .and_then(|d| d.accounts.get(*acct).and_then(|a| a.keystore.clone())),
+
+        ["contracts", name, "source"] => cfg.contracts.get(*name).and_then(|c| c.source.clone()),
+
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::BTreeMap;
+
+    fn cfg_with_default_keystore(name: &str) -> Config {
+        Config {
+            project: None,
+            networks: BTreeMap::new(),
+            wallet: Some(WalletSection {
+                default_keystore: Some(name.to_owned()),
+                cache_unlock_in_keychain: None,
+                default_unlock_ttl: None,
+            }),
+            dev: None,
+            contracts: BTreeMap::new(),
+        }
+    }
+
+    #[test]
+    fn merge_overrides_lower_priority_value() {
+        let mut base = cfg_with_default_keystore("user-default");
+        let project = cfg_with_default_keystore("project-override");
+        merge_into(&mut base, &project);
+        assert_eq!(
+            base.wallet.unwrap().default_keystore.as_deref(),
+            Some("project-override")
+        );
+    }
+
+    #[test]
+    fn merge_does_not_clobber_with_none() {
+        let mut base = cfg_with_default_keystore("user-default");
+        let empty = Config::default();
+        merge_into(&mut base, &empty);
+        assert_eq!(
+            base.wallet.unwrap().default_keystore.as_deref(),
+            Some("user-default")
+        );
+    }
+
+    #[test]
+    fn merge_unions_account_maps() {
+        let base = Config {
+            dev: Some(DevSection {
+                accounts: BTreeMap::from([(
+                    "alice".to_owned(),
+                    AccountSection {
+                        mnemonic: Some("a".to_owned()),
+                        ..Default::default()
+                    },
+                )]),
+                ..Default::default()
+            }),
+            ..Config::default()
+        };
+        let incoming = Config {
+            dev: Some(DevSection {
+                accounts: BTreeMap::from([(
+                    "bob".to_owned(),
+                    AccountSection {
+                        mnemonic: Some("b".to_owned()),
+                        ..Default::default()
+                    },
+                )]),
+                ..Default::default()
+            }),
+            ..Config::default()
+        };
+        let mut merged = base;
+        merge_into(&mut merged, &incoming);
+        let dev = merged.dev.unwrap();
+        assert!(dev.accounts.contains_key("alice"));
+        assert!(dev.accounts.contains_key("bob"));
+    }
+
+    #[test]
+    fn read_dotted_handles_known_keys() {
+        let cfg = cfg_with_default_keystore("dev");
+        assert_eq!(
+            read_dotted(&cfg, "wallet.default_keystore"),
+            Some("dev".to_owned())
+        );
+        assert!(read_dotted(&cfg, "wallet.unknown").is_none());
+        assert!(read_dotted(&cfg, "nope.key").is_none());
+    }
+
+    #[test]
+    fn lookup_walks_layers_in_priority_order() {
+        let resolved = ResolvedConfig {
+            merged: Config::default(),
+            project_path: Some(PathBuf::from("/p/moonproof.toml")),
+            user_path: PathBuf::from("/u/config.toml"),
+            project_layer: Some(cfg_with_default_keystore("project")),
+            user_layer: Some(cfg_with_default_keystore("user")),
+        };
+        let (val, src) = resolved.lookup("wallet.default_keystore").unwrap();
+        assert_eq!(val, "project");
+        assert!(matches!(src, LayerSource::Project(_)));
+
+        let resolved = ResolvedConfig {
+            project_layer: None,
+            ..resolved
+        };
+        let (val, src) = resolved.lookup("wallet.default_keystore").unwrap();
+        assert_eq!(val, "user");
+        assert!(matches!(src, LayerSource::User(_)));
+
+        let resolved = ResolvedConfig {
+            user_layer: None,
+            ..resolved
+        };
+        // Falls through to defaults; defaults() doesn't set
+        // default_keystore, so this returns None.
+        assert!(resolved.lookup("wallet.default_keystore").is_none());
+    }
+
+    #[test]
+    fn defaults_layer_is_visible_via_lookup() {
+        let resolved = ResolvedConfig {
+            merged: defaults(),
+            project_path: None,
+            user_path: PathBuf::from("/u/config.toml"),
+            project_layer: None,
+            user_layer: None,
+        };
+        let (val, src) = resolved.lookup("dev.log_level").unwrap();
+        assert_eq!(val, "info");
+        assert!(matches!(src, LayerSource::Defaults));
+    }
+}

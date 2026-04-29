@@ -1,0 +1,234 @@
+//! Strongly-typed mirror of the on-disk `moonproof.toml` schema.
+//!
+//! Every field is optional at the layer level so each layer can
+//! contribute partial values that the resolver merges. After
+//! resolution the layered [`Config`] is collapsed against
+//! [`Defaults`] to produce a fully-evaluated runtime view.
+
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Config {
+    pub project: Option<ProjectSection>,
+    #[serde(default)]
+    pub networks: BTreeMap<String, NetworkSection>,
+    pub wallet: Option<WalletSection>,
+    pub dev: Option<DevSection>,
+    #[serde(default)]
+    pub contracts: BTreeMap<String, ContractSection>,
+}
+
+#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ProjectSection {
+    pub name: Option<String>,
+    pub language: Option<String>,
+}
+
+#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NetworkSection {
+    pub node_ws: Option<String>,
+    pub indexer_http: Option<String>,
+    pub proof_server_url: Option<String>,
+    pub chain_kind: Option<String>,
+}
+
+#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WalletSection {
+    pub default_keystore: Option<String>,
+    pub cache_unlock_in_keychain: Option<bool>,
+    pub default_unlock_ttl: Option<String>,
+}
+
+#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct DevSection {
+    pub docker_socket: Option<String>,
+    pub log_level: Option<String>,
+    pub log_format: Option<String>,
+    pub default_network: Option<String>,
+    #[serde(default)]
+    pub harness: BTreeMap<String, HarnessOverrideSection>,
+    #[serde(default)]
+    pub accounts: BTreeMap<String, AccountSection>,
+}
+
+#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HarnessOverrideSection {
+    pub container_name: Option<String>,
+    pub image: Option<String>,
+    pub tag: Option<String>,
+    pub digest: Option<String>,
+}
+
+/// One entry in `[dev.accounts]`. Mutually-exclusive sources: inline
+/// mnemonic, env-sourced mnemonic, or moonproof keystore reference.
+/// Validated at use-site, not at parse-site, so the file can carry a
+/// mistaken combination as long as no command actually consumes it.
+#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AccountSection {
+    pub mnemonic: Option<String>,
+    #[serde(rename = "mnemonic-env")]
+    pub mnemonic_env: Option<String>,
+    pub keystore: Option<String>,
+}
+
+#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ContractSection {
+    pub source: Option<String>,
+}
+
+/// Built-in defaults used when neither the project nor user layer
+/// supplies a value. These are also what `moonproof config list`
+/// reports as the bottom layer.
+pub fn defaults() -> Config {
+    let mut networks = BTreeMap::new();
+    networks.insert(
+        "localdev".to_owned(),
+        NetworkSection {
+            node_ws: Some("ws://127.0.0.1:9944".to_owned()),
+            indexer_http: Some("http://127.0.0.1:8088/api/v4/graphql".to_owned()),
+            proof_server_url: Some("http://127.0.0.1:6300".to_owned()),
+            chain_kind: Some("localdev".to_owned()),
+        },
+    );
+    Config {
+        project: None,
+        networks,
+        wallet: Some(WalletSection {
+            default_keystore: None,
+            cache_unlock_in_keychain: Some(true),
+            default_unlock_ttl: Some("1h".to_owned()),
+        }),
+        dev: Some(DevSection {
+            docker_socket: Some("auto".to_owned()),
+            log_level: Some("info".to_owned()),
+            log_format: Some("human".to_owned()),
+            default_network: Some("localdev".to_owned()),
+            harness: BTreeMap::new(),
+            accounts: BTreeMap::new(),
+        }),
+        contracts: BTreeMap::new(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn defaults_carry_localdev_network() {
+        let d = defaults();
+        let net = d.networks.get("localdev").unwrap();
+        assert_eq!(net.node_ws.as_deref(), Some("ws://127.0.0.1:9944"));
+        assert_eq!(
+            net.indexer_http.as_deref(),
+            Some("http://127.0.0.1:8088/api/v4/graphql")
+        );
+        assert_eq!(net.chain_kind.as_deref(), Some("localdev"));
+    }
+
+    #[test]
+    fn defaults_set_dev_log_level_to_info() {
+        let d = defaults();
+        let dev = d.dev.unwrap();
+        assert_eq!(dev.log_level.as_deref(), Some("info"));
+        assert_eq!(dev.log_format.as_deref(), Some("human"));
+    }
+
+    #[test]
+    fn empty_toml_parses_to_default_config() {
+        let c: Config = toml::from_str("").unwrap();
+        assert!(c.project.is_none());
+        assert!(c.networks.is_empty());
+    }
+
+    #[test]
+    fn full_schema_round_trips_through_toml() {
+        let raw = r#"
+[project]
+name = "demo"
+language = "rust"
+
+[networks.localdev]
+node_ws = "ws://127.0.0.1:9944"
+indexer_http = "http://127.0.0.1:8088/api/v4/graphql"
+chain_kind = "localdev"
+
+[wallet]
+default_keystore = "dev"
+cache_unlock_in_keychain = true
+default_unlock_ttl = "8h"
+
+[dev]
+docker_socket = "auto"
+log_format = "json"
+
+[dev.harness.indexer]
+tag = "4.3.0-pre.1"
+digest = "sha256:cafebabe"
+
+[dev.accounts.alice]
+mnemonic = "abandon abandon ... art"
+
+[dev.accounts.charlie]
+mnemonic-env = "MOONPROOF_CHARLIE_MNEMONIC"
+
+[contracts.counter]
+source = "contracts/counter.compact"
+"#;
+        let parsed: Config = toml::from_str(raw).unwrap();
+        assert_eq!(
+            parsed.project.as_ref().unwrap().name.as_deref(),
+            Some("demo")
+        );
+        assert_eq!(
+            parsed
+                .dev
+                .as_ref()
+                .unwrap()
+                .harness
+                .get("indexer")
+                .unwrap()
+                .tag
+                .as_deref(),
+            Some("4.3.0-pre.1")
+        );
+        assert_eq!(
+            parsed
+                .dev
+                .as_ref()
+                .unwrap()
+                .accounts
+                .get("charlie")
+                .unwrap()
+                .mnemonic_env
+                .as_deref(),
+            Some("MOONPROOF_CHARLIE_MNEMONIC")
+        );
+
+        // Round-trip via toml::to_string + re-parse must preserve.
+        let written = toml::to_string(&parsed).unwrap();
+        let reparsed: Config = toml::from_str(&written).unwrap();
+        assert_eq!(parsed, reparsed);
+    }
+
+    #[test]
+    fn unknown_fields_are_rejected() {
+        let raw = r#"
+[wallet]
+default_keystore = "dev"
+unknown_field = "x"
+"#;
+        let r: Result<Config, _> = toml::from_str(raw);
+        assert!(r.is_err());
+    }
+}

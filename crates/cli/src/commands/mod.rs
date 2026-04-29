@@ -12,6 +12,7 @@ use anyhow::{bail, Result};
 use crate::cli::{Cli, Command};
 
 mod completions;
+mod config;
 mod dev;
 mod version;
 
@@ -27,6 +28,7 @@ pub fn dispatch(cli: Cli) -> Result<()> {
             Ok(())
         }
         Command::Dev(args) => dev::run(args),
+        Command::Config(args) => config::run(args),
 
         Command::Init(_) => not_yet_wired("init"),
         Command::Wallet(_) => not_yet_wired("wallet"),
@@ -34,7 +36,6 @@ pub fn dispatch(cli: Cli) -> Result<()> {
         Command::Faucet(_) => not_yet_wired("faucet"),
         Command::Toolchain(_) => not_yet_wired("toolchain"),
         Command::Doctor(_) => not_yet_wired("doctor"),
-        Command::Config(_) => not_yet_wired("config"),
     }
 }
 

@@ -99,9 +99,13 @@ bollard = { version = "=0.20.2", default-features = false, features = ["pipe", "
 # Regex for log-tail readiness pattern matching + indexer URL parsing.
 regex = "1"
 
-# TOML parsing for tools/upstream-pins.toml at build time and for
-# moonproof.toml at runtime.
+# TOML parsing + format-preserving editor for moonproof.toml.
 toml = "0.9"
+toml_edit = "0.25"
+
+# XDG / Known Folder / macOS Standard Directories. Used by the
+# layered config resolver to locate the user-level config file.
+dirs = "6"
 
 
 # Utilities
