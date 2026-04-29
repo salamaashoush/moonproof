@@ -51,10 +51,20 @@ pub fn encode_literal(descriptor: &TypeDescriptor, value: &Value) -> Result<Alig
     }
 }
 
-/// Encode an `Opaque<tsType>` literal. Today supports `tsType="string"`,
-/// which the JS runtime encodes as a single `ValueAtom` of UTF-8
-/// bytes (alignment `Compress`). Matches
-/// `CompactTypeOpaqueString.toValue` in `@midnight-ntwrk/compact-runtime`.
+/// Encode an `Opaque<tsType>` literal. Two shapes are supported:
+///
+/// - `tsType="string"` — JSON is a UTF-8 string; encoded bytes are
+///   `string.as_bytes()`. Matches `CompactTypeOpaqueString.toValue`
+///   in `@midnight-ntwrk/compact-runtime`.
+/// - `tsType="Uint8Array"` — JSON is a hex string (matching the
+///   `Bytes<N>` convention); encoded bytes are `hex::decode(s)`.
+///   Matches the standard library's `Opaque<"Uint8Array">` usage
+///   (e.g. `zerocash.compact`'s `ciphertexts` ledger field, or any
+///   contract storing raw byte buffers).
+///
+/// Both produce a single `ValueAtom` — alignment `Compress` — so the
+/// on-chain VM treats them identically once encoded; the difference
+/// is only in the JSON representation at the call boundary.
 fn encode_opaque(ts_type: &str, value: &Value) -> Result<AlignedValue> {
     match ts_type {
         "string" => {
@@ -66,6 +76,17 @@ fn encode_opaque(ts_type: &str, value: &Value) -> Result<AlignedValue> {
             // `Vec<u8>` is the right input — `&[u8]: Clone` doesn't
             // hold so the standard `From<&T>` chain doesn't apply.
             Ok(AlignedValue::from(s.as_bytes().to_vec()))
+        }
+        "Uint8Array" => {
+            let s = value.as_str().ok_or_else(|| {
+                IrDriverError::TypeMismatch(format!(
+                    "expected hex string for Opaque<Uint8Array>, got {value}"
+                ))
+            })?;
+            let bytes = hex::decode(s).map_err(|e| {
+                IrDriverError::TypeMismatch(format!("invalid hex for Opaque<Uint8Array>: {e}"))
+            })?;
+            Ok(AlignedValue::from(bytes))
         }
         other => Err(IrDriverError::unimplemented(format!(
             "encode_literal Opaque<{other}>"
@@ -192,7 +213,7 @@ pub fn encode_default(descriptor: &TypeDescriptor) -> Result<AlignedValue> {
         }
         TypeDescriptor::Enum { .. } => Ok(AlignedValue::from(0u8)),
         TypeDescriptor::Opaque { ts_type } => match ts_type.as_str() {
-            "string" => Ok(AlignedValue::from(Vec::<u8>::new())),
+            "string" | "Uint8Array" => Ok(AlignedValue::from(Vec::<u8>::new())),
             other => Err(IrDriverError::unimplemented(format!(
                 "encode_default for Opaque<{other}>"
             ))),
@@ -455,6 +476,14 @@ pub fn decode_aligned_value(
                     IrDriverError::TypeMismatch(format!("Opaque<string> not valid UTF-8: {e}"))
                 })?;
                 Ok(Value::String(s.to_owned()))
+            }
+            "Uint8Array" => {
+                // Raw byte buffer — hex-encode, matching the JSON
+                // convention `Bytes<N>` uses. `Opaque<Uint8Array>`
+                // doesn't carry a declared length, so the atom's
+                // bytes are returned verbatim (no padding).
+                let atom = consume(atoms, cursor, descriptor)?;
+                Ok(Value::String(hex::encode(&atom.0)))
             }
             other => Err(IrDriverError::unimplemented(format!(
                 "decode_aligned_value Opaque<{other}>"
