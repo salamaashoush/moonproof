@@ -14,6 +14,7 @@ use zeroize::Zeroize;
 pub mod cipher;
 pub mod format;
 pub mod kdf;
+pub mod keychain;
 pub mod migrate;
 pub mod seed;
 
@@ -103,6 +104,18 @@ pub enum Error {
 
     #[error("keystore at `{path}` not found")]
     NotFound { path: std::path::PathBuf },
+
+    #[error("OS keychain backend error: {0}")]
+    Keychain(String),
+
+    #[error(
+        "cached keychain item is stale (AAD fingerprint mismatch — keystore on disk has \
+         changed since the unlock was cached)"
+    )]
+    KeychainStale,
+
+    #[error("cached keychain item has expired (TTL elapsed)")]
+    KeychainExpired,
 }
 
 pub type Result<T> = std::result::Result<T, Error>;

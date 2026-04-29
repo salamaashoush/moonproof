@@ -81,6 +81,17 @@ argon2 = { version = "0.5", default-features = false, features = ["alloc"] }
 # Atomic-write helper for the keystore on-disk format.
 tempfile = "3"
 
+# Cross-platform OS keychain stack — `keyring-core` is the platform-
+# neutral API surface; the per-OS `*-keyring-store` crates implement
+# `CredentialStoreApi` against the native secret stores
+# (Security.framework on macOS, Secret Service over D-Bus on Linux,
+# Credential Store on Windows). The store crates are cfg-gated to
+# their targets in each consuming crate's Cargo.toml.
+keyring-core = "1"
+apple-native-keyring-store = "1"
+dbus-secret-service-keyring-store = { version = "1", features = ["crypto-rust", "vendored"] }
+windows-native-keyring-store = "1"
+
 # Utilities
 lru = "0.12"
 parking_lot = "0.12"

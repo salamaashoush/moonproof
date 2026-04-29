@@ -20,6 +20,17 @@ chrono.workspace = true
 hex.workspace = true
 sha2.workspace = true
 tempfile.workspace = true
+keyring-core.workspace = true
+parking_lot.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+apple-native-keyring-store.workspace = true
+
+[target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies]
+dbus-secret-service-keyring-store.workspace = true
+
+[target.'cfg(target_os = "windows")'.dependencies]
+windows-native-keyring-store.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
