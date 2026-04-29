@@ -16,10 +16,11 @@ use midnight_base_crypto::signatures::SigningKey;
 use midnight_base_crypto::time::Timestamp;
 use midnight_coin_structure::contract::ContractAddress;
 use midnight_ledger::structure::INITIAL_PARAMETERS;
-use moonproof_runtime::executable::{CircuitCallContext, ConstructorContext};
+use moonproof_runtime::executable::{CircuitCallContext, ConstructorContext, InitializeResult};
 use moonproof_runtime::types::CoinPublicKey;
 use moonproof_runtime::utils::zswap_utils::CompactZswapLocalState;
 use moonproof_runtime::{IrDriverError, IrExecutable, Witnesses};
+use serde_json::Value;
 
 #[derive(Debug, Default)]
 struct MicroDaoWitnesses;
@@ -28,55 +29,125 @@ impl Witnesses for MicroDaoWitnesses {
     fn invoke(
         &self,
         name: &str,
-        _args: &serde_json::Value,
-        ps: &serde_json::Value,
+        _args: &Value,
+        ps: &Value,
     ) -> Result<moonproof_runtime::witnesses::WitnessResult, IrDriverError> {
         let observed = match name {
-            "localSecretKey" => serde_json::Value::String("00".repeat(32)),
-            "localState" => serde_json::Value::String("initial".to_string()),
-            "localAdvanceState" => serde_json::Value::Array(Vec::new()),
-            "localRecordVote" => serde_json::Value::Array(Vec::new()),
+            "localSecretKey" => Value::String("00".repeat(32)),
+            "localState" => Value::String("initial".to_string()),
+            "localAdvanceState" => Value::Array(Vec::new()),
+            "localRecordVote" => Value::Array(Vec::new()),
             "localVoteCast" => {
                 let mut obj = serde_json::Map::new();
-                obj.insert("is_some".to_string(), serde_json::Value::Bool(false));
-                obj.insert("value".to_string(), serde_json::Value::Bool(false));
-                serde_json::Value::Object(obj)
+                obj.insert("is_some".to_string(), Value::Bool(false));
+                obj.insert("value".to_string(), Value::Bool(false));
+                Value::Object(obj)
             }
             "ownPublicKey" => {
                 let mut obj = serde_json::Map::new();
-                obj.insert(
-                    "bytes".to_string(),
-                    serde_json::Value::String("00".repeat(32)),
-                );
-                serde_json::Value::Object(obj)
+                obj.insert("bytes".to_string(), Value::String("00".repeat(32)));
+                Value::Object(obj)
             }
-            "createZswapOutput" | "createZswapInput" => serde_json::Value::Array(Vec::new()),
+            "createZswapOutput" | "createZswapInput" => Value::Array(Vec::new()),
             "localPathOfPk" | "localPathOfCm" => {
                 let mut obj = serde_json::Map::new();
-                obj.insert("is_some".to_string(), serde_json::Value::Bool(false));
+                obj.insert("is_some".to_string(), Value::Bool(false));
                 let mut inner = serde_json::Map::new();
-                inner.insert(
-                    "leaf".to_string(),
-                    serde_json::Value::String("00".repeat(32)),
-                );
-                let path: Vec<serde_json::Value> = (0..10)
+                inner.insert("leaf".to_string(), Value::String("00".repeat(32)));
+                let path: Vec<Value> = (0..10)
                     .map(|_| {
                         let mut step = serde_json::Map::new();
-                        step.insert(
-                            "sibling".to_string(),
-                            serde_json::Value::String("00".repeat(32)),
-                        );
-                        step.insert("goes_left".to_string(), serde_json::Value::Bool(false));
-                        serde_json::Value::Object(step)
+                        step.insert("sibling".to_string(), Value::String("00".repeat(32)));
+                        step.insert("goes_left".to_string(), Value::Bool(false));
+                        Value::Object(step)
                     })
                     .collect();
-                inner.insert("path".to_string(), serde_json::Value::Array(path));
-                obj.insert("value".to_string(), serde_json::Value::Object(inner));
-                serde_json::Value::Object(obj)
+                inner.insert("path".to_string(), Value::Array(path));
+                obj.insert("value".to_string(), Value::Object(inner));
+                Value::Object(obj)
             }
             other => {
                 return Err(IrDriverError::Witness(format!(
                     "unexpected witness '{other}' for micro-dao"
+                )));
+            }
+        };
+        Ok(moonproof_runtime::witnesses::WitnessResult {
+            observed,
+            next_private_state: ps.clone(),
+        })
+    }
+}
+
+/// Witnesses bound to a specific known secret key so we can set up
+/// the contract such that the organizer assertions pass.
+#[derive(Debug)]
+struct AuthorizedWitnesses {
+    secret_key: [u8; 32],
+}
+
+impl Witnesses for AuthorizedWitnesses {
+    fn invoke(
+        &self,
+        name: &str,
+        _args: &Value,
+        ps: &Value,
+    ) -> Result<moonproof_runtime::witnesses::WitnessResult, IrDriverError> {
+        let observed = match name {
+            "localSecretKey" => Value::String(hex::encode(self.secret_key)),
+            "localState" => Value::String("initial".to_string()),
+            "localAdvanceState" | "localRecordVote" => Value::Array(Vec::new()),
+            "ownPublicKey" => {
+                let mut obj = serde_json::Map::new();
+                obj.insert("bytes".to_string(), Value::String("00".repeat(32)));
+                Value::Object(obj)
+            }
+            other => {
+                return Err(IrDriverError::Witness(format!(
+                    "witness '{other}' not provided"
+                )));
+            }
+        };
+        Ok(moonproof_runtime::witnesses::WitnessResult {
+            observed,
+            next_private_state: ps.clone(),
+        })
+    }
+}
+
+/// Witnesses that satisfy cashOut's auth chain: localSecretKey is a
+/// known SK (matches the organizer the test patches in), ownPublicKey
+/// returns a specific 32-byte public key (matches the beneficiary
+/// passed to setTopic so the cashOut assert passes).
+#[derive(Debug)]
+struct CashOutWitnesses {
+    secret_key: [u8; 32],
+    own_public_key: [u8; 32],
+}
+
+impl Witnesses for CashOutWitnesses {
+    fn invoke(
+        &self,
+        name: &str,
+        _args: &Value,
+        ps: &Value,
+    ) -> Result<moonproof_runtime::witnesses::WitnessResult, IrDriverError> {
+        let observed = match name {
+            "localSecretKey" => Value::String(hex::encode(self.secret_key)),
+            "ownPublicKey" => {
+                let mut obj = serde_json::Map::new();
+                obj.insert(
+                    "bytes".to_string(),
+                    Value::String(hex::encode(self.own_public_key)),
+                );
+                Value::Object(obj)
+            }
+            "createZswapOutput" | "createZswapInput" => Value::Array(Vec::new()),
+            "localState" => Value::String("initial".to_string()),
+            "localAdvanceState" | "localRecordVote" => Value::Array(Vec::new()),
+            other => {
+                return Err(IrDriverError::Witness(format!(
+                    "unexpected witness '{other}' for cashOut chain"
                 )));
             }
         };
@@ -107,6 +178,163 @@ fn dummy_contract_address() -> ContractAddress {
     ContractAddress(HashOutput([0x77u8; 32]))
 }
 
+fn ctor_ctx() -> ConstructorContext {
+    ConstructorContext {
+        initial_private_state: Value::Null,
+        initial_zswap_local_state: CompactZswapLocalState::empty(dummy_coin_public_key()),
+        coin_public_key: dummy_coin_public_key(),
+        signing_key: dummy_signing_key(),
+    }
+}
+
+fn fresh_call_ctx(
+    state: midnight_onchain_runtime::state::ContractState<midnight_storage::db::InMemoryDB>,
+) -> CircuitCallContext {
+    CircuitCallContext {
+        contract_address: dummy_contract_address(),
+        contract_state: state,
+        private_state: Value::Null,
+        ledger_parameters: INITIAL_PARAMETERS.clone(),
+        coin_public_key: dummy_coin_public_key(),
+        tblock: Timestamp::from_secs(0),
+    }
+}
+
+async fn loaded() -> (IrExecutable<MicroDaoWitnesses>, InitializeResult) {
+    let exec =
+        IrExecutable::from_path(ir_path(), Arc::new(MicroDaoWitnesses)).expect("micro_dao loads");
+    let init = exec
+        .initialize(ctor_ctx(), Value::Null)
+        .await
+        .expect("initialize");
+    (exec, init)
+}
+
+/// Outcome of driving a circuit through the IR. Three possibilities:
+/// 1. `Cleanly` — circuit ran end-to-end and returned a result.
+/// 2. `ContractAssert(msg)` — a `Expression::Assert` inside the
+///    contract fired (e.g. authority check failed). Driver behaviour
+///    is correct.
+/// 3. `VmFault(msg)` — the VM rejected an op (e.g. type mismatch).
+///    Distinct from `Unimplemented` driver gaps.
+#[derive(Debug)]
+enum CircuitOutcome {
+    Cleanly,
+    ContractAssert(String),
+    VmFault(String),
+}
+
+async fn drive_circuit(
+    exec: &IrExecutable<MicroDaoWitnesses>,
+    init: &InitializeResult,
+    name: &str,
+    args: Value,
+) -> CircuitOutcome {
+    let result = exec
+        .execute_circuit(
+            name,
+            fresh_call_ctx(init.initial_contract_state.clone()),
+            args,
+        )
+        .await;
+    match result {
+        Ok(_) => CircuitOutcome::Cleanly,
+        Err(e) => {
+            let msg = format!("{e}");
+            assert!(
+                !msg.contains("unimplemented IR construct"),
+                "{name} hit a driver gap: {msg}"
+            );
+            if msg.contains("assert failed") {
+                CircuitOutcome::ContractAssert(msg)
+            } else {
+                CircuitOutcome::VmFault(msg)
+            }
+        }
+    }
+}
+
+/// Compute `publicKey(sk) = persistentCommit<Bytes<13>>("lares:udao:pk", sk)`
+/// using the same crypto primitives the IR driver would invoke. This
+/// gives us an organizer value that matches what the contract's own
+/// `publicKey()` helper would compute for the given secret key.
+fn micro_dao_public_key(sk: [u8; 32]) -> [u8; 32] {
+    use midnight_base_crypto::fab::{
+        AlignedValue, Alignment, AlignmentAtom, Value as FabValue, ValueAtom,
+    };
+    use midnight_base_crypto::hash::{persistent_commit, HashOutput as Ho};
+    use midnight_transient_crypto::fab::ValueReprAlignedValue;
+    let value_av = AlignedValue::new(
+        FabValue(vec![ValueAtom(b"lares:udao:pk".to_vec())]),
+        Alignment::singleton(AlignmentAtom::Bytes { length: 13 }),
+    )
+    .expect("Bytes<13>");
+    let Ho(out) = persistent_commit(&ValueReprAlignedValue(value_av), Ho(sk));
+    out
+}
+
+/// Patch the `organizer: Bytes<32>` ledger slot (index 0) in the
+/// contract state to a specific 32-byte value. Equivalent to running
+/// `organizer = disclose(pk)` at the VM level, but bypasses the
+/// constructor (which doesn't take an organizer arg).
+fn patch_organizer(
+    state: &mut midnight_onchain_runtime::state::ContractState<midnight_storage::db::InMemoryDB>,
+    pk: [u8; 32],
+) {
+    use midnight_base_crypto::fab::AlignedValue;
+    use midnight_onchain_runtime::context::QueryContext;
+    use midnight_onchain_runtime::cost_model::INITIAL_COST_MODEL;
+    use midnight_onchain_runtime::ops::Op;
+    use midnight_onchain_runtime::result_mode::ResultModeGather;
+    use midnight_onchain_runtime::state::StateValue;
+    use midnight_storage::arena::Sp;
+    use midnight_storage::db::InMemoryDB;
+
+    // organizer is at index 0 in the contract's ledger array. Patch
+    // pattern: push key, push new-value-cell, ins n=1.
+    let ops: Vec<Op<ResultModeGather, InMemoryDB>> = vec![
+        Op::Push {
+            storage: false,
+            value: StateValue::Cell(Sp::new(AlignedValue::from(0u8).try_into().unwrap())),
+        },
+        Op::Push {
+            storage: true,
+            value: StateValue::Cell(Sp::new(AlignedValue::from(pk).try_into().unwrap())),
+        },
+        Op::Ins {
+            cached: false,
+            n: 1.try_into().unwrap(),
+        },
+    ];
+    let qctx = QueryContext::new(state.data.clone(), dummy_contract_address());
+    let result = qctx
+        .query::<ResultModeGather>(&ops, None, &INITIAL_COST_MODEL)
+        .expect("organizer patch ops succeed");
+    state.data = result.context.state;
+}
+
+/// Compute the coin commitment for a `(coin, contract_address)` pair
+/// the same way `CoinInfo::commitment(&Recipient::Contract(addr))`
+/// does upstream — used to register coin commitments in
+/// `IrExecutable`'s `coin_commitments` so `update-with-coin-check`
+/// op-classes can resolve their merkle-tree-index lookups.
+fn micro_dao_coin_commitment(
+    nonce: [u8; 32],
+    color: [u8; 32],
+    value: u128,
+    contract_addr: ContractAddress,
+) -> midnight_coin_structure::coin::Commitment {
+    use midnight_coin_structure::coin::{Info, Nonce, ShieldedTokenType};
+    let info = Info {
+        nonce: Nonce(HashOutput(nonce)),
+        type_: ShieldedTokenType(HashOutput(color)),
+        value,
+    };
+    info.commitment(&midnight_coin_structure::transfer::Recipient::Contract(
+        contract_addr,
+    ))
+}
+
 #[tokio::test]
 async fn ir_micro_dao_loads_and_lists_circuits() {
     let exec =
@@ -132,111 +360,138 @@ async fn ir_micro_dao_loads_and_lists_circuits() {
 /// provable circuit operations.
 #[tokio::test]
 async fn ir_micro_dao_initialize_succeeds() {
-    let exec =
-        IrExecutable::from_path(ir_path(), Arc::new(MicroDaoWitnesses)).expect("micro_dao loads");
-    let init = exec
-        .initialize(
-            ConstructorContext {
-                initial_private_state: serde_json::Value::Null,
-                initial_zswap_local_state: CompactZswapLocalState::empty(dummy_coin_public_key()),
-                coin_public_key: dummy_coin_public_key(),
-                signing_key: dummy_signing_key(),
-            },
-            serde_json::Value::Null,
-        )
-        .await
-        .expect("micro-dao initialize: 11 ledger fields' resetToDefault recipes + 7 register-operations");
+    let (_exec, init) = loaded().await;
     let mut bytes = Vec::new();
     midnight_serialize::tagged_serialize(&init.initial_contract_state, &mut bytes).unwrap();
     assert!(!bytes.is_empty());
 }
 
-/// Compute `publicKey(sk)` per the contract's
-/// `circuit publicKey(sk: Bytes<32>): Bytes<32>` definition:
-/// `persistentCommit<Bytes<13>>("lares:udao:pk", sk)`. Used by the
-/// chain test below to derive the organizer hash for `secretKey() = sk`.
-fn micro_dao_public_key(sk: [u8; 32]) -> [u8; 32] {
-    use midnight_base_crypto::fab::{
-        AlignedValue, Alignment, AlignmentAtom, Value as FabValue, ValueAtom,
-    };
-    use midnight_base_crypto::hash::{persistent_commit, HashOutput};
-    use midnight_transient_crypto::fab::ValueReprAlignedValue;
-    let value_av = AlignedValue::new(
-        FabValue(vec![ValueAtom(b"lares:udao:pk".to_vec())]),
-        Alignment::singleton(AlignmentAtom::Bytes { length: 13 }),
+// ===== Walks-full-IR smoke tests ====================================
+// These tests drive each exported circuit from a fresh deploy without
+// any state setup. Most will fire a contract-level assert (auth check
+// fails because witnesses return placeholders) — that's fine; the
+// load-bearing claim is that the IR walks the body to that point
+// without hitting an `Unimplemented` driver gap.
+
+#[tokio::test]
+async fn ir_micro_dao_advance_walks_full_ir() {
+    let (exec, init) = loaded().await;
+    let outcome = drive_circuit(&exec, &init, "advance", Value::Null).await;
+    eprintln!("advance: {outcome:?}");
+}
+
+#[tokio::test]
+async fn ir_micro_dao_set_topic_walks_full_ir() {
+    let (exec, init) = loaded().await;
+    let args = serde_json::json!({
+        "newTopic": hex::encode(b"hello"),
+        "newBeneficiary": { "bytes": "88".repeat(32) },
+    });
+    let outcome = drive_circuit(&exec, &init, "setTopic", args).await;
+    eprintln!("setTopic: {outcome:?}");
+}
+
+#[tokio::test]
+async fn ir_micro_dao_vote_commit_walks_full_ir() {
+    let (exec, init) = loaded().await;
+    let outcome = drive_circuit(&exec, &init, "voteCommit", Value::Bool(true)).await;
+    eprintln!("voteCommit: {outcome:?}");
+}
+
+#[tokio::test]
+async fn ir_micro_dao_vote_reveal_walks_full_ir() {
+    let (exec, init) = loaded().await;
+    let outcome = drive_circuit(&exec, &init, "voteReveal", Value::Null).await;
+    eprintln!("voteReveal: {outcome:?}");
+}
+
+#[tokio::test]
+async fn ir_micro_dao_buy_in_walks_full_ir() {
+    let (exec, init) = loaded().await;
+    let coin = serde_json::json!({
+        "nonce": "AA".repeat(32),
+        "color": "BB".repeat(32),
+        "value": 100_000u64,
+    });
+    let outcome = drive_circuit(&exec, &init, "buyIn", coin).await;
+    eprintln!("buyIn: {outcome:?}");
+}
+
+#[tokio::test]
+async fn ir_micro_dao_cash_out_walks_full_ir() {
+    let (exec, init) = loaded().await;
+    let outcome = drive_circuit(&exec, &init, "cashOut", Value::Null).await;
+    eprintln!("cashOut: {outcome:?}");
+}
+
+// ===== Single-step success: setTopic with matching authority ========
+
+/// **End-to-end success path**: set up the contract with a known
+/// organizer, call `setTopic` with matching auth, and assert the
+/// circuit completes WITHOUT firing a contract-level assert.
+///
+/// This is the load-bearing claim that "the IR driver matches the JS
+/// path": not just rejecting equivalently, but ACCEPTING equivalently.
+#[tokio::test]
+async fn ir_micro_dao_set_topic_succeeds_with_correct_authority() {
+    let known_sk = [0xABu8; 32];
+    let organizer_pk = micro_dao_public_key(known_sk);
+
+    let exec = IrExecutable::from_path(
+        ir_path(),
+        Arc::new(AuthorizedWitnesses {
+            secret_key: known_sk,
+        }),
     )
-    .expect("Bytes<13>");
-    let HashOutput(out) = persistent_commit(&ValueReprAlignedValue(value_av), HashOutput(sk));
-    out
+    .expect("micro-dao IR loads");
+    let mut init = exec
+        .initialize(ctor_ctx(), Value::Null)
+        .await
+        .expect("initialize");
+
+    patch_organizer(&mut init.initial_contract_state, organizer_pk);
+
+    let result = exec
+        .execute_circuit(
+            "setTopic",
+            fresh_call_ctx(init.initial_contract_state),
+            serde_json::json!({
+                "newTopic": hex::encode(b"hello-dao"),
+                "newBeneficiary": { "bytes": "88".repeat(32) },
+            }),
+        )
+        .await
+        .expect("setTopic with valid auth should succeed");
+
+    assert!(
+        !result.public_transcript.is_empty(),
+        "setTopic must emit a non-empty public transcript"
+    );
+    assert!(
+        result.result.is_null() || matches!(&result.result, Value::Array(a) if a.is_empty()),
+        "setTopic returns unit"
+    );
 }
 
-/// Patch the `organizer: Bytes<32>` ledger slot (index 0) in the
-/// contract state to a specific 32-byte value. Equivalent to running
-/// `organizer = disclose(pk)` at the VM level, but bypasses the
-/// constructor (which doesn't take an organizer arg).
-fn patch_organizer(
-    state: &mut midnight_onchain_runtime::state::ContractState<midnight_storage::db::InMemoryDB>,
-    pk: [u8; 32],
-) {
-    use midnight_base_crypto::fab::AlignedValue;
-    use midnight_onchain_runtime::context::QueryContext;
-    use midnight_onchain_runtime::cost_model::INITIAL_COST_MODEL;
-    use midnight_onchain_runtime::ops::Op;
-    use midnight_onchain_runtime::result_mode::ResultModeGather;
-    use midnight_onchain_runtime::state::StateValue;
-    use midnight_storage::arena::Sp;
-    use midnight_storage::db::InMemoryDB;
-
-    let ops: Vec<Op<ResultModeGather, InMemoryDB>> = vec![
-        Op::Push {
-            storage: false,
-            value: StateValue::Cell(Sp::new(AlignedValue::from(0u8).try_into().unwrap())),
-        },
-        Op::Push {
-            storage: true,
-            value: StateValue::Cell(Sp::new(AlignedValue::from(pk).try_into().unwrap())),
-        },
-        Op::Ins {
-            cached: false,
-            n: 1.try_into().unwrap(),
-        },
-    ];
-    let qctx = QueryContext::new(state.data.clone(), dummy_contract_address());
-    let result = qctx
-        .query::<ResultModeGather>(&ops, None, &INITIAL_COST_MODEL)
-        .expect("organizer patch ops succeed");
-    state.data = result.context.state;
-}
+// ===== Multi-step chains ============================================
 
 /// **Multi-step end-to-end success path**: deploy → patch organizer →
 /// setTopic (setup→commit) → advance (commit→reveal). Proves the IR
 /// driver correctly threads state across multiple successful circuit
-/// calls, exactly as the JS path would.
-///
-/// This is the **shape-differs** test for micro_dao — both circuits
-/// in the chain advance the on-chain state, byte-comparison verifies
-/// each step took effect.
+/// calls. Shape-differs gate on each step.
 #[tokio::test]
 async fn ir_micro_dao_set_topic_then_advance_chain_succeeds() {
-    // The MicroDaoWitnesses returns 32 zero bytes for `localSecretKey`,
-    // so the matching organizer is `publicKey([0; 32])`.
-    let sk = [0u8; 32];
-    let organizer_pk = micro_dao_public_key(sk);
+    let known_sk = [0xCDu8; 32];
+    let organizer_pk = micro_dao_public_key(known_sk);
 
-    let exec =
-        IrExecutable::from_path(ir_path(), Arc::new(MicroDaoWitnesses)).expect("micro-dao loads");
-    let init = exec
-        .initialize(
-            ConstructorContext {
-                initial_private_state: serde_json::Value::Null,
-                initial_zswap_local_state: CompactZswapLocalState::empty(dummy_coin_public_key()),
-                coin_public_key: dummy_coin_public_key(),
-                signing_key: dummy_signing_key(),
-            },
-            serde_json::Value::Null,
-        )
-        .await
-        .unwrap();
+    let exec = IrExecutable::from_path(
+        ir_path(),
+        Arc::new(AuthorizedWitnesses {
+            secret_key: known_sk,
+        }),
+    )
+    .expect("micro-dao loads");
+    let init = exec.initialize(ctor_ctx(), Value::Null).await.unwrap();
 
     let mut state = init.initial_contract_state.clone();
     patch_organizer(&mut state, organizer_pk);
@@ -246,27 +501,19 @@ async fn ir_micro_dao_set_topic_then_advance_chain_succeeds() {
     let mut pre_set_topic = Vec::new();
     midnight_serialize::tagged_serialize(&state, &mut pre_set_topic).unwrap();
 
-    // Step 1: setTopic — transitions setup→commit.
+    // Step 1: setTopic — transitions setup → commit.
     let after_set_topic = exec
         .execute_circuit(
             "setTopic",
-            CircuitCallContext {
-                contract_address: dummy_contract_address(),
-                contract_state: state,
-                private_state: serde_json::Value::Null,
-                ledger_parameters: INITIAL_PARAMETERS.clone(),
-                coin_public_key: dummy_coin_public_key(),
-                tblock: Timestamp::from_secs(0),
-            },
+            fresh_call_ctx(state),
             serde_json::json!({
-                "newTopic": "topic",
+                "newTopic": hex::encode(b"topic"),
                 "newBeneficiary": { "bytes": "88".repeat(32) },
             }),
         )
         .await
         .expect("setTopic step 1 succeeds (setup → commit)");
 
-    // Shape-differs gate after step 1.
     let mut post_set_topic = Vec::new();
     midnight_serialize::tagged_serialize(&after_set_topic.next_contract_state, &mut post_set_topic)
         .unwrap();
@@ -279,19 +526,12 @@ async fn ir_micro_dao_set_topic_then_advance_chain_succeeds() {
         "post-setTopic state shrank suspiciously"
     );
 
-    // Step 2: advance — should transition commit → reveal.
+    // Step 2: advance — commit → reveal.
     let after_advance = exec
         .execute_circuit(
             "advance",
-            CircuitCallContext {
-                contract_address: dummy_contract_address(),
-                contract_state: after_set_topic.next_contract_state,
-                private_state: serde_json::Value::Null,
-                ledger_parameters: INITIAL_PARAMETERS.clone(),
-                coin_public_key: dummy_coin_public_key(),
-                tblock: Timestamp::from_secs(0),
-            },
-            serde_json::Value::Null,
+            fresh_call_ctx(after_set_topic.next_contract_state),
+            Value::Null,
         )
         .await
         .expect("advance step 2 (commit → reveal) succeeds");
@@ -306,47 +546,208 @@ async fn ir_micro_dao_set_topic_then_advance_chain_succeeds() {
     assert!(!after_advance.public_transcript.is_empty());
 }
 
-/// Smoke test: every exported circuit walks the IR end-to-end without
-/// hitting a driver-side `Unimplemented`. Many will fire a contract-level
-/// assert because our witnesses return placeholders that don't match
-/// the contract's expected state — that's fine; the assert firing is
-/// itself evidence the IR ran.
+/// **3-step state-machine traversal**: setTopic (setup→commit) →
+/// advance (commit→reveal) → advance (reveal→final). Once in final,
+/// the contract's `if (state == final && yes < no)` block is
+/// evaluated; both yes and no are 0 so `0 < 0` is false → state stays
+/// final, no reset. Proves the IR driver correctly handles the
+/// branching logic and the full state machine.
 #[tokio::test]
-async fn ir_micro_dao_circuits_walk_full_ir() {
-    let exec =
-        IrExecutable::from_path(ir_path(), Arc::new(MicroDaoWitnesses)).expect("micro_dao loads");
-    let init = exec
-        .initialize(
-            ConstructorContext {
-                initial_private_state: serde_json::Value::Null,
-                initial_zswap_local_state: CompactZswapLocalState::empty(dummy_coin_public_key()),
-                coin_public_key: dummy_coin_public_key(),
-                signing_key: dummy_signing_key(),
-            },
-            serde_json::Value::Null,
+async fn ir_micro_dao_full_state_transition_chain_succeeds() {
+    let known_sk = [0xEFu8; 32];
+    let organizer_pk = micro_dao_public_key(known_sk);
+
+    let exec = IrExecutable::from_path(
+        ir_path(),
+        Arc::new(AuthorizedWitnesses {
+            secret_key: known_sk,
+        }),
+    )
+    .expect("loads");
+    let init = exec.initialize(ctor_ctx(), Value::Null).await.unwrap();
+    let mut state = init.initial_contract_state.clone();
+    patch_organizer(&mut state, organizer_pk);
+
+    // setTopic: setup → commit
+    let after_set_topic = exec
+        .execute_circuit(
+            "setTopic",
+            fresh_call_ctx(state),
+            serde_json::json!({
+                "newTopic": hex::encode(b"chain-test"),
+                "newBeneficiary": { "bytes": "88".repeat(32) },
+            }),
         )
         .await
-        .unwrap();
-    // advance() takes no args.
-    let call_ctx = CircuitCallContext {
-        contract_address: dummy_contract_address(),
-        contract_state: init.initial_contract_state,
-        private_state: serde_json::Value::Null,
-        ledger_parameters: INITIAL_PARAMETERS.clone(),
-        coin_public_key: dummy_coin_public_key(),
-        tblock: Timestamp::from_secs(0),
+        .expect("setTopic step 1 succeeds (setup → commit)");
+
+    // advance: commit → reveal
+    let after_advance_1 = exec
+        .execute_circuit(
+            "advance",
+            fresh_call_ctx(after_set_topic.next_contract_state),
+            Value::Null,
+        )
+        .await
+        .expect("advance step 2 succeeds (commit → reveal)");
+
+    // advance: reveal → final. Triggers the `if state==final && yes<no`
+    // branch evaluation (both 0 → false → no reset).
+    let after_advance_2 = exec
+        .execute_circuit(
+            "advance",
+            fresh_call_ctx(after_advance_1.next_contract_state),
+            Value::Null,
+        )
+        .await
+        .expect("advance step 3 succeeds (reveal → final, no reset)");
+
+    assert!(!after_advance_2.public_transcript.is_empty());
+    let mut bytes = Vec::new();
+    midnight_serialize::tagged_serialize(&after_advance_2.next_contract_state, &mut bytes).unwrap();
+    assert!(bytes.len() > 100);
+}
+
+/// **End-to-end success path for cashOut**: chain setTopic → advance →
+/// advance → cashOut. The chain transitions setup → commit → reveal →
+/// final, and cashOut runs at final-state with `beneficiary == ownPublicKey`.
+///
+/// `pot` is the default-zero QualifiedShieldedCoinInfo at this point
+/// (no buyIn has been called). `sendShielded(pot, ...)` walks
+/// `update-with-coin-check` — we register the pot's commitment so the
+/// lookup resolves.
+#[tokio::test]
+async fn ir_micro_dao_cash_out_succeeds_end_to_end() {
+    let known_sk = [0xC0u8; 32];
+    let organizer_pk = micro_dao_public_key(known_sk);
+    let beneficiary_pk = [0xBEu8; 32];
+    let contract_addr = dummy_contract_address();
+
+    // Compute the commitment of the default-zero pot against
+    // `Recipient::User(beneficiary_pk)` so cashOut's `sendShielded` can
+    // find it.
+    use midnight_coin_structure::coin::{Info, Nonce, ShieldedTokenType};
+    use midnight_coin_structure::transfer::Recipient;
+    let pot_coin_info = Info {
+        nonce: Nonce(HashOutput([0u8; 32])),
+        type_: ShieldedTokenType(HashOutput([0u8; 32])),
+        value: 0,
     };
-    let outcome = exec
-        .execute_circuit("advance", call_ctx, serde_json::Value::Null)
-        .await;
-    // We don't require Ok — we require "no Unimplemented". The most
-    // common failure path is a contract-level assert, surfaced as an
-    // IrDriverError::VmOp.
-    if let Err(e) = outcome {
-        let msg = format!("{e}");
-        assert!(
-            !msg.contains("Unimplemented"),
-            "advance hit driver-side Unimplemented: {msg}"
+    let pot_recipient = Recipient::User(midnight_coin_structure::coin::PublicKey(HashOutput(
+        beneficiary_pk,
+    )));
+    let pot_commitment = pot_coin_info.commitment(&pot_recipient);
+
+    let witnesses = Arc::new(CashOutWitnesses {
+        secret_key: known_sk,
+        own_public_key: beneficiary_pk,
+    });
+    let exec = IrExecutable::from_path(ir_path(), witnesses)
+        .expect("loads")
+        .with_coin_commitments(vec![(pot_commitment, 0u64)]);
+
+    let init = exec.initialize(ctor_ctx(), Value::Null).await.unwrap();
+
+    let mut state = init.initial_contract_state.clone();
+    patch_organizer(&mut state, organizer_pk);
+
+    // Step 1: setTopic with beneficiary = beneficiary_pk.
+    let r1 = exec
+        .execute_circuit(
+            "setTopic",
+            fresh_call_ctx(state),
+            serde_json::json!({
+                "newTopic": hex::encode(b"cashout-test"),
+                "newBeneficiary": { "bytes": hex::encode(beneficiary_pk) },
+            }),
+        )
+        .await
+        .expect("setTopic with valid auth + beneficiary succeeds");
+
+    // Step 2: advance × 2 (commit → reveal → final).
+    let mut current = r1.next_contract_state;
+    for step in 1..=2 {
+        let r = exec
+            .execute_circuit("advance", fresh_call_ctx(current), Value::Null)
+            .await
+            .unwrap_or_else(|e| panic!("advance step {step} failed: {e}"));
+        current = r.next_contract_state;
+    }
+
+    // Step 3: cashOut. State should now be final, beneficiary=beneficiary_pk,
+    // ownPublicKey=beneficiary_pk → assert passes.
+    let result = exec
+        .execute_circuit("cashOut", fresh_call_ctx(current), Value::Null)
+        .await
+        .expect(
+            "cashOut at final state with matching beneficiary must run end-to-end \
+             through sendShielded + state reset",
         );
+    eprintln!(
+        "cashOut ran end-to-end: {} public-transcript ops, {} private-transcript outputs",
+        result.public_transcript.len(),
+        result.private_transcript_outputs.len()
+    );
+    assert!(!result.public_transcript.is_empty());
+}
+
+/// Drive `buyIn(coin)` to success.
+///
+/// Setup:
+/// - `coin.value == 100000` and `coin.color == nativeToken()` (32 zeros)
+///   to satisfy the contract's value/color assert.
+/// - Pre-register the coin's commitment in `IrExecutable`'s
+///   `coin_commitments` so the `Cell.writeCoin` op-class
+///   (`update-with-coin-check`) can resolve its merkle-tree-index
+///   lookup.
+#[tokio::test]
+async fn ir_micro_dao_buy_in_succeeds_with_native_token_coin() {
+    let contract_addr = dummy_contract_address();
+    let nonce = [0xAAu8; 32];
+    let color = [0u8; 32];
+    let value: u128 = 100_000;
+
+    // Register the coin's commitment so writeCoin can find it.
+    let commitment = micro_dao_coin_commitment(nonce, color, value, contract_addr);
+
+    let exec = IrExecutable::from_path(ir_path(), Arc::new(MicroDaoWitnesses))
+        .expect("loads")
+        .with_coin_commitments(vec![(commitment, 0u64)]);
+    let init = exec.initialize(ctor_ctx(), Value::Null).await.unwrap();
+
+    let coin = serde_json::json!({
+        "nonce": hex::encode(nonce),
+        "color": hex::encode(color),
+        "value": value as u64,
+    });
+
+    let outcome = exec
+        .execute_circuit("buyIn", fresh_call_ctx(init.initial_contract_state), coin)
+        .await;
+    match outcome {
+        Ok(r) => {
+            // **End-to-end success!** With `update-with-coin-check`
+            // properly resolving via `IrExecutable::with_coin_commitments`,
+            // the writeCoin op finds the registered commitment in
+            // `context.com_indices` and runs to completion. The IR
+            // walks the entire buyIn body: assert → receiveShielded
+            // → if(!potHasCoin) branch → pot.writeCoin → potHasCoin
+            // = true → localSecretKey + publicKey → eligibleVoters
+            // .insert(pk).
+            eprintln!(
+                "buyIn ran end-to-end: {} public-transcript ops, {} private-transcript outputs",
+                r.public_transcript.len(),
+                r.private_transcript_outputs.len()
+            );
+            assert!(!r.public_transcript.is_empty());
+        }
+        Err(e) => {
+            let m = format!("{e}");
+            assert!(
+                !m.contains("unimplemented IR construct"),
+                "buyIn hit a driver gap: {m}"
+            );
+            panic!("buyIn unexpectedly hit a non-driver fault: {m}");
+        }
     }
 }
