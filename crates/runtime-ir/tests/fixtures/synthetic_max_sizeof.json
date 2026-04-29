@@ -1,0 +1,756 @@
+{
+  "schema-version": 1,
+  "compiler-version": "0.31.101",
+  "language-version": "0.23.101",
+  "runtime-version": "0.16.0",
+  "ledger": [
+    {
+      "name": "queue",
+      "index": 0,
+      "exported": true,
+      "storage": "List",
+      "type": {
+        "type-name": "Uint",
+        "maxval": "18446744073709551615"
+      }
+    }
+  ],
+  "witnesses": [
+  ],
+  "natives": [
+  ],
+  "kernels": [
+  ],
+  "circuits": [
+    {
+      "name": "peek",
+      "internal-name": "peek",
+      "internal-uniq": 0,
+      "exported": true,
+      "pure": false,
+      "proof": true,
+      "arguments": [
+      ],
+      "result-type": {
+        "type-name": "Struct",
+        "name": "Maybe",
+        "elements": [
+          {
+            "name": "is_some",
+            "type": {
+              "type-name": "Boolean"
+            }
+          },
+          {
+            "name": "value",
+            "type": {
+              "type-name": "Uint",
+              "maxval": "18446744073709551615"
+            }
+          }
+        ]
+      },
+      "body": {
+        "stmt": "expr",
+        "value": {
+          "expr": "adt-op",
+          "adt": "List",
+          "operation": "head",
+          "op-class": "read",
+          "op-class-coin-index": null,
+          "op-class-recipient-index": null,
+          "field": "queue",
+          "field-path": [
+            {
+              "kind": "literal",
+              "index": 0
+            }
+          ],
+          "arguments": [
+          ],
+          "result-type": {
+            "type-name": "Struct",
+            "name": "Maybe",
+            "elements": [
+              {
+                "name": "is_some",
+                "type": {
+                  "type-name": "Boolean"
+                }
+              },
+              {
+                "name": "value",
+                "type": {
+                  "type-name": "Uint",
+                  "maxval": "18446744073709551615"
+                }
+              }
+            ]
+          },
+          "vm-ops": [
+            {
+              "op": "dup",
+              "n": 0
+            },
+            {
+              "op": "idx",
+              "cached": false,
+              "pushPath": false,
+              "path": [
+                {
+                  "vm": "align",
+                  "value": 0,
+                  "bytes": 1
+                }
+              ]
+            },
+            {
+              "op": "idx",
+              "cached": false,
+              "pushPath": false,
+              "path": [
+                {
+                  "vm": "align",
+                  "value": 0,
+                  "bytes": 1
+                }
+              ]
+            },
+            {
+              "op": "dup",
+              "n": 0
+            },
+            {
+              "op": "type"
+            },
+            {
+              "op": "push",
+              "storage": false,
+              "value": {
+                "vm": "state-value",
+                "kind": "cell",
+                "value": {
+                  "vm": "align",
+                  "value": 1,
+                  "bytes": 1
+                }
+              }
+            },
+            {
+              "op": "eq"
+            },
+            {
+              "op": "branch",
+              "skip": 4
+            },
+            {
+              "op": "push",
+              "storage": false,
+              "value": {
+                "vm": "state-value",
+                "kind": "cell",
+                "value": {
+                  "vm": "align",
+                  "value": 1,
+                  "bytes": 1
+                }
+              }
+            },
+            {
+              "op": "swap",
+              "n": 0
+            },
+            {
+              "op": "concat",
+              "cached": false,
+              "n": {
+                "vm": "add",
+                "left": 2,
+                "right": {
+                  "vm": "max-sizeof",
+                  "type": {
+                    "type-name": "Uint",
+                    "maxval": "18446744073709551615"
+                  }
+                }
+              }
+            },
+            {
+              "op": "jmp",
+              "skip": 2
+            },
+            {
+              "op": "pop"
+            },
+            {
+              "op": "push",
+              "storage": false,
+              "value": {
+                "vm": "state-value",
+                "kind": "cell",
+                "value": {
+                  "vm": "aligned-concat",
+                  "values": [
+                    {
+                      "vm": "align",
+                      "value": 0,
+                      "bytes": 1
+                    },
+                    {
+                      "vm": "null",
+                      "type": {
+                        "type-name": "Uint",
+                        "maxval": "18446744073709551615"
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "op": "popeq",
+              "cached": true,
+              "result": null
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "descriptors": {
+    "0": {
+      "type-name": "Uint",
+      "maxval": "18446744073709551615"
+    },
+    "1": {
+      "type-name": "Boolean"
+    },
+    "2": {
+      "type-name": "Struct",
+      "name": "Maybe",
+      "elements": [
+        {
+          "name": "is_some",
+          "type": {
+            "type-name": "Boolean"
+          }
+        },
+        {
+          "name": "value",
+          "type": {
+            "type-name": "Uint",
+            "maxval": "18446744073709551615"
+          }
+        }
+      ]
+    },
+    "3": {
+      "type-name": "Bytes",
+      "length": 32
+    },
+    "4": {
+      "type-name": "Struct",
+      "name": "Either",
+      "elements": [
+        {
+          "name": "is_left",
+          "type": {
+            "type-name": "Boolean"
+          }
+        },
+        {
+          "name": "left",
+          "type": {
+            "type-name": "Bytes",
+            "length": 32
+          }
+        },
+        {
+          "name": "right",
+          "type": {
+            "type-name": "Bytes",
+            "length": 32
+          }
+        }
+      ]
+    },
+    "5": {
+      "type-name": "Uint",
+      "maxval": "340282366920938463463374607431768211455"
+    },
+    "6": {
+      "type-name": "Struct",
+      "name": "ContractAddress",
+      "elements": [
+        {
+          "name": "bytes",
+          "type": {
+            "type-name": "Bytes",
+            "length": 32
+          }
+        }
+      ]
+    },
+    "7": {
+      "type-name": "Uint",
+      "maxval": 255
+    }
+  },
+  "constructor": {
+    "arguments": [
+    ],
+    "initial-state": {
+      "kind": "array",
+      "items": [
+        {
+          "kind": "null"
+        }
+      ]
+    },
+    "init-ops": [
+      {
+        "expr": "adt-op",
+        "adt": "List",
+        "operation": "resetToDefault",
+        "op-class": "remove",
+        "field": "queue",
+        "field-path": [
+          {
+            "kind": "literal",
+            "index": 0
+          }
+        ],
+        "arguments": [
+        ],
+        "result-type": {
+          "type-name": "Tuple",
+          "types": [
+          ]
+        },
+        "vm-ops": [
+          {
+            "op": "push",
+            "storage": false,
+            "value": {
+              "vm": "state-value",
+              "kind": "cell",
+              "value": {
+                "vm": "align",
+                "value": 0,
+                "bytes": 1
+              }
+            }
+          },
+          {
+            "op": "push",
+            "storage": true,
+            "value": {
+              "vm": "state-value",
+              "kind": "array",
+              "values": [
+                {
+                  "vm": "state-value",
+                  "kind": "null"
+                },
+                {
+                  "vm": "state-value",
+                  "kind": "null"
+                },
+                {
+                  "vm": "state-value",
+                  "kind": "cell",
+                  "value": {
+                    "vm": "align",
+                    "value": 0,
+                    "bytes": 8
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "op": "ins",
+            "cached": false,
+            "n": 1
+          }
+        ]
+      }
+    ],
+    "register-operations": [
+      "peek"
+    ],
+    "body": {
+      "stmt": "seq",
+      "items": [
+        {
+          "stmt": "seq",
+          "items": [
+            {
+              "stmt": "const",
+              "binding": {
+                "name": "tmp",
+                "type": {
+                  "type-name": "Uint",
+                  "maxval": "18446744073709551615"
+                }
+              },
+              "value": {
+                "expr": "safe-cast",
+                "to": {
+                  "type-name": "Uint",
+                  "maxval": "18446744073709551615"
+                },
+                "from": {
+                  "type-name": "Uint",
+                  "maxval": 1
+                },
+                "value": {
+                  "expr": "literal",
+                  "value": 1
+                }
+              }
+            },
+            {
+              "stmt": "expr",
+              "value": {
+                "expr": "adt-op",
+                "adt": "List",
+                "operation": "pushFront",
+                "op-class": "update",
+                "op-class-coin-index": null,
+                "op-class-recipient-index": null,
+                "field": "queue",
+                "field-path": [
+                  {
+                    "kind": "literal",
+                    "index": 0
+                  }
+                ],
+                "arguments": [
+                  {
+                    "expr": "var",
+                    "name": "tmp"
+                  }
+                ],
+                "result-type": {
+                  "type-name": "Tuple",
+                  "types": [
+                  ]
+                },
+                "vm-ops": [
+                  {
+                    "op": "idx",
+                    "cached": false,
+                    "pushPath": true,
+                    "path": [
+                      {
+                        "vm": "align",
+                        "value": 0,
+                        "bytes": 1
+                      }
+                    ]
+                  },
+                  {
+                    "op": "dup",
+                    "n": 0
+                  },
+                  {
+                    "op": "idx",
+                    "cached": false,
+                    "pushPath": false,
+                    "path": [
+                      {
+                        "vm": "align",
+                        "value": 2,
+                        "bytes": 1
+                      }
+                    ]
+                  },
+                  {
+                    "op": "addi",
+                    "immediate": 1
+                  },
+                  {
+                    "op": "push",
+                    "storage": true,
+                    "value": {
+                      "vm": "state-value",
+                      "kind": "array",
+                      "values": [
+                        {
+                          "vm": "state-value",
+                          "kind": "cell",
+                          "value": {
+                            "vm": "ref",
+                            "type": {
+                              "type-name": "Uint",
+                              "maxval": "18446744073709551615"
+                            },
+                            "value": {
+                              "expr": "var",
+                              "name": "tmp"
+                            }
+                          }
+                        },
+                        {
+                          "vm": "state-value",
+                          "kind": "null"
+                        },
+                        {
+                          "vm": "state-value",
+                          "kind": "null"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "op": "swap",
+                    "n": 0
+                  },
+                  {
+                    "op": "push",
+                    "storage": false,
+                    "value": {
+                      "vm": "state-value",
+                      "kind": "cell",
+                      "value": {
+                        "vm": "align",
+                        "value": 2,
+                        "bytes": 1
+                      }
+                    }
+                  },
+                  {
+                    "op": "swap",
+                    "n": 0
+                  },
+                  {
+                    "op": "ins",
+                    "cached": true,
+                    "n": 1
+                  },
+                  {
+                    "op": "swap",
+                    "n": 0
+                  },
+                  {
+                    "op": "push",
+                    "storage": false,
+                    "value": {
+                      "vm": "state-value",
+                      "kind": "cell",
+                      "value": {
+                        "vm": "align",
+                        "value": 1,
+                        "bytes": 1
+                      }
+                    }
+                  },
+                  {
+                    "op": "swap",
+                    "n": 0
+                  },
+                  {
+                    "op": "ins",
+                    "cached": true,
+                    "n": 2
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "stmt": "seq",
+          "items": [
+            {
+              "stmt": "const",
+              "binding": {
+                "name": "tmp",
+                "type": {
+                  "type-name": "Uint",
+                  "maxval": "18446744073709551615"
+                }
+              },
+              "value": {
+                "expr": "safe-cast",
+                "to": {
+                  "type-name": "Uint",
+                  "maxval": "18446744073709551615"
+                },
+                "from": {
+                  "type-name": "Uint",
+                  "maxval": 2
+                },
+                "value": {
+                  "expr": "literal",
+                  "value": 2
+                }
+              }
+            },
+            {
+              "stmt": "expr",
+              "value": {
+                "expr": "adt-op",
+                "adt": "List",
+                "operation": "pushFront",
+                "op-class": "update",
+                "op-class-coin-index": null,
+                "op-class-recipient-index": null,
+                "field": "queue",
+                "field-path": [
+                  {
+                    "kind": "literal",
+                    "index": 0
+                  }
+                ],
+                "arguments": [
+                  {
+                    "expr": "var",
+                    "name": "tmp"
+                  }
+                ],
+                "result-type": {
+                  "type-name": "Tuple",
+                  "types": [
+                  ]
+                },
+                "vm-ops": [
+                  {
+                    "op": "idx",
+                    "cached": false,
+                    "pushPath": true,
+                    "path": [
+                      {
+                        "vm": "align",
+                        "value": 0,
+                        "bytes": 1
+                      }
+                    ]
+                  },
+                  {
+                    "op": "dup",
+                    "n": 0
+                  },
+                  {
+                    "op": "idx",
+                    "cached": false,
+                    "pushPath": false,
+                    "path": [
+                      {
+                        "vm": "align",
+                        "value": 2,
+                        "bytes": 1
+                      }
+                    ]
+                  },
+                  {
+                    "op": "addi",
+                    "immediate": 1
+                  },
+                  {
+                    "op": "push",
+                    "storage": true,
+                    "value": {
+                      "vm": "state-value",
+                      "kind": "array",
+                      "values": [
+                        {
+                          "vm": "state-value",
+                          "kind": "cell",
+                          "value": {
+                            "vm": "ref",
+                            "type": {
+                              "type-name": "Uint",
+                              "maxval": "18446744073709551615"
+                            },
+                            "value": {
+                              "expr": "var",
+                              "name": "tmp"
+                            }
+                          }
+                        },
+                        {
+                          "vm": "state-value",
+                          "kind": "null"
+                        },
+                        {
+                          "vm": "state-value",
+                          "kind": "null"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "op": "swap",
+                    "n": 0
+                  },
+                  {
+                    "op": "push",
+                    "storage": false,
+                    "value": {
+                      "vm": "state-value",
+                      "kind": "cell",
+                      "value": {
+                        "vm": "align",
+                        "value": 2,
+                        "bytes": 1
+                      }
+                    }
+                  },
+                  {
+                    "op": "swap",
+                    "n": 0
+                  },
+                  {
+                    "op": "ins",
+                    "cached": true,
+                    "n": 1
+                  },
+                  {
+                    "op": "swap",
+                    "n": 0
+                  },
+                  {
+                    "op": "push",
+                    "storage": false,
+                    "value": {
+                      "vm": "state-value",
+                      "kind": "cell",
+                      "value": {
+                        "vm": "align",
+                        "value": 1,
+                        "bytes": 1
+                      }
+                    }
+                  },
+                  {
+                    "op": "swap",
+                    "n": 0
+                  },
+                  {
+                    "op": "ins",
+                    "cached": true,
+                    "n": 2
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "stmt": "expr",
+          "value": {
+            "expr": "tuple",
+            "items": [
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "external-contracts": [
+  ],
+  "pure-circuits": [
+  ]
+}

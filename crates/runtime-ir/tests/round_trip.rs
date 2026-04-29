@@ -164,6 +164,7 @@ const ALL_FIXTURES: &[&str] = &[
     "revocation_registry",
     "identity_registry",
     "synthetic_enum_casts",
+    "synthetic_max_sizeof",
 ];
 
 #[test]

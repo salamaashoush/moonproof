@@ -266,6 +266,49 @@ pub fn decode_int_arg(value: &Value, scope: &EvalScope<'_>) -> Result<u128> {
                 let resolved = scope.resolve_expr(&expr)?;
                 json_as_u128(&resolved)
             }
+            // `{vm: add, left: <int-arg>, right: <int-arg>}` — pure
+            // numeric addition at the VM-record level. Compactc
+            // emits this when the standard library wraps an
+            // expression like `(+ 2 (rt-max-sizeof T))` for
+            // `concat.n`.
+            "add" => {
+                let left = obj
+                    .get("left")
+                    .ok_or_else(|| IrDriverError::InvalidIr("vm:add missing 'left'".into()))?;
+                let right = obj
+                    .get("right")
+                    .ok_or_else(|| IrDriverError::InvalidIr("vm:add missing 'right'".into()))?;
+                let l = decode_int_arg(left, scope)?;
+                let r = decode_int_arg(right, scope)?;
+                l.checked_add(r).ok_or_else(|| {
+                    IrDriverError::TypeMismatch(format!("vm:add overflow: {l} + {r} exceeds u128"))
+                })
+            }
+            // `{vm: max-sizeof, type: T}` — produces the maximum
+            // encoded byte size for any value of type `T`. Mirrors
+            // the canonical Rust impl `<T>::alignment().max_aligned_size()`
+            // surfaced via [`AlignmentExt`]. Compactc emits this in
+            // the `n` slot of `concat` ops inside `List.head`'s
+            // recipe (and any future stdlib helper wrapping a
+            // value of dynamic type in a single fixed-size slot).
+            "max-sizeof" => {
+                use midnight_transient_crypto::fab::AlignmentExt;
+                let type_obj = obj.get("type").ok_or_else(|| {
+                    IrDriverError::InvalidIr("vm:max-sizeof missing 'type'".into())
+                })?;
+                let descriptor: moonproof_runtime_ir::ir::TypeDescriptor =
+                    serde_json::from_value(type_obj.clone()).map_err(|e| {
+                        IrDriverError::InvalidIr(format!(
+                            "vm:max-sizeof.type not a TypeDescriptor: {e}"
+                        ))
+                    })?;
+                // Encode the descriptor's default value to materialize
+                // its concrete `Alignment`, then take `max_aligned_size()`.
+                // The concrete value's bytes don't matter — only the
+                // alignment shape is consulted.
+                let av = encode_default(&descriptor)?;
+                Ok(av.alignment.max_aligned_size() as u128)
+            }
             other => Err(IrDriverError::unimplemented(format!(
                 "vm wrapper '{other}' in int arg position"
             ))),

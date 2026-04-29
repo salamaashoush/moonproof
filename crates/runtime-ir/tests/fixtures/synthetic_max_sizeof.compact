@@ -1,0 +1,24 @@
+// Synthetic — exercises the `VMmax-sizeof` aligned-value VM wrapper.
+//
+// Compactc emits `{vm: max-sizeof, type: T}` (wrapped under `{vm: add,
+// left: 2, right: ...}`) inside the `n` slot of a `concat` op when
+// `List.head` runs. The runtime driver computes the maximum encoded
+// byte size for `T` to balance the head-slot's two-branch encoding
+// (Some + None).
+//
+// This fixture exercises both the `max-sizeof` arm (the wrapper)
+// and the `add` arm in int-arg position (the wrapping `+` over a
+// numeric literal and the max-sizeof result).
+
+import CompactStandardLibrary;
+
+export ledger queue: List<Uint<64>>;
+
+constructor() {
+  queue.pushFront(1 as Uint<64>);
+  queue.pushFront(2 as Uint<64>);
+}
+
+export circuit peek(): Maybe<Uint<64>> {
+  return queue.head();
+}
