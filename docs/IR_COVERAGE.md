@@ -61,8 +61,8 @@ Listed in the order they appear in the emitter source.
 | `cast-from-bytes` | `(cast-from-bytes type len expr)` line 513 | ✅ | targets `Field`, `Uint<bits>` (bounds-checked against maxval), `Bytes<L>` (no-op width re-tag), and `Alias` (recurses). LE byte read per JS `convertBytesTo*` |
 | `vector->bytes` | `(vector->bytes len expr)` line 518 | ✅ | packs `Vector<N, Uint<8>>` element bytes into a hex-encoded `Bytes<N>` |
 | `bytes->vector` | `(bytes->vector len expr)` line 522 | ✅ | inverse of above — splits a `Bytes<N>` hex string into N `Uint<8>` elements |
-| `cast-from-enum` | `(cast-from-enum type type^ expr)` line 526 | ❌ `Expression variant: CastFromEnum { … }` |
-| `cast-to-enum` | `(cast-to-enum type type^ expr)` line 531 | ❌ `Expression variant: CastToEnum { … }` |
+| `cast-from-enum` | `(cast-from-enum type type^ expr)` line 526 | ❌ `Expression variant: CastFromEnum { … }` (no committed fixture exercises it; closure deferred to a future synthetic-fixture slice) |
+| `cast-to-enum` | `(cast-to-enum type type^ expr)` line 531 | ❌ `Expression variant: CastToEnum { … }` (same status as cast-from-enum) |
 | `safe-cast` | `(safe-cast type type^ expr)` line 536 | ✅ | invariant under our JSON shape |
 | `downcast-unsigned` | `(downcast-unsigned nat? nat expr)` line 541 | ✅ | range-checks against `to-bits` |
 | `assert` | `(assert expr mesg)` line 546 | ✅ | returns `Value::Null` (unit) |
@@ -234,8 +234,8 @@ The aliased-name `concatc` (Concat with `cached: true`) is emitted as `op: conca
 | `circuit` | `transientCommit` | ✅ — Poseidon commit; mirrors `transient-crypto/src/hash.rs:84`. Verified by composable-outer |
 | `circuit` | `degradeToTransient` | ✅ — `persistent.field_vec()[1]` per `transient-crypto/src/hash.rs:71`. Verified by vault.withdraw |
 | `circuit` | `upgradeFromTransient` | ✅ — `Fr.as_le_bytes()` truncated to 32 bytes per `hash.rs:64`. Verified by vault.withdraw |
-| `circuit` | `coinCommitment` | ❌ |
-| `circuit` | `tokenType` | ❌ |
+| `circuit` | `coinCommitment` | ✅ — Phase 5: builds typed `CoinInfo` + `Recipient` via `try_from`, calls `info.commitment(&recipient)`. Mirrors the closed `coin-commit` VM wrapper. |
+| `circuit` | `tokenType` | ✅ — Phase 5: calls `ContractAddress::custom_shielded_token_type(domain_sep)` and hex-encodes the resulting `ShieldedTokenType` bytes. |
 | `witness` | `createZswapOutput` | ✅ | falls into the generic witness path (host invocation + private-transcript append); zswap-state emission is the host's responsibility |
 | `witness` | `createZswapInput` | 🟡 | same generic path; not exercised by any fixture under test |
 | `witness` | `mintShielded` | 🟡 | same generic path |
@@ -372,16 +372,24 @@ Phase 3 (RFC 0001) is complete: every committed runtime-ir.json fixture has its 
 
 The byte-identity tests for counter/registry/mint/vault execute-level transcripts are gone — they are tautological in the post-Phase-4 world (both sides of the comparison would go through the same `IrExecutable<W>`). Their job was to certify equivalence between the hand-written reference and the IR-driven path; with the hand-written impls deleted, the certification is what unlocked Phase 4. The shape-differs + well_formed gates remain as the regression coverage for the IR-driven path.
 
-Remaining gaps (forward work, not Phase 3 or Phase 4 blockers):
+**Phase 5 closing slice (most recent):**
+- ✅ **Runtime pipeline integration tests rebuilt** — recovered the 9 deleted offline + live-harness tests under `crates/runtime/tests/` (deploy_pipeline_offline, mint_offline_pipeline, vault_offline_pipeline, debug_decrypt_onchain_mint, contract_deploy_and_call_reaches_in_block, mint_then_shielded_transfer_reaches_in_block, maintenance_tx_reaches_in_block, registry_private_state_round_trip, sync_driver_observes_state_advance) against the post-Phase-4 JSON-arg API. Offline tests run on every `cargo test`; live-harness tests stay `#[ignore]`-gated on `require_local_dev`.
+- ✅ **In-source `#[cfg(test)] mod tests` blocks restored** in `runtime/src/{deploy_contract, submit_call_tx, submit_deploy_tx, unproven_call_tx, unproven_deploy_tx, find_deployed_contract, transaction}.rs`. Each now drives `IrExecutable<W: Witnesses>` against the counter fixture with `serde_json::Value` args + private state. The pre-Phase-4 FakeExecutable / StubExecutable stubs are gone — every test goes through the real IR-driven executor. Adds `counter_ir_path()` + `counter_ir_executable()` helpers in `test_helpers.rs` to keep the per-file boilerplate small.
+- ✅ **Host-language typed bindings rebuilt** — `crates/ffi-uniffi/src/runtime_bundled.rs` and `packages/native-runtime/src/bundled.rs` are back, each `Deployed*` handle holding an `Arc<IrExecutable<W>>` built from `include_str!`'d `runtime-ir.json` and converting native typed args to `serde_json::Value` at the boundary. NoWitnesses for counter, LocalCountWitnesses for registry (mirrors the (current, current+1) rotation rule), ZswapKernelWitnesses for mint+vault (returns `Value::Array(empty)` for `createZswapInput`/`createZswapOutput`).
+- ✅ **`op-class-coin-index` / `op-class-recipient-index` typed mirror** — gap (f) above. The runtime-ir crate's `AdtOpInvocation` now carries `Option<u32>` fields for both with `#[serde(default)]`; round-trip test asserts the micro-dao fixture preserves them through the typed deserializer.
+- ✅ **Native `coinCommitment` / `tokenType`** — closed via the same logic as the existing `coin-commit` VM wrapper / `ContractAddress::custom_shielded_token_type(domain_sep)`. Direct-call usage is now supported (typically these are inlined as helpers, but contracts can call them at top level).
 
-1. **`Expression::CastFromEnum` / `CastToEnum`** — enum width casts.
-2. **`Expression::ContractCall`** — cross-contract invocation.
-3. **Native `coinCommitment` / `tokenType`** — typically inlined as circuit helpers, but a contract can call them directly.
-4. **Aligned-value VM wrapper** `max-sizeof` — used by some zswap-aware contracts (the `coin-commit` wrapper is closed by the corrected `vm: coin-commit` arm).
-5. **Container descriptors at the circuit boundary** (`Map`, `Set`, `List`, `MerkleTree`, `HistoricMerkleTree`) — only relevant for circuits that take/return one of these as an arg.
-6. **Add `op_class_coin_index` / `op_class_recipient_index` to typed `AdtOpInvocation`** — the patched compactc fork now emits these for `update-with-coin-check`; the runtime-ir crate's typed mirror should add matching `Option<u32>` fields with `#[serde(default)]` for consumers that need them. Currently they're carried in the JSON but ignored by the typed deserializer.
-7. **Re-introduce host-language bindings** — Phase 4 deleted `crates/ffi-uniffi/src/runtime_bundled.rs` and `packages/native-runtime/src/bundled.rs` (the per-contract Counter/Mint/Registry/Vault wrappers exposed to Swift/Kotlin/Node hosts). The dynamic-loading `runtime_entry_points` path still works; if hosts want typed sugar, build it on top of `RuntimeIrHandle::call(circuit_id, args_json)`.
-8. **Re-introduce runtime end-to-end pipeline tests** — the pre-merge `crates/runtime/tests/{deploy_pipeline_offline, vault_offline_pipeline, sync_driver_observes_state_advance, …}.rs` and the in-source `#[cfg(test)] mod tests` blocks under `crates/runtime/src/{deploy_contract, submit_*, unproven_*, transaction, find_deployed_contract, tx_interfaces}.rs` were removed during the trait deletion (they used `ContractExecutable` projections + `FakeExecutable` stubs). Recover from git and rewrite against `IrExecutable<W>` with JSON args.
+**Test counts (Phase 5 closing slice)**: 677 workspace tests pass, 0 fail, 25 ignored (was 620 / 0 / 17 pre-slice — +57 added: rebuilt integration tests, in-source test modules, and one new `op-class-*` mirror test).
+
+The byte-identity tests for counter/registry/mint/vault execute-level transcripts are gone — they were tautological in the post-Phase-4 world (both sides would route through the same `IrExecutable<W>`). Their job was to certify equivalence between the deleted hand-written reference and the IR-driven path; with the hand-written impls deleted, the certification is what unlocked Phase 4. The shape-differs + well_formed gates remain as the regression coverage.
+
+Remaining gaps (forward work — each blocked on a synthetic .compact + IR JSON fixture that requires the patched compactc fork at `salamaashoush/compact:feat/json-ir-emitter` to regenerate):
+
+1. **`Expression::CastFromEnum` / `CastToEnum`** — enum width casts. No committed fixture exercises them; the driver still surfaces `Unimplemented`.
+2. **`Expression::ContractCall`** — cross-contract invocation. Same status.
+3. **Aligned-value VM wrapper `max-sizeof`** — used by some zswap-aware contracts. No fixture exercises it; the driver still surfaces `Unimplemented("aligned-value vm wrapper 'max-sizeof'")`.
+4. **Container descriptors at the circuit boundary** (`Map`, `Set`, `List`, `MerkleTree`, `HistoricMerkleTree`) — only relevant for circuits that take/return one of these as an arg. `encode_literal` / `encode_default` / `decode_aligned_value_full` would need new arms.
+5. **Bridge `createZswapInput` / `createZswapOutput` witness invocations into `CompactZswapLocalState`** — the IR-driven executor walks the kernel ops correctly but does not currently materialize the resulting zswap output / input entries into `next_zswap_local_state`, so circuits that emit shielded coins produce a tx with no `guaranteed_coins` offer attached. Tracked here as a forward gap; the recovered mint / vault offline + live-harness tests note this in their module doc and assert against the IR-driver-walked-kernel-ops signal (non-empty public transcript) instead of the offer-presence assertions the pre-Phase-4 hand-written executors enabled.
 
 Two further items are theoretical but unblocked by current fixtures:
 
