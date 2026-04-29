@@ -387,17 +387,21 @@ Remaining gaps:
 
 1. **`Expression::ContractCall`** — cross-contract invocation. No committed fixture exercises it; would need a 2-fixture pair where contract A calls a circuit on contract B.
 2. **Aligned-value VM wrapper `max-sizeof`** — used by some zswap-aware contracts. No fixture exercises it; the driver still surfaces `Unimplemented("aligned-value vm wrapper 'max-sizeof'")`.
-3. **Container descriptors at the circuit boundary** (`Map`, `Set`, `List`, `MerkleTree`, `HistoricMerkleTree`) — only relevant for circuits that take/return one of these as an arg. `encode_literal` / `encode_default` / `decode_aligned_value_full` would need new arms.
-4. **Bridge `createZswapInput` / `createZswapOutput` witness invocations into `CompactZswapLocalState`** — the IR-driven executor walks the kernel ops correctly but does not currently materialize the resulting zswap output / input entries into `next_zswap_local_state`, so circuits that emit shielded coins produce a tx with no `guaranteed_coins` offer attached. Tracked here as a forward gap; the recovered mint / vault offline + live-harness tests note this in their module doc and assert against the IR-driver-walked-kernel-ops signal (non-empty public transcript) instead of the offer-presence assertions the pre-Phase-4 hand-written executors enabled.
 
 The patched compactc fork builds reproducibly via `compact:scripts/build-compactc.sh`. Building synthetic fixtures for the remaining gaps no longer requires nix.
 
-Two further items are theoretical but unblocked by current fixtures:
+## Closed-by-language-constraint: container descriptors at the circuit boundary
 
-- **`Statement::ConstDestructure`** — no current fixture, but compactc emits this for tuple destructuring on the LHS of `const`. Synthetic fixture: `const [a, b] = pair;`.
-- **`Expression::Map` / `Expression::Fold`** — surface for any contract using `<vector>.map(...)` / `<vector>.fold(...)`. Synthetic fixture is straightforward.
+**Status: structurally impossible at the source level.** Compactc rejects every container ADT (`Map`, `Set`, `List`, `MerkleTree`, `HistoricMerkleTree`) when used as a circuit argument or return type with the diagnostic:
 
-Larger gaps (each blocks an entire family of contracts):
+```
+expected argument 'm' type to be an ordinary Compact type but received ADT type Map<Bytes<32>, Uint<64>>
+```
 
-- **`Field` descriptor** — used by ZK-friendly SNARK-field arithmetic (zswap.compact). `encode_literal` / `encode_default` / `decode_aligned_value` all need a Field arm.
-- **Container descriptors at the boundary** (`Map`, `Set`, `List`, `MerkleTree`, `HistoricMerkleTree`) — only relevant if a circuit takes/returns one of these, which is rare. Most contracts use them only as ledger fields, where the descriptor is consulted only via `state-value: …`. Encode/decode paths are needed if a circuit signature carries one.
+(Identical message for argument vs return type, identical message for `Set` / `List` / `MerkleTree` / `HistoricMerkleTree`. Type aliases do not bypass — compactc resolves through the alias and still rejects on the underlying ADT.)
+
+Consequence: no real or synthetic Compact source can ever exercise the driver's `encode_literal` / `encode_default` / `decode_aligned_value` arms for container descriptors. The IR JSON would never carry a `Map` / `Set` / `List` / `MerkleTree` descriptor in a circuit's `arguments` or `result-type` slot. The driver's existing `Unimplemented` arms for these descriptors stay as defensive guardrails — they are unreachable from any well-formed IR and serve only to surface a clear diagnostic if a future compactc bump regresses the constraint.
+
+Container ADTs remain fully usable as **ledger fields** — that path goes through `state-value: map` / `state-value: merkle-tree` / `StateValue::Map` etc., none of which traverse the circuit-boundary encode/decode path.
+
+This was confirmed by attempting `synthetic_containers.compact` with all four containers as args + returns and getting the same compactc rejection on every variant.
