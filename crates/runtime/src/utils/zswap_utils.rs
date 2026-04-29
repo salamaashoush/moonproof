@@ -903,4 +903,142 @@ mod tests {
             }
         }
     }
+
+    /// ports: utils/zswap-utils.test.ts::should create correct number of outputs when no inputs
+    ///
+    /// One output, no inputs, no chain-state context → offer carries
+    /// exactly one output and zero inputs / transients.
+    #[test]
+    fn zswap_state_to_offer_creates_outputs_only_when_no_inputs() {
+        let wallet_cpk = dummy_coin_public_key(0xAA);
+        let wallet_pk = midnight_coin_structure::coin::PublicKey(
+            midnight_base_crypto::hash::HashOutput([0xAA; 32]),
+        );
+        let mut state = CompactZswapLocalState::empty(wallet_cpk);
+        state.outputs.push(CompactZswapOutput {
+            coin_info: dummy_coin_info(100, 1),
+            recipient: Recipient::User(wallet_pk),
+        });
+        let resolver =
+            create_encryption_public_key_resolver(wallet_cpk, BURN_ENCRYPTION_PUBLIC_KEY, None);
+        let mut rng = StdRng::seed_from_u64(0x10);
+        let offer = zswap_state_to_offer(&mut rng, &state, &resolver, None)
+            .unwrap()
+            .expect("non-empty state must produce an offer");
+        assert_eq!(offer.outputs.len(), 1, "exactly one output");
+        assert_eq!(offer.inputs.len(), 0, "no inputs without anchored context");
+        assert_eq!(offer.transient.len(), 0, "no transients without inputs");
+    }
+
+    /// ports: utils/zswap-utils.test.ts::should handle zero value outputs correctly
+    ///
+    /// A zero-value output is still a valid output — the offer
+    /// carries it without erroring, and the contract-recipient
+    /// branch doesn't consult the resolver (so a zero-value
+    /// contract-owned output round-trips even with no resolver
+    /// mapping for that contract address).
+    #[test]
+    fn zswap_state_to_offer_handles_zero_value_contract_output() {
+        let wallet_cpk = dummy_coin_public_key(0xAA);
+        let mut state = CompactZswapLocalState::empty(wallet_cpk);
+        state.outputs.push(CompactZswapOutput {
+            coin_info: dummy_coin_info(0, 7),
+            recipient: Recipient::Contract(dummy_contract_address(0xCC)),
+        });
+        let resolver =
+            create_encryption_public_key_resolver(wallet_cpk, BURN_ENCRYPTION_PUBLIC_KEY, None);
+        let mut rng = StdRng::seed_from_u64(0x11);
+        let offer = zswap_state_to_offer(&mut rng, &state, &resolver, None)
+            .unwrap()
+            .expect("zero-value output is still a valid output");
+        assert_eq!(offer.outputs.len(), 1);
+        assert_eq!(offer.inputs.len(), 0);
+        assert_eq!(offer.transient.len(), 0);
+    }
+
+    /// ports: utils/zswap-utils.test.ts::should create transient for single matching input-output pair
+    ///
+    /// When `inputs` and `outputs` share a coin (same nonce / type /
+    /// value), the offer collapses both into a single Transient
+    /// instead of a (input, output) pair. This avoids consulting the
+    /// chain state for the input — transients carry their own proof
+    /// via the co-located output.
+    #[test]
+    fn zswap_state_to_offer_creates_transient_for_matching_pair() {
+        let wallet_cpk = dummy_coin_public_key(0xAA);
+        let coin = dummy_coin_info(100, 5);
+        let mut state = CompactZswapLocalState::empty(wallet_cpk);
+        // Same coin appears as both an input (qualified with
+        // mt_index) and an output to a contract recipient.
+        state
+            .inputs
+            .push(midnight_coin_structure::coin::QualifiedInfo {
+                nonce: coin.nonce,
+                type_: coin.type_,
+                value: coin.value,
+                mt_index: 0,
+            });
+        state.outputs.push(CompactZswapOutput {
+            coin_info: coin,
+            recipient: Recipient::Contract(dummy_contract_address(0xCC)),
+        });
+        let resolver =
+            create_encryption_public_key_resolver(wallet_cpk, BURN_ENCRYPTION_PUBLIC_KEY, None);
+        let mut rng = StdRng::seed_from_u64(0x12);
+        // No ContractInputContext required — the matching output
+        // lets `zswap_state_to_offer` route through the transient
+        // path before consulting the chain state.
+        let offer = zswap_state_to_offer(&mut rng, &state, &resolver, None)
+            .unwrap()
+            .expect("matched input/output pair produces an offer");
+        assert_eq!(
+            offer.transient.len(),
+            1,
+            "co-located input + output collapses to one transient"
+        );
+        assert_eq!(
+            offer.inputs.len(),
+            0,
+            "no leftover input — the input matched the output"
+        );
+        assert_eq!(
+            offer.outputs.len(),
+            0,
+            "no leftover output — the output matched the input"
+        );
+    }
+
+    /// ports: utils/zswap-utils.test.ts::should create transient with zero delta for zero value matching pair
+    ///
+    /// Zero-value matching input/output pairs still produce a
+    /// transient — the value is zero on both sides, so the delta is
+    /// zero, but the transient still records the coin's nonce/type
+    /// so the kernel can audit the spend.
+    #[test]
+    fn zswap_state_to_offer_creates_transient_for_zero_value_matching_pair() {
+        let wallet_cpk = dummy_coin_public_key(0xAA);
+        let coin = dummy_coin_info(0, 9);
+        let mut state = CompactZswapLocalState::empty(wallet_cpk);
+        state
+            .inputs
+            .push(midnight_coin_structure::coin::QualifiedInfo {
+                nonce: coin.nonce,
+                type_: coin.type_,
+                value: coin.value,
+                mt_index: 0,
+            });
+        state.outputs.push(CompactZswapOutput {
+            coin_info: coin,
+            recipient: Recipient::Contract(dummy_contract_address(0xCC)),
+        });
+        let resolver =
+            create_encryption_public_key_resolver(wallet_cpk, BURN_ENCRYPTION_PUBLIC_KEY, None);
+        let mut rng = StdRng::seed_from_u64(0x13);
+        let offer = zswap_state_to_offer(&mut rng, &state, &resolver, None)
+            .unwrap()
+            .expect("zero-value matched pair still produces an offer");
+        assert_eq!(offer.transient.len(), 1);
+        assert_eq!(offer.inputs.len(), 0);
+        assert_eq!(offer.outputs.len(), 0);
+    }
 }
