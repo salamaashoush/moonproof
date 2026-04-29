@@ -39,6 +39,8 @@ chrono = { workspace = true }
 hex = { workspace = true }
 rand = { workspace = true }
 zeroize = { workspace = true }
+sha2 = { workspace = true }
+minisign-verify = { workspace = true }
 
 [dev-dependencies]
 tempfile = { workspace = true }

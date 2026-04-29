@@ -1,0 +1,96 @@
+name: verify-pins
+
+on:
+  pull_request:
+    paths:
+      - tools/upstream-pins.toml
+      - tools/moonproof-pubkey.pub
+      - .github/workflows/verify-pins.yml
+  push:
+    branches: [main]
+    paths:
+      - tools/upstream-pins.toml
+      - tools/moonproof-pubkey.pub
+
+jobs:
+  verify-signed-pins:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install minisign
+        run: sudo apt-get update && sudo apt-get install -y minisign
+
+      - name: Refuse pin entries with empty signatures
+        # Reads tools/upstream-pins.toml + asserts every entry that
+        # has a non-empty `sha256` also has a non-empty `minisign`.
+        # Bootstrap rows (sha256 == "") are skipped — they're flagged
+        # by `toolchain verify` at runtime instead.
+        run: |
+          python3 - <<'PY'
+          import sys, tomllib
+          path = "tools/upstream-pins.toml"
+          with open(path, "rb") as f:
+              pins = tomllib.load(f)
+          missing = []
+          def walk(prefix, table):
+              for k, v in table.items():
+                  if isinstance(v, dict):
+                      if "sha256" in v:
+                          if v.get("sha256") and not v.get("minisign"):
+                              missing.append(f"{prefix}.{k}")
+                      else:
+                          walk(f"{prefix}.{k}", v)
+          for top, body in pins.items():
+              walk(top, body if isinstance(body, dict) else {})
+          if missing:
+              print("error: pin entries with sha256 but empty minisign:", file=sys.stderr)
+              for m in missing:
+                  print(f"  {m}", file=sys.stderr)
+              sys.exit(1)
+          print(f"verified {path}: every set sha256 has a signature")
+          PY
+
+      - name: Re-verify each minisign signature against the committed pubkey
+        # Walk the pin manifest, decode every non-empty `minisign`
+        # blob via the minisign CLI, assert it verifies against
+        # tools/moonproof-pubkey.pub. The signed payload is the
+        # base64 of the `<artefact-url>` itself (we don't fetch the
+        # artefact in CI — that's the runtime CLI's job).
+        run: |
+          python3 - <<'PY'
+          import sys, subprocess, tempfile, tomllib
+          path = "tools/upstream-pins.toml"
+          with open(path, "rb") as f:
+              pins = tomllib.load(f)
+          checked = 0
+          failures = []
+          def walk(prefix, table):
+              global checked
+              for k, v in table.items():
+                  if isinstance(v, dict):
+                      if "minisign" in v and v.get("minisign"):
+                          # The signed payload is the artefact URL.
+                          payload = v.get("url", "").encode()
+                          sig = v.get("minisign")
+                          with tempfile.NamedTemporaryFile() as p, tempfile.NamedTemporaryFile(suffix=".minisig", mode="w") as s:
+                              p.write(payload); p.flush()
+                              s.write(f"untrusted comment: pin\nsignature: {sig}\n"); s.flush()
+                              r = subprocess.run(
+                                  ["minisign", "-V", "-p", "tools/moonproof-pubkey.pub", "-x", s.name, "-m", p.name],
+                                  capture_output=True,
+                              )
+                              checked += 1
+                              if r.returncode != 0:
+                                  failures.append(f"{prefix}.{k}: {r.stderr.decode().strip()}")
+                      else:
+                          walk(f"{prefix}.{k}", v)
+          for top, body in pins.items():
+              walk(top, body if isinstance(body, dict) else {})
+          if failures:
+              print("error: minisign verification failed:", file=sys.stderr)
+              for f in failures:
+                  print(f"  {f}", file=sys.stderr)
+              sys.exit(1)
+          print(f"verified {checked} signed pin entries against tools/moonproof-pubkey.pub")
+          PY

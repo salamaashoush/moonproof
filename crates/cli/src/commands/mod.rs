@@ -15,6 +15,7 @@ mod completions;
 mod config;
 mod dev;
 mod keystore;
+mod toolchain;
 mod version;
 mod wallet;
 
@@ -33,10 +34,10 @@ pub fn dispatch(cli: Cli) -> Result<()> {
         Command::Config(args) => config::run(args),
         Command::Wallet(args) => wallet::run(args),
         Command::Keystore(args) => keystore::run(args),
+        Command::Toolchain(args) => toolchain::run(args),
 
         Command::Init(_) => not_yet_wired("init"),
         Command::Faucet(_) => not_yet_wired("faucet"),
-        Command::Toolchain(_) => not_yet_wired("toolchain"),
         Command::Doctor(_) => not_yet_wired("doctor"),
     }
 }

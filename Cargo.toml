@@ -110,6 +110,9 @@ dirs = "6"
 # Echo-suppressed password prompts.
 rpassword = "7"
 
+# Minisign signature verification for tools/upstream-pins.toml entries.
+minisign-verify = "0.2"
+
 
 # Utilities
 lru = "0.12"
