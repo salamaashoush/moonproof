@@ -2,12 +2,18 @@
 
 > **Read [RULES.md](RULES.md) and [VISION.md](VISION.md) first.** RULES are non-negotiable. VISION is the big picture. This file is the live "where are we right now" snapshot — updated continuously during a session, finalized at session end.
 
-**Last updated**: 2026-04-25 (Phase 7 follow-ups round 5 — vault + registry contracts landed, `ContractInputContext` wired through call-tx pipeline, registry private-state round-trip live test).
+**Last updated**: 2026-04-29 (Phase 6 IR-coverage closure — zswap-witness bridge + max-sizeof VM wrapper landed; container descriptors + Expression::ContractCall closed-by-language-constraint).
 
 ## TL;DR for the next session
 
 1. **Workspace builds clean on `ledger-8` branch.** All `midnight-ledger.git` deps pinned to `branch = "ledger-8"`. Don't switch back to `main`.
-2. **629 unit + integration tests pass, 25 ignored** (up from 572 / 20 at the start of round 4 — **+57 new tests** + 5 new live-harness tests). `cargo fmt --all -- --check` clean; `cargo clippy --workspace --all-targets` zero errors.
+2. **685 unit + integration tests pass, 25 ignored** (up from 679 at the start of Phase 6 — **+6 new tests** from the IR-coverage closing slice). `cargo fmt --all -- --check` clean; `cargo clippy -p moonproof-runtime -p moonproof-runtime-ir -p moonproof-ffi-uniffi -p moonproof-native-runtime --tests --all-targets` has no new errors (pre-existing `large size difference between variants` in `runtime-ir` stays).
+3. **Phase 6 IR-coverage closed.** Every IR shape compactc 0.30.0 can author is now handled by the IR-driver. The two language-constraint gaps (`Expression::ContractCall`, container descriptors at the circuit boundary) are reachable only if a future compactc unblocks the source-level constructs — the driver's defensive `Unimplemented` arms stay in place as guardrails. See `docs/IR_COVERAGE.md` "Phase 6 closing slice" for the per-gap rundown.
+4. **Latest commits** (5 landed on `main` this session, all pushed):
+   - `e983344` feat(ir): bridge zswap-kernel witnesses into CompactZswapLocalState — `eval_call`'s `class=witness` path materializes typed `CompactZswapOutput` / `QualifiedInfo` records into `state.next_zswap_local_state`. Lights up the strong asserts on mint+vault offline tests (offer presence, new_coins, ciphertext-decrypt, missing-anchor diagnostic).
+   - `36d5aad` feat(ir): close max-sizeof aligned-value VM wrapper — `decode_int_arg` gains `vm: max-sizeof` and `vm: add` arms; new `synthetic_max_sizeof.{compact,json}` fixture exercising `List<Uint<64>>.head()`.
+   - `32f902a` / `a6b0497` docs(ir): close container-descriptors + Expression::ContractCall gaps — both blocked at compactc level with explicit "ordinary Compact type" / "cross-contract calls are not yet supported" diagnostics.
+   - `c167b89` docs: IR_COVERAGE Phase 6 closing slice rollup.
 3. **Phase 7 is shipped — full breadth.** Contract runtime is feature-complete for downstream Rust apps that want to deploy + call any of {counter, mint, vault, registry}, call every circuit, observe state via the sync driver, transfer custom-color shielded coins, run insert/remove/replace maintenance txs, and export/import the private state with a passphrase. Vault exercises the shielded-input flow (the contract spends a previously-deposited coin); registry exercises the witness-based private-state flow (`PrivateState = u64` round-tripping across calls via the runtime's `PrivateStateSerializer`).
 4. **What landed**:
    - `FeeBalancingConfig` + `apply_fee_balancing` at preimage stage — wired into `UnprovenDeployTxOptions` + `UnprovenCallTxOptions` + `DeployContractOptions`. `balance_dust_fee` promoted to `pub` in `moonproof_wallet::facade`.
@@ -87,20 +93,13 @@ All items from the previous "NOT landed" list landed in this session. The contra
 
 ### Recommended resumption order for the next session
 
-Phase 7 is ✅ — the contract runtime has a working end-to-end test against the live harness. Remaining work is incremental. Suggested order:
+Phase 6 IR-coverage is ✅; Phase 7 contract runtime is ✅. Remaining work is incremental. Suggested order:
 
-1. **Port TS test files** (rule 4). Biggest outstanding test-coverage gap. Several of the items (e.g. `errors.test.ts`, `tx-interfaces.test.ts`, `utils/*.test.ts`) are mechanical and fast. Run against a stub providers bundle; no harness needed for most.
-2. **Scoped transactions** (item 1 above). Useful once a real app starts using the runtime.
-3. **`zswap_state_to_offer`** + first zswap-aware contract fixture. Needed before any contract that mints/spends shielded coins can be ported. Unblocks a mint-contract deploy that would in turn unblock the shielded-live-submission gap tracked in "Open questions §1".
-4. **Gather→Verify for `Popeq`-emitting circuits.** Low priority until a specific contract needs it.
-
-Completely outside Phase 7 but worth watching: the shielded live-harness submission skip (Open questions §1) will clear naturally once a mint contract ships.
-4. **`MaintenanceUpdate` construction** — complete the maintenance-tx variants.
-5. **`zswap_state_to_offer`** + non-stateless contract support.
-6. **Scoped transactions** (`transaction.rs` + `internal/transaction.rs`).
-7. **`get_unshielded_balances.rs`** — thin wrapper.
-8. **`sync.rs` long-lived driver**.
-9. **Every TS test port** — one Rust test per TS test.
+1. **Live-harness shielded mint** — re-run `mint_then_genesis_wallet_observes_shielded_coin` and the strict "merkle tree advanced by 1" assert against the live harness. The pre-Phase-6 weakening was driven by the missing zswap-witness bridge; with `e983344` landed, the live test should now pass the strong assertion. If the wallet-indexer flake fires again, the workaround (`docker restart midnight-indexer`) is documented above.
+2. **Port TS test files** (rule 4). Biggest outstanding test-coverage gap. Several of the items (e.g. `errors.test.ts`, `tx-interfaces.test.ts`, `utils/*.test.ts`) are mechanical and fast. Run against a stub providers bundle; no harness needed for most.
+3. **Scoped transactions** (`transaction.rs` + `internal/transaction.rs`). Useful once a real app starts using the runtime.
+4. **`MaintenanceUpdate` construction** — complete the maintenance-tx variants. Currently behind a `not yet implemented` error inside the pre-condition-validated entry points.
+5. **Gather→Verify for `Popeq`-emitting circuits.** Low priority until a specific contract needs it.
 
 ## How to call a contract from downstream code
 
