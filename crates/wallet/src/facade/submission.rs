@@ -131,7 +131,22 @@ pub async fn submit_finalized<C: NodeClient>(
     client
         .send_and_wait_for(bytes, options.stage)
         .await
-        .map_err(|e| WalletError::Serialization(format!("submit_finalized: {e}")))
+        .map_err(|e| WalletError::Serialization(format_node_error_chain("submit_finalized", &e)))
+}
+
+/// Render a [`moonproof_node_client::NodeClientError`] including its
+/// nested `source` chain. The default `Display` only renders the top
+/// variant — the `TransactionInvalid { source: Some(_) }` payload
+/// carries the actual chain rejection reason there.
+fn format_node_error_chain(prefix: &str, err: &moonproof_node_client::NodeClientError) -> String {
+    use std::error::Error;
+    let mut s = format!("{prefix}: {err}");
+    let mut current: Option<&dyn Error> = err.source();
+    while let Some(c) = current {
+        s.push_str(&format!("; caused by: {c}"));
+        current = c.source();
+    }
+    s
 }
 
 /// Fetch [`LedgerParameters`] from the indexer's `block(None)` query

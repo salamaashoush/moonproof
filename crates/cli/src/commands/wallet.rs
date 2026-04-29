@@ -1,11 +1,4 @@
 //! `moonproof wallet` subcommand handlers.
-//!
-//! Slice 8a wires lifecycle commands that operate on local on-disk
-//! state only: new, list, show, export-pubkeys. Day-to-day commands
-//! (address / balance / transfer / register-dust), keychain
-//! lock/unlock, account sub-tree, rename / delete, and import paths
-//! land in subsequent commits and currently bail with a clear
-//! "not yet wired" diagnostic.
 
 use anyhow::{Context, Result};
 use moonproof_keystore::format::{self as ks_format, KeystoreBody, KeystoreFile};
@@ -25,7 +18,7 @@ use crate::cli::{
 use crate::config::{edit as config_edit, paths as config_paths, resolver};
 use crate::wallet::{derive, paths, prompt};
 
-pub fn run(args: WalletArgs) -> Result<()> {
+pub fn run(args: WalletArgs, no_keychain: bool) -> Result<()> {
     match args.command {
         WalletCommand::New(a) => new(&a),
         WalletCommand::List(a) => list(&a),
@@ -37,11 +30,19 @@ pub fn run(args: WalletArgs) -> Result<()> {
         WalletCommand::Unlock(a) => unlock(&a),
         WalletCommand::Lock(a) => lock(&a),
         WalletCommand::Address(a) => address(&a),
-        WalletCommand::Balance(a) => balance(&a),
-        WalletCommand::Transfer(a) => transfer(&a),
-        WalletCommand::RegisterDust(a) => register_dust(&a),
+        WalletCommand::Balance(a) => run_async(balance(a, no_keychain)),
+        WalletCommand::Transfer(a) => run_async(transfer(a, no_keychain)),
+        WalletCommand::RegisterDust(a) => run_async(register_dust(a, no_keychain)),
         WalletCommand::Account(a) => account(a),
     }
+}
+
+fn run_async<F: std::future::Future<Output = Result<()>>>(fut: F) -> Result<()> {
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .context("building tokio runtime")?;
+    rt.block_on(fut)
 }
 
 // ---------------------------------------------------------------- new
@@ -492,16 +493,288 @@ fn default_keystore_from_config() -> Option<String> {
     resolved.merged.wallet?.default_keystore
 }
 
-fn balance(_args: &WalletBalanceArgs) -> Result<()> {
-    bail_not_wired("wallet balance")
+async fn balance(args: WalletBalanceArgs, no_keychain: bool) -> Result<()> {
+    use crate::wallet::{chain, unlock as ks_unlock};
+
+    let name = resolve_keystore_name(args.keystore.as_deref())?;
+    let unlocked = ks_unlock::unlock_keystore(&name, no_keychain)?;
+    let network = chain::resolve_network(args.network.as_deref())?;
+
+    let wallet =
+        ks_unlock::with_seed_bytes(&unlocked, |seed| chain::derive_wallet(seed, &network))?;
+    let node = chain::connect_node(&network).await?;
+    let session = chain::WalletSession {
+        network,
+        wallet,
+        node,
+    };
+    let synced = chain::sync_wallet(&session).await?;
+
+    print_balance(&unlocked, &session, &synced);
+    Ok(())
 }
 
-fn transfer(_args: &WalletTransferArgs) -> Result<()> {
-    bail_not_wired("wallet transfer")
+fn print_balance(
+    unlocked: &crate::wallet::unlock::UnlockedKeystore,
+    session: &crate::wallet::chain::WalletSession,
+    synced: &crate::wallet::chain::SyncedWallet,
+) {
+    use moonproof_wallet::TokenType;
+
+    let native = TokenType::new("native");
+    let unshielded_summary = synced.facade.unshielded.balance_for(&native);
+    let dust_balance = moonproof_wallet::dust_wallet_balance(&synced.facade.dust, synced.block_ts);
+    let shielded_balance = moonproof_wallet::shielded::wallet_balance(
+        &synced.facade.shielded,
+        &session.wallet.zswap_secret_keys(),
+    );
+    let progress = synced.facade.progress();
+
+    println!(
+        "keystore:   {} ({:?}, {})",
+        unlocked.file.name,
+        unlocked.scope,
+        unlocked.path.display()
+    );
+    println!(
+        "unlock:     {}",
+        if unlocked.from_keychain {
+            "OS keychain"
+        } else {
+            "password prompt"
+        }
+    );
+    println!(
+        "network:    {} ({})",
+        session.network.name, session.network.chain_kind
+    );
+    if let Some(prover) = &session.network.proof_server_url {
+        println!("prover:     local (configured remote: {prover})");
+    } else {
+        println!("prover:     local");
+    }
+    println!("address:    {}", session.wallet.bech32_address);
+    println!(
+        "synced:     applied={} highest={} connected={}",
+        progress.min_applied_index(),
+        progress.max_highest_index(),
+        progress.is_connected()
+    );
+    println!();
+    println!(
+        "NIGHT:      available={} pending={}",
+        unshielded_summary.available, unshielded_summary.pending
+    );
+    println!("DUST:       available={dust_balance}");
+    if shielded_balance.is_empty() {
+        println!("shielded:   (no coins)");
+    } else {
+        println!("shielded:");
+        for (token, summary) in &shielded_balance {
+            println!(
+                "  {} available={} pending={}",
+                hex::encode(token.0 .0),
+                summary.available,
+                summary.pending
+            );
+        }
+    }
 }
 
-fn register_dust(_args: &WalletRegisterDustArgs) -> Result<()> {
-    bail_not_wired("wallet register-dust")
+async fn transfer(args: WalletTransferArgs, no_keychain: bool) -> Result<()> {
+    use crate::wallet::{chain, unlock as ks_unlock};
+    use moonproof_wallet::{
+        build_facade_transfer_recipe, CombinedTokenTransfer, TokenType, TransferOptions,
+        TransferSigningKeys, UnshieldedTokenTransfer,
+    };
+
+    let name = resolve_keystore_name(args.keystore.as_deref())?;
+    let unlocked = ks_unlock::unlock_keystore(&name, no_keychain)?;
+    let network = chain::resolve_network(None)?;
+
+    let token = match args.token.as_str() {
+        "NIGHT" | "night" | "native" => TokenType::new("native"),
+        "DUST" | "dust" => anyhow::bail!(
+            "dust transfers are paid as fees, not user-initiated transfers; pass --token NIGHT or a custom token type hex"
+        ),
+        hex_str => parse_hex_token_label(hex_str)?,
+    };
+    let recipient_owner = decode_unshielded_recipient(&args.address)?;
+
+    let wallet =
+        ks_unlock::with_seed_bytes(&unlocked, |seed| chain::derive_wallet(seed, &network))?;
+    let node = chain::connect_node(&network).await?;
+    let session = chain::WalletSession {
+        network,
+        wallet,
+        node,
+    };
+    let synced = chain::sync_wallet(&session).await?;
+
+    let zswap_keys = session.wallet.zswap_secret_keys();
+    let dust_sk = session.wallet.dust_secret_key();
+    let keys = TransferSigningKeys {
+        shielded_secret_keys: &zswap_keys,
+        dust_secret_key: &dust_sk,
+        night_signing_key: &session.wallet.signing_key,
+        night_verifying_key: &session.wallet.verifying_key,
+        sender_owner: session.wallet.owner_bytes(),
+    };
+    let outputs = vec![CombinedTokenTransfer::Unshielded(vec![
+        UnshieldedTokenTransfer {
+            token_type: token,
+            recipient: recipient_owner,
+            amount: args.amount,
+        },
+    ])];
+
+    let block_ts = synced.block_ts;
+    let ttl = chain::ttl_from(block_ts);
+    let options = TransferOptions {
+        ttl,
+        current_time: block_ts,
+        pay_fees: true,
+    };
+
+    if let Some(memo) = &args.memo {
+        // ledger-8 unshielded transfers carry no chain-visible memo
+        // channel; refusing prevents silent data loss.
+        anyhow::bail!(
+            "wallet transfer --memo is not supported on this protocol version (memo={memo:?})"
+        );
+    }
+
+    let mut rng = rand::rngs::OsRng;
+    let (recipe, _) =
+        build_facade_transfer_recipe(&mut rng, synced.facade.clone(), &outputs, &keys, &options)
+            .map_err(|e| anyhow::anyhow!("build_facade_transfer_recipe: {e}"))?;
+
+    let stage = chain::wait_mode_to_stage(args.wait);
+    let event = chain::submit_signed_recipe(&session, recipe, stage).await?;
+
+    print_submission_event(&event);
+    Ok(())
+}
+
+fn print_submission_event(event: &moonproof_node_client::SubmissionEvent) {
+    use moonproof_node_client::SubmissionEvent;
+    match event {
+        SubmissionEvent::Submitted { tx_hash, .. } => {
+            println!("submitted: tx_hash={tx_hash}");
+        }
+        SubmissionEvent::InBlock {
+            tx_hash,
+            block_hash,
+            block_height,
+            ..
+        } => {
+            println!("in-block:  tx_hash={tx_hash} block={block_hash} height={block_height}");
+        }
+        SubmissionEvent::Finalized {
+            tx_hash,
+            block_hash,
+            block_height,
+            ..
+        } => {
+            println!("finalized: tx_hash={tx_hash} block={block_hash} height={block_height}");
+        }
+    }
+}
+
+/// `TokenType` is the on-chain hex label string the SDK uses (e.g.
+/// `"native"` for NIGHT). For non-native tokens, we accept either a
+/// canonical hex string or a label that already passes through —
+/// `TokenType::new` doesn't validate, so a 64-char hex string is
+/// accepted as-is.
+fn parse_hex_token_label(value: &str) -> Result<moonproof_wallet::TokenType> {
+    let trimmed = value.trim_start_matches("0x");
+    if trimmed.is_empty() {
+        anyhow::bail!("token label is empty");
+    }
+    if !trimmed.chars().all(|c| c.is_ascii_hexdigit()) {
+        anyhow::bail!(
+            "token label `{value}` is neither `NIGHT`/`native` nor a hex-encoded token type"
+        );
+    }
+    Ok(moonproof_wallet::TokenType::new(trimmed.to_owned()))
+}
+
+fn decode_unshielded_recipient(bech32_str: &str) -> Result<[u8; 32]> {
+    let addr = moonproof_wallet::address::UnshieldedAddress::parse(bech32_str).map_err(|e| {
+        anyhow::anyhow!("address `{bech32_str}` is not a valid unshielded address: {e}")
+    })?;
+    Ok(addr.0)
+}
+
+async fn register_dust(args: WalletRegisterDustArgs, no_keychain: bool) -> Result<()> {
+    use crate::wallet::{chain, unlock as ks_unlock};
+    use midnight_ledger::dust::DustPublicKey;
+    use moonproof_wallet::{build_registration_recipe, RegistrationParams};
+
+    let name = resolve_keystore_name(args.keystore.as_deref())?;
+    let unlocked = ks_unlock::unlock_keystore(&name, no_keychain)?;
+    let network = chain::resolve_network(None)?;
+
+    let wallet =
+        ks_unlock::with_seed_bytes(&unlocked, |seed| chain::derive_wallet(seed, &network))?;
+    let node = chain::connect_node(&network).await?;
+    let session = chain::WalletSession {
+        network,
+        wallet,
+        node,
+    };
+    let synced = chain::sync_wallet(&session).await?;
+
+    let candidates: Vec<_> = synced
+        .facade
+        .unshielded
+        .available()
+        .filter(|u| !u.meta.registered_for_dust_generation)
+        .cloned()
+        .collect();
+    if candidates.is_empty() {
+        println!("nothing to register: every available NIGHT UTXO is already generating DUST");
+        return Ok(());
+    }
+
+    let dust_sk = session.wallet.dust_secret_key();
+    let dust_pk = DustPublicKey::from(dust_sk);
+    let block_ts = synced.block_ts;
+    let ttl = chain::ttl_from(block_ts);
+    let params = RegistrationParams {
+        night_signing_key: &session.wallet.signing_key,
+        night_verifying_key: &session.wallet.verifying_key,
+        ttl,
+        current_time: block_ts,
+    };
+
+    let mut rng = rand::rngs::OsRng;
+    let (signed, _) = build_registration_recipe(
+        &mut rng,
+        synced.facade.clone(),
+        &candidates,
+        dust_pk,
+        &params,
+    )
+    .map_err(|e| anyhow::anyhow!("build_registration_recipe: {e}"))?;
+
+    let stage = moonproof_node_client::SubmissionStage::InBlock;
+    let event = chain::submit_signed_recipe(&session, signed.recipe, stage).await?;
+
+    println!("registered {} UTXO(s)", candidates.len());
+    print_submission_event(&event);
+    Ok(())
+}
+
+fn resolve_keystore_name(arg: Option<&str>) -> Result<String> {
+    if let Some(n) = arg {
+        return Ok(n.to_owned());
+    }
+    default_keystore_from_config().ok_or_else(|| {
+        anyhow::anyhow!(
+            "no keystore selected; pass --keystore <name> or set [wallet] default_keystore in moonproof.toml"
+        )
+    })
 }
 
 // ---------------------------------------------------------------- account sub-tree
