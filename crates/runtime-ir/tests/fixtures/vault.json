@@ -277,6 +277,7 @@
     {
       "name": "some",
       "internal-name": "some",
+      "internal-uniq": 20,
       "exported": false,
       "pure": true,
       "proof": false,
@@ -416,6 +417,7 @@
     {
       "name": "none",
       "internal-name": "none",
+      "internal-uniq": 19,
       "exported": false,
       "pure": true,
       "proof": false,
@@ -551,6 +553,7 @@
     {
       "name": "left",
       "internal-name": "left",
+      "internal-uniq": 12,
       "exported": false,
       "pure": true,
       "proof": false,
@@ -696,6 +699,7 @@
     {
       "name": "right",
       "internal-name": "right",
+      "internal-uniq": 21,
       "exported": false,
       "pure": true,
       "proof": false,
@@ -841,6 +845,7 @@
     {
       "name": "receiveShielded",
       "internal-name": "receiveShielded",
+      "internal-uniq": 14,
       "exported": false,
       "pure": false,
       "proof": false,
@@ -939,12 +944,15 @@
                 "value": {
                   "expr": "call",
                   "function": "right",
+                  "function-uniq": 21,
                   "arguments": [
                     {
                       "expr": "adt-op",
                       "adt": "Kernel",
                       "operation": "self",
                       "op-class": "read",
+                      "op-class-coin-index": null,
+                      "op-class-recipient-index": null,
                       "field": "kernel",
                       "field-path": [
                       ],
@@ -998,6 +1006,7 @@
                     "value": {
                       "expr": "call",
                       "function": "createZswapOutput",
+                      "function-uniq": 22,
                       "arguments": [
                         {
                           "expr": "var",
@@ -1025,6 +1034,7 @@
                         "value": {
                           "expr": "call",
                           "function": "coinCommitment",
+                          "function-uniq": 17,
                           "arguments": [
                             {
                               "expr": "var",
@@ -1044,6 +1054,8 @@
                           "adt": "Kernel",
                           "operation": "claimZswapCoinReceive",
                           "op-class": "update",
+                          "op-class-coin-index": null,
+                          "op-class-recipient-index": null,
                           "field": "kernel",
                           "field-path": [
                           ],
@@ -1134,6 +1146,7 @@
     {
       "name": "sendShielded",
       "internal-name": "sendShielded",
+      "internal-uniq": 11,
       "exported": false,
       "pure": false,
       "proof": false,
@@ -1337,6 +1350,8 @@
               "adt": "Kernel",
               "operation": "self",
               "op-class": "read",
+              "op-class-coin-index": null,
+              "op-class-recipient-index": null,
               "field": "kernel",
               "field-path": [
               ],
@@ -1388,6 +1403,7 @@
                 "value": {
                   "expr": "call",
                   "function": "createZswapInput",
+                  "function-uniq": 26,
                   "arguments": [
                     {
                       "expr": "var",
@@ -1411,10 +1427,12 @@
                     "value": {
                       "expr": "call",
                       "function": "coinNullifier",
+                      "function-uniq": 15,
                       "arguments": [
                         {
                           "expr": "call",
                           "function": "downcastQualifiedCoin",
+                          "function-uniq": 18,
                           "arguments": [
                             {
                               "expr": "var",
@@ -1436,6 +1454,8 @@
                       "adt": "Kernel",
                       "operation": "claimZswapNullifier",
                       "op-class": "update",
+                      "op-class-coin-index": null,
+                      "op-class-recipient-index": null,
                       "field": "kernel",
                       "field-path": [
                       ],
@@ -1659,10 +1679,12 @@
                             {
                               "expr": "call",
                               "function": "upgradeFromTransient",
+                              "function-uniq": 23,
                               "arguments": [
                                 {
                                   "expr": "call",
                                   "function": "transientHash",
+                                  "function-uniq": 24,
                                   "arguments": [
                                     {
                                       "expr": "tuple",
@@ -1686,6 +1708,7 @@
                                           "value": {
                                             "expr": "call",
                                             "function": "degradeToTransient",
+                                            "function-uniq": 25,
                                             "arguments": [
                                               {
                                                 "expr": "elt-ref",
@@ -1729,6 +1752,7 @@
                             "value": {
                               "expr": "call",
                               "function": "createZswapOutput",
+                              "function-uniq": 22,
                               "arguments": [
                                 {
                                   "expr": "var",
@@ -1756,6 +1780,7 @@
                                 "value": {
                                   "expr": "call",
                                   "function": "coinCommitment",
+                                  "function-uniq": 17,
                                   "arguments": [
                                     {
                                       "expr": "var",
@@ -1775,6 +1800,8 @@
                                   "adt": "Kernel",
                                   "operation": "claimZswapCoinSpend",
                                   "op-class": "update",
+                                  "op-class-coin-index": null,
+                                  "op-class-recipient-index": null,
                                   "field": "kernel",
                                   "field-path": [
                                   ],
@@ -1909,6 +1936,7 @@
                                   "value": {
                                     "expr": "call",
                                     "function": "coinCommitment",
+                                    "function-uniq": 17,
                                     "arguments": [
                                       {
                                         "expr": "var",
@@ -1928,6 +1956,8 @@
                                     "adt": "Kernel",
                                     "operation": "claimZswapCoinReceive",
                                     "op-class": "update",
+                                    "op-class-coin-index": null,
+                                    "op-class-recipient-index": null,
                                     "field": "kernel",
                                     "field-path": [
                                     ],
@@ -2118,6 +2148,7 @@
                                   {
                                     "expr": "call",
                                     "function": "none",
+                                    "function-uniq": 19,
                                     "arguments": [
                                     ]
                                   },
@@ -2196,10 +2227,12 @@
                                       {
                                         "expr": "call",
                                         "function": "upgradeFromTransient",
+                                        "function-uniq": 23,
                                         "arguments": [
                                           {
                                             "expr": "call",
                                             "function": "transientHash",
+                                            "function-uniq": 24,
                                             "arguments": [
                                               {
                                                 "expr": "tuple",
@@ -2223,6 +2256,7 @@
                                                     "value": {
                                                       "expr": "call",
                                                       "function": "degradeToTransient",
+                                                      "function-uniq": 25,
                                                       "arguments": [
                                                         {
                                                           "expr": "elt-ref",
@@ -2266,6 +2300,7 @@
                                       "value": {
                                         "expr": "call",
                                         "function": "createZswapOutput",
+                                        "function-uniq": 22,
                                         "arguments": [
                                           {
                                             "expr": "var",
@@ -2274,6 +2309,7 @@
                                           {
                                             "expr": "call",
                                             "function": "right",
+                                            "function-uniq": 21,
                                             "arguments": [
                                               {
                                                 "expr": "var",
@@ -2299,6 +2335,7 @@
                                           "value": {
                                             "expr": "call",
                                             "function": "coinCommitment",
+                                            "function-uniq": 17,
                                             "arguments": [
                                               {
                                                 "expr": "var",
@@ -2307,6 +2344,7 @@
                                               {
                                                 "expr": "call",
                                                 "function": "right",
+                                                "function-uniq": 21,
                                                 "arguments": [
                                                   {
                                                     "expr": "var",
@@ -2327,6 +2365,8 @@
                                                 "adt": "Kernel",
                                                 "operation": "claimZswapCoinSpend",
                                                 "op-class": "update",
+                                                "op-class-coin-index": null,
+                                                "op-class-recipient-index": null,
                                                 "field": "kernel",
                                                 "field-path": [
                                                 ],
@@ -2404,6 +2444,8 @@
                                                 "adt": "Kernel",
                                                 "operation": "claimZswapCoinReceive",
                                                 "op-class": "update",
+                                                "op-class-coin-index": null,
+                                                "op-class-recipient-index": null,
                                                 "field": "kernel",
                                                 "field-path": [
                                                 ],
@@ -2563,6 +2605,7 @@
                                                   {
                                                     "expr": "call",
                                                     "function": "some",
+                                                    "function-uniq": 20,
                                                     "arguments": [
                                                       {
                                                         "expr": "var",
@@ -2600,6 +2643,7 @@
     {
       "name": "downcastQualifiedCoin",
       "internal-name": "downcastQualifiedCoin",
+      "internal-uniq": 18,
       "exported": false,
       "pure": true,
       "proof": false,
@@ -2735,6 +2779,7 @@
     {
       "name": "coinCommitment",
       "internal-name": "coinCommitment",
+      "internal-uniq": 17,
       "exported": false,
       "pure": true,
       "proof": false,
@@ -2826,6 +2871,7 @@
         "value": {
           "expr": "call",
           "function": "persistentHash",
+          "function-uniq": 16,
           "arguments": [
             {
               "expr": "new",
@@ -2952,6 +2998,7 @@
     {
       "name": "coinNullifier",
       "internal-name": "coinNullifier",
+      "internal-uniq": 15,
       "exported": false,
       "pure": true,
       "proof": false,
@@ -3012,6 +3059,7 @@
         "value": {
           "expr": "call",
           "function": "persistentHash",
+          "function-uniq": 16,
           "arguments": [
             {
               "expr": "new",
@@ -3102,6 +3150,7 @@
     {
       "name": "deposit",
       "internal-name": "deposit",
+      "internal-uniq": 13,
       "exported": true,
       "pure": false,
       "proof": true,
@@ -3150,6 +3199,7 @@
             "value": {
               "expr": "call",
               "function": "receiveShielded",
+              "function-uniq": 14,
               "arguments": [
                 {
                   "expr": "var",
@@ -3172,6 +3222,7 @@
     {
       "name": "withdraw",
       "internal-name": "withdraw",
+      "internal-uniq": 10,
       "exported": true,
       "pure": false,
       "proof": true,
@@ -3323,6 +3374,7 @@
         "value": {
           "expr": "call",
           "function": "sendShielded",
+          "function-uniq": 11,
           "arguments": [
             {
               "expr": "var",
@@ -3331,6 +3383,7 @@
             {
               "expr": "call",
               "function": "left",
+              "function-uniq": 12,
               "arguments": [
                 {
                   "expr": "var",

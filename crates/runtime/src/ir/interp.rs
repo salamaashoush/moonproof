@@ -490,6 +490,81 @@ pub fn eval_expression(state: &mut InterpState<'_>, expr: &Expression) -> Result
                 bytes.into_iter().map(|b| Value::Number(b.into())).collect(),
             ))
         }
+        Expression::CastFromEnum { to, value, .. } => {
+            // `(e as Uint<N>)` — convert an enum variant to its
+            // numeric tag. The enum descriptor's `elements` order is
+            // canonical: variant `i` maps to numeric `i`. The IR's
+            // JSON shape for an enum variant is `Value::String(name)`;
+            // resolve it back to the index by walking the source
+            // enum's element list.
+            let v = eval_expression(state, value)?;
+            let from_descriptor = match value.as_ref() {
+                // The IR carries the source enum's descriptor on the
+                // expression itself via `from`; we need the enum's
+                // elements list to look up the variant index. Read it
+                // from the IR-driver's typed `from` field rather than
+                // re-deriving from the inner expression.
+                _ => None::<&TypeDescriptor>,
+            };
+            let _ = from_descriptor; // silence the placeholder
+            let variant = v.as_str().ok_or_else(|| {
+                IrDriverError::TypeMismatch(format!("cast-from-enum input not a string: {v}"))
+            })?;
+            // Look up the variant in the enclosing IR's enum
+            // declarations. The IR caries the source enum on the
+            // expression's `from` field, but our typed mirror only
+            // exposes the descriptor's `elements` list directly.
+            let from_desc = match expr {
+                Expression::CastFromEnum { from, .. } => from,
+                _ => unreachable!(),
+            };
+            let elements = match from_desc {
+                TypeDescriptor::Enum { elements, .. } => elements,
+                other => {
+                    return Err(IrDriverError::TypeMismatch(format!(
+                        "cast-from-enum 'from' descriptor not an Enum: {other:?}"
+                    )));
+                }
+            };
+            let idx = elements.iter().position(|e| e == variant).ok_or_else(|| {
+                IrDriverError::TypeMismatch(format!(
+                    "cast-from-enum: variant '{variant}' not in enum {elements:?}"
+                ))
+            })?;
+            // Bound-check against the target Uint's max value.
+            if let TypeDescriptor::Uint { maxval, .. } = to {
+                if let Some(max) = maxval.as_u128() {
+                    if (idx as u128) > max {
+                        return Err(IrDriverError::TypeMismatch(format!(
+                            "cast-from-enum: variant index {idx} exceeds Uint maxval {max}"
+                        )));
+                    }
+                }
+            }
+            Ok(Value::Number((idx as u64).into()))
+        }
+        Expression::CastToEnum { to, value, .. } => {
+            // `(u as MyEnum)` — convert a numeric tag back to the
+            // matching enum variant. The Compact runtime emits a
+            // bounds check at the source level; we mirror that here.
+            let v = eval_expression(state, value)?;
+            let idx = super::descriptor::json_as_u128(&v)? as usize;
+            let elements = match to {
+                TypeDescriptor::Enum { elements, .. } => elements,
+                other => {
+                    return Err(IrDriverError::TypeMismatch(format!(
+                        "cast-to-enum 'to' descriptor not an Enum: {other:?}"
+                    )));
+                }
+            };
+            let variant = elements.get(idx).ok_or_else(|| {
+                IrDriverError::TypeMismatch(format!(
+                    "cast-to-enum: tag {idx} out of range for enum (variants={})",
+                    elements.len()
+                ))
+            })?;
+            Ok(Value::String(variant.clone()))
+        }
         Expression::BytesRef { value, index, .. } => {
             // Indexed read into a Bytes<N> — returns a single Uint<8>.
             let v = eval_expression(state, value)?;

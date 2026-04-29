@@ -163,6 +163,7 @@ const ALL_FIXTURES: &[&str] = &[
     "issuer_registry",
     "revocation_registry",
     "identity_registry",
+    "synthetic_enum_casts",
 ];
 
 #[test]

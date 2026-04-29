@@ -1,0 +1,24 @@
+// Synthetic — exercises Expression::CastFromEnum and CastToEnum.
+//
+// `as` between an enum type and Uint<8> is the only way to surface
+// these expression variants in the runtime-ir.json. Compactc lowers
+// `(e as Uint<8>)` to cast-from-enum and `(u as Color)` to
+// cast-to-enum.
+import CompactStandardLibrary;
+
+enum Color { Red, Green, Blue }
+
+export ledger last_color: Color;
+export ledger last_index: Uint<8>;
+
+// cast-from-enum: lowers to Expression::CastFromEnum.
+// Returns the numeric tag of the enum variant.
+export circuit color_to_index(c: Color): [] {
+  last_index = disclose(c as Uint<8>);
+}
+
+// cast-to-enum: lowers to Expression::CastToEnum.
+// Goes the other way — turns a numeric tag back into the enum.
+export circuit index_to_color(i: Uint<8>): [] {
+  last_color = disclose(i as Color);
+}

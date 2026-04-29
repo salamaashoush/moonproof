@@ -203,6 +203,7 @@
     {
       "name": "left",
       "internal-name": "left",
+      "internal-uniq": 2,
       "exported": false,
       "pure": true,
       "proof": false,
@@ -348,6 +349,7 @@
     {
       "name": "tokenType",
       "internal-name": "tokenType",
+      "internal-uniq": 6,
       "exported": false,
       "pure": true,
       "proof": false,
@@ -385,6 +387,7 @@
         "value": {
           "expr": "call",
           "function": "persistentCommit",
+          "function-uniq": 7,
           "arguments": [
             {
               "expr": "tuple",
@@ -421,6 +424,7 @@
     {
       "name": "mintShieldedToken",
       "internal-name": "mintShieldedToken",
+      "internal-uniq": 1,
       "exported": false,
       "pure": false,
       "proof": false,
@@ -593,6 +597,7 @@
                 {
                   "expr": "call",
                   "function": "tokenType",
+                  "function-uniq": 6,
                   "arguments": [
                     {
                       "expr": "var",
@@ -603,6 +608,8 @@
                       "adt": "Kernel",
                       "operation": "self",
                       "op-class": "read",
+                      "op-class-coin-index": null,
+                      "op-class-recipient-index": null,
                       "field": "kernel",
                       "field-path": [
                       ],
@@ -675,6 +682,8 @@
                   "adt": "Kernel",
                   "operation": "mintShielded",
                   "op-class": "update",
+                  "op-class-coin-index": null,
+                  "op-class-recipient-index": null,
                   "field": "kernel",
                   "field-path": [
                   ],
@@ -806,6 +815,7 @@
                 "value": {
                   "expr": "call",
                   "function": "createZswapOutput",
+                  "function-uniq": 5,
                   "arguments": [
                     {
                       "expr": "var",
@@ -833,6 +843,7 @@
                     "value": {
                       "expr": "call",
                       "function": "coinCommitment",
+                      "function-uniq": 3,
                       "arguments": [
                         {
                           "expr": "var",
@@ -855,6 +866,8 @@
                           "adt": "Kernel",
                           "operation": "claimZswapCoinSpend",
                           "op-class": "update",
+                          "op-class-coin-index": null,
+                          "op-class-recipient-index": null,
                           "field": "kernel",
                           "field-path": [
                           ],
@@ -968,6 +981,8 @@
                                 "adt": "Kernel",
                                 "operation": "self",
                                 "op-class": "read",
+                                "op-class-coin-index": null,
+                                "op-class-recipient-index": null,
                                 "field": "kernel",
                                 "field-path": [
                                 ],
@@ -1022,6 +1037,8 @@
                             "adt": "Kernel",
                             "operation": "claimZswapCoinReceive",
                             "op-class": "update",
+                            "op-class-coin-index": null,
+                            "op-class-recipient-index": null,
                             "field": "kernel",
                             "field-path": [
                             ],
@@ -1112,6 +1129,7 @@
     {
       "name": "coinCommitment",
       "internal-name": "coinCommitment",
+      "internal-uniq": 3,
       "exported": false,
       "pure": true,
       "proof": false,
@@ -1203,6 +1221,7 @@
         "value": {
           "expr": "call",
           "function": "persistentHash",
+          "function-uniq": 4,
           "arguments": [
             {
               "expr": "new",
@@ -1329,6 +1348,7 @@
     {
       "name": "mint",
       "internal-name": "mint",
+      "internal-uniq": 0,
       "exported": true,
       "pure": false,
       "proof": true,
@@ -1384,6 +1404,7 @@
             "value": {
               "expr": "call",
               "function": "mintShieldedToken",
+              "function-uniq": 1,
               "arguments": [
                 {
                   "expr": "var",
@@ -1400,6 +1421,7 @@
                 {
                   "expr": "call",
                   "function": "left",
+                  "function-uniq": 2,
                   "arguments": [
                     {
                       "expr": "var",

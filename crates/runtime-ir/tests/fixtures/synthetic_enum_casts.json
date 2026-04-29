@@ -1,0 +1,549 @@
+{
+  "schema-version": 1,
+  "compiler-version": "0.31.101",
+  "language-version": "0.23.101",
+  "runtime-version": "0.16.0",
+  "ledger": [
+    {
+      "name": "last_color",
+      "index": 0,
+      "exported": true,
+      "storage": "Cell",
+      "type": {
+        "type-name": "Enum",
+        "name": "Color",
+        "elements": [
+          "Red",
+          "Green",
+          "Blue"
+        ]
+      }
+    },
+    {
+      "name": "last_index",
+      "index": 1,
+      "exported": true,
+      "storage": "Cell",
+      "type": {
+        "type-name": "Uint",
+        "maxval": 255
+      }
+    }
+  ],
+  "witnesses": [
+  ],
+  "natives": [
+  ],
+  "kernels": [
+  ],
+  "circuits": [
+    {
+      "name": "color_to_index",
+      "internal-name": "color_to_index",
+      "internal-uniq": 2,
+      "exported": true,
+      "pure": false,
+      "proof": true,
+      "arguments": [
+        {
+          "name": "c",
+          "type": {
+            "type-name": "Enum",
+            "name": "Color",
+            "elements": [
+              "Red",
+              "Green",
+              "Blue"
+            ]
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "Tuple",
+        "types": [
+        ]
+      },
+      "body": {
+        "stmt": "seq",
+        "items": [
+          {
+            "stmt": "seq",
+            "items": [
+              {
+                "stmt": "const",
+                "binding": {
+                  "name": "tmp",
+                  "type": {
+                    "type-name": "Uint",
+                    "maxval": 255
+                  }
+                },
+                "value": {
+                  "expr": "cast-from-enum",
+                  "from": {
+                    "type-name": "Enum",
+                    "name": "Color",
+                    "elements": [
+                      "Red",
+                      "Green",
+                      "Blue"
+                    ]
+                  },
+                  "to": {
+                    "type-name": "Uint",
+                    "maxval": 255
+                  },
+                  "value": {
+                    "expr": "var",
+                    "name": "c"
+                  }
+                }
+              },
+              {
+                "stmt": "expr",
+                "value": {
+                  "expr": "adt-op",
+                  "adt": "Cell",
+                  "operation": "write",
+                  "op-class": "write",
+                  "op-class-coin-index": null,
+                  "op-class-recipient-index": null,
+                  "field": "last_index",
+                  "field-path": [
+                    {
+                      "kind": "literal",
+                      "index": 1
+                    }
+                  ],
+                  "arguments": [
+                    {
+                      "expr": "var",
+                      "name": "tmp"
+                    }
+                  ],
+                  "result-type": {
+                    "type-name": "Tuple",
+                    "types": [
+                    ]
+                  },
+                  "vm-ops": [
+                    {
+                      "op": "push",
+                      "storage": false,
+                      "value": {
+                        "vm": "state-value",
+                        "kind": "cell",
+                        "value": {
+                          "vm": "align",
+                          "value": 1,
+                          "bytes": 1
+                        }
+                      }
+                    },
+                    {
+                      "op": "push",
+                      "storage": true,
+                      "value": {
+                        "vm": "state-value",
+                        "kind": "cell",
+                        "value": {
+                          "vm": "ref",
+                          "type": {
+                            "type-name": "Uint",
+                            "maxval": 255
+                          },
+                          "value": {
+                            "expr": "var",
+                            "name": "tmp"
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "op": "ins",
+                      "cached": false,
+                      "n": 1
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "stmt": "expr",
+            "value": {
+              "expr": "tuple",
+              "items": [
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "index_to_color",
+      "internal-name": "index_to_color",
+      "internal-uniq": 1,
+      "exported": true,
+      "pure": false,
+      "proof": true,
+      "arguments": [
+        {
+          "name": "i",
+          "type": {
+            "type-name": "Uint",
+            "maxval": 255
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "Tuple",
+        "types": [
+        ]
+      },
+      "body": {
+        "stmt": "seq",
+        "items": [
+          {
+            "stmt": "seq",
+            "items": [
+              {
+                "stmt": "const",
+                "binding": {
+                  "name": "tmp",
+                  "type": {
+                    "type-name": "Enum",
+                    "name": "Color",
+                    "elements": [
+                      "Red",
+                      "Green",
+                      "Blue"
+                    ]
+                  }
+                },
+                "value": {
+                  "expr": "cast-to-enum",
+                  "from": {
+                    "type-name": "Uint",
+                    "maxval": 255
+                  },
+                  "to": {
+                    "type-name": "Enum",
+                    "name": "Color",
+                    "elements": [
+                      "Red",
+                      "Green",
+                      "Blue"
+                    ]
+                  },
+                  "value": {
+                    "expr": "var",
+                    "name": "i"
+                  }
+                }
+              },
+              {
+                "stmt": "expr",
+                "value": {
+                  "expr": "adt-op",
+                  "adt": "Cell",
+                  "operation": "write",
+                  "op-class": "write",
+                  "op-class-coin-index": null,
+                  "op-class-recipient-index": null,
+                  "field": "last_color",
+                  "field-path": [
+                    {
+                      "kind": "literal",
+                      "index": 0
+                    }
+                  ],
+                  "arguments": [
+                    {
+                      "expr": "var",
+                      "name": "tmp"
+                    }
+                  ],
+                  "result-type": {
+                    "type-name": "Tuple",
+                    "types": [
+                    ]
+                  },
+                  "vm-ops": [
+                    {
+                      "op": "push",
+                      "storage": false,
+                      "value": {
+                        "vm": "state-value",
+                        "kind": "cell",
+                        "value": {
+                          "vm": "align",
+                          "value": 0,
+                          "bytes": 1
+                        }
+                      }
+                    },
+                    {
+                      "op": "push",
+                      "storage": true,
+                      "value": {
+                        "vm": "state-value",
+                        "kind": "cell",
+                        "value": {
+                          "vm": "ref",
+                          "type": {
+                            "type-name": "Enum",
+                            "name": "Color",
+                            "elements": [
+                              "Red",
+                              "Green",
+                              "Blue"
+                            ]
+                          },
+                          "value": {
+                            "expr": "var",
+                            "name": "tmp"
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "op": "ins",
+                      "cached": false,
+                      "n": 1
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "stmt": "expr",
+            "value": {
+              "expr": "tuple",
+              "items": [
+              ]
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "descriptors": {
+    "0": {
+      "type-name": "Uint",
+      "maxval": 255
+    },
+    "1": {
+      "type-name": "Enum",
+      "name": "Color",
+      "elements": [
+        "Red",
+        "Green",
+        "Blue"
+      ]
+    },
+    "2": {
+      "type-name": "Uint",
+      "maxval": "18446744073709551615"
+    },
+    "3": {
+      "type-name": "Boolean"
+    },
+    "4": {
+      "type-name": "Bytes",
+      "length": 32
+    },
+    "5": {
+      "type-name": "Struct",
+      "name": "Either",
+      "elements": [
+        {
+          "name": "is_left",
+          "type": {
+            "type-name": "Boolean"
+          }
+        },
+        {
+          "name": "left",
+          "type": {
+            "type-name": "Bytes",
+            "length": 32
+          }
+        },
+        {
+          "name": "right",
+          "type": {
+            "type-name": "Bytes",
+            "length": 32
+          }
+        }
+      ]
+    },
+    "6": {
+      "type-name": "Uint",
+      "maxval": "340282366920938463463374607431768211455"
+    },
+    "7": {
+      "type-name": "Struct",
+      "name": "ContractAddress",
+      "elements": [
+        {
+          "name": "bytes",
+          "type": {
+            "type-name": "Bytes",
+            "length": 32
+          }
+        }
+      ]
+    }
+  },
+  "constructor": {
+    "arguments": [
+    ],
+    "initial-state": {
+      "kind": "array",
+      "items": [
+        {
+          "kind": "null"
+        },
+        {
+          "kind": "null"
+        }
+      ]
+    },
+    "init-ops": [
+      {
+        "expr": "adt-op",
+        "adt": "Cell",
+        "operation": "resetToDefault",
+        "op-class": "remove",
+        "field": "last_color",
+        "field-path": [
+          {
+            "kind": "literal",
+            "index": 0
+          }
+        ],
+        "arguments": [
+        ],
+        "result-type": {
+          "type-name": "Tuple",
+          "types": [
+          ]
+        },
+        "vm-ops": [
+          {
+            "op": "push",
+            "storage": false,
+            "value": {
+              "vm": "state-value",
+              "kind": "cell",
+              "value": {
+                "vm": "align",
+                "value": 0,
+                "bytes": 1
+              }
+            }
+          },
+          {
+            "op": "push",
+            "storage": true,
+            "value": {
+              "vm": "state-value",
+              "kind": "cell",
+              "value": {
+                "vm": "null",
+                "type": {
+                  "type-name": "Enum",
+                  "name": "Color",
+                  "elements": [
+                    "Red",
+                    "Green",
+                    "Blue"
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "op": "ins",
+            "cached": false,
+            "n": 1
+          }
+        ]
+      },
+      {
+        "expr": "adt-op",
+        "adt": "Cell",
+        "operation": "resetToDefault",
+        "op-class": "remove",
+        "field": "last_index",
+        "field-path": [
+          {
+            "kind": "literal",
+            "index": 1
+          }
+        ],
+        "arguments": [
+        ],
+        "result-type": {
+          "type-name": "Tuple",
+          "types": [
+          ]
+        },
+        "vm-ops": [
+          {
+            "op": "push",
+            "storage": false,
+            "value": {
+              "vm": "state-value",
+              "kind": "cell",
+              "value": {
+                "vm": "align",
+                "value": 1,
+                "bytes": 1
+              }
+            }
+          },
+          {
+            "op": "push",
+            "storage": true,
+            "value": {
+              "vm": "state-value",
+              "kind": "cell",
+              "value": {
+                "vm": "null",
+                "type": {
+                  "type-name": "Uint",
+                  "maxval": 255
+                }
+              }
+            }
+          },
+          {
+            "op": "ins",
+            "cached": false,
+            "n": 1
+          }
+        ]
+      }
+    ],
+    "register-operations": [
+      "color_to_index",
+      "index_to_color"
+    ],
+    "body": {
+      "stmt": "expr",
+      "value": {
+        "expr": "tuple",
+        "items": [
+        ]
+      }
+    }
+  },
+  "external-contracts": [
+  ],
+  "pure-circuits": [
+  ]
+}

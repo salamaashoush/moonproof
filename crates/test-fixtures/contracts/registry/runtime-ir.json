@@ -30,6 +30,7 @@
     {
       "name": "incrementBy",
       "internal-name": "incrementBy",
+      "internal-uniq": 0,
       "exported": true,
       "pure": false,
       "proof": true,
@@ -61,6 +62,7 @@
             "value": {
               "expr": "call",
               "function": "localCount",
+              "function-uniq": 1,
               "arguments": [
               ]
             }
@@ -75,6 +77,8 @@
                   "adt": "Counter",
                   "operation": "increment",
                   "op-class": "update",
+                  "op-class-coin-index": null,
+                  "op-class-recipient-index": null,
                   "field": "round",
                   "field-path": [
                     {

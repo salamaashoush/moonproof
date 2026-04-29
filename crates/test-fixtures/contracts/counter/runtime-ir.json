@@ -21,6 +21,7 @@
     {
       "name": "increment",
       "internal-name": "increment",
+      "internal-uniq": 0,
       "exported": true,
       "pure": false,
       "proof": true,
@@ -69,6 +70,8 @@
                   "adt": "Counter",
                   "operation": "increment",
                   "op-class": "update",
+                  "op-class-coin-index": null,
+                  "op-class-recipient-index": null,
                   "field": "round",
                   "field-path": [
                     {

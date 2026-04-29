@@ -1,8 +1,8 @@
 {
   "version": 3,
   "file": "index.js",
-  "sourceRoot": "../",
-  "sources": ["mint.compact", "compiler/standard-library.compact"],
+  "sourceRoot": "../../../../../",
+  "sources": ["crates/test-fixtures/contracts/mint/mint.compact", "compiler/standard-library.compact"],
   "names": [],
   "mappings": ";;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;EA4BA;;;;;;;;;;MAEA,AAAA,IAYC;;;;;cAXC,WAAoB;cACpB,OAAe;cACf,OAAgB;cAChB,WAA6B;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;yCAH7B,WAAoB,+BACpB,OAAe,+BACf,OAAgB,+BAChB,WAA6B;;;;;;;;;sCAH7B,WAAoB;sCACpB,OAAe;sCACf,OAAgB;sCAChB,WAA6B;;;OAQ9B;;;;GACA;EAfD;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;GAeC;ECND,AAAA,QAA0B;kCACkB;;EAkF5C,AAAA,aAAyB,cAAuB;qCACC,cAAY;;;EAG7D,AAAA;;uBACE;uBACA;uBACA;uBACA;;UAEM,kBAAiC;;yCAAwB;iEAAY;;;;;;;;;;;;4BAAuB;IAClG;;;;;;;;;;;2HAAoB;;;;;;2HAAY;;;;;;;;;;;;;yDACd,QAAM;UAClB,8BAAoB,QAAM;IAChC;;;;;;;;;;;2HAA2B;;;;;;SAEtB;;sBAAqB;8CAAyB;;;;;;;;;;;;;MACjD;;;;;;;;;;;6HAA6B;;;;;;;WAExB;;EAgHT,AAAA,kBACE,QACA;;;0CAKU;8CACI;;sCACJ;sCAAoB;sCAAuB;;EApQvD,AAAA,kBAAA;oEAAA;;;EAAA,AAAA,oBAAA,SAAA;;uDAAA;uDAAA;;;EAAA,AAAA,gDAAA,QAAA;;wDAAA;wDAAA;;;;;;;ED8BA,AAAA,OAYC,4BAXC,WAAoB,EACpB,OAAe,EACf,OAAgB,EAChB,WAA6B;;;;8BAGlB,WAAS;8BACT,OAAK;8BACL,OAAK;2CACqC,WAAS;;GAE/D;;;;;;;;;;;;;;;;;;;;;;;;;;;;;"
 }
