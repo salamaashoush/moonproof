@@ -41,7 +41,7 @@ pub mod node;
 pub mod prover;
 pub mod runtime;
 pub mod runtime_builtin_providers;
-// pub mod runtime_bundled; // removed during Phase 4 — needs rewrite vs IrExecutable<W> JSON-arg API
+pub mod runtime_bundled;
 pub mod runtime_entry_points;
 pub mod runtime_ir_introspection;
 pub mod runtime_maintenance;
