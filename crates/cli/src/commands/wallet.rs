@@ -444,8 +444,52 @@ fn lock(args: &WalletLockArgs) -> Result<()> {
 
 // ---------------------------------------------------------------- not-yet-wired
 
-fn address(_args: &WalletAddressArgs) -> Result<()> {
-    bail_not_wired("wallet address")
+fn address(args: &WalletAddressArgs) -> Result<()> {
+    let name = args
+        .keystore
+        .clone()
+        .or_else(default_keystore_from_config)
+        .ok_or_else(|| {
+            anyhow::anyhow!(
+                "no keystore selected; pass --keystore <name> or set [wallet] default_keystore in moonproof.toml"
+            )
+        })?;
+    let (_scope, _path, file) = locate_keystore(&name)?;
+    let body = match &file.body {
+        KeystoreBody::EncryptedSeed(b) => b,
+        KeystoreBody::HardwareRef(_) => {
+            anyhow::bail!("keystore {name} is a hardware_ref; address derivation deferred")
+        }
+    };
+    let addr = body.addresses.as_ref().ok_or_else(|| {
+        anyhow::anyhow!(
+            "keystore {name} pre-dates embedded addresses; rotate via `moonproof keystore migrate`"
+        )
+    })?;
+    use crate::cli::WalletRole;
+    match args.role {
+        WalletRole::Night => print_or_missing("night", addr.night_bech32.as_deref()),
+        WalletRole::Dust => print_or_missing("dust", addr.dust_bech32.as_deref()),
+        WalletRole::Shielded => print_or_missing("shielded", addr.shielded_bech32.as_deref()),
+        WalletRole::All => {
+            print_or_missing("night", addr.night_bech32.as_deref());
+            print_or_missing("dust", addr.dust_bech32.as_deref());
+            print_or_missing("shielded", addr.shielded_bech32.as_deref());
+        }
+    }
+    Ok(())
+}
+
+fn print_or_missing(label: &str, value: Option<&str>) {
+    match value {
+        Some(v) => println!("{label:<10} {v}"),
+        None => println!("{label:<10} (not derived for this keystore yet)"),
+    }
+}
+
+fn default_keystore_from_config() -> Option<String> {
+    let resolved = resolver::resolve().ok()?;
+    resolved.merged.wallet?.default_keystore
 }
 
 fn balance(_args: &WalletBalanceArgs) -> Result<()> {
