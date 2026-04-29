@@ -1365,6 +1365,82 @@ fn eval_native_circuit(
                 persistent_commit(&ValueReprAlignedValue(value_av), HashOutput(opening_arr));
             Ok(Value::String(hex::encode(bytes)))
         }
+        // `coinCommitment(coin: ShieldedCoinInfo, recipient: Either<...>) -> Bytes<32>`
+        // — direct-call form of the `coin-commit` VM wrapper. Same
+        // logic as the wrapper: build the typed CoinInfo + Recipient
+        // and call `info.commitment(&recipient)`. Mirrors
+        // `onchain-runtime-wasm/src/primitives.rs:135`'s
+        // `runtimeCoinCommitment` and the closed `coin-commit` VM
+        // wrapper at `vm_decode.rs::coin-commit`.
+        "coinCommitment" => {
+            if arg_values.len() != 2 || arg_defs.len() != 2 {
+                return Err(IrDriverError::ArgCount {
+                    context: "coinCommitment".into(),
+                    expected: 2,
+                    got: arg_values.len(),
+                });
+            }
+            let coin_av = encode_literal(&arg_defs[0].arg_type, &arg_values[0])?;
+            let recipient_av = encode_literal(&arg_defs[1].arg_type, &arg_values[1])?;
+            let coin: midnight_coin_structure::coin::Info =
+                midnight_coin_structure::coin::Info::try_from(&**AsRef::<
+                    midnight_base_crypto::fab::Value,
+                >::as_ref(
+                    &coin_av
+                ))
+                .map_err(|e| {
+                    IrDriverError::TypeMismatch(format!("coinCommitment coin → CoinInfo: {e:?}"))
+                })?;
+            let recipient: midnight_coin_structure::transfer::Recipient =
+                midnight_coin_structure::transfer::Recipient::try_from(&**AsRef::<
+                    midnight_base_crypto::fab::Value,
+                >::as_ref(
+                    &recipient_av
+                ))
+                .map_err(|e| {
+                    IrDriverError::TypeMismatch(format!(
+                        "coinCommitment recipient → Recipient: {e:?}"
+                    ))
+                })?;
+            let HashOutput(bytes) = coin.commitment(&recipient).0;
+            Ok(Value::String(hex::encode(bytes)))
+        }
+        // `tokenType(domain_sep: Bytes<32>, contractAddress: ContractAddress) -> Bytes<32>`
+        // — derive the per-contract custom token type. Mirrors
+        // `ContractAddress::custom_shielded_token_type(domain_sep)` —
+        // a SHA-256 commit over `b"midnight:custom-token-type[v1]"
+        // + domain_sep + contract_address.0`.
+        "tokenType" => {
+            if arg_values.len() != 2 || arg_defs.len() != 2 {
+                return Err(IrDriverError::ArgCount {
+                    context: "tokenType".into(),
+                    expected: 2,
+                    got: arg_values.len(),
+                });
+            }
+            // domain_sep: Bytes<32>
+            let domain_av = encode_literal(&arg_defs[0].arg_type, &arg_values[0])?;
+            let domain_atom = domain_av.value.0.first().ok_or_else(|| {
+                IrDriverError::TypeMismatch("tokenType domain_sep AlignedValue empty".into())
+            })?;
+            let mut domain_buf = domain_atom.0.clone();
+            domain_buf.resize(32, 0);
+            let mut domain_arr = [0u8; 32];
+            domain_arr.copy_from_slice(&domain_buf);
+            // contractAddress: Struct ContractAddress { bytes: Bytes<32> }
+            let addr_av = encode_literal(&arg_defs[1].arg_type, &arg_values[1])?;
+            let addr_atom = addr_av.value.0.first().ok_or_else(|| {
+                IrDriverError::TypeMismatch("tokenType contractAddress AlignedValue empty".into())
+            })?;
+            let mut addr_buf = addr_atom.0.clone();
+            addr_buf.resize(32, 0);
+            let mut addr_arr = [0u8; 32];
+            addr_arr.copy_from_slice(&addr_buf);
+            let addr = midnight_coin_structure::contract::ContractAddress(HashOutput(addr_arr));
+            let midnight_coin_structure::coin::ShieldedTokenType(HashOutput(bytes)) =
+                addr.custom_shielded_token_type(HashOutput(domain_arr));
+            Ok(Value::String(hex::encode(bytes)))
+        }
         other => Err(IrDriverError::unimplemented(format!(
             "native circuit '{other}'"
         ))),
