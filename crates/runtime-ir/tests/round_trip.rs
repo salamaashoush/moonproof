@@ -165,6 +165,11 @@ const ALL_FIXTURES: &[&str] = &[
     "identity_registry",
     "synthetic_enum_casts",
     "synthetic_max_sizeof",
+    "extracted_tiny",
+    "extracted_election",
+    "extracted_zerocash",
+    "extracted_advanced_casts",
+    "extracted_basic_bytes",
 ];
 
 #[test]

@@ -1,0 +1,3410 @@
+{
+  "schema-version": 1,
+  "compiler-version": "0.31.101",
+  "language-version": "0.23.101",
+  "runtime-version": "0.16.0",
+  "ledger": [
+    {
+      "name": "nullifiers",
+      "index": 0,
+      "exported": false,
+      "storage": "Set",
+      "type": {
+        "type-name": "Struct",
+        "name": "nullifier",
+        "elements": [
+          {
+            "name": "bytes",
+            "type": {
+              "type-name": "Bytes",
+              "length": 32
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "commitments",
+      "index": 1,
+      "exported": false,
+      "storage": "HistoricMerkleTree",
+      "depth": 32,
+      "type": {
+        "type-name": "Struct",
+        "name": "commitment",
+        "elements": [
+          {
+            "name": "bytes",
+            "type": {
+              "type-name": "Bytes",
+              "length": 32
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "ciphertexts",
+      "index": 2,
+      "exported": false,
+      "storage": "Cell",
+      "type": {
+        "type-name": "Opaque",
+        "tsType": "Uint8Array"
+      }
+    }
+  ],
+  "witnesses": [
+    {
+      "name": "private$zk_secret_key",
+      "arguments": [
+      ],
+      "result-type": {
+        "type-name": "Struct",
+        "name": "zk_secret_key",
+        "elements": [
+          {
+            "name": "bytes",
+            "type": {
+              "type-name": "Bytes",
+              "length": 32
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "private$remove_coin",
+      "arguments": [
+        {
+          "name": "coin",
+          "type": {
+            "type-name": "Struct",
+            "name": "coin_info",
+            "elements": [
+              {
+                "name": "nonce",
+                "type": {
+                  "type-name": "Struct",
+                  "name": "Nonce",
+                  "elements": [
+                    {
+                      "name": "bytes",
+                      "type": {
+                        "type-name": "Bytes",
+                        "length": 32
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "opening",
+                "type": {
+                  "type-name": "Struct",
+                  "name": "opening",
+                  "elements": [
+                    {
+                      "name": "bytes",
+                      "type": {
+                        "type-name": "Bytes",
+                        "length": 32
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "Tuple",
+        "types": [
+        ]
+      }
+    },
+    {
+      "name": "private$zk_public_key",
+      "arguments": [
+      ],
+      "result-type": {
+        "type-name": "Struct",
+        "name": "zk_public_key",
+        "elements": [
+          {
+            "name": "bytes",
+            "type": {
+              "type-name": "Bytes",
+              "length": 32
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "private$add_coin",
+      "arguments": [
+        {
+          "name": "coin",
+          "type": {
+            "type-name": "Struct",
+            "name": "coin_info",
+            "elements": [
+              {
+                "name": "nonce",
+                "type": {
+                  "type-name": "Struct",
+                  "name": "Nonce",
+                  "elements": [
+                    {
+                      "name": "bytes",
+                      "type": {
+                        "type-name": "Bytes",
+                        "length": 32
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "opening",
+                "type": {
+                  "type-name": "Struct",
+                  "name": "opening",
+                  "elements": [
+                    {
+                      "name": "bytes",
+                      "type": {
+                        "type-name": "Bytes",
+                        "length": 32
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "Tuple",
+        "types": [
+        ]
+      }
+    },
+    {
+      "name": "context$path_of",
+      "arguments": [
+        {
+          "name": "cm",
+          "type": {
+            "type-name": "Struct",
+            "name": "commitment",
+            "elements": [
+              {
+                "name": "bytes",
+                "type": {
+                  "type-name": "Bytes",
+                  "length": 32
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "Struct",
+        "name": "MerkleTreePath",
+        "elements": [
+          {
+            "name": "leaf",
+            "type": {
+              "type-name": "Struct",
+              "name": "commitment",
+              "elements": [
+                {
+                  "name": "bytes",
+                  "type": {
+                    "type-name": "Bytes",
+                    "length": 32
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "name": "path",
+            "type": {
+              "type-name": "Vector",
+              "length": 32,
+              "type": {
+                "type-name": "Struct",
+                "name": "MerkleTreePathEntry",
+                "elements": [
+                  {
+                    "name": "sibling",
+                    "type": {
+                      "type-name": "Struct",
+                      "name": "MerkleTreeDigest",
+                      "elements": [
+                        {
+                          "name": "field",
+                          "type": {
+                            "type-name": "Field"
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "name": "goes_left",
+                    "type": {
+                      "type-name": "Boolean"
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "context$new_coin_info",
+      "arguments": [
+      ],
+      "result-type": {
+        "type-name": "Struct",
+        "name": "coin_info",
+        "elements": [
+          {
+            "name": "nonce",
+            "type": {
+              "type-name": "Struct",
+              "name": "Nonce",
+              "elements": [
+                {
+                  "name": "bytes",
+                  "type": {
+                    "type-name": "Bytes",
+                    "length": 32
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "name": "opening",
+            "type": {
+              "type-name": "Struct",
+              "name": "opening",
+              "elements": [
+                {
+                  "name": "bytes",
+                  "type": {
+                    "type-name": "Bytes",
+                    "length": 32
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "context$encrypt",
+      "arguments": [
+        {
+          "name": "pk",
+          "type": {
+            "type-name": "Opaque",
+            "tsType": "Uint8Array"
+          }
+        },
+        {
+          "name": "coin",
+          "type": {
+            "type-name": "Struct",
+            "name": "coin_info",
+            "elements": [
+              {
+                "name": "nonce",
+                "type": {
+                  "type-name": "Struct",
+                  "name": "Nonce",
+                  "elements": [
+                    {
+                      "name": "bytes",
+                      "type": {
+                        "type-name": "Bytes",
+                        "length": 32
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "opening",
+                "type": {
+                  "type-name": "Struct",
+                  "name": "opening",
+                  "elements": [
+                    {
+                      "name": "bytes",
+                      "type": {
+                        "type-name": "Bytes",
+                        "length": 32
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "Opaque",
+        "tsType": "Uint8Array"
+      }
+    }
+  ],
+  "natives": [
+    {
+      "name": "transientHash",
+      "host-symbol": "__compactRuntime.transientHash",
+      "class": "circuit",
+      "arguments": [
+        {
+          "name": "value",
+          "type": {
+            "type-name": "Vector",
+            "length": 2,
+            "type": {
+              "type-name": "Field"
+            }
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "Field"
+      }
+    },
+    {
+      "name": "persistentHash",
+      "host-symbol": "__compactRuntime.persistentHash",
+      "class": "circuit",
+      "arguments": [
+        {
+          "name": "value",
+          "type": {
+            "type-name": "Bytes",
+            "length": 32
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "Bytes",
+        "length": 32
+      }
+    },
+    {
+      "name": "persistentHash",
+      "host-symbol": "__compactRuntime.persistentHash",
+      "class": "circuit",
+      "arguments": [
+        {
+          "name": "value",
+          "type": {
+            "type-name": "Vector",
+            "length": 4,
+            "type": {
+              "type-name": "Bytes",
+              "length": 32
+            }
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "Bytes",
+        "length": 32
+      }
+    },
+    {
+      "name": "persistentHash",
+      "host-symbol": "__compactRuntime.persistentHash",
+      "class": "circuit",
+      "arguments": [
+        {
+          "name": "value",
+          "type": {
+            "type-name": "Struct",
+            "name": "LeafPreimage",
+            "elements": [
+              {
+                "name": "domain_sep",
+                "type": {
+                  "type-name": "Bytes",
+                  "length": 6
+                }
+              },
+              {
+                "name": "data",
+                "type": {
+                  "type-name": "Struct",
+                  "name": "commitment",
+                  "elements": [
+                    {
+                      "name": "bytes",
+                      "type": {
+                        "type-name": "Bytes",
+                        "length": 32
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "Bytes",
+        "length": 32
+      }
+    },
+    {
+      "name": "degradeToTransient",
+      "host-symbol": "__compactRuntime.degradeToTransient",
+      "class": "circuit",
+      "arguments": [
+        {
+          "name": "x",
+          "type": {
+            "type-name": "Bytes",
+            "length": 32
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "Field"
+      }
+    }
+  ],
+  "kernels": [
+  ],
+  "circuits": [
+    {
+      "name": "merkleTreePathRoot",
+      "internal-name": "merkleTreePathRoot",
+      "internal-uniq": 119,
+      "exported": false,
+      "pure": true,
+      "proof": false,
+      "arguments": [
+        {
+          "name": "path",
+          "type": {
+            "type-name": "Struct",
+            "name": "MerkleTreePath",
+            "elements": [
+              {
+                "name": "leaf",
+                "type": {
+                  "type-name": "Struct",
+                  "name": "commitment",
+                  "elements": [
+                    {
+                      "name": "bytes",
+                      "type": {
+                        "type-name": "Bytes",
+                        "length": 32
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "path",
+                "type": {
+                  "type-name": "Vector",
+                  "length": 32,
+                  "type": {
+                    "type-name": "Struct",
+                    "name": "MerkleTreePathEntry",
+                    "elements": [
+                      {
+                        "name": "sibling",
+                        "type": {
+                          "type-name": "Struct",
+                          "name": "MerkleTreeDigest",
+                          "elements": [
+                            {
+                              "name": "field",
+                              "type": {
+                                "type-name": "Field"
+                              }
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "name": "goes_left",
+                        "type": {
+                          "type-name": "Boolean"
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "Struct",
+        "name": "MerkleTreeDigest",
+        "elements": [
+          {
+            "name": "field",
+            "type": {
+              "type-name": "Field"
+            }
+          }
+        ]
+      },
+      "body": {
+        "stmt": "expr",
+        "value": {
+          "expr": "new",
+          "type": {
+            "type-name": "Struct",
+            "name": "MerkleTreeDigest",
+            "elements": [
+              {
+                "name": "field",
+                "type": {
+                  "type-name": "Field"
+                }
+              }
+            ]
+          },
+          "arguments": [
+            {
+              "expr": "fold",
+              "length": 32,
+              "function": {
+                "kind": "fref",
+                "name": "merkleTreePathEntryRoot"
+              },
+              "initial": {
+                "value": {
+                  "expr": "call",
+                  "function": "degradeToTransient",
+                  "function-uniq": 124,
+                  "arguments": [
+                    {
+                      "expr": "call",
+                      "function": "persistentHash",
+                      "function-uniq": 125,
+                      "arguments": [
+                        {
+                          "expr": "new",
+                          "type": {
+                            "type-name": "Struct",
+                            "name": "LeafPreimage",
+                            "elements": [
+                              {
+                                "name": "domain_sep",
+                                "type": {
+                                  "type-name": "Bytes",
+                                  "length": 6
+                                }
+                              },
+                              {
+                                "name": "data",
+                                "type": {
+                                  "type-name": "Struct",
+                                  "name": "commitment",
+                                  "elements": [
+                                    {
+                                      "name": "bytes",
+                                      "type": {
+                                        "type-name": "Bytes",
+                                        "length": 32
+                                      }
+                                    }
+                                  ]
+                                }
+                              }
+                            ]
+                          },
+                          "arguments": [
+                            {
+                              "expr": "literal",
+                              "value": "6d646e3a6c68"
+                            },
+                            {
+                              "expr": "elt-ref",
+                              "value": {
+                                "expr": "var",
+                                "name": "path"
+                              },
+                              "field": "leaf",
+                              "index": 0
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "type": {
+                  "type-name": "Field"
+                }
+              },
+              "arguments": [
+                {
+                  "value": {
+                    "expr": "elt-ref",
+                    "value": {
+                      "expr": "var",
+                      "name": "path"
+                    },
+                    "field": "path",
+                    "index": 1
+                  },
+                  "type": {
+                    "type-name": "Vector",
+                    "length": 32,
+                    "type": {
+                      "type-name": "Struct",
+                      "name": "MerkleTreePathEntry",
+                      "elements": [
+                        {
+                          "name": "sibling",
+                          "type": {
+                            "type-name": "Struct",
+                            "name": "MerkleTreeDigest",
+                            "elements": [
+                              {
+                                "name": "field",
+                                "type": {
+                                  "type-name": "Field"
+                                }
+                              }
+                            ]
+                          }
+                        },
+                        {
+                          "name": "goes_left",
+                          "type": {
+                            "type-name": "Boolean"
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "cast-to": {
+                    "type-name": "Struct",
+                    "name": "MerkleTreePathEntry",
+                    "elements": [
+                      {
+                        "name": "sibling",
+                        "type": {
+                          "type-name": "Struct",
+                          "name": "MerkleTreeDigest",
+                          "elements": [
+                            {
+                              "name": "field",
+                              "type": {
+                                "type-name": "Field"
+                              }
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "name": "goes_left",
+                        "type": {
+                          "type-name": "Boolean"
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "merkleTreePathEntryRoot",
+      "internal-name": "merkleTreePathEntryRoot",
+      "internal-uniq": 122,
+      "exported": false,
+      "pure": true,
+      "proof": false,
+      "arguments": [
+        {
+          "name": "recursiveDigest",
+          "type": {
+            "type-name": "Field"
+          }
+        },
+        {
+          "name": "entry",
+          "type": {
+            "type-name": "Struct",
+            "name": "MerkleTreePathEntry",
+            "elements": [
+              {
+                "name": "sibling",
+                "type": {
+                  "type-name": "Struct",
+                  "name": "MerkleTreeDigest",
+                  "elements": [
+                    {
+                      "name": "field",
+                      "type": {
+                        "type-name": "Field"
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "goes_left",
+                "type": {
+                  "type-name": "Boolean"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "Field"
+      },
+      "body": {
+        "stmt": "seq",
+        "items": [
+          {
+            "stmt": "const",
+            "binding": {
+              "name": "left",
+              "type": {
+                "type-name": "Field"
+              }
+            },
+            "value": {
+              "expr": "if",
+              "cond": {
+                "expr": "elt-ref",
+                "value": {
+                  "expr": "var",
+                  "name": "entry"
+                },
+                "field": "goes_left",
+                "index": 1
+              },
+              "then": {
+                "expr": "var",
+                "name": "recursiveDigest"
+              },
+              "else": {
+                "expr": "elt-ref",
+                "value": {
+                  "expr": "elt-ref",
+                  "value": {
+                    "expr": "var",
+                    "name": "entry"
+                  },
+                  "field": "sibling",
+                  "index": 0
+                },
+                "field": "field",
+                "index": 0
+              }
+            }
+          },
+          {
+            "stmt": "seq",
+            "items": [
+              {
+                "stmt": "const",
+                "binding": {
+                  "name": "right",
+                  "type": {
+                    "type-name": "Field"
+                  }
+                },
+                "value": {
+                  "expr": "if",
+                  "cond": {
+                    "expr": "elt-ref",
+                    "value": {
+                      "expr": "var",
+                      "name": "entry"
+                    },
+                    "field": "goes_left",
+                    "index": 1
+                  },
+                  "then": {
+                    "expr": "elt-ref",
+                    "value": {
+                      "expr": "elt-ref",
+                      "value": {
+                        "expr": "var",
+                        "name": "entry"
+                      },
+                      "field": "sibling",
+                      "index": 0
+                    },
+                    "field": "field",
+                    "index": 0
+                  },
+                  "else": {
+                    "expr": "var",
+                    "name": "recursiveDigest"
+                  }
+                }
+              },
+              {
+                "stmt": "expr",
+                "value": {
+                  "expr": "call",
+                  "function": "transientHash",
+                  "function-uniq": 123,
+                  "arguments": [
+                    {
+                      "expr": "tuple",
+                      "items": [
+                        {
+                          "kind": "single",
+                          "value": {
+                            "expr": "var",
+                            "name": "left"
+                          }
+                        },
+                        {
+                          "kind": "single",
+                          "value": {
+                            "expr": "var",
+                            "name": "right"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "spend",
+      "internal-name": "spend",
+      "internal-uniq": 116,
+      "exported": true,
+      "pure": false,
+      "proof": true,
+      "arguments": [
+        {
+          "name": "dest_public_key",
+          "type": {
+            "type-name": "Struct",
+            "name": "public_key",
+            "elements": [
+              {
+                "name": "zk",
+                "type": {
+                  "type-name": "Struct",
+                  "name": "zk_public_key",
+                  "elements": [
+                    {
+                      "name": "bytes",
+                      "type": {
+                        "type-name": "Bytes",
+                        "length": 32
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "encryption",
+                "type": {
+                  "type-name": "Opaque",
+                  "tsType": "Uint8Array"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "input_coin",
+          "type": {
+            "type-name": "Struct",
+            "name": "coin_info",
+            "elements": [
+              {
+                "name": "nonce",
+                "type": {
+                  "type-name": "Struct",
+                  "name": "Nonce",
+                  "elements": [
+                    {
+                      "name": "bytes",
+                      "type": {
+                        "type-name": "Bytes",
+                        "length": 32
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "opening",
+                "type": {
+                  "type-name": "Struct",
+                  "name": "opening",
+                  "elements": [
+                    {
+                      "name": "bytes",
+                      "type": {
+                        "type-name": "Bytes",
+                        "length": 32
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "Tuple",
+        "types": [
+        ]
+      },
+      "body": {
+        "stmt": "seq",
+        "items": [
+          {
+            "stmt": "seq",
+            "items": [
+              {
+                "stmt": "const",
+                "binding": {
+                  "name": "source_secret_key",
+                  "type": {
+                    "type-name": "Struct",
+                    "name": "zk_secret_key",
+                    "elements": [
+                      {
+                        "name": "bytes",
+                        "type": {
+                          "type-name": "Bytes",
+                          "length": 32
+                        }
+                      }
+                    ]
+                  }
+                },
+                "value": {
+                  "expr": "call",
+                  "function": "private$zk_secret_key",
+                  "function-uniq": 121,
+                  "arguments": [
+                  ]
+                }
+              },
+              {
+                "stmt": "seq",
+                "items": [
+                  {
+                    "stmt": "const",
+                    "binding": {
+                      "name": "old_nullifier",
+                      "type": {
+                        "type-name": "Struct",
+                        "name": "nullifier",
+                        "elements": [
+                          {
+                            "name": "bytes",
+                            "type": {
+                              "type-name": "Bytes",
+                              "length": 32
+                            }
+                          }
+                        ]
+                      }
+                    },
+                    "value": {
+                      "expr": "call",
+                      "function": "derive_nullifier",
+                      "function-uniq": 111,
+                      "arguments": [
+                        {
+                          "expr": "var",
+                          "name": "input_coin"
+                        },
+                        {
+                          "expr": "var",
+                          "name": "source_secret_key"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "stmt": "seq",
+                    "items": [
+                      {
+                        "stmt": "expr",
+                        "value": {
+                          "expr": "assert",
+                          "cond": {
+                            "expr": "not",
+                            "value": {
+                              "expr": "adt-op",
+                              "adt": "Set",
+                              "operation": "member",
+                              "op-class": "read",
+                              "op-class-coin-index": null,
+                              "op-class-recipient-index": null,
+                              "field": "nullifiers",
+                              "field-path": [
+                                {
+                                  "kind": "literal",
+                                  "index": 0
+                                }
+                              ],
+                              "arguments": [
+                                {
+                                  "expr": "var",
+                                  "name": "old_nullifier"
+                                }
+                              ],
+                              "result-type": {
+                                "type-name": "Boolean"
+                              },
+                              "vm-ops": [
+                                {
+                                  "op": "dup",
+                                  "n": 0
+                                },
+                                {
+                                  "op": "idx",
+                                  "cached": false,
+                                  "pushPath": false,
+                                  "path": [
+                                    {
+                                      "vm": "align",
+                                      "value": 0,
+                                      "bytes": 1
+                                    }
+                                  ]
+                                },
+                                {
+                                  "op": "push",
+                                  "storage": false,
+                                  "value": {
+                                    "vm": "state-value",
+                                    "kind": "cell",
+                                    "value": {
+                                      "vm": "ref",
+                                      "type": {
+                                        "type-name": "Struct",
+                                        "name": "nullifier",
+                                        "elements": [
+                                          {
+                                            "name": "bytes",
+                                            "type": {
+                                              "type-name": "Bytes",
+                                              "length": 32
+                                            }
+                                          }
+                                        ]
+                                      },
+                                      "value": {
+                                        "expr": "var",
+                                        "name": "old_nullifier"
+                                      }
+                                    }
+                                  }
+                                },
+                                {
+                                  "op": "member"
+                                },
+                                {
+                                  "op": "popeq",
+                                  "cached": true,
+                                  "result": null
+                                }
+                              ]
+                            }
+                          },
+                          "message": "spend: Coin already spent"
+                        }
+                      },
+                      {
+                        "stmt": "expr",
+                        "value": {
+                          "expr": "adt-op",
+                          "adt": "Set",
+                          "operation": "insert",
+                          "op-class": "update",
+                          "op-class-coin-index": null,
+                          "op-class-recipient-index": null,
+                          "field": "nullifiers",
+                          "field-path": [
+                            {
+                              "kind": "literal",
+                              "index": 0
+                            }
+                          ],
+                          "arguments": [
+                            {
+                              "expr": "var",
+                              "name": "old_nullifier"
+                            }
+                          ],
+                          "result-type": {
+                            "type-name": "Tuple",
+                            "types": [
+                            ]
+                          },
+                          "vm-ops": [
+                            {
+                              "op": "idx",
+                              "cached": false,
+                              "pushPath": true,
+                              "path": [
+                                {
+                                  "vm": "align",
+                                  "value": 0,
+                                  "bytes": 1
+                                }
+                              ]
+                            },
+                            {
+                              "op": "push",
+                              "storage": false,
+                              "value": {
+                                "vm": "state-value",
+                                "kind": "cell",
+                                "value": {
+                                  "vm": "ref",
+                                  "type": {
+                                    "type-name": "Struct",
+                                    "name": "nullifier",
+                                    "elements": [
+                                      {
+                                        "name": "bytes",
+                                        "type": {
+                                          "type-name": "Bytes",
+                                          "length": 32
+                                        }
+                                      }
+                                    ]
+                                  },
+                                  "value": {
+                                    "expr": "var",
+                                    "name": "old_nullifier"
+                                  }
+                                }
+                              }
+                            },
+                            {
+                              "op": "push",
+                              "storage": true,
+                              "value": {
+                                "vm": "state-value",
+                                "kind": "null"
+                              }
+                            },
+                            {
+                              "op": "ins",
+                              "cached": false,
+                              "n": 1
+                            },
+                            {
+                              "op": "ins",
+                              "cached": true,
+                              "n": 1
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "stmt": "seq",
+                        "items": [
+                          {
+                            "stmt": "const",
+                            "binding": {
+                              "name": "source_public_key",
+                              "type": {
+                                "type-name": "Struct",
+                                "name": "zk_public_key",
+                                "elements": [
+                                  {
+                                    "name": "bytes",
+                                    "type": {
+                                      "type-name": "Bytes",
+                                      "length": 32
+                                    }
+                                  }
+                                ]
+                              }
+                            },
+                            "value": {
+                              "expr": "call",
+                              "function": "derive_zk_public_key",
+                              "function-uniq": 109,
+                              "arguments": [
+                                {
+                                  "expr": "var",
+                                  "name": "source_secret_key"
+                                }
+                              ]
+                            }
+                          },
+                          {
+                            "stmt": "seq",
+                            "items": [
+                              {
+                                "stmt": "const",
+                                "binding": {
+                                  "name": "old_commitment",
+                                  "type": {
+                                    "type-name": "Struct",
+                                    "name": "commitment",
+                                    "elements": [
+                                      {
+                                        "name": "bytes",
+                                        "type": {
+                                          "type-name": "Bytes",
+                                          "length": 32
+                                        }
+                                      }
+                                    ]
+                                  }
+                                },
+                                "value": {
+                                  "expr": "call",
+                                  "function": "commitment_from_coin_info",
+                                  "function-uniq": 107,
+                                  "arguments": [
+                                    {
+                                      "expr": "var",
+                                      "name": "input_coin"
+                                    },
+                                    {
+                                      "expr": "var",
+                                      "name": "source_public_key"
+                                    }
+                                  ]
+                                }
+                              },
+                              {
+                                "stmt": "seq",
+                                "items": [
+                                  {
+                                    "stmt": "const",
+                                    "binding": {
+                                      "name": "commitment_path",
+                                      "type": {
+                                        "type-name": "Struct",
+                                        "name": "MerkleTreePath",
+                                        "elements": [
+                                          {
+                                            "name": "leaf",
+                                            "type": {
+                                              "type-name": "Struct",
+                                              "name": "commitment",
+                                              "elements": [
+                                                {
+                                                  "name": "bytes",
+                                                  "type": {
+                                                    "type-name": "Bytes",
+                                                    "length": 32
+                                                  }
+                                                }
+                                              ]
+                                            }
+                                          },
+                                          {
+                                            "name": "path",
+                                            "type": {
+                                              "type-name": "Vector",
+                                              "length": 32,
+                                              "type": {
+                                                "type-name": "Struct",
+                                                "name": "MerkleTreePathEntry",
+                                                "elements": [
+                                                  {
+                                                    "name": "sibling",
+                                                    "type": {
+                                                      "type-name": "Struct",
+                                                      "name": "MerkleTreeDigest",
+                                                      "elements": [
+                                                        {
+                                                          "name": "field",
+                                                          "type": {
+                                                            "type-name": "Field"
+                                                          }
+                                                        }
+                                                      ]
+                                                    }
+                                                  },
+                                                  {
+                                                    "name": "goes_left",
+                                                    "type": {
+                                                      "type-name": "Boolean"
+                                                    }
+                                                  }
+                                                ]
+                                              }
+                                            }
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "value": {
+                                      "expr": "call",
+                                      "function": "context$path_of",
+                                      "function-uniq": 120,
+                                      "arguments": [
+                                        {
+                                          "expr": "var",
+                                          "name": "old_commitment"
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  {
+                                    "stmt": "seq",
+                                    "items": [
+                                      {
+                                        "stmt": "seq",
+                                        "items": [
+                                          {
+                                            "stmt": "const-destructure",
+                                            "bindings": [
+                                              {
+                                                "name": "tmp",
+                                                "type": {
+                                                  "type-name": "Struct",
+                                                  "name": "MerkleTreeDigest",
+                                                  "elements": [
+                                                    {
+                                                      "name": "field",
+                                                      "type": {
+                                                        "type-name": "Field"
+                                                      }
+                                                    }
+                                                  ]
+                                                }
+                                              }
+                                            ]
+                                          },
+                                          {
+                                            "stmt": "expr",
+                                            "value": {
+                                              "expr": "assert",
+                                              "cond": {
+                                                "expr": "and",
+                                                "left": {
+                                                  "expr": "seq",
+                                                  "items": [
+                                                    {
+                                                      "expr": "assign",
+                                                      "name": "tmp",
+                                                      "value": {
+                                                        "expr": "call",
+                                                        "function": "merkleTreePathRoot",
+                                                        "function-uniq": 119,
+                                                        "arguments": [
+                                                          {
+                                                            "expr": "var",
+                                                            "name": "commitment_path"
+                                                          }
+                                                        ]
+                                                      }
+                                                    },
+                                                    {
+                                                      "expr": "adt-op",
+                                                      "adt": "HistoricMerkleTree",
+                                                      "operation": "checkRoot",
+                                                      "op-class": "read",
+                                                      "op-class-coin-index": null,
+                                                      "op-class-recipient-index": null,
+                                                      "field": "commitments",
+                                                      "field-path": [
+                                                        {
+                                                          "kind": "literal",
+                                                          "index": 1
+                                                        }
+                                                      ],
+                                                      "arguments": [
+                                                        {
+                                                          "expr": "var",
+                                                          "name": "tmp"
+                                                        }
+                                                      ],
+                                                      "result-type": {
+                                                        "type-name": "Boolean"
+                                                      },
+                                                      "vm-ops": [
+                                                        {
+                                                          "op": "dup",
+                                                          "n": 0
+                                                        },
+                                                        {
+                                                          "op": "idx",
+                                                          "cached": false,
+                                                          "pushPath": false,
+                                                          "path": [
+                                                            {
+                                                              "vm": "align",
+                                                              "value": 1,
+                                                              "bytes": 1
+                                                            }
+                                                          ]
+                                                        },
+                                                        {
+                                                          "op": "idx",
+                                                          "cached": false,
+                                                          "pushPath": false,
+                                                          "path": [
+                                                            {
+                                                              "vm": "align",
+                                                              "value": 2,
+                                                              "bytes": 1
+                                                            }
+                                                          ]
+                                                        },
+                                                        {
+                                                          "op": "push",
+                                                          "storage": false,
+                                                          "value": {
+                                                            "vm": "state-value",
+                                                            "kind": "cell",
+                                                            "value": {
+                                                              "vm": "ref",
+                                                              "type": {
+                                                                "type-name": "Struct",
+                                                                "name": "MerkleTreeDigest",
+                                                                "elements": [
+                                                                  {
+                                                                    "name": "field",
+                                                                    "type": {
+                                                                      "type-name": "Field"
+                                                                    }
+                                                                  }
+                                                                ]
+                                                              },
+                                                              "value": {
+                                                                "expr": "var",
+                                                                "name": "tmp"
+                                                              }
+                                                            }
+                                                          }
+                                                        },
+                                                        {
+                                                          "op": "member"
+                                                        },
+                                                        {
+                                                          "op": "popeq",
+                                                          "cached": true,
+                                                          "result": null
+                                                        }
+                                                      ]
+                                                    }
+                                                  ]
+                                                },
+                                                "right": {
+                                                  "expr": "eq",
+                                                  "type": {
+                                                    "type-name": "Struct",
+                                                    "name": "commitment",
+                                                    "elements": [
+                                                      {
+                                                        "name": "bytes",
+                                                        "type": {
+                                                          "type-name": "Bytes",
+                                                          "length": 32
+                                                        }
+                                                      }
+                                                    ]
+                                                  },
+                                                  "left": {
+                                                    "expr": "var",
+                                                    "name": "old_commitment"
+                                                  },
+                                                  "right": {
+                                                    "expr": "elt-ref",
+                                                    "value": {
+                                                      "expr": "var",
+                                                      "name": "commitment_path"
+                                                    },
+                                                    "field": "leaf",
+                                                    "index": 0
+                                                  }
+                                                }
+                                              },
+                                              "message": "spend: Illegal state: merkle path not recognized by public state"
+                                            }
+                                          }
+                                        ]
+                                      },
+                                      {
+                                        "stmt": "seq",
+                                        "items": [
+                                          {
+                                            "stmt": "const",
+                                            "binding": {
+                                              "name": "fresh_coin_info",
+                                              "type": {
+                                                "type-name": "Struct",
+                                                "name": "coin_info",
+                                                "elements": [
+                                                  {
+                                                    "name": "nonce",
+                                                    "type": {
+                                                      "type-name": "Struct",
+                                                      "name": "Nonce",
+                                                      "elements": [
+                                                        {
+                                                          "name": "bytes",
+                                                          "type": {
+                                                            "type-name": "Bytes",
+                                                            "length": 32
+                                                          }
+                                                        }
+                                                      ]
+                                                    }
+                                                  },
+                                                  {
+                                                    "name": "opening",
+                                                    "type": {
+                                                      "type-name": "Struct",
+                                                      "name": "opening",
+                                                      "elements": [
+                                                        {
+                                                          "name": "bytes",
+                                                          "type": {
+                                                            "type-name": "Bytes",
+                                                            "length": 32
+                                                          }
+                                                        }
+                                                      ]
+                                                    }
+                                                  }
+                                                ]
+                                              }
+                                            },
+                                            "value": {
+                                              "expr": "call",
+                                              "function": "context$new_coin_info",
+                                              "function-uniq": 115,
+                                              "arguments": [
+                                              ]
+                                            }
+                                          },
+                                          {
+                                            "stmt": "seq",
+                                            "items": [
+                                              {
+                                                "stmt": "const",
+                                                "binding": {
+                                                  "name": "fresh_commitment",
+                                                  "type": {
+                                                    "type-name": "Struct",
+                                                    "name": "commitment",
+                                                    "elements": [
+                                                      {
+                                                        "name": "bytes",
+                                                        "type": {
+                                                          "type-name": "Bytes",
+                                                          "length": 32
+                                                        }
+                                                      }
+                                                    ]
+                                                  }
+                                                },
+                                                "value": {
+                                                  "expr": "call",
+                                                  "function": "commitment_from_coin_info",
+                                                  "function-uniq": 107,
+                                                  "arguments": [
+                                                    {
+                                                      "expr": "var",
+                                                      "name": "fresh_coin_info"
+                                                    },
+                                                    {
+                                                      "expr": "elt-ref",
+                                                      "value": {
+                                                        "expr": "var",
+                                                        "name": "dest_public_key"
+                                                      },
+                                                      "field": "zk",
+                                                      "index": 0
+                                                    }
+                                                  ]
+                                                }
+                                              },
+                                              {
+                                                "stmt": "seq",
+                                                "items": [
+                                                  {
+                                                    "stmt": "expr",
+                                                    "value": {
+                                                      "expr": "adt-op",
+                                                      "adt": "HistoricMerkleTree",
+                                                      "operation": "insert",
+                                                      "op-class": "update",
+                                                      "op-class-coin-index": null,
+                                                      "op-class-recipient-index": null,
+                                                      "field": "commitments",
+                                                      "field-path": [
+                                                        {
+                                                          "kind": "literal",
+                                                          "index": 1
+                                                        }
+                                                      ],
+                                                      "arguments": [
+                                                        {
+                                                          "expr": "var",
+                                                          "name": "fresh_commitment"
+                                                        }
+                                                      ],
+                                                      "result-type": {
+                                                        "type-name": "Tuple",
+                                                        "types": [
+                                                        ]
+                                                      },
+                                                      "vm-ops": [
+                                                        {
+                                                          "op": "idx",
+                                                          "cached": false,
+                                                          "pushPath": true,
+                                                          "path": [
+                                                            {
+                                                              "vm": "align",
+                                                              "value": 1,
+                                                              "bytes": 1
+                                                            }
+                                                          ]
+                                                        },
+                                                        {
+                                                          "op": "idx",
+                                                          "cached": false,
+                                                          "pushPath": true,
+                                                          "path": [
+                                                            {
+                                                              "vm": "align",
+                                                              "value": 0,
+                                                              "bytes": 1
+                                                            }
+                                                          ]
+                                                        },
+                                                        {
+                                                          "op": "dup",
+                                                          "n": 2
+                                                        },
+                                                        {
+                                                          "op": "idx",
+                                                          "cached": false,
+                                                          "pushPath": false,
+                                                          "path": [
+                                                            {
+                                                              "vm": "align",
+                                                              "value": 1,
+                                                              "bytes": 1
+                                                            }
+                                                          ]
+                                                        },
+                                                        {
+                                                          "op": "push",
+                                                          "storage": true,
+                                                          "value": {
+                                                            "vm": "state-value",
+                                                            "kind": "cell",
+                                                            "value": {
+                                                              "vm": "leaf-hash",
+                                                              "value": {
+                                                                "vm": "ref",
+                                                                "type": {
+                                                                  "type-name": "Struct",
+                                                                  "name": "commitment",
+                                                                  "elements": [
+                                                                    {
+                                                                      "name": "bytes",
+                                                                      "type": {
+                                                                        "type-name": "Bytes",
+                                                                        "length": 32
+                                                                      }
+                                                                    }
+                                                                  ]
+                                                                },
+                                                                "value": {
+                                                                  "expr": "var",
+                                                                  "name": "fresh_commitment"
+                                                                }
+                                                              }
+                                                            }
+                                                          }
+                                                        },
+                                                        {
+                                                          "op": "ins",
+                                                          "cached": false,
+                                                          "n": 1
+                                                        },
+                                                        {
+                                                          "op": "ins",
+                                                          "cached": true,
+                                                          "n": 1
+                                                        },
+                                                        {
+                                                          "op": "idx",
+                                                          "cached": false,
+                                                          "pushPath": true,
+                                                          "path": [
+                                                            {
+                                                              "vm": "align",
+                                                              "value": 1,
+                                                              "bytes": 1
+                                                            }
+                                                          ]
+                                                        },
+                                                        {
+                                                          "op": "addi",
+                                                          "immediate": 1
+                                                        },
+                                                        {
+                                                          "op": "ins",
+                                                          "cached": true,
+                                                          "n": 1
+                                                        },
+                                                        {
+                                                          "op": "idx",
+                                                          "cached": false,
+                                                          "pushPath": true,
+                                                          "path": [
+                                                            {
+                                                              "vm": "align",
+                                                              "value": 2,
+                                                              "bytes": 1
+                                                            }
+                                                          ]
+                                                        },
+                                                        {
+                                                          "op": "dup",
+                                                          "n": 2
+                                                        },
+                                                        {
+                                                          "op": "idx",
+                                                          "cached": false,
+                                                          "pushPath": false,
+                                                          "path": [
+                                                            {
+                                                              "vm": "align",
+                                                              "value": 0,
+                                                              "bytes": 1
+                                                            }
+                                                          ]
+                                                        },
+                                                        {
+                                                          "op": "root"
+                                                        },
+                                                        {
+                                                          "op": "push",
+                                                          "storage": true,
+                                                          "value": {
+                                                            "vm": "state-value",
+                                                            "kind": "null"
+                                                          }
+                                                        },
+                                                        {
+                                                          "op": "ins",
+                                                          "cached": false,
+                                                          "n": 1
+                                                        },
+                                                        {
+                                                          "op": "ins",
+                                                          "cached": true,
+                                                          "n": 2
+                                                        }
+                                                      ]
+                                                    }
+                                                  },
+                                                  {
+                                                    "stmt": "seq",
+                                                    "items": [
+                                                      {
+                                                        "stmt": "const",
+                                                        "binding": {
+                                                          "name": "ciphertext",
+                                                          "type": {
+                                                            "type-name": "Opaque",
+                                                            "tsType": "Uint8Array"
+                                                          }
+                                                        },
+                                                        "value": {
+                                                          "expr": "call",
+                                                          "function": "context$encrypt",
+                                                          "function-uniq": 118,
+                                                          "arguments": [
+                                                            {
+                                                              "expr": "elt-ref",
+                                                              "value": {
+                                                                "expr": "var",
+                                                                "name": "dest_public_key"
+                                                              },
+                                                              "field": "encryption",
+                                                              "index": 1
+                                                            },
+                                                            {
+                                                              "expr": "var",
+                                                              "name": "fresh_coin_info"
+                                                            }
+                                                          ]
+                                                        }
+                                                      },
+                                                      {
+                                                        "stmt": "seq",
+                                                        "items": [
+                                                          {
+                                                            "stmt": "expr",
+                                                            "value": {
+                                                              "expr": "adt-op",
+                                                              "adt": "Cell",
+                                                              "operation": "write",
+                                                              "op-class": "write",
+                                                              "op-class-coin-index": null,
+                                                              "op-class-recipient-index": null,
+                                                              "field": "ciphertexts",
+                                                              "field-path": [
+                                                                {
+                                                                  "kind": "literal",
+                                                                  "index": 2
+                                                                }
+                                                              ],
+                                                              "arguments": [
+                                                                {
+                                                                  "expr": "var",
+                                                                  "name": "ciphertext"
+                                                                }
+                                                              ],
+                                                              "result-type": {
+                                                                "type-name": "Tuple",
+                                                                "types": [
+                                                                ]
+                                                              },
+                                                              "vm-ops": [
+                                                                {
+                                                                  "op": "push",
+                                                                  "storage": false,
+                                                                  "value": {
+                                                                    "vm": "state-value",
+                                                                    "kind": "cell",
+                                                                    "value": {
+                                                                      "vm": "align",
+                                                                      "value": 2,
+                                                                      "bytes": 1
+                                                                    }
+                                                                  }
+                                                                },
+                                                                {
+                                                                  "op": "push",
+                                                                  "storage": true,
+                                                                  "value": {
+                                                                    "vm": "state-value",
+                                                                    "kind": "cell",
+                                                                    "value": {
+                                                                      "vm": "ref",
+                                                                      "type": {
+                                                                        "type-name": "Opaque",
+                                                                        "tsType": "Uint8Array"
+                                                                      },
+                                                                      "value": {
+                                                                        "expr": "var",
+                                                                        "name": "ciphertext"
+                                                                      }
+                                                                    }
+                                                                  }
+                                                                },
+                                                                {
+                                                                  "op": "ins",
+                                                                  "cached": false,
+                                                                  "n": 1
+                                                                }
+                                                              ]
+                                                            }
+                                                          },
+                                                          {
+                                                            "stmt": "expr",
+                                                            "value": {
+                                                              "expr": "call",
+                                                              "function": "private$remove_coin",
+                                                              "function-uniq": 117,
+                                                              "arguments": [
+                                                                {
+                                                                  "expr": "var",
+                                                                  "name": "input_coin"
+                                                                }
+                                                              ]
+                                                            }
+                                                          }
+                                                        ]
+                                                      }
+                                                    ]
+                                                  }
+                                                ]
+                                              }
+                                            ]
+                                          }
+                                        ]
+                                      }
+                                    ]
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "stmt": "expr",
+            "value": {
+              "expr": "tuple",
+              "items": [
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "zerocash_mint",
+      "internal-name": "zerocash_mint",
+      "internal-uniq": 112,
+      "exported": true,
+      "pure": false,
+      "proof": true,
+      "arguments": [
+      ],
+      "result-type": {
+        "type-name": "Tuple",
+        "types": [
+        ]
+      },
+      "body": {
+        "stmt": "seq",
+        "items": [
+          {
+            "stmt": "seq",
+            "items": [
+              {
+                "stmt": "const",
+                "binding": {
+                  "name": "coin",
+                  "type": {
+                    "type-name": "Struct",
+                    "name": "coin_info",
+                    "elements": [
+                      {
+                        "name": "nonce",
+                        "type": {
+                          "type-name": "Struct",
+                          "name": "Nonce",
+                          "elements": [
+                            {
+                              "name": "bytes",
+                              "type": {
+                                "type-name": "Bytes",
+                                "length": 32
+                              }
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "name": "opening",
+                        "type": {
+                          "type-name": "Struct",
+                          "name": "opening",
+                          "elements": [
+                            {
+                              "name": "bytes",
+                              "type": {
+                                "type-name": "Bytes",
+                                "length": 32
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                },
+                "value": {
+                  "expr": "call",
+                  "function": "context$new_coin_info",
+                  "function-uniq": 115,
+                  "arguments": [
+                  ]
+                }
+              },
+              {
+                "stmt": "seq",
+                "items": [
+                  {
+                    "stmt": "const",
+                    "binding": {
+                      "name": "pk",
+                      "type": {
+                        "type-name": "Struct",
+                        "name": "zk_public_key",
+                        "elements": [
+                          {
+                            "name": "bytes",
+                            "type": {
+                              "type-name": "Bytes",
+                              "length": 32
+                            }
+                          }
+                        ]
+                      }
+                    },
+                    "value": {
+                      "expr": "call",
+                      "function": "private$zk_public_key",
+                      "function-uniq": 114,
+                      "arguments": [
+                      ]
+                    }
+                  },
+                  {
+                    "stmt": "seq",
+                    "items": [
+                      {
+                        "stmt": "expr",
+                        "value": {
+                          "expr": "call",
+                          "function": "private$add_coin",
+                          "function-uniq": 113,
+                          "arguments": [
+                            {
+                              "expr": "var",
+                              "name": "coin"
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "stmt": "seq",
+                        "items": [
+                          {
+                            "stmt": "const",
+                            "binding": {
+                              "name": "cm",
+                              "type": {
+                                "type-name": "Struct",
+                                "name": "commitment",
+                                "elements": [
+                                  {
+                                    "name": "bytes",
+                                    "type": {
+                                      "type-name": "Bytes",
+                                      "length": 32
+                                    }
+                                  }
+                                ]
+                              }
+                            },
+                            "value": {
+                              "expr": "call",
+                              "function": "commitment_from_coin_info",
+                              "function-uniq": 107,
+                              "arguments": [
+                                {
+                                  "expr": "var",
+                                  "name": "coin"
+                                },
+                                {
+                                  "expr": "var",
+                                  "name": "pk"
+                                }
+                              ]
+                            }
+                          },
+                          {
+                            "stmt": "expr",
+                            "value": {
+                              "expr": "adt-op",
+                              "adt": "HistoricMerkleTree",
+                              "operation": "insert",
+                              "op-class": "update",
+                              "op-class-coin-index": null,
+                              "op-class-recipient-index": null,
+                              "field": "commitments",
+                              "field-path": [
+                                {
+                                  "kind": "literal",
+                                  "index": 1
+                                }
+                              ],
+                              "arguments": [
+                                {
+                                  "expr": "var",
+                                  "name": "cm"
+                                }
+                              ],
+                              "result-type": {
+                                "type-name": "Tuple",
+                                "types": [
+                                ]
+                              },
+                              "vm-ops": [
+                                {
+                                  "op": "idx",
+                                  "cached": false,
+                                  "pushPath": true,
+                                  "path": [
+                                    {
+                                      "vm": "align",
+                                      "value": 1,
+                                      "bytes": 1
+                                    }
+                                  ]
+                                },
+                                {
+                                  "op": "idx",
+                                  "cached": false,
+                                  "pushPath": true,
+                                  "path": [
+                                    {
+                                      "vm": "align",
+                                      "value": 0,
+                                      "bytes": 1
+                                    }
+                                  ]
+                                },
+                                {
+                                  "op": "dup",
+                                  "n": 2
+                                },
+                                {
+                                  "op": "idx",
+                                  "cached": false,
+                                  "pushPath": false,
+                                  "path": [
+                                    {
+                                      "vm": "align",
+                                      "value": 1,
+                                      "bytes": 1
+                                    }
+                                  ]
+                                },
+                                {
+                                  "op": "push",
+                                  "storage": true,
+                                  "value": {
+                                    "vm": "state-value",
+                                    "kind": "cell",
+                                    "value": {
+                                      "vm": "leaf-hash",
+                                      "value": {
+                                        "vm": "ref",
+                                        "type": {
+                                          "type-name": "Struct",
+                                          "name": "commitment",
+                                          "elements": [
+                                            {
+                                              "name": "bytes",
+                                              "type": {
+                                                "type-name": "Bytes",
+                                                "length": 32
+                                              }
+                                            }
+                                          ]
+                                        },
+                                        "value": {
+                                          "expr": "var",
+                                          "name": "cm"
+                                        }
+                                      }
+                                    }
+                                  }
+                                },
+                                {
+                                  "op": "ins",
+                                  "cached": false,
+                                  "n": 1
+                                },
+                                {
+                                  "op": "ins",
+                                  "cached": true,
+                                  "n": 1
+                                },
+                                {
+                                  "op": "idx",
+                                  "cached": false,
+                                  "pushPath": true,
+                                  "path": [
+                                    {
+                                      "vm": "align",
+                                      "value": 1,
+                                      "bytes": 1
+                                    }
+                                  ]
+                                },
+                                {
+                                  "op": "addi",
+                                  "immediate": 1
+                                },
+                                {
+                                  "op": "ins",
+                                  "cached": true,
+                                  "n": 1
+                                },
+                                {
+                                  "op": "idx",
+                                  "cached": false,
+                                  "pushPath": true,
+                                  "path": [
+                                    {
+                                      "vm": "align",
+                                      "value": 2,
+                                      "bytes": 1
+                                    }
+                                  ]
+                                },
+                                {
+                                  "op": "dup",
+                                  "n": 2
+                                },
+                                {
+                                  "op": "idx",
+                                  "cached": false,
+                                  "pushPath": false,
+                                  "path": [
+                                    {
+                                      "vm": "align",
+                                      "value": 0,
+                                      "bytes": 1
+                                    }
+                                  ]
+                                },
+                                {
+                                  "op": "root"
+                                },
+                                {
+                                  "op": "push",
+                                  "storage": true,
+                                  "value": {
+                                    "vm": "state-value",
+                                    "kind": "null"
+                                  }
+                                },
+                                {
+                                  "op": "ins",
+                                  "cached": false,
+                                  "n": 1
+                                },
+                                {
+                                  "op": "ins",
+                                  "cached": true,
+                                  "n": 2
+                                }
+                              ]
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "stmt": "expr",
+            "value": {
+              "expr": "tuple",
+              "items": [
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "derive_nullifier",
+      "internal-name": "derive_nullifier",
+      "internal-uniq": 111,
+      "exported": false,
+      "pure": true,
+      "proof": false,
+      "arguments": [
+        {
+          "name": "coin",
+          "type": {
+            "type-name": "Struct",
+            "name": "coin_info",
+            "elements": [
+              {
+                "name": "nonce",
+                "type": {
+                  "type-name": "Struct",
+                  "name": "Nonce",
+                  "elements": [
+                    {
+                      "name": "bytes",
+                      "type": {
+                        "type-name": "Bytes",
+                        "length": 32
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "opening",
+                "type": {
+                  "type-name": "Struct",
+                  "name": "opening",
+                  "elements": [
+                    {
+                      "name": "bytes",
+                      "type": {
+                        "type-name": "Bytes",
+                        "length": 32
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "sk",
+          "type": {
+            "type-name": "Struct",
+            "name": "zk_secret_key",
+            "elements": [
+              {
+                "name": "bytes",
+                "type": {
+                  "type-name": "Bytes",
+                  "length": 32
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "Struct",
+        "name": "nullifier",
+        "elements": [
+          {
+            "name": "bytes",
+            "type": {
+              "type-name": "Bytes",
+              "length": 32
+            }
+          }
+        ]
+      },
+      "body": {
+        "stmt": "expr",
+        "value": {
+          "expr": "new",
+          "type": {
+            "type-name": "Struct",
+            "name": "nullifier",
+            "elements": [
+              {
+                "name": "bytes",
+                "type": {
+                  "type-name": "Bytes",
+                  "length": 32
+                }
+              }
+            ]
+          },
+          "arguments": [
+            {
+              "expr": "call",
+              "function": "persistentHash",
+              "function-uniq": 108,
+              "arguments": [
+                {
+                  "expr": "tuple",
+                  "items": [
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": "6c617265733a7a65726f636173683a636f6d6d69740000000000000000000000"
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "elt-ref",
+                        "value": {
+                          "expr": "elt-ref",
+                          "value": {
+                            "expr": "var",
+                            "name": "coin"
+                          },
+                          "field": "nonce",
+                          "index": 0
+                        },
+                        "field": "bytes",
+                        "index": 0
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "elt-ref",
+                        "value": {
+                          "expr": "elt-ref",
+                          "value": {
+                            "expr": "var",
+                            "name": "coin"
+                          },
+                          "field": "opening",
+                          "index": 1
+                        },
+                        "field": "bytes",
+                        "index": 0
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "elt-ref",
+                        "value": {
+                          "expr": "var",
+                          "name": "sk"
+                        },
+                        "field": "bytes",
+                        "index": 0
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "derive_zk_public_key",
+      "internal-name": "derive_zk_public_key",
+      "internal-uniq": 109,
+      "exported": false,
+      "pure": true,
+      "proof": false,
+      "arguments": [
+        {
+          "name": "sk",
+          "type": {
+            "type-name": "Struct",
+            "name": "zk_secret_key",
+            "elements": [
+              {
+                "name": "bytes",
+                "type": {
+                  "type-name": "Bytes",
+                  "length": 32
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "Struct",
+        "name": "zk_public_key",
+        "elements": [
+          {
+            "name": "bytes",
+            "type": {
+              "type-name": "Bytes",
+              "length": 32
+            }
+          }
+        ]
+      },
+      "body": {
+        "stmt": "expr",
+        "value": {
+          "expr": "new",
+          "type": {
+            "type-name": "Struct",
+            "name": "zk_public_key",
+            "elements": [
+              {
+                "name": "bytes",
+                "type": {
+                  "type-name": "Bytes",
+                  "length": 32
+                }
+              }
+            ]
+          },
+          "arguments": [
+            {
+              "expr": "call",
+              "function": "persistentHash",
+              "function-uniq": 110,
+              "arguments": [
+                {
+                  "expr": "elt-ref",
+                  "value": {
+                    "expr": "var",
+                    "name": "sk"
+                  },
+                  "field": "bytes",
+                  "index": 0
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "commitment_from_coin_info",
+      "internal-name": "commitment_from_coin_info",
+      "internal-uniq": 107,
+      "exported": false,
+      "pure": true,
+      "proof": false,
+      "arguments": [
+        {
+          "name": "coin",
+          "type": {
+            "type-name": "Struct",
+            "name": "coin_info",
+            "elements": [
+              {
+                "name": "nonce",
+                "type": {
+                  "type-name": "Struct",
+                  "name": "Nonce",
+                  "elements": [
+                    {
+                      "name": "bytes",
+                      "type": {
+                        "type-name": "Bytes",
+                        "length": 32
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "opening",
+                "type": {
+                  "type-name": "Struct",
+                  "name": "opening",
+                  "elements": [
+                    {
+                      "name": "bytes",
+                      "type": {
+                        "type-name": "Bytes",
+                        "length": 32
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "pk",
+          "type": {
+            "type-name": "Struct",
+            "name": "zk_public_key",
+            "elements": [
+              {
+                "name": "bytes",
+                "type": {
+                  "type-name": "Bytes",
+                  "length": 32
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "Struct",
+        "name": "commitment",
+        "elements": [
+          {
+            "name": "bytes",
+            "type": {
+              "type-name": "Bytes",
+              "length": 32
+            }
+          }
+        ]
+      },
+      "body": {
+        "stmt": "expr",
+        "value": {
+          "expr": "new",
+          "type": {
+            "type-name": "Struct",
+            "name": "commitment",
+            "elements": [
+              {
+                "name": "bytes",
+                "type": {
+                  "type-name": "Bytes",
+                  "length": 32
+                }
+              }
+            ]
+          },
+          "arguments": [
+            {
+              "expr": "call",
+              "function": "persistentHash",
+              "function-uniq": 108,
+              "arguments": [
+                {
+                  "expr": "tuple",
+                  "items": [
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "literal",
+                        "value": "6c617265733a7a65726f636173683a636f6d6d69740000000000000000000000"
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "elt-ref",
+                        "value": {
+                          "expr": "elt-ref",
+                          "value": {
+                            "expr": "var",
+                            "name": "coin"
+                          },
+                          "field": "nonce",
+                          "index": 0
+                        },
+                        "field": "bytes",
+                        "index": 0
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "elt-ref",
+                        "value": {
+                          "expr": "elt-ref",
+                          "value": {
+                            "expr": "var",
+                            "name": "coin"
+                          },
+                          "field": "opening",
+                          "index": 1
+                        },
+                        "field": "bytes",
+                        "index": 0
+                      }
+                    },
+                    {
+                      "kind": "single",
+                      "value": {
+                        "expr": "elt-ref",
+                        "value": {
+                          "expr": "var",
+                          "name": "pk"
+                        },
+                        "field": "bytes",
+                        "index": 0
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "descriptors": {
+    "0": {
+      "type-name": "Bytes",
+      "length": 32
+    },
+    "1": {
+      "type-name": "Struct",
+      "name": "Nonce",
+      "elements": [
+        {
+          "name": "bytes",
+          "type": {
+            "type-name": "Bytes",
+            "length": 32
+          }
+        }
+      ]
+    },
+    "2": {
+      "type-name": "Struct",
+      "name": "opening",
+      "elements": [
+        {
+          "name": "bytes",
+          "type": {
+            "type-name": "Bytes",
+            "length": 32
+          }
+        }
+      ]
+    },
+    "3": {
+      "type-name": "Struct",
+      "name": "coin_info",
+      "elements": [
+        {
+          "name": "nonce",
+          "type": {
+            "type-name": "Struct",
+            "name": "Nonce",
+            "elements": [
+              {
+                "name": "bytes",
+                "type": {
+                  "type-name": "Bytes",
+                  "length": 32
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "opening",
+          "type": {
+            "type-name": "Struct",
+            "name": "opening",
+            "elements": [
+              {
+                "name": "bytes",
+                "type": {
+                  "type-name": "Bytes",
+                  "length": 32
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "4": {
+      "type-name": "Struct",
+      "name": "zk_public_key",
+      "elements": [
+        {
+          "name": "bytes",
+          "type": {
+            "type-name": "Bytes",
+            "length": 32
+          }
+        }
+      ]
+    },
+    "5": {
+      "type-name": "Struct",
+      "name": "commitment",
+      "elements": [
+        {
+          "name": "bytes",
+          "type": {
+            "type-name": "Bytes",
+            "length": 32
+          }
+        }
+      ]
+    },
+    "6": {
+      "type-name": "Struct",
+      "name": "zk_secret_key",
+      "elements": [
+        {
+          "name": "bytes",
+          "type": {
+            "type-name": "Bytes",
+            "length": 32
+          }
+        }
+      ]
+    },
+    "7": {
+      "type-name": "Struct",
+      "name": "nullifier",
+      "elements": [
+        {
+          "name": "bytes",
+          "type": {
+            "type-name": "Bytes",
+            "length": 32
+          }
+        }
+      ]
+    },
+    "8": {
+      "type-name": "Boolean"
+    },
+    "9": {
+      "type-name": "Field"
+    },
+    "10": {
+      "type-name": "Struct",
+      "name": "MerkleTreeDigest",
+      "elements": [
+        {
+          "name": "field",
+          "type": {
+            "type-name": "Field"
+          }
+        }
+      ]
+    },
+    "11": {
+      "type-name": "Opaque",
+      "tsType": "Uint8Array"
+    },
+    "12": {
+      "type-name": "Struct",
+      "name": "public_key",
+      "elements": [
+        {
+          "name": "zk",
+          "type": {
+            "type-name": "Struct",
+            "name": "zk_public_key",
+            "elements": [
+              {
+                "name": "bytes",
+                "type": {
+                  "type-name": "Bytes",
+                  "length": 32
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "encryption",
+          "type": {
+            "type-name": "Opaque",
+            "tsType": "Uint8Array"
+          }
+        }
+      ]
+    },
+    "13": {
+      "type-name": "Struct",
+      "name": "MerkleTreePathEntry",
+      "elements": [
+        {
+          "name": "sibling",
+          "type": {
+            "type-name": "Struct",
+            "name": "MerkleTreeDigest",
+            "elements": [
+              {
+                "name": "field",
+                "type": {
+                  "type-name": "Field"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "goes_left",
+          "type": {
+            "type-name": "Boolean"
+          }
+        }
+      ]
+    },
+    "14": {
+      "type-name": "Vector",
+      "length": 32,
+      "type": {
+        "type-name": "Struct",
+        "name": "MerkleTreePathEntry",
+        "elements": [
+          {
+            "name": "sibling",
+            "type": {
+              "type-name": "Struct",
+              "name": "MerkleTreeDigest",
+              "elements": [
+                {
+                  "name": "field",
+                  "type": {
+                    "type-name": "Field"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "name": "goes_left",
+            "type": {
+              "type-name": "Boolean"
+            }
+          }
+        ]
+      }
+    },
+    "15": {
+      "type-name": "Struct",
+      "name": "MerkleTreePath",
+      "elements": [
+        {
+          "name": "leaf",
+          "type": {
+            "type-name": "Struct",
+            "name": "commitment",
+            "elements": [
+              {
+                "name": "bytes",
+                "type": {
+                  "type-name": "Bytes",
+                  "length": 32
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "path",
+          "type": {
+            "type-name": "Vector",
+            "length": 32,
+            "type": {
+              "type-name": "Struct",
+              "name": "MerkleTreePathEntry",
+              "elements": [
+                {
+                  "name": "sibling",
+                  "type": {
+                    "type-name": "Struct",
+                    "name": "MerkleTreeDigest",
+                    "elements": [
+                      {
+                        "name": "field",
+                        "type": {
+                          "type-name": "Field"
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "name": "goes_left",
+                  "type": {
+                    "type-name": "Boolean"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "16": {
+      "type-name": "Vector",
+      "length": 4,
+      "type": {
+        "type-name": "Bytes",
+        "length": 32
+      }
+    },
+    "17": {
+      "type-name": "Bytes",
+      "length": 6
+    },
+    "18": {
+      "type-name": "Struct",
+      "name": "LeafPreimage",
+      "elements": [
+        {
+          "name": "domain_sep",
+          "type": {
+            "type-name": "Bytes",
+            "length": 6
+          }
+        },
+        {
+          "name": "data",
+          "type": {
+            "type-name": "Struct",
+            "name": "commitment",
+            "elements": [
+              {
+                "name": "bytes",
+                "type": {
+                  "type-name": "Bytes",
+                  "length": 32
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "19": {
+      "type-name": "Vector",
+      "length": 2,
+      "type": {
+        "type-name": "Field"
+      }
+    },
+    "20": {
+      "type-name": "Uint",
+      "maxval": "18446744073709551615"
+    },
+    "21": {
+      "type-name": "Struct",
+      "name": "Either",
+      "elements": [
+        {
+          "name": "is_left",
+          "type": {
+            "type-name": "Boolean"
+          }
+        },
+        {
+          "name": "left",
+          "type": {
+            "type-name": "Bytes",
+            "length": 32
+          }
+        },
+        {
+          "name": "right",
+          "type": {
+            "type-name": "Bytes",
+            "length": 32
+          }
+        }
+      ]
+    },
+    "22": {
+      "type-name": "Uint",
+      "maxval": "340282366920938463463374607431768211455"
+    },
+    "23": {
+      "type-name": "Struct",
+      "name": "ContractAddress",
+      "elements": [
+        {
+          "name": "bytes",
+          "type": {
+            "type-name": "Bytes",
+            "length": 32
+          }
+        }
+      ]
+    },
+    "24": {
+      "type-name": "Uint",
+      "maxval": 255
+    }
+  },
+  "constructor": {
+    "arguments": [
+    ],
+    "initial-state": {
+      "kind": "array",
+      "items": [
+        {
+          "kind": "null"
+        },
+        {
+          "kind": "null"
+        },
+        {
+          "kind": "null"
+        }
+      ]
+    },
+    "init-ops": [
+      {
+        "expr": "adt-op",
+        "adt": "Set",
+        "operation": "resetToDefault",
+        "op-class": "remove",
+        "field": "nullifiers",
+        "field-path": [
+          {
+            "kind": "literal",
+            "index": 0
+          }
+        ],
+        "arguments": [
+        ],
+        "result-type": {
+          "type-name": "Tuple",
+          "types": [
+          ]
+        },
+        "vm-ops": [
+          {
+            "op": "push",
+            "storage": false,
+            "value": {
+              "vm": "state-value",
+              "kind": "cell",
+              "value": {
+                "vm": "align",
+                "value": 0,
+                "bytes": 1
+              }
+            }
+          },
+          {
+            "op": "push",
+            "storage": true,
+            "value": {
+              "vm": "state-value",
+              "kind": "map",
+              "entries": [
+              ]
+            }
+          },
+          {
+            "op": "ins",
+            "cached": false,
+            "n": 1
+          }
+        ]
+      },
+      {
+        "expr": "adt-op",
+        "adt": "HistoricMerkleTree",
+        "operation": "resetToDefault",
+        "op-class": "remove",
+        "field": "commitments",
+        "field-path": [
+          {
+            "kind": "literal",
+            "index": 1
+          }
+        ],
+        "arguments": [
+        ],
+        "result-type": {
+          "type-name": "Tuple",
+          "types": [
+          ]
+        },
+        "vm-ops": [
+          {
+            "op": "push",
+            "storage": false,
+            "value": {
+              "vm": "state-value",
+              "kind": "cell",
+              "value": {
+                "vm": "align",
+                "value": 1,
+                "bytes": 1
+              }
+            }
+          },
+          {
+            "op": "push",
+            "storage": true,
+            "value": {
+              "vm": "state-value",
+              "kind": "array",
+              "values": [
+                {
+                  "vm": "state-value",
+                  "kind": "merkle-tree",
+                  "depth": 32,
+                  "entries": [
+                  ]
+                },
+                {
+                  "vm": "state-value",
+                  "kind": "cell",
+                  "value": {
+                    "vm": "align",
+                    "value": 0,
+                    "bytes": 8
+                  }
+                },
+                {
+                  "vm": "state-value",
+                  "kind": "map",
+                  "entries": [
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "op": "idx",
+            "cached": false,
+            "pushPath": true,
+            "path": [
+              {
+                "vm": "align",
+                "value": 2,
+                "bytes": 1
+              }
+            ]
+          },
+          {
+            "op": "dup",
+            "n": 2
+          },
+          {
+            "op": "idx",
+            "cached": false,
+            "pushPath": false,
+            "path": [
+              {
+                "vm": "align",
+                "value": 0,
+                "bytes": 1
+              }
+            ]
+          },
+          {
+            "op": "root"
+          },
+          {
+            "op": "push",
+            "storage": true,
+            "value": {
+              "vm": "state-value",
+              "kind": "null"
+            }
+          },
+          {
+            "op": "ins",
+            "cached": true,
+            "n": 2
+          },
+          {
+            "op": "ins",
+            "cached": false,
+            "n": 1
+          }
+        ]
+      },
+      {
+        "expr": "adt-op",
+        "adt": "Cell",
+        "operation": "resetToDefault",
+        "op-class": "remove",
+        "field": "ciphertexts",
+        "field-path": [
+          {
+            "kind": "literal",
+            "index": 2
+          }
+        ],
+        "arguments": [
+        ],
+        "result-type": {
+          "type-name": "Tuple",
+          "types": [
+          ]
+        },
+        "vm-ops": [
+          {
+            "op": "push",
+            "storage": false,
+            "value": {
+              "vm": "state-value",
+              "kind": "cell",
+              "value": {
+                "vm": "align",
+                "value": 2,
+                "bytes": 1
+              }
+            }
+          },
+          {
+            "op": "push",
+            "storage": true,
+            "value": {
+              "vm": "state-value",
+              "kind": "cell",
+              "value": {
+                "vm": "null",
+                "type": {
+                  "type-name": "Opaque",
+                  "tsType": "Uint8Array"
+                }
+              }
+            }
+          },
+          {
+            "op": "ins",
+            "cached": false,
+            "n": 1
+          }
+        ]
+      }
+    ],
+    "register-operations": [
+      "spend",
+      "zerocash_mint"
+    ],
+    "body": {
+      "stmt": "expr",
+      "value": {
+        "expr": "tuple",
+        "items": [
+        ]
+      }
+    }
+  },
+  "external-contracts": [
+  ],
+  "pure-circuits": [
+  ]
+}

@@ -1,0 +1,5105 @@
+{
+  "schema-version": 1,
+  "compiler-version": "0.31.101",
+  "language-version": "0.23.101",
+  "runtime-version": "0.16.0",
+  "ledger": [
+    {
+      "name": "authority",
+      "index": 0,
+      "exported": false,
+      "storage": "Cell",
+      "type": {
+        "type-name": "Bytes",
+        "length": 32
+      }
+    },
+    {
+      "name": "state",
+      "index": 1,
+      "exported": false,
+      "storage": "Cell",
+      "type": {
+        "type-name": "Enum",
+        "name": "PublicState",
+        "elements": [
+          "setup",
+          "commit",
+          "reveal",
+          "final"
+        ]
+      }
+    },
+    {
+      "name": "topic",
+      "index": 2,
+      "exported": false,
+      "storage": "Cell",
+      "type": {
+        "type-name": "Struct",
+        "name": "Maybe",
+        "elements": [
+          {
+            "name": "is_some",
+            "type": {
+              "type-name": "Boolean"
+            }
+          },
+          {
+            "name": "value",
+            "type": {
+              "type-name": "Opaque",
+              "tsType": "string"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "tally_yes",
+      "index": 3,
+      "exported": false,
+      "storage": "Counter"
+    },
+    {
+      "name": "tally_no",
+      "index": 4,
+      "exported": false,
+      "storage": "Counter"
+    },
+    {
+      "name": "committed_votes",
+      "index": 5,
+      "exported": false,
+      "storage": "MerkleTree",
+      "depth": 10,
+      "type": {
+        "type-name": "Bytes",
+        "length": 32
+      }
+    },
+    {
+      "name": "eligible_voters",
+      "index": 6,
+      "exported": false,
+      "storage": "MerkleTree",
+      "depth": 10,
+      "type": {
+        "type-name": "Bytes",
+        "length": 32
+      }
+    },
+    {
+      "name": "committed",
+      "index": 7,
+      "exported": false,
+      "storage": "Set",
+      "type": {
+        "type-name": "Bytes",
+        "length": 32
+      }
+    },
+    {
+      "name": "revealed",
+      "index": 8,
+      "exported": false,
+      "storage": "Set",
+      "type": {
+        "type-name": "Bytes",
+        "length": 32
+      }
+    }
+  ],
+  "witnesses": [
+    {
+      "name": "private$secret_key",
+      "arguments": [
+      ],
+      "result-type": {
+        "type-name": "Bytes",
+        "length": 32
+      }
+    },
+    {
+      "name": "private$state",
+      "arguments": [
+      ],
+      "result-type": {
+        "type-name": "Enum",
+        "name": "PrivateState",
+        "elements": [
+          "initial",
+          "committed",
+          "revealed"
+        ]
+      }
+    },
+    {
+      "name": "private$state$advance",
+      "arguments": [
+      ],
+      "result-type": {
+        "type-name": "Tuple",
+        "types": [
+        ]
+      }
+    },
+    {
+      "name": "private$vote$record",
+      "arguments": [
+        {
+          "name": "ballot",
+          "type": {
+            "type-name": "Enum",
+            "name": "PermissibleVotes",
+            "elements": [
+              "yes",
+              "no"
+            ]
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "Tuple",
+        "types": [
+        ]
+      }
+    },
+    {
+      "name": "private$vote",
+      "arguments": [
+      ],
+      "result-type": {
+        "type-name": "Enum",
+        "name": "PermissibleVotes",
+        "elements": [
+          "yes",
+          "no"
+        ]
+      }
+    },
+    {
+      "name": "context$eligible_voters$path_of",
+      "arguments": [
+        {
+          "name": "pk",
+          "type": {
+            "type-name": "Bytes",
+            "length": 32
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "Struct",
+        "name": "Maybe",
+        "elements": [
+          {
+            "name": "is_some",
+            "type": {
+              "type-name": "Boolean"
+            }
+          },
+          {
+            "name": "value",
+            "type": {
+              "type-name": "Struct",
+              "name": "MerkleTreePath",
+              "elements": [
+                {
+                  "name": "leaf",
+                  "type": {
+                    "type-name": "Bytes",
+                    "length": 32
+                  }
+                },
+                {
+                  "name": "path",
+                  "type": {
+                    "type-name": "Vector",
+                    "length": 10,
+                    "type": {
+                      "type-name": "Struct",
+                      "name": "MerkleTreePathEntry",
+                      "elements": [
+                        {
+                          "name": "sibling",
+                          "type": {
+                            "type-name": "Struct",
+                            "name": "MerkleTreeDigest",
+                            "elements": [
+                              {
+                                "name": "field",
+                                "type": {
+                                  "type-name": "Field"
+                                }
+                              }
+                            ]
+                          }
+                        },
+                        {
+                          "name": "goes_left",
+                          "type": {
+                            "type-name": "Boolean"
+                          }
+                        }
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "context$committed_votes$path_of",
+      "arguments": [
+        {
+          "name": "cm",
+          "type": {
+            "type-name": "Bytes",
+            "length": 32
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "Struct",
+        "name": "Maybe",
+        "elements": [
+          {
+            "name": "is_some",
+            "type": {
+              "type-name": "Boolean"
+            }
+          },
+          {
+            "name": "value",
+            "type": {
+              "type-name": "Struct",
+              "name": "MerkleTreePath",
+              "elements": [
+                {
+                  "name": "leaf",
+                  "type": {
+                    "type-name": "Bytes",
+                    "length": 32
+                  }
+                },
+                {
+                  "name": "path",
+                  "type": {
+                    "type-name": "Vector",
+                    "length": 10,
+                    "type": {
+                      "type-name": "Struct",
+                      "name": "MerkleTreePathEntry",
+                      "elements": [
+                        {
+                          "name": "sibling",
+                          "type": {
+                            "type-name": "Struct",
+                            "name": "MerkleTreeDigest",
+                            "elements": [
+                              {
+                                "name": "field",
+                                "type": {
+                                  "type-name": "Field"
+                                }
+                              }
+                            ]
+                          }
+                        },
+                        {
+                          "name": "goes_left",
+                          "type": {
+                            "type-name": "Boolean"
+                          }
+                        }
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "natives": [
+    {
+      "name": "transientHash",
+      "host-symbol": "__compactRuntime.transientHash",
+      "class": "circuit",
+      "arguments": [
+        {
+          "name": "value",
+          "type": {
+            "type-name": "Vector",
+            "length": 2,
+            "type": {
+              "type-name": "Field"
+            }
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "Field"
+      }
+    },
+    {
+      "name": "persistentHash",
+      "host-symbol": "__compactRuntime.persistentHash",
+      "class": "circuit",
+      "arguments": [
+        {
+          "name": "value",
+          "type": {
+            "type-name": "Struct",
+            "name": "LeafPreimage",
+            "elements": [
+              {
+                "name": "domain_sep",
+                "type": {
+                  "type-name": "Bytes",
+                  "length": 6
+                }
+              },
+              {
+                "name": "data",
+                "type": {
+                  "type-name": "Bytes",
+                  "length": 32
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "Bytes",
+        "length": 32
+      }
+    },
+    {
+      "name": "persistentHash",
+      "host-symbol": "__compactRuntime.persistentHash",
+      "class": "circuit",
+      "arguments": [
+        {
+          "name": "value",
+          "type": {
+            "type-name": "Vector",
+            "length": 2,
+            "type": {
+              "type-name": "Bytes",
+              "length": 32
+            }
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "Bytes",
+        "length": 32
+      }
+    },
+    {
+      "name": "degradeToTransient",
+      "host-symbol": "__compactRuntime.degradeToTransient",
+      "class": "circuit",
+      "arguments": [
+        {
+          "name": "x",
+          "type": {
+            "type-name": "Bytes",
+            "length": 32
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "Field"
+      }
+    }
+  ],
+  "kernels": [
+  ],
+  "circuits": [
+    {
+      "name": "merkleTreePathRoot",
+      "internal-name": "merkleTreePathRoot",
+      "internal-uniq": 146,
+      "exported": false,
+      "pure": true,
+      "proof": false,
+      "arguments": [
+        {
+          "name": "path",
+          "type": {
+            "type-name": "Struct",
+            "name": "MerkleTreePath",
+            "elements": [
+              {
+                "name": "leaf",
+                "type": {
+                  "type-name": "Bytes",
+                  "length": 32
+                }
+              },
+              {
+                "name": "path",
+                "type": {
+                  "type-name": "Vector",
+                  "length": 10,
+                  "type": {
+                    "type-name": "Struct",
+                    "name": "MerkleTreePathEntry",
+                    "elements": [
+                      {
+                        "name": "sibling",
+                        "type": {
+                          "type-name": "Struct",
+                          "name": "MerkleTreeDigest",
+                          "elements": [
+                            {
+                              "name": "field",
+                              "type": {
+                                "type-name": "Field"
+                              }
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "name": "goes_left",
+                        "type": {
+                          "type-name": "Boolean"
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "Struct",
+        "name": "MerkleTreeDigest",
+        "elements": [
+          {
+            "name": "field",
+            "type": {
+              "type-name": "Field"
+            }
+          }
+        ]
+      },
+      "body": {
+        "stmt": "expr",
+        "value": {
+          "expr": "new",
+          "type": {
+            "type-name": "Struct",
+            "name": "MerkleTreeDigest",
+            "elements": [
+              {
+                "name": "field",
+                "type": {
+                  "type-name": "Field"
+                }
+              }
+            ]
+          },
+          "arguments": [
+            {
+              "expr": "fold",
+              "length": 10,
+              "function": {
+                "kind": "fref",
+                "name": "merkleTreePathEntryRoot"
+              },
+              "initial": {
+                "value": {
+                  "expr": "call",
+                  "function": "degradeToTransient",
+                  "function-uniq": 155,
+                  "arguments": [
+                    {
+                      "expr": "call",
+                      "function": "persistentHash",
+                      "function-uniq": 156,
+                      "arguments": [
+                        {
+                          "expr": "new",
+                          "type": {
+                            "type-name": "Struct",
+                            "name": "LeafPreimage",
+                            "elements": [
+                              {
+                                "name": "domain_sep",
+                                "type": {
+                                  "type-name": "Bytes",
+                                  "length": 6
+                                }
+                              },
+                              {
+                                "name": "data",
+                                "type": {
+                                  "type-name": "Bytes",
+                                  "length": 32
+                                }
+                              }
+                            ]
+                          },
+                          "arguments": [
+                            {
+                              "expr": "literal",
+                              "value": "6d646e3a6c68"
+                            },
+                            {
+                              "expr": "elt-ref",
+                              "value": {
+                                "expr": "var",
+                                "name": "path"
+                              },
+                              "field": "leaf",
+                              "index": 0
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "type": {
+                  "type-name": "Field"
+                }
+              },
+              "arguments": [
+                {
+                  "value": {
+                    "expr": "elt-ref",
+                    "value": {
+                      "expr": "var",
+                      "name": "path"
+                    },
+                    "field": "path",
+                    "index": 1
+                  },
+                  "type": {
+                    "type-name": "Vector",
+                    "length": 10,
+                    "type": {
+                      "type-name": "Struct",
+                      "name": "MerkleTreePathEntry",
+                      "elements": [
+                        {
+                          "name": "sibling",
+                          "type": {
+                            "type-name": "Struct",
+                            "name": "MerkleTreeDigest",
+                            "elements": [
+                              {
+                                "name": "field",
+                                "type": {
+                                  "type-name": "Field"
+                                }
+                              }
+                            ]
+                          }
+                        },
+                        {
+                          "name": "goes_left",
+                          "type": {
+                            "type-name": "Boolean"
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "cast-to": {
+                    "type-name": "Struct",
+                    "name": "MerkleTreePathEntry",
+                    "elements": [
+                      {
+                        "name": "sibling",
+                        "type": {
+                          "type-name": "Struct",
+                          "name": "MerkleTreeDigest",
+                          "elements": [
+                            {
+                              "name": "field",
+                              "type": {
+                                "type-name": "Field"
+                              }
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "name": "goes_left",
+                        "type": {
+                          "type-name": "Boolean"
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "merkleTreePathEntryRoot",
+      "internal-name": "merkleTreePathEntryRoot",
+      "internal-uniq": 153,
+      "exported": false,
+      "pure": true,
+      "proof": false,
+      "arguments": [
+        {
+          "name": "recursiveDigest",
+          "type": {
+            "type-name": "Field"
+          }
+        },
+        {
+          "name": "entry",
+          "type": {
+            "type-name": "Struct",
+            "name": "MerkleTreePathEntry",
+            "elements": [
+              {
+                "name": "sibling",
+                "type": {
+                  "type-name": "Struct",
+                  "name": "MerkleTreeDigest",
+                  "elements": [
+                    {
+                      "name": "field",
+                      "type": {
+                        "type-name": "Field"
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "goes_left",
+                "type": {
+                  "type-name": "Boolean"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "Field"
+      },
+      "body": {
+        "stmt": "seq",
+        "items": [
+          {
+            "stmt": "const",
+            "binding": {
+              "name": "left",
+              "type": {
+                "type-name": "Field"
+              }
+            },
+            "value": {
+              "expr": "if",
+              "cond": {
+                "expr": "elt-ref",
+                "value": {
+                  "expr": "var",
+                  "name": "entry"
+                },
+                "field": "goes_left",
+                "index": 1
+              },
+              "then": {
+                "expr": "var",
+                "name": "recursiveDigest"
+              },
+              "else": {
+                "expr": "elt-ref",
+                "value": {
+                  "expr": "elt-ref",
+                  "value": {
+                    "expr": "var",
+                    "name": "entry"
+                  },
+                  "field": "sibling",
+                  "index": 0
+                },
+                "field": "field",
+                "index": 0
+              }
+            }
+          },
+          {
+            "stmt": "seq",
+            "items": [
+              {
+                "stmt": "const",
+                "binding": {
+                  "name": "right",
+                  "type": {
+                    "type-name": "Field"
+                  }
+                },
+                "value": {
+                  "expr": "if",
+                  "cond": {
+                    "expr": "elt-ref",
+                    "value": {
+                      "expr": "var",
+                      "name": "entry"
+                    },
+                    "field": "goes_left",
+                    "index": 1
+                  },
+                  "then": {
+                    "expr": "elt-ref",
+                    "value": {
+                      "expr": "elt-ref",
+                      "value": {
+                        "expr": "var",
+                        "name": "entry"
+                      },
+                      "field": "sibling",
+                      "index": 0
+                    },
+                    "field": "field",
+                    "index": 0
+                  },
+                  "else": {
+                    "expr": "var",
+                    "name": "recursiveDigest"
+                  }
+                }
+              },
+              {
+                "stmt": "expr",
+                "value": {
+                  "expr": "call",
+                  "function": "transientHash",
+                  "function-uniq": 154,
+                  "arguments": [
+                    {
+                      "expr": "tuple",
+                      "items": [
+                        {
+                          "kind": "single",
+                          "value": {
+                            "expr": "var",
+                            "name": "left"
+                          }
+                        },
+                        {
+                          "kind": "single",
+                          "value": {
+                            "expr": "var",
+                            "name": "right"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "ballot_repr",
+      "internal-name": "ballot_repr",
+      "internal-uniq": 148,
+      "exported": false,
+      "pure": true,
+      "proof": false,
+      "arguments": [
+        {
+          "name": "ballot",
+          "type": {
+            "type-name": "Enum",
+            "name": "PermissibleVotes",
+            "elements": [
+              "yes",
+              "no"
+            ]
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "Bytes",
+        "length": 32
+      },
+      "body": {
+        "stmt": "if",
+        "cond": {
+          "expr": "eq",
+          "type": {
+            "type-name": "Enum",
+            "name": "PermissibleVotes",
+            "elements": [
+              "yes",
+              "no"
+            ]
+          },
+          "left": {
+            "expr": "var",
+            "name": "ballot"
+          },
+          "right": {
+            "expr": "enum-ref",
+            "type": {
+              "type-name": "Enum",
+              "name": "PermissibleVotes",
+              "elements": [
+                "yes",
+                "no"
+              ]
+            },
+            "variant": "yes"
+          }
+        },
+        "then": {
+          "stmt": "expr",
+          "value": {
+            "expr": "literal",
+            "value": "7965730000000000000000000000000000000000000000000000000000000000"
+          }
+        },
+        "else": {
+          "stmt": "expr",
+          "value": {
+            "expr": "literal",
+            "value": "6e6f000000000000000000000000000000000000000000000000000000000000"
+          }
+        }
+      }
+    },
+    {
+      "name": "vote$commit",
+      "internal-name": "vote$commit",
+      "internal-uniq": 151,
+      "exported": true,
+      "pure": false,
+      "proof": true,
+      "arguments": [
+        {
+          "name": "ballot",
+          "type": {
+            "type-name": "Enum",
+            "name": "PermissibleVotes",
+            "elements": [
+              "yes",
+              "no"
+            ]
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "Tuple",
+        "types": [
+        ]
+      },
+      "body": {
+        "stmt": "seq",
+        "items": [
+          {
+            "stmt": "seq",
+            "items": [
+              {
+                "stmt": "expr",
+                "value": {
+                  "expr": "assert",
+                  "cond": {
+                    "expr": "and",
+                    "left": {
+                      "expr": "eq",
+                      "type": {
+                        "type-name": "Enum",
+                        "name": "PublicState",
+                        "elements": [
+                          "setup",
+                          "commit",
+                          "reveal",
+                          "final"
+                        ]
+                      },
+                      "left": {
+                        "expr": "adt-op",
+                        "adt": "Cell",
+                        "operation": "read",
+                        "op-class": "read",
+                        "op-class-coin-index": null,
+                        "op-class-recipient-index": null,
+                        "field": "state",
+                        "field-path": [
+                          {
+                            "kind": "literal",
+                            "index": 1
+                          }
+                        ],
+                        "arguments": [
+                        ],
+                        "result-type": {
+                          "type-name": "Enum",
+                          "name": "PublicState",
+                          "elements": [
+                            "setup",
+                            "commit",
+                            "reveal",
+                            "final"
+                          ]
+                        },
+                        "vm-ops": [
+                          {
+                            "op": "dup",
+                            "n": 0
+                          },
+                          {
+                            "op": "idx",
+                            "cached": false,
+                            "pushPath": false,
+                            "path": [
+                              {
+                                "vm": "align",
+                                "value": 1,
+                                "bytes": 1
+                              }
+                            ]
+                          },
+                          {
+                            "op": "popeq",
+                            "cached": false,
+                            "result": null
+                          }
+                        ]
+                      },
+                      "right": {
+                        "expr": "enum-ref",
+                        "type": {
+                          "type-name": "Enum",
+                          "name": "PublicState",
+                          "elements": [
+                            "setup",
+                            "commit",
+                            "reveal",
+                            "final"
+                          ]
+                        },
+                        "variant": "commit"
+                      }
+                    },
+                    "right": {
+                      "expr": "eq",
+                      "type": {
+                        "type-name": "Enum",
+                        "name": "PrivateState",
+                        "elements": [
+                          "initial",
+                          "committed",
+                          "revealed"
+                        ]
+                      },
+                      "left": {
+                        "expr": "call",
+                        "function": "private$state",
+                        "function-uniq": 150,
+                        "arguments": [
+                        ]
+                      },
+                      "right": {
+                        "expr": "enum-ref",
+                        "type": {
+                          "type-name": "Enum",
+                          "name": "PrivateState",
+                          "elements": [
+                            "initial",
+                            "committed",
+                            "revealed"
+                          ]
+                        },
+                        "variant": "initial"
+                      }
+                    }
+                  },
+                  "message": "In illegal state for committing"
+                }
+              },
+              {
+                "stmt": "expr",
+                "value": {
+                  "expr": "call",
+                  "function": "private$vote$record",
+                  "function-uniq": 152,
+                  "arguments": [
+                    {
+                      "expr": "var",
+                      "name": "ballot"
+                    }
+                  ]
+                }
+              },
+              {
+                "stmt": "seq",
+                "items": [
+                  {
+                    "stmt": "const",
+                    "binding": {
+                      "name": "sk",
+                      "type": {
+                        "type-name": "Bytes",
+                        "length": 32
+                      }
+                    },
+                    "value": {
+                      "expr": "call",
+                      "function": "private$secret_key",
+                      "function-uniq": 139,
+                      "arguments": [
+                      ]
+                    }
+                  },
+                  {
+                    "stmt": "seq",
+                    "items": [
+                      {
+                        "stmt": "const",
+                        "binding": {
+                          "name": "com_nul",
+                          "type": {
+                            "type-name": "Bytes",
+                            "length": 32
+                          }
+                        },
+                        "value": {
+                          "expr": "call",
+                          "function": "commitment_nullifier",
+                          "function-uniq": 137,
+                          "arguments": [
+                            {
+                              "expr": "var",
+                              "name": "sk"
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "stmt": "seq",
+                        "items": [
+                          {
+                            "stmt": "expr",
+                            "value": {
+                              "expr": "assert",
+                              "cond": {
+                                "expr": "not",
+                                "value": {
+                                  "expr": "adt-op",
+                                  "adt": "Set",
+                                  "operation": "member",
+                                  "op-class": "read",
+                                  "op-class-coin-index": null,
+                                  "op-class-recipient-index": null,
+                                  "field": "committed",
+                                  "field-path": [
+                                    {
+                                      "kind": "literal",
+                                      "index": 7
+                                    }
+                                  ],
+                                  "arguments": [
+                                    {
+                                      "expr": "var",
+                                      "name": "com_nul"
+                                    }
+                                  ],
+                                  "result-type": {
+                                    "type-name": "Boolean"
+                                  },
+                                  "vm-ops": [
+                                    {
+                                      "op": "dup",
+                                      "n": 0
+                                    },
+                                    {
+                                      "op": "idx",
+                                      "cached": false,
+                                      "pushPath": false,
+                                      "path": [
+                                        {
+                                          "vm": "align",
+                                          "value": 7,
+                                          "bytes": 1
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "op": "push",
+                                      "storage": false,
+                                      "value": {
+                                        "vm": "state-value",
+                                        "kind": "cell",
+                                        "value": {
+                                          "vm": "ref",
+                                          "type": {
+                                            "type-name": "Bytes",
+                                            "length": 32
+                                          },
+                                          "value": {
+                                            "expr": "var",
+                                            "name": "com_nul"
+                                          }
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "op": "member"
+                                    },
+                                    {
+                                      "op": "popeq",
+                                      "cached": true,
+                                      "result": null
+                                    }
+                                  ]
+                                }
+                              },
+                              "message": "Unexpected attempt to double use of nullifier"
+                            }
+                          },
+                          {
+                            "stmt": "seq",
+                            "items": [
+                              {
+                                "stmt": "const",
+                                "binding": {
+                                  "name": "pk",
+                                  "type": {
+                                    "type-name": "Bytes",
+                                    "length": 32
+                                  }
+                                },
+                                "value": {
+                                  "expr": "call",
+                                  "function": "public_key",
+                                  "function-uniq": 135,
+                                  "arguments": [
+                                    {
+                                      "expr": "var",
+                                      "name": "sk"
+                                    }
+                                  ]
+                                }
+                              },
+                              {
+                                "stmt": "seq",
+                                "items": [
+                                  {
+                                    "stmt": "const",
+                                    "binding": {
+                                      "name": "path",
+                                      "type": {
+                                        "type-name": "Struct",
+                                        "name": "Maybe",
+                                        "elements": [
+                                          {
+                                            "name": "is_some",
+                                            "type": {
+                                              "type-name": "Boolean"
+                                            }
+                                          },
+                                          {
+                                            "name": "value",
+                                            "type": {
+                                              "type-name": "Struct",
+                                              "name": "MerkleTreePath",
+                                              "elements": [
+                                                {
+                                                  "name": "leaf",
+                                                  "type": {
+                                                    "type-name": "Bytes",
+                                                    "length": 32
+                                                  }
+                                                },
+                                                {
+                                                  "name": "path",
+                                                  "type": {
+                                                    "type-name": "Vector",
+                                                    "length": 10,
+                                                    "type": {
+                                                      "type-name": "Struct",
+                                                      "name": "MerkleTreePathEntry",
+                                                      "elements": [
+                                                        {
+                                                          "name": "sibling",
+                                                          "type": {
+                                                            "type-name": "Struct",
+                                                            "name": "MerkleTreeDigest",
+                                                            "elements": [
+                                                              {
+                                                                "name": "field",
+                                                                "type": {
+                                                                  "type-name": "Field"
+                                                                }
+                                                              }
+                                                            ]
+                                                          }
+                                                        },
+                                                        {
+                                                          "name": "goes_left",
+                                                          "type": {
+                                                            "type-name": "Boolean"
+                                                          }
+                                                        }
+                                                      ]
+                                                    }
+                                                  }
+                                                }
+                                              ]
+                                            }
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "value": {
+                                      "expr": "call",
+                                      "function": "context$eligible_voters$path_of",
+                                      "function-uniq": 140,
+                                      "arguments": [
+                                        {
+                                          "expr": "var",
+                                          "name": "pk"
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  {
+                                    "stmt": "seq",
+                                    "items": [
+                                      {
+                                        "stmt": "seq",
+                                        "items": [
+                                          {
+                                            "stmt": "const-destructure",
+                                            "bindings": [
+                                              {
+                                                "name": "tmp",
+                                                "type": {
+                                                  "type-name": "Struct",
+                                                  "name": "MerkleTreeDigest",
+                                                  "elements": [
+                                                    {
+                                                      "name": "field",
+                                                      "type": {
+                                                        "type-name": "Field"
+                                                      }
+                                                    }
+                                                  ]
+                                                }
+                                              }
+                                            ]
+                                          },
+                                          {
+                                            "stmt": "expr",
+                                            "value": {
+                                              "expr": "assert",
+                                              "cond": {
+                                                "expr": "and",
+                                                "left": {
+                                                  "expr": "and",
+                                                  "left": {
+                                                    "expr": "elt-ref",
+                                                    "value": {
+                                                      "expr": "var",
+                                                      "name": "path"
+                                                    },
+                                                    "field": "is_some",
+                                                    "index": 0
+                                                  },
+                                                  "right": {
+                                                    "expr": "seq",
+                                                    "items": [
+                                                      {
+                                                        "expr": "assign",
+                                                        "name": "tmp",
+                                                        "value": {
+                                                          "expr": "call",
+                                                          "function": "merkleTreePathRoot",
+                                                          "function-uniq": 146,
+                                                          "arguments": [
+                                                            {
+                                                              "expr": "elt-ref",
+                                                              "value": {
+                                                                "expr": "var",
+                                                                "name": "path"
+                                                              },
+                                                              "field": "value",
+                                                              "index": 1
+                                                            }
+                                                          ]
+                                                        }
+                                                      },
+                                                      {
+                                                        "expr": "adt-op",
+                                                        "adt": "MerkleTree",
+                                                        "operation": "checkRoot",
+                                                        "op-class": "read",
+                                                        "op-class-coin-index": null,
+                                                        "op-class-recipient-index": null,
+                                                        "field": "eligible_voters",
+                                                        "field-path": [
+                                                          {
+                                                            "kind": "literal",
+                                                            "index": 6
+                                                          }
+                                                        ],
+                                                        "arguments": [
+                                                          {
+                                                            "expr": "var",
+                                                            "name": "tmp"
+                                                          }
+                                                        ],
+                                                        "result-type": {
+                                                          "type-name": "Boolean"
+                                                        },
+                                                        "vm-ops": [
+                                                          {
+                                                            "op": "dup",
+                                                            "n": 0
+                                                          },
+                                                          {
+                                                            "op": "idx",
+                                                            "cached": false,
+                                                            "pushPath": false,
+                                                            "path": [
+                                                              {
+                                                                "vm": "align",
+                                                                "value": 6,
+                                                                "bytes": 1
+                                                              }
+                                                            ]
+                                                          },
+                                                          {
+                                                            "op": "idx",
+                                                            "cached": false,
+                                                            "pushPath": false,
+                                                            "path": [
+                                                              {
+                                                                "vm": "align",
+                                                                "value": 0,
+                                                                "bytes": 1
+                                                              }
+                                                            ]
+                                                          },
+                                                          {
+                                                            "op": "root"
+                                                          },
+                                                          {
+                                                            "op": "push",
+                                                            "storage": false,
+                                                            "value": {
+                                                              "vm": "state-value",
+                                                              "kind": "cell",
+                                                              "value": {
+                                                                "vm": "ref",
+                                                                "type": {
+                                                                  "type-name": "Struct",
+                                                                  "name": "MerkleTreeDigest",
+                                                                  "elements": [
+                                                                    {
+                                                                      "name": "field",
+                                                                      "type": {
+                                                                        "type-name": "Field"
+                                                                      }
+                                                                    }
+                                                                  ]
+                                                                },
+                                                                "value": {
+                                                                  "expr": "var",
+                                                                  "name": "tmp"
+                                                                }
+                                                              }
+                                                            }
+                                                          },
+                                                          {
+                                                            "op": "eq"
+                                                          },
+                                                          {
+                                                            "op": "popeq",
+                                                            "cached": true,
+                                                            "result": null
+                                                          }
+                                                        ]
+                                                      }
+                                                    ]
+                                                  }
+                                                },
+                                                "right": {
+                                                  "expr": "eq",
+                                                  "type": {
+                                                    "type-name": "Bytes",
+                                                    "length": 32
+                                                  },
+                                                  "left": {
+                                                    "expr": "var",
+                                                    "name": "pk"
+                                                  },
+                                                  "right": {
+                                                    "expr": "elt-ref",
+                                                    "value": {
+                                                      "expr": "elt-ref",
+                                                      "value": {
+                                                        "expr": "var",
+                                                        "name": "path"
+                                                      },
+                                                      "field": "value",
+                                                      "index": 1
+                                                    },
+                                                    "field": "leaf",
+                                                    "index": 0
+                                                  }
+                                                }
+                                              },
+                                              "message": "Attempted to vote without authorization - need to add-voter"
+                                            }
+                                          }
+                                        ]
+                                      },
+                                      {
+                                        "stmt": "seq",
+                                        "items": [
+                                          {
+                                            "stmt": "const",
+                                            "binding": {
+                                              "name": "cm",
+                                              "type": {
+                                                "type-name": "Bytes",
+                                                "length": 32
+                                              }
+                                            },
+                                            "value": {
+                                              "expr": "call",
+                                              "function": "commit_with_sk",
+                                              "function-uniq": 133,
+                                              "arguments": [
+                                                {
+                                                  "expr": "call",
+                                                  "function": "ballot_repr",
+                                                  "function-uniq": 148,
+                                                  "arguments": [
+                                                    {
+                                                      "expr": "var",
+                                                      "name": "ballot"
+                                                    }
+                                                  ]
+                                                },
+                                                {
+                                                  "expr": "var",
+                                                  "name": "sk"
+                                                }
+                                              ]
+                                            }
+                                          },
+                                          {
+                                            "stmt": "seq",
+                                            "items": [
+                                              {
+                                                "stmt": "expr",
+                                                "value": {
+                                                  "expr": "adt-op",
+                                                  "adt": "MerkleTree",
+                                                  "operation": "insert",
+                                                  "op-class": "update",
+                                                  "op-class-coin-index": null,
+                                                  "op-class-recipient-index": null,
+                                                  "field": "committed_votes",
+                                                  "field-path": [
+                                                    {
+                                                      "kind": "literal",
+                                                      "index": 5
+                                                    }
+                                                  ],
+                                                  "arguments": [
+                                                    {
+                                                      "expr": "var",
+                                                      "name": "cm"
+                                                    }
+                                                  ],
+                                                  "result-type": {
+                                                    "type-name": "Tuple",
+                                                    "types": [
+                                                    ]
+                                                  },
+                                                  "vm-ops": [
+                                                    {
+                                                      "op": "idx",
+                                                      "cached": false,
+                                                      "pushPath": true,
+                                                      "path": [
+                                                        {
+                                                          "vm": "align",
+                                                          "value": 5,
+                                                          "bytes": 1
+                                                        }
+                                                      ]
+                                                    },
+                                                    {
+                                                      "op": "idx",
+                                                      "cached": false,
+                                                      "pushPath": true,
+                                                      "path": [
+                                                        {
+                                                          "vm": "align",
+                                                          "value": 0,
+                                                          "bytes": 1
+                                                        }
+                                                      ]
+                                                    },
+                                                    {
+                                                      "op": "dup",
+                                                      "n": 2
+                                                    },
+                                                    {
+                                                      "op": "idx",
+                                                      "cached": false,
+                                                      "pushPath": false,
+                                                      "path": [
+                                                        {
+                                                          "vm": "align",
+                                                          "value": 1,
+                                                          "bytes": 1
+                                                        }
+                                                      ]
+                                                    },
+                                                    {
+                                                      "op": "push",
+                                                      "storage": true,
+                                                      "value": {
+                                                        "vm": "state-value",
+                                                        "kind": "cell",
+                                                        "value": {
+                                                          "vm": "leaf-hash",
+                                                          "value": {
+                                                            "vm": "ref",
+                                                            "type": {
+                                                              "type-name": "Bytes",
+                                                              "length": 32
+                                                            },
+                                                            "value": {
+                                                              "expr": "var",
+                                                              "name": "cm"
+                                                            }
+                                                          }
+                                                        }
+                                                      }
+                                                    },
+                                                    {
+                                                      "op": "ins",
+                                                      "cached": false,
+                                                      "n": 1
+                                                    },
+                                                    {
+                                                      "op": "ins",
+                                                      "cached": true,
+                                                      "n": 1
+                                                    },
+                                                    {
+                                                      "op": "idx",
+                                                      "cached": false,
+                                                      "pushPath": true,
+                                                      "path": [
+                                                        {
+                                                          "vm": "align",
+                                                          "value": 1,
+                                                          "bytes": 1
+                                                        }
+                                                      ]
+                                                    },
+                                                    {
+                                                      "op": "addi",
+                                                      "immediate": 1
+                                                    },
+                                                    {
+                                                      "op": "ins",
+                                                      "cached": true,
+                                                      "n": 2
+                                                    }
+                                                  ]
+                                                }
+                                              },
+                                              {
+                                                "stmt": "expr",
+                                                "value": {
+                                                  "expr": "adt-op",
+                                                  "adt": "Set",
+                                                  "operation": "insert",
+                                                  "op-class": "update",
+                                                  "op-class-coin-index": null,
+                                                  "op-class-recipient-index": null,
+                                                  "field": "committed",
+                                                  "field-path": [
+                                                    {
+                                                      "kind": "literal",
+                                                      "index": 7
+                                                    }
+                                                  ],
+                                                  "arguments": [
+                                                    {
+                                                      "expr": "var",
+                                                      "name": "com_nul"
+                                                    }
+                                                  ],
+                                                  "result-type": {
+                                                    "type-name": "Tuple",
+                                                    "types": [
+                                                    ]
+                                                  },
+                                                  "vm-ops": [
+                                                    {
+                                                      "op": "idx",
+                                                      "cached": false,
+                                                      "pushPath": true,
+                                                      "path": [
+                                                        {
+                                                          "vm": "align",
+                                                          "value": 7,
+                                                          "bytes": 1
+                                                        }
+                                                      ]
+                                                    },
+                                                    {
+                                                      "op": "push",
+                                                      "storage": false,
+                                                      "value": {
+                                                        "vm": "state-value",
+                                                        "kind": "cell",
+                                                        "value": {
+                                                          "vm": "ref",
+                                                          "type": {
+                                                            "type-name": "Bytes",
+                                                            "length": 32
+                                                          },
+                                                          "value": {
+                                                            "expr": "var",
+                                                            "name": "com_nul"
+                                                          }
+                                                        }
+                                                      }
+                                                    },
+                                                    {
+                                                      "op": "push",
+                                                      "storage": true,
+                                                      "value": {
+                                                        "vm": "state-value",
+                                                        "kind": "null"
+                                                      }
+                                                    },
+                                                    {
+                                                      "op": "ins",
+                                                      "cached": false,
+                                                      "n": 1
+                                                    },
+                                                    {
+                                                      "op": "ins",
+                                                      "cached": true,
+                                                      "n": 1
+                                                    }
+                                                  ]
+                                                }
+                                              },
+                                              {
+                                                "stmt": "expr",
+                                                "value": {
+                                                  "expr": "call",
+                                                  "function": "private$state$advance",
+                                                  "function-uniq": 145,
+                                                  "arguments": [
+                                                  ]
+                                                }
+                                              }
+                                            ]
+                                          }
+                                        ]
+                                      }
+                                    ]
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "stmt": "expr",
+            "value": {
+              "expr": "tuple",
+              "items": [
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "vote$reveal",
+      "internal-name": "vote$reveal",
+      "internal-uniq": 144,
+      "exported": true,
+      "pure": false,
+      "proof": true,
+      "arguments": [
+      ],
+      "result-type": {
+        "type-name": "Tuple",
+        "types": [
+        ]
+      },
+      "body": {
+        "stmt": "seq",
+        "items": [
+          {
+            "stmt": "seq",
+            "items": [
+              {
+                "stmt": "expr",
+                "value": {
+                  "expr": "assert",
+                  "cond": {
+                    "expr": "and",
+                    "left": {
+                      "expr": "eq",
+                      "type": {
+                        "type-name": "Enum",
+                        "name": "PublicState",
+                        "elements": [
+                          "setup",
+                          "commit",
+                          "reveal",
+                          "final"
+                        ]
+                      },
+                      "left": {
+                        "expr": "adt-op",
+                        "adt": "Cell",
+                        "operation": "read",
+                        "op-class": "read",
+                        "op-class-coin-index": null,
+                        "op-class-recipient-index": null,
+                        "field": "state",
+                        "field-path": [
+                          {
+                            "kind": "literal",
+                            "index": 1
+                          }
+                        ],
+                        "arguments": [
+                        ],
+                        "result-type": {
+                          "type-name": "Enum",
+                          "name": "PublicState",
+                          "elements": [
+                            "setup",
+                            "commit",
+                            "reveal",
+                            "final"
+                          ]
+                        },
+                        "vm-ops": [
+                          {
+                            "op": "dup",
+                            "n": 0
+                          },
+                          {
+                            "op": "idx",
+                            "cached": false,
+                            "pushPath": false,
+                            "path": [
+                              {
+                                "vm": "align",
+                                "value": 1,
+                                "bytes": 1
+                              }
+                            ]
+                          },
+                          {
+                            "op": "popeq",
+                            "cached": false,
+                            "result": null
+                          }
+                        ]
+                      },
+                      "right": {
+                        "expr": "enum-ref",
+                        "type": {
+                          "type-name": "Enum",
+                          "name": "PublicState",
+                          "elements": [
+                            "setup",
+                            "commit",
+                            "reveal",
+                            "final"
+                          ]
+                        },
+                        "variant": "reveal"
+                      }
+                    },
+                    "right": {
+                      "expr": "eq",
+                      "type": {
+                        "type-name": "Enum",
+                        "name": "PrivateState",
+                        "elements": [
+                          "initial",
+                          "committed",
+                          "revealed"
+                        ]
+                      },
+                      "left": {
+                        "expr": "call",
+                        "function": "private$state",
+                        "function-uniq": 150,
+                        "arguments": [
+                        ]
+                      },
+                      "right": {
+                        "expr": "enum-ref",
+                        "type": {
+                          "type-name": "Enum",
+                          "name": "PrivateState",
+                          "elements": [
+                            "initial",
+                            "committed",
+                            "revealed"
+                          ]
+                        },
+                        "variant": "committed"
+                      }
+                    }
+                  },
+                  "message": "In illegal state for revealing"
+                }
+              },
+              {
+                "stmt": "seq",
+                "items": [
+                  {
+                    "stmt": "const",
+                    "binding": {
+                      "name": "sk",
+                      "type": {
+                        "type-name": "Bytes",
+                        "length": 32
+                      }
+                    },
+                    "value": {
+                      "expr": "call",
+                      "function": "private$secret_key",
+                      "function-uniq": 139,
+                      "arguments": [
+                      ]
+                    }
+                  },
+                  {
+                    "stmt": "seq",
+                    "items": [
+                      {
+                        "stmt": "const",
+                        "binding": {
+                          "name": "rev_nul",
+                          "type": {
+                            "type-name": "Bytes",
+                            "length": 32
+                          }
+                        },
+                        "value": {
+                          "expr": "call",
+                          "function": "reveal_nullifier",
+                          "function-uniq": 136,
+                          "arguments": [
+                            {
+                              "expr": "var",
+                              "name": "sk"
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "stmt": "seq",
+                        "items": [
+                          {
+                            "stmt": "expr",
+                            "value": {
+                              "expr": "assert",
+                              "cond": {
+                                "expr": "not",
+                                "value": {
+                                  "expr": "adt-op",
+                                  "adt": "Set",
+                                  "operation": "member",
+                                  "op-class": "read",
+                                  "op-class-coin-index": null,
+                                  "op-class-recipient-index": null,
+                                  "field": "revealed",
+                                  "field-path": [
+                                    {
+                                      "kind": "literal",
+                                      "index": 8
+                                    }
+                                  ],
+                                  "arguments": [
+                                    {
+                                      "expr": "var",
+                                      "name": "rev_nul"
+                                    }
+                                  ],
+                                  "result-type": {
+                                    "type-name": "Boolean"
+                                  },
+                                  "vm-ops": [
+                                    {
+                                      "op": "dup",
+                                      "n": 0
+                                    },
+                                    {
+                                      "op": "idx",
+                                      "cached": false,
+                                      "pushPath": false,
+                                      "path": [
+                                        {
+                                          "vm": "align",
+                                          "value": 8,
+                                          "bytes": 1
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "op": "push",
+                                      "storage": false,
+                                      "value": {
+                                        "vm": "state-value",
+                                        "kind": "cell",
+                                        "value": {
+                                          "vm": "ref",
+                                          "type": {
+                                            "type-name": "Bytes",
+                                            "length": 32
+                                          },
+                                          "value": {
+                                            "expr": "var",
+                                            "name": "rev_nul"
+                                          }
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "op": "member"
+                                    },
+                                    {
+                                      "op": "popeq",
+                                      "cached": true,
+                                      "result": null
+                                    }
+                                  ]
+                                }
+                              },
+                              "message": "Attempted to double vote"
+                            }
+                          },
+                          {
+                            "stmt": "seq",
+                            "items": [
+                              {
+                                "stmt": "const",
+                                "binding": {
+                                  "name": "vote",
+                                  "type": {
+                                    "type-name": "Enum",
+                                    "name": "PermissibleVotes",
+                                    "elements": [
+                                      "yes",
+                                      "no"
+                                    ]
+                                  }
+                                },
+                                "value": {
+                                  "expr": "call",
+                                  "function": "private$vote",
+                                  "function-uniq": 149,
+                                  "arguments": [
+                                  ]
+                                }
+                              },
+                              {
+                                "stmt": "seq",
+                                "items": [
+                                  {
+                                    "stmt": "const",
+                                    "binding": {
+                                      "name": "cm",
+                                      "type": {
+                                        "type-name": "Bytes",
+                                        "length": 32
+                                      }
+                                    },
+                                    "value": {
+                                      "expr": "call",
+                                      "function": "commit_with_sk",
+                                      "function-uniq": 133,
+                                      "arguments": [
+                                        {
+                                          "expr": "call",
+                                          "function": "ballot_repr",
+                                          "function-uniq": 148,
+                                          "arguments": [
+                                            {
+                                              "expr": "var",
+                                              "name": "vote"
+                                            }
+                                          ]
+                                        },
+                                        {
+                                          "expr": "var",
+                                          "name": "sk"
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  {
+                                    "stmt": "seq",
+                                    "items": [
+                                      {
+                                        "stmt": "const",
+                                        "binding": {
+                                          "name": "path",
+                                          "type": {
+                                            "type-name": "Struct",
+                                            "name": "Maybe",
+                                            "elements": [
+                                              {
+                                                "name": "is_some",
+                                                "type": {
+                                                  "type-name": "Boolean"
+                                                }
+                                              },
+                                              {
+                                                "name": "value",
+                                                "type": {
+                                                  "type-name": "Struct",
+                                                  "name": "MerkleTreePath",
+                                                  "elements": [
+                                                    {
+                                                      "name": "leaf",
+                                                      "type": {
+                                                        "type-name": "Bytes",
+                                                        "length": 32
+                                                      }
+                                                    },
+                                                    {
+                                                      "name": "path",
+                                                      "type": {
+                                                        "type-name": "Vector",
+                                                        "length": 10,
+                                                        "type": {
+                                                          "type-name": "Struct",
+                                                          "name": "MerkleTreePathEntry",
+                                                          "elements": [
+                                                            {
+                                                              "name": "sibling",
+                                                              "type": {
+                                                                "type-name": "Struct",
+                                                                "name": "MerkleTreeDigest",
+                                                                "elements": [
+                                                                  {
+                                                                    "name": "field",
+                                                                    "type": {
+                                                                      "type-name": "Field"
+                                                                    }
+                                                                  }
+                                                                ]
+                                                              }
+                                                            },
+                                                            {
+                                                              "name": "goes_left",
+                                                              "type": {
+                                                                "type-name": "Boolean"
+                                                              }
+                                                            }
+                                                          ]
+                                                        }
+                                                      }
+                                                    }
+                                                  ]
+                                                }
+                                              }
+                                            ]
+                                          }
+                                        },
+                                        "value": {
+                                          "expr": "call",
+                                          "function": "context$committed_votes$path_of",
+                                          "function-uniq": 147,
+                                          "arguments": [
+                                            {
+                                              "expr": "var",
+                                              "name": "cm"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      {
+                                        "stmt": "seq",
+                                        "items": [
+                                          {
+                                            "stmt": "seq",
+                                            "items": [
+                                              {
+                                                "stmt": "const-destructure",
+                                                "bindings": [
+                                                  {
+                                                    "name": "tmp",
+                                                    "type": {
+                                                      "type-name": "Struct",
+                                                      "name": "MerkleTreeDigest",
+                                                      "elements": [
+                                                        {
+                                                          "name": "field",
+                                                          "type": {
+                                                            "type-name": "Field"
+                                                          }
+                                                        }
+                                                      ]
+                                                    }
+                                                  }
+                                                ]
+                                              },
+                                              {
+                                                "stmt": "expr",
+                                                "value": {
+                                                  "expr": "assert",
+                                                  "cond": {
+                                                    "expr": "and",
+                                                    "left": {
+                                                      "expr": "and",
+                                                      "left": {
+                                                        "expr": "elt-ref",
+                                                        "value": {
+                                                          "expr": "var",
+                                                          "name": "path"
+                                                        },
+                                                        "field": "is_some",
+                                                        "index": 0
+                                                      },
+                                                      "right": {
+                                                        "expr": "seq",
+                                                        "items": [
+                                                          {
+                                                            "expr": "assign",
+                                                            "name": "tmp",
+                                                            "value": {
+                                                              "expr": "call",
+                                                              "function": "merkleTreePathRoot",
+                                                              "function-uniq": 146,
+                                                              "arguments": [
+                                                                {
+                                                                  "expr": "elt-ref",
+                                                                  "value": {
+                                                                    "expr": "var",
+                                                                    "name": "path"
+                                                                  },
+                                                                  "field": "value",
+                                                                  "index": 1
+                                                                }
+                                                              ]
+                                                            }
+                                                          },
+                                                          {
+                                                            "expr": "adt-op",
+                                                            "adt": "MerkleTree",
+                                                            "operation": "checkRoot",
+                                                            "op-class": "read",
+                                                            "op-class-coin-index": null,
+                                                            "op-class-recipient-index": null,
+                                                            "field": "committed_votes",
+                                                            "field-path": [
+                                                              {
+                                                                "kind": "literal",
+                                                                "index": 5
+                                                              }
+                                                            ],
+                                                            "arguments": [
+                                                              {
+                                                                "expr": "var",
+                                                                "name": "tmp"
+                                                              }
+                                                            ],
+                                                            "result-type": {
+                                                              "type-name": "Boolean"
+                                                            },
+                                                            "vm-ops": [
+                                                              {
+                                                                "op": "dup",
+                                                                "n": 0
+                                                              },
+                                                              {
+                                                                "op": "idx",
+                                                                "cached": false,
+                                                                "pushPath": false,
+                                                                "path": [
+                                                                  {
+                                                                    "vm": "align",
+                                                                    "value": 5,
+                                                                    "bytes": 1
+                                                                  }
+                                                                ]
+                                                              },
+                                                              {
+                                                                "op": "idx",
+                                                                "cached": false,
+                                                                "pushPath": false,
+                                                                "path": [
+                                                                  {
+                                                                    "vm": "align",
+                                                                    "value": 0,
+                                                                    "bytes": 1
+                                                                  }
+                                                                ]
+                                                              },
+                                                              {
+                                                                "op": "root"
+                                                              },
+                                                              {
+                                                                "op": "push",
+                                                                "storage": false,
+                                                                "value": {
+                                                                  "vm": "state-value",
+                                                                  "kind": "cell",
+                                                                  "value": {
+                                                                    "vm": "ref",
+                                                                    "type": {
+                                                                      "type-name": "Struct",
+                                                                      "name": "MerkleTreeDigest",
+                                                                      "elements": [
+                                                                        {
+                                                                          "name": "field",
+                                                                          "type": {
+                                                                            "type-name": "Field"
+                                                                          }
+                                                                        }
+                                                                      ]
+                                                                    },
+                                                                    "value": {
+                                                                      "expr": "var",
+                                                                      "name": "tmp"
+                                                                    }
+                                                                  }
+                                                                }
+                                                              },
+                                                              {
+                                                                "op": "eq"
+                                                              },
+                                                              {
+                                                                "op": "popeq",
+                                                                "cached": true,
+                                                                "result": null
+                                                              }
+                                                            ]
+                                                          }
+                                                        ]
+                                                      }
+                                                    },
+                                                    "right": {
+                                                      "expr": "eq",
+                                                      "type": {
+                                                        "type-name": "Bytes",
+                                                        "length": 32
+                                                      },
+                                                      "left": {
+                                                        "expr": "var",
+                                                        "name": "cm"
+                                                      },
+                                                      "right": {
+                                                        "expr": "elt-ref",
+                                                        "value": {
+                                                          "expr": "elt-ref",
+                                                          "value": {
+                                                            "expr": "var",
+                                                            "name": "path"
+                                                          },
+                                                          "field": "value",
+                                                          "index": 1
+                                                        },
+                                                        "field": "leaf",
+                                                        "index": 0
+                                                      }
+                                                    }
+                                                  },
+                                                  "message": "Attempted to reveal incorrectly"
+                                                }
+                                              }
+                                            ]
+                                          },
+                                          {
+                                            "stmt": "if",
+                                            "cond": {
+                                              "expr": "eq",
+                                              "type": {
+                                                "type-name": "Enum",
+                                                "name": "PermissibleVotes",
+                                                "elements": [
+                                                  "yes",
+                                                  "no"
+                                                ]
+                                              },
+                                              "left": {
+                                                "expr": "var",
+                                                "name": "vote"
+                                              },
+                                              "right": {
+                                                "expr": "enum-ref",
+                                                "type": {
+                                                  "type-name": "Enum",
+                                                  "name": "PermissibleVotes",
+                                                  "elements": [
+                                                    "yes",
+                                                    "no"
+                                                  ]
+                                                },
+                                                "variant": "yes"
+                                              }
+                                            },
+                                            "then": {
+                                              "stmt": "seq",
+                                              "items": [
+                                                {
+                                                  "stmt": "const",
+                                                  "binding": {
+                                                    "name": "tmp",
+                                                    "type": {
+                                                      "type-name": "Uint",
+                                                      "maxval": 65535
+                                                    }
+                                                  },
+                                                  "value": {
+                                                    "expr": "safe-cast",
+                                                    "to": {
+                                                      "type-name": "Uint",
+                                                      "maxval": 65535
+                                                    },
+                                                    "from": {
+                                                      "type-name": "Uint",
+                                                      "maxval": 1
+                                                    },
+                                                    "value": {
+                                                      "expr": "literal",
+                                                      "value": 1
+                                                    }
+                                                  }
+                                                },
+                                                {
+                                                  "stmt": "expr",
+                                                  "value": {
+                                                    "expr": "adt-op",
+                                                    "adt": "Counter",
+                                                    "operation": "increment",
+                                                    "op-class": "update",
+                                                    "op-class-coin-index": null,
+                                                    "op-class-recipient-index": null,
+                                                    "field": "tally_yes",
+                                                    "field-path": [
+                                                      {
+                                                        "kind": "literal",
+                                                        "index": 3
+                                                      }
+                                                    ],
+                                                    "arguments": [
+                                                      {
+                                                        "expr": "var",
+                                                        "name": "tmp"
+                                                      }
+                                                    ],
+                                                    "result-type": {
+                                                      "type-name": "Tuple",
+                                                      "types": [
+                                                      ]
+                                                    },
+                                                    "vm-ops": [
+                                                      {
+                                                        "op": "idx",
+                                                        "cached": false,
+                                                        "pushPath": true,
+                                                        "path": [
+                                                          {
+                                                            "vm": "align",
+                                                            "value": 3,
+                                                            "bytes": 1
+                                                          }
+                                                        ]
+                                                      },
+                                                      {
+                                                        "op": "addi",
+                                                        "immediate": {
+                                                          "vm": "value->int",
+                                                          "value": {
+                                                            "vm": "ref",
+                                                            "type": {
+                                                              "type-name": "Uint",
+                                                              "maxval": 65535
+                                                            },
+                                                            "value": {
+                                                              "expr": "var",
+                                                              "name": "tmp"
+                                                            }
+                                                          }
+                                                        }
+                                                      },
+                                                      {
+                                                        "op": "ins",
+                                                        "cached": true,
+                                                        "n": 1
+                                                      }
+                                                    ]
+                                                  }
+                                                }
+                                              ]
+                                            },
+                                            "else": {
+                                              "stmt": "seq",
+                                              "items": [
+                                                {
+                                                  "stmt": "const",
+                                                  "binding": {
+                                                    "name": "tmp",
+                                                    "type": {
+                                                      "type-name": "Uint",
+                                                      "maxval": 65535
+                                                    }
+                                                  },
+                                                  "value": {
+                                                    "expr": "safe-cast",
+                                                    "to": {
+                                                      "type-name": "Uint",
+                                                      "maxval": 65535
+                                                    },
+                                                    "from": {
+                                                      "type-name": "Uint",
+                                                      "maxval": 1
+                                                    },
+                                                    "value": {
+                                                      "expr": "literal",
+                                                      "value": 1
+                                                    }
+                                                  }
+                                                },
+                                                {
+                                                  "stmt": "expr",
+                                                  "value": {
+                                                    "expr": "adt-op",
+                                                    "adt": "Counter",
+                                                    "operation": "increment",
+                                                    "op-class": "update",
+                                                    "op-class-coin-index": null,
+                                                    "op-class-recipient-index": null,
+                                                    "field": "tally_no",
+                                                    "field-path": [
+                                                      {
+                                                        "kind": "literal",
+                                                        "index": 4
+                                                      }
+                                                    ],
+                                                    "arguments": [
+                                                      {
+                                                        "expr": "var",
+                                                        "name": "tmp"
+                                                      }
+                                                    ],
+                                                    "result-type": {
+                                                      "type-name": "Tuple",
+                                                      "types": [
+                                                      ]
+                                                    },
+                                                    "vm-ops": [
+                                                      {
+                                                        "op": "idx",
+                                                        "cached": false,
+                                                        "pushPath": true,
+                                                        "path": [
+                                                          {
+                                                            "vm": "align",
+                                                            "value": 4,
+                                                            "bytes": 1
+                                                          }
+                                                        ]
+                                                      },
+                                                      {
+                                                        "op": "addi",
+                                                        "immediate": {
+                                                          "vm": "value->int",
+                                                          "value": {
+                                                            "vm": "ref",
+                                                            "type": {
+                                                              "type-name": "Uint",
+                                                              "maxval": 65535
+                                                            },
+                                                            "value": {
+                                                              "expr": "var",
+                                                              "name": "tmp"
+                                                            }
+                                                          }
+                                                        }
+                                                      },
+                                                      {
+                                                        "op": "ins",
+                                                        "cached": true,
+                                                        "n": 1
+                                                      }
+                                                    ]
+                                                  }
+                                                }
+                                              ]
+                                            }
+                                          },
+                                          {
+                                            "stmt": "expr",
+                                            "value": {
+                                              "expr": "adt-op",
+                                              "adt": "Set",
+                                              "operation": "insert",
+                                              "op-class": "update",
+                                              "op-class-coin-index": null,
+                                              "op-class-recipient-index": null,
+                                              "field": "revealed",
+                                              "field-path": [
+                                                {
+                                                  "kind": "literal",
+                                                  "index": 8
+                                                }
+                                              ],
+                                              "arguments": [
+                                                {
+                                                  "expr": "var",
+                                                  "name": "rev_nul"
+                                                }
+                                              ],
+                                              "result-type": {
+                                                "type-name": "Tuple",
+                                                "types": [
+                                                ]
+                                              },
+                                              "vm-ops": [
+                                                {
+                                                  "op": "idx",
+                                                  "cached": false,
+                                                  "pushPath": true,
+                                                  "path": [
+                                                    {
+                                                      "vm": "align",
+                                                      "value": 8,
+                                                      "bytes": 1
+                                                    }
+                                                  ]
+                                                },
+                                                {
+                                                  "op": "push",
+                                                  "storage": false,
+                                                  "value": {
+                                                    "vm": "state-value",
+                                                    "kind": "cell",
+                                                    "value": {
+                                                      "vm": "ref",
+                                                      "type": {
+                                                        "type-name": "Bytes",
+                                                        "length": 32
+                                                      },
+                                                      "value": {
+                                                        "expr": "var",
+                                                        "name": "rev_nul"
+                                                      }
+                                                    }
+                                                  }
+                                                },
+                                                {
+                                                  "op": "push",
+                                                  "storage": true,
+                                                  "value": {
+                                                    "vm": "state-value",
+                                                    "kind": "null"
+                                                  }
+                                                },
+                                                {
+                                                  "op": "ins",
+                                                  "cached": false,
+                                                  "n": 1
+                                                },
+                                                {
+                                                  "op": "ins",
+                                                  "cached": true,
+                                                  "n": 1
+                                                }
+                                              ]
+                                            }
+                                          },
+                                          {
+                                            "stmt": "expr",
+                                            "value": {
+                                              "expr": "call",
+                                              "function": "private$state$advance",
+                                              "function-uniq": 145,
+                                              "arguments": [
+                                              ]
+                                            }
+                                          }
+                                        ]
+                                      }
+                                    ]
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "stmt": "expr",
+            "value": {
+              "expr": "tuple",
+              "items": [
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "advance",
+      "internal-name": "advance",
+      "internal-uniq": 143,
+      "exported": true,
+      "pure": false,
+      "proof": true,
+      "arguments": [
+      ],
+      "result-type": {
+        "type-name": "Tuple",
+        "types": [
+        ]
+      },
+      "body": {
+        "stmt": "seq",
+        "items": [
+          {
+            "stmt": "seq",
+            "items": [
+              {
+                "stmt": "const",
+                "binding": {
+                  "name": "sk",
+                  "type": {
+                    "type-name": "Bytes",
+                    "length": 32
+                  }
+                },
+                "value": {
+                  "expr": "call",
+                  "function": "private$secret_key",
+                  "function-uniq": 139,
+                  "arguments": [
+                  ]
+                }
+              },
+              {
+                "stmt": "seq",
+                "items": [
+                  {
+                    "stmt": "const",
+                    "binding": {
+                      "name": "apk",
+                      "type": {
+                        "type-name": "Bytes",
+                        "length": 32
+                      }
+                    },
+                    "value": {
+                      "expr": "call",
+                      "function": "public_key",
+                      "function-uniq": 135,
+                      "arguments": [
+                        {
+                          "expr": "var",
+                          "name": "sk"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "stmt": "seq",
+                    "items": [
+                      {
+                        "stmt": "expr",
+                        "value": {
+                          "expr": "assert",
+                          "cond": {
+                            "expr": "eq",
+                            "type": {
+                              "type-name": "Bytes",
+                              "length": 32
+                            },
+                            "left": {
+                              "expr": "var",
+                              "name": "apk"
+                            },
+                            "right": {
+                              "expr": "adt-op",
+                              "adt": "Cell",
+                              "operation": "read",
+                              "op-class": "read",
+                              "op-class-coin-index": null,
+                              "op-class-recipient-index": null,
+                              "field": "authority",
+                              "field-path": [
+                                {
+                                  "kind": "literal",
+                                  "index": 0
+                                }
+                              ],
+                              "arguments": [
+                              ],
+                              "result-type": {
+                                "type-name": "Bytes",
+                                "length": 32
+                              },
+                              "vm-ops": [
+                                {
+                                  "op": "dup",
+                                  "n": 0
+                                },
+                                {
+                                  "op": "idx",
+                                  "cached": false,
+                                  "pushPath": false,
+                                  "path": [
+                                    {
+                                      "vm": "align",
+                                      "value": 0,
+                                      "bytes": 1
+                                    }
+                                  ]
+                                },
+                                {
+                                  "op": "popeq",
+                                  "cached": false,
+                                  "result": null
+                                }
+                              ]
+                            }
+                          },
+                          "message": "Attempted to advance state without authorization"
+                        }
+                      },
+                      {
+                        "stmt": "expr",
+                        "value": {
+                          "expr": "assert",
+                          "cond": {
+                            "expr": "elt-ref",
+                            "value": {
+                              "expr": "adt-op",
+                              "adt": "Cell",
+                              "operation": "read",
+                              "op-class": "read",
+                              "op-class-coin-index": null,
+                              "op-class-recipient-index": null,
+                              "field": "topic",
+                              "field-path": [
+                                {
+                                  "kind": "literal",
+                                  "index": 2
+                                }
+                              ],
+                              "arguments": [
+                              ],
+                              "result-type": {
+                                "type-name": "Struct",
+                                "name": "Maybe",
+                                "elements": [
+                                  {
+                                    "name": "is_some",
+                                    "type": {
+                                      "type-name": "Boolean"
+                                    }
+                                  },
+                                  {
+                                    "name": "value",
+                                    "type": {
+                                      "type-name": "Opaque",
+                                      "tsType": "string"
+                                    }
+                                  }
+                                ]
+                              },
+                              "vm-ops": [
+                                {
+                                  "op": "dup",
+                                  "n": 0
+                                },
+                                {
+                                  "op": "idx",
+                                  "cached": false,
+                                  "pushPath": false,
+                                  "path": [
+                                    {
+                                      "vm": "align",
+                                      "value": 2,
+                                      "bytes": 1
+                                    }
+                                  ]
+                                },
+                                {
+                                  "op": "popeq",
+                                  "cached": false,
+                                  "result": null
+                                }
+                              ]
+                            },
+                            "field": "is_some",
+                            "index": 0
+                          },
+                          "message": "Attempted to start election without a topic"
+                        }
+                      },
+                      {
+                        "stmt": "seq",
+                        "items": [
+                          {
+                            "stmt": "const",
+                            "binding": {
+                              "name": "tmp",
+                              "type": {
+                                "type-name": "Enum",
+                                "name": "PublicState",
+                                "elements": [
+                                  "setup",
+                                  "commit",
+                                  "reveal",
+                                  "final"
+                                ]
+                              }
+                            },
+                            "value": {
+                              "expr": "call",
+                              "function": "successor",
+                              "function-uniq": 142,
+                              "arguments": [
+                                {
+                                  "expr": "adt-op",
+                                  "adt": "Cell",
+                                  "operation": "read",
+                                  "op-class": "read",
+                                  "op-class-coin-index": null,
+                                  "op-class-recipient-index": null,
+                                  "field": "state",
+                                  "field-path": [
+                                    {
+                                      "kind": "literal",
+                                      "index": 1
+                                    }
+                                  ],
+                                  "arguments": [
+                                  ],
+                                  "result-type": {
+                                    "type-name": "Enum",
+                                    "name": "PublicState",
+                                    "elements": [
+                                      "setup",
+                                      "commit",
+                                      "reveal",
+                                      "final"
+                                    ]
+                                  },
+                                  "vm-ops": [
+                                    {
+                                      "op": "dup",
+                                      "n": 0
+                                    },
+                                    {
+                                      "op": "idx",
+                                      "cached": false,
+                                      "pushPath": false,
+                                      "path": [
+                                        {
+                                          "vm": "align",
+                                          "value": 1,
+                                          "bytes": 1
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "op": "popeq",
+                                      "cached": false,
+                                      "result": null
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          },
+                          {
+                            "stmt": "expr",
+                            "value": {
+                              "expr": "adt-op",
+                              "adt": "Cell",
+                              "operation": "write",
+                              "op-class": "write",
+                              "op-class-coin-index": null,
+                              "op-class-recipient-index": null,
+                              "field": "state",
+                              "field-path": [
+                                {
+                                  "kind": "literal",
+                                  "index": 1
+                                }
+                              ],
+                              "arguments": [
+                                {
+                                  "expr": "var",
+                                  "name": "tmp"
+                                }
+                              ],
+                              "result-type": {
+                                "type-name": "Tuple",
+                                "types": [
+                                ]
+                              },
+                              "vm-ops": [
+                                {
+                                  "op": "push",
+                                  "storage": false,
+                                  "value": {
+                                    "vm": "state-value",
+                                    "kind": "cell",
+                                    "value": {
+                                      "vm": "align",
+                                      "value": 1,
+                                      "bytes": 1
+                                    }
+                                  }
+                                },
+                                {
+                                  "op": "push",
+                                  "storage": true,
+                                  "value": {
+                                    "vm": "state-value",
+                                    "kind": "cell",
+                                    "value": {
+                                      "vm": "ref",
+                                      "type": {
+                                        "type-name": "Enum",
+                                        "name": "PublicState",
+                                        "elements": [
+                                          "setup",
+                                          "commit",
+                                          "reveal",
+                                          "final"
+                                        ]
+                                      },
+                                      "value": {
+                                        "expr": "var",
+                                        "name": "tmp"
+                                      }
+                                    }
+                                  }
+                                },
+                                {
+                                  "op": "ins",
+                                  "cached": false,
+                                  "n": 1
+                                }
+                              ]
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "stmt": "expr",
+            "value": {
+              "expr": "tuple",
+              "items": [
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "successor",
+      "internal-name": "successor",
+      "internal-uniq": 142,
+      "exported": false,
+      "pure": true,
+      "proof": false,
+      "arguments": [
+        {
+          "name": "state",
+          "type": {
+            "type-name": "Enum",
+            "name": "PublicState",
+            "elements": [
+              "setup",
+              "commit",
+              "reveal",
+              "final"
+            ]
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "Enum",
+        "name": "PublicState",
+        "elements": [
+          "setup",
+          "commit",
+          "reveal",
+          "final"
+        ]
+      },
+      "body": {
+        "stmt": "if",
+        "cond": {
+          "expr": "eq",
+          "type": {
+            "type-name": "Enum",
+            "name": "PublicState",
+            "elements": [
+              "setup",
+              "commit",
+              "reveal",
+              "final"
+            ]
+          },
+          "left": {
+            "expr": "var",
+            "name": "state"
+          },
+          "right": {
+            "expr": "enum-ref",
+            "type": {
+              "type-name": "Enum",
+              "name": "PublicState",
+              "elements": [
+                "setup",
+                "commit",
+                "reveal",
+                "final"
+              ]
+            },
+            "variant": "setup"
+          }
+        },
+        "then": {
+          "stmt": "expr",
+          "value": {
+            "expr": "enum-ref",
+            "type": {
+              "type-name": "Enum",
+              "name": "PublicState",
+              "elements": [
+                "setup",
+                "commit",
+                "reveal",
+                "final"
+              ]
+            },
+            "variant": "commit"
+          }
+        },
+        "else": {
+          "stmt": "if",
+          "cond": {
+            "expr": "eq",
+            "type": {
+              "type-name": "Enum",
+              "name": "PublicState",
+              "elements": [
+                "setup",
+                "commit",
+                "reveal",
+                "final"
+              ]
+            },
+            "left": {
+              "expr": "var",
+              "name": "state"
+            },
+            "right": {
+              "expr": "enum-ref",
+              "type": {
+                "type-name": "Enum",
+                "name": "PublicState",
+                "elements": [
+                  "setup",
+                  "commit",
+                  "reveal",
+                  "final"
+                ]
+              },
+              "variant": "commit"
+            }
+          },
+          "then": {
+            "stmt": "expr",
+            "value": {
+              "expr": "enum-ref",
+              "type": {
+                "type-name": "Enum",
+                "name": "PublicState",
+                "elements": [
+                  "setup",
+                  "commit",
+                  "reveal",
+                  "final"
+                ]
+              },
+              "variant": "reveal"
+            }
+          },
+          "else": {
+            "stmt": "expr",
+            "value": {
+              "expr": "enum-ref",
+              "type": {
+                "type-name": "Enum",
+                "name": "PublicState",
+                "elements": [
+                  "setup",
+                  "commit",
+                  "reveal",
+                  "final"
+                ]
+              },
+              "variant": "final"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "set_topic",
+      "internal-name": "set_topic",
+      "internal-uniq": 141,
+      "exported": true,
+      "pure": false,
+      "proof": true,
+      "arguments": [
+        {
+          "name": "t",
+          "type": {
+            "type-name": "Opaque",
+            "tsType": "string"
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "Tuple",
+        "types": [
+        ]
+      },
+      "body": {
+        "stmt": "seq",
+        "items": [
+          {
+            "stmt": "seq",
+            "items": [
+              {
+                "stmt": "const",
+                "binding": {
+                  "name": "sk",
+                  "type": {
+                    "type-name": "Bytes",
+                    "length": 32
+                  }
+                },
+                "value": {
+                  "expr": "call",
+                  "function": "private$secret_key",
+                  "function-uniq": 139,
+                  "arguments": [
+                  ]
+                }
+              },
+              {
+                "stmt": "seq",
+                "items": [
+                  {
+                    "stmt": "const",
+                    "binding": {
+                      "name": "apk",
+                      "type": {
+                        "type-name": "Bytes",
+                        "length": 32
+                      }
+                    },
+                    "value": {
+                      "expr": "call",
+                      "function": "public_key",
+                      "function-uniq": 135,
+                      "arguments": [
+                        {
+                          "expr": "var",
+                          "name": "sk"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "stmt": "seq",
+                    "items": [
+                      {
+                        "stmt": "expr",
+                        "value": {
+                          "expr": "assert",
+                          "cond": {
+                            "expr": "eq",
+                            "type": {
+                              "type-name": "Bytes",
+                              "length": 32
+                            },
+                            "left": {
+                              "expr": "var",
+                              "name": "apk"
+                            },
+                            "right": {
+                              "expr": "adt-op",
+                              "adt": "Cell",
+                              "operation": "read",
+                              "op-class": "read",
+                              "op-class-coin-index": null,
+                              "op-class-recipient-index": null,
+                              "field": "authority",
+                              "field-path": [
+                                {
+                                  "kind": "literal",
+                                  "index": 0
+                                }
+                              ],
+                              "arguments": [
+                              ],
+                              "result-type": {
+                                "type-name": "Bytes",
+                                "length": 32
+                              },
+                              "vm-ops": [
+                                {
+                                  "op": "dup",
+                                  "n": 0
+                                },
+                                {
+                                  "op": "idx",
+                                  "cached": false,
+                                  "pushPath": false,
+                                  "path": [
+                                    {
+                                      "vm": "align",
+                                      "value": 0,
+                                      "bytes": 1
+                                    }
+                                  ]
+                                },
+                                {
+                                  "op": "popeq",
+                                  "cached": false,
+                                  "result": null
+                                }
+                              ]
+                            }
+                          },
+                          "message": "Attempted to set topic without authorization"
+                        }
+                      },
+                      {
+                        "stmt": "expr",
+                        "value": {
+                          "expr": "assert",
+                          "cond": {
+                            "expr": "eq",
+                            "type": {
+                              "type-name": "Enum",
+                              "name": "PublicState",
+                              "elements": [
+                                "setup",
+                                "commit",
+                                "reveal",
+                                "final"
+                              ]
+                            },
+                            "left": {
+                              "expr": "adt-op",
+                              "adt": "Cell",
+                              "operation": "read",
+                              "op-class": "read",
+                              "op-class-coin-index": null,
+                              "op-class-recipient-index": null,
+                              "field": "state",
+                              "field-path": [
+                                {
+                                  "kind": "literal",
+                                  "index": 1
+                                }
+                              ],
+                              "arguments": [
+                              ],
+                              "result-type": {
+                                "type-name": "Enum",
+                                "name": "PublicState",
+                                "elements": [
+                                  "setup",
+                                  "commit",
+                                  "reveal",
+                                  "final"
+                                ]
+                              },
+                              "vm-ops": [
+                                {
+                                  "op": "dup",
+                                  "n": 0
+                                },
+                                {
+                                  "op": "idx",
+                                  "cached": false,
+                                  "pushPath": false,
+                                  "path": [
+                                    {
+                                      "vm": "align",
+                                      "value": 1,
+                                      "bytes": 1
+                                    }
+                                  ]
+                                },
+                                {
+                                  "op": "popeq",
+                                  "cached": false,
+                                  "result": null
+                                }
+                              ]
+                            },
+                            "right": {
+                              "expr": "enum-ref",
+                              "type": {
+                                "type-name": "Enum",
+                                "name": "PublicState",
+                                "elements": [
+                                  "setup",
+                                  "commit",
+                                  "reveal",
+                                  "final"
+                                ]
+                              },
+                              "variant": "setup"
+                            }
+                          },
+                          "message": "Attempted to set topic after setup phase"
+                        }
+                      },
+                      {
+                        "stmt": "seq",
+                        "items": [
+                          {
+                            "stmt": "const",
+                            "binding": {
+                              "name": "tmp",
+                              "type": {
+                                "type-name": "Struct",
+                                "name": "Maybe",
+                                "elements": [
+                                  {
+                                    "name": "is_some",
+                                    "type": {
+                                      "type-name": "Boolean"
+                                    }
+                                  },
+                                  {
+                                    "name": "value",
+                                    "type": {
+                                      "type-name": "Opaque",
+                                      "tsType": "string"
+                                    }
+                                  }
+                                ]
+                              }
+                            },
+                            "value": {
+                              "expr": "new",
+                              "type": {
+                                "type-name": "Struct",
+                                "name": "Maybe",
+                                "elements": [
+                                  {
+                                    "name": "is_some",
+                                    "type": {
+                                      "type-name": "Boolean"
+                                    }
+                                  },
+                                  {
+                                    "name": "value",
+                                    "type": {
+                                      "type-name": "Opaque",
+                                      "tsType": "string"
+                                    }
+                                  }
+                                ]
+                              },
+                              "arguments": [
+                                {
+                                  "expr": "literal",
+                                  "value": true
+                                },
+                                {
+                                  "expr": "var",
+                                  "name": "t"
+                                }
+                              ]
+                            }
+                          },
+                          {
+                            "stmt": "expr",
+                            "value": {
+                              "expr": "adt-op",
+                              "adt": "Cell",
+                              "operation": "write",
+                              "op-class": "write",
+                              "op-class-coin-index": null,
+                              "op-class-recipient-index": null,
+                              "field": "topic",
+                              "field-path": [
+                                {
+                                  "kind": "literal",
+                                  "index": 2
+                                }
+                              ],
+                              "arguments": [
+                                {
+                                  "expr": "var",
+                                  "name": "tmp"
+                                }
+                              ],
+                              "result-type": {
+                                "type-name": "Tuple",
+                                "types": [
+                                ]
+                              },
+                              "vm-ops": [
+                                {
+                                  "op": "push",
+                                  "storage": false,
+                                  "value": {
+                                    "vm": "state-value",
+                                    "kind": "cell",
+                                    "value": {
+                                      "vm": "align",
+                                      "value": 2,
+                                      "bytes": 1
+                                    }
+                                  }
+                                },
+                                {
+                                  "op": "push",
+                                  "storage": true,
+                                  "value": {
+                                    "vm": "state-value",
+                                    "kind": "cell",
+                                    "value": {
+                                      "vm": "ref",
+                                      "type": {
+                                        "type-name": "Struct",
+                                        "name": "Maybe",
+                                        "elements": [
+                                          {
+                                            "name": "is_some",
+                                            "type": {
+                                              "type-name": "Boolean"
+                                            }
+                                          },
+                                          {
+                                            "name": "value",
+                                            "type": {
+                                              "type-name": "Opaque",
+                                              "tsType": "string"
+                                            }
+                                          }
+                                        ]
+                                      },
+                                      "value": {
+                                        "expr": "var",
+                                        "name": "tmp"
+                                      }
+                                    }
+                                  }
+                                },
+                                {
+                                  "op": "ins",
+                                  "cached": false,
+                                  "n": 1
+                                }
+                              ]
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "stmt": "expr",
+            "value": {
+              "expr": "tuple",
+              "items": [
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "add_voter",
+      "internal-name": "add_voter",
+      "internal-uniq": 138,
+      "exported": true,
+      "pure": false,
+      "proof": true,
+      "arguments": [
+        {
+          "name": "pk",
+          "type": {
+            "type-name": "Bytes",
+            "length": 32
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "Tuple",
+        "types": [
+        ]
+      },
+      "body": {
+        "stmt": "seq",
+        "items": [
+          {
+            "stmt": "seq",
+            "items": [
+              {
+                "stmt": "expr",
+                "value": {
+                  "expr": "assert",
+                  "cond": {
+                    "expr": "not",
+                    "value": {
+                      "expr": "elt-ref",
+                      "value": {
+                        "expr": "call",
+                        "function": "context$eligible_voters$path_of",
+                        "function-uniq": 140,
+                        "arguments": [
+                          {
+                            "expr": "var",
+                            "name": "pk"
+                          }
+                        ]
+                      },
+                      "field": "is_some",
+                      "index": 0
+                    }
+                  },
+                  "message": "Attempted to add a voter twice"
+                }
+              },
+              {
+                "stmt": "seq",
+                "items": [
+                  {
+                    "stmt": "const",
+                    "binding": {
+                      "name": "sk",
+                      "type": {
+                        "type-name": "Bytes",
+                        "length": 32
+                      }
+                    },
+                    "value": {
+                      "expr": "call",
+                      "function": "private$secret_key",
+                      "function-uniq": 139,
+                      "arguments": [
+                      ]
+                    }
+                  },
+                  {
+                    "stmt": "seq",
+                    "items": [
+                      {
+                        "stmt": "const",
+                        "binding": {
+                          "name": "apk",
+                          "type": {
+                            "type-name": "Bytes",
+                            "length": 32
+                          }
+                        },
+                        "value": {
+                          "expr": "call",
+                          "function": "public_key",
+                          "function-uniq": 135,
+                          "arguments": [
+                            {
+                              "expr": "var",
+                              "name": "sk"
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "stmt": "seq",
+                        "items": [
+                          {
+                            "stmt": "expr",
+                            "value": {
+                              "expr": "assert",
+                              "cond": {
+                                "expr": "eq",
+                                "type": {
+                                  "type-name": "Bytes",
+                                  "length": 32
+                                },
+                                "left": {
+                                  "expr": "var",
+                                  "name": "apk"
+                                },
+                                "right": {
+                                  "expr": "adt-op",
+                                  "adt": "Cell",
+                                  "operation": "read",
+                                  "op-class": "read",
+                                  "op-class-coin-index": null,
+                                  "op-class-recipient-index": null,
+                                  "field": "authority",
+                                  "field-path": [
+                                    {
+                                      "kind": "literal",
+                                      "index": 0
+                                    }
+                                  ],
+                                  "arguments": [
+                                  ],
+                                  "result-type": {
+                                    "type-name": "Bytes",
+                                    "length": 32
+                                  },
+                                  "vm-ops": [
+                                    {
+                                      "op": "dup",
+                                      "n": 0
+                                    },
+                                    {
+                                      "op": "idx",
+                                      "cached": false,
+                                      "pushPath": false,
+                                      "path": [
+                                        {
+                                          "vm": "align",
+                                          "value": 0,
+                                          "bytes": 1
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "op": "popeq",
+                                      "cached": false,
+                                      "result": null
+                                    }
+                                  ]
+                                }
+                              },
+                              "message": "Attempted to add a voter without authorization"
+                            }
+                          },
+                          {
+                            "stmt": "expr",
+                            "value": {
+                              "expr": "assert",
+                              "cond": {
+                                "expr": "eq",
+                                "type": {
+                                  "type-name": "Enum",
+                                  "name": "PublicState",
+                                  "elements": [
+                                    "setup",
+                                    "commit",
+                                    "reveal",
+                                    "final"
+                                  ]
+                                },
+                                "left": {
+                                  "expr": "adt-op",
+                                  "adt": "Cell",
+                                  "operation": "read",
+                                  "op-class": "read",
+                                  "op-class-coin-index": null,
+                                  "op-class-recipient-index": null,
+                                  "field": "state",
+                                  "field-path": [
+                                    {
+                                      "kind": "literal",
+                                      "index": 1
+                                    }
+                                  ],
+                                  "arguments": [
+                                  ],
+                                  "result-type": {
+                                    "type-name": "Enum",
+                                    "name": "PublicState",
+                                    "elements": [
+                                      "setup",
+                                      "commit",
+                                      "reveal",
+                                      "final"
+                                    ]
+                                  },
+                                  "vm-ops": [
+                                    {
+                                      "op": "dup",
+                                      "n": 0
+                                    },
+                                    {
+                                      "op": "idx",
+                                      "cached": false,
+                                      "pushPath": false,
+                                      "path": [
+                                        {
+                                          "vm": "align",
+                                          "value": 1,
+                                          "bytes": 1
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "op": "popeq",
+                                      "cached": false,
+                                      "result": null
+                                    }
+                                  ]
+                                },
+                                "right": {
+                                  "expr": "enum-ref",
+                                  "type": {
+                                    "type-name": "Enum",
+                                    "name": "PublicState",
+                                    "elements": [
+                                      "setup",
+                                      "commit",
+                                      "reveal",
+                                      "final"
+                                    ]
+                                  },
+                                  "variant": "setup"
+                                }
+                              },
+                              "message": "Attempted to add a voter after setup phase"
+                            }
+                          },
+                          {
+                            "stmt": "expr",
+                            "value": {
+                              "expr": "adt-op",
+                              "adt": "MerkleTree",
+                              "operation": "insert",
+                              "op-class": "update",
+                              "op-class-coin-index": null,
+                              "op-class-recipient-index": null,
+                              "field": "eligible_voters",
+                              "field-path": [
+                                {
+                                  "kind": "literal",
+                                  "index": 6
+                                }
+                              ],
+                              "arguments": [
+                                {
+                                  "expr": "var",
+                                  "name": "pk"
+                                }
+                              ],
+                              "result-type": {
+                                "type-name": "Tuple",
+                                "types": [
+                                ]
+                              },
+                              "vm-ops": [
+                                {
+                                  "op": "idx",
+                                  "cached": false,
+                                  "pushPath": true,
+                                  "path": [
+                                    {
+                                      "vm": "align",
+                                      "value": 6,
+                                      "bytes": 1
+                                    }
+                                  ]
+                                },
+                                {
+                                  "op": "idx",
+                                  "cached": false,
+                                  "pushPath": true,
+                                  "path": [
+                                    {
+                                      "vm": "align",
+                                      "value": 0,
+                                      "bytes": 1
+                                    }
+                                  ]
+                                },
+                                {
+                                  "op": "dup",
+                                  "n": 2
+                                },
+                                {
+                                  "op": "idx",
+                                  "cached": false,
+                                  "pushPath": false,
+                                  "path": [
+                                    {
+                                      "vm": "align",
+                                      "value": 1,
+                                      "bytes": 1
+                                    }
+                                  ]
+                                },
+                                {
+                                  "op": "push",
+                                  "storage": true,
+                                  "value": {
+                                    "vm": "state-value",
+                                    "kind": "cell",
+                                    "value": {
+                                      "vm": "leaf-hash",
+                                      "value": {
+                                        "vm": "ref",
+                                        "type": {
+                                          "type-name": "Bytes",
+                                          "length": 32
+                                        },
+                                        "value": {
+                                          "expr": "var",
+                                          "name": "pk"
+                                        }
+                                      }
+                                    }
+                                  }
+                                },
+                                {
+                                  "op": "ins",
+                                  "cached": false,
+                                  "n": 1
+                                },
+                                {
+                                  "op": "ins",
+                                  "cached": true,
+                                  "n": 1
+                                },
+                                {
+                                  "op": "idx",
+                                  "cached": false,
+                                  "pushPath": true,
+                                  "path": [
+                                    {
+                                      "vm": "align",
+                                      "value": 1,
+                                      "bytes": 1
+                                    }
+                                  ]
+                                },
+                                {
+                                  "op": "addi",
+                                  "immediate": 1
+                                },
+                                {
+                                  "op": "ins",
+                                  "cached": true,
+                                  "n": 2
+                                }
+                              ]
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "stmt": "expr",
+            "value": {
+              "expr": "tuple",
+              "items": [
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "commitment_nullifier",
+      "internal-name": "commitment_nullifier",
+      "internal-uniq": 137,
+      "exported": false,
+      "pure": true,
+      "proof": false,
+      "arguments": [
+        {
+          "name": "sk",
+          "type": {
+            "type-name": "Bytes",
+            "length": 32
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "Bytes",
+        "length": 32
+      },
+      "body": {
+        "stmt": "expr",
+        "value": {
+          "expr": "call",
+          "function": "persistentHash",
+          "function-uniq": 134,
+          "arguments": [
+            {
+              "expr": "tuple",
+              "items": [
+                {
+                  "kind": "single",
+                  "value": {
+                    "expr": "literal",
+                    "value": "6c617265733a656c656374696f6e3a636d2d6e756c3a00000000000000000000"
+                  }
+                },
+                {
+                  "kind": "single",
+                  "value": {
+                    "expr": "var",
+                    "name": "sk"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "reveal_nullifier",
+      "internal-name": "reveal_nullifier",
+      "internal-uniq": 136,
+      "exported": false,
+      "pure": true,
+      "proof": false,
+      "arguments": [
+        {
+          "name": "sk",
+          "type": {
+            "type-name": "Bytes",
+            "length": 32
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "Bytes",
+        "length": 32
+      },
+      "body": {
+        "stmt": "expr",
+        "value": {
+          "expr": "call",
+          "function": "persistentHash",
+          "function-uniq": 134,
+          "arguments": [
+            {
+              "expr": "tuple",
+              "items": [
+                {
+                  "kind": "single",
+                  "value": {
+                    "expr": "literal",
+                    "value": "6c617265733a656c656374696f6e3a72762d6e756c3a00000000000000000000"
+                  }
+                },
+                {
+                  "kind": "single",
+                  "value": {
+                    "expr": "var",
+                    "name": "sk"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "public_key",
+      "internal-name": "public_key",
+      "internal-uniq": 135,
+      "exported": false,
+      "pure": true,
+      "proof": false,
+      "arguments": [
+        {
+          "name": "sk",
+          "type": {
+            "type-name": "Bytes",
+            "length": 32
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "Bytes",
+        "length": 32
+      },
+      "body": {
+        "stmt": "expr",
+        "value": {
+          "expr": "call",
+          "function": "persistentHash",
+          "function-uniq": 134,
+          "arguments": [
+            {
+              "expr": "tuple",
+              "items": [
+                {
+                  "kind": "single",
+                  "value": {
+                    "expr": "literal",
+                    "value": "6c617265733a656c656374696f6e3a706b3a0000000000000000000000000000"
+                  }
+                },
+                {
+                  "kind": "single",
+                  "value": {
+                    "expr": "var",
+                    "name": "sk"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "commit_with_sk",
+      "internal-name": "commit_with_sk",
+      "internal-uniq": 133,
+      "exported": false,
+      "pure": true,
+      "proof": false,
+      "arguments": [
+        {
+          "name": "ballot",
+          "type": {
+            "type-name": "Bytes",
+            "length": 32
+          }
+        },
+        {
+          "name": "sk",
+          "type": {
+            "type-name": "Bytes",
+            "length": 32
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "Bytes",
+        "length": 32
+      },
+      "body": {
+        "stmt": "expr",
+        "value": {
+          "expr": "call",
+          "function": "persistentHash",
+          "function-uniq": 134,
+          "arguments": [
+            {
+              "expr": "tuple",
+              "items": [
+                {
+                  "kind": "single",
+                  "value": {
+                    "expr": "var",
+                    "name": "ballot"
+                  }
+                },
+                {
+                  "kind": "single",
+                  "value": {
+                    "expr": "var",
+                    "name": "sk"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "descriptors": {
+    "0": {
+      "type-name": "Bytes",
+      "length": 32
+    },
+    "1": {
+      "type-name": "Enum",
+      "name": "PublicState",
+      "elements": [
+        "setup",
+        "commit",
+        "reveal",
+        "final"
+      ]
+    },
+    "2": {
+      "type-name": "Boolean"
+    },
+    "3": {
+      "type-name": "Opaque",
+      "tsType": "string"
+    },
+    "4": {
+      "type-name": "Struct",
+      "name": "Maybe",
+      "elements": [
+        {
+          "name": "is_some",
+          "type": {
+            "type-name": "Boolean"
+          }
+        },
+        {
+          "name": "value",
+          "type": {
+            "type-name": "Opaque",
+            "tsType": "string"
+          }
+        }
+      ]
+    },
+    "5": {
+      "type-name": "Field"
+    },
+    "6": {
+      "type-name": "Struct",
+      "name": "MerkleTreeDigest",
+      "elements": [
+        {
+          "name": "field",
+          "type": {
+            "type-name": "Field"
+          }
+        }
+      ]
+    },
+    "7": {
+      "type-name": "Enum",
+      "name": "PermissibleVotes",
+      "elements": [
+        "yes",
+        "no"
+      ]
+    },
+    "8": {
+      "type-name": "Uint",
+      "maxval": 65535
+    },
+    "9": {
+      "type-name": "Struct",
+      "name": "MerkleTreePathEntry",
+      "elements": [
+        {
+          "name": "sibling",
+          "type": {
+            "type-name": "Struct",
+            "name": "MerkleTreeDigest",
+            "elements": [
+              {
+                "name": "field",
+                "type": {
+                  "type-name": "Field"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "goes_left",
+          "type": {
+            "type-name": "Boolean"
+          }
+        }
+      ]
+    },
+    "10": {
+      "type-name": "Vector",
+      "length": 10,
+      "type": {
+        "type-name": "Struct",
+        "name": "MerkleTreePathEntry",
+        "elements": [
+          {
+            "name": "sibling",
+            "type": {
+              "type-name": "Struct",
+              "name": "MerkleTreeDigest",
+              "elements": [
+                {
+                  "name": "field",
+                  "type": {
+                    "type-name": "Field"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "name": "goes_left",
+            "type": {
+              "type-name": "Boolean"
+            }
+          }
+        ]
+      }
+    },
+    "11": {
+      "type-name": "Struct",
+      "name": "MerkleTreePath",
+      "elements": [
+        {
+          "name": "leaf",
+          "type": {
+            "type-name": "Bytes",
+            "length": 32
+          }
+        },
+        {
+          "name": "path",
+          "type": {
+            "type-name": "Vector",
+            "length": 10,
+            "type": {
+              "type-name": "Struct",
+              "name": "MerkleTreePathEntry",
+              "elements": [
+                {
+                  "name": "sibling",
+                  "type": {
+                    "type-name": "Struct",
+                    "name": "MerkleTreeDigest",
+                    "elements": [
+                      {
+                        "name": "field",
+                        "type": {
+                          "type-name": "Field"
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "name": "goes_left",
+                  "type": {
+                    "type-name": "Boolean"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "12": {
+      "type-name": "Struct",
+      "name": "Maybe",
+      "elements": [
+        {
+          "name": "is_some",
+          "type": {
+            "type-name": "Boolean"
+          }
+        },
+        {
+          "name": "value",
+          "type": {
+            "type-name": "Struct",
+            "name": "MerkleTreePath",
+            "elements": [
+              {
+                "name": "leaf",
+                "type": {
+                  "type-name": "Bytes",
+                  "length": 32
+                }
+              },
+              {
+                "name": "path",
+                "type": {
+                  "type-name": "Vector",
+                  "length": 10,
+                  "type": {
+                    "type-name": "Struct",
+                    "name": "MerkleTreePathEntry",
+                    "elements": [
+                      {
+                        "name": "sibling",
+                        "type": {
+                          "type-name": "Struct",
+                          "name": "MerkleTreeDigest",
+                          "elements": [
+                            {
+                              "name": "field",
+                              "type": {
+                                "type-name": "Field"
+                              }
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "name": "goes_left",
+                        "type": {
+                          "type-name": "Boolean"
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "13": {
+      "type-name": "Enum",
+      "name": "PrivateState",
+      "elements": [
+        "initial",
+        "committed",
+        "revealed"
+      ]
+    },
+    "14": {
+      "type-name": "Vector",
+      "length": 2,
+      "type": {
+        "type-name": "Bytes",
+        "length": 32
+      }
+    },
+    "15": {
+      "type-name": "Vector",
+      "length": 2,
+      "type": {
+        "type-name": "Field"
+      }
+    },
+    "16": {
+      "type-name": "Bytes",
+      "length": 6
+    },
+    "17": {
+      "type-name": "Struct",
+      "name": "LeafPreimage",
+      "elements": [
+        {
+          "name": "domain_sep",
+          "type": {
+            "type-name": "Bytes",
+            "length": 6
+          }
+        },
+        {
+          "name": "data",
+          "type": {
+            "type-name": "Bytes",
+            "length": 32
+          }
+        }
+      ]
+    },
+    "18": {
+      "type-name": "Uint",
+      "maxval": "18446744073709551615"
+    },
+    "19": {
+      "type-name": "Struct",
+      "name": "Either",
+      "elements": [
+        {
+          "name": "is_left",
+          "type": {
+            "type-name": "Boolean"
+          }
+        },
+        {
+          "name": "left",
+          "type": {
+            "type-name": "Bytes",
+            "length": 32
+          }
+        },
+        {
+          "name": "right",
+          "type": {
+            "type-name": "Bytes",
+            "length": 32
+          }
+        }
+      ]
+    },
+    "20": {
+      "type-name": "Uint",
+      "maxval": "340282366920938463463374607431768211455"
+    },
+    "21": {
+      "type-name": "Struct",
+      "name": "ContractAddress",
+      "elements": [
+        {
+          "name": "bytes",
+          "type": {
+            "type-name": "Bytes",
+            "length": 32
+          }
+        }
+      ]
+    },
+    "22": {
+      "type-name": "Uint",
+      "maxval": 255
+    }
+  },
+  "constructor": {
+    "arguments": [
+    ],
+    "initial-state": {
+      "kind": "array",
+      "items": [
+        {
+          "kind": "null"
+        },
+        {
+          "kind": "null"
+        },
+        {
+          "kind": "null"
+        },
+        {
+          "kind": "null"
+        },
+        {
+          "kind": "null"
+        },
+        {
+          "kind": "null"
+        },
+        {
+          "kind": "null"
+        },
+        {
+          "kind": "null"
+        },
+        {
+          "kind": "null"
+        }
+      ]
+    },
+    "init-ops": [
+      {
+        "expr": "adt-op",
+        "adt": "Cell",
+        "operation": "resetToDefault",
+        "op-class": "remove",
+        "field": "authority",
+        "field-path": [
+          {
+            "kind": "literal",
+            "index": 0
+          }
+        ],
+        "arguments": [
+        ],
+        "result-type": {
+          "type-name": "Tuple",
+          "types": [
+          ]
+        },
+        "vm-ops": [
+          {
+            "op": "push",
+            "storage": false,
+            "value": {
+              "vm": "state-value",
+              "kind": "cell",
+              "value": {
+                "vm": "align",
+                "value": 0,
+                "bytes": 1
+              }
+            }
+          },
+          {
+            "op": "push",
+            "storage": true,
+            "value": {
+              "vm": "state-value",
+              "kind": "cell",
+              "value": {
+                "vm": "null",
+                "type": {
+                  "type-name": "Bytes",
+                  "length": 32
+                }
+              }
+            }
+          },
+          {
+            "op": "ins",
+            "cached": false,
+            "n": 1
+          }
+        ]
+      },
+      {
+        "expr": "adt-op",
+        "adt": "Cell",
+        "operation": "resetToDefault",
+        "op-class": "remove",
+        "field": "state",
+        "field-path": [
+          {
+            "kind": "literal",
+            "index": 1
+          }
+        ],
+        "arguments": [
+        ],
+        "result-type": {
+          "type-name": "Tuple",
+          "types": [
+          ]
+        },
+        "vm-ops": [
+          {
+            "op": "push",
+            "storage": false,
+            "value": {
+              "vm": "state-value",
+              "kind": "cell",
+              "value": {
+                "vm": "align",
+                "value": 1,
+                "bytes": 1
+              }
+            }
+          },
+          {
+            "op": "push",
+            "storage": true,
+            "value": {
+              "vm": "state-value",
+              "kind": "cell",
+              "value": {
+                "vm": "null",
+                "type": {
+                  "type-name": "Enum",
+                  "name": "PublicState",
+                  "elements": [
+                    "setup",
+                    "commit",
+                    "reveal",
+                    "final"
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "op": "ins",
+            "cached": false,
+            "n": 1
+          }
+        ]
+      },
+      {
+        "expr": "adt-op",
+        "adt": "Cell",
+        "operation": "resetToDefault",
+        "op-class": "remove",
+        "field": "topic",
+        "field-path": [
+          {
+            "kind": "literal",
+            "index": 2
+          }
+        ],
+        "arguments": [
+        ],
+        "result-type": {
+          "type-name": "Tuple",
+          "types": [
+          ]
+        },
+        "vm-ops": [
+          {
+            "op": "push",
+            "storage": false,
+            "value": {
+              "vm": "state-value",
+              "kind": "cell",
+              "value": {
+                "vm": "align",
+                "value": 2,
+                "bytes": 1
+              }
+            }
+          },
+          {
+            "op": "push",
+            "storage": true,
+            "value": {
+              "vm": "state-value",
+              "kind": "cell",
+              "value": {
+                "vm": "null",
+                "type": {
+                  "type-name": "Struct",
+                  "name": "Maybe",
+                  "elements": [
+                    {
+                      "name": "is_some",
+                      "type": {
+                        "type-name": "Boolean"
+                      }
+                    },
+                    {
+                      "name": "value",
+                      "type": {
+                        "type-name": "Opaque",
+                        "tsType": "string"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "op": "ins",
+            "cached": false,
+            "n": 1
+          }
+        ]
+      },
+      {
+        "expr": "adt-op",
+        "adt": "Counter",
+        "operation": "resetToDefault",
+        "op-class": "remove",
+        "field": "tally_yes",
+        "field-path": [
+          {
+            "kind": "literal",
+            "index": 3
+          }
+        ],
+        "arguments": [
+        ],
+        "result-type": {
+          "type-name": "Tuple",
+          "types": [
+          ]
+        },
+        "vm-ops": [
+          {
+            "op": "push",
+            "storage": false,
+            "value": {
+              "vm": "state-value",
+              "kind": "cell",
+              "value": {
+                "vm": "align",
+                "value": 3,
+                "bytes": 1
+              }
+            }
+          },
+          {
+            "op": "push",
+            "storage": true,
+            "value": {
+              "vm": "state-value",
+              "kind": "cell",
+              "value": {
+                "vm": "align",
+                "value": 0,
+                "bytes": 8
+              }
+            }
+          },
+          {
+            "op": "ins",
+            "cached": false,
+            "n": 1
+          }
+        ]
+      },
+      {
+        "expr": "adt-op",
+        "adt": "Counter",
+        "operation": "resetToDefault",
+        "op-class": "remove",
+        "field": "tally_no",
+        "field-path": [
+          {
+            "kind": "literal",
+            "index": 4
+          }
+        ],
+        "arguments": [
+        ],
+        "result-type": {
+          "type-name": "Tuple",
+          "types": [
+          ]
+        },
+        "vm-ops": [
+          {
+            "op": "push",
+            "storage": false,
+            "value": {
+              "vm": "state-value",
+              "kind": "cell",
+              "value": {
+                "vm": "align",
+                "value": 4,
+                "bytes": 1
+              }
+            }
+          },
+          {
+            "op": "push",
+            "storage": true,
+            "value": {
+              "vm": "state-value",
+              "kind": "cell",
+              "value": {
+                "vm": "align",
+                "value": 0,
+                "bytes": 8
+              }
+            }
+          },
+          {
+            "op": "ins",
+            "cached": false,
+            "n": 1
+          }
+        ]
+      },
+      {
+        "expr": "adt-op",
+        "adt": "MerkleTree",
+        "operation": "resetToDefault",
+        "op-class": "remove",
+        "field": "committed_votes",
+        "field-path": [
+          {
+            "kind": "literal",
+            "index": 5
+          }
+        ],
+        "arguments": [
+        ],
+        "result-type": {
+          "type-name": "Tuple",
+          "types": [
+          ]
+        },
+        "vm-ops": [
+          {
+            "op": "push",
+            "storage": false,
+            "value": {
+              "vm": "state-value",
+              "kind": "cell",
+              "value": {
+                "vm": "align",
+                "value": 5,
+                "bytes": 1
+              }
+            }
+          },
+          {
+            "op": "push",
+            "storage": true,
+            "value": {
+              "vm": "state-value",
+              "kind": "array",
+              "values": [
+                {
+                  "vm": "state-value",
+                  "kind": "merkle-tree",
+                  "depth": 10,
+                  "entries": [
+                  ]
+                },
+                {
+                  "vm": "state-value",
+                  "kind": "cell",
+                  "value": {
+                    "vm": "align",
+                    "value": 0,
+                    "bytes": 8
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "op": "ins",
+            "cached": false,
+            "n": 1
+          }
+        ]
+      },
+      {
+        "expr": "adt-op",
+        "adt": "MerkleTree",
+        "operation": "resetToDefault",
+        "op-class": "remove",
+        "field": "eligible_voters",
+        "field-path": [
+          {
+            "kind": "literal",
+            "index": 6
+          }
+        ],
+        "arguments": [
+        ],
+        "result-type": {
+          "type-name": "Tuple",
+          "types": [
+          ]
+        },
+        "vm-ops": [
+          {
+            "op": "push",
+            "storage": false,
+            "value": {
+              "vm": "state-value",
+              "kind": "cell",
+              "value": {
+                "vm": "align",
+                "value": 6,
+                "bytes": 1
+              }
+            }
+          },
+          {
+            "op": "push",
+            "storage": true,
+            "value": {
+              "vm": "state-value",
+              "kind": "array",
+              "values": [
+                {
+                  "vm": "state-value",
+                  "kind": "merkle-tree",
+                  "depth": 10,
+                  "entries": [
+                  ]
+                },
+                {
+                  "vm": "state-value",
+                  "kind": "cell",
+                  "value": {
+                    "vm": "align",
+                    "value": 0,
+                    "bytes": 8
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "op": "ins",
+            "cached": false,
+            "n": 1
+          }
+        ]
+      },
+      {
+        "expr": "adt-op",
+        "adt": "Set",
+        "operation": "resetToDefault",
+        "op-class": "remove",
+        "field": "committed",
+        "field-path": [
+          {
+            "kind": "literal",
+            "index": 7
+          }
+        ],
+        "arguments": [
+        ],
+        "result-type": {
+          "type-name": "Tuple",
+          "types": [
+          ]
+        },
+        "vm-ops": [
+          {
+            "op": "push",
+            "storage": false,
+            "value": {
+              "vm": "state-value",
+              "kind": "cell",
+              "value": {
+                "vm": "align",
+                "value": 7,
+                "bytes": 1
+              }
+            }
+          },
+          {
+            "op": "push",
+            "storage": true,
+            "value": {
+              "vm": "state-value",
+              "kind": "map",
+              "entries": [
+              ]
+            }
+          },
+          {
+            "op": "ins",
+            "cached": false,
+            "n": 1
+          }
+        ]
+      },
+      {
+        "expr": "adt-op",
+        "adt": "Set",
+        "operation": "resetToDefault",
+        "op-class": "remove",
+        "field": "revealed",
+        "field-path": [
+          {
+            "kind": "literal",
+            "index": 8
+          }
+        ],
+        "arguments": [
+        ],
+        "result-type": {
+          "type-name": "Tuple",
+          "types": [
+          ]
+        },
+        "vm-ops": [
+          {
+            "op": "push",
+            "storage": false,
+            "value": {
+              "vm": "state-value",
+              "kind": "cell",
+              "value": {
+                "vm": "align",
+                "value": 8,
+                "bytes": 1
+              }
+            }
+          },
+          {
+            "op": "push",
+            "storage": true,
+            "value": {
+              "vm": "state-value",
+              "kind": "map",
+              "entries": [
+              ]
+            }
+          },
+          {
+            "op": "ins",
+            "cached": false,
+            "n": 1
+          }
+        ]
+      }
+    ],
+    "register-operations": [
+      "add_voter",
+      "advance",
+      "set_topic",
+      "vote$commit",
+      "vote$reveal"
+    ],
+    "body": {
+      "stmt": "expr",
+      "value": {
+        "expr": "tuple",
+        "items": [
+        ]
+      }
+    }
+  },
+  "external-contracts": [
+  ],
+  "pure-circuits": [
+  ]
+}
