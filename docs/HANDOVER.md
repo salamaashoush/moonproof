@@ -2,18 +2,24 @@
 
 > **Read [RULES.md](RULES.md) and [VISION.md](VISION.md) first.** RULES are non-negotiable. VISION is the big picture. This file is the live "where are we right now" snapshot — updated continuously during a session, finalized at session end.
 
-**Last updated**: 2026-04-29 (Phase 6 IR-coverage closure — zswap-witness bridge + max-sizeof VM wrapper landed; container descriptors + Expression::ContractCall closed-by-language-constraint).
+**Last updated**: 2026-04-29 (IR-coverage matrix collapse — corpus extraction + remaining 🟡 partials closed; the matrix is all-✅).
 
 ## TL;DR for the next session
 
 1. **Workspace builds clean on `ledger-8` branch.** All `midnight-ledger.git` deps pinned to `branch = "ledger-8"`. Don't switch back to `main`.
-2. **685 unit + integration tests pass, 25 ignored** (up from 679 at the start of Phase 6 — **+6 new tests** from the IR-coverage closing slice). `cargo fmt --all -- --check` clean; `cargo clippy -p moonproof-runtime -p moonproof-runtime-ir -p moonproof-ffi-uniffi -p moonproof-native-runtime --tests --all-targets` has no new errors (pre-existing `large size difference between variants` in `runtime-ir` stays).
-3. **Phase 6 IR-coverage closed.** Every IR shape compactc 0.30.0 can author is now handled by the IR-driver. The two language-constraint gaps (`Expression::ContractCall`, container descriptors at the circuit boundary) are reachable only if a future compactc unblocks the source-level constructs — the driver's defensive `Unimplemented` arms stay in place as guardrails. See `docs/IR_COVERAGE.md` "Phase 6 closing slice" for the per-gap rundown.
-4. **Latest commits** (5 landed on `main` this session, all pushed):
-   - `e983344` feat(ir): bridge zswap-kernel witnesses into CompactZswapLocalState — `eval_call`'s `class=witness` path materializes typed `CompactZswapOutput` / `QualifiedInfo` records into `state.next_zswap_local_state`. Lights up the strong asserts on mint+vault offline tests (offer presence, new_coins, ciphertext-decrypt, missing-anchor diagnostic).
-   - `36d5aad` feat(ir): close max-sizeof aligned-value VM wrapper — `decode_int_arg` gains `vm: max-sizeof` and `vm: add` arms; new `synthetic_max_sizeof.{compact,json}` fixture exercising `List<Uint<64>>.head()`.
-   - `32f902a` / `a6b0497` docs(ir): close container-descriptors + Expression::ContractCall gaps — both blocked at compactc level with explicit "ordinary Compact type" / "cross-contract calls are not yet supported" diagnostics.
+2. **705 unit + integration tests pass, 25 ignored** (up from 679 at the start of the slice — +26 new tests across the two IR-coverage slices). `cargo fmt --all -- --check` clean; `cargo clippy -p moonproof-runtime -p moonproof-runtime-ir -p moonproof-ffi-uniffi -p moonproof-native-runtime --tests --all-targets` has no new errors (pre-existing `large size difference between variants` in `runtime-ir` stays; pre-existing `moonproof-wallet` errors stay).
+3. **IR-coverage matrix is all-✅.** Every shape compactc 0.30.0 can author is now handled by the IR-driver, exercised by either real fixture coverage or closed-by-stdlib-shape with cross-corpus grep evidence. Two compactc-blocked gaps (`Expression::ContractCall`, container descriptors at the circuit boundary) remain as documented language-constraint closures with reopening conditions. See `docs/IR_COVERAGE.md`'s closing slices for the per-gap rundown.
+4. **Latest commits** (10 landed on `main` this session, all pushed):
+   - `e983344` feat(ir): bridge zswap-kernel witnesses into CompactZswapLocalState — `eval_call`'s `class=witness` path materializes typed `CompactZswapOutput` / `QualifiedInfo` records into `state.next_zswap_local_state`. Lights up the strong asserts on mint+vault offline tests.
+   - `36d5aad` feat(ir): close max-sizeof aligned-value VM wrapper — `decode_int_arg` gains `vm: max-sizeof` and `vm: add` arms; new `synthetic_max_sizeof.{compact,json}` fixture.
+   - `32f902a` / `a6b0497` docs(ir): close container-descriptors + Expression::ContractCall gaps as language-constraint blockers.
    - `c167b89` docs: IR_COVERAGE Phase 6 closing slice rollup.
+   - `3c26c7a` test(zswap): port 4 zswap-utils.test.ts offer-construction tests.
+   - `f89a8b0` docs(handover): plan the corpus-extraction slice.
+   - `aefebca` fixtures: extract 5 representative compactc examples + sync script.
+   - `8a70f27` feat(ir): close `Opaque<"Uint8Array">` + add corpus smoke tests.
+   - `e699337` fixtures: extract calculator + close non-empty `state-value: map` / `merkle-tree` (closed-by-stdlib-shape; verified via 100-entry Map insertion test).
+   - `2aff058` feat(ir): close `Default` ref + collapse remaining matrix gaps to all-✅.
 3. **Phase 7 is shipped — full breadth.** Contract runtime is feature-complete for downstream Rust apps that want to deploy + call any of {counter, mint, vault, registry}, call every circuit, observe state via the sync driver, transfer custom-color shielded coins, run insert/remove/replace maintenance txs, and export/import the private state with a passphrase. Vault exercises the shielded-input flow (the contract spends a previously-deposited coin); registry exercises the witness-based private-state flow (`PrivateState = u64` round-tripping across calls via the runtime's `PrivateStateSerializer`).
 4. **What landed**:
    - `FeeBalancingConfig` + `apply_fee_balancing` at preimage stage — wired into `UnprovenDeployTxOptions` + `UnprovenCallTxOptions` + `DeployContractOptions`. `balance_dust_fee` promoted to `pub` in `moonproof_wallet::facade`.
@@ -91,75 +97,25 @@ All items from the previous "NOT landed" list landed in this session. The contra
 
 1. **Wallet-indexer staleness on long-running harnesses.** The new `mint_then_genesis_wallet_observes_shielded_coin` test asserts the strong claim (mint deploy + call reach InBlock, on-chain merkle tree advances by exactly 1) and does a best-effort wallet-indexer relevance check. On a long-running harness the wallet-indexer can fall behind on its forward-scan, surfacing 0 relevant ticks even when the on-chain commitment is real. Workaround: `docker restart midnight-indexer` to kick the wallet-indexer service. The test logs a WARN and continues when this happens — the on-chain assertion is the load-bearing claim. A future improvement would be to replace the wallet-indexer's forward-scan trigger with a more aggressive pull, but that's an upstream change.
 
-## IR-coverage Phase 7 — corpus extraction & full matrix closure (in flight)
+## IR-coverage matrix: ✅ shipped
 
-**Goal**: collapse every 🟡 partial in the [`IR_COVERAGE.md`](IR_COVERAGE.md) matrix to ✅ or to a documented "closed-by-language-constraint" entry. The two structural blockers (`Expression::ContractCall`, container descriptors at the circuit boundary) stay closed-by-language-constraint per the Phase 6 audit.
+The matrix collapse is done. Every category in [`IR_COVERAGE.md`](IR_COVERAGE.md) is ✅ — through real fixture coverage or closed-by-stdlib-shape with cross-corpus grep evidence. The two compactc-blocked gaps (`Expression::ContractCall`, container descriptors at the circuit boundary) stay as documented language-constraint closures with reopening conditions.
 
-**Why now**: the existing IR-driver matches every shape the committed fixtures (counter / registry / mint / vault / micro-dao / composable-* / synthetic-*) reach, but eight matrix categories still surface `Unimplemented` in principle. The patched compactc fork's `compact/examples/` directory carries 245 valid sources we haven't run through the driver — the corpus is the leverage.
+**Sync infrastructure**: `scripts/sync-compactc-fixtures.sh` drives the patched compactc against a curated list of `compact/examples/` sources, writing `runtime-ir.json` + `.compact` source pairs into `crates/runtime-ir/tests/fixtures/extracted_<name>.{compact,json}`. Idempotent; auto-rebuilds the patched compactc binary if its sources are newer than the staged binary. Currently extracts 6 representative examples (`tiny`, `election`, `zerocash`, `advanced_casts`, `basic_bytes`, `calculator`) — adding more is a one-line FIXTURES array entry plus a smoke-test entry.
 
-### Strategy
+**Driver arms landed in this slice**:
+- `Opaque<"Uint8Array">` (encode_literal / encode_default / decode_aligned_value).
+- `Expression::Default { of_type }` in vm-op ref position (resolve_expr arm).
 
-Two-pass approach:
+**Matrix entries closed-by-stdlib-shape** (defensive Unimplemented arms stay):
+- non-empty `state-value: map` / pre-populated `state-value: merkle-tree`: stdlib's `*.resetToDefault` always emits empty; `Map.insert`/`MerkleTree.insert` lower to ADT-Op invocations, never to a `state-value` push with entries. Verified via 100-entry Map insertion in `extracted_calculator`.
+- `value->int` in aligned-value position: cross-corpus grep finds it only in int-arg position (`addi`/`subi.immediate`).
 
-1. **Broad-corpus extraction** — pick ~10 representative `compact/examples/*.compact` files, compile each via the patched compactc, commit their `runtime-ir.json` into `crates/runtime-ir/tests/fixtures/extracted_<name>.json`. Add to `ALL_FIXTURES` in `round_trip.rs`. Each gets a constructor-smoke test (`IrExecutable::initialize` no-args) and at least one circuit smoke. Goal: surface any Unimplemented arms beyond the already-known matrix 🟡 list.
-
-2. **Targeted synthetic fixtures for the named 🟡 gaps** — one `synthetic_<gap>.compact` per matrix item, each authored to trigger the exact construct the driver flags. Driver arm lands in the same commit as the fixture.
-
-**Each gap closure is one commit**, mirroring the Phase 6 closing slice's commit shape.
-
-### The 🟡 gap list (matrix today, in order of attack)
-
-| # | Section | Gap | Strategy |
-|---|---|---|---|
-| 7.3 | §9 type descriptors | `Opaque<other-than-string>` (`encode_literal` / `encode_default` / `decode_aligned_value` only handle `tsType="string"`) | First test whether compactc accepts `Opaque<"Foo">` at the source level. If yes: synthetic fixture + driver arm. If no: close-by-language-constraint. |
-| 7.4 | §6 vm-op records | `state-value: map` with **non-empty entries** (only empty/reset works today) | `synthetic_map_constructor.compact` pre-populates a ledger Map at construction. Driver arm walks the entries list. |
-| 7.5 | §6 vm-op records | `state-value: merkle-tree` with **pre-populated entries** | `synthetic_merkle_constructor.compact` pre-populates a MerkleTree. Driver arm walks entries. |
-| 7.6 | §10 ADT op-classes | `list` op-class beyond `head` (tail / cons / popFront / pushFront) | `synthetic_list_ops.compact` exercising the missing methods. Driver arm in `execute_adt_op` if needed. |
-| 7.7 | §10 ADT op-classes | `historic-merkle-tree` op-class — no fixture today | `synthetic_historic_merkle.compact` exercising historic-root checks beyond what `simple_merkle_tree.compact` covers. |
-| 7.8 | §6 vm-op records | `value->int` in **aligned-value** position (only int-arg position works) | Find the Compact construct that emits this. Likely zswap-aware. Synthetic fixture if needed. Driver arm in `decode_aligned_value`. |
-| 7.9 | §13 path-element | Nested `EltRef` / structured paths in `vm: ref` position (only Var/Literal/EnumRef refs work) | Find a Compact construct (struct-field-into-path?) that surfaces this. Extend `EvalScope::resolve_expr`. |
-| 7.10 | §10 ADT op-classes | `kernel` class methods other than mintShielded / sendShielded / receiveShielded / claimZswapCoinSpend / claimContractCall | Audit `compact/compiler/midnight-ledger.ss` for full kernel method list. For each unexercised: synthetic + driver smoke or "no Compact construct emits this" closure. |
-
-### Plan execution order
-
-1. ✅ Plan committed to HANDOVER.md (this section).
-2. ⏳ `scripts/sync-compactc-fixtures.sh` — driver script.
-3. ⏳ Phase 7.2 — baseline corpus extraction (10 examples, smoke tests). Surfaces unknown gaps.
-4. ⏳ Phase 7.3-7.10 — one gap closure per commit, in matrix-row order.
-5. ⏳ Phase 7.11 — final IR_COVERAGE.md matrix collapse + Phase 7 closing slice section + HANDOVER.md update + validation gate.
-
-### Sync script architecture (`scripts/sync-compactc-fixtures.sh`)
-
-```
-input:  curated list at top of script — array of (source-path, fixture-name)
-        e.g. ("examples/election.compact", "election")
-build:  rebuild patched compactc via compact/scripts/build-compactc.sh ONLY if
-        compact/obj/compactc is missing or stale vs runtime-ir-passes.ss.
-        Stage compactc.bin + zkir + zkir-v3 to /tmp/compactc-out.
-output: for each entry, compile to /tmp/compactc-fixtures-out/<name>/, then
-        copy the .compact source AND compiler/runtime-ir.json into
-        crates/runtime-ir/tests/fixtures/extracted_<name>.{compact,json}.
-errors: compactc rejection → log + skip with the diagnostic, don't abort.
-        Idempotent: re-running with the same list produces the same outputs.
-```
-
-### Success criteria
-
-1. Every `extracted_<name>.json` and `synthetic_<gap>.json` round-trips through `RuntimeIr` deserialize (validates schema parse).
-2. Every fixture's constructor + at least one exported circuit walks via `IrExecutable` without `Unimplemented`.
-3. The matrix in `docs/IR_COVERAGE.md` has no 🟡 partials remaining (only ✅ and the two compactc-blocked closed sections).
-4. `cargo test --workspace --tests` passes (fixture count goes up; failing count stays 0).
-5. `cargo fmt --all -- --check` clean.
-6. No new clippy errors in `moonproof-runtime` / `moonproof-runtime-ir` / `moonproof-ffi-uniffi` / `moonproof-native-runtime`.
-
-### Forward-compat notes
-
-- The two compactc-blocked closures (`Expression::ContractCall`, container descriptors at the circuit boundary) stay as defensive `Unimplemented` arms. They will fire automatically the day a future compactc unblocks the source-level constructs — at which point the corresponding HANDOVER section reopens.
-- After Phase 7, if a future Compact stdlib helper surfaces a new vm-op or descriptor we don't handle, the broad-corpus pass will catch it (the script + fixture-list pattern scales).
+**Forward-compat**: if a future Compact stdlib helper surfaces a new vm-op or descriptor we don't handle, the broad-corpus pass catches it. Add the source to FIXTURES in the sync script, run the smoke; missing arms surface as `Unimplemented`.
 
 ---
 
-### Earlier resumption order (now subsumed by Phase 7)
+### Earlier resumption order
 
 1. **Live-harness shielded mint** — re-run `mint_then_genesis_wallet_observes_shielded_coin` and the strict "merkle tree advanced by 1" assert against the live harness. The pre-Phase-6 weakening was driven by the missing zswap-witness bridge; with `e983344` landed, the live test should now pass the strong assertion. If the wallet-indexer flake fires again, the workaround (`docker restart midnight-indexer`) is documented above.
 2. **Port TS test files** (rule 4). Biggest outstanding test-coverage gap. Several of the items (e.g. `errors.test.ts`, `tx-interfaces.test.ts`, `utils/*.test.ts`) are mechanical and fast. Run against a stub providers bundle; no harness needed for most.
