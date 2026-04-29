@@ -15,7 +15,6 @@ napi-derive = { version = "3.0.0", default-features = false, features = ["type-d
 
 # Core prover library
 moonproof-prover = { path = "../../crates/prover" }
-midnight-transient-crypto = { git = "https://github.com/midnightntwrk/midnight-ledger.git", branch = "main", package = "midnight-transient-crypto", features = ["cli"] }
 
 # Async runtime
 tokio = { version = "1", features = ["rt"] }
