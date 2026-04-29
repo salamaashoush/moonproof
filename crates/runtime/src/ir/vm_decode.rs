@@ -74,6 +74,18 @@ impl EvalScope<'_> {
                     "enum-ref descriptor not an Enum: {other:?}"
                 ))),
             },
+            // `(default type)` — returns the wire-format zero of the
+            // descriptor as JSON. We materialize it by encoding the
+            // default AlignedValue and decoding it back through the
+            // same descriptor, so the JSON shape matches what
+            // `encode_literal` would produce for an explicit zero.
+            // Used by stdlib helpers like `default<Bytes<32>>` and
+            // `default<Field>` (e.g. `tiny.compact`'s `clear` circuit
+            // that resets the authority field to its default).
+            E::Default { of_type } => {
+                let av = super::descriptor::encode_default(of_type)?;
+                super::descriptor::decode_aligned_value_full(of_type, &av)
+            }
             other => Err(IrDriverError::unimplemented(format!(
                 "expression in vm-op ref position: {other:?}"
             ))),

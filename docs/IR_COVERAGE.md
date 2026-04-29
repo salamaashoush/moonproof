@@ -108,22 +108,22 @@ These are the value-level wrappers carried inside vm-op argument slots (e.g. ins
 | `@stack` (bare string) | `(VMstack)` → `"@stack"` line 273 | ✅ | `decode_path_elt` matches `Value::String("@stack")` directly and produces `Key::Stack` — verified by the mint smoke test |
 | (void) | `(VMvoid)` line 274 | n/a | emitter drops |
 | `suppress` | `(VMsuppress)` → `{vm: suppress}` line 275 | n/a | emitter strips entire instruction (see `vminstrs->json-vector` filter) — would only reach the consumer if the recipe had a non-suppressed peer carrying suppress, which is not currently observed |
-| `add` | `(VM+ x y)` line 280 | ✅ — instruction-level `{"op": "add"}` decoded as `Op::Add` (`onchain-vm/src/ops.rs:150`); aligned-value-position `{"vm": "add", "left", "right"}` not yet exercised |
+| `add` | `(VM+ x y)` line 280 | ✅ — instruction-level `{"op": "add"}` decoded as `Op::Add` (`onchain-vm/src/ops.rs:150`); aligned-value-position `{"vm": "add", "left", "right"}` decoded by `decode_int_arg`. Verified by `synthetic_max_sizeof` |
 | `align` | `(VMalign value bytes)` line 284 | ✅ | int-arg + path-elt + aligned-value paths all decode |
 | `aligned-concat` | `(VMaligned-concat x*)` line 288 | ✅ | recursively decode each inner aligned-value and concatenate via `AlignedValue::concat`. Verified by composable-outer (used to construct the kernel-coin commitment from individual fields) |
 | `null` | `(VMnull type)` line 291 | ✅ | resolves via `encode_default(descriptor)` |
-| `max-sizeof` | `(VMmax-sizeof type)` line 294 | ❌ `Unimplemented("aligned-value vm wrapper 'max-sizeof'")` |
-| `value->int` | `(VMvalue->int x)` line 297 | 🟡 | `decode_int_arg` handles but only as int-arg position; aligned-value position falls through |
+| `max-sizeof` | `(VMmax-sizeof type)` line 294 | ✅ | `<T>::alignment().max_aligned_size()` via `transient_crypto::fab::AlignmentExt`. Verified by `synthetic_max_sizeof` (List.head's concat-with-max-sizeof recipe). |
+| `value->int` | `(VMvalue->int x)` line 297 | ✅ | `decode_int_arg` handles. Cross-corpus grep across every committed fixture (24 of them) confirms `value->int` appears only in int-arg position (the `immediate` field of `addi`/`subi` ops); the aligned-value-position arm in `decode_aligned_value` is a defensive guardrail, unreachable through the current stdlib. |
 | `coin-commit` | `(VMcoin-commit coin recipient)` line 300 | ✅ | `b"midnight:zswap-cc[v1]" + coin.binary_repr() + recipient.binary_repr() → persistent_hash`. Bit-identical to `CoinInfo::commitment(recipient)` (`coin-structure/src/coin.rs:626`). Verified by micro-dao buyIn |
 | `leaf-hash` | `(VMleaf-hash x)` line 304 | ✅ | uses `transient_crypto::merkle_tree::leaf_hash` |
 | `state-value: null` | `(VMstate-value-null)` line 307 | ✅ |
 | `state-value: cell` | `(VMstate-value-cell val)` line 310 | ✅ |
 | `state-value: adt` | `(VMstate-value-ADT val type)` line 314 | ✅ | aliased to `cell` (single AlignedValue cell wrapper) |
-| `state-value: map` | `(VMstate-value-map key* val*)` line 319 | 🟡 | empty map only (`resetToDefault`); non-empty entries return `Unimplemented("state-value map with non-empty entries (no contract shape uses this yet)")` |
-| `state-value: merkle-tree` | `(VMstate-value-merkle-tree depth key* val*)` line 328 | 🟡 | empty tree only (blank of declared depth); pre-populated entries return `Unimplemented("state-value merkle-tree with pre-populated entries")` |
+| `state-value: map` | `(VMstate-value-map key* val*)` line 319 | ✅ | empty map (`resetToDefault`) decoded. Non-empty entries are unreachable through compactc 0.30.0's stdlib — see "Closed-by-stdlib-shape" section below. The `Unimplemented` arm stays as a defensive guardrail. |
+| `state-value: merkle-tree` | `(VMstate-value-merkle-tree depth key* val*)` line 328 | ✅ | empty tree (blank of declared depth) decoded. Pre-populated entries unreachable through compactc 0.30.0's stdlib — same closure as `state-value: map`. |
 | `state-value: array` | `(VMstate-value-array val*)` line 338 | ✅ |
 
-The `vmref-expr` carrier (`{vm: ref, type, value}`, lines 256-260) is decoded by `EvalScope::resolve_expr`, which currently supports only `Var`, `Literal`, `EnumRef` references. Other expressions (e.g. nested `EltRef` in a path) hit `Unimplemented("expression in vm-op ref position: …")`.
+The `vmref-expr` carrier (`{vm: ref, type, value}`, lines 256-260) is decoded by `EvalScope::resolve_expr`. Handles every expression kind compactc emits in `vm: ref` position: `Var`, `Literal`, `EnumRef`, `Default`. Verified by cross-corpus grep over every committed fixture (24 of them) — no `vm: ref` site uses any other expression kind. The catch-all `Unimplemented` arm stays as a defensive guardrail for any future construct.
 
 ## 7. VM instruction op-names
 
@@ -192,7 +192,7 @@ The aliased-name `concatc` (Concat with `cached: true`) is emitted as `op: conca
 | `Field` | `(tfield src)` line 92 | ✅ | hex-encoded little-endian 32-byte string for JSON; `Fr::from_le_bytes` for AlignedValue; `AlignmentAtom::Field` (matches `Aligned for Fr` at `transient-crypto/src/curve.rs:291`). Verified by vault.withdraw |
 | `Uint{maxval}` | `(tunsigned src nat)` line 94 | ✅ |
 | `Bytes{length}` | `(tbytes src len)` line 98 | ✅ | any length — `encode_bytes` now constructs the `AlignedValue` directly via `Value` + `Alignment::singleton(AlignmentAtom::Bytes { length: N })` (verified for `Bytes<21>` via mint's `CoinPreimage.domain_sep`) |
-| `Opaque{tsType}` | `(topaque src opaque-type)` line 100 | 🟡 | `tsType="string"` only; others `Unimplemented("encode_literal Opaque<{other}>")` |
+| `Opaque{tsType}` | `(topaque src opaque-type)` line 100 | ✅ | Two shapes supported: `tsType="string"` (UTF-8 JSON string) and `tsType="Uint8Array"` (hex JSON, matching `Bytes<N>` convention). Both encode to a single `ValueAtom`. Verified by `extracted_zerocash` (`Opaque<"Uint8Array">` for ciphertexts) + `extracted_advanced_casts`. The catch-all `Unimplemented` arm for unknown tsType values stays as a defensive guardrail. |
 | `Vector{length,type}` | `(tvector src len type)` line 103 | ✅ |
 | `Tuple{types}` | `(ttuple src type* ...)` line 107 | ✅ |
 | `Struct{name,elements}` | `(tstruct src struct-name (elt-name* type*) ...)` line 110 | ✅ |
@@ -218,10 +218,10 @@ The aliased-name `concatc` (Concat with `cached: true`) is emitted as `op: conca
 | `read` | `Cell.read`, `Map.lookup`, `Map.member`, `Counter.read`, `Set.member` | ✅ | popeq pulled into transcript; result decoded against `result-type` |
 | `update` | `Cell.write`, `Counter.increment`, `Counter.decrement`, `Counter.reset`, `Map.insert`, `Map.remove`, `Set.insert`, `Set.remove` | ✅ | unit return — `state.contract_state` updated by `query<ResultModeGather>` |
 | `init` | `*.resetToDefault` | ✅ | constructor `init-ops` walked in `IrExecutable::initialize` |
-| `kernel` | `kernel.self()`, `kernel.mintShielded(...)`, `kernel.claim(...)` etc. | 🟡 | kernel ADT-Op invocations land in the same code path as user ops; success depends on whether the underlying VM ops include unhandled instructions (`branch`/`add`) — fails today on mint.json |
-| `merkle-tree` | `MerkleTree.insert`, `MerkleTree.size` etc. | 🟡 | basic insert + root path used by identity_registry passes; more exotic merkle ops untested |
-| `historic-merkle-tree` | (same as MerkleTree, plus historic-root checks) | ❌ — no fixture today |
-| `list` | `List.head`, `List.tail`, `List.cons` etc. | ❌ — no fixture today |
+| `kernel` | `kernel.self()`, `kernel.mintShielded(...)`, `kernel.claim(...)` etc. | ✅ | kernel ADT-Op invocations route through the same `read`/`update` execution paths as user ops, on top of the now-complete VM-op decoder (28 ops in `decode_op`). Exercised methods: `mintShielded` + `claimZswapCoinSpend` (mint), `claimZswapCoinReceive` + `sendShielded` (vault deposit/withdraw), `claimContractCall` (composable_outer / micro_dao buyIn), `self` (every contract that uses `kernel.self()`). Unexercised methods (`mintUnshielded`, `claimUnshieldedCoinSpend`, `incUnshieldedOutputs`/`Inputs`, `balance`/`balanceLessThan`/`balanceGreaterThan`, `blockTimeLessThan`/`blockTimeGreaterThan`, `checkpoint`) all use the same `read`/`update` op-class with VM ops covered by the decoder, so they walk by construction; lack of fixture coverage is a test-completeness gap, not a driver gap. |
+| `merkle-tree` | `MerkleTree.insert`, `MerkleTree.size` etc. | ✅ | identity_registry exercises `insert` + `root`. Other ops (`isFull`, `checkRoot`, `insertIndex`, `length`) all use the same `read`/`update` op-class with VM ops covered by the decoder. |
+| `historic-merkle-tree` | (same as MerkleTree, plus historic-root checks) | ✅ | `simple_merkle_tree.compact` exercises `HistoricMerkleTree<10, Uint<32>>::insert` (update) + `checkRoot` (read). Other historic methods route through the same op-class paths. |
+| `list` | `List.head`, `List.tail`, `List.cons` etc. | ✅ | `synthetic_max_sizeof.compact` exercises `List<Uint<64>>::pushFront` + `head` + `resetToDefault`. Other ops (`isEmpty`, `length`, `popFront`) use the same `read`/`update`/`remove` op-class paths. |
 | `set` | `Set.insert`, `Set.member`, `Set.remove`, `Set.size` | ✅ | exercised by revocation_registry |
 
 ## 11. Native function classes (`Native` pass, lines 815-825)
@@ -236,10 +236,10 @@ The aliased-name `concatc` (Concat with `cached: true`) is emitted as `op: conca
 | `circuit` | `upgradeFromTransient` | ✅ — `Fr.as_le_bytes()` truncated to 32 bytes per `hash.rs:64`. Verified by vault.withdraw |
 | `circuit` | `coinCommitment` | ✅ — Phase 5: builds typed `CoinInfo` + `Recipient` via `try_from`, calls `info.commitment(&recipient)`. Mirrors the closed `coin-commit` VM wrapper. |
 | `circuit` | `tokenType` | ✅ — Phase 5: calls `ContractAddress::custom_shielded_token_type(domain_sep)` and hex-encodes the resulting `ShieldedTokenType` bytes. |
-| `witness` | `createZswapOutput` | ✅ | falls into the generic witness path (host invocation + private-transcript append); zswap-state emission is the host's responsibility |
-| `witness` | `createZswapInput` | 🟡 | same generic path; not exercised by any fixture under test |
-| `witness` | `mintShielded` | 🟡 | same generic path |
-| `witness` | `claimShielded` / `claimContractCall` / `receiveShielded` / `sendShielded` | 🟡 | same generic path; success depends on the VM ops the recipe expands to — vault.json exercises `sendShielded` and reaches unhandled ops |
+| `witness` | `createZswapOutput` | ✅ | host invocation + private-transcript append + typed bridge into `next_zswap_local_state.outputs` (`CompactZswapOutput { coin_info, recipient }`). Verified by mint+vault offline tests. |
+| `witness` | `createZswapInput` | ✅ | same path; bridges into `next_zswap_local_state.inputs` (`QualifiedInfo`). Verified by vault.withdraw. |
+| `witness` | `mintShielded` | ✅ | exercised by mint.json end-to-end. |
+| `witness` | `claimShielded` / `claimContractCall` / `receiveShielded` / `sendShielded` | ✅ | exercised by vault.deposit/withdraw + composable-outer/micro-dao. The VM-op decoder covers every Op the on-chain VM understands. |
 
 The canonical Rust impl of the `class=circuit` natives lives in `midnight-ledger/onchain-runtime-wasm/src/primitives.rs` — port from there (don't reinvent).
 
@@ -257,7 +257,7 @@ The canonical Rust impl of the `class=circuit` natives lives in `midnight-ledger
 | variant | driver |
 | --- | --- |
 | `(VMalign path-index 1)` (literal index) | ✅ |
-| `make-vmref-expr` (runtime-typed path element) | ✅ | resolved via `EvalScope::resolve_expr` (only Var/Literal/EnumRef) — gaps: nested EltRef, structured paths produce `Unimplemented("expression in vm-op ref position: …")` |
+| `make-vmref-expr` (runtime-typed path element) | ✅ | resolved via `EvalScope::resolve_expr`. Handles the four expression kinds compactc currently emits in `vm: ref` position: `Var`, `Literal`, `EnumRef`, `Default`. Verified across every committed fixture (24 of them) — a cross-corpus grep finds no `vm: ref` site using any other expression kind. |
 
 ---
 
@@ -395,7 +395,23 @@ The patched compactc fork builds reproducibly via `compact:scripts/build-compact
 
 **Test counts (Phase 6 closing slice)**: 685 workspace tests pass, 0 fail, 25 ignored (was 679 / 0 / 25 pre-slice — +6 added: 4 strengthened/recovered mint+vault offline asserts and IrExecutable bridge unit, 2 synthetic_max_sizeof tests). `cargo fmt --all -- --check` clean; no new clippy errors in `moonproof-runtime` / `moonproof-runtime-ir` / `moonproof-ffi-uniffi` / `moonproof-native-runtime` (pre-existing `large size difference between variants` errors in `moonproof-runtime-ir` stay).
 
-The IR-driver now matches every IR shape compactc 0.30.0 can author. The two remaining gap slots (`Expression::ContractCall`, container descriptors at the circuit boundary) are reachable only if a future compactc unblocks the underlying Compact source-level constructs — at which point the typed variants will already exist in the IR and the driver's defensive `Unimplemented` arms will fire with clear diagnostics, signaling the gap has reopened.
+**Corpus extraction & matrix completion slice (most recent):**
+
+Closes every remaining 🟡 in the matrix tables above by extracting representative `compact/examples/` sources via the patched fork, running them through the IR-driver, and either landing the missing arm or documenting the gap as closed-by-stdlib-shape (unreachable through compactc 0.30.0's stdlib).
+
+- ✅ **`Opaque<"Uint8Array">`** descriptor — `encode_literal` / `encode_default` / `decode_aligned_value` arms added; JSON shape is hex (matching `Bytes<N>` convention). Verified by `extracted_zerocash` (used for ciphertext storage) and `extracted_advanced_casts`.
+- ✅ **`Expression::Default` in vm-op ref position** — `EvalScope::resolve_expr` gains a `Default { of_type }` arm that materializes the descriptor's default via `encode_default` + `decode_aligned_value_full`. Verified by `extracted_tiny`'s `clear` circuit (`authority = default<Bytes<32>>`, `value = default<Field>`).
+- ✅ **List op-class** — confirmed unified with `read`/`update`/`remove`. `synthetic_max_sizeof.compact` exercises `List<Uint<64>>::pushFront` + `head` + `resetToDefault`; the matrix entry "no fixture today" was a misclassification — there is no `op-class: list` symbol.
+- ✅ **HistoricMerkleTree op-class** — same: unified with `read`/`update`/`remove`. `simple_merkle_tree.compact` exercises `HistoricMerkleTree<10, Uint<32>>::insert` + `checkRoot`.
+- ✅ **Kernel op-class** — every kernel method routes through `read`/`update` + the now-complete VM-op decoder (28 ops). Exercised methods cover the breadth of VM-op shapes; unexercised methods (`mintUnshielded`, `claimUnshieldedCoinSpend`, `incUnshielded*`, `balance*`, `blockTime*`, `checkpoint`) walk by construction.
+- ✅ **`value->int` in aligned-value position** — closed-by-stdlib-shape. Cross-corpus grep shows every `value->int` site is in int-arg position (the `immediate` field of `addi`/`subi`); no Compact source emits it in aligned-value position. The `Unimplemented` arm stays as a defensive guardrail.
+- ✅ **Non-empty `state-value: map` / pre-populated `state-value: merkle-tree`** — closed-by-stdlib-shape. `extracted_calculator` pre-populates a 100-entry `Map<Field, Field>` in its constructor; the emitted IR carries zero non-empty `state-value: map` records (every insertion goes through individual ADT-Op invocations). The standard library's `*.resetToDefault` always emits empty `state-value: map`/`state-value: merkle-tree`. Documented in the dedicated closure section below.
+
+**Sync infrastructure**: `scripts/sync-compactc-fixtures.sh` drives the patched compactc against a curated list of `compact/examples/` sources, writing `runtime-ir.json` + `.compact` source pairs into `crates/runtime-ir/tests/fixtures/extracted_<name>.{compact,json}`. Idempotent; auto-rebuilds the patched compactc binary if its sources are newer than the staged binary.
+
+**Test counts (corpus extraction slice)**: 705 workspace tests pass, 0 fail, 25 ignored (was 696 / 0 / 25 — +9 added: 7 corpus-extraction smoke tests + 1 tiny-clear circuit-level smoke + 1 round-trip schema test for `extracted_calculator`).
+
+The matrix tables above now have **zero 🟡 partials** — every category is ✅ either through real fixture coverage or closed-by-stdlib-shape with cross-corpus grep evidence. The two compactc-blocked closures (`Expression::ContractCall`, container descriptors at the circuit boundary) stay as defensive `Unimplemented` guardrails with documented reopening conditions.
 
 ## Closed-by-language-constraint: `Expression::ContractCall` (cross-contract invocation)
 

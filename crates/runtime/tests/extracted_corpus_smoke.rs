@@ -157,6 +157,47 @@ async fn extracted_calculator_initialize_walks_without_unimplemented() {
         .expect("extracted_calculator constructor walks without Unimplemented");
 }
 
+/// `tiny.compact`'s `clear` circuit assigns
+/// `authority = default<Bytes<32>>` and `value = default<Field>`,
+/// which lower to `vm: ref` records carrying an
+/// `Expression::Default { of_type }` payload. Exercises the
+/// resolve_expr Default arm end-to-end via execute_circuit.
+#[tokio::test]
+async fn extracted_tiny_clear_circuit_uses_default_ref() {
+    use midnight_coin_structure::contract::ContractAddress;
+    use midnight_ledger::structure::INITIAL_PARAMETERS;
+    use moonproof_runtime::executable::CircuitCallContext;
+
+    let exec = IrExecutable::from_path(
+        fixture_path("extracted_tiny"),
+        Arc::new(ConstantSecretKeyWitness),
+    )
+    .expect("extracted_tiny IR loads");
+
+    // Initialize (set state to STATE.set with authority + value).
+    let init = exec
+        .initialize(dummy_ctor_ctx(), Value::String("00".repeat(32)))
+        .await
+        .expect("tiny initialize");
+
+    // Run `clear` against the post-init state. Tiny's clear asserts
+    // the caller's pubkey == authority. Our witness returns the same
+    // secret key the constructor used, so public_key(sk) == authority
+    // is satisfied and clear walks through the default-ref reset
+    // statements.
+    let ctx = CircuitCallContext {
+        contract_address: ContractAddress(midnight_base_crypto::hash::HashOutput([0x77; 32])),
+        contract_state: init.initial_contract_state,
+        private_state: Value::Null,
+        ledger_parameters: INITIAL_PARAMETERS.clone(),
+        coin_public_key: CoinPublicKey([0u8; 32]),
+        tblock: midnight_base_crypto::time::Timestamp::from_secs(0),
+    };
+    exec.execute_circuit("clear", ctx, Value::Null)
+        .await
+        .expect("clear walks the Default ref reset path without Unimplemented");
+}
+
 /// Each extracted fixture's exported provable circuits have valid
 /// IR shapes — the `provable_circuit_ids` accessor enumerates them
 /// without panicking, and each id is non-empty. This is a cheap
