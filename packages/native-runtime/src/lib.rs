@@ -21,7 +21,7 @@
 //! - [`bundled`] — typed `Deployed*` handles for the four shipped
 //!   reference contracts (Counter / Registry / Mint / Vault).
 
-// pub mod bundled; // removed during Phase 4 — needs rewrite vs IrExecutable<W> JSON-arg API
+pub mod bundled;
 pub mod callbacks;
 pub mod entry_points;
 pub mod ir;
