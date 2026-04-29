@@ -1,12 +1,12 @@
 # RFC 0002 — Compact dev workflow CLI
 
-| Status | Draft (revision 4) |
+| Status | Draft (revision 5) |
 |---|---|
 | Author | (pending) |
 | Created | 2026-04-25 |
-| Revised | 2026-04-29 — methodology corrections from audit of `midnight-local-dev/src/*.ts`: hybrid log-tail + HTTP readiness probes; faucet split into three subcommands (send / fund-keystore / fund-batch) matching upstream's two-mode funding flow; `accounts.json` template; `standalone.env` documented; image registry corrected to Docker Hub; named-constant table |
+| Revised | 2026-04-29 — design principle pass: provide upstream's functionality with better DX, don't replicate bad shape. Single `moonproof.toml` (no separate `accounts.json` / `standalone.env`); harness spec lives in moonproof binary (signed via `tools/upstream-pins.toml`), projects don't carry copies; faucet collapsed into one command with `--keystore` / `--account` / `--address` / `--batch` flags; test accounts declared in `moonproof.toml`'s `[dev.accounts]` (three source styles: inline mnemonic / env-sourced / keystore reference), not in a separate file and not hardcoded in the binary. |
 | Phase | Prerequisite of RFC 0003 (the SDK + build/deploy/call/test/watch) |
-| Supersedes | revision 3 (2026-04-29) |
+| Supersedes | revision 4 (2026-04-29) |
 
 ## Summary
 
@@ -16,12 +16,12 @@ The CLI drives Docker via the [`bollard`](https://github.com/fussybeaver/bollard
 
 The RFC scopes:
 
-- **Project scaffolding** — `moonproof init <name> --language <rust|typescript>`. Rust and TypeScript templates ship working in v1. Other languages (Python / Go / Kotlin / Swift / C#) come alive as RFC 0001's UniFFI bindings ship — the surface is designed for them, the templates aren't yet written.
-- **Harness lifecycle** — `moonproof dev start/stop/status/reset/logs/pull` driven by bollard against a moonproof-owned `harness/standalone.yml`. No upstream `midnight-local-dev` reference anywhere.
-- **Wallet & keystore** — `moonproof keystore` with Argon2id KDF, AES-256-GCM with AAD binding, BIP39-seed plaintext, `Secret<T>` newtype, **OS keychain integration** (Keychain Access on macOS, Secret Service on Linux, Credential Manager on Windows), and **Ledger hardware-wallet support** (`kind: "hardware_ref"` with full transfer/sign flow).
-- **Local-dev faucet** — `moonproof faucet send <addr>` with chain-id-verified mainnet refusal.
+- **Project scaffolding** — `moonproof init <name> --language <rust|typescript>`. Single `moonproof.toml` per project — no `accounts.json`, no `standalone.env`. Rust + TypeScript ship in v1; other languages stub out.
+- **Harness lifecycle** — `moonproof dev start/stop/status/reset/logs/pull` driven by [`bollard`](https://github.com/fussybeaver/bollard) (Rust Docker API). Harness spec (image pins, env, healthchecks) lives **in the moonproof binary**, signed via `tools/upstream-pins.toml`. Projects don't carry copies. Power users who want a `docker-compose.yml` for ad-hoc debugging get one via `moonproof dev compose-yaml`.
+- **Wallet & keystore** — `moonproof keystore` with Argon2id KDF, AES-256-GCM with AAD binding, BIP39-seed plaintext, `Secret<T>` newtype, **OS keychain integration** (Keychain Access / Secret Service / Credential Manager) and **Ledger hardware-wallet support**.
+- **Local-dev faucet** — single `moonproof faucet` command, three target modes via mutually-exclusive flags: `--keystore <name>` (NIGHT + auto-DUST), `--address <bech32>` (NIGHT only), `--batch [--count N]` (fund N built-in canonical test accounts; mnemonics baked into binary). Chain-id-verified mainnet refusal.
 - **Toolchain management** — `moonproof toolchain install/list/use/verify` with full sha256 + minisign signature verification against `tools/upstream-pins.toml`.
-- **Diagnostics & config** — `moonproof doctor` (top-level + `--deep <area>`), `moonproof config` (layered XDG-compliant: project → user → defaults).
+- **Diagnostics & config** — `moonproof doctor` (top-level + `--deep <area>`), `moonproof config` (layered XDG-compliant: project `moonproof.toml` → user `~/.config/moonproof/config.toml` → defaults).
 
 The RFC does not scope `build` / `deploy` / `call` / `test` / `watch` — those land in RFC 0003 against the same `moonproof` binary, on top of the keystore + harness primitives this RFC provides.
 
@@ -71,14 +71,16 @@ moonproof dev start                    # bollard pulls images by digest, runs th
                                        # ~30s first run; ~5s thereafter.
 
 # 4. Create a wallet, optionally cached in the OS keychain for the session.
-moonproof keystore new --name dev --cache-in-keychain
+moonproof wallet new dev --cache-in-keychain
 # > Generated 24-word mnemonic — write this down (shown ONCE):
 # >   ...
 # > Address: midnight1q...
 # > Cached unlock in macOS Keychain (or Secret Service / Credential Manager).
 
 # 5. Fund it (genesis seed; local-dev only).
-moonproof faucet fund-keystore dev   # NIGHT + auto-register-dust on the dev keystore
+moonproof faucet --keystore dev      # NIGHT + auto-register-dust on the dev keystore
+# OR fund three canonical test accounts at once (alice/bob/charlie):
+# moonproof faucet --batch --count 3
 # > Funded: tx_hash=0x... | balance: 50000 NIGHT, 12 dust UTXOs registered
 
 # 6. Build + deploy + call (RFC 0003 — listed for context).
@@ -95,7 +97,7 @@ Targeted total wall-clock: **60 seconds**, excluding image pull on first `dev st
 For users who want to deploy from a Ledger:
 
 ```bash
-moonproof keystore import alice --hardware ledger        # registers a hardware_ref
+moonproof wallet import alice --from hardware --hardware ledger   # registers a hardware_ref
 moonproof wallet transfer <addr> <amount> --keystore alice
 # > Confirm transaction on Ledger device... ✓
 ```
@@ -120,35 +122,53 @@ moonproof
 │   ├── reset                                 # = stop --volumes + start
 │   ├── logs <service> [--follow] [--tail N] [--since DUR]
 │   ├── pull                                  # bollard pull, digest-verified
+│   ├── compose-yaml                          # emit equivalent docker-compose.yml to stdout
+│   │                                         #   (for power users; not used by `dev start`)
 │   └── sync-schema [--ref <ref>]             # indexer GraphQL schema refresh
 │
-├── keystore
-│   ├── new <name>             [--scope project|user] [--words 24] [--show-mnemonic]
-│   │                          [--cache-in-keychain]
-│   ├── import <name>          [--from mnemonic|seed-hex|file|hardware]
-│   │                          [--hardware ledger]
+├── wallet                                                  # PRIMARY surface: create + manage wallets and accounts
+│   #
+│   # --- Wallet lifecycle (encrypted keystores on disk) ---
+│   ├── new <name>             [--scope project|user] [--words 24] [--show-mnemonic] [--cache-in-keychain]
+│   ├── import <name>          [--from mnemonic|seed-hex|file|hardware] [--hardware ledger]
+│   ├── list                   [--scope project|user|both] [--format table|json]
+│   ├── show <name>            [--format table|json]   # addresses + balances + sync + lock state
+│   ├── rename <old> <new>
+│   ├── delete <name>          [--confirm]
 │   ├── unlock <name>          [--cache-in-keychain] [--ttl <duration>]
 │   ├── lock <name>            # purge from OS keychain
-│   ├── export-seed <name>     [--confirm]
-│   ├── export-mnemonic <name> [--confirm]
 │   ├── export-pubkeys <name>  [--format bech32|hex|json]
-│   ├── list                   [--scope project|user|both]
-│   ├── delete <name>          [--confirm]
-│   ├── change-password <name>
-│   └── migrate <name>         # re-encrypt under newer KDF params
-│
-├── wallet
-│   ├── address      [--keystore <n>] [--role night|dust|shielded|all]
-│   ├── balance      [--keystore <n>] [--network <preset>]
+│   #
+│   # --- Day-to-day operations ---
+│   ├── address                [--keystore <n>] [--role night|dust|shielded|all]
+│   ├── balance                [--keystore <n>] [--network <preset>]
 │   ├── transfer <addr> <amount>
-│   │                [--token NIGHT|dust|<hex>] [--memo <text>]
-│   │                [--wait submitted|in-block|finalized]
-│   └── register-dust [--keystore <n>]
+│   │                          [--token NIGHT|dust|<hex>] [--memo <text>]
+│   │                          [--wait submitted|in-block|finalized]
+│   ├── register-dust          [--keystore <n>]
+│   #
+│   # --- [dev.accounts] section management (project-level test account aliases) ---
+│   └── account
+│       ├── add <name>         [--mnemonic <m> | --mnemonic-env <var> | --keystore <ks>]
+│       │                      [--scope project|user]
+│       ├── list               [--scope project|user|both] [--show-resolution]
+│       ├── show <name>        # source style, resolved address, which config layer
+│       └── remove <name>      [--confirm]
 │
-├── faucet
-│   ├── send <bech32-addr> [amount]               # NIGHT only (no DUST register; we don't have recipient's keys)
-│   ├── fund-keystore <name> [amount]             # NIGHT + auto-register-dust on a moonproof-managed keystore
-│   └── fund-batch <accounts.json> [--max N]      # bulk: derive each named mnemonic, fund, register-dust
+├── keystore                                                # ADVANCED: format-specific operations only
+│   ├── change-password <name>
+│   ├── migrate <name>         # re-encrypt under newer KDF params
+│   ├── export-seed <name>     [--confirm]                   # raw 64-byte hex
+│   ├── export-mnemonic <name> [--confirm]                   # BIP39 mnemonic
+│   ├── verify <name>          # check format integrity, AAD, KDF params
+│   └── path <name>            # print keystore file path
+│
+├── faucet                                        # one command, four target modes
+│   #  exactly one of {--keystore, --account, --address, --batch} required
+│   #  [--keystore <name>]                         #   NIGHT + auto-register-dust on a moonproof-managed encrypted keystore
+│   #  [--account <name>]                          #   single account from [dev.accounts] in moonproof.toml
+│   #  [--address <bech32>]                        #   NIGHT only on an arbitrary address
+│   #  [--batch [--count N]]                       #   fund first N entries from [dev.accounts] (default 3)
 │
 ├── toolchain
 │   ├── install <version>      [--from-source <url> --hash <sha256>]
@@ -241,77 +261,112 @@ The `cli`/`cli-core` split mirrors `RULES.md` §6: business logic in the library
 
 `keystore` / `keychain-bridge` / `ledger-bridge` are leaf crates: usable independently of the CLI by RFC 0003's SDK or any direct Rust caller.
 
-## Vendored harness — bollard-driven
+## Harness specification — binary-baked, not vendored per project
 
-`harness/standalone.yml` lives in this repo as a first-class artifact, in **docker-compose YAML syntax** (a documented subset). It is not synced from anywhere.
+The harness specification (image pins, healthchecks, env vars, network topology) lives **in the moonproof binary**, signed via `tools/upstream-pins.toml`. There is no `harness/standalone.yml` in user projects, no `standalone.env`, no per-project copy of anything related to the harness. The user project gets a single `moonproof.toml`, period.
 
-```yaml
-# harness/standalone.yml — moonproof-owned dev harness
-# Authored, not fetched. Bumping = a single signed commit.
-# Image versions are moonproof's own pins; not synced from
-# midnight-local-dev. moonproof may run ahead of upstream.
-services:
-  proof-server:
-    container_name: 'midnight-proof-server'
-    image: 'midnightntwrk/proof-server:8.1.0-rc.1@sha256:<digest>'
-    command: ['midnight-proof-server -v']
-    ports: ['127.0.0.1:6300:6300']
-    environment:
-      RUST_BACKTRACE: 'full'
+### Why binary-baked
 
-  indexer:
-    container_name: 'midnight-indexer'
-    image: 'midnightntwrk/indexer-standalone:4.2.0@sha256:<digest>'
-    env_file: standalone.env             # carries APP__INFRA__SECRET etc.
-    ports: ['127.0.0.1:8088:8088']
-    environment:
-      RUST_LOG: 'indexer=info,...'
-      APP__APPLICATION__NETWORK_ID: 'undeployed'
-    healthcheck:                          # docker-side; we also probe externally
-      test: ['CMD-SHELL', 'cat /var/run/indexer-standalone/running']
-      interval: 10s
-      timeout: 5s
-      retries: 20
-      start_period: 10s
-    depends_on:
-      node: { condition: service_healthy }
+Every alternative we considered has worse properties:
 
-  node:
-    container_name: 'midnight-node'
-    image: 'midnightntwrk/midnight-node:1.0.0-rc.3@sha256:<digest>'
-    ports: ['127.0.0.1:9944:9944']
-    healthcheck:
-      test: ['CMD', 'curl', '-f', 'http://localhost:9944/health']
-      interval: 2s
-      timeout: 5s
-      retries: 20
-      start_period: 20s
-    environment:
-      CFG_PRESET: 'dev'
-      SIDECHAIN_BLOCK_BENEFICIARY: '04bcf7ad...'
+| Option | Cost |
+|---|---|
+| **Vendor `harness/standalone.yml` per project** (upstream's pattern) | Every project carries a copy. Image bumps require updating every project. Drift between projects is silent. Lessons-learned about a bad pin don't propagate. |
+| **Sync from upstream `midnight-local-dev`** | Couples moonproof to a moving repo we don't control. (Already rejected.) |
+| **Per-project `[dev.harness]` config** | Encourages projects to own the version pins. Most projects won't be qualified to make those calls; bad pins land in user projects without review. Same drift problem. |
+| **Binary-baked, signed pin allowlist** ✓ | Single source of truth. Image bumps are a signed moonproof commit + a moonproof binary release. Every project that picks up the new binary picks up the new pins. Project-level override exists as an escape hatch (`--from-source`) but is not the default. |
+
+The harness is moonproof's concern, not the project's. Projects describe their dapp; moonproof manages the dev environment.
+
+### What lives in the binary
+
+A Rust constant (`cli_core::dev::DEFAULT_HARNESS_SPEC`) carries the full container spec:
+
+```rust
+pub struct HarnessSpec {
+    pub services: &'static [HarnessService],
+    pub network_id: &'static str,    // "undeployed"
+}
+
+pub struct HarnessService {
+    pub container_name: &'static str,
+    pub image_pin: &'static str,         // "midnightntwrk/midnight-node:1.0.0-rc.3"
+    pub image_digest: &'static str,      // "sha256:..." — verified at pull time
+    pub ports: &'static [PortMapping],
+    pub env: &'static [(&'static str, &'static str)],
+    pub readiness: ReadinessSignal,      // HttpHealth(url) | LogPattern(regex) | DockerHealthcheck
+}
+
+pub const DEFAULT_HARNESS_SPEC: HarnessSpec = HarnessSpec {
+    network_id: "undeployed",
+    services: &[
+        HarnessService {
+            container_name: "midnight-proof-server",
+            image_pin: "midnightntwrk/proof-server:8.1.0-rc.1",
+            image_digest: "sha256:...",
+            ports: &[(6300, 6300)],
+            env: &[("RUST_BACKTRACE", "full")],
+            readiness: ReadinessSignal::LogPattern(
+                "Actix runtime found; starting in Actix runtime",
+            ),
+        },
+        HarnessService {
+            container_name: "midnight-indexer",
+            image_pin: "midnightntwrk/indexer-standalone:4.2.0",
+            image_digest: "sha256:...",
+            ports: &[(8088, 8088)],
+            env: &[
+                ("APP__APPLICATION__NETWORK_ID", "undeployed"),
+                ("APP__INFRA__NODE__URL",        "ws://node:9944"),
+                ("APP__INFRA__STORAGE__PASSWORD", "indexer"),
+                ("APP__INFRA__PUB_SUB__PASSWORD", "indexer"),
+                ("APP__INFRA__LEDGER_STATE_STORAGE__PASSWORD", "indexer"),
+                ("APP__INFRA__SECRET", "303132333435363738393031323334353637383930313233343536373839303132"),
+                ("RUST_LOG", "indexer=info,..."),
+            ],
+            readiness: ReadinessSignal::LogPattern("starting indexing"),
+        },
+        HarnessService {
+            container_name: "midnight-node",
+            image_pin: "midnightntwrk/midnight-node:1.0.0-rc.3",
+            image_digest: "sha256:...",
+            ports: &[(9944, 9944)],
+            env: &[
+                ("CFG_PRESET", "dev"),
+                ("SIDECHAIN_BLOCK_BENEFICIARY", "04bcf7ad..."),
+            ],
+            readiness: ReadinessSignal::HttpHealth("http://localhost:9944/health"),
+        },
+    ],
+};
 ```
 
-A companion file, `harness/standalone.env`, carries the indexer's runtime secrets:
+The image-digest fields are populated from `tools/upstream-pins.toml` at build time (via a `build.rs` script). New harness pins land via signed commits to that file → new moonproof binary release → users `cargo install --force` (or download a fresh GitHub Release) → harness pinned to the new versions.
 
-```env
-APP__INFRA__NODE__URL=ws://node:9944
-APP__INFRA__STORAGE__PASSWORD=indexer
-APP__INFRA__PUB_SUB__PASSWORD=indexer
-APP__INFRA__LEDGER_STATE_STORAGE__PASSWORD=indexer
-APP__INFRA__SECRET=<32-byte hex secret>
+### Project override — escape hatch only
+
+A project that needs a different harness (rare, e.g., for testing against an alternate upstream version) can override individual fields in its `moonproof.toml`:
+
+```toml
+[dev.harness.indexer]
+image_pin = "midnightntwrk/indexer-standalone:4.3.0-pre.1"
+image_digest = "sha256:..."          # required when overriding image_pin
 ```
 
-`standalone.env` ships in tree (these are dev-only credentials; the indexer requires them but they don't gate access to anything sensitive on a local-dev node). Production-grade deployments would override these via real env management.
+When a project overrides an image, moonproof refuses to pull it through the signed-pin path. The override **must** include the digest; otherwise `dev start` errors with a clear "this is an unsigned override; specify image_digest explicitly to opt out of supply-chain verification" message. Same shape as `toolchain install --from-source --hash`.
 
-### Why YAML if we use bollard?
+This is deliberately friction-loaded. The default path (no override) is signed end-to-end; the override path requires explicit user acknowledgment of the security trade-off.
 
-The YAML is the **specification**. bollard is the **executor**. Three rules:
+### `moonproof dev compose-yaml` — for ad-hoc debugging
 
-1. **Authored, not fetched.** A reviewer reading the diff is the only acceptance gate.
-2. **Pinned by digest AND tag.** Tags are human-friendly; digests are the security gate. Both required.
-3. **Bumping is a deliberate signed commit.** When upstream Midnight releases, a maintainer updates `harness/standalone.yml` with the new digest, updates `tools/upstream-pins.toml` with new sha256 + minisign signatures for any installer-style artifacts, runs `moonproof dev sync-schema --ref v<new-version>`, and submits a PR titled `infra: bump midnight to v<version>`.
+Some users want a `docker-compose.yml` they can read or pipe into `docker compose up -f -` for ad-hoc debugging when our binary is broken. The CLI emits one on demand:
 
-We parse the YAML ourselves (a documented subset: services / image / ports / volumes / environment / depends_on / healthcheck) and execute via bollard. Power users can still run `docker compose up -f harness/standalone.yml` directly for debugging if our binary is broken — the file stays compose-compatible.
+```bash
+moonproof dev compose-yaml > debug.yml
+docker compose -f debug.yml up
+```
+
+Output is generated from the active harness spec (binary-baked + project overrides applied). Not used by `moonproof dev start`. Read-only for inspection.
 
 ### Why bollard, not `docker compose` subprocess
 
@@ -385,9 +440,8 @@ hint: scaffold a TypeScript project today: `moonproof init my-app --language typ
 ```
 my-counter/
 ├── Cargo.toml                      ← deps on moonproof-app-sdk (RFC 0003 placeholder)
-├── moonproof.toml                  ← project config: networks, contracts, wallet
-├── accounts.example.json           ← Alice + Bob test mnemonics (committed; for fund-batch)
-├── .gitignore                      ← .moonproof/, accounts.json, *.password, *mnemonic*, etc.
+├── moonproof.toml                  ← single project config: networks, contracts, wallet, dev overrides
+├── .gitignore                      ← .moonproof/, target/, *.password, *mnemonic*, etc.
 ├── .moonproof/                     ← gitignored: keystores, addresses, cache
 │   └── .keep
 ├── contracts/
@@ -404,8 +458,7 @@ my-counter/
 ├── package.json                    ← @midnight-ntwrk/midnight-js-contracts, etc.
 ├── tsconfig.json
 ├── moonproof.toml                  ← same schema as Rust template
-├── accounts.example.json           ← committed test mnemonics (for fund-batch)
-├── .gitignore                      ← node_modules/, .moonproof/, accounts.json, etc.
+├── .gitignore                      ← node_modules/, .moonproof/, *.password, *mnemonic*, etc.
 ├── .moonproof/                     ← gitignored
 │   └── .keep
 ├── contracts/
@@ -415,18 +468,7 @@ my-counter/
 └── README.md
 ```
 
-### `accounts.example.json` (shipped in template)
-
-```json
-{
-  "accounts": [
-    { "name": "Alice", "mnemonic": "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon art" },
-    { "name": "Bob",   "mnemonic": "zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo vote" }
-  ]
-}
-```
-
-These are the canonical BIP39 test mnemonics — well-known, deterministic, suitable for local-dev. The user copies the file to `accounts.json` (gitignored) and edits it for their own test identities.
+**No `accounts.json` in the template, no `standalone.env`, no `harness/` directory.** Test accounts are declared in `moonproof.toml`'s `[dev.accounts]` section (the `init` template seeds it with `alice` and `bob` using canonical BIP39 test vectors). Harness spec is binary-baked, project-overridable via `[dev.harness]`. The project owns **one** config file: `moonproof.toml`.
 
 The TypeScript template uses the existing midnight-js packages — mature, no dependency on RFC 0001 or RFC 0004. This means TypeScript developers get a working day-1 experience, and the moonproof CLI orchestrates their environment + wallet even though the dapp code itself is JS.
 
@@ -556,16 +598,93 @@ pub async fn wait_for_sync(client: &MoonproofClient, deadline: Duration) -> Resu
 //   Mirrors wallet.ts::waitForSync (firstValueFrom + filter).
 
 pub async fn wait_for_funds(client: &MoonproofClient, min: u64, deadline: Duration) -> Result<u64>;
-//   Polls until NIGHT balance > min. Used by `faucet fund-keystore`/`fund-batch`
+//   Polls until NIGHT balance > min. Used by `faucet --keystore`/`--account`/`--batch`
 //   between transfer + register-dust steps.
 
 pub async fn wait_for_dust_balance(client: &MoonproofClient, min: u64, deadline: Duration) -> Result<u64>;
 //   Polls until DUST balance > min. Used after register-dust.
 ```
 
-These are RxJS-equivalent in semantics, tokio Stream-based in implementation. They're load-bearing for the deterministic faucet flows: without them, `fund-keystore` would race between transfer and register-dust and the recipient wouldn't see the funds yet.
+These are RxJS-equivalent in semantics, tokio Stream-based in implementation. They're load-bearing for the deterministic faucet flows: without them, `faucet --keystore` would race between transfer and register-dust and the recipient wouldn't see the funds yet.
 
-## `moonproof keystore` — encrypted storage + OS keychain caching + Ledger
+## `moonproof wallet` — primary surface for managing wallets and accounts
+
+`moonproof wallet` is the user-facing command for everything wallet-related: creating an encrypted keystore, importing from a mnemonic or hardware device, listing what's on disk, querying balances, transferring, registering DUST, locking/unlocking via OS keychain, and managing the project-level `[dev.accounts]` aliases. Most users never need to touch the lower-level `moonproof keystore` (which exists for format-specific operations only).
+
+### Wallet lifecycle
+
+- **`wallet new <name> [--scope project|user] [--words 24] [--show-mnemonic] [--cache-in-keychain]`** — Generate BIP39 mnemonic, prompt password (with confirm), encrypt under Argon2id+AES-256-GCM, atomic-write to `.moonproof/keystores/<name>.json`. With `--show-mnemonic`, echoes once with "save this; not shown again" banner. With `--cache-in-keychain`, stores the unlocked seed in the OS keychain post-creation (TTL from `[wallet] default_unlock_ttl`).
+
+- **`wallet import <name> [--from mnemonic|seed-hex|file|hardware] [--hardware ledger]`** — Four import modes:
+  - `mnemonic` — interactive stdin, no echo. Validates against BIP39 wordlist.
+  - `seed-hex` — for migrating from `MIDNIGHT_SEED_HEX` env-var or other 64-byte hex sources.
+  - `file` — upstream-format keystore migration (subject to compatibility per `kind`).
+  - `hardware --hardware ledger` — queries the connected Ledger device, derives the pubkey at the BIP44 path, writes a `kind: "hardware_ref"` keystore entry. No password — there's no secret on disk.
+
+- **`wallet list [--scope project|user|both] [--format table|json]`** — Enumerate keystores by name, scope, kind (`encrypted_seed` / `hardware_ref`), and lock state. No password.
+
+- **`wallet show <name> [--format table|json]`** — Detailed view: addresses (NIGHT / dust / shielded), current balances (sync against the configured network), lock state, kind. Combines `address` + `balance` into one user-facing snapshot.
+
+- **`wallet rename <old> <new>`** — Atomic rename: `<old>.json` → `<new>.json` + AAD re-binding (the AAD includes `name`, so renaming requires re-encryption). Refuses if `<new>` already exists.
+
+- **`wallet delete <name> [--confirm]`** — Atomic remove. Mandatory `--confirm`; prompt summarizes what's lost.
+
+- **`wallet unlock <name> [--cache-in-keychain] [--ttl <duration>]`** — Decrypt + cache in OS keychain. TTL defaults to `[wallet] default_unlock_ttl` from config.
+
+- **`wallet lock <name>`** — Purge cached unlock from OS keychain immediately.
+
+- **`wallet export-pubkeys <name> [--format bech32|hex|json]`** — Print public addresses without unlocking. No password.
+
+### Day-to-day operations
+
+- **`wallet address [--keystore <n>] [--role night|dust|shielded|all]`** — Print bech32 addresses. `--role all` (default) prints all sub-wallet addresses.
+- **`wallet balance [--keystore <n>] [--network <preset>]`** — Sync facade state from the configured indexer; print NIGHT/dust/shielded balances. 60s timeout on indexer sync = hard error.
+- **`wallet transfer <addr> <amount> [--token NIGHT|dust|<hex>] [--memo <text>] [--wait submitted|in-block|finalized]`** — Build, sign (via keystore or hardware), submit, wait. Default wait: in-block. Prints tx hash on success; on `FailEntirely` / `FailFallible`, exits 1 with the structured `FinalizedTxData` reason.
+- **`wallet register-dust [--keystore <n>]`** — Wrap `registerNightUtxosForDustGeneration`. Idempotent: skips UTXOs already registered.
+
+### `wallet account` — managing `[dev.accounts]` aliases
+
+The `[dev.accounts]` section in `moonproof.toml` declares named test-account aliases. Three source styles per account: inline `mnemonic`, `mnemonic-env`, or `keystore` reference. `wallet account` is the CLI surface for editing this section without hand-editing TOML.
+
+- **`wallet account add <name> [--mnemonic <m> | --mnemonic-env <var> | --keystore <ks>] [--scope project|user]`** — Add a new account. Exactly one of `--mnemonic` / `--mnemonic-env` / `--keystore` required. Edits the named scope's TOML file atomically. With no `--scope`, defaults to project (`moonproof.toml`); use `--scope user` to add to `~/.config/moonproof/config.toml` for project-wide inheritance.
+
+- **`wallet account list [--scope project|user|both] [--show-resolution]`** — List configured accounts. With `--show-resolution`, prints each account's resolved source style + the config layer it came from (project > user > defaults).
+
+- **`wallet account show <name>`** — Detail view: source style, resolved address (derived without unlocking — for `keystore` style, requires the keystore to exist; for mnemonic/env styles, derives directly), config layer.
+
+- **`wallet account remove <name> [--confirm]`** — Remove from the layered config. Refuses without `--confirm`. Removing only takes effect at the layer the account is declared at; an account inherited from user config is removed only if `--scope user` is specified.
+
+### Hardware wallet flow (Ledger)
+
+```bash
+# Import: queries the connected device for its pubkey at the BIP44 path.
+moonproof wallet import alice --from hardware --hardware ledger
+# > Connect Ledger, open Midnight app, confirm address...
+# > Address: midnight1q...
+
+# Transfer: routes signing through the device.
+moonproof wallet transfer <addr> <amount> --keystore alice
+# > Reviewing transaction on device...
+# > [user confirms on device]
+# > Submitted: tx_hash=...
+```
+
+`crates/ledger-bridge` exposes a `Signer` trait the wallet uses. Wallet builds the unsigned tx; signer streams it to the device via `ledger-transport-hid`'s APDU protocol; device signs; wallet attaches signature and submits.
+
+Trezor is not supported in v1. The `device.kind` field can hold `"trezor"` later — same format, different bridge crate.
+
+---
+
+## `moonproof keystore` — format-specific operations only
+
+`moonproof keystore` is the low-level surface for operations that touch the keystore *format* directly. Most users never use these — `moonproof wallet` is the primary surface. `keystore` is for: changing passwords, re-encrypting under newer KDF parameters, exporting raw seed/mnemonic for backup ceremonies, and verifying format integrity.
+
+- **`keystore change-password <name>`** — Decrypt with old password, re-encrypt with new. Atomic via tempfile rename.
+- **`keystore migrate <name>`** — Re-encrypt under current default KDF parameters (e.g., user's keystore was written under v1 Argon2id m=64MiB; new default bumps to m=128MiB). Path for security-policy upgrades without forcing a format-version bump.
+- **`keystore export-seed <name> [--confirm]`** — Decrypt and print the 64-byte hex seed. Refuses on a TTY without `--confirm` and a typed-confirmation prompt.
+- **`keystore export-mnemonic <name> [--confirm]`** — Decrypt seed → derive BIP39 mnemonic → print to stdout once with "save this; not shown again" banner. Refuses if seed wasn't BIP39-derived. stdout-only; refuses to write to a file.
+- **`keystore verify <name>`** — Validate format integrity: AAD fingerprint matches recomputed AAD over current metadata, KDF params parse cleanly, GCM tag valid for the ciphertext (does NOT decrypt — runs without the password). Useful for "is my keystore corrupted?" diagnostics.
+- **`keystore path <name>`** — Print the file path of the keystore. Useful for piping into other tools (`xxd`, `jq`, etc.).
 
 ### Format
 
@@ -644,12 +763,12 @@ After unlocking a keystore, the user can opt to cache the unlocked seed in their
 Items are stored under service name `org.moonproof.cli` with account name `<keystore_name>`. Each item carries metadata: `created_at`, `ttl_seconds`, `aad_fingerprint` (hash of the original keystore's AAD — invalidates the cache if the keystore file changes).
 
 ```bash
-moonproof keystore unlock dev                                  # prompts password
+moonproof wallet unlock dev                                    # prompts password
                                                                 # stores in keychain (default TTL: 1h)
-moonproof keystore unlock dev --cache-in-keychain --ttl 8h     # 8-hour session
-moonproof wallet transfer ... --keystore dev                   # no password prompt — keychain hit
-moonproof keystore lock dev                                    # purge from keychain immediately
-moonproof keystore list                                        # shows lock state per keystore
+moonproof wallet unlock dev --cache-in-keychain --ttl 8h        # 8-hour session
+moonproof wallet transfer ... --keystore dev                    # no password prompt — keychain hit
+moonproof wallet lock dev                                       # purge from keychain immediately
+moonproof wallet list                                           # shows lock state per keystore
 ```
 
 If the keystore file is modified (mtime + AAD fingerprint change), the cached unlock is invalidated automatically. If TTL expires, next command prompts for password.
@@ -669,7 +788,6 @@ Refuses if any of:
 
 ```
 .moonproof/
-accounts.json                         # the active variant of accounts.example.json
 *.key
 *.password
 *password*
@@ -679,59 +797,22 @@ node_modules/                         # TypeScript template only
 target/                               # Rust template only
 ```
 
-`accounts.example.json` ships **committed** (canonical test mnemonics, no real value); `accounts.json` (the user's working copy) is gitignored.
+There's no `accounts.json` (test accounts live in `moonproof.toml`'s `[dev.accounts]`) and no `standalone.env` (harness spec is binary-baked, project-overridable via `[dev.harness]`). The single `moonproof.toml` covers project config; the gitignored `.moonproof/` covers per-user secrets (encrypted keystores, address cache, etc.).
 
-### Subcommands
+## `moonproof faucet` — local-dev funding (one command, four modes)
 
-- **`new <name>`** — Generate BIP39, prompt password, encrypt, write. `--show-mnemonic` echoes once with "save this; not shown again" banner. `--cache-in-keychain` stores unlocked seed in OS keychain post-creation.
-- **`import <name> --from <mnemonic|seed-hex|file|hardware>`** — Four import modes:
-  - `mnemonic` (interactive stdin, no echo)
-  - `seed-hex` (for migrating from `MIDNIGHT_SEED_HEX`)
-  - `file` (upstream-format keystore migration)
-  - `hardware` — `--hardware ledger` queries the connected Ledger device, derives the pubkey at the BIP44 path, writes a `kind: "hardware_ref"` entry. No password — there's no secret on disk.
-- **`unlock <name> [--cache-in-keychain] [--ttl <duration>]`** — Decrypt + cache in OS keychain.
-- **`lock <name>`** — Purge cached unlock from OS keychain.
-- **`export-seed <name> [--confirm]`** — Decrypt + print 64-byte hex seed. Refuses without `--confirm` on a TTY.
-- **`export-mnemonic <name> [--confirm]`** — Decrypt seed → derive BIP39 mnemonic → print with "save this once" banner. Refuses if seed wasn't BIP39-derived. stdout-only.
-- **`export-pubkeys <name> [--format bech32|hex|json]`** — Print public addresses. No password.
-- **`list [--scope project|user|both]`** — Enumerate by name, scope, kind, lock state. No password.
-- **`change-password <name>`** — Decrypt with old, re-encrypt with new. Atomic.
-- **`delete <name> [--confirm]`** — Remove. Mandatory confirm prompt.
-- **`migrate <name>`** — Re-encrypt under current default KDF parameters. Path for security-policy upgrades without forcing format-version bump.
+A single subcommand with mutually-exclusive target flags. The shape was deliberately collapsed from the original three-subcommand design because users don't think "which faucet subcommand do I need" — they think "fund this thing." One verb, three nouns.
 
-### Hardware wallet flow (Ledger)
-
-```bash
-# Import: queries the connected device for its pubkey at the BIP44 path.
-moonproof keystore import alice --from hardware --hardware ledger
-# > Connect Ledger, open Midnight app, confirm address...
-# > Address: midnight1q...
-
-# Transfer: routes signing through the device.
-moonproof wallet transfer <addr> <amount> --keystore alice
-# > Reviewing transaction on device...
-# > [user confirms on device]
-# > Submitted: tx_hash=...
+```
+moonproof faucet --keystore <name>   [--amount <N>]
+moonproof faucet --account <name>    [--amount <N>]
+moonproof faucet --address <bech32>  [--amount <N>]
+moonproof faucet --batch             [--count <N>] [--amount <N>]
 ```
 
-Implementation: `crates/ledger-bridge` exposes a `Signer` trait the wallet uses. Wallet builds the unsigned tx; signer streams it to the device via `ledger-transport-hid`'s APDU protocol; device signs; wallet attaches signature and submits.
+Exactly one of `--keystore` / `--account` / `--address` / `--batch` is required. `--amount` defaults to `NIGHT_AMOUNT_DEFAULT` (50,000 NIGHT in smallest units, `50_000 * 10^6`).
 
-Trezor is not supported in v1. The `device.kind` field can hold `"trezor"` later — same format, different bridge crate.
-
-## `moonproof wallet`
-
-Thin shims over RFC 0003's `MoonproofClient`. Every command builds a client from a keystore + network preset and calls one SDK method.
-
-- **`address [--keystore <n>] [--role night|dust|shielded|all]`** — Print bech32 addresses.
-- **`balance [--keystore <n>] [--network <preset>]`** — Sync facade state, print balances. 60s timeout = hard error.
-- **`transfer <addr> <amount> [--token NIGHT|dust|<hex>] [--memo <text>] [--wait submitted|in-block|finalized]`** — Build, sign (via keystore or hardware), submit, wait. Default wait: in-block.
-- **`register-dust [--keystore <n>]`** — Wrap `registerNightUtxosForDustGeneration`. Idempotent.
-
-## `moonproof faucet` — local-dev funding
-
-Three subcommands, mirroring the two funding paths in upstream `midnight-local-dev/src/funding.ts` plus a moonproof-keystore-native variant. **DUST registration is a transaction the recipient submits** — not something the faucet wallet can do on behalf of an arbitrary address. This means the surface honestly splits: NIGHT-only when we only know the address, NIGHT+DUST when we have the keys.
-
-Common to all three:
+Common to all three modes:
 
 1. **Chain-id verification.** Connect to `node_ws`, query chain-id RPC. If `LocalDev`, proceed; if mainnet's chain-id, refuse:
    > `error: faucet refused — node at <url> reports mainnet chain-id; mainnet has no faucet`
@@ -739,68 +820,120 @@ Common to all three:
 3. **On testnet**: refuse with the testnet faucet URL printed.
 4. **On mainnet**: refuse unconditionally even before the chain-id check, on preset name alone.
 
-### `moonproof faucet send <bech32-addr> [amount]`
+### `--keystore <name>` — fund a managed keystore
 
-NIGHT-only transfer to a Bech32 unshielded address.
+NIGHT transfer **plus** auto-register-dust on the moonproof-managed keystore. Requires the keystore to be unlocked (or unlockable via OS keychain cache).
 
-- Default amount: 50,000 NIGHT (`50_000 * 10^6` smallest units; matches upstream's `NIGHT_AMOUNT`).
-- **No `--register-dust` flag** — we don't have the recipient's keys, so we can't submit a `registerNightUtxosForDustGeneration` recipe on their behalf. Output explicitly tells the recipient to run `moonproof wallet register-dust --keystore <their-keystore>` themselves.
-- Mirrors `funding.ts::fundFromPublicKeys`.
+Flow:
 
-### `moonproof faucet fund-keystore <name> [amount]`
-
-NIGHT transfer **plus** auto-register-dust on a moonproof-managed keystore. Requires the keystore to be unlocked (or unlockable via OS keychain cache).
-
-Sequence:
-
-1. Resolve `<name>` → keystore on disk → unlocked seed (via keychain cache or password prompt).
+1. Resolve `<name>` → keystore on disk → unlocked seed.
 2. Derive recipient unshielded + dust addresses.
-3. Faucet transfers NIGHT (default 50,000) to recipient's unshielded address.
-4. Wait for recipient wallet to sync (`waitForSync`) and observe the new UTXO (`waitForFunds`) — same patterns as `midnight-local-dev/src/wallet.ts`.
-5. Recipient wallet builds + signs + submits a `registerNightUtxosForDustGeneration` recipe.
-6. Wait for DUST balance to become positive on recipient.
+3. Faucet transfers NIGHT to recipient's unshielded address.
+4. Wait for recipient wallet to sync + observe the new UTXO.
+5. Recipient wallet builds, signs, and submits a `registerNightUtxosForDustGeneration` recipe.
+6. Wait for DUST balance to become positive.
 7. Print final balances.
 
-This is the **default path** for "I just made a keystore and want to use it." Mirrors `funding.ts::fundFromConfigFile`'s flow but adapted to the keystore source-of-truth instead of a mnemonic-list config file.
+Default path for "I just made a keystore and want to use it."
 
-### `moonproof faucet fund-batch <accounts.json> [--max N]`
+### `--account <name>` — fund a single named account from `moonproof.toml`
 
-Bulk-fund a list of named mnemonic accounts. Useful for setting up multiple test identities at once. Matches upstream's `fundFromConfigFile` exactly.
+Funds one account declared in `[dev.accounts.<name>]`. Resolves the account's source (mnemonic / mnemonic-env / keystore reference), derives the wallet, transfers NIGHT, registers DUST.
 
-```json
-{
-  "accounts": [
-    { "name": "Alice", "mnemonic": "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon art" },
-    { "name": "Bob",   "mnemonic": "zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo vote" }
-  ]
-}
+```
+$ moonproof faucet --account alice
+Funding test account 'alice' (resolved from project moonproof.toml):
+  alice    midnight1q...   night=50000  dust=registered (12 utxos)
 ```
 
-Per-account flow same as `fund-keystore`. Default `--max` = 10 (mirrors upstream's `MAX_ACCOUNTS`).
+Behaves like `--keystore` for the keystore-reference style, like a derive-and-fund flow for the mnemonic / mnemonic-env styles. Same DUST-registration semantics either way (we have the recipient's keys; we can register).
 
-**Security note**: this file contains testnet/local-dev mnemonics. The `moonproof init` template ships:
+### `--address <bech32>` — fund an arbitrary address
 
-- `accounts.example.json` (committed, with the canonical `abandon...art` and `zoo...vote` test mnemonics) as a template.
-- `accounts.json` added to `.gitignore` so a real-account variant doesn't accidentally get committed.
+NIGHT-only transfer to a Bech32 unshielded address. No DUST registration: we don't have the recipient's keys, so we can't submit `registerNightUtxosForDustGeneration` on their behalf. Output explicitly tells the recipient to run `moonproof wallet register-dust --keystore <their-keystore>` themselves.
+
+### `--batch [--count N]` — fund N test accounts from `moonproof.toml`
+
+Reads named test accounts from the layered config (`moonproof.toml` → user config → moonproof's built-in defaults), funds the first N (default 3) with NIGHT + auto-register-dust.
+
+```toml
+# moonproof.toml — projects declare test accounts here
+[dev.accounts.alice]
+mnemonic = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon art"
+
+[dev.accounts.bob]
+mnemonic = "zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo vote"
+
+# Or env-sourced (mnemonic never on disk in tree):
+[dev.accounts.charlie]
+mnemonic-env = "MOONPROOF_CHARLIE_MNEMONIC"
+
+# Or reference a real keystore (password-protected, encrypted):
+[dev.accounts.dave]
+keystore = "dave"
+```
+
+Three account-source styles, declared per-account:
+
+| Style | Field | Use case |
+|---|---|---|
+| Inline mnemonic | `mnemonic = "..."` | Local-dev, well-known canonical mnemonics, BIP39 test vectors. Plain in the TOML. Fine when the mnemonic has no value (test vectors). |
+| Env-sourced | `mnemonic-env = "VAR_NAME"` | Mnemonic loaded from env at runtime; never written to disk in tree. Good for CI secrets, custom dev mnemonics you don't want committed. |
+| Keystore reference | `keystore = "<name>"` | Reference a real moonproof-managed keystore (password-protected, encrypted on disk). Strongest. |
+
+If a project's `moonproof.toml` has no `[dev.accounts]` section, layered config resolution falls through to the user's `~/.config/moonproof/config.toml`. moonproof's `init` template seeds `[dev.accounts.alice]` and `[dev.accounts.bob]` with the canonical BIP39 test vectors so `moonproof faucet --batch` works out of the box on a fresh project. Users replace, extend, or remove these accounts as they see fit.
+
+A user who wants alice/bob/charlie/etc. across all their projects sets them once in their user config:
+
+```toml
+# ~/.config/moonproof/config.toml
+[dev.accounts.alice]
+mnemonic = "abandon ... art"
+[dev.accounts.bob]
+mnemonic = "zoo ... vote"
+```
+
+Then any project they `moonproof init` inherits these without needing to declare them again.
+
+Output:
+
+```
+$ moonproof faucet --batch --count 3
+Funding 3 test accounts (resolved from project moonproof.toml):
+  alice    midnight1q...   night=50000  dust=registered (12 utxos)
+  bob      midnight1q...   night=50000  dust=registered (12 utxos)
+  charlie  midnight1q...   night=50000  dust=registered (12 utxos)
+```
+
+If only 2 accounts are declared and `--count 3` is requested, errors with "only 2 accounts declared in [dev.accounts]; either reduce --count or add more accounts." No silent fallback to defaults.
+
+### Why no separate `accounts.json` file
+
+The upstream `midnight-local-dev` pattern is a separate JSON file — a second source of truth alongside `moonproof.toml`. We don't replicate this:
+
+- Two config files invite drift. A user updates accounts in one, forgets the other, and gets confused.
+- The upstream's JSON format isn't part of any standard; users don't know what schema they need.
+- A project should have **one config file**. Test accounts are project state; they belong in `moonproof.toml`'s `[dev.accounts]` section, layered with the user's defaults, not in a parallel file.
+
+Power users who want full key control use the `keystore = "<name>"` source style — real encrypted keystore, real password, references the keystore by name. The unified config + three source styles covers every legitimate use case.
 
 ### `assert_not_mainnet` — cross-cutting primitive
 
 Any subcommand that refuses on mainnet (faucet, `dev reset --volumes`, future fund-loss commands) calls the same helper. Queries chain-id, matches against the binary-baked mainnet constant, refuses on match. Configuration cannot lie about which chain the user is connecting to.
 
-### Named constants (audit-checked against `midnight-local-dev`)
+### Named constants in `cli-core::faucet`
 
-These constants live in `cli-core::faucet`, named, documented:
-
-| Constant | Value | Source |
+| Constant | Value | Methodology source |
 |---|---|---|
-| `GENESIS_MINT_WALLET_SEED_HEX` | `"00..01"` (32 bytes) | `midnight-local-dev/src/index.ts:28` |
-| `NIGHT_AMOUNT_DEFAULT` | `50_000 * 10^6` smallest units | `funding.ts:18` |
-| `MAX_ACCOUNTS` | `10` | `funding.ts:19` |
-| `CONTAINER_NAMES` | `["midnight-node", "midnight-indexer", "midnight-proof-server"]` | `network.ts:8` |
-| `INDEXER_HEALTH_LOG_PATTERN` | `/starting indexing/` | `network.ts:14` |
-| `PROOF_SERVER_HEALTH_LOG_PATTERN` | `"Actix runtime found; starting in Actix runtime"` | `network.ts:13` |
+| `GENESIS_MINT_WALLET_SEED_HEX` | `"00..01"` (32 bytes) | upstream `index.ts:28` |
+| `NIGHT_AMOUNT_DEFAULT` | `50_000 * 10^6` smallest units | upstream `funding.ts:18` |
+| `MAX_BATCH_COUNT` | `10` | upstream `funding.ts:19` |
+| `CANONICAL_TEST_ACCOUNTS` | `[(name, mnemonic); 10]` | moonproof-baked, documented in `tools/canonical-test-accounts.md` |
+| `CONTAINER_NAMES` | `["midnight-node", "midnight-indexer", "midnight-proof-server"]` | upstream `network.ts:8` |
+| `INDEXER_READY_LOG_PATTERN` | `/starting indexing/` | upstream `network.ts:14` |
+| `PROOF_SERVER_READY_LOG_PATTERN` | `"Actix runtime found; starting in Actix runtime"` | upstream `network.ts:13` |
 
-Wallet facade defaults moonproof exposes (audited against upstream's `wallet.ts:86-89`):
+Wallet facade defaults (audited against upstream's `wallet.ts:86-89`):
 
 | Constant | Upstream value | Notes |
 |---|---|---|
@@ -953,6 +1086,10 @@ Every layer uses the same TOML schema. There's no separate "project schema vs us
 ```toml
 # Schema (excerpt). Same in moonproof.toml and ~/.config/moonproof/config.toml.
 
+[project]                          # project layer only — meaningless at user layer
+name = "my-counter"
+language = "rust"
+
 [networks.localdev]
 node_ws = "..."
 indexer_http = "..."
@@ -964,13 +1101,36 @@ cache_unlock_in_keychain = true
 default_unlock_ttl = "1h"
 
 [dev]
-docker_socket = "auto"           # or explicit "unix:///var/run/docker.sock"
+docker_socket = "auto"             # or explicit "unix:///var/run/docker.sock"
 log_level = "info"
-log_format = "human"             # or "json"
+log_format = "human"               # or "json"
+
+[dev.harness]
+# Harness override (rare). The default harness spec ships baked into
+# the moonproof binary, signed via tools/upstream-pins.toml. Projects
+# only specify entries here when they need to override a specific
+# image, in which case image_digest is REQUIRED (no signature
+# verification — explicit user opt-out of supply-chain checking).
+# Most projects have no [dev.harness] section at all.
+#
+# Example: pin to an alternate indexer pre-release.
+# indexer = { image_pin = "midnightntwrk/indexer-standalone:4.3.0-pre.1", image_digest = "sha256:..." }
+
+[dev.accounts]
+# Named test accounts for `moonproof faucet --batch` (and direct ref via --account <name>).
+# Three source styles: inline mnemonic | env-sourced | keystore reference.
+# `moonproof init` seeds alice + bob with canonical BIP39 test vectors;
+# users replace/extend in this file or in their user config.
+alice   = { mnemonic = "abandon abandon ... art" }
+bob     = { mnemonic = "zoo zoo ... vote" }
+charlie = { mnemonic-env = "MOONPROOF_CHARLIE_MNEMONIC" }     # never on disk
+dave    = { keystore = "dave" }                                # encrypted keystore
 
 [contracts.counter]
 source = "contracts/counter.compact"
 ```
+
+**Single config file per project.** No `accounts.json`, no `standalone.env`, no `harness/standalone.yml`. The `[dev.harness]` table is the project's only knob if it needs to override the binary-baked harness defaults — which most projects shouldn't.
 
 ### Subcommands
 
@@ -1084,9 +1244,9 @@ Real device interaction requires hardware. CI can't verify the full flow.
 
 ### A faucet that "just works" hides DUST
 
-`moonproof faucet fund-keystore <name>` auto-registers DUST on the recipient. A new user can deploy on local-dev without ever learning DUST exists. They'll hit DUST issues on testnet/mainnet anyway.
+`moonproof faucet --keystore <name>` (and `--account` / `--batch`) auto-registers DUST on the recipient. A new user can deploy on local-dev without ever learning DUST exists. They'll hit DUST issues on testnet/mainnet anyway.
 
-**Mitigation**: `fund-keystore` success output explicitly explains: "registered N NIGHT UTXOs for DUST generation; testnet does not have a faucet that does this for you — you'll need to run `moonproof wallet register-dust` yourself after acquiring NIGHT." Lesson surfaced once at faucet time. `faucet send <bech32>` (the address-only path) prints the same hint to the recipient since we can't register on their behalf.
+**Mitigation**: faucet success output explicitly explains: "registered N NIGHT UTXOs for DUST generation; testnet does not have a faucet that does this for you — you'll need to run `moonproof wallet register-dust` yourself after acquiring NIGHT." Lesson surfaced once at faucet time. `faucet --address <bech32>` (the address-only path) prints the same hint since we can't register on their behalf.
 
 ### Keystore format is a long-term commitment
 
@@ -1144,6 +1304,12 @@ Bug reports are users' choice. Without telemetry, we won't know which platforms 
 | 2026-04-29 (rev 4) | **Image registry corrected to Docker Hub (`midnightntwrk/...`)** | Original RFC wrote `ghcr.io/midnight-ntwrk/...`; moonproof's actual vendored YAML (and upstream) uses Docker Hub. |
 | 2026-04-29 (rev 4) | **Container readiness primitives + wallet sync helpers in `cli-core`** | Rust-side equivalents of upstream's `isNetworkRunning` / `freshStart` / `waitForSync` / `waitForFunds` / `waitForDust` are exposed as typed APIs in `cli-core::dev` and `cli-core::wallet`, not buried in CLI binary code. Reusable from RFC 0001's UniFFI bindings. |
 | 2026-04-29 (rev 4) | **Audited named constants surfaced in `cli-core::faucet`** | `GENESIS_MINT_WALLET_SEED_HEX`, `NIGHT_AMOUNT_DEFAULT` (50_000 * 10^6), `MAX_ACCOUNTS` (10), wallet facade defaults `additional_fee_overhead` / `fee_blocks_margin`. `moonproof doctor --deep harness` reports any divergence between moonproof defaults and these audited upstream values. |
+| 2026-04-29 (rev 5) | **Single project config file: `moonproof.toml`** | No separate `accounts.json`, no `standalone.env`, no `harness/standalone.yml` in user projects. The user owns one file. Mnemonics, harness env, harness pins all consolidated. Upstream's multi-file pattern is bad design — replicating it would just spread the badness. |
+| 2026-04-29 (rev 5) | **Harness spec lives in the moonproof binary, signed via `tools/upstream-pins.toml`** | Image pins, env, healthchecks bake into the binary as a Rust constant (`DEFAULT_HARNESS_SPEC`). Projects don't carry copies; bumps land via signed moonproof commits + binary releases. Projects can override specific entries via `[dev.harness]` in `moonproof.toml`, but doing so requires `image_digest` explicitly (no signature verification — explicit user opt-out of supply-chain checking, deliberately friction-loaded). Eliminates per-project drift. |
+| 2026-04-29 (rev 5) | **Faucet collapsed into one command with mode flags** | `moonproof faucet [--keystore <name> \| --address <bech32> \| --batch [--count N]]`. Users think "fund this thing," not "which faucet subcommand do I need." Three subcommands → one with mutually-exclusive target flags. Mode is chosen by which flag is set. |
+| 2026-04-29 (rev 5) | **Test accounts declared in `moonproof.toml` `[dev.accounts]`, not in a separate file and not hardcoded in the binary** | No `accounts.json` (one config file per project). No binary-baked account list (users configure their own test identities). Three source styles per account: inline `mnemonic` (BIP39 test vectors), `mnemonic-env` (env-sourced; never on disk in tree), `keystore` (encrypted, password-protected). `init` template seeds `alice` and `bob` with canonical BIP39 test vectors so `--batch` works out of the box; users edit / replace / extend at will. Layered XDG resolution lets a user's `~/.config/moonproof/config.toml` carry default accounts inherited by every project. |
+| 2026-04-29 (rev 5) | **`moonproof dev compose-yaml`: emit docker-compose for ad-hoc debugging** | Power users sometimes want a `.yml` they can pipe into `docker compose up -f -` when our binary is broken. The CLI emits one on demand from the binary-baked spec. Read-only for inspection. Not used by `dev start`. |
+| 2026-04-29 (rev 5) | **Don't replicate upstream's bad design** | Where upstream (`midnight-local-dev`) has design flaws — multi-file project state, plaintext mnemonics in committed JSON, scripts as the only interface — moonproof provides the same functionality in a better shape: one config file, binary-baked test accounts, typed CLI with bollard. Methodology is borrowed; the design is owned. |
 
 ## Cross-references
 
@@ -1164,7 +1330,7 @@ Bug reports are users' choice. Without telemetry, we won't know which platforms 
 Audited as **prior art for technique, not for adopting versions**. moonproof owns its image pins; the upstream scripts are read for the workflow choices that work under load.
 
 - [`midnight-local-dev/src/index.ts`](https://github.com/midnightntwrk/midnight-local-dev/blob/main/src/index.ts) — top-level lifecycle: detect-or-start network, init master wallet from genesis seed, register DUST, interactive funding menu. moonproof's CLI replicates the lifecycle with non-interactive subcommands.
-- [`midnight-local-dev/src/funding.ts`](https://github.com/midnightntwrk/midnight-local-dev/blob/main/src/funding.ts) — `fundFromConfigFile` (mnemonic-list batch, NIGHT + DUST register) and `fundFromPublicKeys` (Bech32-list, NIGHT only). moonproof's `faucet fund-batch` and `faucet send` mirror these respectively. `NIGHT_AMOUNT = 50_000 * 10^6`, `MAX_ACCOUNTS = 10` lifted as constants.
+- [`midnight-local-dev/src/funding.ts`](https://github.com/midnightntwrk/midnight-local-dev/blob/main/src/funding.ts) — `fundFromConfigFile` (mnemonic-list batch, NIGHT + DUST register) and `fundFromPublicKeys` (Bech32-list, NIGHT only). moonproof's `faucet --batch` and `faucet --address` provide the same functionality with better DX (single command, target-flag selection, no separate `accounts.json` file). `NIGHT_AMOUNT = 50_000 * 10^6`, `MAX_ACCOUNTS = 10` lifted as constants.
 - [`midnight-local-dev/src/wallet.ts`](https://github.com/midnightntwrk/midnight-local-dev/blob/main/src/wallet.ts) — wallet derivation chain (`HDWallet.fromSeed` → `selectAccount(0).selectRoles([Zswap, NightExternal, Dust]).deriveKeysAt(0)`); `waitForSync` / `waitForFunds` RxJS-based readiness; `registerNightForDust` recipe (filter unregistered UTXOs, build + finalize + submit). moonproof's `cli-core::wallet::sync` exposes the equivalents as tokio Stream APIs.
 - [`midnight-local-dev/src/network.ts`](https://github.com/midnightntwrk/midnight-local-dev/blob/main/src/network.ts) — testcontainers-based harness orchestration; `Wait.forLogMessage` readiness signals for proof-server (`Actix runtime found; starting in Actix runtime`) and indexer (`/starting indexing/`); HTTP `/health` for node. moonproof's `cli-core::dev::orchestrator` mirrors via bollard.
 - [`midnight-local-dev/src/config.ts`](https://github.com/midnightntwrk/midnight-local-dev/blob/main/src/config.ts) — endpoint URLs (`http://127.0.0.1:9944`, `http://127.0.0.1:8088/api/v3/graphql`, `http://127.0.0.1:6300`) and the `'undeployed'` network ID for local-dev. moonproof targets `/api/v4/graphql` (current indexer version).
