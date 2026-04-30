@@ -60,6 +60,8 @@ async-trait = { workspace = true }
 [dev-dependencies]
 tempfile = { workspace = true }
 criterion = { workspace = true }
+insta = { workspace = true }
+moonproof-test-fixtures = { workspace = true }
 
 [[bench]]
 name = "cli_perf"

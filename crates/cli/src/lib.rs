@@ -5,6 +5,7 @@
 pub mod cli;
 pub mod commands;
 pub mod config;
+pub mod contract_args;
 pub mod dev;
 pub mod logging;
 pub mod toolchain;

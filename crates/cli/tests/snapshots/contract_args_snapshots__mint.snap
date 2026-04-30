@@ -1,0 +1,5 @@
+---
+source: crates/cli/tests/contract_args_snapshots.rs
+expression: "render_circuits(\"mint\")"
+---
+mint(domainSep: Bytes<32>, value: Uint<18446744073709551615>, nonce: Bytes<32>, recipient: ZswapCoinPublicKey)

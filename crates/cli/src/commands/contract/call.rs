@@ -4,7 +4,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use anyhow::{anyhow, bail, Context, Result};
+use anyhow::{anyhow, Context, Result};
 use midnight_base_crypto::hash::HashOutput;
 use midnight_coin_structure::contract::ContractAddress;
 use moonproof_codegen_core::load_typed_contract_ir;
@@ -18,6 +18,7 @@ use moonproof_runtime::{
 use crate::cli::ContractCallArgs;
 use crate::commands::deploy;
 use crate::config::resolver::resolve;
+use crate::contract_args::{encode_arguments, render_signature, EncodeOptions, NoSentinels};
 use crate::wallet::{chain, unlock as ks_unlock};
 
 pub fn run(args: ContractCallArgs) -> Result<()> {
@@ -43,6 +44,49 @@ async fn run_async(args: ContractCallArgs) -> Result<()> {
         .cloned()
         .ok_or_else(|| anyhow!("contract `{}` not in [contracts.*]", args.name))?;
     let contract_dir = deploy::contract_output_dir(&project_root, &args.name, &section);
+
+    // `--show-signature` is a fast no-network exit: read IR, print,
+    // done.  Avoids wallet unlock + node round trips.
+    if args.show_signature {
+        let typed = load_typed_contract_ir(&args.name, &contract_dir)
+            .with_context(|| format!("loading typed IR for `{}`", args.name))?;
+        let circuit = typed
+            .runtime_ir
+            .circuits
+            .iter()
+            .find(|c| c.name == args.circuit && c.exported && c.proof)
+            .ok_or_else(|| {
+                anyhow!(
+                    "circuit `{}` not exported / not provable on `{}`",
+                    args.circuit,
+                    args.name
+                )
+            })?;
+        if args.json {
+            let arg_objs: Vec<_> = circuit
+                .arguments
+                .iter()
+                .map(|a| {
+                    serde_json::json!({
+                        "name": a.name,
+                        "type": crate::contract_args::render_type(&a.arg_type),
+                    })
+                })
+                .collect();
+            println!(
+                "{}",
+                serde_json::json!({
+                    "contract": args.name,
+                    "circuit": args.circuit,
+                    "signature": render_signature(&args.circuit, &circuit.arguments),
+                    "arguments": arg_objs,
+                })
+            );
+        } else {
+            println!("{}", render_signature(&args.circuit, &circuit.arguments));
+        }
+        return Ok(());
+    }
 
     let network = chain::resolve_network(args.network.as_deref())?;
     chain::assert_not_mainnet(&network)?;
@@ -144,7 +188,25 @@ async fn run_async(args: ContractCallArgs) -> Result<()> {
     .with_context(|| format!("find_deployed_contract({})", hex::encode(address.0 .0)))?;
 
     // Encode args matching circuit signature.
-    let args_value = encode_call_args(&circuit_def.arguments, &args.args)?;
+    let sentinels = NoSentinels;
+    let mut encode_options = EncodeOptions::default();
+    for (k, v) in &args.fields {
+        encode_options.field_overrides.insert(k.clone(), v.clone());
+    }
+    encode_options.map_entries = args.entries.clone();
+    let args_value = encode_arguments(
+        &circuit_def.arguments,
+        &args.args,
+        &sentinels,
+        &encode_options,
+    )
+    .with_context(|| {
+        format!(
+            "encoding arguments for `{}` ({})",
+            args.circuit,
+            render_signature(&args.circuit, &circuit_def.arguments),
+        )
+    })?;
 
     let dust_sk = session.wallet.dust_secret_key();
     let block_ts = synced.block_ts;
@@ -200,35 +262,6 @@ async fn run_async(args: ContractCallArgs) -> Result<()> {
     }
     let _ = args.wait; // wait stage not yet plumbed into runtime call surface
     Ok(())
-}
-
-/// Map positional CLI args onto the IR's circuit-argument list.
-/// Each CLI arg is parsed as JSON when it parses; otherwise treated
-/// as a JSON string.
-fn encode_call_args(
-    defs: &[moonproof_runtime_ir::ir::Argument],
-    cli_args: &[String],
-) -> Result<serde_json::Value> {
-    if defs.len() != cli_args.len() {
-        bail!(
-            "circuit takes {} arg(s); got {} on the command line",
-            defs.len(),
-            cli_args.len(),
-        );
-    }
-    if defs.is_empty() {
-        return Ok(serde_json::Value::Null);
-    }
-    let mut values = Vec::with_capacity(defs.len());
-    for arg_str in cli_args {
-        let v: serde_json::Value = serde_json::from_str(arg_str)
-            .unwrap_or_else(|_| serde_json::Value::String(arg_str.clone()));
-        values.push(v);
-    }
-    if defs.len() == 1 {
-        return Ok(values.into_iter().next().unwrap());
-    }
-    Ok(serde_json::Value::Array(values))
 }
 
 fn parse_address(s: &str) -> Result<ContractAddress> {

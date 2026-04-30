@@ -1,0 +1,5 @@
+---
+source: crates/cli/tests/contract_args_snapshots.rs
+expression: "render_circuits(\"counter\")"
+---
+increment()

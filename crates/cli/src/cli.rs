@@ -219,11 +219,28 @@ pub struct ContractCallArgs {
     pub name: String,
     /// Circuit name (must be exported + provable).
     pub circuit: String,
-    /// Positional circuit arguments.  Each value is parsed as JSON
-    /// when possible (numbers, booleans, JSON arrays / objects);
-    /// otherwise treated as a JSON string.  Order matches the IR's
-    /// argument list.
+    /// Positional circuit arguments.  Each value is parsed against
+    /// the IR's `TypeDescriptor` for that position — Boolean accepts
+    /// `true`/`false`/`1`/`0`, Uint accepts `100k` / `1.5M` /
+    /// `0xff` / `1_000`, Bytes/Field accept hex (with or without a
+    /// `0x` prefix), Vector accepts JSON arrays or comma-separated
+    /// lists, Struct/Tuple accept JSON literals, Enum accepts the
+    /// variant name.  Sentinels (`@wallet`, `@contract:<name>`,
+    /// `@now`, `@nonce`, `@domain:<label>`, …) resolve at call time.
     pub args: Vec<String>,
+    /// `--field <path>=<value>` — override or fill in a struct field
+    /// (nested via `.`).  Repeatable.  Useful when the surrounding
+    /// arg is a struct and only some fields need a sentinel.
+    #[arg(long = "field", value_parser = parse_kv)]
+    pub fields: Vec<(String, String)>,
+    /// `--entry <k>=<v>` — repeated entry for a `Map`/`Set`-shaped
+    /// argument.  For `Set` the value is empty / ignored.
+    #[arg(long = "entry", value_parser = parse_kv)]
+    pub entries: Vec<(String, String)>,
+    /// `--show-signature` — print the typed signature derived from
+    /// the IR and exit without submitting a transaction.
+    #[arg(long = "show-signature")]
+    pub show_signature: bool,
     /// Override the contract address (defaults to the deployment
     /// cache entry for this contract on `--network`).
     #[arg(long)]
@@ -875,6 +892,15 @@ pub struct VersionArgs {}
 
 fn parse_humantime(s: &str) -> Result<Duration, String> {
     parse_duration(s)
+}
+
+/// `key=value` clap parser used by `--field`, `--entry`, `--witness`.
+/// Empty values are allowed (e.g. `--entry alice=` for `Set<T>`).
+fn parse_kv(s: &str) -> Result<(String, String), String> {
+    let (k, v) = s
+        .split_once('=')
+        .ok_or_else(|| format!("expected `key=value`, got `{s}`"))?;
+    Ok((k.to_owned(), v.to_owned()))
 }
 
 /// Tiny duration parser covering the suffixes the RFC actually uses

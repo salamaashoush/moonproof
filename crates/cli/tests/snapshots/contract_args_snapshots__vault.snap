@@ -1,0 +1,6 @@
+---
+source: crates/cli/tests/contract_args_snapshots.rs
+expression: "render_circuits(\"vault\")"
+---
+deposit(coin: ShieldedCoinInfo)
+withdraw(qcoin: QualifiedShieldedCoinInfo, recipient: ZswapCoinPublicKey, value: Uint<340282366920938463463374607431768211455>)

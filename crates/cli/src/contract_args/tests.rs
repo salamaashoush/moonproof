@@ -1,0 +1,322 @@
+//! Encoder unit tests.  Each shape: encoder output flows through the
+//! runtime's `encode_literal` and the resulting `AlignedValue` matches
+//! a hand-rolled expected value.
+
+use moonproof_runtime::ir::descriptor::encode_literal;
+use moonproof_runtime_ir::ir::{Argument, IntLit, StructField, TypeDescriptor};
+use serde_json::json;
+
+use super::{
+    encode::{encode_argument, encode_arguments, render_signature, render_type, EncodeOptions},
+    sentinels::NoSentinels,
+};
+
+// ---------------------------------------------------------------------------
+// helpers
+
+fn uint(maxval: u128) -> TypeDescriptor {
+    TypeDescriptor::Uint {
+        maxval: IntLit::from_u128(maxval),
+        alignment_bytes: None,
+    }
+}
+
+fn bytes(length: u32) -> TypeDescriptor {
+    TypeDescriptor::Bytes { length }
+}
+
+fn pubkey_struct(name: &str) -> TypeDescriptor {
+    TypeDescriptor::Struct {
+        name: name.into(),
+        elements: vec![StructField {
+            name: "bytes".into(),
+            field_type: bytes(32),
+        }],
+    }
+}
+
+// ---------------------------------------------------------------------------
+// primitives
+
+#[test]
+fn boolean_accepts_short_forms() {
+    let d = TypeDescriptor::Boolean;
+    let n = NoSentinels;
+    assert_eq!(encode_argument(&d, "true", &n).unwrap(), json!(true));
+    assert_eq!(encode_argument(&d, "1", &n).unwrap(), json!(true));
+    assert_eq!(encode_argument(&d, "false", &n).unwrap(), json!(false));
+    assert_eq!(encode_argument(&d, "0", &n).unwrap(), json!(false));
+    assert_eq!(encode_argument(&d, "yes", &n).unwrap(), json!(true));
+    assert!(encode_argument(&d, "maybe", &n).is_err());
+    encode_literal(&d, &json!(true)).unwrap();
+}
+
+#[test]
+fn uint_accepts_dec_hex_and_unit_suffixes() {
+    let d = uint(u128::from(u64::MAX));
+    let n = NoSentinels;
+    assert_eq!(encode_argument(&d, "1000", &n).unwrap(), json!(1000u64));
+    assert_eq!(encode_argument(&d, "0xff", &n).unwrap(), json!(255u64));
+    assert_eq!(encode_argument(&d, "100k", &n).unwrap(), json!(100_000u64));
+    assert_eq!(
+        encode_argument(&d, "1.5M", &n).unwrap(),
+        json!(1_500_000u64)
+    );
+    assert_eq!(
+        encode_argument(&d, "1_000_000", &n).unwrap(),
+        json!(1_000_000u64)
+    );
+    encode_literal(&d, &json!(100_000u64)).unwrap();
+}
+
+#[test]
+fn uint_rejects_overflow() {
+    let d = uint(255);
+    let n = NoSentinels;
+    assert!(encode_argument(&d, "1000", &n).is_err());
+    encode_literal(&d, &json!(255)).unwrap();
+}
+
+#[test]
+fn bytes_round_trip_through_encode_literal() {
+    let d = bytes(32);
+    let n = NoSentinels;
+    let hex = "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20";
+    assert_eq!(encode_argument(&d, hex, &n).unwrap(), json!(hex));
+    assert_eq!(
+        encode_argument(&d, &format!("0x{hex}"), &n).unwrap(),
+        json!(hex)
+    );
+    encode_literal(&d, &json!(hex)).unwrap();
+}
+
+#[test]
+fn bytes_rejects_wrong_length() {
+    let d = bytes(32);
+    let n = NoSentinels;
+    assert!(encode_argument(&d, "ab", &n).is_err());
+}
+
+#[test]
+fn opaque_string_passes_through() {
+    let d = TypeDescriptor::Opaque {
+        ts_type: "string".into(),
+    };
+    let n = NoSentinels;
+    assert_eq!(encode_argument(&d, "hello", &n).unwrap(), json!("hello"));
+    encode_literal(&d, &json!("hello")).unwrap();
+}
+
+#[test]
+fn opaque_uint8array_strips_prefix() {
+    let d = TypeDescriptor::Opaque {
+        ts_type: "Uint8Array".into(),
+    };
+    let n = NoSentinels;
+    assert_eq!(encode_argument(&d, "0xdead", &n).unwrap(), json!("dead"));
+    encode_literal(&d, &json!("dead")).unwrap();
+}
+
+#[test]
+fn enum_accepts_variant_string() {
+    let d = TypeDescriptor::Enum {
+        name: "Color".into(),
+        elements: vec!["Red".into(), "Green".into(), "Blue".into()],
+    };
+    let n = NoSentinels;
+    assert_eq!(encode_argument(&d, "Green", &n).unwrap(), json!("Green"));
+    assert!(encode_argument(&d, "Yellow", &n).is_err());
+    encode_literal(&d, &json!("Green")).unwrap();
+}
+
+#[test]
+fn field_accepts_hex_and_decimal() {
+    let d = TypeDescriptor::Field;
+    let n = NoSentinels;
+    let hex = encode_argument(&d, "0x01", &n).unwrap();
+    assert_eq!(
+        hex,
+        json!("0100000000000000000000000000000000000000000000000000000000000000")
+    );
+    let dec = encode_argument(&d, "1234567890", &n).unwrap();
+    let mut le = [0u8; 32];
+    le[..16].copy_from_slice(&1234567890u128.to_le_bytes());
+    assert_eq!(dec, json!(hex::encode(le)));
+}
+
+// ---------------------------------------------------------------------------
+// compound
+
+#[test]
+fn struct_parses_inline_json() {
+    let d = pubkey_struct("ZswapCoinPublicKey");
+    let n = NoSentinels;
+    let hex = "00".repeat(32);
+    let v = encode_argument(&d, &format!(r#"{{"bytes":"{hex}"}}"#), &n).unwrap();
+    assert_eq!(v["bytes"], json!(hex));
+    encode_literal(&d, &v).unwrap();
+}
+
+#[test]
+fn vector_parses_csv_and_json() {
+    let d = TypeDescriptor::Vector {
+        length: 3,
+        elt_type: Box::new(uint(255)),
+    };
+    let n = NoSentinels;
+    let csv = encode_argument(&d, "1,2,3", &n).unwrap();
+    assert_eq!(csv, json!([1, 2, 3]));
+    let json_form = encode_argument(&d, "[1,2,3]", &n).unwrap();
+    assert_eq!(json_form, json!([1, 2, 3]));
+    encode_literal(&d, &csv).unwrap();
+}
+
+#[test]
+fn vector_rejects_length_mismatch() {
+    let d = TypeDescriptor::Vector {
+        length: 2,
+        elt_type: Box::new(uint(255)),
+    };
+    let n = NoSentinels;
+    assert!(encode_argument(&d, "1,2,3", &n).is_err());
+}
+
+#[test]
+fn tuple_uses_array_form() {
+    let d = TypeDescriptor::Tuple {
+        types: vec![uint(255), TypeDescriptor::Boolean],
+    };
+    let n = NoSentinels;
+    let v = encode_argument(&d, "[3, true]", &n).unwrap();
+    assert_eq!(v, json!([3, true]));
+    encode_literal(&d, &v).unwrap();
+}
+
+#[test]
+fn alias_unwraps_to_inner() {
+    let d = TypeDescriptor::Alias {
+        name: "Score".into(),
+        of: Box::new(uint(u128::from(u32::MAX))),
+    };
+    let n = NoSentinels;
+    let v = encode_argument(&d, "42", &n).unwrap();
+    assert_eq!(v, json!(42));
+    encode_literal(&d, &v).unwrap();
+}
+
+// ---------------------------------------------------------------------------
+// counter / contract are not callable
+
+#[test]
+fn counter_arg_hard_errors() {
+    let d = TypeDescriptor::Counter;
+    let n = NoSentinels;
+    let err = encode_argument(&d, "1", &n).unwrap_err();
+    assert!(matches!(
+        err,
+        super::encode::EncodeError::NotCallable { .. }
+    ));
+}
+
+#[test]
+fn contract_arg_hard_errors_without_sentinel() {
+    let d = TypeDescriptor::Contract {
+        name: "Counter".into(),
+        circuits: Vec::new(),
+    };
+    let n = NoSentinels;
+    let err = encode_argument(&d, "0xdeadbeef", &n).unwrap_err();
+    assert!(matches!(
+        err,
+        super::encode::EncodeError::NotCallable { .. }
+    ));
+}
+
+// ---------------------------------------------------------------------------
+// arity + signature rendering
+
+#[test]
+fn signature_render_matches_ir() {
+    let arg = Argument {
+        name: "amount".into(),
+        arg_type: uint(u128::from(u64::MAX)),
+    };
+    let s = render_signature("incrementBy", std::slice::from_ref(&arg));
+    assert_eq!(s, "incrementBy(amount: Uint<18446744073709551615>)");
+}
+
+#[test]
+fn render_type_handles_compound() {
+    let d = TypeDescriptor::Vector {
+        length: 4,
+        elt_type: Box::new(uint(255)),
+    };
+    assert_eq!(render_type(&d), "Vector<4, Uint<255>>");
+}
+
+#[test]
+fn arity_mismatch_is_an_error() {
+    let n = NoSentinels;
+    let descriptors = vec![Argument {
+        name: "amount".into(),
+        arg_type: uint(255),
+    }];
+    let err = encode_arguments(&descriptors, &[], &n, &EncodeOptions::default()).unwrap_err();
+    assert!(matches!(
+        err,
+        super::encode::EncodeError::Arity {
+            expected: 1,
+            got: 0
+        }
+    ));
+}
+
+#[test]
+fn zero_arg_yields_null() {
+    let n = NoSentinels;
+    let v = encode_arguments(&[], &[], &n, &EncodeOptions::default()).unwrap();
+    assert_eq!(v, serde_json::Value::Null);
+}
+
+#[test]
+fn multi_arg_yields_array() {
+    let n = NoSentinels;
+    let descriptors = vec![
+        Argument {
+            name: "a".into(),
+            arg_type: uint(255),
+        },
+        Argument {
+            name: "b".into(),
+            arg_type: TypeDescriptor::Boolean,
+        },
+    ];
+    let v = encode_arguments(
+        &descriptors,
+        &["3".into(), "true".into()],
+        &n,
+        &EncodeOptions::default(),
+    )
+    .unwrap();
+    assert_eq!(v, json!([3, true]));
+}
+
+// ---------------------------------------------------------------------------
+// field overrides
+
+#[test]
+fn field_override_fills_struct_field() {
+    let d = pubkey_struct("ZswapCoinPublicKey");
+    let n = NoSentinels;
+    let descriptors = vec![Argument {
+        name: "recipient".into(),
+        arg_type: d,
+    }];
+    let mut options = EncodeOptions::default();
+    options
+        .field_overrides
+        .insert("recipient.bytes".into(), "00".repeat(32));
+    let initial_obj = format!(r#"{{"bytes":"{}"}}"#, "ff".repeat(32));
+    let v = encode_arguments(&descriptors, &[initial_obj], &n, &options).unwrap();
+    assert_eq!(v["bytes"], json!("0".repeat(64)));
+}

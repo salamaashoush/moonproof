@@ -1,0 +1,5 @@
+---
+source: crates/cli/tests/contract_args_snapshots.rs
+expression: "render_circuits(\"registry\")"
+---
+incrementBy(amount: Uint<65535>)
