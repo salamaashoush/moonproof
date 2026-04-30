@@ -5,7 +5,7 @@ authors.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "Witness backends for the IR-driven runtime: in-process constants, child-process JSON-stdio scripts, and dlopen'd cdylibs."
+description = "Witness backends for the IR-driven runtime: in-process constants and child-process JSON-stdio scripts."
 
 [dependencies]
 moonproof-runtime = { workspace = true }
@@ -13,25 +13,9 @@ moonproof-runtime-ir = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
-libloading = "0.8"
 
 [dev-dependencies]
 tempfile = { workspace = true }
 
-# `libloading::Library::new` and `Library::get` are unsafe: dynamic
-# library loading is fundamentally a `Trust the binary you're loading`
-# operation.  The witness-adapters crate carefully scopes that trust
-# to a single typed export and treats every other failure mode as a
-# typed error.  We re-declare the workspace clippy gates so the rest
-# of the correctness surface stays under the same rules as the tree.
-[lints.rust]
-unsafe_code = "allow"
-
-[lints.clippy]
-all = { level = "deny", priority = -1 }
-correctness = { level = "deny", priority = -1 }
-pedantic = { level = "warn", priority = -1 }
-module_name_repetitions = "allow"
-must_use_candidate = "allow"
-missing_errors_doc = "allow"
-missing_panics_doc = "allow"
+[lints]
+workspace = true

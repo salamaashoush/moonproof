@@ -1360,9 +1360,8 @@ non-auto-filled count.
 
 ### Witness backends
 
-Three layered backends, picked per call.  Order:
-`--witnesses-cdylib` > `--witnesses-script` > `--witness <k>=<v>`
-constants > `NoWitnesses`.
+Two layered backends, picked per call.  Order:
+`--witnesses-script` > `--witness <k>=<v>` constants > `NoWitnesses`.
 
 - **Constant table** (`--witness localCount=42`): in-process map.
   Covers "witness reads private state, doesn't mutate it" patterns.
@@ -1372,12 +1371,12 @@ constants > `NoWitnesses`.
   → { "witness": "<name>", "args": <json>, "private_state": <json> }
   ← { "observed": <json>, "next_private_state": <json> }
   ```
-  Process stays alive across calls; reaped on Drop.
-- **Compiled cdylib** (`--witnesses-cdylib <path>`): `dlopen`'d
-  shared library exporting
-  `extern "C" fn moonproof_witness(name, name_len, args, args_len,
-  ps, ps_len, out, out_cap) -> u32`.  Same JSON-in / JSON-out
-  contract.
+  Process stays alive across calls; reaped on Drop.  Any executable
+  that reads / writes JSON lines works (Python, Node, Bash, compiled
+  Go, etc.).
+
+`Witnesses` is a public trait — hosts wanting an in-process Rust
+closure backend or a different transport implement it directly.
 
 `--private-state <json>` seeds the initial private state passed
 into the call (default `null`).

@@ -248,14 +248,10 @@ pub struct ContractCallArgs {
     pub witnesses: Vec<(String, String)>,
     /// `--witnesses-script <path>` — child-process witness backend
     /// speaking JSON-line stdio (one request per call on stdin, one
-    /// response on stdout).
-    #[arg(long = "witnesses-script", conflicts_with = "witnesses_cdylib")]
+    /// response on stdout).  Any executable that can read/write JSON
+    /// lines works (Python, Node, Bash, compiled Go, etc.).
+    #[arg(long = "witnesses-script")]
     pub witnesses_script: Option<PathBuf>,
-    /// `--witnesses-cdylib <path>` — `dlopen`'d cdylib backend
-    /// exporting `extern "C" fn moonproof_witness(name, name_len,
-    /// args, args_len, ps, ps_len, out, out_cap) -> u32`.
-    #[arg(long = "witnesses-cdylib", conflicts_with = "witnesses_script")]
-    pub witnesses_cdylib: Option<PathBuf>,
     /// `--private-state <json>` — initial private state passed into
     /// the call (default `null`).
     #[arg(long = "private-state")]

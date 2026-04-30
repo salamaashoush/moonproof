@@ -8487,7 +8487,6 @@ dependencies = [
 name = "moonproof-witness-adapters"
 version = "0.1.0"
 dependencies = [
- "libloading 0.8.9",
  "moonproof-runtime",
  "moonproof-runtime-ir",
  "serde",

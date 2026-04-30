@@ -1,6 +1,6 @@
 //! Witness backends for the IR-driven runtime.
 //!
-//! Three flavors:
+//! Two flavors:
 //!
 //! - [`ConstantWitnesses`] — in-process constant table.  The host
 //!   passes `(name, value)` pairs; every `invoke(name, _, ps)` returns
@@ -10,21 +10,17 @@
 //!
 //! - [`ScriptWitnesses`] — child-process witness backend speaking a
 //!   JSON-line stdio protocol.  One JSON request per witness call on
-//!   stdin, one JSON response on stdout.  Same protocol shape that
-//!   `codegen-core::CodeGenRequest` reserves so the cross-language
-//!   story stays consistent.
+//!   stdin, one JSON response on stdout.  Stateful (the script keeps
+//!   private state in-process across calls), language-agnostic (any
+//!   executable that can read/write JSON lines works — Python, Node,
+//!   Bash, a compiled Go binary, etc.).
 //!
-//! - [`CdylibWitnesses`] — dlopen'd cdylib exposing
-//!   `extern "C" fn moonproof_witness(name, name_len, args_json,
-//!   args_len, ps_json, ps_len, out, out_cap) -> u32`.  Same JSON-in /
-//!   JSON-out contract — useful when a host language can produce a
-//!   shared library (Rust, Go, Swift, .NET) and a child-process round
-//!   trip is too expensive.
+//! `Witnesses` is a public trait, so a host that wants a different
+//! backend (in-process Rust closure, dlopen'd cdylib, gRPC, …)
+//! implements it directly.
 
-mod cdylib;
 mod constant;
 mod script;
 
-pub use cdylib::CdylibWitnesses;
 pub use constant::ConstantWitnesses;
 pub use script::ScriptWitnesses;

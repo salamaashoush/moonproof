@@ -15,7 +15,7 @@ use moonproof_runtime::{
     find_deployed_contract, FeeBalancingConfig, FindDeployedContractOptions, IrExecutable,
     NoWitnesses,
 };
-use moonproof_witness_adapters::{CdylibWitnesses, ConstantWitnesses, ScriptWitnesses};
+use moonproof_witness_adapters::{ConstantWitnesses, ScriptWitnesses};
 
 use crate::cli::ContractCallArgs;
 use crate::commands::deploy;
@@ -287,19 +287,12 @@ fn parse_address(s: &str) -> Result<ContractAddress> {
 }
 
 /// Pick the witness backend the call should use.  Order:
-/// `--witnesses-cdylib` > `--witnesses-script` > `--witness <k>=<v>`
-/// constant table > `NoWitnesses` (errors if any witness fires).
+/// `--witnesses-script` > `--witness <k>=<v>` constant table >
+/// `NoWitnesses` (errors if any witness fires).
 fn build_witness_backend(
     args: &ContractCallArgs,
     typed: &moonproof_codegen_core::TypedContractIR,
 ) -> Result<Arc<CliWitnesses>> {
-    use moonproof_runtime_ir::ir::TypeDescriptor;
-
-    if let Some(path) = &args.witnesses_cdylib {
-        let backend = CdylibWitnesses::open(path)
-            .with_context(|| format!("loading cdylib witness backend from {}", path.display()))?;
-        return Ok(Arc::new(CliWitnesses::Cdylib(backend)));
-    }
     if let Some(path) = &args.witnesses_script {
         let backend = ScriptWitnesses::spawn(path)
             .with_context(|| format!("spawning script witness backend at {}", path.display()))?;
@@ -336,11 +329,6 @@ fn build_witness_backend(
                 &crate::contract_args::NoSentinels,
             )
             .with_context(|| format!("encoding constant for witness `{name}`"))?;
-            // For witnesses returning bytes-shaped data, the
-            // descriptor passes through hex; the runtime expects the
-            // wire-shaped JSON which is what `encode_argument`
-            // produces for these primitives.
-            let _ = TypeDescriptor::Boolean;
             table.insert(name.clone(), encoded);
         }
         return Ok(Arc::new(CliWitnesses::Constant(ConstantWitnesses::new(
