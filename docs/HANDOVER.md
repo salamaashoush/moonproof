@@ -2,11 +2,23 @@
 
 > **Read [RULES.md](RULES.md) and [VISION.md](VISION.md) first.** RULES are non-negotiable. VISION is the big picture. This file is the live "where are we right now" snapshot — updated continuously during a session, finalized at session end.
 
-**Last updated**: 2026-04-30 — RFC 0004 v1 shipped + live-verified end-to-end against the harness.  Compactc fork release published + native `moonproof toolchain install` flow working.
+**Last updated**: 2026-04-30 — full CLI coverage of every TypeDescriptor / sentinel / coin scenario / witness flavor / cross-contract call / ledger storage shipped.  Constructor args go through the same encoder.  E2E test crate gates the live-harness path behind `MOONPROOF_E2E_PROJECT`.
 
-## Current state — RFC 0004 v1 shipped
+## Current state — universal CLI surface shipped
 
-**Workspace tests**: 876 passing, 0 failed.  fmt clean.  No new clippy errors anywhere; pre-existing errors in `xtask` + `runtime-ir` + `wallet` (large-enum-variant + fallible-conversion + match-arm-collapse + doc-list-indentation) unchanged from this session.
+**Workspace tests**: 924 passing, 0 failed, 26 ignored.  fmt clean.  Pre-existing clippy errors in `xtask` + `runtime-ir` + `wallet` unchanged from prior sessions.  No new clippy errors in the contract-args / sentinel / witness / coin-picker / read paths.
+
+**New this session** (commits `9bc5957` ← `8612747` ← `53246d4` ← `fdbdb65` ← `a0592cc` ← prior tip):
+
+- Universal IR-aware encoder at `crates/cli/src/contract_args/` — every `TypeDescriptor` variant accepts a CLI-friendly literal form, snapshot-tested against every fixture's exported provable circuits.
+- Sentinels (`@wallet`, `@contract:<name>`, `@now`, `@nonce`, `@hex32:<v>`, `@domain:<label>`, `@keystore:<n>`) resolve at call time from the unlocked keystore + deployment cache + chain-tip block timestamp.  `@bech32:<addr>` exposed via `--recipient` flag.
+- `moonproof wallet coins [--token NIGHT|<hex>|all] [--include-spent] [--json]` enumerates the wallet's tracked shielded coins.  `--coin <idx>` / `--coin-color` / `--coin-value` / `--recipient` populate `ShieldedCoinInfo` / `QualifiedShieldedCoinInfo` / `ZswapCoinPublicKey` arg slots without raw JSON.
+- New crate `moonproof-witness-adapters` ships three Witnesses impls: `ConstantWitnesses` table, `ScriptWitnesses` child-process JSON-stdio, `CdylibWitnesses` dlopen'd cdylib.  CLI flags `--witness <k>=<v>`, `--witnesses-script <path>`, `--witnesses-cdylib <path>` pick the backend.  `--private-state <json>` seeds initial PS.
+- `Contract<Name>` typed args reject raw hex with a pointer at the `@contract:<name>` sentinel; the sentinel resolves the address out of the cache and emits the right wire shape for the runtime's `ContractCall` path.
+- `crates/runtime/src/codegen_support.rs` grew typed readers for every `StateValue` variant: `read_cell_field` / `read_map_field` / `read_set_field` / `read_list_field` / `read_merkle_tree_field` / `read_historic_merkle_tree_field` alongside the existing Counter reader.  `contract read` dispatches on the IR's `LedgerField.storage` shape.
+- `commands/deploy.rs::build_constructor_args` walks the IR's `constructor.arguments` and routes every value through the universal encoder.  Same coercions (Uint suffixes, sentinels, struct JSON) apply to `[contracts.foo.constructor_args]` stanzas.
+- Bug fix: `merge_contract` in `crates/cli/src/config/resolver.rs` was only copying `source` across config layers; `output_dir` and `constructor_args` were silently dropped.
+- E2E test crate `crates/cli/tests/contract_full_e2e.rs` — three offline tests verify `--show-signature` / `--show-signature --json` / `contract --help` against the shipping fixtures; one `#[ignore]`-gated live test drives `contract list` / `contract call counter increment` / `contract read counter round` against `$MOONPROOF_E2E_PROJECT` after `require_local_dev`.
 
 **Live-verified surfaces** (against the running localdev harness):
 

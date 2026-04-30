@@ -214,6 +214,12 @@ fn merge_contract(dst: &mut ContractSection, src: &ContractSection) {
     if src.source.is_some() {
         dst.source.clone_from(&src.source);
     }
+    if src.output_dir.is_some() {
+        dst.output_dir.clone_from(&src.output_dir);
+    }
+    for (k, v) in &src.constructor_args {
+        dst.constructor_args.insert(k.clone(), v.clone());
+    }
 }
 
 /// Read a dotted-path key out of a `Config`. Returns `None` for

@@ -1263,6 +1263,153 @@ Calling this the best-in-class multi-language Compact framework is a reasonable 
 | 2026-04-25 | **Cross-language equivalence is table-driven, not per-circuit** (post-review revision) | Codegen reviewer's "one assertion per circuit catches almost nothing" critique. Replacement: every row in `types.toml` has a corresponding scenario in `tests/contract/types/equivalence.toml`. Same input fed through every language must produce byte-identical output. Catches `Either`-tag drift, `BigInt` precision loss, signed/unsigned coercion, decimal-scale mistakes — categorically, not anecdotally. |
 | 2026-04-25 | **Generated Rust code stays in `src/generated/`** (preserved from original) | Inside user's crate, picks up cargo's existing build cache, lints can be `#[allow]`'d at module level. The Rust-engineer review concern about IDE responsiveness is addressed by removing `include_bytes!` (above), not by moving location. |
 
+## CLI-side IR driver — the multi-language seam
+
+The `moonproof contract` subcommand tree treats `runtime-ir.json` as
+the canonical contract description and routes every interaction
+through the runtime's typed IR walker.  No per-language Rust codegen
+is required to deploy, call, or read a contract — the same flow
+becomes the contract for RFC 0001's UniFFI / NAPI / PyO3 / Kotlin /
+Swift / .NET bindings: each binding wraps the same crate-internal
+encoder + sentinel resolver + witness adapter + reader, and the
+seven-language commitment becomes "expose this Rust crate".
+
+```
+moonproof contract new <name>                 # scaffold .compact + register in moonproof.toml
+moonproof contract call <name> <circuit> [args...]
+                                              # IR-driven; encoder coerces against TypeDescriptor
+moonproof contract read <name> <field>        # IR-driven; readers per StateValue variant
+moonproof contract list                       # cached deployments per network
+moonproof wallet coins                        # live shielded-coin enumeration
+moonproof deploy <name> [...]                 # constructor args go through the same encoder
+```
+
+### Argument encoder — every TypeDescriptor variant
+
+Universal encoder at `crates/cli/src/contract_args/encode.rs` walks
+the IR's `circuit.arguments[i].arg_type` (or
+`constructor.arguments[i].arg_type` for `deploy`) and accepts:
+
+| Descriptor                  | CLI form                                              |
+|-----------------------------|-------------------------------------------------------|
+| `Boolean`                   | `true` / `false` / `1` / `0` / `yes` / `no`           |
+| `Uint<maxval>`              | `1000`, `0xff`, `100k`, `1.5M`, `1_000_000`           |
+| `Bytes<N>`                  | hex (with or without `0x`), length-asserted           |
+| `Field`                     | hex (≤ 32 bytes) or decimal                           |
+| `Opaque<"string">`          | UTF-8 string                                          |
+| `Opaque<"Uint8Array">`      | hex bytes                                             |
+| `Vector<N, T>`              | JSON array OR comma-separated; element-recursed       |
+| `Tuple<...>`                | JSON array; arity-asserted                            |
+| `Struct<name, fields>`      | inline JSON object OR `--field <path>=<v>` repeats    |
+| `Enum<name, variants>`      | variant name string                                   |
+| `Alias<T>` / `Cell<T>`      | unwrap + recurse                                      |
+| `Map<K, V>`                 | JSON object OR `--entry <k>=<v>` repeats              |
+| `Set<T>`                    | JSON array OR `--entry <v>` repeats                   |
+| `List<T>`                   | JSON array                                            |
+| `MerkleTree` / `HistoricMT` | JSON-shaped initial set                               |
+| `Counter`                   | hard error (storage shape, not arg shape)             |
+| `Contract<name>`            | hard error unless `@contract:<n>` sentinel            |
+
+Every variant round-trips through `encode_literal`, asserted by
+`crates/cli/src/contract_args/tests.rs` and snapshotted per fixture
+in `crates/cli/tests/contract_args_snapshots.rs`.
+
+### Sentinels — wallet- and chain-derived runtime values
+
+`@`-prefixed tokens resolve at call time through
+`SentinelContext`, populated from the unlocked keystore + deployment
+cache + chain-tip block timestamp:
+
+| Sentinel                       | Resolves to                                            |
+|--------------------------------|--------------------------------------------------------|
+| `@wallet`                      | primary keystore's coin / enc / signing key            |
+| `@wallet:<name>` / `@keystore:<n>` | named keystore (must be pre-loaded)                |
+| `@contract:<name>`             | `ContractAddress` from the cache (current network)     |
+| `@contract:<name>@<network>`   | explicit network override                              |
+| `@now`                         | chain-tip block timestamp (Uint-shaped args)           |
+| `@nonce`                       | fresh 32-byte random nonce                             |
+| `@hex32:<v>`                   | pad-to-32-bytes hex shorthand                          |
+| `@domain:<label>`              | sha256(label) right-padded                             |
+
+`@bech32:<addr>` is partially exposed via the `--recipient` flag;
+the full sentinel form lands in the next slice once the
+shielded-address parser is wired into the resolver.
+
+### Shielded coin picker
+
+`moonproof wallet coins [--token NIGHT|<hex>|all] [--include-spent]
+[--json]` enumerates the wallet's tracked shielded coins:
+`(idx, color, nonce, value, mt_index, status)`.
+
+Per-call flags on `contract call`:
+
+- `--coin <idx>` — picks a `QualifiedShieldedCoinInfo` from the live
+  shielded state.  Filtered by `--coin-color` / `--coin-token` when
+  set.
+- `--coin-color <NIGHT|hex>` + `--coin-value <amount>` — assembles a
+  fresh `ShieldedCoinInfo` deposit descriptor (random nonce).
+- `--recipient <bech32>` — shielded recipient pubkey, decoded into a
+  `ZswapCoinPublicKey`-shaped struct override.
+- `--include-spent` — explicitly allows picking a known-spent coin
+  for testing rejection paths.
+
+Every override fills a `Struct` arg slot via
+`EncodeOptions::struct_overrides`; positional args for those slots
+become unnecessary and arity is checked against the
+non-auto-filled count.
+
+### Witness backends
+
+Three layered backends, picked per call.  Order:
+`--witnesses-cdylib` > `--witnesses-script` > `--witness <k>=<v>`
+constants > `NoWitnesses`.
+
+- **Constant table** (`--witness localCount=42`): in-process map.
+  Covers "witness reads private state, doesn't mutate it" patterns.
+- **Stateful script** (`--witnesses-script <path>`): child process
+  speaking JSON-line stdio:
+  ```text
+  → { "witness": "<name>", "args": <json>, "private_state": <json> }
+  ← { "observed": <json>, "next_private_state": <json> }
+  ```
+  Process stays alive across calls; reaped on Drop.
+- **Compiled cdylib** (`--witnesses-cdylib <path>`): `dlopen`'d
+  shared library exporting
+  `extern "C" fn moonproof_witness(name, name_len, args, args_len,
+  ps, ps_len, out, out_cap) -> u32`.  Same JSON-in / JSON-out
+  contract.
+
+`--private-state <json>` seeds the initial private state passed
+into the call (default `null`).
+
+### Cross-contract addresses
+
+`Contract<Name>`-typed args reject raw hex with a pointer at the
+sentinel.  Only `@contract:<name>` resolves them — the resolver
+pulls the address from the deployment cache, the runtime's IR
+interpreter drives the child invocation through its `ContractCall`
+expression branch.
+
+### Ledger reads — every `StateValue` variant
+
+`moonproof_runtime::codegen_support` ships a typed reader per
+storage shape, dispatched by `commands/contract/read.rs` based on
+the IR's `LedgerField.storage` JSON:
+
+| Storage              | Reader                                              | Output JSON                              |
+|----------------------|-----------------------------------------------------|------------------------------------------|
+| `Counter`            | `read_counter_field`                                | `u64`                                    |
+| `Cell<T>`            | `read_cell_field`                                   | `T`-shaped JSON                          |
+| `Map<K, V>`          | `read_map_field`                                    | `{ "<key>": <value>, ... }`              |
+| `Set<T>`             | `read_set_field`                                    | `[ <elt>, ... ]`                         |
+| `List<T>`            | `read_list_field`                                   | `[ <elt>, ... ]`                         |
+| `MerkleTree`         | `read_merkle_tree_field`                            | `{ "root": "<hex>", "height": N }`       |
+| `HistoricMerkleTree` | `read_historic_merkle_tree_field`                   | `{ "live": {...}, "history": [{...}] }`  |
+
+`--json` output is identical across variants:
+`{ "name": ..., "field": ..., "storage": <kind>, "value": ... }` —
+one envelope per binding language consumes.
+
 ## Cross-references
 
 - [`docs/RULES.md`](../RULES.md) — §1 (no silent scaffolding — codegen output goes into user-controlled trees; we generate, we don't auto-commit), §3 (read source first — every claim about compactc output is grounded in `crates/test-fixtures/contracts/counter/`), §6 (Rust core, thin wrappers — generators emit code; algorithms stay in `moonproof-runtime`), §11 (load-bearing tests — version-pinning matrix is load-bearing).
