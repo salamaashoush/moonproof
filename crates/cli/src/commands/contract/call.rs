@@ -217,18 +217,19 @@ async fn run_async(args: ContractCallArgs) -> Result<()> {
     let block_ts = synced.block_ts;
     let ttl = chain::ttl_from(block_ts);
     let fee_balancing = FeeBalancingConfig::new(synced.facade.dust.clone(), dust_sk, block_ts, ttl);
-    // Initial private state: prefer --private-state, otherwise `null`
-    // for stateless contracts; `None` lets the runtime initialise it
-    // from the executable's default for stateful contracts.
-    let initial_private_state = if let Some(raw) = &args.private_state {
-        Some(
+    // Initial private state: prefer --private-state, otherwise `null`.
+    // The runtime's call-tx path requires SOMETHING here when no
+    // `private_state_id` is configured (which is our case — we don't
+    // persist PS across calls from the CLI).  `Null` is the universal
+    // "no prior state" value; the witness backend gets it as-is and
+    // can return its own `next_private_state` from the script /
+    // constant table.
+    let initial_private_state = match args.private_state.as_deref() {
+        Some(raw) => Some(
             serde_json::from_str::<serde_json::Value>(raw)
                 .with_context(|| format!("parsing --private-state JSON `{raw}`"))?,
-        )
-    } else if typed.runtime_ir.witnesses.is_empty() {
-        Some(serde_json::Value::Null)
-    } else {
-        None
+        ),
+        None => Some(serde_json::Value::Null),
     };
     let options = CallOptions {
         current_time: block_ts,

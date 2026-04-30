@@ -77,12 +77,12 @@ fn compile_one(project_root: &Path, name: &str, section: &ContractSection) -> Re
     if up_to_date(&source, &out_dir.join("runtime-ir.json"))? {
         return Ok(false);
     }
-    let compactc = which("compactc").ok_or_else(|| {
+    let compactc = resolve_compactc().ok_or_else(|| {
         anyhow!(
-            "compactc not on PATH — install the runtime-ir.json-emitting fork via \
-             `moonproof toolchain install <version>` (the upstream binary does not yet \
-             emit runtime-ir.json), or set [contracts.{name}].output_dir to point at \
-             pre-compiled artifacts",
+            "compactc not on PATH and no `moonproof toolchain` version active — \
+             run `moonproof toolchain install <version>` (the upstream binary does \
+             not yet emit runtime-ir.json), then `moonproof toolchain use <version>`, \
+             or set [contracts.{name}].output_dir to point at pre-compiled artifacts",
         )
     })?;
     std::fs::create_dir_all(&out_dir)?;
@@ -183,6 +183,61 @@ fn which(bin: &str) -> Option<PathBuf> {
         let candidate = dir.join(bin);
         if candidate.is_file() {
             return Some(candidate);
+        }
+    }
+    None
+}
+
+/// Locate the `compactc` binary.  Falls back through, in order:
+/// `$PATH`, the active toolchain selected by `moonproof toolchain use`,
+/// or the most recently installed toolchain version.
+fn resolve_compactc() -> Option<PathBuf> {
+    if let Some(p) = which("compactc") {
+        return Some(p);
+    }
+    if let Some(p) = active_toolchain_compactc() {
+        return Some(p);
+    }
+    latest_installed_compactc()
+}
+
+fn active_toolchain_compactc() -> Option<PathBuf> {
+    let active_file = crate::toolchain::paths::active_version_file().ok()?;
+    let raw = std::fs::read_to_string(&active_file).ok()?;
+    let version = raw.trim();
+    if version.is_empty() {
+        return None;
+    }
+    compactc_in_version(version)
+}
+
+fn latest_installed_compactc() -> Option<PathBuf> {
+    let dir = crate::toolchain::paths::versions_dir().ok()?;
+    let mut entries: Vec<_> = std::fs::read_dir(&dir)
+        .ok()?
+        .filter_map(|e| e.ok())
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .collect();
+    entries.sort();
+    entries
+        .into_iter()
+        .rev()
+        .find_map(|v| compactc_in_version(&v))
+}
+
+fn compactc_in_version(version: &str) -> Option<PathBuf> {
+    let version_dir = crate::toolchain::paths::version_dir(version).ok()?;
+    // The fork installs binaries under <version>/<triple>/compactc;
+    // older layouts dropped them at the version root.  Try both.
+    let direct = version_dir.join("compactc");
+    if direct.is_file() {
+        return Some(direct);
+    }
+    for entry in std::fs::read_dir(&version_dir).ok()? {
+        let Ok(entry) = entry else { continue };
+        let cand = entry.path().join("compactc");
+        if cand.is_file() {
+            return Some(cand);
         }
     }
     None

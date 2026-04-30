@@ -1140,6 +1140,26 @@ fn eval_call(
         };
         match native_def.class.as_str() {
             "witness" => {
+                // Kernel witnesses (`createZswapOutput` /
+                // `createZswapInput`) are runtime-side primitives: they
+                // observe `[]` (empty tuple), the host side-effect is
+                // recorded by `bridge_zswap_kernel_witness`, and the
+                // user's Witnesses backend has nothing to contribute.
+                // Asking it would force every contract that emits a
+                // shielded coin to ship a witness implementation that
+                // returns unit — surface noise with no semantic value.
+                if matches!(function, "createZswapOutput" | "createZswapInput") {
+                    let observed = Value::Array(Vec::new());
+                    let observed_av = encode_literal(&native_def.result_type, &observed)?;
+                    state.private_transcript_outputs.push(observed_av);
+                    bridge_zswap_kernel_witness(
+                        state,
+                        function,
+                        &native_def.arguments,
+                        &arg_values,
+                    )?;
+                    return Ok(observed);
+                }
                 let result = state
                     .witnesses
                     .invoke(function, &args_json, &state.private_state)?;

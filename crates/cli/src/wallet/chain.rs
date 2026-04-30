@@ -13,7 +13,9 @@ use anyhow::{anyhow, Context, Result};
 use futures::StreamExt;
 use midnight_base_crypto::time::{Duration as MidnightDuration, Timestamp};
 use moonproof_indexer_client::{
-    subscribe_dust_ledger_events, subscribe_unshielded_transactions, UnshieldedTxRaw,
+    subscribe_dust_ledger_events, subscribe_shielded_transactions,
+    subscribe_unshielded_transactions, HttpIndexerClient, PublicDataProvider, ShieldedTxRaw,
+    UnshieldedTxRaw,
 };
 use moonproof_node_client::{
     Config as NodeClientConfig, PolkadotNodeClient, SubmissionEvent, SubmissionStage,
@@ -23,8 +25,9 @@ use moonproof_wallet::abstractions::NetworkId;
 use moonproof_wallet::shielded::ShieldedState;
 use moonproof_wallet::{
     fetch_chain_parameters, finalize_recipe as finalize_facade_recipe, fold_dust_events,
-    fold_unshielded_ticks, serialize_finalized, sign_recipe, submit_finalized, DustState,
-    FacadeState, FundedTestWallet, SubmissionOptions, UnprovenTransactionRecipe, UnshieldedState,
+    fold_shielded_ticks, fold_unshielded_ticks, serialize_finalized, sign_recipe, submit_finalized,
+    DustState, FacadeState, FundedTestWallet, SubmissionOptions, UnprovenTransactionRecipe,
+    UnshieldedState,
 };
 use url::Url;
 
@@ -205,11 +208,65 @@ pub async fn sync_wallet(session: &WalletSession) -> Result<SyncedWallet> {
     let facade = fold_unshielded_ticks(facade, session.wallet.owner_bytes(), unshielded_ticks)
         .map_err(|e| anyhow!("fold unshielded ticks: {e}"))?;
 
+    let shielded_ticks = drain_shielded(&session.network.indexer_http, &session.wallet)
+        .await
+        .with_context(|| "draining shielded transaction subscription")?;
+    let facade = fold_shielded_ticks(facade, &zswap_keys, shielded_ticks)
+        .map_err(|e| anyhow!("fold shielded ticks: {e}"))?;
+
     let dust_blobs = drain_dust(&session.network.indexer_http).await?;
     let (facade, _) = fold_dust_events(facade, &dust_sk, &dust_blobs, block_ts)
         .map_err(|e| anyhow!("fold dust events: {e}"))?;
 
     Ok(SyncedWallet { facade, block_ts })
+}
+
+/// Open a `shieldedTransactions` subscription against the indexer and
+/// drain ticks until the highest-relevant index is exhausted or the
+/// sync timeout fires.  Mirrors
+/// `crates/wallet/tests/shielded_submission_integration.rs::drain_shielded`.
+async fn drain_shielded(
+    indexer_http: &str,
+    wallet: &FundedTestWallet,
+) -> Result<Vec<ShieldedTxRaw>> {
+    let viewing_key = wallet
+        .viewing_key_bech32m()
+        .map_err(|e| anyhow!("encoding shielded viewing key: {e}"))?;
+    let indexer =
+        HttpIndexerClient::new(indexer_http).map_err(|e| anyhow!("indexer URL parse: {e}"))?;
+    let session_id = indexer
+        .connect(&viewing_key, None)
+        .await
+        .map_err(|e| anyhow!("indexer rejected viewing key: {e}"))?;
+    let mut sub = subscribe_shielded_transactions(indexer_http, &session_id, None)
+        .await
+        .map_err(|e| anyhow!("subscribe to shieldedTransactions: {e}"))?;
+    let mut out: Vec<ShieldedTxRaw> = Vec::new();
+    let deadline = tokio::time::Instant::now() + INDEXER_SYNC_TIMEOUT;
+    loop {
+        let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
+        if remaining.is_zero() {
+            break;
+        }
+        match tokio::time::timeout(remaining, sub.next()).await {
+            Err(_) => break,
+            Ok(None) => break,
+            Ok(Some(Err(e))) => return Err(anyhow!("shielded subscription error: {e:?}")),
+            Ok(Some(Ok(tick))) => {
+                let is_final_progress = tick.is_progress()
+                    && tick.highest_relevant_zswap_end_index == Some(0)
+                    && tick.highest_zswap_end_index.unwrap_or(0) > 0;
+                let drain_done = tick.is_progress()
+                    && tick.highest_relevant_zswap_end_index.is_some()
+                    && tick.highest_relevant_zswap_end_index == tick.highest_zswap_end_index;
+                out.push(tick);
+                if is_final_progress || drain_done {
+                    break;
+                }
+            }
+        }
+    }
+    Ok(out)
 }
 
 /// Build the proving provider used to finalize wallet recipes. Local
