@@ -252,6 +252,45 @@ mod tests {
     }
 
     #[test]
+    fn viewing_key_bech32m_payload_roundtrips_through_serializable() {
+        // Load-bearing: the indexer's `connect(viewingKey)` mutation
+        // decodes the bech32m payload via
+        // `transient_crypto::encryption::SecretKey::deserialize`.  If
+        // the wallet emits the raw `repr()` (32 bytes) instead of the
+        // tagged `Serializable::serialize` form (33 bytes), the
+        // indexer reconstructs a different scalar and outputs
+        // encrypted to this wallet's enc_pk are silently classified
+        // as not-relevant — `highest_relevant_zswap_end_index` stays
+        // at 0 forever even after the wallet receives shielded mints.
+        // Regression: the pre-fix `viewing_key_bech32m()` wrote
+        // `repr()` and the e2e mint flow showed `relevant=0`.
+        use midnight_serialize::Deserializable;
+
+        let wallet = FundedTestWallet::genesis(NetworkId::Undeployed).unwrap();
+        let viewing_key = wallet.viewing_key_bech32m().unwrap();
+
+        // Mirror the indexer's parse: bech32m → bytes → SecretKey.
+        let bech32 = crate::address::MidnightBech32m::parse(&viewing_key).unwrap();
+        assert_eq!(bech32.type_tag, "shield-esk");
+        let mut cursor = &bech32.data[..];
+        let reconstructed =
+            midnight_transient_crypto::encryption::SecretKey::deserialize(&mut cursor, 0)
+                .expect("indexer-side SK deserialize must succeed on the bech32m payload");
+
+        // The reconstructed SK must derive the same public key the
+        // wallet uses when encrypting outputs.
+        let zswap_keys = wallet.zswap_secret_keys();
+        let expected_pk = zswap_keys.enc_public_key();
+        assert_eq!(
+            reconstructed.public_key(),
+            expected_pk,
+            "indexer-side SK must derive the wallet's enc_pk; otherwise \
+             output ciphertexts encrypted to enc_pk won't decrypt for \
+             the indexer's relevance classifier"
+        );
+    }
+
+    #[test]
     fn distinct_seeds_derive_distinct_addresses() {
         let a = FundedTestWallet::from_hex_seed(
             "0000000000000000000000000000000000000000000000000000000000000001",
