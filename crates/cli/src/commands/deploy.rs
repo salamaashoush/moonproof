@@ -232,7 +232,8 @@ async fn deploy_one(
 
     // Build providers + executable.
     let providers = build_providers(session, &contract_dir).await?;
-    let constructor_args = build_constructor_args(section)?;
+    let sentinels = build_deploy_sentinels(project_root, &session.network.name, session, synced)?;
+    let constructor_args = build_constructor_args(section, &typed, &sentinels)?;
     let executable = Arc::new(
         IrExecutable::from_path(&ir_path, Arc::new(moonproof_runtime::NoWitnesses))
             .with_context(|| format!("loading IrExecutable for `{name}`"))?,
@@ -466,15 +467,101 @@ pub(crate) fn check_wallet_funded(
 // Constructor args (toml::Value -> serde_json::Value)
 // ---------------------------------------------------------------------------
 
-fn build_constructor_args(section: &ContractSection) -> Result<serde_json::Value> {
-    if section.constructor_args.is_empty() {
+fn build_constructor_args(
+    section: &ContractSection,
+    typed: &TypedContractIR,
+    sentinels: &dyn crate::contract_args::SentinelContext,
+) -> Result<serde_json::Value> {
+    let descriptors = &typed.runtime_ir.constructor.arguments;
+    if descriptors.is_empty() {
+        if !section.constructor_args.is_empty() {
+            bail!(
+                "contract `{}` declares no constructor arguments but moonproof.toml provides {} entries",
+                typed.contract_name,
+                section.constructor_args.len(),
+            );
+        }
         return Ok(serde_json::Value::Null);
     }
-    let mut map = serde_json::Map::with_capacity(section.constructor_args.len());
-    for (k, v) in &section.constructor_args {
-        map.insert(k.clone(), toml_to_json(v)?);
+    let mut values = Vec::with_capacity(descriptors.len());
+    for arg in descriptors {
+        let raw = section.constructor_args.get(&arg.name).ok_or_else(|| {
+            anyhow!(
+                "constructor argument `{}` (descriptor {}) not found in [contracts.{}.constructor_args]",
+                arg.name,
+                crate::contract_args::render_type(&arg.arg_type),
+                typed.contract_name,
+            )
+        })?;
+        let json = toml_to_json(raw)?;
+        let encoded = crate::contract_args::encode_json_argument(&arg.arg_type, json, sentinels)
+            .with_context(|| {
+                format!(
+                    "encoding constructor argument `{}` for contract `{}`",
+                    arg.name, typed.contract_name,
+                )
+            })?;
+        values.push(encoded);
     }
-    Ok(serde_json::Value::Object(map))
+    if values.len() == 1 {
+        return Ok(values.into_iter().next().unwrap());
+    }
+    Ok(serde_json::Value::Array(values))
+}
+
+/// Build the sentinel resolver for `moonproof deploy` — same shape
+/// as the one `contract call` uses, minus the per-network deployment
+/// cache pre-load (deploy is itself populating the cache).
+fn build_deploy_sentinels(
+    project_root: &Path,
+    network_name: &str,
+    session: &chain::WalletSession,
+    synced: &chain::SyncedWallet,
+) -> Result<crate::contract_args::CallSentinels> {
+    use crate::contract_args::{CallSentinels, WalletKeys};
+    use midnight_serialize::Serializable;
+
+    let zswap = session.wallet.zswap_secret_keys();
+    let coin_pk = zswap.coin_public_key().0 .0;
+    let enc_pk = {
+        let mut buf = Vec::new();
+        zswap
+            .enc_public_key()
+            .serialize(&mut buf)
+            .map_err(|e| anyhow!("serializing enc pubkey for sentinel context: {e}"))?;
+        let arr: [u8; 32] = buf
+            .as_slice()
+            .try_into()
+            .map_err(|_| anyhow!("enc pubkey serialized to {} bytes (expected 32)", buf.len()))?;
+        arr
+    };
+
+    let cache_path = deployment_cache_path(project_root, network_name);
+    let cache = read_cache(&cache_path)?;
+    let mut by_net = BTreeMap::new();
+    for (name, entry) in &cache.contracts {
+        let trimmed = entry.address.trim_start_matches("0x");
+        let bytes = hex::decode(trimmed)
+            .with_context(|| format!("decoding cached deployment address for `{name}`"))?;
+        let arr: [u8; 32] = bytes.as_slice().try_into().map_err(|_| {
+            anyhow!(
+                "cached deployment address `{}` for `{name}` was {} bytes (expected 32)",
+                entry.address,
+                bytes.len()
+            )
+        })?;
+        by_net.insert(name.clone(), arr);
+    }
+    let mut contracts = BTreeMap::new();
+    contracts.insert(network_name.to_owned(), by_net);
+
+    Ok(CallSentinels {
+        primary: WalletKeys { coin_pk, enc_pk },
+        named_wallets: BTreeMap::new(),
+        contracts,
+        current_network: network_name.to_owned(),
+        block_ts_secs: synced.block_ts.to_secs() as u64,
+    })
 }
 
 fn toml_to_json(v: &toml::Value) -> Result<serde_json::Value> {
@@ -649,23 +736,96 @@ mod tests {
         assert_eq!(toml_to_json(&v).unwrap(), serde_json::json!("hi"));
     }
 
-    #[test]
-    fn build_constructor_args_returns_null_when_empty() {
-        let mut s = ContractSection::default();
-        assert!(s.constructor_args.is_empty());
-        assert_eq!(build_constructor_args(&s).unwrap(), serde_json::Value::Null);
+    fn typed_with_args(
+        name: &str,
+        args: Vec<moonproof_runtime_ir::ir::Argument>,
+    ) -> TypedContractIR {
+        use moonproof_codegen_core::ContentAddressedManifest;
+        use moonproof_runtime_ir::ir::{Constructor, RuntimeIr, StateValue, Statement};
+        let runtime_ir = RuntimeIr {
+            schema_version: 1,
+            compiler_version: "test".into(),
+            language_version: "test".into(),
+            runtime_version: "test".into(),
+            ledger: Vec::new(),
+            witnesses: Vec::new(),
+            natives: Vec::new(),
+            circuits: Vec::new(),
+            descriptors: Default::default(),
+            constructor: Constructor {
+                arguments: args,
+                initial_state: StateValue::Null,
+                init_ops: Vec::new(),
+                register_operations: Vec::new(),
+                body: Statement::Noop,
+            },
+            external_contracts: Vec::new(),
+            pure_circuits: Vec::new(),
+        };
+        TypedContractIR {
+            contract_name: name.to_owned(),
+            runtime_ir: std::sync::Arc::new(runtime_ir),
+            descriptor_bindings: Default::default(),
+            manifest: ContentAddressedManifest::default(),
+        }
     }
 
     #[test]
-    fn build_constructor_args_emits_object_when_present() {
+    fn build_constructor_args_returns_null_when_empty() {
+        let s = ContractSection::default();
+        assert!(s.constructor_args.is_empty());
+        let typed = typed_with_args("test", Vec::new());
+        let sentinels = crate::contract_args::NoSentinels;
+        assert_eq!(
+            build_constructor_args(&s, &typed, &sentinels).unwrap(),
+            serde_json::Value::Null
+        );
+    }
+
+    #[test]
+    fn build_constructor_args_encodes_via_descriptor() {
+        use moonproof_runtime_ir::ir::{Argument, IntLit, TypeDescriptor};
+        let mut s = ContractSection::default();
+        s.constructor_args
+            .insert("limit".to_owned(), toml::Value::Integer(1000));
+        let typed = typed_with_args(
+            "test",
+            vec![Argument {
+                name: "limit".into(),
+                arg_type: TypeDescriptor::Uint {
+                    maxval: IntLit::from_u128(u128::from(u64::MAX)),
+                    alignment_bytes: None,
+                },
+            }],
+        );
+        let sentinels = crate::contract_args::NoSentinels;
+        let v = build_constructor_args(&s, &typed, &sentinels).unwrap();
+        assert_eq!(v, serde_json::json!(1000u64));
+    }
+
+    #[test]
+    fn build_constructor_args_rejects_extras_when_descriptors_empty() {
         let mut s = ContractSection::default();
         s.constructor_args
             .insert("admin".to_owned(), toml::Value::String("0xdead".into()));
-        s.constructor_args
-            .insert("limit".to_owned(), toml::Value::Integer(1000));
-        let v = build_constructor_args(&s).unwrap();
-        assert_eq!(v["admin"], "0xdead");
-        assert_eq!(v["limit"], 1000);
+        let typed = typed_with_args("test", Vec::new());
+        let sentinels = crate::contract_args::NoSentinels;
+        assert!(build_constructor_args(&s, &typed, &sentinels).is_err());
+    }
+
+    #[test]
+    fn build_constructor_args_rejects_missing_arg() {
+        use moonproof_runtime_ir::ir::{Argument, TypeDescriptor};
+        let s = ContractSection::default();
+        let typed = typed_with_args(
+            "test",
+            vec![Argument {
+                name: "missing".into(),
+                arg_type: TypeDescriptor::Boolean,
+            }],
+        );
+        let sentinels = crate::contract_args::NoSentinels;
+        assert!(build_constructor_args(&s, &typed, &sentinels).is_err());
     }
 
     #[test]

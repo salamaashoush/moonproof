@@ -171,6 +171,20 @@ pub fn encode_argument(
     encode_value(descriptor, literal, sentinels)
 }
 
+/// Encode a JSON value against `descriptor` — used by the
+/// constructor-args path which pulls structured TOML values out of
+/// `moonproof.toml`.  Strings are re-routed through the CLI string
+/// encoder so a `[contracts.foo.constructor_args] admin =
+/// "@wallet"` stanza expands sentinels just like a `--field`
+/// override would.
+pub fn encode_json_argument(
+    descriptor: &TypeDescriptor,
+    raw: Value,
+    sentinels: &dyn SentinelContext,
+) -> Result<Value> {
+    coerce_json(descriptor, raw, sentinels)
+}
+
 fn resolve_sentinel(
     raw: &str,
     descriptor: &TypeDescriptor,
