@@ -11,6 +11,7 @@ members = [
     "crates/runtime-ir",
     "crates/codegen-core",
     "crates/codegen-rust",
+    "crates/codegen-build",
     "crates/test-fixtures",
     "crates/app",
     "crates/keystore",
@@ -42,6 +43,7 @@ moonproof-runtime = { path = "crates/runtime" }
 moonproof-runtime-ir = { path = "crates/runtime-ir" }
 moonproof-codegen-core = { path = "crates/codegen-core" }
 moonproof-codegen-rust = { path = "crates/codegen-rust" }
+moonproof-codegen-build = { path = "crates/codegen-build" }
 
 # Filesystem watcher used by `moonproof codegen --watch` to re-run
 # emission on .compact / runtime-ir.json edits.

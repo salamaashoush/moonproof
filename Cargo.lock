@@ -8111,6 +8111,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "moonproof-codegen-build"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "moonproof-codegen-core",
+ "moonproof-codegen-rust",
+ "moonproof-runtime-ir",
+ "serde",
+ "tempfile",
+ "toml 0.9.12+spec-1.1.0",
+]
+
+[[package]]
 name = "moonproof-codegen-core"
 version = "0.1.0"
 dependencies = [

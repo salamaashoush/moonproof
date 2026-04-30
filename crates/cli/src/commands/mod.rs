@@ -4,6 +4,7 @@ use anyhow::Result;
 
 use crate::cli::{Cli, Command};
 
+mod build;
 mod codegen;
 mod completions;
 mod config;
@@ -40,5 +41,6 @@ pub fn dispatch(cli: Cli) -> Result<()> {
         Command::Faucet(args) => faucet::run(args, no_keychain),
         Command::Codegen(args) => codegen::run(args),
         Command::Contract(args) => contract::run(args),
+        Command::Build(args) => build::run(args),
     }
 }

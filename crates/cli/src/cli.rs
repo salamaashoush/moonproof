@@ -75,6 +75,8 @@ pub enum Command {
     Codegen(CodegenArgs),
     /// Manage Compact contracts in the project.
     Contract(ContractArgs),
+    /// Compile contracts, regenerate bindings, and run cargo build.
+    Build(BuildArgs),
     /// Generate shell completion scripts.
     Completions(CompletionsArgs),
     /// Print version, build, and toolchain identity.
@@ -213,6 +215,21 @@ pub struct ContractNewArgs {
     /// Skip the first compactc + codegen + `cargo check` pass.
     #[arg(long = "no-compile")]
     pub no_compile: bool,
+}
+
+// ---------- build ----------
+
+#[derive(Debug, Args)]
+pub struct BuildArgs {
+    /// Restrict to one named contract from `[contracts.*]`.
+    #[arg(long = "contract")]
+    pub contract: Option<String>,
+    /// Skip the codegen step.
+    #[arg(long = "no-codegen")]
+    pub no_codegen: bool,
+    /// Skip the trailing `cargo build`.
+    #[arg(long = "no-cargo")]
+    pub no_cargo: bool,
 }
 
 // ---------- codegen ----------

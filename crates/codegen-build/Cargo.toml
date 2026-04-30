@@ -1,0 +1,22 @@
+[package]
+name        = "moonproof-codegen-build"
+version.workspace     = true
+edition.workspace     = true
+authors.workspace     = true
+license.workspace     = true
+repository.workspace  = true
+description = "Project build.rs helper that walks [contracts.*] in moonproof.toml, runs the in-process Rust emitter for each contract, and writes generated source into Cargo's OUT_DIR."
+
+[lints]
+workspace = true
+
+[dependencies]
+moonproof-codegen-core = { workspace = true }
+moonproof-codegen-rust = { workspace = true }
+moonproof-runtime-ir   = { workspace = true }
+serde                  = { workspace = true }
+toml                   = { workspace = true }
+anyhow                 = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
