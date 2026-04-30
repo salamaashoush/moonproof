@@ -1,0 +1,46 @@
+//! Diagnostic dump test — writes the emitted source for `counter`
+//! into a tempfile and prints the path so a human can inspect it
+//! locally with `cargo test --test dump -- --nocapture`.
+
+use std::path::PathBuf;
+
+use moonproof_codegen_core::load_typed_contract_ir;
+use moonproof_codegen_rust::emit;
+
+fn fixture_dir(name: &str) -> PathBuf {
+    let mut p = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    p.pop();
+    p.push("test-fixtures/contracts");
+    p.push(name);
+    p
+}
+
+#[test]
+fn counter_emit_round_trips_through_syn() {
+    let typed = load_typed_contract_ir("counter", &fixture_dir("counter")).unwrap();
+    let out = emit(&typed).unwrap();
+    // Re-parse the formatted output through syn — proves nothing is
+    // lexically broken.  The compile-time correctness gate runs in
+    // the snapshot+real-compile crate (separate test).
+    let _: syn::File = syn::parse_str(&out.source).unwrap_or_else(|e| {
+        panic!(
+            "emitted counter source does not re-parse: {e}\n{}",
+            out.source
+        )
+    });
+}
+
+#[test]
+fn every_fixture_emits_and_reparses() {
+    for name in ["counter", "mint", "vault", "registry"] {
+        let typed = load_typed_contract_ir(name, &fixture_dir(name)).unwrap();
+        let out = emit(&typed).unwrap();
+        let _: syn::File = syn::parse_str(&out.source)
+            .unwrap_or_else(|e| panic!("{name} source did not re-parse: {e}"));
+        assert!(
+            out.source.lines().count() > 50,
+            "{name}: emitted source looks suspiciously small ({} lines)",
+            out.source.lines().count()
+        );
+    }
+}

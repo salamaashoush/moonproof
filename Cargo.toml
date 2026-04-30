@@ -10,6 +10,7 @@ members = [
     "crates/runtime",
     "crates/runtime-ir",
     "crates/codegen-core",
+    "crates/codegen-rust",
     "crates/test-fixtures",
     "crates/app",
     "crates/keystore",
@@ -40,6 +41,7 @@ moonproof-wallet = { path = "crates/wallet" }
 moonproof-runtime = { path = "crates/runtime" }
 moonproof-runtime-ir = { path = "crates/runtime-ir" }
 moonproof-codegen-core = { path = "crates/codegen-core" }
+moonproof-codegen-rust = { path = "crates/codegen-rust" }
 moonproof-keystore = { path = "crates/keystore" }
 moonproof-test-fixtures = { path = "crates/test-fixtures" }
 
@@ -162,6 +164,25 @@ vergen-gix = { version = "=9.1.0", features = ["build", "cargo", "rustc"] }
 # Benchmarking framework. Used by crates/cli/benches/ and any future
 # perf-budget gates per RFC 0002 §"Performance budget".
 criterion = { version = "0.5", features = ["html_reports"] }
+
+# Source-code generation toolchain — used by `crates/codegen-rust` to
+# emit per-contract typed bindings from runtime-ir.json.  `quote` +
+# `proc-macro2` build the TokenStream; `syn` parses dynamic
+# Rust-expression strings (field types like `[u8; 32]`, custom
+# struct names) into typed AST nodes; `prettyplease` formats the
+# output deterministically across hosts.
+quote        = "1"
+proc-macro2  = "1"
+syn          = { version = "2", features = ["full", "extra-traits", "parsing"] }
+prettyplease = "0.2"
+
+# Snake-case / Camel-case transformations for method-name
+# generation from camelCase IR identifiers.
+heck = "0.5"
+
+# Snapshot testing for the codegen emitter — committed expected
+# output per fixture.
+insta = { version = "1", features = ["yaml", "json"] }
 
 # GUI
 dioxus = { version = "0.7", features = ["router"] }

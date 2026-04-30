@@ -1,0 +1,32 @@
+[package]
+name        = "moonproof-codegen-rust"
+version.workspace     = true
+edition.workspace     = true
+authors.workspace     = true
+license.workspace     = true
+repository.workspace  = true
+description = "In-process Rust emitter that turns a TypedContractIR (from moonproof-codegen-core) into idiomatic per-contract typed bindings — deploy / join free fns, typed circuit methods, and a typed ledger reader."
+
+[lints]
+workspace = true
+
+[dependencies]
+moonproof-codegen-core = { workspace = true }
+moonproof-runtime-ir   = { workspace = true }
+quote                  = { workspace = true }
+proc-macro2            = { workspace = true }
+syn                    = { workspace = true }
+prettyplease           = { workspace = true }
+heck                   = { workspace = true }
+serde_json             = { workspace = true }
+sha2                   = { workspace = true }
+hex                    = { workspace = true }
+thiserror              = { workspace = true }
+
+[dev-dependencies]
+insta            = { workspace = true }
+moonproof-runtime = { workspace = true }
+serde_json       = { workspace = true }
+rand             = { workspace = true }
+tokio            = { workspace = true }
+tempfile         = { workspace = true }
