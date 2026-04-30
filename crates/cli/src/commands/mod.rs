@@ -4,6 +4,7 @@ use anyhow::Result;
 
 use crate::cli::{Cli, Command};
 
+mod codegen;
 mod completions;
 mod config;
 mod dev;
@@ -36,5 +37,6 @@ pub fn dispatch(cli: Cli) -> Result<()> {
         Command::Doctor(args) => doctor::run(args),
 
         Command::Faucet(args) => faucet::run(args, no_keychain),
+        Command::Codegen(args) => codegen::run(args),
     }
 }

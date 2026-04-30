@@ -42,6 +42,10 @@ moonproof-runtime = { path = "crates/runtime" }
 moonproof-runtime-ir = { path = "crates/runtime-ir" }
 moonproof-codegen-core = { path = "crates/codegen-core" }
 moonproof-codegen-rust = { path = "crates/codegen-rust" }
+
+# Filesystem watcher used by `moonproof codegen --watch` to re-run
+# emission on .compact / runtime-ir.json edits.
+notify = "8"
 moonproof-keystore = { path = "crates/keystore" }
 moonproof-test-fixtures = { path = "crates/test-fixtures" }
 

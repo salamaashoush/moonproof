@@ -306,6 +306,7 @@ mod tests {
             }),
             dev: None,
             contracts: BTreeMap::new(),
+            codegen: None,
         }
     }
 

@@ -71,6 +71,8 @@ pub enum Command {
     Doctor(DoctorArgs),
     /// Read, write, and inspect layered moonproof configuration.
     Config(ConfigArgs),
+    /// Emit typed Rust bindings for the project's contracts.
+    Codegen(CodegenArgs),
     /// Generate shell completion scripts.
     Completions(CompletionsArgs),
     /// Print version, build, and toolchain identity.
@@ -177,6 +179,45 @@ pub enum ConfigPathScope {
     Project,
     User,
     Effective,
+}
+
+#[derive(Copy, Clone, Debug, PartialEq, Eq, ValueEnum)]
+#[value(rename_all = "lowercase")]
+pub enum CodegenLang {
+    Rust,
+}
+
+// ---------- codegen ----------
+
+#[derive(Debug, Args)]
+pub struct CodegenArgs {
+    /// Target language for the emitted bindings.  Only `rust` ships
+    /// today; other languages land alongside their FFI bindings.
+    #[arg(long = "lang", value_enum, default_value_t = CodegenLang::Rust)]
+    pub lang: CodegenLang,
+
+    /// Restrict emission to one named contract from `[contracts.*]`
+    /// in moonproof.toml.  When omitted, every declared contract
+    /// emits.
+    #[arg(long = "contract")]
+    pub contract: Option<String>,
+
+    /// Where to write generated source.  Defaults to
+    /// `[codegen] out_dir` (which itself defaults to `src/contracts/`).
+    #[arg(long = "out")]
+    pub out: Option<PathBuf>,
+
+    /// Compare the about-to-emit IR against the committed
+    /// `<name>.ir.lock.json` for each contract.  Exits non-zero on
+    /// any structural change without writing anything.
+    #[arg(long = "check", conflicts_with = "watch")]
+    pub check: bool,
+
+    /// Re-run codegen whenever a contract's `runtime-ir.json` /
+    /// `manifest.toml` / `.compact` source changes.  Blocks until
+    /// interrupted.
+    #[arg(long = "watch", conflicts_with = "check")]
+    pub watch: bool,
 }
 
 // ---------- init ----------

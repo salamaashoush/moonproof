@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Config {
     pub project: Option<ProjectSection>,
@@ -19,6 +19,7 @@ pub struct Config {
     pub dev: Option<DevSection>,
     #[serde(default)]
     pub contracts: BTreeMap<String, ContractSection>,
+    pub codegen: Option<CodegenSection>,
 }
 
 #[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -80,10 +81,38 @@ pub struct AccountSection {
     pub keystore: Option<String>,
 }
 
-#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
 pub struct ContractSection {
+    /// Path to the `.compact` source.  Used by `moonproof build` to
+    /// drive `compactc`.
     pub source: Option<String>,
+    /// Directory holding compactc output for this contract.  Defaults
+    /// to `zk/<name>/` when absent (the layout `compactc <src>
+    /// --output zk/<name>` produces).  Codegen reads
+    /// `runtime-ir.json` + `manifest.toml` + the keys/zkir
+    /// subdirectories from here.
+    pub output_dir: Option<String>,
+    /// Optional inline TOML map of constructor argument values.  Read
+    /// at deploy time and decoded against the IR's
+    /// `constructor.arguments` shape.  Empty for contracts with no
+    /// constructor args.
+    #[serde(default)]
+    pub constructor_args: BTreeMap<String, toml::Value>,
+}
+
+#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct CodegenSection {
+    /// When `true`, `moonproof codegen` writes generated Rust source
+    /// directly into the project (`out_dir`, default
+    /// `src/contracts/`).  When `false` (the default), only the
+    /// build.rs path emits — into Cargo's `OUT_DIR` so generated
+    /// source stays out of git.
+    pub commit: Option<bool>,
+    /// Where to write committed output when `commit = true`.  Default
+    /// `src/contracts/`.
+    pub out_dir: Option<String>,
 }
 
 /// Built-in defaults used when neither the project nor user layer
@@ -117,6 +146,7 @@ pub fn defaults() -> Config {
             accounts: BTreeMap::new(),
         }),
         contracts: BTreeMap::new(),
+        codegen: None,
     }
 }
 

@@ -18,6 +18,11 @@ moonproof-wallet = { workspace = true }
 moonproof-prover = { workspace = true }
 moonproof-indexer-client = { workspace = true }
 moonproof-node-client = { workspace = true }
+moonproof-runtime = { workspace = true }
+moonproof-runtime-ir = { workspace = true }
+moonproof-codegen-core = { workspace = true }
+moonproof-codegen-rust = { workspace = true }
+notify = { workspace = true }
 midnight-zswap = { workspace = true }
 midnight-transient-crypto = { workspace = true }
 midnight-serialize = { workspace = true }

@@ -23,6 +23,7 @@
 pub mod error;
 pub mod ir;
 pub mod load;
+pub mod lock;
 pub mod manifest;
 pub mod protocol;
 pub mod types;
