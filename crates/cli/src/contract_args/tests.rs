@@ -230,6 +230,40 @@ fn contract_arg_hard_errors_without_sentinel() {
         err,
         super::encode::EncodeError::NotCallable { .. }
     ));
+    let msg = format!("{err}");
+    assert!(
+        msg.contains("@contract:<name>"),
+        "error must point at the sentinel: {msg}",
+    );
+}
+
+#[test]
+fn contract_arg_resolves_via_contract_sentinel() {
+    use std::collections::BTreeMap;
+
+    use super::CallSentinels;
+    use super::WalletKeys;
+
+    let mut by_net = BTreeMap::new();
+    by_net.insert("counter".to_owned(), [0xcc; 32]);
+    let mut contracts = BTreeMap::new();
+    contracts.insert("undeployed".to_owned(), by_net);
+    let ctx = CallSentinels {
+        primary: WalletKeys {
+            coin_pk: [0; 32],
+            enc_pk: [0; 32],
+        },
+        named_wallets: BTreeMap::new(),
+        contracts,
+        current_network: "undeployed".into(),
+        block_ts_secs: 0,
+    };
+    let d = TypeDescriptor::Contract {
+        name: "Counter".into(),
+        circuits: Vec::new(),
+    };
+    let v = encode_argument(&d, "@contract:counter", &ctx).unwrap();
+    assert_eq!(v, json!("cc".repeat(32)));
 }
 
 // ---------------------------------------------------------------------------
