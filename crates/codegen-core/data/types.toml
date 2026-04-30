@@ -1,0 +1,45 @@
+# Compact `TypeDescriptor` → Rust binding table.
+#
+# Versioned: `schema-version` ticks when the table's contract changes
+# in ways consumers must adapt to (column add/rename/remove). Bumps go
+# with a workspace-wide regression sweep.
+#
+# Recursive descriptors (Bytes / Vector / Tuple / Struct / Enum / Cell /
+# Counter / Map / Set / List / MerkleTree) compose from this table —
+# the resolver in `crates/codegen-core/src/types.rs` interpolates child
+# bindings; only the leaf rules live here.
+
+schema-version = 1
+
+# `Uint<0..N>` ladder.  Resolver picks the smallest rung whose `max`
+# ≥ the descriptor's `maxval`.  Bounds beyond u128 hard-error today
+# (Compact's largest fixed-width unsigned is `Uint<128>`).
+[[uint_ladder]]
+max  = "255"
+rust = "u8"
+
+[[uint_ladder]]
+max  = "65535"
+rust = "u16"
+
+[[uint_ladder]]
+max  = "4294967295"
+rust = "u32"
+
+[[uint_ladder]]
+max  = "18446744073709551615"
+rust = "u64"
+
+[[uint_ladder]]
+max  = "340282366920938463463374607431768211455"
+rust = "u128"
+
+[primitives]
+# Plain `Boolean` descriptor.
+boolean = "bool"
+# BLS-12-381 scalar at the boundary — opaque 32 bytes.  Arithmetic
+# semantics live inside the circuit; the host only ships the bytes.
+field = "[u8; 32]"
+# Ledger-side `Counter` — a monotonically-increasing u64 in moonproof's
+# runtime.  Reads return the latest u64 value.
+counter = "u64"

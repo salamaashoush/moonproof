@@ -1,0 +1,75 @@
+//! Error type for codegen-core.
+
+use std::path::PathBuf;
+
+use thiserror::Error;
+
+#[derive(Debug, Error)]
+pub enum CodegenError {
+    #[error("io error reading {path}: {source}")]
+    Io {
+        path: PathBuf,
+        #[source]
+        source: std::io::Error,
+    },
+
+    #[error("runtime-ir parse error: {0}")]
+    Ir(#[from] moonproof_runtime_ir::IrError),
+
+    #[error("types.toml parse error: {0}")]
+    TypesToml(#[from] toml::de::Error),
+
+    #[error("manifest.toml parse error at {path}: {source}")]
+    Manifest {
+        path: PathBuf,
+        #[source]
+        source: toml::de::Error,
+    },
+
+    #[error(
+        "manifest digest mismatch for {circuit}.{kind}: \
+         declared {declared}, computed {computed} from {path}"
+    )]
+    ManifestDigestMismatch {
+        circuit: String,
+        kind: &'static str,
+        declared: String,
+        computed: String,
+        path: PathBuf,
+    },
+
+    #[error(
+        "no Uint binding for maxval {maxval} — Compact's largest \
+         fixed-width unsigned is Uint<128>; types.toml ladder ends at u128"
+    )]
+    UintOutOfRange { maxval: String },
+
+    #[error("type descriptor {variant} is not yet supported by codegen-core")]
+    UnsupportedDescriptor { variant: &'static str },
+
+    #[error(
+        "duplicate Struct descriptor name '{name}' with different field \
+         shapes (descriptors {first_id} and {second_id}). \
+         Codegen-core mangled the second occurrence to keep the contract \
+         well-formed; Phase B is expected to emit both shapes."
+    )]
+    StructNameCollision {
+        name: String,
+        first_id: String,
+        second_id: String,
+    },
+
+    #[error(
+        "manifest is missing entries for circuit '{circuit}' \
+         (expected {expected:?})"
+    )]
+    ManifestMissingCircuit {
+        circuit: String,
+        expected: &'static [&'static str],
+    },
+
+    #[error("contract directory {0} has no readable runtime-ir.json")]
+    NoRuntimeIr(PathBuf),
+}
+
+pub type Result<T> = std::result::Result<T, CodegenError>;

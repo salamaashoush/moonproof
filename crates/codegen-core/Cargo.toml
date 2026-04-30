@@ -1,0 +1,27 @@
+[package]
+name        = "moonproof-codegen-core"
+version.workspace     = true
+edition.workspace     = true
+authors.workspace     = true
+license.workspace     = true
+repository.workspace  = true
+description = "Stage-1 codegen core: loads runtime-ir.json, runs the type-mapping table, embeds content-addressed manifest digests, and produces a TypedContractIR bundle for downstream emitters."
+
+[lints]
+workspace = true
+
+[dependencies]
+moonproof-runtime-ir = { workspace = true }
+ethnum     = { workspace = true }
+serde      = { workspace = true }
+serde_json = { workspace = true }
+thiserror  = { workspace = true }
+hex        = { workspace = true }
+sha2       = { workspace = true }
+toml       = { workspace = true }
+indexmap   = { version = "2", features = ["serde"] }
+
+[dev-dependencies]
+moonproof-test-fixtures = { workspace = true }
+tempfile = { workspace = true }
+ethnum = { workspace = true }
