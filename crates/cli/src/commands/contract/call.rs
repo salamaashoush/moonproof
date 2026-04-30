@@ -459,6 +459,24 @@ fn apply_coin_overrides(
         options
             .struct_overrides
             .insert("QualifiedShieldedCoinInfo".to_owned(), qualified);
+        // Also derive a fresh `ShieldedCoinInfo` from the same coin —
+        // for deposit-style circuits whose arg is the contract-side
+        // freshly-emitted coin descriptor (different nonce, same
+        // color/value).  When the circuit reads QualifiedShieldedCoinInfo
+        // (withdraw) the encoder ignores this slot.
+        let mut fresh_nonce = [0u8; 32];
+        {
+            use rand::RngCore;
+            rand::thread_rng().fill_bytes(&mut fresh_nonce);
+        }
+        let fresh = serde_json::json!({
+            "nonce": hex::encode(fresh_nonce),
+            "color": hex::encode(qcoin.type_.0 .0),
+            "value": qcoin.value,
+        });
+        options
+            .struct_overrides
+            .insert("ShieldedCoinInfo".to_owned(), fresh);
     } else if let (Some(value_str), Some(color)) = (args.coin_value.as_deref(), color_hex.clone()) {
         // Fresh-coin descriptor for `deposit(coin: ShieldedCoinInfo)`
         // and similar.  Generate a random nonce — the wallet that owns
