@@ -1358,6 +1358,64 @@ Every override fills a `Struct` arg slot via
 become unnecessary and arity is checked against the
 non-auto-filled count.
 
+### Wallet-side input plumbing — balancing `receiveShielded`
+
+Compact's standard-library `receiveShielded(coin)` only emits an
+`Output(Contract(self))` from the contract circuit body — no matching
+input.  When a wallet calls a deposit-style circuit (e.g.
+`vault.deposit`) the **caller** must supply the user-owned `Input`
+that balances that output, otherwise the node rejects the tx as an
+unbalanced offer.
+
+The plumbing has three layers:
+
+1. **`UnprovenCallTxOptions::extra_zswap_user_inputs:
+   Vec<RuntimeShieldedInput>`** — per-call override on the runtime's
+   call-tx builder.  `RuntimeShieldedInput` is moonproof's re-export
+   of `midnight_zswap::Input<ProofPreimage, InMemoryDB>`, so callers
+   don't take a direct dependency on the upstream zswap crate.
+2. **`CallOptions::extra_zswap_user_inputs`** — same field on the
+   higher-level `CircuitCallTx::call` interface.  Both option structs
+   ship `Default` impls so existing call sites use struct-update
+   syntax (`..CallOptions::default()`); adding the field doesn't
+   ripple through unrelated tests.
+3. **CLI `--coin <idx>`** — when the user picks one of their tracked
+   shielded coins, `commands/contract/call.rs` calls
+   `midnight_zswap::local::State::spend(rng, secret_keys, qcoin,
+   Some(0))` to produce a user-owned
+   `Input::new_from_secret_key` carrying its merkle proof, and threads
+   the result through `CallOptions::extra_zswap_user_inputs`.  The
+   same flag also derives a fresh `ShieldedCoinInfo` (matching color/
+   value, fresh nonce) for the deposit circuit's contract-emitted
+   output — both halves are required for the offer to balance.
+
+The runtime splices `extra_zswap_user_inputs` into the offer's input
+list **after** `zswap_state_to_offer` runs, so an extra cannot
+accidentally pair with a co-located contract-emitted output and
+become a transient.  `Offer::new(merged_inputs, outputs, transients)`
+returns `None` only when every list is empty; the runtime surfaces
+that case as a clear `Provider` error rather than silently producing
+a no-op offer.
+
+Live-verified surface:
+```
+moonproof contract call vault deposit --coin 0
+  → vault.deposit: tx 7a835a32… (block 947) status SUCCESS
+```
+The chain previously rejected the same call as `transaction rejected
+as invalid by node`; with the wallet input spliced in the offer
+balances and the kernel transient consumes the contract-emitted
+output.
+
+Withdraw (`vault.withdraw --coin <i> --recipient @wallet <value>`)
+needs the contract's view of its own coin (a
+`QualifiedShieldedCoinInfo` whose `mt_index` is from the contract-
+side merkle tree, not the wallet's).  That tracking surface is a
+separate slice — the contract-owned coin enumerator hasn't been
+shipped yet.  Once it lands, withdraw drops in over the same
+`extra_zswap_user_inputs` plumbing (the spent input is contract-
+owned; the new fresh output is user-recipient).
+
 ### Witness backends
 
 Two layered backends, picked per call.  Order:

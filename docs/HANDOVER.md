@@ -2,9 +2,33 @@
 
 > **Read [RULES.md](RULES.md) and [VISION.md](VISION.md) first.** RULES are non-negotiable. VISION is the big picture. This file is the live "where are we right now" snapshot — updated continuously during a session, finalized at session end.
 
-**Last updated**: 2026-04-30 — full CLI coverage of every TypeDescriptor / sentinel / coin scenario / witness flavor / cross-contract call / ledger storage shipped.  Constructor args go through the same encoder.  E2E test crate gates the live-harness path behind `MOONPROOF_E2E_PROJECT`.
+**Last updated**: 2026-04-30 — vault-deposit wire-shape fix shipped.  The call-tx pipeline now accepts wallet-side shielded inputs via `extra_zswap_user_inputs` and splices them into the offer the contract-side translator builds; `moonproof contract call vault deposit --coin <idx>` lands live (previously rejected by the node as an unbalanced offer).
 
-## Current state — universal CLI surface shipped
+## Latest — vault deposit / withdraw
+
+**Workspace tests**: 928 passing, 0 failed, 26 ignored.  fmt clean.  Pre-existing clippy errors in `xtask` + `runtime-ir` + `wallet` + `runtime`'s `codegen_support`/`ir/interp` unchanged.
+
+**Shipped this session** (commits `938ae81` ← `601fcaa` ← `3a977c8` ← `edc40e9` ← `8c6830f` ← prior tip):
+
+- `UnprovenCallTxOptions` and `CallOptions` gained `extra_zswap_user_inputs: Vec<RuntimeShieldedInput>` plus `Default` impls; existing call sites use `..Default::default()` struct-update syntax so adding fields doesn't ripple through unrelated tests.  `RuntimeShieldedInput` re-exports `midnight_zswap::Input<ProofPreimage, InMemoryDB>` so callers don't take a direct dependency on the upstream zswap crate.
+- `create_unproven_call_tx_from_initial_states` splices the extras into the offer **after** `zswap_state_to_offer` runs (so an extra can't accidentally pair with a co-located contract output and become a transient).  Surfaces a clear `Provider` error if `Offer::new` collapses to `None`.  Unit test (`unproven_call_tx::tests::extra_zswap_user_inputs_appear_in_serialized_offer`) round-trips a real `Input` from `ZswapLocalState::spend` through to `guaranteed_coins.inputs`.
+- New regression test crate-test `vault_deposit_balanced_offer.rs` — drives the full pipeline against the vault fixture with both halves: spliced wallet input + contract-emitted output.  Pins the wire shape; a regression here means the chain rejects vault deposits as "unbalanced" again.
+- CLI: `commands/contract/call.rs` calls `midnight_zswap::local::State::spend` when `--coin <idx>` is set, threads the user-owned `Input` through `CallOptions::extra_zswap_user_inputs`.  `apply_coin_overrides` also derives a fresh `ShieldedCoinInfo` (same color/value, fresh nonce) from the picked coin so deposit-style circuits whose arg is `ShieldedCoinInfo` get the contract-emitted descriptor without a separate `--coin-color`/`--coin-value` pair.
+- Live-verified on the localdev harness:
+  ```
+  $ moonproof contract call mint mint @domain:test 5000 @nonce @wallet
+    mint.mint:    tx 28922a41… (block 902) SUCCESS
+  $ moonproof wallet coins
+    idx 0  color f4c32bc3…  value 5000  mt_index 29  live
+  $ moonproof contract call vault deposit --coin 0
+    vault.deposit: tx 7a835a32… (block 947) SUCCESS  ← previously: "transaction rejected as invalid by node"
+  ```
+
+**Known gap** — `vault.withdraw --coin <i>` is not yet live-verifiable: the wallet's `--coin` picker walks the wallet's tracked shielded coins, but `withdraw(qcoin: QualifiedShieldedCoinInfo, ...)` needs the **contract**'s view of its own coin (`mt_index` from the contract-side merkle tree, not the wallet's).  The wire-shape plumbing is all there — the same `extra_zswap_user_inputs` slot accepts contract-owned `Input`s — but the CLI surface to enumerate contract-owned coins hasn't been shipped.  That's a separate slice.
+
+**RFC 0004** — gained a "Wallet-side input plumbing — balancing `receiveShielded`" subsection under the CLI-side IR driver section documenting the three-layer surface (`UnprovenCallTxOptions` field → `CallOptions` field → CLI `--coin` plumbing) and the live-verified deposit trace.
+
+## Prior state — universal CLI surface shipped
 
 **Workspace tests**: 924 passing, 0 failed, 26 ignored.  fmt clean.  Pre-existing clippy errors in `xtask` + `runtime-ir` + `wallet` unchanged from prior sessions.  No new clippy errors in the contract-args / sentinel / witness / coin-picker / read paths.
 
