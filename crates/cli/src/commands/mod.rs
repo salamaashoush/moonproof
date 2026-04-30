@@ -7,6 +7,7 @@ use crate::cli::{Cli, Command};
 mod codegen;
 mod completions;
 mod config;
+mod contract;
 mod dev;
 mod doctor;
 mod faucet;
@@ -38,5 +39,6 @@ pub fn dispatch(cli: Cli) -> Result<()> {
 
         Command::Faucet(args) => faucet::run(args, no_keychain),
         Command::Codegen(args) => codegen::run(args),
+        Command::Contract(args) => contract::run(args),
     }
 }

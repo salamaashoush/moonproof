@@ -73,6 +73,8 @@ pub enum Command {
     Config(ConfigArgs),
     /// Emit typed Rust bindings for the project's contracts.
     Codegen(CodegenArgs),
+    /// Manage Compact contracts in the project.
+    Contract(ContractArgs),
     /// Generate shell completion scripts.
     Completions(CompletionsArgs),
     /// Print version, build, and toolchain identity.
@@ -185,6 +187,32 @@ pub enum ConfigPathScope {
 #[value(rename_all = "lowercase")]
 pub enum CodegenLang {
     Rust,
+}
+
+// ---------- contract ----------
+
+#[derive(Debug, Args)]
+pub struct ContractArgs {
+    #[command(subcommand)]
+    pub command: ContractCommand,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum ContractCommand {
+    /// Scaffold a new `.compact` source + register it in moonproof.toml.
+    New(ContractNewArgs),
+}
+
+#[derive(Debug, Args)]
+pub struct ContractNewArgs {
+    /// Contract identifier — also the `[contracts.<name>]` key.
+    pub name: String,
+    /// Built-in template ID or path to a local file / HTTPS URL.
+    #[arg(long = "template", default_value = "counter")]
+    pub template: String,
+    /// Skip the first compactc + codegen + `cargo check` pass.
+    #[arg(long = "no-compile")]
+    pub no_compile: bool,
 }
 
 // ---------- codegen ----------
