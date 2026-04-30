@@ -241,6 +241,25 @@ pub struct ContractCallArgs {
     /// the IR and exit without submitting a transaction.
     #[arg(long = "show-signature")]
     pub show_signature: bool,
+    /// `--witness <name>=<value>` — supply a constant return value
+    /// for the named witness.  Repeatable; covers
+    /// "witness reads private state, doesn't mutate it".
+    #[arg(long = "witness", value_parser = parse_kv)]
+    pub witnesses: Vec<(String, String)>,
+    /// `--witnesses-script <path>` — child-process witness backend
+    /// speaking JSON-line stdio (one request per call on stdin, one
+    /// response on stdout).
+    #[arg(long = "witnesses-script", conflicts_with = "witnesses_cdylib")]
+    pub witnesses_script: Option<PathBuf>,
+    /// `--witnesses-cdylib <path>` — `dlopen`'d cdylib backend
+    /// exporting `extern "C" fn moonproof_witness(name, name_len,
+    /// args, args_len, ps, ps_len, out, out_cap) -> u32`.
+    #[arg(long = "witnesses-cdylib", conflicts_with = "witnesses_script")]
+    pub witnesses_cdylib: Option<PathBuf>,
+    /// `--private-state <json>` — initial private state passed into
+    /// the call (default `null`).
+    #[arg(long = "private-state")]
+    pub private_state: Option<String>,
     /// `--coin <index>` — pick the live shielded coin at the given
     /// `mt_index`-tracked position; populates a
     /// `QualifiedShieldedCoinInfo`-shaped argument from the wallet's

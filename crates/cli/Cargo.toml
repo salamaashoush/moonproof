@@ -22,6 +22,7 @@ moonproof-runtime = { workspace = true }
 moonproof-runtime-ir = { workspace = true }
 moonproof-codegen-core = { workspace = true }
 moonproof-codegen-rust = { workspace = true }
+moonproof-witness-adapters = { workspace = true }
 notify = { workspace = true }
 midnight-zswap = { workspace = true }
 midnight-transient-crypto = { workspace = true }

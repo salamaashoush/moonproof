@@ -13,13 +13,15 @@ use moonproof_runtime::tx_interfaces::CallOptions;
 use moonproof_runtime::types::CircuitId;
 use moonproof_runtime::{
     find_deployed_contract, FeeBalancingConfig, FindDeployedContractOptions, IrExecutable,
+    NoWitnesses,
 };
+use moonproof_witness_adapters::{CdylibWitnesses, ConstantWitnesses, ScriptWitnesses};
 
 use crate::cli::ContractCallArgs;
 use crate::commands::deploy;
 use crate::config::resolver::resolve;
 use crate::contract_args::{
-    encode_arguments, render_signature, CallSentinels, EncodeOptions, WalletKeys,
+    encode_arguments, render_signature, CallSentinels, CliWitnesses, EncodeOptions, WalletKeys,
 };
 use crate::wallet::{chain, unlock as ks_unlock};
 
@@ -150,17 +152,18 @@ async fn run_async(args: ContractCallArgs) -> Result<()> {
         })?;
     let providers = deploy::build_providers(&session, &contract_dir).await?;
 
+    // Pick witness backend per CLI flags.  Order: cdylib > script >
+    // constant table > none.  The runtime needs a Witnesses impl
+    // even for stateless contracts; NoWitnesses errors loudly if a
+    // circuit unexpectedly invokes one.
+    let witnesses = build_witness_backend(&args, &typed)?;
+
     // Build executable with attached verifier keys.
     let mut exec = IrExecutable::from_path(
         contract_dir.join("compiler/runtime-ir.json"),
-        Arc::new(moonproof_runtime::NoWitnesses),
+        witnesses.clone(),
     )
-    .or_else(|_| {
-        IrExecutable::from_path(
-            contract_dir.join("runtime-ir.json"),
-            Arc::new(moonproof_runtime::NoWitnesses),
-        )
-    })
+    .or_else(|_| IrExecutable::from_path(contract_dir.join("runtime-ir.json"), witnesses.clone()))
     .with_context(|| format!("loading IR executable for `{}`", args.name))?;
     for circuit in &typed.runtime_ir.constructor.register_operations {
         let id = CircuitId::new(circuit.clone());
@@ -215,10 +218,15 @@ async fn run_async(args: ContractCallArgs) -> Result<()> {
     let block_ts = synced.block_ts;
     let ttl = chain::ttl_from(block_ts);
     let fee_balancing = FeeBalancingConfig::new(synced.facade.dust.clone(), dust_sk, block_ts, ttl);
-    // Stateless contracts: pass `Value::Null` as the initial private
-    // state so the runtime's public-only path doesn't bail with
-    // `IncompleteCallTxPrivateStateConfig`.
-    let initial_private_state = if typed.runtime_ir.witnesses.is_empty() {
+    // Initial private state: prefer --private-state, otherwise `null`
+    // for stateless contracts; `None` lets the runtime initialise it
+    // from the executable's default for stateful contracts.
+    let initial_private_state = if let Some(raw) = &args.private_state {
+        Some(
+            serde_json::from_str::<serde_json::Value>(raw)
+                .with_context(|| format!("parsing --private-state JSON `{raw}`"))?,
+        )
+    } else if typed.runtime_ir.witnesses.is_empty() {
         Some(serde_json::Value::Null)
     } else {
         None
@@ -276,6 +284,70 @@ fn parse_address(s: &str) -> Result<ContractAddress> {
         .try_into()
         .map_err(|_| anyhow!("contract address must be 32 bytes; got {}", bytes.len()))?;
     Ok(ContractAddress(HashOutput(arr)))
+}
+
+/// Pick the witness backend the call should use.  Order:
+/// `--witnesses-cdylib` > `--witnesses-script` > `--witness <k>=<v>`
+/// constant table > `NoWitnesses` (errors if any witness fires).
+fn build_witness_backend(
+    args: &ContractCallArgs,
+    typed: &moonproof_codegen_core::TypedContractIR,
+) -> Result<Arc<CliWitnesses>> {
+    use moonproof_runtime_ir::ir::TypeDescriptor;
+
+    if let Some(path) = &args.witnesses_cdylib {
+        let backend = CdylibWitnesses::open(path)
+            .with_context(|| format!("loading cdylib witness backend from {}", path.display()))?;
+        return Ok(Arc::new(CliWitnesses::Cdylib(backend)));
+    }
+    if let Some(path) = &args.witnesses_script {
+        let backend = ScriptWitnesses::spawn(path)
+            .with_context(|| format!("spawning script witness backend at {}", path.display()))?;
+        return Ok(Arc::new(CliWitnesses::Script(backend)));
+    }
+    if !args.witnesses.is_empty() {
+        let mut table = std::collections::BTreeMap::new();
+        for (name, raw) in &args.witnesses {
+            let descriptor = typed
+                .runtime_ir
+                .witnesses
+                .iter()
+                .find(|w| &w.name == name)
+                .map(|w| &w.result_type)
+                .ok_or_else(|| {
+                    anyhow!(
+                        "--witness `{name}` is not declared on contract `{}`; declared witnesses: {}",
+                        typed.contract_name,
+                        typed
+                            .runtime_ir
+                            .witnesses
+                            .iter()
+                            .map(|w| w.name.as_str())
+                            .collect::<Vec<_>>()
+                            .join(", "),
+                    )
+                })?;
+            // Coerce the value through the same encoder the circuit
+            // arg path uses so `--witness round=42` goes through the
+            // Uint coercion, etc.
+            let encoded = crate::contract_args::encode_argument(
+                descriptor,
+                raw,
+                &crate::contract_args::NoSentinels,
+            )
+            .with_context(|| format!("encoding constant for witness `{name}`"))?;
+            // For witnesses returning bytes-shaped data, the
+            // descriptor passes through hex; the runtime expects the
+            // wire-shaped JSON which is what `encode_argument`
+            // produces for these primitives.
+            let _ = TypeDescriptor::Boolean;
+            table.insert(name.clone(), encoded);
+        }
+        return Ok(Arc::new(CliWitnesses::Constant(ConstantWitnesses::new(
+            table,
+        ))));
+    }
+    Ok(Arc::new(CliWitnesses::None(NoWitnesses)))
 }
 
 /// Apply `--coin` / `--coin-color` / `--coin-token` / `--coin-value` /

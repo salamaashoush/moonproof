@@ -16,6 +16,7 @@
 
 mod encode;
 mod sentinels;
+mod witness_select;
 
 #[cfg(test)]
 mod tests;
@@ -26,3 +27,4 @@ pub use encode::{
 pub use sentinels::{
     CallSentinels, NoSentinels, ResolvedSentinel, SentinelContext, SentinelError, WalletKeys,
 };
+pub use witness_select::CliWitnesses;

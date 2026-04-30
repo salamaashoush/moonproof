@@ -8087,6 +8087,7 @@ dependencies = [
  "moonproof-runtime-ir",
  "moonproof-test-fixtures",
  "moonproof-wallet",
+ "moonproof-witness-adapters",
  "notify",
  "rand 0.8.6",
  "regex",
@@ -8480,6 +8481,19 @@ dependencies = [
  "tracing",
  "url",
  "zeroize",
+]
+
+[[package]]
+name = "moonproof-witness-adapters"
+version = "0.1.0"
+dependencies = [
+ "libloading 0.8.9",
+ "moonproof-runtime",
+ "moonproof-runtime-ir",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.18",
 ]
 
 [[package]]
