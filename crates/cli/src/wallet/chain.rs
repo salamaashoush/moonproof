@@ -242,6 +242,10 @@ async fn drain_shielded(
         .await
         .map_err(|e| anyhow!("subscribe to shieldedTransactions: {e}"))?;
     let mut out: Vec<ShieldedTxRaw> = Vec::new();
+    let debug = std::env::var("MOONPROOF_SHIELDED_SYNC_DEBUG")
+        .ok()
+        .as_deref()
+        == Some("1");
     let deadline = tokio::time::Instant::now() + INDEXER_SYNC_TIMEOUT;
     loop {
         let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
@@ -253,14 +257,31 @@ async fn drain_shielded(
             Ok(None) => break,
             Ok(Some(Err(e))) => return Err(anyhow!("shielded subscription error: {e:?}")),
             Ok(Some(Ok(tick))) => {
-                let is_final_progress = tick.is_progress()
-                    && tick.highest_relevant_zswap_end_index == Some(0)
-                    && tick.highest_zswap_end_index.unwrap_or(0) > 0;
-                let drain_done = tick.is_progress()
-                    && tick.highest_relevant_zswap_end_index.is_some()
-                    && tick.highest_relevant_zswap_end_index == tick.highest_zswap_end_index;
+                if debug {
+                    eprintln!(
+                        "  shielded-tick progress={} tx_hash={:?} end_index={:?} highest_zswap={:?} highest_relevant={:?} highest_checked={:?} events={}",
+                        tick.is_progress(),
+                        tick.transaction_hash,
+                        tick.zswap_end_index,
+                        tick.highest_zswap_end_index,
+                        tick.highest_relevant_zswap_end_index,
+                        tick.highest_checked_zswap_end_index,
+                        tick.zswap_ledger_events.len(),
+                    );
+                }
+                // Caught up: indexer reports highest_relevant ==
+                // highest_checked == highest_zswap_end_index — every
+                // event up to the chain tip has been classified for
+                // this viewing key.  The earlier "first progress with
+                // 0 relevant" bail exited prematurely on fresh
+                // sessions.
+                let caught_up = tick.is_progress()
+                    && tick.highest_zswap_end_index.is_some()
+                    && tick.highest_relevant_zswap_end_index
+                        == tick.highest_checked_zswap_end_index
+                    && tick.highest_checked_zswap_end_index == tick.highest_zswap_end_index;
                 out.push(tick);
-                if is_final_progress || drain_done {
+                if caught_up {
                     break;
                 }
             }
