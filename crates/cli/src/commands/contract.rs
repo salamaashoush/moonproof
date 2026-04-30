@@ -194,7 +194,6 @@ fn try_first_compile_pass(
     std::fs::create_dir_all(&out_dir)?;
     let status = Command::new(&compactc)
         .arg(project_root.join(source_rel))
-        .arg("--output")
         .arg(&out_dir)
         .status()
         .with_context(|| format!("invoking {}", compactc.display()))?;

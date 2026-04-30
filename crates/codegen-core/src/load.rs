@@ -22,10 +22,17 @@ use crate::types::{Resolver, TypesTable};
 /// `contract_name` is the user-facing identifier (the `[contracts.<name>]`
 /// key) — drives generated module + struct names.
 pub fn load_typed_contract_ir(contract_name: &str, contract_dir: &Path) -> Result<TypedContractIR> {
-    let ir_path = contract_dir.join("runtime-ir.json");
-    if !ir_path.exists() {
+    // compactc writes `runtime-ir.json` under `<out>/compiler/`; the
+    // committed fixtures put it at `<out>/`.  Accept both.
+    let nested = contract_dir.join("compiler").join("runtime-ir.json");
+    let flat = contract_dir.join("runtime-ir.json");
+    let ir_path = if nested.exists() {
+        nested
+    } else if flat.exists() {
+        flat
+    } else {
         return Err(CodegenError::NoRuntimeIr(contract_dir.to_path_buf()));
-    }
+    };
     let runtime_ir = moonproof_runtime_ir::from_path(&ir_path)?;
     let table = TypesTable::load();
     let mut resolver = Resolver::new(&table);

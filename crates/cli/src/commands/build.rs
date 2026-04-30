@@ -88,7 +88,6 @@ fn compile_one(project_root: &Path, name: &str, section: &ContractSection) -> Re
     std::fs::create_dir_all(&out_dir)?;
     let status = Command::new(&compactc)
         .arg(&source)
-        .arg("--output")
         .arg(&out_dir)
         .status()
         .with_context(|| format!("invoking {}", compactc.display()))?;
