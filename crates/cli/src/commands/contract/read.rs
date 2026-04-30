@@ -64,26 +64,12 @@ async fn run_async(args: ContractReadArgs) -> Result<()> {
     // Locate the field in the IR + identify its storage shape.
     let typed = load_typed_contract_ir(&args.name, &contract_dir)
         .with_context(|| format!("loading typed IR for `{}`", args.name))?;
-    let (field_index, storage) = typed
+    let (field_index, storage_json) = typed
         .runtime_ir
         .ledger
         .iter()
         .enumerate()
-        .find_map(|(i, f)| {
-            if f.name == args.field {
-                let storage = match &f.storage {
-                    serde_json::Value::Object(o) => o
-                        .get("storage")
-                        .and_then(|v| v.as_str())
-                        .map(|s| s.to_owned()),
-                    serde_json::Value::String(s) => Some(s.clone()),
-                    _ => None,
-                };
-                Some((i, storage.unwrap_or_default()))
-            } else {
-                None
-            }
-        })
+        .find_map(|(i, f)| (f.name == args.field).then(|| (i, f.storage.clone())))
         .ok_or_else(|| {
             anyhow!(
                 "ledger field `{}` not found on contract `{}` (have: {})",
@@ -98,6 +84,15 @@ async fn run_async(args: ContractReadArgs) -> Result<()> {
                     .join(", "),
             )
         })?;
+    let storage_kind = match &storage_json {
+        serde_json::Value::Object(o) => o
+            .get("storage")
+            .and_then(|v| v.as_str())
+            .map(str::to_owned)
+            .unwrap_or_default(),
+        serde_json::Value::String(s) => s.clone(),
+        _ => String::new(),
+    };
 
     // Read-only providers — no signing key needed.
     let private_state = Arc::new(InMemoryPrivateStateProvider::new());
@@ -122,30 +117,78 @@ async fn run_async(args: ContractReadArgs) -> Result<()> {
         midnight,
     );
 
-    match storage.as_str() {
+    let value: serde_json::Value = match storage_kind.as_str() {
         "Counter" => {
-            let value =
-                codegen_support::read_counter_field(&providers, &address, field_index).await?;
-            if args.json {
-                println!(
-                    "{}",
-                    serde_json::json!({
-                        "name": args.name,
-                        "field": args.field,
-                        "storage": "Counter",
-                        "value": value,
-                    })
-                );
-            } else {
-                println!("{}.{} = {value}", args.name, args.field);
-            }
-            Ok(())
+            let n = codegen_support::read_counter_field(&providers, &address, field_index).await?;
+            serde_json::json!(n)
+        }
+        "Cell" => {
+            let descriptor = parse_descriptor(&storage_json, "type")?;
+            codegen_support::read_cell_field(&providers, &address, field_index, &descriptor).await?
+        }
+        "Map" => {
+            let key = parse_descriptor(&storage_json, "key")?;
+            let val = parse_descriptor(&storage_json, "value")?;
+            codegen_support::read_map_field(&providers, &address, field_index, &key, &val).await?
+        }
+        "Set" => {
+            let descriptor = parse_descriptor(&storage_json, "type")?;
+            codegen_support::read_set_field(&providers, &address, field_index, &descriptor).await?
+        }
+        "List" => {
+            let descriptor = parse_descriptor(&storage_json, "type")?;
+            codegen_support::read_list_field(&providers, &address, field_index, &descriptor).await?
+        }
+        "MerkleTree" => {
+            codegen_support::read_merkle_tree_field(&providers, &address, field_index).await?
+        }
+        "HistoricMerkleTree" => {
+            codegen_support::read_historic_merkle_tree_field(&providers, &address, field_index)
+                .await?
         }
         other => bail!(
-            "ledger storage `{other}` not yet typed by `moonproof contract read` — \
-             only Counter is wired today"
+            "ledger storage `{other}` is not recognised by the IR-driven reader — \
+             expected one of Counter / Cell / Map / Set / List / MerkleTree / \
+             HistoricMerkleTree"
         ),
+    };
+
+    if args.json {
+        println!(
+            "{}",
+            serde_json::json!({
+                "name": args.name,
+                "field": args.field,
+                "storage": storage_kind,
+                "value": value,
+            })
+        );
+    } else if matches!(storage_kind.as_str(), "Counter") {
+        println!("{}.{} = {}", args.name, args.field, value);
+    } else {
+        println!(
+            "{}.{} ({}) = {}",
+            args.name,
+            args.field,
+            storage_kind,
+            serde_json::to_string_pretty(&value).unwrap_or_else(|_| value.to_string())
+        );
     }
+    Ok(())
+}
+
+fn parse_descriptor(
+    storage: &serde_json::Value,
+    field: &str,
+) -> Result<moonproof_runtime_ir::ir::TypeDescriptor> {
+    let raw = storage.get(field).ok_or_else(|| {
+        anyhow!(
+            "ledger storage shape missing `{field}` descriptor: {}",
+            storage
+        )
+    })?;
+    serde_json::from_value(raw.clone())
+        .with_context(|| format!("parsing `{field}` descriptor from ledger storage shape"))
 }
 
 fn parse_address(s: &str) -> Result<ContractAddress> {
