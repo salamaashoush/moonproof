@@ -1,5 +1,5 @@
-//! [`TypedContractIR`] — the bundle that flows from Stage 1 (this
-//! crate) into Stage 2 (per-language emitters).
+//! [`TypedContractIR`] — the bundle that flows from the loader into
+//! the per-language emitters.
 //!
 //! Holds the parsed runtime IR, the per-descriptor Rust binding map,
 //! the content-addressed manifest, and the contract's user-facing
@@ -13,7 +13,7 @@ use moonproof_runtime_ir::ir::RuntimeIr;
 use crate::manifest::ContentAddressedManifest;
 use crate::types::RustBinding;
 
-/// Stage-1 output.  Threaded into per-language emitters via the
+/// Loader output.  Threaded into per-language emitters via the
 /// [`crate::protocol::CodeGenRequest`] envelope.
 #[derive(Debug, Clone)]
 pub struct TypedContractIR {

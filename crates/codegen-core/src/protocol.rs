@@ -1,14 +1,13 @@
-//! Protocol shape for Stage 2 — the per-language emitter envelope.
+//! Wire envelope for per-language emitters.
 //!
-//! Stage 2 today is a single in-process Rust emitter (the
-//! `moonproof-codegen-rust` crate).  The protocol is reserved here so
-//! out-of-process plugins (TS / Python / Kotlin / ...) can adopt the
-//! same wire shape later without touching the core's call sites.
+//! The single in-process Rust emitter (the `moonproof-codegen-rust`
+//! crate) uses these types directly today.  The shape is reserved
+//! here so out-of-process plugins (TS / Python / Kotlin / ...) can
+//! adopt the same wire format later without touching call sites.
 //!
-//! Per RFC 0004 §"Plugin protocol", this is the protoc-style
-//! `CodeGenRequest` / `CodeGenResponse` pair, JSON-encoded.  The
-//! `runtime_ir` round-trips via `serde_json` so the request stays
-//! plain JSON over a pipe.
+//! The `protoc` plugin protocol shape — `CodeGenRequest` /
+//! `CodeGenResponse` — JSON-encoded.  `runtime_ir` round-trips via
+//! `serde_json` so a request is plain JSON over a pipe.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -23,7 +22,7 @@ use crate::manifest::ContentAddressedManifest;
 /// reject incompatible major versions.
 pub const PROTOCOL_VERSION: u32 = 1;
 
-/// Wire envelope for one contract's Stage-2 invocation.
+/// Wire envelope for one contract's emitter invocation.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CodeGenRequest {
     /// Codegen-core protocol version.  Plugins compare against

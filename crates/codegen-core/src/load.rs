@@ -1,10 +1,7 @@
-//! [`load_typed_contract_ir`] — Stage-1 entry point.
-//!
-//! Reads `runtime-ir.json` from a contract directory, parses it via
-//! [`moonproof_runtime_ir::from_path`], runs the type-mapping
-//! [`Resolver`](crate::types::Resolver), loads or computes the
-//! content-addressed manifest, and bundles everything into a
-//! [`TypedContractIR`].
+//! [`load_typed_contract_ir`] — single entry point that reads
+//! `runtime-ir.json`, type-maps every descriptor, attaches the
+//! content-addressed manifest, and returns the [`TypedContractIR`]
+//! bundle emitters consume.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -46,8 +43,8 @@ pub fn load_typed_contract_ir(contract_name: &str, contract_dir: &Path) -> Resul
 }
 
 /// Same as [`load_typed_contract_ir`] but takes the runtime-ir JSON
-/// inline.  Useful for tests + for the build.rs helper that already
-/// has the bytes in memory.
+/// inline.  Useful for tests + for build-script helpers that already
+/// have the bytes in memory.
 pub fn load_typed_contract_ir_from_json(
     contract_name: &str,
     contract_dir: &Path,

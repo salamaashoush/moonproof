@@ -50,8 +50,8 @@ pub enum CodegenError {
     #[error(
         "duplicate Struct descriptor name '{name}' with different field \
          shapes (descriptors {first_id} and {second_id}). \
-         Codegen-core mangled the second occurrence to keep the contract \
-         well-formed; Phase B is expected to emit both shapes."
+         The second occurrence is mangled with a `_d<id>` suffix; both \
+         shapes must be emitted as distinct sibling declarations."
     )]
     StructNameCollision {
         name: String,

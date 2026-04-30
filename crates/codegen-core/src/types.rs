@@ -158,7 +158,7 @@ pub struct NominalField {
 /// Walks every descriptor in an IR's [`IndexMap`] and returns the
 /// resolved Rust binding per descriptor id, plus a parallel map keyed
 /// by the canonical nominal name pointing at the canonical field
-/// shape — Phase B uses the latter to dedupe sibling decls.
+/// shape — emitters use the latter to dedupe sibling decls.
 pub struct Resolver<'a> {
     table: &'a TypesTable,
     /// Canonical-name registry.  Keys are IR-declared names; values are

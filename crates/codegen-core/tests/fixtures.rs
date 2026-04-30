@@ -1,7 +1,7 @@
 //! Validation gate: every TypeDescriptor in the four moonproof
-//! fixtures must resolve to a Rust binding via codegen-core's
-//! Stage-1 pipeline.  Unmapped descriptors hard-error here long
-//! before anyone runs `moonproof codegen` on a real contract.
+//! fixtures must resolve to a Rust binding via the type-mapping
+//! pipeline.  Unmapped descriptors hard-error here long before
+//! anyone runs `moonproof codegen` on a real contract.
 
 use std::path::PathBuf;
 
