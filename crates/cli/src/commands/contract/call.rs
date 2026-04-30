@@ -1,0 +1,243 @@
+//! `moonproof contract call <name> <circuit> [args...]` — invoke a
+//! provable circuit on a deployed contract.
+
+use std::path::Path;
+use std::sync::Arc;
+
+use anyhow::{anyhow, bail, Context, Result};
+use midnight_base_crypto::hash::HashOutput;
+use midnight_coin_structure::contract::ContractAddress;
+use moonproof_codegen_core::load_typed_contract_ir;
+use moonproof_runtime::providers::ZkConfigProvider;
+use moonproof_runtime::tx_interfaces::CallOptions;
+use moonproof_runtime::types::CircuitId;
+use moonproof_runtime::{
+    find_deployed_contract, FeeBalancingConfig, FindDeployedContractOptions, IrExecutable,
+};
+
+use crate::cli::ContractCallArgs;
+use crate::commands::deploy;
+use crate::config::resolver::resolve;
+use crate::wallet::{chain, unlock as ks_unlock};
+
+pub fn run(args: ContractCallArgs) -> Result<()> {
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .context("building tokio runtime")?;
+    rt.block_on(run_async(args))
+}
+
+async fn run_async(args: ContractCallArgs) -> Result<()> {
+    let cfg = resolve()?;
+    let project_root = cfg
+        .project_path
+        .as_ref()
+        .and_then(|p| p.parent().map(Path::to_path_buf))
+        .unwrap_or_else(|| std::env::current_dir().expect("current dir"));
+
+    let section = cfg
+        .merged
+        .contracts
+        .get(&args.name)
+        .cloned()
+        .ok_or_else(|| anyhow!("contract `{}` not in [contracts.*]", args.name))?;
+    let contract_dir = deploy::contract_output_dir(&project_root, &args.name, &section);
+
+    let network = chain::resolve_network(args.network.as_deref())?;
+    chain::assert_not_mainnet(&network)?;
+
+    // Resolve contract address — either from --address or from cache.
+    let address = match &args.address {
+        Some(hex) => parse_address(hex)?,
+        None => {
+            let cache_path = deploy::deployment_cache_path(&project_root, &network.name);
+            let cache = deploy::read_cache(&cache_path)?;
+            let entry = cache.contracts.get(&args.name).ok_or_else(|| {
+                anyhow!(
+                    "no deployment for `{}` in {} — pass --address or run `moonproof deploy {}`",
+                    args.name,
+                    cache_path.display(),
+                    args.name
+                )
+            })?;
+            parse_address(&entry.address)?
+        }
+    };
+
+    // Keystore unlock + sync.
+    let ks_name = deploy::resolve_keystore_name(&cfg, args.keystore.as_deref())?;
+    let unlocked = ks_unlock::unlock_keystore(&ks_name, false)?;
+    let wallet =
+        ks_unlock::with_seed_bytes(&unlocked, |seed| chain::derive_wallet(seed, &network))?;
+    let node = chain::connect_node(&network).await?;
+    let session = chain::WalletSession {
+        network: network.clone(),
+        wallet,
+        node,
+    };
+    let synced = chain::sync_wallet(&session).await?;
+    deploy::check_wallet_funded(&synced, &session)?;
+
+    // Load typed IR + verifier keys.
+    let typed = load_typed_contract_ir(&args.name, &contract_dir)
+        .with_context(|| format!("loading typed IR for `{}`", args.name))?;
+    let circuit_def = typed
+        .runtime_ir
+        .circuits
+        .iter()
+        .find(|c| c.name == args.circuit && c.exported && c.proof)
+        .ok_or_else(|| {
+            anyhow!(
+                "circuit `{}` not found among exported provable circuits of `{}` (have: {})",
+                args.circuit,
+                args.name,
+                typed
+                    .runtime_ir
+                    .circuits
+                    .iter()
+                    .filter(|c| c.exported && c.proof)
+                    .map(|c| c.name.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", "),
+            )
+        })?;
+    let providers = deploy::build_providers(&session, &contract_dir).await?;
+
+    // Build executable with attached verifier keys.
+    let mut exec = IrExecutable::from_path(
+        contract_dir.join("compiler/runtime-ir.json"),
+        Arc::new(moonproof_runtime::NoWitnesses),
+    )
+    .or_else(|_| {
+        IrExecutable::from_path(
+            contract_dir.join("runtime-ir.json"),
+            Arc::new(moonproof_runtime::NoWitnesses),
+        )
+    })
+    .with_context(|| format!("loading IR executable for `{}`", args.name))?;
+    for circuit in &typed.runtime_ir.constructor.register_operations {
+        let id = CircuitId::new(circuit.clone());
+        let vk = providers
+            .zk_config
+            .get_verifier_key(&id)
+            .await
+            .with_context(|| format!("loading verifier key for `{circuit}`"))?;
+        exec = exec.with_verifier_key(circuit.clone(), vk);
+    }
+    let exec = Arc::new(exec);
+
+    // Find deployed contract on chain.
+    let mut rng = rand::thread_rng();
+    let found = find_deployed_contract(
+        &mut rng,
+        exec,
+        providers.clone(),
+        FindDeployedContractOptions {
+            contract_address: address,
+            signing_key: None,
+            private_state_id: None,
+            initial_private_state_bytes: None,
+        },
+    )
+    .await
+    .with_context(|| format!("find_deployed_contract({})", hex::encode(address.0 .0)))?;
+
+    // Encode args matching circuit signature.
+    let args_value = encode_call_args(&circuit_def.arguments, &args.args)?;
+
+    let dust_sk = session.wallet.dust_secret_key();
+    let block_ts = synced.block_ts;
+    let ttl = chain::ttl_from(block_ts);
+    let fee_balancing = FeeBalancingConfig::new(synced.facade.dust.clone(), dust_sk, block_ts, ttl);
+    // Stateless contracts: pass `Value::Null` as the initial private
+    // state so the runtime's public-only path doesn't bail with
+    // `IncompleteCallTxPrivateStateConfig`.
+    let initial_private_state = if typed.runtime_ir.witnesses.is_empty() {
+        Some(serde_json::Value::Null)
+    } else {
+        None
+    };
+    let options = CallOptions {
+        current_time: block_ts,
+        network_id: session.network.network_id.to_string(),
+        fee_balancing: Some(fee_balancing),
+        initial_private_state,
+        serialize_next_private_state: None,
+        additional_coin_enc_public_key_mappings: None,
+    };
+
+    let mut rng2 = rand::thread_rng();
+    let outcome = found
+        .call_tx
+        .call(
+            &mut rng2,
+            &CircuitId::new(&args.circuit),
+            args_value,
+            options,
+        )
+        .await
+        .with_context(|| format!("call `{}.{}`", args.name, args.circuit))?;
+
+    let tx_hash = format!("{:?}", outcome.finalized.tx_hash);
+    let block_height = outcome.finalized.block_height;
+    if args.json {
+        println!(
+            "{}",
+            serde_json::json!({
+                "name": args.name,
+                "circuit": args.circuit,
+                "tx_hash": tx_hash,
+                "block_height": block_height,
+                "address": hex::encode(address.0 .0),
+            })
+        );
+    } else {
+        println!(
+            "{}.{}: tx {} (block {})",
+            args.name, args.circuit, tx_hash, block_height
+        );
+    }
+    let _ = args.wait; // wait stage not yet plumbed into runtime call surface
+    Ok(())
+}
+
+/// Map positional CLI args onto the IR's circuit-argument list.
+/// Each CLI arg is parsed as JSON when it parses; otherwise treated
+/// as a JSON string.
+fn encode_call_args(
+    defs: &[moonproof_runtime_ir::ir::Argument],
+    cli_args: &[String],
+) -> Result<serde_json::Value> {
+    if defs.len() != cli_args.len() {
+        bail!(
+            "circuit takes {} arg(s); got {} on the command line",
+            defs.len(),
+            cli_args.len(),
+        );
+    }
+    if defs.is_empty() {
+        return Ok(serde_json::Value::Null);
+    }
+    let mut values = Vec::with_capacity(defs.len());
+    for arg_str in cli_args {
+        let v: serde_json::Value = serde_json::from_str(arg_str)
+            .unwrap_or_else(|_| serde_json::Value::String(arg_str.clone()));
+        values.push(v);
+    }
+    if defs.len() == 1 {
+        return Ok(values.into_iter().next().unwrap());
+    }
+    Ok(serde_json::Value::Array(values))
+}
+
+fn parse_address(s: &str) -> Result<ContractAddress> {
+    let trimmed = s.trim_start_matches("0x");
+    let bytes =
+        hex::decode(trimmed).with_context(|| format!("contract address is not valid hex: {s}"))?;
+    let arr: [u8; 32] = bytes
+        .as_slice()
+        .try_into()
+        .map_err(|_| anyhow!("contract address must be 32 bytes; got {}", bytes.len()))?;
+    Ok(ContractAddress(HashOutput(arr)))
+}

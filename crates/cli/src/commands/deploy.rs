@@ -80,9 +80,7 @@ async fn run_async(args: DeployArgs, no_keychain: bool) -> Result<()> {
     check_wallet_funded(&synced, &session)?;
 
     // Cache directory for deployed addresses.
-    let cache_path = project_root
-        .join(".moonproof/deployments")
-        .join(format!("{}.toml", network.name));
+    let cache_path = deployment_cache_path(&project_root, &network.name);
 
     // Per-contract deploy.
     let mut report = DeployReport::default();
@@ -213,7 +211,8 @@ async fn deploy_one(
     }
     let typed = load_typed_contract_ir(name, &contract_dir)
         .with_context(|| format!("loading typed IR for `{name}`"))?;
-    let runtime_ir_hash = sha256_file(&contract_dir.join("runtime-ir.json"))?;
+    let ir_path = locate_runtime_ir(&contract_dir);
+    let runtime_ir_hash = sha256_file(&ir_path)?;
     let manifest_hash = sha256_dir(&contract_dir.join("keys"))?;
 
     // Cache lookup.
@@ -235,11 +234,8 @@ async fn deploy_one(
     let providers = build_providers(session, &contract_dir).await?;
     let constructor_args = build_constructor_args(section)?;
     let executable = Arc::new(
-        IrExecutable::from_path(
-            contract_dir.join("runtime-ir.json"),
-            Arc::new(moonproof_runtime::NoWitnesses),
-        )
-        .with_context(|| format!("loading IrExecutable for `{name}`"))?,
+        IrExecutable::from_path(&ir_path, Arc::new(moonproof_runtime::NoWitnesses))
+            .with_context(|| format!("loading IrExecutable for `{name}`"))?,
     );
     let executable = attach_verifier_keys(executable, &typed, &providers).await?;
 
@@ -322,7 +318,7 @@ async fn deploy_one(
 /// Compose a `ContractProviders` bundle from the synced wallet
 /// session.  ZkConfig points at the contract's compactc output dir
 /// (where `keys/<circuit>.{prover,verifier}` live).
-async fn build_providers(
+pub(crate) async fn build_providers(
     session: &chain::WalletSession,
     contract_dir: &Path,
 ) -> Result<Arc<ContractProviders>> {
@@ -396,7 +392,11 @@ fn encode_enc_pk(keys: &midnight_zswap::keys::SecretKeys) -> Result<EncPublicKey
     Ok(EncPublicKey(arr))
 }
 
-fn contract_output_dir(project_root: &Path, name: &str, section: &ContractSection) -> PathBuf {
+pub(crate) fn contract_output_dir(
+    project_root: &Path,
+    name: &str,
+    section: &ContractSection,
+) -> PathBuf {
     if let Some(d) = &section.output_dir {
         return project_root.join(d);
     }
@@ -420,7 +420,7 @@ fn resolve_targets(
     Ok(out)
 }
 
-fn resolve_keystore_name(
+pub(crate) fn resolve_keystore_name(
     cfg: &crate::config::resolver::ResolvedConfig,
     explicit: Option<&str>,
 ) -> Result<String> {
@@ -439,7 +439,10 @@ fn resolve_keystore_name(
         })
 }
 
-fn check_wallet_funded(synced: &chain::SyncedWallet, session: &chain::WalletSession) -> Result<()> {
+pub(crate) fn check_wallet_funded(
+    synced: &chain::SyncedWallet,
+    session: &chain::WalletSession,
+) -> Result<()> {
     let native = TokenType::new("native");
     let night_avail = synced.facade.unshielded.available_balance(&native);
     if night_avail == 0 {
@@ -500,20 +503,37 @@ fn toml_to_json(v: &toml::Value) -> Result<serde_json::Value> {
 // ---------------------------------------------------------------------------
 
 #[derive(Debug, Default, serde::Serialize, serde::Deserialize)]
-struct DeploymentCache {
+pub(crate) struct DeploymentCache {
     #[serde(default)]
-    contracts: BTreeMap<String, DeploymentEntry>,
+    pub contracts: BTreeMap<String, DeploymentEntry>,
 }
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
-struct DeploymentEntry {
-    address: String,
-    tx_hash: String,
-    runtime_ir_hash: String,
-    manifest_hash: String,
+pub(crate) struct DeploymentEntry {
+    pub address: String,
+    pub tx_hash: String,
+    pub runtime_ir_hash: String,
+    pub manifest_hash: String,
 }
 
-fn read_cache(path: &Path) -> Result<DeploymentCache> {
+/// Resolve the location of `runtime-ir.json` — accept compactc's
+/// nested `compiler/runtime-ir.json` layout as well as the
+/// fixture-style flat layout.
+pub(crate) fn locate_runtime_ir(contract_dir: &Path) -> PathBuf {
+    let nested = contract_dir.join("compiler").join("runtime-ir.json");
+    if nested.exists() {
+        return nested;
+    }
+    contract_dir.join("runtime-ir.json")
+}
+
+pub(crate) fn deployment_cache_path(project_root: &Path, network_name: &str) -> PathBuf {
+    project_root
+        .join(".moonproof/deployments")
+        .join(format!("{network_name}.toml"))
+}
+
+pub(crate) fn read_cache(path: &Path) -> Result<DeploymentCache> {
     if !path.exists() {
         return Ok(DeploymentCache::default());
     }

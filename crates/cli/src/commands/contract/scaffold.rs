@@ -1,18 +1,12 @@
-//! `moonproof contract` — manage Compact contracts in the project.
+//! `moonproof contract new` — scaffold a new contract.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use anyhow::{anyhow, bail, Context, Result};
 
-use crate::cli::{ContractArgs, ContractCommand, ContractNewArgs};
+use crate::cli::ContractNewArgs;
 use crate::config::{edit, paths};
-
-pub fn run(args: ContractArgs) -> Result<()> {
-    match args.command {
-        ContractCommand::New(a) => new_contract(a),
-    }
-}
 
 const COUNTER_TEMPLATE: &str = "\
 // Minimal counter contract — increments a `Counter` ledger field.
@@ -40,7 +34,7 @@ import CompactStandardLibrary;
 // Export circuits with `export circuit doThing(): []  { … }`.
 ";
 
-fn new_contract(args: ContractNewArgs) -> Result<()> {
+pub fn run(args: ContractNewArgs) -> Result<()> {
     validate_contract_name(&args.name)?;
 
     let project_root = locate_project_root()?;

@@ -205,6 +205,68 @@ pub struct ContractArgs {
 pub enum ContractCommand {
     /// Scaffold a new `.compact` source + register it in moonproof.toml.
     New(ContractNewArgs),
+    /// Call a circuit on a deployed contract.
+    Call(ContractCallArgs),
+    /// Read a ledger field from a deployed contract.
+    Read(ContractReadArgs),
+    /// List contracts cached at `.moonproof/deployments/<network>.toml`.
+    List(ContractListArgs),
+}
+
+#[derive(Debug, Args)]
+pub struct ContractCallArgs {
+    /// Contract name (key in `[contracts.*]`).
+    pub name: String,
+    /// Circuit name (must be exported + provable).
+    pub circuit: String,
+    /// Positional circuit arguments.  Each value is parsed as JSON
+    /// when possible (numbers, booleans, JSON arrays / objects);
+    /// otherwise treated as a JSON string.  Order matches the IR's
+    /// argument list.
+    pub args: Vec<String>,
+    /// Override the contract address (defaults to the deployment
+    /// cache entry for this contract on `--network`).
+    #[arg(long)]
+    pub address: Option<String>,
+    /// Network preset.
+    #[arg(long)]
+    pub network: Option<String>,
+    /// Keystore name.
+    #[arg(long)]
+    pub keystore: Option<String>,
+    /// How long to wait for the call tx.
+    #[arg(long, value_enum, default_value_t = WaitMode::InBlock)]
+    pub wait: WaitMode,
+    /// JSON output (one object per call).
+    #[arg(long)]
+    pub json: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct ContractReadArgs {
+    /// Contract name.
+    pub name: String,
+    /// Ledger field name.
+    pub field: String,
+    /// Override the contract address (defaults to deployment cache).
+    #[arg(long)]
+    pub address: Option<String>,
+    /// Network preset.
+    #[arg(long)]
+    pub network: Option<String>,
+    /// JSON output.
+    #[arg(long)]
+    pub json: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct ContractListArgs {
+    /// Network preset (defaults to `[dev] default_network`).
+    #[arg(long)]
+    pub network: Option<String>,
+    /// JSON output.
+    #[arg(long)]
+    pub json: bool,
 }
 
 #[derive(Debug, Args)]
