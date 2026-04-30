@@ -198,7 +198,6 @@ async fn run_async(args: ContractCallArgs) -> Result<()> {
     for (k, v) in &args.fields {
         encode_options.field_overrides.insert(k.clone(), v.clone());
     }
-    encode_options.map_entries = args.entries.clone();
     apply_coin_overrides(&args, &session, &synced, &mut encode_options)?;
     let args_value = encode_arguments(
         &circuit_def.arguments,

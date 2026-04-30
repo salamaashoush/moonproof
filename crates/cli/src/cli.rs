@@ -233,10 +233,6 @@ pub struct ContractCallArgs {
     /// arg is a struct and only some fields need a sentinel.
     #[arg(long = "field", value_parser = parse_kv)]
     pub fields: Vec<(String, String)>,
-    /// `--entry <k>=<v>` — repeated entry for a `Map`/`Set`-shaped
-    /// argument.  For `Set` the value is empty / ignored.
-    #[arg(long = "entry", value_parser = parse_kv)]
-    pub entries: Vec<(String, String)>,
     /// `--show-signature` — print the typed signature derived from
     /// the IR and exit without submitting a transaction.
     #[arg(long = "show-signature")]

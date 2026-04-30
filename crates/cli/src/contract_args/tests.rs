@@ -219,6 +219,49 @@ fn counter_arg_hard_errors() {
 }
 
 #[test]
+fn map_set_list_merkle_tree_args_hard_error_with_helpful_message() {
+    use moonproof_runtime_ir::ir::IntLit;
+    let n = NoSentinels;
+
+    let cases = [
+        TypeDescriptor::Map {
+            key: Box::new(uint(255)),
+            value: Box::new(uint(255)),
+        },
+        TypeDescriptor::Set {
+            of: Box::new(uint(255)),
+        },
+        TypeDescriptor::List {
+            of: Box::new(uint(255)),
+        },
+        TypeDescriptor::MerkleTree {
+            depth: IntLit::from_u128(8),
+            of: Box::new(bytes(32)),
+        },
+        TypeDescriptor::HistoricMerkleTree {
+            depth: IntLit::from_u128(8),
+            of: Box::new(bytes(32)),
+        },
+    ];
+    for d in cases {
+        let err = encode_argument(&d, "{}", &n).unwrap_err();
+        assert!(
+            matches!(err, super::encode::EncodeError::NotCallable { .. }),
+            "{d:?} should NotCallable, got {err:?}"
+        );
+        let msg = format!("{err}");
+        assert!(
+            msg.contains("ledger storage shape"),
+            "error must explain it's a storage shape: {msg}"
+        );
+        assert!(
+            msg.contains("ADT-Op") || msg.contains("circuit body"),
+            "error must point at the in-body access pattern: {msg}"
+        );
+    }
+}
+
+#[test]
 fn contract_arg_hard_errors_without_sentinel() {
     let d = TypeDescriptor::Contract {
         name: "Counter".into(),

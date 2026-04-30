@@ -62,10 +62,6 @@ pub struct EncodeOptions {
     /// `--field <name.path>=<value>` overrides indexed by full
     /// dot-separated path (e.g. `recipient.bytes`).
     pub field_overrides: BTreeMap<String, String>,
-    /// `--entry <k>=<v>` repeats for `Map<K,V>` arguments — flat
-    /// (k, v) pairs.  When the surrounding type is a `Set<T>`, the
-    /// `value` is empty / ignored and `key` carries the element.
-    pub map_entries: Vec<(String, String)>,
     /// Pre-built named struct fillers, indexed by struct name.  When
     /// the encoder sees a `Struct{name, ..}` whose name appears here,
     /// it returns the stored JSON value verbatim and skips per-arg
@@ -125,15 +121,6 @@ pub fn encode_arguments(
             sentinels,
             &options.field_overrides,
         )?;
-        if !options.map_entries.is_empty() {
-            apply_map_entries(
-                &mut v,
-                &descriptor.arg_type,
-                &descriptor.name,
-                sentinels,
-                &options.map_entries,
-            )?;
-        }
         values.push(v);
     }
     if values.len() == 1 {
@@ -222,18 +209,18 @@ fn encode_value(
         TypeDescriptor::Alias { of, .. } | TypeDescriptor::Cell { of } => {
             encode_value(of, literal, sentinels)
         }
-        TypeDescriptor::Map { key, value } => {
-            parse_map_entries(literal, key, value, sentinels, descriptor)
-        }
-        TypeDescriptor::Set { of } => parse_set(literal, of, sentinels, descriptor),
-        TypeDescriptor::List { of } => parse_list(literal, of, sentinels, descriptor),
-        TypeDescriptor::MerkleTree { of, .. } | TypeDescriptor::HistoricMerkleTree { of, .. } => {
-            parse_list(literal, of, sentinels, descriptor)
-        }
-        TypeDescriptor::Counter => Err(EncodeError::NotCallable {
+        TypeDescriptor::Counter
+        | TypeDescriptor::Map { .. }
+        | TypeDescriptor::Set { .. }
+        | TypeDescriptor::List { .. }
+        | TypeDescriptor::MerkleTree { .. }
+        | TypeDescriptor::HistoricMerkleTree { .. } => Err(EncodeError::NotCallable {
             name: String::new(),
             descriptor: render_type(descriptor),
-            reason: "Counter is a runtime ledger storage, not a circuit argument shape".into(),
+            reason: "ledger storage shape, not a circuit argument — Compact disallows passing \
+                     storage types as parameters; access via ADT-Op (.member()/.lookup()/etc) \
+                     inside the circuit body and supply the primitive arguments here"
+                .into(),
         }),
         TypeDescriptor::Contract { name, .. } => Err(EncodeError::NotCallable {
             name: String::new(),
@@ -450,48 +437,6 @@ fn parse_enum(
     Ok(Value::String(literal.to_owned()))
 }
 
-fn parse_map_entries(
-    literal: &str,
-    _key: &TypeDescriptor,
-    _value: &TypeDescriptor,
-    _sentinels: &dyn SentinelContext,
-    descriptor: &TypeDescriptor,
-) -> Result<Value> {
-    // Maps don't appear as circuit-arg shapes in the runtime today
-    // (`encode_literal` returns `unimplemented` for them).  CLI
-    // behaviour: accept the literal as JSON so the descriptor can
-    // pass through unchanged when the runtime grows the encoder.
-    let v: Value = serde_json::from_str(literal).map_err(|e| {
-        arg_err(
-            descriptor,
-            format!("expected JSON object for Map literal: {e}"),
-        )
-    })?;
-    Ok(v)
-}
-
-fn parse_set(
-    literal: &str,
-    _of: &TypeDescriptor,
-    _sentinels: &dyn SentinelContext,
-    descriptor: &TypeDescriptor,
-) -> Result<Value> {
-    let v: Value = serde_json::from_str(literal)
-        .map_err(|e| arg_err(descriptor, format!("expected JSON array for Set: {e}")))?;
-    Ok(v)
-}
-
-fn parse_list(
-    literal: &str,
-    _of: &TypeDescriptor,
-    _sentinels: &dyn SentinelContext,
-    descriptor: &TypeDescriptor,
-) -> Result<Value> {
-    let v: Value = serde_json::from_str(literal)
-        .map_err(|e| arg_err(descriptor, format!("expected JSON array: {e}")))?;
-    Ok(v)
-}
-
 // ---------------------------------------------------------------------------
 // shared helpers
 
@@ -687,42 +632,6 @@ fn apply_field_path(
         .entry(descend.1.to_owned())
         .or_insert(Value::Object(serde_json::Map::new()));
     apply_field_path(entry, &descend.0, &path[1..], raw, sentinels)
-}
-
-fn apply_map_entries(
-    value: &mut Value,
-    descriptor: &TypeDescriptor,
-    _arg_name: &str,
-    sentinels: &dyn SentinelContext,
-    entries: &[(String, String)],
-) -> Result<()> {
-    match descriptor {
-        TypeDescriptor::Map { key, value: vt } => {
-            let mut out = serde_json::Map::new();
-            for (k, v) in entries {
-                let k_v = encode_argument(key, k, sentinels)?;
-                let key_str = match k_v {
-                    Value::String(s) => s,
-                    other => other.to_string(),
-                };
-                out.insert(key_str, encode_argument(vt, v, sentinels)?);
-            }
-            *value = Value::Object(out);
-            Ok(())
-        }
-        TypeDescriptor::Set { of } => {
-            let mut out = Vec::with_capacity(entries.len());
-            for (k, _) in entries {
-                out.push(encode_argument(of, k, sentinels)?);
-            }
-            *value = Value::Array(out);
-            Ok(())
-        }
-        TypeDescriptor::Alias { of, .. } | TypeDescriptor::Cell { of } => {
-            apply_map_entries(value, of, _arg_name, sentinels, entries)
-        }
-        _ => Ok(()),
-    }
 }
 
 // ---------------------------------------------------------------------------
