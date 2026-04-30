@@ -238,7 +238,11 @@ async fn drain_shielded(
         .connect(&viewing_key, None)
         .await
         .map_err(|e| anyhow!("indexer rejected viewing key: {e}"))?;
-    let mut sub = subscribe_shielded_transactions(indexer_http, &session_id, None)
+    // Start from index 0 so the indexer replays every historical
+    // tx for this session — passing `None` (`index: null`) was
+    // observed to skip replay against indexer-standalone v4.2.0,
+    // returning only the caught-up progress tick.
+    let mut sub = subscribe_shielded_transactions(indexer_http, &session_id, Some(0))
         .await
         .map_err(|e| anyhow!("subscribe to shieldedTransactions: {e}"))?;
     let mut out: Vec<ShieldedTxRaw> = Vec::new();
@@ -269,19 +273,26 @@ async fn drain_shielded(
                         tick.zswap_ledger_events.len(),
                     );
                 }
-                // Caught up: indexer reports highest_relevant ==
-                // highest_checked == highest_zswap_end_index — every
-                // event up to the chain tip has been classified for
-                // this viewing key.  The earlier "first progress with
-                // 0 relevant" bail exited prematurely on fresh
-                // sessions.
-                let caught_up = tick.is_progress()
-                    && tick.highest_zswap_end_index.is_some()
-                    && tick.highest_relevant_zswap_end_index
-                        == tick.highest_checked_zswap_end_index
-                    && tick.highest_checked_zswap_end_index == tick.highest_zswap_end_index;
+                // Caught up: indexer reports a progress tick whose
+                // applied watermark equals the highest_relevant — the
+                // wallet has consumed every relevant tx up to the
+                // chain tip.  Bailing on the first
+                // `highest_zswap == highest_relevant` progress tick
+                // is wrong because the indexer often emits an initial
+                // progress sentinel BEFORE replaying the relevant
+                // transactions; we must wait until at least one tx
+                // tick has arrived (or the relevant count is genuinely
+                // 0) before treating progress as completion.
+                let is_progress = tick.is_progress();
+                let highest_relevant = tick.highest_relevant_zswap_end_index.unwrap_or(0);
+                if !is_progress {
+                    out.push(tick);
+                    continue;
+                }
                 out.push(tick);
-                if caught_up {
+                let seen_relevant = out.iter().filter(|t| !t.is_progress()).count() as i64;
+                let zero_relevant = highest_relevant == 0;
+                if zero_relevant || seen_relevant >= highest_relevant {
                     break;
                 }
             }

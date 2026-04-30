@@ -175,13 +175,25 @@ impl FundedTestWallet {
     /// bech32m `mn_shield-esk_<network>…` string — the payload the
     /// indexer's `connect(viewingKey)` mutation accepts.
     ///
-    /// The 32-byte payload is `encryption::SecretKey::repr()` — matches
-    /// what TS's `ZswapSecretKeys.encryptionSecretKey` produces.
+    /// The bech32m payload is `Serializable::serialize(SecretKey)` —
+    /// 33 bytes (1 magic-tag byte `0x73` + 32 raw scalar bytes).
+    /// The indexer's `try_into_domain` calls
+    /// `transient_crypto::encryption::SecretKey::deserialize` which
+    /// requires the tagged form; passing the raw 32-byte `repr()`
+    /// silently produces a viewing key that decodes to a *different*
+    /// scalar, so output ciphertexts encrypted to this wallet's
+    /// `enc_public_key()` never decrypt and the indexer reports
+    /// `highest_relevant=0` even after the wallet receives shielded
+    /// outputs.
     pub fn viewing_key_bech32m(&self) -> Result<String> {
+        use midnight_serialize::Serializable;
         let keys = self.zswap_secret_keys();
-        let repr = keys.encryption_secret_key.repr();
-        let esk = crate::address::ShieldedEncryptionSecretKey::from_bytes(&repr)?;
-        esk.encode(&self.network)?.to_string()
+        let mut tagged = Vec::with_capacity(keys.encryption_secret_key.serialized_size().max(33));
+        keys.encryption_secret_key
+            .serialize(&mut tagged)
+            .map_err(|e| WalletError::Bech32(format!("serializing encryption SK: {e}")))?;
+        crate::address::MidnightBech32m::new("shield-esk", self.network.clone(), tagged)?
+            .to_string()
     }
 }
 
