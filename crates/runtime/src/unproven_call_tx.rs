@@ -44,6 +44,16 @@ use crate::utils::zswap_utils::{
     create_encryption_public_key_resolver, zswap_state_to_new_coins, zswap_state_to_offer,
 };
 
+/// Type alias for a wallet-side shielded input the runtime accepts in
+/// [`UnprovenCallTxOptions::extra_zswap_user_inputs`]. Re-exported at
+/// the crate root as `moonproof_runtime::RuntimeShieldedInput` so
+/// callers can plumb the value without taking a direct dependency on
+/// `midnight-zswap`.
+pub type RuntimeShieldedInput = midnight_zswap::Input<
+    midnight_transient_crypto::proofs::ProofPreimage,
+    midnight_storage::db::InMemoryDB,
+>;
+
 /// Configuration for building an unproven call transaction.
 pub struct UnprovenCallTxOptions {
     /// Contract address the call targets.
@@ -86,6 +96,37 @@ pub struct UnprovenCallTxOptions {
     /// (issue #745) — the resolver intentionally short-circuits the
     /// self-lookup before consulting `additional`.
     pub additional_coin_enc_public_key_mappings: Option<HashMap<CoinPublicKey, EncPublicKey>>,
+    /// Wallet-side shielded inputs to splice into the call's offer
+    /// after the contract-side translator runs. Compact's
+    /// `receiveShielded(coin)` only emits an `Output(Contract(self))`
+    /// — when a wallet calls a deposit-style circuit with one of its
+    /// own coins it must build the matching `Input` from
+    /// [`midnight_zswap::local::State::spend`] (which produces a
+    /// user-owned `Input::new_from_secret_key` with the merkle proof
+    /// already attached) and pass it here so the offer balances. The
+    /// runtime calls [`midnight_zswap::Offer::new`] with the merged
+    /// input list; segments / binding randomness fall out of the
+    /// canonical assembly.
+    pub extra_zswap_user_inputs: Vec<RuntimeShieldedInput>,
+}
+
+impl Default for UnprovenCallTxOptions {
+    fn default() -> Self {
+        Self {
+            contract_address: midnight_coin_structure::contract::ContractAddress(
+                midnight_base_crypto::hash::HashOutput([0u8; 32]),
+            ),
+            circuit_id: CircuitId::default(),
+            args: serde_json::Value::Null,
+            private_state_id: None,
+            initial_private_state: None,
+            network_id: String::new(),
+            current_time: Timestamp::from_secs(0),
+            fee_balancing: None,
+            additional_coin_enc_public_key_mappings: None,
+            extra_zswap_user_inputs: Vec::new(),
+        }
+    }
 }
 
 /// Explicit "states fetched ahead of time" bundle — used by the
@@ -418,15 +459,8 @@ where
     // `initial_private_state` above, so reconstruct a fresh options
     // value with `initial_private_state: None` to avoid moving twice.
     let inner_options = UnprovenCallTxOptions {
-        contract_address: options.contract_address,
-        circuit_id: options.circuit_id,
-        args: options.args,
-        private_state_id: options.private_state_id,
         initial_private_state: None,
-        network_id: options.network_id,
-        current_time: options.current_time,
-        fee_balancing: options.fee_balancing,
-        additional_coin_enc_public_key_mappings: options.additional_coin_enc_public_key_mappings,
+        ..options
     };
 
     create_unproven_call_tx_from_initial_states(
@@ -487,13 +521,8 @@ mod tests {
         let options = UnprovenCallTxOptions {
             contract_address: dummy_address(),
             circuit_id: CircuitId::new("increment"),
-            args: Value::Null,
-            private_state_id: None,
-            initial_private_state: None,
             network_id: "local-test".to_owned(),
-            current_time: Timestamp::from_secs(0),
-            fee_balancing: None,
-            additional_coin_enc_public_key_mappings: None,
+            ..UnprovenCallTxOptions::default()
         };
         let mut rng = StdRng::seed_from_u64(0xFEED);
         let data = create_unproven_call_tx_from_initial_states(
@@ -531,13 +560,8 @@ mod tests {
         let options = UnprovenCallTxOptions {
             contract_address: dummy_address(),
             circuit_id: CircuitId::new("nonexistent"),
-            args: Value::Null,
-            private_state_id: None,
-            initial_private_state: None,
             network_id: "local-test".to_owned(),
-            current_time: Timestamp::from_secs(0),
-            fee_balancing: None,
-            additional_coin_enc_public_key_mappings: None,
+            ..UnprovenCallTxOptions::default()
         };
         let mut rng = StdRng::seed_from_u64(1);
         let err = create_unproven_call_tx_from_initial_states(
@@ -566,13 +590,8 @@ mod tests {
         let options = UnprovenCallTxOptions {
             contract_address: dummy_address(),
             circuit_id: CircuitId::new("increment"),
-            args: Value::Null,
-            private_state_id: None,
-            initial_private_state: None,
             network_id: "local-test".to_owned(),
-            current_time: Timestamp::from_secs(0),
-            fee_balancing: None,
-            additional_coin_enc_public_key_mappings: None,
+            ..UnprovenCallTxOptions::default()
         };
         let mut rng = StdRng::seed_from_u64(2);
         let data = create_unproven_call_tx_from_initial_states(

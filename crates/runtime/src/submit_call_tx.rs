@@ -191,17 +191,9 @@ mod tests {
     fn options_compile_for_stateless_executable() {
         let _opts: SubmitCallTxOptions = SubmitCallTxOptions {
             unproven: UnprovenCallTxOptions {
-                contract_address: midnight_coin_structure::contract::ContractAddress(
-                    midnight_base_crypto::hash::HashOutput([0u8; 32]),
-                ),
                 circuit_id: CircuitId::new("increment"),
-                args: Value::Null,
-                private_state_id: None,
-                initial_private_state: None,
                 network_id: "local-test".into(),
-                current_time: midnight_base_crypto::time::Timestamp::from_secs(0),
-                fee_balancing: None,
-                additional_coin_enc_public_key_mappings: None,
+                ..UnprovenCallTxOptions::default()
             },
             serialize_next_private_state: None,
         };
@@ -211,17 +203,10 @@ mod tests {
     fn options_compile_with_serializer_closure() {
         let _opts: SubmitCallTxOptions = SubmitCallTxOptions {
             unproven: UnprovenCallTxOptions {
-                contract_address: midnight_coin_structure::contract::ContractAddress(
-                    midnight_base_crypto::hash::HashOutput([0u8; 32]),
-                ),
                 circuit_id: CircuitId::new("increment"),
-                args: Value::Null,
                 private_state_id: Some(PrivateStateId::new("counter")),
-                initial_private_state: None,
                 network_id: "local-test".into(),
-                current_time: midnight_base_crypto::time::Timestamp::from_secs(0),
-                fee_balancing: None,
-                additional_coin_enc_public_key_mappings: None,
+                ..UnprovenCallTxOptions::default()
             },
             serialize_next_private_state: Some(Box::new(|_v: &Value| Ok(vec![]))),
         };
@@ -251,13 +236,9 @@ mod tests {
             unproven: UnprovenCallTxOptions {
                 contract_address: dummy_address(),
                 circuit_id: CircuitId::new("increment"),
-                args: Value::Null,
-                private_state_id: None,
                 initial_private_state: Some(Value::Null),
                 network_id: "local-test".into(),
-                current_time: midnight_base_crypto::time::Timestamp::from_secs(0),
-                fee_balancing: None,
-                additional_coin_enc_public_key_mappings: None,
+                ..UnprovenCallTxOptions::default()
             },
             serialize_next_private_state: None,
         }

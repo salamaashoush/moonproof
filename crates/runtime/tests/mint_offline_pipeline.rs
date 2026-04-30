@@ -113,12 +113,9 @@ fn mint_call_options(
         contract_address,
         circuit_id: CircuitId::new("mint"),
         args: mint_args(wallet_coin_public_key()),
-        private_state_id: None,
         initial_private_state: Some(Value::Null),
         network_id: "local-test".to_owned(),
-        current_time: Timestamp::from_secs(0),
-        fee_balancing: None,
-        additional_coin_enc_public_key_mappings: None,
+        ..UnprovenCallTxOptions::default()
     }
 }
 

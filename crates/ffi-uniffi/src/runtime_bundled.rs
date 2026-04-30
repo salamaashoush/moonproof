@@ -171,10 +171,8 @@ impl DeployedCounter {
         let call_options = CallOptions::<Value> {
             current_time: Timestamp::from_secs(options.current_time_secs),
             network_id: options.network_id,
-            fee_balancing: None,
             initial_private_state: Some(Value::Null),
-            serialize_next_private_state: None,
-            additional_coin_enc_public_key_mappings: None,
+            ..CallOptions::default()
         };
         let mut rng = OsRng;
         let result = self
@@ -295,10 +293,8 @@ impl DeployedRegistry {
         let call_options = CallOptions::<Value> {
             current_time: Timestamp::from_secs(options.current_time_secs),
             network_id: options.network_id,
-            fee_balancing: None,
             initial_private_state: Some(Value::Number(0u64.into())),
-            serialize_next_private_state: None,
-            additional_coin_enc_public_key_mappings: None,
+            ..CallOptions::default()
         };
         let mut rng = OsRng;
         let result = self
@@ -399,10 +395,8 @@ impl DeployedMint {
         let call_options = CallOptions::<Value> {
             current_time: Timestamp::from_secs(options.current_time_secs),
             network_id: options.network_id,
-            fee_balancing: None,
             initial_private_state: Some(Value::Null),
-            serialize_next_private_state: None,
-            additional_coin_enc_public_key_mappings: None,
+            ..CallOptions::default()
         };
         let mut rng = OsRng;
         let result = self
@@ -511,10 +505,8 @@ impl DeployedVault {
         let call_options = CallOptions::<Value> {
             current_time: Timestamp::from_secs(options.current_time_secs),
             network_id: options.network_id,
-            fee_balancing: None,
             initial_private_state: Some(Value::Null),
-            serialize_next_private_state: None,
-            additional_coin_enc_public_key_mappings: None,
+            ..CallOptions::default()
         };
         let mut rng = OsRng;
         let result = self
@@ -562,10 +554,8 @@ impl DeployedVault {
         let call_options = CallOptions::<Value> {
             current_time: Timestamp::from_secs(options.current_time_secs),
             network_id: options.network_id,
-            fee_balancing: None,
             initial_private_state: Some(Value::Null),
-            serialize_next_private_state: None,
-            additional_coin_enc_public_key_mappings: None,
+            ..CallOptions::default()
         };
         let mut rng = OsRng;
         let result = self

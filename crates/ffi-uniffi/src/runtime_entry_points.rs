@@ -297,10 +297,8 @@ impl DeployedFromIr {
         let call_options = CallOptions::<Value> {
             current_time: Timestamp::from_secs(options.current_time_secs),
             network_id: options.network_id,
-            fee_balancing: None,
             initial_private_state,
-            serialize_next_private_state: None,
-            additional_coin_enc_public_key_mappings: None,
+            ..CallOptions::default()
         };
 
         let circuit_rust = moonproof_runtime::CircuitId::new(circuit_id.value.clone());

@@ -166,7 +166,7 @@ pub use submit_deploy_tx::{submit_deploy_tx, SubmitDeployTxOptions};
 pub use submit_tx::{submit_tx, submit_tx_async};
 pub use unproven_call_tx::{
     create_unproven_call_tx, create_unproven_call_tx_from_initial_states, InitialStates,
-    UnprovenCallTxOptions,
+    RuntimeShieldedInput, UnprovenCallTxOptions,
 };
 pub use unproven_deploy_tx::{
     create_unproven_deploy_tx, create_unproven_deploy_tx_from_keys, UnprovenDeployTxOptions,

@@ -214,8 +214,7 @@ async fn contract_deploy_and_call_reaches_in_block() {
                 network_id: "undeployed".to_owned(),
                 fee_balancing: Some(fee_balancing2),
                 initial_private_state: Some(Value::Null),
-                serialize_next_private_state: None,
-                additional_coin_enc_public_key_mappings: None,
+                ..CallOptions::default()
             },
         )
         .await

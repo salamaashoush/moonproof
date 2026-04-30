@@ -148,12 +148,9 @@ async fn deposit_call_runs_end_to_end_and_tx_round_trips() {
         contract_address,
         circuit_id: CircuitId::new("deposit"),
         args: sample_coin_json(),
-        private_state_id: None,
         initial_private_state: Some(Value::Null),
         network_id: "local-test".to_owned(),
-        current_time: Timestamp::from_secs(0),
-        fee_balancing: None,
-        additional_coin_enc_public_key_mappings: None,
+        ..UnprovenCallTxOptions::default()
     };
 
     let data = create_unproven_call_tx_from_initial_states(
@@ -247,12 +244,9 @@ async fn withdraw_with_empty_chain_state_errors_with_contract_input_context_diag
         contract_address,
         circuit_id: CircuitId::new("withdraw"),
         args,
-        private_state_id: None,
         initial_private_state: Some(Value::Null),
         network_id: "local-test".to_owned(),
-        current_time: Timestamp::from_secs(0),
-        fee_balancing: None,
-        additional_coin_enc_public_key_mappings: None,
+        ..UnprovenCallTxOptions::default()
     };
 
     let err = create_unproven_call_tx_from_initial_states(

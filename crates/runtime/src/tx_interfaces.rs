@@ -112,6 +112,29 @@ pub struct CallOptions<PS> {
     /// resolver. Mirrors TS `additionalCoinEncPublicKeyMappings`.
     pub additional_coin_enc_public_key_mappings:
         Option<std::collections::HashMap<crate::types::CoinPublicKey, crate::types::EncPublicKey>>,
+    /// Wallet-side shielded inputs to splice into the call's offer
+    /// after the contract-side translator runs. See
+    /// [`UnprovenCallTxOptions::extra_zswap_user_inputs`] for the
+    /// detailed contract — required for circuits like Compact's
+    /// `receiveShielded(coin)` where the contract emits an output to
+    /// itself but no matching input, and the calling wallet must
+    /// supply the user-owned `Input` from
+    /// [`midnight_zswap::local::State::spend`].
+    pub extra_zswap_user_inputs: Vec<crate::unproven_call_tx::RuntimeShieldedInput>,
+}
+
+impl<PS> Default for CallOptions<PS> {
+    fn default() -> Self {
+        Self {
+            current_time: Timestamp::from_secs(0),
+            network_id: String::new(),
+            fee_balancing: None,
+            initial_private_state: None,
+            serialize_next_private_state: None,
+            additional_coin_enc_public_key_mappings: None,
+            extra_zswap_user_inputs: Vec::new(),
+        }
+    }
 }
 
 impl<PS> std::fmt::Debug for CallOptions<PS> {
@@ -260,6 +283,7 @@ impl<W: Witnesses + 'static> CircuitCallTx<W> {
             fee_balancing: options.fee_balancing,
             additional_coin_enc_public_key_mappings: options
                 .additional_coin_enc_public_key_mappings,
+            extra_zswap_user_inputs: options.extra_zswap_user_inputs,
         };
         let submit_opts = SubmitCallTxOptions {
             unproven,

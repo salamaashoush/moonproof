@@ -171,10 +171,8 @@ impl DeployedFromIr {
                 u64::try_from(options.current_time_secs).unwrap_or(0),
             ),
             network_id: options.network_id_label,
-            fee_balancing: None,
             initial_private_state,
-            serialize_next_private_state: None,
-            additional_coin_enc_public_key_mappings: None,
+            ..CallOptions::default()
         };
 
         let circuit_rust = RtCircuitId::new(circuit_id);

@@ -111,7 +111,7 @@ impl TransactionHash {
 /// A provable circuit identifier — the exported name from the Compact
 /// source (e.g. `"increment"`, `"depositShielded"`). Matches
 /// TS `AnyProvableCircuitId = string`.
-#[derive(Debug, Clone, Hash, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[derive(Debug, Default, Clone, Hash, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct CircuitId(pub String);
 
 impl CircuitId {

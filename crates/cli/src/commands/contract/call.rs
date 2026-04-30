@@ -236,8 +236,7 @@ async fn run_async(args: ContractCallArgs) -> Result<()> {
         network_id: session.network.network_id.to_string(),
         fee_balancing: Some(fee_balancing),
         initial_private_state,
-        serialize_next_private_state: None,
-        additional_coin_enc_public_key_mappings: None,
+        ..CallOptions::default()
     };
 
     let mut rng2 = rand::thread_rng();

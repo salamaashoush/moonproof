@@ -247,7 +247,7 @@ async fn registry_two_calls_round_trip_private_state() {
                 fee_balancing: Some(fee_balancing2),
                 initial_private_state: Some(Value::Number(initial_state.into())),
                 serialize_next_private_state: Some(registry_serializer()),
-                additional_coin_enc_public_key_mappings: None,
+                ..CallOptions::default()
             },
         )
         .await
@@ -291,7 +291,7 @@ async fn registry_two_calls_round_trip_private_state() {
                 fee_balancing: Some(fee_balancing3),
                 initial_private_state: Some(Value::Number(observed_into_call2.into())),
                 serialize_next_private_state: Some(registry_serializer()),
-                additional_coin_enc_public_key_mappings: None,
+                ..CallOptions::default()
             },
         )
         .await
