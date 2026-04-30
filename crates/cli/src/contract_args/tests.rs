@@ -305,6 +305,72 @@ fn multi_arg_yields_array() {
 // field overrides
 
 #[test]
+fn struct_override_fills_named_struct_arg() {
+    use moonproof_runtime_ir::ir::Argument;
+    let n = NoSentinels;
+    let descriptor = TypeDescriptor::Struct {
+        name: "ShieldedCoinInfo".into(),
+        elements: vec![
+            StructField {
+                name: "nonce".into(),
+                field_type: bytes(32),
+            },
+            StructField {
+                name: "color".into(),
+                field_type: bytes(32),
+            },
+            StructField {
+                name: "value".into(),
+                field_type: uint(u128::from(u64::MAX)),
+            },
+        ],
+    };
+    let descriptors = vec![Argument {
+        name: "coin".into(),
+        arg_type: descriptor,
+    }];
+    let mut options = EncodeOptions::default();
+    options.struct_overrides.insert(
+        "ShieldedCoinInfo".into(),
+        json!({
+            "nonce": "11".repeat(32),
+            "color": "22".repeat(32),
+            "value": 1000u64,
+        }),
+    );
+    let v = encode_arguments(&descriptors, &[], &n, &options).unwrap();
+    assert_eq!(v["nonce"], json!("11".repeat(32)));
+    assert_eq!(v["color"], json!("22".repeat(32)));
+    assert_eq!(v["value"], json!(1000u64));
+}
+
+#[test]
+fn struct_override_short_circuits_arity_check() {
+    use moonproof_runtime_ir::ir::Argument;
+    let n = NoSentinels;
+    let descriptors = vec![
+        Argument {
+            name: "coin".into(),
+            arg_type: TypeDescriptor::Struct {
+                name: "ShieldedCoinInfo".into(),
+                elements: vec![],
+            },
+        },
+        Argument {
+            name: "value".into(),
+            arg_type: uint(u128::from(u64::MAX)),
+        },
+    ];
+    let mut options = EncodeOptions::default();
+    options
+        .struct_overrides
+        .insert("ShieldedCoinInfo".into(), json!({}));
+    // Only one positional needed since the first arg is auto-filled.
+    let v = encode_arguments(&descriptors, &["500".into()], &n, &options).unwrap();
+    assert_eq!(v[1], json!(500u64));
+}
+
+#[test]
 fn field_override_fills_struct_field() {
     let d = pubkey_struct("ZswapCoinPublicKey");
     let n = NoSentinels;

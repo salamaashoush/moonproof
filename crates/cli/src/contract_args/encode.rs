@@ -66,6 +66,13 @@ pub struct EncodeOptions {
     /// (k, v) pairs.  When the surrounding type is a `Set<T>`, the
     /// `value` is empty / ignored and `key` carries the element.
     pub map_entries: Vec<(String, String)>,
+    /// Pre-built named struct fillers, indexed by struct name.  When
+    /// the encoder sees a `Struct{name, ..}` whose name appears here,
+    /// it returns the stored JSON value verbatim and skips per-arg
+    /// CLI parsing.  Used by `--coin` / `--coin-color` / `--recipient`
+    /// to fill `ShieldedCoinInfo` / `QualifiedShieldedCoinInfo` /
+    /// `ZswapCoinPublicKey` arg slots from the wallet's live state.
+    pub struct_overrides: BTreeMap<String, Value>,
 }
 
 /// Encode a flat positional arg list against a circuit's argument
@@ -81,9 +88,16 @@ pub fn encode_arguments(
     sentinels: &dyn SentinelContext,
     options: &EncodeOptions,
 ) -> Result<Value> {
-    if descriptors.len() != raw.len() {
+    // Count the descriptors a struct-override fills; the rest must
+    // be supplied positionally on the command line.
+    let auto_filled: Vec<bool> = descriptors
+        .iter()
+        .map(|d| struct_override_for(&d.arg_type, &options.struct_overrides).is_some())
+        .collect();
+    let positional_required = auto_filled.iter().filter(|b| !**b).count();
+    if positional_required != raw.len() {
         return Err(EncodeError::Arity {
-            expected: descriptors.len(),
+            expected: positional_required,
             got: raw.len(),
         });
     }
@@ -91,9 +105,19 @@ pub fn encode_arguments(
         return Ok(Value::Null);
     }
     let mut values = Vec::with_capacity(descriptors.len());
-    for (descriptor, literal) in descriptors.iter().zip(raw.iter()) {
-        let mut v = encode_argument(&descriptor.arg_type, literal, sentinels)
-            .map_err(|e| attach_arg_name(e, &descriptor.name))?;
+    let mut raw_iter = raw.iter();
+    for (descriptor, auto) in descriptors.iter().zip(auto_filled.iter()) {
+        let mut v = if *auto {
+            struct_override_for(&descriptor.arg_type, &options.struct_overrides)
+                .cloned()
+                .expect("auto_filled implies an override exists")
+        } else {
+            let literal = raw_iter
+                .next()
+                .expect("positional_required matched raw.len()");
+            encode_argument(&descriptor.arg_type, literal, sentinels)
+                .map_err(|e| attach_arg_name(e, &descriptor.name))?
+        };
         apply_field_overrides(
             &mut v,
             &descriptor.arg_type,
@@ -116,6 +140,21 @@ pub fn encode_arguments(
         return Ok(values.into_iter().next().unwrap());
     }
     Ok(Value::Array(values))
+}
+
+/// Walk through `Alias` / `Cell` wrappers to find a top-level
+/// `Struct{name}` and return a matching override.
+fn struct_override_for<'a>(
+    descriptor: &TypeDescriptor,
+    overrides: &'a BTreeMap<String, Value>,
+) -> Option<&'a Value> {
+    match descriptor {
+        TypeDescriptor::Struct { name, .. } => overrides.get(name),
+        TypeDescriptor::Alias { of, .. } | TypeDescriptor::Cell { of } => {
+            struct_override_for(of, overrides)
+        }
+        _ => None,
+    }
 }
 
 /// Encode a single CLI literal against `descriptor`.  Public so the

@@ -241,6 +241,35 @@ pub struct ContractCallArgs {
     /// the IR and exit without submitting a transaction.
     #[arg(long = "show-signature")]
     pub show_signature: bool,
+    /// `--coin <index>` — pick the live shielded coin at the given
+    /// `mt_index`-tracked position; populates a
+    /// `QualifiedShieldedCoinInfo`-shaped argument from the wallet's
+    /// shielded state.
+    #[arg(long = "coin")]
+    pub coin: Option<u64>,
+    /// `--coin-color <NIGHT|hex>` / `--coin-token <hex>` — token type
+    /// for the coin descriptor.  Used both to filter `--coin` matches
+    /// and to specify the deposit color for fresh `ShieldedCoinInfo`
+    /// args.
+    #[arg(long = "coin-color")]
+    pub coin_color: Option<String>,
+    /// Alias for `--coin-color`.
+    #[arg(long = "coin-token", conflicts_with = "coin_color")]
+    pub coin_token: Option<String>,
+    /// `--coin-value <amount>` — value used when assembling a fresh
+    /// `ShieldedCoinInfo` deposit descriptor.  Accepts the same
+    /// `100k` / `1.5M` / `0xff` styles as Uint args.
+    #[arg(long = "coin-value")]
+    pub coin_value: Option<String>,
+    /// `--include-spent` — allow `--coin <index>` to point at a
+    /// known-spent coin; useful for testing rejection paths.
+    #[arg(long = "include-spent")]
+    pub include_spent: bool,
+    /// `--recipient <bech32>` — bech32 shielded address used for
+    /// circuits with a `ZswapCoinPublicKey`-shaped recipient
+    /// argument.  Decodes to the underlying coin pubkey bytes.
+    #[arg(long = "recipient")]
+    pub recipient: Option<String>,
     /// Override the contract address (defaults to the deployment
     /// cache entry for this contract on `--network`).
     #[arg(long)]
@@ -492,6 +521,9 @@ pub enum WalletCommand {
     Transfer(WalletTransferArgs),
     /// Register the wallet's NIGHT UTXOs for DUST generation.
     RegisterDust(WalletRegisterDustArgs),
+    /// List the wallet's shielded coins (nonce, color, value,
+    /// `mt_index`).
+    Coins(WalletCoinsArgs),
     /// Manage the project-level [dev.accounts] aliases.
     Account(WalletAccountArgs),
 }
@@ -618,6 +650,25 @@ pub struct WalletTransferArgs {
 pub struct WalletRegisterDustArgs {
     #[arg(long)]
     pub keystore: Option<String>,
+}
+
+#[derive(Debug, Args)]
+pub struct WalletCoinsArgs {
+    /// Keystore name; defaults to `[wallet] default_keystore`.
+    #[arg(long)]
+    pub keystore: Option<String>,
+    /// Restrict to one token color (`NIGHT` or hex `ShieldedTokenType`).
+    #[arg(long, default_value = "all")]
+    pub token: String,
+    /// Network preset name; defaults to `[dev] default_network`.
+    #[arg(long)]
+    pub network: Option<String>,
+    /// Include locally-pending spent coins in the listing.
+    #[arg(long = "include-spent")]
+    pub include_spent: bool,
+    /// JSON output.
+    #[arg(long)]
+    pub json: bool,
 }
 
 #[derive(Debug, Args)]

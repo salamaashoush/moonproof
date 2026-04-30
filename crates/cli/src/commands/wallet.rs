@@ -10,10 +10,10 @@ use rand::rngs::OsRng;
 use crate::cli::{
     HardwareDevice, ImportSource, PubkeyFormat, Scope, ScopeQuery, TableJson, WalletAccountAddArgs,
     WalletAccountArgs, WalletAccountCommand, WalletAccountListArgs, WalletAccountRemoveArgs,
-    WalletAccountShowArgs, WalletAddressArgs, WalletArgs, WalletBalanceArgs, WalletCommand,
-    WalletDeleteArgs, WalletExportPubkeysArgs, WalletImportArgs, WalletListArgs, WalletLockArgs,
-    WalletNewArgs, WalletRegisterDustArgs, WalletRenameArgs, WalletShowArgs, WalletTransferArgs,
-    WalletUnlockArgs,
+    WalletAccountShowArgs, WalletAddressArgs, WalletArgs, WalletBalanceArgs, WalletCoinsArgs,
+    WalletCommand, WalletDeleteArgs, WalletExportPubkeysArgs, WalletImportArgs, WalletListArgs,
+    WalletLockArgs, WalletNewArgs, WalletRegisterDustArgs, WalletRenameArgs, WalletShowArgs,
+    WalletTransferArgs, WalletUnlockArgs,
 };
 use crate::config::{edit as config_edit, paths as config_paths, resolver};
 use crate::wallet::{derive, paths, prompt};
@@ -33,6 +33,7 @@ pub fn run(args: WalletArgs, no_keychain: bool) -> Result<()> {
         WalletCommand::Balance(a) => run_async(balance(a, no_keychain)),
         WalletCommand::Transfer(a) => run_async(transfer(a, no_keychain)),
         WalletCommand::RegisterDust(a) => run_async(register_dust(a, no_keychain)),
+        WalletCommand::Coins(a) => run_async(coins(a, no_keychain)),
         WalletCommand::Account(a) => account(a),
     }
 }
@@ -764,6 +765,114 @@ async fn register_dust(args: WalletRegisterDustArgs, no_keychain: bool) -> Resul
     println!("registered {} UTXO(s)", candidates.len());
     print_submission_event(&event);
     Ok(())
+}
+
+async fn coins(args: WalletCoinsArgs, no_keychain: bool) -> Result<()> {
+    use crate::wallet::{chain, unlock as ks_unlock};
+
+    let name = resolve_keystore_name(args.keystore.as_deref())?;
+    let unlocked = ks_unlock::unlock_keystore(&name, no_keychain)?;
+    let network = chain::resolve_network(args.network.as_deref())?;
+
+    let wallet =
+        ks_unlock::with_seed_bytes(&unlocked, |seed| chain::derive_wallet(seed, &network))?;
+    let node = chain::connect_node(&network).await?;
+    let session = chain::WalletSession {
+        network,
+        wallet,
+        node,
+    };
+    let synced = chain::sync_wallet(&session).await?;
+
+    let token_filter = parse_token_filter(&args.token)?;
+    let secret_keys = session.wallet.zswap_secret_keys();
+
+    #[derive(serde::Serialize)]
+    struct Row<'a> {
+        index: usize,
+        nullifier: String,
+        nonce: String,
+        color: String,
+        value: u128,
+        mt_index: u64,
+        status: &'a str,
+    }
+
+    let mut rows: Vec<Row<'_>> = Vec::new();
+    for (i, (nullifier, qcoin)) in synced.facade.shielded.local().coins.iter().enumerate() {
+        let pending_spent = synced.facade.shielded.is_pending_spend(&nullifier);
+        if pending_spent && !args.include_spent {
+            continue;
+        }
+        let color_hex = hex::encode(qcoin.type_.0 .0);
+        if let Some(filter) = &token_filter {
+            if &color_hex != filter {
+                continue;
+            }
+        }
+        rows.push(Row {
+            index: i,
+            nullifier: hex::encode(nullifier.0 .0),
+            nonce: hex::encode(qcoin.nonce.0 .0),
+            color: color_hex,
+            value: qcoin.value,
+            mt_index: qcoin.mt_index,
+            status: if pending_spent {
+                "pending-spend"
+            } else {
+                "live"
+            },
+        });
+    }
+    let _ = secret_keys; // reserved for future spent-via-nullifier check
+
+    if args.json {
+        println!("{}", serde_json::to_string_pretty(&rows)?);
+    } else if rows.is_empty() {
+        println!("no shielded coins (network: {})", session.network.name);
+    } else {
+        println!(
+            "{:>3}  {:<12}  {:<64}  {:>20}  {:>10}  {}",
+            "idx", "color", "nonce", "value", "mt_index", "status"
+        );
+        for r in &rows {
+            let color_short = if r.color.len() > 12 {
+                format!("{}…", &r.color[..11])
+            } else {
+                r.color.clone()
+            };
+            println!(
+                "{:>3}  {:<12}  {:<64}  {:>20}  {:>10}  {}",
+                r.index, color_short, r.nonce, r.value, r.mt_index, r.status
+            );
+        }
+    }
+    Ok(())
+}
+
+/// Translate a CLI `--token` filter into a hex-encoded
+/// `ShieldedTokenType`.  `all` returns `None` (unfiltered); `NIGHT`
+/// means the wallet's native shielded NIGHT type.
+fn parse_token_filter(token: &str) -> Result<Option<String>> {
+    let trimmed = token.trim();
+    if trimmed.eq_ignore_ascii_case("all") {
+        return Ok(None);
+    }
+    if trimmed.eq_ignore_ascii_case("night") {
+        // Shielded-NIGHT token type is the all-zero hash: ledger's
+        // canonical "native" sentinel.
+        return Ok(Some("00".repeat(32)));
+    }
+    let stripped = trimmed.trim_start_matches("0x");
+    let bytes =
+        hex::decode(stripped).with_context(|| format!("--token `{token}` is not valid hex"))?;
+    if bytes.len() != 32 {
+        anyhow::bail!(
+            "--token must be 32 bytes (got {}); pass `NIGHT`, `all`, or a 64-char hex string",
+            bytes.len()
+        );
+    }
+    Ok(Some(hex::encode(bytes)))
 }
 
 fn resolve_keystore_name(arg: Option<&str>) -> Result<String> {

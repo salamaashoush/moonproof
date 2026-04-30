@@ -4,7 +4,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use anyhow::{anyhow, Context, Result};
+use anyhow::{anyhow, bail, Context, Result};
 use midnight_base_crypto::hash::HashOutput;
 use midnight_coin_structure::contract::ContractAddress;
 use moonproof_codegen_core::load_typed_contract_ir;
@@ -196,6 +196,7 @@ async fn run_async(args: ContractCallArgs) -> Result<()> {
         encode_options.field_overrides.insert(k.clone(), v.clone());
     }
     encode_options.map_entries = args.entries.clone();
+    apply_coin_overrides(&args, &session, &synced, &mut encode_options)?;
     let args_value = encode_arguments(
         &circuit_def.arguments,
         &args.args,
@@ -275,6 +276,147 @@ fn parse_address(s: &str) -> Result<ContractAddress> {
         .try_into()
         .map_err(|_| anyhow!("contract address must be 32 bytes; got {}", bytes.len()))?;
     Ok(ContractAddress(HashOutput(arr)))
+}
+
+/// Apply `--coin` / `--coin-color` / `--coin-token` / `--coin-value` /
+/// `--recipient` flags onto `EncodeOptions::struct_overrides` so the
+/// encoder can fill in `ShieldedCoinInfo` / `QualifiedShieldedCoinInfo`
+/// / `ZswapCoinPublicKey` argument slots without the user passing
+/// raw JSON.
+fn apply_coin_overrides(
+    args: &ContractCallArgs,
+    session: &chain::WalletSession,
+    synced: &chain::SyncedWallet,
+    options: &mut EncodeOptions,
+) -> Result<()> {
+    let color_input = args.coin_color.clone().or_else(|| args.coin_token.clone());
+    let color_hex = match color_input.as_deref() {
+        Some("NIGHT") | Some("night") => Some("0".repeat(64)),
+        Some(other) => {
+            let stripped = other.trim_start_matches("0x");
+            let bytes = hex::decode(stripped)
+                .with_context(|| format!("--coin-color/--coin-token `{other}` is not valid hex"))?;
+            if bytes.len() != 32 {
+                bail!(
+                    "--coin-color must be 32 bytes (got {}); use `NIGHT` or a 64-char hex string",
+                    bytes.len()
+                );
+            }
+            Some(hex::encode(bytes))
+        }
+        None => None,
+    };
+
+    if let Some(idx) = args.coin {
+        let coin = synced
+            .facade
+            .shielded
+            .local()
+            .coins
+            .iter()
+            .nth(idx as usize)
+            .map(|(nullifier, qcoin)| (nullifier, qcoin))
+            .ok_or_else(|| {
+                anyhow!(
+                    "--coin {idx} out of range — wallet tracks {} live shielded coin(s); \
+                     run `moonproof wallet coins` to enumerate",
+                    synced.facade.shielded.local().coins.size()
+                )
+            })?;
+        let (nullifier, qcoin) = coin;
+        if synced.facade.shielded.is_pending_spend(&nullifier) && !args.include_spent {
+            bail!(
+                "--coin {idx} (color {} value {}) is already in a locally-pending spend; pass \
+                 --include-spent if this is intentional",
+                hex::encode(qcoin.type_.0 .0),
+                qcoin.value
+            );
+        }
+        if let Some(want) = &color_hex {
+            let got = hex::encode(qcoin.type_.0 .0);
+            if &got != want {
+                bail!("--coin {idx} has color {got}, but --coin-color filter is {want}");
+            }
+        }
+        let qualified = serde_json::json!({
+            "nonce": hex::encode(qcoin.nonce.0 .0),
+            "color": hex::encode(qcoin.type_.0 .0),
+            "value": qcoin.value,
+            "mt_index": qcoin.mt_index,
+        });
+        options
+            .struct_overrides
+            .insert("QualifiedShieldedCoinInfo".to_owned(), qualified);
+    } else if let (Some(value_str), Some(color)) = (args.coin_value.as_deref(), color_hex.clone()) {
+        // Fresh-coin descriptor for `deposit(coin: ShieldedCoinInfo)`
+        // and similar.  Generate a random nonce — the wallet that owns
+        // the receiving coin needs it to be unique.
+        let mut rng = rand::thread_rng();
+        use rand::RngCore;
+        let mut nonce_bytes = [0u8; 32];
+        rng.fill_bytes(&mut nonce_bytes);
+        let value_u128 = parse_coin_value(value_str)?;
+        let fresh = serde_json::json!({
+            "nonce": hex::encode(nonce_bytes),
+            "color": color,
+            "value": value_u128,
+        });
+        options
+            .struct_overrides
+            .insert("ShieldedCoinInfo".to_owned(), fresh);
+    } else if args.coin_value.is_some() && color_hex.is_none() {
+        bail!("--coin-value also requires --coin-color (or --coin-token)");
+    } else if color_hex.is_some() && args.coin.is_none() && args.coin_value.is_none() {
+        // A bare --coin-color is just a filter for --coin; on its own
+        // it's a misconfiguration.
+        bail!("--coin-color/--coin-token must be paired with --coin or --coin-value");
+    }
+
+    if let Some(bech32) = &args.recipient {
+        let pubkey_bytes = decode_recipient_bech32(bech32, &session.network.network_id)?;
+        let recipient_value = serde_json::json!({
+            "bytes": hex::encode(pubkey_bytes),
+        });
+        options
+            .struct_overrides
+            .insert("ZswapCoinPublicKey".to_owned(), recipient_value);
+    }
+
+    Ok(())
+}
+
+fn parse_coin_value(s: &str) -> Result<u128> {
+    let trimmed = s.trim();
+    if let Some(hex) = trimmed
+        .strip_prefix("0x")
+        .or_else(|| trimmed.strip_prefix("0X"))
+    {
+        return u128::from_str_radix(hex, 16)
+            .with_context(|| format!("--coin-value `{s}` is not valid hex"));
+    }
+    let cleaned: String = trimmed.chars().filter(|c| *c != '_').collect();
+    let last = cleaned.chars().last().unwrap_or(' ');
+    let (digits, factor) = match last.to_ascii_lowercase() {
+        'k' => (&cleaned[..cleaned.len() - 1], 1_000u128),
+        'm' => (&cleaned[..cleaned.len() - 1], 1_000_000u128),
+        'b' | 'g' => (&cleaned[..cleaned.len() - 1], 1_000_000_000u128),
+        _ => (cleaned.as_str(), 1u128),
+    };
+    let n: u128 = digits
+        .parse()
+        .with_context(|| format!("--coin-value `{s}` is not a valid integer"))?;
+    n.checked_mul(factor)
+        .ok_or_else(|| anyhow!("--coin-value `{s}` overflows u128"))
+}
+
+fn decode_recipient_bech32(
+    s: &str,
+    network: &moonproof_wallet::abstractions::NetworkId,
+) -> Result<[u8; 32]> {
+    let _ = network; // shielded addresses encode the network internally
+    let addr = moonproof_wallet::address::ShieldedAddress::parse(s)
+        .map_err(|e| anyhow!("--recipient `{s}` is not a valid shielded bech32 address: {e}"))?;
+    Ok(addr.coin_public_key.0)
 }
 
 /// Build the sentinel resolver for a `contract call` invocation —
