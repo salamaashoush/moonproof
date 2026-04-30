@@ -15,11 +15,12 @@ pub fn run(args: ToolchainArgs) -> Result<()> {
 }
 
 fn install_handler(args: &ToolchainInstallArgs) -> Result<()> {
-    install::install(
-        &args.version,
-        args.from_source.as_deref(),
-        args.hash.as_deref(),
-    )
+    let version = if args.version.is_empty() {
+        install::DEFAULT_FORK_VERSION
+    } else {
+        args.version.as_str()
+    };
+    install::install(version, args.from_url.as_deref())
 }
 
 fn use_handler(args: &ToolchainUseArgs) -> Result<()> {

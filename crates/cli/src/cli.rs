@@ -698,14 +698,14 @@ pub enum ToolchainCommand {
 // clap rejects the collision otherwise.
 #[command(disable_version_flag = true)]
 pub struct ToolchainInstallArgs {
+    /// Compactc fork release tag.  Defaults to the bundled
+    /// runtime-ir-emitting build.
+    #[arg(default_value = "")]
     pub version: String,
-    /// Install from an arbitrary URL with explicit sha256 (escape hatch
-    /// for unrecognised versions; bypasses signature verification).
-    #[arg(long = "from-source", requires = "hash")]
-    pub from_source: Option<String>,
-    /// Required when `--from-source` is used.
-    #[arg(long, requires = "from_source")]
-    pub hash: Option<String>,
+    /// Override the default release URL — point at any tarball that
+    /// unpacks into `<triple>/compactc`.
+    #[arg(long = "from-url")]
+    pub from_url: Option<String>,
 }
 
 #[derive(Debug, Args)]

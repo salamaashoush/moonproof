@@ -1,123 +1,121 @@
 //! Install / list / use / verify driver.
+//!
+//! Default flow: download a compactc release tarball from the
+//! `salamaashoush/compact` fork (which emits `runtime-ir.json`),
+//! extract into `~/.compact/versions/<version>/<triple>/`.
+//!
+//! The tarball is self-contained — it bundles `compactc` +
+//! `compactc.bin` + `zkir` + `zkir-v3` (matches upstream's layout).
+//! No external runtime dependency; the binary is statically linked.
 
 use std::fs;
-use std::path::PathBuf;
+use std::path::Path;
 
-use anyhow::{Context, Result};
+use anyhow::{bail, Context, Result};
+use flate2::read::GzDecoder;
+use tar::Archive;
 
-use super::pins::ArtefactPin;
-use super::{paths, pins, verify};
+use super::paths;
 
-/// Download `pin`'s URL into the cache directory + return the cached
-/// path. Re-uses an existing cached file when the sha256 matches so
-/// re-runs don't re-fetch.
-pub async fn download_to_cache(version: &str, pin: &ArtefactPin) -> Result<PathBuf> {
-    let cache = paths::cache_dir()?;
-    fs::create_dir_all(&cache).with_context(|| format!("creating {}", cache.display()))?;
-    let target = cache.join(format!("compactc-{version}-installer"));
+/// The compactc fork moonproof targets by default — the patched build
+/// that emits `runtime-ir.json` next to the existing artifacts.
+pub const DEFAULT_FORK_VERSION: &str = "0.31.101-runtime-ir.1";
 
-    if target.is_file() && pin.has_sha256() {
-        let bytes = fs::read(&target).with_context(|| format!("reading {}", target.display()))?;
-        if verify::verify_sha256(&bytes, &pin.sha256).is_ok() {
-            tracing::info!(version, path = %target.display(), "cached installer matches pin sha256");
-            return Ok(target);
-        }
-        tracing::warn!(
-            version,
-            "cached installer at {} doesn't match pinned sha256; re-downloading",
-            target.display()
-        );
-    }
+const TARGET_TRIPLE: &str = if cfg!(target_os = "linux") && cfg!(target_arch = "x86_64") {
+    "x86_64-unknown-linux-musl"
+} else if cfg!(target_os = "linux") && cfg!(target_arch = "aarch64") {
+    "aarch64-unknown-linux-musl"
+} else if cfg!(target_os = "macos") && cfg!(target_arch = "x86_64") {
+    "x86_64-apple-darwin"
+} else if cfg!(target_os = "macos") && cfg!(target_arch = "aarch64") {
+    "aarch64-apple-darwin"
+} else if cfg!(target_os = "windows") && cfg!(target_arch = "x86_64") {
+    "x86_64-pc-windows-msvc"
+} else {
+    // Fallback — install will still work as long as the release ships
+    // a directory under this name.
+    "x86_64-unknown-linux-musl"
+};
 
-    let bytes = reqwest::get(&pin.url)
-        .await
-        .with_context(|| format!("GET {}", pin.url))?
-        .error_for_status()
-        .with_context(|| format!("HTTP error for {}", pin.url))?
-        .bytes()
-        .await
-        .context("reading response body")?;
-
-    if pin.has_sha256() {
-        verify::verify_sha256(&bytes, &pin.sha256)
-            .with_context(|| format!("verifying downloaded {} against pin sha256", pin.url))?;
-    } else {
-        tracing::warn!(
-            version,
-            "pin has no sha256; downloaded artefact NOT verified — populate the field in tools/upstream-pins.toml"
-        );
-    }
-    if pin.has_signature() {
-        verify::verify_minisign(&bytes, &pin.minisign)
-            .with_context(|| format!("verifying minisign signature for {}", pin.url))?;
-    } else {
-        tracing::warn!(
-            version,
-            "pin has no minisign signature; install proceeding without supply-chain proof"
-        );
-    }
-
-    fs::write(&target, &bytes).with_context(|| format!("writing {}", target.display()))?;
-    Ok(target)
-}
-
-pub fn install(version: &str, from_source: Option<&str>, hash: Option<&str>) -> Result<()> {
-    let pins = pins::load_embedded()?;
-
-    let pin = if let Some(url) = from_source {
-        let sha = hash
-            .ok_or_else(|| anyhow::anyhow!("--from-source requires --hash <sha256>"))?
-            .to_owned();
-        ArtefactPin {
-            url: url.to_owned(),
-            sha256: sha,
-            minisign: String::new(),
-        }
-    } else {
-        pins.compactc
-            .versions
-            .get(version)
-            .cloned()
-            .ok_or_else(|| {
-                anyhow::anyhow!(
-                    "no pin entry for compactc {version} in tools/upstream-pins.toml; \
-                     known versions: {}",
-                    pins.compactc
-                        .versions
-                        .keys()
-                        .cloned()
-                        .collect::<Vec<_>>()
-                        .join(", ")
-                )
-            })?
+pub fn install(version: &str, from_url: Option<&str>) -> Result<()> {
+    let url = match from_url {
+        Some(u) => u.to_owned(),
+        None => default_release_url(version),
     };
-
     let target_dir = paths::version_dir(version)?;
     fs::create_dir_all(&target_dir)
         .with_context(|| format!("creating {}", target_dir.display()))?;
 
+    println!("downloading {url}");
+    let bytes = download(&url)?;
+    extract(&bytes, &target_dir)?;
+
+    let installed = target_dir.join(TARGET_TRIPLE).join("compactc");
+    if !installed.exists() {
+        bail!(
+            "extracted tarball did not produce {} — check the release contents at {}",
+            installed.display(),
+            url,
+        );
+    }
+
+    println!(
+        "installed compactc {version} into {} (binary: {})",
+        target_dir.display(),
+        installed.display(),
+    );
+    println!("select with `moonproof toolchain use {version}`, then add the install dir to PATH:",);
+    println!(
+        "  export PATH=\"{}:$PATH\"",
+        installed.parent().unwrap().display()
+    );
+    Ok(())
+}
+
+fn default_release_url(version: &str) -> String {
+    // Linux x86_64 is the only artifact the fork ships today; other
+    // triples land here as a fall-through to the same asset and will
+    // 404 until the fork's release workflow grows matrix coverage.
+    // The repeated arm is intentional — keeping linux-x86_64 listed
+    // explicitly documents that it's the supported triple, not a
+    // typo of the wildcard.
+    #[allow(clippy::match_same_arms)]
+    let asset = match TARGET_TRIPLE {
+        "x86_64-unknown-linux-musl" => "compactc-payload-x86_64-linux.tar.gz",
+        "aarch64-unknown-linux-musl" => "compactc-payload-aarch64-linux.tar.gz",
+        "x86_64-apple-darwin" => "compactc-payload-x86_64-macos.tar.gz",
+        "aarch64-apple-darwin" => "compactc-payload-aarch64-macos.tar.gz",
+        _ => "compactc-payload-x86_64-linux.tar.gz",
+    };
+    format!(
+        "https://github.com/salamaashoush/compact/releases/download/compactc-v{version}/{asset}"
+    )
+}
+
+fn download(url: &str) -> Result<Vec<u8>> {
     let rt = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
         .context("building tokio runtime")?;
-    let cached = rt.block_on(download_to_cache(version, &pin))?;
+    rt.block_on(async {
+        let bytes = reqwest::get(url)
+            .await
+            .with_context(|| format!("GET {url}"))?
+            .error_for_status()
+            .with_context(|| format!("HTTP error for {url}"))?
+            .bytes()
+            .await
+            .context("reading response body")?;
+        Ok::<Vec<u8>, anyhow::Error>(bytes.to_vec())
+    })
+}
 
-    // The installer script handles the extraction; we just run it
-    // with the target directory as PREFIX. Future iterations may
-    // unpack tarballs directly to avoid the `bash` dependency.
-    let status = std::process::Command::new("bash")
-        .arg(&cached)
-        .env("PREFIX", &target_dir)
-        .status()
-        .with_context(|| format!("running installer {}", cached.display()))?;
-    if !status.success() {
-        anyhow::bail!(
-            "compactc installer for {version} failed (exit code {:?})",
-            status.code()
-        );
-    }
-
-    println!("installed compactc {version} into {}", target_dir.display());
+fn extract(bytes: &[u8], target_dir: &Path) -> Result<()> {
+    let dec = GzDecoder::new(bytes);
+    let mut archive = Archive::new(dec);
+    archive
+        .unpack(target_dir)
+        .with_context(|| format!("extracting tarball into {}", target_dir.display()))?;
     Ok(())
 }
 
@@ -152,7 +150,7 @@ pub fn list() -> Result<()> {
 pub fn use_version(version: &str) -> Result<()> {
     let dir = paths::version_dir(version)?;
     if !dir.is_dir() {
-        anyhow::bail!(
+        bail!(
             "compactc {version} is not installed; run `moonproof toolchain install {version}` first"
         );
     }
@@ -163,70 +161,43 @@ pub fn use_version(version: &str) -> Result<()> {
     Ok(())
 }
 
+/// Walk every installed version and check the binary actually runs.
 pub fn verify_all() -> Result<()> {
-    let pins = pins::load_embedded()?;
     let dir = paths::versions_dir()?;
     if !dir.is_dir() {
         println!("(no compactc versions installed)");
         return Ok(());
     }
-    let cache = paths::cache_dir()?;
     let mut all_ok = true;
     for entry in fs::read_dir(&dir).with_context(|| format!("reading {}", dir.display()))? {
         let entry = entry?;
         let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
             continue;
         };
-        let Some(pin) = pins.compactc.versions.get(&name) else {
-            tracing::warn!(version = %name, "no pin entry; skipping verify");
-            continue;
-        };
-        let cached = cache.join(format!("compactc-{name}-installer"));
-        if !cached.is_file() {
-            println!("{name} no cached installer to re-verify");
+        let bin = entry.path().join(TARGET_TRIPLE).join("compactc");
+        if !bin.is_file() {
+            println!("{name} compactc missing at {}", bin.display());
+            all_ok = false;
             continue;
         }
-        let bytes = fs::read(&cached)?;
-        match (pin.has_sha256(), pin.has_signature()) {
-            (true, true) => {
-                let sha_ok = verify::verify_sha256(&bytes, &pin.sha256).is_ok();
-                let sig_ok = verify::verify_minisign(&bytes, &pin.minisign).is_ok();
-                println!(
-                    "{name} sha256={} minisign={}",
-                    if sha_ok { "ok" } else { "MISMATCH" },
-                    if sig_ok { "ok" } else { "INVALID" }
-                );
-                all_ok = all_ok && sha_ok && sig_ok;
+        let out = std::process::Command::new(&bin).arg("--version").output();
+        match out {
+            Ok(o) if o.status.success() => {
+                let v = String::from_utf8_lossy(&o.stdout).trim().to_owned();
+                println!("{name} ok ({v})");
             }
-            (true, false) => {
-                let sha_ok = verify::verify_sha256(&bytes, &pin.sha256).is_ok();
-                println!(
-                    "{name} sha256={} minisign=(unsigned)",
-                    if sha_ok { "ok" } else { "MISMATCH" }
-                );
-                all_ok = all_ok && sha_ok;
+            Ok(o) => {
+                println!("{name} run failed: status {}", o.status);
+                all_ok = false;
             }
-            (false, _) => {
-                println!("{name} pin has no sha256 — skipping");
+            Err(e) => {
+                println!("{name} run failed: {e}");
+                all_ok = false;
             }
         }
-    }
-    // Indexer-schema entries are pin-only (no installed payload to
-    // re-verify on disk) — list them so `verify` reports the full
-    // pin manifest's signing state in one place.
-    for (version, pin) in &pins.indexer_schema {
-        println!(
-            "indexer-schema {version} sha256={} minisign={}",
-            if pin.has_sha256() { "set" } else { "(unset)" },
-            if pin.has_signature() {
-                "set"
-            } else {
-                "(unset)"
-            }
-        );
     }
     if !all_ok {
-        anyhow::bail!("one or more installed compactc versions failed verification");
+        bail!("one or more installed compactc versions failed verification");
     }
     Ok(())
 }
@@ -234,4 +205,27 @@ pub fn verify_all() -> Result<()> {
 fn read_active() -> Option<String> {
     let p = paths::active_version_file().ok()?;
     fs::read_to_string(p).ok().map(|s| s.trim().to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn default_release_url_format() {
+        let url = default_release_url("0.31.101-runtime-ir.1");
+        assert!(url.contains("salamaashoush/compact"));
+        assert!(url.contains("compactc-v0.31.101-runtime-ir.1"));
+        assert!(
+            url.ends_with(".tar.gz"),
+            "URL must point at a tarball: {url}"
+        );
+    }
+
+    #[test]
+    fn target_triple_resolved_at_compile_time() {
+        // Just assert it's non-empty so the const expression doesn't
+        // collapse to "" via a typo in a future cfg arm.
+        assert!(!TARGET_TRIPLE.is_empty());
+    }
 }

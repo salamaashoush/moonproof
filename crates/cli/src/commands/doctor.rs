@@ -6,7 +6,7 @@ use serde::Serialize;
 use crate::cli::{DoctorArea, DoctorArgs};
 use crate::config::resolver;
 use crate::dev::{orchestrator, spec};
-use crate::toolchain::{paths as toolchain_paths, pins};
+use crate::toolchain::paths as toolchain_paths;
 use crate::wallet::paths as wallet_paths;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -41,7 +41,6 @@ pub fn run(args: DoctorArgs) -> Result<()> {
     }
     if matches!(area, DoctorArea::All | DoctorArea::Toolchain) {
         results.push(check_compactc_active());
-        results.push(check_pin_signing());
     }
     if matches!(area, DoctorArea::All | DoctorArea::Keychain) {
         results.push(check_keystores());
@@ -206,39 +205,6 @@ fn check_compactc_active() -> CheckResult {
         name: "active-version".to_owned(),
         status: Status::Ok,
         detail: format!("compactc {version}"),
-    }
-}
-
-fn check_pin_signing() -> CheckResult {
-    let pins = match pins::load_embedded() {
-        Ok(p) => p,
-        Err(e) => return fail("toolchain", "pin-manifest", e.to_string()),
-    };
-    let mut signed = 0;
-    let mut unsigned = 0;
-    for pin in pins.compactc.versions.values() {
-        if pin.has_signature() {
-            signed += 1;
-        } else {
-            unsigned += 1;
-        }
-    }
-    if unsigned == 0 && signed > 0 {
-        CheckResult {
-            area: "toolchain".to_owned(),
-            name: "pin-signing".to_owned(),
-            status: Status::Ok,
-            detail: format!("{signed} compactc pin entries fully signed"),
-        }
-    } else {
-        CheckResult {
-            area: "toolchain".to_owned(),
-            name: "pin-signing".to_owned(),
-            status: Status::Warn,
-            detail: format!(
-                "{signed} signed, {unsigned} unsigned compactc pin entries; populate `minisign` in tools/upstream-pins.toml"
-            ),
-        }
     }
 }
 

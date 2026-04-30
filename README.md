@@ -196,9 +196,7 @@ Integration tests skip gracefully (printing a message, returning `ok`) when serv
 let Some(endpoints) = moonproof_test_fixtures::require_local_dev().await else { return; };
 ```
 
-The compose file and env vars live in [`harness/`](harness/) — vendored from [midnightntwrk/midnight-local-dev](https://github.com/midnightntwrk/midnight-local-dev) and self-contained, so no sibling-directory checkout is needed. The `moonproof` binary embeds the same harness spec at build time via `tools/upstream-pins.toml`, so end users don't need the harness directory cloned.
-
-Upstream image refresh is a maintainer-only step (see `tools/sign-pin.sh` + `docs/MAINTAINERS.md` for the signed-pin update flow).
+The compose file and env vars live in [`harness/`](harness/) — vendored from [midnightntwrk/midnight-local-dev](https://github.com/midnightntwrk/midnight-local-dev) and self-contained, so no sibling-directory checkout is needed.
 
 #### Environment overrides
 

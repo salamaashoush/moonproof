@@ -48,6 +48,11 @@ moonproof-codegen-build = { path = "crates/codegen-build" }
 # Filesystem watcher used by `moonproof codegen --watch` to re-run
 # emission on .compact / runtime-ir.json edits.
 notify = "8"
+
+# tar + gzip extraction for `moonproof toolchain install` — extracts
+# the compactc fork's release tarball into ~/.compact/versions/...
+tar    = "0.4"
+flate2 = "1"
 moonproof-keystore = { path = "crates/keystore" }
 moonproof-test-fixtures = { path = "crates/test-fixtures" }
 
@@ -123,7 +128,6 @@ dirs = "6"
 rpassword = "7"
 
 # Minisign signature verification for tools/upstream-pins.toml entries.
-minisign-verify = "0.2"
 
 
 # Utilities
