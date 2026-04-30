@@ -9,6 +9,7 @@ mod codegen;
 mod completions;
 mod config;
 mod contract;
+mod deploy;
 mod dev;
 mod doctor;
 mod faucet;
@@ -42,5 +43,6 @@ pub fn dispatch(cli: Cli) -> Result<()> {
         Command::Codegen(args) => codegen::run(args),
         Command::Contract(args) => contract::run(args),
         Command::Build(args) => build::run(args),
+        Command::Deploy(args) => deploy::run(args, no_keychain),
     }
 }

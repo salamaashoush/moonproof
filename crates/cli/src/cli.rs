@@ -77,6 +77,8 @@ pub enum Command {
     Contract(ContractArgs),
     /// Compile contracts, regenerate bindings, and run cargo build.
     Build(BuildArgs),
+    /// Deploy contracts to the configured network.
+    Deploy(DeployArgs),
     /// Generate shell completion scripts.
     Completions(CompletionsArgs),
     /// Print version, build, and toolchain identity.
@@ -230,6 +232,35 @@ pub struct BuildArgs {
     /// Skip the trailing `cargo build`.
     #[arg(long = "no-cargo")]
     pub no_cargo: bool,
+}
+
+// ---------- deploy ----------
+
+#[derive(Debug, Args)]
+pub struct DeployArgs {
+    /// Names of the contracts to deploy.  When empty, every contract
+    /// in `[contracts.*]` is considered.
+    pub contracts: Vec<String>,
+    /// Network preset name from `[networks.<name>]` (defaults to
+    /// `[dev] default_network`).
+    #[arg(long)]
+    pub network: Option<String>,
+    /// Keystore to use for the deployer signing keys.  Defaults to
+    /// `[wallet] default_keystore`.
+    #[arg(long)]
+    pub keystore: Option<String>,
+    /// Re-deploy even when the local cache + on-chain state agree.
+    #[arg(long)]
+    pub force: bool,
+    /// How long to wait per submission.
+    #[arg(long, value_enum, default_value_t = WaitMode::InBlock)]
+    pub wait: WaitMode,
+    /// Skip the actual submission — print the plan only.
+    #[arg(long = "dry-run")]
+    pub dry_run: bool,
+    /// Emit one JSON object per contract for tooling consumers.
+    #[arg(long)]
+    pub json: bool,
 }
 
 // ---------- codegen ----------
