@@ -23,4 +23,6 @@ mod tests;
 pub use encode::{
     encode_argument, encode_arguments, render_signature, render_type, EncodeError, EncodeOptions,
 };
-pub use sentinels::{NoSentinels, ResolvedSentinel, SentinelContext, SentinelError};
+pub use sentinels::{
+    CallSentinels, NoSentinels, ResolvedSentinel, SentinelContext, SentinelError, WalletKeys,
+};

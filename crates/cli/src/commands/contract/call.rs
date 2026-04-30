@@ -18,7 +18,9 @@ use moonproof_runtime::{
 use crate::cli::ContractCallArgs;
 use crate::commands::deploy;
 use crate::config::resolver::resolve;
-use crate::contract_args::{encode_arguments, render_signature, EncodeOptions, NoSentinels};
+use crate::contract_args::{
+    encode_arguments, render_signature, CallSentinels, EncodeOptions, WalletKeys,
+};
 use crate::wallet::{chain, unlock as ks_unlock};
 
 pub fn run(args: ContractCallArgs) -> Result<()> {
@@ -188,7 +190,7 @@ async fn run_async(args: ContractCallArgs) -> Result<()> {
     .with_context(|| format!("find_deployed_contract({})", hex::encode(address.0 .0)))?;
 
     // Encode args matching circuit signature.
-    let sentinels = NoSentinels;
+    let sentinels = build_call_sentinels(&project_root, &network.name, &session, synced.block_ts)?;
     let mut encode_options = EncodeOptions::default();
     for (k, v) in &args.fields {
         encode_options.field_overrides.insert(k.clone(), v.clone());
@@ -273,4 +275,59 @@ fn parse_address(s: &str) -> Result<ContractAddress> {
         .try_into()
         .map_err(|_| anyhow!("contract address must be 32 bytes; got {}", bytes.len()))?;
     Ok(ContractAddress(HashOutput(arr)))
+}
+
+/// Build the sentinel resolver for a `contract call` invocation —
+/// pulls coin / encryption pubkeys from the unlocked primary keystore,
+/// loads every cached deployment for the current network, and stamps
+/// the chain-tip timestamp for `@now`.
+fn build_call_sentinels(
+    project_root: &Path,
+    network_name: &str,
+    session: &chain::WalletSession,
+    block_ts: midnight_base_crypto::time::Timestamp,
+) -> Result<CallSentinels> {
+    use midnight_serialize::Serializable;
+
+    let zswap = session.wallet.zswap_secret_keys();
+    let coin_pk = zswap.coin_public_key().0 .0;
+    let enc_pk = {
+        let mut buf = Vec::new();
+        zswap
+            .enc_public_key()
+            .serialize(&mut buf)
+            .map_err(|e| anyhow!("serializing enc pubkey for sentinel context: {e}"))?;
+        let arr: [u8; 32] = buf
+            .as_slice()
+            .try_into()
+            .map_err(|_| anyhow!("enc pubkey serialized to {} bytes (expected 32)", buf.len()))?;
+        arr
+    };
+
+    let cache_path = deploy::deployment_cache_path(project_root, network_name);
+    let cache = deploy::read_cache(&cache_path)?;
+    let mut by_net = std::collections::BTreeMap::new();
+    for (name, entry) in &cache.contracts {
+        let trimmed = entry.address.trim_start_matches("0x");
+        let bytes = hex::decode(trimmed)
+            .with_context(|| format!("decoding deployment address for `{name}`"))?;
+        let arr: [u8; 32] = bytes.as_slice().try_into().map_err(|_| {
+            anyhow!(
+                "deployment address `{}` for `{name}` was {} bytes (expected 32)",
+                entry.address,
+                bytes.len()
+            )
+        })?;
+        by_net.insert(name.clone(), arr);
+    }
+    let mut contracts = std::collections::BTreeMap::new();
+    contracts.insert(network_name.to_owned(), by_net);
+
+    Ok(CallSentinels {
+        primary: WalletKeys { coin_pk, enc_pk },
+        named_wallets: std::collections::BTreeMap::new(),
+        contracts,
+        current_network: network_name.to_owned(),
+        block_ts_secs: block_ts.to_secs() as u64,
+    })
 }
