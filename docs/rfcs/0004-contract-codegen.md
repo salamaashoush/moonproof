@@ -1,18 +1,26 @@
 # RFC 0004 — Per-contract typed bindings (`moonproof-codegen`)
 
-| Status | Draft |
+| Status | Draft (rev 2) |
 |---|---|
 | Author | (pending) |
 | Created | 2026-04-25 |
+| Revised | 2026-04-30 (rev 2) — Audited against the canonical Midnight surface (`@midnight-ntwrk/midnight-js` `deployContract` + `findDeployedContract` at `midnight-js/packages/contracts/src/{deploy-contract,find-deployed-contract}.ts`; `midnightntwrk/example-counter`'s `joinContract` + `deploy` recipe at `counter-cli/src/api.ts:95-121`; `midnightntwrk/create-mn-app`'s 472-line preprod deploy template at `templates/hello-world/src/deploy.ts.template`; compactc TS codegen output shape from `compact/compiler/typescript-passes.ss:1140-1186`; moonproof's already-shipped `crates/runtime/src/deploy_contract.rs` + `crates/runtime/src/find_deployed_contract.rs`). Community SDKs (midday-sdk, MidnightForge, NIGHTFORGE) surveyed as evidence of boilerplate cost; not adopted as API templates. Major corrections in rev 2: (1) **deploy AND join are first-class generated methods**, not deploy-only — codegen surfaces both, returning the same `DeployedContract` envelope; (2) generated Rust API anchored on moonproof's own `crates/runtime/` deploy/find primitives, not external SDK shapes; (3) phased rollout reordered to Rust-first MVP (Phases A–C ship Rust; multi-language plugins land after RFC 0001's bindings exist); (4) new "Deployment cache + `moonproof deploy` integration" section specifies `.moonproof/deployments/<network>.toml` (deployment-cache concept evidenced by `create-mn-app`'s `deployment.json`) and the seam with RFC 0003's `moonproof deploy` subcommand; (5) `moonproof init` template wiring (build.rs invokes `moonproof codegen`) explicitly specified. |
 | Phase | Post-RFC 0003 (dapp framework), depends on RFC 0001 (FFI bridges) for non-Rust output |
 | Supersedes | — |
 
 ## Summary
 
-Generate idiomatic, typed per-contract clients in every language moonproof supports, from one **canonical structured artifact** that compactc emits — `runtime-ir.json` (the language-agnostic JSON IR specified at [`compact/doc/runtime-ir.md`](https://github.com/salamaashoush/compact/blob/feat/json-ir-emitter/doc/runtime-ir.md)). After this RFC lands, a developer with a compiled `counter.compact` runs `moonproof codegen` once and gets:
+Generate idiomatic, typed per-contract clients in every language moonproof supports, from one **canonical structured artifact** that compactc emits — `runtime-ir.json` (the language-agnostic JSON IR specified at [`compact/doc/runtime-ir.md`](https://github.com/salamaashoush/compact/blob/feat/json-ir-emitter/doc/runtime-ir.md)). After this RFC lands, a developer with a compiled `counter.compact` runs `moonproof codegen` once and gets a typed client surface that supports **both** deployment paths the Midnight ecosystem distinguishes today:
 
-- **Rust**: a `Counter` struct implementing `ContractExecutable`, plus a `CounterClient` exposing `counter.increment().await` and `counter.round().await -> u64`.
-- **TypeScript**: a `CounterClient` class with the same surface, typed against the contract's circuits and ledger.
+- **`deploy(args)`** — submits a fresh deploy transaction; returns a `DeployedContract` handle bound to the new address. Mirrors `@midnight-ntwrk/midnight-js`'s `deployContract(providers, { compiledContract, args, ... })` + `midnightntwrk/example-counter`'s `deploy()` helper at `counter-cli/src/api.ts:109-121`.
+- **`join(address)`** — connects to an already-deployed contract at `address`, validates verifier-key equality against the on-chain state, and returns the same `DeployedContract` handle. Mirrors `@midnight-ntwrk/midnight-js`'s `findDeployedContract(providers, { compiledContract, contractAddress, ... })` + `example-counter`'s `joinContract()` helper at `counter-cli/src/api.ts:95-107`.
+
+These are **distinct flows**, not "deploy with an optional address." The codegen surfaces them as separate methods on a per-contract handle so user code that follows either path types-checks identically afterwards. The shape mirrors what `crates/runtime/src/deploy_contract.rs` and `crates/runtime/src/find_deployed_contract.rs` already expose at the runtime level (both return the same `DeployedContract<W>` envelope with the same `callTx` / `circuitMaintenanceTx` / `contractMaintenanceTx` interfaces); codegen wraps them with typed argument structs + typed circuit methods + typed ledger readers per contract.
+
+After codegen, a developer gets:
+
+- **Rust**: a `Counter` struct implementing the runtime's `ContractExecutable`, plus typed free functions `Counter::deploy(providers, args).await -> DeployedCounter` and `Counter::join(providers, address).await -> DeployedCounter` that wrap `moonproof_runtime::deploy_contract` / `moonproof_runtime::find_deployed_contract` with the contract's argument + result types resolved from `runtime-ir.json`. The returned `DeployedCounter` exposes typed circuit calls (`deployed.increment().await`) and typed ledger reads (`deployed.ledger().round().await -> u64`). Witnesses surface as a `CounterWitnesses` trait the user implements.
+- **TypeScript**: a `Counter` namespace targeting `@moonproof/sdk`, mirroring the Rust surface (deploy/join free functions; typed circuit + ledger methods on the returned handle).
 - **Python / Kotlin / Swift / Go / .NET**: same shape via RFC 0001's UniFFI bindings.
 
 **The codegen does not depend on `compactc`'s emitted JS or TS** (`contract/index.js`, `contract/index.d.ts`). Those are *outputs* of compactc tailored for the TS host runtime; treating them as inputs would couple moonproof's codegen to an unstable JS-emitter ABI. The codegen consumes one canonical structured artifact — `compiler/runtime-ir.json` — which carries everything every host language needs: type descriptors, ledger field schema, witness signatures, per-circuit Statement/Expression body IR, ADT-Op invocations with **pre-expanded VM op sequences**, off-chain crypto helper invocations, constructor initial-state + init-ops + register-operations. Plus a small `manifest.toml` carrying content-addressed hashes for the binary `.prover` / `.verifier` / `.bzkir` key material that lives separately. The seven languages this RFC generates (including TS) are siblings — each is one of N outputs of moonproof-codegen, none privileged as the source of truth.
@@ -120,7 +128,113 @@ Every existing platform stops at one or two languages. Moonproof being the only 
 - **Cross-contract IDL discovery.** RFC 0003's `findDeployedContract` already locates a contract by address; this RFC does not introduce a registry of "all contracts ever published." Each project's `moonproof.toml` declares the contracts it cares about.
 - **A standalone library for parsing `.compact` source.** We parse `compactc`'s outputs, not the source.
 
-## Background — what's hand-written today
+## Background — what users write today (TS ecosystem reference)
+
+Three concrete reference points from the live Midnight ecosystem ground every API choice this RFC makes. The codegen replaces the hand-written deploy + join scaffolding these projects ship today.
+
+### `midnightntwrk/example-counter` — the canonical deploy + join recipe
+
+`counter-cli/src/api.ts` is the official "how to use a Compact contract from a TS dapp" reference. It hand-writes `deploy` and `joinContract`:
+
+```ts
+// example-counter/counter-cli/src/api.ts:22, 109-121
+import { deployContract, findDeployedContract } from '@midnight-ntwrk/midnight-js/contracts';
+
+export const deploy = async (
+  providers: CounterProviders,
+  privateState: CounterPrivateState,
+): Promise<DeployedCounterContract> => {
+  const counterContract = await deployContract(providers, {
+    compiledContract: counterCompiledContract,
+    privateStateId: 'counterPrivateState',
+    initialPrivateState: privateState,
+  });
+  return counterContract;
+};
+
+// counter-cli/src/api.ts:95-107
+export const joinContract = async (
+  providers: CounterProviders,
+  contractAddress: string,
+): Promise<DeployedCounterContract> => {
+  const counterContract = await findDeployedContract(providers, {
+    contractAddress,
+    compiledContract: counterCompiledContract,
+    privateStateId: 'counterPrivateState',
+    initialPrivateState: { privateCounter: 0 },
+  });
+  return counterContract;
+};
+```
+
+Key observations the codegen design must honor:
+
+- **Both deploy and join are first-class.** Users invoke one or the other; the call sites that follow (`counterContract.callTx.increment()`, `Counter.ledger(state).round`) are identical regardless of which path got there.
+- **`compiledContract` is the typed handle.** The same `Counter.Contract`-built instance is passed to both `deployContract` and `findDeployedContract`. Codegen's job is to make this `compiledContract` for users without them constructing it.
+- **`privateStateId` + `initialPrivateState`** are explicit options for both flows. Find-deployed has three documented variants (`FindDeployedContractOptionsBase / FindDeployedContractOptionsExistingPrivateState / FindDeployedContractOptionsStorePrivateState` at `midnight-js/packages/contracts/src/find-deployed-contract.ts:138-195`). The codegen surfaces these as typed options on `loaded.join(address, opts?)`.
+
+### `midnightntwrk/create-mn-app` — the official scaffold pays 472 LOC for one deploy
+
+`create-mn-app/templates/hello-world/src/deploy.ts.template` is the official scaffolder's deploy script — 472 lines. The breakdown:
+
+| Concern | LOC |
+|---|---|
+| Wallet setup (HD derivation, ZSwap/Night/Dust roles, `WalletFacade.init`, `wallet.start`, sync) | ~75 |
+| Faucet check + wait-for-funds polling | ~30 |
+| DUST registration + wait-for-DUST-balance | ~25 |
+| Provider construction (`indexerPublicDataProvider`, `httpClientProofProvider`, `levelPrivateStateProvider`, `walletProvider` adapter) | ~40 |
+| Proof-server health check + retry | ~30 |
+| `deployContract({ compiledContract, args: [] })` with 8× retry on `Not enough Dust` | ~40 |
+| Save `.midnight-seed` + `deployment.json` for resume | ~10 |
+| User-facing prompts + console output | ~220 |
+
+The actual contract-deployment line is one call:
+
+```ts
+const deployed = await deployContract(providers, { compiledContract, args: [] });
+```
+
+Everything else is wiring that `moonproof-app-sdk` (RFC 0003) + this RFC's codegen collapse. The `deployment.json` shape — `{ contractAddress, network, deployedAt }` — is the cache RFC 0004 + RFC 0003 will mirror at `.moonproof/deployments/<network>.toml` so `moonproof deploy` is idempotent across runs.
+
+### Community SDK references (data points, not blueprints)
+
+Several community wrappers collapse the deploy/join boilerplate behind their own ergonomic shells. They are evidence the boilerplate is real, not designs moonproof copies. Examples surveyed:
+
+- `no-witness-labs/midday-sdk` — TypeScript SDK. Bundles `client.loadContract({...})` returning a `LoadedContract` with separate `deploy()` and `join(address)` methods (`midday-sdk/src/Contract.ts:339-373`); deployed handle exposes `actions.<circuit>()` + `ledgerState()`.
+- `bytewizard42i/MidnightForge`, `cadalt0/NIGHTFORGE` — bash + node CLI wrappers around the same midnight-js calls.
+
+Moonproof's Rust API design is grounded in **the canonical midnight-js surface above** (`deployContract` + `findDeployedContract`, with `callTx.<circuit>()` on the returned handle) and **the moonproof runtime layer that already implements it** (`crates/runtime/src/deploy_contract.rs` + `crates/runtime/src/find_deployed_contract.rs`). Community SDKs validate the deploy/join split is the right axis but do not dictate the Rust idiom.
+
+### compactc TS codegen shape — what we're consuming, not duplicating
+
+`compact/compiler/typescript-passes.ss:1140-1186` defines the per-contract TS surface compactc emits today. Concretely (from `crates/test-fixtures/contracts/registry/contract/index.d.ts`):
+
+```ts
+export type Witnesses<PS> = {
+  localCount(context: __compactRuntime.WitnessContext<Ledger, PS>): [PS, bigint];
+};
+export type Circuits<PS> = {
+  incrementBy(context: __compactRuntime.CircuitContext<PS>, amount_0: bigint): __compactRuntime.CircuitResults<PS, bigint>;
+};
+export type ImpureCircuits<PS> = { incrementBy(...): ... };
+export type ProvableCircuits<PS> = { incrementBy(...): ... };
+export type PureCircuits = {};
+export type Ledger = { readonly round: bigint };
+export declare class Contract<PS = any, W extends Witnesses<PS> = Witnesses<PS>> {
+  witnesses: W;
+  circuits: Circuits<PS>;
+  impureCircuits: ImpureCircuits<PS>;
+  provableCircuits: ProvableCircuits<PS>;
+  constructor(witnesses: W);
+  initialState(context: __compactRuntime.ConstructorContext<PS>): __compactRuntime.ConstructorResult<PS>;
+}
+export declare function ledger(state: __compactRuntime.StateValue | __compactRuntime.ChargedState): Ledger;
+export declare const pureCircuits: PureCircuits;
+```
+
+This is the **input** to midnight-js's `deployContract`/`findDeployedContract` — the `compiledContract` parameter is built from `new Counter.Contract(witnesses)` instances. Moonproof's codegen does NOT consume this TS file (per the existing RFC decision: `index.{js,d.ts}` are explicit non-inputs); it consumes `runtime-ir.json` directly. But the generated Rust API surface mirrors the same conceptual shape: a `Witnesses` trait, typed `Circuits` methods, a typed `Ledger` reader, and a `Contract`-equivalent factory. This way a user reading the TS reference docs can follow the Rust API by analogy.
+
+## Background — what's hand-written today (Rust runtime layer)
 
 `crates/runtime/src/executables/counter.rs` exists because there is no codegen. The hand-written equivalents prove what every consumer would otherwise pay:
 
@@ -438,83 +552,182 @@ use moonproof_app_sdk::ContentAddressedManifest;
 static MANIFEST: ContentAddressedManifest =
     ContentAddressedManifest::from_path("zk/counter/manifest.toml");
 
-/// Counter contract — generated `ContractExecutable` impl.
+use std::sync::Arc;
+use moonproof_runtime::{
+    deploy_contract, find_deployed_contract,
+    DeployContractOptions, FindDeployedContractOptions,
+    providers::ContractProviders,
+    types::{CircuitId, ContractAddress},
+    IrExecutable,
+};
+
+/// Empty private state for Counter. Generated for symmetry across
+/// codegen output; runtime expects `()` for stateless contracts.
+pub type CounterPrivateState = ();
+
+/// Witnesses trait for Counter. Counter has no witnesses, so the
+/// trait is empty + a `DefaultCounterWitnesses` ZST is generated for
+/// the user to skip the type parameter.
+pub trait CounterWitnesses: moonproof_runtime::Witnesses + Send + Sync + 'static {}
+
+/// Witness-free default — used by `Counter::deploy(...)` /
+/// `Counter::join(...)` overloads that omit the witness arg.
+#[derive(Debug, Default)]
+pub struct DefaultCounterWitnesses;
+impl moonproof_runtime::Witnesses for DefaultCounterWitnesses { /* generated */ }
+impl CounterWitnesses for DefaultCounterWitnesses {}
+
+/// Constructor arguments for Counter. Counter takes none, so this is
+/// a unit-like marker. Contracts with constructor args get a real
+/// fielded struct generated from `runtime-ir.json::constructor.arguments`.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct CounterArgs;
+
+/// Counter — typed front-end over `moonproof_runtime::IrExecutable`.
+/// Carries no runtime state itself; the IR + verifier keys live in
+/// the executable instance built lazily inside `deploy` / `join`.
 pub struct Counter;
 
 impl Counter {
-    pub fn new() -> Self { Self }
-    pub fn circuit_id_increment() -> CircuitId { CircuitId("increment".into()) }
+    /// Deploy a fresh Counter and return a typed handle. One call —
+    /// no provider boilerplate, no `DeployContractOptions` ceremony,
+    /// no `signing_key.unwrap_or_else(sample)`. The runtime's
+    /// `deploy_contract` does the work.
+    pub async fn deploy(
+        providers: &ContractProviders,
+        args: CounterArgs,
+    ) -> Result<DeployedCounter, ContractRuntimeError> {
+        Self::deploy_with_witnesses(providers, args, DefaultCounterWitnesses).await
+    }
+
+    /// Deploy with caller-supplied witnesses. Counter doesn't need
+    /// this — generated for symmetry with witness-having contracts.
+    pub async fn deploy_with_witnesses<W: CounterWitnesses>(
+        providers: &ContractProviders,
+        _args: CounterArgs,
+        witnesses: W,
+    ) -> Result<DeployedCounter, ContractRuntimeError> {
+        let exec = build_executable(witnesses)?;
+        let deployed = deploy_contract(
+            providers,
+            exec,
+            DeployContractOptions {
+                constructor_args: serde_json::Value::Null,
+                initial_private_state: serde_json::Value::Null,
+                signing_key: None,                    // sampled inside
+                additional_coin_enc_public_key_mappings: None,
+                ..Default::default()
+            },
+        ).await?;
+        Ok(DeployedCounter { inner: deployed })
+    }
+
+    /// Connect to an already-deployed Counter at `address`. Wraps
+    /// `moonproof_runtime::find_deployed_contract` (the runtime
+    /// equivalent of midnight-js's `findDeployedContract`).
+    /// Verifier-key equality is checked against on-chain state; an
+    /// address with mismatched circuits returns `ContractTypeError`.
+    pub async fn join(
+        providers: &ContractProviders,
+        address: ContractAddress,
+    ) -> Result<DeployedCounter, ContractRuntimeError> {
+        Self::join_with_witnesses(providers, address, DefaultCounterWitnesses).await
+    }
+
+    pub async fn join_with_witnesses<W: CounterWitnesses>(
+        providers: &ContractProviders,
+        address: ContractAddress,
+        witnesses: W,
+    ) -> Result<DeployedCounter, ContractRuntimeError> {
+        let exec = build_executable(witnesses)?;
+        let found = find_deployed_contract(
+            providers,
+            exec,
+            FindDeployedContractOptions {
+                contract_address: address,
+                signing_key: None,
+                ..Default::default()
+            },
+        ).await?;
+        Ok(DeployedCounter { inner: found })
+    }
 }
 
-#[async_trait]
-impl ContractExecutable for Counter {
-    type PrivateState = ();
-    type ConstructorArgs = ();
-
-    fn provable_circuit_ids(&self) -> Vec<CircuitId> {
-        vec![Self::circuit_id_increment()]
-    }
-
-    fn embedded_verifier_key(&self, id: &CircuitId) -> Option<VerifierKeyHandle> {
-        // Returns a handle that loads + sha256-verifies on first use.
-        MANIFEST.verifier_key_handle(id.as_str())
-    }
-
-    async fn initialize(&self, ctx: ConstructorContext<()>) -> Result<InitializeResult<()>> {
-        // Generated from runtime-ir.json::constructor.{initial-state, init-ops, register-operations, body}.
-        let ops = constructor_ops_from_runtime_ir();
-        run_gather(ctx, ops)
-    }
-
-    async fn execute_circuit(&self, ctx: CircuitCallContext<()>, id: &CircuitId, args: Vec<AlignedValue>)
-        -> Result<ExecuteCircuitResult<(), ()>>
-    {
-        match id.as_str() {
-            "increment" => {
-                // args.is_empty() — generated assertion from runtime-ir.json::circuits[0].arguments == []
-                let ops = increment_ops_from_runtime_ir();
-                run_gather(ctx, ops)
-            }
-            _ => Err(unknown_circuit(id)),
-        }
-    }
+/// Build the IR-driven executable for this contract. The runtime-ir
+/// JSON is embedded at codegen time via `include_str!`, the
+/// verifier-key handle is loaded through the content-addressed
+/// `manifest.toml` (sha256-verified at first use).
+fn build_executable<W: CounterWitnesses>(
+    w: W,
+) -> Result<IrExecutable<W>, ContractRuntimeError> {
+    const RUNTIME_IR: &str = include_str!("counter.runtime-ir.json");
+    let exec = IrExecutable::from_json_str(RUNTIME_IR, Arc::new(w))?
+        .with_verifier_key("increment", MANIFEST.verifier_key("increment")?);
+    Ok(exec)
 }
 
-/// Typed client for a deployed Counter contract.
-pub struct CounterClient<'a> {
-    inner: &'a moonproof_app_sdk::DeployedContract,
+/// Typed handle to a deployed (or joined) Counter. Wraps the
+/// runtime's `DeployedContract` envelope; same envelope regardless of
+/// which path produced it.
+pub struct DeployedCounter {
+    inner: moonproof_runtime::DeployedContract<DefaultCounterWitnesses>,
 }
 
-impl<'a> CounterClient<'a> {
-    /// Call the `increment` circuit. Generated from circuits[].arguments == [] and result-type Tuple([]).
-    pub async fn increment(&self) -> Result<Receipt, ContractRuntimeError> {
-        self.inner.call("increment", ()).await
+impl DeployedCounter {
+    /// Contract address — same as the deploy tx's contract address /
+    /// the address passed to `join`.
+    pub fn address(&self) -> &ContractAddress { self.inner.address() }
+
+    /// Call the `increment` circuit. Generated from
+    /// `runtime-ir.json::circuits[name="increment"]` —
+    /// arguments=[] and result-type=Tuple([]).
+    pub async fn increment(&self) -> Result<CallReceipt, ContractRuntimeError> {
+        self.inner.call_tx().call(&CircuitId::new("increment"), serde_json::Value::Null).await
     }
 
-    /// Read the `round` ledger field. Generated from runtime-ir.json's `ledger[]`
-    /// entry (typed via the linked descriptor in `descriptors[]`).
+    /// Typed ledger reader. Each accessor queries the indexer for the
+    /// latest contract state, decodes it via the runtime IR's ledger
+    /// schema, and returns the typed field.
+    pub fn ledger(&self) -> CounterLedger<'_> { CounterLedger { handle: self } }
+}
+
+/// Typed read-only view over Counter's ledger fields. Generated from
+/// `runtime-ir.json::ledger[]`. One method per declared field.
+pub struct CounterLedger<'a> { handle: &'a DeployedCounter }
+
+impl<'a> CounterLedger<'a> {
+    /// Read the `round` ledger field. Returns the latest indexed
+    /// value as `u64` (descriptor: Uint<0..u64::MAX>).
     pub async fn round(&self) -> Result<u64, ContractRuntimeError> {
-        self.inner.query_state::<u64>("round").await
+        self.handle.inner.query_ledger_field::<u64>("round").await
     }
 }
 ```
 
-User code becomes:
+User code:
 
 ```rust
-use my_counter::generated::counter::{Counter, CounterClient};
+use my_counter::contracts::counter::{Counter, CounterArgs};
+use moonproof_runtime::providers::ContractProviders;
 
-let counter = client.deploy(Counter::new()).await?;
-let typed = CounterClient { inner: &counter };
-typed.increment().await?;
-let r: u64 = typed.round().await?;
+let providers: ContractProviders = /* from moonproof-app-sdk (RFC 0003)
+                                       or raw runtime providers */;
+
+// Deploy fresh:
+let counter = Counter::deploy(&providers, CounterArgs::default()).await?;
+counter.increment().await?;
+let r: u64 = counter.ledger().round().await?;
+println!("counter at {} round = {r}", counter.address());
+
+// Or join an existing one at a known address:
+let counter = Counter::join(&providers, addr).await?;
+counter.increment().await?;
 ```
 
-Or with sugar from `moonproof-app-sdk`:
+For witness-having contracts (e.g. `BBoard` with a `local_secret_key` witness), the codegen emits the same shape with the `_with_witnesses` overloads as the primary entry points. User implements the trait once, passes the impl into `deploy` / `join`. No closure-passing, no per-circuit witness arg threading — the `Witnesses` trait is the single seam. Constructor args become a real fielded struct (`BBoardArgs { initial_message: String }`); the deploy call is still one line:
 
 ```rust
-let counter: CounterClient = client.deploy_typed::<Counter, CounterClient>().await?;
-counter.increment().await?;
+let bboard = BBoard::deploy(&providers, BBoardArgs { initial_message: "hi".into() }, MyWitnesses::new(secret_key)).await?;
 ```
 
 #### TypeScript emitter
@@ -581,9 +794,42 @@ class CounterClient:
 
 Same shape, idiomatic to each ecosystem (Kotlin `data class` + `suspend fun`; Swift `struct` + `async`; Go `struct` + method receivers; .NET `record` + `Task<T>`). Each emitter is ~500 LOC of string templates over the `TypedContractIR`.
 
-### CLI surface — `moonproof codegen`
+### CLI surface — `moonproof contract new` / `codegen` / `build` / `deploy`
 
-Single subcommand under the binary RFC 0002+0003 establishes:
+Four subcommands cover the contract lifecycle. All live under the same `moonproof` binary RFC 0002 ships. None of them require the user to know about `compactc` invocation flags, runtime-ir.json paths, signing-key sampling, or DUST-accrual retries — that knowledge belongs in the binary, not in the README.
+
+#### `moonproof contract new <name>` — scaffold a new Compact contract
+
+Adds a new contract to the project: writes the `.compact` source from a template, registers it in `moonproof.toml`, runs the first compile+codegen pass so the user has a working typed module immediately.
+
+```
+moonproof contract new <name> [--template counter|empty|<path>]
+                              [--no-compile]                # skip compactc + codegen on first run
+```
+
+Behavior:
+
+1. Refuse if `contracts/<name>.compact` already exists or `[contracts.<name>]` is already declared. No silent overwrite.
+2. Materialize `contracts/<name>.compact` from the chosen template. Built-in templates:
+   - `counter` (default) — minimal `export ledger round: Counter; export circuit increment(): []`. Mirrors `compact/examples/counter.compact` so users can compare to upstream docs directly.
+   - `empty` — header-only stub (`pragma language_version 0.22.0;` + `import CompactStandardLibrary;`) with TODO comments pointing at the language reference.
+   - `<path>` — copy a user-supplied template from a local file or HTTPS URL (signed-pin verified per RFC 0002's `tools/upstream-pins.toml` discipline if remote).
+3. Append `[contracts.<name>] source = "contracts/<name>.compact"` to `moonproof.toml` via format-preserving `toml_edit` (same path RFC 0002's `wallet account add` already uses).
+4. Unless `--no-compile`, invoke `compactc` against the new source, run `moonproof codegen --contract <name>`, and `cargo check` the project so the user knows the typed module compiles. Report a one-line summary listing the path of the generated module + the circuit names.
+
+Output (success):
+
+```
+$ moonproof contract new payments --template empty
+created contracts/payments.compact (empty template)
+registered [contracts.payments] in moonproof.toml
+compiled to zk/payments/ (compactc 0.30.0)
+generated src/contracts/payments.rs (1 circuit, 0 witnesses, 0 ledger fields — fill the .compact source then re-run `moonproof codegen`)
+```
+
+#### `moonproof codegen` — emit typed bindings
+
+Reads `[contracts.*]` from `moonproof.toml`, loads each contract's `runtime-ir.json` + `manifest.toml`, runs the type-mapping + plugin pipeline, writes generated source.
 
 ```
 moonproof codegen [--lang rust,ts,python,kotlin,swift,go,cs|all]
@@ -593,15 +839,113 @@ moonproof codegen [--lang rust,ts,python,kotlin,swift,go,cs|all]
                   [--watch]                # re-run on .compact / .bzkir changes
 ```
 
+Defaults: `--lang rust`, `--out src/contracts/`. Multi-language is opt-in; the Rust path is the everyday flow.
+
 Behavior:
 
-1. Read `[package.metadata.moonproof.contracts.*]` (Cargo.toml metadata, per RFC 0003) or fall back to `moonproof.toml`'s `[contracts.*]`.
-2. For each contract, locate its compactc output dir (`zk_dir = "zk/counter"` per RFC 0003) — needs `compiler/runtime-ir.json` (single canonical input) plus `manifest.toml` (key digests).
-3. Pipe through Stage 1 (load runtime-ir.json + type mapping + manifest digests) → spawn each `--lang` plugin process via the `CodeGenRequest` protocol.
-4. Write to `--out` (default: `src/generated/` for Rust; `bindings/<lang>/` for non-Rust per RFC 0001's repository layout).
+1. Read `[contracts.*]` from `moonproof.toml`.
+2. For each contract, locate its compactc output dir (default `zk/<name>/`) — needs `compiler/runtime-ir.json` (single canonical input) plus `manifest.toml` (key digests).
+3. Pipe through Stage 1 (load runtime-ir.json + type mapping + manifest digests) → emit Rust source via the in-process `codegen-rust` plugin (built into the moonproof binary). For non-Rust languages, spawn the per-language plugin process via the `CodeGenRequest` protocol.
+4. Write to `--out`. Default for Rust is `src/contracts/<name>.rs` (one file per contract; user owns the directory). Non-Rust outputs go under `bindings/<lang>/<name>.<ext>` per RFC 0001's repository layout.
 5. Update `ir.lock.json` next to the generated source — see structural-diff machinery below.
 
-`moonproof build` (RFC 0003) optionally invokes `moonproof codegen` after `compactc` if `[codegen] auto = true` is set. Default off — explicit regeneration is the recommended pattern, matching `cargo` over `cmake`-style hidden regen.
+#### `moonproof build` — compactc + codegen + cargo build
+
+Single command for "make the project's contracts ready to deploy." Per-stage invocation order:
+
+```
+moonproof build [--contract <name>] [--no-codegen]
+```
+
+1. Resolve toolchain via `moonproof toolchain` (RFC 0002).
+2. For each `[contracts.<name>]` whose source is newer than its compactc output (mtime + sha256 check), invoke compactc.
+3. Run `moonproof codegen --lang rust` (unless `--no-codegen`).
+4. `cargo build` the project so the user sees compile errors against the regenerated bindings immediately.
+
+Skips the intermediate steps when nothing changed (`Cargo`-style up-to-date detection on input hashes vs `ir.lock.json`).
+
+#### `moonproof deploy` — smart, idempotent, no boilerplate
+
+Replaces the 472-line `create-mn-app/templates/hello-world/src/deploy.ts.template` flow with one command. Reads the project's `[contracts.*]`, deploys each one that isn't already on chain at the configured network, caches the resulting addresses, and surfaces a single status line per contract.
+
+```
+moonproof deploy [<name> ...]                # default: every contract in [contracts.*]
+                 [--network <preset>]        # default: [dev] default_network from RFC 0002 config
+                 [--keystore <name>]         # default: [wallet] default_keystore
+                 [--force]                   # ignore cache; always submit a fresh deploy
+                 [--wait submitted|in-block|finalized]   # default: in-block
+                 [--dry-run]                 # plan-only; don't submit
+```
+
+Pre-flight (every invocation, in order):
+
+1. **Network refusal**. `chain_kind=mainnet` → refuse before connecting (RFC 0002 §`assert_not_mainnet`). `chain_kind=preprod` → require `--i-know-this-is-preprod`. `chain_kind=localdev|devnet|testnet` → proceed.
+2. **Build pass**. Run `moonproof build` so compactc output + codegen are current. A stale generated module is a deploy-time hard error, not a silent "deployed wrong bytes" footgun.
+3. **Wallet readiness**. Resolve keystore via `moonproof wallet` (RFC 0002). If NIGHT balance is zero, run `moonproof faucet --keystore <name>` automatically on `chain_kind=localdev`; surface the testnet faucet URL with a clear message on `chain_kind=testnet`. If DUST balance is zero, run `moonproof wallet register-dust` and poll until accrual ≥ 1 (60s timeout, hard error on fail). All three paths use the helpers RFC 0002 already shipped.
+4. **Proof server**. Local in-process prover (default) — bring up SRS via `MidnightDataProvider`. Remote prover (when `[networks.<preset>].proof_server_url` set) — health-check the endpoint with a 30s timeout.
+
+Per contract:
+
+5. **Stale-check against the deployment cache**. The cache lives at `.moonproof/deployments/<network>.toml` (gitignored by default; `moonproof init`'s `.gitignore` template already covers `.moonproof/`). Schema:
+
+   ```toml
+   # .moonproof/deployments/localdev.toml
+   [contracts.counter]
+   address = "0x..."
+   tx_hash = "0x..."
+   block_height = 1234
+   deployed_at = "2026-04-30T12:34:56Z"
+   ir_hash = "<sha256 of runtime-ir.json>"
+   manifest_hash = "<sha256 of manifest.toml>"
+   compactc_version = "0.30.0"
+   ```
+
+   On hit (cache says address X, ir_hash matches current build, AND `find_deployed_contract` confirms the contract still exists at X with matching verifier keys): emit `counter: already deployed at <addr> (skipping)` and continue. Idempotent — re-running `moonproof deploy` after a clean checkout is a no-op once the project has shipped.
+
+   On miss or `--force`: proceed to step 6.
+
+6. **Submit deploy tx**. Calls `moonproof_runtime::deploy_contract` directly with the IR-driven executable for the contract — same path the codegen-emitted `<Name>::deploy(providers, args)` uses, but driven via the dynamic IR loader so the CLI doesn't depend on the user's `cargo build` output. Constructor args are read from `[contracts.<name>.constructor_args]` in `moonproof.toml` (TOML structure decoded into JSON via the type descriptors from `runtime-ir.json`); missing args for a contract that requires them is a hard error before the network is touched.
+
+7. **DUST-accrual retry loop**. If the chain rejects with `Not enough Dust`, re-poll the wallet's DUST balance, increase the registration's `allow_fee_payment` window via `block_ts` advance, retry. Up to 5 attempts, 6s backoff, mirrors the `moonproof faucet` register-dust loop already shipped in RFC 0002.
+
+8. **Cache the result**. Write the new `.moonproof/deployments/<network>.toml` entry. Print:
+
+   ```
+   counter: deployed at 0x… (tx 0x… block 1234)
+   ```
+
+9. **Wait for the requested stage**. Default `in-block`; `--wait finalized` waits for finalization before returning.
+
+Failure modes:
+
+- **Compactc not installed / wrong version** → step 2 fails. Suggested fix: `moonproof toolchain install <version>`.
+- **Wallet unfunded on testnet** → step 3 surfaces the faucet URL + the wallet address; doesn't auto-fund (no testnet faucet API exists).
+- **Proof-server down** → step 4 fails with the configured `proof_server_url`; suggested fix: `moonproof dev start` (localdev) or check the remote endpoint.
+- **Constructor args mismatch IR descriptor** → step 6 refuses pre-network with the descriptor-shape diff inline.
+- **On-chain VK mismatch on a cache-hit replay** → step 5 reports "address X has different verifier keys than this build; the contract was redeployed under a different key. Re-run with `--force` to redeploy under your current keys." Idempotency is preserved without silent re-deploys.
+
+`moonproof deploy --dry-run` walks every step except 6+; useful as a "what would change" gate in CI.
+
+`moonproof deploy --json` emits structured progress for tooling: one JSON line per contract with `{name, status, address?, tx_hash?, block_height?, error?}`. Same shape as `moonproof dev status --json`.
+
+#### `moonproof init` template wiring — `build.rs` invokes codegen
+
+The Rust template that `moonproof init <name> --language rust` scaffolds (RFC 0002 §`init`) gets a one-line `build.rs` so the typed contract modules stay in sync without the user remembering to run codegen:
+
+```rust
+// build.rs (scaffolded by `moonproof init`)
+fn main() {
+    moonproof_codegen_build::run().expect("moonproof codegen failed");
+}
+```
+
+`moonproof-codegen-build` is a thin re-export of `codegen-core::run_for_project()` — reads `moonproof.toml`'s `[contracts.*]`, regenerates any module whose input hash changed, emits `cargo:rerun-if-changed=` for each `.compact` source + each `runtime-ir.json` + the project's `manifest.toml`. Default behavior: regenerate the Rust output only (`--lang rust`); non-Rust bindings are off by default in build.rs (the user runs `moonproof codegen --lang ts` explicitly when they want them).
+
+The scaffolded `Cargo.toml` adds `moonproof-codegen-build` as a `[build-dependencies]` entry; `[dependencies]` gains `moonproof-runtime` + (for RFC 0003 users) `moonproof-app-sdk`. The scaffolded `src/contracts/mod.rs` declares one `pub mod <name>;` per `[contracts.<name>]` entry — the codegen creates the per-contract files; the user owns the parent module.
+
+Power users who want generated code committed (CI gate / PR review of ABI changes) set `[codegen] commit = true` in `moonproof.toml`; build.rs then writes into `src/contracts/` directly instead of `OUT_DIR`. Default: `commit = false` (generated code lives under `OUT_DIR`, not in source tree).
+
+`moonproof build` (above) is sugar over `cargo build` for users who want the explicit four-stage report; both work. Auto-codegen via build.rs is the default; explicit codegen via `moonproof codegen` is always available.
 
 ### Contract evolution — `ir.lock.json` and structural diffs
 
@@ -792,25 +1136,28 @@ For users with hand-written executables today (`crates/runtime/src/executables/c
 
 ## Phased rollout
 
-| Phase | Scope | Status / Gate |
+**MVP = Rust-only**. Phases A–F ship the user-facing Rust experience: typed clients, `moonproof contract new`, `moonproof codegen`, `moonproof build`, `moonproof deploy`, `moonproof init`'s `build.rs` wiring. Multi-language plugins (Phases G–K) come after the Rust path is stable + validated against fixtures + live-deployed against the harness, AND after RFC 0001's bindings exist for the target language. Shipping six plugin processes before the Rust core is proven would invert the dependency: each language's emitter must validate against the Rust emitter's byte-for-byte output (Phase F), so Rust ships first.
+
+| Phase | Scope | Gate |
 |---|---|---|
 | **0a** | **Patched compactc emits `runtime-ir.json`** — new pass `runtime-ir-passes.ss` walks `Ltypescript` IR and writes structured JSON next to existing outputs. Schema spec at `doc/runtime-ir.md`. | ✅ **Shipped** on `salamaashoush/compact:feat/json-ir-emitter`. Validated against 4 moonproof + 3 OwlID production fixtures. |
 | **0b** | **Upstream contribution PR** to `LFDT-Minokawa/compact` for `runtime-ir-passes`. Additive, no breaking changes for existing consumers. | Open. While in review, moonproof pins the fork via `tools/upstream-pins.toml` (RFC 0002's allowlist mechanism). |
 | **0c** | **Typed Rust IR consumer** — `crates/runtime-ir` deserializes runtime-ir.json into `RuntimeIr` (Statement/Expression body IR, `IntLit` over I256, schema-version validation, hard-error on unknown nodes). | ✅ **Shipped** on `main`. 10 round-trip tests passing across 7 fixtures. |
-| **A** | `codegen-core` — type mapping (`types.toml`) + plugin runner (`CodeGenRequest`/`CodeGenResponse` schema). Consumes the already-shipped `RuntimeIr`. | 0c complete |
-| **B** | `codegen-rust` plugin — Rust users get the win first | A complete |
-| **C** | `moonproof codegen` CLI subcommand wrapping A+B, structural-diff `--check`, `ir.lock.json` machinery | B complete |
-| **D** | `codegen-ts` plugin (in TypeScript, using `ts-morph` + `prettier`) — depends on RFC 0001 NAPI binding for `moonproof-app-sdk` | RFC 0001 Phase A (NAPI) + RFC 0003 SDK shipped + A complete |
-| **E** | `codegen-py` plugin (in Python, using `jinja2` + `black`) | RFC 0001 Phase B (Python UniFFI) shipped + A complete |
-| **F** | `codegen-{kotlin,swift}` plugins (each in its native language) | RFC 0001 Phase C (mobile) shipped |
-| **G** | `codegen-{go,cs}` plugins | RFC 0001 Phase D/E (server-side) shipped |
-| **H** | Cross-language type-table equivalence suite (`tests/contract/types/equivalence.toml`) | D + E complete (need at least 3 languages to compare) |
-| **I** | Witness-providing user-side traits/interfaces — full coverage of contracts that use witnesses | B complete |
-| **J** | Cross-contract reference resolution (`runtime-ir.json::external-contracts`) | All B–G complete |
+| **A** | `codegen-core` crate — type mapping (`types.toml`) + plugin runner protocol (`CodeGenRequest`/`CodeGenResponse`). In-process Rust plugin only at this phase; the protocol shape is reserved but no separate plugin processes spawn yet. Consumes already-shipped `RuntimeIr`. | 0c complete |
+| **B** | `codegen-rust` (in-process emitter) — emits `Counter::deploy / Counter::join / DeployedCounter / CounterLedger / CounterWitnesses` via `quote!` + `syn` + `prettyplease`. Validated against the four moonproof fixtures (counter, mint, vault, registry). | A complete |
+| **C** | `moonproof codegen` CLI subcommand + `ir.lock.json` machinery + structural-diff `--check`. | B complete |
+| **D** | `moonproof contract new <name>` scaffolding (counter / empty templates) + `moonproof.toml` `[contracts.*]` registration via `toml_edit`. | C complete |
+| **E** | `moonproof build` (compactc + codegen + cargo build) + `moonproof init`'s `build.rs` wiring (`moonproof-codegen-build` thin crate). | C complete |
+| **F** | `moonproof deploy` — pre-flight (mainnet refusal, wallet readiness, proof server, build pass) + IR-driven deploy via `moonproof_runtime::deploy_contract` + `.moonproof/deployments/<network>.toml` cache + DUST-accrual retry. Idempotent re-runs. Live-verified against the harness against all four moonproof fixtures. | RFC 0002 wallet handlers complete (✅ already done) + B complete |
+| **G** | Byte-for-byte regression — codegen-emitted `Counter` reproduces the hand-written `crates/runtime/src/executables/counter.rs` op sequences exactly; same for `mint.rs`. Hand-written executables get retired once the regression gate is green. | F complete |
+| **H** | `codegen-ts` plugin (out-of-process; written in TS via `ts-morph` + `prettier`) — first non-Rust language. | G complete + RFC 0001 NAPI binding shipped + RFC 0003 SDK shipped |
+| **I** | `codegen-py` plugin (Python via `jinja2` + `black`). | H complete + RFC 0001 Python UniFFI shipped |
+| **J** | `codegen-{kotlin,swift,go,cs}` plugins. | RFC 0001 Phase C/D/E (mobile + server-side) shipped |
+| **K** | Cross-language type-table equivalence suite (`tests/contract/types/equivalence.toml`); cross-contract reference resolution (`runtime-ir.json::external-contracts`). | H + I complete (need at least 2 non-Rust languages to compare); J adds coverage |
 
-Phase 0a + 0c are **already shipped**, which is the structural change versus the original draft. The architect and codegen reviewers both flagged "make upstream `--emit-ir` a prerequisite, not a v2 path" — done; the IR exists, the consumer exists, the validation gate (10 fixtures parsing across 4 moonproof + 3 OwlID production contracts) exists. Phase 0b (upstreaming the emitter to LFDT-Minokawa) runs in parallel with Phase A; the codegen is **not blocked on upstream merge** because moonproof can pin the fork via the same `tools/upstream-pins.toml` allowlist RFC 0002 already specifies for compactc-version pinning.
+Phase A → F is **the v1 ship**. Rust users get the typed clients, the contract scaffold, the build pipeline, the smart deploy. Multi-language is post-MVP and explicitly gated on the Rust path being byte-for-byte equivalent to the hand-written executables (Phase G) — without that gate, every additional language inherits any drift from the Rust emitter.
 
-A → C is a usable v1 — Rust gets typed clients. D adds TS. E onward expand coverage as the FFI bindings land.
+`moonproof_runtime::{deploy_contract, find_deployed_contract}` (✅ already shipped on `main`) means the codegen does not implement deploy/join logic — it generates typed wrappers around the existing runtime. The same is true of `crates/wallet/` (signing, balancing, sync) and `crates/keystore/` (Argon2id + AES + OS keychain): the codegen RFC adds zero new chain-touching primitives. Every line of code added by this RFC is either type-mapping, source emission, or CLI plumbing.
 
 ## Risks and tradeoffs
 
@@ -869,13 +1216,26 @@ Calling this the best-in-class multi-language Compact framework is a reasonable 
 
 ## Open questions
 
-1. **Where does the generated Rust code live in a moonproof project — `src/generated/` or a separate `generated/` crate?** Module under `src/` is simpler. Separate crate gives cleaner `cargo doc` output and avoids generated code touching the user's `clippy::all` lints. Lean toward `src/generated/` for v1; revisit if lint friction appears.
-2. **Should the codegen emit an `embed!` of the `.bzkir` and `.prover` bytes, or just file-path references?** Embedding makes the binary self-contained; path references make the output smaller and make it easy to update keys without recompiling. Lean toward embedding because of RFC 0003's "drop-in `MoonproofClient::deploy(Counter::new())`" promise.
-3. **Witness traits: per-circuit closures vs. one big trait?** Anchor uses one big trait; CosmWasm uses per-message handlers. Compact's witness model is "called from inside a circuit's gather pass" — a single trait per contract is the natural fit. Documented; not relitigated.
-4. **Does the codegen emit React Query / SWR hooks for TS?** CosmWasm `ts-codegen` does. Tempting but adds a per-framework dimension. Lean toward "no in v1; ship plain typed methods; let someone build a React-Query layer on top."
-5. **Cross-contract refs across separate moonproof projects?** Out of scope for v1. Probably needs a contract-registry concept (a JSON file mapping contract name → published address) — future RFC.
-6. **`moonproof codegen --diff`**: instead of writing files, print a unified diff against current. Useful for code-review-style workflows. Could ship in v1 cheaply; gate on demand.
-7. **What happens when compactc emits a witness type the codegen's type table doesn't know?** Hard error with a clear "type Foo at circuit Bar argument 2 is not in the type-mapping table; please file an issue." Better than silently emitting incorrect code.
+1. **`src/contracts/` (committed) vs `OUT_DIR` (build.rs-emitted)?** Default lean: `OUT_DIR` (no generated code in the source tree, matching `tonic-build` / `prost-build` precedent). `[codegen] commit = true` opts into `src/contracts/` for users who want PR review of ABI evolution + generated code. Decided; documented in the `moonproof init` template wiring section above.
+2. **Embedded `runtime-ir.json` (`include_str!`) vs file-path references at runtime?** Lean: `include_str!`. The IR is small (kilobytes), shipping the binary self-contained avoids "runtime can't find its own IR" deployment failures. Key bytes (`.prover` / `.verifier`) stay file-path-referenced via `manifest.toml` because they are megabytes-scale. Decided.
+3. **Witness traits: per-circuit closures vs. one big trait?** One trait per contract — Anchor's stance + the natural fit for Compact's "witness called from inside circuit gather pass" model. Decided.
+4. **`compiledContract` analogue: standalone `Counter::executable()` vs implicit?** The TS surface exposes `compiledContract` as a top-level value the user passes into `deployContract` AND `findDeployedContract`. The Rust codegen folds this into the `Counter::deploy` / `Counter::join` free functions — the executable is built lazily inside, no explicit `compiledContract` argument. Trade-off: one fewer step for the user, one more layer of indirection if they want to peek at the IR. Lean: implicit (the existing `Counter::executable()` accessor exposes the IR for power users). Document the tradeoff.
+5. **`FindDeployedContractOptions` variants → Rust signature?** TS exposes three variants of find-options (`Base / ExistingPrivateState / StorePrivateState` per `find-deployed-contract.ts:138-195`). Rust idiom suggests a single `JoinOptions { signing_key: Option<_>, private_state: Option<JoinPrivateState> }` enum. Need to commit to a shape before code lands. Lean: typed enum (`JoinPrivateState::Existing { id } / JoinPrivateState::Store { id, initial_state }`) so the three semantic variants stay distinct in Rust. Closes the "users mistakenly pass both `privateStateId` and `initialPrivateState` to a stateless contract" footgun the TS side has to guard at runtime.
+6. **`.moonproof/deployments/<network>.toml` — gitignored or committed?** `create-mn-app` commits `deployment.json` (it captures "the contract address users hit" — useful in shared CI/CD). Moonproof's `init` template gitignores `.moonproof/` to keep `.moonproof/keystores/` out of git. Two options: split into `.moonproof/deployments/` (committed) + `.moonproof/keystores/` (gitignored), OR keep the whole dir gitignored and require users to opt into commits via `[deploy] commit_addresses = true`. Lean: split — committed deployment addresses make CI deploys idempotent across machines without secret leakage.
+7. **Constructor arg shape in `[contracts.<name>.constructor_args]`?** TOML inline values vs JSON-string vs runtime-prompt. Lean: TOML inline values, decoded via the type descriptors from `runtime-ir.json`. A constructor `args: [Uint<0..u64::MAX>, Bytes<32>]` becomes:
+   ```toml
+   [contracts.payments.constructor_args]
+   initial_balance = 1000
+   admin_pubkey = "0x9b0131762ead78d2..."
+   ```
+   Hard error on type mismatch before submitting; argument-name keys come from the IR.
+8. **Verifier-key validation strategy for `Counter::join(addr)` — bake hashes at codegen time vs runtime fetch?** Embedded hashes (from `manifest.toml` baked into the generated module) catch tampered local artefacts pre-network; runtime cross-check against on-chain VK catches a redeployed contract under different keys. Both fire on the join path. Decided: ship both layers.
+9. **What about `runtime-ir.json` schema version drift?** Current schema is `1`. The codegen's `crates/runtime-ir` consumer hard-errors on unknown majors via `IrError::UnsupportedSchemaVersion`. Open: when compactc bumps schema, do we ship a moonproof minor that supports both `1` and `2` (compat window) or hard-cut at the version pin? Lean: explicit pin per `tools/upstream-pins.toml`; compat windows are a maintenance burden RFC 0002 chose not to take on. Decided in spirit; details reviewed at first bump.
+10. **Cross-contract refs across separate moonproof projects?** Out of scope for v1. Probably needs a contract-registry concept (a TOML mapping contract name → published address per network) — future RFC.
+11. **`moonproof codegen --diff`** — print unified diff against current source instead of writing files. Useful for code-review-style workflows. Could ship cheaply; gate on demand.
+12. **What happens when compactc emits a witness type the type-mapping table doesn't know?** Hard error: `type Foo at circuit Bar argument 2 is not in the type-mapping table; please file an issue at <url>`. Better than silently emitting incorrect code. Decided.
+13. **Plugin discovery for non-Rust languages.** Plugins are out-of-process processes — where do they live? Three options: (a) bundled in the moonproof binary (large); (b) installed alongside (`moonproof toolchain install codegen-ts`); (c) cached in `~/.moonproof/plugins/`. Lean: (b) — the existing toolchain pin discipline already supports sha256 + minisign verification of installed binaries (RFC 0002 §toolchain). Plugins are just toolchain entries.
+14. **`React Query / SWR` TS hooks?** CosmWasm `ts-codegen` ships them. Out of scope for v1 — ship plain typed methods; let a separate package layer hooks on top. Decided.
 
 ## What this RFC explicitly does NOT promise
 
