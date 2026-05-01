@@ -22,26 +22,15 @@ export declare class ContractProvidersBuilder {
   useMoonproofProof(provider: MoonproofProofProvider): void
   useFacadeWallet(provider: FacadeWalletProvider): void
   useNodeClientMidnight(provider: NodeClientMidnightProvider): void
-  setPrivateState(provider: JsPrivateStateProvider): void
-  setPublicData(provider: JsPublicDataProvider): void
-  setProof(provider: JsProofProvider): void
-  setWallet(provider: JsWalletProvider): void
-  setMidnight(provider: JsMidnightProvider): void
-  setZkConfig(provider: JsZkConfigProvider): void
-  setLogger(provider: JsLoggerProvider): void
+  setPrivateState(provider: PrivateStateProvider): void
+  setPublicData(provider: PublicDataProvider): void
+  setProof(provider: ProofProvider): void
+  setWallet(provider: WalletProvider): void
+  setMidnight(provider: MidnightProvider): void
+  setZkConfig(provider: ZkConfigProvider): void
+  setLogger(provider: LoggerProvider): void
   /** Validate every slot is populated and assemble the bundle. */
   build(): ContractProviders
-}
-
-/** Typed handle to a deployed bundled `Counter` contract. */
-export declare class DeployedCounter {
-  /**
-   * Tagged-serialized `ContractAddress` bytes for the deployed
-   * contract.
-   */
-  contractAddressBytes(): Buffer
-  /** Invoke the `increment` circuit. */
-  increment(options: BundledCallOptions): Promise<BundledCallResult>
 }
 
 /**
@@ -59,31 +48,6 @@ export declare class DeployedFromIr {
    * type descriptors.
    */
   call(circuitId: string, argsJson: string, options: CallFromIrOptions): Promise<CallFromIrResult>
-}
-
-/** Typed handle to a deployed bundled `Mint` contract. */
-export declare class DeployedMint {
-  contractAddressBytes(): Buffer
-  /** Invoke the `mint` circuit. */
-  mint(args: BundledMintArgs, options: BundledCallOptions): Promise<BundledCallResult>
-}
-
-/** Typed handle to a deployed bundled `Registry` contract. */
-export declare class DeployedRegistry {
-  contractAddressBytes(): Buffer
-  /**
-   * Invoke the `incrementBy(amount)` circuit. `amount` must fit in
-   * a `u16` (`Uint<16>` in Compact source). NAPI doesn't have a
-   * native `u16` type, so we accept `u32` and bounds-check.
-   */
-  incrementBy(amount: number, options: BundledCallOptions): Promise<BundledCallResult>
-}
-
-/** Typed handle to a deployed bundled `Vault` contract. */
-export declare class DeployedVault {
-  contractAddressBytes(): Buffer
-  deposit(args: BundledDepositArgs, options: BundledCallOptions): Promise<BundledCallResult>
-  withdraw(args: BundledWithdrawArgs, options: BundledCallOptions): Promise<BundledCallResult>
 }
 
 /**
@@ -120,6 +84,12 @@ export declare class FileSystemZkConfigProvider {
   root(): string
 }
 
+/** Sealed, wire-format transaction phase handle. */
+export declare class FinalizedTx {
+  static fromBytes(bytes: Buffer): FinalizedTx
+  toBytes(): Buffer
+}
+
 /**
  * Midnight-indexer-backed `PublicDataProvider`. Construct with the
  * indexer's HTTP base URL or full GraphQL URL.
@@ -141,60 +111,8 @@ export declare class InMemoryPrivateStateProvider {
   static new(): InMemoryPrivateStateProvider
 }
 
-export declare class JsLoggerProvider {
+export declare class LoggerProvider {
   constructor(log: (arg: LogEvent) => Promise<undefined>)
-}
-
-export declare class JsMidnightProvider {
-  constructor(submitTx: (arg: Buffer) => Promise<string>)
-}
-
-export declare class JsPrivateStateProvider {
-  /**
-   * Construct from one async callback per trait method. Each
-   * callback's signature matches the matching method on the runtime
-   * trait (see `crates/runtime/src/providers/private_state.rs`).
-   */
-  constructor(callbacks: PrivateStateProviderCallbacks)
-}
-
-/** Host-implemented [`rt::proof::ProofProvider`]. */
-export declare class JsProofProvider {
-  constructor(proveTx: (arg: ProveTxArgs) => Promise<Buffer>)
-}
-
-export declare class JsPublicDataProvider {
-  /**
-   * Construct from one async callback per trait method. The two
-   * stream methods on the runtime trait
-   * (`contract_state_stream` / `unshielded_balances_stream`) are not
-   * exposed — hosts that need streams use the typed indexer
-   * subscription Objects from `@moonproof/native-indexer`.
-   */
-  constructor(callbacks: PublicDataProviderCallbacks)
-}
-
-export declare class JsWalletProvider {
-  constructor(coinPublicKey: Buffer, encryptionPublicKey: Buffer, balanceTx: (arg: BalanceTxArgs) => Promise<Buffer>)
-}
-
-/**
- * Host-implemented witness callback. Construct from a single async
- * JS function that takes `{witnessName, argsJson, privateStateJson}`
- * and returns `{observedJson, nextPrivateStateJson}`.
- */
-export declare class JsWitnesses {
-  constructor(invoke: (arg: WitnessInvokeArgs) => Promise<WitnessInvocation>)
-}
-
-export declare class JsZkConfigProvider {
-  /**
-   * Construct from three async callbacks, one per artefact:
-   * `get_zkir(circuit_id) -> Promise<Buffer>`,
-   * `get_prover_key(circuit_id) -> Promise<Buffer>`,
-   * `get_verifier_key(circuit_id) -> Promise<Buffer>`.
-   */
-  constructor(getZkir: (arg: string) => Promise<Buffer>, getProverKey: (arg: string) => Promise<Buffer>, getVerifierKey: (arg: string) => Promise<Buffer>)
 }
 
 /**
@@ -211,6 +129,10 @@ export declare class MaintenanceFeeBalancingConfig {
    * defaults to one hour past `current_time_secs` if omitted.
    */
   static new(dustLocalStateBytes: Buffer, dustSeed: Buffer, networkIdLabel: string, currentTimeSecs: number, ttlSecs?: number | undefined | null): MaintenanceFeeBalancingConfig
+}
+
+export declare class MidnightProvider {
+  constructor(submitTx: (arg: SubmitTxJsArgs) => Promise<string>)
 }
 
 /**
@@ -249,11 +171,42 @@ export declare class NodeClientMidnightProvider {
   static withWaitStage(nodeUrl: string, stage: string): Promise<NodeClientMidnightProvider>
 }
 
+export declare class PrivateStateProvider {
+  /**
+   * Construct from one async callback per trait method. Each
+   * callback's signature matches the matching method on the runtime
+   * trait (see `crates/runtime/src/providers/private_state.rs`).
+   */
+  constructor(callbacks: PrivateStateProviderCallbacks)
+}
+
+/** Host-implemented [`rt::proof::ProofProvider`]. */
+export declare class ProofProvider {
+  constructor(proveTx: (arg: ProveTxJsArgs) => Promise<ProvenTxIn>)
+}
+
+/** Post-prove, pre-bind transaction phase handle. */
+export declare class ProvenTx {
+  static fromBytes(bytes: Buffer): ProvenTx
+  toBytes(): Buffer
+}
+
+export declare class PublicDataProvider {
+  /**
+   * Construct from one async callback per trait method. The two
+   * stream methods on the runtime trait
+   * (`contract_state_stream` / `unshielded_balances_stream`) are not
+   * exposed — hosts that need streams use the typed indexer
+   * subscription Objects from `@moonproof/native-indexer`.
+   */
+  constructor(callbacks: PublicDataProviderCallbacks)
+}
+
 export declare class RuntimeIrHandle {
   /** Load a `runtime-ir.cbor` from a UTF-8 file path. */
   static fromPath(path: string): RuntimeIrHandle
-  /** Parse an in-memory JSON string. */
-  static fromJson(jsonStr: string): RuntimeIrHandle
+  /** Parse an in-memory CBOR byte buffer. */
+  static fromCbor(bytes: Buffer): RuntimeIrHandle
   /** Top-level metadata block. */
   contractMetadata(): ContractMetadata
   compilerVersion(): string
@@ -287,6 +240,41 @@ export declare class RuntimeIrHandle {
 }
 
 /**
+ * Pre-prove transaction phase handle. Wrap a freshly-loaded buffer
+ * with [`UnprovenTx::from_bytes`]; reach back to the wire form with
+ * [`UnprovenTx::to_bytes`].
+ */
+export declare class UnprovenTx {
+  /** Reconstruct from tagged-serialised bytes. */
+  static fromBytes(bytes: Buffer): UnprovenTx
+  /** Tagged-serialised bytes. Lazy + cached. */
+  toBytes(): Buffer
+}
+
+export declare class WalletProvider {
+  constructor(coinPublicKey: Buffer, encryptionPublicKey: Buffer, balanceTx: (arg: BalanceTxJsArgs) => Promise<FinalizedTxIn>)
+}
+
+/**
+ * Host-implemented witness callback. Construct from a single async
+ * JS function that takes `{witnessName, argsJson, privateStateJson}`
+ * and returns `{observedJson, nextPrivateStateJson}`.
+ */
+export declare class Witnesses {
+  constructor(invoke: (arg: WitnessInvokeArgs) => Promise<WitnessInvocation>)
+}
+
+export declare class ZkConfigProvider {
+  /**
+   * Construct from three async callbacks, one per artefact:
+   * `get_zkir(circuit_id) -> Promise<Buffer>`,
+   * `get_prover_key(circuit_id) -> Promise<Buffer>`,
+   * `get_verifier_key(circuit_id) -> Promise<Buffer>`.
+   */
+  constructor(getZkir: (arg: string) => Promise<Buffer>, getProverKey: (arg: string) => Promise<Buffer>, getVerifierKey: (arg: string) => Promise<Buffer>)
+}
+
+/**
  * Encode a `ContractAddress` (as tagged-serialize bytes) to its
  * canonical hex form.
  */
@@ -297,79 +285,7 @@ export interface ArgumentSignature {
   typeJson: string
 }
 
-export interface BalanceTxArgs {
-  unboundTxBytes: Buffer
-  ttlMs?: number
-}
-
 export interface BlockHash {
-  value: string
-}
-
-/** Options shared by every `Deployed*` circuit invocation. */
-export interface BundledCallOptions {
-  currentTimeSecs: number
-  networkIdLabel: string
-}
-
-/** Result of a successful bundled-contract circuit invocation. */
-export interface BundledCallResult {
-  finalized: FinalizedTxData
-}
-
-/** Options shared by every `deploy_*` entry point. */
-export interface BundledDeployOptions {
-  /**
-   * Tagged-serialized `SigningKey`, optional. When present, the
-   * deploy tx is signed with this key — the host stores the same
-   * key under the contract address via the
-   * [`crate::callbacks::JsPrivateStateProvider`] surface so future
-   * maintenance / replace-authority flows can re-sign.
-   */
-  signingKeyBytes?: Buffer
-  currentTimeSecs: number
-  networkIdLabel: string
-}
-
-/** Typed args for the bundled `Vault` contract's `deposit` circuit. */
-export interface BundledDepositArgs {
-  /** 32-byte coin nonce. */
-  coinNonce: Buffer
-  /** 32-byte token type (color). */
-  coinType: Buffer
-  /** Decimal-string `u128` coin value. */
-  coinValue: string
-}
-
-/**
- * Typed args for the bundled `Mint` contract's `mint` circuit.
- * `domain_sep` and `nonce` are 32-byte hash outputs; `recipient` is
- * a 32-byte coin public key.
- */
-export interface BundledMintArgs {
-  domainSep: Buffer
-  /**
-   * Decimal-string `u64` value (NAPI's `i64` doesn't span u64::MAX
-   * — the wire form is decimal so callers can pass the full range).
-   */
-  value: string
-  nonce: Buffer
-  recipient: Buffer
-}
-
-/** Typed args for the bundled `Vault` contract's `withdraw` circuit. */
-export interface BundledWithdrawArgs {
-  qcoinNonce: Buffer
-  qcoinType: Buffer
-  qcoinValue: string
-  /**
-   * Merkle-tree index for the coin in the on-chain commitment
-   * tree.
-   */
-  qcoinMtIndex: number
-  /** 32-byte recipient coin public key. */
-  recipient: Buffer
-  /** Decimal-string `u128` amount to send to `recipient`. */
   value: string
 }
 
@@ -424,15 +340,8 @@ export interface ContractMetadata {
  */
 export declare function decodeContractStateHex(stateHex: string): Buffer
 
-/**
- * Deploy a fresh `Counter` contract. `verifier_key_bytes` is
- * optional — pass `null` to use the bundled verifier key compiled
- * into the runtime.
- */
-export declare function deployCounter(providers: ContractProviders, verifierKeyBytes: Buffer | undefined | null, options: BundledDeployOptions): Promise<DeployedCounter>
-
 /** Deploy a contract described by a parsed [`RuntimeIrHandle`]. */
-export declare function deployFromIr(ir: RuntimeIrHandle, providers: ContractProviders, witnesses: JsWitnesses, options: DeployFromIrOptions): Promise<DeployedFromIr>
+export declare function deployFromIr(ir: RuntimeIrHandle, providers: ContractProviders, witnesses: Witnesses, options: DeployFromIrOptions): Promise<DeployedFromIr>
 
 export interface DeployFromIrOptions {
   constructorArgsJson: string
@@ -443,12 +352,6 @@ export interface DeployFromIrOptions {
   networkIdLabel: string
   persistentState?: PersistentStateEntry
 }
-
-export declare function deployMint(providers: ContractProviders, verifierKeyBytes: Buffer | undefined | null, options: BundledDeployOptions): Promise<DeployedMint>
-
-export declare function deployRegistry(providers: ContractProviders, verifierKeyBytes: Buffer | undefined | null, options: BundledDeployOptions): Promise<DeployedRegistry>
-
-export declare function deployVault(providers: ContractProviders, depositVerifierKeyBytes: Buffer | undefined | null, withdrawVerifierKeyBytes: Buffer | undefined | null, options: BundledDeployOptions): Promise<DeployedVault>
 
 export interface DescriptorEntry {
   name: string
@@ -481,14 +384,11 @@ export interface FinalizedTxData {
   status: string
 }
 
-/** Attach to an already-deployed `Counter` at `contract_address_bytes`. */
-export declare function findDeployedCounter(providers: ContractProviders, contractAddressBytes: Buffer, verifierKeyBytes?: Buffer | undefined | null, signingKeyBytes?: Buffer | undefined | null): Promise<DeployedCounter>
-
 /**
  * Attach to an already-deployed contract described by a parsed
  * [`RuntimeIrHandle`].
  */
-export declare function findDeployedFromIr(ir: RuntimeIrHandle, providers: ContractProviders, witnesses: JsWitnesses, options: FindFromIrOptions): Promise<DeployedFromIr>
+export declare function findDeployedFromIr(ir: RuntimeIrHandle, providers: ContractProviders, witnesses: Witnesses, options: FindFromIrOptions): Promise<DeployedFromIr>
 
 export interface FindFromIrOptions {
   /** Tagged-serialized ContractAddress. */
@@ -587,11 +487,6 @@ export interface PrivateStateProviderCallbacks {
 
 export interface ProverKey {
   bytes: Buffer
-}
-
-export interface ProveTxArgs {
-  unprovenTxBytes: Buffer
-  timeoutMs?: number
 }
 
 export interface PublicDataProviderCallbacks {

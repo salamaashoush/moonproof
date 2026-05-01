@@ -4,7 +4,7 @@
 //! Mirrors `crates/ffi-uniffi/src/runtime_entry_points.rs`. Per RFC
 //! 0001's *Dynamic contract loading via runtime-ir.cbor* section,
 //! this is the cross-FFI primitive every contract flows through.
-//! Hosts pass a parsed `RuntimeIrHandle`, supply a `JsWitnesses`
+//! Hosts pass a parsed `RuntimeIrHandle`, supply a `Witnesses`
 //! callback, and call deploy / find — the runtime interprets the IR
 //! generically via `IrExecutable`, no per-contract Rust
 //! specialization needed.
@@ -29,7 +29,7 @@ use napi_derive::napi;
 use rand::rngs::OsRng;
 use serde_json::Value as JsonValue;
 
-use crate::callbacks::JsWitnesses;
+use crate::callbacks::Witnesses;
 use crate::ir::RuntimeIrHandle;
 use crate::maintenance::FinalizedTxData;
 use crate::providers::ContractProviders;
@@ -195,7 +195,7 @@ impl DeployedFromIr {
 pub async fn deploy_from_ir(
     ir: &RuntimeIrHandle,
     providers: &ContractProviders,
-    witnesses: &JsWitnesses,
+    witnesses: &Witnesses,
     options: DeployFromIrOptions,
 ) -> Result<DeployedFromIr> {
     let constructor_args: JsonValue = serde_json::from_str(&options.constructor_args_json)
@@ -253,7 +253,7 @@ pub async fn deploy_from_ir(
 pub async fn find_deployed_from_ir(
     ir: &RuntimeIrHandle,
     providers: &ContractProviders,
-    witnesses: &JsWitnesses,
+    witnesses: &Witnesses,
     options: FindFromIrOptions,
 ) -> Result<DeployedFromIr> {
     let address = de_address(&options.contract_address_bytes)?;

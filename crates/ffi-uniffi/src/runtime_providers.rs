@@ -47,6 +47,133 @@ use crate::runtime::{
 };
 
 // =============================================================================
+// Typed transaction phase handles — RFC 0006 Phase 1.
+//
+// Opaque UniFFI Object wrappers around the runtime's typed
+// `tx_phase::{UnprovenTx, ProvenTx, FinalizedTx}` newtypes. Every
+// foreign provider trait method that previously rode `Vec<u8>`
+// (`prove_tx`, `balance_tx`, `submit_tx`) now takes / returns these
+// handles. The runtime's lazy `OnceLock<Vec<u8>>` cache means
+// `to_bytes()` only serialises once per handle.
+//
+// Hosts that load tx bytes from disk or network use [`Self::from_bytes`];
+// hosts that already hold a runtime-side typed value never see bytes at
+// all on the FFI seam.
+// =============================================================================
+
+/// Pre-prove transaction phase handle. The wire form for
+/// [`ProofProvider::prove_tx`]'s input.
+#[derive(uniffi::Object)]
+pub struct UnprovenTx {
+    pub(crate) inner: moonproof_runtime::tx_phase::UnprovenTx,
+}
+
+#[uniffi::export]
+impl UnprovenTx {
+    /// Reconstruct from tagged-serialised bytes — the on-disk / on-wire
+    /// shape compactc / proof-server already speak.
+    #[uniffi::constructor]
+    pub fn from_bytes(bytes: Vec<u8>) -> Result<Arc<Self>, RuntimeError> {
+        let inner = moonproof_runtime::tx_phase::UnprovenTx::from_tagged_bytes(&bytes)
+            .map_err(RuntimeError::from)?;
+        Ok(Arc::new(Self { inner }))
+    }
+
+    /// Tagged-serialised bytes. Lazy: the first call computes,
+    /// subsequent calls return the cached buffer.
+    pub fn to_bytes(&self) -> Result<Vec<u8>, RuntimeError> {
+        self.inner.to_tagged_bytes().map_err(RuntimeError::from)
+    }
+}
+
+impl UnprovenTx {
+    pub(crate) fn from_runtime(tx: moonproof_runtime::tx_phase::UnprovenTx) -> Arc<Self> {
+        Arc::new(Self { inner: tx })
+    }
+
+    pub(crate) fn into_runtime(self: Arc<Self>) -> moonproof_runtime::tx_phase::UnprovenTx {
+        match Arc::try_unwrap(self) {
+            Ok(h) => h.inner,
+            Err(arc) => arc.inner.clone(),
+        }
+    }
+}
+
+/// Post-prove, pre-bind transaction phase handle. The wire form for
+/// [`WalletProvider::balance_tx`]'s input and [`ProofProvider::prove_tx`]'s
+/// output.
+#[derive(uniffi::Object)]
+pub struct ProvenTx {
+    pub(crate) inner: moonproof_runtime::tx_phase::ProvenTx,
+}
+
+#[uniffi::export]
+impl ProvenTx {
+    /// Reconstruct from tagged-serialised bytes.
+    #[uniffi::constructor]
+    pub fn from_bytes(bytes: Vec<u8>) -> Result<Arc<Self>, RuntimeError> {
+        let inner = moonproof_runtime::tx_phase::ProvenTx::from_tagged_bytes(&bytes)
+            .map_err(RuntimeError::from)?;
+        Ok(Arc::new(Self { inner }))
+    }
+
+    /// Tagged-serialised bytes. Lazy + cached.
+    pub fn to_bytes(&self) -> Result<Vec<u8>, RuntimeError> {
+        self.inner.to_tagged_bytes().map_err(RuntimeError::from)
+    }
+}
+
+impl ProvenTx {
+    pub(crate) fn from_runtime(tx: moonproof_runtime::tx_phase::ProvenTx) -> Arc<Self> {
+        Arc::new(Self { inner: tx })
+    }
+
+    pub(crate) fn into_runtime(self: Arc<Self>) -> moonproof_runtime::tx_phase::ProvenTx {
+        match Arc::try_unwrap(self) {
+            Ok(h) => h.inner,
+            Err(arc) => arc.inner.clone(),
+        }
+    }
+}
+
+/// Sealed, wire-format transaction phase handle. The wire form for
+/// [`MidnightProvider::submit_tx`]'s input and [`WalletProvider::balance_tx`]'s
+/// output.
+#[derive(uniffi::Object)]
+pub struct FinalizedTx {
+    pub(crate) inner: moonproof_runtime::tx_phase::FinalizedTx,
+}
+
+#[uniffi::export]
+impl FinalizedTx {
+    /// Reconstruct from tagged-serialised bytes.
+    #[uniffi::constructor]
+    pub fn from_bytes(bytes: Vec<u8>) -> Result<Arc<Self>, RuntimeError> {
+        let inner = moonproof_runtime::tx_phase::FinalizedTx::from_tagged_bytes(&bytes)
+            .map_err(RuntimeError::from)?;
+        Ok(Arc::new(Self { inner }))
+    }
+
+    /// Tagged-serialised bytes. Lazy + cached.
+    pub fn to_bytes(&self) -> Result<Vec<u8>, RuntimeError> {
+        self.inner.to_tagged_bytes().map_err(RuntimeError::from)
+    }
+}
+
+impl FinalizedTx {
+    pub(crate) fn from_runtime(tx: moonproof_runtime::tx_phase::FinalizedTx) -> Arc<Self> {
+        Arc::new(Self { inner: tx })
+    }
+
+    pub(crate) fn into_runtime(self: Arc<Self>) -> moonproof_runtime::tx_phase::FinalizedTx {
+        match Arc::try_unwrap(self) {
+            Ok(h) => h.inner,
+            Err(arc) => arc.inner.clone(),
+        }
+    }
+}
+
+// =============================================================================
 // RuntimeError — flattened FFI error for all provider-callback paths.
 // =============================================================================
 
@@ -461,16 +588,17 @@ impl moonproof_runtime::providers::ZkConfigProvider for ZkConfigProviderAdapter 
     }
 }
 
-/// Computes ZK proofs for an unproven transaction. Wire shape is
-/// tagged-serialized transaction bytes both ways.
+/// Computes ZK proofs for an unproven transaction. The host receives an
+/// opaque [`UnprovenTx`] handle (call `to_bytes()` to inspect the wire
+/// form) and returns an opaque [`ProvenTx`] handle.
 #[uniffi::export(callback_interface, async_runtime = "tokio")]
 #[async_trait]
 pub trait ProofProvider: Send + Sync {
     async fn prove_tx(
         &self,
-        unproven_tx_bytes: Vec<u8>,
+        unproven: Arc<UnprovenTx>,
         config: ProveTxConfig,
-    ) -> Result<Vec<u8>, RuntimeError>;
+    ) -> Result<Arc<ProvenTx>, RuntimeError>;
 }
 
 pub(crate) struct ProofProviderAdapter {
@@ -498,18 +626,23 @@ impl moonproof_runtime::providers::ProofProvider for ProofProviderAdapter {
         config: &RustProveTxConfig,
     ) -> RuntimeResult<moonproof_runtime::tx_phase::ProvenTx> {
         let cfg = ProveTxConfig::from(config);
-        let unproven_tx_bytes = tx.to_tagged_bytes()?;
-        let proven_bytes = into_runtime(self.inner.prove_tx(unproven_tx_bytes, cfg).await)?;
-        moonproof_runtime::tx_phase::ProvenTx::from_tagged_bytes(&proven_bytes)
+        let handle = UnprovenTx::from_runtime(tx);
+        let proven = into_runtime(self.inner.prove_tx(handle, cfg).await)?;
+        Ok(proven.into_runtime())
     }
 }
 
-/// Submits a finalized transaction to a Midnight node. Wire shape:
-/// tagged-serialized finalized-tx bytes in, [`TransactionId`] out.
+/// Submits a finalized transaction to a Midnight node. The host
+/// receives an opaque [`FinalizedTx`] handle (call `to_bytes()` to
+/// inspect the wire form) and returns the chain-assigned
+/// [`TransactionId`].
 #[uniffi::export(callback_interface, async_runtime = "tokio")]
 #[async_trait]
 pub trait MidnightProvider: Send + Sync {
-    async fn submit_tx(&self, finalized_tx_bytes: Vec<u8>) -> Result<TransactionId, RuntimeError>;
+    async fn submit_tx(
+        &self,
+        finalized: Arc<FinalizedTx>,
+    ) -> Result<TransactionId, RuntimeError>;
 }
 
 pub(crate) struct MidnightProviderAdapter {
@@ -535,22 +668,24 @@ impl moonproof_runtime::providers::MidnightProvider for MidnightProviderAdapter 
         &self,
         tx: moonproof_runtime::tx_phase::FinalizedTx,
     ) -> RuntimeResult<moonproof_runtime::TransactionId> {
-        let finalized_tx_bytes = tx.to_tagged_bytes()?;
-        let id = into_runtime(self.inner.submit_tx(finalized_tx_bytes).await)?;
+        let handle = FinalizedTx::from_runtime(tx);
+        let id = into_runtime(self.inner.submit_tx(handle).await)?;
         Ok(id.into())
     }
 }
 
 /// Balances a proven, not-yet-sealed transaction (attaches dust /
-/// zswap fee coins) and exposes the caller's Zswap public keys.
+/// zswap fee coins) and exposes the caller's Zswap public keys. The
+/// host receives an opaque [`ProvenTx`] handle and returns an opaque
+/// [`FinalizedTx`] handle.
 #[uniffi::export(callback_interface, async_runtime = "tokio")]
 #[async_trait]
 pub trait WalletProvider: Send + Sync {
     async fn balance_tx(
         &self,
-        unbound_tx_bytes: Vec<u8>,
+        proven: Arc<ProvenTx>,
         ttl_ms: Option<i64>,
-    ) -> Result<Vec<u8>, RuntimeError>;
+    ) -> Result<Arc<FinalizedTx>, RuntimeError>;
 
     async fn coin_public_key(&self) -> Result<CoinPublicKey, RuntimeError>;
     async fn encryption_public_key(&self) -> Result<EncPublicKey, RuntimeError>;
@@ -595,10 +730,9 @@ impl moonproof_runtime::providers::WalletProvider for WalletProviderAdapter {
         tx: moonproof_runtime::tx_phase::ProvenTx,
         ttl_ms: Option<i64>,
     ) -> RuntimeResult<moonproof_runtime::tx_phase::FinalizedTx> {
-        let unbound_tx_bytes = tx.to_tagged_bytes()?;
-        let finalized_bytes =
-            into_runtime(self.inner.balance_tx(unbound_tx_bytes, ttl_ms).await)?;
-        moonproof_runtime::tx_phase::FinalizedTx::from_tagged_bytes(&finalized_bytes)
+        let handle = ProvenTx::from_runtime(tx);
+        let finalized = into_runtime(self.inner.balance_tx(handle, ttl_ms).await)?;
+        Ok(finalized.into_runtime())
     }
 
     fn coin_public_key(&self) -> RustCoinPublicKey {

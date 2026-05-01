@@ -398,7 +398,7 @@ impl ContractProvidersBuilder {
     // ----------------------------------------------------------------
 
     #[napi]
-    pub fn set_private_state(&self, provider: &crate::callbacks::JsPrivateStateProvider) {
+    pub fn set_private_state(&self, provider: &crate::callbacks::PrivateStateProvider) {
         self.state
             .lock()
             .expect("builder lock poisoned")
@@ -406,7 +406,7 @@ impl ContractProvidersBuilder {
     }
 
     #[napi]
-    pub fn set_public_data(&self, provider: &crate::callbacks::JsPublicDataProvider) {
+    pub fn set_public_data(&self, provider: &crate::callbacks::PublicDataProvider) {
         self.state
             .lock()
             .expect("builder lock poisoned")
@@ -414,27 +414,27 @@ impl ContractProvidersBuilder {
     }
 
     #[napi]
-    pub fn set_proof(&self, provider: &crate::callbacks::JsProofProvider) {
+    pub fn set_proof(&self, provider: &crate::callbacks::ProofProvider) {
         self.state.lock().expect("builder lock poisoned").proof = Some(provider.as_runtime());
     }
 
     #[napi]
-    pub fn set_wallet(&self, provider: &crate::callbacks::JsWalletProvider) {
+    pub fn set_wallet(&self, provider: &crate::callbacks::WalletProvider) {
         self.state.lock().expect("builder lock poisoned").wallet = Some(provider.as_runtime());
     }
 
     #[napi]
-    pub fn set_midnight(&self, provider: &crate::callbacks::JsMidnightProvider) {
+    pub fn set_midnight(&self, provider: &crate::callbacks::MidnightProvider) {
         self.state.lock().expect("builder lock poisoned").midnight = Some(provider.as_runtime());
     }
 
     #[napi]
-    pub fn set_zk_config(&self, provider: &crate::callbacks::JsZkConfigProvider) {
+    pub fn set_zk_config(&self, provider: &crate::callbacks::ZkConfigProvider) {
         self.state.lock().expect("builder lock poisoned").zk_config = Some(provider.as_runtime());
     }
 
     #[napi]
-    pub fn set_logger(&self, provider: &crate::callbacks::JsLoggerProvider) {
+    pub fn set_logger(&self, provider: &crate::callbacks::LoggerProvider) {
         self.state.lock().expect("builder lock poisoned").logger = Some(provider.as_runtime());
     }
 

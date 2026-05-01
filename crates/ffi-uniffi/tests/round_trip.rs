@@ -91,3 +91,43 @@ proptest! {
         prop_assert_eq!(decoded, bytes);
     }
 }
+
+// =============================================================================
+// RFC 0006 Phase 1 — typed transaction phase handles at the FFI seam.
+//
+// Each handle (`UnprovenTx` / `ProvenTx` / `FinalizedTx`) carries
+// tagged-serialised tx bytes through the FFI as an opaque
+// `Arc<uniffi::Object>`. Hosts construct one via `from_bytes` and
+// flatten back via `to_bytes`. The bytes ride the `OnceLock` cache in
+// `moonproof_runtime::tx_phase::*` so a round-trip through the FFI is
+// a single serialisation per handle.
+//
+// Constructing a real `Transaction<...>` value requires the full
+// ledger-crate test plumbing — covered by the integration tests in
+// `crates/runtime/src/{deploy,find_deployed,submit_tx,...}::tests`.
+// Here we just assert the public FFI surface rejects malformed bytes
+// with a structured `RuntimeError` rather than panicking or eating
+// the failure context.
+// =============================================================================
+
+use moonproof_ffi::runtime_providers::{
+    FinalizedTx as FfiFinalizedTx, ProvenTx as FfiProvenTx, UnprovenTx as FfiUnprovenTx,
+};
+
+#[test]
+fn unproven_tx_from_bytes_rejects_malformed_input() {
+    let res = FfiUnprovenTx::from_bytes(vec![0x00, 0x01, 0x02]);
+    assert!(res.is_err(), "expected from_bytes to reject 3-byte input");
+}
+
+#[test]
+fn proven_tx_from_bytes_rejects_malformed_input() {
+    let res = FfiProvenTx::from_bytes(vec![0xff]);
+    assert!(res.is_err(), "expected from_bytes to reject 1-byte input");
+}
+
+#[test]
+fn finalized_tx_from_bytes_rejects_malformed_input() {
+    let res = FfiFinalizedTx::from_bytes(vec![]);
+    assert!(res.is_err(), "expected from_bytes to reject empty input");
+}

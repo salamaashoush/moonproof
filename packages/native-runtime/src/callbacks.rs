@@ -38,6 +38,9 @@ use moonproof_runtime::{ContractRuntimeError, Result as RtResult};
 use napi::bindgen_prelude::*;
 use napi::threadsafe_function::ThreadsafeFunction;
 use napi_derive::napi;
+// Used by the typed-handle threadsafe-function transformer below.
+#[allow(unused_imports)]
+use napi::bindgen_prelude::{FnArgs, JavaScriptClassExt, Reference};
 use serde::{Deserialize, Serialize};
 use serde_json::Value as JsonValue;
 
@@ -75,12 +78,12 @@ type TsfnInvoke = ThreadsafeFunction<
 /// JS function that takes `{witnessName, argsJson, privateStateJson}`
 /// and returns `{observedJson, nextPrivateStateJson}`.
 #[napi]
-pub struct JsWitnesses {
+pub struct Witnesses {
     invoke_cb: Arc<TsfnInvoke>,
 }
 
 #[napi]
-impl JsWitnesses {
+impl Witnesses {
     #[napi(constructor)]
     pub fn new(
         invoke: Function<'_, WitnessInvokeArgs, Promise<WitnessInvocation>>,
@@ -97,7 +100,7 @@ impl JsWitnesses {
     }
 }
 
-impl JsWitnesses {
+impl Witnesses {
     pub(crate) fn as_runtime(&self) -> Arc<dyn RtWitnesses> {
         Arc::new(WitnessesAdapter {
             invoke: Arc::clone(&self.invoke_cb),
@@ -172,98 +175,291 @@ fn rt_provider_err<E: std::fmt::Display>(context: &'static str, e: E) -> Contrac
 }
 
 // ============================================================================
-// JsProofProvider
+// Typed transaction phase handles — RFC 0006 Phase 1.
+//
+// Host-facing `#[napi]` class wrappers around the runtime's typed
+// `tx_phase::{UnprovenTx, ProvenTx, FinalizedTx}` newtypes plus
+// `In<...>` extractor newtypes that custom-impl `FromNapiValue` so the
+// adapter can pull `Arc<rt_phase::*>` out of a JS class instance on
+// the JS thread (where `napi_unwrap` is sound) before crossing back to
+// the awaiting Rust task. This sidesteps `Reference<T>` /
+// `ExternalRef<T>` being `!Send` — the only thing crossing the thread
+// boundary is the `Send`-friendly `Arc<rt_phase::*>`.
+//
+// Outgoing direction (Rust → JS): the threadsafe-function transformer
+// runs on the JS thread, has `Env`, and uses `JavaScriptClassExt
+// ::into_reference` to build a `Reference<UnprovenTx>` (etc.) that the
+// JS callback receives as a class instance. See `ProofProvider::new`.
 // ============================================================================
 
-#[napi(object)]
-pub struct ProveTxArgs {
-    pub unproven_tx_bytes: Buffer,
-    pub timeout_ms: Option<i64>,
+use moonproof_runtime::tx_phase::{
+    FinalizedTx as RtFinalizedTx, ProvenTx as RtProvenTx, UnprovenTx as RtUnprovenTx,
+};
+
+/// Pre-prove transaction phase handle. Wrap a freshly-loaded buffer
+/// with [`UnprovenTx::from_bytes`]; reach back to the wire form with
+/// [`UnprovenTx::to_bytes`].
+#[napi]
+pub struct UnprovenTx {
+    inner: Arc<RtUnprovenTx>,
 }
 
+#[napi]
+impl UnprovenTx {
+    /// Reconstruct from tagged-serialised bytes.
+    #[napi(factory)]
+    pub fn from_bytes(bytes: Buffer) -> Result<Self> {
+        let inner = RtUnprovenTx::from_tagged_bytes(bytes.as_ref())
+            .map_err(|e| Error::from_reason(e.to_string()))?;
+        Ok(Self {
+            inner: Arc::new(inner),
+        })
+    }
+
+    /// Tagged-serialised bytes. Lazy + cached.
+    #[napi]
+    pub fn to_bytes(&self) -> Result<Buffer> {
+        let v = self
+            .inner
+            .to_tagged_bytes()
+            .map_err(|e| Error::from_reason(e.to_string()))?;
+        Ok(Buffer::from(v))
+    }
+}
+
+/// Post-prove, pre-bind transaction phase handle.
+#[napi]
+pub struct ProvenTx {
+    inner: Arc<RtProvenTx>,
+}
+
+#[napi]
+impl ProvenTx {
+    #[napi(factory)]
+    pub fn from_bytes(bytes: Buffer) -> Result<Self> {
+        let inner = RtProvenTx::from_tagged_bytes(bytes.as_ref())
+            .map_err(|e| Error::from_reason(e.to_string()))?;
+        Ok(Self {
+            inner: Arc::new(inner),
+        })
+    }
+
+    #[napi]
+    pub fn to_bytes(&self) -> Result<Buffer> {
+        let v = self
+            .inner
+            .to_tagged_bytes()
+            .map_err(|e| Error::from_reason(e.to_string()))?;
+        Ok(Buffer::from(v))
+    }
+}
+
+/// Sealed, wire-format transaction phase handle.
+#[napi]
+pub struct FinalizedTx {
+    inner: Arc<RtFinalizedTx>,
+}
+
+#[napi]
+impl FinalizedTx {
+    #[napi(factory)]
+    pub fn from_bytes(bytes: Buffer) -> Result<Self> {
+        let inner = RtFinalizedTx::from_tagged_bytes(bytes.as_ref())
+            .map_err(|e| Error::from_reason(e.to_string()))?;
+        Ok(Self {
+            inner: Arc::new(inner),
+        })
+    }
+
+    #[napi]
+    pub fn to_bytes(&self) -> Result<Buffer> {
+        let v = self
+            .inner
+            .to_tagged_bytes()
+            .map_err(|e| Error::from_reason(e.to_string()))?;
+        Ok(Buffer::from(v))
+    }
+}
+
+// --- Send-friendly extractors that pull Arc<rt_phase::*> out of a JS class ---
+
+fn unwrap_arc<T: Clone>(arc: Arc<T>) -> T {
+    match Arc::try_unwrap(arc) {
+        Ok(v) => v,
+        Err(arc) => (*arc).clone(),
+    }
+}
+
+/// Internal Send-able wrapper that converts a `ProvenTx` JS class
+/// instance back into an owned `Arc<RtProvenTx>` on the JS thread.
+pub struct ProvenTxIn(Arc<RtProvenTx>);
+
+impl TypeName for ProvenTxIn {
+    fn type_name() -> &'static str {
+        "ProvenTx"
+    }
+    fn value_type() -> napi::ValueType {
+        napi::ValueType::Object
+    }
+}
+
+impl ValidateNapiValue for ProvenTxIn {}
+
+impl FromNapiValue for ProvenTxIn {
+    unsafe fn from_napi_value(
+        env: napi::sys::napi_env,
+        napi_val: napi::sys::napi_value,
+    ) -> napi::Result<Self> {
+        let mut value = std::ptr::null_mut();
+        napi::check_status!(
+            unsafe { napi::sys::napi_unwrap(env, napi_val, &mut value) },
+            "Unwrap ProvenTx class instance failed"
+        )?;
+        let class_ref: &ProvenTx = unsafe { &*(value as *const ProvenTx) };
+        Ok(ProvenTxIn(class_ref.inner.clone()))
+    }
+}
+
+/// Internal Send-able wrapper that converts a `FinalizedTx` JS class
+/// instance back into an owned `Arc<RtFinalizedTx>` on the JS thread.
+pub struct FinalizedTxIn(Arc<RtFinalizedTx>);
+
+impl TypeName for FinalizedTxIn {
+    fn type_name() -> &'static str {
+        "FinalizedTx"
+    }
+    fn value_type() -> napi::ValueType {
+        napi::ValueType::Object
+    }
+}
+
+impl ValidateNapiValue for FinalizedTxIn {}
+
+impl FromNapiValue for FinalizedTxIn {
+    unsafe fn from_napi_value(
+        env: napi::sys::napi_env,
+        napi_val: napi::sys::napi_value,
+    ) -> napi::Result<Self> {
+        let mut value = std::ptr::null_mut();
+        napi::check_status!(
+            unsafe { napi::sys::napi_unwrap(env, napi_val, &mut value) },
+            "Unwrap FinalizedTx class instance failed"
+        )?;
+        let class_ref: &FinalizedTx = unsafe { &*(value as *const FinalizedTx) };
+        Ok(FinalizedTxIn(class_ref.inner.clone()))
+    }
+}
+
+// ============================================================================
+// ProofProvider
+// ============================================================================
+
+/// Wire shape of a `prove_tx` invocation.
+///
+/// - **Outgoing data type** (Rust → JS): `(Arc<RtUnprovenTx>, Option<i64>)`.
+///   Held by Rust until the threadsafe-function dispatcher hands it to
+///   the JS thread.
+/// - **JS-visible args**: `(unprovenTx: UnprovenTx, timeoutMs: number | null)`.
+///   The `UnprovenTx` class instance is constructed in the
+///   `build_callback` transformer (see `ProofProvider::new`) — that
+///   runs on the JS thread, where `Env` is available.
+/// - **JS return**: `Promise<ProvenTx>` — host returns a `ProvenTx`
+///   class instance. `ProvenTxIn` is the Send-able extractor that
+///   pulls the inner `Arc<RtProvenTx>` out on the JS thread.
+type ProveTxData = (Arc<RtUnprovenTx>, Option<i64>);
+type ProveTxJsArgs = FnArgs<(Reference<UnprovenTx>, Option<i64>)>;
+
 type TsfnProveTx =
-    ThreadsafeFunction<ProveTxArgs, Promise<Buffer>, ProveTxArgs, Status, false, true, 0>;
+    ThreadsafeFunction<ProveTxData, Promise<ProvenTxIn>, ProveTxJsArgs, Status, false, true, 0>;
 
 /// Host-implemented [`rt::proof::ProofProvider`].
 #[napi]
-pub struct JsProofProvider {
+pub struct ProofProvider {
     prove_tx_cb: Arc<TsfnProveTx>,
 }
 
 #[napi]
-impl JsProofProvider {
+impl ProofProvider {
     #[napi(constructor)]
-    pub fn new(prove_tx: Function<'_, ProveTxArgs, Promise<Buffer>>) -> Result<Self> {
+    pub fn new(
+        prove_tx: Function<'_, ProveTxJsArgs, Promise<ProvenTxIn>>,
+    ) -> Result<Self> {
+        let tsfn = prove_tx
+            .build_threadsafe_function::<ProveTxData>()
+            .callee_handled::<false>()
+            .weak::<true>()
+            .max_queue_size::<0>()
+            .build_callback(|ctx| {
+                let (arc, ttl) = ctx.value;
+                let class = UnprovenTx { inner: arc };
+                let reference = class.into_reference(ctx.env)?;
+                Ok(FnArgs::from((reference, ttl)))
+            })?;
         Ok(Self {
-            prove_tx_cb: Arc::new(
-                prove_tx
-                    .build_threadsafe_function()
-                    .callee_handled::<false>()
-                    .weak::<true>()
-                    .max_queue_size::<0>()
-                    .build()?,
-            ),
+            prove_tx_cb: Arc::new(tsfn),
         })
     }
 }
 
-impl JsProofProvider {
+impl ProofProvider {
     pub(crate) fn as_runtime(&self) -> Arc<dyn rt::proof::ProofProvider> {
-        Arc::new(JsProofAdapter {
+        Arc::new(ProofAdapter {
             cb: Arc::clone(&self.prove_tx_cb),
         })
     }
 }
 
-struct JsProofAdapter {
+struct ProofAdapter {
     cb: Arc<TsfnProveTx>,
 }
 
-impl std::fmt::Debug for JsProofAdapter {
+impl std::fmt::Debug for ProofAdapter {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("JsProofAdapter").finish_non_exhaustive()
+        f.debug_struct("ProofAdapter").finish_non_exhaustive()
     }
 }
 
 #[async_trait::async_trait]
-impl rt::proof::ProofProvider for JsProofAdapter {
+impl rt::proof::ProofProvider for ProofAdapter {
     async fn prove_tx(
         &self,
-        tx: moonproof_runtime::tx_phase::UnprovenTx,
+        tx: RtUnprovenTx,
         config: &rt::proof::ProveTxConfig,
-    ) -> RtResult<moonproof_runtime::tx_phase::ProvenTx> {
-        let unproven_tx_bytes = tx.to_tagged_bytes()?;
-        let payload = ProveTxArgs {
-            unproven_tx_bytes: Buffer::from(unproven_tx_bytes),
-            timeout_ms: config.timeout_ms.map(|v| v as i64),
-        };
+    ) -> RtResult<RtProvenTx> {
+        let payload: ProveTxData = (Arc::new(tx), config.timeout_ms.map(|v| v as i64));
         let promise = self
             .cb
             .call_async(payload)
             .await
             .map_err(|e| rt_provider_err("ProofProvider.prove_tx", e))?;
-        let buf = promise
+        let proven = promise
             .await
             .map_err(|e| rt_provider_err("ProofProvider.prove_tx", e))?;
-        moonproof_runtime::tx_phase::ProvenTx::from_tagged_bytes(buf.as_ref())
+        Ok(unwrap_arc(proven.0))
     }
 }
 
 // ============================================================================
-// JsWalletProvider
+// WalletProvider
 // ============================================================================
 
-#[napi(object)]
-pub struct BalanceTxArgs {
-    pub unbound_tx_bytes: Buffer,
-    pub ttl_ms: Option<i64>,
-}
+/// Wire shape mirrors `ProofProvider` — typed-handle in (`ProvenTx`),
+/// typed-handle out (`FinalizedTx`).
+type BalanceTxData = (Arc<RtProvenTx>, Option<i64>);
+type BalanceTxJsArgs = FnArgs<(Reference<ProvenTx>, Option<i64>)>;
 
-type TsfnBalanceTx =
-    ThreadsafeFunction<BalanceTxArgs, Promise<Buffer>, BalanceTxArgs, Status, false, true, 0>;
+type TsfnBalanceTx = ThreadsafeFunction<
+    BalanceTxData,
+    Promise<FinalizedTxIn>,
+    BalanceTxJsArgs,
+    Status,
+    false,
+    true,
+    0,
+>;
 
 #[napi]
-pub struct JsWalletProvider {
+pub struct WalletProvider {
     balance_tx_cb: Arc<TsfnBalanceTx>,
     /// 32-byte coin public key (cached at construction).
     coin_pk: [u8; 32],
@@ -272,35 +468,39 @@ pub struct JsWalletProvider {
 }
 
 #[napi]
-impl JsWalletProvider {
+impl WalletProvider {
     #[napi(constructor)]
     pub fn new(
         coin_public_key: Buffer,
         encryption_public_key: Buffer,
-        balance_tx: Function<'_, BalanceTxArgs, Promise<Buffer>>,
+        balance_tx: Function<'_, BalanceTxJsArgs, Promise<FinalizedTxIn>>,
     ) -> Result<Self> {
         let coin_pk = <[u8; 32]>::try_from(&coin_public_key[..])
             .map_err(|_| Error::from_reason("coin_public_key: expected 32 bytes"))?;
         let enc_pk = <[u8; 32]>::try_from(&encryption_public_key[..])
             .map_err(|_| Error::from_reason("encryption_public_key: expected 32 bytes"))?;
+        let tsfn = balance_tx
+            .build_threadsafe_function::<BalanceTxData>()
+            .callee_handled::<false>()
+            .weak::<true>()
+            .max_queue_size::<0>()
+            .build_callback(|ctx| {
+                let (arc, ttl) = ctx.value;
+                let class = ProvenTx { inner: arc };
+                let reference = class.into_reference(ctx.env)?;
+                Ok(FnArgs::from((reference, ttl)))
+            })?;
         Ok(Self {
-            balance_tx_cb: Arc::new(
-                balance_tx
-                    .build_threadsafe_function()
-                    .callee_handled::<false>()
-                    .weak::<true>()
-                    .max_queue_size::<0>()
-                    .build()?,
-            ),
+            balance_tx_cb: Arc::new(tsfn),
             coin_pk,
             enc_pk,
         })
     }
 }
 
-impl JsWalletProvider {
+impl WalletProvider {
     pub(crate) fn as_runtime(&self) -> Arc<dyn rt::wallet::WalletProvider> {
-        Arc::new(JsWalletAdapter {
+        Arc::new(WalletAdapter {
             cb: Arc::clone(&self.balance_tx_cb),
             coin_pk: self.coin_pk,
             enc_pk: self.enc_pk,
@@ -308,39 +508,35 @@ impl JsWalletProvider {
     }
 }
 
-struct JsWalletAdapter {
+struct WalletAdapter {
     cb: Arc<TsfnBalanceTx>,
     coin_pk: [u8; 32],
     enc_pk: [u8; 32],
 }
 
-impl std::fmt::Debug for JsWalletAdapter {
+impl std::fmt::Debug for WalletAdapter {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("JsWalletAdapter").finish_non_exhaustive()
+        f.debug_struct("WalletAdapter").finish_non_exhaustive()
     }
 }
 
 #[async_trait::async_trait]
-impl rt::wallet::WalletProvider for JsWalletAdapter {
+impl rt::wallet::WalletProvider for WalletAdapter {
     async fn balance_tx(
         &self,
-        tx: moonproof_runtime::tx_phase::ProvenTx,
+        tx: RtProvenTx,
         ttl_ms: Option<i64>,
-    ) -> RtResult<moonproof_runtime::tx_phase::FinalizedTx> {
-        let unbound_tx_bytes = tx.to_tagged_bytes()?;
-        let payload = BalanceTxArgs {
-            unbound_tx_bytes: Buffer::from(unbound_tx_bytes),
-            ttl_ms,
-        };
+    ) -> RtResult<RtFinalizedTx> {
+        let payload: BalanceTxData = (Arc::new(tx), ttl_ms);
         let promise = self
             .cb
             .call_async(payload)
             .await
             .map_err(|e| rt_provider_err("WalletProvider.balance_tx", e))?;
-        let buf = promise
+        let finalized = promise
             .await
             .map_err(|e| rt_provider_err("WalletProvider.balance_tx", e))?;
-        moonproof_runtime::tx_phase::FinalizedTx::from_tagged_bytes(buf.as_ref())
+        Ok(unwrap_arc(finalized.0))
     }
 
     fn coin_public_key(&self) -> moonproof_runtime::types::CoinPublicKey {
@@ -353,61 +549,73 @@ impl rt::wallet::WalletProvider for JsWalletAdapter {
 }
 
 // ============================================================================
-// JsMidnightProvider
+// MidnightProvider
 // ============================================================================
 
-type TsfnSubmitTx = ThreadsafeFunction<Buffer, Promise<String>, Buffer, Status, false, true, 0>;
+/// Outgoing data: `Arc<RtFinalizedTx>`. JS callback receives a
+/// `FinalizedTx` class instance, returns `Promise<string>` (chain tx id).
+type SubmitTxData = Arc<RtFinalizedTx>;
+type SubmitTxJsArgs = Reference<FinalizedTx>;
+
+type TsfnSubmitTx = ThreadsafeFunction<
+    SubmitTxData,
+    Promise<String>,
+    SubmitTxJsArgs,
+    Status,
+    false,
+    true,
+    0,
+>;
 
 #[napi]
-pub struct JsMidnightProvider {
+pub struct MidnightProvider {
     submit_tx_cb: Arc<TsfnSubmitTx>,
 }
 
 #[napi]
-impl JsMidnightProvider {
+impl MidnightProvider {
     #[napi(constructor)]
-    pub fn new(submit_tx: Function<'_, Buffer, Promise<String>>) -> Result<Self> {
+    pub fn new(submit_tx: Function<'_, SubmitTxJsArgs, Promise<String>>) -> Result<Self> {
+        let tsfn = submit_tx
+            .build_threadsafe_function::<SubmitTxData>()
+            .callee_handled::<false>()
+            .weak::<true>()
+            .max_queue_size::<0>()
+            .build_callback(|ctx| {
+                let class = FinalizedTx { inner: ctx.value };
+                class.into_reference(ctx.env)
+            })?;
         Ok(Self {
-            submit_tx_cb: Arc::new(
-                submit_tx
-                    .build_threadsafe_function()
-                    .callee_handled::<false>()
-                    .weak::<true>()
-                    .max_queue_size::<0>()
-                    .build()?,
-            ),
+            submit_tx_cb: Arc::new(tsfn),
         })
     }
 }
 
-impl JsMidnightProvider {
+impl MidnightProvider {
     pub(crate) fn as_runtime(&self) -> Arc<dyn rt::midnight::MidnightProvider> {
-        Arc::new(JsMidnightAdapter {
+        Arc::new(MidnightAdapter {
             cb: Arc::clone(&self.submit_tx_cb),
         })
     }
 }
 
-struct JsMidnightAdapter {
+struct MidnightAdapter {
     cb: Arc<TsfnSubmitTx>,
 }
 
-impl std::fmt::Debug for JsMidnightAdapter {
+impl std::fmt::Debug for MidnightAdapter {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("JsMidnightAdapter").finish_non_exhaustive()
+        f.debug_struct("MidnightAdapter").finish_non_exhaustive()
     }
 }
 
 #[async_trait::async_trait]
-impl rt::midnight::MidnightProvider for JsMidnightAdapter {
-    async fn submit_tx(
-        &self,
-        tx: moonproof_runtime::tx_phase::FinalizedTx,
-    ) -> RtResult<RtTransactionId> {
-        let buf = Buffer::from(tx.to_tagged_bytes()?);
+impl rt::midnight::MidnightProvider for MidnightAdapter {
+    async fn submit_tx(&self, tx: RtFinalizedTx) -> RtResult<RtTransactionId> {
+        let payload: SubmitTxData = Arc::new(tx);
         let promise = self
             .cb
-            .call_async(buf)
+            .call_async(payload)
             .await
             .map_err(|e| rt_provider_err("MidnightProvider.submit_tx", e))?;
         let tx_id_str = promise
@@ -418,20 +626,20 @@ impl rt::midnight::MidnightProvider for JsMidnightAdapter {
 }
 
 // ============================================================================
-// JsZkConfigProvider
+// ZkConfigProvider
 // ============================================================================
 
 type TsfnGetBuf = ThreadsafeFunction<String, Promise<Buffer>, String, Status, false, true, 0>;
 
 #[napi]
-pub struct JsZkConfigProvider {
+pub struct ZkConfigProvider {
     get_zkir_cb: Arc<TsfnGetBuf>,
     get_prover_key_cb: Arc<TsfnGetBuf>,
     get_verifier_key_cb: Arc<TsfnGetBuf>,
 }
 
 #[napi]
-impl JsZkConfigProvider {
+impl ZkConfigProvider {
     /// Construct from three async callbacks, one per artefact:
     /// `get_zkir(circuit_id) -> Promise<Buffer>`,
     /// `get_prover_key(circuit_id) -> Promise<Buffer>`,
@@ -459,9 +667,9 @@ impl JsZkConfigProvider {
     }
 }
 
-impl JsZkConfigProvider {
+impl ZkConfigProvider {
     pub(crate) fn as_runtime(&self) -> Arc<dyn rt::zk_config::ZkConfigProvider> {
-        Arc::new(JsZkConfigAdapter {
+        Arc::new(ZkConfigAdapter {
             zkir: Arc::clone(&self.get_zkir_cb),
             prover: Arc::clone(&self.get_prover_key_cb),
             verifier: Arc::clone(&self.get_verifier_key_cb),
@@ -469,15 +677,15 @@ impl JsZkConfigProvider {
     }
 }
 
-struct JsZkConfigAdapter {
+struct ZkConfigAdapter {
     zkir: Arc<TsfnGetBuf>,
     prover: Arc<TsfnGetBuf>,
     verifier: Arc<TsfnGetBuf>,
 }
 
-impl std::fmt::Debug for JsZkConfigAdapter {
+impl std::fmt::Debug for ZkConfigAdapter {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("JsZkConfigAdapter").finish_non_exhaustive()
+        f.debug_struct("ZkConfigAdapter").finish_non_exhaustive()
     }
 }
 
@@ -495,7 +703,7 @@ async fn fetch_buf(
 }
 
 #[async_trait::async_trait]
-impl rt::zk_config::ZkConfigProvider for JsZkConfigAdapter {
+impl rt::zk_config::ZkConfigProvider for ZkConfigAdapter {
     async fn get_zkir(&self, circuit_id: &RtCircuitId) -> RtResult<RtZkir> {
         let bytes = fetch_buf(
             &self.zkir,
@@ -528,7 +736,7 @@ impl rt::zk_config::ZkConfigProvider for JsZkConfigAdapter {
 }
 
 // ============================================================================
-// JsLoggerProvider
+// LoggerProvider
 // ============================================================================
 
 #[napi(object)]
@@ -541,12 +749,12 @@ pub struct LogEvent {
 type TsfnLog = ThreadsafeFunction<LogEvent, Promise<()>, LogEvent, Status, false, true, 0>;
 
 #[napi]
-pub struct JsLoggerProvider {
+pub struct LoggerProvider {
     log_cb: Arc<TsfnLog>,
 }
 
 #[napi]
-impl JsLoggerProvider {
+impl LoggerProvider {
     #[napi(constructor)]
     pub fn new(log: Function<'_, LogEvent, Promise<()>>) -> Result<Self> {
         Ok(Self {
@@ -561,25 +769,25 @@ impl JsLoggerProvider {
     }
 }
 
-impl JsLoggerProvider {
+impl LoggerProvider {
     pub(crate) fn as_runtime(&self) -> Arc<dyn rt::logger::LoggerProvider> {
-        Arc::new(JsLoggerAdapter {
+        Arc::new(LoggerAdapter {
             cb: Arc::clone(&self.log_cb),
         })
     }
 }
 
-struct JsLoggerAdapter {
+struct LoggerAdapter {
     cb: Arc<TsfnLog>,
 }
 
-impl std::fmt::Debug for JsLoggerAdapter {
+impl std::fmt::Debug for LoggerAdapter {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("JsLoggerAdapter").finish_non_exhaustive()
+        f.debug_struct("LoggerAdapter").finish_non_exhaustive()
     }
 }
 
-impl rt::logger::LoggerProvider for JsLoggerAdapter {
+impl rt::logger::LoggerProvider for LoggerAdapter {
     fn log(&self, level: rt::logger::LogLevel, message: &str) {
         let payload = LogEvent {
             level: format!("{level:?}"),
@@ -618,7 +826,7 @@ where
 }
 
 // ============================================================================
-// JsPrivateStateProvider — host-implemented PrivateStateProvider.
+// PrivateStateProvider — host-implemented PrivateStateProvider.
 //
 // The trait has 13 async methods. Each becomes its own threadsafe
 // function in the constructor; the adapter dispatches per-method to
@@ -941,7 +1149,7 @@ pub struct PrivateStateProviderCallbacks<'a> {
 }
 
 #[napi]
-pub struct JsPrivateStateProvider {
+pub struct PrivateStateProvider {
     set_contract_address_cb: Arc<TsfnSetAddress>,
     set_cb: Arc<TsfnSetState>,
     get_cb: Arc<TsfnGetState>,
@@ -958,7 +1166,7 @@ pub struct JsPrivateStateProvider {
 }
 
 #[napi]
-impl JsPrivateStateProvider {
+impl PrivateStateProvider {
     /// Construct from one async callback per trait method. Each
     /// callback's signature matches the matching method on the runtime
     /// trait (see `crates/runtime/src/providers/private_state.rs`).
@@ -1099,9 +1307,9 @@ impl JsPrivateStateProvider {
     }
 }
 
-impl JsPrivateStateProvider {
+impl PrivateStateProvider {
     pub(crate) fn as_runtime(&self) -> Arc<dyn rt::private_state::PrivateStateProvider> {
-        Arc::new(JsPrivateStateAdapter {
+        Arc::new(PrivateStateAdapter {
             set_contract_address: Arc::clone(&self.set_contract_address_cb),
             set: Arc::clone(&self.set_cb),
             get: Arc::clone(&self.get_cb),
@@ -1119,7 +1327,7 @@ impl JsPrivateStateProvider {
     }
 }
 
-struct JsPrivateStateAdapter {
+struct PrivateStateAdapter {
     set_contract_address: Arc<TsfnSetAddress>,
     set: Arc<TsfnSetState>,
     get: Arc<TsfnGetState>,
@@ -1135,15 +1343,15 @@ struct JsPrivateStateAdapter {
     import_signing_keys: Arc<TsfnImportSigningKeys>,
 }
 
-impl std::fmt::Debug for JsPrivateStateAdapter {
+impl std::fmt::Debug for PrivateStateAdapter {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("JsPrivateStateAdapter")
+        f.debug_struct("PrivateStateAdapter")
             .finish_non_exhaustive()
     }
 }
 
 #[async_trait::async_trait]
-impl rt::private_state::PrivateStateProvider for JsPrivateStateAdapter {
+impl rt::private_state::PrivateStateProvider for PrivateStateAdapter {
     async fn set_contract_address(&self, address: &ContractAddress) -> RtResult<()> {
         let bytes = rt_ser(address, "ContractAddress")?;
         let promise = self
@@ -1335,7 +1543,7 @@ impl rt::private_state::PrivateStateProvider for JsPrivateStateAdapter {
 }
 
 // ============================================================================
-// JsPublicDataProvider — host-implemented PublicDataProvider.
+// PublicDataProvider — host-implemented PublicDataProvider.
 //
 // Eight async query / watch methods. The two stream methods at the
 // bottom of the trait are not exposed to the host (matching UniFFI):
@@ -1667,7 +1875,7 @@ pub struct PublicDataProviderCallbacks<'a> {
 }
 
 #[napi]
-pub struct JsPublicDataProvider {
+pub struct PublicDataProvider {
     query_contract_state_cb: Arc<TsfnQueryContractState>,
     query_zswap_and_contract_state_cb: Arc<TsfnQueryZSwapAndContractState>,
     query_deploy_contract_state_cb: Arc<TsfnQueryDeployContractState>,
@@ -1679,7 +1887,7 @@ pub struct JsPublicDataProvider {
 }
 
 #[napi]
-impl JsPublicDataProvider {
+impl PublicDataProvider {
     /// Construct from one async callback per trait method. The two
     /// stream methods on the runtime trait
     /// (`contract_state_stream` / `unshielded_balances_stream`) are not
@@ -1772,9 +1980,9 @@ impl JsPublicDataProvider {
     }
 }
 
-impl JsPublicDataProvider {
+impl PublicDataProvider {
     pub(crate) fn as_runtime(&self) -> Arc<dyn rt::public_data::PublicDataProvider> {
-        Arc::new(JsPublicDataAdapter {
+        Arc::new(PublicDataAdapter {
             query_contract_state: Arc::clone(&self.query_contract_state_cb),
             query_zswap_and_contract_state: Arc::clone(&self.query_zswap_and_contract_state_cb),
             query_deploy_contract_state: Arc::clone(&self.query_deploy_contract_state_cb),
@@ -1787,7 +1995,7 @@ impl JsPublicDataProvider {
     }
 }
 
-struct JsPublicDataAdapter {
+struct PublicDataAdapter {
     query_contract_state: Arc<TsfnQueryContractState>,
     query_zswap_and_contract_state: Arc<TsfnQueryZSwapAndContractState>,
     query_deploy_contract_state: Arc<TsfnQueryDeployContractState>,
@@ -1798,15 +2006,15 @@ struct JsPublicDataAdapter {
     watch_for_unshielded_balances: Arc<TsfnWatchAddressBalances>,
 }
 
-impl std::fmt::Debug for JsPublicDataAdapter {
+impl std::fmt::Debug for PublicDataAdapter {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("JsPublicDataAdapter")
+        f.debug_struct("PublicDataAdapter")
             .finish_non_exhaustive()
     }
 }
 
 #[async_trait::async_trait]
-impl rt::public_data::PublicDataProvider for JsPublicDataAdapter {
+impl rt::public_data::PublicDataProvider for PublicDataAdapter {
     async fn query_contract_state(
         &self,
         address: &ContractAddress,
