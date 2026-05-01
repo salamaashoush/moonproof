@@ -30,7 +30,7 @@ pub mod in_memory_private_state;
 pub mod indexer_public_data;
 pub mod logger;
 pub mod midnight;
-pub mod moonproof_proof;
+pub mod in_process_proof;
 pub mod node_client_midnight;
 pub mod private_state;
 pub mod proof;
@@ -57,7 +57,7 @@ pub use in_memory_private_state::InMemoryPrivateStateProvider;
 pub use indexer_public_data::IndexerPublicDataProvider;
 pub use logger::LoggerProvider;
 pub use midnight::MidnightProvider;
-pub use moonproof_proof::MoonproofProofProvider;
+pub use in_process_proof::InProcessProofProvider;
 pub use node_client_midnight::NodeClientMidnightProvider;
 pub use private_state::{
     ExportPrivateStatesOptions, ImportConflictStrategy, ImportPrivateStatesOptions,

@@ -84,7 +84,7 @@ impl EngineProvingProvider {
 
     /// Attach a map of contract circuit key locations to
     /// [`ProvingKeyMaterial`]. Typically called by the runtime's
-    /// `MoonproofProofProvider::prove_tx` after pre-fetching every
+    /// `InProcessProofProvider::prove_tx` after pre-fetching every
     /// circuit's keys from a `ZkConfigProvider`.
     #[must_use]
     pub fn with_contract_keys(

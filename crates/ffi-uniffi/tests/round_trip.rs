@@ -93,7 +93,7 @@ proptest! {
 }
 
 // =============================================================================
-// RFC 0006 Phase 1 — typed transaction phase handles at the FFI seam.
+// typed transaction phase handles at the FFI seam.
 //
 // Each handle (`UnprovenTx` / `ProvenTx` / `FinalizedTx`) carries
 // tagged-serialised tx bytes through the FFI as an opaque
@@ -133,7 +133,7 @@ fn finalized_tx_from_bytes_rejects_malformed_input() {
 }
 
 // =============================================================================
-// RFC 0006 Phase 2 — fluent builder + structured `BuildError`.
+// fluent builder + structured `BuildError`.
 //
 // Verify that calling `.build()` on an empty `ContractProvidersBuilder`
 // surfaces a structured `BuildError::MissingSlot { slot }` rather than
@@ -146,10 +146,10 @@ fn finalized_tx_from_bytes_rejects_malformed_input() {
 use moonproof_ffi::error::BuildError;
 use moonproof_ffi::runtime_builtin_providers::ContractProvidersBuilder;
 
-#[tokio::test]
-async fn build_with_empty_slots_returns_missing_slot_error() {
+#[test]
+fn build_with_empty_slots_returns_missing_slot_error() {
     let builder = ContractProvidersBuilder::new();
-    match builder.build().await {
+    match builder.build() {
         Ok(_) => panic!("expected an empty builder to fail to build"),
         Err(BuildError::MissingSlot { slot }) => {
             // Slot order in build() — first failure wins.

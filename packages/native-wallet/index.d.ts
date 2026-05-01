@@ -449,7 +449,7 @@ export interface FinalizedTransactionRecipe {
  * Built-in ZSwap / Dust circuit key resolution is automatic. The
  * resulting `EngineProvingProvider` does NOT carry contract-circuit
  * keys — for transactions containing contract calls, use the
- * uniffi binding's `MoonproofProofProvider.with_zk_config(...)` flow
+ * uniffi binding's `InProcessProofProvider.with_zk_config(...)` flow
  * (which lives in `crates/ffi-uniffi`).
  */
 export declare function finalizeUnprovenTransaction(txBytes: Buffer): Promise<Buffer>

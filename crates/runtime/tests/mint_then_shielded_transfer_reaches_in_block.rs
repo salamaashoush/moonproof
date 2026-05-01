@@ -41,7 +41,7 @@ use moonproof_runtime::deploy_contract::{deploy_contract, DeployContractOptions}
 use moonproof_runtime::fee_balancing::FeeBalancingConfig;
 use moonproof_runtime::providers::{
     ErasedProviders, FacadeWalletProvider, FileSystemZkConfigProvider,
-    InMemoryPrivateStateProvider, IndexerPublicDataProvider, MoonproofProofProvider,
+    InMemoryPrivateStateProvider, IndexerPublicDataProvider, InProcessProofProvider,
     NodeClientMidnightProvider,
 };
 use moonproof_runtime::tx_interfaces::CallOptions;
@@ -176,7 +176,7 @@ async fn mint_then_genesis_wallet_observes_shielded_coin() {
     let prover_engine =
         Arc::new(ProverEngine::from_env().expect("init ProverEngine from MIDNIGHT_DATA_DIR"));
     let proof = Arc::new(
-        MoonproofProofProvider::new(EngineProvingProvider::new(prover_engine))
+        InProcessProofProvider::new(EngineProvingProvider::new(prover_engine))
             .with_zk_config(zk_config.clone()),
     );
 

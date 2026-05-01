@@ -133,3 +133,4 @@ All endpoints match the official Midnight proof-server binary protocol:
 - Proper error handling throughout
 - Use workspace dependencies when available
 - Shared logic goes in `crates/prover`, not duplicated between server and native-proof
+- **Never reference RFC numbers, phase numbers, or roadmap stage labels in code, comments, or doc-comments.** RFCs are planning artifacts; code should describe what the code DOES, not which planning bucket it landed in. Cross-reference belongs in PR descriptions and the RFC document itself, not in source files.

@@ -59,8 +59,8 @@ pub struct Prover {
 
 impl Prover {
     /// Borrow the wrapped [`ProverEngine`] for sibling FFI modules
-    /// that build a [`MoonproofProofProvider`](
-    /// crate::runtime_builtin_providers::MoonproofProofProvider) on top
+    /// that build a [`InProcessProofProvider`](
+    /// crate::runtime_builtin_providers::InProcessProofProvider) on top
     /// of an already-constructed FFI [`Prover`].
     pub(crate) fn engine(&self) -> Arc<ProverEngine> {
         self.engine.clone()

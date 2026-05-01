@@ -76,7 +76,7 @@ use moonproof_runtime::deploy_contract::{deploy_contract, DeployContractOptions}
 use moonproof_runtime::fee_balancing::FeeBalancingConfig;
 use moonproof_runtime::providers::{
     ErasedProviders, FacadeWalletProvider, FileSystemZkConfigProvider,
-    InMemoryPrivateStateProvider, IndexerPublicDataProvider, MoonproofProofProvider,
+    InMemoryPrivateStateProvider, IndexerPublicDataProvider, InProcessProofProvider,
     NodeClientMidnightProvider, ZkConfigProvider,
 };
 use moonproof_runtime::state::contract_address_to_hex;
@@ -187,7 +187,7 @@ async fn main() -> anyhow::Result<()> {
     let prover_engine =
         Arc::new(ProverEngine::from_env().context("init ProverEngine from MIDNIGHT_DATA_DIR")?);
     let proof = Arc::new(
-        MoonproofProofProvider::new(EngineProvingProvider::new(prover_engine))
+        InProcessProofProvider::new(EngineProvingProvider::new(prover_engine))
             .with_zk_config(zk_config.clone()),
     );
 

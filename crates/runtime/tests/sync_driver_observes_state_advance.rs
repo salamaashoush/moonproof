@@ -27,7 +27,7 @@ use moonproof_runtime::deploy_contract::{deploy_contract, DeployContractOptions}
 use moonproof_runtime::fee_balancing::FeeBalancingConfig;
 use moonproof_runtime::providers::{
     ErasedProviders, FacadeWalletProvider, FileSystemZkConfigProvider,
-    InMemoryPrivateStateProvider, IndexerPublicDataProvider, MoonproofProofProvider,
+    InMemoryPrivateStateProvider, IndexerPublicDataProvider, InProcessProofProvider,
     NodeClientMidnightProvider,
 };
 use moonproof_runtime::state::ContractRuntimeState;
@@ -106,7 +106,7 @@ async fn sync_driver_observes_state_advance() {
     let prover_engine =
         Arc::new(ProverEngine::from_env().expect("init ProverEngine from MIDNIGHT_DATA_DIR"));
     let proof = Arc::new(
-        MoonproofProofProvider::new(EngineProvingProvider::new(prover_engine))
+        InProcessProofProvider::new(EngineProvingProvider::new(prover_engine))
             .with_zk_config(zk_config.clone()),
     );
     let wallet = Arc::new(FacadeWalletProvider::new(

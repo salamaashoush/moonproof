@@ -11,7 +11,7 @@ use moonproof_codegen_core::{load_typed_contract_ir, TypedContractIR};
 use moonproof_prover::{EngineProvingProvider, ProverEngine};
 use moonproof_runtime::providers::{
     ErasedProviders, FacadeWalletProvider, FileSystemZkConfigProvider,
-    InMemoryPrivateStateProvider, IndexerPublicDataProvider, MoonproofProofProvider,
+    InMemoryPrivateStateProvider, IndexerPublicDataProvider, InProcessProofProvider,
     NodeClientMidnightProvider,
 };
 use moonproof_runtime::types::{CircuitId, CoinPublicKey, EncPublicKey};
@@ -332,7 +332,7 @@ pub(crate) async fn build_providers(
     let prover_engine =
         Arc::new(ProverEngine::from_env().context("init ProverEngine (MIDNIGHT_DATA_DIR)")?);
     let proof = Arc::new(
-        MoonproofProofProvider::new(EngineProvingProvider::new(prover_engine))
+        InProcessProofProvider::new(EngineProvingProvider::new(prover_engine))
             .with_zk_config(zk_config.clone()),
     );
 

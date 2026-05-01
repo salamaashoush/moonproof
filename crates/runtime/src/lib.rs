@@ -120,7 +120,7 @@ pub use providers::{
     ContractProviders, ErasedProviders, FacadeWalletProvider, FileSystemZkConfigProvider,
     HasLogger, HasMidnight, HasPrivateState, HasProof, HasPublicData, HasWallet, HasZkConfig,
     InMemoryPrivateStateProvider, IndexerPublicDataProvider, LoggerProvider, MaintenanceDefaults,
-    MidnightProvider, MoonproofProofProvider, NodeClientMidnightProvider, PrivateStateProvider,
+    MidnightProvider, InProcessProofProvider, NodeClientMidnightProvider, PrivateStateProvider,
     ProofProvider, ProveTxConfig, Providers, PublicDataProvider, WalletProvider, ZkConfigProvider,
 };
 

@@ -38,7 +38,7 @@ use moonproof_runtime::error::ContractRuntimeError;
 use moonproof_runtime::fee_balancing::FeeBalancingConfig;
 use moonproof_runtime::providers::{
     ErasedProviders, FacadeWalletProvider, FileSystemZkConfigProvider,
-    InMemoryPrivateStateProvider, IndexerPublicDataProvider, MoonproofProofProvider,
+    InMemoryPrivateStateProvider, IndexerPublicDataProvider, InProcessProofProvider,
     NodeClientMidnightProvider, PrivateStateProvider, ZkConfigProvider,
 };
 use moonproof_runtime::tx_interfaces::CallOptions;
@@ -147,7 +147,7 @@ async fn registry_two_calls_round_trip_private_state() {
     let prover_engine =
         Arc::new(ProverEngine::from_env().expect("init ProverEngine from MIDNIGHT_DATA_DIR"));
     let proof = Arc::new(
-        MoonproofProofProvider::new(EngineProvingProvider::new(prover_engine))
+        InProcessProofProvider::new(EngineProvingProvider::new(prover_engine))
             .with_zk_config(zk_config.clone()),
     );
     let wallet = Arc::new(FacadeWalletProvider::new(

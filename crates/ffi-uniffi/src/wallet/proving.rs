@@ -9,24 +9,23 @@
 //! 1. Run every preimage through a real prover.
 //! 2. Seal the binding commitment.
 //!
-//! [`finalize_unproven_transaction`] does both in one step using the
-//! [`MoonproofProofProvider`] the host already constructed for the
-//! contract-runtime path. The two pipelines share the same
-//! [`moonproof_prover::EngineProvingProvider`] under the hood, so
-//! contract-call key resolution (when a [`FileSystemZkConfigProvider`]
-//! is attached) works identically.
+//! [`finalize_unproven_transaction`] does both in one step. The host
+//! supplies the in-process [`crate::prover::Prover`] engine — same
+//! one passed to [`crate::runtime_providers::ProofProvider::in_process`]
+//! for the contract pipeline, so contract-call key resolution stays
+//! identical.
 //!
 //! The output bytes are a tagged-serialized
 //! `Transaction<Signature, ProofMarker, PureGeneratorPedersen, InMemoryDB>` —
 //! ready for `pallet_midnight.send_mn_transaction`.
-//!
-//! [`MoonproofProofProvider`]: crate::runtime_builtin_providers::MoonproofProofProvider
-//! [`FileSystemZkConfigProvider`]: crate::runtime_builtin_providers::FileSystemZkConfigProvider
 
 use std::sync::Arc;
 
+use moonproof_runtime::providers::in_process_proof::InProcessProofProvider;
+
 use crate::error::WalletError;
-use crate::runtime_builtin_providers::MoonproofProofProvider;
+use crate::prover::Prover;
+use crate::runtime_providers::ZkConfigProvider;
 
 /// Prove **and seal** a pre-prove transaction. Single-step replacement
 /// for the wallet's `finalize_recipe` / `finalize_with_proving_provider`
@@ -42,17 +41,21 @@ use crate::runtime_builtin_providers::MoonproofProofProvider;
 /// Returns the wire-format bytes:
 /// `Transaction<Signature, ProofMarker, PureGeneratorPedersen, InMemoryDB>`.
 ///
-/// Contract-call key resolution: identical to the runtime's
-/// `prove_tx`. When `prover` was constructed via
-/// `MoonproofProofProvider::with_zk_config(...)`, contract-circuit keys
-/// are pre-loaded into the engine before proving.
+/// Optional `zk_config`: contract-call key resolution. Required when
+/// the unproven tx contains contract-call segments; `None` is fine for
+/// pure dust / zswap / unshielded flows.
 #[uniffi::export(async_runtime = "tokio")]
 pub async fn finalize_unproven_transaction(
     tx_bytes: Vec<u8>,
-    prover: Arc<MoonproofProofProvider>,
+    prover: Arc<Prover>,
+    zk_config: Option<Arc<ZkConfigProvider>>,
 ) -> Result<Vec<u8>, WalletError> {
-    prover
-        .runtime()
+    let engine = moonproof_prover::EngineProvingProvider::new(prover.engine());
+    let mut runtime_proof = InProcessProofProvider::new(engine);
+    if let Some(zk) = zk_config {
+        runtime_proof = runtime_proof.with_zk_config(zk.inner.clone());
+    }
+    runtime_proof
         .prove_and_seal_tx(tx_bytes)
         .await
         .map_err(|e| WalletError::Serialization {

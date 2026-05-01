@@ -4,7 +4,7 @@
 //! Mirrors `moonproof_wallet::facade::submission`. The `finalize_recipe`
 //! step is the proving bridge's
 //! [`crate::wallet::proving::finalize_unproven_transaction`] — same
-//! input shape, same output shape, same `MoonproofProofProvider` —
+//! input shape, same output shape, same `InProcessProofProvider` —
 //! exposed there as the canonical "prove + seal" entry point so it's
 //! reusable across shielded-only / dust-with-spends / facade flows.
 //!

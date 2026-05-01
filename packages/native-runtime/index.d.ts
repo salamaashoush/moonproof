@@ -5,46 +5,48 @@
  * via [`ContractProvidersBuilder`].
  */
 export declare class ContractProviders {
-
+  /** Pull the proof slot off this bundle. */
+  proof(): ProofProvider
+  /** Pull the wallet slot off this bundle. */
+  wallet(): WalletProvider
+  /** Pull the midnight (tx-submission) slot off this bundle. */
+  midnight(): MidnightProvider
+  /** Pull the public-data (chain-query) slot off this bundle. */
+  publicData(): PublicDataProvider
+  /** Pull the private-state slot off this bundle. */
+  privateState(): PrivateStateProvider
+  /** Pull the ZK-config slot off this bundle. */
+  zkConfig(): ZkConfigProvider
+  /** Pull the optional logger slot off this bundle, if attached. */
+  logger(): LoggerProvider | null
 }
 
 /**
- * Fluent builder for [`ContractProviders`]. Every setter returns the
- * same builder instance so JS can chain:
- *
- * ```ts
- * const providers = new ContractProvidersBuilder()
- *   .useInMemoryPrivateState(psp)
- *   .useIndexerPublicData(idx)
- *   .useFilesystemZkConfig(zk)
- *   .useMoonproofProof(prv)
- *   .useFacadeWallet(wlt)
- *   .useNodeClientMidnight(node)
- *   .build();
- * ```
- *
- * `useX(provider)` installs a built-in; `setX(callback)` installs a
- * host-callback adapter (each call replaces whatever the matching
- * `use_*` may have installed previously).
+ * Fluent builder for [`ContractProviders`]. Each `with*` setter
+ * returns the same builder instance so JS can chain in one
+ * expression. `build()` validates every required slot is populated
+ * and throws a typed [`BuildErrorCode`]-coded JS Error on failure.
  */
 export declare class ContractProvidersBuilder {
   constructor()
-  useInMemoryPrivateState(provider: InMemoryPrivateStateProvider): ContractProvidersBuilder
-  useIndexerPublicData(provider: IndexerPublicDataProvider): ContractProvidersBuilder
-  useFilesystemZkConfig(provider: FileSystemZkConfigProvider): ContractProvidersBuilder
-  useMoonproofProof(provider: MoonproofProofProvider): ContractProvidersBuilder
-  useFacadeWallet(provider: FacadeWalletProvider): ContractProvidersBuilder
-  useNodeClientMidnight(provider: NodeClientMidnightProvider): ContractProvidersBuilder
-  setPrivateState(provider: PrivateStateProvider): ContractProvidersBuilder
-  setPublicData(provider: PublicDataProvider): ContractProvidersBuilder
-  setProof(provider: ProofProvider): ContractProvidersBuilder
-  setWallet(provider: WalletProvider): ContractProvidersBuilder
-  setMidnight(provider: MidnightProvider): ContractProvidersBuilder
-  setZkConfig(provider: ZkConfigProvider): ContractProvidersBuilder
-  setLogger(provider: LoggerProvider): ContractProvidersBuilder
+  /** Set the private-state slot. */
+  withPrivateState(provider: PrivateStateProvider): ContractProvidersBuilder
+  /** Set the public-data slot. */
+  withPublicData(provider: PublicDataProvider): ContractProvidersBuilder
+  /** Set the ZK-config slot. */
+  withZkConfig(provider: ZkConfigProvider): ContractProvidersBuilder
+  /** Set the proof slot. */
+  withProof(provider: ProofProvider): ContractProvidersBuilder
+  /** Set the wallet slot. */
+  withWallet(provider: WalletProvider): ContractProvidersBuilder
+  /** Set the midnight (tx-submission) slot. */
+  withMidnight(provider: MidnightProvider): ContractProvidersBuilder
+  /** Set the optional logger slot. */
+  withLogger(provider: LoggerProvider): ContractProvidersBuilder
   /**
-   * Validate every slot is populated and assemble the bundle.
-   * Throws a typed [`BuildErrorCode`]-coded JS Error on failure.
+   * Validate every required slot is populated and assemble the
+   * bundle. Throws a typed [`BuildErrorCode`]-coded JS Error on
+   * failure.
    */
   build(): ContractProviders
 }
@@ -66,69 +68,20 @@ export declare class DeployedFromIr {
   call(circuitId: string, argsJson: string, options: CallFromIrOptions): Promise<CallFromIrResult>
 }
 
-/**
- * Stateless wallet provider — seals a proven contract transaction
- * and exposes the caller's Zswap coin / encryption public keys.
- * Suitable for tests + flows that drive contracts without dust-fee
- * balancing.
- */
-export declare class FacadeWalletProvider {
-  /**
-   * Construct from the caller's 32-byte Zswap coin + encryption
-   * public keys.
-   */
-  static fromKeys(coinPublicKey: Buffer, encryptionPublicKey: Buffer): FacadeWalletProvider
-  /**
-   * All-zero keys — convenient default for tests that drive
-   * stateless contracts (no coin outputs, no encryption addressing).
-   */
-  static zeroKeys(): FacadeWalletProvider
-  /** Caller's Zswap coin public key bytes (32). */
-  coinPublicKey(): Buffer
-  /** Caller's Zswap encryption public key bytes (32). */
-  encryptionPublicKey(): Buffer
-}
-
-/**
- * Filesystem-backed ZK config provider — reads `compactc` artifacts
- * from `<root>/zkir/<circuit>.bzkir`,
- * `<root>/keys/<circuit>.{prover,verifier}`.
- */
-export declare class FileSystemZkConfigProvider {
-  /** Construct rooted at the given directory. */
-  static new(root: string): FileSystemZkConfigProvider
-  root(): string
-}
-
 /** Sealed, wire-format transaction phase handle. */
 export declare class FinalizedTx {
   static fromBytes(bytes: Buffer): FinalizedTx
   toBytes(): Buffer
 }
 
-/**
- * Midnight-indexer-backed `PublicDataProvider`. Construct with the
- * indexer's HTTP base URL or full GraphQL URL.
- */
-export declare class IndexerPublicDataProvider {
-  static new(baseUrl: string): IndexerPublicDataProvider
-  /**
-   * Override the poll interval used by `watch_for_*` methods.
-   * Default is one second; tests typically tighten this.
-   */
-  static withPollIntervalMs(baseUrl: string, intervalMs: number): IndexerPublicDataProvider
-}
-
-/**
- * Thread-safe `HashMap`-backed private-state provider — suitable for
- * tests and short-lived processes.
- */
-export declare class InMemoryPrivateStateProvider {
-  static new(): InMemoryPrivateStateProvider
-}
-
+/** Optional logger — host-attachable observability sink. */
 export declare class LoggerProvider {
-  constructor(log: (arg: LogEvent) => Promise<undefined>)
+  /**
+   * Wrap a host-implemented async `(LogEvent) => Promise<void>`
+   * callback. Logger calls fire-and-forget; the host's promise is
+   * not awaited.
+   */
+  static fromCallback(log: (arg: LogEvent) => Promise<undefined>): LoggerProvider
 }
 
 /**
@@ -147,58 +100,66 @@ export declare class MaintenanceFeeBalancingConfig {
   static new(dustLocalStateBytes: Buffer, dustSeed: Buffer, networkIdLabel: string, currentTimeSecs: number, ttlSecs?: number | undefined | null): MaintenanceFeeBalancingConfig
 }
 
+/** Midnight node tx-submission provider. */
 export declare class MidnightProvider {
-  constructor(submitTx: (arg: SubmitTxJsArgs) => Promise<string>)
+  /**
+   * Wrap a host-implemented async `(finalizedTx) =>
+   * Promise<txIdString>` callback.
+   */
+  static fromCallback(submitTx: (arg: SubmitTxJsArgs) => Promise<string>): MidnightProvider
+  /**
+   * Submit txs via the given Polkadot node WebSocket URL. Default
+   * lifecycle wait stage is `InBlock`. Stage strings:
+   * `"Submitted"` / `"InBlock"` / `"Finalized"`.
+   */
+  static nodeClient(nodeUrl: string): Promise<MidnightProvider>
+  /**
+   * Submit txs via the given Polkadot node URL with an explicit
+   * lifecycle stage to wait for. Stage strings:
+   * `"Submitted"` / `"InBlock"` / `"Finalized"`.
+   */
+  static nodeClientWithWait(nodeUrl: string, stage: string): Promise<MidnightProvider>
 }
 
-/**
- * In-process proof provider wrapping a fresh `ProverEngine`. For
- * deploy / maintenance-only flows, no [`FileSystemZkConfigProvider`]
- * is needed; for call-tx flows the host attaches one via
- * [`MoonproofProofProvider#with_zk_config`].
- */
-export declare class MoonproofProofProvider {
-  /**
-   * Construct with a fresh `ProverEngine::from_env()`. Built-in
-   * ZSwap / Dust circuit key resolution is automatic.
-   */
-  static new(): MoonproofProofProvider
-  /**
-   * Attach a [`FileSystemZkConfigProvider`] so call-tx proving can
-   * load contract-circuit ZK key material on demand.
-   */
-  withZkConfig(zkConfig: FileSystemZkConfigProvider): MoonproofProofProvider
-}
-
-/**
- * Submits finalized transactions via a Polkadot node client and
- * waits for the chosen lifecycle stage.
- */
-export declare class NodeClientMidnightProvider {
-  /**
-   * Connect to a node WebSocket URL. Default wait stage is
-   * `"InBlock"`.
-   */
-  static new(nodeUrl: string): Promise<NodeClientMidnightProvider>
-  /**
-   * Connect with an explicit wait stage. Stage names:
-   * "Submitted" / "InBlock" / "Finalized".
-   */
-  static withWaitStage(nodeUrl: string, stage: string): Promise<NodeClientMidnightProvider>
-}
-
+/** Per-`PrivateStateId` state + per-contract-address signing-key store. */
 export declare class PrivateStateProvider {
   /**
-   * Construct from one async callback per trait method. Each
-   * callback's signature matches the matching method on the runtime
-   * trait (see `crates/runtime/src/providers/private_state.rs`).
+   * Wrap host-implemented async callbacks (one per trait method).
+   * Each callback's signature matches the matching method on the
+   * runtime trait (see `crates/runtime/src/providers/private_state.rs`).
    */
-  constructor(callbacks: PrivateStateProviderCallbacks)
+  static fromCallback(callbacks: PrivateStateProviderCallbacks): PrivateStateProvider
+  /**
+   * Thread-safe `HashMap`-backed in-memory store. Suitable for
+   * tests + short-lived processes; use a host-callback-backed
+   * persistent store for production.
+   */
+  static inMemory(): PrivateStateProvider
 }
 
-/** Host-implemented [`rt::proof::ProofProvider`]. */
+/**
+ * ZK-proof provider. Construct via a static factory:
+ * [`Self::in_process`] for in-process proving via a fresh
+ * `ProverEngine`; [`Self::from_callback`] to plug a host-implemented
+ * async function (remote HTTP proof server, dApp connector, custom).
+ */
 export declare class ProofProvider {
-  constructor(proveTx: (arg: ProveTxJsArgs) => Promise<ProvenTxIn>)
+  /**
+   * Wrap a host-implemented async `(unprovenTx, timeoutMs?) =>
+   * Promise<provenTx>` callback.
+   */
+  static fromCallback(proveTx: (arg: ProveTxJsArgs) => Promise<ProvenTxIn>): ProofProvider
+  /**
+   * In-process ZK proving via a fresh `ProverEngine::from_env()`.
+   * Built-in ZSwap / Dust circuit key resolution is automatic.
+   * Suitable for deploys + maintenance txs.
+   */
+  static inProcess(): ProofProvider
+  /**
+   * In-process ZK proving with attached [`ZkConfigProvider`] for
+   * contract-circuit key resolution. Required for call-tx proving.
+   */
+  static inProcessWithZkConfig(zkConfig: ZkConfigProvider): ProofProvider
 }
 
 /** Post-prove, pre-bind transaction phase handle. */
@@ -207,15 +168,26 @@ export declare class ProvenTx {
   toBytes(): Buffer
 }
 
+/** Public-data provider — read-only chain queries + watch helpers. */
 export declare class PublicDataProvider {
   /**
-   * Construct from one async callback per trait method. The two
-   * stream methods on the runtime trait
-   * (`contract_state_stream` / `unshielded_balances_stream`) are not
-   * exposed — hosts that need streams use the typed indexer
+   * Wrap host-implemented async callbacks (one per trait method).
+   * The two stream methods on the runtime trait
+   * (`contract_state_stream` / `unshielded_balances_stream`) are
+   * not exposed — hosts that need streams use the typed indexer
    * subscription Objects from `@moonproof/native-indexer`.
    */
-  constructor(callbacks: PublicDataProviderCallbacks)
+  static fromCallback(callbacks: PublicDataProviderCallbacks): PublicDataProvider
+  /**
+   * Midnight-indexer-backed provider. `base_url` is `http://host:port`
+   * (auto-suffixed with `/api/v4/graphql`) or a full GraphQL URL.
+   */
+  static indexer(baseUrl: string): PublicDataProvider
+  /**
+   * Indexer-backed provider with overridden `watch_for_*` poll
+   * interval. Default is one second; tests typically tighten this.
+   */
+  static indexerWithPollIntervalMs(baseUrl: string, intervalMs: number): PublicDataProvider
 }
 
 export declare class RuntimeIrHandle {
@@ -267,8 +239,25 @@ export declare class UnprovenTx {
   toBytes(): Buffer
 }
 
+/** Wallet provider — balances proven txs + exposes Zswap public keys. */
 export declare class WalletProvider {
-  constructor(coinPublicKey: Buffer, encryptionPublicKey: Buffer, balanceTx: (arg: BalanceTxJsArgs) => Promise<FinalizedTxIn>)
+  /**
+   * Wrap a host-implemented async `(provenTx, ttlMs?) =>
+   * Promise<finalizedTx>` callback. Coin / encryption public keys
+   * are 32-byte buffers cached at construction.
+   */
+  static fromCallback(coinPublicKey: Buffer, encryptionPublicKey: Buffer, balanceTx: (arg: BalanceTxJsArgs) => Promise<FinalizedTxIn>): WalletProvider
+  /**
+   * Stateless wallet — seals a proven contract tx and exposes the
+   * caller's Zswap coin / encryption public keys. Suitable for
+   * tests + flows that drive contracts without dust-fee balancing.
+   */
+  static stateless(coinPublicKey: Buffer, encryptionPublicKey: Buffer): WalletProvider
+  /**
+   * All-zero keys — convenient default for tests that drive
+   * stateless contracts (no coin outputs, no encryption addressing).
+   */
+  static statelessZeroKeys(): WalletProvider
 }
 
 /**
@@ -280,14 +269,24 @@ export declare class Witnesses {
   constructor(invoke: (arg: WitnessInvokeArgs) => Promise<WitnessInvocation>)
 }
 
+/**
+ * ZK-config provider — resolves ZK artifacts (zkir, prover key,
+ * verifier key) per circuit id.
+ */
 export declare class ZkConfigProvider {
   /**
-   * Construct from three async callbacks, one per artefact:
-   * `get_zkir(circuit_id) -> Promise<Buffer>`,
-   * `get_prover_key(circuit_id) -> Promise<Buffer>`,
-   * `get_verifier_key(circuit_id) -> Promise<Buffer>`.
+   * Wrap host-implemented async callbacks (one per artefact):
+   * `get_zkir(circuitId) -> Promise<Buffer>`,
+   * `get_prover_key(circuitId) -> Promise<Buffer>`,
+   * `get_verifier_key(circuitId) -> Promise<Buffer>`.
    */
-  constructor(getZkir: (arg: string) => Promise<Buffer>, getProverKey: (arg: string) => Promise<Buffer>, getVerifierKey: (arg: string) => Promise<Buffer>)
+  static fromCallback(getZkir: (arg: string) => Promise<Buffer>, getProverKey: (arg: string) => Promise<Buffer>, getVerifierKey: (arg: string) => Promise<Buffer>): ZkConfigProvider
+  /**
+   * Filesystem-backed provider — reads compactc artifacts from
+   * `<root>/zkir/<circuit>.bzkir`,
+   * `<root>/keys/<circuit>.{prover,verifier}`.
+   */
+  static filesystem(root: string): ZkConfigProvider
 }
 
 /**
@@ -308,7 +307,7 @@ export interface BlockHash {
 /**
  * `code` field set on the JS Error thrown by
  * [`ContractProvidersBuilder.build`]. Mirrors the UniFFI-side
- * `BuildError` enum variants on the other binding generators.
+ * `BuildError` enum variants.
  */
 export declare const enum BuildErrorCode {
   /**
@@ -317,7 +316,7 @@ export declare const enum BuildErrorCode {
    */
   MissingSlot = 'MissingSlot',
   /**
-   * A host-callback provider rejected the build itself.
+   * A provider rejected the build itself.
    * Message body: `{"provider": "<slot-name>", "reason": "<message>"}`.
    */
   ProviderRejected = 'ProviderRejected'
@@ -548,6 +547,14 @@ export interface QueryAddressArgs {
    */
   atJson?: string
 }
+
+/**
+ * Query the on-chain contract state at `address` via a single
+ * `PublicDataProvider`. Demonstrates capability slicing — no other
+ * provider slot is touched. `address` rides as tagged-serialised
+ * `ContractAddress` bytes.
+ */
+export declare function queryContractStateVia(publicData: PublicDataProvider, address: Buffer): Promise<Buffer | null>
 
 export interface QueryUnshieldedBalancesResult {
   balances: Array<UnshieldedBalanceEntry>

@@ -5,8 +5,8 @@ import { readFileSync } from 'fs';
 import {
   ContractProvidersBuilder,
   FinalizedTx,
-  InMemoryPrivateStateProvider,
   MidnightProvider,
+  PrivateStateProvider,
   ProofProvider,
   ProvenTx,
   RuntimeIrHandle,
@@ -114,12 +114,11 @@ describe('@moonproof/native-runtime', () => {
       }
     });
 
-    it('lets the builder chain via Reference<Self> setter returns', () => {
+    it('chains via with* setters that return the same builder', () => {
       const builder = new ContractProvidersBuilder();
-      const psp = InMemoryPrivateStateProvider.new();
-      // `useInMemoryPrivateState` returns the same builder so chained
-      // `useX()` calls assemble the bundle in one expression.
-      const same = builder.useInMemoryPrivateState(psp);
+      // PrivateStateProvider.inMemory() is the in-memory factory;
+      // withPrivateState() returns the same builder so calls chain.
+      const same = builder.withPrivateState(PrivateStateProvider.inMemory());
       expect(same).toBeDefined();
       // Build still throws — `private_state` is filled but the next
       // missing slot is `public_data`.
@@ -140,7 +139,7 @@ describe('@moonproof/native-runtime', () => {
     });
   });
 
-  describe('Typed transaction phase handles (RFC 0006 Phase 1)', () => {
+  describe('Typed transaction phase handles ', () => {
     it('UnprovenTx.fromBytes rejects malformed input', () => {
       expect(() => UnprovenTx.fromBytes(Buffer.from([0x00, 0x01, 0x02])))
         .toThrow();
@@ -156,12 +155,12 @@ describe('@moonproof/native-runtime', () => {
         .toThrow();
     });
 
-    it('ProofProvider, WalletProvider, MidnightProvider construct with typed-handle callbacks', () => {
+    it('ProofProvider, WalletProvider, MidnightProvider host-callback factories wire through', () => {
       // Compile-time + smoke check that the typed-handle callback
       // signatures wire through. The callbacks receive class instances
       // (UnprovenTx, ProvenTx, FinalizedTx) and return class instances
       // (ProvenTx, FinalizedTx) or strings.
-      const proof = new ProofProvider(async (_unproven, _ttl) => {
+      const proof = ProofProvider.fromCallback(async (_unproven, _ttl) => {
         // Host would call _unproven.toBytes() here, run the prover,
         // then return ProvenTx.fromBytes(provenBytes).
         throw new Error('prove_tx not exercised in this smoke test');
@@ -170,15 +169,24 @@ describe('@moonproof/native-runtime', () => {
 
       const coinKey = Buffer.alloc(32);
       const encKey = Buffer.alloc(32);
-      const wallet = new WalletProvider(coinKey, encKey, async (_proven, _ttl) => {
+      const wallet = WalletProvider.fromCallback(coinKey, encKey, async (_proven, _ttl) => {
         throw new Error('balance_tx not exercised in this smoke test');
       });
       expect(wallet).toBeDefined();
 
-      const midnight = new MidnightProvider(async (_finalized) => {
+      const midnight = MidnightProvider.fromCallback(async (_finalized) => {
         throw new Error('submit_tx not exercised in this smoke test');
       });
       expect(midnight).toBeDefined();
+    });
+
+    it('built-in factories produce usable Provider instances', () => {
+      // Stateless wallet with all-zero keys.
+      const wallet = WalletProvider.statelessZeroKeys();
+      expect(wallet).toBeDefined();
+      // In-memory private-state.
+      const psp = PrivateStateProvider.inMemory();
+      expect(psp).toBeDefined();
     });
   });
 });

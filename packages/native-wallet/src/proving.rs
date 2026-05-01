@@ -6,7 +6,7 @@
 //! `build_init_swap_recipe` / `build_*registration_recipe` emit) and
 //! returns the wire-format bytes the Midnight node accepts.
 //!
-//! Unlike the UniFFI surface — which threads a `MoonproofProofProvider`
+//! Unlike the UniFFI surface — which threads a `InProcessProofProvider`
 //! Object through the call — this NAPI-RS variant takes the prover
 //! configuration inline. The most common shape is "construct a fresh
 //! `EngineProvingProvider` from `ProverEngine::from_env()` and an
@@ -64,7 +64,7 @@ fn de<T: midnight_serialize::Deserializable + Tagged>(
 /// Built-in ZSwap / Dust circuit key resolution is automatic. The
 /// resulting `EngineProvingProvider` does NOT carry contract-circuit
 /// keys — for transactions containing contract calls, use the
-/// uniffi binding's `MoonproofProofProvider.with_zk_config(...)` flow
+/// uniffi binding's `InProcessProofProvider.with_zk_config(...)` flow
 /// (which lives in `crates/ffi-uniffi`).
 #[napi]
 pub async fn finalize_unproven_transaction(tx_bytes: Buffer) -> Result<Buffer> {

@@ -52,20 +52,20 @@ use crate::types::CircuitId;
 /// [`EngineProvingProvider`] before proving. Deploys and
 /// maintenance-only txs without call prototypes skip this step.
 #[derive(Clone)]
-pub struct MoonproofProofProvider {
+pub struct InProcessProofProvider {
     engine: EngineProvingProvider,
     cost_model: Arc<CostModel>,
     zk_config: Option<Arc<dyn ZkConfigProvider>>,
 }
 
-impl std::fmt::Debug for MoonproofProofProvider {
+impl std::fmt::Debug for InProcessProofProvider {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("MoonproofProofProvider")
+        f.debug_struct("InProcessProofProvider")
             .finish_non_exhaustive()
     }
 }
 
-impl MoonproofProofProvider {
+impl InProcessProofProvider {
     /// Construct with the canonical [`INITIAL_COST_MODEL`]. Deploy /
     /// maintenance-only callers don't need to attach a
     /// `ZkConfigProvider`. Call-tx callers must thread one in via
@@ -131,7 +131,7 @@ impl MoonproofProofProvider {
         let unproven: Transaction<Signature, ProofPreimageMarker, PedersenRandomness, InMemoryDB> =
             tagged_deserialize(&mut unproven_tx_bytes.as_slice()).map_err(|e| {
                 ContractRuntimeError::Deserialize {
-                    context: "MoonproofProofProvider::prove_and_seal_tx(unproven)",
+                    context: "InProcessProofProvider::prove_and_seal_tx(unproven)",
                     source: e,
                 }
             })?;
@@ -151,7 +151,7 @@ impl MoonproofProofProvider {
 
         let mut out = Vec::with_capacity(unproven_tx_bytes.len());
         tagged_serialize(&sealed, &mut out).map_err(|e| ContractRuntimeError::Serialize {
-            context: "MoonproofProofProvider::prove_and_seal_tx(serialize sealed)",
+            context: "InProcessProofProvider::prove_and_seal_tx(serialize sealed)",
             source: e,
         })?;
         Ok(out)
@@ -159,7 +159,7 @@ impl MoonproofProofProvider {
 }
 
 #[async_trait]
-impl ProofProvider for MoonproofProofProvider {
+impl ProofProvider for InProcessProofProvider {
     async fn prove_tx(
         &self,
         tx: crate::tx_phase::UnprovenTx,
@@ -259,6 +259,6 @@ mod tests {
         // require the MidnightDataProvider's SRS cache, which is a
         // network dependency we explicitly don't want in unit tests.
         fn assert_send_sync<T: Send + Sync>() {}
-        assert_send_sync::<MoonproofProofProvider>();
+        assert_send_sync::<InProcessProofProvider>();
     }
 }

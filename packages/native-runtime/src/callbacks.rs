@@ -175,7 +175,7 @@ fn rt_provider_err<E: std::fmt::Display>(context: &'static str, e: E) -> Contrac
 }
 
 // ============================================================================
-// Typed transaction phase handles — RFC 0006 Phase 1.
+// Typed transaction phase handles
 //
 // Host-facing `#[napi]` class wrappers around the runtime's typed
 // `tx_phase::{UnprovenTx, ProvenTx, FinalizedTx}` newtypes plus
@@ -372,16 +372,21 @@ type ProveTxJsArgs = FnArgs<(Reference<UnprovenTx>, Option<i64>)>;
 type TsfnProveTx =
     ThreadsafeFunction<ProveTxData, Promise<ProvenTxIn>, ProveTxJsArgs, Status, false, true, 0>;
 
-/// Host-implemented [`rt::proof::ProofProvider`].
+/// ZK-proof provider. Construct via a static factory:
+/// [`Self::in_process`] for in-process proving via a fresh
+/// `ProverEngine`; [`Self::from_callback`] to plug a host-implemented
+/// async function (remote HTTP proof server, dApp connector, custom).
 #[napi]
 pub struct ProofProvider {
-    prove_tx_cb: Arc<TsfnProveTx>,
+    pub(crate) inner: Arc<dyn rt::proof::ProofProvider>,
 }
 
 #[napi]
 impl ProofProvider {
-    #[napi(constructor)]
-    pub fn new(
+    /// Wrap a host-implemented async `(unprovenTx, timeoutMs?) =>
+    /// Promise<provenTx>` callback.
+    #[napi(factory)]
+    pub fn from_callback(
         prove_tx: Function<'_, ProveTxJsArgs, Promise<ProvenTxIn>>,
     ) -> Result<Self> {
         let tsfn = prove_tx
@@ -395,16 +400,38 @@ impl ProofProvider {
                 let reference = class.into_reference(ctx.env)?;
                 Ok(FnArgs::from((reference, ttl)))
             })?;
+        let adapter = ProofAdapter {
+            cb: Arc::new(tsfn),
+        };
         Ok(Self {
-            prove_tx_cb: Arc::new(tsfn),
+            inner: Arc::new(adapter),
         })
     }
-}
 
-impl ProofProvider {
-    pub(crate) fn as_runtime(&self) -> Arc<dyn rt::proof::ProofProvider> {
-        Arc::new(ProofAdapter {
-            cb: Arc::clone(&self.prove_tx_cb),
+    /// In-process ZK proving via a fresh `ProverEngine::from_env()`.
+    /// Built-in ZSwap / Dust circuit key resolution is automatic.
+    /// Suitable for deploys + maintenance txs.
+    #[napi(factory)]
+    pub fn in_process() -> Result<Self> {
+        let engine = moonproof_prover::ProverEngine::from_env()
+            .map_err(|e| Error::from_reason(e.to_string()))?;
+        let provider = moonproof_prover::EngineProvingProvider::new(Arc::new(engine));
+        Ok(Self {
+            inner: Arc::new(rt::in_process_proof::InProcessProofProvider::new(provider)),
+        })
+    }
+
+    /// In-process ZK proving with attached [`ZkConfigProvider`] for
+    /// contract-circuit key resolution. Required for call-tx proving.
+    #[napi(factory)]
+    pub fn in_process_with_zk_config(zk_config: &ZkConfigProvider) -> Result<Self> {
+        let engine = moonproof_prover::ProverEngine::from_env()
+            .map_err(|e| Error::from_reason(e.to_string()))?;
+        let provider = moonproof_prover::EngineProvingProvider::new(Arc::new(engine));
+        let inner = rt::in_process_proof::InProcessProofProvider::new(provider)
+            .with_zk_config(zk_config.inner.clone());
+        Ok(Self {
+            inner: Arc::new(inner),
         })
     }
 }
@@ -458,19 +485,19 @@ type TsfnBalanceTx = ThreadsafeFunction<
     0,
 >;
 
+/// Wallet provider — balances proven txs + exposes Zswap public keys.
 #[napi]
 pub struct WalletProvider {
-    balance_tx_cb: Arc<TsfnBalanceTx>,
-    /// 32-byte coin public key (cached at construction).
-    coin_pk: [u8; 32],
-    /// 32-byte encryption public key.
-    enc_pk: [u8; 32],
+    pub(crate) inner: Arc<dyn rt::wallet::WalletProvider>,
 }
 
 #[napi]
 impl WalletProvider {
-    #[napi(constructor)]
-    pub fn new(
+    /// Wrap a host-implemented async `(provenTx, ttlMs?) =>
+    /// Promise<finalizedTx>` callback. Coin / encryption public keys
+    /// are 32-byte buffers cached at construction.
+    #[napi(factory)]
+    pub fn from_callback(
         coin_public_key: Buffer,
         encryption_public_key: Buffer,
         balance_tx: Function<'_, BalanceTxJsArgs, Promise<FinalizedTxIn>>,
@@ -490,21 +517,39 @@ impl WalletProvider {
                 let reference = class.into_reference(ctx.env)?;
                 Ok(FnArgs::from((reference, ttl)))
             })?;
-        Ok(Self {
-            balance_tx_cb: Arc::new(tsfn),
+        let adapter = WalletAdapter {
+            cb: Arc::new(tsfn),
             coin_pk,
             enc_pk,
+        };
+        Ok(Self {
+            inner: Arc::new(adapter),
         })
     }
-}
 
-impl WalletProvider {
-    pub(crate) fn as_runtime(&self) -> Arc<dyn rt::wallet::WalletProvider> {
-        Arc::new(WalletAdapter {
-            cb: Arc::clone(&self.balance_tx_cb),
-            coin_pk: self.coin_pk,
-            enc_pk: self.enc_pk,
+    /// Stateless wallet — seals a proven contract tx and exposes the
+    /// caller's Zswap coin / encryption public keys. Suitable for
+    /// tests + flows that drive contracts without dust-fee balancing.
+    #[napi(factory)]
+    pub fn stateless(coin_public_key: Buffer, encryption_public_key: Buffer) -> Result<Self> {
+        let coin_pk = <[u8; 32]>::try_from(&coin_public_key[..])
+            .map_err(|_| Error::from_reason("coin_public_key: expected 32 bytes"))?;
+        let enc_pk = <[u8; 32]>::try_from(&encryption_public_key[..])
+            .map_err(|_| Error::from_reason("encryption_public_key: expected 32 bytes"))?;
+        let cpk = moonproof_runtime::types::CoinPublicKey(coin_pk);
+        let epk = moonproof_runtime::types::EncPublicKey(enc_pk);
+        Ok(Self {
+            inner: Arc::new(rt::facade_wallet::FacadeWalletProvider::new(cpk, epk)),
         })
+    }
+
+    /// All-zero keys — convenient default for tests that drive
+    /// stateless contracts (no coin outputs, no encryption addressing).
+    #[napi(factory)]
+    pub fn stateless_zero_keys() -> Self {
+        Self {
+            inner: Arc::new(rt::facade_wallet::FacadeWalletProvider::zero_keys()),
+        }
     }
 }
 
@@ -567,15 +612,18 @@ type TsfnSubmitTx = ThreadsafeFunction<
     0,
 >;
 
+/// Midnight node tx-submission provider.
 #[napi]
 pub struct MidnightProvider {
-    submit_tx_cb: Arc<TsfnSubmitTx>,
+    pub(crate) inner: Arc<dyn rt::midnight::MidnightProvider>,
 }
 
 #[napi]
 impl MidnightProvider {
-    #[napi(constructor)]
-    pub fn new(submit_tx: Function<'_, SubmitTxJsArgs, Promise<String>>) -> Result<Self> {
+    /// Wrap a host-implemented async `(finalizedTx) =>
+    /// Promise<txIdString>` callback.
+    #[napi(factory)]
+    pub fn from_callback(submit_tx: Function<'_, SubmitTxJsArgs, Promise<String>>) -> Result<Self> {
         let tsfn = submit_tx
             .build_threadsafe_function::<SubmitTxData>()
             .callee_handled::<false>()
@@ -585,16 +633,58 @@ impl MidnightProvider {
                 let class = FinalizedTx { inner: ctx.value };
                 class.into_reference(ctx.env)
             })?;
+        let adapter = MidnightAdapter {
+            cb: Arc::new(tsfn),
+        };
         Ok(Self {
-            submit_tx_cb: Arc::new(tsfn),
+            inner: Arc::new(adapter),
         })
     }
-}
 
-impl MidnightProvider {
-    pub(crate) fn as_runtime(&self) -> Arc<dyn rt::midnight::MidnightProvider> {
-        Arc::new(MidnightAdapter {
-            cb: Arc::clone(&self.submit_tx_cb),
+    /// Submit txs via the given Polkadot node WebSocket URL. Default
+    /// lifecycle wait stage is `InBlock`. Stage strings:
+    /// `"Submitted"` / `"InBlock"` / `"Finalized"`.
+    #[napi(factory)]
+    pub async fn node_client(node_url: String) -> Result<Self> {
+        use moonproof_node_client::{Config, PolkadotNodeClient};
+        let parsed = url::Url::parse(&node_url)
+            .map_err(|e| Error::from_reason(format!("parse node URL: {e}")))?;
+        let client = PolkadotNodeClient::connect(Config::new(parsed))
+            .await
+            .map_err(|e| Error::from_reason(e.to_string()))?;
+        Ok(Self {
+            inner: Arc::new(rt::node_client_midnight::NodeClientMidnightProvider::new(
+                Arc::new(client),
+            )),
+        })
+    }
+
+    /// Submit txs via the given Polkadot node URL with an explicit
+    /// lifecycle stage to wait for. Stage strings:
+    /// `"Submitted"` / `"InBlock"` / `"Finalized"`.
+    #[napi(factory)]
+    pub async fn node_client_with_wait(node_url: String, stage: String) -> Result<Self> {
+        use moonproof_node_client::{Config, PolkadotNodeClient, SubmissionStage};
+        let parsed = url::Url::parse(&node_url)
+            .map_err(|e| Error::from_reason(format!("parse node URL: {e}")))?;
+        let stage = match stage.as_str() {
+            "Submitted" => SubmissionStage::Submitted,
+            "InBlock" => SubmissionStage::InBlock,
+            "Finalized" => SubmissionStage::Finalized,
+            other => {
+                return Err(Error::from_reason(format!(
+                    "unknown stage `{other}` (expected Submitted / InBlock / Finalized)"
+                )))
+            }
+        };
+        let client = PolkadotNodeClient::connect(Config::new(parsed))
+            .await
+            .map_err(|e| Error::from_reason(e.to_string()))?;
+        Ok(Self {
+            inner: Arc::new(
+                rt::node_client_midnight::NodeClientMidnightProvider::new(Arc::new(client))
+                    .with_wait_stage(stage),
+            ),
         })
     }
 }
@@ -631,21 +721,21 @@ impl rt::midnight::MidnightProvider for MidnightAdapter {
 
 type TsfnGetBuf = ThreadsafeFunction<String, Promise<Buffer>, String, Status, false, true, 0>;
 
+/// ZK-config provider — resolves ZK artifacts (zkir, prover key,
+/// verifier key) per circuit id.
 #[napi]
 pub struct ZkConfigProvider {
-    get_zkir_cb: Arc<TsfnGetBuf>,
-    get_prover_key_cb: Arc<TsfnGetBuf>,
-    get_verifier_key_cb: Arc<TsfnGetBuf>,
+    pub(crate) inner: Arc<dyn rt::zk_config::ZkConfigProvider>,
 }
 
 #[napi]
 impl ZkConfigProvider {
-    /// Construct from three async callbacks, one per artefact:
-    /// `get_zkir(circuit_id) -> Promise<Buffer>`,
-    /// `get_prover_key(circuit_id) -> Promise<Buffer>`,
-    /// `get_verifier_key(circuit_id) -> Promise<Buffer>`.
-    #[napi(constructor)]
-    pub fn new(
+    /// Wrap host-implemented async callbacks (one per artefact):
+    /// `get_zkir(circuitId) -> Promise<Buffer>`,
+    /// `get_prover_key(circuitId) -> Promise<Buffer>`,
+    /// `get_verifier_key(circuitId) -> Promise<Buffer>`.
+    #[napi(factory)]
+    pub fn from_callback(
         get_zkir: Function<'_, String, Promise<Buffer>>,
         get_prover_key: Function<'_, String, Promise<Buffer>>,
         get_verifier_key: Function<'_, String, Promise<Buffer>>,
@@ -659,21 +749,26 @@ impl ZkConfigProvider {
                     .build()?,
             ))
         };
+        let adapter = ZkConfigAdapter {
+            zkir: mk(get_zkir)?,
+            prover: mk(get_prover_key)?,
+            verifier: mk(get_verifier_key)?,
+        };
         Ok(Self {
-            get_zkir_cb: mk(get_zkir)?,
-            get_prover_key_cb: mk(get_prover_key)?,
-            get_verifier_key_cb: mk(get_verifier_key)?,
+            inner: Arc::new(adapter),
         })
     }
-}
 
-impl ZkConfigProvider {
-    pub(crate) fn as_runtime(&self) -> Arc<dyn rt::zk_config::ZkConfigProvider> {
-        Arc::new(ZkConfigAdapter {
-            zkir: Arc::clone(&self.get_zkir_cb),
-            prover: Arc::clone(&self.get_prover_key_cb),
-            verifier: Arc::clone(&self.get_verifier_key_cb),
-        })
+    /// Filesystem-backed provider — reads compactc artifacts from
+    /// `<root>/zkir/<circuit>.bzkir`,
+    /// `<root>/keys/<circuit>.{prover,verifier}`.
+    #[napi(factory)]
+    pub fn filesystem(root: String) -> Self {
+        Self {
+            inner: Arc::new(rt::fs_zk_config::FileSystemZkConfigProvider::new(
+                std::path::PathBuf::from(root),
+            )),
+        }
     }
 }
 
@@ -748,31 +843,30 @@ pub struct LogEvent {
 
 type TsfnLog = ThreadsafeFunction<LogEvent, Promise<()>, LogEvent, Status, false, true, 0>;
 
+/// Optional logger — host-attachable observability sink.
 #[napi]
 pub struct LoggerProvider {
-    log_cb: Arc<TsfnLog>,
+    pub(crate) inner: Arc<dyn rt::logger::LoggerProvider>,
 }
 
 #[napi]
 impl LoggerProvider {
-    #[napi(constructor)]
-    pub fn new(log: Function<'_, LogEvent, Promise<()>>) -> Result<Self> {
+    /// Wrap a host-implemented async `(LogEvent) => Promise<void>`
+    /// callback. Logger calls fire-and-forget; the host's promise is
+    /// not awaited.
+    #[napi(factory)]
+    pub fn from_callback(log: Function<'_, LogEvent, Promise<()>>) -> Result<Self> {
+        let tsfn = log
+            .build_threadsafe_function()
+            .callee_handled::<false>()
+            .weak::<true>()
+            .max_queue_size::<0>()
+            .build()?;
+        let adapter = LoggerAdapter {
+            cb: Arc::new(tsfn),
+        };
         Ok(Self {
-            log_cb: Arc::new(
-                log.build_threadsafe_function()
-                    .callee_handled::<false>()
-                    .weak::<true>()
-                    .max_queue_size::<0>()
-                    .build()?,
-            ),
-        })
-    }
-}
-
-impl LoggerProvider {
-    pub(crate) fn as_runtime(&self) -> Arc<dyn rt::logger::LoggerProvider> {
-        Arc::new(LoggerAdapter {
-            cb: Arc::clone(&self.log_cb),
+            inner: Arc::new(adapter),
         })
     }
 }
@@ -1148,30 +1242,28 @@ pub struct PrivateStateProviderCallbacks<'a> {
     pub import_signing_keys: Function<'a, ImportSigningKeyArgs, Promise<ImportResult>>,
 }
 
+/// Per-`PrivateStateId` state + per-contract-address signing-key store.
 #[napi]
 pub struct PrivateStateProvider {
-    set_contract_address_cb: Arc<TsfnSetAddress>,
-    set_cb: Arc<TsfnSetState>,
-    get_cb: Arc<TsfnGetState>,
-    remove_cb: Arc<TsfnRemoveState>,
-    clear_cb: Arc<TsfnUnit>,
-    set_signing_key_cb: Arc<TsfnSetSigningKey>,
-    get_signing_key_cb: Arc<TsfnGetSigningKey>,
-    remove_signing_key_cb: Arc<TsfnRemoveSigningKey>,
-    clear_signing_keys_cb: Arc<TsfnUnit>,
-    export_states_cb: Arc<TsfnExportStates>,
-    import_states_cb: Arc<TsfnImportStates>,
-    export_signing_keys_cb: Arc<TsfnExportSigningKeys>,
-    import_signing_keys_cb: Arc<TsfnImportSigningKeys>,
+    pub(crate) inner: Arc<dyn rt::private_state::PrivateStateProvider>,
 }
 
 #[napi]
 impl PrivateStateProvider {
-    /// Construct from one async callback per trait method. Each
-    /// callback's signature matches the matching method on the runtime
-    /// trait (see `crates/runtime/src/providers/private_state.rs`).
-    #[napi(constructor)]
-    pub fn new(callbacks: PrivateStateProviderCallbacks<'_>) -> Result<Self> {
+    /// Wrap host-implemented async callbacks (one per trait method).
+    /// Each callback's signature matches the matching method on the
+    /// runtime trait (see `crates/runtime/src/providers/private_state.rs`).
+    #[napi(factory)]
+    pub fn from_callback(callbacks: PrivateStateProviderCallbacks<'_>) -> Result<Self> {
+        let mk_addr = |f: Function<'_, Buffer, Promise<()>>| -> Result<Arc<TsfnSetAddress>> {
+            Ok(Arc::new(
+                f.build_threadsafe_function()
+                    .callee_handled::<false>()
+                    .weak::<true>()
+                    .max_queue_size::<0>()
+                    .build()?,
+            ))
+        };
         let set_contract_address_cb = Arc::new(
             callbacks
                 .set_contract_address
@@ -1289,41 +1381,35 @@ impl PrivateStateProvider {
                 .max_queue_size::<0>()
                 .build()?,
         );
+        let _ = mk_addr; // silence unused helper hint
+        let adapter = PrivateStateAdapter {
+            set_contract_address: set_contract_address_cb,
+            set: set_cb,
+            get: get_cb,
+            remove: remove_cb,
+            clear: clear_cb,
+            set_signing_key: set_signing_key_cb,
+            get_signing_key: get_signing_key_cb,
+            remove_signing_key: remove_signing_key_cb,
+            clear_signing_keys: clear_signing_keys_cb,
+            export_states: export_states_cb,
+            import_states: import_states_cb,
+            export_signing_keys: export_signing_keys_cb,
+            import_signing_keys: import_signing_keys_cb,
+        };
         Ok(Self {
-            set_contract_address_cb,
-            set_cb,
-            get_cb,
-            remove_cb,
-            clear_cb,
-            set_signing_key_cb,
-            get_signing_key_cb,
-            remove_signing_key_cb,
-            clear_signing_keys_cb,
-            export_states_cb,
-            import_states_cb,
-            export_signing_keys_cb,
-            import_signing_keys_cb,
+            inner: Arc::new(adapter),
         })
     }
-}
 
-impl PrivateStateProvider {
-    pub(crate) fn as_runtime(&self) -> Arc<dyn rt::private_state::PrivateStateProvider> {
-        Arc::new(PrivateStateAdapter {
-            set_contract_address: Arc::clone(&self.set_contract_address_cb),
-            set: Arc::clone(&self.set_cb),
-            get: Arc::clone(&self.get_cb),
-            remove: Arc::clone(&self.remove_cb),
-            clear: Arc::clone(&self.clear_cb),
-            set_signing_key: Arc::clone(&self.set_signing_key_cb),
-            get_signing_key: Arc::clone(&self.get_signing_key_cb),
-            remove_signing_key: Arc::clone(&self.remove_signing_key_cb),
-            clear_signing_keys: Arc::clone(&self.clear_signing_keys_cb),
-            export_states: Arc::clone(&self.export_states_cb),
-            import_states: Arc::clone(&self.import_states_cb),
-            export_signing_keys: Arc::clone(&self.export_signing_keys_cb),
-            import_signing_keys: Arc::clone(&self.import_signing_keys_cb),
-        })
+    /// Thread-safe `HashMap`-backed in-memory store. Suitable for
+    /// tests + short-lived processes; use a host-callback-backed
+    /// persistent store for production.
+    #[napi(factory)]
+    pub fn in_memory() -> Self {
+        Self {
+            inner: Arc::new(rt::in_memory_private_state::InMemoryPrivateStateProvider::new()),
+        }
     }
 }
 
@@ -1874,27 +1960,21 @@ pub struct PublicDataProviderCallbacks<'a> {
     pub watch_for_unshielded_balances: Function<'a, Buffer, Promise<QueryUnshieldedBalancesResult>>,
 }
 
+/// Public-data provider — read-only chain queries + watch helpers.
 #[napi]
 pub struct PublicDataProvider {
-    query_contract_state_cb: Arc<TsfnQueryContractState>,
-    query_zswap_and_contract_state_cb: Arc<TsfnQueryZSwapAndContractState>,
-    query_deploy_contract_state_cb: Arc<TsfnQueryDeployContractState>,
-    query_unshielded_balances_cb: Arc<TsfnQueryUnshieldedBalances>,
-    watch_for_deploy_tx_data_cb: Arc<TsfnWatchAddress>,
-    watch_for_tx_data_cb: Arc<TsfnWatchTxId>,
-    watch_for_contract_state_cb: Arc<TsfnWatchAddressBuf>,
-    watch_for_unshielded_balances_cb: Arc<TsfnWatchAddressBalances>,
+    pub(crate) inner: Arc<dyn rt::public_data::PublicDataProvider>,
 }
 
 #[napi]
 impl PublicDataProvider {
-    /// Construct from one async callback per trait method. The two
-    /// stream methods on the runtime trait
-    /// (`contract_state_stream` / `unshielded_balances_stream`) are not
-    /// exposed — hosts that need streams use the typed indexer
+    /// Wrap host-implemented async callbacks (one per trait method).
+    /// The two stream methods on the runtime trait
+    /// (`contract_state_stream` / `unshielded_balances_stream`) are
+    /// not exposed — hosts that need streams use the typed indexer
     /// subscription Objects from `@moonproof/native-indexer`.
-    #[napi(constructor)]
-    pub fn new(callbacks: PublicDataProviderCallbacks<'_>) -> Result<Self> {
+    #[napi(factory)]
+    pub fn from_callback(callbacks: PublicDataProviderCallbacks<'_>) -> Result<Self> {
         let query_contract_state_cb = Arc::new(
             callbacks
                 .query_contract_state
@@ -1967,30 +2047,42 @@ impl PublicDataProvider {
                 .max_queue_size::<0>()
                 .build()?,
         );
+        let adapter = PublicDataAdapter {
+            query_contract_state: query_contract_state_cb,
+            query_zswap_and_contract_state: query_zswap_and_contract_state_cb,
+            query_deploy_contract_state: query_deploy_contract_state_cb,
+            query_unshielded_balances: query_unshielded_balances_cb,
+            watch_for_deploy_tx_data: watch_for_deploy_tx_data_cb,
+            watch_for_tx_data: watch_for_tx_data_cb,
+            watch_for_contract_state: watch_for_contract_state_cb,
+            watch_for_unshielded_balances: watch_for_unshielded_balances_cb,
+        };
         Ok(Self {
-            query_contract_state_cb,
-            query_zswap_and_contract_state_cb,
-            query_deploy_contract_state_cb,
-            query_unshielded_balances_cb,
-            watch_for_deploy_tx_data_cb,
-            watch_for_tx_data_cb,
-            watch_for_contract_state_cb,
-            watch_for_unshielded_balances_cb,
+            inner: Arc::new(adapter),
         })
     }
-}
 
-impl PublicDataProvider {
-    pub(crate) fn as_runtime(&self) -> Arc<dyn rt::public_data::PublicDataProvider> {
-        Arc::new(PublicDataAdapter {
-            query_contract_state: Arc::clone(&self.query_contract_state_cb),
-            query_zswap_and_contract_state: Arc::clone(&self.query_zswap_and_contract_state_cb),
-            query_deploy_contract_state: Arc::clone(&self.query_deploy_contract_state_cb),
-            query_unshielded_balances: Arc::clone(&self.query_unshielded_balances_cb),
-            watch_for_deploy_tx_data: Arc::clone(&self.watch_for_deploy_tx_data_cb),
-            watch_for_tx_data: Arc::clone(&self.watch_for_tx_data_cb),
-            watch_for_contract_state: Arc::clone(&self.watch_for_contract_state_cb),
-            watch_for_unshielded_balances: Arc::clone(&self.watch_for_unshielded_balances_cb),
+    /// Midnight-indexer-backed provider. `base_url` is `http://host:port`
+    /// (auto-suffixed with `/api/v4/graphql`) or a full GraphQL URL.
+    #[napi(factory)]
+    pub fn indexer(base_url: String) -> Result<Self> {
+        let provider = rt::indexer_public_data::IndexerPublicDataProvider::new(&base_url)
+            .map_err(|e| Error::from_reason(e.to_string()))?;
+        Ok(Self {
+            inner: Arc::new(provider),
+        })
+    }
+
+    /// Indexer-backed provider with overridden `watch_for_*` poll
+    /// interval. Default is one second; tests typically tighten this.
+    #[napi(factory)]
+    pub fn indexer_with_poll_interval_ms(base_url: String, interval_ms: i64) -> Result<Self> {
+        let interval = u64::try_from(interval_ms.max(0)).unwrap_or(0);
+        let provider = rt::indexer_public_data::IndexerPublicDataProvider::new(&base_url)
+            .map_err(|e| Error::from_reason(e.to_string()))?
+            .with_poll_interval(std::time::Duration::from_millis(interval));
+        Ok(Self {
+            inner: Arc::new(provider),
         })
     }
 }
