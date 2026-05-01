@@ -127,7 +127,7 @@ class BuiltInProvidersTest(unittest.TestCase):
     """
 
     def test_facade_wallet_zero_keys_constructor(self):
-        provider = moonproof.FacadeWalletProvider.zero_keys()
+        provider = moonproof.WalletProvider.stateless_zero_keys()
         cpk = provider.coin_public_key()
         epk = provider.encryption_public_key()
         self.assertEqual(cpk.bytes, bytes(32))
@@ -136,7 +136,7 @@ class BuiltInProvidersTest(unittest.TestCase):
     def test_facade_wallet_with_supplied_keys(self):
         cpk_bytes = bytes([0xAB] * 32)
         epk_bytes = bytes([0xCD] * 32)
-        provider = moonproof.FacadeWalletProvider(
+        provider = moonproof.WalletProvider.stateless(
             coin_public_key=moonproof.CoinPublicKey(bytes=cpk_bytes),
             encryption_public_key=moonproof.EncPublicKey(bytes=epk_bytes),
         )
@@ -147,36 +147,36 @@ class BuiltInProvidersTest(unittest.TestCase):
         # CoinPublicKey expects 32 bytes — passing 4 must surface as a
         # typed RuntimeError, not panic across the FFI boundary.
         with self.assertRaises(moonproof.RuntimeError.Runtime):
-            moonproof.FacadeWalletProvider(
+            moonproof.WalletProvider.stateless(
                 coin_public_key=moonproof.CoinPublicKey(bytes=b"\x00\x01\x02\x03"),
                 encryption_public_key=moonproof.EncPublicKey(bytes=bytes(32)),
             )
 
     def test_filesystem_zk_config_round_trips_root(self):
-        provider = moonproof.FileSystemZkConfigProvider("/tmp/moonproof-test-fixture")
+        provider = moonproof.ZkConfigProvider.filesystem("/tmp/moonproof-test-fixture")
         self.assertEqual(provider.root(), "/tmp/moonproof-test-fixture")
 
     def test_in_memory_private_state_constructs(self):
         # No assertions beyond construction — the wire-shape provider
         # only acts via the Builder pipeline. Constructor reachability
         # is what we're guarding here.
-        provider = moonproof.InMemoryPrivateStateProvider()
+        provider = moonproof.PrivateStateProvider.in_memory()
         self.assertIsNotNone(provider)
 
     def test_indexer_public_data_constructs_with_url(self):
         # No HTTP traffic — just constructor reachability.
-        provider = moonproof.IndexerPublicDataProvider("http://127.0.0.1:65535")
+        provider = moonproof.PublicDataProvider.indexer("http://127.0.0.1:65535")
         self.assertIsNotNone(provider)
 
     def test_indexer_public_data_with_poll_interval(self):
-        provider = moonproof.IndexerPublicDataProvider.with_poll_interval_ms(
+        provider = moonproof.PublicDataProvider.indexer_with_poll_interval_ms(
             "http://127.0.0.1:65535", 250
         )
         self.assertIsNotNone(provider)
 
     def test_indexer_public_data_rejects_invalid_url(self):
         with self.assertRaises(moonproof.IndexerError.Http):
-            moonproof.IndexerPublicDataProvider("not a url")
+            moonproof.PublicDataProvider.indexer("not a url")
 
     def test_builder_rejects_empty_slots_at_build_time(self):
         # An empty builder must fail validation — every required slot

@@ -156,7 +156,7 @@ func TestSignPayloadsRefusalPropagates(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestFacadeWalletZeroKeys(t *testing.T) {
-	provider := moonproof.FacadeWalletProviderZeroKeys()
+	provider := moonproof.WalletProviderStatelessZeroKeys()
 	cpk := provider.CoinPublicKey()
 	epk := provider.EncryptionPublicKey()
 	for i, b := range cpk.Bytes {
@@ -180,7 +180,7 @@ func TestFacadeWalletWithKeys(t *testing.T) {
 	for i := range epk {
 		epk[i] = 0xCD
 	}
-	provider, err := moonproof.NewFacadeWalletProvider(
+	provider, err := moonproof.WalletProviderStateless(
 		moonproof.CoinPublicKey{Bytes: cpk},
 		moonproof.EncPublicKey{Bytes: epk},
 	)
@@ -196,7 +196,7 @@ func TestFacadeWalletWithKeys(t *testing.T) {
 }
 
 func TestFacadeWalletRejectsShortKey(t *testing.T) {
-	_, err := moonproof.NewFacadeWalletProvider(
+	_, err := moonproof.WalletProviderStateless(
 		moonproof.CoinPublicKey{Bytes: []byte{0, 1, 2, 3}},
 		moonproof.EncPublicKey{Bytes: make([]byte, 32)},
 	)
@@ -209,25 +209,25 @@ func TestFacadeWalletRejectsShortKey(t *testing.T) {
 }
 
 func TestFilesystemZkConfigRoot(t *testing.T) {
-	provider := moonproof.NewFileSystemZkConfigProvider("/tmp/moonproof-test-fixture")
+	provider := moonproof.ZkConfigProviderFilesystem("/tmp/moonproof-test-fixture")
 	if got := provider.Root(); got != "/tmp/moonproof-test-fixture" {
 		t.Fatalf("Root = %q, want '/tmp/moonproof-test-fixture'", got)
 	}
 }
 
 func TestInMemoryPrivateStateConstructs(t *testing.T) {
-	_ = moonproof.NewInMemoryPrivateStateProvider()
+	_ = moonproof.PrivateStateProviderInMemory()
 }
 
 func TestIndexerPublicDataConstructs(t *testing.T) {
-	_, err := moonproof.NewIndexerPublicDataProvider("http://127.0.0.1:65535")
+	_, err := moonproof.PublicDataProviderIndexer("http://127.0.0.1:65535")
 	if err != nil {
 		t.Fatalf("NewIndexerPublicDataProvider: %v", err)
 	}
 }
 
 func TestIndexerPublicDataRejectsBadUrl(t *testing.T) {
-	_, err := moonproof.NewIndexerPublicDataProvider("not a url")
+	_, err := moonproof.PublicDataProviderIndexer("not a url")
 	if err == nil {
 		t.Fatal("expected error, got nil")
 	}

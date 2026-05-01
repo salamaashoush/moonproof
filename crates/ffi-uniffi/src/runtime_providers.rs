@@ -1278,7 +1278,7 @@ impl ProofProvider {
     /// server, dApp connector, custom). Builder accepts the result via
     /// [`crate::runtime_builtin_providers::ContractProvidersBuilder::with_proof`].
     #[uniffi::constructor]
-    pub fn from(delegate: Box<dyn ProofProviderDelegate>) -> Arc<Self> {
+    pub fn from_delegate(delegate: Box<dyn ProofProviderDelegate>) -> Arc<Self> {
         Arc::new(Self {
             inner: Arc::new(ProofProviderAdapter::new(delegate)),
         })
@@ -1324,7 +1324,7 @@ impl WalletProvider {
     /// async key getters are queried once during construction and the
     /// values cached.
     #[uniffi::constructor]
-    pub async fn from(
+    pub async fn from_delegate(
         delegate: Box<dyn WalletProviderDelegate>,
     ) -> Result<Arc<Self>, RuntimeError> {
         let coin_pk_ffi = delegate.coin_public_key().await?;
@@ -1359,6 +1359,18 @@ impl WalletProvider {
             inner: Arc::new(rt::facade_wallet::FacadeWalletProvider::zero_keys()),
         })
     }
+
+    /// Caller's Zswap coin public key (32 bytes).
+    pub fn coin_public_key(&self) -> CoinPublicKey {
+        use moonproof_runtime::providers::WalletProvider;
+        self.inner.coin_public_key().into()
+    }
+
+    /// Caller's Zswap encryption public key (32 bytes).
+    pub fn encryption_public_key(&self) -> EncPublicKey {
+        use moonproof_runtime::providers::WalletProvider;
+        self.inner.encryption_public_key().into()
+    }
 }
 
 /// Midnight node tx-submission provider.
@@ -1371,7 +1383,7 @@ pub struct MidnightProvider {
 impl MidnightProvider {
     /// Wrap a host-implemented [`MidnightProviderDelegate`].
     #[uniffi::constructor]
-    pub fn from(delegate: Box<dyn MidnightProviderDelegate>) -> Arc<Self> {
+    pub fn from_delegate(delegate: Box<dyn MidnightProviderDelegate>) -> Arc<Self> {
         Arc::new(Self {
             inner: Arc::new(MidnightProviderAdapter::new(delegate)),
         })
@@ -1415,7 +1427,7 @@ pub struct PublicDataProvider {
 impl PublicDataProvider {
     /// Wrap a host-implemented [`PublicDataProviderDelegate`].
     #[uniffi::constructor]
-    pub fn from(delegate: Box<dyn PublicDataProviderDelegate>) -> Arc<Self> {
+    pub fn from_delegate(delegate: Box<dyn PublicDataProviderDelegate>) -> Arc<Self> {
         Arc::new(Self {
             inner: Arc::new(PublicDataProviderAdapter::new(delegate)),
         })
@@ -1464,7 +1476,7 @@ pub struct PrivateStateProvider {
 impl PrivateStateProvider {
     /// Wrap a host-implemented [`PrivateStateProviderDelegate`].
     #[uniffi::constructor]
-    pub fn from(delegate: Box<dyn PrivateStateProviderDelegate>) -> Arc<Self> {
+    pub fn from_delegate(delegate: Box<dyn PrivateStateProviderDelegate>) -> Arc<Self> {
         Arc::new(Self {
             inner: Arc::new(PrivateStateProviderAdapter::new(delegate)),
         })
@@ -1492,7 +1504,7 @@ pub struct ZkConfigProvider {
 impl ZkConfigProvider {
     /// Wrap a host-implemented [`ZkConfigProviderDelegate`].
     #[uniffi::constructor]
-    pub fn from(delegate: Box<dyn ZkConfigProviderDelegate>) -> Arc<Self> {
+    pub fn from_delegate(delegate: Box<dyn ZkConfigProviderDelegate>) -> Arc<Self> {
         Arc::new(Self {
             inner: Arc::new(ZkConfigProviderAdapter::new(delegate)),
         })
@@ -1521,7 +1533,7 @@ pub struct LoggerProvider {
 impl LoggerProvider {
     /// Wrap a host-implemented [`crate::runtime::LoggerProviderDelegate`].
     #[uniffi::constructor]
-    pub fn from(
+    pub fn from_delegate(
         delegate: Box<dyn crate::runtime::LoggerProviderDelegate>,
     ) -> Arc<Self> {
         Arc::new(Self {

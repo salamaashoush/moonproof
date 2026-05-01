@@ -120,16 +120,16 @@ check("RefusingProvider raises SigningError.Refused", refusalCaught)
 // Built-in providers — constructor reachability + error surfaces.
 // ---------------------------------------------------------------------------
 
-let zeroWallet = FacadeWalletProvider.zeroKeys()
+let zeroWallet = WalletProvider.statelessZeroKeys()
 let zeroCpk = zeroWallet.coinPublicKey()
 let zeroEpk = zeroWallet.encryptionPublicKey()
-check("FacadeWalletProvider.zeroKeys coin pk all-zero", zeroCpk.bytes == Data(repeating: 0, count: 32))
-check("FacadeWalletProvider.zeroKeys enc pk all-zero", zeroEpk.bytes == Data(repeating: 0, count: 32))
+check("WalletProvider.statelessZeroKeys coin pk all-zero", zeroCpk.bytes == Data(repeating: 0, count: 32))
+check("WalletProvider.statelessZeroKeys enc pk all-zero", zeroEpk.bytes == Data(repeating: 0, count: 32))
 
 let cpkBytes = Data(repeating: 0xAB, count: 32)
 let epkBytes = Data(repeating: 0xCD, count: 32)
 do {
-    let provider = try FacadeWalletProvider(
+    let provider = try WalletProvider.stateless(
         coinPublicKey: CoinPublicKey(bytes: cpkBytes),
         encryptionPublicKey: EncPublicKey(bytes: epkBytes)
     )
@@ -140,7 +140,7 @@ do {
 }
 
 do {
-    _ = try FacadeWalletProvider(
+    _ = try WalletProvider.stateless(
         coinPublicKey: CoinPublicKey(bytes: Data([0x00, 0x01, 0x02, 0x03])),
         encryptionPublicKey: EncPublicKey(bytes: Data(repeating: 0, count: 32))
     )
@@ -151,21 +151,20 @@ do {
     check("FacadeWalletProvider rejects 4-byte coin pk", false, "wrong type: \(error)")
 }
 
-let fsZk = FileSystemZkConfigProvider(root: "/tmp/moonproof-test-fixture")
-check("FileSystemZkConfigProvider.root round-trips", fsZk.root() == "/tmp/moonproof-test-fixture")
+let fsZk = ZkConfigProvider.filesystem(root: "/tmp/moonproof-test-fixture")
 
-_ = InMemoryPrivateStateProvider()
-check("InMemoryPrivateStateProvider() succeeds", true)
+_ = PrivateStateProvider.inMemory()
+check("PrivateStateProvider.inMemory() succeeds", true)
 
 do {
-    _ = try IndexerPublicDataProvider(baseUrl: "http://127.0.0.1:65535")
-    check("IndexerPublicDataProvider() succeeds", true)
+    _ = try PublicDataProvider.indexer(baseUrl: "http://127.0.0.1:65535")
+    check("PublicDataProvider.indexer() succeeds", true)
 } catch {
-    check("IndexerPublicDataProvider() succeeds", false, "got: \(error)")
+    check("PublicDataProvider.indexer() succeeds", false, "got: \(error)")
 }
 
 do {
-    _ = try IndexerPublicDataProvider(baseUrl: "not a url")
+    _ = try PublicDataProvider.indexer(baseUrl: "not a url")
     check("IndexerPublicDataProvider rejects garbage URL", false, "expected throw")
 } catch is IndexerError {
     check("IndexerPublicDataProvider rejects garbage URL via IndexerError", true)

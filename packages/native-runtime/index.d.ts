@@ -81,7 +81,7 @@ export declare class LoggerProvider {
    * callback. Logger calls fire-and-forget; the host's promise is
    * not awaited.
    */
-  static from(delegate: (arg: LogEvent) => Promise<undefined>): LoggerProvider
+  static fromDelegate(delegate: (arg: LogEvent) => Promise<undefined>): LoggerProvider
 }
 
 /**
@@ -106,7 +106,7 @@ export declare class MidnightProvider {
    * Wrap a host-implemented async `(finalizedTx) =>
    * Promise<txIdString>` callback.
    */
-  static from(delegate: (arg: SubmitTxJsArgs) => Promise<string>): MidnightProvider
+  static fromDelegate(delegate: (arg: SubmitTxJsArgs) => Promise<string>): MidnightProvider
   /**
    * Submit txs via the given Polkadot node WebSocket URL. Default
    * lifecycle wait stage is `InBlock`. Stage strings:
@@ -128,7 +128,7 @@ export declare class PrivateStateProvider {
    * Each callback's signature matches the matching method on the
    * runtime trait (see `crates/runtime/src/providers/private_state.rs`).
    */
-  static from(delegate: PrivateStateProviderDelegate): PrivateStateProvider
+  static fromDelegate(delegate: PrivateStateProviderDelegate): PrivateStateProvider
   /**
    * Thread-safe `HashMap`-backed in-memory store. Suitable for
    * tests + short-lived processes; use a host-callback-backed
@@ -148,7 +148,7 @@ export declare class ProofProvider {
    * Wrap a host-implemented async `(unprovenTx, timeoutMs?) =>
    * Promise<provenTx>` callback.
    */
-  static from(delegate: (arg: ProveTxJsArgs) => Promise<ProvenTxIn>): ProofProvider
+  static fromDelegate(delegate: (arg: ProveTxJsArgs) => Promise<ProvenTxIn>): ProofProvider
   /**
    * In-process ZK proving via a fresh `ProverEngine::from_env()`.
    * Built-in ZSwap / Dust circuit key resolution is automatic.
@@ -177,7 +177,7 @@ export declare class PublicDataProvider {
    * not exposed — hosts that need streams use the typed indexer
    * subscription Objects from `@moonproof/native-indexer`.
    */
-  static from(delegate: PublicDataProviderDelegate): PublicDataProvider
+  static fromDelegate(delegate: PublicDataProviderDelegate): PublicDataProvider
   /**
    * Midnight-indexer-backed provider. `base_url` is `http://host:port`
    * (auto-suffixed with `/api/v4/graphql`) or a full GraphQL URL.
@@ -246,7 +246,7 @@ export declare class WalletProvider {
    * Promise<finalizedTx>` callback. Coin / encryption public keys
    * are 32-byte buffers cached at construction.
    */
-  static from(coinPublicKey: Buffer, encryptionPublicKey: Buffer, delegate: (arg: BalanceTxJsArgs) => Promise<FinalizedTxIn>): WalletProvider
+  static fromDelegate(coinPublicKey: Buffer, encryptionPublicKey: Buffer, delegate: (arg: BalanceTxJsArgs) => Promise<FinalizedTxIn>): WalletProvider
   /**
    * Stateless wallet — seals a proven contract tx and exposes the
    * caller's Zswap coin / encryption public keys. Suitable for
@@ -258,6 +258,10 @@ export declare class WalletProvider {
    * stateless contracts (no coin outputs, no encryption addressing).
    */
   static statelessZeroKeys(): WalletProvider
+  /** Caller's Zswap coin public key (32 bytes). */
+  coinPublicKey(): Buffer
+  /** Caller's Zswap encryption public key (32 bytes). */
+  encryptionPublicKey(): Buffer
 }
 
 /**
@@ -280,7 +284,7 @@ export declare class ZkConfigProvider {
    * `get_prover_key(circuitId) -> Promise<Buffer>`,
    * `get_verifier_key(circuitId) -> Promise<Buffer>`.
    */
-  static from(getZkir: (arg: string) => Promise<Buffer>, getProverKey: (arg: string) => Promise<Buffer>, getVerifierKey: (arg: string) => Promise<Buffer>): ZkConfigProvider
+  static fromDelegate(getZkir: (arg: string) => Promise<Buffer>, getProverKey: (arg: string) => Promise<Buffer>, getVerifierKey: (arg: string) => Promise<Buffer>): ZkConfigProvider
   /**
    * Filesystem-backed provider — reads compactc artifacts from
    * `<root>/zkir/<circuit>.bzkir`,

@@ -141,17 +141,17 @@ describe('@moonproof/native-runtime', () => {
 
   describe('Typed transaction phase handles ', () => {
     it('UnprovenTx.fromBytes rejects malformed input', () => {
-      expect(() => UnprovenTx.fromBytes(Buffer.from([0x00, 0x01, 0x02])))
+      expect(() => UnprovenTx.fromBytes(Buffer.fromDelegate([0x00, 0x01, 0x02])))
         .toThrow();
     });
 
     it('ProvenTx.fromBytes rejects malformed input', () => {
-      expect(() => ProvenTx.fromBytes(Buffer.from([0xff])))
+      expect(() => ProvenTx.fromBytes(Buffer.fromDelegate([0xff])))
         .toThrow();
     });
 
     it('FinalizedTx.fromBytes rejects malformed input', () => {
-      expect(() => FinalizedTx.fromBytes(Buffer.from([])))
+      expect(() => FinalizedTx.fromBytes(Buffer.fromDelegate([])))
         .toThrow();
     });
 
@@ -160,7 +160,7 @@ describe('@moonproof/native-runtime', () => {
       // signatures wire through. The callbacks receive class instances
       // (UnprovenTx, ProvenTx, FinalizedTx) and return class instances
       // (ProvenTx, FinalizedTx) or strings.
-      const proof = ProofProvider.from(async (_unproven, _ttl) => {
+      const proof = ProofProvider.fromDelegate(async (_unproven, _ttl) => {
         // Host would call _unproven.toBytes() here, run the prover,
         // then return ProvenTx.fromBytes(provenBytes).
         throw new Error('prove_tx not exercised in this smoke test');
@@ -169,12 +169,12 @@ describe('@moonproof/native-runtime', () => {
 
       const coinKey = Buffer.alloc(32);
       const encKey = Buffer.alloc(32);
-      const wallet = WalletProvider.from(coinKey, encKey, async (_proven, _ttl) => {
+      const wallet = WalletProvider.fromDelegate(coinKey, encKey, async (_proven, _ttl) => {
         throw new Error('balance_tx not exercised in this smoke test');
       });
       expect(wallet).toBeDefined();
 
-      const midnight = MidnightProvider.from(async (_finalized) => {
+      const midnight = MidnightProvider.fromDelegate(async (_finalized) => {
         throw new Error('submit_tx not exercised in this smoke test');
       });
       expect(midnight).toBeDefined();

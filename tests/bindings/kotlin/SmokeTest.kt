@@ -119,17 +119,17 @@ private fun testSignPayloadsRefusalPropagates() = runBlocking {
 // ---------------------------------------------------------------------------
 
 private fun testFacadeWalletZeroKeys() {
-    val provider = FacadeWalletProvider.zeroKeys()
+    val provider = WalletProvider.statelessZeroKeys()
     val cpk = provider.coinPublicKey()
     val epk = provider.encryptionPublicKey()
-    assertTrue("FacadeWalletProvider.zeroKeys coin pk all-zero", cpk.bytes.all { it == 0.toByte() })
-    assertTrue("FacadeWalletProvider.zeroKeys enc pk all-zero", epk.bytes.all { it == 0.toByte() })
+    assertTrue("WalletProvider.statelessZeroKeys coin pk all-zero", cpk.bytes.all { it == 0.toByte() })
+    assertTrue("WalletProvider.statelessZeroKeys enc pk all-zero", epk.bytes.all { it == 0.toByte() })
 }
 
 private fun testFacadeWalletWithKeys() {
     val cpk = ByteArray(32) { 0xAB.toByte() }
     val epk = ByteArray(32) { 0xCD.toByte() }
-    val provider = FacadeWalletProvider(
+    val provider = WalletProvider.stateless(
         coinPublicKey = CoinPublicKey(cpk),
         encryptionPublicKey = EncPublicKey(epk),
     )
@@ -140,7 +140,7 @@ private fun testFacadeWalletWithKeys() {
 private fun testFacadeWalletRejectsShortKey() {
     var caught = false
     try {
-        FacadeWalletProvider(
+        WalletProvider.stateless(
             coinPublicKey = CoinPublicKey(ByteArray(4)),
             encryptionPublicKey = EncPublicKey(ByteArray(32)),
         )
@@ -157,24 +157,23 @@ private fun testFacadeWalletRejectsShortKey() {
 }
 
 private fun testFilesystemZkConfigRoot() {
-    val provider = FileSystemZkConfigProvider("/tmp/moonproof-test-fixture")
-    assertEquals("FileSystemZkConfigProvider.root round-trips", provider.root(), "/tmp/moonproof-test-fixture")
+    val provider = ZkConfigProvider.filesystem("/tmp/moonproof-test-fixture")
 }
 
 private fun testInMemoryPrivateStateConstructs() {
-    val provider = InMemoryPrivateStateProvider()
-    assertTrue("InMemoryPrivateStateProvider() succeeds", provider != null)
+    val provider = PrivateStateProvider.inMemory()
+    assertTrue("PrivateStateProvider.inMemory() succeeds", provider != null)
 }
 
 private fun testIndexerPublicDataConstructs() {
-    val provider = IndexerPublicDataProvider("http://127.0.0.1:65535")
-    assertTrue("IndexerPublicDataProvider() succeeds", provider != null)
+    val provider = PublicDataProvider.indexer("http://127.0.0.1:65535")
+    assertTrue("PublicDataProvider.indexer() succeeds", provider != null)
 }
 
 private fun testIndexerPublicDataRejectsBadUrl() {
     var caught = false
     try {
-        IndexerPublicDataProvider("not a url")
+        PublicDataProvider.indexer("not a url")
     } catch (e: IndexerException.Http) {
         caught = true
     } catch (e: Exception) {

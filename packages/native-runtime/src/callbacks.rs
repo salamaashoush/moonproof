@@ -386,7 +386,7 @@ impl ProofProvider {
     /// Wrap a host-implemented async `(unprovenTx, timeoutMs?) =>
     /// Promise<provenTx>` callback.
     #[napi(factory)]
-    pub fn from(
+    pub fn from_delegate(
         delegate: Function<'_, ProveTxJsArgs, Promise<ProvenTxIn>>,
     ) -> Result<Self> {
         let tsfn = delegate
@@ -497,7 +497,7 @@ impl WalletProvider {
     /// Promise<finalizedTx>` callback. Coin / encryption public keys
     /// are 32-byte buffers cached at construction.
     #[napi(factory)]
-    pub fn from(
+    pub fn from_delegate(
         coin_public_key: Buffer,
         encryption_public_key: Buffer,
         delegate: Function<'_, BalanceTxJsArgs, Promise<FinalizedTxIn>>,
@@ -550,6 +550,20 @@ impl WalletProvider {
         Self {
             inner: Arc::new(rt::facade_wallet::FacadeWalletProvider::zero_keys()),
         }
+    }
+
+    /// Caller's Zswap coin public key (32 bytes).
+    #[napi]
+    pub fn coin_public_key(&self) -> Buffer {
+        use moonproof_runtime::providers::WalletProvider;
+        Buffer::from(self.inner.coin_public_key().0.to_vec())
+    }
+
+    /// Caller's Zswap encryption public key (32 bytes).
+    #[napi]
+    pub fn encryption_public_key(&self) -> Buffer {
+        use moonproof_runtime::providers::WalletProvider;
+        Buffer::from(self.inner.encryption_public_key().0.to_vec())
     }
 }
 
@@ -623,7 +637,7 @@ impl MidnightProvider {
     /// Wrap a host-implemented async `(finalizedTx) =>
     /// Promise<txIdString>` callback.
     #[napi(factory)]
-    pub fn from(delegate: Function<'_, SubmitTxJsArgs, Promise<String>>) -> Result<Self> {
+    pub fn from_delegate(delegate: Function<'_, SubmitTxJsArgs, Promise<String>>) -> Result<Self> {
         let tsfn = delegate
             .build_threadsafe_function::<SubmitTxData>()
             .callee_handled::<false>()
@@ -735,7 +749,7 @@ impl ZkConfigProvider {
     /// `get_prover_key(circuitId) -> Promise<Buffer>`,
     /// `get_verifier_key(circuitId) -> Promise<Buffer>`.
     #[napi(factory)]
-    pub fn from(
+    pub fn from_delegate(
         get_zkir: Function<'_, String, Promise<Buffer>>,
         get_prover_key: Function<'_, String, Promise<Buffer>>,
         get_verifier_key: Function<'_, String, Promise<Buffer>>,
@@ -855,7 +869,7 @@ impl LoggerProvider {
     /// callback. Logger calls fire-and-forget; the host's promise is
     /// not awaited.
     #[napi(factory)]
-    pub fn from(delegate: Function<'_, LogEvent, Promise<()>>) -> Result<Self> {
+    pub fn from_delegate(delegate: Function<'_, LogEvent, Promise<()>>) -> Result<Self> {
         let tsfn = delegate
             .build_threadsafe_function()
             .callee_handled::<false>()
@@ -1254,7 +1268,7 @@ impl PrivateStateProvider {
     /// Each callback's signature matches the matching method on the
     /// runtime trait (see `crates/runtime/src/providers/private_state.rs`).
     #[napi(factory)]
-    pub fn from(delegate: PrivateStateProviderDelegate<'_>) -> Result<Self> {
+    pub fn from_delegate(delegate: PrivateStateProviderDelegate<'_>) -> Result<Self> {
         let mk_addr = |f: Function<'_, Buffer, Promise<()>>| -> Result<Arc<TsfnSetAddress>> {
             Ok(Arc::new(
                 f.build_threadsafe_function()
@@ -1974,7 +1988,7 @@ impl PublicDataProvider {
     /// not exposed — hosts that need streams use the typed indexer
     /// subscription Objects from `@moonproof/native-indexer`.
     #[napi(factory)]
-    pub fn from(delegate: PublicDataProviderDelegate<'_>) -> Result<Self> {
+    pub fn from_delegate(delegate: PublicDataProviderDelegate<'_>) -> Result<Self> {
         let query_contract_state_cb = Arc::new(
             delegate
                 .query_contract_state
