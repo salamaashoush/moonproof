@@ -25,4 +25,5 @@ Routine feature work doesn't need an RFC — `HANDOVER.md` "Next up" is enough.
 | [0002](0002-cli-env-and-wallet-management.md) | CLI environment and wallet management (docker harness, keystores, faucet, compactc toolchain) | Implemented (rev 8) |
 | [0003](0003-dapp-framework.md) | Dapp framework: opinionated SDK, CLI, and templates for Compact contract authors | Draft |
 | [0004](0004-contract-codegen.md) | Per-contract typed bindings (`moonproof-codegen`) — one Compact source, idiomatic clients in seven languages | Draft |
-| [0005](0005-providers-ergonomics-refactor.md) | Providers ergonomics refactor — typestate builder, capability traits, typed transaction phases, native async-fn-in-trait | Draft |
+| [0005](0005-providers-ergonomics-refactor.md) | Providers ergonomics refactor — typestate builder, capability traits, typed transaction phases, native async-fn-in-trait | Implemented |
+| [0006](0006-cross-ecosystem-ffi-ergonomics.md) | Cross-ecosystem FFI ergonomics export — push RFC 0005's compile-time guarantees out to TypeScript, Swift, Kotlin via opaque-handle FFI + per-language facades | Draft |
