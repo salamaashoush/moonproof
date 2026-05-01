@@ -177,7 +177,7 @@ async fn mint_call_composes_into_round_trippable_tx() {
         midnight_ledger::structure::ProofPreimageMarker,
         midnight_transient_crypto::commitment::PedersenRandomness,
         InMemoryDB,
-    > = midnight_serialize::tagged_deserialize(&mut data.tx.unproven_tx_bytes.as_slice())
+    > = midnight_serialize::tagged_deserialize(&mut data.tx.unproven_tx.to_tagged_bytes().unwrap().as_slice())
         .expect("mint tx must round-trip through tagged_deserialize");
 
     let standard = match &tx {
@@ -271,7 +271,7 @@ async fn mint_call_output_ciphertext_decrypts_with_wallet_keys() {
         midnight_ledger::structure::ProofPreimageMarker,
         midnight_transient_crypto::commitment::PedersenRandomness,
         InMemoryDB,
-    > = midnight_serialize::tagged_deserialize(&mut data.tx.unproven_tx_bytes.as_slice())
+    > = midnight_serialize::tagged_deserialize(&mut data.tx.unproven_tx.to_tagged_bytes().unwrap().as_slice())
         .expect("tagged_deserialize");
 
     let stx = match &tx {
@@ -395,7 +395,8 @@ async fn two_independent_mint_calls_produce_distinct_tx_bytes() {
     .unwrap();
 
     assert_ne!(
-        data1.tx.unproven_tx_bytes, data2.tx.unproven_tx_bytes,
+        data1.tx.unproven_tx.to_tagged_bytes().unwrap(),
+        data2.tx.unproven_tx.to_tagged_bytes().unwrap(),
         "independent rng seeds must produce distinct mint tx bytes",
     );
 }

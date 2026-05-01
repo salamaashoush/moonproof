@@ -74,8 +74,13 @@ where
 
     // (2) Submit + wait for finalization via the three-stage
     // submit_tx pipeline.
-    let submit_opts = SubmitTxOptions::for_deploy(unproven.private.unproven_tx_bytes.clone());
-    let finalized = submit_tx(providers, &submit_opts).await?;
+    let unproven_tx = unproven
+        .private
+        .unproven_tx
+        .clone()
+        .expect("create_unproven_deploy_tx populates unproven_tx");
+    let submit_opts = SubmitTxOptions::for_deploy(unproven_tx);
+    let finalized = submit_tx(providers, submit_opts).await?;
 
     // (3) On non-success, fail loudly with a structured error that
     // carries the finalized tx data for diagnostics — matches TS

@@ -494,11 +494,13 @@ impl std::fmt::Debug for ProofProviderAdapter {
 impl moonproof_runtime::providers::ProofProvider for ProofProviderAdapter {
     async fn prove_tx(
         &self,
-        unproven_tx_bytes: Vec<u8>,
+        tx: moonproof_runtime::tx_phase::UnprovenTx,
         config: &RustProveTxConfig,
-    ) -> RuntimeResult<Vec<u8>> {
+    ) -> RuntimeResult<moonproof_runtime::tx_phase::ProvenTx> {
         let cfg = ProveTxConfig::from(config);
-        into_runtime(self.inner.prove_tx(unproven_tx_bytes, cfg).await)
+        let unproven_tx_bytes = tx.to_tagged_bytes()?;
+        let proven_bytes = into_runtime(self.inner.prove_tx(unproven_tx_bytes, cfg).await)?;
+        moonproof_runtime::tx_phase::ProvenTx::from_tagged_bytes(&proven_bytes)
     }
 }
 
@@ -531,8 +533,9 @@ impl std::fmt::Debug for MidnightProviderAdapter {
 impl moonproof_runtime::providers::MidnightProvider for MidnightProviderAdapter {
     async fn submit_tx(
         &self,
-        finalized_tx_bytes: Vec<u8>,
+        tx: moonproof_runtime::tx_phase::FinalizedTx,
     ) -> RuntimeResult<moonproof_runtime::TransactionId> {
+        let finalized_tx_bytes = tx.to_tagged_bytes()?;
         let id = into_runtime(self.inner.submit_tx(finalized_tx_bytes).await)?;
         Ok(id.into())
     }
@@ -589,10 +592,13 @@ impl std::fmt::Debug for WalletProviderAdapter {
 impl moonproof_runtime::providers::WalletProvider for WalletProviderAdapter {
     async fn balance_tx(
         &self,
-        unbound_tx_bytes: Vec<u8>,
+        tx: moonproof_runtime::tx_phase::ProvenTx,
         ttl_ms: Option<i64>,
-    ) -> RuntimeResult<Vec<u8>> {
-        into_runtime(self.inner.balance_tx(unbound_tx_bytes, ttl_ms).await)
+    ) -> RuntimeResult<moonproof_runtime::tx_phase::FinalizedTx> {
+        let unbound_tx_bytes = tx.to_tagged_bytes()?;
+        let finalized_bytes =
+            into_runtime(self.inner.balance_tx(unbound_tx_bytes, ttl_ms).await)?;
+        moonproof_runtime::tx_phase::FinalizedTx::from_tagged_bytes(&finalized_bytes)
     }
 
     fn coin_public_key(&self) -> RustCoinPublicKey {

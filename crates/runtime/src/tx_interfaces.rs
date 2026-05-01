@@ -846,9 +846,9 @@ mod tests {
         impl ProofProvider for Dummy {
             async fn prove_tx(
                 &self,
-                _unproven_tx_bytes: Vec<u8>,
+                _tx: crate::tx_phase::UnprovenTx,
                 _config: &crate::providers::ProveTxConfig,
-            ) -> crate::Result<Vec<u8>> {
+            ) -> crate::Result<crate::tx_phase::ProvenTx> {
                 dummy_call!()
             }
         }
@@ -857,9 +857,9 @@ mod tests {
         impl WalletProvider for Dummy {
             async fn balance_tx(
                 &self,
-                _unbound_tx_bytes: Vec<u8>,
+                _tx: crate::tx_phase::ProvenTx,
                 _ttl_ms: Option<i64>,
-            ) -> crate::Result<Vec<u8>> {
+            ) -> crate::Result<crate::tx_phase::FinalizedTx> {
                 dummy_call!()
             }
             fn coin_public_key(&self) -> crate::types::CoinPublicKey {
@@ -874,7 +874,7 @@ mod tests {
         impl MidnightProvider for Dummy {
             async fn submit_tx(
                 &self,
-                _finalized_tx_bytes: Vec<u8>,
+                _tx: crate::tx_phase::FinalizedTx,
             ) -> crate::Result<crate::types::TransactionId> {
                 dummy_call!()
             }

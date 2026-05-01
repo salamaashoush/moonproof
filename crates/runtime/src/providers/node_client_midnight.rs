@@ -80,7 +80,8 @@ impl<C: NodeClient + 'static> NodeClientMidnightProvider<C> {
 
 #[async_trait]
 impl<C: NodeClient + 'static> MidnightProvider for NodeClientMidnightProvider<C> {
-    async fn submit_tx(&self, finalized_tx_bytes: Vec<u8>) -> Result<TransactionId> {
+    async fn submit_tx(&self, tx: crate::tx_phase::FinalizedTx) -> Result<TransactionId> {
+        let finalized_tx_bytes = tx.to_tagged_bytes()?;
         // Compute the Midnight tx hash from the bytes we're about to
         // submit. This is the same hash the indexer will record, so
         // downstream `watch_for_tx_data` lookups can find the tx.
@@ -176,10 +177,36 @@ mod tests {
 
     /// Precomputed `sha256([0, 0, 0, 0])` as lower-case hex — the
     /// hash our fake 4-byte payload produces through
-    /// [`compute_midnight_tx_hash`]. Documents the expected
-    /// contract: `TransactionId == sha256(finalized_tx_bytes)`.
-    const SHA256_OF_FOUR_ZEROS_HEX: &str =
-        "df3f619804a92fdb4057192dc43dd748ea778adc52bc498ce80524c014b81119";
+    /// Build an empty FinalizedTx for the unit tests below — `submit_tx`
+    /// only forwards bytes + computes their hash, so the contents are
+    /// irrelevant; only the round-trip behaviour is exercised.
+    fn empty_finalized_tx() -> crate::tx_phase::FinalizedTx {
+        use rand::SeedableRng;
+        let unproven: midnight_ledger::structure::Transaction<
+            midnight_base_crypto::signatures::Signature,
+            midnight_ledger::structure::ProofPreimageMarker,
+            midnight_transient_crypto::commitment::PedersenRandomness,
+            midnight_storage::db::InMemoryDB,
+        > = midnight_ledger::structure::Transaction::from_intents(
+            "local-test",
+            midnight_storage::storage::HashMap::new(),
+        );
+        // Empty tx has no preimages — the dummy prover never gets
+        // its trait methods called.
+        let unproven_typed = crate::tx_phase::UnprovenTx::new(unproven);
+        let proven = futures::executor::block_on(
+            crate::providers::ProofProvider::prove_tx(
+                &crate::test_helpers::PassThroughProof,
+                unproven_typed,
+                &crate::providers::ProveTxConfig::default(),
+            ),
+        )
+        .expect("PassThroughProof on empty tx");
+        let sealed = proven
+            .into_inner()
+            .seal(rand::rngs::StdRng::seed_from_u64(1));
+        crate::tx_phase::FinalizedTx::new(sealed)
+    }
 
     #[tokio::test]
     async fn submit_tx_returns_midnight_tx_hash_of_submitted_bytes() {
@@ -188,10 +215,12 @@ mod tests {
             in_block_event(),
         ]));
         let provider = NodeClientMidnightProvider::new(client);
-        let id = provider.submit_tx(vec![0u8; 4]).await.unwrap();
+        let tx = empty_finalized_tx();
+        let expected_hash = compute_midnight_tx_hash(tx.as_bytes().unwrap());
+        let id = provider.submit_tx(tx).await.unwrap();
         assert_eq!(
             id.as_str(),
-            SHA256_OF_FOUR_ZEROS_HEX,
+            &expected_hash,
             "TransactionId must carry the Midnight tx hash (sha256 of \
              the finalized tx bytes), not the Substrate extrinsic hash"
         );
@@ -205,8 +234,10 @@ mod tests {
         ]));
         let provider =
             NodeClientMidnightProvider::new(client).with_wait_stage(SubmissionStage::Submitted);
-        let id = provider.submit_tx(vec![0u8; 4]).await.unwrap();
-        assert_eq!(id.as_str(), SHA256_OF_FOUR_ZEROS_HEX);
+        let tx = empty_finalized_tx();
+        let expected_hash = compute_midnight_tx_hash(tx.as_bytes().unwrap());
+        let id = provider.submit_tx(tx).await.unwrap();
+        assert_eq!(id.as_str(), &expected_hash);
     }
 
     #[test]

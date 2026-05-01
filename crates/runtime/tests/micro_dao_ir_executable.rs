@@ -621,7 +621,7 @@ async fn ir_micro_dao_cash_out_succeeds_end_to_end() {
     let known_sk = [0xC0u8; 32];
     let organizer_pk = micro_dao_public_key(known_sk);
     let beneficiary_pk = [0xBEu8; 32];
-    let contract_addr = dummy_contract_address();
+    let _contract_addr = dummy_contract_address();
 
     // Compute the commitment of the default-zero pot against
     // `Recipient::User(beneficiary_pk)` so cashOut's `sendShielded` can

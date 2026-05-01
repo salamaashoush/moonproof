@@ -229,9 +229,10 @@ impl std::fmt::Debug for JsProofAdapter {
 impl rt::proof::ProofProvider for JsProofAdapter {
     async fn prove_tx(
         &self,
-        unproven_tx_bytes: Vec<u8>,
+        tx: moonproof_runtime::tx_phase::UnprovenTx,
         config: &rt::proof::ProveTxConfig,
-    ) -> RtResult<Vec<u8>> {
+    ) -> RtResult<moonproof_runtime::tx_phase::ProvenTx> {
+        let unproven_tx_bytes = tx.to_tagged_bytes()?;
         let payload = ProveTxArgs {
             unproven_tx_bytes: Buffer::from(unproven_tx_bytes),
             timeout_ms: config.timeout_ms.map(|v| v as i64),
@@ -244,7 +245,7 @@ impl rt::proof::ProofProvider for JsProofAdapter {
         let buf = promise
             .await
             .map_err(|e| rt_provider_err("ProofProvider.prove_tx", e))?;
-        Ok(buf.to_vec())
+        moonproof_runtime::tx_phase::ProvenTx::from_tagged_bytes(buf.as_ref())
     }
 }
 
@@ -323,9 +324,10 @@ impl std::fmt::Debug for JsWalletAdapter {
 impl rt::wallet::WalletProvider for JsWalletAdapter {
     async fn balance_tx(
         &self,
-        unbound_tx_bytes: Vec<u8>,
+        tx: moonproof_runtime::tx_phase::ProvenTx,
         ttl_ms: Option<i64>,
-    ) -> RtResult<Vec<u8>> {
+    ) -> RtResult<moonproof_runtime::tx_phase::FinalizedTx> {
+        let unbound_tx_bytes = tx.to_tagged_bytes()?;
         let payload = BalanceTxArgs {
             unbound_tx_bytes: Buffer::from(unbound_tx_bytes),
             ttl_ms,
@@ -338,7 +340,7 @@ impl rt::wallet::WalletProvider for JsWalletAdapter {
         let buf = promise
             .await
             .map_err(|e| rt_provider_err("WalletProvider.balance_tx", e))?;
-        Ok(buf.to_vec())
+        moonproof_runtime::tx_phase::FinalizedTx::from_tagged_bytes(buf.as_ref())
     }
 
     fn coin_public_key(&self) -> moonproof_runtime::types::CoinPublicKey {
@@ -398,8 +400,11 @@ impl std::fmt::Debug for JsMidnightAdapter {
 
 #[async_trait::async_trait]
 impl rt::midnight::MidnightProvider for JsMidnightAdapter {
-    async fn submit_tx(&self, finalized_tx_bytes: Vec<u8>) -> RtResult<RtTransactionId> {
-        let buf = Buffer::from(finalized_tx_bytes);
+    async fn submit_tx(
+        &self,
+        tx: moonproof_runtime::tx_phase::FinalizedTx,
+    ) -> RtResult<RtTransactionId> {
+        let buf = Buffer::from(tx.to_tagged_bytes()?);
         let promise = self
             .cb
             .call_async(buf)

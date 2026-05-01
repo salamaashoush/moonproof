@@ -1,3 +1,4 @@
+#![recursion_limit = "256"]
 //! Native Rust Compact contract runtime — port of
 //! `@midnight-ntwrk/midnight-js-contracts`.
 //!
@@ -83,6 +84,7 @@ pub(crate) mod test_helpers;
 pub mod transaction;
 pub mod tx_interfaces;
 pub mod tx_model;
+pub mod tx_phase;
 pub mod types;
 pub mod unproven_call_tx;
 pub mod unproven_deploy_tx;
@@ -106,6 +108,9 @@ pub use types::{
 
 // Fee balancing.
 pub use fee_balancing::{apply_fee_balancing, FeeBalancingConfig};
+
+// Typed transaction phases.
+pub use tx_phase::{FinalizedTx, ProvenTx, UnprovenTx};
 
 // Provider traits + concrete implementations. Anything a downstream
 // caller might want for assembling a provider bundle. The typed

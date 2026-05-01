@@ -162,16 +162,10 @@ impl MoonproofProofProvider {
 impl ProofProvider for MoonproofProofProvider {
     async fn prove_tx(
         &self,
-        unproven_tx_bytes: Vec<u8>,
+        tx: crate::tx_phase::UnprovenTx,
         _config: &ProveTxConfig,
-    ) -> Result<Vec<u8>> {
-        let unproven: Transaction<Signature, ProofPreimageMarker, PedersenRandomness, InMemoryDB> =
-            tagged_deserialize(&mut unproven_tx_bytes.as_slice()).map_err(|e| {
-                ContractRuntimeError::Deserialize {
-                    context: "MoonproofProofProvider::prove_tx(unproven)",
-                    source: e,
-                }
-            })?;
+    ) -> Result<crate::tx_phase::ProvenTx> {
+        let unproven = tx.into_inner();
 
         // Pre-load every contract-circuit's ZK key material so the
         // proving engine's combined resolver can serve them up during
@@ -185,17 +179,7 @@ impl ProofProvider for MoonproofProofProvider {
             .prove(engine_with_keys, &self.cost_model)
             .await
             .map_err(|e| ContractRuntimeError::Proving(format!("prove(unproven tx): {e:?}")))?;
-        let mut out = Vec::with_capacity(unproven_tx_bytes.len());
-        tagged_serialize(&proven, &mut out).map_err(|e| ContractRuntimeError::Serialize {
-            context: "MoonproofProofProvider::prove_tx(serialize proven)",
-            source: e,
-        })?;
-        // Keep the type alias reachable in this module so clippy doesn't
-        // warn when only the return type is used — the explicit binding
-        // below also keeps the generic turbofish honest against trait
-        // drift on [`Transaction`].
-        let _: &Transaction<Signature, ProofMarker, PedersenRandomness, InMemoryDB> = &proven;
-        Ok(out)
+        Ok(crate::tx_phase::ProvenTx::new(proven))
     }
 }
 

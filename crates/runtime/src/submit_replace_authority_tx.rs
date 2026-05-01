@@ -91,7 +91,7 @@ where
         counter: next_counter,
     };
 
-    let unproven_tx_bytes = build_unproven_maintenance_tx(
+    let unproven_tx = build_unproven_maintenance_tx(
         rng,
         MaintenanceTxOptions {
             contract_address: options.contract_address,
@@ -105,12 +105,12 @@ where
     )?;
 
     let submit_opts = SubmitTxOptions {
-        unproven_tx_bytes,
+        unproven_tx,
         circuit_ids: None,
         prove_config: crate::providers::ProveTxConfig::default(),
         ttl_ms: None,
     };
-    let finalized = submit_tx(providers, &submit_opts).await?;
+    let finalized = submit_tx(providers, submit_opts).await?;
     if !finalized.status.is_success() {
         return Err(ContractRuntimeError::Contracts(
             ContractsError::replace_maintenance_authority_tx_failed(finalized),

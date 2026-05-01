@@ -14,6 +14,7 @@
 use async_trait::async_trait;
 
 use crate::error::Result;
+use crate::tx_phase::{ProvenTx, UnprovenTx};
 
 /// Configuration for a single proof request. Port of TS
 /// `ProveTxConfig`.
@@ -27,37 +28,24 @@ pub struct ProveTxConfig {
 /// Rust port of TS `ProofProvider`.
 #[async_trait]
 pub trait ProofProvider: Send + Sync + std::fmt::Debug {
-    /// Create call proofs for the given unproven transaction bytes.
+    /// Create call proofs for the given unproven transaction.
     ///
-    /// Input: tagged-serialized `Transaction<Signature,
-    /// ProofPreimageMarker, PedersenRandomness, InMemoryDB>` — the
-    /// "pre-prove" shape.
-    ///
-    /// Output: tagged-serialized `Transaction<Signature, ProofMarker,
-    /// PedersenRandomness, InMemoryDB>` — the "post-prove, pre-bind"
-    /// shape the wallet provider balances.
-    async fn prove_tx(&self, unproven_tx_bytes: Vec<u8>, config: &ProveTxConfig)
-        -> Result<Vec<u8>>;
+    /// Input: an [`UnprovenTx`] — the "pre-prove" shape.
+    /// Output: a [`ProvenTx`] — the "post-prove, pre-bind" shape the
+    /// wallet provider balances.
+    async fn prove_tx(&self, tx: UnprovenTx, config: &ProveTxConfig) -> Result<ProvenTx>;
 }
 
 #[async_trait]
 impl<T: ProofProvider + ?Sized> ProofProvider for std::sync::Arc<T> {
-    async fn prove_tx(
-        &self,
-        unproven_tx_bytes: Vec<u8>,
-        config: &ProveTxConfig,
-    ) -> Result<Vec<u8>> {
-        (**self).prove_tx(unproven_tx_bytes, config).await
+    async fn prove_tx(&self, tx: UnprovenTx, config: &ProveTxConfig) -> Result<ProvenTx> {
+        (**self).prove_tx(tx, config).await
     }
 }
 
 #[async_trait]
 impl<T: ProofProvider + ?Sized> ProofProvider for Box<T> {
-    async fn prove_tx(
-        &self,
-        unproven_tx_bytes: Vec<u8>,
-        config: &ProveTxConfig,
-    ) -> Result<Vec<u8>> {
-        (**self).prove_tx(unproven_tx_bytes, config).await
+    async fn prove_tx(&self, tx: UnprovenTx, config: &ProveTxConfig) -> Result<ProvenTx> {
+        (**self).prove_tx(tx, config).await
     }
 }

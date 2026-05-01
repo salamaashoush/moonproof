@@ -22,6 +22,7 @@
 use async_trait::async_trait;
 
 use crate::error::Result;
+use crate::tx_phase::{FinalizedTx, ProvenTx};
 use crate::types::{CoinPublicKey, EncPublicKey};
 
 /// Rust port of TS `WalletProvider`.
@@ -29,17 +30,13 @@ use crate::types::{CoinPublicKey, EncPublicKey};
 pub trait WalletProvider: Send + Sync + std::fmt::Debug {
     /// Balance a proven, not-yet-sealed transaction.
     ///
-    /// Input: tagged-serialized `Transaction<Signature, ProofMarker,
-    /// PedersenRandomness, InMemoryDB>` bytes — the "pre-binding /
-    /// post-prove" shape.
-    ///
-    /// Output: tagged-serialized `Transaction<Signature, ProofMarker,
-    /// PureGeneratorPedersen, InMemoryDB>` bytes — the finalized wire
-    /// shape the node accepts.
+    /// Input: a [`ProvenTx`] — the "pre-binding / post-prove" shape.
+    /// Output: a [`FinalizedTx`] — the sealed wire shape the node
+    /// accepts.
     ///
     /// The `ttl_ms` parameter mirrors the TS `ttl?: Date` parameter —
     /// absent defaults to the implementation's chosen default.
-    async fn balance_tx(&self, unbound_tx_bytes: Vec<u8>, ttl_ms: Option<i64>) -> Result<Vec<u8>>;
+    async fn balance_tx(&self, tx: ProvenTx, ttl_ms: Option<i64>) -> Result<FinalizedTx>;
 
     /// The caller's Zswap coin public key. Used as the owner of
     /// change coins produced during contract construction / circuit
@@ -53,8 +50,8 @@ pub trait WalletProvider: Send + Sync + std::fmt::Debug {
 
 #[async_trait]
 impl<T: WalletProvider + ?Sized> WalletProvider for std::sync::Arc<T> {
-    async fn balance_tx(&self, unbound_tx_bytes: Vec<u8>, ttl_ms: Option<i64>) -> Result<Vec<u8>> {
-        (**self).balance_tx(unbound_tx_bytes, ttl_ms).await
+    async fn balance_tx(&self, tx: ProvenTx, ttl_ms: Option<i64>) -> Result<FinalizedTx> {
+        (**self).balance_tx(tx, ttl_ms).await
     }
     fn coin_public_key(&self) -> CoinPublicKey {
         (**self).coin_public_key()
@@ -66,8 +63,8 @@ impl<T: WalletProvider + ?Sized> WalletProvider for std::sync::Arc<T> {
 
 #[async_trait]
 impl<T: WalletProvider + ?Sized> WalletProvider for Box<T> {
-    async fn balance_tx(&self, unbound_tx_bytes: Vec<u8>, ttl_ms: Option<i64>) -> Result<Vec<u8>> {
-        (**self).balance_tx(unbound_tx_bytes, ttl_ms).await
+    async fn balance_tx(&self, tx: ProvenTx, ttl_ms: Option<i64>) -> Result<FinalizedTx> {
+        (**self).balance_tx(tx, ttl_ms).await
     }
     fn coin_public_key(&self) -> CoinPublicKey {
         (**self).coin_public_key()

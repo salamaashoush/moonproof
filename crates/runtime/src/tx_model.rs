@@ -22,21 +22,20 @@ use midnight_coin_structure::contract::ContractAddress;
 use midnight_onchain_runtime::state::ContractState;
 use midnight_storage::db::InMemoryDB;
 
+use crate::tx_phase::UnprovenTx;
 use crate::types::{CallResult, FinalizedTxData};
 use crate::utils::zswap_utils::CompactZswapLocalState;
 
 /// Port of TS `UnsubmittedTxData`.
 ///
-/// Data relevant to any unsubmitted transaction: the unproven ledger
-/// transaction itself (tagged-serialized) + the list of new coins the
-/// transaction creates so the wallet can start watching for them.
+/// Data relevant to any unsubmitted transaction: the typed unproven
+/// ledger transaction + the list of new coins it creates so the
+/// wallet can start watching for them.
 #[derive(Debug, Clone)]
 pub struct UnsubmittedTxData {
-    /// Tagged-serialized `Transaction<Signature, ProofPreimageMarker,
-    /// PedersenRandomness, InMemoryDB>` bytes — the "pre-prove,
-    /// pre-bind" shape. Goes into the proof provider's `prove_tx`
-    /// next.
-    pub unproven_tx_bytes: Vec<u8>,
+    /// The pre-prove transaction. Goes straight into the proof
+    /// provider's `prove_tx` — no serialize/deserialize hop needed.
+    pub unproven_tx: UnprovenTx,
     /// Shielded coins that the transaction produces. The wallet
     /// should track these so they become spendable after the tx lands.
     pub new_coins: Vec<ShieldedCoinInfo>,
@@ -93,7 +92,10 @@ pub struct UnsubmittedDeployTxPrivateDataFull<PS> {
     pub signing_key: SigningKey,
     pub initial_private_state: PS,
     pub initial_zswap_local_state: CompactZswapLocalState,
-    pub unproven_tx_bytes: Vec<u8>,
+    /// The pre-prove deploy tx. `None` on the find path: a contract
+    /// connected via [`crate::find_deployed_contract`] doesn't carry
+    /// a fresh unproven deploy — the deploy already happened.
+    pub unproven_tx: Option<UnprovenTx>,
     pub new_coins: Vec<ShieldedCoinInfo>,
 }
 

@@ -37,7 +37,6 @@ use midnight_ledger::structure::{
     MaintenanceUpdate, ProofPreimageMarker, SignaturesValue, SingleUpdate, Transaction,
 };
 use midnight_onchain_runtime::state::ContractState;
-use midnight_serialize::tagged_serialize;
 use midnight_storage::db::InMemoryDB;
 use midnight_storage::storage::{Array as StorageArray, HashMap as StorageHashMap};
 use midnight_transient_crypto::commitment::PedersenRandomness;
@@ -75,7 +74,7 @@ pub struct MaintenanceTxOptions<'a> {
 pub fn build_unproven_maintenance_tx<R>(
     rng: &mut R,
     options: MaintenanceTxOptions<'_>,
-) -> Result<Vec<u8>>
+) -> Result<crate::tx_phase::UnprovenTx>
 where
     R: Rng + CryptoRng,
 {
@@ -153,13 +152,8 @@ where
         tx
     };
 
-    // (5) Serialize for the submit pipeline.
-    let mut bytes = Vec::with_capacity(2048);
-    tagged_serialize(&tx, &mut bytes).map_err(|e| ContractRuntimeError::Serialize {
-        context: "maintenance::build_unproven_maintenance_tx",
-        source: e,
-    })?;
-    Ok(bytes)
+    // (5) Wrap in the typed phase newtype.
+    Ok(crate::tx_phase::UnprovenTx::new(tx))
 }
 
 #[cfg(test)]
@@ -203,7 +197,7 @@ mod tests {
             midnight_ledger::structure::ContractOperationVersion::V3,
         )];
         let mut rng = StdRng::seed_from_u64(0xBEEF);
-        let bytes = build_unproven_maintenance_tx(
+        let unproven = build_unproven_maintenance_tx(
             &mut rng,
             MaintenanceTxOptions {
                 contract_address: dummy_address(),
@@ -216,7 +210,7 @@ mod tests {
             },
         )
         .expect("build_unproven_maintenance_tx must succeed with a matching committee key");
-        assert!(!bytes.is_empty());
+        assert!(!unproven.to_tagged_bytes().unwrap().is_empty());
     }
 
     #[test]
@@ -265,7 +259,7 @@ mod tests {
         };
         let updates = vec![SingleUpdate::ReplaceAuthority(replacement)];
         let mut rng = StdRng::seed_from_u64(2);
-        let bytes = build_unproven_maintenance_tx(
+        let unproven = build_unproven_maintenance_tx(
             &mut rng,
             MaintenanceTxOptions {
                 contract_address: dummy_address(),
@@ -278,6 +272,6 @@ mod tests {
             },
         )
         .expect("replace-authority update should serialize");
-        assert!(!bytes.is_empty());
+        assert!(!unproven.to_tagged_bytes().unwrap().is_empty());
     }
 }

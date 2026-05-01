@@ -29,15 +29,15 @@ use crate::providers::{
     HasLogger, HasMidnight, HasProof, HasPublicData, HasWallet, LoggerProvider, MidnightProvider,
     ProofProvider, ProveTxConfig, PublicDataProvider, WalletProvider,
 };
+use crate::tx_phase::UnprovenTx;
 use crate::types::{CircuitId, FinalizedTxData, TransactionId};
 
 /// Options for [`submit_tx`] / [`submit_tx_async`]. Port of TS
 /// `SubmitTxOptions`.
 #[derive(Debug, Clone)]
 pub struct SubmitTxOptions {
-    /// Tagged-serialized unproven transaction — the bytes the proof
-    /// provider consumes.
-    pub unproven_tx_bytes: Vec<u8>,
+    /// The pre-prove transaction the proof provider consumes.
+    pub unproven_tx: UnprovenTx,
     /// The circuit id(s) this submission covers. `None` for deploys,
     /// `Some([id])` for a single-call tx, `Some([id1, id2, ...])`
     /// for scoped-transaction batches. Preserved for diagnostics
@@ -57,9 +57,9 @@ impl SubmitTxOptions {
     /// Convenience constructor for deploy tx submissions — no
     /// circuit ids, no timeout override.
     #[must_use]
-    pub fn for_deploy(unproven_tx_bytes: Vec<u8>) -> Self {
+    pub fn for_deploy(unproven_tx: UnprovenTx) -> Self {
         Self {
-            unproven_tx_bytes,
+            unproven_tx,
             circuit_ids: None,
             prove_config: ProveTxConfig::default(),
             ttl_ms: None,
@@ -69,9 +69,9 @@ impl SubmitTxOptions {
     /// Convenience constructor for call tx submissions — tags the
     /// circuit id for diagnostics.
     #[must_use]
-    pub fn for_call(unproven_tx_bytes: Vec<u8>, circuit_id: CircuitId) -> Self {
+    pub fn for_call(unproven_tx: UnprovenTx, circuit_id: CircuitId) -> Self {
         Self {
-            unproven_tx_bytes,
+            unproven_tx,
             circuit_ids: Some(vec![circuit_id]),
             prove_config: ProveTxConfig::default(),
             ttl_ms: None,
@@ -90,31 +90,37 @@ impl SubmitTxOptions {
 /// `ContractRuntimeError::Provider` / `Proving` / `Wallet` variant at
 /// the provider layer, so call-site handlers can pattern-match on the
 /// stage that failed.
-async fn submit_tx_core<C>(providers: &C, options: &SubmitTxOptions) -> Result<TransactionId>
+async fn submit_tx_core<C>(providers: &C, options: SubmitTxOptions) -> Result<TransactionId>
 where
     C: HasProof + HasWallet + HasMidnight + HasLogger + ?Sized,
 {
-    let proven_bytes = providers
+    let SubmitTxOptions {
+        unproven_tx,
+        circuit_ids,
+        prove_config,
+        ttl_ms,
+    } = options;
+
+    let proven = providers
         .proof()
-        .prove_tx(options.unproven_tx_bytes.clone(), &options.prove_config)
+        .prove_tx(unproven_tx, &prove_config)
         .await?;
-    let finalized_bytes = providers
-        .wallet()
-        .balance_tx(proven_bytes, options.ttl_ms)
-        .await?;
+    let finalized = providers.wallet().balance_tx(proven, ttl_ms).await?;
     if let Some(logger) = providers.logger() {
-        let circuit_summary = options
-            .circuit_ids
+        let circuit_summary = circuit_ids
             .as_ref()
             .map(|ids| ids.iter().map(|c| c.as_str()).collect::<Vec<_>>().join(","))
             .unwrap_or_else(|| "deploy".to_owned());
+        // `as_bytes()` reuses the cached form populated either by
+        // `from_tagged_bytes` at the FFI boundary or by the wallet
+        // provider's seal step — so the only `tagged_serialize` cost
+        // here is paid once across the whole pipeline.
+        let size = finalized.as_bytes().map(<[u8]>::len).unwrap_or(0);
         logger.debug(&format!(
-            "submit_tx: submitting {} bytes (circuits={})",
-            finalized_bytes.len(),
-            circuit_summary,
+            "submit_tx: submitting {size} bytes (circuits={circuit_summary})"
         ));
     }
-    providers.midnight().submit_tx(finalized_bytes).await
+    providers.midnight().submit_tx(finalized).await
 }
 
 /// Prove, balance, submit, and block until the transaction finalizes
@@ -125,7 +131,7 @@ where
 /// on-chain, matching TS's explicit contract. Callers that need a
 /// timeout either wrap this future in their own timeout primitive,
 /// or use [`submit_tx_async`] + drive `watch_for_tx_data` themselves.
-pub async fn submit_tx<C>(providers: &C, options: &SubmitTxOptions) -> Result<FinalizedTxData>
+pub async fn submit_tx<C>(providers: &C, options: SubmitTxOptions) -> Result<FinalizedTxData>
 where
     C: HasProof + HasWallet + HasMidnight + HasPublicData + HasLogger + ?Sized,
 {
@@ -138,7 +144,7 @@ where
 /// drive their own `watch_for_tx_data` subscription.
 ///
 /// Port of TS `submitTxAsync`.
-pub async fn submit_tx_async<C>(providers: &C, options: &SubmitTxOptions) -> Result<TransactionId>
+pub async fn submit_tx_async<C>(providers: &C, options: SubmitTxOptions) -> Result<TransactionId>
 where
     C: HasProof + HasWallet + HasMidnight + HasLogger + ?Sized,
 {
@@ -164,53 +170,56 @@ mod tests {
     use midnight_onchain_runtime::state::ContractState;
     use midnight_storage::db::InMemoryDB;
     use std::sync::atomic::{AtomicUsize, Ordering};
-    use std::sync::{Arc, Mutex};
+    use std::sync::Arc;
 
     // ---------------------------------------------------------------
     // Mock providers — one per trait, captures inputs / returns
     // scripted outputs so we can assert pipeline wiring.
     // ---------------------------------------------------------------
 
+    // The pipeline-ordering checks the byte-marker mocks did in the
+    // original TS port (assert prove → balance → submit by appending
+    // 'P' / 'B' to flowing bytes) are now structural: wrong-phase
+    // input is a compile error, not a runtime byte-suffix mismatch.
+    // The remaining mocks track call counts only.
+
     #[derive(Debug, Default)]
     struct CapturingProofProvider {
-        last_bytes: Mutex<Option<Vec<u8>>>,
         prove_calls: AtomicUsize,
     }
     #[async_trait]
     impl ProofProvider for CapturingProofProvider {
         async fn prove_tx(
             &self,
-            unproven_tx_bytes: Vec<u8>,
+            tx: crate::tx_phase::UnprovenTx,
             _config: &ProveTxConfig,
-        ) -> Result<Vec<u8>> {
+        ) -> Result<crate::tx_phase::ProvenTx> {
             self.prove_calls.fetch_add(1, Ordering::Relaxed);
-            *self.last_bytes.lock().unwrap() = Some(unproven_tx_bytes.clone());
-            // "Proven" output is the input with a single marker byte
-            // appended — enough for downstream stages to verify
-            // pipeline ordering.
-            let mut out = unproven_tx_bytes;
-            out.push(b'P');
-            Ok(out)
+            // Reuse the offline-tests `PassThroughProof` machinery —
+            // empty txs walk through with no real preimages.
+            crate::test_helpers::PassThroughProof
+                .prove_tx(tx, _config)
+                .await
         }
     }
 
     #[derive(Debug, Default)]
     struct CapturingWalletProvider {
-        last_bytes: Mutex<Option<Vec<u8>>>,
         balance_calls: AtomicUsize,
     }
     #[async_trait]
     impl WalletProvider for CapturingWalletProvider {
         async fn balance_tx(
             &self,
-            unbound_tx_bytes: Vec<u8>,
+            tx: crate::tx_phase::ProvenTx,
             _ttl_ms: Option<i64>,
-        ) -> Result<Vec<u8>> {
+        ) -> Result<crate::tx_phase::FinalizedTx> {
             self.balance_calls.fetch_add(1, Ordering::Relaxed);
-            *self.last_bytes.lock().unwrap() = Some(unbound_tx_bytes.clone());
-            let mut out = unbound_tx_bytes;
-            out.push(b'B');
-            Ok(out)
+            use rand::SeedableRng;
+            let sealed = tx
+                .into_inner()
+                .seal(rand::rngs::StdRng::seed_from_u64(0xfeed_face));
+            Ok(crate::tx_phase::FinalizedTx::new(sealed))
         }
         fn coin_public_key(&self) -> crate::types::CoinPublicKey {
             crate::types::CoinPublicKey([0u8; 32])
@@ -222,14 +231,12 @@ mod tests {
 
     #[derive(Debug, Default)]
     struct CapturingMidnightProvider {
-        last_bytes: Mutex<Option<Vec<u8>>>,
         submit_calls: AtomicUsize,
     }
     #[async_trait]
     impl MidnightProvider for CapturingMidnightProvider {
-        async fn submit_tx(&self, finalized_tx_bytes: Vec<u8>) -> Result<TransactionId> {
+        async fn submit_tx(&self, _tx: crate::tx_phase::FinalizedTx) -> Result<TransactionId> {
             self.submit_calls.fetch_add(1, Ordering::Relaxed);
-            *self.last_bytes.lock().unwrap() = Some(finalized_tx_bytes);
             Ok(TransactionId::new("0xabc123"))
         }
     }
@@ -434,31 +441,29 @@ mod tests {
     // Tests
     // ---------------------------------------------------------------
 
+    fn empty_unproven_tx() -> crate::tx_phase::UnprovenTx {
+        use midnight_ledger::structure::Transaction;
+        let tx: Transaction<
+            midnight_base_crypto::signatures::Signature,
+            midnight_ledger::structure::ProofPreimageMarker,
+            midnight_transient_crypto::commitment::PedersenRandomness,
+            InMemoryDB,
+        > = Transaction::from_intents("local-test", midnight_storage::storage::HashMap::new());
+        crate::tx_phase::UnprovenTx::new(tx)
+    }
+
     /// ports: submit-tx.test.ts::submitTxAsync::should submit transaction and return txId without waiting for finalization
     /// ports: submit-tx.test.ts::submitTxAsync::should submit transaction with circuit ID and return txId
     #[tokio::test]
-    async fn submit_tx_async_routes_bytes_through_prove_balance_submit_in_order() {
+    async fn submit_tx_async_calls_each_stage_once_in_order() {
         let (providers, proof, wallet, midnight, _) = capturing_providers();
-        let opts = SubmitTxOptions::for_deploy(b"unproven".to_vec());
-        let tx_id = submit_tx_async(&providers, &opts).await.unwrap();
+        let opts = SubmitTxOptions::for_deploy(empty_unproven_tx());
+        let tx_id = submit_tx_async(&providers, opts).await.unwrap();
         assert_eq!(tx_id.as_str(), "0xabc123");
-
-        // prove saw the exact unproven bytes
-        assert_eq!(
-            proof.last_bytes.lock().unwrap().as_deref(),
-            Some(b"unproven".as_slice()),
-        );
-        // wallet saw the post-prove bytes (suffix 'P')
-        assert_eq!(
-            wallet.last_bytes.lock().unwrap().as_deref(),
-            Some(b"unprovenP".as_slice()),
-        );
-        // midnight saw the post-balance bytes (suffix 'PB')
-        assert_eq!(
-            midnight.last_bytes.lock().unwrap().as_deref(),
-            Some(b"unprovenPB".as_slice()),
-        );
-        // Each stage called exactly once.
+        // Each stage called exactly once. Pipeline ordering itself is
+        // structurally enforced — prove returns a `ProvenTx`, balance
+        // requires a `ProvenTx`, etc — wrong order is a compile
+        // error.
         assert_eq!(proof.prove_calls.load(Ordering::Relaxed), 1);
         assert_eq!(wallet.balance_calls.load(Ordering::Relaxed), 1);
         assert_eq!(midnight.submit_calls.load(Ordering::Relaxed), 1);
@@ -469,8 +474,8 @@ mod tests {
     #[tokio::test]
     async fn submit_tx_waits_for_finalization_and_returns_full_data() {
         let (providers, _, _, midnight, public_data) = capturing_providers();
-        let opts = SubmitTxOptions::for_call(b"call".to_vec(), CircuitId::new("increment"));
-        let finalized = submit_tx(&providers, &opts).await.unwrap();
+        let opts = SubmitTxOptions::for_call(empty_unproven_tx(), CircuitId::new("increment"));
+        let finalized = submit_tx(&providers, opts).await.unwrap();
         assert_eq!(finalized.tx_id.as_str(), "0xabc123");
         assert_eq!(finalized.status, TxStatus::SucceedEntirely);
         assert_eq!(midnight.submit_calls.load(Ordering::Relaxed), 1);
@@ -486,9 +491,9 @@ mod tests {
         impl ProofProvider for FailingProof {
             async fn prove_tx(
                 &self,
-                _unproven_tx_bytes: Vec<u8>,
+                _tx: crate::tx_phase::UnprovenTx,
                 _config: &ProveTxConfig,
-            ) -> Result<Vec<u8>> {
+            ) -> Result<crate::tx_phase::ProvenTx> {
                 Err(ContractRuntimeError::Proving(
                     "simulated prove failure".to_owned(),
                 ))
@@ -504,8 +509,8 @@ mod tests {
             .wallet(wallet.clone())
             .midnight(midnight.clone())
             .build();
-        let opts = SubmitTxOptions::for_deploy(b"u".to_vec());
-        let err = submit_tx_async(&providers, &opts).await.unwrap_err();
+        let opts = SubmitTxOptions::for_deploy(empty_unproven_tx());
+        let err = submit_tx_async(&providers, opts).await.unwrap_err();
         matches!(err, ContractRuntimeError::Proving(_));
         // Wallet + midnight should not have been called.
         assert_eq!(wallet.balance_calls.load(Ordering::Relaxed), 0);
@@ -522,9 +527,9 @@ mod tests {
         impl WalletProvider for FailingWallet {
             async fn balance_tx(
                 &self,
-                _unbound_tx_bytes: Vec<u8>,
+                _tx: crate::tx_phase::ProvenTx,
                 _ttl_ms: Option<i64>,
-            ) -> Result<Vec<u8>> {
+            ) -> Result<crate::tx_phase::FinalizedTx> {
                 Err(ContractRuntimeError::Provider {
                     provider: "wallet",
                     message: "simulated balance failure".to_owned(),
@@ -546,22 +551,22 @@ mod tests {
             .wallet(Arc::new(FailingWallet))
             .midnight(midnight.clone())
             .build();
-        let opts = SubmitTxOptions::for_deploy(b"u".to_vec());
-        let err = submit_tx_async(&providers, &opts).await.unwrap_err();
+        let opts = SubmitTxOptions::for_deploy(empty_unproven_tx());
+        let err = submit_tx_async(&providers, opts).await.unwrap_err();
         matches!(err, ContractRuntimeError::Provider { .. });
         assert_eq!(midnight.submit_calls.load(Ordering::Relaxed), 0);
     }
 
     #[test]
     fn for_deploy_builds_options_with_no_circuit_id() {
-        let o = SubmitTxOptions::for_deploy(b"x".to_vec());
+        let o = SubmitTxOptions::for_deploy(empty_unproven_tx());
         assert!(o.circuit_ids.is_none());
         assert!(o.ttl_ms.is_none());
     }
 
     #[test]
     fn for_call_tags_circuit_id() {
-        let o = SubmitTxOptions::for_call(b"x".to_vec(), CircuitId::new("c"));
+        let o = SubmitTxOptions::for_call(empty_unproven_tx(), CircuitId::new("c"));
         assert_eq!(o.circuit_ids.as_ref().unwrap()[0].as_str(), "c");
     }
 }

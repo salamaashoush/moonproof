@@ -357,14 +357,8 @@ fn build_shielded_balancer_hook(
     shielded_state: moonproof_wallet::shielded::ShieldedState,
     network_id: String,
 ) -> moonproof_runtime::PreSubmitTxHook {
-    Box::new(move |unproven_bytes: Vec<u8>| {
-        let tx: moonproof_wallet::shielded::ShieldedSignedTransaction =
-            midnight_serialize::tagged_deserialize(&mut unproven_bytes.as_slice()).map_err(
-                |e| moonproof_runtime::ContractRuntimeError::Deserialize {
-                    context: "pre_submit::tagged_deserialize(unproven call tx)",
-                    source: e,
-                },
-            )?;
+    Box::new(move |unproven: moonproof_runtime::tx_phase::UnprovenTx| {
+        let tx = unproven.into_inner();
         let mut rng = rand::thread_rng();
         let (balanced_tx, _next_state) = moonproof_wallet::shielded::balance_contract_call_tx(
             &mut rng,
@@ -377,14 +371,7 @@ fn build_shielded_balancer_hook(
             provider: "pre_submit::balance_contract_call_tx",
             message: format!("wallet-side shielded balancing failed: {e}"),
         })?;
-        let mut out = Vec::with_capacity(unproven_bytes.len());
-        midnight_serialize::tagged_serialize(&balanced_tx, &mut out).map_err(|e| {
-            moonproof_runtime::ContractRuntimeError::Serialize {
-                context: "pre_submit::tagged_serialize(balanced call tx)",
-                source: e,
-            }
-        })?;
-        Ok(out)
+        Ok(moonproof_runtime::tx_phase::UnprovenTx::new(balanced_tx))
     })
 }
 

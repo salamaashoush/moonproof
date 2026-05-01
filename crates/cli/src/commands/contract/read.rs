@@ -207,15 +207,16 @@ fn parse_address(s: &str) -> Result<ContractAddress> {
 
 fn unused_proof_provider() -> Arc<dyn moonproof_runtime::providers::ProofProvider> {
     use moonproof_runtime::providers::{ProofProvider, ProveTxConfig};
+    use moonproof_runtime::tx_phase::{ProvenTx, UnprovenTx};
     #[derive(Debug)]
     struct Stub;
     #[async_trait::async_trait]
     impl ProofProvider for Stub {
         async fn prove_tx(
             &self,
-            _: Vec<u8>,
+            _: UnprovenTx,
             _: &ProveTxConfig,
-        ) -> moonproof_runtime::Result<Vec<u8>> {
+        ) -> moonproof_runtime::Result<ProvenTx> {
             Err(moonproof_runtime::ContractRuntimeError::Provider {
                 provider: "read",
                 message: "proof provider unused on the read path".into(),
@@ -227,6 +228,7 @@ fn unused_proof_provider() -> Arc<dyn moonproof_runtime::providers::ProofProvide
 
 fn unused_wallet_provider() -> Arc<dyn moonproof_runtime::providers::WalletProvider> {
     use moonproof_runtime::providers::WalletProvider;
+    use moonproof_runtime::tx_phase::{FinalizedTx, ProvenTx};
     use moonproof_runtime::types::{CoinPublicKey, EncPublicKey};
     #[derive(Debug)]
     struct Stub;
@@ -234,9 +236,9 @@ fn unused_wallet_provider() -> Arc<dyn moonproof_runtime::providers::WalletProvi
     impl WalletProvider for Stub {
         async fn balance_tx(
             &self,
-            _: Vec<u8>,
+            _: ProvenTx,
             _: Option<i64>,
-        ) -> moonproof_runtime::Result<Vec<u8>> {
+        ) -> moonproof_runtime::Result<FinalizedTx> {
             Err(moonproof_runtime::ContractRuntimeError::Provider {
                 provider: "read",
                 message: "wallet provider unused on the read path".into(),
@@ -254,12 +256,13 @@ fn unused_wallet_provider() -> Arc<dyn moonproof_runtime::providers::WalletProvi
 
 fn unused_midnight_provider() -> Arc<dyn moonproof_runtime::providers::MidnightProvider> {
     use moonproof_runtime::providers::MidnightProvider;
+    use moonproof_runtime::tx_phase::FinalizedTx;
     use moonproof_runtime::types::TransactionId;
     #[derive(Debug)]
     struct Stub;
     #[async_trait::async_trait]
     impl MidnightProvider for Stub {
-        async fn submit_tx(&self, _: Vec<u8>) -> moonproof_runtime::Result<TransactionId> {
+        async fn submit_tx(&self, _: FinalizedTx) -> moonproof_runtime::Result<TransactionId> {
             Err(moonproof_runtime::ContractRuntimeError::Provider {
                 provider: "read",
                 message: "midnight provider unused on the read path".into(),

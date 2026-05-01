@@ -252,26 +252,82 @@ impl PrivateStateProvider for ScriptedPrivateState {
     }
 }
 
-/// Proof provider that returns the input bytes verbatim — the
-/// "proven" output is the unproven input. Useful when the test only
-/// cares about the submit pipeline, not the actual proof.
+/// Proving provider that panics if any preimage actually needs
+/// proving — the offline tests we use it with build empty deploy
+/// txs that contain no proof preimages, so the trait methods are
+/// never reached. The presence of the impl is enough to satisfy the
+/// `Transaction::prove` signature and to promote the type marker
+/// from `ProofPreimageMarker` to `ProofMarker`.
+struct NoopProver;
+impl midnight_transient_crypto::proofs::ProvingProvider for NoopProver {
+    async fn check(
+        &self,
+        _: &midnight_transient_crypto::proofs::ProofPreimage,
+    ) -> std::result::Result<Vec<Option<usize>>, anyhow::Error> {
+        Err(anyhow::anyhow!(
+            "NoopProver::check called — the test transaction unexpectedly contains a proof preimage"
+        ))
+    }
+    async fn prove(
+        self,
+        _: &midnight_transient_crypto::proofs::ProofPreimage,
+        _: Option<midnight_transient_crypto::curve::Fr>,
+    ) -> std::result::Result<midnight_transient_crypto::proofs::Proof, anyhow::Error> {
+        Err(anyhow::anyhow!(
+            "NoopProver::prove called — the test transaction unexpectedly contains a proof preimage"
+        ))
+    }
+    fn split(&mut self) -> Self {
+        NoopProver
+    }
+}
+
+/// Proof provider for offline tests. Drives `Transaction::prove`
+/// with [`NoopProver`] — works for any unproven tx whose proof
+/// preimage list is empty (deploys of stateless contracts, the
+/// maintenance-tx flows, etc.). Returns a real
+/// `Transaction<Signature, ProofMarker, PedersenRandomness>` so the
+/// downstream typed-phase pipeline accepts it.
 #[derive(Debug)]
 pub struct PassThroughProof;
 #[async_trait]
 impl ProofProvider for PassThroughProof {
-    async fn prove_tx(&self, b: Vec<u8>, _: &ProveTxConfig) -> Result<Vec<u8>> {
-        Ok(b)
+    async fn prove_tx(
+        &self,
+        tx: crate::tx_phase::UnprovenTx,
+        _: &ProveTxConfig,
+    ) -> Result<crate::tx_phase::ProvenTx> {
+        let cost_model = &midnight_onchain_runtime::cost_model::INITIAL_COST_MODEL;
+        let proven = tx
+            .into_inner()
+            .prove(NoopProver, cost_model)
+            .await
+            .map_err(|e| {
+                crate::error::ContractRuntimeError::Proving(format!(
+                    "PassThroughProof::prove_tx: {e:?}"
+                ))
+            })?;
+        Ok(crate::tx_phase::ProvenTx::new(proven))
     }
 }
 
-/// Wallet provider that returns the input bytes verbatim. Same
-/// rationale as [`PassThroughProof`].
+/// Wallet provider that seals the proven tx with a deterministic rng.
+/// No coin balancing — for offline tests that don't carry zswap/dust
+/// legs.
 #[derive(Debug)]
 pub struct PassThroughWallet;
 #[async_trait]
 impl WalletProvider for PassThroughWallet {
-    async fn balance_tx(&self, b: Vec<u8>, _: Option<i64>) -> Result<Vec<u8>> {
-        Ok(b)
+    async fn balance_tx(
+        &self,
+        tx: crate::tx_phase::ProvenTx,
+        _: Option<i64>,
+    ) -> Result<crate::tx_phase::FinalizedTx> {
+        use rand::SeedableRng;
+        let sealed = tx
+            .into_inner()
+            .seal(rand::rngs::StdRng::seed_from_u64(0xfeed_face));
+        Ok(crate::tx_phase::FinalizedTx::new(sealed))
     }
     fn coin_public_key(&self) -> CoinPublicKey {
         CoinPublicKey([0; 32])
@@ -287,7 +343,7 @@ impl WalletProvider for PassThroughWallet {
 pub struct StubMidnight;
 #[async_trait]
 impl MidnightProvider for StubMidnight {
-    async fn submit_tx(&self, _: Vec<u8>) -> Result<TransactionId> {
+    async fn submit_tx(&self, _: crate::tx_phase::FinalizedTx) -> Result<TransactionId> {
         Ok(TransactionId::new("0xtxid"))
     }
 }

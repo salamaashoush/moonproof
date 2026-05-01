@@ -36,11 +36,10 @@ use std::sync::Arc;
 
 use midnight_base_crypto::signatures::SigningKey;
 use midnight_base_crypto::time::Timestamp;
-use midnight_serialize::tagged_serialize;
 use midnight_storage::db::InMemoryDB;
 use rand::{CryptoRng, Rng};
 
-use crate::error::{ContractRuntimeError, Result};
+use crate::error::Result;
 use crate::executable::ConstructorContext;
 use crate::fee_balancing::{apply_fee_balancing, FeeBalancingConfig};
 use crate::ir::witnesses::Witnesses;
@@ -234,12 +233,10 @@ where
         tx
     };
 
-    // (4) Serialize for the proof provider.
-    let mut unproven_tx_bytes = Vec::with_capacity(4096);
-    tagged_serialize(&tx, &mut unproven_tx_bytes).map_err(|e| ContractRuntimeError::Serialize {
-        context: "unproven_deploy_tx::tagged_serialize",
-        source: e,
-    })?;
+    // (4) Wrap the typed transaction. Bytes form is computed lazily
+    // on demand (and cached) — internal phase boundaries no longer
+    // serialize between hops.
+    let unproven_tx = crate::tx_phase::UnprovenTx::new(tx);
 
     // (5) Build new-coins list — for the counter and other non-zswap
     // contracts this is empty. When the contract mints / produces
@@ -257,7 +254,7 @@ where
             signing_key: options.signing_key,
             initial_private_state: init.initial_private_state,
             initial_zswap_local_state: init.initial_zswap_local_state,
-            unproven_tx_bytes,
+            unproven_tx: Some(unproven_tx),
             new_coins,
         },
     })
@@ -306,8 +303,15 @@ mod tests {
         .expect("deploy tx build must succeed");
 
         assert_ne!(data.public.contract_address.0 .0, [0u8; 32]);
-        assert!(!data.private.unproven_tx_bytes.is_empty());
-        assert!(data.private.unproven_tx_bytes.len() > 32);
+        let bytes = data
+            .private
+            .unproven_tx
+            .as_ref()
+            .expect("create_unproven_deploy_tx populates unproven_tx")
+            .to_tagged_bytes()
+            .expect("serialize unproven tx");
+        assert!(!bytes.is_empty());
+        assert!(bytes.len() > 32);
         assert!(data.private.new_coins.is_empty());
     }
 
@@ -327,12 +331,19 @@ mod tests {
         .await
         .unwrap();
 
+        let bytes = data
+            .private
+            .unproven_tx
+            .as_ref()
+            .expect("create_unproven_deploy_tx populates unproven_tx")
+            .to_tagged_bytes()
+            .unwrap();
         let _tx: midnight_ledger::structure::Transaction<
             midnight_base_crypto::signatures::Signature,
             midnight_ledger::structure::ProofPreimageMarker,
             midnight_transient_crypto::commitment::PedersenRandomness,
             InMemoryDB,
-        > = midnight_serialize::tagged_deserialize(&mut data.private.unproven_tx_bytes.as_slice())
+        > = midnight_serialize::tagged_deserialize(&mut bytes.as_slice())
             .expect("unproven tx bytes must round-trip through tagged_deserialize");
     }
 
@@ -355,13 +366,19 @@ mod tests {
         .await
         .unwrap();
 
+        let bytes = data
+            .private
+            .unproven_tx
+            .as_ref()
+            .expect("create_unproven_deploy_tx populates unproven_tx")
+            .to_tagged_bytes()
+            .unwrap();
         let tx: midnight_ledger::structure::Transaction<
             midnight_base_crypto::signatures::Signature,
             midnight_ledger::structure::ProofPreimageMarker,
             midnight_transient_crypto::commitment::PedersenRandomness,
             InMemoryDB,
-        > = midnight_serialize::tagged_deserialize(&mut data.private.unproven_tx_bytes.as_slice())
-            .unwrap();
+        > = midnight_serialize::tagged_deserialize(&mut bytes.as_slice()).unwrap();
 
         let ledger_state: LedgerState<InMemoryDB> = LedgerState::new("local-test");
         let mut strictness = WellFormedStrictness::default();

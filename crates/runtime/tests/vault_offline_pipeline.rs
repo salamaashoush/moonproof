@@ -174,7 +174,7 @@ async fn deposit_call_runs_end_to_end_and_tx_round_trips() {
         midnight_ledger::structure::ProofPreimageMarker,
         midnight_transient_crypto::commitment::PedersenRandomness,
         InMemoryDB,
-    > = midnight_serialize::tagged_deserialize(&mut data.tx.unproven_tx_bytes.as_slice())
+    > = midnight_serialize::tagged_deserialize(&mut data.tx.unproven_tx.to_tagged_bytes().unwrap().as_slice())
         .expect("vault deposit tx must round-trip through tagged_deserialize");
 
     // The deposit's output is contract-recipient, so it lands in

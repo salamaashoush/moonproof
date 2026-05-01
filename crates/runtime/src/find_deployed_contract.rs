@@ -318,7 +318,7 @@ where
             initial_zswap_local_state: crate::utils::zswap_utils::CompactZswapLocalState::empty(
                 crate::types::CoinPublicKey([0u8; 32]),
             ),
-            unproven_tx_bytes: Vec::new(),
+            unproven_tx: None,
             new_coins: Vec::new(),
         },
     };

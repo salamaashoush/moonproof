@@ -123,11 +123,10 @@ pub struct TransactionContextImpl<PS, R> {
     options: ScopedTransactionOptions,
     cached_states: Mutex<Option<(CachedStateIdentity, CachedStates<PS>)>>,
     current_unsubmitted_call: Mutex<LastUnsubmittedCallSlot<PS, R>>,
-    /// Each merged call's tagged-serialized unproven tx bytes are
-    /// pushed onto this queue. On submit, they are deserialized,
-    /// merged via `Transaction::merge`, and the result is fed into
-    /// [`submit_tx`].
-    accumulated_tx_bytes: Mutex<Vec<Vec<u8>>>,
+    /// Each merged call's typed unproven transaction is pushed onto
+    /// this queue. On submit, they are merged via
+    /// `Transaction::merge` and the result is fed into [`submit_tx`].
+    accumulated_unproven_txs: Mutex<Vec<crate::tx_phase::UnprovenTx>>,
     /// Circuit ids of every merged call — preserved in order. Empty
     /// for an unused scope.
     accumulated_circuit_ids: Mutex<Vec<CircuitId>>,
@@ -143,7 +142,7 @@ impl<PS: Clone, R: Clone> TransactionContextImpl<PS, R> {
             options,
             cached_states: Mutex::new(None),
             current_unsubmitted_call: Mutex::new(None),
-            accumulated_tx_bytes: Mutex::new(Vec::new()),
+            accumulated_unproven_txs: Mutex::new(Vec::new()),
             accumulated_circuit_ids: Mutex::new(Vec::new()),
         }
     }
@@ -251,10 +250,10 @@ impl<PS: Clone, R: Clone> TransactionContextImpl<PS, R> {
             cached.private_state = Some(call_data.result.private.next_private_state.clone());
         }
 
-        self.accumulated_tx_bytes
+        self.accumulated_unproven_txs
             .lock()
             .unwrap()
-            .push(call_data.tx.unproven_tx_bytes.clone());
+            .push(call_data.tx.unproven_tx.clone());
         self.accumulated_circuit_ids
             .lock()
             .unwrap()
@@ -291,17 +290,17 @@ impl<PS: Clone, R: Clone> TransactionContextImpl<PS, R> {
                 message: "No calls were submitted.".to_owned(),
             })?;
 
-        let chunks = self.accumulated_tx_bytes.lock().unwrap().clone();
+        let chunks = self.accumulated_unproven_txs.lock().unwrap().clone();
         let circuit_ids = self.accumulated_circuit_ids.lock().unwrap().clone();
-        let merged_bytes = merge_unproven_tx_chunks(&chunks)?;
+        let merged = merge_unproven_tx_chunks(chunks)?;
 
         let submit_opts = SubmitTxOptions {
-            unproven_tx_bytes: merged_bytes,
+            unproven_tx: merged,
             circuit_ids: Some(circuit_ids.clone()),
             prove_config: crate::providers::ProveTxConfig::default(),
             ttl_ms: None,
         };
-        let finalized = submit_tx(&self.providers, &submit_opts).await?;
+        let finalized = submit_tx(&self.providers, submit_opts).await?;
         if !finalized.status.is_success() {
             return Err(ContractRuntimeError::Contracts(
                 ContractsError::call_tx_failed(finalized, circuit_ids),
@@ -418,52 +417,30 @@ fn wrap_with_scope_name(
 /// into one, via `Transaction::merge`. Returns the first chunk
 /// verbatim if there's only one; errors if `chunks` is empty or if
 /// any chunk fails to deserialize.
-fn merge_unproven_tx_chunks(chunks: &[Vec<u8>]) -> Result<Vec<u8>> {
-    use midnight_base_crypto::signatures::Signature;
-    use midnight_ledger::structure::{ProofPreimageMarker, Transaction};
-    use midnight_serialize::{tagged_deserialize, tagged_serialize};
-    use midnight_storage::db::InMemoryDB;
-    use midnight_transient_crypto::commitment::PedersenRandomness;
-
+fn merge_unproven_tx_chunks(
+    chunks: Vec<crate::tx_phase::UnprovenTx>,
+) -> Result<crate::tx_phase::UnprovenTx> {
     if chunks.is_empty() {
         return Err(ContractRuntimeError::Provider {
             provider: "scoped_transaction",
             message: "merge: no unproven tx chunks to merge".to_owned(),
         });
     }
-    if chunks.len() == 1 {
-        return Ok(chunks[0].clone());
+    let mut iter = chunks.into_iter();
+    let first = iter.next().expect("non-empty checked above");
+    if iter.len() == 0 {
+        return Ok(first);
     }
-    let mut iter = chunks.iter();
-    let first = iter.next().unwrap();
-    let mut merged: Transaction<Signature, ProofPreimageMarker, PedersenRandomness, InMemoryDB> =
-        tagged_deserialize(&mut first.as_slice()).map_err(|e| {
-            ContractRuntimeError::Deserialize {
-                context: "scoped_transaction::merge first chunk",
-                source: e,
-            }
-        })?;
+    let mut merged = first.into_inner();
     for next in iter {
-        let next_tx: Transaction<Signature, ProofPreimageMarker, PedersenRandomness, InMemoryDB> =
-            tagged_deserialize(&mut next.as_slice()).map_err(|e| {
-                ContractRuntimeError::Deserialize {
-                    context: "scoped_transaction::merge subsequent chunk",
-                    source: e,
-                }
-            })?;
         merged = merged
-            .merge(&next_tx)
+            .merge(&next.into_inner())
             .map_err(|e| ContractRuntimeError::Provider {
                 provider: "scoped_transaction",
                 message: format!("Transaction::merge failed: {e}"),
             })?;
     }
-    let mut out = Vec::with_capacity(first.len() * chunks.len());
-    tagged_serialize(&merged, &mut out).map_err(|e| ContractRuntimeError::Serialize {
-        context: "scoped_transaction::merge",
-        source: e,
-    })?;
-    Ok(out)
+    Ok(crate::tx_phase::UnprovenTx::new(merged))
 }
 
 #[allow(dead_code)]
@@ -546,10 +523,24 @@ mod tests {
                 },
             },
             tx: UnsubmittedTxData {
-                unproven_tx_bytes: Vec::new(),
+                unproven_tx: empty_unproven_tx(),
                 new_coins: Vec::new(),
             },
         }
+    }
+
+    /// Empty pre-prove transaction — convenience for the tests that
+    /// don't care about tx contents, only about the wiring of the
+    /// scoped-transaction context around them.
+    fn empty_unproven_tx() -> crate::tx_phase::UnprovenTx {
+        use midnight_ledger::structure::Transaction;
+        let tx: Transaction<
+            midnight_base_crypto::signatures::Signature,
+            midnight_ledger::structure::ProofPreimageMarker,
+            midnight_transient_crypto::commitment::PedersenRandomness,
+            midnight_storage::db::InMemoryDB,
+        > = Transaction::from_intents("local-test", midnight_storage::storage::HashMap::new());
+        crate::tx_phase::UnprovenTx::new(tx)
     }
 
     fn make_ctx() -> Arc<TransactionContextImpl<Value, Value>> {

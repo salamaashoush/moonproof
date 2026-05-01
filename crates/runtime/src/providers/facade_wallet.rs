@@ -26,14 +26,9 @@
 //!   `pallet_midnight.send_mn_transaction` extrinsic accepts.
 
 use async_trait::async_trait;
-use midnight_base_crypto::signatures::Signature;
-use midnight_ledger::structure::{ProofMarker, Transaction};
-use midnight_serialize::{tagged_deserialize, tagged_serialize};
-use midnight_storage::db::InMemoryDB;
-use midnight_transient_crypto::commitment::{PedersenRandomness, PureGeneratorPedersen};
 use rand::rngs::OsRng;
 
-use crate::error::{ContractRuntimeError, Result};
+use crate::error::Result;
 use crate::providers::wallet::WalletProvider;
 use crate::types::{CoinPublicKey, EncPublicKey};
 
@@ -71,23 +66,13 @@ impl FacadeWalletProvider {
 
 #[async_trait]
 impl WalletProvider for FacadeWalletProvider {
-    async fn balance_tx(&self, unbound_tx_bytes: Vec<u8>, _ttl_ms: Option<i64>) -> Result<Vec<u8>> {
-        // Deserialize the proven, not-yet-sealed transaction.
-        let proven: Transaction<Signature, ProofMarker, PedersenRandomness, InMemoryDB> =
-            tagged_deserialize(&mut unbound_tx_bytes.as_slice()).map_err(|e| {
-                ContractRuntimeError::Deserialize {
-                    context: "FacadeWalletProvider::balance_tx(proven)",
-                    source: e,
-                }
-            })?;
-        let sealed: Transaction<Signature, ProofMarker, PureGeneratorPedersen, InMemoryDB> =
-            proven.seal(OsRng);
-        let mut out = Vec::with_capacity(unbound_tx_bytes.len());
-        tagged_serialize(&sealed, &mut out).map_err(|e| ContractRuntimeError::Serialize {
-            context: "FacadeWalletProvider::balance_tx(serialize sealed)",
-            source: e,
-        })?;
-        Ok(out)
+    async fn balance_tx(
+        &self,
+        tx: crate::tx_phase::ProvenTx,
+        _ttl_ms: Option<i64>,
+    ) -> Result<crate::tx_phase::FinalizedTx> {
+        let sealed = tx.into_inner().seal(OsRng);
+        Ok(crate::tx_phase::FinalizedTx::new(sealed))
     }
 
     fn coin_public_key(&self) -> CoinPublicKey {
@@ -125,10 +110,8 @@ mod tests {
         assert_send_sync::<FacadeWalletProvider>();
     }
 
-    #[tokio::test]
-    async fn balance_tx_rejects_garbage_input() {
-        let p = FacadeWalletProvider::zero_keys();
-        let err = p.balance_tx(vec![0u8; 3], None).await.unwrap_err();
-        matches!(err, ContractRuntimeError::Deserialize { .. });
-    }
+    // The pre-Phase-3 test that asserted balance_tx rejects garbage
+    // bytes is structurally obsolete — `balance_tx` now takes a typed
+    // [`ProvenTx`], so malformed-input rejection is enforced at the
+    // type system level, not at runtime.
 }

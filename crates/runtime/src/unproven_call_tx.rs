@@ -22,7 +22,6 @@ use std::collections::HashMap;
 use midnight_base_crypto::time::Timestamp;
 use midnight_ledger::structure::Transaction;
 use midnight_onchain_runtime::state::ContractState;
-use midnight_serialize::tagged_serialize;
 use midnight_storage::db::InMemoryDB;
 use rand::{CryptoRng, Rng};
 
@@ -306,11 +305,7 @@ where
         tx
     };
 
-    let mut unproven_tx_bytes = Vec::with_capacity(4096);
-    tagged_serialize(&tx, &mut unproven_tx_bytes).map_err(|e| ContractRuntimeError::Serialize {
-        context: "unproven_call_tx::tagged_serialize",
-        source: e,
-    })?;
+    let unproven_tx = crate::tx_phase::UnprovenTx::new(tx);
 
     // (5) `new_coins`: the subset of the circuit's emitted outputs
     // that are addressed to the calling wallet's coin public key.
@@ -336,7 +331,7 @@ where
             },
         },
         tx: UnsubmittedTxData {
-            unproven_tx_bytes,
+            unproven_tx,
             new_coins,
         },
     })
@@ -518,7 +513,8 @@ mod tests {
         .await
         .expect("call tx build should succeed");
 
-        assert!(!data.tx.unproven_tx_bytes.is_empty());
+        let bytes = data.tx.unproven_tx.to_tagged_bytes().unwrap();
+        assert!(!bytes.is_empty());
         assert!(data.tx.new_coins.is_empty());
         let mut next_bytes = Vec::new();
         midnight_serialize::tagged_serialize(
@@ -587,12 +583,13 @@ mod tests {
         .await
         .unwrap();
 
+        let bytes = data.tx.unproven_tx.to_tagged_bytes().unwrap();
         let _tx: Transaction<
             midnight_base_crypto::signatures::Signature,
             midnight_ledger::structure::ProofPreimageMarker,
             midnight_transient_crypto::commitment::PedersenRandomness,
             InMemoryDB,
-        > = midnight_serialize::tagged_deserialize(&mut data.tx.unproven_tx_bytes.as_slice())
+        > = midnight_serialize::tagged_deserialize(&mut bytes.as_slice())
             .expect("unproven call tx bytes must tagged_deserialize");
     }
 }
