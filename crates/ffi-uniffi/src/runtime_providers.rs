@@ -694,7 +694,7 @@ pub trait WalletProviderDelegate: Send + Sync {
 
 pub(crate) struct WalletProviderAdapter {
     inner: Box<dyn WalletProviderDelegate>,
-    /// Cached coin / encryption keys — the runtime trait exposes them
+    /// Cached coin / encryption keys — the runtime interface exposes them
     /// as synchronous getters but UniFFI callback interfaces only
     /// permit `async fn`. The bundle constructor primes the cache once
     /// during construction; the synchronous getters return the cached
@@ -1536,7 +1536,7 @@ impl LoggerProvider {
 
 /// Set of providers needed for transaction construction and
 /// submission. Mirrors [`moonproof_runtime::ContractProviders`]; the
-/// FFI form holds an `Arc<RustContractProviders>` constructed once at
+/// FFI form holds the bundle constructed once at
 /// build time so the entry-point free functions can accept it cheaply.
 #[derive(uniffi::Object)]
 pub struct ContractProviders {

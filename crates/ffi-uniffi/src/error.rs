@@ -50,7 +50,7 @@ pub enum BuildError {
 // SigningError — local to the FFI crate (no underlying Rust source).
 // ---------------------------------------------------------------------------
 
-/// Errors a host signer can surface back to the Rust core.
+/// Errors a host signer can surface back to the runtime.
 #[derive(Debug, Error, uniffi::Error)]
 pub enum SigningError {
     /// Host signer explicitly refused (user cancelled, KMS denied,

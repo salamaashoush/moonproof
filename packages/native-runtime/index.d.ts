@@ -124,7 +124,7 @@ export declare class MidnightProvider {
 /** Per-`PrivateStateId` state + per-contract-address signing-key store. */
 export declare class PrivateStateProvider {
   /**
-   * Wrap host-implemented async delegate (one per trait method).
+   * Wrap host-implemented async delegate (one per interface method).
    * Each callback's signature matches the matching method on the
    * runtime trait (see `crates/runtime/src/providers/private_state.rs`).
    */
@@ -171,7 +171,7 @@ export declare class ProvenTx {
 /** Public-data provider — read-only chain queries + watch helpers. */
 export declare class PublicDataProvider {
   /**
-   * Wrap host-implemented async delegate (one per trait method).
+   * Wrap host-implemented async delegate (one per interface method).
    * The two stream methods on the runtime trait
    * (`contract_state_stream` / `unshielded_balances_stream`) are
    * not exposed — hosts that need streams use the typed indexer
