@@ -44,6 +44,10 @@ pub async fn start_embedded_server(
         .route("/fetch-params/{k}", get(handlers::fetch_params))
         // Intercepted prove endpoint — requires user approval
         .route("/prove", post(interceptor::prove_with_approval))
+        // Whole-tx prove (deprecated upstream but kept for SDK compat).
+        // Not gated through the UI — TODO: route through interceptor
+        // once whole-tx approval semantics are designed.
+        .route("/prove-tx", post(handlers::prove_tx))
         .layer(CorsLayer::permissive())
         .with_state(embedded);
 

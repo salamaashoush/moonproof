@@ -152,14 +152,12 @@ pub async fn prove(State(state): State<AppState>, body: Bytes) -> impl IntoRespo
 
     let preimage = ppi_versioned.inner().clone();
 
-    let engine = state.engine.clone();
-    let handle = tokio::runtime::Handle::current();
-    match tokio::task::spawn_blocking(move || {
-        handle.block_on(engine.prove_preimage(&preimage, proving_key_material, binding_input))
-    })
-    .await
+    match state
+        .engine
+        .prove_preimage(&preimage, proving_key_material, binding_input)
+        .await
     {
-        Ok(Ok(result)) => {
+        Ok(result) => {
             // Wrap in ProofVersioned::V2 to match official response format
             let proof_versioned = ProofVersioned::V2(Proof(result.proof));
             let mut response = Vec::new();
@@ -178,13 +176,31 @@ pub async fn prove(State(state): State<AppState>, body: Bytes) -> impl IntoRespo
                 }
             }
         }
-        Ok(Err(e)) => {
+        Err(e) => {
             error!("Prove failed: {e}");
             (StatusCode::BAD_REQUEST, format!("{e}")).into_response()
         }
+    }
+}
+
+/// POST /prove-tx — Prove an entire `Transaction` in one call.
+///
+/// Thin HTTP wrapper around [`ProverEngine::prove_tx_bytes`] — payload
+/// shape, dispatch, semaphore-bounded rayon-pool concurrency, and
+/// serialization all live in the prover crate so the embedded app
+/// server reuses the same code path. Mirrors upstream
+/// `midnight-ledger/proof-server`'s `prove_transaction` endpoint.
+/// Marked deprecated upstream (cost-model hard-coded to
+/// `INITIAL_TRANSACTION_COST_MODEL`); kept for SDK compatibility.
+pub async fn prove_tx(State(state): State<AppState>, body: Bytes) -> impl IntoResponse {
+    match state.engine.prove_tx_bytes(&body).await {
+        Ok(response) => {
+            info!(proof_size = response.len(), "Tx proved");
+            (StatusCode::OK, response).into_response()
+        }
         Err(e) => {
-            error!("Task join error: {e}");
-            (StatusCode::INTERNAL_SERVER_ERROR, format!("{e}")).into_response()
+            error!("prove-tx failed: {e}");
+            (StatusCode::BAD_REQUEST, format!("{e}")).into_response()
         }
     }
 }

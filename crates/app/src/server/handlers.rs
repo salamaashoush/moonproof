@@ -11,7 +11,7 @@ use moonproof_prover::{
     WrappedIr,
 };
 use tokio::sync::mpsc;
-use tracing::error;
+use tracing::{error, info};
 
 use crate::state::IncomingRequest;
 
@@ -116,6 +116,29 @@ pub async fn check_proof(body: Bytes) -> impl IntoResponse {
             }
         }
         Err(e) => (StatusCode::BAD_REQUEST, format!("{e}")).into_response(),
+    }
+}
+
+/// POST /prove-tx — Prove a whole `Transaction` in one call.
+///
+/// Thin HTTP wrapper around [`ProverEngine::prove_tx_bytes`] — payload
+/// shape, dispatch, semaphore-bounded rayon-pool concurrency, and
+/// serialization all live in the prover crate so the standalone
+/// proof-server reuses the same code path. Upstream marks this
+/// deprecated; kept for SDK compatibility.
+///
+/// TODO: route through the UI interceptor once whole-tx approval
+/// semantics are designed.
+pub async fn prove_tx(State(state): State<EmbeddedState>, body: Bytes) -> impl IntoResponse {
+    match state.engine.prove_tx_bytes(&body).await {
+        Ok(response) => {
+            info!(proof_size = response.len(), "Tx proved");
+            (StatusCode::OK, response).into_response()
+        }
+        Err(e) => {
+            error!("prove-tx failed: {e}");
+            (StatusCode::BAD_REQUEST, format!("{e}")).into_response()
+        }
     }
 }
 

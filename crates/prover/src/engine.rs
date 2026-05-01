@@ -4,17 +4,35 @@
 //! the upstream proof-server) into a high-level API compatible with
 //! Compact compiler output.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Instant;
 
 use midnight_base_crypto::data_provider::MidnightDataProvider;
+use midnight_base_crypto::signatures::Signature;
+use midnight_ledger::structure::{
+    ProofMarker, ProofPreimageMarker, Transaction, INITIAL_TRANSACTION_COST_MODEL,
+};
+use midnight_serialize::{tagged_deserialize, tagged_serialize};
+use midnight_storage::db::InMemoryDB;
+use midnight_transient_crypto::commitment::PedersenRandomness;
 use midnight_transient_crypto::curve::Fr;
 use midnight_transient_crypto::proofs::{KeyLocation, ProofPreimage, ProvingKeyMaterial, Resolver};
 use tracing::{debug, info};
 
 use crate::error::ProverError;
+use crate::provider::EngineProvingProvider;
 use crate::resolver::BuiltinResolver;
 use crate::versioned_ir::{parse_zkir_json, prove as versioned_prove, VersionedIr};
+
+/// Tagged-binary input/output type for `/prove-tx`. Mirrors upstream
+/// `midnight-ledger/proof-server`'s `TransactionProvePayload`.
+pub type ProveTxInput =
+    (
+        Transaction<Signature, ProofPreimageMarker, PedersenRandomness, InMemoryDB>,
+        HashMap<String, ProvingKeyMaterial>,
+    );
+pub type ProveTxOutput = Transaction<Signature, ProofMarker, PedersenRandomness, InMemoryDB>;
 
 /// Result of a proof generation.
 #[derive(Debug, Clone)]
@@ -39,25 +57,53 @@ pub struct ProofResult {
 ///
 /// Includes built-in key resolution for ZSwap and Dust circuits,
 /// matching the official Midnight proof server behavior.
+///
+/// # Concurrency model
+///
+/// Proof generation is CPU-bound. Per Tokio team guidance
+/// (https://ryhl.io/blog/async-what-is-blocking/), CPU work belongs on
+/// a thread pool sized to the number of cores, not Tokio's blocking
+/// pool (~512 threads — fine for I/O, ruinous for CPU). Internally
+/// every proof entry point dispatches via [`rayon::spawn`] + a
+/// [`tokio::sync::oneshot`] handoff, gated by an
+/// `Arc<tokio::sync::Semaphore>` sized to `num_cpus` so concurrent
+/// requests queue rather than fork unbounded prover instances.
+///
+/// `ProverEngine` is `Send + Sync` and cheap to clone via `Arc`.
 pub struct ProverEngine {
     params: Arc<MidnightDataProvider>,
+    /// Backpressure for in-flight proof jobs. Permits = num_cpus.
+    /// Prevents thread blowup under concurrent prove load.
+    proving_semaphore: Arc<tokio::sync::Semaphore>,
 }
 
 impl std::fmt::Debug for ProverEngine {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("ProverEngine")
             .field("params_dir", &self.params.dir)
+            .field("max_concurrent_proofs", &self.proving_semaphore.available_permits())
             .finish()
     }
 }
 
 impl ProverEngine {
     /// Creates a new `ProverEngine` with the given data provider.
+    /// Concurrent proof slots default to `num_cpus`.
     ///
     /// `MidnightDataProvider` handles downloading and caching SRS files
     /// from the Midnight S3 bucket automatically.
     pub fn new(params: Arc<MidnightDataProvider>) -> Self {
-        Self { params }
+        Self::with_concurrency(params, num_cpus::get().max(1))
+    }
+
+    /// Creates a `ProverEngine` with an explicit concurrent-proof
+    /// cap. `max_concurrent` is clamped to at least 1.
+    pub fn with_concurrency(params: Arc<MidnightDataProvider>, max_concurrent: usize) -> Self {
+        let permits = max_concurrent.max(1);
+        Self {
+            params,
+            proving_semaphore: Arc::new(tokio::sync::Semaphore::new(permits)),
+        }
     }
 
     /// Creates a `ProverEngine` with default settings.
@@ -71,9 +117,7 @@ impl ProverEngine {
             Vec::new(),
         )
         .map_err(|e| ProverError::SrsLoad(format!("Failed to init data provider: {e}")))?;
-        Ok(Self {
-            params: Arc::new(provider),
-        })
+        Ok(Self::new(Arc::new(provider)))
     }
 
     /// Returns the data provider.
@@ -112,7 +156,28 @@ impl ProverEngine {
     /// - Client-provided key material takes priority
     /// - Built-in keys (ZSwap spend/output/sign, Dust spend) are resolved
     ///   from `MidnightDataProvider` when no key material is provided
+    ///
+    /// CPU-heavy work (the actual proof gen) runs on the rayon pool
+    /// via [`Self::dispatch_cpu`]; the async resolver inside it gets
+    /// driven via the surrounding tokio runtime handle.
     pub async fn prove_preimage(
+        self: &Arc<Self>,
+        preimage: &ProofPreimage,
+        proving_key_material: Option<ProvingKeyMaterial>,
+        binding_input: Option<Fr>,
+    ) -> Result<ProofResult, ProverError> {
+        let me = Arc::clone(self);
+        let preimage = preimage.clone();
+        self.dispatch_cpu(move || async move {
+            me.prove_preimage_inner(&preimage, proving_key_material, binding_input)
+                .await
+        })
+        .await
+    }
+
+    /// Inner sync-async work for [`Self::prove_preimage`]. Runs on the
+    /// rayon thread; never call from outside [`Self::dispatch_cpu`].
+    async fn prove_preimage_inner(
         &self,
         preimage: &ProofPreimage,
         proving_key_material: Option<ProvingKeyMaterial>,
@@ -127,10 +192,7 @@ impl ProverEngine {
 
         // We need the resolved key material's `ir_source` bytes to
         // sniff the ZKIR version (v2 vs v3) before dispatching
-        // `ProofPreimage::prove::<Z>`. Fetch the same material
-        // `ProofPreimage::prove` would resolve internally — either
-        // the caller-provided inline blob, or a built-in lookup
-        // matching `preimage.key_location`.
+        // `ProofPreimage::prove::<Z>`.
         let probe_material = if let Some(km) = proving_key_material.clone() {
             km
         } else {
@@ -161,7 +223,7 @@ impl ProverEngine {
         .await?;
 
         let duration_ms = start.elapsed().as_millis() as u64;
-        let k = 0; // k is embedded in the proof key, not easily accessible here
+        let k = 0;
 
         info!(duration_ms, proof_size = proof.0.len(), "Proof generated");
 
@@ -191,6 +253,89 @@ impl ProverEngine {
         preimage: &ProofPreimage,
     ) -> Result<Vec<Option<usize>>, ProverError> {
         ir.check(preimage)
+    }
+
+    /// Prove an entire `Transaction` in one call. Mirrors the upstream
+    /// `midnight-ledger/proof-server`'s `prove_transaction` endpoint
+    /// shape — accepts the unproven tx + a `key_location → ProvingKeyMaterial`
+    /// map, returns the proven tx.
+    ///
+    /// Per-circuit `ProofPreimage`s inside the tx are walked through
+    /// [`EngineProvingProvider`], which already does v2/v3 ZKIR
+    /// dispatch per circuit, so the same call works against either
+    /// flavor (mixed-version transactions included).
+    ///
+    /// Proof gen runs on the rayon CPU pool via [`Self::dispatch_cpu`].
+    pub async fn prove_tx(
+        self: &Arc<Self>,
+        tx: Transaction<Signature, ProofPreimageMarker, PedersenRandomness, InMemoryDB>,
+        contract_keys: HashMap<String, ProvingKeyMaterial>,
+    ) -> Result<ProveTxOutput, ProverError> {
+        let me = Arc::clone(self);
+        self.dispatch_cpu(move || async move {
+            let provider =
+                EngineProvingProvider::new(Arc::clone(&me)).with_contract_keys(contract_keys);
+            let cost_model = INITIAL_TRANSACTION_COST_MODEL.runtime_cost_model.clone();
+            tx.prove(provider, &cost_model)
+                .await
+                .map_err(|e| ProverError::Proving(format!("prove-tx: {e}")))
+        })
+        .await
+    }
+
+    /// Bytes-in / bytes-out wrapper around [`Self::prove_tx`] — the
+    /// shape every server frontend needs. Decodes the tagged payload,
+    /// proves, encodes the proven tx as tagged binary.
+    ///
+    /// On the wire this matches the upstream proof-server `/prove-tx`
+    /// endpoint byte-for-byte.
+    pub async fn prove_tx_bytes(self: &Arc<Self>, payload: &[u8]) -> Result<Vec<u8>, ProverError> {
+        let (tx, contract_keys): ProveTxInput = tagged_deserialize(payload).map_err(|e| {
+            ProverError::Deserialization(format!("decode prove-tx payload: {e}"))
+        })?;
+        let proven = self.prove_tx(tx, contract_keys).await?;
+        let mut out = Vec::new();
+        tagged_serialize(&proven, &mut out)
+            .map_err(|e| ProverError::Proving(format!("serialize proven tx: {e}")))?;
+        Ok(out)
+    }
+
+    /// Run a CPU-heavy async operation on the rayon pool, with a
+    /// semaphore-bounded concurrency limit, returning the result via
+    /// a `tokio::sync::oneshot` so the caller's async runtime stays
+    /// non-blocked.
+    ///
+    /// Pattern matches the recommendation in
+    /// https://ryhl.io/blog/async-what-is-blocking/ (rayon::spawn +
+    /// tokio::sync::oneshot for CPU-bound async work). The closure
+    /// returns a `Future` because midnight-ledger's `prove` API is
+    /// async (it drives the SRS/key resolver internally); we drive
+    /// that future via `Handle::block_on` *inside* the rayon thread,
+    /// keeping the tokio reactor free for other handlers.
+    async fn dispatch_cpu<F, Fut, T>(self: &Arc<Self>, f: F) -> Result<T, ProverError>
+    where
+        F: FnOnce() -> Fut + Send + 'static,
+        Fut: std::future::Future<Output = Result<T, ProverError>>,
+        T: Send + 'static,
+    {
+        let permit = self
+            .proving_semaphore
+            .clone()
+            .acquire_owned()
+            .await
+            .map_err(|e| ProverError::Proving(format!("acquire prover slot: {e}")))?;
+        let handle = tokio::runtime::Handle::current();
+        let (tx, rx) = tokio::sync::oneshot::channel::<Result<T, ProverError>>();
+        rayon::spawn(move || {
+            // Hold the permit for the duration of the rayon job so
+            // concurrency cap reflects in-flight CPU work, not just
+            // queued futures.
+            let _permit = permit;
+            let result = handle.block_on(f());
+            let _ = tx.send(result);
+        });
+        rx.await
+            .map_err(|e| ProverError::Proving(format!("rayon channel closed before send: {e}")))?
     }
 }
 

@@ -124,6 +124,9 @@ impl MoonproofProver {
     ///   If ProvingKeyMaterial is None, built-in key resolution is used
     ///   for ZSwap and Dust circuits.
     /// @returns Promise<Buffer> - Binary tagged `ProofVersioned`.
+    ///
+    /// CPU dispatch (rayon pool, num_cpus-bounded semaphore) lives in
+    /// [`ProverEngine::prove_preimage`]; this binding awaits directly.
     #[napi]
     pub async fn prove(&self, request_bytes: Buffer) -> Result<Buffer> {
         let (ppi_versioned, key_material, binding_input): (
@@ -133,18 +136,12 @@ impl MoonproofProver {
         ) = tagged_deserialize(&request_bytes[..])
             .map_err(|e| Error::from_reason(format!("Failed to deserialize request: {e}")))?;
 
-        let engine = self.engine.clone();
-
-        let proof_result = run_blocking(move || {
-            let preimage = ppi_versioned.inner();
-            tokio::runtime::Handle::current().block_on(engine.prove_preimage(
-                preimage,
-                key_material,
-                binding_input,
-            ))
-        })
-        .await?
-        .map_err(|e| Error::from_reason(e.to_string()))?;
+        let preimage = ppi_versioned.inner().clone();
+        let proof_result = self
+            .engine
+            .prove_preimage(&preimage, key_material, binding_input)
+            .await
+            .map_err(|e| Error::from_reason(e.to_string()))?;
 
         let proof_versioned = ProofVersioned::V2(Proof(proof_result.proof));
         let mut response = Vec::new();

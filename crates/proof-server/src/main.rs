@@ -58,6 +58,7 @@ async fn main() -> anyhow::Result<()> {
         .route("/k", post(handlers::extract_k))
         .route("/check", post(handlers::check_proof))
         .route("/prove", post(handlers::prove))
+        .route("/prove-tx", post(handlers::prove_tx))
         // SRS management
         .route("/fetch-params/{k}", get(handlers::fetch_params))
         // Extended JSON API for testing/debugging

@@ -206,6 +206,11 @@ napi-derive = "2"
 # Midnight ledger crates (ZKIR v2, crypto, serialization) - from GitHub
 midnight-zkir = { git = "https://github.com/midnightntwrk/midnight-ledger.git", branch = "ledger-8", package = "midnight-zkir" }
 midnight-zkir-v3 = { git = "https://github.com/midnightntwrk/midnight-ledger.git", branch = "ledger-8", package = "midnight-zkir-v3" }
+# Rayon — CPU-pool dispatch for proof gen. Sized to num_cpus rather
+# than tokio's blocking pool (~512 threads), preventing thread blowup
+# under concurrent prove load. Already pulled transitively via
+# midnight-curves; declared here so the prover crate uses it directly.
+rayon = "1"
 midnight-transient-crypto = { git = "https://github.com/midnightntwrk/midnight-ledger.git", branch = "ledger-8", package = "midnight-transient-crypto", features = ["cli"] }
 midnight-base-crypto = { git = "https://github.com/midnightntwrk/midnight-ledger.git", branch = "ledger-8", package = "midnight-base-crypto" }
 midnight-serialize = { git = "https://github.com/midnightntwrk/midnight-ledger.git", branch = "ledger-8", package = "midnight-serialize" }
