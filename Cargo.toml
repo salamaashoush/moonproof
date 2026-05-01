@@ -13,7 +13,6 @@ members = [
     "crates/codegen-rust",
     "crates/codegen-build",
     "crates/test-fixtures",
-    "crates/app",
     "crates/keystore",
     "crates/cli",
     "crates/ffi-uniffi",
@@ -200,9 +199,6 @@ heck = "0.5"
 # Snapshot testing for the codegen emitter — committed expected
 # output per fixture.
 insta = { version = "1", features = ["yaml", "json"] }
-
-# GUI
-dioxus = { version = "0.7", features = ["router"] }
 
 # NAPI
 napi = { version = "2", features = ["napi9", "async", "serde-json"] }
