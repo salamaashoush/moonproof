@@ -81,7 +81,7 @@ export declare class LoggerProvider {
    * callback. Logger calls fire-and-forget; the host's promise is
    * not awaited.
    */
-  static from(log: (arg: LogEvent) => Promise<undefined>): LoggerProvider
+  static from(delegate: (arg: LogEvent) => Promise<undefined>): LoggerProvider
 }
 
 /**
@@ -106,7 +106,7 @@ export declare class MidnightProvider {
    * Wrap a host-implemented async `(finalizedTx) =>
    * Promise<txIdString>` callback.
    */
-  static from(submitTx: (arg: SubmitTxJsArgs) => Promise<string>): MidnightProvider
+  static from(delegate: (arg: SubmitTxJsArgs) => Promise<string>): MidnightProvider
   /**
    * Submit txs via the given Polkadot node WebSocket URL. Default
    * lifecycle wait stage is `InBlock`. Stage strings:
@@ -124,11 +124,11 @@ export declare class MidnightProvider {
 /** Per-`PrivateStateId` state + per-contract-address signing-key store. */
 export declare class PrivateStateProvider {
   /**
-   * Wrap host-implemented async callbacks (one per trait method).
+   * Wrap host-implemented async delegate (one per trait method).
    * Each callback's signature matches the matching method on the
    * runtime trait (see `crates/runtime/src/providers/private_state.rs`).
    */
-  static from(callbacks: PrivateStateProviderCallbacks): PrivateStateProvider
+  static from(delegate: PrivateStateProviderDelegate): PrivateStateProvider
   /**
    * Thread-safe `HashMap`-backed in-memory store. Suitable for
    * tests + short-lived processes; use a host-callback-backed
@@ -148,7 +148,7 @@ export declare class ProofProvider {
    * Wrap a host-implemented async `(unprovenTx, timeoutMs?) =>
    * Promise<provenTx>` callback.
    */
-  static from(proveTx: (arg: ProveTxJsArgs) => Promise<ProvenTxIn>): ProofProvider
+  static from(delegate: (arg: ProveTxJsArgs) => Promise<ProvenTxIn>): ProofProvider
   /**
    * In-process ZK proving via a fresh `ProverEngine::from_env()`.
    * Built-in ZSwap / Dust circuit key resolution is automatic.
@@ -171,13 +171,13 @@ export declare class ProvenTx {
 /** Public-data provider — read-only chain queries + watch helpers. */
 export declare class PublicDataProvider {
   /**
-   * Wrap host-implemented async callbacks (one per trait method).
+   * Wrap host-implemented async delegate (one per trait method).
    * The two stream methods on the runtime trait
    * (`contract_state_stream` / `unshielded_balances_stream`) are
    * not exposed — hosts that need streams use the typed indexer
    * subscription Objects from `@moonproof/native-indexer`.
    */
-  static from(callbacks: PublicDataProviderCallbacks): PublicDataProvider
+  static from(delegate: PublicDataProviderDelegate): PublicDataProvider
   /**
    * Midnight-indexer-backed provider. `base_url` is `http://host:port`
    * (auto-suffixed with `/api/v4/graphql`) or a full GraphQL URL.
@@ -246,7 +246,7 @@ export declare class WalletProvider {
    * Promise<finalizedTx>` callback. Coin / encryption public keys
    * are 32-byte buffers cached at construction.
    */
-  static from(coinPublicKey: Buffer, encryptionPublicKey: Buffer, balanceTx: (arg: BalanceTxJsArgs) => Promise<FinalizedTxIn>): WalletProvider
+  static from(coinPublicKey: Buffer, encryptionPublicKey: Buffer, delegate: (arg: BalanceTxJsArgs) => Promise<FinalizedTxIn>): WalletProvider
   /**
    * Stateless wallet — seals a proven contract tx and exposes the
    * caller's Zswap coin / encryption public keys. Suitable for
@@ -275,7 +275,7 @@ export declare class Witnesses {
  */
 export declare class ZkConfigProvider {
   /**
-   * Wrap host-implemented async callbacks (one per artefact):
+   * Wrap host-implemented async delegate (one per artefact):
    * `get_zkir(circuitId) -> Promise<Buffer>`,
    * `get_prover_key(circuitId) -> Promise<Buffer>`,
    * `get_verifier_key(circuitId) -> Promise<Buffer>`.
@@ -502,7 +502,7 @@ export interface PrivateStateId {
   value: string
 }
 
-export interface PrivateStateProviderCallbacks {
+export interface PrivateStateProviderDelegate {
   setContractAddress: (arg: Buffer) => Promise<undefined>
   set: (arg: SetPrivateStateArgs) => Promise<undefined>
   get: (arg: string) => Promise<Buffer | undefined | null>
@@ -522,7 +522,7 @@ export interface ProverKey {
   bytes: Buffer
 }
 
-export interface PublicDataProviderCallbacks {
+export interface PublicDataProviderDelegate {
   queryContractState: (arg: QueryAddressArgs) => Promise<Buffer | undefined | null>
   queryZswapAndContractState: (arg: QueryAddressArgs) => Promise<ZSwapAndContractState | undefined | null>
   queryDeployContractState: (arg: Buffer) => Promise<Buffer | undefined | null>

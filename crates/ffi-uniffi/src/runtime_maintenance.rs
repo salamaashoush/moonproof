@@ -100,7 +100,7 @@ pub struct SubmitInsertVerifierKeyTxOptions {
 
 /// Install a new verifier key for `circuit_id` at the deployed
 /// contract. Caller must hold the maintenance signing key locally
-/// (in the bundle's `PrivateStateProviderCallback`) and the circuit must not
+/// (in the bundle's `PrivateStateProviderDelegate`) and the circuit must not
 /// already be installed.
 #[uniffi::export(async_runtime = "tokio")]
 pub async fn submit_insert_verifier_key_tx(
@@ -180,7 +180,7 @@ pub struct SubmitReplaceAuthorityTxOptions {
 
 /// Replace the maintenance authority signing key for the deployed
 /// contract. Caller must hold the *current* maintenance signing key
-/// locally; on success the bundle's `PrivateStateProviderCallback` should be
+/// locally; on success the bundle's `PrivateStateProviderDelegate` should be
 /// updated by the host with the new authority's signing key.
 #[uniffi::export(async_runtime = "tokio")]
 pub async fn submit_replace_authority_tx(

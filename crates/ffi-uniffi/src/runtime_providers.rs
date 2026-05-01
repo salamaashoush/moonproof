@@ -43,7 +43,7 @@ use moonproof_runtime::types::{
 };
 
 use crate::runtime::{
-    CircuitId, ContractStateQueryAt, FinalizedTxData, LoggerProviderCallback, LoggerProviderAdapter,
+    CircuitId, ContractStateQueryAt, FinalizedTxData, LoggerProviderDelegate, LoggerProviderAdapter,
     ProverKey, TransactionId, UnshieldedBalance, VerifierKey, ZkConfig, Zkir,
 };
 
@@ -63,7 +63,7 @@ use crate::runtime::{
 // =============================================================================
 
 /// Pre-prove transaction phase handle. The wire form for
-/// [`ProofProviderCallback::prove_tx`]'s input.
+/// [`ProofProviderDelegate::prove_tx`]'s input.
 #[derive(uniffi::Object)]
 pub struct UnprovenTx {
     pub(crate) inner: moonproof_runtime::tx_phase::UnprovenTx,
@@ -101,7 +101,7 @@ impl UnprovenTx {
 }
 
 /// Post-prove, pre-bind transaction phase handle. The wire form for
-/// [`WalletProviderCallback::balance_tx`]'s input and [`ProofProviderCallback::prove_tx`]'s
+/// [`WalletProviderDelegate::balance_tx`]'s input and [`ProofProviderDelegate::prove_tx`]'s
 /// output.
 #[derive(uniffi::Object)]
 pub struct ProvenTx {
@@ -138,7 +138,7 @@ impl ProvenTx {
 }
 
 /// Sealed, wire-format transaction phase handle. The wire form for
-/// [`MidnightProviderCallback::submit_tx`]'s input and [`WalletProviderCallback::balance_tx`]'s
+/// [`MidnightProviderDelegate::submit_tx`]'s input and [`WalletProviderDelegate::balance_tx`]'s
 /// output.
 #[derive(uniffi::Object)]
 pub struct FinalizedTx {
@@ -318,7 +318,7 @@ impl SigningKeyBytes {
     }
 }
 
-/// Per-call configuration for a [`ProofProviderCallback::prove_tx`]
+/// Per-call configuration for a [`ProofProviderDelegate::prove_tx`]
 /// invocation.
 #[derive(Clone, uniffi::Record, Default)]
 pub struct ProveTxConfig {
@@ -342,7 +342,7 @@ impl From<&RustProveTxConfig> for ProveTxConfig {
 }
 
 // =============================================================================
-// PrivateStateProviderCallback DTOs.
+// PrivateStateProviderDelegate DTOs.
 // =============================================================================
 
 #[derive(Clone, Copy, uniffi::Enum)]
@@ -501,7 +501,7 @@ impl ContractStateBytes {
 }
 
 /// Wire-shape triple returned by
-/// [`PublicDataProviderCallback::query_zswap_and_contract_state`]. The
+/// [`PublicDataProviderDelegate::query_zswap_and_contract_state`]. The
 /// midnight types ride as tagged-serialized bytes per the runtime
 /// crate's own `ZSwapAndContractState` definition.
 #[derive(Clone, uniffi::Record)]
@@ -530,7 +530,7 @@ impl ZSwapAndContractState {
 /// like (filesystem, embedded resources, HTTP, etc.).
 #[uniffi::export(callback_interface, async_runtime = "tokio")]
 #[async_trait]
-pub trait ZkConfigProviderCallback: Send + Sync {
+pub trait ZkConfigProviderDelegate: Send + Sync {
     async fn get_zkir(&self, circuit_id: CircuitId) -> Result<Zkir, RuntimeError>;
     async fn get_prover_key(&self, circuit_id: CircuitId) -> Result<ProverKey, RuntimeError>;
     async fn get_verifier_key(&self, circuit_id: CircuitId) -> Result<VerifierKey, RuntimeError>;
@@ -538,11 +538,11 @@ pub trait ZkConfigProviderCallback: Send + Sync {
 }
 
 pub(crate) struct ZkConfigProviderAdapter {
-    inner: Box<dyn ZkConfigProviderCallback>,
+    inner: Box<dyn ZkConfigProviderDelegate>,
 }
 
 impl ZkConfigProviderAdapter {
-    pub(crate) fn new(inner: Box<dyn ZkConfigProviderCallback>) -> Self {
+    pub(crate) fn new(inner: Box<dyn ZkConfigProviderDelegate>) -> Self {
         Self { inner }
     }
 }
@@ -594,7 +594,7 @@ impl moonproof_runtime::providers::ZkConfigProvider for ZkConfigProviderAdapter 
 /// form) and returns an opaque [`ProvenTx`] handle.
 #[uniffi::export(callback_interface, async_runtime = "tokio")]
 #[async_trait]
-pub trait ProofProviderCallback: Send + Sync {
+pub trait ProofProviderDelegate: Send + Sync {
     async fn prove_tx(
         &self,
         unproven: Arc<UnprovenTx>,
@@ -603,11 +603,11 @@ pub trait ProofProviderCallback: Send + Sync {
 }
 
 pub(crate) struct ProofProviderAdapter {
-    inner: Box<dyn ProofProviderCallback>,
+    inner: Box<dyn ProofProviderDelegate>,
 }
 
 impl ProofProviderAdapter {
-    pub(crate) fn new(inner: Box<dyn ProofProviderCallback>) -> Self {
+    pub(crate) fn new(inner: Box<dyn ProofProviderDelegate>) -> Self {
         Self { inner }
     }
 }
@@ -639,7 +639,7 @@ impl moonproof_runtime::providers::ProofProvider for ProofProviderAdapter {
 /// [`TransactionId`].
 #[uniffi::export(callback_interface, async_runtime = "tokio")]
 #[async_trait]
-pub trait MidnightProviderCallback: Send + Sync {
+pub trait MidnightProviderDelegate: Send + Sync {
     async fn submit_tx(
         &self,
         finalized: Arc<FinalizedTx>,
@@ -647,11 +647,11 @@ pub trait MidnightProviderCallback: Send + Sync {
 }
 
 pub(crate) struct MidnightProviderAdapter {
-    inner: Box<dyn MidnightProviderCallback>,
+    inner: Box<dyn MidnightProviderDelegate>,
 }
 
 impl MidnightProviderAdapter {
-    pub(crate) fn new(inner: Box<dyn MidnightProviderCallback>) -> Self {
+    pub(crate) fn new(inner: Box<dyn MidnightProviderDelegate>) -> Self {
         Self { inner }
     }
 }
@@ -681,7 +681,7 @@ impl moonproof_runtime::providers::MidnightProvider for MidnightProviderAdapter 
 /// [`FinalizedTx`] handle.
 #[uniffi::export(callback_interface, async_runtime = "tokio")]
 #[async_trait]
-pub trait WalletProviderCallback: Send + Sync {
+pub trait WalletProviderDelegate: Send + Sync {
     async fn balance_tx(
         &self,
         proven: Arc<ProvenTx>,
@@ -693,7 +693,7 @@ pub trait WalletProviderCallback: Send + Sync {
 }
 
 pub(crate) struct WalletProviderAdapter {
-    inner: Box<dyn WalletProviderCallback>,
+    inner: Box<dyn WalletProviderDelegate>,
     /// Cached coin / encryption keys — the runtime trait exposes them
     /// as synchronous getters but UniFFI callback interfaces only
     /// permit `async fn`. The bundle constructor primes the cache once
@@ -705,7 +705,7 @@ pub(crate) struct WalletProviderAdapter {
 
 impl WalletProviderAdapter {
     pub(crate) fn new(
-        inner: Box<dyn WalletProviderCallback>,
+        inner: Box<dyn WalletProviderDelegate>,
         coin_pk: RustCoinPublicKey,
         enc_pk: RustEncPublicKey,
     ) -> Self {
@@ -746,10 +746,10 @@ impl moonproof_runtime::providers::WalletProvider for WalletProviderAdapter {
 }
 
 /// Manages per-`PrivateStateId` state blobs and per-contract-address
-/// signing keys. Mirrors TS `PrivateStateProviderCallback`.
+/// signing keys. Mirrors TS `PrivateStateProviderDelegate`.
 #[uniffi::export(callback_interface, async_runtime = "tokio")]
 #[async_trait]
-pub trait PrivateStateProviderCallback: Send + Sync {
+pub trait PrivateStateProviderDelegate: Send + Sync {
     async fn set_contract_address(&self, address: ContractAddressBytes)
         -> Result<(), RuntimeError>;
 
@@ -791,11 +791,11 @@ pub trait PrivateStateProviderCallback: Send + Sync {
 }
 
 pub(crate) struct PrivateStateProviderAdapter {
-    inner: Box<dyn PrivateStateProviderCallback>,
+    inner: Box<dyn PrivateStateProviderDelegate>,
 }
 
 impl PrivateStateProviderAdapter {
-    pub(crate) fn new(inner: Box<dyn PrivateStateProviderCallback>) -> Self {
+    pub(crate) fn new(inner: Box<dyn PrivateStateProviderDelegate>) -> Self {
         Self { inner }
     }
 }
@@ -942,7 +942,7 @@ impl moonproof_runtime::providers::PrivateStateProvider for PrivateStateProvider
 /// [`indexer_public_data_provider`].
 #[uniffi::export(callback_interface, async_runtime = "tokio")]
 #[async_trait]
-pub trait PublicDataProviderCallback: Send + Sync {
+pub trait PublicDataProviderDelegate: Send + Sync {
     async fn query_contract_state(
         &self,
         address: ContractAddressBytes,
@@ -988,11 +988,11 @@ pub trait PublicDataProviderCallback: Send + Sync {
 }
 
 pub(crate) struct PublicDataProviderAdapter {
-    inner: Box<dyn PublicDataProviderCallback>,
+    inner: Box<dyn PublicDataProviderDelegate>,
 }
 
 impl PublicDataProviderAdapter {
-    pub(crate) fn new(inner: Box<dyn PublicDataProviderCallback>) -> Self {
+    pub(crate) fn new(inner: Box<dyn PublicDataProviderDelegate>) -> Self {
         Self { inner }
     }
 }
@@ -1030,17 +1030,17 @@ fn unshielded_balances_from_ffi(
                 .balance
                 .parse::<u128>()
                 .map_err(|e| ContractRuntimeError::Provider {
-                    provider: "PublicDataProviderCallback",
+                    provider: "PublicDataProviderDelegate",
                     message: format!("UnshieldedBalance.balance: {e}"),
                 })?;
             let token =
                 hex::decode(&b.token_type_hex).map_err(|e| ContractRuntimeError::Provider {
-                    provider: "PublicDataProviderCallback",
+                    provider: "PublicDataProviderDelegate",
                     message: format!("UnshieldedBalance.token_type_hex: {e}"),
                 })?;
             let token_arr = <[u8; 32]>::try_from(token.as_slice()).map_err(|_| {
                 ContractRuntimeError::Provider {
-                    provider: "PublicDataProviderCallback",
+                    provider: "PublicDataProviderDelegate",
                     message: format!(
                         "UnshieldedBalance.token_type_hex: expected 32 bytes, got {}",
                         token.len()
@@ -1065,7 +1065,7 @@ fn finalized_to_rust(v: FinalizedTxData) -> RuntimeResult<moonproof_runtime::Fin
                 let id = k
                     .parse::<u16>()
                     .map_err(|e| ContractRuntimeError::Provider {
-                        provider: "PublicDataProviderCallback",
+                        provider: "PublicDataProviderDelegate",
                         message: format!(
                             "FinalizedTxData.segment_status_map: bad u16 segment id `{k}`: {e}"
                         ),
@@ -1219,7 +1219,7 @@ impl moonproof_runtime::providers::PublicDataProvider for PublicDataProviderAdap
         moonproof_runtime::providers::public_data::PublicDataStream<ContractState<InMemoryDB>>,
     > {
         Err(ContractRuntimeError::Provider {
-            provider: "PublicDataProviderCallback",
+            provider: "PublicDataProviderDelegate",
             message: "contract_state_stream is not exposed via FFI; use \
                       open_contract_action_subscription instead and apply state \
                       transitions client-side"
@@ -1237,7 +1237,7 @@ impl moonproof_runtime::providers::PublicDataProvider for PublicDataProviderAdap
         >,
     > {
         Err(ContractRuntimeError::Provider {
-            provider: "PublicDataProviderCallback",
+            provider: "PublicDataProviderDelegate",
             message: "unshielded_balances_stream is not exposed via FFI; poll \
                       query_unshielded_balances on a host-controlled timer"
                 .to_owned(),
@@ -1265,7 +1265,7 @@ use crate::prover::Prover;
 /// ZK-proof provider. Construct via a static factory:
 /// [`Self::in_process`] for in-process proving via a [`Prover`] engine,
 /// [`Self::from`] to plug a host-implemented
-/// [`ProofProviderCallback`] (e.g. remote HTTP proof server, dApp
+/// [`ProofProviderDelegate`] (e.g. remote HTTP proof server, dApp
 /// connector).
 #[derive(uniffi::Object)]
 pub struct ProofProvider {
@@ -1274,13 +1274,13 @@ pub struct ProofProvider {
 
 #[uniffi::export]
 impl ProofProvider {
-    /// Wrap a host-implemented [`ProofProviderCallback`] (remote proof
+    /// Wrap a host-implemented [`ProofProviderDelegate`] (remote proof
     /// server, dApp connector, custom). Builder accepts the result via
     /// [`crate::runtime_builtin_providers::ContractProvidersBuilder::with_proof`].
     #[uniffi::constructor]
-    pub fn from(callback: Box<dyn ProofProviderCallback>) -> Arc<Self> {
+    pub fn from(delegate: Box<dyn ProofProviderDelegate>) -> Arc<Self> {
         Arc::new(Self {
-            inner: Arc::new(ProofProviderAdapter::new(callback)),
+            inner: Arc::new(ProofProviderAdapter::new(delegate)),
         })
     }
 
@@ -1320,19 +1320,19 @@ pub struct WalletProvider {
 
 #[uniffi::export]
 impl WalletProvider {
-    /// Wrap a host-implemented [`WalletProviderCallback`]. The host's
+    /// Wrap a host-implemented [`WalletProviderDelegate`]. The host's
     /// async key getters are queried once during construction and the
     /// values cached.
     #[uniffi::constructor]
     pub async fn from(
-        callback: Box<dyn WalletProviderCallback>,
+        delegate: Box<dyn WalletProviderDelegate>,
     ) -> Result<Arc<Self>, RuntimeError> {
-        let coin_pk_ffi = callback.coin_public_key().await?;
-        let enc_pk_ffi = callback.encryption_public_key().await?;
+        let coin_pk_ffi = delegate.coin_public_key().await?;
+        let enc_pk_ffi = delegate.encryption_public_key().await?;
         let coin_pk = RustCoinPublicKey::try_from(coin_pk_ffi)?;
         let enc_pk = RustEncPublicKey::try_from(enc_pk_ffi)?;
         Ok(Arc::new(Self {
-            inner: Arc::new(WalletProviderAdapter::new(callback, coin_pk, enc_pk)),
+            inner: Arc::new(WalletProviderAdapter::new(delegate, coin_pk, enc_pk)),
         }))
     }
 
@@ -1369,11 +1369,11 @@ pub struct MidnightProvider {
 
 #[uniffi::export]
 impl MidnightProvider {
-    /// Wrap a host-implemented [`MidnightProviderCallback`].
+    /// Wrap a host-implemented [`MidnightProviderDelegate`].
     #[uniffi::constructor]
-    pub fn from(callback: Box<dyn MidnightProviderCallback>) -> Arc<Self> {
+    pub fn from(delegate: Box<dyn MidnightProviderDelegate>) -> Arc<Self> {
         Arc::new(Self {
-            inner: Arc::new(MidnightProviderAdapter::new(callback)),
+            inner: Arc::new(MidnightProviderAdapter::new(delegate)),
         })
     }
 
@@ -1413,11 +1413,11 @@ pub struct PublicDataProvider {
 
 #[uniffi::export]
 impl PublicDataProvider {
-    /// Wrap a host-implemented [`PublicDataProviderCallback`].
+    /// Wrap a host-implemented [`PublicDataProviderDelegate`].
     #[uniffi::constructor]
-    pub fn from(callback: Box<dyn PublicDataProviderCallback>) -> Arc<Self> {
+    pub fn from(delegate: Box<dyn PublicDataProviderDelegate>) -> Arc<Self> {
         Arc::new(Self {
-            inner: Arc::new(PublicDataProviderAdapter::new(callback)),
+            inner: Arc::new(PublicDataProviderAdapter::new(delegate)),
         })
     }
 
@@ -1462,11 +1462,11 @@ pub struct PrivateStateProvider {
 
 #[uniffi::export]
 impl PrivateStateProvider {
-    /// Wrap a host-implemented [`PrivateStateProviderCallback`].
+    /// Wrap a host-implemented [`PrivateStateProviderDelegate`].
     #[uniffi::constructor]
-    pub fn from(callback: Box<dyn PrivateStateProviderCallback>) -> Arc<Self> {
+    pub fn from(delegate: Box<dyn PrivateStateProviderDelegate>) -> Arc<Self> {
         Arc::new(Self {
-            inner: Arc::new(PrivateStateProviderAdapter::new(callback)),
+            inner: Arc::new(PrivateStateProviderAdapter::new(delegate)),
         })
     }
 
@@ -1490,11 +1490,11 @@ pub struct ZkConfigProvider {
 
 #[uniffi::export]
 impl ZkConfigProvider {
-    /// Wrap a host-implemented [`ZkConfigProviderCallback`].
+    /// Wrap a host-implemented [`ZkConfigProviderDelegate`].
     #[uniffi::constructor]
-    pub fn from(callback: Box<dyn ZkConfigProviderCallback>) -> Arc<Self> {
+    pub fn from(delegate: Box<dyn ZkConfigProviderDelegate>) -> Arc<Self> {
         Arc::new(Self {
-            inner: Arc::new(ZkConfigProviderAdapter::new(callback)),
+            inner: Arc::new(ZkConfigProviderAdapter::new(delegate)),
         })
     }
 
@@ -1519,13 +1519,13 @@ pub struct LoggerProvider {
 
 #[uniffi::export]
 impl LoggerProvider {
-    /// Wrap a host-implemented [`crate::runtime::LoggerProviderCallback`].
+    /// Wrap a host-implemented [`crate::runtime::LoggerProviderDelegate`].
     #[uniffi::constructor]
     pub fn from(
-        callback: Box<dyn crate::runtime::LoggerProviderCallback>,
+        delegate: Box<dyn crate::runtime::LoggerProviderDelegate>,
     ) -> Arc<Self> {
         Arc::new(Self {
-            inner: Arc::new(crate::runtime::LoggerProviderAdapter::new(callback)),
+            inner: Arc::new(crate::runtime::LoggerProviderAdapter::new(delegate)),
         })
     }
 }

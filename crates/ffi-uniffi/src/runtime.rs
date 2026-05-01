@@ -10,10 +10,10 @@
 //! deploy / call pipelines.
 //!
 //! The deeper runtime API surface — the 17 provider traits
-//! ([`ZkConfigProviderCallback`](moonproof_runtime::ZkConfigProvider),
-//! [`ProofProviderCallback`](moonproof_runtime::ProofProvider),
-//! [`PrivateStateProviderCallback`](moonproof_runtime::PrivateStateProvider),
-//! `WalletProviderCallback`, `MidnightProviderCallback`, `LoggerProviderCallback` etc.) — and
+//! ([`ZkConfigProviderDelegate`](moonproof_runtime::ZkConfigProvider),
+//! [`ProofProviderDelegate`](moonproof_runtime::ProofProvider),
+//! [`PrivateStateProviderDelegate`](moonproof_runtime::PrivateStateProvider),
+//! `WalletProviderDelegate`, `MidnightProviderDelegate`, `LoggerProviderDelegate` etc.) — and
 //! the contract-execution entry points (`deploy_contract`,
 //! `find_deployed_contract`, `submit_call_tx`, `submit_deploy_tx`,
 //! the unproven-tx builders, `ContractExecutable`) all require
@@ -451,10 +451,10 @@ pub fn tx_status_is_success(status: TxStatus) -> bool {
 }
 
 // =============================================================================
-// LoggerProviderCallback — host-implemented callback interface.
+// LoggerProviderDelegate — host-implemented callback interface.
 // =============================================================================
 
-/// Log level emitted by [`LoggerProviderCallback`].
+/// Log level emitted by [`LoggerProviderDelegate`].
 #[derive(Clone, Copy, uniffi::Enum)]
 pub enum LogLevel {
     Trace,
@@ -495,16 +495,16 @@ impl From<LogLevel> for moonproof_runtime::providers::logger::LogLevel {
 /// moonproof's runtime calls it from the deploy / call / submit
 /// flows.
 #[uniffi::export(callback_interface)]
-pub trait LoggerProviderCallback: Send + Sync {
+pub trait LoggerProviderDelegate: Send + Sync {
     fn log(&self, level: LogLevel, message: String);
 }
 
-/// Adapter that lifts an FFI [`LoggerProviderCallback`] callback into the
+/// Adapter that lifts an FFI [`LoggerProviderDelegate`] callback into the
 /// runtime's `Send + Sync + Debug` Rust trait shape. Used internally
 /// by the [`crate::runtime_providers::ContractProviders`] bundle to
 /// thread a host-supplied logger through the runtime's pipeline.
 pub struct LoggerProviderAdapter {
-    inner: Box<dyn LoggerProviderCallback>,
+    inner: Box<dyn LoggerProviderDelegate>,
 }
 
 impl std::fmt::Debug for LoggerProviderAdapter {
@@ -521,7 +521,7 @@ impl moonproof_runtime::providers::logger::LoggerProvider for LoggerProviderAdap
 }
 
 impl LoggerProviderAdapter {
-    pub fn new(inner: Box<dyn LoggerProviderCallback>) -> Self {
+    pub fn new(inner: Box<dyn LoggerProviderDelegate>) -> Self {
         Self { inner }
     }
 }

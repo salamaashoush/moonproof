@@ -1,10 +1,10 @@
-//! Host-callback adapters — JS callbacks that implement the runtime's
+//! Host-callback adapters — JS delegate that implement the runtime's
 //! provider traits.
 //!
 //! Mirrors `crates/ffi-uniffi/src/runtime_providers.rs`'s callback
 //! interfaces, adapted for NAPI-RS via `ThreadsafeFunction`. Hosts
 //! construct JS-side classes that implement the per-provider method
-//! callbacks; this module wraps them as `Arc<dyn TraitName>`-shaped
+//! delegate; this module wraps them as `Arc<dyn TraitName>`-shaped
 //! values the runtime can drive.
 //!
 //! Sync trait + async JS pattern: the runtime's Witnesses trait is
@@ -387,9 +387,9 @@ impl ProofProvider {
     /// Promise<provenTx>` callback.
     #[napi(factory)]
     pub fn from(
-        prove_tx: Function<'_, ProveTxJsArgs, Promise<ProvenTxIn>>,
+        delegate: Function<'_, ProveTxJsArgs, Promise<ProvenTxIn>>,
     ) -> Result<Self> {
-        let tsfn = prove_tx
+        let tsfn = delegate
             .build_threadsafe_function::<ProveTxData>()
             .callee_handled::<false>()
             .weak::<true>()
@@ -500,13 +500,13 @@ impl WalletProvider {
     pub fn from(
         coin_public_key: Buffer,
         encryption_public_key: Buffer,
-        balance_tx: Function<'_, BalanceTxJsArgs, Promise<FinalizedTxIn>>,
+        delegate: Function<'_, BalanceTxJsArgs, Promise<FinalizedTxIn>>,
     ) -> Result<Self> {
         let coin_pk = <[u8; 32]>::try_from(&coin_public_key[..])
             .map_err(|_| Error::from_reason("coin_public_key: expected 32 bytes"))?;
         let enc_pk = <[u8; 32]>::try_from(&encryption_public_key[..])
             .map_err(|_| Error::from_reason("encryption_public_key: expected 32 bytes"))?;
-        let tsfn = balance_tx
+        let tsfn = delegate
             .build_threadsafe_function::<BalanceTxData>()
             .callee_handled::<false>()
             .weak::<true>()
@@ -623,8 +623,8 @@ impl MidnightProvider {
     /// Wrap a host-implemented async `(finalizedTx) =>
     /// Promise<txIdString>` callback.
     #[napi(factory)]
-    pub fn from(submit_tx: Function<'_, SubmitTxJsArgs, Promise<String>>) -> Result<Self> {
-        let tsfn = submit_tx
+    pub fn from(delegate: Function<'_, SubmitTxJsArgs, Promise<String>>) -> Result<Self> {
+        let tsfn = delegate
             .build_threadsafe_function::<SubmitTxData>()
             .callee_handled::<false>()
             .weak::<true>()
@@ -730,7 +730,7 @@ pub struct ZkConfigProvider {
 
 #[napi]
 impl ZkConfigProvider {
-    /// Wrap host-implemented async callbacks (one per artefact):
+    /// Wrap host-implemented async delegate (one per artefact):
     /// `get_zkir(circuitId) -> Promise<Buffer>`,
     /// `get_prover_key(circuitId) -> Promise<Buffer>`,
     /// `get_verifier_key(circuitId) -> Promise<Buffer>`.
@@ -855,8 +855,8 @@ impl LoggerProvider {
     /// callback. Logger calls fire-and-forget; the host's promise is
     /// not awaited.
     #[napi(factory)]
-    pub fn from(log: Function<'_, LogEvent, Promise<()>>) -> Result<Self> {
-        let tsfn = log
+    pub fn from(delegate: Function<'_, LogEvent, Promise<()>>) -> Result<Self> {
+        let tsfn = delegate
             .build_threadsafe_function()
             .callee_handled::<false>()
             .weak::<true>()
@@ -1226,7 +1226,7 @@ type TsfnImportSigningKeys = ThreadsafeFunction<
 >;
 
 #[napi(object)]
-pub struct PrivateStateProviderCallbacks<'a> {
+pub struct PrivateStateProviderDelegate<'a> {
     pub set_contract_address: Function<'a, Buffer, Promise<()>>,
     pub set: Function<'a, SetPrivateStateArgs, Promise<()>>,
     pub get: Function<'a, String, Promise<Option<Buffer>>>,
@@ -1250,11 +1250,11 @@ pub struct PrivateStateProvider {
 
 #[napi]
 impl PrivateStateProvider {
-    /// Wrap host-implemented async callbacks (one per trait method).
+    /// Wrap host-implemented async delegate (one per trait method).
     /// Each callback's signature matches the matching method on the
     /// runtime trait (see `crates/runtime/src/providers/private_state.rs`).
     #[napi(factory)]
-    pub fn from(callbacks: PrivateStateProviderCallbacks<'_>) -> Result<Self> {
+    pub fn from(delegate: PrivateStateProviderDelegate<'_>) -> Result<Self> {
         let mk_addr = |f: Function<'_, Buffer, Promise<()>>| -> Result<Arc<TsfnSetAddress>> {
             Ok(Arc::new(
                 f.build_threadsafe_function()
@@ -1265,7 +1265,7 @@ impl PrivateStateProvider {
             ))
         };
         let set_contract_address_cb = Arc::new(
-            callbacks
+            delegate
                 .set_contract_address
                 .build_threadsafe_function()
                 .callee_handled::<false>()
@@ -1274,7 +1274,7 @@ impl PrivateStateProvider {
                 .build()?,
         );
         let set_cb = Arc::new(
-            callbacks
+            delegate
                 .set
                 .build_threadsafe_function()
                 .callee_handled::<false>()
@@ -1283,7 +1283,7 @@ impl PrivateStateProvider {
                 .build()?,
         );
         let get_cb = Arc::new(
-            callbacks
+            delegate
                 .get
                 .build_threadsafe_function()
                 .callee_handled::<false>()
@@ -1292,7 +1292,7 @@ impl PrivateStateProvider {
                 .build()?,
         );
         let remove_cb = Arc::new(
-            callbacks
+            delegate
                 .remove
                 .build_threadsafe_function()
                 .callee_handled::<false>()
@@ -1301,7 +1301,7 @@ impl PrivateStateProvider {
                 .build()?,
         );
         let clear_cb = Arc::new(
-            callbacks
+            delegate
                 .clear
                 .build_threadsafe_function()
                 .callee_handled::<false>()
@@ -1310,7 +1310,7 @@ impl PrivateStateProvider {
                 .build()?,
         );
         let set_signing_key_cb = Arc::new(
-            callbacks
+            delegate
                 .set_signing_key
                 .build_threadsafe_function()
                 .callee_handled::<false>()
@@ -1319,7 +1319,7 @@ impl PrivateStateProvider {
                 .build()?,
         );
         let get_signing_key_cb = Arc::new(
-            callbacks
+            delegate
                 .get_signing_key
                 .build_threadsafe_function()
                 .callee_handled::<false>()
@@ -1328,7 +1328,7 @@ impl PrivateStateProvider {
                 .build()?,
         );
         let remove_signing_key_cb = Arc::new(
-            callbacks
+            delegate
                 .remove_signing_key
                 .build_threadsafe_function()
                 .callee_handled::<false>()
@@ -1337,7 +1337,7 @@ impl PrivateStateProvider {
                 .build()?,
         );
         let clear_signing_keys_cb = Arc::new(
-            callbacks
+            delegate
                 .clear_signing_keys
                 .build_threadsafe_function()
                 .callee_handled::<false>()
@@ -1346,7 +1346,7 @@ impl PrivateStateProvider {
                 .build()?,
         );
         let export_states_cb = Arc::new(
-            callbacks
+            delegate
                 .export_private_states
                 .build_threadsafe_function()
                 .callee_handled::<false>()
@@ -1355,7 +1355,7 @@ impl PrivateStateProvider {
                 .build()?,
         );
         let import_states_cb = Arc::new(
-            callbacks
+            delegate
                 .import_private_states
                 .build_threadsafe_function()
                 .callee_handled::<false>()
@@ -1364,7 +1364,7 @@ impl PrivateStateProvider {
                 .build()?,
         );
         let export_signing_keys_cb = Arc::new(
-            callbacks
+            delegate
                 .export_signing_keys
                 .build_threadsafe_function()
                 .callee_handled::<false>()
@@ -1373,7 +1373,7 @@ impl PrivateStateProvider {
                 .build()?,
         );
         let import_signing_keys_cb = Arc::new(
-            callbacks
+            delegate
                 .import_signing_keys
                 .build_threadsafe_function()
                 .callee_handled::<false>()
@@ -1944,7 +1944,7 @@ type TsfnWatchAddressBalances = ThreadsafeFunction<
 >;
 
 #[napi(object)]
-pub struct PublicDataProviderCallbacks<'a> {
+pub struct PublicDataProviderDelegate<'a> {
     pub query_contract_state: Function<'a, QueryAddressArgs, Promise<Option<Buffer>>>,
     pub query_zswap_and_contract_state:
         Function<'a, QueryAddressArgs, Promise<Option<ZSwapAndContractState>>>,
@@ -1968,15 +1968,15 @@ pub struct PublicDataProvider {
 
 #[napi]
 impl PublicDataProvider {
-    /// Wrap host-implemented async callbacks (one per trait method).
+    /// Wrap host-implemented async delegate (one per trait method).
     /// The two stream methods on the runtime trait
     /// (`contract_state_stream` / `unshielded_balances_stream`) are
     /// not exposed — hosts that need streams use the typed indexer
     /// subscription Objects from `@moonproof/native-indexer`.
     #[napi(factory)]
-    pub fn from(callbacks: PublicDataProviderCallbacks<'_>) -> Result<Self> {
+    pub fn from(delegate: PublicDataProviderDelegate<'_>) -> Result<Self> {
         let query_contract_state_cb = Arc::new(
-            callbacks
+            delegate
                 .query_contract_state
                 .build_threadsafe_function()
                 .callee_handled::<false>()
@@ -1985,7 +1985,7 @@ impl PublicDataProvider {
                 .build()?,
         );
         let query_zswap_and_contract_state_cb = Arc::new(
-            callbacks
+            delegate
                 .query_zswap_and_contract_state
                 .build_threadsafe_function()
                 .callee_handled::<false>()
@@ -1994,7 +1994,7 @@ impl PublicDataProvider {
                 .build()?,
         );
         let query_deploy_contract_state_cb = Arc::new(
-            callbacks
+            delegate
                 .query_deploy_contract_state
                 .build_threadsafe_function()
                 .callee_handled::<false>()
@@ -2003,7 +2003,7 @@ impl PublicDataProvider {
                 .build()?,
         );
         let query_unshielded_balances_cb = Arc::new(
-            callbacks
+            delegate
                 .query_unshielded_balances
                 .build_threadsafe_function()
                 .callee_handled::<false>()
@@ -2012,7 +2012,7 @@ impl PublicDataProvider {
                 .build()?,
         );
         let watch_for_deploy_tx_data_cb = Arc::new(
-            callbacks
+            delegate
                 .watch_for_deploy_tx_data
                 .build_threadsafe_function()
                 .callee_handled::<false>()
@@ -2021,7 +2021,7 @@ impl PublicDataProvider {
                 .build()?,
         );
         let watch_for_tx_data_cb = Arc::new(
-            callbacks
+            delegate
                 .watch_for_tx_data
                 .build_threadsafe_function()
                 .callee_handled::<false>()
@@ -2030,7 +2030,7 @@ impl PublicDataProvider {
                 .build()?,
         );
         let watch_for_contract_state_cb = Arc::new(
-            callbacks
+            delegate
                 .watch_for_contract_state
                 .build_threadsafe_function()
                 .callee_handled::<false>()
@@ -2039,7 +2039,7 @@ impl PublicDataProvider {
                 .build()?,
         );
         let watch_for_unshielded_balances_cb = Arc::new(
-            callbacks
+            delegate
                 .watch_for_unshielded_balances
                 .build_threadsafe_function()
                 .callee_handled::<false>()
