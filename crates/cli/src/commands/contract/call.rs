@@ -13,7 +13,7 @@ use moonproof_runtime::tx_interfaces::CallOptions;
 use moonproof_runtime::types::CircuitId;
 use moonproof_runtime::{
     find_deployed_contract, FeeBalancingConfig, FindDeployedContractOptions, IrExecutable,
-    NoWitnesses, RuntimeShieldedInput,
+    NoWitnesses,
 };
 use moonproof_witness_adapters::{ConstantWitnesses, ScriptWitnesses};
 
@@ -232,20 +232,11 @@ async fn run_async(args: ContractCallArgs) -> Result<()> {
         None => Some(serde_json::Value::Null),
     };
 
-    // When `--coin <idx>` selected one of the wallet's tracked
-    // shielded coins, build the matching user-owned `Input` via
-    // `ZswapLocalState::spend` and pass it through
-    // `CallOptions::extra_zswap_user_inputs`.  Compact's
-    // `receiveShielded(coin)` only emits an `Output(Contract(self))`
-    // — the wallet must supply the balancing input itself.
-    let extra_zswap_user_inputs = build_extra_zswap_user_inputs(&args, &session, &synced)?;
-
     let options = CallOptions {
         current_time: block_ts,
         network_id: session.network.network_id.to_string(),
         fee_balancing: Some(fee_balancing),
         initial_private_state,
-        extra_zswap_user_inputs,
         ..CallOptions::default()
     };
 
@@ -347,49 +338,6 @@ fn build_witness_backend(
     Ok(Arc::new(CliWitnesses::None(NoWitnesses)))
 }
 
-/// Resolve `--coin <idx>` against the wallet's live shielded coin set
-/// and produce the user-owned [`RuntimeShieldedInput`] that balances
-/// the contract-emitted output. Compact's `receiveShielded(coin)` only
-/// produces an `Output(Contract(self))`; the wallet must supply the
-/// matching input itself, carrying the merkle proof from
-/// [`midnight_zswap::local::State::spend`].
-///
-/// Returns an empty Vec when `--coin` wasn't passed — circuits that
-/// don't consume a wallet-side coin (mint, withdraw against a
-/// contract-owned input, counter, etc.) leave this slot empty.
-fn build_extra_zswap_user_inputs(
-    args: &ContractCallArgs,
-    session: &chain::WalletSession,
-    synced: &chain::SyncedWallet,
-) -> Result<Vec<RuntimeShieldedInput>> {
-    let Some(idx) = args.coin else {
-        return Ok(Vec::new());
-    };
-    let qcoin = synced
-        .facade
-        .shielded
-        .local()
-        .coins
-        .iter()
-        .nth(idx as usize)
-        .map(|(_, q)| *q)
-        .ok_or_else(|| {
-            anyhow!(
-                "--coin {idx} out of range — wallet tracks {} live shielded coin(s)",
-                synced.facade.shielded.local().coins.size()
-            )
-        })?;
-    let secret_keys = session.wallet.zswap_secret_keys();
-    let mut rng = rand::thread_rng();
-    let (_next, input) = synced
-        .facade
-        .shielded
-        .local()
-        .spend(&mut rng, &secret_keys, &qcoin, Some(0))
-        .map_err(|e| anyhow!("spending wallet coin {idx} for circuit input: {e:?}"))?;
-    Ok(vec![input])
-}
-
 /// Apply `--coin` / `--coin-color` / `--coin-token` / `--coin-value` /
 /// `--recipient` flags onto `EncodeOptions::struct_overrides` so the
 /// encoder can fill in `ShieldedCoinInfo` / `QualifiedShieldedCoinInfo`
@@ -459,24 +407,6 @@ fn apply_coin_overrides(
         options
             .struct_overrides
             .insert("QualifiedShieldedCoinInfo".to_owned(), qualified);
-        // Also derive a fresh `ShieldedCoinInfo` from the same coin —
-        // for deposit-style circuits whose arg is the contract-side
-        // freshly-emitted coin descriptor (different nonce, same
-        // color/value).  When the circuit reads QualifiedShieldedCoinInfo
-        // (withdraw) the encoder ignores this slot.
-        let mut fresh_nonce = [0u8; 32];
-        {
-            use rand::RngCore;
-            rand::thread_rng().fill_bytes(&mut fresh_nonce);
-        }
-        let fresh = serde_json::json!({
-            "nonce": hex::encode(fresh_nonce),
-            "color": hex::encode(qcoin.type_.0 .0),
-            "value": qcoin.value,
-        });
-        options
-            .struct_overrides
-            .insert("ShieldedCoinInfo".to_owned(), fresh);
     } else if let (Some(value_str), Some(color)) = (args.coin_value.as_deref(), color_hex.clone()) {
         // Fresh-coin descriptor for `deposit(coin: ShieldedCoinInfo)`
         // and similar.  Generate a random nonce — the wallet that owns

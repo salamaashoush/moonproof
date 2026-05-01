@@ -44,16 +44,6 @@ use crate::utils::zswap_utils::{
     create_encryption_public_key_resolver, zswap_state_to_new_coins, zswap_state_to_offer,
 };
 
-/// Type alias for a wallet-side shielded input the runtime accepts in
-/// [`UnprovenCallTxOptions::extra_zswap_user_inputs`]. Re-exported at
-/// the crate root as `moonproof_runtime::RuntimeShieldedInput` so
-/// callers can plumb the value without taking a direct dependency on
-/// `midnight-zswap`.
-pub type RuntimeShieldedInput = midnight_zswap::Input<
-    midnight_transient_crypto::proofs::ProofPreimage,
-    midnight_storage::db::InMemoryDB,
->;
-
 /// Configuration for building an unproven call transaction.
 pub struct UnprovenCallTxOptions {
     /// Contract address the call targets.
@@ -96,18 +86,6 @@ pub struct UnprovenCallTxOptions {
     /// (issue #745) — the resolver intentionally short-circuits the
     /// self-lookup before consulting `additional`.
     pub additional_coin_enc_public_key_mappings: Option<HashMap<CoinPublicKey, EncPublicKey>>,
-    /// Wallet-side shielded inputs to splice into the call's offer
-    /// after the contract-side translator runs. Compact's
-    /// `receiveShielded(coin)` only emits an `Output(Contract(self))`
-    /// — when a wallet calls a deposit-style circuit with one of its
-    /// own coins it must build the matching `Input` from
-    /// [`midnight_zswap::local::State::spend`] (which produces a
-    /// user-owned `Input::new_from_secret_key` with the merkle proof
-    /// already attached) and pass it here so the offer balances. The
-    /// runtime calls [`midnight_zswap::Offer::new`] with the merged
-    /// input list; segments / binding randomness fall out of the
-    /// canonical assembly.
-    pub extra_zswap_user_inputs: Vec<RuntimeShieldedInput>,
 }
 
 impl Default for UnprovenCallTxOptions {
@@ -124,7 +102,6 @@ impl Default for UnprovenCallTxOptions {
             current_time: Timestamp::from_secs(0),
             fee_balancing: None,
             additional_coin_enc_public_key_mappings: None,
-            extra_zswap_user_inputs: Vec::new(),
         }
     }
 }
@@ -289,53 +266,23 @@ where
             zswap_chain_state: st,
         }
     });
-    let mut offer = zswap_state_to_offer(
+    let offer = zswap_state_to_offer(
         rng,
         &exec.next_zswap_local_state,
         &resolver,
         contract_input_ctx,
     )?;
 
-    // Splice in caller-supplied wallet-side shielded inputs. Compact's
-    // `receiveShielded(coin)` only emits an `Output(Contract(self))`
-    // — when a wallet calls a deposit-style circuit with one of its
-    // own coins, the caller must build the matching `Input` via
-    // `midnight_zswap::local::State::spend` (which returns a user-
-    // owned `Input::new_from_secret_key` carrying its merkle proof)
-    // and pass it through `extra_zswap_user_inputs` so the offer
-    // balances. The merge happens after `zswap_state_to_offer` so it
-    // can't accidentally promote an extra into a transient against a
-    // co-located contract output.
-    if !options.extra_zswap_user_inputs.is_empty() {
-        let (existing_inputs, outputs, transients) = match offer.take() {
-            Some(o) => (
-                o.inputs.iter_deref().cloned().collect::<Vec<_>>(),
-                o.outputs.iter_deref().cloned().collect::<Vec<_>>(),
-                o.transient.iter_deref().cloned().collect::<Vec<_>>(),
-            ),
-            None => (Vec::new(), Vec::new(), Vec::new()),
-        };
-        let mut all_inputs = existing_inputs;
-        all_inputs.extend(options.extra_zswap_user_inputs.into_iter());
-        offer = midnight_zswap::Offer::new(all_inputs, outputs, transients);
-        if offer.is_none() {
-            return Err(ContractRuntimeError::Provider {
-                provider: "unproven_call_tx::splice_extra_inputs",
-                message: "Offer::new returned None after splicing \
-                          extra_zswap_user_inputs — inputs vec went \
-                          empty unexpectedly"
-                    .to_owned(),
-            });
-        }
-    }
-
-    // Wrap the intents (and offer, if any) into a Transaction. We use
-    // `Transaction::new` directly so the offer can be threaded into
-    // `guaranteed_coins`; for the no-offer case `from_intents` would
-    // also work, but `new` is the unified constructor. The library
-    // forcibly retargets the offer to segment
-    // [`crate::utils::zswap_utils::DEFAULT_SEGMENT_NUMBER`] (0) to
-    // match TS's call-tx pipeline behavior.
+    // Wrap the intents (and contract-emitted offer, if any) into a
+    // Transaction. The result is intentionally **unbalanced** when
+    // the contract emitted an `Output(Contract(self))` without a
+    // matching input (e.g. Compact's `receiveShielded(coin)`): the
+    // wallet-side balancer at the [`WalletProvider::balance_tx`]
+    // boundary picks coins, builds a balancing offer, and merges it
+    // in.  Mirrors the canonical pipeline in
+    // `midnight-wallet/packages/shielded-wallet/src/v1/Transacting.ts::
+    // balanceTransaction` and `midnight-ledger/ledger/src/test_utilities
+    // .rs::balance_tx`.
     let tx: Transaction<
         midnight_base_crypto::signatures::Signature,
         midnight_ledger::structure::ProofPreimageMarker,
@@ -645,106 +592,5 @@ mod tests {
             InMemoryDB,
         > = midnight_serialize::tagged_deserialize(&mut data.tx.unproven_tx_bytes.as_slice())
             .expect("unproven call tx bytes must tagged_deserialize");
-    }
-
-    /// `extra_zswap_user_inputs` lands on the resulting transaction's
-    /// `guaranteed_coins.inputs` — the splice runs after
-    /// [`zswap_state_to_offer`] so a wallet-side `Input` from
-    /// [`midnight_zswap::local::State::spend`] flows through into the
-    /// final offer regardless of whether the contract's own
-    /// translator returned `None` (counter-style stateless circuit)
-    /// or a populated offer.
-    #[tokio::test]
-    async fn extra_zswap_user_inputs_appear_in_serialized_offer() {
-        use midnight_coin_structure::coin::{Info as CoinInfo, Nonce, ShieldedTokenType};
-        use midnight_storage::db::InMemoryDB as MemDb;
-        use midnight_zswap::keys::{SecretKeys as ZswapSecretKeys, Seed as ZswapSeed};
-        use midnight_zswap::local::State as ZswapLocalState;
-
-        // Build a fake wallet: ZswapSecretKeys from a deterministic
-        // seed + an inserted CoinInfo so the local merkle tree has
-        // an entry to spend.
-        let seed = ZswapSeed::from([0x42u8; 32]);
-        let zswap_keys = ZswapSecretKeys::from(seed);
-        let coin = CoinInfo {
-            nonce: Nonce(midnight_base_crypto::hash::HashOutput([0xAB; 32])),
-            type_: ShieldedTokenType(midnight_base_crypto::hash::HashOutput([0u8; 32])),
-            value: 1_000,
-        };
-        let local: ZswapLocalState<MemDb> = ZswapLocalState::new();
-        let local = local
-            .insert_coin(&zswap_keys, coin)
-            .expect("insert_coin into empty merkle tree");
-
-        let qcoin = local
-            .coins
-            .iter()
-            .next()
-            .map(|(_, q)| *q)
-            .expect("inserted coin must be tracked in coins");
-
-        let mut rng_input = StdRng::seed_from_u64(0xABCD_EF01);
-        let (_next_state, input) = local
-            .spend(&mut rng_input, &zswap_keys, &qcoin, Some(0))
-            .expect("State::spend must produce a user-owned Input");
-
-        let (executable, state) = counter_executable_and_state().await;
-        let initial = InitialStates::<Value> {
-            contract_state: state,
-            initial_private_state: Value::Null,
-            zswap_chain_state_bytes: Vec::new(),
-            ledger_parameters_bytes: Vec::new(),
-        };
-        let options = UnprovenCallTxOptions {
-            contract_address: dummy_address(),
-            circuit_id: CircuitId::new("increment"),
-            network_id: "local-test".to_owned(),
-            extra_zswap_user_inputs: vec![input],
-            ..UnprovenCallTxOptions::default()
-        };
-        let mut rng = StdRng::seed_from_u64(0xDEAD_BEEF);
-        let data = create_unproven_call_tx_from_initial_states(
-            &mut rng,
-            &executable,
-            initial,
-            options,
-            CoinPublicKey([0u8; 32]),
-            EncPublicKey([0u8; 32]),
-        )
-        .await
-        .expect("counter+extras call tx build should succeed");
-
-        let tx: Transaction<
-            midnight_base_crypto::signatures::Signature,
-            midnight_ledger::structure::ProofPreimageMarker,
-            midnight_transient_crypto::commitment::PedersenRandomness,
-            InMemoryDB,
-        > = midnight_serialize::tagged_deserialize(&mut data.tx.unproven_tx_bytes.as_slice())
-            .expect("counter+extras tx must round-trip");
-        let standard = match &tx {
-            midnight_ledger::structure::Transaction::Standard(stx) => stx,
-            midnight_ledger::structure::Transaction::ClaimRewards(_) => {
-                panic!("counter+extras must produce a Standard transaction")
-            }
-        };
-        let offer = standard
-            .guaranteed_coins
-            .as_ref()
-            .expect("extras splice must yield a guaranteed_coins offer");
-        assert_eq!(
-            offer.inputs.len(),
-            1,
-            "the single extra wallet-side Input must land in guaranteed_coins.inputs"
-        );
-        assert_eq!(
-            offer.outputs.len(),
-            0,
-            "counter doesn't emit shielded outputs"
-        );
-        assert_eq!(
-            offer.transient.len(),
-            0,
-            "no co-located output, no transient promotion"
-        );
     }
 }
