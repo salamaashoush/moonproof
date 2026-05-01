@@ -232,11 +232,18 @@ async fn run_async(args: ContractCallArgs) -> Result<()> {
         None => Some(serde_json::Value::Null),
     };
 
+    let pre_submit = build_shielded_balancer_hook(
+        session.wallet.zswap_secret_keys(),
+        synced.facade.shielded.clone(),
+        session.network.network_id.to_string(),
+    );
+
     let options = CallOptions {
         current_time: block_ts,
         network_id: session.network.network_id.to_string(),
         fee_balancing: Some(fee_balancing),
         initial_private_state,
+        pre_submit: Some(pre_submit),
         ..CallOptions::default()
     };
 
@@ -338,6 +345,49 @@ fn build_witness_backend(
     Ok(Arc::new(CliWitnesses::None(NoWitnesses)))
 }
 
+/// Build the wallet-side shielded balancer closure that
+/// [`SubmitCallTxOptions::pre_submit`] consumes.  Mirrors the
+/// canonical position of `Transacting.ts::balanceTransaction` between
+/// unproven build and `prove` in midnight-wallet's call pipeline:
+/// reads the imbalance the contract-emitted offer left in the tx,
+/// picks coins from the synced shielded state, and merges a balancing
+/// offer (with change output if needed) via `Transaction::merge`.
+fn build_shielded_balancer_hook(
+    zswap_keys: midnight_zswap::keys::SecretKeys,
+    shielded_state: moonproof_wallet::shielded::ShieldedState,
+    network_id: String,
+) -> moonproof_runtime::PreSubmitTxHook {
+    Box::new(move |unproven_bytes: Vec<u8>| {
+        let tx: moonproof_wallet::shielded::ShieldedSignedTransaction =
+            midnight_serialize::tagged_deserialize(&mut unproven_bytes.as_slice()).map_err(
+                |e| moonproof_runtime::ContractRuntimeError::Deserialize {
+                    context: "pre_submit::tagged_deserialize(unproven call tx)",
+                    source: e,
+                },
+            )?;
+        let mut rng = rand::thread_rng();
+        let (balanced_tx, _next_state) = moonproof_wallet::shielded::balance_contract_call_tx(
+            &mut rng,
+            shielded_state.clone(),
+            &zswap_keys,
+            tx,
+            &network_id,
+        )
+        .map_err(|e| moonproof_runtime::ContractRuntimeError::Provider {
+            provider: "pre_submit::balance_contract_call_tx",
+            message: format!("wallet-side shielded balancing failed: {e}"),
+        })?;
+        let mut out = Vec::with_capacity(unproven_bytes.len());
+        midnight_serialize::tagged_serialize(&balanced_tx, &mut out).map_err(|e| {
+            moonproof_runtime::ContractRuntimeError::Serialize {
+                context: "pre_submit::tagged_serialize(balanced call tx)",
+                source: e,
+            }
+        })?;
+        Ok(out)
+    })
+}
+
 /// Apply `--coin` / `--coin-color` / `--coin-token` / `--coin-value` /
 /// `--recipient` flags onto `EncodeOptions::struct_overrides` so the
 /// encoder can fill in `ShieldedCoinInfo` / `QualifiedShieldedCoinInfo`
@@ -407,6 +457,26 @@ fn apply_coin_overrides(
         options
             .struct_overrides
             .insert("QualifiedShieldedCoinInfo".to_owned(), qualified);
+        // Also derive a fresh `ShieldedCoinInfo` from the same coin
+        // for deposit-style circuits whose arg is the contract-side
+        // freshly-emitted coin descriptor.  Same color/value as the
+        // wallet input the shielded balancer picks; fresh nonce so the
+        // contract's coin commitment is distinct from the wallet's.
+        // When the circuit's arg is QualifiedShieldedCoinInfo (e.g.
+        // withdraw) the encoder ignores this slot.
+        let mut fresh_nonce = [0u8; 32];
+        {
+            use rand::RngCore;
+            rand::thread_rng().fill_bytes(&mut fresh_nonce);
+        }
+        let fresh = serde_json::json!({
+            "nonce": hex::encode(fresh_nonce),
+            "color": hex::encode(qcoin.type_.0 .0),
+            "value": qcoin.value,
+        });
+        options
+            .struct_overrides
+            .insert("ShieldedCoinInfo".to_owned(), fresh);
     } else if let (Some(value_str), Some(color)) = (args.coin_value.as_deref(), color_hex.clone()) {
         // Fresh-coin descriptor for `deposit(coin: ShieldedCoinInfo)`
         // and similar.  Generate a random nonce — the wallet that owns

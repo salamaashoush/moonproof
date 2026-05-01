@@ -160,7 +160,7 @@ pub use tx_model::{
 // give them — e.g. for scoped transactions, custom proving providers,
 // or hand-rolled fee balancing.
 pub use submit_call_tx::{
-    submit_call_tx, CallTxOutcome, PrivateStateSerializer, SubmitCallTxOptions,
+    submit_call_tx, CallTxOutcome, PreSubmitTxHook, PrivateStateSerializer, SubmitCallTxOptions,
 };
 pub use submit_deploy_tx::{submit_deploy_tx, SubmitDeployTxOptions};
 pub use submit_tx::{submit_tx, submit_tx_async};

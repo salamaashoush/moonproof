@@ -39,6 +39,20 @@ use crate::unproven_call_tx::{create_unproven_call_tx, UnprovenCallTxOptions};
 /// generic closure types on every call site.
 pub type PrivateStateSerializer<PS> = Box<dyn Fn(&PS) -> Result<Vec<u8>> + Send + Sync>;
 
+/// Pre-submit hook — called with the unproven, unbalanced transaction
+/// bytes after [`create_unproven_call_tx`] returns and before the
+/// submit pipeline (`prove_tx` → `balance_tx` → `submit`).  Returns
+/// the (possibly modified) unproven bytes that are passed to
+/// `prove_tx`.
+///
+/// The canonical use case is the wallet-side shielded balancer
+/// (`moonproof_wallet::shielded::balance_contract_call_tx`), which
+/// reads the imbalance from the contract-emitted offer, picks coins,
+/// and merges a balancing offer.  Mirrors the position of
+/// `Transacting.ts::balanceTransaction` in
+/// `midnight-wallet/packages/shielded-wallet`.
+pub type PreSubmitTxHook = Box<dyn FnOnce(Vec<u8>) -> Result<Vec<u8>> + Send>;
+
 /// Configuration for [`submit_call_tx`] / [`submit_call_tx_async`].
 pub struct SubmitCallTxOptions {
     /// Unproven-side options — contract address, circuit id, args,
@@ -50,6 +64,18 @@ pub struct SubmitCallTxOptions {
     /// persisted — matches TS's "only persist when both id and
     /// provider are present" behaviour.
     pub serialize_next_private_state: Option<PrivateStateSerializer<serde_json::Value>>,
+    /// Optional pre-submit hook.  See [`PreSubmitTxHook`].
+    pub pre_submit: Option<PreSubmitTxHook>,
+}
+
+impl Default for SubmitCallTxOptions {
+    fn default() -> Self {
+        Self {
+            unproven: UnprovenCallTxOptions::default(),
+            serialize_next_private_state: None,
+            pre_submit: None,
+        }
+    }
 }
 
 /// Result of [`submit_call_tx`] when the call was deferred into a
@@ -115,9 +141,18 @@ where
         });
     }
 
+    // Run the pre-submit hook (e.g. wallet-side shielded balancing)
+    // before prove.  Mirrors the position of
+    // `Transacting.ts::balanceTransaction` between unproven build and
+    // prove in midnight-wallet's call pipeline.
+    let bytes_for_submit = if let Some(hook) = options.pre_submit {
+        hook(unproven.tx.unproven_tx_bytes.clone())?
+    } else {
+        unproven.tx.unproven_tx_bytes.clone()
+    };
+
     // Unscoped path — full submit-and-finalize pipeline.
-    let submit_opts =
-        SubmitTxOptions::for_call(unproven.tx.unproven_tx_bytes.clone(), circuit_id.clone());
+    let submit_opts = SubmitTxOptions::for_call(bytes_for_submit, circuit_id.clone());
     let finalized = submit_tx(providers, &submit_opts).await?;
     if !finalized.status.is_success() {
         return Err(ContractRuntimeError::Contracts(
@@ -195,7 +230,7 @@ mod tests {
                 network_id: "local-test".into(),
                 ..UnprovenCallTxOptions::default()
             },
-            serialize_next_private_state: None,
+            ..SubmitCallTxOptions::default()
         };
     }
 
@@ -209,6 +244,7 @@ mod tests {
                 ..UnprovenCallTxOptions::default()
             },
             serialize_next_private_state: Some(Box::new(|_v: &Value| Ok(vec![]))),
+            pre_submit: None,
         };
     }
 
@@ -241,6 +277,7 @@ mod tests {
                 ..UnprovenCallTxOptions::default()
             },
             serialize_next_private_state: None,
+            pre_submit: None,
         }
     }
 

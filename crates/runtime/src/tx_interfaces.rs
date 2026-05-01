@@ -28,7 +28,9 @@ use crate::fee_balancing::FeeBalancingConfig;
 use crate::ir::witnesses::Witnesses;
 use crate::ir_executable::IrExecutable;
 use crate::providers::ContractProviders;
-use crate::submit_call_tx::{submit_call_tx, PrivateStateSerializer, SubmitCallTxOptions};
+use crate::submit_call_tx::{
+    submit_call_tx, PreSubmitTxHook, PrivateStateSerializer, SubmitCallTxOptions,
+};
 use crate::submit_insert_vk_tx::{submit_insert_verifier_key_tx, SubmitInsertVerifierKeyTxOptions};
 use crate::submit_remove_vk_tx::{submit_remove_verifier_key_tx, SubmitRemoveVerifierKeyTxOptions};
 use crate::submit_replace_authority_tx::{
@@ -112,6 +114,12 @@ pub struct CallOptions<PS> {
     /// resolver. Mirrors TS `additionalCoinEncPublicKeyMappings`.
     pub additional_coin_enc_public_key_mappings:
         Option<std::collections::HashMap<crate::types::CoinPublicKey, crate::types::EncPublicKey>>,
+    /// Optional pre-submit hook.  See
+    /// [`crate::submit_call_tx::PreSubmitTxHook`] — typically populated
+    /// with the wallet-side shielded balancer
+    /// (`moonproof_wallet::shielded::balance_contract_call_tx`) that
+    /// closes the imbalance left by Compact's `receiveShielded(coin)`.
+    pub pre_submit: Option<PreSubmitTxHook>,
 }
 
 impl<PS> Default for CallOptions<PS> {
@@ -123,6 +131,7 @@ impl<PS> Default for CallOptions<PS> {
             initial_private_state: None,
             serialize_next_private_state: None,
             additional_coin_enc_public_key_mappings: None,
+            pre_submit: None,
         }
     }
 }
@@ -277,6 +286,7 @@ impl<W: Witnesses + 'static> CircuitCallTx<W> {
         let submit_opts = SubmitCallTxOptions {
             unproven,
             serialize_next_private_state: options.serialize_next_private_state,
+            pre_submit: options.pre_submit,
         };
         submit_call_tx(
             rng,
