@@ -1,5 +1,5 @@
 //! Per-fixture `Transaction::well_formed` gate. Every committed
-//! `runtime-ir.json` fixture has its IR-driven deploy verified against
+//! `runtime-ir.cbor` fixture has its IR-driven deploy verified against
 //! a real ledger state.
 //!
 //! Two outcome shapes:
@@ -57,7 +57,7 @@ fn fixture_ir_path(name: &str) -> PathBuf {
     let mut p = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     p.pop();
     p.push("runtime-ir");
-    p.push(format!("tests/fixtures/{name}.json"));
+    p.push(format!("tests/fixtures/{name}.cbor"));
     p
 }
 

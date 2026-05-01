@@ -5,7 +5,7 @@ edition.workspace     = true
 authors.workspace     = true
 license.workspace     = true
 repository.workspace  = true
-description = "Loads runtime-ir.json, runs a type-mapping table over every TypeDescriptor, attaches a content-addressed manifest of binary key material, and produces a TypedContractIR bundle for emitters."
+description = "Loads runtime-ir.cbor, runs a type-mapping table over every TypeDescriptor, attaches a content-addressed manifest of binary key material, and produces a TypedContractIR bundle for emitters."
 
 [lints]
 workspace = true

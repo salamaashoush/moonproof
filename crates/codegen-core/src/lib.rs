@@ -1,6 +1,6 @@
 //! Loader and type-mapping pipeline for moonproof's contract codegen.
 //!
-//! Loads `runtime-ir.json` via [`moonproof_runtime_ir`], runs a
+//! Loads `runtime-ir.cbor` via [`moonproof_runtime_ir`], runs a
 //! versioned type-mapping table that turns Compact `TypeDescriptor`s
 //! into Rust binding strings, attaches a content-addressed manifest of
 //! the contract's binary key material, and produces a
@@ -30,7 +30,7 @@ pub mod types;
 
 pub use error::{CodegenError, Result};
 pub use ir::TypedContractIR;
-pub use load::{load_typed_contract_ir, load_typed_contract_ir_from_json};
+pub use load::{load_typed_contract_ir, load_typed_contract_ir_from_bytes};
 pub use manifest::{ContentAddressedManifest, ManifestEntry};
 pub use protocol::{
     CodeGenRequest, CodeGenResponse, GeneratedFile, SerializableTypedContractIR, PROTOCOL_VERSION,

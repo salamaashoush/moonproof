@@ -1,4 +1,4 @@
-//! Round-trip tests: load every fixture's runtime-ir.json and assert
+//! Round-trip tests: load every fixture's runtime-ir.cbor and assert
 //! the schema parses cleanly into typed structures.  This is the first
 //! validation gate — if the schema-deserialiser refuses any fixture,
 //! the IR has a shape we don't yet model.
@@ -9,12 +9,12 @@ use std::path::PathBuf;
 fn fixture(name: &str) -> PathBuf {
     let mut p = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     p.push("tests/fixtures");
-    p.push(format!("{name}.json"));
+    p.push(format!("{name}.cbor"));
     p
 }
 
 fn load(name: &str) -> ir::RuntimeIr {
-    ir::from_path(fixture(name)).unwrap_or_else(|e| panic!("loading {name}.json: {e}"))
+    ir::from_path(fixture(name)).unwrap_or_else(|e| panic!("loading {name}.cbor: {e}"))
 }
 
 #[test]

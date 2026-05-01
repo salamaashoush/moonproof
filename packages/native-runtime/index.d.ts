@@ -250,7 +250,7 @@ export declare class NodeClientMidnightProvider {
 }
 
 export declare class RuntimeIrHandle {
-  /** Load a `runtime-ir.json` from a UTF-8 file path. */
+  /** Load a `runtime-ir.cbor` from a UTF-8 file path. */
   static fromPath(path: string): RuntimeIrHandle
   /** Parse an in-memory JSON string. */
   static fromJson(jsonStr: string): RuntimeIrHandle

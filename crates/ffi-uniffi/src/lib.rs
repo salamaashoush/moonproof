@@ -41,7 +41,6 @@ pub mod node;
 pub mod prover;
 pub mod runtime;
 pub mod runtime_builtin_providers;
-pub mod runtime_bundled;
 pub mod runtime_entry_points;
 pub mod runtime_ir_introspection;
 pub mod runtime_maintenance;

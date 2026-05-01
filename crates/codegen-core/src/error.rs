@@ -68,7 +68,7 @@ pub enum CodegenError {
         expected: &'static [&'static str],
     },
 
-    #[error("contract directory {0} has no readable runtime-ir.json")]
+    #[error("contract directory {0} has no readable runtime-ir.cbor")]
     NoRuntimeIr(PathBuf),
 }
 

@@ -90,7 +90,7 @@ pub struct ContractSection {
     /// Directory holding compactc output for this contract.  Defaults
     /// to `zk/<name>/` when absent (the layout `compactc <src>
     /// --output zk/<name>` produces).  Codegen reads
-    /// `runtime-ir.json` + `manifest.toml` + the keys/zkir
+    /// `runtime-ir.cbor` + `manifest.toml` + the keys/zkir
     /// subdirectories from here.
     pub output_dir: Option<String>,
     /// Optional inline TOML map of constructor argument values.  Read

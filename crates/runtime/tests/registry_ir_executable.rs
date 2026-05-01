@@ -1,11 +1,11 @@
-//! End-to-end test: load the registry contract's runtime-ir.json,
+//! End-to-end test: load the registry contract's runtime-ir.cbor,
 //! construct an `IrExecutable` with a mock `Witnesses` provider that
 //! mirrors the hand-written `RegistryExecutable`'s witness rule
 //! (`(observed, next) = (current, current + 1)`), and exercise both
 //! `initialize` and `execute_circuit("incrementBy", ...)`.
 //!
 //! This is the validation gate the project's been building toward —
-//! the IR driver produces an executable that walks runtime-ir.json
+//! the IR driver produces an executable that walks runtime-ir.cbor
 //! and threads through to moonproof's `ContractExecutable` trait.
 
 use std::sync::Arc;
@@ -46,12 +46,12 @@ impl Witnesses for LocalCountWitnesses {
     }
 }
 
-/// Path to the committed registry runtime-ir.json fixture.
+/// Path to the committed registry runtime-ir.cbor fixture.
 fn registry_ir_path() -> std::path::PathBuf {
     let mut p = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     p.push("..");
     p.push("runtime-ir");
-    p.push("tests/fixtures/registry.json");
+    p.push("tests/fixtures/registry.cbor");
     p
 }
 

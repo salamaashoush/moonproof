@@ -1,5 +1,5 @@
 //! [`load_typed_contract_ir`] — single entry point that reads
-//! `runtime-ir.json`, type-maps every descriptor, attaches the
+//! `runtime-ir.cbor`, type-maps every descriptor, attaches the
 //! content-addressed manifest, and returns the [`TypedContractIR`]
 //! bundle emitters consume.
 
@@ -14,7 +14,7 @@ use crate::types::{Resolver, TypesTable};
 /// Load + type-map a contract directory.
 ///
 /// `contract_dir` is expected to contain:
-/// - `runtime-ir.json` (canonical input — the only required artifact)
+/// - `runtime-ir.cbor` (canonical input — the only required artifact)
 /// - `keys/<circuit>.{prover,verifier}` (one per provable circuit)
 /// - `zkir/<circuit>.bzkir`
 /// - `manifest.toml` (optional; computed on the fly if absent)
@@ -22,10 +22,10 @@ use crate::types::{Resolver, TypesTable};
 /// `contract_name` is the user-facing identifier (the `[contracts.<name>]`
 /// key) — drives generated module + struct names.
 pub fn load_typed_contract_ir(contract_name: &str, contract_dir: &Path) -> Result<TypedContractIR> {
-    // compactc writes `runtime-ir.json` under `<out>/compiler/`; the
+    // compactc writes `runtime-ir.cbor` under `<out>/compiler/`; the
     // committed fixtures put it at `<out>/`.  Accept both.
-    let nested = contract_dir.join("compiler").join("runtime-ir.json");
-    let flat = contract_dir.join("runtime-ir.json");
+    let nested = contract_dir.join("compiler").join("runtime-ir.cbor");
+    let flat = contract_dir.join("runtime-ir.cbor");
     let ir_path = if nested.exists() {
         nested
     } else if flat.exists() {
@@ -49,15 +49,15 @@ pub fn load_typed_contract_ir(contract_name: &str, contract_dir: &Path) -> Resul
     })
 }
 
-/// Same as [`load_typed_contract_ir`] but takes the runtime-ir JSON
+/// Same as [`load_typed_contract_ir`] but takes the runtime-ir CBOR
 /// inline.  Useful for tests + for build-script helpers that already
 /// have the bytes in memory.
-pub fn load_typed_contract_ir_from_json(
+pub fn load_typed_contract_ir_from_bytes(
     contract_name: &str,
     contract_dir: &Path,
-    runtime_ir_json: &str,
+    runtime_ir_cbor: &[u8],
 ) -> Result<TypedContractIR> {
-    let runtime_ir = moonproof_runtime_ir::from_json_str(runtime_ir_json)?;
+    let runtime_ir = moonproof_runtime_ir::from_cbor_slice(runtime_ir_cbor)?;
     let table = TypesTable::load();
     let mut resolver = Resolver::new(&table);
     let descriptor_bindings = resolver.resolve_descriptor_table(&runtime_ir.descriptors)?;

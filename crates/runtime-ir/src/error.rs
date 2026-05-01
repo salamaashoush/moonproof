@@ -5,6 +5,9 @@ pub enum IrError {
     #[error("I/O error reading IR: {0}")]
     Io(#[from] std::io::Error),
 
+    #[error("CBOR parse error: {0}")]
+    Cbor(String),
+
     #[error("JSON parse error: {0}")]
     Json(#[from] serde_json::Error),
 

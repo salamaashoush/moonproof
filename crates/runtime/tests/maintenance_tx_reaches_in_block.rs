@@ -70,7 +70,7 @@ fn counter_fixture_root() -> PathBuf {
 
 fn counter_ir_path() -> PathBuf {
     let mut p = counter_fixture_root();
-    p.push("runtime-ir.json");
+    p.push("runtime-ir.cbor");
     p
 }
 
@@ -293,7 +293,7 @@ fn build_counter_executable(
 ) -> Arc<IrExecutable<NoWitnesses>> {
     Arc::new(
         IrExecutable::from_path(counter_ir_path(), Arc::new(NoWitnesses))
-            .expect("counter runtime-ir.json loads")
+            .expect("counter runtime-ir.cbor loads")
             .with_verifier_key("increment", vk),
     )
 }

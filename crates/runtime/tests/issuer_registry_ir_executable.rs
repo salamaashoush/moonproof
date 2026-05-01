@@ -51,7 +51,7 @@ fn fixture_path() -> std::path::PathBuf {
     let mut p = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     p.push("..");
     p.push("runtime-ir");
-    p.push("tests/fixtures/issuer_registry.json");
+    p.push("tests/fixtures/issuer_registry.cbor");
     p
 }
 

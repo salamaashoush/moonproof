@@ -21,7 +21,7 @@ fn synthetic_casts_ir_path() -> std::path::PathBuf {
     let mut p = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     p.pop();
     p.push("runtime-ir");
-    p.push("tests/fixtures/synthetic_casts.json");
+    p.push("tests/fixtures/synthetic_casts.cbor");
     p
 }
 

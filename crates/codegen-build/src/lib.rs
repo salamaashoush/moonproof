@@ -11,13 +11,13 @@
 //!
 //! 1. Reads `moonproof.toml` from `CARGO_MANIFEST_DIR`.
 //! 2. For each `[contracts.<name>]`, loads the typed IR from
-//!    `<output_dir>/runtime-ir.json` (default `zk/<name>/`).
+//!    `<output_dir>/runtime-ir.cbor` (default `zk/<name>/`).
 //! 3. Emits Rust source into `OUT_DIR` so the resulting modules are
 //!    available to user code via `include!`.  When `[codegen] commit
 //!    = true`, also writes the source into `<out_dir>/<name>.rs` in
 //!    the project tree so the result can be checked into git for PR
 //!    review.
-//! 4. Re-runs whenever any `.compact`, `runtime-ir.json`,
+//! 4. Re-runs whenever any `.compact`, `runtime-ir.cbor`,
 //!    `manifest.toml`, or key file changes.
 //!
 //! Top-of-page example uses `ignore` because doc-tests run outside
@@ -116,9 +116,9 @@ pub fn run_from_paths(manifest_dir: &Path, out_dir: &Path) -> Result<()> {
         // Always write into OUT_DIR so build-script consumers can
         // `include!` the path-resolved file.
         write_atomic(&out_dir.join(&emitted.source_filename), &emitted.source)?;
-        write_atomic(
+        write_atomic_bytes(
             &out_dir.join(&runtime_ir_filename),
-            &emitted.runtime_ir_json,
+            &emitted.runtime_ir_cbor,
         )?;
 
         // Optionally also write into the source tree.
@@ -127,9 +127,9 @@ pub fn run_from_paths(manifest_dir: &Path, out_dir: &Path) -> Result<()> {
             std::fs::create_dir_all(&in_tree)
                 .with_context(|| format!("creating {}", in_tree.display()))?;
             write_atomic(&in_tree.join(&emitted.source_filename), &emitted.source)?;
-            write_atomic(
+            write_atomic_bytes(
                 &in_tree.join(&runtime_ir_filename),
-                &emitted.runtime_ir_json,
+                &emitted.runtime_ir_cbor,
             )?;
             write_atomic(
                 &in_tree.join(format!("{name}.ir.lock.json")),
@@ -163,6 +163,16 @@ fn emit_rerun_recursively(dir: &Path) {
 
 fn write_atomic(path: &Path, content: &str) -> Result<()> {
     if let Ok(existing) = std::fs::read_to_string(path) {
+        if existing == content {
+            return Ok(());
+        }
+    }
+    std::fs::write(path, content).with_context(|| format!("writing {}", path.display()))?;
+    Ok(())
+}
+
+fn write_atomic_bytes(path: &Path, content: &[u8]) -> Result<()> {
+    if let Ok(existing) = std::fs::read(path) {
         if existing == content {
             return Ok(());
         }
@@ -251,7 +261,7 @@ mod tests {
         run_from_paths(project, out.path()).unwrap();
 
         let src_path = out.path().join("counter.rs");
-        let ir_path = out.path().join("counter.runtime-ir.json");
+        let ir_path = out.path().join("counter.runtime-ir.cbor");
         assert!(src_path.exists(), "{}", src_path.display());
         assert!(ir_path.exists(), "{}", ir_path.display());
         let body = std::fs::read_to_string(&src_path).unwrap();

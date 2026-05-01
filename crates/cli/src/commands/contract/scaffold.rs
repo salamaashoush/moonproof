@@ -208,7 +208,7 @@ fn try_first_compile_pass(
     std::fs::write(dest_dir.join(&emitted.source_filename), &emitted.source)?;
     std::fs::write(
         dest_dir.join(&emitted.runtime_ir_filename),
-        &emitted.runtime_ir_json,
+        &emitted.runtime_ir_cbor,
     )?;
     let lock = moonproof_codegen_core::lock::IrLock::from_typed(&typed);
     std::fs::write(

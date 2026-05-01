@@ -1,4 +1,4 @@
-//! Typed IR mirroring the runtime-ir.json schema 1:1.
+//! Typed IR mirroring the runtime-ir.cbor schema 1:1.
 //!
 //! The JSON schema is specified at `compact/doc/runtime-ir.md`.  Every
 //! variant here corresponds to exactly one shape produced by the

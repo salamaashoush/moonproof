@@ -129,7 +129,7 @@ fn is_relevant_event(ev: &notify::Event) -> bool {
     ) && ev.paths.iter().any(|p| {
         let s = p.to_string_lossy();
         s.ends_with(".compact")
-            || s.ends_with("runtime-ir.json")
+            || s.ends_with("runtime-ir.cbor")
             || s.ends_with("manifest.toml")
             || s.ends_with(".bzkir")
             || s.ends_with(".verifier")
@@ -183,7 +183,7 @@ fn emit_one(
 
     write_if_changed(&source_path, &emitted.source)
         .with_context(|| format!("writing {}", source_path.display()))?;
-    write_if_changed(&runtime_ir_path, &emitted.runtime_ir_json)
+    write_if_changed_bytes(&runtime_ir_path, &emitted.runtime_ir_cbor)
         .with_context(|| format!("writing {}", runtime_ir_path.display()))?;
     let lock_json = new_lock
         .to_json_string()
@@ -250,6 +250,20 @@ fn write_if_changed(path: &Path, content: &str) -> Result<()> {
             .with_context(|| format!("creating {}", parent.display()))?;
     }
     if let Ok(existing) = std::fs::read_to_string(path) {
+        if existing == content {
+            return Ok(());
+        }
+    }
+    std::fs::write(path, content).with_context(|| format!("writing {}", path.display()))?;
+    Ok(())
+}
+
+fn write_if_changed_bytes(path: &Path, content: &[u8]) -> Result<()> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)
+            .with_context(|| format!("creating {}", parent.display()))?;
+    }
+    if let Ok(existing) = std::fs::read(path) {
         if existing == content {
             return Ok(());
         }

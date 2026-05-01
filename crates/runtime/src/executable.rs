@@ -3,7 +3,7 @@
 //!
 //! There is one off-chain executor for every Compact contract:
 //! [`moonproof_runtime_ir_driver::IrExecutable<W>`], which interprets a
-//! `runtime-ir.json` (emitted by the patched compactc fork) at runtime.
+//! `runtime-ir.cbor` (emitted by the patched compactc fork) at runtime.
 //! That executor's inherent `initialize` and `execute_circuit` methods
 //! return the data types defined here, which the deploy / call builders
 //! then assemble into ledger-typed transactions.

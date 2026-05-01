@@ -1,13 +1,14 @@
-//! Rust consumer for compactc's `runtime-ir.json`.
+//! Rust consumer for compactc's `runtime-ir.cbor`.
 //!
-//! The runtime IR is a language-agnostic JSON serialization of the post-
-//! analysis Compact IR (`Ltypescript`).  This crate parses it into typed
-//! Rust structures so consumers can drive contract behaviour without the
-//! `@midnight-ntwrk/compact-runtime` JS dependency.
+//! The runtime IR is a language-agnostic CBOR (RFC 8949) serialization
+//! of the post-analysis Compact IR (`Ltypescript`).  This crate parses
+//! it into typed Rust structures so consumers can drive contract
+//! behaviour without the `@midnight-ntwrk/compact-runtime` JS
+//! dependency.
 //!
 //! The IR schema is specified at `compact/doc/runtime-ir.md` (in the
 //! patched compactc fork).  This crate's types mirror the schema 1:1;
-//! every JSON construct the emitter produces has a matching Rust enum
+//! every CBOR construct the emitter produces has a matching Rust enum
 //! variant.
 
 #![allow(clippy::manual_strip)]
@@ -22,4 +23,4 @@ pub use ir::{
     AdtOpInvocation, Argument, CircuitBody, Constructor, Expression, LedgerField, PathElement,
     RuntimeIr, Statement, TypeDescriptor, VmInstr, VmOp, Witness,
 };
-pub use loader::{from_json_str, from_path};
+pub use loader::{from_cbor_slice, from_path};

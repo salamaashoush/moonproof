@@ -603,15 +603,15 @@ pub(crate) struct DeploymentEntry {
     pub manifest_hash: String,
 }
 
-/// Resolve the location of `runtime-ir.json` — accept compactc's
-/// nested `compiler/runtime-ir.json` layout as well as the
+/// Resolve the location of `runtime-ir.cbor` — accept compactc's
+/// nested `compiler/runtime-ir.cbor` layout as well as the
 /// fixture-style flat layout.
 pub(crate) fn locate_runtime_ir(contract_dir: &Path) -> PathBuf {
-    let nested = contract_dir.join("compiler").join("runtime-ir.json");
+    let nested = contract_dir.join("compiler").join("runtime-ir.cbor");
     if nested.exists() {
         return nested;
     }
-    contract_dir.join("runtime-ir.json")
+    contract_dir.join("runtime-ir.cbor")
 }
 
 pub(crate) fn deployment_cache_path(project_root: &Path, network_name: &str) -> PathBuf {

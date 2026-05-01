@@ -45,7 +45,7 @@ src/
 ├── runtime_builtin_providers.rs — 6 built-in providers + builder
 ├── runtime_entry_points.rs      — deploy_from_ir + DeployedFromIr handle
 ├── runtime_bundled.rs           — typed handles for shipped contracts
-├── runtime_ir_introspection.rs  — typed introspection over runtime-ir.json
+├── runtime_ir_introspection.rs  — typed introspection over runtime-ir.cbor
 ├── runtime_maintenance.rs       — submit_*_vk_tx / submit_replace_authority_tx
 ├── runtime_state.rs             — ContractRuntimeState + fold_contract_actions
 └── wallet/
@@ -230,7 +230,7 @@ The cross-FFI dynamic-loading primitive RFC 0001 §Architecture mandates:
 
 - `Witnesses` callback interface (`Send + Sync`; sibling to
   `SigningProvider` per the parallel-callback safety rule).
-- `RuntimeIrHandle` Object — parses `runtime-ir.json`. Constructors:
+- `RuntimeIrHandle` Object — parses `runtime-ir.cbor`. Constructors:
   `from_json(s) / from_path(p)`. Methods: `provable_circuit_ids /
   witness_names / to_json` (plus the introspection methods listed
   in the next section).

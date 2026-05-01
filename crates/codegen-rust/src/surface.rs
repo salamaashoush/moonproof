@@ -158,7 +158,7 @@ pub fn emit_contract_struct_and_methods(
         typed.contract_name,
     );
     let _ = runtime_ir_module_path;
-    let runtime_ir_const = quote! { RUNTIME_IR_JSON };
+    let runtime_ir_const = quote! { RUNTIME_IR_CBOR };
     let zst_name_lit = Literal::string(&typed.contract_name);
     let executable_builder = quote! {
         fn build_executable<W: #trait_name>(
@@ -170,7 +170,7 @@ pub fn emit_contract_struct_and_methods(
         ) -> ::moonproof_runtime::IrResult<
             ::std::sync::Arc<IrExecutable<W>>,
         > {
-            let exec = IrExecutable::from_json_str(#runtime_ir_const, ::std::sync::Arc::new(witnesses))?
+            let exec = IrExecutable::from_cbor_slice(#runtime_ir_const, ::std::sync::Arc::new(witnesses))?
                 .with_verifier_keys(
                     verifier_keys
                         .into_iter()
@@ -330,7 +330,7 @@ pub fn emit_const_block(typed: &TypedContractIR) -> TokenStream {
     }
 
     quote! {
-        #[doc = "Provable circuit names (the `register-operations` list from runtime-ir.json)."]
+        #[doc = "Provable circuit names (the `register-operations` list from runtime-ir.cbor)."]
         pub const PROVABLE_CIRCUITS: &[&str] = &[ #( #circuits ),* ];
 
         #[doc = "User-facing contract identifier (the `[contracts.<name>]` key)."]
@@ -521,7 +521,7 @@ fn emit_ledger_reader(typed: &TypedContractIR) -> Result<TokenStream> {
 fn emit_one_ledger_field(index: usize, f: &LedgerField) -> Result<TokenStream> {
     let name = ident(&to_snake_case(&f.name));
     // The IR's LedgerField uses `#[serde(flatten)]` for storage, so
-    // the runtime-ir.json's `"storage": "Counter"` deserializes into
+    // the runtime-ir.cbor's `"storage": "Counter"` deserializes into
     // a JSON object `{"storage": "Counter"}` rather than the bare
     // string.  Object-shaped storage descriptors (e.g.
     // `{"storage": "Cell", "type-descriptor": ...}`) likewise carry

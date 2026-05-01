@@ -1,7 +1,7 @@
 //! Install / list / use / verify driver.
 //!
 //! Default flow: download a compactc release tarball from the
-//! `salamaashoush/compact` fork (which emits `runtime-ir.json`),
+//! `salamaashoush/compact` fork (which emits `runtime-ir.cbor`),
 //! extract into `~/.compact/versions/<version>/<triple>/`.
 //!
 //! The tarball is self-contained — it bundles `compactc` +
@@ -18,7 +18,7 @@ use tar::Archive;
 use super::paths;
 
 /// The compactc fork moonproof targets by default — the patched build
-/// that emits `runtime-ir.json` next to the existing artifacts.
+/// that emits `runtime-ir.cbor` next to the existing artifacts.
 pub const DEFAULT_FORK_VERSION: &str = "0.31.101-runtime-ir.1";
 
 const TARGET_TRIPLE: &str = if cfg!(target_os = "linux") && cfg!(target_arch = "x86_64") {

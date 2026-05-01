@@ -74,14 +74,14 @@ fn compile_one(project_root: &Path, name: &str, section: &ContractSection) -> Re
         || project_root.join("zk").join(name),
         |d| project_root.join(d),
     );
-    if up_to_date(&source, &out_dir.join("runtime-ir.json"))? {
+    if up_to_date(&source, &out_dir.join("runtime-ir.cbor"))? {
         return Ok(false);
     }
     let compactc = resolve_compactc().ok_or_else(|| {
         anyhow!(
             "compactc not on PATH and no `moonproof toolchain` version active — \
              run `moonproof toolchain install <version>` (the upstream binary does \
-             not yet emit runtime-ir.json), then `moonproof toolchain use <version>`, \
+             not yet emit runtime-ir.cbor), then `moonproof toolchain use <version>`, \
              or set [contracts.{name}].output_dir to point at pre-compiled artifacts",
         )
     })?;
@@ -136,7 +136,7 @@ fn run_codegen(
         std::fs::write(out_dir.join(&emitted.source_filename), &emitted.source)?;
         std::fs::write(
             out_dir.join(&emitted.runtime_ir_filename),
-            &emitted.runtime_ir_json,
+            &emitted.runtime_ir_cbor,
         )?;
         let lock = moonproof_codegen_core::lock::IrLock::from_typed(&typed);
         std::fs::write(

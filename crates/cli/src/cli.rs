@@ -408,7 +408,7 @@ pub struct CodegenArgs {
     #[arg(long = "check", conflicts_with = "watch")]
     pub check: bool,
 
-    /// Re-run codegen whenever a contract's `runtime-ir.json` /
+    /// Re-run codegen whenever a contract's `runtime-ir.cbor` /
     /// `manifest.toml` / `.compact` source changes.  Blocks until
     /// interrupted.
     #[arg(long = "watch", conflicts_with = "check")]

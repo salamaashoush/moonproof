@@ -60,7 +60,7 @@ fn mint_fixture_root() -> PathBuf {
 
 fn mint_ir_path() -> PathBuf {
     let mut p = mint_fixture_root();
-    p.push("runtime-ir.json");
+    p.push("runtime-ir.cbor");
     p
 }
 
@@ -71,7 +71,7 @@ async fn mint_executable_with_fixture_vk() -> IrExecutable<MintWitnesses> {
         .await
         .expect("mint fixture's mint.verifier must load");
     IrExecutable::from_path(mint_ir_path(), Arc::new(MintWitnesses))
-        .expect("mint runtime-ir.json loads")
+        .expect("mint runtime-ir.cbor loads")
         .with_verifier_key("mint", vk)
 }
 

@@ -1,4 +1,4 @@
-//! Typed introspection over a parsed `runtime-ir.json`.
+//! Typed introspection over a parsed `runtime-ir.cbor`.
 //!
 //! Per RFC 0001's coverage clause — *"hosts can introspect a
 //! contract's signatures, ledger schema, witness signatures

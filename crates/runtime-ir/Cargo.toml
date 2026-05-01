@@ -2,14 +2,21 @@
 name        = "moonproof-runtime-ir"
 version     = "0.1.0"
 edition     = "2024"
-description = "Rust consumer for compactc's runtime-ir.json — language-agnostic Compact contract IR. Loads, validates, and (eventually) interprets the IR to drive moonproof's contract runtime."
+description = "Rust consumer for compactc's runtime-ir.cbor — language-agnostic Compact contract IR. Loads, validates, and (eventually) interprets the IR to drive moonproof's contract runtime."
 
 [lints]
 workspace = true
 
 [dependencies]
 serde      = { workspace = true }
+# Dynamic JSON Value is still used internally for the schema's
+# escape-hatch slots (Expression::Literal::value, ledger storage,
+# vm-op argument bags). CBOR is decoded directly into serde_json::Value
+# via serde's deserialize_any path -- works because the runtime-ir
+# emitter never produces CBOR types absent from JSON (no byte strings,
+# no tags, all map keys are text strings).
 serde_json = { workspace = true }
+ciborium   = "0.2"
 thiserror  = { workspace = true }
 hex        = { workspace = true }
 indexmap   = { version = "2", features = ["serde"] }

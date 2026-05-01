@@ -160,10 +160,10 @@ async fn run_async(args: ContractCallArgs) -> Result<()> {
 
     // Build executable with attached verifier keys.
     let mut exec = IrExecutable::from_path(
-        contract_dir.join("compiler/runtime-ir.json"),
+        contract_dir.join("compiler/runtime-ir.cbor"),
         witnesses.clone(),
     )
-    .or_else(|_| IrExecutable::from_path(contract_dir.join("runtime-ir.json"), witnesses.clone()))
+    .or_else(|_| IrExecutable::from_path(contract_dir.join("runtime-ir.cbor"), witnesses.clone()))
     .with_context(|| format!("loading IR executable for `{}`", args.name))?;
     for circuit in &typed.runtime_ir.constructor.register_operations {
         let id = CircuitId::new(circuit.clone());

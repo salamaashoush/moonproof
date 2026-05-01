@@ -2,7 +2,7 @@
 //! `find_deployed_from_ir`, and the `DeployedFromIr` handle.
 //!
 //! Mirrors `crates/ffi-uniffi/src/runtime_entry_points.rs`. Per RFC
-//! 0001's *Dynamic contract loading via runtime-ir.json* section,
+//! 0001's *Dynamic contract loading via runtime-ir.cbor* section,
 //! this is the cross-FFI primitive every contract flows through.
 //! Hosts pass a parsed `RuntimeIrHandle`, supply a `JsWitnesses`
 //! callback, and call deploy / find — the runtime interprets the IR

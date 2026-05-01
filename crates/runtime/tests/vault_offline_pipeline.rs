@@ -72,7 +72,7 @@ fn vault_fixture_root() -> PathBuf {
 
 fn vault_ir_path() -> PathBuf {
     let mut p = vault_fixture_root();
-    p.push("runtime-ir.json");
+    p.push("runtime-ir.cbor");
     p
 }
 
@@ -90,7 +90,7 @@ async fn vault_executable_with_fixture_vks() -> IrExecutable<VaultWitnesses> {
     keys.insert("deposit".to_string(), dep_vk);
     keys.insert("withdraw".to_string(), wit_vk);
     IrExecutable::from_path(vault_ir_path(), Arc::new(VaultWitnesses))
-        .expect("vault runtime-ir.json loads")
+        .expect("vault runtime-ir.cbor loads")
         .with_verifier_keys(keys)
 }
 

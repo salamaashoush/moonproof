@@ -1,11 +1,11 @@
 # @moonproof/native-runtime
 
 Native NAPI-RS bindings for `moonproof-runtime-ir` — typed introspection
-over Compact compiler `runtime-ir.json` artefacts.
+over Compact compiler `runtime-ir.cbor` artefacts.
 
 ## Surface
 
-- `RuntimeIrHandle` — parses a `runtime-ir.json` and exposes typed
+- `RuntimeIrHandle` — parses a `runtime-ir.cbor` and exposes typed
   accessors for the contract's metadata, named circuits, witnesses,
   and ledger fields.
   - `RuntimeIrHandle.fromPath(path)` / `RuntimeIrHandle.fromJson(json)`
@@ -35,7 +35,7 @@ bun add @moonproof/native-runtime
 ```typescript
 import { RuntimeIrHandle } from '@moonproof/native-runtime';
 
-const ir = RuntimeIrHandle.fromPath('contract/runtime-ir.json');
+const ir = RuntimeIrHandle.fromPath('contract/runtime-ir.cbor');
 console.log('compiler:', ir.compilerVersion());
 console.log('circuits:', ir.circuitNames());
 console.log('witnesses:', ir.witnessNames());

@@ -1,6 +1,6 @@
 //! [`IrExecutable`] — the runtime-ir-driven off-chain executor.
 //!
-//! Loads a parsed `runtime-ir.json` ([`RuntimeIr`]) plus a host-supplied
+//! Loads a parsed `runtime-ir.cbor` ([`RuntimeIr`]) plus a host-supplied
 //! [`Witnesses`] callback table, and exposes inherent methods for
 //! `initialize` (run the constructor) and `execute_circuit` (run a
 //! provable circuit body) by walking the IR's Statement / Expression
@@ -38,7 +38,7 @@ use crate::ir::vm_decode::{decode_op, EvalScope};
 use crate::ir::witnesses::Witnesses;
 use crate::utils::zswap_utils::CompactZswapLocalState;
 
-/// Off-chain executor backed by a parsed runtime-ir.json.
+/// Off-chain executor backed by a parsed runtime-ir.cbor.
 pub struct IrExecutable<W: Witnesses + 'static> {
     ir: Arc<RuntimeIr>,
     witnesses: Arc<W>,
@@ -85,10 +85,11 @@ impl<W: Witnesses + 'static> IrExecutable<W> {
         Ok(Self::new(Arc::new(ir), witnesses))
     }
 
-    /// Parse an IR JSON string (typically `include_str!("runtime-ir.json")`)
-    /// and build the executable. Avoids disk IO at runtime.
-    pub fn from_json_str(json: &str, witnesses: Arc<W>) -> Result<Self> {
-        let ir = moonproof_runtime_ir::from_json_str(json)?;
+    /// Parse an IR CBOR byte slice (typically
+    /// `include_bytes!("runtime-ir.cbor")`) and build the executable.
+    /// Avoids disk IO at runtime.
+    pub fn from_cbor_slice(bytes: &[u8], witnesses: Arc<W>) -> Result<Self> {
+        let ir = moonproof_runtime_ir::from_cbor_slice(bytes)?;
         Ok(Self::new(Arc::new(ir), witnesses))
     }
 

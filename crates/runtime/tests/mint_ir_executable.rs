@@ -1,4 +1,4 @@
-//! End-to-end test: drive the mint contract's `runtime-ir.json`
+//! End-to-end test: drive the mint contract's `runtime-ir.cbor`
 //! through the generic [`IrExecutable`].
 //!
 //! Mint exercises the kernel-effects path (`shielded_mints` map
@@ -47,7 +47,7 @@ fn mint_ir_path() -> std::path::PathBuf {
     let mut p = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     p.pop();
     p.push("runtime-ir");
-    p.push("tests/fixtures/mint.json");
+    p.push("tests/fixtures/mint.cbor");
     p
 }
 

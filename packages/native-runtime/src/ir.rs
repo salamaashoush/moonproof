@@ -1,4 +1,4 @@
-//! Typed introspection over a parsed `runtime-ir.json`.
+//! Typed introspection over a parsed `runtime-ir.cbor`.
 //!
 //! Mirrors `crates/ffi-uniffi/src/runtime_ir_introspection.rs`. Every
 //! named entity in the IR (circuits, witnesses, natives, ledger
@@ -9,7 +9,7 @@
 use std::sync::Arc;
 
 use moonproof_runtime_ir::{
-    from_json_str, ir::Native as RustNative, Argument as RustArgument,
+    from_cbor_slice, ir::Native as RustNative, Argument as RustArgument,
     CircuitBody as RustCircuitBody, LedgerField as RustLedgerField, RuntimeIr,
     TypeDescriptor as RustTypeDescriptor, Witness as RustWitness,
 };
@@ -170,18 +170,18 @@ impl RuntimeIrHandle {
 
 #[napi]
 impl RuntimeIrHandle {
-    /// Load a `runtime-ir.json` from a UTF-8 file path.
+    /// Load a `runtime-ir.cbor` from a UTF-8 file path.
     #[napi(factory)]
     pub fn from_path(path: String) -> Result<Self> {
-        let json = std::fs::read_to_string(&path)
+        let bytes = std::fs::read(&path)
             .map_err(|e| Error::from_reason(format!("read {path}: {e}")))?;
-        Self::from_json(json)
+        Self::from_cbor(bytes.into())
     }
 
-    /// Parse an in-memory JSON string.
+    /// Parse an in-memory CBOR byte buffer.
     #[napi(factory)]
-    pub fn from_json(json_str: String) -> Result<Self> {
-        let inner = from_json_str(&json_str).map_err(|e| Error::from_reason(e.to_string()))?;
+    pub fn from_cbor(bytes: Buffer) -> Result<Self> {
+        let inner = from_cbor_slice(&bytes).map_err(|e| Error::from_reason(e.to_string()))?;
         Ok(Self {
             inner: Arc::new(inner),
         })

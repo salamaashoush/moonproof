@@ -9,7 +9,7 @@
 //!
 //! Module layout matches the FFI-uniffi crate:
 //!
-//! - [`ir`] — Typed introspection over a parsed `runtime-ir.json`.
+//! - [`ir`] — Typed introspection over a parsed `runtime-ir.cbor`.
 //! - [`types`] — Runtime value types + status enums.
 //! - [`state`] — ContractRuntimeState + fold + hex codecs.
 //! - [`providers`] — Built-in providers + ContractProviders bundle +
@@ -18,10 +18,7 @@
 //!   `submit_remove_verifier_key_tx` /
 //!   `submit_replace_authority_tx` + `MaintenanceFeeBalancingConfig`
 //!   + `ttl_one_hour_secs` + `contract_address_to_hex`.
-//! - [`bundled`] — typed `Deployed*` handles for the four shipped
-//!   reference contracts (Counter / Registry / Mint / Vault).
 
-pub mod bundled;
 pub mod callbacks;
 pub mod entry_points;
 pub mod ir;

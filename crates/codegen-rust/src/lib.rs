@@ -1,6 +1,6 @@
 //! In-process Rust emitter — turns a [`TypedContractIR`] into a single
-//! Rust source file plus the contract's `runtime-ir.json` carried as
-//! an `include_str!`-able sibling artifact.
+//! Rust source file plus the contract's `runtime-ir.cbor` carried as
+//! an `include_bytes!`-able sibling artifact.
 //!
 //! Output shape per contract:
 //!
@@ -40,29 +40,29 @@ use moonproof_codegen_core::TypedContractIR;
 pub use error::{Result, RustEmitError};
 
 /// Bundle returned by [`emit`] — generated Rust source plus the
-/// runtime-ir JSON the source needs as a sibling artifact.
+/// runtime-ir CBOR the source needs as a sibling artifact.
 #[derive(Debug, Clone)]
 pub struct EmittedContract {
     /// Generated Rust source, formatted with `prettyplease`.
     pub source: String,
     /// Filename for the source — `<name>.rs`.
     pub source_filename: String,
-    /// Pretty-printed runtime-ir JSON (the same bytes generated
-    /// source's `RUNTIME_IR_JSON` constant carries).
-    pub runtime_ir_json: String,
-    /// Filename for the runtime-ir sibling — `<name>.runtime-ir.json`.
+    /// CBOR-serialized runtime-ir bytes (the same bytes the generated
+    /// source's `RUNTIME_IR_CBOR` constant carries).
+    pub runtime_ir_cbor: Vec<u8>,
+    /// Filename for the runtime-ir sibling — `<name>.runtime-ir.cbor`.
     pub runtime_ir_filename: String,
 }
 
 /// Emit one contract's Rust bindings.  The result includes both the
-/// generated source and the runtime-ir JSON the source includes via
-/// `include_str!`.
+/// generated source and the runtime-ir CBOR the source includes via
+/// `include_bytes!`.
 pub fn emit(typed: &TypedContractIR) -> Result<EmittedContract> {
-    let runtime_ir_json = serde_json::to_string_pretty(typed.runtime_ir.as_ref())
-        .expect("runtime-ir round-trips through serde");
-    let runtime_ir_bytes = runtime_ir_json.as_bytes();
+    let mut runtime_ir_cbor: Vec<u8> = Vec::new();
+    ciborium::ser::into_writer(typed.runtime_ir.as_ref(), &mut runtime_ir_cbor)
+        .expect("runtime-ir round-trips through ciborium");
 
-    let header = header::emit_header(typed, runtime_ir_bytes);
+    let header = header::emit_header(typed, &runtime_ir_cbor);
     let uses = header::emit_use_block();
     let const_block = surface::emit_const_block(typed);
     let runtime_ir_const = emit_runtime_ir_constant(&typed.contract_name);
@@ -103,21 +103,21 @@ pub fn emit(typed: &TypedContractIR) -> Result<EmittedContract> {
     Ok(EmittedContract {
         source,
         source_filename: format!("{}.rs", typed.contract_name),
-        runtime_ir_json,
-        runtime_ir_filename: format!("{}.runtime-ir.json", typed.contract_name),
+        runtime_ir_cbor,
+        runtime_ir_filename: format!("{}.runtime-ir.cbor", typed.contract_name),
     })
 }
 
 fn emit_runtime_ir_constant(contract_name: &str) -> TokenStream {
-    let filename = format!("{contract_name}.runtime-ir.json");
+    let filename = format!("{contract_name}.runtime-ir.cbor");
     let doc = format!(
-        "Embedded runtime-ir JSON for the `{contract_name}` contract — \
+        "Embedded runtime-ir CBOR for the `{contract_name}` contract — \
          loaded by every deploy / join call so generated code is \
          self-contained at runtime."
     );
     quote! {
         #[doc = #doc]
-        const RUNTIME_IR_JSON: &str = include_str!(#filename);
+        const RUNTIME_IR_CBOR: &[u8] = include_bytes!(#filename);
     }
 }
 

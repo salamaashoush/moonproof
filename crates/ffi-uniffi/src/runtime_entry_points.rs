@@ -2,9 +2,9 @@
 //! `find_deployed_from_ir`, and the `DeployedFromIr` handle hosts use
 //! to invoke circuits dynamically.
 //!
-//! Per RFC 0001's *"Dynamic contract loading via runtime-ir.json"*
+//! Per RFC 0001's *"Dynamic contract loading via runtime-ir.cbor"*
 //! section, this is the cross-FFI primitive every contract flows
-//! through. Hosts pass the patched compactc fork's `runtime-ir.json`
+//! through. Hosts pass the patched compactc fork's `runtime-ir.cbor`
 //! as a string, supply a [`Witnesses`] callback, and call
 //! [`deploy_from_ir`] / [`find_deployed_from_ir`] — the runtime
 //! interprets the IR generically via
@@ -123,8 +123,8 @@ impl DriverWitnesses for WitnessesAdapter {
 // RuntimeIr handle.
 // =============================================================================
 
-/// Opaque parsed runtime-ir.json handle. Construct via
-/// [`Self::from_json`] / [`Self::from_path`]; pass into
+/// Opaque parsed runtime-ir.cbor handle. Construct via
+/// [`Self::from_cbor`] / [`Self::from_path`]; pass into
 /// [`deploy_from_ir`] / [`find_deployed_from_ir`].
 #[derive(uniffi::Object)]
 pub struct RuntimeIrHandle {
@@ -142,18 +142,18 @@ impl RuntimeIrHandle {
 
 #[uniffi::export]
 impl RuntimeIrHandle {
-    /// Parse a runtime-ir.json string.
+    /// Parse a runtime-ir CBOR byte buffer.
     #[uniffi::constructor]
-    pub fn from_json(json: String) -> Result<Arc<Self>, RuntimeError> {
-        let ir = moonproof_runtime_ir::from_json_str(&json).map_err(|e| RuntimeError::Runtime {
-            details: format!("RuntimeIrHandle.from_json: {e:?}"),
+    pub fn from_cbor(bytes: Vec<u8>) -> Result<Arc<Self>, RuntimeError> {
+        let ir = moonproof_runtime_ir::from_cbor_slice(&bytes).map_err(|e| RuntimeError::Runtime {
+            details: format!("RuntimeIrHandle.from_cbor: {e:?}"),
         })?;
         Ok(Arc::new(Self {
             inner: Arc::new(ir),
         }))
     }
 
-    /// Parse a runtime-ir.json file from disk.
+    /// Parse a runtime-ir.cbor file from disk.
     #[uniffi::constructor]
     pub fn from_path(path: String) -> Result<Arc<Self>, RuntimeError> {
         let ir = moonproof_runtime_ir::from_path(&path).map_err(|e| RuntimeError::Runtime {
