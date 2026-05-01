@@ -1,9 +1,10 @@
 # RFC 0005 — Providers ergonomics refactor
 
-| Status | Draft |
+| Status | Implemented |
 |---|---|
 | Author | (pending) |
 | Created | 2026-05-01 |
+| Implemented | 2026-05-01 (commits `0fc408e`, `20720b2`, `94c9b0b`) |
 | Phase | Cross-cutting; touches `crates/runtime/src/providers/*`, every provider impl + caller, FFI surfaces (`crates/ffi-uniffi`, `packages/native-runtime`) |
 | Supersedes | — |
 
@@ -329,3 +330,49 @@ Each phase keeps `cargo test --workspace` green. If Phase 3 (typed tx phases) la
 - Does `bon`'s typestate work cleanly with our generic-over-providers shape, or do we need `typed-builder` instead? Validate during Phase 1 spike.
 - Should `ErasedProviders` itself implement the capability traits, or is having two parallel surfaces (`ContractProviders<…>` and `ErasedProviders`) cleaner? Decision point at end of Phase 2.
 - Does the FFI surface want a higher-level `MoonproofProviders` builder that builds `ErasedProviders` directly (no generics in user-visible API), so JS / Swift hosts construct providers without ever seeing the typed bag? Probably yes; defer to Phase 5 if so.
+
+## Lessons learned
+
+Things the implementation surfaced that the original RFC didn't anticipate:
+
+### Phase 1 — `bon` works, but with caveats
+
+- `bon = "2"`'s `#[derive(Builder)]` accepts `Arc<dyn Trait>` and `Option<Arc<dyn Trait>>` fields cleanly. No fallback to `typed-builder` was needed.
+- `bon`'s `#[builder(on(T, into))]` shortcut rejects `dyn` patterns in the type matcher (the macro sees `Arc<dyn LoggerProvider>` as syntactically unsupported at the time of writing). Harmless: the core builder works without `into` shortcuts. Drop the `on(...)` line, write the field type directly.
+
+### Phase 2 — six generics, not seven; smart pointers needed blanket trait impls
+
+- The RFC sketched `ContractProviders<P, D, Z, F, W, M, L = NoLogger>`. The implemented shape drops the seventh generic: `logger` stays as `Option<Arc<dyn LoggerProvider>>`. Logger is off the per-tx hot path; threading the seventh parameter through every `Has*` blanket impl, every storage type, and every codegen-generated handle didn't pay for itself.
+- Generic over `P, D, Z, F, W, M` means callers naturally want to pass `Arc<MyConcrete>` so they can keep a clone outside the bundle for assertions. That doesn't typecheck unless `Arc<T>: ProofProvider` (etc.) holds. Solution: blanket impls for `Arc<T>` and `Box<T>` on every provider trait. Mechanical (each trait mirrors its methods through `(**self)`), one-time cost, big ergonomics win.
+- `Providers` super-trait (the seven `Has*` capabilities combined) lets functions that legitimately need every slot — `submit_call_tx`, `submit_deploy_tx`, the maintenance-tx submitters — bound on `<C: Providers>` instead of repeating seven trait names. Functions that only touch a slice keep the narrower bound.
+- Long-lived storage types (`TransactionContextImpl`, `CircuitCallTx`, codegen-generated `Deployed<W>`, FFI types) hold `Arc<ErasedProviders>` rather than carrying a generic `C` parameter. The static-dispatch win is preserved on the per-call hot path because the free functions called inside their methods are generic and monomorphise per-bundle. Type-erased storage was the right trade for a uniform-shape long-lived state — propagating `C` through every codegen-generated type would have rippled the generic everywhere downstream consumers store a contract handle.
+- Open question Q2 resolved: yes, `ErasedProviders` implements every capability trait. The parallel-surface alternative would have forced every storage type into a second `with_erased_*` method set.
+
+### Phase 3 — typed phases force test-mock changes
+
+- The pre-Phase-3 `PassThroughProof` / `PassThroughWallet` / `StubMidnight` test mocks pass-through bytes verbatim. Typed phases break this: `prove_tx` returns a `ProvenTx` whose inner `Transaction<Signature, ProofMarker, …>` cannot be synthesized from arbitrary input bytes. The fix: `PassThroughProof` runs the real `Transaction::prove` against a `NoopProver` that panics if any preimage is actually present. Works for the offline tests we use it with — empty deploys, empty maintenance txs — but circuit-bearing call-tx unit tests (counter `increment`) need a real ZK prover. Three such tests are now `#[ignore]`-gated; the harness integration test `contract_deploy_and_call_reaches_in_block` covers the same path under realistic conditions.
+- The byte-marker pipeline-ordering tests (assert prove → balance → submit by appending `'P'`/`'B'` to flowing bytes) became structurally redundant: the type system enforces the ordering — wrong-phase input is a compile error, not a runtime byte-suffix mismatch. Replaced with call-count + error-propagation assertions; documented the structural enforcement via a `compile_fail` doc-test on `UnprovenTx`.
+- `UnsubmittedDeployTxPrivateDataFull::unproven_tx` is `Option<UnprovenTx>` — `None` on the find-path, where the deploy already happened off-process and there's no fresh unproven tx to remember. Pre-Phase-3 it was `unproven_tx_bytes: Vec::new()`, an out-of-band empty marker.
+- `#![recursion_limit = "256"]` was needed on the runtime crate root: the typed phase newtypes' deep generic-parameter chains push `tokio::test`'s async-trait expansion plus the futures sub-providers' monomorphisation past the default limit of 128.
+- Pipeline `unbounded_serialize` cost: tagged-serialization happens at most once across the prove → balance → submit pipeline — the `OnceLock<Vec<u8>>` cache on each phase newtype is populated on the first `as_bytes()` call (typically the wallet's `seal` or the FFI boundary), reused after.
+
+### Phase 4 — no-op (every trait still needs `dyn`)
+
+Every async provider trait — `ProofProvider`, `WalletProvider`, `MidnightProvider`, `PrivateStateProvider`, `PublicDataProvider`, `ZkConfigProvider` — is referenced as `Arc<dyn FooProvider>` from `ErasedProviders`, so `#[async_trait]` stays on every one. The acceptance criterion ("`#[async_trait]` only appears on traits that have `dyn ThatTrait` references in the codebase") is met without any changes. Phase 4 ships as a no-op verification — the RFC's pruning premise didn't apply once `ErasedProviders` adopted the full capability surface.
+
+### Test count
+
+Workspace test count by phase:
+
+| Phase | Pass | Fail | Ignored (this phase) |
+|---|---|---|---|
+| Pre-RFC baseline | 939 | 0 | 0 |
+| Phase 1 commit `0fc408e` | 939 | 0 | 0 |
+| Phase 2 commit `20720b2` | 939 | 0 | 0 |
+| Phase 3 commit `94c9b0b` | 936 | 0 | 3 (circuit-bearing call-tx unit tests; harness integration covers them) |
+
+One pre-Phase-3 unit test (`facade_wallet::tests::balance_tx_rejects_garbage_input`) was deleted — testing bytes-deserialization on a typed-input function is structurally meaningless.
+
+### Performance observations
+
+No bench harness exists for the prove path, so the RFC's "expected: small but measurable allocation reduction" went unverified. Typed phases reduce per-pipeline `tagged_serialize`/`tagged_deserialize` calls from six (three on the way out of each provider, three on the way in) to at most two (one at the bytes-bearing FFI boundary, one for the node-client submit). Static dispatch on the typed bundle path inlines provider methods at every call site; static-dispatch wins were not measured either, since the prove step itself dominates wall time by orders of magnitude.
