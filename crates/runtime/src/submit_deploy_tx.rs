@@ -222,18 +222,18 @@ mod tests {
         Arc<RecordingPrivateState>,
     ) {
         let ps = Arc::new(RecordingPrivateState::default());
-        let bundle = crate::providers::ContractProviders::new(
-            ps.clone(),
-            Arc::new(crate::test_helpers::ScriptedPublicData {
+        let bundle = crate::providers::ContractProviders::builder()
+            .private_state(ps.clone())
+            .public_data(Arc::new(crate::test_helpers::ScriptedPublicData {
                 state: None,
                 status,
                 zswap_bundle: None,
-            }),
-            Arc::new(crate::test_helpers::NoopZkConfig),
-            Arc::new(crate::test_helpers::PassThroughProof),
-            Arc::new(crate::test_helpers::PassThroughWallet),
-            Arc::new(crate::test_helpers::StubMidnight),
-        );
+            }))
+            .zk_config(Arc::new(crate::test_helpers::NoopZkConfig))
+            .proof(Arc::new(crate::test_helpers::PassThroughProof))
+            .wallet(Arc::new(crate::test_helpers::PassThroughWallet))
+            .midnight(Arc::new(crate::test_helpers::StubMidnight))
+            .build();
         (bundle, ps)
     }
 

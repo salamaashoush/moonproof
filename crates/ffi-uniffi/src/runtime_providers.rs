@@ -1149,20 +1149,20 @@ impl ContractProviders {
         let coin_pk = RustCoinPublicKey::try_from(coin_pk_ffi)?;
         let enc_pk = RustEncPublicKey::try_from(enc_pk_ffi)?;
 
-        let inner = RustContractProviders::new(
-            Arc::new(PrivateStateProviderAdapter {
+        let inner = RustContractProviders::builder()
+            .private_state(Arc::new(PrivateStateProviderAdapter {
                 inner: private_state,
-            }),
-            Arc::new(PublicDataProviderAdapter { inner: public_data }),
-            Arc::new(ZkConfigProviderAdapter { inner: zk_config }),
-            Arc::new(ProofProviderAdapter { inner: proof }),
-            Arc::new(WalletProviderAdapter {
+            }))
+            .public_data(Arc::new(PublicDataProviderAdapter { inner: public_data }))
+            .zk_config(Arc::new(ZkConfigProviderAdapter { inner: zk_config }))
+            .proof(Arc::new(ProofProviderAdapter { inner: proof }))
+            .wallet(Arc::new(WalletProviderAdapter {
                 inner: wallet,
                 coin_pk,
                 enc_pk,
-            }),
-            Arc::new(MidnightProviderAdapter { inner: midnight }),
-        );
+            }))
+            .midnight(Arc::new(MidnightProviderAdapter { inner: midnight }))
+            .build();
         Ok(Arc::new(Self {
             inner: Arc::new(inner),
         }))

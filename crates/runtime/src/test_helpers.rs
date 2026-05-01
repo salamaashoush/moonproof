@@ -323,18 +323,18 @@ pub fn scripted_providers(
     status: TxStatus,
 ) -> (ContractProviders, Arc<ScriptedPrivateState>) {
     let ps = Arc::new(ScriptedPrivateState::with_signing_key(signing_key));
-    let bundle = ContractProviders::new(
-        ps.clone(),
-        Arc::new(ScriptedPublicData {
+    let bundle = ContractProviders::builder()
+        .private_state(ps.clone())
+        .public_data(Arc::new(ScriptedPublicData {
             state,
             status,
             zswap_bundle: None,
-        }),
-        Arc::new(NoopZkConfig),
-        Arc::new(PassThroughProof),
-        Arc::new(PassThroughWallet),
-        Arc::new(StubMidnight),
-    );
+        }))
+        .zk_config(Arc::new(NoopZkConfig))
+        .proof(Arc::new(PassThroughProof))
+        .wallet(Arc::new(PassThroughWallet))
+        .midnight(Arc::new(StubMidnight))
+        .build();
     (bundle, ps)
 }
 
@@ -351,18 +351,18 @@ pub fn scripted_providers_with_zswap_bundle(
     status: TxStatus,
 ) -> (ContractProviders, Arc<ScriptedPrivateState>) {
     let ps = Arc::new(ScriptedPrivateState::with_signing_key(signing_key));
-    let bundle = ContractProviders::new(
-        ps.clone(),
-        Arc::new(ScriptedPublicData {
+    let bundle = ContractProviders::builder()
+        .private_state(ps.clone())
+        .public_data(Arc::new(ScriptedPublicData {
             state,
             status,
             zswap_bundle,
-        }),
-        Arc::new(NoopZkConfig),
-        Arc::new(PassThroughProof),
-        Arc::new(PassThroughWallet),
-        Arc::new(StubMidnight),
-    );
+        }))
+        .zk_config(Arc::new(NoopZkConfig))
+        .proof(Arc::new(PassThroughProof))
+        .wallet(Arc::new(PassThroughWallet))
+        .midnight(Arc::new(StubMidnight))
+        .build();
     (bundle, ps)
 }
 

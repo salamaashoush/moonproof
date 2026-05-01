@@ -553,14 +553,14 @@ impl ContractProvidersBuilder {
             }
         };
 
-        let mut bundle = RustContractProviders::new(
-            private_state,
-            public_data,
-            zk_config,
-            proof,
-            wallet,
-            midnight,
-        );
+        let mut bundle = RustContractProviders::builder()
+            .private_state(private_state)
+            .public_data(public_data)
+            .zk_config(zk_config)
+            .proof(proof)
+            .wallet(wallet)
+            .midnight(midnight)
+            .build();
         if let Some(logger) = staged.logger {
             bundle = bundle.with_logger(logger);
         }

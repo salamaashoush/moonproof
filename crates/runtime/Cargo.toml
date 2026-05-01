@@ -12,6 +12,7 @@ async-trait.workspace = true
 thiserror.workspace = true
 anyhow.workspace = true
 futures.workspace = true
+bon.workspace = true
 
 # Serialization / hashing / encoding
 serde.workspace = true

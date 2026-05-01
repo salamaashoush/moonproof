@@ -213,14 +213,16 @@ async fn main() -> anyhow::Result<()> {
     );
     let midnight = Arc::new(NodeClientMidnightProvider::new(node_client));
 
-    let providers = Arc::new(ContractProviders::new(
-        private_state.clone(),
-        public_data.clone(),
-        zk_config.clone(),
-        proof.clone(),
-        wallet.clone(),
-        midnight.clone(),
-    ));
+    let providers = Arc::new(
+        ContractProviders::builder()
+            .private_state(private_state.clone())
+            .public_data(public_data.clone())
+            .zk_config(zk_config.clone())
+            .proof(proof.clone())
+            .wallet(wallet.clone())
+            .midnight(midnight.clone())
+            .build(),
+    );
 
     // -----------------------------------------------------------------
     // Step 3: Build the IR-driven executable for the mint contract.

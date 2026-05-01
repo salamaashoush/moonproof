@@ -108,14 +108,14 @@ async fn run_async(args: ContractReadArgs) -> Result<()> {
     let wallet = unused_wallet_provider();
     let midnight = unused_midnight_provider();
 
-    let providers = ContractProviders::new(
-        private_state,
-        public_data,
-        zk_config,
-        proof,
-        wallet,
-        midnight,
-    );
+    let providers = ContractProviders::builder()
+        .private_state(private_state)
+        .public_data(public_data)
+        .zk_config(zk_config)
+        .proof(proof)
+        .wallet(wallet)
+        .midnight(midnight)
+        .build();
 
     let value: serde_json::Value = match storage_kind.as_str() {
         "Counter" => {

@@ -25,7 +25,10 @@
 //! finalization subscribe to `watch_for_tx_data` themselves.
 
 use crate::error::Result;
-use crate::providers::{ContractProviders, ProveTxConfig};
+use crate::providers::{
+    HasLogger, HasMidnight, HasProof, HasPublicData, HasWallet, LoggerProvider, MidnightProvider,
+    ProofProvider, ProveTxConfig, PublicDataProvider, WalletProvider,
+};
 use crate::types::{CircuitId, FinalizedTxData, TransactionId};
 
 /// Options for [`submit_tx`] / [`submit_tx_async`]. Port of TS
@@ -87,19 +90,19 @@ impl SubmitTxOptions {
 /// `ContractRuntimeError::Provider` / `Proving` / `Wallet` variant at
 /// the provider layer, so call-site handlers can pattern-match on the
 /// stage that failed.
-async fn submit_tx_core(
-    providers: &ContractProviders,
-    options: &SubmitTxOptions,
-) -> Result<TransactionId> {
+async fn submit_tx_core<C>(providers: &C, options: &SubmitTxOptions) -> Result<TransactionId>
+where
+    C: HasProof + HasWallet + HasMidnight + HasLogger + ?Sized,
+{
     let proven_bytes = providers
-        .proof
+        .proof()
         .prove_tx(options.unproven_tx_bytes.clone(), &options.prove_config)
         .await?;
     let finalized_bytes = providers
-        .wallet
+        .wallet()
         .balance_tx(proven_bytes, options.ttl_ms)
         .await?;
-    if let Some(logger) = providers.logger.as_ref() {
+    if let Some(logger) = providers.logger() {
         let circuit_summary = options
             .circuit_ids
             .as_ref()
@@ -111,7 +114,7 @@ async fn submit_tx_core(
             circuit_summary,
         ));
     }
-    providers.midnight.submit_tx(finalized_bytes).await
+    providers.midnight().submit_tx(finalized_bytes).await
 }
 
 /// Prove, balance, submit, and block until the transaction finalizes
@@ -122,12 +125,12 @@ async fn submit_tx_core(
 /// on-chain, matching TS's explicit contract. Callers that need a
 /// timeout either wrap this future in their own timeout primitive,
 /// or use [`submit_tx_async`] + drive `watch_for_tx_data` themselves.
-pub async fn submit_tx(
-    providers: &ContractProviders,
-    options: &SubmitTxOptions,
-) -> Result<FinalizedTxData> {
+pub async fn submit_tx<C>(providers: &C, options: &SubmitTxOptions) -> Result<FinalizedTxData>
+where
+    C: HasProof + HasWallet + HasMidnight + HasPublicData + HasLogger + ?Sized,
+{
     let tx_id = submit_tx_core(providers, options).await?;
-    providers.public_data.watch_for_tx_data(&tx_id).await
+    providers.public_data().watch_for_tx_data(&tx_id).await
 }
 
 /// Prove, balance, submit, and return immediately with the
@@ -135,10 +138,10 @@ pub async fn submit_tx(
 /// drive their own `watch_for_tx_data` subscription.
 ///
 /// Port of TS `submitTxAsync`.
-pub async fn submit_tx_async(
-    providers: &ContractProviders,
-    options: &SubmitTxOptions,
-) -> Result<TransactionId> {
+pub async fn submit_tx_async<C>(providers: &C, options: &SubmitTxOptions) -> Result<TransactionId>
+where
+    C: HasProof + HasWallet + HasMidnight + HasLogger + ?Sized,
+{
     submit_tx_core(providers, options).await
 }
 
@@ -148,8 +151,8 @@ mod tests {
     use crate::error::ContractRuntimeError;
     use crate::providers::public_data::{PublicDataStream, ZSwapAndContractState};
     use crate::providers::{
-        MidnightProvider, PrivateStateProvider, ProofProvider, PublicDataProvider, WalletProvider,
-        ZkConfigProvider,
+        ContractProviders, MidnightProvider, PrivateStateProvider, ProofProvider,
+        PublicDataProvider, WalletProvider, ZkConfigProvider,
     };
     use crate::types::{
         ContractStateQueryAt, ContractStateStreamStart, PrivateStateId, TxStatus,
@@ -416,14 +419,14 @@ mod tests {
         let wallet = Arc::new(CapturingWalletProvider::default());
         let midnight = Arc::new(CapturingMidnightProvider::default());
         let public_data = Arc::new(StubPublicData::default());
-        let bundle = ContractProviders::new(
-            Arc::new(NoopPrivateStateProvider),
-            public_data.clone(),
-            Arc::new(NoopZkConfig),
-            proof.clone(),
-            wallet.clone(),
-            midnight.clone(),
-        );
+        let bundle = ContractProviders::builder()
+            .private_state(Arc::new(NoopPrivateStateProvider))
+            .public_data(public_data.clone())
+            .zk_config(Arc::new(NoopZkConfig))
+            .proof(proof.clone())
+            .wallet(wallet.clone())
+            .midnight(midnight.clone())
+            .build();
         (bundle, proof, wallet, midnight, public_data)
     }
 
@@ -493,14 +496,14 @@ mod tests {
         }
         let wallet = Arc::new(CapturingWalletProvider::default());
         let midnight = Arc::new(CapturingMidnightProvider::default());
-        let providers = ContractProviders::new(
-            Arc::new(NoopPrivateStateProvider),
-            Arc::new(StubPublicData::default()),
-            Arc::new(NoopZkConfig),
-            Arc::new(FailingProof),
-            wallet.clone(),
-            midnight.clone(),
-        );
+        let providers = ContractProviders::builder()
+            .private_state(Arc::new(NoopPrivateStateProvider))
+            .public_data(Arc::new(StubPublicData::default()))
+            .zk_config(Arc::new(NoopZkConfig))
+            .proof(Arc::new(FailingProof))
+            .wallet(wallet.clone())
+            .midnight(midnight.clone())
+            .build();
         let opts = SubmitTxOptions::for_deploy(b"u".to_vec());
         let err = submit_tx_async(&providers, &opts).await.unwrap_err();
         matches!(err, ContractRuntimeError::Proving(_));
@@ -535,14 +538,14 @@ mod tests {
             }
         }
         let midnight = Arc::new(CapturingMidnightProvider::default());
-        let providers = ContractProviders::new(
-            Arc::new(NoopPrivateStateProvider),
-            Arc::new(StubPublicData::default()),
-            Arc::new(NoopZkConfig),
-            Arc::new(CapturingProofProvider::default()),
-            Arc::new(FailingWallet),
-            midnight.clone(),
-        );
+        let providers = ContractProviders::builder()
+            .private_state(Arc::new(NoopPrivateStateProvider))
+            .public_data(Arc::new(StubPublicData::default()))
+            .zk_config(Arc::new(NoopZkConfig))
+            .proof(Arc::new(CapturingProofProvider::default()))
+            .wallet(Arc::new(FailingWallet))
+            .midnight(midnight.clone())
+            .build();
         let opts = SubmitTxOptions::for_deploy(b"u".to_vec());
         let err = submit_tx_async(&providers, &opts).await.unwrap_err();
         matches!(err, ContractRuntimeError::Provider { .. });

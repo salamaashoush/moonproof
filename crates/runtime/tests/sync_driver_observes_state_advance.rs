@@ -120,14 +120,16 @@ async fn sync_driver_observes_state_advance() {
             .expect("connect to local harness node"),
     );
     let midnight = Arc::new(NodeClientMidnightProvider::new(node_client));
-    let providers = Arc::new(ContractProviders::new(
-        private_state,
-        public_data,
-        zk_config.clone(),
-        proof,
-        wallet,
-        midnight,
-    ));
+    let providers = Arc::new(
+        ContractProviders::builder()
+            .private_state(private_state)
+            .public_data(public_data)
+            .zk_config(zk_config.clone())
+            .proof(proof)
+            .wallet(wallet)
+            .midnight(midnight)
+            .build(),
+    );
 
     use moonproof_runtime::providers::ZkConfigProvider;
     let counter_vk = zk_config

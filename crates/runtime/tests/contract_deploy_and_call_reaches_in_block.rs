@@ -129,14 +129,16 @@ async fn contract_deploy_and_call_reaches_in_block() {
     );
     let midnight = Arc::new(NodeClientMidnightProvider::new(node_client));
 
-    let providers = Arc::new(ContractProviders::new(
-        private_state.clone(),
-        public_data.clone(),
-        zk_config.clone(),
-        proof.clone(),
-        wallet.clone(),
-        midnight.clone(),
-    ));
+    let providers = Arc::new(
+        ContractProviders::builder()
+            .private_state(private_state.clone())
+            .public_data(public_data.clone())
+            .zk_config(zk_config.clone())
+            .proof(proof.clone())
+            .wallet(wallet.clone())
+            .midnight(midnight.clone())
+            .build(),
+    );
 
     use moonproof_runtime::providers::ZkConfigProvider;
     let counter_vk = zk_config

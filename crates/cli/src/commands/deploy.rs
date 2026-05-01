@@ -344,14 +344,16 @@ pub(crate) async fn build_providers(
     let _node_url = Url::parse(&session.network.node_ws).context("parsing node WebSocket URL")?;
     let midnight = Arc::new(NodeClientMidnightProvider::new(session.node.clone()));
 
-    Ok(Arc::new(ContractProviders::new(
-        private_state,
-        public_data,
-        zk_config,
-        proof,
-        wallet_provider,
-        midnight,
-    )))
+    Ok(Arc::new(
+        ContractProviders::builder()
+            .private_state(private_state)
+            .public_data(public_data)
+            .zk_config(zk_config)
+            .proof(proof)
+            .wallet(wallet_provider)
+            .midnight(midnight)
+            .build(),
+    ))
 }
 
 async fn attach_verifier_keys(

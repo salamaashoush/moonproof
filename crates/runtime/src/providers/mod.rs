@@ -23,6 +23,7 @@
 //! supported via `#[async_trait::async_trait]` on the traits that
 //! need it for integration points.
 
+pub mod capability;
 pub mod facade_wallet;
 pub mod fs_zk_config;
 pub mod in_memory_private_state;
@@ -37,6 +38,10 @@ pub mod public_data;
 pub mod storage_encryption;
 pub mod wallet;
 pub mod zk_config;
+
+pub use capability::{
+    HasLogger, HasMidnight, HasPrivateState, HasProof, HasPublicData, HasWallet, HasZkConfig,
+};
 
 pub use facade_wallet::FacadeWalletProvider;
 pub use fs_zk_config::FileSystemZkConfigProvider;
@@ -86,13 +91,17 @@ impl std::fmt::Debug for MaintenanceDefaults {
 /// Set of providers needed for transaction construction and
 /// submission. Port of TS `MidnightProviders<PCK, PSI, PS>`.
 ///
-/// The Rust bundle holds `Arc<dyn Trait + Send + Sync>` so callers
-/// compose providers dynamically at runtime without threading generic
-/// type parameters through every call site. The TS generics
-/// `<PCK, PSI, PS>` mapped naturally to trait-level generics on the
-/// individual provider traits; the bundle doesn't need to re-carry
-/// them.
-#[derive(Clone)]
+/// Phase 1 keeps the storage as `Arc<dyn Trait + Send + Sync>` so
+/// callers can compose providers dynamically at runtime without
+/// threading generic parameters through every call site. Phase 2
+/// will swap the fields to typed generics for static dispatch on
+/// internal hot paths and provide an [`ErasedProviders`]-equivalent
+/// for FFI consumers that still need a concrete type.
+///
+/// Construction goes through [`bon::Builder`]: required fields are
+/// enforced at compile time, optional fields default sensibly,
+/// argument order is irrelevant.
+#[derive(Clone, ::bon::Builder)]
 pub struct ContractProviders {
     pub private_state: Arc<dyn PrivateStateProvider>,
     pub public_data: Arc<dyn PublicDataProvider>,
@@ -109,38 +118,18 @@ pub struct ContractProviders {
 }
 
 impl ContractProviders {
-    /// Construct a bundle, logger and maintenance defaults omitted.
-    pub fn new(
-        private_state: Arc<dyn PrivateStateProvider>,
-        public_data: Arc<dyn PublicDataProvider>,
-        zk_config: Arc<dyn ZkConfigProvider>,
-        proof: Arc<dyn ProofProvider>,
-        wallet: Arc<dyn WalletProvider>,
-        midnight: Arc<dyn MidnightProvider>,
-    ) -> Self {
-        Self {
-            private_state,
-            public_data,
-            zk_config,
-            proof,
-            wallet,
-            midnight,
-            logger: None,
-            maintenance_defaults: None,
-        }
-    }
-
-    /// Attach a logger provider to this bundle.
+    /// Attach a logger provider to an already-built bundle. Equivalent
+    /// to `.logger(...)` on the builder; provided as a post-build
+    /// chainable mutator for ergonomics.
     #[must_use]
     pub fn with_logger(mut self, logger: Arc<dyn LoggerProvider>) -> Self {
         self.logger = Some(logger);
         self
     }
 
-    /// Set the bundle-level maintenance defaults. After this is set,
-    /// `CircuitMaintenanceTx::*` and `ContractMaintenanceTx::*`
-    /// callers can pass `None` for their `options` parameter and the
-    /// runtime will resolve to these defaults.
+    /// Set bundle-level maintenance defaults on an already-built
+    /// bundle. Equivalent to `.maintenance_defaults(...)` on the
+    /// builder.
     #[must_use]
     pub fn with_maintenance_defaults(mut self, defaults: MaintenanceDefaults) -> Self {
         self.maintenance_defaults = Some(defaults);
@@ -153,5 +142,60 @@ impl std::fmt::Debug for ContractProviders {
         f.debug_struct("ContractProviders")
             .field("logger", &self.logger.is_some())
             .finish_non_exhaustive()
+    }
+}
+
+// -- Capability impls (Phase 1) -----------------------------------------
+//
+// While the bundle still stores `Arc<dyn FooProvider>`, the associated
+// `Has*` types are the unsized `dyn FooProvider`. Phase 2 will swap to
+// typed generics + concrete associated types.
+
+impl HasProof for ContractProviders {
+    type Proof = dyn ProofProvider;
+    fn proof(&self) -> &Self::Proof {
+        &*self.proof
+    }
+}
+
+impl HasWallet for ContractProviders {
+    type Wallet = dyn WalletProvider;
+    fn wallet(&self) -> &Self::Wallet {
+        &*self.wallet
+    }
+}
+
+impl HasMidnight for ContractProviders {
+    type Midnight = dyn MidnightProvider;
+    fn midnight(&self) -> &Self::Midnight {
+        &*self.midnight
+    }
+}
+
+impl HasPublicData for ContractProviders {
+    type PublicData = dyn PublicDataProvider;
+    fn public_data(&self) -> &Self::PublicData {
+        &*self.public_data
+    }
+}
+
+impl HasPrivateState for ContractProviders {
+    type PrivateState = dyn PrivateStateProvider;
+    fn private_state(&self) -> &Self::PrivateState {
+        &*self.private_state
+    }
+}
+
+impl HasZkConfig for ContractProviders {
+    type ZkConfig = dyn ZkConfigProvider;
+    fn zk_config(&self) -> &Self::ZkConfig {
+        &*self.zk_config
+    }
+}
+
+impl HasLogger for ContractProviders {
+    type Logger = dyn LoggerProvider;
+    fn logger(&self) -> Option<&Self::Logger> {
+        self.logger.as_deref()
     }
 }

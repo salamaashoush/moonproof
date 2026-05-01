@@ -886,13 +886,15 @@ mod tests {
         }
 
         let d = Arc::new(Dummy);
-        Arc::new(ContractProviders::new(
-            d.clone(),
-            d.clone(),
-            d.clone(),
-            d.clone(),
-            d.clone(),
-            d,
-        ))
+        Arc::new(
+            ContractProviders::builder()
+                .private_state(d.clone())
+                .public_data(d.clone())
+                .zk_config(d.clone())
+                .proof(d.clone())
+                .wallet(d.clone())
+                .midnight(d)
+                .build(),
+        )
     }
 }

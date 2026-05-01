@@ -156,14 +156,16 @@ impl Harness {
                 .expect("connect to local harness node"),
         );
         let midnight = Arc::new(NodeClientMidnightProvider::new(node_client));
-        let providers = Arc::new(ContractProviders::new(
-            private_state,
-            public_data,
-            zk_config.clone(),
-            proof,
-            wallet,
-            midnight,
-        ));
+        let providers = Arc::new(
+            ContractProviders::builder()
+                .private_state(private_state)
+                .public_data(public_data)
+                .zk_config(zk_config.clone())
+                .proof(proof)
+                .wallet(wallet)
+                .midnight(midnight)
+                .build(),
+        );
 
         let ttl = block_ts + Duration::from_secs(3_600);
         let fee_balancing = FeeBalancingConfig::new(facade.dust.clone(), dust_sk, block_ts, ttl);
