@@ -28,15 +28,13 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use midnight_serialize::tagged_deserialize;
 use midnight_transient_crypto::curve::Fr;
 use midnight_transient_crypto::proofs::{
     KeyLocation, Proof, ProofPreimage, ProvingKeyMaterial, ProvingProvider, Resolver,
 };
-use midnight_zkir::IrSource;
-use rand::rngs::OsRng;
 
 use crate::engine::ProverEngine;
+use crate::versioned_ir::{parse_zkir_tagged, prove as versioned_prove};
 
 /// `ProvingProvider` implementation that delegates to a shared
 /// [`ProverEngine`].
@@ -149,10 +147,11 @@ impl ProvingProvider for EngineProvingProvider {
                     preimage.key_location.0,
                 )
             })?;
-        let ir: IrSource = tagged_deserialize(&mut &proof_data.ir_source[..])
-            .map_err(|e| anyhow::anyhow!("tagged_deserialize IrSource for check: {e}"))?;
-        preimage
-            .check(&ir)
+        // Auto-detect ZKIR version (v2 / v3) from the tagged-binary
+        // bytes. Mirrors upstream proof-server's versioned dispatch.
+        let ir = parse_zkir_tagged(&proof_data.ir_source)
+            .map_err(|e| anyhow::anyhow!("parse_zkir_tagged: {e}"))?;
+        ir.check(preimage)
             .map_err(|e| anyhow::anyhow!("ProofPreimage::check: {e}"))
     }
 
@@ -161,16 +160,6 @@ impl ProvingProvider for EngineProvingProvider {
         preimage: &ProofPreimage,
         overwrite_binding_input: Option<Fr>,
     ) -> Result<Proof, anyhow::Error> {
-        // Apply the binding override exactly the way ProverEngine does
-        // internally, so we share its proving path verbatim.
-        let preimage = if let Some(bi) = overwrite_binding_input {
-            let mut p = preimage.clone();
-            p.binding_input = bi;
-            p
-        } else {
-            preimage.clone()
-        };
-
         // Combined resolver: contract keys (populated by the caller
         // via `with_contract_keys`) first, then dust / zswap built-in
         // resolution. Matches the layering
@@ -184,10 +173,31 @@ impl ProvingProvider for EngineProvingProvider {
             builtin,
         };
 
-        let (proof, _pi_skips) = preimage
-            .prove::<IrSource>(OsRng, self.engine.params(), &resolver)
+        // Pre-resolve the same key material `prove` would fetch so we
+        // can sniff the ZKIR version (v2 vs v3) before dispatching
+        // the typed prove call. This matches the upstream
+        // proof-server `versioned_ir::prove` shape.
+        let probe_material = resolver
+            .resolve_key(preimage.key_location.clone())
             .await
-            .map_err(|e| anyhow::anyhow!("prove: {e}"))?;
+            .map_err(|e| anyhow::anyhow!("resolve key for version probe: {e}"))?
+            .ok_or_else(|| {
+                anyhow::anyhow!(
+                    "no key material for key_location '{}' — \
+                     attach contract keys via EngineProvingProvider::with_contract_keys",
+                    preimage.key_location.0,
+                )
+            })?;
+
+        let (proof, _pi_skips) = versioned_prove(
+            preimage,
+            &probe_material.ir_source,
+            overwrite_binding_input,
+            self.engine.params(),
+            &resolver,
+        )
+        .await
+        .map_err(|e| anyhow::anyhow!("prove: {e}"))?;
         Ok(proof)
     }
 

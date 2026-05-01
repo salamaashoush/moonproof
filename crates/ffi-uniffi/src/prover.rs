@@ -12,7 +12,7 @@ use midnight_transient_crypto::curve::Fr as RustFr;
 use midnight_transient_crypto::proofs::{
     ProofPreimage, ProvingKeyMaterial as RustProvingKeyMaterial,
 };
-use moonproof_prover::{IrSource as RustIrSource, ProofPreimageVersioned, ProverEngine};
+use moonproof_prover::{ProofPreimageVersioned, ProverEngine, VersionedIr};
 
 use crate::error::ProverError;
 
@@ -30,18 +30,23 @@ pub struct ProofResult {
     pub pi_skips: Vec<Option<u32>>,
 }
 
-/// Parsed ZKIR — opaque handle wrapping the foreign
-/// `midnight_zkir::IrSource`. Construct via [`Prover::parse_zkir`].
+/// Parsed ZKIR — opaque handle wrapping a [`VersionedIr`] (auto-detected
+/// v2 or v3). Construct via [`Prover::parse_zkir`].
 #[derive(uniffi::Object)]
 pub struct IrSource {
-    inner: RustIrSource,
+    inner: VersionedIr,
 }
 
 #[uniffi::export]
 impl IrSource {
     /// Convenience: circuit-size parameter (`k`) of the parsed ZKIR.
     pub fn k(&self) -> u8 {
-        self.inner.model().k()
+        self.inner.k()
+    }
+
+    /// ZKIR major version of the parsed source (2 or 3).
+    pub fn major_version(&self) -> u8 {
+        self.inner.major()
     }
 }
 

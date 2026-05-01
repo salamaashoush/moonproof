@@ -1,8 +1,8 @@
 {
   "version": 3,
   "file": "index.js",
-  "sourceRoot": "../../../../../",
-  "sources": ["crates/test-fixtures/contracts/vault/vault.compact", "compiler/standard-library.compact"],
+  "sourceRoot": "../",
+  "sources": ["vault.compact", "compiler/standard-library.compact"],
   "names": [],
   "mappings": ";;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;EA4BA;;;;;;;;;;MAEA,AAAA,OAEC;;;;;cAFsB,MAAsB;;;;;;;;;;;;;;;;;;yCAAtB,MAAsB;;;;;;;oEAAtB,MAAsB;;;OAE5C;MAED,AAAA,QAUC;;;;;cATC,OAAgC;cAChC,WAA6B;cAC7B,OAAgB;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;yCAFhB,OAAgC,+BAChC,WAA6B,+BAC7B,OAAgB;;;;;;;;;0CAFhB,OAAgC;0CAChC,WAA6B;0CAC7B,OAAgB;;;OAOjB;;;;;;;;;;GACA;EAjBD;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;GAiBC;ECtBD,AAAA,QAAuB,0CACkB;EAGzC,AAAA;;;;;EAUA,AAAA,QAA0B;kCACkB;;EAG5C,AAAA,SAA2B;yEACqC;;EAgHhE,AAAA,8CAA+B;UACvB,oDAAuD;;;;;;;;;;;;yDAC3C,QAAM;UACxB,+BAA4C,QAAM;IAAlD;;;;;;;;;;;2HAAA;;;;;;;;EAGF,AAAA,2CACE,SACA,aACA;UAEM,qCAAW;;;;;;;;;;;;wDACA;UACjB,4DAA+D;wCAAQ;IAAvE;;;;;;;;;;;2HAAA;;;;;;QACe;UAAT,kBAAS;+CAAA,OAAc;;uBAAd,MAAc;UACvB;;;;wGACoI;8BAClH;8BACA;yDAEN,UAAQ;UAC1B,+BAA0C,UAAQ;IAAlD;;;;;;;;;;;2HAAA;;;;;;SAGK;;sBAAqB,yBAAyB;;YACjD,+BAA4C,UAAQ;MAApD;;;;;;;;;;;6HAAA;;;;;;;sBAGE;6CACiE;;YAE7D;;;;8GAC0I;oCACpH;oCACA;;;gCAEV;8CAAuD;YACnE,8BAAoB;wDAAuD;MACjF;;;;;;;;;;;6HAA2B;;;;;;MAC3B;;;;;;;;;;;6HAA6B;;;;;;oCAC6B,qBAAmB;;;EAyCjF,AAAA,yBAA8B;oBACI,qBAAmB,qBAAmB;;EAexE,AAAA,kBACE,QACA;;;0CAKU;8CACI;;sCACJ;sCAAoB;sCAAuB;;EAIvD,AAAA,iBACE,QACA;;;0CAKU;;0CAEA;;EAjRZ,AAAA,iBAAA;oEAAA;;;EAAA,AAAA,kBAAA;qEAAA;;;EAAA,AAAA,sBAAA;yDAAA;;;EAAA,AAAA,wBAAA;2DAAA;;;EAAA,AAAA,+CAAA;gEAAA;;;;;;;EAAA,AAAA,gDAAA,QAAA;;wDAAA;wDAAA;;;;;;;ED8BA,AAAA,UAEC,4BAFsB,MAAsB;uDAClB,MAAI;GAC9B;EAED,AAAA,WAUC,4BATC,OAAgC,EAChC,WAA6B,EAC7B,OAAgB;;;gCAGL,OAAK;6CACqC,WAAS;gCACnD,OAAK;GAEjB;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;"
 }

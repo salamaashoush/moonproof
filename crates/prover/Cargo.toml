@@ -3,10 +3,11 @@ name = "moonproof-prover"
 version.workspace = true
 authors.workspace = true
 edition.workspace = true
-description = "Core ZK proof engine for Moonproof, wrapping the Midnight ZKIR v2 pipeline"
+description = "Core ZK proof engine for Moonproof, dispatching across the Midnight ZKIR v2 + v3 pipelines (mirrors midnight-ledger's proof-server)"
 
 [dependencies]
 midnight-zkir.workspace = true
+midnight-zkir-v3.workspace = true
 midnight-transient-crypto.workspace = true
 midnight-base-crypto.workspace = true
 midnight-serialize.workspace = true

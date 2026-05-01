@@ -4,10 +4,9 @@
 //! Response formats match the official midnight-ledger proof-server exactly.
 
 use axum::{body::Bytes, extract::State, http::StatusCode, response::IntoResponse, Json};
-use midnight_zkir::IrSource;
 use moonproof_prover::{
-    tagged_deserialize, tagged_serialize, Fr, Proof, ProofPreimageVersioned, ProofVersioned,
-    ProverEngine, ProvingKeyMaterial, WrappedIr,
+    parse_zkir_tagged, tagged_deserialize, tagged_serialize, Fr, Proof, ProofPreimageVersioned,
+    ProofVersioned, ProverEngine, ProvingKeyMaterial, WrappedIr,
 };
 use serde::Deserialize;
 use tracing::{error, info};
@@ -70,14 +69,12 @@ pub async fn proof_versions() -> impl IntoResponse {
 
 /// POST /k — Extract circuit size k from a ZKIR.
 ///
-/// Request: binary tagged `IrSource`
+/// Request: binary tagged `IrSource` (v2 or v3 — auto-detected, mirrors
+/// midnight-ledger proof-server `versioned_ir::k`).
 /// Response: plain text decimal k value
 pub async fn extract_k(body: Bytes) -> impl IntoResponse {
-    match tagged_deserialize::<IrSource>(&body[..]) {
-        Ok(ir) => {
-            let k = ProverEngine::circuit_k(&ir);
-            (StatusCode::OK, format!("{k}")).into_response()
-        }
+    match parse_zkir_tagged(&body[..]) {
+        Ok(ir) => (StatusCode::OK, format!("{}", ir.k())).into_response(),
         Err(e) => (StatusCode::BAD_REQUEST, format!("{e}")).into_response(),
     }
 }
@@ -111,14 +108,14 @@ pub async fn check_proof(body: Bytes) -> impl IntoResponse {
         }
     };
 
-    let ir = match tagged_deserialize::<IrSource>(&ir_data[..]) {
+    let ir = match parse_zkir_tagged(&ir_data[..]) {
         Ok(ir) => ir,
         Err(e) => {
             return (StatusCode::BAD_REQUEST, format!("Failed to parse IR: {e}")).into_response();
         }
     };
 
-    match preimage.check(&ir) {
+    match ir.check(preimage) {
         Ok(pi_skips) => {
             let result: Vec<Option<u64>> =
                 pi_skips.into_iter().map(|i| i.map(|v| v as u64)).collect();
@@ -218,17 +215,14 @@ pub async fn fetch_params(
 /// POST /api/circuit-info — Get circuit information from ZKIR JSON.
 pub async fn circuit_info(Json(req): Json<KRequest>) -> impl IntoResponse {
     match ProverEngine::parse_zkir(&req.zkir) {
-        Ok(ir) => {
-            let model = ir.model();
-            (
-                StatusCode::OK,
-                Json(serde_json::json!({
-                    "k": model.k(),
-                    "rows": model.rows(),
-                })),
-            )
-                .into_response()
-        }
+        Ok(ir) => (
+            StatusCode::OK,
+            Json(serde_json::json!({
+                "k": ir.k(),
+                "rows": ir.rows(),
+            })),
+        )
+            .into_response(),
         Err(e) => (
             StatusCode::BAD_REQUEST,
             Json(serde_json::json!({ "error": e.to_string() })),

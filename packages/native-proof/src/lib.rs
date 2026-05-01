@@ -12,7 +12,7 @@
 use std::sync::Arc;
 
 use moonproof_prover::{
-    tagged_deserialize, tagged_serialize, Fr, IrSource, Proof, ProofPreimageVersioned,
+    parse_zkir_tagged, tagged_deserialize, tagged_serialize, Fr, Proof, ProofPreimageVersioned,
     ProofVersioned, ProverEngine, ProvingKeyMaterial, WrappedIr,
 };
 use napi::bindgen_prelude::*;
@@ -96,7 +96,8 @@ impl MoonproofProver {
             .map_err(|e| Error::from_reason(e.to_string()))
     }
 
-    /// Returns the circuit size (k) for a Compact ZKIR v2 JSON circuit.
+    /// Returns the circuit size (k) for a Compact ZKIR JSON circuit
+    /// (v2 or v3 — auto-detected).
     #[napi]
     pub fn get_circuit_k(&self, zkir_json: String) -> Result<u8> {
         let ir =
@@ -104,15 +105,15 @@ impl MoonproofProver {
         Ok(ProverEngine::circuit_k(&ir))
     }
 
-    /// Get circuit info (k value and row count) from ZKIR JSON.
+    /// Get circuit info (k value and row count) from ZKIR JSON
+    /// (v2 or v3 — auto-detected).
     #[napi(object)]
     pub fn get_circuit_info(&self, zkir_json: String) -> Result<CircuitInfo> {
         let ir =
             ProverEngine::parse_zkir(&zkir_json).map_err(|e| Error::from_reason(e.to_string()))?;
-        let model = ir.model();
         Ok(CircuitInfo {
-            k: model.k(),
-            rows: model.rows() as u32,
+            k: ir.k(),
+            rows: ir.rows() as u32,
         })
     }
 
@@ -170,11 +171,11 @@ impl MoonproofProver {
             .map(|w| w.0)
             .ok_or_else(|| Error::from_reason("IR source is required for check".to_string()))?;
 
-        let ir: IrSource = tagged_deserialize(&ir_data[..])
+        let ir = parse_zkir_tagged(&ir_data[..])
             .map_err(|e| Error::from_reason(format!("Failed to parse IR: {e}")))?;
 
-        let pi_skips = preimage
-            .check(&ir)
+        let pi_skips = ir
+            .check(preimage)
             .map_err(|e| Error::from_reason(format!("Check failed: {e}")))?;
 
         let result: Vec<Option<u64>> = pi_skips.into_iter().map(|i| i.map(|i| i as u64)).collect();

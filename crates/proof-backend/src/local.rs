@@ -58,11 +58,10 @@ impl ProverBackend for LocalBackend {
     async fn circuit_info(&self, zkir_json: &str) -> Result<CircuitInfo> {
         let ir = moonproof_prover::ProverEngine::parse_zkir(zkir_json)
             .map_err(|e| BackendError::InvalidInput(e.to_string()))?;
-        let model = ir.model();
 
         Ok(CircuitInfo {
-            k: model.k() as u32,
-            num_constraints: model.rows(),
+            k: u32::from(ir.k()),
+            num_constraints: ir.rows(),
             num_public_inputs: 0,
             num_private_inputs: 0,
         })
@@ -72,7 +71,7 @@ impl ProverBackend for LocalBackend {
         Ok(BackendHealth {
             healthy: true,
             name: self.name().to_string(),
-            message: "Local backend ready (midnight-ledger ZKIR v2)".to_string(),
+            message: "Local backend ready (midnight-ledger ZKIR v2 + v3 dispatch)".to_string(),
         })
     }
 

@@ -1,21 +1,20 @@
 //! Core proof generation engine.
 //!
-//! Wraps midnight-ledger's ZKIR v2 pipeline into a high-level API
-//! compatible with Compact compiler output.
+//! Wraps midnight-ledger's ZKIR pipeline (v2 + v3 dispatch, mirrors
+//! the upstream proof-server) into a high-level API compatible with
+//! Compact compiler output.
 
-use std::io::Cursor;
 use std::sync::Arc;
 use std::time::Instant;
 
 use midnight_base_crypto::data_provider::MidnightDataProvider;
 use midnight_transient_crypto::curve::Fr;
 use midnight_transient_crypto::proofs::{KeyLocation, ProofPreimage, ProvingKeyMaterial, Resolver};
-use midnight_zkir::IrSource;
-use rand::rngs::OsRng;
 use tracing::{debug, info};
 
 use crate::error::ProverError;
 use crate::resolver::BuiltinResolver;
+use crate::versioned_ir::{parse_zkir_json, prove as versioned_prove, VersionedIr};
 
 /// Result of a proof generation.
 #[derive(Debug, Clone)]
@@ -32,8 +31,11 @@ pub struct ProofResult {
 
 /// High-level proof generation engine.
 ///
-/// Uses midnight-ledger's ZKIR v2 pipeline to generate proofs for
-/// circuits compiled by the Compact compiler.
+/// Uses midnight-ledger's ZKIR pipeline (v2 + v3 dispatch) to
+/// generate proofs for circuits compiled by the Compact compiler.
+/// Mirrors the upstream `midnight-ledger/proof-server` behavior:
+/// sniff the IR version baked into the resolved key material, then
+/// route through `ProofPreimage::prove::<v2|v3::IrSource>`.
 ///
 /// Includes built-in key resolution for ZSwap and Dust circuits,
 /// matching the official Midnight proof server behavior.
@@ -79,15 +81,15 @@ impl ProverEngine {
         &self.params
     }
 
-    /// Parses a Compact ZKIR v2 JSON string into an `IrSource`.
-    pub fn parse_zkir(json: &str) -> Result<IrSource, ProverError> {
-        let cursor = Cursor::new(json.as_bytes());
-        IrSource::load(cursor).map_err(|e| ProverError::ZkirParse(format!("{e}")))
+    /// Parses a Compact ZKIR JSON string. Auto-detects v2 vs v3.
+    pub fn parse_zkir(json: &str) -> Result<VersionedIr, ProverError> {
+        parse_zkir_json(json)
     }
 
     /// Determines the circuit size (k) for a given ZKIR.
-    pub fn circuit_k(ir: &IrSource) -> u8 {
-        ir.model().k()
+    #[must_use]
+    pub fn circuit_k(ir: &VersionedIr) -> u8 {
+        ir.k()
     }
 
     /// Fetches SRS parameters for a given k value.
@@ -118,29 +120,45 @@ impl ProverEngine {
     ) -> Result<ProofResult, ProverError> {
         let start = Instant::now();
 
-        // Apply optional binding input override
-        let preimage = if let Some(bi) = binding_input {
-            let mut p = preimage.clone();
-            p.binding_input = bi;
-            p
-        } else {
-            preimage.clone()
-        };
-
         // Build a resolver that tries inline key material first,
         // then falls back to built-in ZSwap/Dust key resolution.
         let builtin = BuiltinResolver::new()
             .map_err(|e| ProverError::Proving(format!("Failed to init builtin resolver: {e}")))?;
+
+        // We need the resolved key material's `ir_source` bytes to
+        // sniff the ZKIR version (v2 vs v3) before dispatching
+        // `ProofPreimage::prove::<Z>`. Fetch the same material
+        // `ProofPreimage::prove` would resolve internally — either
+        // the caller-provided inline blob, or a built-in lookup
+        // matching `preimage.key_location`.
+        let probe_material = if let Some(km) = proving_key_material.clone() {
+            km
+        } else {
+            builtin
+                .resolve_key(preimage.key_location.clone())
+                .await
+                .map_err(|e| ProverError::Proving(format!("resolve key for version probe: {e}")))?
+                .ok_or_else(|| {
+                    ProverError::Proving(format!(
+                        "no key material for key_location '{}'",
+                        preimage.key_location.0,
+                    ))
+                })?
+        };
+
         let resolver = CombinedResolver {
             inline: proving_key_material,
             builtin,
         };
 
-        // Use ProofPreimage::prove with IrSource as the ZKIR type
-        let (proof, pi_skips) = preimage
-            .prove::<IrSource>(OsRng, &*self.params, &resolver)
-            .await
-            .map_err(|e| ProverError::Proving(format!("{e}")))?;
+        let (proof, pi_skips) = versioned_prove(
+            preimage,
+            &probe_material.ir_source,
+            binding_input,
+            &self.params,
+            &resolver,
+        )
+        .await?;
 
         let duration_ms = start.elapsed().as_millis() as u64;
         let k = 0; // k is embedded in the proof key, not easily accessible here
@@ -157,8 +175,8 @@ impl ProverEngine {
 
     /// Convenience: parse ZKIR JSON, compute k, and check the circuit.
     ///
-    /// Returns the `IrSource` and its k value.
-    pub fn parse_and_analyze(json: &str) -> Result<(IrSource, u8), ProverError> {
+    /// Returns the `VersionedIr` and its k value.
+    pub fn parse_and_analyze(json: &str) -> Result<(VersionedIr, u8), ProverError> {
         let ir = Self::parse_zkir(json)?;
         let k = Self::circuit_k(&ir);
         debug!(k, "Circuit analyzed");
@@ -169,12 +187,10 @@ impl ProverEngine {
     ///
     /// Validates that the witness satisfies the circuit constraints.
     pub fn check_preimage(
-        ir: &IrSource,
+        ir: &VersionedIr,
         preimage: &ProofPreimage,
     ) -> Result<Vec<Option<usize>>, ProverError> {
-        preimage
-            .check(ir)
-            .map_err(|e| ProverError::InvalidWitness(format!("{e}")))
+        ir.check(preimage)
     }
 }
 

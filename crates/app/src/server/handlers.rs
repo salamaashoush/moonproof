@@ -6,9 +6,9 @@
 use std::sync::Arc;
 
 use axum::{body::Bytes, extract::State, http::StatusCode, response::IntoResponse, Json};
-use midnight_zkir::IrSource;
 use moonproof_prover::{
-    tagged_deserialize, tagged_serialize, ProofPreimageVersioned, ProverEngine, WrappedIr,
+    parse_zkir_tagged, tagged_deserialize, tagged_serialize, ProofPreimageVersioned, ProverEngine,
+    WrappedIr,
 };
 use tokio::sync::mpsc;
 use tracing::error;
@@ -63,13 +63,10 @@ pub async fn proof_versions() -> impl IntoResponse {
     "[\"V2\"]"
 }
 
-/// POST /k — Extract circuit size from binary ZKIR.
+/// POST /k — Extract circuit size from binary ZKIR (v2 or v3).
 pub async fn extract_k(body: Bytes) -> impl IntoResponse {
-    match tagged_deserialize::<IrSource>(&body[..]) {
-        Ok(ir) => {
-            let k = ProverEngine::circuit_k(&ir);
-            (StatusCode::OK, format!("{k}")).into_response()
-        }
+    match parse_zkir_tagged(&body[..]) {
+        Ok(ir) => (StatusCode::OK, format!("{}", ir.k())).into_response(),
         Err(e) => (StatusCode::BAD_REQUEST, format!("{e}")).into_response(),
     }
 }
@@ -98,14 +95,14 @@ pub async fn check_proof(body: Bytes) -> impl IntoResponse {
         }
     };
 
-    let ir = match tagged_deserialize::<IrSource>(&ir_data[..]) {
+    let ir = match parse_zkir_tagged(&ir_data[..]) {
         Ok(ir) => ir,
         Err(e) => {
             return (StatusCode::BAD_REQUEST, format!("Failed to parse IR: {e}")).into_response();
         }
     };
 
-    match preimage.check(&ir) {
+    match ir.check(preimage) {
         Ok(pi_skips) => {
             let result: Vec<Option<u64>> =
                 pi_skips.into_iter().map(|i| i.map(|v| v as u64)).collect();
