@@ -1,9 +1,10 @@
 # RFC 0006 — FFI seam ergonomics + multi-language coverage
 
-| Status | Draft |
+| Status | Implemented |
 |---|---|
 | Author | (pending) |
 | Created | 2026-05-01 |
+| Implemented | 2026-05-01 |
 | Phase | Cross-cutting; touches `crates/ffi-uniffi/src/`, `packages/native-runtime/src/`, plus CI for multi-language binding publish |
 | Supersedes | — |
 | Builds on | RFC 0005 (providers ergonomics refactor) — exports its compile-time guarantees across the FFI seam **without** per-language facade packages |
@@ -282,3 +283,47 @@ Each phase keeps host-side tests green. If Phase 1 (typed handles) causes regres
 - **Mullvad VPN client** — UniFFI Rust core shared between Swift (iOS) and Kotlin (Android). No per-language facade packages.
 
 These three production codebases all chose the same path this RFC chooses. None of them ship per-host phantom-typed builder libraries; all rely on UniFFI's auto-generated method-chaining + structured-error idioms.
+
+## Lessons learned (added on implementation)
+
+The implementation deviated from the original phased plan in several places. Documenting here so the next FFI surface refactor doesn't re-discover the same constraints.
+
+### napi-rs typed-handle bidirectional flow needs a custom `FromNapiValue` extractor
+
+The original Phase 1 plan called for `External<Arc<UnprovenTx>>` to flow both ways across the napi callback wire. That doesn't work in napi-rs 3.x:
+
+- `External<T>` only implements `ToNapiValue` (Rust → JS), not `FromNapiValue`.
+- `ExternalRef<T>` implements both directions but holds an internal `*mut External<T>` whose `obj` field is `pub(crate)`, so there's no public way to extract the inner `Arc<T>` back out.
+- `Reference<T>` (napi class instance) is `!Send` because the napi reference's `Drop` must run on the JS thread, so it can't cross the threadsafe-function channel that bridges the JS thread to the awaiting Rust task.
+
+The shipped design: `Reference<UnprovenTx>` for Rust → JS (constructed on the JS thread inside the threadsafe-function `build_callback` transformer using `JavaScriptClassExt::into_reference`), and a custom `FromNapiValue` impl on a `Send`-able extractor type (`ProvenTxIn`, `FinalizedTxIn`) that calls `napi_unwrap` on the JS thread and lifts only the inner `Arc<RtProvenTx>` out before crossing back. Only the `Send`-friendly `Arc` actually crosses the thread boundary.
+
+### Builder factory name `from` collides with Python's reserved keyword
+
+The original Phase 3 plan used `ProofProvider.from(delegate)` as the host-callback factory. UniFFI's Python bindgen auto-escapes `from` to `_from`, so Python hosts ended up calling `ProofProvider._from(...)` — ugly. Renamed to `from_delegate(...)` for keyword safety across every host language.
+
+### Drop standalone built-in classes; collapse into static factories on the unified Provider class
+
+Original plan: keep `MoonproofProofProvider` / `FacadeWalletProvider` / etc. as standalone classes alongside the new typed-handle Object. Reality: that left two parallel hierarchies (built-in classes + callback adapters) with the builder needing `use_*` (built-in) / `set_*` (callback) variants per slot — twice the API surface.
+
+Final shape: one unified Provider class per slot (`ProofProvider`, `WalletProvider`, ..., 7 total). Built-ins and host callbacks both produce instances via static factory methods (`inProcess`, `stateless`, `indexer`, `nodeClient`, `inMemory`, `filesystem`, `fromDelegate`, ...). Builder collapses to a single `with_*` per slot taking the unified class. Adding a new built-in impl in the future is just adding another factory method — no new public type to learn.
+
+### Drop the `Moonproof` prefix from internal type names
+
+`MoonproofProofProvider` (in-process prover wrapping `ProverEngine`) was renamed to `InProcessProofProvider` mid-Phase-3. The `Moonproof*` prefix inside the moonproof codebase was redundant — type names should describe what they DO (`InProcessProofProvider` says "this proves in-process"), not who shipped them.
+
+### Rename `*ProviderCallback` traits → `*ProviderDelegate`
+
+The trait the host implements is the canonical "delegate pattern" — an object that implements an interface on behalf of another. "Callback" implied a single function (and was particularly misleading for the multi-method traits like `PrivateStateProviderDelegate` with 13 methods). Renamed to `*ProviderDelegate` everywhere; factory parameter renamed `callback` → `delegate` to match.
+
+### Ruby remains blocked upstream
+
+UniFFI 0.31's Ruby bindgen still rejects `callback interface` declarations (mozilla/uniffi-rs#3010). Our entire provider architecture rides on callback interfaces, so Ruby coverage is documented in `scripts/test-bindings.sh` as blocked-upstream. Will re-enable when Mozilla ships the fix.
+
+### Capability accessors + sliced free function pattern stayed minimal
+
+Phase 3's `query_contract_state_via(public_data, address)` is the only capability-sliced free function shipped. The pattern is proven; adding more sliced functions for other read-only operations is a follow-up.
+
+### Doc comments deliberately host-neutral
+
+Removed every `Rust trait` / `Rust core` mention from `#[uniffi::export]` doc comments. Hosts (Python / Swift / Kotlin / etc.) now see "interface" everywhere; reads native in every binding generator's tooltip output. Coding rule added to CLAUDE.md: never reference RFC numbers / phase labels in source code (planning artifacts, not source documentation).
