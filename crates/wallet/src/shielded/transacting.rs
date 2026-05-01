@@ -187,13 +187,13 @@ impl ShieldedTransferRecipe {
 
 /// Encode a 32-byte [`ShieldedTokenType`] as the lowercase-hex string
 /// the balancer keys on. Inverse of [`token_type_from_wallet_string`].
-fn token_type_to_wallet_string(t: &ShieldedTokenType) -> TokenType {
+pub(crate) fn token_type_to_wallet_string(t: &ShieldedTokenType) -> TokenType {
     TokenType::new(hex::encode(t.0 .0))
 }
 
 /// Decode the balancer's wallet-domain [`TokenType`] back into a
 /// [`ShieldedTokenType`]. Errors if the string isn't 64 hex chars.
-fn token_type_from_wallet_string(t: &TokenType) -> Result<ShieldedTokenType> {
+pub(crate) fn token_type_from_wallet_string(t: &TokenType) -> Result<ShieldedTokenType> {
     let s = t.as_str();
     let bytes = hex::decode(s).map_err(|e| {
         WalletError::InvalidTokenType(format!("shielded token type `{s}` is not valid hex: {e}"))
@@ -213,7 +213,7 @@ fn token_type_from_wallet_string(t: &TokenType) -> Result<ShieldedTokenType> {
 /// every confirmed coin whose nullifier isn't already in
 /// `pending_spends` (i.e. we haven't locally spent it yet). Order
 /// follows the underlying trie's deterministic iteration.
-fn candidate_inputs(
+pub(crate) fn candidate_inputs(
     state: &ShieldedState,
     secret_keys: &ZswapSecretKeys,
 ) -> Vec<ShieldedInputCoin> {

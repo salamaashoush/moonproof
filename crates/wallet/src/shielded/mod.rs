@@ -29,6 +29,7 @@
 //! ships. `state` and `balances` are the first clean slice.
 
 pub mod balances;
+pub mod contract_call_balancer;
 pub mod ledger_adapter;
 pub mod state;
 pub mod sync;
@@ -38,6 +39,7 @@ pub use balances::{
     available_coins, pending_coins, total_coins, wallet_balance, AvailableCoin, PendingCoin,
     ShieldedBalanceSummary, ShieldedCoin,
 };
+pub use contract_call_balancer::balance_contract_call_tx;
 pub use ledger_adapter::{
     build_shielded_offer, build_shielded_transaction, finalize_shielded_transaction,
     serialize_finalized_shielded_transaction, ShieldedFinalizedTransaction,
