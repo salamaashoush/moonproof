@@ -1250,7 +1250,7 @@ impl moonproof_runtime::providers::PublicDataProvider for PublicDataProviderAdap
 //
 // One public Object per provider slot. Built-ins and host callbacks
 // both produce instances of the same class via static factory methods
-// (`in_process`, `stateless`, `indexer`, `from_callback`, ...). Adding
+// (`in_process`, `stateless`, `indexer`, `from`, ...). Adding
 // a new built-in impl is just adding another factory method — no new
 // public type to learn.
 //
@@ -1264,7 +1264,7 @@ use crate::prover::Prover;
 
 /// ZK-proof provider. Construct via a static factory:
 /// [`Self::in_process`] for in-process proving via a [`Prover`] engine,
-/// [`Self::from_callback`] to plug a host-implemented
+/// [`Self::from`] to plug a host-implemented
 /// [`ProofProviderCallback`] (e.g. remote HTTP proof server, dApp
 /// connector).
 #[derive(uniffi::Object)]
@@ -1278,7 +1278,7 @@ impl ProofProvider {
     /// server, dApp connector, custom). Builder accepts the result via
     /// [`crate::runtime_builtin_providers::ContractProvidersBuilder::with_proof`].
     #[uniffi::constructor]
-    pub fn from_callback(callback: Box<dyn ProofProviderCallback>) -> Arc<Self> {
+    pub fn from(callback: Box<dyn ProofProviderCallback>) -> Arc<Self> {
         Arc::new(Self {
             inner: Arc::new(ProofProviderAdapter::new(callback)),
         })
@@ -1324,7 +1324,7 @@ impl WalletProvider {
     /// async key getters are queried once during construction and the
     /// values cached.
     #[uniffi::constructor]
-    pub async fn from_callback(
+    pub async fn from(
         callback: Box<dyn WalletProviderCallback>,
     ) -> Result<Arc<Self>, RuntimeError> {
         let coin_pk_ffi = callback.coin_public_key().await?;
@@ -1371,7 +1371,7 @@ pub struct MidnightProvider {
 impl MidnightProvider {
     /// Wrap a host-implemented [`MidnightProviderCallback`].
     #[uniffi::constructor]
-    pub fn from_callback(callback: Box<dyn MidnightProviderCallback>) -> Arc<Self> {
+    pub fn from(callback: Box<dyn MidnightProviderCallback>) -> Arc<Self> {
         Arc::new(Self {
             inner: Arc::new(MidnightProviderAdapter::new(callback)),
         })
@@ -1415,7 +1415,7 @@ pub struct PublicDataProvider {
 impl PublicDataProvider {
     /// Wrap a host-implemented [`PublicDataProviderCallback`].
     #[uniffi::constructor]
-    pub fn from_callback(callback: Box<dyn PublicDataProviderCallback>) -> Arc<Self> {
+    pub fn from(callback: Box<dyn PublicDataProviderCallback>) -> Arc<Self> {
         Arc::new(Self {
             inner: Arc::new(PublicDataProviderAdapter::new(callback)),
         })
@@ -1464,7 +1464,7 @@ pub struct PrivateStateProvider {
 impl PrivateStateProvider {
     /// Wrap a host-implemented [`PrivateStateProviderCallback`].
     #[uniffi::constructor]
-    pub fn from_callback(callback: Box<dyn PrivateStateProviderCallback>) -> Arc<Self> {
+    pub fn from(callback: Box<dyn PrivateStateProviderCallback>) -> Arc<Self> {
         Arc::new(Self {
             inner: Arc::new(PrivateStateProviderAdapter::new(callback)),
         })
@@ -1492,7 +1492,7 @@ pub struct ZkConfigProvider {
 impl ZkConfigProvider {
     /// Wrap a host-implemented [`ZkConfigProviderCallback`].
     #[uniffi::constructor]
-    pub fn from_callback(callback: Box<dyn ZkConfigProviderCallback>) -> Arc<Self> {
+    pub fn from(callback: Box<dyn ZkConfigProviderCallback>) -> Arc<Self> {
         Arc::new(Self {
             inner: Arc::new(ZkConfigProviderAdapter::new(callback)),
         })
@@ -1521,7 +1521,7 @@ pub struct LoggerProvider {
 impl LoggerProvider {
     /// Wrap a host-implemented [`crate::runtime::LoggerProviderCallback`].
     #[uniffi::constructor]
-    pub fn from_callback(
+    pub fn from(
         callback: Box<dyn crate::runtime::LoggerProviderCallback>,
     ) -> Arc<Self> {
         Arc::new(Self {

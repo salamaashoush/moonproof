@@ -8,7 +8,7 @@
 //! Each unified class exposes static factory constructors for every
 //! built-in implementation (e.g. `ProofProvider::in_process(prover)`,
 //! `WalletProvider::stateless(coin_pk, enc_pk)`, `PublicDataProvider
-//! ::indexer(url)`) plus a `from_callback` constructor that wraps a
+//! ::indexer(url)`) plus a `from` constructor that wraps a
 //! host-implemented callback. Adding a new built-in impl is just
 //! adding another factory method on the relevant class — no new
 //! public type needed.

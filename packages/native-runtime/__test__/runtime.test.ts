@@ -160,7 +160,7 @@ describe('@moonproof/native-runtime', () => {
       // signatures wire through. The callbacks receive class instances
       // (UnprovenTx, ProvenTx, FinalizedTx) and return class instances
       // (ProvenTx, FinalizedTx) or strings.
-      const proof = ProofProvider.fromCallback(async (_unproven, _ttl) => {
+      const proof = ProofProvider.from(async (_unproven, _ttl) => {
         // Host would call _unproven.toBytes() here, run the prover,
         // then return ProvenTx.fromBytes(provenBytes).
         throw new Error('prove_tx not exercised in this smoke test');
@@ -169,12 +169,12 @@ describe('@moonproof/native-runtime', () => {
 
       const coinKey = Buffer.alloc(32);
       const encKey = Buffer.alloc(32);
-      const wallet = WalletProvider.fromCallback(coinKey, encKey, async (_proven, _ttl) => {
+      const wallet = WalletProvider.from(coinKey, encKey, async (_proven, _ttl) => {
         throw new Error('balance_tx not exercised in this smoke test');
       });
       expect(wallet).toBeDefined();
 
-      const midnight = MidnightProvider.fromCallback(async (_finalized) => {
+      const midnight = MidnightProvider.from(async (_finalized) => {
         throw new Error('submit_tx not exercised in this smoke test');
       });
       expect(midnight).toBeDefined();

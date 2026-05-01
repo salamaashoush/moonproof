@@ -8,7 +8,7 @@
 //! Each unified class exposes static factory constructors for every
 //! built-in implementation (e.g. `ProofProvider.inProcess()`,
 //! `WalletProvider.stateless(coinPk, encPk)`,
-//! `PublicDataProvider.indexer(url)`) plus a `fromCallback` factory
+//! `PublicDataProvider.indexer(url)`) plus a `from` factory
 //! that wraps host-implemented async functions. Adding a new built-in
 //! impl is just adding another factory method on the relevant class —
 //! no new public type to learn.

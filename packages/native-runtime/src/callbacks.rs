@@ -374,7 +374,7 @@ type TsfnProveTx =
 
 /// ZK-proof provider. Construct via a static factory:
 /// [`Self::in_process`] for in-process proving via a fresh
-/// `ProverEngine`; [`Self::from_callback`] to plug a host-implemented
+/// `ProverEngine`; [`Self::from`] to plug a host-implemented
 /// async function (remote HTTP proof server, dApp connector, custom).
 #[napi]
 pub struct ProofProvider {
@@ -386,7 +386,7 @@ impl ProofProvider {
     /// Wrap a host-implemented async `(unprovenTx, timeoutMs?) =>
     /// Promise<provenTx>` callback.
     #[napi(factory)]
-    pub fn from_callback(
+    pub fn from(
         prove_tx: Function<'_, ProveTxJsArgs, Promise<ProvenTxIn>>,
     ) -> Result<Self> {
         let tsfn = prove_tx
@@ -497,7 +497,7 @@ impl WalletProvider {
     /// Promise<finalizedTx>` callback. Coin / encryption public keys
     /// are 32-byte buffers cached at construction.
     #[napi(factory)]
-    pub fn from_callback(
+    pub fn from(
         coin_public_key: Buffer,
         encryption_public_key: Buffer,
         balance_tx: Function<'_, BalanceTxJsArgs, Promise<FinalizedTxIn>>,
@@ -623,7 +623,7 @@ impl MidnightProvider {
     /// Wrap a host-implemented async `(finalizedTx) =>
     /// Promise<txIdString>` callback.
     #[napi(factory)]
-    pub fn from_callback(submit_tx: Function<'_, SubmitTxJsArgs, Promise<String>>) -> Result<Self> {
+    pub fn from(submit_tx: Function<'_, SubmitTxJsArgs, Promise<String>>) -> Result<Self> {
         let tsfn = submit_tx
             .build_threadsafe_function::<SubmitTxData>()
             .callee_handled::<false>()
@@ -735,7 +735,7 @@ impl ZkConfigProvider {
     /// `get_prover_key(circuitId) -> Promise<Buffer>`,
     /// `get_verifier_key(circuitId) -> Promise<Buffer>`.
     #[napi(factory)]
-    pub fn from_callback(
+    pub fn from(
         get_zkir: Function<'_, String, Promise<Buffer>>,
         get_prover_key: Function<'_, String, Promise<Buffer>>,
         get_verifier_key: Function<'_, String, Promise<Buffer>>,
@@ -855,7 +855,7 @@ impl LoggerProvider {
     /// callback. Logger calls fire-and-forget; the host's promise is
     /// not awaited.
     #[napi(factory)]
-    pub fn from_callback(log: Function<'_, LogEvent, Promise<()>>) -> Result<Self> {
+    pub fn from(log: Function<'_, LogEvent, Promise<()>>) -> Result<Self> {
         let tsfn = log
             .build_threadsafe_function()
             .callee_handled::<false>()
@@ -1254,7 +1254,7 @@ impl PrivateStateProvider {
     /// Each callback's signature matches the matching method on the
     /// runtime trait (see `crates/runtime/src/providers/private_state.rs`).
     #[napi(factory)]
-    pub fn from_callback(callbacks: PrivateStateProviderCallbacks<'_>) -> Result<Self> {
+    pub fn from(callbacks: PrivateStateProviderCallbacks<'_>) -> Result<Self> {
         let mk_addr = |f: Function<'_, Buffer, Promise<()>>| -> Result<Arc<TsfnSetAddress>> {
             Ok(Arc::new(
                 f.build_threadsafe_function()
@@ -1974,7 +1974,7 @@ impl PublicDataProvider {
     /// not exposed — hosts that need streams use the typed indexer
     /// subscription Objects from `@moonproof/native-indexer`.
     #[napi(factory)]
-    pub fn from_callback(callbacks: PublicDataProviderCallbacks<'_>) -> Result<Self> {
+    pub fn from(callbacks: PublicDataProviderCallbacks<'_>) -> Result<Self> {
         let query_contract_state_cb = Arc::new(
             callbacks
                 .query_contract_state
