@@ -20,6 +20,33 @@ use moonproof_wallet::WalletError as RustWalletError;
 use thiserror::Error;
 
 // ---------------------------------------------------------------------------
+// BuildError — structured failure reasons for `ContractProvidersBuilder`.
+// ---------------------------------------------------------------------------
+
+/// Errors that surface from
+/// [`crate::runtime_builtin_providers::ContractProvidersBuilder::build`].
+///
+/// Each variant carries typed payload fields so hosts can pattern-match
+/// without parsing strings — the structured shape projects natively to
+/// Swift `enum: Error`, Kotlin `sealed class : Exception`, Python
+/// exception subclass per variant, Ruby exception subclass, C# typed
+/// exception properties, Go variant predicates.
+#[derive(Debug, Error, uniffi::Error)]
+pub enum BuildError {
+    /// A required provider slot wasn't filled before `.build()`. The
+    /// `slot` payload names the slot exactly: `"private_state"`,
+    /// `"public_data"`, `"zk_config"`, `"proof"`, `"wallet"`, or
+    /// `"midnight"`.
+    #[error("required provider slot is missing: {slot}")]
+    MissingSlot { slot: String },
+    /// A host-callback provider rejected the build itself — typically
+    /// because the wallet's async key-materialisation handshake failed.
+    /// `provider` names the slot, `reason` is the surfaced message.
+    #[error("provider `{provider}` rejected during build: {reason}")]
+    ProviderRejected { provider: String, reason: String },
+}
+
+// ---------------------------------------------------------------------------
 // SigningError — local to the FFI crate (no underlying Rust source).
 // ---------------------------------------------------------------------------
 

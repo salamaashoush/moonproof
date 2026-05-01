@@ -325,6 +325,52 @@ impl ContractProviders {
     }
 }
 
+// ----------------------------------------------------------------------------
+// BuildError — structured failure surface for `ContractProvidersBuilder.build`.
+//
+// napi-rs has no first-class tagged-union error like UniFFI, so the kind
+// rides as a typed `code` string on the thrown JS error and the payload
+// rides as JSON in `message`. Hosts switch on `err.code` and parse
+// `err.message` for the typed fields.
+//
+// JS:
+//   try { builder.build(); }
+//   catch (e) {
+//     if (e.code === 'MissingSlot') {
+//       const { slot } = JSON.parse(e.message);  // typed payload
+//     }
+//   }
+// ----------------------------------------------------------------------------
+
+/// `code` field set on the JS Error thrown by
+/// [`ContractProvidersBuilder.build`]. Mirrors the UniFFI-side
+/// `BuildError` enum variants on the other binding generators.
+#[napi(string_enum)]
+pub enum BuildErrorCode {
+    /// A required provider slot wasn't filled before `.build()`.
+    /// Message body: `{"slot": "<slot-name>"}`.
+    MissingSlot,
+    /// A host-callback provider rejected the build itself.
+    /// Message body: `{"provider": "<slot-name>", "reason": "<message>"}`.
+    ProviderRejected,
+}
+
+impl AsRef<str> for BuildErrorCode {
+    fn as_ref(&self) -> &str {
+        match self {
+            BuildErrorCode::MissingSlot => "MissingSlot",
+            BuildErrorCode::ProviderRejected => "ProviderRejected",
+        }
+    }
+}
+
+fn missing_slot(slot: &str) -> Error<BuildErrorCode> {
+    Error::new(
+        BuildErrorCode::MissingSlot,
+        format!(r#"{{"slot":"{slot}"}}"#),
+    )
+}
+
 #[derive(Default)]
 struct BuilderState {
     private_state: Option<Arc<dyn rt::private_state::PrivateStateProvider>>,
@@ -336,10 +382,23 @@ struct BuilderState {
     logger: Option<Arc<dyn rt::logger::LoggerProvider>>,
 }
 
-/// Fluent builder for [`ContractProviders`]. Each slot is filled
-/// with a built-in `useX(provider)` call (the host-callback variants
-/// `setX(callback)` come in a follow-up commit alongside the
-/// callback-interface adapters).
+/// Fluent builder for [`ContractProviders`]. Every setter returns the
+/// same builder instance so JS can chain:
+///
+/// ```ts
+/// const providers = new ContractProvidersBuilder()
+///   .useInMemoryPrivateState(psp)
+///   .useIndexerPublicData(idx)
+///   .useFilesystemZkConfig(zk)
+///   .useMoonproofProof(prv)
+///   .useFacadeWallet(wlt)
+///   .useNodeClientMidnight(node)
+///   .build();
+/// ```
+///
+/// `useX(provider)` installs a built-in; `setX(callback)` installs a
+/// host-callback adapter (each call replaces whatever the matching
+/// `use_*` may have installed previously).
 #[napi]
 pub struct ContractProvidersBuilder {
     state: std::sync::Mutex<BuilderState>,
@@ -355,112 +414,166 @@ impl ContractProvidersBuilder {
     }
 
     #[napi]
-    pub fn use_in_memory_private_state(&self, provider: &InMemoryPrivateStateProvider) {
+    pub fn use_in_memory_private_state(
+        &self,
+        this: Reference<ContractProvidersBuilder>,
+        provider: &InMemoryPrivateStateProvider,
+    ) -> Reference<ContractProvidersBuilder> {
         self.state
             .lock()
             .expect("builder lock poisoned")
             .private_state = Some(provider.as_runtime());
+        this
     }
 
     #[napi]
-    pub fn use_indexer_public_data(&self, provider: &IndexerPublicDataProvider) {
+    pub fn use_indexer_public_data(
+        &self,
+        this: Reference<ContractProvidersBuilder>,
+        provider: &IndexerPublicDataProvider,
+    ) -> Reference<ContractProvidersBuilder> {
         self.state
             .lock()
             .expect("builder lock poisoned")
             .public_data = Some(provider.as_runtime());
+        this
     }
 
     #[napi]
-    pub fn use_filesystem_zk_config(&self, provider: &FileSystemZkConfigProvider) {
+    pub fn use_filesystem_zk_config(
+        &self,
+        this: Reference<ContractProvidersBuilder>,
+        provider: &FileSystemZkConfigProvider,
+    ) -> Reference<ContractProvidersBuilder> {
         self.state.lock().expect("builder lock poisoned").zk_config = Some(provider.as_runtime());
+        this
     }
 
     #[napi]
-    pub fn use_moonproof_proof(&self, provider: &MoonproofProofProvider) {
+    pub fn use_moonproof_proof(
+        &self,
+        this: Reference<ContractProvidersBuilder>,
+        provider: &MoonproofProofProvider,
+    ) -> Reference<ContractProvidersBuilder> {
         self.state.lock().expect("builder lock poisoned").proof = Some(provider.as_runtime());
+        this
     }
 
     #[napi]
-    pub fn use_facade_wallet(&self, provider: &FacadeWalletProvider) {
+    pub fn use_facade_wallet(
+        &self,
+        this: Reference<ContractProvidersBuilder>,
+        provider: &FacadeWalletProvider,
+    ) -> Reference<ContractProvidersBuilder> {
         self.state.lock().expect("builder lock poisoned").wallet = Some(provider.as_runtime());
+        this
     }
 
     #[napi]
-    pub fn use_node_client_midnight(&self, provider: &NodeClientMidnightProvider) {
+    pub fn use_node_client_midnight(
+        &self,
+        this: Reference<ContractProvidersBuilder>,
+        provider: &NodeClientMidnightProvider,
+    ) -> Reference<ContractProvidersBuilder> {
         self.state.lock().expect("builder lock poisoned").midnight = Some(provider.as_runtime());
+        this
     }
 
     // ----------------------------------------------------------------
-    // Host-callback variants — set_* methods take a JsXxxProvider
-    // backed by ThreadsafeFunction callbacks the host implemented in
-    // JS. Each call replaces whatever the matching `use_*` may have
-    // installed previously.
+    // Host-callback variants — set_* methods take a callback-backed
+    // provider class (e.g. ProofProvider) the host instantiated. Each
+    // call replaces whatever the matching `use_*` may have installed
+    // previously.
     // ----------------------------------------------------------------
 
     #[napi]
-    pub fn set_private_state(&self, provider: &crate::callbacks::PrivateStateProvider) {
+    pub fn set_private_state(
+        &self,
+        this: Reference<ContractProvidersBuilder>,
+        provider: &crate::callbacks::PrivateStateProvider,
+    ) -> Reference<ContractProvidersBuilder> {
         self.state
             .lock()
             .expect("builder lock poisoned")
             .private_state = Some(provider.as_runtime());
+        this
     }
 
     #[napi]
-    pub fn set_public_data(&self, provider: &crate::callbacks::PublicDataProvider) {
+    pub fn set_public_data(
+        &self,
+        this: Reference<ContractProvidersBuilder>,
+        provider: &crate::callbacks::PublicDataProvider,
+    ) -> Reference<ContractProvidersBuilder> {
         self.state
             .lock()
             .expect("builder lock poisoned")
             .public_data = Some(provider.as_runtime());
+        this
     }
 
     #[napi]
-    pub fn set_proof(&self, provider: &crate::callbacks::ProofProvider) {
+    pub fn set_proof(
+        &self,
+        this: Reference<ContractProvidersBuilder>,
+        provider: &crate::callbacks::ProofProvider,
+    ) -> Reference<ContractProvidersBuilder> {
         self.state.lock().expect("builder lock poisoned").proof = Some(provider.as_runtime());
+        this
     }
 
     #[napi]
-    pub fn set_wallet(&self, provider: &crate::callbacks::WalletProvider) {
+    pub fn set_wallet(
+        &self,
+        this: Reference<ContractProvidersBuilder>,
+        provider: &crate::callbacks::WalletProvider,
+    ) -> Reference<ContractProvidersBuilder> {
         self.state.lock().expect("builder lock poisoned").wallet = Some(provider.as_runtime());
+        this
     }
 
     #[napi]
-    pub fn set_midnight(&self, provider: &crate::callbacks::MidnightProvider) {
+    pub fn set_midnight(
+        &self,
+        this: Reference<ContractProvidersBuilder>,
+        provider: &crate::callbacks::MidnightProvider,
+    ) -> Reference<ContractProvidersBuilder> {
         self.state.lock().expect("builder lock poisoned").midnight = Some(provider.as_runtime());
+        this
     }
 
     #[napi]
-    pub fn set_zk_config(&self, provider: &crate::callbacks::ZkConfigProvider) {
+    pub fn set_zk_config(
+        &self,
+        this: Reference<ContractProvidersBuilder>,
+        provider: &crate::callbacks::ZkConfigProvider,
+    ) -> Reference<ContractProvidersBuilder> {
         self.state.lock().expect("builder lock poisoned").zk_config = Some(provider.as_runtime());
+        this
     }
 
     #[napi]
-    pub fn set_logger(&self, provider: &crate::callbacks::LoggerProvider) {
+    pub fn set_logger(
+        &self,
+        this: Reference<ContractProvidersBuilder>,
+        provider: &crate::callbacks::LoggerProvider,
+    ) -> Reference<ContractProvidersBuilder> {
         self.state.lock().expect("builder lock poisoned").logger = Some(provider.as_runtime());
+        this
     }
 
     /// Validate every slot is populated and assemble the bundle.
+    /// Throws a typed [`BuildErrorCode`]-coded JS Error on failure.
     #[napi]
-    pub fn build(&self) -> Result<ContractProviders> {
+    pub fn build(&self) -> std::result::Result<ContractProviders, Error<BuildErrorCode>> {
         let staged = std::mem::take(&mut *self.state.lock().expect("builder lock poisoned"));
 
-        let private_state = staged
-            .private_state
-            .ok_or_else(|| Error::from_reason("private_state slot empty"))?;
-        let public_data = staged
-            .public_data
-            .ok_or_else(|| Error::from_reason("public_data slot empty"))?;
-        let zk_config = staged
-            .zk_config
-            .ok_or_else(|| Error::from_reason("zk_config slot empty"))?;
-        let proof = staged
-            .proof
-            .ok_or_else(|| Error::from_reason("proof slot empty"))?;
-        let wallet = staged
-            .wallet
-            .ok_or_else(|| Error::from_reason("wallet slot empty"))?;
-        let midnight = staged
-            .midnight
-            .ok_or_else(|| Error::from_reason("midnight slot empty"))?;
+        let private_state = staged.private_state.ok_or_else(|| missing_slot("private_state"))?;
+        let public_data = staged.public_data.ok_or_else(|| missing_slot("public_data"))?;
+        let zk_config = staged.zk_config.ok_or_else(|| missing_slot("zk_config"))?;
+        let proof = staged.proof.ok_or_else(|| missing_slot("proof"))?;
+        let wallet = staged.wallet.ok_or_else(|| missing_slot("wallet"))?;
+        let midnight = staged.midnight.ok_or_else(|| missing_slot("midnight"))?;
 
         let mut bundle = RustContractProviders::builder()
             .private_state(private_state)

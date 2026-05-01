@@ -102,18 +102,34 @@ describe('@moonproof/native-runtime', () => {
   });
 
   describe('Provider builder', () => {
-    it('rejects build() with empty slots', () => {
+    it('rejects build() with empty slots and surfaces a typed MissingSlot code', () => {
       const builder = new ContractProvidersBuilder();
-      expect(() => builder.build()).toThrow();
+      try {
+        builder.build();
+        throw new Error('expected build() to throw');
+      } catch (e: any) {
+        expect(e.code).toBe('MissingSlot');
+        const payload = JSON.parse(e.message);
+        expect(payload.slot).toBe('private_state');
+      }
     });
 
-    it('lets the builder accept a built-in private-state provider', () => {
+    it('lets the builder chain via Reference<Self> setter returns', () => {
       const builder = new ContractProvidersBuilder();
       const psp = InMemoryPrivateStateProvider.new();
-      builder.useInMemoryPrivateState(psp);
-      // Build still fails — only one slot is set — but the slot
-      // assignment shouldn't throw.
-      expect(() => builder.build()).toThrow();
+      // `useInMemoryPrivateState` returns the same builder so chained
+      // `useX()` calls assemble the bundle in one expression.
+      const same = builder.useInMemoryPrivateState(psp);
+      expect(same).toBeDefined();
+      // Build still throws — `private_state` is filled but the next
+      // missing slot is `public_data`.
+      try {
+        same.build();
+        throw new Error('expected build() to throw');
+      } catch (e: any) {
+        expect(e.code).toBe('MissingSlot');
+        expect(JSON.parse(e.message).slot).toBe('public_data');
+      }
     });
   });
 

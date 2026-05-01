@@ -39,7 +39,7 @@ use moonproof_runtime::types::{
     CoinPublicKey as RustCoinPublicKey, EncPublicKey as RustEncPublicKey,
 };
 
-use crate::error::IndexerError;
+use crate::error::{BuildError, IndexerError};
 use crate::node::{NodeClient, SubmissionStage};
 use crate::prover::Prover;
 use crate::runtime::LoggerProvider as FfiLoggerProvider;
@@ -513,23 +513,26 @@ impl ContractProvidersBuilder {
 
     /// Validate every slot is populated, then construct the bundle.
     /// The builder is consumed — every staged provider is moved out.
-    pub async fn build(self: Arc<Self>) -> Result<Arc<ContractProviders>, RuntimeError> {
+    ///
+    /// On failure returns a structured [`BuildError`] — hosts pattern
+    /// match on the variant rather than parsing strings.
+    pub async fn build(self: Arc<Self>) -> Result<Arc<ContractProviders>, BuildError> {
         let staged = std::mem::take(&mut *self.state.lock().expect("builder mutex poisoned"));
 
-        let private_state = staged.private_state.ok_or_else(|| RuntimeError::Runtime {
-            details: "ContractProvidersBuilder.build: private_state slot is empty (call use_in_memory_private_state or set_private_state)".to_owned(),
+        let private_state = staged.private_state.ok_or_else(|| BuildError::MissingSlot {
+            slot: "private_state".to_owned(),
         })?;
-        let public_data = staged.public_data.ok_or_else(|| RuntimeError::Runtime {
-            details: "ContractProvidersBuilder.build: public_data slot is empty (call use_indexer_public_data or set_public_data)".to_owned(),
+        let public_data = staged.public_data.ok_or_else(|| BuildError::MissingSlot {
+            slot: "public_data".to_owned(),
         })?;
-        let zk_config = staged.zk_config.ok_or_else(|| RuntimeError::Runtime {
-            details: "ContractProvidersBuilder.build: zk_config slot is empty (call use_filesystem_zk_config or set_zk_config)".to_owned(),
+        let zk_config = staged.zk_config.ok_or_else(|| BuildError::MissingSlot {
+            slot: "zk_config".to_owned(),
         })?;
-        let proof = staged.proof.ok_or_else(|| RuntimeError::Runtime {
-            details: "ContractProvidersBuilder.build: proof slot is empty (call use_moonproof_proof or set_proof)".to_owned(),
+        let proof = staged.proof.ok_or_else(|| BuildError::MissingSlot {
+            slot: "proof".to_owned(),
         })?;
-        let midnight = staged.midnight.ok_or_else(|| RuntimeError::Runtime {
-            details: "ContractProvidersBuilder.build: midnight slot is empty (call use_node_client_midnight or set_midnight)".to_owned(),
+        let midnight = staged.midnight.ok_or_else(|| BuildError::MissingSlot {
+            slot: "midnight".to_owned(),
         })?;
 
         // Wallet: prefer the built-in (sync getters), otherwise
@@ -540,15 +543,39 @@ impl ContractProvidersBuilder {
         ) {
             (Some(builtin), _) => builtin,
             (None, Some(callback)) => {
-                let coin_pk_ffi = callback.coin_public_key().await?;
-                let enc_pk_ffi = callback.encryption_public_key().await?;
-                let coin_pk = RustCoinPublicKey::try_from(coin_pk_ffi)?;
-                let enc_pk = RustEncPublicKey::try_from(enc_pk_ffi)?;
+                let coin_pk_ffi =
+                    callback
+                        .coin_public_key()
+                        .await
+                        .map_err(|e| BuildError::ProviderRejected {
+                            provider: "wallet".to_owned(),
+                            reason: format!("coin_public_key: {e}"),
+                        })?;
+                let enc_pk_ffi = callback.encryption_public_key().await.map_err(|e| {
+                    BuildError::ProviderRejected {
+                        provider: "wallet".to_owned(),
+                        reason: format!("encryption_public_key: {e}"),
+                    }
+                })?;
+                let coin_pk =
+                    RustCoinPublicKey::try_from(coin_pk_ffi).map_err(|e| {
+                        BuildError::ProviderRejected {
+                            provider: "wallet".to_owned(),
+                            reason: format!("coin_public_key decode: {e}"),
+                        }
+                    })?;
+                let enc_pk =
+                    RustEncPublicKey::try_from(enc_pk_ffi).map_err(|e| {
+                        BuildError::ProviderRejected {
+                            provider: "wallet".to_owned(),
+                            reason: format!("encryption_public_key decode: {e}"),
+                        }
+                    })?;
                 Arc::new(WalletProviderAdapter::new(callback, coin_pk, enc_pk))
             }
             (None, None) => {
-                return Err(RuntimeError::Runtime {
-                    details: "ContractProvidersBuilder.build: wallet slot is empty (call use_facade_wallet or set_wallet)".to_owned(),
+                return Err(BuildError::MissingSlot {
+                    slot: "wallet".to_owned(),
                 })
             }
         };

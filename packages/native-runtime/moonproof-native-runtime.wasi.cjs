@@ -131,6 +131,7 @@ module.exports.WalletProvider = __napiModule.exports.WalletProvider
 module.exports.Witnesses = __napiModule.exports.Witnesses
 module.exports.ZkConfigProvider = __napiModule.exports.ZkConfigProvider
 module.exports.addressToHex = __napiModule.exports.addressToHex
+module.exports.BuildErrorCode = __napiModule.exports.BuildErrorCode
 module.exports.contractAddressToHex = __napiModule.exports.contractAddressToHex
 module.exports.decodeContractStateHex = __napiModule.exports.decodeContractStateHex
 module.exports.deployFromIr = __napiModule.exports.deployFromIr

@@ -80,6 +80,7 @@ export const WalletProvider = __napiModule.exports.WalletProvider
 export const Witnesses = __napiModule.exports.Witnesses
 export const ZkConfigProvider = __napiModule.exports.ZkConfigProvider
 export const addressToHex = __napiModule.exports.addressToHex
+export const BuildErrorCode = __napiModule.exports.BuildErrorCode
 export const contractAddressToHex = __napiModule.exports.contractAddressToHex
 export const decodeContractStateHex = __napiModule.exports.decodeContractStateHex
 export const deployFromIr = __napiModule.exports.deployFromIr

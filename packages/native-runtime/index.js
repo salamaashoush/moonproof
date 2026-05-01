@@ -599,6 +599,7 @@ module.exports.WalletProvider = nativeBinding.WalletProvider
 module.exports.Witnesses = nativeBinding.Witnesses
 module.exports.ZkConfigProvider = nativeBinding.ZkConfigProvider
 module.exports.addressToHex = nativeBinding.addressToHex
+module.exports.BuildErrorCode = nativeBinding.BuildErrorCode
 module.exports.contractAddressToHex = nativeBinding.contractAddressToHex
 module.exports.decodeContractStateHex = nativeBinding.decodeContractStateHex
 module.exports.deployFromIr = nativeBinding.deployFromIr

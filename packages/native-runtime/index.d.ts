@@ -9,27 +9,43 @@ export declare class ContractProviders {
 }
 
 /**
- * Fluent builder for [`ContractProviders`]. Each slot is filled
- * with a built-in `useX(provider)` call (the host-callback variants
- * `setX(callback)` come in a follow-up commit alongside the
- * callback-interface adapters).
+ * Fluent builder for [`ContractProviders`]. Every setter returns the
+ * same builder instance so JS can chain:
+ *
+ * ```ts
+ * const providers = new ContractProvidersBuilder()
+ *   .useInMemoryPrivateState(psp)
+ *   .useIndexerPublicData(idx)
+ *   .useFilesystemZkConfig(zk)
+ *   .useMoonproofProof(prv)
+ *   .useFacadeWallet(wlt)
+ *   .useNodeClientMidnight(node)
+ *   .build();
+ * ```
+ *
+ * `useX(provider)` installs a built-in; `setX(callback)` installs a
+ * host-callback adapter (each call replaces whatever the matching
+ * `use_*` may have installed previously).
  */
 export declare class ContractProvidersBuilder {
   constructor()
-  useInMemoryPrivateState(provider: InMemoryPrivateStateProvider): void
-  useIndexerPublicData(provider: IndexerPublicDataProvider): void
-  useFilesystemZkConfig(provider: FileSystemZkConfigProvider): void
-  useMoonproofProof(provider: MoonproofProofProvider): void
-  useFacadeWallet(provider: FacadeWalletProvider): void
-  useNodeClientMidnight(provider: NodeClientMidnightProvider): void
-  setPrivateState(provider: PrivateStateProvider): void
-  setPublicData(provider: PublicDataProvider): void
-  setProof(provider: ProofProvider): void
-  setWallet(provider: WalletProvider): void
-  setMidnight(provider: MidnightProvider): void
-  setZkConfig(provider: ZkConfigProvider): void
-  setLogger(provider: LoggerProvider): void
-  /** Validate every slot is populated and assemble the bundle. */
+  useInMemoryPrivateState(provider: InMemoryPrivateStateProvider): ContractProvidersBuilder
+  useIndexerPublicData(provider: IndexerPublicDataProvider): ContractProvidersBuilder
+  useFilesystemZkConfig(provider: FileSystemZkConfigProvider): ContractProvidersBuilder
+  useMoonproofProof(provider: MoonproofProofProvider): ContractProvidersBuilder
+  useFacadeWallet(provider: FacadeWalletProvider): ContractProvidersBuilder
+  useNodeClientMidnight(provider: NodeClientMidnightProvider): ContractProvidersBuilder
+  setPrivateState(provider: PrivateStateProvider): ContractProvidersBuilder
+  setPublicData(provider: PublicDataProvider): ContractProvidersBuilder
+  setProof(provider: ProofProvider): ContractProvidersBuilder
+  setWallet(provider: WalletProvider): ContractProvidersBuilder
+  setMidnight(provider: MidnightProvider): ContractProvidersBuilder
+  setZkConfig(provider: ZkConfigProvider): ContractProvidersBuilder
+  setLogger(provider: LoggerProvider): ContractProvidersBuilder
+  /**
+   * Validate every slot is populated and assemble the bundle.
+   * Throws a typed [`BuildErrorCode`]-coded JS Error on failure.
+   */
   build(): ContractProviders
 }
 
@@ -287,6 +303,24 @@ export interface ArgumentSignature {
 
 export interface BlockHash {
   value: string
+}
+
+/**
+ * `code` field set on the JS Error thrown by
+ * [`ContractProvidersBuilder.build`]. Mirrors the UniFFI-side
+ * `BuildError` enum variants on the other binding generators.
+ */
+export declare const enum BuildErrorCode {
+  /**
+   * A required provider slot wasn't filled before `.build()`.
+   * Message body: `{"slot": "<slot-name>"}`.
+   */
+  MissingSlot = 'MissingSlot',
+  /**
+   * A host-callback provider rejected the build itself.
+   * Message body: `{"provider": "<slot-name>", "reason": "<message>"}`.
+   */
+  ProviderRejected = 'ProviderRejected'
 }
 
 export interface CallFromIrOptions {
