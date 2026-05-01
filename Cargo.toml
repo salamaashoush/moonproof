@@ -16,6 +16,7 @@ members = [
     "crates/keystore",
     "crates/cli",
     "crates/ffi-uniffi",
+    "crates/moonproof_sdk/rust",
     "crates/witness-adapters",
     "packages/native-proof",
     "packages/native-wallet",
