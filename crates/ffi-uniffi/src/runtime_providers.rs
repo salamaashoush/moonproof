@@ -29,7 +29,7 @@ use midnight_storage::db::InMemoryDB;
 use moonproof_runtime::error::{ContractRuntimeError, Result as RuntimeResult};
 use moonproof_runtime::providers::{
     public_data::ZSwapAndContractState as RustZSwapAndContractState,
-    ContractProviders as RustContractProviders,
+    ErasedProviders as RustContractProviders,
     ExportPrivateStatesOptions as RustExportPrivateStatesOptions,
     ImportConflictStrategy as RustImportConflictStrategy,
     ImportPrivateStatesOptions as RustImportPrivateStatesOptions,

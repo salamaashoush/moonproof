@@ -16,17 +16,17 @@ use moonproof_runtime_ir::ir::{IntLit, TypeDescriptor};
 use serde_json::Value as JsonValue;
 
 use crate::error::{ContractRuntimeError, Result};
-use crate::providers::ContractProviders;
+use crate::providers::{HasPublicData, PublicDataProvider};
 
 /// Internal: pull the contract's root `StateValue::Array` and return
 /// the cell at `index`.  Common to every typed reader below.
-async fn fetch_field(
-    providers: &ContractProviders,
+async fn fetch_field<C: HasPublicData + ?Sized>(
+    providers: &C,
     address: &ContractAddress,
     index: usize,
 ) -> Result<StateValue<InMemoryDB>> {
     let state = providers
-        .public_data
+        .public_data()
         .query_contract_state(address, None)
         .await?
         .ok_or_else(|| {
@@ -68,8 +68,8 @@ fn decode_atom(descriptor: &TypeDescriptor, av: &AlignedValue) -> Result<JsonVal
 
 /// Read a `Counter`-storage ledger field at `index` in the contract's
 /// root state array.  Counter fields encode a single u64-bounded cell.
-pub async fn read_counter_field(
-    providers: &ContractProviders,
+pub async fn read_counter_field<C: HasPublicData + ?Sized>(
+    providers: &C,
     address: &ContractAddress,
     index: usize,
 ) -> Result<u64> {
@@ -104,8 +104,8 @@ pub async fn read_counter_field(
 
 /// Read a `Cell<T>`-storage ledger field.  Returns the decoded JSON
 /// value typed against `descriptor`.
-pub async fn read_cell_field(
-    providers: &ContractProviders,
+pub async fn read_cell_field<C: HasPublicData + ?Sized>(
+    providers: &C,
     address: &ContractAddress,
     index: usize,
     descriptor: &TypeDescriptor,
@@ -128,8 +128,8 @@ pub async fn read_cell_field(
 /// string-keyed).  When `K` doesn't decode to a JSON string (e.g.
 /// `Uint<…>` keys), the key's JSON representation is stringified
 /// verbatim — `1` → `"1"`, an object → its JSON encoding.
-pub async fn read_map_field(
-    providers: &ContractProviders,
+pub async fn read_map_field<C: HasPublicData + ?Sized>(
+    providers: &C,
     address: &ContractAddress,
     index: usize,
     key_descriptor: &TypeDescriptor,
@@ -159,8 +159,8 @@ pub async fn read_map_field(
 /// Read a `Set<T>`-storage ledger field.  On-chain `Set<T>` is
 /// encoded as `Map<T, Null>` so the underlying StateValue is a Map;
 /// only the keys are meaningful.
-pub async fn read_set_field(
-    providers: &ContractProviders,
+pub async fn read_set_field<C: HasPublicData + ?Sized>(
+    providers: &C,
     address: &ContractAddress,
     index: usize,
     elt_descriptor: &TypeDescriptor,
@@ -182,8 +182,8 @@ pub async fn read_set_field(
 
 /// Read a `List<T>`-storage ledger field.  On-chain `List<T>` is
 /// encoded as a `StateValue::Array` of `Cell<T>` entries (≤ 16).
-pub async fn read_list_field(
-    providers: &ContractProviders,
+pub async fn read_list_field<C: HasPublicData + ?Sized>(
+    providers: &C,
     address: &ContractAddress,
     index: usize,
     elt_descriptor: &TypeDescriptor,
@@ -206,8 +206,8 @@ pub async fn read_list_field(
 /// summary JSON `{ "root": "<hex>", "height": <depth> }` — the full
 /// tree is potentially huge and is rarely what the caller needs at
 /// the read boundary.
-pub async fn read_merkle_tree_field(
-    providers: &ContractProviders,
+pub async fn read_merkle_tree_field<C: HasPublicData + ?Sized>(
+    providers: &C,
     address: &ContractAddress,
     index: usize,
 ) -> Result<JsonValue> {
@@ -237,8 +237,8 @@ fn merkle_root_hex<A: midnight_storage::Storable<InMemoryDB>>(
 /// runtime represents this as a `StateValue::Array` whose first slot
 /// is the live `BoundedMerkleTree` and whose remaining slots track
 /// the rolling history window.
-pub async fn read_historic_merkle_tree_field(
-    providers: &ContractProviders,
+pub async fn read_historic_merkle_tree_field<C: HasPublicData + ?Sized>(
+    providers: &C,
     address: &ContractAddress,
     index: usize,
 ) -> Result<JsonValue> {

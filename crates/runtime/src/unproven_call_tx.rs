@@ -19,7 +19,6 @@
 
 use std::collections::HashMap;
 
-use midnight_base_crypto::fab::AlignedValue;
 use midnight_base_crypto::time::Timestamp;
 use midnight_ledger::structure::Transaction;
 use midnight_onchain_runtime::state::ContractState;
@@ -33,7 +32,9 @@ use crate::fee_balancing::{apply_fee_balancing, FeeBalancingConfig};
 use crate::get_states::{get_public_states, get_states};
 use crate::ir::witnesses::Witnesses;
 use crate::ir_executable::IrExecutable;
-use crate::providers::ContractProviders;
+use crate::providers::{
+    HasPrivateState, HasPublicData, HasWallet, PrivateStateProvider, WalletProvider,
+};
 use crate::tx_model::{UnsubmittedCallTxData, UnsubmittedTxData};
 use crate::types::{
     CallResult, CallResultPrivate, CallResultPublic, CircuitId, CoinPublicKey, EncPublicKey,
@@ -355,23 +356,24 @@ where
 ///   TS-parity and future variants where the provider may be
 ///   optional).
 /// - Any error from state fetching or from the inner function.
-pub async fn create_unproven_call_tx<W, R>(
+pub async fn create_unproven_call_tx<W, R, C>(
     rng: &mut R,
     executable: &IrExecutable<W>,
-    providers: &ContractProviders,
+    providers: &C,
     options: UnprovenCallTxOptions,
 ) -> Result<UnsubmittedCallTxData<serde_json::Value, serde_json::Value>>
 where
     W: Witnesses + 'static,
     R: Rng + CryptoRng,
+    C: HasWallet + HasPrivateState + HasPublicData + ?Sized,
 {
-    let coin_pk = providers.wallet.coin_public_key();
-    let enc_pk = providers.wallet.encryption_public_key();
+    let coin_pk = providers.wallet().coin_public_key();
+    let enc_pk = providers.wallet().encryption_public_key();
 
     // Scope the private-state provider to this contract address
     // first — matches TS `providers.privateStateProvider.setContractAddress(...)`.
     providers
-        .private_state
+        .private_state()
         .set_contract_address(&options.contract_address)
         .await?;
 
@@ -380,8 +382,8 @@ where
         Some(psi) => {
             // Public + private path.
             let states = get_states(
-                &providers.public_data,
-                &providers.private_state,
+                providers.public_data(),
+                providers.private_state(),
                 &options.contract_address,
                 psi,
             )
@@ -415,7 +417,7 @@ where
         None => {
             // Public-only path.
             let pub_states =
-                get_public_states(&providers.public_data, &options.contract_address).await?;
+                get_public_states(providers.public_data(), &options.contract_address).await?;
             // Private state slot is the caller's supplied value, or
             // — if they didn't supply one — we require `serde_json::Value = ()`
             // by construction (stateless contracts). For non-stateless

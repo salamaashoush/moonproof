@@ -50,3 +50,29 @@ pub trait WalletProvider: Send + Sync + std::fmt::Debug {
     /// ciphertexts on outputs addressed back to the caller.
     fn encryption_public_key(&self) -> EncPublicKey;
 }
+
+#[async_trait]
+impl<T: WalletProvider + ?Sized> WalletProvider for std::sync::Arc<T> {
+    async fn balance_tx(&self, unbound_tx_bytes: Vec<u8>, ttl_ms: Option<i64>) -> Result<Vec<u8>> {
+        (**self).balance_tx(unbound_tx_bytes, ttl_ms).await
+    }
+    fn coin_public_key(&self) -> CoinPublicKey {
+        (**self).coin_public_key()
+    }
+    fn encryption_public_key(&self) -> EncPublicKey {
+        (**self).encryption_public_key()
+    }
+}
+
+#[async_trait]
+impl<T: WalletProvider + ?Sized> WalletProvider for Box<T> {
+    async fn balance_tx(&self, unbound_tx_bytes: Vec<u8>, ttl_ms: Option<i64>) -> Result<Vec<u8>> {
+        (**self).balance_tx(unbound_tx_bytes, ttl_ms).await
+    }
+    fn coin_public_key(&self) -> CoinPublicKey {
+        (**self).coin_public_key()
+    }
+    fn encryption_public_key(&self) -> EncPublicKey {
+        (**self).encryption_public_key()
+    }
+}

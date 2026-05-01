@@ -205,6 +205,128 @@ pub trait PrivateStateProvider: Send + Sync + std::fmt::Debug {
     ) -> Result<ImportSigningKeysResult>;
 }
 
+#[async_trait]
+impl<T: PrivateStateProvider + ?Sized> PrivateStateProvider for std::sync::Arc<T> {
+    async fn set_contract_address(&self, address: &ContractAddress) -> Result<()> {
+        (**self).set_contract_address(address).await
+    }
+    async fn set(&self, private_state_id: &PrivateStateId, state: Vec<u8>) -> Result<()> {
+        (**self).set(private_state_id, state).await
+    }
+    async fn get(&self, private_state_id: &PrivateStateId) -> Result<Option<Vec<u8>>> {
+        (**self).get(private_state_id).await
+    }
+    async fn remove(&self, private_state_id: &PrivateStateId) -> Result<()> {
+        (**self).remove(private_state_id).await
+    }
+    async fn clear(&self) -> Result<()> {
+        (**self).clear().await
+    }
+    async fn set_signing_key(
+        &self,
+        address: &ContractAddress,
+        signing_key: SigningKey,
+    ) -> Result<()> {
+        (**self).set_signing_key(address, signing_key).await
+    }
+    async fn get_signing_key(&self, address: &ContractAddress) -> Result<Option<SigningKey>> {
+        (**self).get_signing_key(address).await
+    }
+    async fn remove_signing_key(&self, address: &ContractAddress) -> Result<()> {
+        (**self).remove_signing_key(address).await
+    }
+    async fn clear_signing_keys(&self) -> Result<()> {
+        (**self).clear_signing_keys().await
+    }
+    async fn export_private_states(
+        &self,
+        options: &ExportPrivateStatesOptions,
+    ) -> Result<PrivateStateExport> {
+        (**self).export_private_states(options).await
+    }
+    async fn import_private_states(
+        &self,
+        export: &PrivateStateExport,
+        options: &ImportPrivateStatesOptions,
+    ) -> Result<ImportPrivateStatesResult> {
+        (**self).import_private_states(export, options).await
+    }
+    async fn export_signing_keys(
+        &self,
+        options: &ExportSigningKeysOptions,
+    ) -> Result<SigningKeyExport> {
+        (**self).export_signing_keys(options).await
+    }
+    async fn import_signing_keys(
+        &self,
+        export: &SigningKeyExport,
+        options: &ImportSigningKeysOptions,
+    ) -> Result<ImportSigningKeysResult> {
+        (**self).import_signing_keys(export, options).await
+    }
+}
+
+#[async_trait]
+impl<T: PrivateStateProvider + ?Sized> PrivateStateProvider for Box<T> {
+    async fn set_contract_address(&self, address: &ContractAddress) -> Result<()> {
+        (**self).set_contract_address(address).await
+    }
+    async fn set(&self, private_state_id: &PrivateStateId, state: Vec<u8>) -> Result<()> {
+        (**self).set(private_state_id, state).await
+    }
+    async fn get(&self, private_state_id: &PrivateStateId) -> Result<Option<Vec<u8>>> {
+        (**self).get(private_state_id).await
+    }
+    async fn remove(&self, private_state_id: &PrivateStateId) -> Result<()> {
+        (**self).remove(private_state_id).await
+    }
+    async fn clear(&self) -> Result<()> {
+        (**self).clear().await
+    }
+    async fn set_signing_key(
+        &self,
+        address: &ContractAddress,
+        signing_key: SigningKey,
+    ) -> Result<()> {
+        (**self).set_signing_key(address, signing_key).await
+    }
+    async fn get_signing_key(&self, address: &ContractAddress) -> Result<Option<SigningKey>> {
+        (**self).get_signing_key(address).await
+    }
+    async fn remove_signing_key(&self, address: &ContractAddress) -> Result<()> {
+        (**self).remove_signing_key(address).await
+    }
+    async fn clear_signing_keys(&self) -> Result<()> {
+        (**self).clear_signing_keys().await
+    }
+    async fn export_private_states(
+        &self,
+        options: &ExportPrivateStatesOptions,
+    ) -> Result<PrivateStateExport> {
+        (**self).export_private_states(options).await
+    }
+    async fn import_private_states(
+        &self,
+        export: &PrivateStateExport,
+        options: &ImportPrivateStatesOptions,
+    ) -> Result<ImportPrivateStatesResult> {
+        (**self).import_private_states(export, options).await
+    }
+    async fn export_signing_keys(
+        &self,
+        options: &ExportSigningKeysOptions,
+    ) -> Result<SigningKeyExport> {
+        (**self).export_signing_keys(options).await
+    }
+    async fn import_signing_keys(
+        &self,
+        export: &SigningKeyExport,
+        options: &ImportSigningKeysOptions,
+    ) -> Result<ImportSigningKeysResult> {
+        (**self).import_signing_keys(export, options).await
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

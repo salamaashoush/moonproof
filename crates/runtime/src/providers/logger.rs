@@ -50,6 +50,18 @@ pub trait LoggerProvider: Send + Sync + std::fmt::Debug {
     }
 }
 
+impl<T: LoggerProvider + ?Sized> LoggerProvider for std::sync::Arc<T> {
+    fn log(&self, level: LogLevel, message: &str) {
+        (**self).log(level, message);
+    }
+}
+
+impl<T: LoggerProvider + ?Sized> LoggerProvider for Box<T> {
+    fn log(&self, level: LogLevel, message: &str) {
+        (**self).log(level, message);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

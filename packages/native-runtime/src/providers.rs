@@ -13,7 +13,7 @@ use std::sync::Arc;
 use std::time::Duration as StdDuration;
 
 use moonproof_prover::{EngineProvingProvider, ProverEngine};
-use moonproof_runtime::providers::{self as rt, ContractProviders as RustContractProviders};
+use moonproof_runtime::providers::{self as rt, ErasedProviders as RustContractProviders};
 use moonproof_runtime::types::{
     CoinPublicKey as RustCoinPublicKey, EncPublicKey as RustEncPublicKey,
 };

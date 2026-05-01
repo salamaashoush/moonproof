@@ -26,7 +26,7 @@ use rand::{CryptoRng, Rng};
 use crate::error::{ContractRuntimeError, ContractsError, Result};
 use crate::ir::witnesses::Witnesses;
 use crate::ir_executable::IrExecutable;
-use crate::providers::ContractProviders;
+use crate::providers::{PrivateStateProvider, Providers};
 use crate::submit_tx::{submit_tx, SubmitTxOptions};
 use crate::transaction::TransactionContextImpl;
 use crate::tx_model::{FinalizedCallTxData, SubmittedCallTx};
@@ -115,10 +115,10 @@ pub struct CallTxOutcome<PS, R> {
 /// When `tx_ctx` is `None`, behaviour is unchanged: the call is
 /// proven, balanced, submitted, and finalized in one go, then
 /// returned with `finalized = Some(...)`.
-pub async fn submit_call_tx<W, R>(
+pub async fn submit_call_tx<W, R, C>(
     rng: &mut R,
     executable: &IrExecutable<W>,
-    providers: &ContractProviders,
+    providers: &C,
     options: SubmitCallTxOptions,
     tx_ctx: Option<&Arc<TransactionContextImpl<serde_json::Value, serde_json::Value>>>,
 ) -> Result<CallTxOutcome<serde_json::Value, serde_json::Value>>
@@ -126,6 +126,7 @@ where
     W: Witnesses + 'static,
     R: Rng + CryptoRng,
     serde_json::Value: Clone + Send + Sync + 'static,
+    C: Providers + ?Sized,
 {
     let circuit_id = options.unproven.circuit_id.clone();
     let private_state_id = options.unproven.private_state_id.clone();
@@ -167,7 +168,7 @@ where
         options.serialize_next_private_state.as_ref(),
     ) {
         let bytes = serializer(&unproven.result.private.next_private_state)?;
-        providers.private_state.set(psi, bytes).await?;
+        providers.private_state().set(psi, bytes).await?;
     }
 
     let finalized_data = FinalizedCallTxData {
@@ -185,15 +186,16 @@ where
 /// with the chain-assigned transaction id and the unsubmitted-call-tx
 /// payload. The caller is responsible for watching for finalization
 /// and persisting private state. Port of TS `submitCallTxAsync`.
-pub async fn submit_call_tx_async<W, R>(
+pub async fn submit_call_tx_async<W, R, C>(
     rng: &mut R,
     executable: &IrExecutable<W>,
-    providers: &ContractProviders,
+    providers: &C,
     options: SubmitCallTxOptions,
 ) -> Result<SubmittedCallTx<serde_json::Value, serde_json::Value>>
 where
     W: Witnesses + 'static,
     R: Rng + CryptoRng,
+    C: Providers + ?Sized,
 {
     let circuit_id = options.unproven.circuit_id.clone();
     let unproven = create_unproven_call_tx(rng, executable, providers, options.unproven).await?;

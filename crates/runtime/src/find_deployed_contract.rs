@@ -23,7 +23,7 @@ use rand::{CryptoRng, Rng};
 use crate::error::{ContractRuntimeError, ContractsError, Result};
 use crate::ir::witnesses::Witnesses;
 use crate::ir_executable::IrExecutable;
-use crate::providers::ContractProviders;
+use crate::providers::ErasedProviders;
 use crate::tx_interfaces::{
     CircuitCallTx, CircuitMaintenanceTx, CircuitMaintenanceTxInterfaces, ContractMaintenanceTx,
 };
@@ -159,7 +159,7 @@ pub struct FoundContract<W: Witnesses + 'static> {
 pub async fn find_deployed_contract<W, R>(
     rng: &mut R,
     executable: Arc<IrExecutable<W>>,
-    providers: Arc<ContractProviders>,
+    providers: Arc<ErasedProviders>,
     options: FindDeployedContractOptions,
 ) -> Result<FoundContract<W>>
 where

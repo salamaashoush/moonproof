@@ -108,12 +108,15 @@ pub use types::{
 pub use fee_balancing::{apply_fee_balancing, FeeBalancingConfig};
 
 // Provider traits + concrete implementations. Anything a downstream
-// caller might want for assembling a [`ContractProviders`] bundle.
+// caller might want for assembling a provider bundle. The typed
+// generic shape is [`providers::ContractProviders`]; the FFI-friendly
+// type-erased shape is [`providers::ErasedProviders`].
 pub use providers::{
-    ContractProviders, FacadeWalletProvider, FileSystemZkConfigProvider,
+    ContractProviders, ErasedProviders, FacadeWalletProvider, FileSystemZkConfigProvider,
+    HasLogger, HasMidnight, HasPrivateState, HasProof, HasPublicData, HasWallet, HasZkConfig,
     InMemoryPrivateStateProvider, IndexerPublicDataProvider, LoggerProvider, MaintenanceDefaults,
     MidnightProvider, MoonproofProofProvider, NodeClientMidnightProvider, PrivateStateProvider,
-    ProofProvider, ProveTxConfig, PublicDataProvider, WalletProvider, ZkConfigProvider,
+    ProofProvider, ProveTxConfig, Providers, PublicDataProvider, WalletProvider, ZkConfigProvider,
 };
 
 // State + scoped transactions.

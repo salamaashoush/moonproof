@@ -5,6 +5,7 @@
 //! and [`crate::find_deployed_contract`] to seed circuit execution +
 //! verifier-key validation.
 
+#[cfg(test)]
 use std::sync::Arc;
 
 use midnight_coin_structure::contract::ContractAddress;
@@ -51,8 +52,8 @@ pub struct ContractStates<PS> {
 ///   `assertDefined(... 'No public state found at contract address')`
 ///   behaviour.
 /// - Any provider error propagates unchanged.
-pub async fn get_public_states(
-    public_data: &Arc<dyn PublicDataProvider>,
+pub async fn get_public_states<D: PublicDataProvider + ?Sized>(
+    public_data: &D,
     contract_address: &ContractAddress,
 ) -> Result<PublicContractStates> {
     let bundle = public_data
@@ -83,12 +84,16 @@ pub async fn get_public_states(
 ///
 /// - [`ContractRuntimeError::NotFound`] for missing public state OR
 ///   missing private state. The error message distinguishes the two.
-pub async fn get_states(
-    public_data: &Arc<dyn PublicDataProvider>,
-    private_state: &Arc<dyn PrivateStateProvider>,
+pub async fn get_states<D, P>(
+    public_data: &D,
+    private_state: &P,
     contract_address: &ContractAddress,
     private_state_id: &PrivateStateId,
-) -> Result<ContractStates<Vec<u8>>> {
+) -> Result<ContractStates<Vec<u8>>>
+where
+    D: PublicDataProvider + ?Sized,
+    P: PrivateStateProvider + ?Sized,
+{
     let public = get_public_states(public_data, contract_address).await?;
     let ps_bytes = private_state.get(private_state_id).await?.ok_or_else(|| {
         ContractRuntimeError::NotFound(format!(

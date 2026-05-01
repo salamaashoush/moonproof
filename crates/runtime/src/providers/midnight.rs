@@ -26,3 +26,17 @@ pub trait MidnightProvider: Send + Sync + std::fmt::Debug {
     /// finalisation.
     async fn submit_tx(&self, finalized_tx_bytes: Vec<u8>) -> Result<TransactionId>;
 }
+
+#[async_trait]
+impl<T: MidnightProvider + ?Sized> MidnightProvider for std::sync::Arc<T> {
+    async fn submit_tx(&self, finalized_tx_bytes: Vec<u8>) -> Result<TransactionId> {
+        (**self).submit_tx(finalized_tx_bytes).await
+    }
+}
+
+#[async_trait]
+impl<T: MidnightProvider + ?Sized> MidnightProvider for Box<T> {
+    async fn submit_tx(&self, finalized_tx_bytes: Vec<u8>) -> Result<TransactionId> {
+        (**self).submit_tx(finalized_tx_bytes).await
+    }
+}

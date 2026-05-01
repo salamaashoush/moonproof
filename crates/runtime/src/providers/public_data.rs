@@ -138,3 +138,129 @@ pub trait PublicDataProvider: Send + Sync + std::fmt::Debug {
         start: ContractStateStreamStart,
     ) -> Result<PublicDataStream<UnshieldedBalances>>;
 }
+
+#[async_trait]
+impl<T: PublicDataProvider + ?Sized> PublicDataProvider for std::sync::Arc<T> {
+    async fn query_contract_state(
+        &self,
+        address: &ContractAddress,
+        at: Option<ContractStateQueryAt>,
+    ) -> Result<Option<ContractState<InMemoryDB>>> {
+        (**self).query_contract_state(address, at).await
+    }
+    async fn query_zswap_and_contract_state(
+        &self,
+        address: &ContractAddress,
+        at: Option<ContractStateQueryAt>,
+    ) -> Result<Option<ZSwapAndContractState>> {
+        (**self).query_zswap_and_contract_state(address, at).await
+    }
+    async fn query_deploy_contract_state(
+        &self,
+        address: &ContractAddress,
+    ) -> Result<Option<ContractState<InMemoryDB>>> {
+        (**self).query_deploy_contract_state(address).await
+    }
+    async fn query_unshielded_balances(
+        &self,
+        address: &ContractAddress,
+        at: Option<ContractStateQueryAt>,
+    ) -> Result<Option<UnshieldedBalances>> {
+        (**self).query_unshielded_balances(address, at).await
+    }
+    async fn watch_for_deploy_tx_data(&self, address: &ContractAddress) -> Result<FinalizedTxData> {
+        (**self).watch_for_deploy_tx_data(address).await
+    }
+    async fn watch_for_tx_data(&self, tx_id: &TransactionId) -> Result<FinalizedTxData> {
+        (**self).watch_for_tx_data(tx_id).await
+    }
+    async fn watch_for_contract_state(
+        &self,
+        address: &ContractAddress,
+    ) -> Result<ContractState<InMemoryDB>> {
+        (**self).watch_for_contract_state(address).await
+    }
+    async fn watch_for_unshielded_balances(
+        &self,
+        address: &ContractAddress,
+    ) -> Result<UnshieldedBalances> {
+        (**self).watch_for_unshielded_balances(address).await
+    }
+    async fn contract_state_stream(
+        &self,
+        address: &ContractAddress,
+        start: ContractStateStreamStart,
+    ) -> Result<PublicDataStream<ContractState<InMemoryDB>>> {
+        (**self).contract_state_stream(address, start).await
+    }
+    async fn unshielded_balances_stream(
+        &self,
+        address: &ContractAddress,
+        start: ContractStateStreamStart,
+    ) -> Result<PublicDataStream<UnshieldedBalances>> {
+        (**self).unshielded_balances_stream(address, start).await
+    }
+}
+
+#[async_trait]
+impl<T: PublicDataProvider + ?Sized> PublicDataProvider for Box<T> {
+    async fn query_contract_state(
+        &self,
+        address: &ContractAddress,
+        at: Option<ContractStateQueryAt>,
+    ) -> Result<Option<ContractState<InMemoryDB>>> {
+        (**self).query_contract_state(address, at).await
+    }
+    async fn query_zswap_and_contract_state(
+        &self,
+        address: &ContractAddress,
+        at: Option<ContractStateQueryAt>,
+    ) -> Result<Option<ZSwapAndContractState>> {
+        (**self).query_zswap_and_contract_state(address, at).await
+    }
+    async fn query_deploy_contract_state(
+        &self,
+        address: &ContractAddress,
+    ) -> Result<Option<ContractState<InMemoryDB>>> {
+        (**self).query_deploy_contract_state(address).await
+    }
+    async fn query_unshielded_balances(
+        &self,
+        address: &ContractAddress,
+        at: Option<ContractStateQueryAt>,
+    ) -> Result<Option<UnshieldedBalances>> {
+        (**self).query_unshielded_balances(address, at).await
+    }
+    async fn watch_for_deploy_tx_data(&self, address: &ContractAddress) -> Result<FinalizedTxData> {
+        (**self).watch_for_deploy_tx_data(address).await
+    }
+    async fn watch_for_tx_data(&self, tx_id: &TransactionId) -> Result<FinalizedTxData> {
+        (**self).watch_for_tx_data(tx_id).await
+    }
+    async fn watch_for_contract_state(
+        &self,
+        address: &ContractAddress,
+    ) -> Result<ContractState<InMemoryDB>> {
+        (**self).watch_for_contract_state(address).await
+    }
+    async fn watch_for_unshielded_balances(
+        &self,
+        address: &ContractAddress,
+    ) -> Result<UnshieldedBalances> {
+        (**self).watch_for_unshielded_balances(address).await
+    }
+    async fn contract_state_stream(
+        &self,
+        address: &ContractAddress,
+        start: ContractStateStreamStart,
+    ) -> Result<PublicDataStream<ContractState<InMemoryDB>>> {
+        (**self).contract_state_stream(address, start).await
+    }
+    async fn unshielded_balances_stream(
+        &self,
+        address: &ContractAddress,
+        start: ContractStateStreamStart,
+    ) -> Result<PublicDataStream<UnshieldedBalances>> {
+        (**self).unshielded_balances_stream(address, start).await
+    }
+}

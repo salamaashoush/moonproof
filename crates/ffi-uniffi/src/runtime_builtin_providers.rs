@@ -34,7 +34,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use moonproof_runtime::providers as rt;
-use moonproof_runtime::providers::ContractProviders as RustContractProviders;
+use moonproof_runtime::providers::ErasedProviders as RustContractProviders;
 use moonproof_runtime::types::{
     CoinPublicKey as RustCoinPublicKey, EncPublicKey as RustEncPublicKey,
 };

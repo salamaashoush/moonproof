@@ -33,7 +33,7 @@ use moonproof_runtime::deploy_contract::{
 use moonproof_runtime::error::ContractRuntimeError;
 use moonproof_runtime::fee_balancing::FeeBalancingConfig;
 use moonproof_runtime::providers::{
-    ContractProviders, FacadeWalletProvider, FileSystemZkConfigProvider,
+    ErasedProviders, FacadeWalletProvider, FileSystemZkConfigProvider,
     InMemoryPrivateStateProvider, IndexerPublicDataProvider, MoonproofProofProvider,
     NodeClientMidnightProvider, ZkConfigProvider,
 };
@@ -75,7 +75,7 @@ fn counter_ir_path() -> PathBuf {
 }
 
 struct Harness {
-    providers: Arc<ContractProviders>,
+    providers: Arc<ErasedProviders>,
     zk_config: Arc<FileSystemZkConfigProvider>,
     facade: FacadeState,
     block_ts: Timestamp,
@@ -157,7 +157,7 @@ impl Harness {
         );
         let midnight = Arc::new(NodeClientMidnightProvider::new(node_client));
         let providers = Arc::new(
-            ContractProviders::builder()
+            ErasedProviders::builder()
                 .private_state(private_state)
                 .public_data(public_data)
                 .zk_config(zk_config.clone())

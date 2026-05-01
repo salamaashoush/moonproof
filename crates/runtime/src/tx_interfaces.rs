@@ -17,7 +17,6 @@
 
 use std::sync::Arc;
 
-use midnight_base_crypto::fab::AlignedValue;
 use midnight_base_crypto::signatures::SigningKey;
 use midnight_base_crypto::time::Timestamp;
 use midnight_coin_structure::contract::ContractAddress;
@@ -27,7 +26,7 @@ use crate::error::Result;
 use crate::fee_balancing::FeeBalancingConfig;
 use crate::ir::witnesses::Witnesses;
 use crate::ir_executable::IrExecutable;
-use crate::providers::ContractProviders;
+use crate::providers::ErasedProviders;
 use crate::submit_call_tx::{
     submit_call_tx, PreSubmitTxHook, PrivateStateSerializer, SubmitCallTxOptions,
 };
@@ -60,7 +59,7 @@ pub struct MaintenanceOptions {
 /// supplied options verbatim when `Some`; resolves from the bundle
 /// when `None`; errors when neither is set.
 fn resolve_maintenance_options(
-    providers: &ContractProviders,
+    providers: &ErasedProviders,
     options: Option<MaintenanceOptions>,
 ) -> Result<MaintenanceOptions> {
     if let Some(o) = options {
@@ -72,7 +71,7 @@ fn resolve_maintenance_options(
             message: "no MaintenanceOptions supplied and no \
                       providers.maintenance_defaults configured — \
                       either pass options or set defaults via \
-                      ContractProviders::with_maintenance_defaults"
+                      ErasedProviders::with_maintenance_defaults"
                 .to_owned(),
         },
     )?;
@@ -168,7 +167,7 @@ impl<PS> std::fmt::Debug for CallOptions<PS> {
 /// are trivial to write on top (e.g. `counter.increment()` →
 /// `call_tx.call(&CircuitId::new("increment"), vec![], ...)`).
 pub struct CircuitCallTx<W: Witnesses + 'static> {
-    providers: Arc<ContractProviders>,
+    providers: Arc<ErasedProviders>,
     executable: Arc<IrExecutable<W>>,
     contract_address: ContractAddress,
     private_state_id: Option<PrivateStateId>,
@@ -188,7 +187,7 @@ impl<W: Witnesses + 'static> CircuitCallTx<W> {
     /// Port of TS `createCircuitCallTxInterface`.
     #[must_use]
     pub fn new(
-        providers: Arc<ContractProviders>,
+        providers: Arc<ErasedProviders>,
         executable: Arc<IrExecutable<W>>,
         contract_address: ContractAddress,
         private_state_id: Option<PrivateStateId>,
@@ -310,7 +309,7 @@ impl<W: Witnesses + 'static> CircuitCallTx<W> {
 /// key, or insert a new one.
 #[derive(Clone)]
 pub struct CircuitMaintenanceTx {
-    providers: Arc<ContractProviders>,
+    providers: Arc<ErasedProviders>,
     contract_address: ContractAddress,
     circuit_id: CircuitId,
 }
@@ -327,7 +326,7 @@ impl std::fmt::Debug for CircuitMaintenanceTx {
 impl CircuitMaintenanceTx {
     #[must_use]
     pub fn new(
-        providers: Arc<ContractProviders>,
+        providers: Arc<ErasedProviders>,
         contract_address: ContractAddress,
         circuit_id: CircuitId,
     ) -> Self {
@@ -468,7 +467,7 @@ impl CircuitMaintenanceTxInterfaces {
 /// `replaceAuthority(newAuthority)`.
 #[derive(Clone)]
 pub struct ContractMaintenanceTx {
-    providers: Arc<ContractProviders>,
+    providers: Arc<ErasedProviders>,
     contract_address: ContractAddress,
 }
 
@@ -482,7 +481,7 @@ impl std::fmt::Debug for ContractMaintenanceTx {
 
 impl ContractMaintenanceTx {
     #[must_use]
-    pub fn new(providers: Arc<ContractProviders>, contract_address: ContractAddress) -> Self {
+    pub fn new(providers: Arc<ErasedProviders>, contract_address: ContractAddress) -> Self {
         Self {
             providers,
             contract_address,
@@ -643,9 +642,9 @@ mod tests {
     // Helpers
     // -----------------------------------------------------------------
 
-    // A cheap way to stand up a `ContractProviders` for layout-only
+    // A cheap way to stand up an `ErasedProviders` for layout-only
     // tests: route every trait method through panics.
-    fn dummy_providers() -> Arc<ContractProviders> {
+    fn dummy_providers() -> Arc<ErasedProviders> {
         use crate::providers::{
             logger::LogLevel, logger::LoggerProvider, MidnightProvider, PrivateStateProvider,
             ProofProvider, PublicDataProvider, WalletProvider, ZkConfigProvider,
@@ -887,7 +886,7 @@ mod tests {
 
         let d = Arc::new(Dummy);
         Arc::new(
-            ContractProviders::builder()
+            ErasedProviders::builder()
                 .private_state(d.clone())
                 .public_data(d.clone())
                 .zk_config(d.clone())

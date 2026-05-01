@@ -29,7 +29,7 @@ use rand::{CryptoRng, Rng};
 use crate::error::{ContractRuntimeError, ContractsError, Result};
 use crate::ir::witnesses::Witnesses;
 use crate::ir_executable::IrExecutable;
-use crate::providers::ContractProviders;
+use crate::providers::{PrivateStateProvider, Providers};
 use crate::submit_tx::{submit_tx, SubmitTxOptions};
 use crate::tx_model::{FinalizedDeployTxData, FinalizedDeployTxPublicData};
 use crate::types::PrivateStateId;
@@ -56,15 +56,16 @@ pub struct SubmitDeployTxOptions {
 /// private-state provider. On any other status, a
 /// [`ContractsError::DeployTxFailed`] is returned and **no local
 /// state is persisted**.
-pub async fn submit_deploy_tx<W, R>(
+pub async fn submit_deploy_tx<W, R, C>(
     rng: &mut R,
     executable: &IrExecutable<W>,
-    providers: &ContractProviders,
+    providers: &C,
     options: SubmitDeployTxOptions,
 ) -> Result<FinalizedDeployTxData<serde_json::Value>>
 where
     W: Witnesses + 'static,
     R: Rng + CryptoRng,
+    C: Providers + ?Sized,
 {
     // (1) Build the unproven deploy tx — runs the constructor, wraps
     // the resulting ContractDeploy in a Transaction, tagged-serializes
@@ -88,14 +89,14 @@ where
     // (4) Scope + persist. Ordering matches TS exactly — address
     // first, state second, signing key third.
     providers
-        .private_state
+        .private_state()
         .set_contract_address(&unproven.public.contract_address)
         .await?;
     if let Some((psi, bytes)) = options.persistent_state {
-        providers.private_state.set(&psi, bytes).await?;
+        providers.private_state().set(&psi, bytes).await?;
     }
     providers
-        .private_state
+        .private_state()
         .set_signing_key(
             &unproven.public.contract_address,
             unproven.private.signing_key.clone(),
@@ -218,11 +219,11 @@ mod tests {
     fn providers_with_status(
         status: TxStatus,
     ) -> (
-        crate::providers::ContractProviders,
+        crate::providers::ErasedProviders,
         Arc<RecordingPrivateState>,
     ) {
         let ps = Arc::new(RecordingPrivateState::default());
-        let bundle = crate::providers::ContractProviders::builder()
+        let bundle = crate::providers::ErasedProviders::builder()
             .private_state(ps.clone())
             .public_data(Arc::new(crate::test_helpers::ScriptedPublicData {
                 state: None,

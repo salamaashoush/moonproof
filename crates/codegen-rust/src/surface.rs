@@ -186,7 +186,7 @@ pub fn emit_contract_struct_and_methods(
             #[doc = "Deploy a fresh instance using the witness-free default."]
             pub async fn deploy<R: Rng + CryptoRng>(
                 rng: &mut R,
-                providers: ::std::sync::Arc<ContractProviders>,
+                providers: ::std::sync::Arc<ErasedProviders>,
                 args: #args_t,
                 options: DeployContractOptions,
             ) -> ::std::result::Result<
@@ -199,7 +199,7 @@ pub fn emit_contract_struct_and_methods(
             #[doc = "Deploy a fresh instance with caller-supplied witnesses."]
             pub async fn deploy_with_witnesses<W, R>(
                 rng: &mut R,
-                providers: ::std::sync::Arc<ContractProviders>,
+                providers: ::std::sync::Arc<ErasedProviders>,
                 args: #args_t,
                 witnesses: W,
                 options: DeployContractOptions,
@@ -225,7 +225,7 @@ pub fn emit_contract_struct_and_methods(
             #[doc = "Connect to an already-deployed contract using witness-free default."]
             pub async fn join<R: Rng + CryptoRng>(
                 rng: &mut R,
-                providers: ::std::sync::Arc<ContractProviders>,
+                providers: ::std::sync::Arc<ErasedProviders>,
                 address: ContractAddress,
                 options: FindDeployedContractOptions,
             ) -> ::std::result::Result<
@@ -238,7 +238,7 @@ pub fn emit_contract_struct_and_methods(
             #[doc = "Connect to an already-deployed contract with caller-supplied witnesses."]
             pub async fn join_with_witnesses<W, R>(
                 rng: &mut R,
-                providers: ::std::sync::Arc<ContractProviders>,
+                providers: ::std::sync::Arc<ErasedProviders>,
                 address: ContractAddress,
                 witnesses: W,
                 options: FindDeployedContractOptions,
@@ -269,7 +269,7 @@ pub fn emit_contract_struct_and_methods(
             }
 
             async fn resolve_verifier_keys(
-                providers: &ContractProviders,
+                providers: &ErasedProviders,
             ) -> ::std::result::Result<
                 ::std::collections::HashMap<
                     ::moonproof_runtime::types::CircuitId,
@@ -364,7 +364,7 @@ pub fn emit_deployed_handle(typed: &TypedContractIR) -> Result<TokenStream> {
         pub struct #deployed<W: #trait_name> {
             inner: ::std::sync::Arc<RuntimeDeployedContract<W>>,
             executable: ::std::sync::Arc<IrExecutable<W>>,
-            providers: ::std::sync::Arc<ContractProviders>,
+            providers: ::std::sync::Arc<ErasedProviders>,
         }
 
         impl<W: #trait_name> #deployed<W> {
@@ -376,7 +376,7 @@ pub fn emit_deployed_handle(typed: &TypedContractIR) -> Result<TokenStream> {
 
             #[doc = "Underlying providers bundle (for advanced use cases)."]
             #[must_use]
-            pub fn providers(&self) -> &::std::sync::Arc<ContractProviders> {
+            pub fn providers(&self) -> &::std::sync::Arc<ErasedProviders> {
                 &self.providers
             }
 

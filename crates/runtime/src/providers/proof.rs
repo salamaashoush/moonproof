@@ -39,3 +39,25 @@ pub trait ProofProvider: Send + Sync + std::fmt::Debug {
     async fn prove_tx(&self, unproven_tx_bytes: Vec<u8>, config: &ProveTxConfig)
         -> Result<Vec<u8>>;
 }
+
+#[async_trait]
+impl<T: ProofProvider + ?Sized> ProofProvider for std::sync::Arc<T> {
+    async fn prove_tx(
+        &self,
+        unproven_tx_bytes: Vec<u8>,
+        config: &ProveTxConfig,
+    ) -> Result<Vec<u8>> {
+        (**self).prove_tx(unproven_tx_bytes, config).await
+    }
+}
+
+#[async_trait]
+impl<T: ProofProvider + ?Sized> ProofProvider for Box<T> {
+    async fn prove_tx(
+        &self,
+        unproven_tx_bytes: Vec<u8>,
+        config: &ProveTxConfig,
+    ) -> Result<Vec<u8>> {
+        (**self).prove_tx(unproven_tx_bytes, config).await
+    }
+}

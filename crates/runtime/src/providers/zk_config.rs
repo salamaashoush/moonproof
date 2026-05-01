@@ -61,6 +61,50 @@ pub trait ZkConfigProvider: Send + Sync + std::fmt::Debug {
     }
 }
 
+#[async_trait]
+impl<T: ZkConfigProvider + ?Sized> ZkConfigProvider for std::sync::Arc<T> {
+    async fn get_zkir(&self, circuit_id: &CircuitId) -> Result<Zkir> {
+        (**self).get_zkir(circuit_id).await
+    }
+    async fn get_prover_key(&self, circuit_id: &CircuitId) -> Result<ProverKey> {
+        (**self).get_prover_key(circuit_id).await
+    }
+    async fn get_verifier_key(&self, circuit_id: &CircuitId) -> Result<VerifierKey> {
+        (**self).get_verifier_key(circuit_id).await
+    }
+    async fn get_verifier_keys(
+        &self,
+        circuit_ids: &[CircuitId],
+    ) -> Result<Vec<(CircuitId, VerifierKey)>> {
+        (**self).get_verifier_keys(circuit_ids).await
+    }
+    async fn get(&self, circuit_id: &CircuitId) -> Result<ZkConfig> {
+        (**self).get(circuit_id).await
+    }
+}
+
+#[async_trait]
+impl<T: ZkConfigProvider + ?Sized> ZkConfigProvider for Box<T> {
+    async fn get_zkir(&self, circuit_id: &CircuitId) -> Result<Zkir> {
+        (**self).get_zkir(circuit_id).await
+    }
+    async fn get_prover_key(&self, circuit_id: &CircuitId) -> Result<ProverKey> {
+        (**self).get_prover_key(circuit_id).await
+    }
+    async fn get_verifier_key(&self, circuit_id: &CircuitId) -> Result<VerifierKey> {
+        (**self).get_verifier_key(circuit_id).await
+    }
+    async fn get_verifier_keys(
+        &self,
+        circuit_ids: &[CircuitId],
+    ) -> Result<Vec<(CircuitId, VerifierKey)>> {
+        (**self).get_verifier_keys(circuit_ids).await
+    }
+    async fn get(&self, circuit_id: &CircuitId) -> Result<ZkConfig> {
+        (**self).get(circuit_id).await
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

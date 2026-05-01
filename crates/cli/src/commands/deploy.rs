@@ -10,7 +10,7 @@ use anyhow::{anyhow, bail, Context, Result};
 use moonproof_codegen_core::{load_typed_contract_ir, TypedContractIR};
 use moonproof_prover::{EngineProvingProvider, ProverEngine};
 use moonproof_runtime::providers::{
-    ContractProviders, FacadeWalletProvider, FileSystemZkConfigProvider,
+    ErasedProviders, FacadeWalletProvider, FileSystemZkConfigProvider,
     InMemoryPrivateStateProvider, IndexerPublicDataProvider, MoonproofProofProvider,
     NodeClientMidnightProvider,
 };
@@ -322,7 +322,7 @@ async fn deploy_one(
 pub(crate) async fn build_providers(
     session: &chain::WalletSession,
     contract_dir: &Path,
-) -> Result<Arc<ContractProviders>> {
+) -> Result<Arc<ErasedProviders>> {
     let private_state = Arc::new(InMemoryPrivateStateProvider::new());
     let public_data = Arc::new(
         IndexerPublicDataProvider::new(&session.network.indexer_http)
@@ -345,7 +345,7 @@ pub(crate) async fn build_providers(
     let midnight = Arc::new(NodeClientMidnightProvider::new(session.node.clone()));
 
     Ok(Arc::new(
-        ContractProviders::builder()
+        ErasedProviders::builder()
             .private_state(private_state)
             .public_data(public_data)
             .zk_config(zk_config)
@@ -359,7 +359,7 @@ pub(crate) async fn build_providers(
 async fn attach_verifier_keys(
     exec: Arc<IrExecutable<moonproof_runtime::NoWitnesses>>,
     typed: &TypedContractIR,
-    providers: &ContractProviders,
+    providers: &ErasedProviders,
 ) -> Result<Arc<IrExecutable<moonproof_runtime::NoWitnesses>>> {
     use moonproof_runtime::providers::ZkConfigProvider;
     let mut keys = std::collections::HashMap::new();

@@ -22,7 +22,9 @@ use rand::{CryptoRng, Rng};
 use crate::error::{ContractRuntimeError, ContractsError, Result};
 use crate::fee_balancing::FeeBalancingConfig;
 use crate::maintenance::{build_unproven_maintenance_tx, MaintenanceTxOptions};
-use crate::providers::ContractProviders;
+#[cfg(test)]
+use crate::providers::ErasedProviders;
+use crate::providers::{PrivateStateProvider, Providers, PublicDataProvider};
 use crate::submit_tx::{submit_tx, SubmitTxOptions};
 use crate::types::{CircuitId, FinalizedTxData, VerifierKey};
 
@@ -38,17 +40,18 @@ pub struct SubmitInsertVerifierKeyTxOptions {
 
 /// Construct + submit an insert-verifier-key transaction. Port of TS
 /// `submitInsertVerifierKeyTx`.
-pub async fn submit_insert_verifier_key_tx<R>(
+pub async fn submit_insert_verifier_key_tx<R, C>(
     rng: &mut R,
-    providers: &ContractProviders,
+    providers: &C,
     options: SubmitInsertVerifierKeyTxOptions,
 ) -> Result<FinalizedTxData>
 where
     R: Rng + CryptoRng,
+    C: Providers + ?Sized,
 {
     // Pre-condition: contract state exists on-chain.
     let on_chain_state = providers
-        .public_data
+        .public_data()
         .query_contract_state(&options.contract_address, None)
         .await?
         .ok_or_else(|| {
@@ -77,7 +80,7 @@ where
 
     // Pre-condition: signing key available locally.
     let signing_key = providers
-        .private_state
+        .private_state()
         .get_signing_key(&options.contract_address)
         .await?
         .ok_or_else(|| ContractRuntimeError::Provider {
@@ -149,7 +152,7 @@ mod tests {
             midnight_onchain_runtime::state::ContractState<midnight_storage::db::InMemoryDB>,
         >,
         status: TxStatus,
-    ) -> ContractProviders {
+    ) -> ErasedProviders {
         scripted_providers(signing_key, state, status).0
     }
 

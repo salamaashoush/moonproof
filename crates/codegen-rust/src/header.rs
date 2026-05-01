@@ -63,7 +63,7 @@ pub fn emit_use_block() -> TokenStream {
             ContractRuntimeError,
             CallOptions,
         };
-        use ::moonproof_runtime::providers::ContractProviders;
+        use ::moonproof_runtime::providers::ErasedProviders;
         use ::moonproof_runtime::types::{CircuitId, ContractAddress};
         use ::moonproof_runtime::tx_model::FinalizedCallTxData;
         use ::moonproof_runtime::witnesses::{Witnesses as RuntimeWitnesses, NoWitnesses};

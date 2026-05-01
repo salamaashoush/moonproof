@@ -31,6 +31,7 @@
 //! `PrivateStateId` on tx success.
 
 use std::collections::HashMap;
+#[cfg(test)]
 use std::sync::Arc;
 
 use midnight_base_crypto::signatures::SigningKey;
@@ -44,7 +45,7 @@ use crate::executable::ConstructorContext;
 use crate::fee_balancing::{apply_fee_balancing, FeeBalancingConfig};
 use crate::ir::witnesses::Witnesses;
 use crate::ir_executable::IrExecutable;
-use crate::providers::{ContractProviders, ZkConfigProvider};
+use crate::providers::{HasWallet, HasZkConfig, WalletProvider, ZkConfigProvider};
 use crate::tx_model::{
     UnsubmittedDeployTxData, UnsubmittedDeployTxPrivateDataFull, UnsubmittedDeployTxPublicData,
 };
@@ -104,22 +105,23 @@ pub struct UnprovenDeployTxOptions {
 /// from `providers.wallet` and delegates to
 /// [`create_unproven_deploy_tx_from_keys`]. Port of TS
 /// `createUnprovenDeployTx`.
-pub async fn create_unproven_deploy_tx<W, R>(
+pub async fn create_unproven_deploy_tx<W, R, C>(
     rng: &mut R,
     executable: &IrExecutable<W>,
-    providers: &ContractProviders,
+    providers: &C,
     options: UnprovenDeployTxOptions,
 ) -> Result<UnsubmittedDeployTxData<serde_json::Value>>
 where
     W: Witnesses + 'static,
     R: Rng + CryptoRng,
+    C: HasWallet + HasZkConfig + ?Sized,
 {
-    let coin_pk = providers.wallet.coin_public_key();
-    let enc_pk = providers.wallet.encryption_public_key();
+    let coin_pk = providers.wallet().coin_public_key();
+    let enc_pk = providers.wallet().encryption_public_key();
     create_unproven_deploy_tx_from_keys(
         rng,
         executable,
-        &providers.zk_config,
+        providers.zk_config(),
         coin_pk,
         enc_pk,
         options,
@@ -140,10 +142,10 @@ where
 /// signature to preserve the TS call-site shape and to give a future
 /// "load VKs from zk_config + populate ContractOperation" slice a
 /// natural home.
-pub async fn create_unproven_deploy_tx_from_keys<W, R>(
+pub async fn create_unproven_deploy_tx_from_keys<W, R, Z: ZkConfigProvider + ?Sized>(
     rng: &mut R,
     executable: &IrExecutable<W>,
-    _zk_config: &Arc<dyn ZkConfigProvider>,
+    _zk_config: &Z,
     _coin_public_key: CoinPublicKey,
     _encryption_public_key: EncPublicKey,
     options: UnprovenDeployTxOptions,

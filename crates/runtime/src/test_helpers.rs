@@ -28,7 +28,7 @@ use midnight_storage::storage::HashMap as StorageHashMap;
 use crate::error::Result;
 use crate::providers::public_data::{PublicDataStream, ZSwapAndContractState};
 use crate::providers::{
-    ContractProviders, MidnightProvider, PrivateStateProvider, ProofProvider, ProveTxConfig,
+    ErasedProviders, MidnightProvider, PrivateStateProvider, ProofProvider, ProveTxConfig,
     PublicDataProvider, WalletProvider, ZkConfigProvider,
 };
 use crate::types::{
@@ -321,9 +321,9 @@ pub fn scripted_providers(
     signing_key: Option<SigningKey>,
     state: Option<ContractState<InMemoryDB>>,
     status: TxStatus,
-) -> (ContractProviders, Arc<ScriptedPrivateState>) {
+) -> (ErasedProviders, Arc<ScriptedPrivateState>) {
     let ps = Arc::new(ScriptedPrivateState::with_signing_key(signing_key));
-    let bundle = ContractProviders::builder()
+    let bundle = ErasedProviders::builder()
         .private_state(ps.clone())
         .public_data(Arc::new(ScriptedPublicData {
             state,
@@ -349,9 +349,9 @@ pub fn scripted_providers_with_zswap_bundle(
     state: Option<ContractState<InMemoryDB>>,
     zswap_bundle: Option<ZSwapAndContractState>,
     status: TxStatus,
-) -> (ContractProviders, Arc<ScriptedPrivateState>) {
+) -> (ErasedProviders, Arc<ScriptedPrivateState>) {
     let ps = Arc::new(ScriptedPrivateState::with_signing_key(signing_key));
-    let bundle = ContractProviders::builder()
+    let bundle = ErasedProviders::builder()
         .private_state(ps.clone())
         .public_data(Arc::new(ScriptedPublicData {
             state,

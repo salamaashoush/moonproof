@@ -64,6 +64,31 @@ pub trait HasLogger: Send + Sync {
     fn logger(&self) -> Option<&Self::Logger>;
 }
 
+/// Convenience super-trait for code paths that legitimately need every
+/// capability the runtime exposes — `submit_call_tx`, `submit_deploy_tx`,
+/// `find_deployed_contract`, etc. The slice traits above are still the
+/// preferred surface when a function only needs a subset (e.g. a
+/// read-only query that touches `HasPublicData` only).
+///
+/// Auto-blanket-implemented for any `T` that satisfies the seven
+/// member traits, so callers don't have to opt in.
+pub trait Providers:
+    HasProof + HasWallet + HasMidnight + HasPublicData + HasPrivateState + HasZkConfig + HasLogger
+{
+}
+
+impl<T> Providers for T where
+    T: HasProof
+        + HasWallet
+        + HasMidnight
+        + HasPublicData
+        + HasPrivateState
+        + HasZkConfig
+        + HasLogger
+        + ?Sized
+{
+}
+
 // -- Blanket impls for borrowed / Arc-wrapped bundles --------------------
 //
 // Call sites that hold an `Arc<ContractProviders>` (the common pattern

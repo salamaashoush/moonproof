@@ -40,7 +40,7 @@ use moonproof_prover::{EngineProvingProvider, ProverEngine};
 use moonproof_runtime::deploy_contract::{deploy_contract, DeployContractOptions};
 use moonproof_runtime::fee_balancing::FeeBalancingConfig;
 use moonproof_runtime::providers::{
-    ContractProviders, FacadeWalletProvider, FileSystemZkConfigProvider,
+    ErasedProviders, FacadeWalletProvider, FileSystemZkConfigProvider,
     InMemoryPrivateStateProvider, IndexerPublicDataProvider, MoonproofProofProvider,
     NodeClientMidnightProvider,
 };
@@ -198,7 +198,7 @@ async fn mint_then_genesis_wallet_observes_shielded_coin() {
     let midnight = Arc::new(NodeClientMidnightProvider::new(node_client));
 
     let providers = Arc::new(
-        ContractProviders::builder()
+        ErasedProviders::builder()
             .private_state(private_state.clone())
             .public_data(public_data.clone())
             .zk_config(zk_config.clone())

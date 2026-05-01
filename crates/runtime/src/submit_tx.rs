@@ -151,8 +151,8 @@ mod tests {
     use crate::error::ContractRuntimeError;
     use crate::providers::public_data::{PublicDataStream, ZSwapAndContractState};
     use crate::providers::{
-        ContractProviders, MidnightProvider, PrivateStateProvider, ProofProvider,
-        PublicDataProvider, WalletProvider, ZkConfigProvider,
+        ErasedProviders, MidnightProvider, PrivateStateProvider, ProofProvider, PublicDataProvider,
+        WalletProvider, ZkConfigProvider,
     };
     use crate::types::{
         ContractStateQueryAt, ContractStateStreamStart, PrivateStateId, TxStatus,
@@ -409,7 +409,7 @@ mod tests {
     }
 
     fn capturing_providers() -> (
-        ContractProviders,
+        ErasedProviders,
         Arc<CapturingProofProvider>,
         Arc<CapturingWalletProvider>,
         Arc<CapturingMidnightProvider>,
@@ -419,7 +419,7 @@ mod tests {
         let wallet = Arc::new(CapturingWalletProvider::default());
         let midnight = Arc::new(CapturingMidnightProvider::default());
         let public_data = Arc::new(StubPublicData::default());
-        let bundle = ContractProviders::builder()
+        let bundle = ErasedProviders::builder()
             .private_state(Arc::new(NoopPrivateStateProvider))
             .public_data(public_data.clone())
             .zk_config(Arc::new(NoopZkConfig))
@@ -496,7 +496,7 @@ mod tests {
         }
         let wallet = Arc::new(CapturingWalletProvider::default());
         let midnight = Arc::new(CapturingMidnightProvider::default());
-        let providers = ContractProviders::builder()
+        let providers = ErasedProviders::builder()
             .private_state(Arc::new(NoopPrivateStateProvider))
             .public_data(Arc::new(StubPublicData::default()))
             .zk_config(Arc::new(NoopZkConfig))
@@ -538,7 +538,7 @@ mod tests {
             }
         }
         let midnight = Arc::new(CapturingMidnightProvider::default());
-        let providers = ContractProviders::builder()
+        let providers = ErasedProviders::builder()
             .private_state(Arc::new(NoopPrivateStateProvider))
             .public_data(Arc::new(StubPublicData::default()))
             .zk_config(Arc::new(NoopZkConfig))

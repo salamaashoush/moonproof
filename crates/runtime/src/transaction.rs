@@ -48,7 +48,7 @@ use std::future::Future;
 use std::sync::{Arc, Mutex};
 
 use crate::error::{ContractRuntimeError, ContractsError, Result, ScopedTxIdentity};
-use crate::providers::ContractProviders;
+use crate::providers::ErasedProviders;
 use crate::submit_tx::{submit_tx, SubmitTxOptions};
 use crate::tx_model::{FinalizedCallTxData, UnsubmittedCallTxData};
 use crate::types::{CircuitId, CoinPublicKey, EncPublicKey, FinalizedTxData, PrivateStateId};
@@ -119,7 +119,7 @@ type LastUnsubmittedCallSlot<PS, R> =
 /// matching the TS pattern of passing `txCtx` to closures that update
 /// it.
 pub struct TransactionContextImpl<PS, R> {
-    providers: Arc<ContractProviders>,
+    providers: Arc<ErasedProviders>,
     options: ScopedTransactionOptions,
     cached_states: Mutex<Option<(CachedStateIdentity, CachedStates<PS>)>>,
     current_unsubmitted_call: Mutex<LastUnsubmittedCallSlot<PS, R>>,
@@ -137,7 +137,7 @@ impl<PS: Clone, R: Clone> TransactionContextImpl<PS, R> {
     /// Construct a new transaction context bound to `providers`.
     /// Port of TS `new TransactionContextImpl(providers, options?)`.
     #[must_use]
-    pub fn new(providers: Arc<ContractProviders>, options: ScopedTransactionOptions) -> Self {
+    pub fn new(providers: Arc<ErasedProviders>, options: ScopedTransactionOptions) -> Self {
         Self {
             providers,
             options,
@@ -151,7 +151,7 @@ impl<PS: Clone, R: Clone> TransactionContextImpl<PS, R> {
     /// Returns the providers bundle this scope is bound to.
     #[inline]
     #[must_use]
-    pub fn providers(&self) -> &Arc<ContractProviders> {
+    pub fn providers(&self) -> &Arc<ErasedProviders> {
         &self.providers
     }
 
@@ -370,7 +370,7 @@ impl<PS: Clone, R: Clone> TransactionContextImpl<PS, R> {
 ///   verbatim because callers typically want to pattern-match on it
 ///   rather than the wrapped variant.
 pub async fn with_contract_scoped_transaction<PS, R, F, Fut>(
-    providers: Arc<ContractProviders>,
+    providers: Arc<ErasedProviders>,
     f: F,
     options: ScopedTransactionOptions,
 ) -> Result<FinalizedCallTxData<PS, R>>

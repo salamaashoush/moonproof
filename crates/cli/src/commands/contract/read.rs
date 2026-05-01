@@ -9,7 +9,7 @@ use midnight_coin_structure::contract::ContractAddress;
 use moonproof_codegen_core::load_typed_contract_ir;
 use moonproof_runtime::codegen_support;
 use moonproof_runtime::providers::{
-    ContractProviders, FileSystemZkConfigProvider, InMemoryPrivateStateProvider,
+    ErasedProviders, FileSystemZkConfigProvider, InMemoryPrivateStateProvider,
     IndexerPublicDataProvider,
 };
 
@@ -108,7 +108,7 @@ async fn run_async(args: ContractReadArgs) -> Result<()> {
     let wallet = unused_wallet_provider();
     let midnight = unused_midnight_provider();
 
-    let providers = ContractProviders::builder()
+    let providers = ErasedProviders::builder()
         .private_state(private_state)
         .public_data(public_data)
         .zk_config(zk_config)

@@ -37,7 +37,7 @@ use moonproof_runtime::deploy_contract::{deploy_contract, DeployContractOptions}
 use moonproof_runtime::error::ContractRuntimeError;
 use moonproof_runtime::fee_balancing::FeeBalancingConfig;
 use moonproof_runtime::providers::{
-    ContractProviders, FacadeWalletProvider, FileSystemZkConfigProvider,
+    ErasedProviders, FacadeWalletProvider, FileSystemZkConfigProvider,
     InMemoryPrivateStateProvider, IndexerPublicDataProvider, MoonproofProofProvider,
     NodeClientMidnightProvider, PrivateStateProvider, ZkConfigProvider,
 };
@@ -162,7 +162,7 @@ async fn registry_two_calls_round_trip_private_state() {
     );
     let midnight = Arc::new(NodeClientMidnightProvider::new(node_client));
     let providers = Arc::new(
-        ContractProviders::builder()
+        ErasedProviders::builder()
             .private_state(private_state.clone())
             .public_data(public_data.clone())
             .zk_config(zk_config.clone())
@@ -360,7 +360,7 @@ async fn sync_genesis_wallet(
 async fn deploy_registry_with_dust_retry(
     rng: &mut StdRng,
     executable: Arc<IrExecutable<LocalCountWitnesses>>,
-    providers: Arc<ContractProviders>,
+    providers: Arc<ErasedProviders>,
     psi: PrivateStateId,
     initial_state: u64,
     initial_block_ts: Timestamp,

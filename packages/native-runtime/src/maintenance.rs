@@ -17,7 +17,7 @@ use midnight_base_crypto::time::{Duration as RustDuration, Timestamp};
 use midnight_ledger::dust::{DustLocalState, DustSecretKey};
 use midnight_serialize::tagged_deserialize;
 use midnight_storage::db::InMemoryDB;
-use moonproof_runtime::providers::ContractProviders as RustContractProviders;
+use moonproof_runtime::providers::ErasedProviders as RustContractProviders;
 use moonproof_runtime::submit_insert_vk_tx::{
     submit_insert_verifier_key_tx as rust_submit_insert_vk,
     SubmitInsertVerifierKeyTxOptions as RustInsertOpts,

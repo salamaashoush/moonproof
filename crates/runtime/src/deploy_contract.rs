@@ -15,7 +15,7 @@ use crate::fee_balancing::FeeBalancingConfig;
 use crate::find_deployed_contract::FoundContract;
 use crate::ir::witnesses::Witnesses;
 use crate::ir_executable::IrExecutable;
-use crate::providers::ContractProviders;
+use crate::providers::ErasedProviders;
 use crate::submit_deploy_tx::{submit_deploy_tx, SubmitDeployTxOptions};
 use crate::tx_interfaces::{
     CircuitCallTx, CircuitMaintenanceTx, CircuitMaintenanceTxInterfaces, ContractMaintenanceTx,
@@ -108,7 +108,7 @@ impl<W: Witnesses + 'static> DeployedContract<W> {
 pub async fn deploy_contract<W, R>(
     rng: &mut R,
     executable: Arc<IrExecutable<W>>,
-    providers: Arc<ContractProviders>,
+    providers: Arc<ErasedProviders>,
     options: DeployContractOptions,
 ) -> Result<DeployedContract<W>>
 where
