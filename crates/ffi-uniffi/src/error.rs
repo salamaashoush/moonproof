@@ -157,6 +157,8 @@ pub enum WalletError {
     ShieldedSync { details: String },
     #[error("I/O error: {details}")]
     Io { details: String },
+    #[error("operation refused: {details}")]
+    Refused { details: String },
 }
 
 impl From<RustWalletError> for WalletError {

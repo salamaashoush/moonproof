@@ -26,6 +26,7 @@ pub mod address;
 pub mod facade;
 pub mod hd;
 pub mod midnight_keys;
+pub mod network;
 pub mod proving;
 pub mod state;
 pub mod testing;

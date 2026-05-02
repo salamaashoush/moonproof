@@ -30,6 +30,7 @@ pub mod facade_sync;
 pub mod facade_transfer;
 pub mod hd;
 pub mod midnight_keys;
+pub mod network;
 pub mod proving;
 pub mod shielded;
 pub mod shielded_balances;
