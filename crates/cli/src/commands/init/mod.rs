@@ -20,6 +20,7 @@ use anyhow::{Context, Result};
 
 use crate::cli::{InitArgs, Language};
 
+mod deps;
 mod fetch;
 mod render;
 mod source;
@@ -68,22 +69,45 @@ pub fn run_at(parent: &Path, args: InitArgs) -> Result<()> {
     }
 
     let project_name = project_name_from_dir(&dir, &args.name);
+    // The dep ref + repo URL come from `--ref` / `--source` if the
+    // user supplied them, regardless of which template source won
+    // (local / bundled / github fetch). That way `--local-templates
+    // <repo> --ref v0.1.0` still pins emitted deps to v0.1.0.
+    let dep_ref = args
+        .git_ref
+        .clone()
+        .unwrap_or_else(|| source.git_ref());
+    let dep_repo = args
+        .source
+        .clone()
+        .unwrap_or_else(|| source.repo_url());
+    let scaffold_deps = deps::compute(
+        args.deps,
+        &dep_repo,
+        &dep_ref,
+        args.workspace_root.as_deref(),
+        args.deps_version.as_deref(),
+    )
+    .with_context(|| "compute scaffold dependency specs")?;
+
     let vars = render::Vars {
         name: project_name,
         language: lang_slug.to_string(),
         moonproof_version: env!("CARGO_PKG_VERSION").to_string(),
-        moonproof_repo: source.repo_url(),
-        moonproof_ref: source.git_ref(),
+        moonproof_repo: dep_repo,
+        moonproof_ref: dep_ref,
+        deps: scaffold_deps,
     };
 
     render::render_tree(&template_dir, &dir, &vars)
         .with_context(|| format!("render template into {}", dir.display()))?;
 
     println!(
-        "scaffolded {} at {} (templates: {})",
+        "scaffolded {} at {} (templates: {}, deps: {:?})",
         vars.name,
         dir.display(),
         source.describe(),
+        args.deps,
     );
     println!("next steps:");
     println!("  cd {}", dir.display());

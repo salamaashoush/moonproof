@@ -1,0 +1,373 @@
+//! Compute the right-hand side of every moonproof Cargo dep that
+//! ships in the rust scaffold, parameterised by `--deps` mode +
+//! `--ref` + workspace location.
+//!
+//! Three modes:
+//!
+//! - `Https` (default): `{ git = "https://...", <ref-pin> }`. Works
+//!   against public repos with no auth, and against private repos
+//!   when the scaffolded project's `.cargo/config.toml` enables
+//!   `net.git-fetch-with-cli`. The ref-pin shape is auto-detected
+//!   from the ref string (40-hex → `rev`, `vN.x` → `tag`, else
+//!   `branch`; bare `main`/`master` emits no pin so cargo follows
+//!   the default branch).
+//!
+//! - `Ssh`: same as Https but the URL is rewritten to `ssh://...`.
+//!   Useful for private repos when the user has ssh keys but no
+//!   gh-cli / credential helper.
+//!
+//! - `LocalPaths`: `{ path = "<workspace>/crates/<dir>" }`. Lets a
+//!   developer working inside the moonproof repo (or alongside it)
+//!   build a scaffolded project against unpublished crates.
+
+use std::path::{Path, PathBuf};
+
+use anyhow::{anyhow, bail, Result};
+
+use crate::cli::DepMode;
+
+/// Subset of the workspace's moonproof crates the rust scaffold pulls
+/// in. Indexed in the same order as [`ScaffoldDeps`]'s fields.
+const SCAFFOLD_CRATES: &[CrateInfo] = &[
+    CrateInfo { directory: "runtime" },
+    CrateInfo { directory: "codegen-build" },
+    CrateInfo { directory: "simulator" },
+    CrateInfo { directory: "harness" },
+];
+
+#[derive(Debug, Clone, Copy)]
+struct CrateInfo {
+    directory: &'static str,
+}
+
+/// Specs the renderer substitutes into `Cargo.toml.tmpl`.
+#[derive(Debug, Clone)]
+pub struct ScaffoldDeps {
+    pub runtime: String,
+    pub codegen_build: String,
+    pub simulator: String,
+    pub harness: String,
+}
+
+pub fn compute(
+    mode: DepMode,
+    repo_url: &str,
+    git_ref: &str,
+    workspace_root: Option<&Path>,
+    crates_io_version: Option<&str>,
+) -> Result<ScaffoldDeps> {
+    let render = match mode {
+        DepMode::Https => DepRenderer::Git {
+            url: normalize_https(repo_url)?,
+            pin: ref_pin(git_ref),
+        },
+        DepMode::Ssh => DepRenderer::Git {
+            url: https_to_ssh(repo_url)?,
+            pin: ref_pin(git_ref),
+        },
+        DepMode::LocalPaths => {
+            let root = resolve_workspace_root(workspace_root)?;
+            verify_workspace_layout(&root)?;
+            DepRenderer::Path { workspace: root }
+        }
+        DepMode::CratesIo => {
+            let v = crates_io_version
+                .map(str::to_string)
+                .unwrap_or_else(|| env!("CARGO_PKG_VERSION").to_string());
+            if v.trim().is_empty() {
+                bail!("--deps-version must not be empty when using crates-io");
+            }
+            DepRenderer::CratesIo { version: v }
+        }
+    };
+
+    let mut emitted: Vec<String> = Vec::with_capacity(SCAFFOLD_CRATES.len());
+    for c in SCAFFOLD_CRATES {
+        emitted.push(render.render(c)?);
+    }
+    Ok(ScaffoldDeps {
+        runtime: emitted[0].clone(),
+        codegen_build: emitted[1].clone(),
+        simulator: emitted[2].clone(),
+        harness: emitted[3].clone(),
+    })
+}
+
+enum DepRenderer {
+    Git { url: String, pin: Option<RefPin> },
+    Path { workspace: PathBuf },
+    CratesIo { version: String },
+}
+
+#[derive(Clone)]
+struct RefPin {
+    field: &'static str,
+    value: String,
+}
+
+impl DepRenderer {
+    fn render(&self, c: &CrateInfo) -> Result<String> {
+        match self {
+            Self::Git { url, pin } => Ok(match pin {
+                Some(p) => format!(
+                    "{{ git = \"{}\", {} = \"{}\" }}",
+                    url, p.field, p.value
+                ),
+                None => format!("{{ git = \"{}\" }}", url),
+            }),
+            Self::Path { workspace } => {
+                let dir = workspace.join("crates").join(c.directory);
+                if !dir.is_dir() {
+                    bail!(
+                        "--deps local-paths: expected `{}` to exist (looked under {}); pass --workspace-root pointing at a moonproof checkout",
+                        c.directory,
+                        workspace.display(),
+                    );
+                }
+                Ok(format!("{{ path = \"{}\" }}", path_str(&dir)))
+            }
+            Self::CratesIo { version } => Ok(format!("\"{version}\"")),
+        }
+    }
+}
+
+fn ref_pin(git_ref: &str) -> Option<RefPin> {
+    let r = git_ref.trim();
+    if r.is_empty() || r == "main" || r == "master" || r == "HEAD" {
+        return None;
+    }
+    if r.len() == 40 && r.chars().all(|c| c.is_ascii_hexdigit()) {
+        return Some(RefPin {
+            field: "rev",
+            value: r.to_string(),
+        });
+    }
+    if looks_like_tag(r) {
+        return Some(RefPin {
+            field: "tag",
+            value: r.to_string(),
+        });
+    }
+    Some(RefPin {
+        field: "branch",
+        value: r.to_string(),
+    })
+}
+
+fn looks_like_tag(s: &str) -> bool {
+    let mut chars = s.chars();
+    matches!(chars.next(), Some('v')) && chars.next().map_or(false, |c| c.is_ascii_digit())
+}
+
+/// Strip any trailing `.git` and trailing slash so emitted URLs match
+/// what cargo expects. Cargo treats `.git` and no-`.git` as the same
+/// remote, but normalising avoids users seeing two cache entries.
+fn normalize_https(url: &str) -> Result<String> {
+    let trimmed = url.trim_end_matches('/').trim_end_matches(".git");
+    if trimmed.is_empty() {
+        bail!("--source URL is empty");
+    }
+    Ok(trimmed.to_string())
+}
+
+fn https_to_ssh(url: &str) -> Result<String> {
+    let trimmed = url.trim_end_matches('/').trim_end_matches(".git");
+    let after_scheme = trimmed
+        .strip_prefix("https://")
+        .or_else(|| trimmed.strip_prefix("http://"))
+        .or_else(|| trimmed.strip_prefix("git://"))
+        .ok_or_else(|| anyhow!("can't convert URL to ssh form: {url}"))?;
+    let (host, path) = after_scheme
+        .split_once('/')
+        .ok_or_else(|| anyhow!("malformed git URL: {url}"))?;
+    Ok(format!("ssh://git@{host}/{path}.git"))
+}
+
+fn resolve_workspace_root(explicit: Option<&Path>) -> Result<PathBuf> {
+    if let Some(p) = explicit {
+        return canonicalise(p);
+    }
+    if let Ok(env) = std::env::var("MOONPROOF_DEV_REPO") {
+        return canonicalise(Path::new(&env));
+    }
+    bail!(
+        "--deps local-paths needs a workspace root; pass --workspace-root <path> or set MOONPROOF_DEV_REPO"
+    );
+}
+
+fn canonicalise(p: &Path) -> Result<PathBuf> {
+    p.canonicalize()
+        .map_err(|e| anyhow!("workspace root {} not accessible: {e}", p.display()))
+}
+
+fn verify_workspace_layout(root: &Path) -> Result<()> {
+    let crates_dir = root.join("crates");
+    if !crates_dir.is_dir() {
+        bail!(
+            "--deps local-paths: {} doesn't look like a moonproof checkout (no `crates/` dir)",
+            root.display()
+        );
+    }
+    Ok(())
+}
+
+fn path_str(p: &Path) -> String {
+    // TOML strings need backslashes escaped on Windows. The display
+    // form is fine for POSIX; on Windows `\` becomes `\\` so the
+    // emitted toml round-trips. Use forward slashes when we can to
+    // avoid the escape entirely.
+    let s = p.to_string_lossy().into_owned();
+    if cfg!(windows) {
+        s.replace('\\', "\\\\")
+    } else {
+        s
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ref_pin_skips_default_branches() {
+        assert!(ref_pin("main").is_none());
+        assert!(ref_pin("master").is_none());
+        assert!(ref_pin("HEAD").is_none());
+        assert!(ref_pin("").is_none());
+    }
+
+    #[test]
+    fn ref_pin_detects_sha_tag_branch() {
+        let sha = "0123456789abcdef0123456789abcdef01234567";
+        let p = ref_pin(sha).unwrap();
+        assert_eq!(p.field, "rev");
+        assert_eq!(p.value, sha);
+
+        let tag = ref_pin("v0.1.0").unwrap();
+        assert_eq!(tag.field, "tag");
+        assert_eq!(tag.value, "v0.1.0");
+
+        let branch = ref_pin("feat/foo").unwrap();
+        assert_eq!(branch.field, "branch");
+        assert_eq!(branch.value, "feat/foo");
+    }
+
+    #[test]
+    fn https_to_ssh_round_trip_examples() {
+        assert_eq!(
+            https_to_ssh("https://github.com/salamaashoush/moonproof").unwrap(),
+            "ssh://git@github.com/salamaashoush/moonproof.git"
+        );
+        assert_eq!(
+            https_to_ssh("https://github.com/salamaashoush/moonproof.git").unwrap(),
+            "ssh://git@github.com/salamaashoush/moonproof.git"
+        );
+        assert_eq!(
+            https_to_ssh("https://gitlab.com/foo/bar.git/").unwrap(),
+            "ssh://git@gitlab.com/foo/bar.git"
+        );
+    }
+
+    #[test]
+    fn https_to_ssh_rejects_already_ssh() {
+        assert!(https_to_ssh("ssh://git@github.com/x/y.git").is_err());
+    }
+
+    #[test]
+    fn normalize_https_strips_trailing_slash_and_dotgit() {
+        assert_eq!(
+            normalize_https("https://github.com/x/y.git/").unwrap(),
+            "https://github.com/x/y"
+        );
+        assert_eq!(
+            normalize_https("https://github.com/x/y").unwrap(),
+            "https://github.com/x/y"
+        );
+    }
+
+    #[test]
+    fn compute_https_emits_git_with_branch_pin() {
+        let deps = compute(
+            DepMode::Https,
+            "https://github.com/example/repo.git",
+            "feat/foo",
+            None,
+            None,
+        )
+        .unwrap();
+        assert_eq!(
+            deps.runtime,
+            "{ git = \"https://github.com/example/repo\", branch = \"feat/foo\" }"
+        );
+    }
+
+    #[test]
+    fn compute_https_default_branch_emits_no_pin() {
+        let deps = compute(
+            DepMode::Https,
+            "https://github.com/example/repo",
+            "main",
+            None,
+            None,
+        )
+        .unwrap();
+        assert_eq!(deps.runtime, "{ git = \"https://github.com/example/repo\" }");
+    }
+
+    #[test]
+    fn compute_ssh_rewrites_url() {
+        let deps = compute(
+            DepMode::Ssh,
+            "https://github.com/example/repo",
+            "v1.2.3",
+            None,
+            None,
+        )
+        .unwrap();
+        assert_eq!(
+            deps.harness,
+            "{ git = \"ssh://git@github.com/example/repo.git\", tag = \"v1.2.3\" }"
+        );
+    }
+
+    #[test]
+    fn compute_local_paths_requires_workspace_root() {
+        let err = compute(DepMode::LocalPaths, "x", "main", None, None).unwrap_err();
+        assert!(err.to_string().contains("workspace root"), "{err}");
+    }
+
+    #[test]
+    fn compute_local_paths_emits_path_specs_for_real_workspace() {
+        let workspace = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .join("..")
+            .canonicalize()
+            .unwrap();
+        let deps =
+            compute(DepMode::LocalPaths, "x", "main", Some(&workspace), None).unwrap();
+        assert!(deps.runtime.starts_with("{ path = \""));
+        assert!(deps.runtime.contains("crates/runtime"), "{}", deps.runtime);
+        assert!(deps.harness.contains("crates/harness"));
+    }
+
+    #[test]
+    fn compute_crates_io_emits_bare_version_string() {
+        let deps =
+            compute(DepMode::CratesIo, "x", "main", None, Some("0.2.0")).unwrap();
+        assert_eq!(deps.runtime, "\"0.2.0\"");
+        assert_eq!(deps.harness, "\"0.2.0\"");
+    }
+
+    #[test]
+    fn compute_crates_io_defaults_to_cli_version() {
+        let deps = compute(DepMode::CratesIo, "x", "main", None, None).unwrap();
+        assert_eq!(deps.runtime, format!("\"{}\"", env!("CARGO_PKG_VERSION")));
+    }
+
+    #[test]
+    fn compute_crates_io_rejects_blank_version() {
+        let err = compute(DepMode::CratesIo, "x", "main", None, Some("   "))
+            .unwrap_err();
+        assert!(err.to_string().contains("must not be empty"), "{err}");
+    }
+}

@@ -1,0 +1,9 @@
+# Delegate git auth for cargo's git-source deps to the system `git`
+# binary. That makes private moonproof checkouts resolve via whatever
+# auth the user already has configured (gh-cli, credential helper,
+# ssh agent), rather than asking cargo's libgit2 to handle it.
+#
+# Harmless for public repos and for `--deps local-paths` scaffolds.
+# Remove this file if your project has no git deps.
+[net]
+git-fetch-with-cli = true

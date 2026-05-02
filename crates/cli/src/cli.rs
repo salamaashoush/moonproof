@@ -451,6 +451,47 @@ pub struct InitArgs {
     /// the bundled set. Path must follow `<dir>/<language>/<template>/`.
     #[arg(long = "local-templates")]
     pub local_templates: Option<PathBuf>,
+
+    /// How to wire up the moonproof Cargo deps in the scaffolded
+    /// project. `https` (default) emits public github URLs; combine
+    /// with the project's bundled `.cargo/config.toml` so private
+    /// repos resolve via the user's git auth (gh-cli, credential
+    /// helper, etc.). `ssh` emits `ssh://git@github.com/...` URLs
+    /// for environments with ssh keys but no http auth. `local-paths`
+    /// emits `path = ...` deps against a local moonproof checkout —
+    /// pass `--workspace-root` or set `MOONPROOF_DEV_REPO`.
+    #[arg(long = "deps", value_enum, default_value_t = DepMode::Https)]
+    pub deps: DepMode,
+
+    /// Local moonproof checkout used by `--deps local-paths`. Falls
+    /// back to the `MOONPROOF_DEV_REPO` env var when omitted.
+    #[arg(long = "workspace-root")]
+    pub workspace_root: Option<PathBuf>,
+
+    /// crates.io version requirement used by `--deps crates-io`.
+    /// Defaults to the CLI's own `CARGO_PKG_VERSION`.
+    #[arg(long = "deps-version")]
+    pub deps_version: Option<String>,
+}
+
+#[derive(Debug, Default, Clone, Copy, ValueEnum)]
+#[value(rename_all = "kebab-case")]
+pub enum DepMode {
+    /// Emit `{ git = "https://..." }` deps. Combine with the
+    /// scaffold's `.cargo/config.toml` (`net.git-fetch-with-cli =
+    /// true`) so private repos resolve via the user's git auth.
+    #[default]
+    Https,
+    /// Emit `{ git = "ssh://git@github.com/..." }` deps. Pick this
+    /// when ssh keys are configured but http auth isn't.
+    Ssh,
+    /// Emit `{ path = "<workspace>/crates/<dir>" }` deps against a
+    /// local moonproof checkout. For developing inside the repo.
+    LocalPaths,
+    /// Emit crates.io version deps (`"0.1.0"` style). Use after the
+    /// moonproof crates ship to crates.io. Version defaults to this
+    /// CLI's `CARGO_PKG_VERSION`; override with `--deps-version`.
+    CratesIo,
 }
 
 // ---------- dev ----------

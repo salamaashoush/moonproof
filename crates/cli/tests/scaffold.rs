@@ -6,7 +6,7 @@
 
 use std::path::PathBuf;
 
-use moonproof_cli::cli::{InitArgs, Language};
+use moonproof_cli::cli::{DepMode, InitArgs, Language};
 use moonproof_cli::commands::init;
 
 fn repo_templates_dir() -> PathBuf {
@@ -27,6 +27,9 @@ fn args_for(name: &str, language: Language) -> InitArgs {
         source: None,
         offline: false,
         local_templates: Some(repo_templates_dir()),
+        deps: DepMode::Https,
+        workspace_root: None,
+        deps_version: None,
     }
 }
 
@@ -69,6 +72,12 @@ fn rust_counter_scaffold_emits_expected_files() {
         "Cargo.toml pulls in moonproof-harness for the sandbox test"
     );
 
+    let cargo_cfg = std::fs::read_to_string(project.join(".cargo/config.toml")).unwrap();
+    assert!(
+        cargo_cfg.contains("git-fetch-with-cli = true"),
+        ".cargo/config.toml enables system git for private repo auth"
+    );
+
     let toml = std::fs::read_to_string(project.join("moonproof.toml")).unwrap();
     assert!(toml.contains("name = \"hello_rs\""));
     assert!(toml.contains("language = \"rust\""));
@@ -77,6 +86,91 @@ fn rust_counter_scaffold_emits_expected_files() {
     assert!(
         sandbox.contains("#[ignore"),
         "sandbox test is gated #[ignore] by default"
+    );
+}
+
+#[test]
+fn rust_scaffold_with_ssh_deps_emits_ssh_url() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let mut args = args_for("hello_ssh", Language::Rust);
+    args.deps = DepMode::Ssh;
+    init::run_at(tmp.path(), args).expect("scaffold");
+
+    let cargo = std::fs::read_to_string(tmp.path().join("hello_ssh/Cargo.toml")).unwrap();
+    assert!(
+        cargo.contains("ssh://git@github.com/salamaashoush/moonproof.git"),
+        "ssh URL emitted: {cargo}"
+    );
+    assert!(
+        !cargo.contains("https://github.com/salamaashoush/moonproof"),
+        "https URL absent in ssh mode: {cargo}"
+    );
+}
+
+#[test]
+fn rust_scaffold_with_local_paths_emits_path_deps() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let workspace = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("..")
+        .join("..")
+        .canonicalize()
+        .unwrap();
+    let mut args = args_for("hello_local", Language::Rust);
+    args.deps = DepMode::LocalPaths;
+    args.workspace_root = Some(workspace.clone());
+    init::run_at(tmp.path(), args).expect("scaffold");
+
+    let cargo = std::fs::read_to_string(tmp.path().join("hello_local/Cargo.toml")).unwrap();
+    assert!(cargo.contains("path = \""), "path = emitted: {cargo}");
+    assert!(
+        cargo.contains("crates/runtime"),
+        "runtime path includes crates/runtime: {cargo}"
+    );
+    assert!(
+        cargo.contains("crates/harness"),
+        "harness path includes crates/harness: {cargo}"
+    );
+    assert!(
+        !cargo.contains("github.com"),
+        "no github URLs in local-paths mode: {cargo}"
+    );
+}
+
+#[test]
+fn rust_scaffold_with_crates_io_emits_bare_version() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let mut args = args_for("hello_crates", Language::Rust);
+    args.deps = DepMode::CratesIo;
+    args.deps_version = Some("0.5.2".into());
+    init::run_at(tmp.path(), args).expect("scaffold");
+
+    let cargo = std::fs::read_to_string(tmp.path().join("hello_crates/Cargo.toml")).unwrap();
+    assert!(
+        cargo.contains("moonproof-runtime = \"0.5.2\""),
+        "crates.io version emitted: {cargo}"
+    );
+    assert!(
+        !cargo.contains("github.com"),
+        "no github URL in crates-io mode: {cargo}"
+    );
+    assert!(
+        !cargo.contains("path = "),
+        "no path = in crates-io mode: {cargo}"
+    );
+}
+
+#[test]
+fn rust_scaffold_with_tag_ref_pins_via_tag_field() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let mut args = args_for("hello_tag", Language::Rust);
+    // Skip git fetch — local templates means `--ref` only flows into deps emission.
+    args.git_ref = Some("v0.1.0".into());
+    init::run_at(tmp.path(), args).expect("scaffold");
+
+    let cargo = std::fs::read_to_string(tmp.path().join("hello_tag/Cargo.toml")).unwrap();
+    assert!(
+        cargo.contains("tag = \"v0.1.0\""),
+        "v* ref pins via `tag = `: {cargo}"
     );
 }
 

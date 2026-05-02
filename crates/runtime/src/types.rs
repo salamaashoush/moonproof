@@ -8,10 +8,13 @@
 use std::collections::BTreeMap;
 
 use midnight_base_crypto::fab::AlignedValue;
-use midnight_coin_structure::contract::ContractAddress;
 use midnight_onchain_runtime::state::ContractState;
 use midnight_storage::db::InMemoryDB;
 use serde::{Deserialize, Serialize};
+
+// Re-exported so generated codegen output can `use ::moonproof_runtime::types::ContractAddress`
+// without pulling in `midnight_coin_structure` as a direct dep.
+pub use midnight_coin_structure::contract::ContractAddress;
 
 // =====================================================================
 // Primitive / newtype wrappers

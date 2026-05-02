@@ -5,22 +5,22 @@ edition = "2021"
 build = "build.rs"
 
 [dependencies]
-moonproof-runtime = { git = "https://github.com/salamaashoush/moonproof" }
+moonproof-runtime = {{dep_runtime}}
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 rand = "0.8"
 tokio = { version = "1", features = ["full"] }
 
 [build-dependencies]
-moonproof-codegen-build = { git = "https://github.com/salamaashoush/moonproof" }
+moonproof-codegen-build = {{dep_codegen_build}}
 
 [dev-dependencies]
 # Layer-2 simulator: drive circuits in-process, no docker, no proving.
 # Used by tests/circuit_simulation.rs.
-moonproof-simulator = { git = "https://github.com/salamaashoush/moonproof" }
+moonproof-simulator = {{dep_simulator}}
 # Layer-1 sandbox: spin up an isolated node + indexer + proof-server
 # stack per test via docker. Used by tests/sandbox_integration.rs
 # (gated `#[ignore]` so `cargo test` skips by default — opt in with
 # `cargo test -- --ignored`).
-moonproof-harness = { git = "https://github.com/salamaashoush/moonproof" }
+moonproof-harness = {{dep_harness}}
 tokio = { version = "1", features = ["full", "test-util"] }

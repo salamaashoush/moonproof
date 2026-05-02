@@ -7,6 +7,8 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 
+use super::deps::ScaffoldDeps;
+
 #[derive(Debug, Clone)]
 pub struct Vars {
     pub name: String,
@@ -14,6 +16,7 @@ pub struct Vars {
     pub moonproof_version: String,
     pub moonproof_repo: String,
     pub moonproof_ref: String,
+    pub deps: ScaffoldDeps,
 }
 
 pub fn render_tree(src_root: &Path, dst_root: &Path, vars: &Vars) -> Result<()> {
@@ -81,6 +84,10 @@ fn substitute(input: &str, vars: &Vars) -> String {
         .replace("{{moonproof_version}}", &vars.moonproof_version)
         .replace("{{moonproof_repo}}", &vars.moonproof_repo)
         .replace("{{moonproof_ref}}", &vars.moonproof_ref)
+        .replace("{{dep_runtime}}", &vars.deps.runtime)
+        .replace("{{dep_codegen_build}}", &vars.deps.codegen_build)
+        .replace("{{dep_simulator}}", &vars.deps.simulator)
+        .replace("{{dep_harness}}", &vars.deps.harness)
 }
 
 #[cfg(test)]
@@ -94,6 +101,12 @@ mod tests {
             moonproof_version: "0.1.0".into(),
             moonproof_repo: "https://github.com/salamaashoush/moonproof.git".into(),
             moonproof_ref: "main".into(),
+            deps: ScaffoldDeps {
+                runtime: "{ git = \"https://x/y\" }".into(),
+                codegen_build: "{ git = \"https://x/y\" }".into(),
+                simulator: "{ git = \"https://x/y\" }".into(),
+                harness: "{ git = \"https://x/y\" }".into(),
+            },
         }
     }
 

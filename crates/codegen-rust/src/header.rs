@@ -9,9 +9,12 @@ use moonproof_codegen_core::TypedContractIR;
 
 use crate::error::Result;
 
-/// Emit the doc-comment header that names the source IR + its sha256
-/// digest.  Generated source becomes self-describing — readers can
-/// match the file against the IR snapshot it was produced from.
+/// Emit the doc-comment + lint-allow attributes that decorate the
+/// wrapping module. Outer-only — the surrounding pipeline puts
+/// everything inside an inner module so the emitted file works both
+/// as `mod x;` (file-as-module) and as
+/// `pub mod x { include!("..."); }` (build.rs OUT_DIR include).
+/// Inner attrs (`#![...]`) would forbid the latter.
 pub fn emit_header(typed: &TypedContractIR, ir_json_bytes: &[u8]) -> TokenStream {
     let ir_sha = hex::encode(Sha256::digest(ir_json_bytes));
     let line1 = format!(
@@ -32,15 +35,14 @@ pub fn emit_header(typed: &TypedContractIR, ir_json_bytes: &[u8]) -> TokenStream
     let line5 = "Do not edit by hand. Re-run `moonproof codegen` after compactc.";
 
     quote! {
-        // === !!!! AUTO-GENERATED — do not edit by hand !!!! ===
-        #![doc = #line1]
-        #![doc = #line2]
-        #![doc = #line3]
-        #![doc = #line4]
-        #![doc = #line5]
-        #![allow(clippy::all, clippy::pedantic)]
-        #![allow(unused_imports, unused_variables, dead_code)]
-        #![allow(non_snake_case, non_camel_case_types)]
+        #[doc = #line1]
+        #[doc = #line2]
+        #[doc = #line3]
+        #[doc = #line4]
+        #[doc = #line5]
+        #[allow(clippy::all, clippy::pedantic)]
+        #[allow(unused_imports, unused_variables, dead_code)]
+        #[allow(non_snake_case, non_camel_case_types)]
     }
 }
 
