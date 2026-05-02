@@ -1,0 +1,39 @@
+[package]
+name = "moonproof-simulator"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+description = "Pure-Rust offline ledger simulator for Compact dApp testing — applies transactions against an in-memory LedgerState without a running node, indexer, or proof server"
+
+[dependencies]
+thiserror.workspace = true
+sha2.workspace = true
+hex.workspace = true
+chrono.workspace = true
+
+# Ledger primitives — apply transactions, build BlockContext, hold
+# in-memory LedgerState. Mirrors midnight-wallet/packages/capabilities
+# /src/simulation, which uses @midnight-ntwrk/ledger-v8.
+midnight-base-crypto.workspace = true
+midnight-ledger.workspace = true
+midnight-storage.workspace = true
+midnight-coin-structure.workspace = true
+midnight-transient-crypto.workspace = true
+midnight-onchain-runtime.workspace = true
+midnight-zswap.workspace = true
+midnight-serialize.workspace = true
+
+# RNG for shielded mint output construction + intent nonces.
+rand.workspace = true
+
+# Circuit-level driver — `CircuitSimulator` wraps
+# `IrExecutable::execute_circuit` for layer-2 contract-level tests.
+moonproof-runtime.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["full", "test-util"] }
+midnight-ledger = { git = "https://github.com/midnightntwrk/midnight-ledger.git", branch = "ledger-8", package = "midnight-ledger", features = ["test-utilities"] }
+
+[lints]
+workspace = true
