@@ -150,7 +150,13 @@ async fn run_async(args: ContractCallArgs) -> Result<()> {
                     .join(", "),
             )
         })?;
-    let providers = deploy::build_providers(&session, &contract_dir).await?;
+    let providers = deploy::build_providers(
+        &session,
+        &contract_dir,
+        &project_root,
+        cfg.merged.private_state.as_ref(),
+    )
+    .await?;
 
     // Pick witness backend per CLI flags.  Order: cdylib > script >
     // constant table > none.  The runtime needs a Witnesses impl

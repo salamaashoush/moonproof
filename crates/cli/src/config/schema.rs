@@ -20,6 +20,7 @@ pub struct Config {
     #[serde(default)]
     pub contracts: BTreeMap<String, ContractSection>,
     pub codegen: Option<CodegenSection>,
+    pub private_state: Option<PrivateStateSection>,
 }
 
 #[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -36,6 +37,24 @@ pub struct NetworkSection {
     pub indexer_http: Option<String>,
     pub proof_server_url: Option<String>,
     pub chain_kind: Option<String>,
+}
+
+/// Configuration of the redb-backed disk store that persists contract
+/// private state + signing keys across runs. Absent / `disabled = true`
+/// keeps the CLI on the legacy in-memory provider — useful for one-shot
+/// scripts and CI runs that don't need persistence.
+#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct PrivateStateSection {
+    /// Path to the redb file. When relative, resolved against the
+    /// project root. Defaults to `<project>/.moonproof/private-state.redb`.
+    pub path: Option<String>,
+    /// Set true to bypass the disk store and use in-memory only.
+    pub disabled: Option<bool>,
+    /// Override the per-wallet account id used to namespace keys
+    /// inside the redb file. Defaults to a hex of the wallet owner
+    /// bytes — leave unset unless you know you need a custom value.
+    pub account_id: Option<String>,
 }
 
 #[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -118,17 +137,24 @@ pub struct CodegenSection {
 /// Built-in defaults used when neither the project nor user layer
 /// supplies a value. These are also what `moonproof config list`
 /// reports as the bottom layer.
+///
+/// Network entries come from `moonproof_wallet::session::presets` so
+/// CLI, SDK, and the Flutter wallet share one URL table — touching a
+/// network endpoint requires editing exactly one file (`crates/wallet/
+/// src/session/presets.rs`).
 pub fn defaults() -> Config {
     let mut networks = BTreeMap::new();
-    networks.insert(
-        "localdev".to_owned(),
-        NetworkSection {
-            node_ws: Some("ws://127.0.0.1:9944".to_owned()),
-            indexer_http: Some("http://127.0.0.1:8088/api/v4/graphql".to_owned()),
-            proof_server_url: Some("http://127.0.0.1:6300".to_owned()),
-            chain_kind: Some("localdev".to_owned()),
-        },
-    );
+    for preset in moonproof_wallet::session::all_presets() {
+        networks.insert(
+            preset.name.clone(),
+            NetworkSection {
+                node_ws: Some(preset.node_ws.clone()),
+                indexer_http: Some(preset.indexer_http.clone()),
+                proof_server_url: preset.proof_server_url.clone(),
+                chain_kind: Some(preset.chain_kind.clone()),
+            },
+        );
+    }
     Config {
         project: None,
         networks,
@@ -147,6 +173,7 @@ pub fn defaults() -> Config {
         }),
         contracts: BTreeMap::new(),
         codegen: None,
+        private_state: None,
     }
 }
 

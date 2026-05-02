@@ -1,73 +1,32 @@
-//! Chain-provider plumbing shared by the wallet day-to-day handlers
-//! and the faucet.
+//! CLI-level chain plumbing: thin layer over
+//! [`moonproof_wallet::session`].
 //!
-//! The handlers all need the same shape: pick a network, derive a
-//! wallet from a 64-byte seed, sync facade state, build a recipe via
-//! `moonproof_wallet::facade`, prove + sign + submit, and surface the
-//! finalized status. This module owns that wiring once.
-
-use std::sync::Arc;
-use std::time::Duration as StdDuration;
+//! The session-level orchestration (network identity, wallet
+//! derivation, indexer-driven sync, prove + sign + submit) lives in
+//! the wallet crate so the Flutter SDK and integration tests share
+//! the same code path. This module keeps the CLI-specific glue:
+//! layered config → `NetworkConfig`, disk-backed snapshot
+//! persistence, pending-tx + tx-history recording, and the
+//! `WaitMode → SubmissionStage` mapping.
+//!
+//! Re-exports the session primitives so existing CLI call sites
+//! (`crate::wallet::chain::WalletSession`,
+//! `crate::wallet::chain::sync_wallet_resumable`, …) keep working.
 
 use anyhow::{anyhow, Context, Result};
-use futures::StreamExt;
-use midnight_base_crypto::time::{Duration as MidnightDuration, Timestamp};
-use moonproof_indexer_client::{
-    subscribe_dust_ledger_events, subscribe_shielded_transactions,
-    subscribe_unshielded_transactions, HttpIndexerClient, PublicDataProvider, ShieldedTxRaw,
-    UnshieldedTxRaw,
+use moonproof_node_client::{SubmissionEvent, SubmissionStage};
+
+pub use moonproof_wallet::session::{
+    assert_not_mainnet, build_engine_provider, connect_node, derive_wallet,
+    network_id_for_chain_kind, sync_wallet_fresh, sync_wallet_resumable, ttl_from,
+    wait_for_dust_balance, wait_for_native_balance, NetworkConfig, SubmissionOutcome, SyncedWallet,
+    WalletSession, INDEXER_SYNC_TIMEOUT, TRANSACTION_TTL_SECS,
 };
-use moonproof_node_client::{
-    Config as NodeClientConfig, PolkadotNodeClient, SubmissionEvent, SubmissionStage,
-};
-use moonproof_prover::{EngineProvingProvider, ProverEngine};
-use moonproof_wallet::abstractions::NetworkId;
-use moonproof_wallet::shielded::ShieldedState;
-use moonproof_wallet::{
-    fetch_chain_parameters, finalize_recipe as finalize_facade_recipe, fold_dust_events,
-    fold_shielded_ticks, fold_unshielded_ticks, serialize_finalized, sign_recipe, submit_finalized,
-    DustState, FacadeState, FundedTestWallet, SubmissionOptions, UnprovenTransactionRecipe,
-    UnshieldedState,
-};
-use url::Url;
+
+use moonproof_wallet::UnprovenTransactionRecipe;
 
 use crate::cli::WaitMode;
 use crate::config::resolver;
-
-/// Hard ceiling on indexer-driven sync. Per RFC §"wallet balance":
-/// 60s timeout = hard error.
-pub const INDEXER_SYNC_TIMEOUT: StdDuration = StdDuration::from_secs(60);
-
-/// Default TTL added to every wallet-built transaction. Matches the
-/// upstream local-dev funding script's 30-minute window plus the
-/// integration tests' 1-hour window — pick the longer of the two so
-/// users on slow harnesses don't hit a TTL-expired rejection.
-pub const TRANSACTION_TTL_SECS: u64 = 3600;
-
-/// Resolved network endpoints + chain identity. Built from the
-/// layered config; consumers use it to open node + indexer clients.
-#[derive(Debug, Clone)]
-pub struct NetworkConfig {
-    pub name: String,
-    pub indexer_http: String,
-    pub node_ws: String,
-    /// Optional remote proof-server URL. The CLI uses local in-process
-    /// proving today; this is here so a future `--remote-prover` flag
-    /// can route through it without re-plumbing the config layer.
-    pub proof_server_url: Option<String>,
-    pub network_id: NetworkId,
-    pub chain_kind: String,
-}
-
-impl NetworkConfig {
-    /// `true` iff this network is one moonproof refuses to issue
-    /// fund-loss-class operations against. Layered defense above the
-    /// runtime chain-id sniff in [`assert_not_mainnet`].
-    #[must_use]
-    pub fn is_mainnet(&self) -> bool {
-        matches!(self.chain_kind.as_str(), "mainnet" | "preprod")
-    }
-}
 
 /// Resolve a network preset by name (e.g. `--network localdev`) or
 /// fall back to `[dev] default_network` from the merged config.
@@ -113,201 +72,147 @@ pub fn resolve_network(name: Option<&str>) -> Result<NetworkConfig> {
     })
 }
 
-/// Map a `chain_kind` (the canonical chain family label) to the
-/// [`NetworkId`] the wallet facade encodes into transactions.
-fn network_id_for_chain_kind(chain_kind: &str, fallback: &str) -> NetworkId {
-    match chain_kind {
-        "mainnet" => NetworkId::MainNet,
-        "testnet" => NetworkId::TestNet,
-        "devnet" => NetworkId::DevNet,
-        "qanet" => NetworkId::QaNet,
-        "preview" => NetworkId::Preview,
-        "preprod" => NetworkId::PreProd,
-        "localdev" | "undeployed" => NetworkId::Undeployed,
-        other => NetworkId::from_label(other.is_empty().then_some(fallback).unwrap_or(other)),
-    }
-}
-
-/// Refuse the operation when `network` is mainnet (or the preprod
-/// staging environment, which holds real funds). Matches RFC §
-/// `assert_not_mainnet — cross-cutting primitive`.
-pub fn assert_not_mainnet(network: &NetworkConfig) -> Result<()> {
-    if network.is_mainnet() {
-        anyhow::bail!(
-            "operation refused — network `{}` is mainnet (chain_kind={}); \
-             moonproof never issues fund-loss-class commands against mainnet",
-            network.name,
-            network.chain_kind
-        );
-    }
-    Ok(())
-}
-
-/// A connected wallet session: a [`FundedTestWallet`] derived from
-/// the caller's seed plus open node + indexer endpoints.
-pub struct WalletSession {
-    pub network: NetworkConfig,
-    pub wallet: FundedTestWallet,
-    pub node: Arc<PolkadotNodeClient>,
-}
-
-/// Derive a wallet from the caller's 64-byte BIP39 seed (sync). The
-/// follow-up [`connect_node`] step opens the node WebSocket once the
-/// caller is inside an async runtime.
-pub fn derive_wallet(seed: &[u8], network: &NetworkConfig) -> Result<FundedTestWallet> {
-    FundedTestWallet::from_seed(seed, network.network_id.clone())
-        .map_err(|e| anyhow!("deriving wallet from seed: {e}"))
-}
-
-/// Open a node WebSocket against `network.node_ws`.
-pub async fn connect_node(network: &NetworkConfig) -> Result<Arc<PolkadotNodeClient>> {
-    let url = Url::parse(&network.node_ws).context("parsing node WebSocket URL")?;
-    let node = PolkadotNodeClient::connect(NodeClientConfig::new(url))
-        .await
-        .with_context(|| format!("connecting to node at {}", network.node_ws))?;
-    Ok(Arc::new(node))
-}
-
-/// Fully-synced wallet view: facade state with the latest unshielded
-/// + dust events folded in, plus the chain block timestamp the sync
-/// landed against.
-pub struct SyncedWallet {
-    pub facade: FacadeState,
-    pub block_ts: Timestamp,
-}
-
 /// Drain the indexer subscriptions for `wallet`, fold them into a
-/// fresh [`FacadeState`], and return the synced view. Bails after
-/// [`INDEXER_SYNC_TIMEOUT`] regardless of progress (per RFC §wallet
-/// balance: "60s timeout on indexer sync = hard error").
+/// [`moonproof_wallet::FacadeState`], and return the synced view.
+/// Reads `[private_state]` from the merged config and transparently
+/// loads / saves the wallet snapshot from the redb store. Set
+/// `[private_state] disabled = true` to opt out of persistence.
 pub async fn sync_wallet(session: &WalletSession) -> Result<SyncedWallet> {
-    let params = fetch_chain_parameters(&session.network.indexer_http)
-        .await
-        .map_err(|e| anyhow!("fetch chain parameters: {e}"))?;
-    let block_ts = Timestamp::from_secs(params.chain_time_secs);
-
-    let dust_sk = session.wallet.dust_secret_key();
-    let zswap_keys = session.wallet.zswap_secret_keys();
-
-    let facade = FacadeState::new(
-        ShieldedState::init_empty(&zswap_keys, session.network.network_id.clone()),
-        UnshieldedState::empty(),
-        DustState::init_empty(
-            params.dust.clone(),
-            &dust_sk,
-            session.network.network_id.clone(),
-        ),
-        session.network.network_id.clone(),
-    );
-
-    let unshielded_ticks = drain_unshielded(
-        &session.network.indexer_http,
-        &session.wallet.bech32_address,
-    )
-    .await?;
-    let facade = fold_unshielded_ticks(facade, session.wallet.owner_bytes(), unshielded_ticks)
-        .map_err(|e| anyhow!("fold unshielded ticks: {e}"))?;
-
-    let shielded_ticks = drain_shielded(&session.network.indexer_http, &session.wallet)
-        .await
-        .with_context(|| "draining shielded transaction subscription")?;
-    let facade = fold_shielded_ticks(facade, &zswap_keys, shielded_ticks)
-        .map_err(|e| anyhow!("fold shielded ticks: {e}"))?;
-
-    let dust_blobs = drain_dust(&session.network.indexer_http).await?;
-    let (facade, _) = fold_dust_events(facade, &dust_sk, &dust_blobs, block_ts)
-        .map_err(|e| anyhow!("fold dust events: {e}"))?;
-
-    Ok(SyncedWallet { facade, block_ts })
+    let cfg = resolver::resolve().context("loading layered config for sync")?;
+    let project_root = cfg
+        .project_path
+        .as_ref()
+        .and_then(|p| p.parent().map(std::path::Path::to_path_buf))
+        .unwrap_or_else(|| std::env::current_dir().expect("current dir"));
+    let private_state_cfg = cfg.merged.private_state.clone();
+    sync_wallet_persisted(session, &project_root, private_state_cfg.as_ref()).await
 }
 
-/// Open a `shieldedTransactions` subscription against the indexer and
-/// drain ticks until the highest-relevant index is exhausted or the
-/// sync timeout fires.  Mirrors
-/// `crates/wallet/tests/shielded_submission_integration.rs::drain_shielded`.
-async fn drain_shielded(
-    indexer_http: &str,
-    wallet: &FundedTestWallet,
-) -> Result<Vec<ShieldedTxRaw>> {
-    let viewing_key = wallet
-        .viewing_key_bech32m()
-        .map_err(|e| anyhow!("encoding shielded viewing key: {e}"))?;
-    let indexer =
-        HttpIndexerClient::new(indexer_http).map_err(|e| anyhow!("indexer URL parse: {e}"))?;
-    let session_id = indexer
-        .connect(&viewing_key, None)
-        .await
-        .map_err(|e| anyhow!("indexer rejected viewing key: {e}"))?;
-    // Start from index 0 so the indexer replays every historical
-    // tx for this session — passing `None` (`index: null`) was
-    // observed to skip replay against indexer-standalone v4.2.0,
-    // returning only the caught-up progress tick.
-    let mut sub = subscribe_shielded_transactions(indexer_http, &session_id, Some(0))
-        .await
-        .map_err(|e| anyhow!("subscribe to shieldedTransactions: {e}"))?;
-    let mut out: Vec<ShieldedTxRaw> = Vec::new();
-    let debug = std::env::var("MOONPROOF_SHIELDED_SYNC_DEBUG")
-        .ok()
-        .as_deref()
-        == Some("1");
-    let deadline = tokio::time::Instant::now() + INDEXER_SYNC_TIMEOUT;
-    loop {
-        let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
-        if remaining.is_zero() {
-            break;
+/// Sync `session` against the indexer, transparently loading any
+/// prior wallet snapshot from the disk store and saving the updated
+/// snapshot afterwards.
+///
+/// Pass `None` for `private_state_cfg` to opt out of persistence and
+/// fall back to `sync_wallet_fresh`. With a config, the wallet
+/// snapshot is keyed by `account_id` (defaulting to
+/// `hex(owner_bytes)`) inside the redb file at `private_state.path`.
+pub async fn sync_wallet_persisted(
+    session: &WalletSession,
+    project_root: &std::path::Path,
+    private_state_cfg: Option<&crate::config::schema::PrivateStateSection>,
+) -> Result<SyncedWallet> {
+    use moonproof_runtime::providers::{WalletStore, WalletStoreConfig};
+    use moonproof_wallet::WalletSnapshot;
+
+    if private_state_cfg.map(|c| c.disabled).unwrap_or(None) == Some(true) {
+        return sync_wallet_fresh(session).await;
+    }
+    let db_path = crate::wallet::private_state::resolve_wallet_disk_path(project_root, private_state_cfg);
+    let account_id = private_state_cfg
+        .and_then(|c| c.account_id.clone())
+        .unwrap_or_else(|| crate::wallet::private_state::default_account_id(session));
+    let password = match crate::wallet::private_state::session_password(session) {
+        Ok(p) => p,
+        Err(e) => {
+            tracing::warn!(
+                "wallet snapshot persistence disabled: {e}; falling back to fresh sync"
+            );
+            return sync_wallet_fresh(session).await;
         }
-        match tokio::time::timeout(remaining, sub.next()).await {
-            Err(_) => break,
-            Ok(None) => break,
-            Ok(Some(Err(e))) => return Err(anyhow!("shielded subscription error: {e:?}")),
-            Ok(Some(Ok(tick))) => {
-                if debug {
-                    eprintln!(
-                        "  shielded-tick progress={} tx_hash={:?} end_index={:?} highest_zswap={:?} highest_relevant={:?} highest_checked={:?} events={}",
-                        tick.is_progress(),
-                        tick.transaction_hash,
-                        tick.zswap_end_index,
-                        tick.highest_zswap_end_index,
-                        tick.highest_relevant_zswap_end_index,
-                        tick.highest_checked_zswap_end_index,
-                        tick.zswap_ledger_events.len(),
+    };
+    let store = match WalletStore::open(WalletStoreConfig {
+        db_path,
+        account_id,
+        password,
+    }) {
+        Ok(s) => s,
+        Err(e) => {
+            tracing::warn!("WalletStore open failed: {e}; falling back to fresh sync");
+            return sync_wallet_fresh(session).await;
+        }
+    };
+
+    // Try to restore the prior facade. Failure here (corrupt
+    // snapshot, key material change) reverts to fresh-sync — never
+    // block a balance / transfer / deploy on a bad cache.
+    let prior_facade = match store.load().await {
+        Ok(Some(snap)) => {
+            let zswap = session.wallet.zswap_secret_keys();
+            let dust_sk = session.wallet.dust_secret_key();
+            // Need DustParameters for the restore call. Pull them
+            // from chain params — same source as fresh sync.
+            match moonproof_wallet::fetch_chain_parameters(&session.network.indexer_http).await {
+                Ok(params) => match snap.restore(&zswap, &dust_sk, params.dust.clone()) {
+                    Ok(facade) => Some(facade),
+                    Err(e) => {
+                        tracing::warn!(
+                            "restore wallet snapshot failed: {e}; falling back to fresh sync"
+                        );
+                        None
+                    }
+                },
+                Err(e) => {
+                    tracing::warn!(
+                        "fetch chain parameters for snapshot restore failed: {e}; \
+                         falling back to fresh sync"
                     );
-                }
-                // Caught up: indexer reports a progress tick whose
-                // applied watermark equals the highest_relevant — the
-                // wallet has consumed every relevant tx up to the
-                // chain tip.  Bailing on the first
-                // `highest_zswap == highest_relevant` progress tick
-                // is wrong because the indexer often emits an initial
-                // progress sentinel BEFORE replaying the relevant
-                // transactions; we must wait until at least one tx
-                // tick has arrived (or the relevant count is genuinely
-                // 0) before treating progress as completion.
-                let is_progress = tick.is_progress();
-                let highest_relevant = tick.highest_relevant_zswap_end_index.unwrap_or(0);
-                if !is_progress {
-                    out.push(tick);
-                    continue;
-                }
-                out.push(tick);
-                let seen_relevant = out.iter().filter(|t| !t.is_progress()).count() as i64;
-                let zero_relevant = highest_relevant == 0;
-                if zero_relevant || seen_relevant >= highest_relevant {
-                    break;
+                    None
                 }
             }
         }
+        Ok(None) => None,
+        Err(e) => {
+            tracing::warn!("load wallet snapshot failed: {e}; falling back to fresh sync");
+            None
+        }
+    };
+
+    let synced = match sync_wallet_resumable(session, prior_facade.clone()).await {
+        Ok(s) => s,
+        Err(e) if prior_facade.is_some() && is_stale_snapshot_error(&e) => {
+            // Snapshot is out of step with chain state (chain reset
+            // wiped events the snapshot expects, or dust generation
+            // tree shape shifted). Don't crash — drop the prior,
+            // re-sync from genesis, and let the post-sync `save`
+            // below overwrite the bad row.
+            tracing::warn!(
+                "stale snapshot detected ({e}); replaying from genesis and \
+                 overwriting the snapshot"
+            );
+            sync_wallet_resumable(session, None).await?
+        }
+        Err(e) => return Err(e),
+    };
+
+    // Persist the updated snapshot. Failure here is logged but does
+    // not propagate — the caller already has a valid SyncedWallet,
+    // and the next run will simply re-do the sync from scratch.
+    if let Ok(snap) = WalletSnapshot::capture(&synced.facade) {
+        if let Err(e) = store.save(&snap).await {
+            tracing::warn!("save wallet snapshot failed: {e}");
+        }
     }
-    Ok(out)
+
+    Ok(synced)
 }
 
-/// Build the proving provider used to finalize wallet recipes. Local
-/// in-process proving via `MidnightDataProvider`'s on-demand SRS
-/// fetch — mirrors the `mint_deploy` example and the genesis
-/// submission integration test.
-pub fn build_engine_provider() -> Result<EngineProvingProvider> {
-    let engine = ProverEngine::from_env().context("init ProverEngine (MIDNIGHT_DATA_DIR)")?;
-    Ok(EngineProvingProvider::new(Arc::new(engine)))
+/// `true` for sync errors that mean "the snapshot's notion of
+/// applied indexes / sub-wallet state no longer matches the chain"
+/// — the recovery is to drop the snapshot and replay from genesis.
+///
+/// We match on substrings rather than typed variants because the
+/// underlying replay errors (dust tree non-linearity, shielded
+/// merkle index mismatch, unshielded UTXO id collision) come back as
+/// `WalletError::Serialization`/anyhow-wrapped strings. A future
+/// pass should add a typed `WalletError::StaleSnapshot` variant and
+/// match on that instead — fix at the source, not here.
+fn is_stale_snapshot_error(err: &anyhow::Error) -> bool {
+    let s = err.to_string().to_lowercase();
+    s.contains("non-linearly")
+        || s.contains("non-monotonic")
+        || s.contains("inserted") && s.contains("expected to insert")
+        || s.contains("merkle tree index mismatch")
+        || s.contains("snapshot")
 }
 
 /// Convert the user-facing `--wait submitted|in-block|finalized`
@@ -321,267 +226,168 @@ pub fn wait_mode_to_stage(mode: WaitMode) -> SubmissionStage {
     }
 }
 
-/// Sign, prove, serialize, submit, and wait for the requested stage.
-/// Returns the node-client event carrying the tx hash + block info.
+/// Sign + prove + serialize + submit through
+/// [`moonproof_wallet::session::submit_signed_recipe`], then record
+/// the submission into the CLI's pending-tx + tx-history stores
+/// (best-effort). CLI-flavored entry point — preserves the existing
+/// caller signature so commands keep using
+/// `crate::wallet::chain::submit_signed_recipe(...)`.
 pub async fn submit_signed_recipe(
     session: &WalletSession,
     recipe: UnprovenTransactionRecipe,
     stage: SubmissionStage,
 ) -> Result<SubmissionEvent> {
-    let signed_recipe = {
-        let mut rng = rand::rngs::OsRng;
-        sign_recipe(recipe, &session.wallet.signing_key, &mut rng)
-            .map_err(|e| anyhow!("sign_recipe: {e}"))?
+    let outcome =
+        moonproof_wallet::session::submit_signed_recipe(session, recipe, stage).await?;
+    if let Err(e) = record_submission(session, &outcome.event, &outcome.raw_tx_bytes).await {
+        tracing::warn!("recording submission to pending-tx + tx-history failed: {e}");
+    }
+    Ok(outcome.event)
+}
+
+/// Record `event` into the wallet's pending-tx + tx-history stores
+/// (when the disk private-state config is enabled). Best-effort: any
+/// failure to open the store, encrypt, or write is logged by the
+/// caller but never propagated.
+async fn record_submission(
+    session: &WalletSession,
+    event: &SubmissionEvent,
+    tx_bytes: &[u8],
+) -> Result<()> {
+    use moonproof_runtime::providers::{
+        DiskPendingTransactionsConfig, DiskPendingTransactionsStorage,
+        DiskTransactionHistoryConfig, DiskTransactionHistoryStorage,
     };
-    let engine = build_engine_provider()?;
-    let finalized = finalize_facade_recipe(&signed_recipe, engine)
-        .map_err(|e| anyhow!("finalize_recipe: {e}"))?;
-    let bytes = serialize_finalized(&finalized).map_err(|e| anyhow!("serialize_finalized: {e}"))?;
+    use moonproof_wallet::pending_tx::{
+        PendingTransactionEntry, PendingTransactionResult, PendingTransactionStatus,
+        PendingTransactionsStorage,
+    };
+    use moonproof_wallet::tx_history::{
+        TransactionHistoryEntry, TransactionHistoryStatus, TransactionHistoryStorage,
+    };
 
-    let event = submit_finalized(session.node.as_ref(), bytes, SubmissionOptions { stage })
+    let cfg = match resolver::resolve() {
+        Ok(c) => c,
+        Err(e) => {
+            return Err(anyhow!("resolve config: {e}"));
+        }
+    };
+    let private_state_cfg = cfg.merged.private_state.clone();
+    if private_state_cfg
+        .as_ref()
+        .and_then(|c| c.disabled)
+        .unwrap_or(false)
+    {
+        return Ok(());
+    }
+    let project_root = cfg
+        .project_path
+        .as_ref()
+        .and_then(|p| p.parent().map(std::path::Path::to_path_buf))
+        .unwrap_or_else(|| std::env::current_dir().expect("current dir"));
+    let db_path = crate::wallet::private_state::resolve_wallet_disk_path(
+        &project_root,
+        private_state_cfg.as_ref(),
+    );
+    let account_id = private_state_cfg
+        .as_ref()
+        .and_then(|c| c.account_id.clone())
+        .unwrap_or_else(|| crate::wallet::private_state::default_account_id(session));
+    let password = crate::wallet::private_state::session_password(session)?;
+
+    let now_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0);
+    let tx_hash = event.tx_hash().to_owned();
+    let stage = event.stage();
+    let block = event.block().map(|(h, n)| (h.to_owned(), n));
+
+    // Pending-tx entry. Mark Success when the chain has reported the
+    // tx in a block (InBlock or Finalized). Submitted-only events
+    // stay pending until a future sync observes the block.
+    let pending = DiskPendingTransactionsStorage::open(DiskPendingTransactionsConfig {
+        db_path: db_path.clone(),
+        account_id: account_id.clone(),
+        password: password.clone(),
+    })
+    .map_err(|e| anyhow!("open pending-tx store: {e}"))?;
+    let entry = PendingTransactionEntry {
+        hash: tx_hash.clone(),
+        creation_time_ms: now_ms,
+        segment_ids: Vec::new(),
+        ttl_secs: Some(TRANSACTION_TTL_SECS as i64),
+        raw_tx_hex: Some(hex::encode(tx_bytes)),
+        result: match stage {
+            SubmissionStage::Submitted => None,
+            SubmissionStage::InBlock | SubmissionStage::Finalized => {
+                Some(PendingTransactionResult {
+                    status: PendingTransactionStatus::Success,
+                    segments: Vec::new(),
+                })
+            }
+        },
+    };
+    pending
+        .upsert(entry)
         .await
-        .map_err(|e| translate_submission_error(e, &session.network.name))?;
-    Ok(event)
-}
+        .map_err(|e| anyhow!("upsert pending-tx: {e}"))?;
 
-fn translate_submission_error(err: moonproof_wallet::WalletError, network: &str) -> anyhow::Error {
-    // The wallet facade wraps NodeClient errors as Serialization. When
-    // the chain rejects a tx (bad fee, expired, etc.) the message
-    // carries the structured cause. Surface that intact.
-    anyhow!("submission to {network} failed: {err}")
-}
-
-/// Compute the TTL stamped on every wallet-built transaction —
-/// `block_ts + TRANSACTION_TTL_SECS`. Single helper so all four
-/// recipe-builder call sites (balance, transfer, register-dust,
-/// faucet) agree on the window.
-#[must_use]
-pub fn ttl_from(block_ts: Timestamp) -> Timestamp {
-    block_ts + MidnightDuration::from_secs(i128::from(TRANSACTION_TTL_SECS))
-}
-
-/// Poll budget for [`wait_for_native_balance`] / [`wait_for_dust_balance`].
-/// 60s matches the indexer-sync ceiling; per-iteration sleep is short
-/// enough to land within one block on local-dev.
-const WAIT_POLL_INTERVAL: StdDuration = StdDuration::from_secs(2);
-
-/// Re-sync `session` until its native NIGHT available balance is at
-/// least `min_amount`, or [`INDEXER_SYNC_TIMEOUT`] elapses. Used by
-/// the faucet between NIGHT transfer + DUST registration to wait out
-/// the indexer's index-after-in-block lag.
-pub async fn wait_for_native_balance(
-    session: &WalletSession,
-    min_amount: u128,
-) -> Result<SyncedWallet> {
-    use moonproof_wallet::TokenType;
-    let native = TokenType::new("native");
-    let deadline = tokio::time::Instant::now() + INDEXER_SYNC_TIMEOUT;
-    let mut last = sync_wallet(session).await?;
-    loop {
-        let avail = last.facade.unshielded.available_balance(&native);
-        if avail >= min_amount {
-            return Ok(last);
-        }
-        if tokio::time::Instant::now() >= deadline {
-            anyhow::bail!(
-                "timed out after {}s waiting for {min_amount} NIGHT to land at {}",
-                INDEXER_SYNC_TIMEOUT.as_secs(),
-                session.wallet.bech32_address
+    // Tx-history entry. Only write once we've observed the block —
+    // history is "what happened on chain", and a Submitted-only
+    // event hasn't crossed that line yet.
+    if matches!(
+        stage,
+        SubmissionStage::InBlock | SubmissionStage::Finalized
+    ) {
+        let history = DiskTransactionHistoryStorage::open(DiskTransactionHistoryConfig {
+            db_path,
+            account_id,
+            password,
+        })
+        .map_err(|e| anyhow!("open tx-history store: {e}"))?;
+        let mut extra = serde_json::Map::new();
+        extra.insert(
+            "stage".to_owned(),
+            serde_json::Value::String(stage.as_tag().to_owned()),
+        );
+        if let Some((block_hash, block_height)) = block {
+            extra.insert(
+                "block_hash".to_owned(),
+                serde_json::Value::String(block_hash),
+            );
+            extra.insert(
+                "block_height".to_owned(),
+                serde_json::Value::Number(block_height.into()),
             );
         }
-        tokio::time::sleep(WAIT_POLL_INTERVAL).await;
-        last = sync_wallet(session).await?;
+        extra.insert(
+            "submitted_at_unix_ms".to_owned(),
+            serde_json::Value::Number(now_ms.into()),
+        );
+        let entry = TransactionHistoryEntry {
+            hash: tx_hash,
+            protocol_version: 8,
+            status: TransactionHistoryStatus::Success,
+            identifiers: None,
+            timestamp_ms: Some(now_ms),
+            fees: None,
+            shielded: None,
+            unshielded: None,
+            dust: None,
+            extra: serde_json::Value::Object(extra),
+        };
+        history
+            .upsert(entry)
+            .await
+            .map_err(|e| anyhow!("upsert tx-history: {e}"))?;
     }
-}
-
-/// Re-sync `session` until its DUST balance is at least `min_amount`,
-/// or [`INDEXER_SYNC_TIMEOUT`] elapses. Used by the faucet after
-/// `register-dust` to confirm dust generation actually started.
-pub async fn wait_for_dust_balance(
-    session: &WalletSession,
-    min_amount: u128,
-) -> Result<SyncedWallet> {
-    let deadline = tokio::time::Instant::now() + INDEXER_SYNC_TIMEOUT;
-    let mut last = sync_wallet(session).await?;
-    loop {
-        let avail = moonproof_wallet::dust_wallet_balance(&last.facade.dust, last.block_ts);
-        if avail >= min_amount {
-            return Ok(last);
-        }
-        if tokio::time::Instant::now() >= deadline {
-            anyhow::bail!(
-                "timed out after {}s waiting for DUST to accrue at {}",
-                INDEXER_SYNC_TIMEOUT.as_secs(),
-                session.wallet.bech32_address
-            );
-        }
-        tokio::time::sleep(WAIT_POLL_INTERVAL).await;
-        last = sync_wallet(session).await?;
-    }
-}
-
-/// Drain the indexer's `unshieldedTransactions(viewing-address)`
-/// subscription until the recipient's progress watermark catches up
-/// or the global timeout fires.
-async fn drain_unshielded(indexer_url: &str, bech32_address: &str) -> Result<Vec<UnshieldedTxRaw>> {
-    let mut stream = subscribe_unshielded_transactions(indexer_url, bech32_address, None)
-        .await
-        .map_err(|e| anyhow!("open unshieldedTransactions subscription: {e}"))?;
-    let mut collected = Vec::new();
-    let mut last_applied: i64 = 0;
-    let mut highest_seen: i64 = 0;
-    let deadline = tokio::time::Instant::now() + INDEXER_SYNC_TIMEOUT;
-
-    loop {
-        let now = tokio::time::Instant::now();
-        if now >= deadline {
-            anyhow::bail!(
-                "timed out after {}s waiting for the indexer to drain unshielded transactions for {bech32_address}",
-                INDEXER_SYNC_TIMEOUT.as_secs()
-            );
-        }
-        let remaining = deadline.saturating_duration_since(now);
-        match tokio::time::timeout(remaining, stream.next()).await {
-            Err(_) => {
-                anyhow::bail!(
-                    "timed out after {}s waiting for the indexer to drain unshielded transactions for {bech32_address}",
-                    INDEXER_SYNC_TIMEOUT.as_secs()
-                );
-            }
-            Ok(None) => break,
-            Ok(Some(Err(e))) => return Err(anyhow!("unshielded subscription error: {e}")),
-            Ok(Some(Ok(tick))) => {
-                if tick.is_progress() {
-                    if let Some(h) = tick.highest_transaction_id {
-                        highest_seen = highest_seen.max(h);
-                    }
-                    collected.push(tick);
-                    if last_applied >= highest_seen {
-                        break;
-                    }
-                    continue;
-                }
-                if let Some(id) = tick.transaction_id {
-                    last_applied = last_applied.max(id);
-                }
-                collected.push(tick);
-            }
-        }
-    }
-    Ok(collected)
-}
-
-/// Drain the indexer's global `dustLedgerEvents` subscription. Walks
-/// from the start until `ev.max_id <= ev.id` or the timeout fires.
-async fn drain_dust(indexer_url: &str) -> Result<Vec<String>> {
-    let mut stream = subscribe_dust_ledger_events(indexer_url, Some(0))
-        .await
-        .map_err(|e| anyhow!("open dustLedgerEvents subscription: {e}"))?;
-    let mut out = Vec::new();
-    let deadline = tokio::time::Instant::now() + INDEXER_SYNC_TIMEOUT;
-    let mut max_id: i64 = -1;
-
-    loop {
-        let now = tokio::time::Instant::now();
-        if now >= deadline {
-            anyhow::bail!(
-                "timed out after {}s waiting for the indexer to drain dust events",
-                INDEXER_SYNC_TIMEOUT.as_secs()
-            );
-        }
-        let remaining = deadline.saturating_duration_since(now);
-        match tokio::time::timeout(remaining, stream.next()).await {
-            Err(_) => {
-                anyhow::bail!(
-                    "timed out after {}s waiting for the indexer to drain dust events",
-                    INDEXER_SYNC_TIMEOUT.as_secs()
-                );
-            }
-            Ok(None) => break,
-            Ok(Some(Err(e))) => return Err(anyhow!("dust subscription error: {e}")),
-            Ok(Some(Ok(ev))) => {
-                if ev.id > max_id {
-                    out.push(ev.raw.clone());
-                    max_id = ev.id;
-                }
-                if ev.max_id <= ev.id {
-                    break;
-                }
-            }
-        }
-    }
-    Ok(out)
+    Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn network_id_mapping_covers_known_chain_kinds() {
-        assert!(matches!(
-            network_id_for_chain_kind("mainnet", "n"),
-            NetworkId::MainNet
-        ));
-        assert!(matches!(
-            network_id_for_chain_kind("testnet", "n"),
-            NetworkId::TestNet
-        ));
-        assert!(matches!(
-            network_id_for_chain_kind("localdev", "n"),
-            NetworkId::Undeployed
-        ));
-        assert!(matches!(
-            network_id_for_chain_kind("undeployed", "n"),
-            NetworkId::Undeployed
-        ));
-        match network_id_for_chain_kind("acme-stage", "n") {
-            NetworkId::Custom(s) => assert_eq!(s, "acme-stage"),
-            other => panic!("expected Custom, got {other:?}"),
-        }
-    }
-
-    #[test]
-    fn is_mainnet_flags_mainnet_and_preprod() {
-        let mn = NetworkConfig {
-            name: "n".to_owned(),
-            indexer_http: String::new(),
-            node_ws: String::new(),
-            proof_server_url: None,
-            network_id: NetworkId::MainNet,
-            chain_kind: "mainnet".to_owned(),
-        };
-        assert!(mn.is_mainnet());
-        let pp = NetworkConfig {
-            chain_kind: "preprod".to_owned(),
-            ..mn.clone()
-        };
-        assert!(pp.is_mainnet());
-        let local = NetworkConfig {
-            chain_kind: "localdev".to_owned(),
-            ..mn
-        };
-        assert!(!local.is_mainnet());
-    }
-
-    #[test]
-    fn assert_not_mainnet_passes_for_localdev_and_rejects_mainnet() {
-        let local = NetworkConfig {
-            name: "localdev".to_owned(),
-            indexer_http: String::new(),
-            node_ws: String::new(),
-            proof_server_url: None,
-            network_id: NetworkId::Undeployed,
-            chain_kind: "localdev".to_owned(),
-        };
-        assert!(assert_not_mainnet(&local).is_ok());
-        let mn = NetworkConfig {
-            chain_kind: "mainnet".to_owned(),
-            ..local
-        };
-        let err = assert_not_mainnet(&mn).unwrap_err().to_string();
-        assert!(err.contains("mainnet"), "{err}");
-    }
 
     #[test]
     fn wait_mode_to_stage_preserves_user_choice() {
@@ -596,25 +402,6 @@ mod tests {
         assert_eq!(
             wait_mode_to_stage(WaitMode::Finalized),
             SubmissionStage::Finalized
-        );
-    }
-
-    #[test]
-    fn network_config_roundtrips_proof_server_url() {
-        // Pin the field through a build so a future refactor that drops
-        // `[networks.*].proof_server_url` from `resolve_network` lights
-        // up here instead of going silently.
-        let cfg = NetworkConfig {
-            name: "n".to_owned(),
-            indexer_http: String::new(),
-            node_ws: String::new(),
-            proof_server_url: Some("http://127.0.0.1:6300".to_owned()),
-            network_id: NetworkId::Undeployed,
-            chain_kind: "localdev".to_owned(),
-        };
-        assert_eq!(
-            cfg.proof_server_url.as_deref(),
-            Some("http://127.0.0.1:6300")
         );
     }
 }

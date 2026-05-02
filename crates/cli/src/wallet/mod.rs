@@ -3,5 +3,6 @@
 
 pub mod chain;
 pub mod paths;
+pub mod private_state;
 pub mod prompt;
 pub mod unlock;

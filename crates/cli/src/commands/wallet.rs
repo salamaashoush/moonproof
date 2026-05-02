@@ -1226,11 +1226,11 @@ async fn sync_wallet_cmd(args: WalletSyncArgs, no_keychain: bool) -> Result<()> 
 
     let private_state_cfg = cfg.merged.private_state.clone();
     let db_path =
-        wallet_private_state::resolve_disk_path(&project_root, private_state_cfg.as_ref());
+        wallet_private_state::resolve_wallet_disk_path(&project_root, private_state_cfg.as_ref());
     let account_id = private_state_cfg
         .as_ref()
         .and_then(|c| c.account_id.clone())
-        .unwrap_or_else(|| hex::encode(session.wallet.owner_bytes()));
+        .unwrap_or_else(|| wallet_private_state::default_account_id(&session));
     let password = wallet_private_state::session_password(&session)?;
     let store = WalletStore::open(WalletStoreConfig {
         db_path: db_path.clone(),
@@ -1363,11 +1363,11 @@ async fn pending_cmd(args: WalletPendingArgs, no_keychain: bool) -> Result<()> {
 
     let private_state_cfg = cfg.merged.private_state.clone();
     let db_path =
-        wallet_private_state::resolve_disk_path(&project_root, private_state_cfg.as_ref());
+        wallet_private_state::resolve_wallet_disk_path(&project_root, private_state_cfg.as_ref());
     let account_id = private_state_cfg
         .as_ref()
         .and_then(|c| c.account_id.clone())
-        .unwrap_or_else(|| hex::encode(session.wallet.owner_bytes()));
+        .unwrap_or_else(|| wallet_private_state::default_account_id(&session));
     let password = wallet_private_state::session_password(&session)?;
 
     let store = DiskPendingTransactionsStorage::open(DiskPendingTransactionsConfig {
@@ -1445,11 +1445,11 @@ async fn history_cmd(args: WalletHistoryArgs, no_keychain: bool) -> Result<()> {
 
     let private_state_cfg = cfg.merged.private_state.clone();
     let db_path =
-        wallet_private_state::resolve_disk_path(&project_root, private_state_cfg.as_ref());
+        wallet_private_state::resolve_wallet_disk_path(&project_root, private_state_cfg.as_ref());
     let account_id = private_state_cfg
         .as_ref()
         .and_then(|c| c.account_id.clone())
-        .unwrap_or_else(|| hex::encode(session.wallet.owner_bytes()));
+        .unwrap_or_else(|| wallet_private_state::default_account_id(&session));
     let password = wallet_private_state::session_password(&session)?;
 
     let store = DiskTransactionHistoryStorage::open(DiskTransactionHistoryConfig {

@@ -313,6 +313,7 @@ mod tests {
             dev: None,
             contracts: BTreeMap::new(),
             codegen: None,
+            private_state: None,
         }
     }
 

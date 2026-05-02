@@ -10,9 +10,8 @@ use anyhow::{anyhow, bail, Context, Result};
 use moonproof_codegen_core::{load_typed_contract_ir, TypedContractIR};
 use moonproof_prover::{EngineProvingProvider, ProverEngine};
 use moonproof_runtime::providers::{
-    ErasedProviders, FacadeWalletProvider, FileSystemZkConfigProvider,
-    InMemoryPrivateStateProvider, IndexerPublicDataProvider, InProcessProofProvider,
-    NodeClientMidnightProvider,
+    ErasedProviders, FacadeWalletProvider, FileSystemZkConfigProvider, IndexerPublicDataProvider,
+    InProcessProofProvider, NodeClientMidnightProvider,
 };
 use moonproof_runtime::types::{CircuitId, CoinPublicKey, EncPublicKey};
 use moonproof_runtime::{deploy_contract, DeployContractOptions, FeeBalancingConfig, IrExecutable};
@@ -22,8 +21,8 @@ use url::Url;
 
 use crate::cli::DeployArgs;
 use crate::config::resolver::resolve;
-use crate::config::schema::ContractSection;
-use crate::wallet::{chain, unlock as ks_unlock};
+use crate::config::schema::{ContractSection, PrivateStateSection};
+use crate::wallet::{chain, private_state as wallet_private_state, unlock as ks_unlock};
 
 const REGISTER_DUST_RETRIES: u32 = 5;
 const REGISTER_DUST_BACKOFF: Duration = Duration::from_secs(6);
@@ -82,6 +81,8 @@ async fn run_async(args: DeployArgs, no_keychain: bool) -> Result<()> {
     // Cache directory for deployed addresses.
     let cache_path = deployment_cache_path(&project_root, &network.name);
 
+    let private_state_cfg = cfg.merged.private_state.clone();
+
     // Per-contract deploy.
     let mut report = DeployReport::default();
     for (name, section) in &target_sections {
@@ -93,6 +94,7 @@ async fn run_async(args: DeployArgs, no_keychain: bool) -> Result<()> {
             &synced,
             &cache_path,
             &args,
+            private_state_cfg.as_ref(),
         )
         .await;
         match outcome {
@@ -201,6 +203,7 @@ async fn deploy_one(
     synced: &chain::SyncedWallet,
     cache_path: &Path,
     args: &DeployArgs,
+    private_state_cfg: Option<&PrivateStateSection>,
 ) -> Result<ContractOutcome> {
     let contract_dir = contract_output_dir(project_root, name, section);
     if !contract_dir.exists() {
@@ -231,7 +234,13 @@ async fn deploy_one(
     }
 
     // Build providers + executable.
-    let providers = build_providers(session, &contract_dir).await?;
+    let providers = build_providers(
+        session,
+        &contract_dir,
+        project_root,
+        private_state_cfg,
+    )
+    .await?;
     let sentinels = build_deploy_sentinels(project_root, &session.network.name, session, synced)?;
     let constructor_args = build_constructor_args(section, &typed, &sentinels)?;
     let executable = Arc::new(
@@ -319,11 +328,19 @@ async fn deploy_one(
 /// Compose a `ContractProviders` bundle from the synced wallet
 /// session.  ZkConfig points at the contract's compactc output dir
 /// (where `keys/<circuit>.{prover,verifier}` live).
+///
+/// `private_state_cfg` and `project_root` drive the disk-backed
+/// private-state provider lookup. Pass `None` for `private_state_cfg`
+/// to fall back to the legacy in-memory provider; the same effect can
+/// be achieved with `[private_state] disabled = true` in the project
+/// config.
 pub(crate) async fn build_providers(
     session: &chain::WalletSession,
     contract_dir: &Path,
+    project_root: &Path,
+    private_state_cfg: Option<&PrivateStateSection>,
 ) -> Result<Arc<ErasedProviders>> {
-    let private_state = Arc::new(InMemoryPrivateStateProvider::new());
+    let private_state = wallet_private_state::build(project_root, private_state_cfg, session)?;
     let public_data = Arc::new(
         IndexerPublicDataProvider::new(&session.network.indexer_http)
             .map_err(|e| anyhow!("build IndexerPublicDataProvider: {e}"))?,

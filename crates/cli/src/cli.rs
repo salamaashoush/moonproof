@@ -537,6 +537,58 @@ pub enum WalletCommand {
     Coins(WalletCoinsArgs),
     /// Manage the project-level [dev.accounts] aliases.
     Account(WalletAccountArgs),
+    /// Sync the wallet against the indexer and persist a snapshot to
+    /// the disk private-state store. Loads any prior snapshot,
+    /// resumes sync, saves the updated snapshot. Other commands
+    /// (balance/transfer/deploy/...) re-sync from scratch on every
+    /// run; this is the explicit "fetch + persist" path for callers
+    /// that want to warm the cache.
+    Sync(WalletSyncArgs),
+    /// List pending + finalized transactions recorded by prior
+    /// submissions in the disk store.
+    Pending(WalletPendingArgs),
+    /// List transaction-history entries recorded by prior
+    /// submissions in the disk store.
+    History(WalletHistoryArgs),
+}
+
+#[derive(Debug, Args)]
+pub struct WalletPendingArgs {
+    #[arg(long)]
+    pub keystore: Option<String>,
+    #[arg(long)]
+    pub network: Option<String>,
+    /// Filter to only entries still in flight (no chain result yet).
+    #[arg(long)]
+    pub only_pending: bool,
+    /// Emit JSON instead of human text.
+    #[arg(long)]
+    pub json: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct WalletHistoryArgs {
+    #[arg(long)]
+    pub keystore: Option<String>,
+    #[arg(long)]
+    pub network: Option<String>,
+    /// Emit JSON instead of human text.
+    #[arg(long)]
+    pub json: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct WalletSyncArgs {
+    /// Keystore name; defaults to `[wallet] default_keystore`.
+    #[arg(long)]
+    pub keystore: Option<String>,
+    /// Network preset name from `[networks.<name>]`. Defaults to
+    /// `[dev] default_network`.
+    #[arg(long)]
+    pub network: Option<String>,
+    /// Emit a JSON summary of the synced state instead of human text.
+    #[arg(long)]
+    pub json: bool,
 }
 
 #[derive(Debug, Args)]
