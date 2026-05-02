@@ -431,6 +431,26 @@ pub struct InitArgs {
     /// "counter" ships per language.
     #[arg(long = "template", default_value = "counter")]
     pub template: String,
+
+    /// Git ref (tag, branch, or commit) to fetch templates from.
+    /// Defaults to `main`.
+    #[arg(long = "ref")]
+    pub git_ref: Option<String>,
+
+    /// Override the git source URL templates are fetched from.
+    /// Defaults to the canonical moonproof repo on GitHub.
+    #[arg(long)]
+    pub source: Option<String>,
+
+    /// Skip the GitHub fetch and use the templates compiled into
+    /// this CLI binary. Useful offline or in air-gapped CI.
+    #[arg(long)]
+    pub offline: bool,
+
+    /// Use templates from a local directory instead of GitHub or
+    /// the bundled set. Path must follow `<dir>/<language>/<template>/`.
+    #[arg(long = "local-templates")]
+    pub local_templates: Option<PathBuf>,
 }
 
 // ---------- dev ----------

@@ -13,7 +13,7 @@ mod deploy;
 mod dev;
 mod doctor;
 mod faucet;
-mod init;
+pub mod init;
 mod keystore;
 mod toolchain;
 mod version;

@@ -1,0 +1,6 @@
+.moonproof/
+*.key
+*.password
+*mnemonic*
+keystores/
+target/

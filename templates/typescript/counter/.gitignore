@@ -1,0 +1,7 @@
+.moonproof/
+*.key
+*.password
+*mnemonic*
+keystores/
+target/
+node_modules/

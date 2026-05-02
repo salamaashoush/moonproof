@@ -26,6 +26,11 @@ moonproof-witness-adapters = { workspace = true }
 moonproof-harness = { workspace = true }
 moonproof-config = { workspace = true }
 moonproof-utils = { workspace = true }
+
+# Bundled templates for `moonproof init` — embeds the
+# `crates/cli/templates/` tree at compile time so the binary is
+# self-contained.
+include_dir = "0.7"
 notify = { workspace = true }
 midnight-zswap = { workspace = true }
 midnight-transient-crypto = { workspace = true }

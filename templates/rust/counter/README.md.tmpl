@@ -1,0 +1,40 @@
+# {{name}}
+
+Rust project scaffolded by `moonproof init`.
+
+## Quickstart
+
+```bash
+moonproof dev start
+moonproof wallet new dev
+moonproof faucet --keystore dev
+```
+
+## Testing
+
+Two test paths ship out of the box:
+
+### Fast: in-process circuit simulation
+
+`tests/circuit_simulation.rs` runs the contract's circuits via
+`moonproof_simulator::CircuitSimulator` — no docker, no proving,
+no network. Drives the IR interpreter directly against the
+contract's in-memory state.
+
+```bash
+cargo test
+```
+
+### Full: live-harness integration
+
+`tests/sandbox_integration.rs` spins up an isolated node +
+indexer + proof-server stack via `moonproof_harness::Sandbox`,
+deploys the contract, and exercises calls end-to-end. Marked
+`#[ignore]` so the default `cargo test` skips it; opt in with:
+
+```bash
+cargo test -- --ignored
+```
+
+The sandbox uses UUID-suffixed container names + ephemeral host
+ports so parallel runs don't collide.

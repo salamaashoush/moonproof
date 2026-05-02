@@ -1,0 +1,127 @@
+//! Walk a template directory and emit it into a fresh project,
+//! substituting `{{var}}` placeholders inside files whose name ends
+//! in `.tmpl`. Non-templated files copy verbatim (binary-safe).
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use anyhow::{Context, Result};
+
+#[derive(Debug, Clone)]
+pub struct Vars {
+    pub name: String,
+    pub language: String,
+    pub moonproof_version: String,
+    pub moonproof_repo: String,
+    pub moonproof_ref: String,
+}
+
+pub fn render_tree(src_root: &Path, dst_root: &Path, vars: &Vars) -> Result<()> {
+    fs::create_dir_all(dst_root)
+        .with_context(|| format!("create project dir {}", dst_root.display()))?;
+    visit(src_root, src_root, dst_root, vars)
+}
+
+fn visit(root: &Path, current: &Path, dst_root: &Path, vars: &Vars) -> Result<()> {
+    for entry in fs::read_dir(current)
+        .with_context(|| format!("read template dir {}", current.display()))?
+    {
+        let entry = entry?;
+        let path = entry.path();
+        let rel = path
+            .strip_prefix(root)
+            .expect("read_dir entries are children of `root`");
+        let file_type = entry.file_type()?;
+        if file_type.is_dir() {
+            let target = dst_root.join(rel);
+            fs::create_dir_all(&target)
+                .with_context(|| format!("create dir {}", target.display()))?;
+            visit(root, &path, dst_root, vars)?;
+        } else if file_type.is_file() {
+            render_file(&path, rel, dst_root, vars)?;
+        }
+    }
+    Ok(())
+}
+
+fn render_file(src: &Path, rel: &Path, dst_root: &Path, vars: &Vars) -> Result<()> {
+    let target_rel = strip_tmpl_suffix(rel);
+    let target = dst_root.join(&target_rel);
+    if let Some(parent) = target.parent() {
+        fs::create_dir_all(parent)
+            .with_context(|| format!("create parent dir {}", parent.display()))?;
+    }
+    let bytes =
+        fs::read(src).with_context(|| format!("read template file {}", src.display()))?;
+    let is_template = rel.extension().and_then(|s| s.to_str()) == Some("tmpl");
+    if is_template {
+        let text = std::str::from_utf8(&bytes)
+            .with_context(|| format!("template {} is not valid UTF-8", src.display()))?;
+        let rendered = substitute(text, vars);
+        fs::write(&target, rendered)
+            .with_context(|| format!("write {}", target.display()))?;
+    } else {
+        fs::write(&target, &bytes)
+            .with_context(|| format!("write {}", target.display()))?;
+    }
+    Ok(())
+}
+
+fn strip_tmpl_suffix(path: &Path) -> PathBuf {
+    let s = path.to_string_lossy();
+    s.strip_suffix(".tmpl")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| path.to_path_buf())
+}
+
+fn substitute(input: &str, vars: &Vars) -> String {
+    input
+        .replace("{{name}}", &vars.name)
+        .replace("{{language}}", &vars.language)
+        .replace("{{moonproof_version}}", &vars.moonproof_version)
+        .replace("{{moonproof_repo}}", &vars.moonproof_repo)
+        .replace("{{moonproof_ref}}", &vars.moonproof_ref)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn vars() -> Vars {
+        Vars {
+            name: "demo".into(),
+            language: "rust".into(),
+            moonproof_version: "0.1.0".into(),
+            moonproof_repo: "https://github.com/salamaashoush/moonproof.git".into(),
+            moonproof_ref: "main".into(),
+        }
+    }
+
+    #[test]
+    fn substitute_replaces_known_vars_only() {
+        let out = substitute(
+            "name={{name}} lang={{language}} ver={{moonproof_version}} unknown={{other}}",
+            &vars(),
+        );
+        assert_eq!(
+            out,
+            "name=demo lang=rust ver=0.1.0 unknown={{other}}"
+        );
+    }
+
+    #[test]
+    fn strip_tmpl_drops_only_the_suffix() {
+        assert_eq!(
+            strip_tmpl_suffix(Path::new("Cargo.toml.tmpl")),
+            PathBuf::from("Cargo.toml")
+        );
+        assert_eq!(
+            strip_tmpl_suffix(Path::new("src/main.rs")),
+            PathBuf::from("src/main.rs")
+        );
+        assert_eq!(
+            strip_tmpl_suffix(Path::new("foo.tmpl.bak")),
+            PathBuf::from("foo.tmpl.bak")
+        );
+    }
+}
