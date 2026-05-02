@@ -217,6 +217,45 @@ pub enum ContractCommand {
     Read(ContractReadArgs),
     /// List contracts cached at `.moonproof/deployments/<network>.toml`.
     List(ContractListArgs),
+    /// Submit a pre-built transaction emitted by `contract call
+    /// --emit-{proven,balanced}-tx` (or any tagged-serialized
+    /// `ProvenTx` / `FinalizedTx`). Closes the offline-build loop:
+    /// build on one machine, prove on another, submit from a third.
+    Submit(ContractSubmitArgs),
+}
+
+#[derive(Debug, Args)]
+pub struct ContractSubmitArgs {
+    /// Path to a tagged-serialized transaction file. Use `-` for stdin.
+    pub file: String,
+    /// What stage the input is at. `finalized` (default) is the
+    /// post-balance form `--emit-tx` produces — submitted as-is.
+    /// `proven` is the post-prove, pre-balance form `--emit-proven-tx`
+    /// produces — needs the wallet to fee-balance before submission.
+    #[arg(long, value_enum, default_value_t = SubmitStage::Finalized)]
+    pub stage: SubmitStage,
+    /// Network preset.
+    #[arg(long)]
+    pub network: Option<String>,
+    /// Keystore name. Required when `--stage proven` since balancing
+    /// needs the wallet's dust + zswap secrets. Optional for
+    /// `--stage finalized` (used only to scope the chain connection;
+    /// any keystore works).
+    #[arg(long)]
+    pub keystore: Option<String>,
+    /// JSON output.
+    #[arg(long)]
+    pub json: bool,
+}
+
+#[derive(Debug, Default, Clone, Copy, ValueEnum)]
+#[value(rename_all = "kebab-case")]
+pub enum SubmitStage {
+    /// Tagged `ProvenTx` — runs balance + submit + wait.
+    Proven,
+    /// Tagged `FinalizedTx` — submits as-is + waits.
+    #[default]
+    Finalized,
 }
 
 #[derive(Debug, Args)]
@@ -1461,6 +1500,47 @@ mod tests {
         };
         assert_eq!(args.name, "alice");
         assert_eq!(args.mnemonic.as_deref(), Some("abandon ... art"));
+    }
+
+    #[test]
+    fn contract_submit_parses_with_default_stage() {
+        let cli = Cli::try_parse_from(["moonproof", "contract", "submit", "tx.bin"]).unwrap();
+        let Command::Contract(ContractArgs {
+            command: ContractCommand::Submit(args),
+        }) = cli.command
+        else {
+            panic!()
+        };
+        assert_eq!(args.file, "tx.bin");
+        assert!(matches!(args.stage, SubmitStage::Finalized));
+        assert!(args.keystore.is_none());
+        assert!(!args.json);
+    }
+
+    #[test]
+    fn contract_submit_parses_with_proven_stage() {
+        let cli = Cli::try_parse_from([
+            "moonproof",
+            "contract",
+            "submit",
+            "pt.bin",
+            "--stage",
+            "proven",
+            "--keystore",
+            "submitter",
+            "--json",
+        ])
+        .unwrap();
+        let Command::Contract(ContractArgs {
+            command: ContractCommand::Submit(args),
+        }) = cli.command
+        else {
+            panic!()
+        };
+        assert_eq!(args.file, "pt.bin");
+        assert!(matches!(args.stage, SubmitStage::Proven));
+        assert_eq!(args.keystore.as_deref(), Some("submitter"));
+        assert!(args.json);
     }
 
     #[test]

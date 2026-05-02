@@ -4,6 +4,7 @@ mod call;
 mod list;
 mod read;
 mod scaffold;
+mod submit;
 
 use anyhow::Result;
 
@@ -15,5 +16,6 @@ pub fn run(args: ContractArgs) -> Result<()> {
         ContractCommand::Call(a) => call::run(a),
         ContractCommand::Read(a) => read::run(a),
         ContractCommand::List(a) => list::run(a),
+        ContractCommand::Submit(a) => submit::run(a),
     }
 }
