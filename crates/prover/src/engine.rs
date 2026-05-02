@@ -235,6 +235,165 @@ impl ProverEngine {
         })
     }
 
+    /// Generate a proof for a tagged-serialized
+    /// `(ProofPreimageVersioned, Option<ProvingKeyMaterial>, Option<Fr>)`
+    /// payload — the same wire format the standalone proof-server's
+    /// `/prove` endpoint accepts. Returns the tagged-serialized
+    /// `ProofVersioned::V2`.
+    pub async fn prove_serialized_preimage(
+        self: &Arc<Self>,
+        body: &[u8],
+    ) -> Result<Vec<u8>, ProverError> {
+        use midnight_transient_crypto::proofs::Proof;
+
+        let parsed = tagged_deserialize::<(
+            crate::versioned::ProofPreimageVersioned,
+            Option<ProvingKeyMaterial>,
+            Option<Fr>,
+        )>(body);
+
+        let (ppi_versioned, key_material, binding_input) = match parsed {
+            Ok(v) => v,
+            Err(e) => {
+                return Err(ProverError::Proving(format!(
+                    "parse tagged prove payload: {e}"
+                )))
+            }
+        };
+
+        let preimage = ppi_versioned.inner().clone();
+        let result = self
+            .prove_preimage(&preimage, key_material, binding_input)
+            .await?;
+        let proof_versioned = crate::versioned::ProofVersioned::V2(Proof(result.proof));
+        let mut out = Vec::with_capacity(8192);
+        tagged_serialize(&proof_versioned, &mut out).map_err(|e| {
+            ProverError::Proving(format!("serialize ProofVersioned: {e}"))
+        })?;
+        Ok(out)
+    }
+
+    /// Check a tagged-serialized
+    /// `(ProofPreimageVersioned, Option<WrappedIr>)` payload — same
+    /// wire format the standalone proof-server's `/check` endpoint
+    /// accepts. Returns the public-input list as decimal strings
+    /// (`None` for unconstrained inputs) so dApps over IPC can
+    /// faithfully reconstruct the values without losing precision.
+    ///
+    /// When the dApp supplies no `WrappedIr`, the wallet falls back
+    /// to the built-in ZSwap/Dust resolver to fetch the matching IR
+    /// from cache.
+    pub async fn check_serialized_preimage(
+        &self,
+        body: &[u8],
+    ) -> Result<Vec<Option<String>>, ProverError> {
+        use crate::WrappedIr;
+
+        let parsed =
+            tagged_deserialize::<(crate::versioned::ProofPreimageVersioned, Option<WrappedIr>)>(body);
+        let (ppi_versioned, wrapped_ir) = match parsed {
+            Ok(v) => v,
+            Err(e) => {
+                return Err(ProverError::Proving(format!(
+                    "parse tagged check payload: {e}"
+                )))
+            }
+        };
+
+        let preimage = ppi_versioned.inner().clone();
+        let ir = if let Some(WrappedIr(ir_bytes)) = wrapped_ir {
+            crate::versioned_ir::parse_zkir_tagged(&ir_bytes)?
+        } else {
+            let builtin = BuiltinResolver::new()
+                .map_err(|e| ProverError::Proving(format!("init builtin resolver: {e}")))?;
+            let material = builtin
+                .resolve_key(preimage.key_location.clone())
+                .await
+                .map_err(|e| ProverError::Proving(format!("resolve key for check: {e}")))?
+                .ok_or_else(|| {
+                    ProverError::Proving(format!(
+                        "no IR / key material for key_location '{}'",
+                        preimage.key_location.0
+                    ))
+                })?;
+            crate::versioned_ir::parse_zkir_tagged(&material.ir_source)?
+        };
+        let inputs = Self::check_preimage(&ir, &preimage)?;
+        Ok(inputs
+            .into_iter()
+            .map(|opt| opt.map(|n| n.to_string()))
+            .collect())
+    }
+
+    /// Like [`Self::prove_serialized_preimage`] but accepts an
+    /// out-of-band [`ProvingKeyMaterial`] override + an explicit
+    /// binding input. Used by the dApp connectivity bridge so
+    /// dApps can hand the wallet contract-specific keys at prove
+    /// time (mirrors midnight-js's `KeyMaterialProvider.getProverKey`
+    /// callback shape).
+    ///
+    /// `body` carries only the tagged-serialized
+    /// `ProofPreimageVersioned`. When `key_material` is `None`, the
+    /// wallet falls back to its `BuiltinResolver` (ZSwap / Dust
+    /// circuits).
+    pub async fn prove_with_optional_keys(
+        self: &Arc<Self>,
+        body: &[u8],
+        key_material: Option<ProvingKeyMaterial>,
+        binding_input: Option<Fr>,
+    ) -> Result<Vec<u8>, ProverError> {
+        use midnight_transient_crypto::proofs::Proof;
+
+        let ppi_versioned: crate::versioned::ProofPreimageVersioned =
+            tagged_deserialize(body)
+                .map_err(|e| ProverError::Proving(format!("parse preimage: {e}")))?;
+        let preimage = ppi_versioned.inner().clone();
+        let result = self
+            .prove_preimage(&preimage, key_material, binding_input)
+            .await?;
+        let proof_versioned = crate::versioned::ProofVersioned::V2(Proof(result.proof));
+        let mut out = Vec::with_capacity(8192);
+        tagged_serialize(&proof_versioned, &mut out).map_err(|e| {
+            ProverError::Proving(format!("serialize ProofVersioned: {e}"))
+        })?;
+        Ok(out)
+    }
+
+    /// Like [`Self::check_serialized_preimage`] but accepts an
+    /// out-of-band [`ProvingKeyMaterial`] override. The IR comes
+    /// from `key_material.ir_source` when supplied; otherwise
+    /// falls back to the built-in resolver.
+    pub async fn check_with_optional_keys(
+        &self,
+        body: &[u8],
+        key_material: Option<ProvingKeyMaterial>,
+    ) -> Result<Vec<Option<String>>, ProverError> {
+        let ppi_versioned: crate::versioned::ProofPreimageVersioned =
+            tagged_deserialize(body)
+                .map_err(|e| ProverError::Proving(format!("parse preimage: {e}")))?;
+        let preimage = ppi_versioned.inner().clone();
+
+        let ir = if let Some(km) = &key_material {
+            crate::versioned_ir::parse_zkir_tagged(&km.ir_source)?
+        } else {
+            let builtin = BuiltinResolver::new()
+                .map_err(|e| ProverError::Proving(format!("init builtin resolver: {e}")))?;
+            let material = builtin
+                .resolve_key(preimage.key_location.clone())
+                .await
+                .map_err(|e| ProverError::Proving(format!("resolve key for check: {e}")))?
+                .ok_or_else(|| {
+                    ProverError::Proving(format!(
+                        "no IR / key material for key_location '{}'",
+                        preimage.key_location.0
+                    ))
+                })?;
+            crate::versioned_ir::parse_zkir_tagged(&material.ir_source)?
+        };
+        let inputs = Self::check_preimage(&ir, &preimage)?;
+        Ok(inputs.into_iter().map(|opt| opt.map(|n| n.to_string())).collect())
+    }
+
     /// Convenience: parse ZKIR JSON, compute k, and check the circuit.
     ///
     /// Returns the `VersionedIr` and its k value.

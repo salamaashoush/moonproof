@@ -369,7 +369,7 @@ impl From<RustFinalizedTxData> for FinalizedTxData {
             block_timestamp_ms: v.block_timestamp_ms,
             block_author: v.block_author,
             indexer_id: v.indexer_id,
-            protocol_version: v.protocol_version,
+            protocol_version: v.protocol_version.0,
             status: v.status.into(),
             segment_status_map: v.segment_status_map.map(|m| {
                 m.into_iter()

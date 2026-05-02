@@ -104,4 +104,37 @@ impl FundedTestWallet {
             .viewing_key_bech32m()
             .map_err(|e| Error::from_reason(e.to_string()))
     }
+
+    /// Sign arbitrary data with the wallet's NightExternal signing
+    /// key. Mirrors `@midnight-ntwrk/dapp-connector-api`'s `signData`
+    /// — the wallet decodes `data` using `encoding`
+    /// (`"hex" | "base64" | "text"`), signs the resulting bytes via
+    /// Schnorr, returns hex-encoded `data`, `signature`, and
+    /// `verifyingKey`.
+    #[napi]
+    pub fn sign_data(&self, data: String, encoding: Option<String>) -> Result<SignedDataOutput> {
+        let enc = moonproof_wallet::DataEncoding::from_label(
+            encoding.as_deref().unwrap_or("text"),
+        );
+        let bytes = enc
+            .decode(&data)
+            .map_err(|e| Error::from_reason(format!("decode signData payload: {e}")))?;
+        let out = moonproof_wallet::sign_data(&self.inner.signing_key, &bytes)
+            .map_err(|e| Error::from_reason(format!("sign_data: {e}")))?;
+        Ok(SignedDataOutput {
+            data: out.data_hex,
+            signature: out.signature_hex,
+            verifying_key: out.verifying_key_hex,
+        })
+    }
+}
+
+#[napi(object)]
+pub struct SignedDataOutput {
+    /// Hex of the bytes that were signed.
+    pub data: String,
+    /// Hex of the Schnorr signature.
+    pub signature: String,
+    /// Hex of the verifying key.
+    pub verifying_key: String,
 }

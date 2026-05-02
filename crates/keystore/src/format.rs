@@ -370,6 +370,12 @@ pub fn write_atomic(path: &Path, file: &KeystoreFile) -> Result<()> {
     tmp.write_all(&bytes)?;
     tmp.flush()?;
 
+    // Force the tmp file's contents to disk before the rename. On
+    // Android (and any abrupt process kill / power loss) the rename
+    // would otherwise commit a directory entry that points at a
+    // file whose data hasn't yet hit the storage device.
+    tmp.as_file().sync_all()?;
+
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
@@ -378,6 +384,26 @@ pub fn write_atomic(path: &Path, file: &KeystoreFile) -> Result<()> {
     }
 
     tmp.persist(path).map_err(|e| Error::Io(e.error))?;
+
+    // POSIX guarantees `rename` is atomic but the directory entry
+    // update isn't durable until the parent dir is fsynced. Without
+    // this, a crash between rename and the eventual dir flush would
+    // leave the keystore "missing" on the next boot even though
+    // the data file is intact.
+    sync_directory(dir)?;
+    Ok(())
+}
+
+/// Fsync the directory so the rename's directory-entry update is
+/// durable. No-op + ignored on platforms where opening a directory
+/// for read isn't supported (Windows).
+#[allow(unused_variables)]
+fn sync_directory(dir: &Path) -> std::io::Result<()> {
+    #[cfg(unix)]
+    {
+        let f = std::fs::File::open(dir)?;
+        f.sync_all()?;
+    }
     Ok(())
 }
 

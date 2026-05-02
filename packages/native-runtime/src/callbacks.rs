@@ -1850,7 +1850,7 @@ fn finalized_from_json(s: &str) -> RtResult<RtFinalizedTxData> {
         block_timestamp_ms: dto.block_timestamp_ms,
         block_author: dto.block_author,
         indexer_id: dto.indexer_id,
-        protocol_version: dto.protocol_version,
+        protocol_version: moonproof_wallet::ProtocolVersion(dto.protocol_version),
         status,
         segment_status_map,
         fees: moonproof_runtime::types::Fees {

@@ -1095,7 +1095,7 @@ fn finalized_to_rust(v: FinalizedTxData) -> RuntimeResult<moonproof_runtime::Fin
         block_timestamp_ms: v.block_timestamp_ms,
         block_author: v.block_author,
         indexer_id: v.indexer_id,
-        protocol_version: v.protocol_version,
+        protocol_version: moonproof_wallet::ProtocolVersion(v.protocol_version),
         status,
         segment_status_map,
         fees: moonproof_runtime::Fees {
