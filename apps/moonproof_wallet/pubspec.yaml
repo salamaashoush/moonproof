@@ -31,15 +31,27 @@ dependencies:
   flutter:
     sdk: flutter
 
-  # The following adds the Cupertino Icons font to your application.
-  # Use with the CupertinoIcons class for iOS style icons.
   cupertino_icons: ^1.0.8
 
-  # Moonproof Flutter SDK — keystore / wallet / runtime / prover / indexer
-  # bridge over the Rust core. Path-dep against the in-repo package; the
+  # Moonproof Flutter SDK — keystore / wallet / prover / indexer bridge
+  # over the Rust core. Path-dep against the in-repo package; the
   # external pub.dev release will swap to a versioned dep.
   moonproof_sdk:
     path: ../../crates/moonproof_sdk
+
+  # Reactive state management — Riverpod was picked over Bloc/Provider
+  # for its testability and structured-async integration. Providers
+  # plug into `Stream<T>` / `Future<T>` directly, so the Rust-side
+  # `Stream<SyncEvent>` flowing across flutter_rust_bridge maps onto
+  # `StreamProvider` with no glue layer.
+  flutter_riverpod: ^2.5.1
+
+  # Declarative navigation. Drives onboarding → wallets → home flows
+  # plus the deep-link entry point for the dApp connector flow.
+  go_router: ^14.2.7
+
+  # QR code rendering for the Receive screen.
+  qr_flutter: ^4.1.0
 
 dev_dependencies:
   flutter_test:
