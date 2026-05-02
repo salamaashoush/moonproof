@@ -4,7 +4,9 @@ import 'package:go_router/go_router.dart';
 import 'package:moonproof_wallet_bridge/moonproof_wallet_bridge.dart';
 
 import '../state/error_messages.dart';
+import '../state/ui_prefs_state.dart';
 import '../state/wallet_state.dart';
+import '../widgets/biometric.dart';
 
 class SettingsView extends ConsumerWidget {
   const SettingsView({super.key});
@@ -39,6 +41,14 @@ class SettingsView extends ConsumerWidget {
           const Divider(height: 1),
           const _ProvingBackendTile(),
 
+          _SectionHeader(title: 'Appearance'),
+          const _ThemeModeTile(),
+
+          _SectionHeader(title: 'Security'),
+          const _AutoLockTile(),
+          const Divider(height: 1),
+          const _BiometricTile(),
+
           _SectionHeader(title: 'Wallet'),
           const _RevealSeedTile(),
           const Divider(height: 1),
@@ -46,36 +56,36 @@ class SettingsView extends ConsumerWidget {
           const Divider(height: 1),
           ListTile(
             leading: const Icon(Icons.lock_outline),
-            title: const Text('Lock wallet'),
-            subtitle:
-                const Text('Returns to the wallets list. Re-unlock with your password.'),
+            title: const Text('Lock now'),
+            subtitle: const Text(
+              'Drops the in-memory seed + signing keys. Re-enter the '
+              'keystore password (or biometric) to resume.',
+            ),
             onTap: () async {
               await ref.read(walletActionsProvider).lock();
+              if (context.mounted) context.go('/lock');
+            },
+          ),
+          const Divider(height: 1),
+          ListTile(
+            leading: const Icon(Icons.swap_horiz),
+            title: const Text('Switch wallet'),
+            subtitle: const Text(
+              'Drops the in-memory session and returns to the wallets list. '
+              'Re-unlock from there with the keystore password.',
+            ),
+            onTap: () async {
+              await ref.read(walletActionsProvider).switchWallet();
               if (context.mounted) context.go('/wallets');
             },
           ),
           const Divider(height: 1),
           const _ForgetWalletTile(),
 
-          _SectionHeader(title: 'Diagnostics'),
-          ListTile(
-            leading: const Icon(Icons.terminal),
-            title: const Text('Developer console'),
-            subtitle:
-                const Text('Live tracing logs from the SDK — sync events, indexer, prover.'),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => context.go('/home/devconsole'),
-          ),
-          const Divider(height: 1),
-          ListTile(
-            leading: const Icon(Icons.bug_report_outlined),
-            title: const Text('System diagnostics'),
-            subtitle:
-                const Text('Paths, sizes, version — non-secret, safe to share.'),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => _showDiagnosticsSheet(context),
-          ),
-          const Divider(height: 1),
+          _SectionHeader(title: 'dApp connections'),
+          const _ConnectedDappsTile(),
+
+          _SectionHeader(title: 'About'),
           ListTile(
             leading: const Icon(Icons.info_outline),
             title: const Text('About Moonproof'),
@@ -193,7 +203,8 @@ class _ForgetWalletTile extends ConsumerWidget {
                 ),
               );
               if (ok != true) return;
-              await ref.read(walletActionsProvider).lock();
+              await BiometricGate.clearStoredPassword(keystoreName: activeName);
+              await ref.read(walletActionsProvider).switchWallet();
               await ref.read(walletListProvider.notifier).delete(activeName);
               if (context.mounted) context.go('/wallets');
             },
@@ -450,154 +461,6 @@ class _ChangePasswordSheetState extends State<_ChangePasswordSheet> {
       ),
     );
   }
-}
-
-Future<void> _showDiagnosticsSheet(BuildContext context) async {
-  await showModalBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    showDragHandle: true,
-    builder: (_) => const _DiagnosticsSheet(),
-  );
-}
-
-class _DiagnosticsSheet extends StatefulWidget {
-  const _DiagnosticsSheet();
-
-  @override
-  State<_DiagnosticsSheet> createState() => _DiagnosticsSheetState();
-}
-
-class _DiagnosticsSheetState extends State<_DiagnosticsSheet> {
-  Diagnostics? _diag;
-  String? _error;
-
-  @override
-  void initState() {
-    super.initState();
-    _load();
-  }
-
-  Future<void> _load() async {
-    try {
-      final d = await readDiagnostics();
-      if (!mounted) return;
-      setState(() => _diag = d);
-    } on Object catch (e) {
-      if (!mounted) return;
-      setState(() => _error = '$e');
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final d = _diag;
-    return SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text('System diagnostics', style: theme.textTheme.titleLarge),
-            const SizedBox(height: 16),
-            if (_error != null)
-              Text(_error!, style: TextStyle(color: theme.colorScheme.error))
-            else if (d == null)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 24),
-                child: Center(child: CircularProgressIndicator()),
-              )
-            else
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxHeight: 480),
-                child: SingleChildScrollView(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      _DiagRow('SDK version', d.sdkVersion),
-                      _DiagRow(
-                        'Build',
-                        d.gitCommit.isEmpty
-                            ? d.buildProfile
-                            : '${d.buildProfile} · ${d.gitCommit}',
-                      ),
-                      const Divider(),
-                      _DiagRow('Keystore dir', d.keystoreDir),
-                      _DiagRow(
-                        'wallet.redb',
-                        '${_fmtBytes(d.walletRedbBytes)} · ${d.walletRedbPath}',
-                      ),
-                      _DiagRow(
-                        'address-book.json',
-                        '${_fmtBytes(d.addressBookBytes)} · ${d.addressBookPath}',
-                      ),
-                      _DiagRow(
-                        'custom-networks.json',
-                        '${_fmtBytes(d.customNetworksBytes)} · ${d.customNetworksPath}',
-                      ),
-                      _DiagRow(
-                        'proving-backend.json',
-                        '${_fmtBytes(d.provingBackendBytes)} · ${d.provingBackendPath}',
-                      ),
-                      const Divider(),
-                      _DiagRow(
-                        'Midnight SRS dir',
-                        '${_fmtBytes(d.midnightDataBytes)} · ${d.midnightDataDir}',
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _DiagRow extends StatelessWidget {
-  const _DiagRow(this.label, this.value);
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 12,
-              color: theme.colorScheme.outline,
-              fontWeight: FontWeight.w500,
-            ),
-          ),
-          SelectableText(
-            value,
-            style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-String _fmtBytes(int? bytes) {
-  if (bytes == null) return '—';
-  if (bytes < 1024) return '$bytes B';
-  if (bytes < 1024 * 1024) {
-    return '${(bytes / 1024).toStringAsFixed(1)} KB';
-  }
-  if (bytes < 1024 * 1024 * 1024) {
-    return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
-  }
-  return '${(bytes / (1024 * 1024 * 1024)).toStringAsFixed(2)} GB';
 }
 
 /// Persistent proving-backend toggle. Local proving works today; the
@@ -1171,6 +1034,376 @@ class _AddCustomNetworkFormState extends ConsumerState<_AddCustomNetworkForm> {
                   ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
                   : const Text('Save'),
             ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Appearance + Security tiles
+// ---------------------------------------------------------------------------
+
+class _ThemeModeTile extends ConsumerWidget {
+  const _ThemeModeTile();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final prefs = ref.watch(uiPrefsProvider).value;
+    final mode = prefs?.themeMode ?? 'system';
+    return ListTile(
+      leading: const Icon(Icons.brightness_6_outlined),
+      title: const Text('Theme'),
+      subtitle: Text(_label(mode)),
+      trailing: const Icon(Icons.chevron_right),
+      onTap: () => showModalBottomSheet<void>(
+        context: context,
+        showDragHandle: true,
+        builder: (_) => const _ThemeModeSheet(),
+      ),
+    );
+  }
+
+  static String _label(String m) {
+    switch (m) {
+      case 'light':
+        return 'Light';
+      case 'dark':
+        return 'Dark';
+      default:
+        return 'System default';
+    }
+  }
+}
+
+class _ThemeModeSheet extends ConsumerWidget {
+  const _ThemeModeSheet();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final prefs = ref.watch(uiPrefsProvider).value;
+    final current = prefs?.themeMode ?? 'system';
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: Text('Theme', style: Theme.of(context).textTheme.titleLarge),
+            ),
+            RadioGroup<String>(
+              groupValue: current,
+              onChanged: (v) async {
+                if (v == null) return;
+                await ref.read(uiPrefsProvider.notifier).setThemeMode(v);
+                if (context.mounted) Navigator.of(context).pop();
+              },
+              child: Column(
+                children: const [
+                  RadioListTile<String>(
+                    value: 'system',
+                    title: Text('System default'),
+                    subtitle: Text('Follows the OS appearance setting'),
+                    contentPadding: EdgeInsets.zero,
+                  ),
+                  RadioListTile<String>(
+                    value: 'light',
+                    title: Text('Light'),
+                    contentPadding: EdgeInsets.zero,
+                  ),
+                  RadioListTile<String>(
+                    value: 'dark',
+                    title: Text('Dark'),
+                    contentPadding: EdgeInsets.zero,
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _AutoLockTile extends ConsumerWidget {
+  const _AutoLockTile();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final prefs = ref.watch(uiPrefsProvider).value;
+    final minutes = prefs?.autoLockMinutes ?? 5;
+    return ListTile(
+      leading: const Icon(Icons.timer_outlined),
+      title: const Text('Auto-lock'),
+      subtitle: Text(_label(minutes)),
+      trailing: const Icon(Icons.chevron_right),
+      onTap: () => showModalBottomSheet<void>(
+        context: context,
+        showDragHandle: true,
+        builder: (_) => const _AutoLockSheet(),
+      ),
+    );
+  }
+
+  static String _label(int m) {
+    if (m <= 0) return 'Never';
+    if (m == 1) return 'After 1 minute idle';
+    return 'After $m minutes idle';
+  }
+}
+
+class _AutoLockSheet extends ConsumerWidget {
+  const _AutoLockSheet();
+
+  static const _choices = [
+    (1, '1 minute'),
+    (5, '5 minutes'),
+    (15, '15 minutes'),
+    (0, 'Never'),
+  ];
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final prefs = ref.watch(uiPrefsProvider).value;
+    final current = prefs?.autoLockMinutes ?? 5;
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: Text('Auto-lock',
+                  style: Theme.of(context).textTheme.titleLarge),
+            ),
+            Text(
+              'Locks the wallet after this many minutes of no input. '
+              'Tap a key, scroll, or move the pointer to keep it unlocked.',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(context).colorScheme.outline,
+                  ),
+            ),
+            const SizedBox(height: 8),
+            RadioGroup<int>(
+              groupValue: current,
+              onChanged: (v) async {
+                if (v == null) return;
+                await ref.read(uiPrefsProvider.notifier).setAutoLockMinutes(v);
+                if (context.mounted) Navigator.of(context).pop();
+              },
+              child: Column(
+                children: [
+                  for (final c in _choices)
+                    RadioListTile<int>(
+                      value: c.$1,
+                      title: Text(c.$2),
+                      contentPadding: EdgeInsets.zero,
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _BiometricTile extends ConsumerStatefulWidget {
+  const _BiometricTile();
+
+  @override
+  ConsumerState<_BiometricTile> createState() => _BiometricTileState();
+}
+
+class _BiometricTileState extends ConsumerState<_BiometricTile> {
+  bool? _supported;
+
+  @override
+  void initState() {
+    super.initState();
+    _probe();
+  }
+
+  Future<void> _probe() async {
+    final ok = await BiometricGate.isAvailable();
+    if (!mounted) return;
+    setState(() => _supported = ok);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final prefs = ref.watch(uiPrefsProvider).value;
+    final enabled = prefs?.biometricUnlock ?? false;
+    final supported = _supported;
+    return SwitchListTile(
+      secondary: const Icon(Icons.fingerprint),
+      title: const Text('Biometric unlock'),
+      subtitle: Text(supported == false
+          ? 'Not available on this device'
+          : 'Use Face ID / Touch ID / fingerprint to unlock without typing the password'),
+      value: enabled && (supported ?? true),
+      onChanged: supported == false
+          ? null
+          : (v) async {
+              if (v) {
+                final ok = await BiometricGate.authenticate(
+                  reason: 'Confirm to enable biometric unlock',
+                );
+                if (!ok) return;
+              } else {
+                await BiometricGate.clearAllStoredPasswords();
+              }
+              await ref.read(uiPrefsProvider.notifier).setBiometric(v);
+            },
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Connected dApps
+// ---------------------------------------------------------------------------
+
+class _ConnectedDappsTile extends StatelessWidget {
+  const _ConnectedDappsTile();
+
+  @override
+  Widget build(BuildContext context) {
+    return ListTile(
+      leading: const Icon(Icons.hub_outlined),
+      title: const Text('Connected dApps'),
+      subtitle: const Text(
+        'Origins that have been allowed to read addresses / balances. '
+        'Privileged calls always pop an approval prompt.',
+      ),
+      trailing: const Icon(Icons.chevron_right),
+      onTap: () => showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        showDragHandle: true,
+        builder: (_) => const _ConnectedDappsSheet(),
+      ),
+    );
+  }
+}
+
+class _ConnectedDappsSheet extends StatefulWidget {
+  const _ConnectedDappsSheet();
+
+  @override
+  State<_ConnectedDappsSheet> createState() => _ConnectedDappsSheetState();
+}
+
+class _ConnectedDappsSheetState extends State<_ConnectedDappsSheet> {
+  List<DappPermissionEntry>? _entries;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final list = await dappBridgeListPermissions();
+      if (!mounted) return;
+      setState(() => _entries = list);
+    } on Object catch (e) {
+      if (!mounted) return;
+      setState(() => _error = '$e');
+    }
+  }
+
+  Future<void> _revoke(String origin) async {
+    try {
+      await dappBridgeRevokeOrigin(origin: origin);
+      await _load();
+    } on Object catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Revoke failed: $e')),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: Text('Connected dApps', style: theme.textTheme.titleLarge),
+            ),
+            if (_error != null)
+              Text(_error!, style: TextStyle(color: theme.colorScheme.error))
+            else if (_entries == null)
+              const Center(child: Padding(
+                padding: EdgeInsets.all(24),
+                child: CircularProgressIndicator(),
+              ))
+            else if (_entries!.isEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 24),
+                child: Text(
+                  'No connected dApps yet.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: theme.colorScheme.outline),
+                ),
+              )
+            else
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 480),
+                child: ListView.separated(
+                  shrinkWrap: true,
+                  itemCount: _entries!.length,
+                  separatorBuilder: (_, _) => const Divider(height: 1),
+                  itemBuilder: (_, i) {
+                    final e = _entries![i];
+                    return ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(e.origin),
+                      subtitle: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'network: ${e.networkId} · since ${e.connectedAtIso.split("T").first}',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: theme.colorScheme.outline,
+                            ),
+                          ),
+                          if (e.allowedMethods.isNotEmpty)
+                            Text(
+                              'allowed: ${e.allowedMethods.join(", ")}',
+                              style: const TextStyle(
+                                fontSize: 11,
+                                fontFamily: 'monospace',
+                              ),
+                            ),
+                        ],
+                      ),
+                      trailing: TextButton(
+                        onPressed: () => _revoke(e.origin),
+                        child: const Text('Revoke'),
+                      ),
+                    );
+                  },
+                ),
+              ),
           ],
         ),
       ),

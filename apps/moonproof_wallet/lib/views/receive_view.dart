@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qr_flutter/qr_flutter.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../state/wallet_state.dart';
 import '../widgets/responsive.dart';
+import 'qr_scan_view.dart';
 
 class ReceiveView extends ConsumerStatefulWidget {
   const ReceiveView({super.key});
@@ -121,6 +123,19 @@ class _AddressPanel extends StatelessWidget {
                   icon: const Icon(Icons.copy),
                   label: const Text('Copy'),
                 ),
+                if (isMobilePlatform())
+                  OutlinedButton.icon(
+                    onPressed: disabled
+                        ? null
+                        : () => SharePlus.instance.share(
+                              ShareParams(
+                                text: value,
+                                subject: '$label address',
+                              ),
+                            ),
+                    icon: const Icon(Icons.share),
+                    label: const Text('Share'),
+                  ),
               ],
             ),
           ],

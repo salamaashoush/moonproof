@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -43,17 +44,33 @@ class WelcomeView extends StatelessWidget {
                 icon: const Icon(Icons.restore),
                 label: const Text('Restore from seed phrase'),
               ),
-              const SizedBox(height: 24),
-              Text(
-                'CLI keystores at ~/.config/moonproof/keystores show up automatically.',
-                textAlign: TextAlign.center,
-                style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.outline),
-              ),
+              if (_isDesktop) ...[
+                const SizedBox(height: 24),
+                Text(
+                  'CLI keystores at ~/.config/moonproof/keystores show up automatically.',
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.outline),
+                ),
+              ],
             ],
           ),
         ),
       ),
     );
+  }
+}
+
+/// `true` on Linux / macOS / Windows. Mobile + web hide CLI-keystore
+/// guidance because there's no on-device CLI to share state with.
+bool get _isDesktop {
+  if (kIsWeb) return false;
+  switch (defaultTargetPlatform) {
+    case TargetPlatform.linux:
+    case TargetPlatform.macOS:
+    case TargetPlatform.windows:
+      return true;
+    default:
+      return false;
   }
 }
 

@@ -69,10 +69,16 @@ class _DevConsoleViewState extends ConsumerState<DevConsoleView> {
       });
     }
 
+    final compactBtn = const VisualDensity(horizontal: -4, vertical: -4);
+    const compactConstraints = BoxConstraints(minWidth: 32, minHeight: 32);
+    const compactPad = EdgeInsets.all(4);
     final actions = [
       IconButton(
         tooltip: 'Copy all visible',
-        icon: const Icon(Icons.copy_all_outlined),
+        icon: const Icon(Icons.copy_all_outlined, size: 18),
+        visualDensity: compactBtn,
+        constraints: compactConstraints,
+        padding: compactPad,
         onPressed: () {
           final text = filtered
               .map((e) =>
@@ -86,40 +92,20 @@ class _DevConsoleViewState extends ConsumerState<DevConsoleView> {
       ),
       IconButton(
         tooltip: 'Clear',
-        icon: const Icon(Icons.delete_sweep_outlined),
+        icon: const Icon(Icons.delete_sweep_outlined, size: 18),
+        visualDensity: compactBtn,
+        constraints: compactConstraints,
+        padding: compactPad,
         onPressed: () => ref.read(devLogsProvider.notifier).clear(),
       ),
     ];
     if (widget.embedded) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Container(
-            padding: const EdgeInsets.fromLTRB(16, 12, 4, 8),
-            decoration: BoxDecoration(
-              border: Border(
-                bottom: BorderSide(color: theme.colorScheme.outlineVariant),
-              ),
-            ),
-            child: Row(
-              children: [
-                Icon(Icons.terminal, color: theme.colorScheme.tertiary),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    'Developer console',
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-                ...actions,
-              ],
-            ),
-          ),
-          Expanded(child: _buildBody(theme, filter, search, logs, filtered)),
-        ],
-      );
+      // Host (DevToolsOverlay) owns the panel chrome (title +
+      // segmented tabs + close). Render only the body — actions
+      // are inlined at the top of the body via [`_buildBody`]'s
+      // `trailingActions` slot, saving a full row of vertical
+      // padding on phones.
+      return _buildBody(theme, filter, search, logs, filtered, actions);
     }
     return Scaffold(
       appBar: AppBar(
@@ -136,34 +122,50 @@ class _DevConsoleViewState extends ConsumerState<DevConsoleView> {
     DevLogLevel filter,
     String search,
     List<DevLogEntry> logs,
-    List<DevLogEntry> filtered,
-  ) {
+    List<DevLogEntry> filtered, [
+    List<Widget> trailingActions = const [],
+  ]) {
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-          child: Wrap(
-            spacing: 8,
-            runSpacing: 8,
+          padding: const EdgeInsets.fromLTRB(12, 6, 8, 4),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              for (final f in DevLogLevel.values)
-                ChoiceChip(
-                  label: Text(f.label),
-                  selected: filter == f,
-                  onSelected: (_) =>
-                      ref.read(devLogLevelFilterProvider.notifier).state = f,
+              Expanded(
+                child: Wrap(
+                  spacing: 4,
+                  runSpacing: 4,
+                  children: [
+                    for (final f in DevLogLevel.values)
+                      ChoiceChip(
+                        label: Text(f.label),
+                        selected: filter == f,
+                        visualDensity: VisualDensity.compact,
+                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        labelStyle: const TextStyle(fontSize: 12),
+                        padding:
+                            const EdgeInsets.symmetric(horizontal: 6, vertical: 0),
+                        onSelected: (_) =>
+                            ref.read(devLogLevelFilterProvider.notifier).state = f,
+                      ),
+                  ],
                 ),
+              ),
+              ...trailingActions,
             ],
           ),
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
           child: TextField(
             decoration: const InputDecoration(
-              prefixIcon: Icon(Icons.search),
-              hintText: 'Filter by message / target',
+              prefixIcon: Icon(Icons.search, size: 18),
+              hintText: 'Filter logs',
               isDense: true,
+              contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 8),
             ),
+            style: const TextStyle(fontSize: 13),
             onChanged: (v) => ref.read(devLogSearchProvider.notifier).state = v,
           ),
         ),
@@ -213,53 +215,71 @@ class _LogRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colour = _levelColour(theme.colorScheme, entry.level);
+    final time = Text(
+      _fmtTime(entry.timestampMs.toInt()),
+      style: TextStyle(
+        fontFamily: 'monospace',
+        fontSize: 11,
+        color: theme.colorScheme.outline,
+      ),
+    );
+    final level = Text(
+      entry.level.toUpperCase(),
+      style: TextStyle(
+        fontFamily: 'monospace',
+        fontSize: 11,
+        fontWeight: FontWeight.w700,
+        color: colour,
+      ),
+    );
+    final target = Text(
+      entry.target,
+      style: TextStyle(
+        fontFamily: 'monospace',
+        fontSize: 11,
+        color: theme.colorScheme.primary,
+      ),
+      overflow: TextOverflow.ellipsis,
+    );
+    final message = SelectableText(
+      entry.message,
+      style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+    );
+
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(
-            width: 80,
-            child: Text(
-              _fmtTime(entry.timestampMs.toInt()),
-              style: TextStyle(
-                fontFamily: 'monospace',
-                fontSize: 11,
-                color: theme.colorScheme.outline,
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          // Below ~520 px the fixed-width header columns leave the
+          // message column with near-zero width, which triggers
+          // character-per-line wrapping. Stack header + message
+          // vertically instead.
+          final wide = constraints.maxWidth >= 520;
+          if (wide) {
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(width: 80, child: time),
+                SizedBox(width: 56, child: level),
+                SizedBox(width: 220, child: target),
+                Expanded(child: message),
+              ],
+            );
+          }
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Wrap(
+                spacing: 8,
+                runSpacing: 2,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [time, level, target],
               ),
-            ),
-          ),
-          SizedBox(
-            width: 56,
-            child: Text(
-              entry.level.toUpperCase(),
-              style: TextStyle(
-                fontFamily: 'monospace',
-                fontSize: 11,
-                fontWeight: FontWeight.w700,
-                color: colour,
-              ),
-            ),
-          ),
-          SizedBox(
-            width: 220,
-            child: Text(
-              entry.target,
-              style: TextStyle(
-                fontFamily: 'monospace',
-                fontSize: 11,
-                color: theme.colorScheme.primary,
-              ),
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-          Expanded(
-            child: SelectableText(
-              entry.message,
-              style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
-            ),
-          ),
-        ],
+              const SizedBox(height: 2),
+              message,
+            ],
+          );
+        },
       ),
     );
   }

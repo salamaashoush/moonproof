@@ -19,8 +19,16 @@ class HomeTopBar extends ConsumerWidget implements PreferredSizeWidget {
 
   final String activeWalletName;
 
+  /// Reserve the system status-bar inset so the bar doesn't sit
+  /// underneath the OS clock / notification icons. `preferredSize`
+  /// can't read MediaQuery — fall back to the first PlatformDispatcher
+  /// view's padding which Scaffold uses to lay the appBar out.
   @override
-  Size get preferredSize => const Size.fromHeight(64);
+  Size get preferredSize {
+    final view = WidgetsBinding.instance.platformDispatcher.views.first;
+    final topPx = view.padding.top / view.devicePixelRatio;
+    return Size.fromHeight(64 + topPx);
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -34,10 +42,16 @@ class HomeTopBar extends ConsumerWidget implements PreferredSizeWidget {
     final syncing = !reconnecting &&
         (balances is AsyncLoading || status == 'connecting');
     final compact = isCompact(context);
+    final topInset = MediaQuery.viewPaddingOf(context).top;
 
     return Container(
-      height: 64,
-      padding: EdgeInsets.symmetric(horizontal: compact ? 8 : 16),
+      height: 64 + topInset,
+      padding: EdgeInsets.fromLTRB(
+        compact ? 8 : 16,
+        topInset,
+        compact ? 8 : 16,
+        0,
+      ),
       decoration: BoxDecoration(
         color: theme.colorScheme.surface,
         border: Border(
@@ -66,12 +80,18 @@ class HomeTopBar extends ConsumerWidget implements PreferredSizeWidget {
           if (compact) ...[
             IconButton(
               tooltip: 'Receive',
-              icon: const Icon(Icons.arrow_downward),
+              icon: const Icon(Icons.arrow_downward, size: 20),
+              visualDensity: VisualDensity.compact,
+              padding: const EdgeInsets.all(6),
+              constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
               onPressed: () => context.go('/home/receive'),
             ),
             IconButton(
               tooltip: 'Send',
-              icon: const Icon(Icons.arrow_upward),
+              icon: const Icon(Icons.arrow_upward, size: 20),
+              visualDensity: VisualDensity.compact,
+              padding: const EdgeInsets.all(6),
+              constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
               onPressed: online ? () => context.go('/home/send') : null,
             ),
           ] else ...[
@@ -251,13 +271,13 @@ class _WalletSwitcher extends ConsumerWidget {
       offset: const Offset(0, 44),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       onSelected: (action) async {
-        if (action == 'settings') {
-          if (context.mounted) context.go('/home/settings');
-        } else if (action.startsWith('switch:')) {
+        if (action.startsWith('switch:')) {
           final name = action.substring('switch:'.length);
           if (name == activeName) return;
-          // Lock current, then prompt for the picked wallet.
-          await ref.read(walletActionsProvider).lock();
+          // Sign out of the current session, then prompt for the
+          // picked wallet — session-switch needs a fresh unlock,
+          // not just a lock-screen gate.
+          await ref.read(walletActionsProvider).switchWallet();
           if (context.mounted) {
             await _showSwitchUnlockSheet(context, ref, name);
           }
@@ -296,24 +316,12 @@ class _WalletSwitcher extends ConsumerWidget {
             ),
           );
         }
-        if (wallets.length > 1) items.add(const PopupMenuDivider());
-        items.add(
-          const PopupMenuItem<String>(
-            value: 'settings',
-            child: ListTile(
-              contentPadding: EdgeInsets.zero,
-              dense: true,
-              leading: Icon(Icons.settings_outlined, size: 18),
-              title: Text('Settings', style: TextStyle(fontSize: 13)),
-            ),
-          ),
-        );
         return items;
       },
       child: Container(
         padding: EdgeInsets.symmetric(
-          horizontal: compact ? 8 : 10,
-          vertical: 6,
+          horizontal: compact ? 6 : 10,
+          vertical: 5,
         ),
         decoration: BoxDecoration(
           color: theme.colorScheme.primaryContainer.withValues(alpha: 0.4),

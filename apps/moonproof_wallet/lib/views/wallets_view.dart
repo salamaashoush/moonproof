@@ -4,7 +4,9 @@ import 'package:go_router/go_router.dart';
 import 'package:moonproof_wallet_bridge/moonproof_wallet_bridge.dart';
 
 import '../state/error_messages.dart';
+import '../state/ui_prefs_state.dart';
 import '../state/wallet_state.dart';
+import '../widgets/biometric.dart';
 import '../widgets/responsive.dart';
 
 class WalletsView extends ConsumerWidget {
@@ -147,6 +149,7 @@ class _WalletTile extends ConsumerWidget {
       ),
     );
     if (ok ?? false) {
+      await BiometricGate.clearStoredPassword(keystoreName: summary.name);
       await ref.read(walletListProvider.notifier).delete(summary.name);
     }
   }
@@ -184,11 +187,55 @@ class _UnlockSheetState extends ConsumerState<_UnlockSheet> {
   final _password = TextEditingController();
   bool _busy = false;
   String? _error;
+  bool _bioOffered = false;
 
   @override
   void dispose() {
     _password.dispose();
     super.dispose();
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    // Try biometric path on first build — don't block UI; if it
+    // fails the user just types the password.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _maybeBio());
+  }
+
+  Future<void> _maybeBio() async {
+    if (_bioOffered) return;
+    _bioOffered = true;
+    final prefs = ref.read(uiPrefsProvider).value;
+    if (prefs == null || !prefs.biometricUnlock) return;
+    if (!await BiometricGate.isAvailable()) return;
+    final pw = await BiometricGate.readPassword(keystoreName: widget.summary.name);
+    if (pw == null) return;
+    final ok = await BiometricGate.authenticate(
+      reason: 'Unlock ${widget.summary.name}',
+    );
+    if (!ok || !mounted) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await ref.read(walletActionsProvider).unlock(
+            name: widget.summary.name,
+            password: pw,
+          );
+      if (mounted) {
+        Navigator.of(context).pop();
+        GoRouter.of(context).go('/home');
+      }
+    } on Object catch (e) {
+      // Stored password no longer matches — drop it so the user
+      // re-types and we don't keep retrying with stale credentials.
+      await BiometricGate.clearStoredPassword(keystoreName: widget.summary.name);
+      if (mounted) setState(() => _error = friendlyError(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   Future<void> _submit() async {
@@ -201,6 +248,15 @@ class _UnlockSheetState extends ConsumerState<_UnlockSheet> {
             name: widget.summary.name,
             password: _password.text,
           );
+      // First successful password unlock with biometric enabled?
+      // Cache the password so subsequent unlocks can skip the form.
+      final prefs = ref.read(uiPrefsProvider).value;
+      if (prefs?.biometricUnlock == true && await BiometricGate.isAvailable()) {
+        await BiometricGate.storePassword(
+          keystoreName: widget.summary.name,
+          password: _password.text,
+        );
+      }
       if (mounted) {
         Navigator.of(context).pop();
         GoRouter.of(context).go('/home');

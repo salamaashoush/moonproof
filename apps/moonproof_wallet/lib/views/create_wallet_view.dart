@@ -6,6 +6,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:moonproof_wallet_bridge/moonproof_wallet_bridge.dart';
 
+import '../widgets/screen_shield.dart';
+
 import '../state/error_messages.dart';
 import '../state/wallet_state.dart';
 import '../widgets/responsive.dart';
@@ -132,7 +134,8 @@ class _CreateWalletViewState extends ConsumerState<CreateWalletView> {
         _error = friendlyError(e);
         _step = _Step.configureMidnight;
       });
-      rethrow;
+      // Don't rethrow — `configure_midnight_step` would catch + render
+      // its own duplicate error banner. The parent owns the display.
     }
   }
 
@@ -192,11 +195,13 @@ class _CreateWalletViewState extends ConsumerState<CreateWalletView> {
         if (_mnemonic == null) {
           return const Center(child: CircularProgressIndicator());
         }
-        return _DisplayMnemonic(
-          mnemonic: _mnemonic!,
-          ack: _ackPhrase,
-          onToggle: (v) => setState(() => _ackPhrase = v),
-          onNext: _ackPhrase ? _startVerify : null,
+        return ScreenShield(
+          child: _DisplayMnemonic(
+            mnemonic: _mnemonic!,
+            ack: _ackPhrase,
+            onToggle: (v) => setState(() => _ackPhrase = v),
+            onNext: _ackPhrase ? _startVerify : null,
+          ),
         );
       case _Step.recoveryVerify:
         return _VerifyMnemonic(

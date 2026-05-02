@@ -8,6 +8,7 @@ import '../state/error_messages.dart';
 import '../state/wallet_state.dart';
 import '../widgets/responsive.dart';
 import 'proving_prep_modal.dart';
+import 'qr_scan_view.dart';
 import 'send_confirm_sheet.dart';
 
 class SendView extends ConsumerStatefulWidget {
@@ -69,6 +70,20 @@ class _SendViewState extends ConsumerState<SendView> {
     );
     if (picked != null && mounted) {
       setState(() => _to.text = picked.bech32);
+    }
+  }
+
+  Future<void> _scanQr() async {
+    final net = ref.read(selectedNetworkProvider);
+    final prefix = 'mn_addr_${net.networkId}';
+    final scanned = await Navigator.of(context).push<String>(
+      MaterialPageRoute(
+        builder: (_) => QrScanView(expectedPrefix: prefix),
+        fullscreenDialog: true,
+      ),
+    );
+    if (scanned != null && mounted) {
+      setState(() => _to.text = scanned);
     }
   }
 
@@ -186,10 +201,21 @@ class _SendViewState extends ConsumerState<SendView> {
                 decoration: InputDecoration(
                   labelText: 'Recipient address',
                   helperText: 'bech32m unshielded address (mn_addr_…)',
-                  suffixIcon: IconButton(
-                    tooltip: 'Pick from contacts',
-                    icon: const Icon(Icons.contacts),
-                    onPressed: _pickContact,
+                  suffixIcon: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (isMobilePlatform())
+                        IconButton(
+                          tooltip: 'Scan QR',
+                          icon: const Icon(Icons.qr_code_scanner),
+                          onPressed: _scanQr,
+                        ),
+                      IconButton(
+                        tooltip: 'Pick from contacts',
+                        icon: const Icon(Icons.contacts),
+                        onPressed: _pickContact,
+                      ),
+                    ],
                   ),
                 ),
                 autofocus: true,

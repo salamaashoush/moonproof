@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
 import 'package:moonproof_wallet_bridge/moonproof_wallet_bridge.dart';
 
+import 'ui_prefs_state.dart';
+
 /// Built-in Midnight network presets, sourced from the SDK (single
 /// source of truth: `crates/wallet/src/session/presets.rs`). Compile
 /// time — never empty.
@@ -107,6 +109,19 @@ final activeWalletNameProvider = StateProvider<String?>((ref) => null);
 /// when locked or after a network failure. Re-checked after
 /// connect / disconnect / errors.
 final sessionOnlineProvider = StateProvider<bool>((ref) => false);
+
+/// `true` when the wallet is locked — session has been securely
+/// dropped and the seed/keys wiped, but `activeWalletNameProvider`
+/// still points at the keystore so the lock screen knows which
+/// wallet to re-open.
+///
+/// Auto-lock and manual "Lock now" both flip this. The lock screen
+/// re-opens the session via [`openSessionWithKeystore`] after a
+/// password (or biometric-stored password) is verified.
+///
+/// Sign-out is the heavier path: drops the session AND clears the
+/// active wallet name, sending the user back to the wallets list.
+final lockedProvider = StateProvider<bool>((ref) => false);
 
 /// User-selected network — drives the next [`session_connect`] call.
 /// Defaults to local-dev for fresh installs.
@@ -310,6 +325,19 @@ class WalletActions {
     _ref.read(activeWalletNameProvider.notifier).state = name;
     _ref.read(sessionOnlineProvider.notifier).state = false;
     _ref.read(selectedNetworkProvider.notifier).state = net;
+    // Persist active wallet name so process restart (Android OOM
+    // kill while idle, app swap) routes back to /lock instead of
+    // dropping the user on /wallets. Also persist the network so
+    // the resumed session opens against the same chain.
+    unawaited(
+      _ref.read(uiPrefsProvider.notifier).setActiveWalletName(name).catchError((_) {}),
+    );
+    unawaited(
+      _ref
+          .read(uiPrefsProvider.notifier)
+          .setSelectedNetworkName(net.name)
+          .catchError((_) {}),
+    );
     // Fire-and-forget connect — failures surface via the sync
     // stream's "reconnecting" status + dev console logs.
     unawaited(_autoConnect(session, net));
@@ -319,6 +347,12 @@ class WalletActions {
     try {
       await sessionConnect(session: session, network: net);
       _ref.read(sessionOnlineProvider.notifier).state = true;
+      // Mount the live session into the dApp loopback bridge so
+      // browser companion / native dApps can talk to this wallet.
+      // Best-effort — bridge may not have booted (port in use).
+      try {
+        await dappBridgeSetSession(session: session);
+      } on Object {/* ignore */}
       // Sync stream watches `is_online` and resumes on its own —
       // a manual refresh here would invalidate the stream provider
       // and spawn a *second* sync loop racing the first.
@@ -339,6 +373,14 @@ class WalletActions {
     await sessionConnect(session: session, network: net);
     _ref.read(sessionOnlineProvider.notifier).state = true;
     _ref.read(selectedNetworkProvider.notifier).state = net;
+    // Persist the network the user just switched to so process
+    // restart resumes against the same chain.
+    unawaited(
+      _ref
+          .read(uiPrefsProvider.notifier)
+          .setSelectedNetworkName(net.name)
+          .catchError((_) {}),
+    );
     // Reactive sync stream picks up the connect on its next tick —
     // no manual refresh needed.
     _ref.read(walletBalancesProvider.notifier).refresh();
@@ -351,13 +393,80 @@ class WalletActions {
     _ref.read(sessionOnlineProvider.notifier).state = false;
   }
 
+  /// Securely lock the wallet: drop the active session + zero the
+  /// in-memory seed/keys, but keep `activeWalletNameProvider` set
+  /// so the lock screen knows which keystore to re-open. The user
+  /// must re-enter the keystore password (or pass biometric) to
+  /// resume.
+  ///
+  /// This is the path the idle auto-lock timer and the "Lock now"
+  /// tile take. Distinct from [`switchWallet`] which also forgets
+  /// the active wallet and sends the user back to the wallets list.
   Future<void> lock() async {
     final session = _ref.read(activeSessionProvider);
-    if (session == null) return;
+    if (session == null) {
+      // Nothing to drop. Still flip the flag in case the caller
+      // wants the lock screen up regardless.
+      _ref.read(lockedProvider.notifier).state = true;
+      return;
+    }
+    // Order matters: drop the Dart-side handle first so the
+    // autoDispose stream providers see the change and release
+    // their refs, then call the Rust wipe — frb borrows the opaque
+    // so the call works even before all sibling refs have ticked
+    // through.
+    _ref.read(activeSessionProvider.notifier).state = null;
+    _ref.read(sessionOnlineProvider.notifier).state = false;
+    _ref.read(lockedProvider.notifier).state = true;
+    // Unmount from the dApp bridge — incoming requests from
+    // connected dApps now get NoSession's `WALLET_LOCKED` error.
+    try {
+      await dappBridgeSetSession(session: null);
+    } on Object {/* ignore */}
+    await sessionClose(session: session);
+  }
+
+  /// Re-open the session against the active wallet using the
+  /// password the lock screen verified. Throws on failure; the
+  /// caller surfaces it as a friendly error.
+  Future<void> resumeFromLock({required String password}) async {
+    final name = _ref.read(activeWalletNameProvider);
+    if (name == null) {
+      throw StateError('no active wallet name to resume — sign in fresh');
+    }
+    final net = _ref.read(selectedNetworkProvider);
+    final session = await openSessionWithKeystore(
+      keystoreName: name,
+      password: password,
+      network: net,
+    );
+    _ref.read(activeSessionProvider.notifier).state = session;
+    _ref.read(sessionOnlineProvider.notifier).state = false;
+    _ref.read(lockedProvider.notifier).state = false;
+    unawaited(_autoConnect(session, net));
+  }
+
+  /// Drop the active session AND forget which wallet was active.
+  /// Caller routes to `/wallets` afterwards. Use this when the
+  /// user explicitly chooses "Switch wallet" — fully wipes the
+  /// in-memory session so a different keystore can be opened.
+  Future<void> switchWallet() async {
+    final session = _ref.read(activeSessionProvider);
     _ref.read(activeSessionProvider.notifier).state = null;
     _ref.read(activeWalletNameProvider.notifier).state = null;
     _ref.read(sessionOnlineProvider.notifier).state = false;
-    await sessionClose(session: session);
+    _ref.read(lockedProvider.notifier).state = false;
+    // Forget the persisted wallet name — next process boot will
+    // land on /wallets, not /lock.
+    unawaited(
+      _ref.read(uiPrefsProvider.notifier).setActiveWalletName(null).catchError((_) {}),
+    );
+    try {
+      await dappBridgeSetSession(session: null);
+    } on Object {/* ignore */}
+    if (session != null) {
+      await sessionClose(session: session);
+    }
   }
 
   Future<TransferOutcome> send({

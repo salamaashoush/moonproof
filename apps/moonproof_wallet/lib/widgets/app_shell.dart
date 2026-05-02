@@ -1,7 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../views/dev_console_view.dart';
+import '../state/ui_prefs_state.dart';
+import '../state/wallet_state.dart';
 import 'responsive.dart';
 
 /// Top-level navigation destinations available once a wallet is
@@ -74,86 +79,111 @@ class AppShell extends StatelessWidget {
             extended: width >= Breakpoints.mediumMax,
             child: child,
           );
-    // Dev console floats above every shell route — accessible from
-    // any destination without going through Settings. Tappable bug
-    // icon at bottom-right opens it as a side sheet (desktop) or
-    // full-height bottom sheet (phone).
-    return _ShellWithDevConsole(child: inner);
+    // _IdleAutoLock wraps the whole shell so any pointer / key event
+    // resets the lock timer regardless of which destination is on
+    // screen. The dev-tools FAB now lives at the MaterialApp builder
+    // level so it floats over every screen (welcome, wallets, lock,
+    // unlocked shell, etc.) — see widgets/dev_tools_overlay.dart.
+    return _IdleAutoLock(child: inner);
   }
 }
 
-/// Wraps `child` in a Stack that puts a small floating button in
-/// the bottom-right corner. Tapping it opens the dev console as a
-/// drawer-style overlay; tapping outside dismisses it.
-class _ShellWithDevConsole extends StatefulWidget {
-  const _ShellWithDevConsole({required this.child});
+/// Wraps the post-unlock shell with an idle timer that locks the
+/// wallet after `prefs.autoLockMinutes` of no input. `0` disables
+/// the timer.
+///
+/// Listens for any pointer or key event at the top of the widget
+/// tree — a single Listener is enough because Flutter dispatches
+/// every input event through the root before delivering it to a
+/// hit-tested widget.
+class _IdleAutoLock extends ConsumerStatefulWidget {
+  const _IdleAutoLock({required this.child});
   final Widget child;
 
   @override
-  State<_ShellWithDevConsole> createState() => _ShellWithDevConsoleState();
+  ConsumerState<_IdleAutoLock> createState() => _IdleAutoLockState();
 }
 
-class _ShellWithDevConsoleState extends State<_ShellWithDevConsole> {
-  bool _open = false;
+class _IdleAutoLockState extends ConsumerState<_IdleAutoLock> {
+  Timer? _timer;
+
+  void _arm(Duration? d) {
+    _timer?.cancel();
+    if (d == null) {
+      _timer = null;
+      return;
+    }
+    _timer = Timer(d, _lock);
+  }
+
+  Duration? _currentTimeout() {
+    final minutes = ref.read(uiPrefsProvider).value?.autoLockMinutes ?? 5;
+    if (minutes <= 0) return null;
+    return Duration(minutes: minutes);
+  }
+
+  void _bump() {
+    _arm(_currentTimeout());
+  }
+
+  Future<void> _lock() async {
+    if (!mounted) return;
+    final session = ref.read(activeSessionProvider);
+    if (session == null) return;
+    // Real lock: drops the session, zeros the seed + signing keys
+    // in Rust, flips `lockedProvider` true. Router redirect sends
+    // every shell route to /lock; the user must re-enter the
+    // keystore password (or pass biometrics with the cached one)
+    // to come back.
+    await ref.read(walletActionsProvider).lock();
+  }
+
+  bool _onKey(KeyEvent _) {
+    _bump();
+    // Don't swallow the event; let it propagate to focused widgets.
+    return false;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    HardwareKeyboard.instance.addHandler(_onKey);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _bump();
+    });
+  }
+
+  @override
+  void dispose() {
+    HardwareKeyboard.instance.removeHandler(_onKey);
+    _timer?.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final width = MediaQuery.sizeOf(context).width;
-    final wide = width >= Breakpoints.compactMax;
-    return Stack(
-      children: [
-        Positioned.fill(child: widget.child),
-        // Backdrop to dismiss when console open. Inserted before
-        // the panel so taps on the panel itself fall through.
-        if (_open)
-          Positioned.fill(
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () => setState(() => _open = false),
-              child: Container(
-                color: Colors.black.withValues(alpha: 0.35),
-              ),
-            ),
-          ),
-        // Side sheet on desktop / tablet, bottom sheet on phone.
-        if (_open)
-          Positioned(
-            right: 0,
-            top: wide ? 0 : null,
-            bottom: 0,
-            left: wide ? null : 0,
-            width: wide ? width.clamp(420, 720).toDouble() : null,
-            height: wide ? null : (MediaQuery.sizeOf(context).height * 0.75),
-            child: Material(
-              elevation: 12,
-              color: theme.colorScheme.surface,
-              borderRadius: wide
-                  ? const BorderRadius.only(
-                      topLeft: Radius.circular(16),
-                      bottomLeft: Radius.circular(16),
-                    )
-                  : const BorderRadius.vertical(top: Radius.circular(16)),
-              clipBehavior: Clip.antiAlias,
-              child: const DevConsoleView(embedded: true),
-            ),
-          ),
-        Positioned(
-          right: 16,
-          bottom: 16 + (wide ? 0 : 80), // clear bottom nav on phone
-          child: FloatingActionButton.small(
-            heroTag: 'dev_console_fab',
-            tooltip: _open ? 'Close dev console' : 'Open dev console',
-            backgroundColor: theme.colorScheme.tertiary,
-            foregroundColor: theme.colorScheme.onTertiary,
-            onPressed: () => setState(() => _open = !_open),
-            child: Icon(_open ? Icons.close : Icons.terminal),
-          ),
-        ),
-      ],
+    // Reset the timer whenever the user changes the timeout.
+    ref.listen<AsyncValue>(uiPrefsProvider, (_, _) => _bump());
+    // Pause the timer while no session is active — locking a
+    // locked wallet is a no-op, but the cancel keeps cycles low.
+    ref.listen(activeSessionProvider, (_, next) {
+      if (next == null) {
+        _timer?.cancel();
+        _timer = null;
+      } else {
+        _bump();
+      }
+    });
+    return Listener(
+      behavior: HitTestBehavior.translucent,
+      onPointerDown: (_) => _bump(),
+      onPointerMove: (_) => _bump(),
+      onPointerSignal: (_) => _bump(),
+      child: widget.child,
     );
   }
 }
+
 
 class _PhoneLayout extends StatelessWidget {
   const _PhoneLayout({

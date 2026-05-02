@@ -54,6 +54,46 @@ dependencies:
   # QR code rendering for the Receive screen.
   qr_flutter: ^4.1.0
 
+  # Biometric unlock — gates the password sheet on mobile when the
+  # user opts in. Falls back to password prompt on platforms without
+  # biometric support (Linux desktop today).
+  local_auth: ^2.3.0
+
+  # Stores the keystore password under bio-protected secure storage
+  # so unlock-by-bio can read it back without re-prompting. Per
+  # platform: Keychain (iOS/macOS), Keystore (Android), libsecret
+  # (Linux), DPAPI (Windows).
+  flutter_secure_storage: ^10.0.0
+
+  # Blocks screenshots / screen recordings while the recovery
+  # mnemonic is on screen — Android FLAG_SECURE + iOS overlay.
+  # Mobile-only; the plugin is a no-op on desktop platforms.
+  screen_protector: ^1.5.1
+
+  # Camera-driven QR code scanner for the Send screen recipient
+  # field. Mobile-only; desktop hides the camera button.
+  mobile_scanner: ^7.2.0
+
+  # OS share sheet for the Receive screen — hands the bech32
+  # address to whatever the user picks (chat / mail / etc).
+  share_plus: ^12.0.2
+
+  # moonproof:// URL scheme handler. Powers the deep-link dApp
+  # transport (ADR-0002): dApps invoke wallet actions by opening
+  # moonproof:// URLs; the wallet pops an ApprovalView modal and
+  # opens the dApp's `callback` URL with the result.
+  app_links: ^6.4.0
+
+  # Used to launch the dApp callback URL after approval. Same
+  # dependency `share_plus` already pulls transitively.
+  url_launcher: ^6.3.1
+
+  # Resolves the platform's app-private storage dir on mobile —
+  # `/data/data/<pkg>/files` (Android) or the app's Application
+  # Support directory (iOS). Set as the wallet's keystore root so
+  # the on-disk layout sandboxes correctly per platform.
+  path_provider: ^2.1.5
+
 dev_dependencies:
   flutter_test:
     sdk: flutter

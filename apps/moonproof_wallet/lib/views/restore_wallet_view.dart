@@ -83,7 +83,8 @@ class _RestoreWalletViewState extends ConsumerState<RestoreWalletView> {
         _error = friendlyError(e);
         _step = _Step.configureMidnight;
       });
-      rethrow;
+      // Don't rethrow — `configure_midnight_step` would catch + render
+      // its own duplicate error banner. The parent owns the display.
     }
   }
 
