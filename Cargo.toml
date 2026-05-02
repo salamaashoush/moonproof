@@ -4,6 +4,7 @@ members = [
     "crates/prover",
     "crates/proof-server",
     "crates/proof-backend",
+    "crates/dapp-bridge",
     "crates/indexer-client",
     "crates/node-client",
     "crates/wallet",
@@ -18,6 +19,10 @@ members = [
     "crates/ffi-uniffi",
     "apps/moonproof_wallet/bridge/rust",
     "crates/witness-adapters",
+    "crates/simulator",
+    "crates/harness",
+    "crates/config",
+    "crates/utils",
     "packages/native-proof",
     "packages/native-wallet",
     "packages/native-runtime",
@@ -46,6 +51,11 @@ moonproof-codegen-core = { path = "crates/codegen-core" }
 moonproof-codegen-rust = { path = "crates/codegen-rust" }
 moonproof-codegen-build = { path = "crates/codegen-build" }
 moonproof-witness-adapters = { path = "crates/witness-adapters" }
+moonproof-dapp-bridge = { path = "crates/dapp-bridge" }
+moonproof-simulator = { path = "crates/simulator" }
+moonproof-harness = { path = "crates/harness" }
+moonproof-config = { path = "crates/config" }
+moonproof-utils = { path = "crates/utils" }
 
 # Filesystem watcher used by `moonproof codegen --watch` to re-run
 # emission on .compact / runtime-ir.cbor edits.
@@ -152,10 +162,10 @@ num_cpus = "1"
 chrono = { version = "0.4", features = ["serde"] }
 
 # HTTP client
-reqwest = { version = "0.12", features = ["json"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "http2", "charset"] }
 
 # GraphQL client
-graphql_client = { version = "0.14", features = ["reqwest"] }
+graphql_client = { version = "0.14", default-features = false, features = ["reqwest-rustls", "graphql_query_derive"] }
 url = "2"
 
 # Wallet / HD derivation / address encoding
@@ -172,6 +182,9 @@ num-traits = "0.2"
 # per op.  Wide enough for any Compact `Uint<128>` literal and any sum
 # of u128 values without overflow.
 ethnum = { version = "1.5", features = ["serde"] }
+
+# UUID v4 — used by the dApp bridge to mint per-request handles.
+uuid = { version = "1", features = ["v4", "serde"] }
 
 # Logging and tracing
 tracing = "0.1"
