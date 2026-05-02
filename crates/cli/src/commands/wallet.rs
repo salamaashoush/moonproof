@@ -11,12 +11,13 @@ use crate::cli::{
     HardwareDevice, ImportSource, PubkeyFormat, Scope, ScopeQuery, TableJson, WalletAccountAddArgs,
     WalletAccountArgs, WalletAccountCommand, WalletAccountListArgs, WalletAccountRemoveArgs,
     WalletAccountShowArgs, WalletAddressArgs, WalletArgs, WalletBalanceArgs, WalletCoinsArgs,
-    WalletCommand, WalletDeleteArgs, WalletExportPubkeysArgs, WalletImportArgs, WalletListArgs,
-    WalletLockArgs, WalletNewArgs, WalletRegisterDustArgs, WalletRenameArgs, WalletShowArgs,
+    WalletCommand, WalletDeleteArgs, WalletExportPubkeysArgs, WalletHistoryArgs,
+    WalletImportArgs, WalletListArgs, WalletLockArgs, WalletNewArgs, WalletPendingArgs,
+    WalletRegisterDustArgs, WalletRenameArgs, WalletShowArgs, WalletSyncArgs,
     WalletTransferArgs, WalletUnlockArgs,
 };
 use crate::config::{edit as config_edit, paths as config_paths, resolver};
-use crate::wallet::{derive, paths, prompt};
+use crate::wallet::{paths, prompt};
 
 pub fn run(args: WalletArgs, no_keychain: bool) -> Result<()> {
     match args.command {
@@ -35,6 +36,9 @@ pub fn run(args: WalletArgs, no_keychain: bool) -> Result<()> {
         WalletCommand::RegisterDust(a) => run_async(register_dust(a, no_keychain)),
         WalletCommand::Coins(a) => run_async(coins(a, no_keychain)),
         WalletCommand::Account(a) => account(a),
+        WalletCommand::Sync(a) => run_async(sync_wallet_cmd(a, no_keychain)),
+        WalletCommand::Pending(a) => run_async(pending_cmd(a, no_keychain)),
+        WalletCommand::History(a) => run_async(history_cmd(a, no_keychain)),
     }
 }
 
@@ -66,7 +70,7 @@ fn new(args: &WalletNewArgs) -> Result<()> {
 
     let password = prompt::read_new_password(&format!("Password for keystore '{}'", args.name))?;
     let addresses =
-        seed_secret.expose(|b| derive::derive_addresses(&b.0, &NetworkId::Undeployed))?;
+        seed_secret.expose(|b| moonproof_wallet::derive_addresses(&b.0, &NetworkId::Undeployed))?;
     let created_at = chrono::Utc::now();
 
     let file = ks_format::build_encrypted_seed(
@@ -325,7 +329,7 @@ fn seal_imported_seed(
     let mut rng = OsRng;
     let password = prompt::read_new_password(&format!("Password for keystore '{name}'"))?;
     let addresses =
-        seed_secret.expose(|b| derive::derive_addresses(&b.0, &NetworkId::Undeployed))?;
+        seed_secret.expose(|b| moonproof_wallet::derive_addresses(&b.0, &NetworkId::Undeployed))?;
     let created_at = chrono::Utc::now();
     let file = ks_format::build_encrypted_seed(
         &mut rng,
@@ -1178,4 +1182,305 @@ mod tests {
             "encrypted_seed"
         );
     }
+}
+
+// Snapshot persistence is wired into chain::sync_wallet so every
+// command that already syncs (balance, transfer, deploy, contract
+// call, …) automatically loads the prior snapshot at startup and
+// writes back a fresh one after sync. Dedicated `wallet save` /
+// `wallet load` subcommands would just re-run the same sync + a
+// no-op print, so we don't ship them. Drop the snapshot via
+// `rm <project>/.moonproof/private-state.redb` (deletes the whole
+// store) or the future `wallet reset` command.
+
+
+// ===================================================================
+// Wallet sync — drain indexer + persist a snapshot
+// ===================================================================
+
+async fn sync_wallet_cmd(args: WalletSyncArgs, no_keychain: bool) -> Result<()> {
+    use crate::config::resolver::resolve;
+    use crate::wallet::{chain, private_state as wallet_private_state, unlock as ks_unlock};
+    use moonproof_runtime::providers::{WalletStore, WalletStoreConfig};
+    use moonproof_wallet::WalletSnapshot;
+    use std::path::Path;
+
+    let cfg = resolve()?;
+    let project_root = cfg
+        .project_path
+        .as_ref()
+        .and_then(|p| p.parent().map(Path::to_path_buf))
+        .unwrap_or_else(|| std::env::current_dir().expect("current dir"));
+
+    let name = resolve_keystore_name(args.keystore.as_deref())?;
+    let unlocked = ks_unlock::unlock_keystore(&name, no_keychain)?;
+    let network = chain::resolve_network(args.network.as_deref())?;
+    let wallet =
+        ks_unlock::with_seed_bytes(&unlocked, |seed| chain::derive_wallet(seed, &network))?;
+    let node = chain::connect_node(&network).await?;
+    let session = chain::WalletSession {
+        network,
+        wallet,
+        node,
+    };
+
+    let private_state_cfg = cfg.merged.private_state.clone();
+    let db_path =
+        wallet_private_state::resolve_disk_path(&project_root, private_state_cfg.as_ref());
+    let account_id = private_state_cfg
+        .as_ref()
+        .and_then(|c| c.account_id.clone())
+        .unwrap_or_else(|| hex::encode(session.wallet.owner_bytes()));
+    let password = wallet_private_state::session_password(&session)?;
+    let store = WalletStore::open(WalletStoreConfig {
+        db_path: db_path.clone(),
+        account_id: account_id.clone(),
+        password,
+    })
+    .map_err(|e| anyhow::anyhow!("open WalletStore: {e}"))?;
+
+    // Best-effort restore of prior snapshot — currently informational
+    // only. Indexer subscription drain still rebuilds from genesis;
+    // the resume-from-snapshot index path is a follow-up that needs
+    // indexer-side `from_block` plumbing in drain_*.
+    let prior = store
+        .load()
+        .await
+        .map_err(|e| anyhow::anyhow!("load prior snapshot: {e}"))?;
+
+    // Use the explicit fresh-sync entry point so chain::sync_wallet's
+    // built-in load/save doesn't double up on the explicit
+    // `store.save` below — the cmd reports byte counts the auto-path
+    // hides.
+    let synced = chain::sync_wallet_fresh(&session).await?;
+    let snapshot = WalletSnapshot::capture(&synced.facade)
+        .with_context(|| "capturing wallet snapshot")?;
+    let written = store
+        .save(&snapshot)
+        .await
+        .map_err(|e| anyhow::anyhow!("save snapshot: {e}"))?;
+
+    let progress = synced.facade.progress();
+    if args.json {
+        println!(
+            "{}",
+            serde_json::json!({
+                "network": session.network.name,
+                "wallet": unlocked.file.name,
+                "snapshot_path": db_path.display().to_string(),
+                "snapshot_size_bytes": written,
+                "had_prior_snapshot": prior.is_some(),
+                "shielded": {
+                    "applied_index": progress.shielded.applied_index,
+                    "highest_index": progress.shielded.highest_index,
+                    "is_connected": progress.shielded.is_connected,
+                },
+                "unshielded": {
+                    "applied_index": progress.unshielded.applied_index,
+                    "highest_index": progress.unshielded.highest_index,
+                    "available": synced.facade.unshielded.available_len(),
+                    "pending": synced.facade.unshielded.pending_len(),
+                },
+                "dust": {
+                    "applied_index": progress.dust.applied_index,
+                    "highest_index": progress.dust.highest_index,
+                    "pending_len": synced.facade.dust.pending_len(),
+                },
+                "is_synced": progress.is_strictly_complete(),
+            })
+        );
+    } else {
+        println!("wallet:        {}", unlocked.file.name);
+        println!("network:       {}", session.network.name);
+        println!(
+            "snapshot:      {} ({} bytes, prior={})",
+            db_path.display(),
+            written,
+            if prior.is_some() { "yes" } else { "no" }
+        );
+        println!(
+            "shielded:      applied={} highest={} connected={}",
+            progress.shielded.applied_index,
+            progress.shielded.highest_index,
+            progress.shielded.is_connected
+        );
+        println!(
+            "unshielded:    applied={} highest={} available={} pending={}",
+            progress.unshielded.applied_index,
+            progress.unshielded.highest_index,
+            synced.facade.unshielded.available_len(),
+            synced.facade.unshielded.pending_len()
+        );
+        println!(
+            "dust:          applied={} highest={} pending={}",
+            progress.dust.applied_index,
+            progress.dust.highest_index,
+            synced.facade.dust.pending_len()
+        );
+        println!(
+            "synced:        {}",
+            if progress.is_strictly_complete() {
+                "yes"
+            } else {
+                "no (gaps)"
+            }
+        );
+    }
+    Ok(())
+}
+
+// ===================================================================
+// wallet pending / history — read-only inspection of the disk stores
+// ===================================================================
+
+async fn pending_cmd(args: WalletPendingArgs, no_keychain: bool) -> Result<()> {
+    use crate::config::resolver::resolve;
+    use crate::wallet::{chain, private_state as wallet_private_state, unlock as ks_unlock};
+    use moonproof_runtime::providers::{
+        DiskPendingTransactionsConfig, DiskPendingTransactionsStorage,
+    };
+    use moonproof_wallet::pending_tx::PendingTransactionsStorage;
+    use std::path::Path;
+
+    let cfg = resolve()?;
+    let project_root = cfg
+        .project_path
+        .as_ref()
+        .and_then(|p| p.parent().map(Path::to_path_buf))
+        .unwrap_or_else(|| std::env::current_dir().expect("current dir"));
+
+    let name = resolve_keystore_name(args.keystore.as_deref())?;
+    let unlocked = ks_unlock::unlock_keystore(&name, no_keychain)?;
+    let network = chain::resolve_network(args.network.as_deref())?;
+    let wallet =
+        ks_unlock::with_seed_bytes(&unlocked, |seed| chain::derive_wallet(seed, &network))?;
+    let _ = unlocked; // silence unused if printing path/name
+    let session = chain::WalletSession {
+        network,
+        wallet,
+        node: chain::connect_node(&chain::resolve_network(args.network.as_deref())?).await?,
+    };
+
+    let private_state_cfg = cfg.merged.private_state.clone();
+    let db_path =
+        wallet_private_state::resolve_disk_path(&project_root, private_state_cfg.as_ref());
+    let account_id = private_state_cfg
+        .as_ref()
+        .and_then(|c| c.account_id.clone())
+        .unwrap_or_else(|| hex::encode(session.wallet.owner_bytes()));
+    let password = wallet_private_state::session_password(&session)?;
+
+    let store = DiskPendingTransactionsStorage::open(DiskPendingTransactionsConfig {
+        db_path: db_path.clone(),
+        account_id,
+        password,
+    })
+    .map_err(|e| anyhow::anyhow!("open pending-tx store: {e}"))?;
+
+    let entries = if args.only_pending {
+        store
+            .get_pending()
+            .await
+            .map_err(|e| anyhow::anyhow!("get_pending: {e}"))?
+    } else {
+        store
+            .get_all()
+            .await
+            .map_err(|e| anyhow::anyhow!("get_all: {e}"))?
+    };
+
+    if args.json {
+        println!("{}", serde_json::to_string(&entries)?);
+        return Ok(());
+    }
+    if entries.is_empty() {
+        println!("(no pending-tx entries at {})", db_path.display());
+        return Ok(());
+    }
+    println!("{:<66} {:<16} {:<22} ttl", "tx_hash", "status", "submitted_at_ms");
+    for e in entries {
+        let status = match e.result.as_ref().map(|r| r.status) {
+            None => "PENDING".to_owned(),
+            Some(s) => format!("{s:?}"),
+        };
+        let ttl = e
+            .ttl_secs
+            .map(|t| t.to_string())
+            .unwrap_or_else(|| "-".to_owned());
+        println!(
+            "{:<66} {:<16} {:<22} {}",
+            e.hash, status, e.creation_time_ms, ttl
+        );
+    }
+    Ok(())
+}
+
+async fn history_cmd(args: WalletHistoryArgs, no_keychain: bool) -> Result<()> {
+    use crate::config::resolver::resolve;
+    use crate::wallet::{chain, private_state as wallet_private_state, unlock as ks_unlock};
+    use moonproof_runtime::providers::{
+        DiskTransactionHistoryConfig, DiskTransactionHistoryStorage,
+    };
+    use moonproof_wallet::tx_history::TransactionHistoryStorage;
+    use std::path::Path;
+
+    let cfg = resolve()?;
+    let project_root = cfg
+        .project_path
+        .as_ref()
+        .and_then(|p| p.parent().map(Path::to_path_buf))
+        .unwrap_or_else(|| std::env::current_dir().expect("current dir"));
+
+    let name = resolve_keystore_name(args.keystore.as_deref())?;
+    let unlocked = ks_unlock::unlock_keystore(&name, no_keychain)?;
+    let network = chain::resolve_network(args.network.as_deref())?;
+    let wallet =
+        ks_unlock::with_seed_bytes(&unlocked, |seed| chain::derive_wallet(seed, &network))?;
+    let _ = unlocked;
+    let session = chain::WalletSession {
+        network,
+        wallet,
+        node: chain::connect_node(&chain::resolve_network(args.network.as_deref())?).await?,
+    };
+
+    let private_state_cfg = cfg.merged.private_state.clone();
+    let db_path =
+        wallet_private_state::resolve_disk_path(&project_root, private_state_cfg.as_ref());
+    let account_id = private_state_cfg
+        .as_ref()
+        .and_then(|c| c.account_id.clone())
+        .unwrap_or_else(|| hex::encode(session.wallet.owner_bytes()));
+    let password = wallet_private_state::session_password(&session)?;
+
+    let store = DiskTransactionHistoryStorage::open(DiskTransactionHistoryConfig {
+        db_path: db_path.clone(),
+        account_id,
+        password,
+    })
+    .map_err(|e| anyhow::anyhow!("open tx-history store: {e}"))?;
+    let entries = store
+        .get_all()
+        .await
+        .map_err(|e| anyhow::anyhow!("get_all: {e}"))?;
+    if args.json {
+        println!("{}", serde_json::to_string(&entries)?);
+        return Ok(());
+    }
+    if entries.is_empty() {
+        println!("(no tx-history entries at {})", db_path.display());
+        return Ok(());
+    }
+    println!("{:<66} {:<8} {:<22} fees", "tx_hash", "status", "timestamp_ms");
+    for e in entries {
+        let ts = e
+            .timestamp_ms
+            .map(|t| t.to_string())
+            .unwrap_or_else(|| "-".to_owned());
+        let fees = e
+            .fees
+            .map(|f| f.to_string())
+            .unwrap_or_else(|| "-".to_owned());
+        println!("{:<66} {:?} {:<22} {}", e.hash, e.status, ts, fees);
+    }
+    Ok(())
 }

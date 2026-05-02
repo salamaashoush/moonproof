@@ -36,8 +36,13 @@ pub mod dust;
 pub mod error;
 pub mod facade;
 pub mod hd;
+pub mod keystore_addresses;
+pub mod pending_tx;
+pub mod session;
 pub mod shielded;
+pub mod snapshot;
 pub mod testing;
+pub mod tx_history;
 pub mod types;
 pub mod unshielded;
 
@@ -80,7 +85,19 @@ pub use facade::{
     UnshieldedTokenTransfer, UnsignedRegistrationRecipe,
 };
 pub use hd::{AccountKey, CompositeRoleKey, HDWallet, Role, RoleKey, SecretKey};
+pub use keystore_addresses::derive_addresses;
+pub use pending_tx::{
+    InMemoryPendingTransactionsStorage, NoOpPendingTransactionsStorage, PendingTransactionEntry,
+    PendingTransactionResult, PendingTransactionStatus, PendingTransactionsStorage, SegmentResult,
+};
+pub use snapshot::{
+    DustSnapshot, ShieldedSnapshot, UnshieldedSnapshot, WalletSnapshot, SNAPSHOT_FORMAT_VERSION,
+};
 pub use testing::{FundedTestWallet, GENESIS_MINT_WALLET_SEED_HEX};
+pub use tx_history::{
+    InMemoryTransactionHistoryStorage, NoOpTransactionHistoryStorage, TransactionHash,
+    TransactionHistoryEntry, TransactionHistoryStatus, TransactionHistoryStorage,
+};
 pub use types::{Amount, CoinRecipe, SimpleCoin, TokenType, TransactionCostModel};
 pub use unshielded::{
     build_transfer_recipe, BalanceSummary, TransferRecipe, UnshieldedOutputSpec, UnshieldedState,

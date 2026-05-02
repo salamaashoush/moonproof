@@ -105,6 +105,14 @@ argon2 = { version = "0.5", default-features = false, features = ["alloc"] }
 # Atomic-write helper for the keystore on-disk format.
 tempfile = "3"
 
+# Embedded key-value store used by the disk-backed private-state
+# provider and the wallet-snapshot persistence layer. Pure Rust, ACID,
+# zero-config — no separate server like Postgres / SQLite-server, and
+# no native deps to bundle into NAPI/UniFFI artifacts. Layout: one
+# Database file per `(account)`, two static tables (`private_states`,
+# `signing_keys`) plus a `meta` table for the encryption salt.
+redb = "4"
+
 # Cross-platform OS keychain stack — `keyring-core` is the platform-
 # neutral API surface; the per-OS `*-keyring-store` crates implement
 # `CredentialStoreApi` against the native secret stores

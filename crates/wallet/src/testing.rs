@@ -367,6 +367,45 @@ mod tests {
     }
 
     #[test]
+    fn same_seed_yields_same_keys_across_networks() {
+        // Lace-style invariant: HD derivation is network-independent
+        // (`m/44'/2400'/account'/role/index` — no network in the
+        // path). Same seed → same owner_bytes / signing_key / coin /
+        // enc keys on EVERY network. Only the bech32 encoding
+        // rotates per network. Confirms that `session_connect` can
+        // re-derive addresses under a new NetworkId without
+        // touching the underlying keys.
+        let seed = [7u8; 32];
+        let undeployed =
+            FundedTestWallet::from_seed(&seed, NetworkId::Undeployed).unwrap();
+        let preview =
+            FundedTestWallet::from_seed(&seed, NetworkId::Preview).unwrap();
+        let preprod =
+            FundedTestWallet::from_seed(&seed, NetworkId::PreProd).unwrap();
+
+        // Identity (network-INDEPENDENT) — same on every network.
+        assert_eq!(undeployed.owner_bytes(), preview.owner_bytes());
+        assert_eq!(undeployed.owner_bytes(), preprod.owner_bytes());
+        assert_eq!(undeployed.verifying_key, preview.verifying_key);
+        assert_eq!(undeployed.verifying_key, preprod.verifying_key);
+
+        // Coin + encryption pubkeys (used by shielded transfer
+        // targeting) — also network-INDEPENDENT.
+        let z_undeployed = undeployed.zswap_secret_keys();
+        let z_preview = preview.zswap_secret_keys();
+        let z_preprod = preprod.zswap_secret_keys();
+        assert_eq!(z_undeployed.coin_public_key(), z_preview.coin_public_key());
+        assert_eq!(z_undeployed.coin_public_key(), z_preprod.coin_public_key());
+        assert_eq!(z_undeployed.enc_public_key(), z_preview.enc_public_key());
+        assert_eq!(z_undeployed.enc_public_key(), z_preprod.enc_public_key());
+
+        // Bech32 encoding (network-DEPENDENT) — must differ.
+        assert_ne!(undeployed.bech32_address, preview.bech32_address);
+        assert_ne!(undeployed.bech32_address, preprod.bech32_address);
+        assert_ne!(preview.bech32_address, preprod.bech32_address);
+    }
+
+    #[test]
     fn signing_key_derived_from_secret_matches_verifying_key() {
         // Regression: signing_key_from_bytes is the shared path used by
         // every transaction-signing flow. If the genesis wallet derives a

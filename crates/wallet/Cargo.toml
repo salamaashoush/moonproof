@@ -64,9 +64,25 @@ rand.workspace = true
 # `UnshieldedTxRaw` ticks yielded by the indexer subscription helper.
 moonproof-indexer-client.workspace = true
 
+# Keystore on-disk envelope — `KeystoreAddresses` is the canonical
+# bundle stamped onto an `EncryptedSeed` keystore at create time. The
+# wallet crate owns the seed→addresses derivation and stores it
+# directly in the keystore-format type to keep the producer + consumer
+# in one place.
+moonproof-keystore.workspace = true
+
 # Node submission — the facade's `submit_finalized` pipes finalized
 # transaction bytes through a NodeClient to the Midnight node.
 moonproof-node-client.workspace = true
+
+# Session-module proving — `session::submit_signed_recipe` finalizes
+# every recipe through a process-local `EngineProvingProvider`. Both
+# CLI and the Flutter SDK share this orchestration.
+moonproof-prover.workspace = true
+
+# Session-module URL parsing for `connect_node` — kept on the
+# crate-level surface so callers don't have to bring `url` themselves.
+url.workspace = true
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["full", "test-util"] }
