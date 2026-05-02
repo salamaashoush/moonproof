@@ -18,9 +18,8 @@ use crate::error::{Result, WalletError};
 ///
 /// The hex string may carry an optional `0x` prefix.
 pub fn decode_dust_event(hex_event: &str) -> Result<Event<Db>> {
-    let trimmed = hex_event.strip_prefix("0x").unwrap_or(hex_event);
-    let bytes =
-        hex::decode(trimmed).map_err(|e| WalletError::DustReplay(format!("hex decode: {e}")))?;
+    let bytes = moonproof_utils::parse_hex(hex_event)
+        .map_err(|e| WalletError::DustReplay(format!("hex decode: {e}")))?;
     tagged_deserialize::<Event<Db>>(&mut bytes.as_slice())
         .map_err(|e| WalletError::DustReplay(format!("tagged_deserialize(Event): {e}")))
 }

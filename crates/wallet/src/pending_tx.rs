@@ -23,8 +23,9 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use indexmap::IndexMap;
+use moonproof_utils::EventBus;
 use serde::{Deserialize, Serialize};
-use tokio::sync::RwLock;
+use tokio::sync::{broadcast, RwLock};
 
 use crate::error::{Result, WalletError};
 use crate::tx_history::TransactionHash;
@@ -221,6 +222,121 @@ impl PendingTransactionsStorage for InMemoryPendingTransactionsStorage {
     }
 }
 
+/// Event emitted by [`WatchedPendingTransactionsStorage`] on every
+/// mutation. Subscribers project the change into their own UI /
+/// notification surface — pair with
+/// [`PendingTransactionsStorage::get_all`] for a full snapshot when
+/// initialising.
+#[derive(Debug, Clone)]
+pub enum PendingTxEvent {
+    /// New entry inserted, or existing entry replaced.
+    Upserted(PendingTransactionEntry),
+    /// Existing entry updated with a chain-side result.
+    ResultRecorded {
+        hash: TransactionHash,
+        result: PendingTransactionResult,
+    },
+    /// Entry removed by hash.
+    Removed(TransactionHash),
+    /// All entries cleared.
+    Cleared,
+}
+
+/// Wraps any [`PendingTransactionsStorage`] and broadcasts a
+/// [`PendingTxEvent`] on every write. Mirror of TS pending-tx
+/// observables — UIs subscribe once and react to events without
+/// polling `get_all`.
+///
+/// Built on the shared [`moonproof_utils::EventBus`] so the
+/// broadcast plumbing matches
+/// [`crate::tx_history::WatchedTransactionHistoryStorage`].
+#[derive(Debug)]
+pub struct WatchedPendingTransactionsStorage<S>
+where
+    S: PendingTransactionsStorage,
+{
+    inner: Arc<S>,
+    events: EventBus<PendingTxEvent>,
+}
+
+impl<S: PendingTransactionsStorage> Clone for WatchedPendingTransactionsStorage<S> {
+    fn clone(&self) -> Self {
+        Self {
+            inner: Arc::clone(&self.inner),
+            events: self.events.clone(),
+        }
+    }
+}
+
+impl<S: PendingTransactionsStorage> WatchedPendingTransactionsStorage<S> {
+    /// Wrap `inner` with a broadcast channel of default capacity.
+    pub fn new(inner: S) -> Self {
+        Self {
+            inner: Arc::new(inner),
+            events: EventBus::new(),
+        }
+    }
+
+    /// Wrap `inner` with an explicit channel capacity.
+    pub fn with_capacity(inner: S, capacity: usize) -> Self {
+        Self {
+            inner: Arc::new(inner),
+            events: EventBus::with_capacity(capacity),
+        }
+    }
+
+    /// Subscribe to mutation events.
+    pub fn subscribe(&self) -> broadcast::Receiver<PendingTxEvent> {
+        self.events.subscribe()
+    }
+
+    /// Live subscriber count.
+    pub fn subscriber_count(&self) -> usize {
+        self.events.subscriber_count()
+    }
+}
+
+#[async_trait]
+impl<S: PendingTransactionsStorage> PendingTransactionsStorage
+    for WatchedPendingTransactionsStorage<S>
+{
+    async fn upsert(&self, entry: PendingTransactionEntry) -> Result<()> {
+        self.inner.upsert(entry.clone()).await?;
+        self.events.publish(PendingTxEvent::Upserted(entry));
+        Ok(())
+    }
+
+    async fn mark_result(&self, hash: &str, result: PendingTransactionResult) -> Result<()> {
+        self.inner.mark_result(hash, result.clone()).await?;
+        self.events.publish(PendingTxEvent::ResultRecorded {
+            hash: hash.to_owned(),
+            result,
+        });
+        Ok(())
+    }
+
+    async fn get(&self, hash: &str) -> Result<Option<PendingTransactionEntry>> {
+        self.inner.get(hash).await
+    }
+
+    async fn get_all(&self) -> Result<Vec<PendingTransactionEntry>> {
+        self.inner.get_all().await
+    }
+
+    async fn remove(&self, hash: &str) -> Result<()> {
+        self.inner.remove(hash).await?;
+        self.events
+            .publish(PendingTxEvent::Removed(hash.to_owned()));
+        Ok(())
+    }
+
+    async fn clear(&self) -> Result<()> {
+        self.inner.clear().await?;
+        self.events.publish(PendingTxEvent::Cleared);
+        Ok(())
+    }
+}
+
 /// No-op store. Drop-in for callers that want to disable pending-tx
 /// tracking without sprinkling `Option<...>` everywhere.
 #[derive(Debug, Clone, Default)]
@@ -268,6 +384,47 @@ mod tests {
             raw_tx_hex: None,
             result: None,
         }
+    }
+
+    #[tokio::test]
+    async fn watched_pending_broadcasts_upsert() {
+        let watched =
+            WatchedPendingTransactionsStorage::new(InMemoryPendingTransactionsStorage::new());
+        let mut rx = watched.subscribe();
+        watched.upsert(entry("aa")).await.unwrap();
+        match rx.recv().await.unwrap() {
+            PendingTxEvent::Upserted(e) => assert_eq!(e.hash, "aa"),
+            other => panic!("expected upsert event, got {other:?}"),
+        }
+    }
+
+    #[tokio::test]
+    async fn watched_pending_broadcasts_mark_result_remove_clear() {
+        let watched =
+            WatchedPendingTransactionsStorage::new(InMemoryPendingTransactionsStorage::new());
+        watched.upsert(entry("aa")).await.unwrap();
+        let mut rx = watched.subscribe();
+        watched
+            .mark_result(
+                "aa",
+                PendingTransactionResult {
+                    status: PendingTransactionStatus::Success,
+                    segments: Vec::new(),
+                },
+            )
+            .await
+            .unwrap();
+        match rx.recv().await.unwrap() {
+            PendingTxEvent::ResultRecorded { hash, .. } => assert_eq!(hash, "aa"),
+            other => panic!("expected result event, got {other:?}"),
+        }
+        watched.remove("aa").await.unwrap();
+        match rx.recv().await.unwrap() {
+            PendingTxEvent::Removed(h) => assert_eq!(h, "aa"),
+            other => panic!("expected remove event, got {other:?}"),
+        }
+        watched.clear().await.unwrap();
+        assert!(matches!(rx.recv().await.unwrap(), PendingTxEvent::Cleared));
     }
 
     #[tokio::test]

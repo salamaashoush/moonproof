@@ -50,9 +50,8 @@ use crate::shielded::state::ShieldedState;
 /// Decode a hex-encoded, tagged-serialized [`Event<InMemoryDB>`]. The
 /// optional `0x` prefix is tolerated.
 pub fn decode_zswap_event(hex_event: &str) -> Result<Event<Db>> {
-    let trimmed = hex_event.strip_prefix("0x").unwrap_or(hex_event);
-    let bytes =
-        hex::decode(trimmed).map_err(|e| WalletError::ShieldedSync(format!("hex decode: {e}")))?;
+    let bytes = moonproof_utils::parse_hex(hex_event)
+        .map_err(|e| WalletError::ShieldedSync(format!("hex decode: {e}")))?;
     tagged_deserialize::<Event<Db>>(&mut bytes.as_slice())
         .map_err(|e| WalletError::ShieldedSync(format!("tagged_deserialize(Event): {e}")))
 }
@@ -62,8 +61,7 @@ pub fn decode_zswap_event(hex_event: &str) -> Result<Event<Db>> {
 fn decode_collapsed_update(
     raw: &IndexerMerkleUpdate,
 ) -> Result<midnight_transient_crypto::merkle_tree::MerkleTreeCollapsedUpdate> {
-    let trimmed = raw.update.strip_prefix("0x").unwrap_or(&raw.update);
-    let bytes = hex::decode(trimmed).map_err(|e| {
+    let bytes = moonproof_utils::parse_hex(&raw.update).map_err(|e| {
         WalletError::ShieldedSync(format!("zswap collapsed update hex decode: {e}"))
     })?;
     tagged_deserialize::<midnight_transient_crypto::merkle_tree::MerkleTreeCollapsedUpdate>(

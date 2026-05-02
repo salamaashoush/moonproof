@@ -25,6 +25,8 @@
 //! runtime could invoke repeatedly — they don't own the "sync forever in
 //! the background" loop themselves.
 
+pub mod capabilities;
+pub mod preview;
 pub mod registration;
 pub mod state;
 pub mod submission;
@@ -32,6 +34,14 @@ pub mod swap;
 pub mod sync;
 pub mod transfer;
 
+pub use capabilities::{
+    LedgerProvingCapability, MockProvingCapability, MockSubmissionCapability,
+    NodeSubmissionCapability, ProvingCapability, SubmissionCapability,
+};
+pub use preview::{
+    preview_deregistration, preview_registration, preview_swap, preview_transfer, PreviewCost,
+    RegistrationPreview, SwapPreview, TransferPreview,
+};
 pub use registration::{
     build_deregistration_recipe, build_registration_recipe, RegistrationParams,
     SignedRegistrationRecipe, UnsignedRegistrationRecipe,
@@ -44,7 +54,8 @@ pub use submission::{
 pub use swap::{build_init_swap_recipe, SwapInputs, SwapOptions, SwapSigningKeys};
 pub use sync::{fold_dust_events, fold_shielded_ticks, fold_unshielded_ticks};
 pub use transfer::{
-    balance_dust_fee, build_transfer_recipe, sign_recipe, CombinedTokenTransfer,
-    ShieldedTokenTransfer, TransferOptions, TransferSigningKeys, UnprovenTransaction,
-    UnprovenTransactionRecipe, UnshieldedTokenTransfer, PRIMARY_SEGMENT_ID,
+    balance_dust_fee, build_dust_balancing_tx, build_transfer_recipe, estimate_unproven_fee,
+    sign_recipe, CombinedTokenTransfer, ShieldedTokenTransfer, TransferOptions,
+    TransferSigningKeys, UnprovenTransaction, UnprovenTransactionRecipe, UnshieldedTokenTransfer,
+    PRIMARY_SEGMENT_ID,
 };

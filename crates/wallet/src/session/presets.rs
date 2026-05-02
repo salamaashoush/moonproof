@@ -33,7 +33,7 @@ pub const DEFAULT_LOCAL_PROOF_SERVER: &str = "http://127.0.0.1:6300";
 /// the supported matrix — power users wanting them edit
 /// `[networks.NAME]` in `moonproof.toml` (CLI) or "Add custom
 /// network" in Settings (Flutter wallet).
-pub const PRESET_NAMES: &[&str] = &["localdev", "preview", "preprod"];
+pub const PRESET_NAMES: &[&str] = &["localdev", "localdev-emulator", "preview", "preprod"];
 
 /// Look up a preset by name. Names match `NetworkId` strings except
 /// for `localdev` (which carries `NetworkId::Undeployed`).
@@ -41,6 +41,7 @@ pub const PRESET_NAMES: &[&str] = &["localdev", "preview", "preprod"];
 pub fn preset_by_name(name: &str) -> Option<NetworkConfig> {
     Some(match name {
         "localdev" | "undeployed" => localdev(),
+        "localdev-emulator" => localdev_android_emulator(),
         "preview" => preview(),
         "preprod" => preprod(),
         _ => return None,
@@ -65,6 +66,24 @@ pub fn localdev() -> NetworkConfig {
         indexer_http: "http://127.0.0.1:8088/api/v4/graphql".to_owned(),
         node_ws: "ws://127.0.0.1:9944".to_owned(),
         proof_server_url: Some(DEFAULT_LOCAL_PROOF_SERVER.to_owned()),
+        proof_server_remote_url: None,
+        network_id: NetworkId::Undeployed,
+        chain_kind: "localdev".to_owned(),
+    }
+}
+
+/// Local-dev harness reachable from inside the Android emulator.
+/// The emulator's `127.0.0.1` is the emulator itself; the host's
+/// loopback is `10.0.2.2`. Same ports as [`localdev`], same chain.
+/// Pick this preset when running the wallet on an Android emulator
+/// and the harness is up on the developer's host.
+#[must_use]
+pub fn localdev_android_emulator() -> NetworkConfig {
+    NetworkConfig {
+        name: "localdev-emulator".to_owned(),
+        indexer_http: "http://10.0.2.2:8088/api/v4/graphql".to_owned(),
+        node_ws: "ws://10.0.2.2:9944".to_owned(),
+        proof_server_url: Some("http://10.0.2.2:6300".to_owned()),
         proof_server_remote_url: None,
         network_id: NetworkId::Undeployed,
         chain_kind: "localdev".to_owned(),

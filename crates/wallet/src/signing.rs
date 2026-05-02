@@ -1,0 +1,204 @@
+//! Standalone signing primitives matching the dApp-connector-api
+//! `signData` surface.
+//!
+//! Mirrors `@midnight-ntwrk/ledger-v8`'s `signData(secretKeyHex,
+//! data) -> signatureHex` byte-for-byte: takes a secret key + raw
+//! bytes, signs via `SigningKey::sign`, returns the wire-encoded
+//! signature alongside the verifying key the dApp needs to verify.
+//!
+//! Encoding helpers parse the dApp's `data` parameter according to
+//! the `encoding` option (`"hex"` / `"base64"` / `"text"`) before
+//! signing, matching the connector API's contract.
+
+use base64::engine::general_purpose::STANDARD as BASE64_STD;
+use base64::Engine as _;
+use midnight_base_crypto::signatures::{Signature, SigningKey, VerifyingKey};
+use midnight_serialize::{Deserializable, Serializable};
+use rand::rngs::OsRng;
+use rand::{CryptoRng, Rng};
+
+use crate::error::{Result, WalletError};
+
+/// Encoding label used by the dApp-connector-api `signData` options.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DataEncoding {
+    Hex,
+    Base64,
+    Text,
+}
+
+impl DataEncoding {
+    /// Parse the wire string. Defaults to `Text` for unknown values
+    /// so dApps that omit the option get a working signature
+    /// against UTF-8 bytes.
+    #[must_use]
+    pub fn from_label(s: &str) -> Self {
+        match s {
+            "hex" => Self::Hex,
+            "base64" => Self::Base64,
+            _ => Self::Text,
+        }
+    }
+
+    /// Decode the dApp-supplied `data` string into the byte payload
+    /// the wallet will sign.
+    pub fn decode(self, data: &str) -> Result<Vec<u8>> {
+        match self {
+            Self::Hex => moonproof_utils::parse_hex(data)
+                .map_err(|e| WalletError::SigningFailed(format!("hex-decode signData payload: {e}"))),
+            Self::Base64 => BASE64_STD.decode(data).map_err(|e| {
+                WalletError::SigningFailed(format!("base64-decode signData payload: {e}"))
+            }),
+            Self::Text => Ok(data.as_bytes().to_vec()),
+        }
+    }
+}
+
+/// Output of [`sign_data`] — wire-friendly hex-encoded fields the
+/// dApp-connector-api `Signature` shape expects (`{ data, signature,
+/// verifyingKey }`).
+#[derive(Debug, Clone)]
+pub struct SignedDataOutput {
+    /// Hex of the bytes that were signed (post-decoding). The dApp
+    /// receives this verbatim so it can re-verify.
+    pub data_hex: String,
+    /// Hex of the Schnorr signature.
+    pub signature_hex: String,
+    /// Hex of the public verifying key. The dApp pairs this with
+    /// the signature to verify.
+    pub verifying_key_hex: String,
+}
+
+/// Sign `decoded_bytes` with `signing_key`, mirroring the ledger
+/// primitive. Used by the wallet bridge to honor dApp `signData`
+/// requests once the user approves.
+pub fn sign_data(signing_key: &SigningKey, decoded_bytes: &[u8]) -> Result<SignedDataOutput> {
+    let signature = signing_key.sign(&mut OsRng, decoded_bytes);
+    let verifying_key = signing_key.verifying_key();
+    Ok(SignedDataOutput {
+        data_hex: hex::encode(decoded_bytes),
+        signature_hex: serialize_to_hex(&signature)?,
+        verifying_key_hex: serialize_to_hex(&verifying_key)?,
+    })
+}
+
+fn serialize_to_hex<T: Serializable>(value: &T) -> Result<String> {
+    let mut buf = Vec::new();
+    value
+        .serialize(&mut buf)
+        .map_err(|e| WalletError::SigningFailed(format!("serialize signData output: {e}")))?;
+    Ok(hex::encode(buf))
+}
+
+/// Generic sign-callback the wallet can hand to recipe signers so
+/// dApps can plug in their own multi-key signers (hardware wallets,
+/// HSM signers, multi-account flows). Mirrors midnight-wallet's
+/// `signFn: (payload: Uint8Array) => Signature` shape.
+///
+/// The callback signs the supplied byte payload using whatever
+/// strategy the dApp picks. Returns the wire-encoded `Signature`
+/// bytes (the same format `Signature::serialize` produces).
+pub trait SignCallback: Send + Sync {
+    fn sign(&self, payload: &[u8]) -> Result<Vec<u8>>;
+}
+
+/// Trivial in-process callback that signs every payload with one
+/// `SigningKey`. The default the wallet uses when no external
+/// signer is configured.
+pub struct InProcessSigner<'a> {
+    pub key: &'a SigningKey,
+}
+
+impl<'a> InProcessSigner<'a> {
+    pub fn new(key: &'a SigningKey) -> Self {
+        Self { key }
+    }
+}
+
+impl<'a> SignCallback for InProcessSigner<'a> {
+    fn sign(&self, payload: &[u8]) -> Result<Vec<u8>> {
+        let signature = self.key.sign(&mut OsRng, payload);
+        let mut buf = Vec::new();
+        signature
+            .serialize(&mut buf)
+            .map_err(|e| WalletError::SigningFailed(format!("serialize callback signature: {e}")))?;
+        Ok(buf)
+    }
+}
+
+/// Sign a raw `payload` and return the **deserialized**
+/// [`Signature`]. Useful when the caller wants to verify or compare
+/// signatures by struct rather than by wire bytes.
+///
+/// `R` is the RNG; passing `&mut OsRng` matches the `signData`
+/// primitive's behavior verbatim.
+pub fn sign_raw<R>(signing_key: &SigningKey, payload: &[u8], rng: &mut R) -> Signature
+where
+    R: Rng + CryptoRng,
+{
+    signing_key.sign(rng, payload)
+}
+
+/// Verify a hex-encoded signature against a hex-encoded verifying
+/// key + raw payload. Symmetrical helper for tests + dApp-side
+/// verification utilities.
+pub fn verify_data(verifying_key_hex: &str, payload: &[u8], signature_hex: &str) -> Result<bool> {
+    let vk_bytes = moonproof_utils::parse_hex(verifying_key_hex)
+        .map_err(|e| WalletError::SigningFailed(format!("hex verify_data vk: {e}")))?;
+    let sig_bytes = moonproof_utils::parse_hex(signature_hex)
+        .map_err(|e| WalletError::SigningFailed(format!("hex verify_data sig: {e}")))?;
+    let vk = VerifyingKey::deserialize(&mut vk_bytes.as_slice(), 0)
+        .map_err(|e| WalletError::SigningFailed(format!("deserialize verifying key: {e}")))?;
+    let sig = Signature::deserialize(&mut sig_bytes.as_slice(), 0)
+        .map_err(|e| WalletError::SigningFailed(format!("deserialize signature: {e}")))?;
+    Ok(vk.verify(payload, &sig))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rand::rngs::OsRng;
+
+    #[test]
+    fn round_trip_text_encoding() {
+        let key = SigningKey::sample(OsRng);
+        let payload = b"hello midnight";
+        let out = sign_data(&key, payload).unwrap();
+        assert_eq!(out.data_hex, hex::encode(payload));
+        let verified =
+            verify_data(&out.verifying_key_hex, payload, &out.signature_hex).unwrap();
+        assert!(verified);
+    }
+
+    #[test]
+    fn decoding_handles_each_encoding() {
+        let raw = b"\x01\x02\x03\x04";
+        // hex
+        assert_eq!(
+            DataEncoding::Hex.decode("01020304").unwrap(),
+            raw.to_vec()
+        );
+        assert_eq!(
+            DataEncoding::Hex.decode("0x01020304").unwrap(),
+            raw.to_vec()
+        );
+        // base64
+        assert_eq!(
+            DataEncoding::Base64.decode(&BASE64_STD.encode(raw)).unwrap(),
+            raw.to_vec()
+        );
+        // text
+        assert_eq!(
+            DataEncoding::Text.decode("abc").unwrap(),
+            b"abc".to_vec()
+        );
+    }
+
+    #[test]
+    fn from_label_defaults_to_text() {
+        assert_eq!(DataEncoding::from_label("hex"), DataEncoding::Hex);
+        assert_eq!(DataEncoding::from_label("base64"), DataEncoding::Base64);
+        assert_eq!(DataEncoding::from_label("text"), DataEncoding::Text);
+        assert_eq!(DataEncoding::from_label("unknown"), DataEncoding::Text);
+    }
+}

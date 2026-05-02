@@ -39,7 +39,8 @@ impl Default for ProvingBackend {
 }
 
 use super::connect::WalletSession;
-use super::sync::{sync_wallet_fresh, SyncedWallet, INDEXER_SYNC_TIMEOUT};
+use super::sync::{sync_wallet_fresh, INDEXER_SYNC_TIMEOUT};
+use crate::facade::FacadeState;
 
 /// Default TTL added to every wallet-built transaction. Matches the
 /// upstream local-dev funding script's 30-minute window plus the
@@ -158,12 +159,12 @@ const WAIT_POLL_INTERVAL: StdDuration = StdDuration::from_secs(2);
 pub async fn wait_for_native_balance(
     session: &WalletSession,
     min_amount: u128,
-) -> Result<SyncedWallet> {
+) -> Result<FacadeState> {
     let native = TokenType::new("native");
     let deadline = tokio::time::Instant::now() + INDEXER_SYNC_TIMEOUT;
     let mut last = sync_wallet_fresh(session).await?;
     loop {
-        let avail = last.facade.unshielded.available_balance(&native);
+        let avail = last.unshielded.available_balance(&native);
         if avail >= min_amount {
             return Ok(last);
         }
@@ -185,11 +186,11 @@ pub async fn wait_for_native_balance(
 pub async fn wait_for_dust_balance(
     session: &WalletSession,
     min_amount: u128,
-) -> Result<SyncedWallet> {
+) -> Result<FacadeState> {
     let deadline = tokio::time::Instant::now() + INDEXER_SYNC_TIMEOUT;
     let mut last = sync_wallet_fresh(session).await?;
     loop {
-        let avail = crate::dust_wallet_balance(&last.facade.dust, last.block_ts);
+        let avail = crate::dust_wallet_balance(&last.dust, last.chain_tip_ts());
         if avail >= min_amount {
             return Ok(last);
         }

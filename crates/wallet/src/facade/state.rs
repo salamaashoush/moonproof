@@ -26,6 +26,8 @@
 //! - Per-sub-wallet sync loops — those are the [`crate::facade::sync`]
 //!   fan-in driver's job.
 
+use midnight_base_crypto::time::Timestamp;
+
 use crate::abstractions::{NetworkId, ProtocolVersion, SyncProgress};
 use crate::dust::DustState;
 use crate::shielded::ShieldedState;
@@ -130,6 +132,14 @@ pub struct FacadeState {
     network_id: NetworkId,
     protocol_version: ProtocolVersion,
     unshielded_progress: SyncProgress,
+    /// Chain-tip timestamp at the last sync. This is the indexer's
+    /// reported chain time, set explicitly via
+    /// [`FacadeState::with_chain_tip_ts`] after the sync driver has
+    /// folded all subscription batches. Distinct from
+    /// [`DustState::sync_time`] (which is the ctime of the last
+    /// **applied dust event**) — those diverge when no dust events
+    /// have arrived since the last block.
+    chain_tip_ts: Timestamp,
 }
 
 impl FacadeState {
@@ -152,7 +162,24 @@ impl FacadeState {
             network_id,
             protocol_version: ProtocolVersion::MIN_SUPPORTED,
             unshielded_progress: SyncProgress::default(),
+            chain_tip_ts: Timestamp::from_secs(0),
         }
+    }
+
+    /// Chain-tip timestamp from the last sync. Returns `Timestamp::from_secs(0)`
+    /// when this state has never been synced against a live indexer.
+    #[inline]
+    #[must_use]
+    pub fn chain_tip_ts(&self) -> Timestamp {
+        self.chain_tip_ts
+    }
+
+    /// Replace the chain-tip timestamp. Set by the sync driver after
+    /// fetching `chain_parameters.chain_time_secs`.
+    #[must_use]
+    pub fn with_chain_tip_ts(mut self, ts: Timestamp) -> Self {
+        self.chain_tip_ts = ts;
+        self
     }
 
     // --- Read accessors ---------------------------------------------------

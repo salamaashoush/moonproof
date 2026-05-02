@@ -430,6 +430,114 @@ where
     Ok((dust_state_after, merged))
 }
 
+/// Like [`balance_dust_fee`] but returns the dust-balancing intent
+/// as a **standalone** [`UnprovenTransaction`] without merging it
+/// into `base_tx`. Mirrors midnight-wallet's
+/// `dust.balanceTransactions(...)` shape used by
+/// `balanceFinalizedTransaction` — the balancing leg lives next to
+/// the original sealed tx in a `FinalizedTransactionRecipe`, and
+/// the caller proves + submits both as a pair.
+///
+/// `base_tx` may be any `Transaction<S, P, B>` shape (unproven,
+/// finalized, …) — this helper only reads the tx's fee total via
+/// `fees_with_margin`, so it works against the bytes of an already
+/// proven tx the dApp passes back to the wallet.
+///
+/// Returns `(new_dust_state, Some(balancing_tx))` when the wallet
+/// has dust to cover the fee, `(unchanged_state, None)` when the
+/// fee is already zero or no dust UTXOs are available.
+pub fn build_dust_balancing_tx<R, S, P, B>(
+    rng: &mut R,
+    dust_state: crate::dust::DustState,
+    dust_sk: &DustSecretKey,
+    base_tx: &Transaction<S, P, B, InMemoryDB>,
+    current_time: Timestamp,
+    ttl: Timestamp,
+    network_id: &str,
+) -> Result<(crate::dust::DustState, Option<UnprovenTransaction>)>
+where
+    R: Rng + CryptoRng,
+    S: midnight_ledger::structure::SignatureKind<InMemoryDB>,
+    P: midnight_ledger::structure::ProofKind<InMemoryDB>,
+    B: midnight_storage::Storable<InMemoryDB>
+        + midnight_ledger::structure::PedersenDowngradeable<InMemoryDB>
+        + midnight_serialize::Serializable,
+{
+    let initial_fee = base_tx
+        .fees_with_margin(&INITIAL_PARAMETERS, FEE_BLOCKS_MARGIN)
+        .unwrap_or(0);
+    if initial_fee == 0 {
+        return Ok((dust_state, None));
+    }
+
+    let dust_state_for_estimator = dust_state.clone();
+    let dust_sk_for_estimator = dust_sk.clone();
+    // Build a synthetic UnprovenTransaction with the same fee
+    // exposure as `base_tx` so the iterative fee estimator can
+    // converge against the merged-tx fee (which depends on input /
+    // output counts of the dust balancing intent). The estimator
+    // doesn't actually merge — it just pays the same target fee.
+    //
+    // Approximation: use the input fee target as the floor; the
+    // recipe's fee margin already accounts for the merged-tx growth.
+    let balance_recipe =
+        compute_fee_balancing_recipe(&dust_state, initial_fee, current_time, |_picked| {
+            // Hold the fee target steady — picking more dust doesn't
+            // change the underlying tx's fee profile (we're not
+            // merging into it). Future enhancement: fold the
+            // balancing intent's incremental size into the estimate.
+            let _ = (&dust_state_for_estimator, &dust_sk_for_estimator);
+            Ok(initial_fee)
+        })?;
+
+    if balance_recipe.inputs.is_empty() {
+        return Ok((dust_state, None));
+    }
+
+    let (spends, dust_state_after) =
+        dust_state.spend_coins(dust_sk, &balance_recipe.inputs, current_time)?;
+
+    let used_segments = used_intent_segments_generic(base_tx);
+    let bal_segment = find_available_segment_id(&used_segments).ok_or_else(|| {
+        WalletError::Dust("no free segment id for dust-balancing intent".to_owned())
+    })?;
+
+    let bal_intent = build_dust_balancing_intent(&balance_recipe, spends, current_time, ttl, rng)?
+        .ok_or_else(|| {
+            WalletError::Dust(
+                "dust balancing recipe had inputs but no intent was produced".to_owned(),
+            )
+        })?;
+
+    let mut intents: StorageHashMap<u16, _, InMemoryDB> = StorageHashMap::new();
+    intents = intents.insert(bal_segment, bal_intent);
+    let bal_tx: UnprovenTransaction = Transaction::from_intents(network_id.to_owned(), intents);
+
+    Ok((dust_state_after, Some(bal_tx)))
+}
+
+/// Generic version of `used_intent_segments` for any `Transaction<S,P,B>`.
+fn used_intent_segments_generic<S, P, B>(
+    tx: &Transaction<S, P, B, InMemoryDB>,
+) -> std::collections::BTreeSet<u16>
+where
+    S: midnight_ledger::structure::SignatureKind<InMemoryDB>,
+    P: midnight_ledger::structure::ProofKind<InMemoryDB>,
+    B: midnight_storage::Storable<InMemoryDB>
+        + midnight_ledger::structure::PedersenDowngradeable<InMemoryDB>
+        + midnight_serialize::Serializable,
+{
+    let mut out = std::collections::BTreeSet::new();
+    if let Transaction::Standard(stx) = tx {
+        for entry in stx.intents.iter() {
+            let pair = std::ops::Deref::deref(&entry);
+            let seg: u16 = *std::ops::Deref::deref(&pair.0);
+            out.insert(seg);
+        }
+    }
+    out
+}
+
 /// Compute `fees_with_margin` against the chain's current ledger
 /// parameters. Exposed here so `swap.rs` can reuse it; live code should
 /// prefer
@@ -439,6 +547,20 @@ where
 pub(crate) fn standalone_fee_with_margin(tx: &UnprovenTransaction) -> u128 {
     tx.fees_with_margin(&INITIAL_PARAMETERS, FEE_BLOCKS_MARGIN)
         .unwrap_or(0)
+}
+
+/// Public alias of [`standalone_fee_with_margin`] for use from the
+/// [`crate::facade::preview`] module and downstream callers that want
+/// a fee estimate without going through the full balancing path.
+///
+/// Uses [`INITIAL_PARAMETERS`] so the result is an offline approximation;
+/// production code that needs an authoritative number should fetch
+/// chain parameters via
+/// [`crate::facade::submission::fetch_chain_parameters`] and call
+/// `tx.fees_with_margin` directly.
+#[must_use]
+pub fn estimate_unproven_fee(tx: &UnprovenTransaction) -> u128 {
+    standalone_fee_with_margin(tx)
 }
 
 /// Build a synthetic balancing intent for `picked`, merge with

@@ -232,6 +232,91 @@ pub fn build_transfer_recipe(
     })
 }
 
+/// Build an unshielded swap-init recipe.
+///
+/// Mirrors midnight-wallet's `unshielded.initSwap`. Unlike
+/// [`build_transfer_recipe`], the wallet's spend isn't paired with
+/// recipient outputs — `desired_inputs` are amounts the contract
+/// counterparty will fill on the output side, so the resulting
+/// intent is intentionally unbalanced. The wallet picks UTXOs to
+/// cover those imbalances + emits change. `desired_outputs` are
+/// regular recipient outputs the wallet sends out (matching
+/// `desiredOutputs` in the dApp connector API).
+///
+/// Returns a [`TransferRecipe`] whose `inputs` cover both the
+/// `desired_outputs` total **plus** `desired_inputs` (which is what
+/// the contract gets), and whose `recipient_outputs` reflect the
+/// dApp's recipient list.
+pub fn build_init_swap_recipe(
+    state: &UnshieldedState,
+    sender_address: [u8; 32],
+    desired_inputs: &[(TokenType, u128)],
+    desired_outputs: &[UnshieldedTransfer],
+    fee_token: TokenType,
+    cost_model: TransactionCostModel,
+) -> Result<TransferRecipe> {
+    use crate::balancer::OutputRecipe;
+
+    if desired_inputs.is_empty() && desired_outputs.is_empty() {
+        return Err(WalletError::SigningFailed(
+            "initSwap requires at least one input or output".to_owned(),
+        ));
+    }
+    for (_, amount) in desired_inputs {
+        if *amount == 0 {
+            return Err(WalletError::SigningFailed(
+                "initSwap input amount must be positive".to_owned(),
+            ));
+        }
+    }
+    for t in desired_outputs {
+        if t.amount == 0 {
+            return Err(WalletError::SigningFailed(
+                "initSwap output amount must be positive".to_owned(),
+            ));
+        }
+    }
+
+    let recipient_outputs: Vec<UnshieldedOutputSpec> = desired_outputs
+        .iter()
+        .map(|t| UnshieldedOutputSpec::new(t.amount, t.token_type.clone(), t.recipient))
+        .collect();
+
+    // Initial imbalance: -outputs (wallet must source those amounts).
+    let initial = initial_imbalances(desired_outputs, &fee_token, &cost_model)?;
+    // Target imbalance: positive `desired_inputs` — wallet must
+    // commit those amounts as inputs (the contract counterparty
+    // produces matching outputs on its leg).
+    let target = Imbalances::from_entries(
+        desired_inputs
+            .iter()
+            .map(|(t, v)| (t.clone(), Amount::from(*v))),
+    );
+
+    let coins: Vec<UtxoWithMeta> = state.available().cloned().collect();
+    let change_owner = sender_address;
+
+    let br = balance(BalanceRequest {
+        coins,
+        initial_imbalances: initial,
+        target_imbalances: target,
+        cost_model,
+        fee_token,
+        selector: &SmallestFirstSelector,
+        create_output: move |r: OutputRecipe| {
+            let v = u128::try_from(r.value.max(Amount::ZERO)).unwrap_or(0);
+            UnshieldedOutputSpec::new(v, r.token_type, change_owner)
+        },
+        is_coin_equal: |a, b| a.id() == b.id(),
+    })?;
+
+    Ok(TransferRecipe {
+        inputs: br.inputs,
+        recipient_outputs,
+        change_outputs: br.outputs,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -460,5 +545,81 @@ mod tests {
         let got = initial_imbalances(&transfers, &tok(NATIVE), &cm).unwrap();
         assert_eq!(got.get(&tok(CUSTOM)), -Amount::from(u128::MAX));
         assert_eq!(got.get(&tok(NATIVE)), Amount::from(-200));
+    }
+
+    // --- initSwap-style builder ---------------------------------------
+
+    #[test]
+    fn init_swap_pulls_input_for_target_imbalance() {
+        // Wallet has 100 NATIVE; dApp's swap wants the wallet to commit
+        // 30 NATIVE as inputs (counterparty fills the matching output
+        // side via their own intent). No recipient outputs.
+        let state = seed(vec![utxo(0x01, 0, 100, NATIVE)]);
+        let r = build_init_swap_recipe(
+            &state,
+            SENDER,
+            &[(tok(NATIVE), 30)],
+            &[],
+            tok(NATIVE),
+            TransactionCostModel::ZERO,
+        )
+        .unwrap();
+        assert_eq!(r.inputs.len(), 1);
+        // 100 - 30 = 70 change.
+        let total_change: u128 = r.change_outputs.iter().map(|c| c.value).sum();
+        assert_eq!(total_change, 70);
+        assert!(r.recipient_outputs.is_empty());
+    }
+
+    #[test]
+    fn init_swap_with_outputs_routes_recipients_too() {
+        // Combined: dApp wants wallet to commit 20 NATIVE + send 10
+        // NATIVE to a recipient. Wallet pulls one input >= 30.
+        let state = seed(vec![utxo(0x01, 0, 100, NATIVE)]);
+        let r = build_init_swap_recipe(
+            &state,
+            SENDER,
+            &[(tok(NATIVE), 20)],
+            &[UnshieldedTransfer::new(10, tok(NATIVE), RECIPIENT)],
+            tok(NATIVE),
+            TransactionCostModel::ZERO,
+        )
+        .unwrap();
+        assert_eq!(r.inputs.len(), 1);
+        assert_eq!(r.recipient_outputs.len(), 1);
+        assert_eq!(r.recipient_outputs[0].value, 10);
+        assert_eq!(r.recipient_outputs[0].owner, RECIPIENT);
+        let change: u128 = r.change_outputs.iter().map(|c| c.value).sum();
+        assert_eq!(change, 70); // 100 - 20 - 10
+    }
+
+    #[test]
+    fn init_swap_rejects_zero_amounts() {
+        let state = seed(vec![utxo(0x01, 0, 100, NATIVE)]);
+        let err = build_init_swap_recipe(
+            &state,
+            SENDER,
+            &[(tok(NATIVE), 0)],
+            &[],
+            tok(NATIVE),
+            TransactionCostModel::ZERO,
+        )
+        .unwrap_err();
+        assert!(matches!(err, WalletError::SigningFailed(_)));
+    }
+
+    #[test]
+    fn init_swap_rejects_empty_request() {
+        let state = seed(vec![utxo(0x01, 0, 100, NATIVE)]);
+        let err = build_init_swap_recipe(
+            &state,
+            SENDER,
+            &[],
+            &[],
+            tok(NATIVE),
+            TransactionCostModel::ZERO,
+        )
+        .unwrap_err();
+        assert!(matches!(err, WalletError::SigningFailed(_)));
     }
 }

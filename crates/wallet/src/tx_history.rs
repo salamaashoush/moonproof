@@ -30,9 +30,11 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use indexmap::IndexMap;
+use moonproof_utils::EventBus;
 use serde::{Deserialize, Serialize};
-use tokio::sync::RwLock;
+use tokio::sync::{broadcast, RwLock};
 
+use crate::abstractions::ProtocolVersion;
 use crate::error::{Result, WalletError};
 
 /// Hex-encoded transaction hash. Same shape as the indexer reports.
@@ -59,7 +61,10 @@ pub struct TransactionHistoryEntry {
     /// Hex-encoded ledger transaction hash. Primary key.
     pub hash: TransactionHash,
     /// Protocol version under which the transaction was applied.
-    pub protocol_version: u32,
+    /// Newtype-wrapped via [`ProtocolVersion`] for forward-compat
+    /// branding; serializes as a bare number so on-disk JSON is
+    /// unchanged from the prior `u32` shape.
+    pub protocol_version: ProtocolVersion,
     pub status: TransactionHistoryStatus,
     /// Per-segment identifiers for partial-success cases. `None` when
     /// the chain reported a single segment.
@@ -239,6 +244,112 @@ impl TransactionHistoryStorage for InMemoryTransactionHistoryStorage {
     }
 }
 
+/// Event emitted by [`WatchedTransactionHistoryStorage`] on every
+/// mutation. Subscribers project the change into their own UI /
+/// notification surface — pair with [`TransactionHistoryStorage::get_all`]
+/// for a full snapshot when initialising.
+#[derive(Debug, Clone)]
+pub enum TxHistoryEvent {
+    /// New entry inserted, or existing entry merged with new fields.
+    Upserted(TransactionHistoryEntry),
+    /// Entry removed by hash.
+    Removed(TransactionHash),
+    /// All entries cleared.
+    Cleared,
+}
+
+/// Wraps any [`TransactionHistoryStorage`] and broadcasts a
+/// [`TxHistoryEvent`] on every write. Mirror of TS
+/// `TransactionHistoryService` observables — UIs subscribe once and
+/// react to upserts / removes / clears without polling `get_all`.
+///
+/// Built on the shared [`moonproof_utils::EventBus`] so the
+/// broadcast plumbing is single-sourced across moonproof's storage
+/// wrappers (this + [`crate::pending_tx::WatchedPendingTransactionsStorage`]).
+///
+/// Cheap to clone (`Arc`-shared inner state). Subscribers via
+/// [`WatchedTransactionHistoryStorage::subscribe`] each receive every
+/// event from the moment they subscribe forward; pair with
+/// [`TransactionHistoryStorage::get_all`] on startup for the initial
+/// snapshot.
+#[derive(Debug)]
+pub struct WatchedTransactionHistoryStorage<S>
+where
+    S: TransactionHistoryStorage,
+{
+    inner: Arc<S>,
+    events: EventBus<TxHistoryEvent>,
+}
+
+impl<S: TransactionHistoryStorage> Clone for WatchedTransactionHistoryStorage<S> {
+    fn clone(&self) -> Self {
+        Self {
+            inner: Arc::clone(&self.inner),
+            events: self.events.clone(),
+        }
+    }
+}
+
+impl<S: TransactionHistoryStorage> WatchedTransactionHistoryStorage<S> {
+    /// Wrap `inner` with a broadcast channel of default capacity.
+    pub fn new(inner: S) -> Self {
+        Self {
+            inner: Arc::new(inner),
+            events: EventBus::new(),
+        }
+    }
+
+    /// Wrap `inner` with an explicit channel capacity.
+    pub fn with_capacity(inner: S, capacity: usize) -> Self {
+        Self {
+            inner: Arc::new(inner),
+            events: EventBus::with_capacity(capacity),
+        }
+    }
+
+    /// Subscribe to mutation events. Each receiver sees every event
+    /// from the moment of subscription; misses on slow consumers
+    /// surface as `RecvError::Lagged`.
+    pub fn subscribe(&self) -> broadcast::Receiver<TxHistoryEvent> {
+        self.events.subscribe()
+    }
+
+    /// Number of currently active subscribers — useful for tests +
+    /// for skipping notification work when nobody is listening.
+    pub fn subscriber_count(&self) -> usize {
+        self.events.subscriber_count()
+    }
+}
+
+#[async_trait]
+impl<S: TransactionHistoryStorage> TransactionHistoryStorage for WatchedTransactionHistoryStorage<S> {
+    async fn upsert(&self, entry: TransactionHistoryEntry) -> Result<()> {
+        self.inner.upsert(entry.clone()).await?;
+        self.events.publish(TxHistoryEvent::Upserted(entry));
+        Ok(())
+    }
+
+    async fn get(&self, hash: &str) -> Result<Option<TransactionHistoryEntry>> {
+        self.inner.get(hash).await
+    }
+
+    async fn get_all(&self) -> Result<Vec<TransactionHistoryEntry>> {
+        self.inner.get_all().await
+    }
+
+    async fn remove(&self, hash: &str) -> Result<()> {
+        self.inner.remove(hash).await?;
+        self.events.publish(TxHistoryEvent::Removed(hash.to_owned()));
+        Ok(())
+    }
+
+    async fn clear(&self) -> Result<()> {
+        self.inner.clear().await?;
+        self.events.publish(TxHistoryEvent::Cleared);
+        Ok(())
+    }
+}
+
 /// No-op [`TransactionHistoryStorage`]. `upsert` succeeds, every read
 /// returns empty. Drop-in for callers that opt out of history without
 /// caring about Option<...>.
@@ -271,7 +382,7 @@ mod tests {
     fn entry(hash: &str, status: TransactionHistoryStatus) -> TransactionHistoryEntry {
         TransactionHistoryEntry {
             hash: hash.to_owned(),
-            protocol_version: 8,
+            protocol_version: ProtocolVersion(8),
             status,
             identifiers: None,
             timestamp_ms: None,
@@ -281,6 +392,66 @@ mod tests {
             dust: None,
             extra: serde_json::Value::Null,
         }
+    }
+
+    fn matches_upsert_event(ev: &TxHistoryEvent, hash: &str) -> bool {
+        matches!(ev, TxHistoryEvent::Upserted(e) if e.hash == hash)
+    }
+
+    fn matches_remove_event(ev: &TxHistoryEvent, hash: &str) -> bool {
+        matches!(ev, TxHistoryEvent::Removed(h) if h == hash)
+    }
+
+    #[tokio::test]
+    async fn watched_storage_broadcasts_upsert() {
+        let watched = WatchedTransactionHistoryStorage::new(InMemoryTransactionHistoryStorage::new());
+        let mut rx = watched.subscribe();
+        watched
+            .upsert(entry("aa", TransactionHistoryStatus::Success))
+            .await
+            .unwrap();
+        let ev = rx.recv().await.unwrap();
+        assert!(matches_upsert_event(&ev, "aa"));
+    }
+
+    #[tokio::test]
+    async fn watched_storage_broadcasts_remove_and_clear() {
+        let watched = WatchedTransactionHistoryStorage::new(InMemoryTransactionHistoryStorage::new());
+        watched
+            .upsert(entry("aa", TransactionHistoryStatus::Success))
+            .await
+            .unwrap();
+        let mut rx = watched.subscribe();
+        watched.remove("aa").await.unwrap();
+        let ev = rx.recv().await.unwrap();
+        assert!(matches_remove_event(&ev, "aa"));
+        watched.clear().await.unwrap();
+        let ev = rx.recv().await.unwrap();
+        assert!(matches!(ev, TxHistoryEvent::Cleared));
+    }
+
+    #[tokio::test]
+    async fn watched_storage_get_all_passes_through() {
+        let watched = WatchedTransactionHistoryStorage::new(InMemoryTransactionHistoryStorage::new());
+        watched
+            .upsert(entry("aa", TransactionHistoryStatus::Success))
+            .await
+            .unwrap();
+        watched
+            .upsert(entry("bb", TransactionHistoryStatus::Failure))
+            .await
+            .unwrap();
+        let all = watched.get_all().await.unwrap();
+        assert_eq!(all.len(), 2);
+    }
+
+    #[tokio::test]
+    async fn watched_storage_subscriber_count_tracks_receivers() {
+        let watched = WatchedTransactionHistoryStorage::new(InMemoryTransactionHistoryStorage::new());
+        assert_eq!(watched.subscriber_count(), 0);
+        let _rx1 = watched.subscribe();
+        let _rx2 = watched.subscribe();
+        assert_eq!(watched.subscriber_count(), 2);
     }
 
     #[tokio::test]

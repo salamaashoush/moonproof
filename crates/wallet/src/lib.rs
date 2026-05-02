@@ -38,8 +38,10 @@ pub mod facade;
 pub mod hd;
 pub mod keystore_addresses;
 pub mod pending_tx;
+pub mod runtime;
 pub mod session;
 pub mod shielded;
+pub mod signing;
 pub mod snapshot;
 pub mod testing;
 pub mod tx_history;
@@ -74,8 +76,9 @@ pub use dust::{
 };
 pub use error::{Result, WalletError};
 pub use facade::{
-    balance_dust_fee, build_deregistration_recipe, build_init_swap_recipe,
-    build_registration_recipe, build_transfer_recipe as build_facade_transfer_recipe,
+    balance_dust_fee, build_deregistration_recipe, build_dust_balancing_tx,
+    build_init_swap_recipe, build_registration_recipe,
+    build_transfer_recipe as build_facade_transfer_recipe,
     fetch_chain_parameters, finalize_recipe, fold_dust_events, fold_shielded_ticks,
     fold_unshielded_ticks, serialize_finalized, sign_recipe, submit_finalized, ChainParameters,
     CombinedTokenTransfer, FacadeState, FacadeSyncProgress, FinalizedTransaction,
@@ -90,6 +93,10 @@ pub use pending_tx::{
     InMemoryPendingTransactionsStorage, NoOpPendingTransactionsStorage, PendingTransactionEntry,
     PendingTransactionResult, PendingTransactionStatus, PendingTransactionsStorage, SegmentResult,
 };
+pub use signing::{
+    sign_data, sign_raw, verify_data, DataEncoding, InProcessSigner, SignCallback,
+    SignedDataOutput,
+};
 pub use snapshot::{
     DustSnapshot, ShieldedSnapshot, UnshieldedSnapshot, WalletSnapshot, SNAPSHOT_FORMAT_VERSION,
 };
@@ -100,7 +107,7 @@ pub use tx_history::{
 };
 pub use types::{Amount, CoinRecipe, SimpleCoin, TokenType, TransactionCostModel};
 pub use unshielded::{
-    build_transfer_recipe, BalanceSummary, TransferRecipe, UnshieldedOutputSpec, UnshieldedState,
-    UnshieldedTransfer, UnshieldedUpdate, UnshieldedUtxo, UpdateStatus, UtxoId, UtxoMeta,
-    UtxoWithMeta,
+    build_init_swap_unshielded_recipe, build_transfer_recipe, BalanceSummary, TransferRecipe,
+    UnshieldedOutputSpec, UnshieldedState, UnshieldedTransfer, UnshieldedUpdate, UnshieldedUtxo,
+    UpdateStatus, UtxoId, UtxoMeta, UtxoWithMeta,
 };

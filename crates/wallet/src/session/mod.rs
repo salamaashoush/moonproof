@@ -22,12 +22,14 @@
 //!   submission into their own store can do so without recomputing
 //!   the wire payload.
 
+pub mod builder;
 pub mod connect;
 pub mod network;
 pub mod presets;
 pub mod submit;
 pub mod sync;
 
+pub use builder::WalletSessionBuilder;
 pub use connect::{connect_node, derive_wallet, WalletSession};
 pub use network::{assert_not_mainnet, network_id_for_chain_kind, NetworkConfig};
 pub use presets::{
@@ -38,4 +40,4 @@ pub use submit::{
     wait_for_dust_balance, wait_for_native_balance, ProvingBackend, SubmissionOutcome,
     TRANSACTION_TTL_SECS,
 };
-pub use sync::{sync_wallet_fresh, sync_wallet_resumable, SyncedWallet, INDEXER_SYNC_TIMEOUT};
+pub use sync::{sync_wallet_fresh, sync_wallet_resumable, INDEXER_SYNC_TIMEOUT};

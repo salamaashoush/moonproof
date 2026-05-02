@@ -43,18 +43,12 @@ pub const INDEXER_SYNC_TIMEOUT: StdDuration = StdDuration::from_secs(60);
 /// mistaken for "done".
 const DRAIN_IDLE_TIMEOUT: StdDuration = StdDuration::from_secs(2);
 
-/// Fully-synced wallet view: facade state with the latest unshielded
-/// + dust + shielded events folded in, plus the chain block timestamp
-/// the sync landed against.
-pub struct SyncedWallet {
-    pub facade: FacadeState,
-    pub block_ts: Timestamp,
-}
-
 /// Sync without touching any disk store — every call replays from
 /// genesis. Convenience wrapper around [`sync_wallet_resumable`] with
-/// `prior = None`.
-pub async fn sync_wallet_fresh(session: &WalletSession) -> Result<SyncedWallet> {
+/// `prior = None`. Returns the [`FacadeState`] with chain-tip
+/// timestamp set; callers needing the timestamp call
+/// [`FacadeState::chain_tip_ts`].
+pub async fn sync_wallet_fresh(session: &WalletSession) -> Result<FacadeState> {
     sync_wallet_resumable(session, None).await
 }
 
@@ -64,7 +58,7 @@ pub async fn sync_wallet_fresh(session: &WalletSession) -> Result<SyncedWallet> 
 pub async fn sync_wallet_resumable(
     session: &WalletSession,
     prior: Option<FacadeState>,
-) -> Result<SyncedWallet> {
+) -> Result<FacadeState> {
     tracing::info!(
         indexer = %session.network.indexer_http,
         resume = prior.is_some(),
@@ -153,7 +147,7 @@ pub async fn sync_wallet_resumable(
     };
 
     tracing::info!("sync: done");
-    Ok(SyncedWallet { facade, block_ts })
+    Ok(facade.with_chain_tip_ts(block_ts))
 }
 
 /// Open a `shieldedTransactions` subscription against the indexer and
