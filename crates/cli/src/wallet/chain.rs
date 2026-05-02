@@ -16,10 +16,11 @@
 use anyhow::{anyhow, Context, Result};
 use moonproof_node_client::{SubmissionEvent, SubmissionStage};
 
+pub use moonproof_wallet::facade::FacadeState;
 pub use moonproof_wallet::session::{
     assert_not_mainnet, build_engine_provider, connect_node, derive_wallet,
     network_id_for_chain_kind, sync_wallet_fresh, sync_wallet_resumable, ttl_from,
-    wait_for_dust_balance, wait_for_native_balance, NetworkConfig, SubmissionOutcome, SyncedWallet,
+    wait_for_dust_balance, wait_for_native_balance, NetworkConfig, SubmissionOutcome,
     WalletSession, INDEXER_SYNC_TIMEOUT, TRANSACTION_TTL_SECS,
 };
 
@@ -78,7 +79,7 @@ pub fn resolve_network(name: Option<&str>) -> Result<NetworkConfig> {
 /// Reads `[private_state]` from the merged config and transparently
 /// loads / saves the wallet snapshot from the redb store. Set
 /// `[private_state] disabled = true` to opt out of persistence.
-pub async fn sync_wallet(session: &WalletSession) -> Result<SyncedWallet> {
+pub async fn sync_wallet(session: &WalletSession) -> Result<FacadeState> {
     let cfg = resolver::resolve().context("loading layered config for sync")?;
     let project_root = cfg
         .project_path
@@ -101,7 +102,7 @@ pub async fn sync_wallet_persisted(
     session: &WalletSession,
     project_root: &std::path::Path,
     private_state_cfg: Option<&crate::config::schema::PrivateStateSection>,
-) -> Result<SyncedWallet> {
+) -> Result<FacadeState> {
     use moonproof_runtime::providers::{WalletStore, WalletStoreConfig};
     use moonproof_wallet::WalletSnapshot;
 
@@ -185,9 +186,9 @@ pub async fn sync_wallet_persisted(
     };
 
     // Persist the updated snapshot. Failure here is logged but does
-    // not propagate — the caller already has a valid SyncedWallet,
+    // not propagate — the caller already has a valid FacadeState,
     // and the next run will simply re-do the sync from scratch.
-    if let Ok(snap) = WalletSnapshot::capture(&synced.facade) {
+    if let Ok(snap) = WalletSnapshot::capture(&synced) {
         if let Err(e) = store.save(&snap).await {
             tracing::warn!("save wallet snapshot failed: {e}");
         }
@@ -363,7 +364,7 @@ async fn record_submission(
         );
         let entry = TransactionHistoryEntry {
             hash: tx_hash,
-            protocol_version: 8,
+            protocol_version: moonproof_wallet::ProtocolVersion(8),
             status: TransactionHistoryStatus::Success,
             identifiers: None,
             timestamp_ms: Some(now_ms),

@@ -528,18 +528,18 @@ async fn balance(args: WalletBalanceArgs, no_keychain: bool) -> Result<()> {
 fn print_balance(
     unlocked: &crate::wallet::unlock::UnlockedKeystore,
     session: &crate::wallet::chain::WalletSession,
-    synced: &crate::wallet::chain::SyncedWallet,
+    synced: &crate::wallet::chain::FacadeState,
 ) {
     use moonproof_wallet::TokenType;
 
     let native = TokenType::new("native");
-    let unshielded_summary = synced.facade.unshielded.balance_for(&native);
-    let dust_balance = moonproof_wallet::dust_wallet_balance(&synced.facade.dust, synced.block_ts);
+    let unshielded_summary = synced.unshielded.balance_for(&native);
+    let dust_balance = moonproof_wallet::dust_wallet_balance(&synced.dust, synced.chain_tip_ts());
     let shielded_balance = moonproof_wallet::shielded::wallet_balance(
-        &synced.facade.shielded,
+        &synced.shielded,
         &session.wallet.zswap_secret_keys(),
     );
-    let progress = synced.facade.progress();
+    let progress = synced.progress();
 
     println!(
         "keystore:   {} ({:?}, {})",
@@ -639,7 +639,7 @@ async fn transfer(args: WalletTransferArgs, no_keychain: bool) -> Result<()> {
         },
     ])];
 
-    let block_ts = synced.block_ts;
+    let block_ts = synced.chain_tip_ts();
     let ttl = chain::ttl_from(block_ts);
     let options = TransferOptions {
         ttl,
@@ -657,7 +657,7 @@ async fn transfer(args: WalletTransferArgs, no_keychain: bool) -> Result<()> {
 
     let mut rng = rand::rngs::OsRng;
     let (recipe, _) =
-        build_facade_transfer_recipe(&mut rng, synced.facade.clone(), &outputs, &keys, &options)
+        build_facade_transfer_recipe(&mut rng, synced.clone(), &outputs, &keys, &options)
             .map_err(|e| anyhow::anyhow!("build_facade_transfer_recipe: {e}"))?;
 
     let stage = chain::wait_mode_to_stage(args.wait);
@@ -737,7 +737,6 @@ async fn register_dust(args: WalletRegisterDustArgs, no_keychain: bool) -> Resul
     let synced = chain::sync_wallet(&session).await?;
 
     let candidates: Vec<_> = synced
-        .facade
         .unshielded
         .available()
         .filter(|u| !u.meta.registered_for_dust_generation)
@@ -750,7 +749,7 @@ async fn register_dust(args: WalletRegisterDustArgs, no_keychain: bool) -> Resul
 
     let dust_sk = session.wallet.dust_secret_key();
     let dust_pk = DustPublicKey::from(dust_sk);
-    let block_ts = synced.block_ts;
+    let block_ts = synced.chain_tip_ts();
     let ttl = chain::ttl_from(block_ts);
     let params = RegistrationParams {
         night_signing_key: &session.wallet.signing_key,
@@ -762,7 +761,7 @@ async fn register_dust(args: WalletRegisterDustArgs, no_keychain: bool) -> Resul
     let mut rng = rand::rngs::OsRng;
     let (signed, _) = build_registration_recipe(
         &mut rng,
-        synced.facade.clone(),
+        synced.clone(),
         &candidates,
         dust_pk,
         &params,
@@ -809,8 +808,8 @@ async fn coins(args: WalletCoinsArgs, no_keychain: bool) -> Result<()> {
     }
 
     let mut rows: Vec<Row<'_>> = Vec::new();
-    for (i, (nullifier, qcoin)) in synced.facade.shielded.local().coins.iter().enumerate() {
-        let pending_spent = synced.facade.shielded.is_pending_spend(&nullifier);
+    for (i, (nullifier, qcoin)) in synced.shielded.local().coins.iter().enumerate() {
+        let pending_spent = synced.shielded.is_pending_spend(&nullifier);
         if pending_spent && !args.include_spent {
             continue;
         }
@@ -1259,13 +1258,13 @@ async fn sync_wallet_cmd(args: WalletSyncArgs, no_keychain: bool) -> Result<()> 
     // hides.
     let synced = chain::sync_wallet_fresh(&session).await?;
     let snapshot =
-        WalletSnapshot::capture(&synced.facade).with_context(|| "capturing wallet snapshot")?;
+        WalletSnapshot::capture(&synced).with_context(|| "capturing wallet snapshot")?;
     let written = store
         .save(&snapshot)
         .await
         .map_err(|e| anyhow::anyhow!("save snapshot: {e}"))?;
 
-    let progress = synced.facade.progress();
+    let progress = synced.progress();
     if args.json {
         println!(
             "{}",
@@ -1283,13 +1282,13 @@ async fn sync_wallet_cmd(args: WalletSyncArgs, no_keychain: bool) -> Result<()> 
                 "unshielded": {
                     "applied_index": progress.unshielded.applied_index,
                     "highest_index": progress.unshielded.highest_index,
-                    "available": synced.facade.unshielded.available_len(),
-                    "pending": synced.facade.unshielded.pending_len(),
+                    "available": synced.unshielded.available_len(),
+                    "pending": synced.unshielded.pending_len(),
                 },
                 "dust": {
                     "applied_index": progress.dust.applied_index,
                     "highest_index": progress.dust.highest_index,
-                    "pending_len": synced.facade.dust.pending_len(),
+                    "pending_len": synced.dust.pending_len(),
                 },
                 "is_synced": progress.is_strictly_complete(),
             })
@@ -1313,14 +1312,14 @@ async fn sync_wallet_cmd(args: WalletSyncArgs, no_keychain: bool) -> Result<()> 
             "unshielded:    applied={} highest={} available={} pending={}",
             progress.unshielded.applied_index,
             progress.unshielded.highest_index,
-            synced.facade.unshielded.available_len(),
-            synced.facade.unshielded.pending_len()
+            synced.unshielded.available_len(),
+            synced.unshielded.pending_len()
         );
         println!(
             "dust:          applied={} highest={} pending={}",
             progress.dust.applied_index,
             progress.dust.highest_index,
-            synced.facade.dust.pending_len()
+            synced.dust.pending_len()
         );
         println!(
             "synced:        {}",

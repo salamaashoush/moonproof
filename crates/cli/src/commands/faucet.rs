@@ -250,7 +250,7 @@ async fn fund_recipient(
             amount,
         },
     ])];
-    let block_ts = synced.block_ts;
+    let block_ts = synced.chain_tip_ts();
     let ttl = chain::ttl_from(block_ts);
     let options = TransferOptions {
         ttl,
@@ -259,7 +259,7 @@ async fn fund_recipient(
     };
     let mut rng = rand::rngs::OsRng;
     let (recipe, _) =
-        build_facade_transfer_recipe(&mut rng, synced.facade.clone(), &outputs, &keys, &options)
+        build_facade_transfer_recipe(&mut rng, synced.clone(), &outputs, &keys, &options)
             .map_err(|e| anyhow::anyhow!("build_facade_transfer_recipe: {e}"))?;
 
     let event = chain::submit_signed_recipe(sender, recipe, SubmissionStage::InBlock).await?;
@@ -314,7 +314,6 @@ async fn register_dust_for_recipient(
     let mut last_err: Option<anyhow::Error> = None;
     for attempt in 1..=MAX_REGISTRATION_ATTEMPTS {
         let candidates: Vec<_> = synced
-            .facade
             .unshielded
             .available()
             .filter(|u| !u.meta.registered_for_dust_generation)
@@ -327,7 +326,7 @@ async fn register_dust_for_recipient(
             return Ok(());
         }
 
-        let block_ts = synced.block_ts;
+        let block_ts = synced.chain_tip_ts();
         let ttl = chain::ttl_from(block_ts);
         let params = RegistrationParams {
             night_signing_key: &recipient_wallet.signing_key,
@@ -338,7 +337,7 @@ async fn register_dust_for_recipient(
         let mut rng = rand::rngs::OsRng;
         let (signed, _) = build_registration_recipe(
             &mut rng,
-            synced.facade.clone(),
+            synced.clone(),
             &candidates,
             dust_pk,
             &params,
@@ -381,7 +380,7 @@ async fn register_dust_for_recipient(
     // NIGHT. `1` is the smallest meaningful threshold — actual amount
     // depends on chain dust_per_block and registration recency.
     let synced = chain::wait_for_dust_balance(&recipient_session, 1).await?;
-    let dust = moonproof_wallet::dust_wallet_balance(&synced.facade.dust, synced.block_ts);
+    let dust = moonproof_wallet::dust_wallet_balance(&synced.dust, synced.chain_tip_ts());
     eprintln!("   DUST accruing: {dust} smallest units at {recipient_label}");
     Ok(())
 }

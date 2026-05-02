@@ -5,7 +5,7 @@ use serde::Serialize;
 
 use crate::cli::{DoctorArea, DoctorArgs};
 use crate::config::resolver;
-use crate::dev::{orchestrator, spec};
+use moonproof_harness::{orchestrator, spec};
 use crate::toolchain::paths as toolchain_paths;
 use crate::wallet::paths as wallet_paths;
 

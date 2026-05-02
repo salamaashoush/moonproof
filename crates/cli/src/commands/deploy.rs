@@ -16,7 +16,6 @@ use moonproof_runtime::providers::{
 use moonproof_runtime::types::{CircuitId, CoinPublicKey, EncPublicKey};
 use moonproof_runtime::{deploy_contract, DeployContractOptions, FeeBalancingConfig, IrExecutable};
 use moonproof_wallet::TokenType;
-use sha2::{Digest, Sha256};
 use url::Url;
 
 use crate::cli::DeployArgs;
@@ -200,7 +199,7 @@ async fn deploy_one(
     name: &str,
     section: &ContractSection,
     session: &chain::WalletSession,
-    synced: &chain::SyncedWallet,
+    synced: &chain::FacadeState,
     cache_path: &Path,
     args: &DeployArgs,
     private_state_cfg: Option<&PrivateStateSection>,
@@ -245,9 +244,9 @@ async fn deploy_one(
     let executable = attach_verifier_keys(executable, &typed, &providers).await?;
 
     let dust_sk = session.wallet.dust_secret_key();
-    let block_ts = synced.block_ts;
+    let block_ts = synced.chain_tip_ts();
     let ttl = chain::ttl_from(block_ts);
-    let fee_balancing = FeeBalancingConfig::new(synced.facade.dust.clone(), dust_sk, block_ts, ttl);
+    let fee_balancing = FeeBalancingConfig::new(synced.dust.clone(), dust_sk, block_ts, ttl);
 
     let deploy_opts = DeployContractOptions {
         constructor_args,
@@ -418,21 +417,85 @@ pub(crate) fn contract_output_dir(
     project_root.join("zk").join(name)
 }
 
+/// Resolve which contracts to deploy and order them so dependencies
+/// land before their dependents. When `requested` is empty, deploy
+/// every contract. Otherwise, deploy the requested set plus the
+/// transitive closure of their `depends_on` chain — deploying a
+/// dependent without its deps would fail at call time.
 fn resolve_targets(
     all: &BTreeMap<String, ContractSection>,
     requested: &[String],
 ) -> Result<Vec<(String, ContractSection)>> {
-    if requested.is_empty() {
-        return Ok(all.iter().map(|(k, v)| (k.clone(), v.clone())).collect());
-    }
-    let mut out = Vec::with_capacity(requested.len());
+    // First: error early on unknown explicit names so the user gets a
+    // typo report instead of a silent skip.
     for n in requested {
-        let s = all.get(n).ok_or_else(|| {
-            anyhow!("contract `{n}` is not declared in [contracts.*] of moonproof.toml")
-        })?;
-        out.push((n.clone(), s.clone()));
+        if !all.contains_key(n) {
+            bail!("contract `{n}` is not declared in [contracts.*] of moonproof.toml");
+        }
     }
-    Ok(out)
+
+    // Validate every declared depends_on resolves to a sibling — same
+    // check whether the user requested a specific subset or all. A
+    // missing dep is always a config bug; never wait until a partial
+    // deploy to surface it.
+    for (name, s) in all {
+        for dep in &s.depends_on {
+            if !all.contains_key(dep) {
+                bail!(
+                    "contract `{name}` depends_on unknown contract `{dep}` (no \
+                     [contracts.{dep}] section in moonproof.toml)",
+                );
+            }
+        }
+    }
+
+    // Wanted set: explicit list expanded via depends_on closure, or
+    // every contract when no explicit list.
+    let mut wanted: std::collections::BTreeSet<String> = if requested.is_empty() {
+        all.keys().cloned().collect()
+    } else {
+        let mut out = std::collections::BTreeSet::new();
+        let mut stack: Vec<String> = requested.iter().cloned().collect();
+        while let Some(n) = stack.pop() {
+            if !out.insert(n.clone()) {
+                continue;
+            }
+            if let Some(s) = all.get(&n) {
+                for dep in &s.depends_on {
+                    if all.contains_key(dep) {
+                        stack.push(dep.clone());
+                    } else {
+                        bail!(
+                            "contract `{n}` depends_on unknown contract `{dep}` (no \
+                             [contracts.{dep}] section in moonproof.toml)",
+                        );
+                    }
+                }
+            }
+        }
+        out
+    };
+
+    // Build a synthetic Config with only the wanted contracts so we
+    // can reuse moonproof_config's topo sort. Cheap — clones only the
+    // relevant ContractSections.
+    let mut sub = moonproof_config::schema::Config::default();
+    for name in &wanted {
+        sub.contracts.insert(name.clone(), all[name].clone());
+    }
+    let order = moonproof_config::contracts_graph::topological_order(&sub).map_err(|e| {
+        anyhow!("contract dependency graph error: {e}")
+    })?;
+
+    // Drop names we don't want (defensive; topological_order returns
+    // exactly the wanted set since `sub` only contains them).
+    wanted.retain(|n| order.contains(n));
+    let _ = wanted;
+
+    Ok(order
+        .into_iter()
+        .map(|n| (n.clone(), all[&n].clone()))
+        .collect())
 }
 
 pub(crate) fn resolve_keystore_name(
@@ -455,11 +518,11 @@ pub(crate) fn resolve_keystore_name(
 }
 
 pub(crate) fn check_wallet_funded(
-    synced: &chain::SyncedWallet,
+    synced: &chain::FacadeState,
     session: &chain::WalletSession,
 ) -> Result<()> {
     let native = TokenType::new("native");
-    let night_avail = synced.facade.unshielded.available_balance(&native);
+    let night_avail = synced.unshielded.available_balance(&native);
     if night_avail == 0 {
         bail!(
             "deployer wallet has 0 NIGHT at {} — run `moonproof faucet --keystore <name>` (localdev) \
@@ -467,7 +530,7 @@ pub(crate) fn check_wallet_funded(
             session.wallet.bech32_address
         );
     }
-    let dust_avail = moonproof_wallet::dust_wallet_balance(&synced.facade.dust, synced.block_ts);
+    let dust_avail = moonproof_wallet::dust_wallet_balance(&synced.dust, synced.chain_tip_ts());
     if dust_avail == 0 {
         bail!(
             "deployer wallet has 0 DUST — run `moonproof wallet register-dust --keystore <name>` \
@@ -530,7 +593,7 @@ fn build_deploy_sentinels(
     project_root: &Path,
     network_name: &str,
     session: &chain::WalletSession,
-    synced: &chain::SyncedWallet,
+    synced: &chain::FacadeState,
 ) -> Result<crate::contract_args::CallSentinels> {
     use crate::contract_args::{CallSentinels, WalletKeys};
     use midnight_serialize::Serializable;
@@ -574,7 +637,7 @@ fn build_deploy_sentinels(
         named_wallets: BTreeMap::new(),
         contracts,
         current_network: network_name.to_owned(),
-        block_ts_secs: synced.block_ts.to_secs() as u64,
+        block_ts_secs: synced.chain_tip_ts().to_secs() as u64,
     })
 }
 
@@ -663,17 +726,15 @@ fn update_cache(path: &Path, name: &str, entry: DeploymentEntry) -> Result<()> {
 // ---------------------------------------------------------------------------
 
 fn sha256_file(path: &Path) -> Result<String> {
-    let bytes = std::fs::read(path).with_context(|| format!("reading {}", path.display()))?;
-    let mut h = Sha256::new();
-    h.update(&bytes);
-    Ok(hex::encode(h.finalize()))
+    moonproof_utils::sha256_file_hex(path)
+        .with_context(|| format!("reading {}", path.display()))
 }
 
 fn sha256_dir(path: &Path) -> Result<String> {
     if !path.exists() {
         return Ok(String::new());
     }
-    let mut h = Sha256::new();
+    let mut h = moonproof_utils::Sha256Builder::new();
     let mut entries: Vec<_> = std::fs::read_dir(path)
         .with_context(|| format!("reading {}", path.display()))?
         .filter_map(|e| e.ok())
@@ -682,12 +743,13 @@ fn sha256_dir(path: &Path) -> Result<String> {
     for e in entries {
         let bytes =
             std::fs::read(e.path()).with_context(|| format!("reading {}", e.path().display()))?;
-        h.update(e.file_name().to_string_lossy().as_bytes());
-        h.update(b":");
-        h.update(&bytes);
-        h.update(b"\n");
+        h = h
+            .add(e.file_name().to_string_lossy().as_bytes())
+            .add(b":")
+            .add(&bytes)
+            .add(b"\n");
     }
-    Ok(hex::encode(h.finalize()))
+    Ok(h.finalize_hex())
 }
 
 // ---------------------------------------------------------------------------
@@ -739,6 +801,64 @@ impl IrExecutableExt for IrExecutable<moonproof_runtime::NoWitnesses> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn section_with_deps(deps: &[&str]) -> ContractSection {
+        ContractSection {
+            depends_on: deps.iter().map(|s| s.to_string()).collect(),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn resolve_targets_topo_sorts_full_set() {
+        let mut all: BTreeMap<String, ContractSection> = BTreeMap::new();
+        all.insert("router".into(), section_with_deps(&["market", "token"]));
+        all.insert("market".into(), section_with_deps(&["token"]));
+        all.insert("token".into(), section_with_deps(&[]));
+        let order = resolve_targets(&all, &[]).unwrap();
+        let names: Vec<&str> = order.iter().map(|(n, _)| n.as_str()).collect();
+        let token_idx = names.iter().position(|n| *n == "token").unwrap();
+        let market_idx = names.iter().position(|n| *n == "market").unwrap();
+        let router_idx = names.iter().position(|n| *n == "router").unwrap();
+        assert!(token_idx < market_idx);
+        assert!(market_idx < router_idx);
+    }
+
+    #[test]
+    fn resolve_targets_pulls_in_transitive_deps_for_explicit_request() {
+        let mut all: BTreeMap<String, ContractSection> = BTreeMap::new();
+        all.insert("token".into(), section_with_deps(&[]));
+        all.insert("market".into(), section_with_deps(&["token"]));
+        all.insert("router".into(), section_with_deps(&["market"]));
+        // Request only `router` — `token` + `market` should pull in.
+        let order = resolve_targets(&all, &["router".to_string()]).unwrap();
+        let names: Vec<&str> = order.iter().map(|(n, _)| n.as_str()).collect();
+        assert_eq!(names, vec!["token", "market", "router"]);
+    }
+
+    #[test]
+    fn resolve_targets_errors_on_unknown_explicit_name() {
+        let all: BTreeMap<String, ContractSection> = BTreeMap::new();
+        let err = resolve_targets(&all, &["ghost".to_string()]).unwrap_err();
+        assert!(format!("{err}").contains("ghost"));
+    }
+
+    #[test]
+    fn resolve_targets_errors_on_missing_dep() {
+        let mut all: BTreeMap<String, ContractSection> = BTreeMap::new();
+        all.insert("market".into(), section_with_deps(&["ghost"]));
+        let err = resolve_targets(&all, &[]).unwrap_err();
+        assert!(format!("{err}").contains("ghost"));
+    }
+
+    #[test]
+    fn resolve_targets_errors_on_dependency_cycle() {
+        let mut all: BTreeMap<String, ContractSection> = BTreeMap::new();
+        all.insert("a".into(), section_with_deps(&["b"]));
+        all.insert("b".into(), section_with_deps(&["a"]));
+        let err = resolve_targets(&all, &[]).unwrap_err();
+        assert!(format!("{err}").to_lowercase().contains("cycle"));
+    }
 
     #[test]
     fn toml_to_json_handles_primitives() {

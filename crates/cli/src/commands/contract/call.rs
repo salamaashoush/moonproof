@@ -199,7 +199,7 @@ async fn run_async(args: ContractCallArgs) -> Result<()> {
     .with_context(|| format!("find_deployed_contract({})", hex::encode(address.0 .0)))?;
 
     // Encode args matching circuit signature.
-    let sentinels = build_call_sentinels(&project_root, &network.name, &session, synced.block_ts)?;
+    let sentinels = build_call_sentinels(&project_root, &network.name, &session, synced.chain_tip_ts())?;
     let mut encode_options = EncodeOptions::default();
     for (k, v) in &args.fields {
         encode_options.field_overrides.insert(k.clone(), v.clone());
@@ -220,9 +220,9 @@ async fn run_async(args: ContractCallArgs) -> Result<()> {
     })?;
 
     let dust_sk = session.wallet.dust_secret_key();
-    let block_ts = synced.block_ts;
+    let block_ts = synced.chain_tip_ts();
     let ttl = chain::ttl_from(block_ts);
-    let fee_balancing = FeeBalancingConfig::new(synced.facade.dust.clone(), dust_sk, block_ts, ttl);
+    let fee_balancing = FeeBalancingConfig::new(synced.dust.clone(), dust_sk, block_ts, ttl);
     // Initial private state: prefer --private-state, otherwise `null`.
     // The runtime's call-tx path requires SOMETHING here when no
     // `private_state_id` is configured (which is our case — we don't
@@ -240,7 +240,7 @@ async fn run_async(args: ContractCallArgs) -> Result<()> {
 
     let pre_submit = build_shielded_balancer_hook(
         session.wallet.zswap_secret_keys(),
-        synced.facade.shielded.clone(),
+        synced.shielded.clone(),
         session.network.network_id.to_string(),
     );
 
@@ -389,7 +389,7 @@ fn build_shielded_balancer_hook(
 fn apply_coin_overrides(
     args: &ContractCallArgs,
     session: &chain::WalletSession,
-    synced: &chain::SyncedWallet,
+    synced: &chain::FacadeState,
     options: &mut EncodeOptions,
 ) -> Result<()> {
     let color_input = args.coin_color.clone().or_else(|| args.coin_token.clone());
@@ -412,7 +412,6 @@ fn apply_coin_overrides(
 
     if let Some(idx) = args.coin {
         let coin = synced
-            .facade
             .shielded
             .local()
             .coins
@@ -423,11 +422,11 @@ fn apply_coin_overrides(
                 anyhow!(
                     "--coin {idx} out of range — wallet tracks {} live shielded coin(s); \
                      run `moonproof wallet coins` to enumerate",
-                    synced.facade.shielded.local().coins.size()
+                    synced.shielded.local().coins.size()
                 )
             })?;
         let (nullifier, qcoin) = coin;
-        if synced.facade.shielded.is_pending_spend(&nullifier) && !args.include_spent {
+        if synced.shielded.is_pending_spend(&nullifier) && !args.include_spent {
             bail!(
                 "--coin {idx} (color {} value {}) is already in a locally-pending spend; pass \
                  --include-spent if this is intentional",

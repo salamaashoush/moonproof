@@ -8,7 +8,7 @@ use bollard::Docker;
 use futures::StreamExt;
 
 use crate::cli::{DevArgs, DevCommand, DevLogsArgs, DevStartArgs, DevStatusArgs, DevStopArgs};
-use crate::dev::{health, orchestrator, spec};
+use moonproof_harness::{health, orchestrator, spec};
 
 pub fn run(args: DevArgs) -> Result<()> {
     match args.command {
