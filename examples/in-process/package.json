@@ -1,0 +1,14 @@
+{
+  "name": "moonproof-example-in-process",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Path A example: dApp embeds @moonproof/sdk + @moonproof/native-wallet directly. Demonstrates HD derivation, signData, and local proving.",
+  "scripts": {
+    "start": "bun run index.ts"
+  },
+  "dependencies": {
+    "@moonproof/sdk": "workspace:*",
+    "@moonproof/native-wallet": "workspace:*"
+  }
+}

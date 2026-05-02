@@ -1,0 +1,14 @@
+{
+  "name": "moonproof-example-midnight-js-dapp",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Path B example using the @moonproof/midnight-js-provider compat shim — drop-in for midnight-js dApps written against @midnight-ntwrk/dapp-connector-api.",
+  "scripts": {
+    "start": "bun run index.ts"
+  },
+  "dependencies": {
+    "@moonproof/sdk": "workspace:*",
+    "@moonproof/midnight-js-provider": "workspace:*"
+  }
+}

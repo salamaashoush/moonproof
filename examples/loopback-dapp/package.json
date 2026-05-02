@@ -1,0 +1,13 @@
+{
+  "name": "moonproof-example-loopback-dapp",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Path B example: dApp talks to the running Moonproof Wallet over loopback HTTP. Demonstrates the full connect → read → sign → makeTransfer → submitTransaction flow.",
+  "scripts": {
+    "start": "bun run index.ts"
+  },
+  "dependencies": {
+    "@moonproof/sdk": "workspace:*"
+  }
+}

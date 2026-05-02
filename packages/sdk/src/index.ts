@@ -68,3 +68,28 @@ export { createProofProvider } from "./proof-provider.js";
 
 // Re-export native prover for direct access
 export { MoonproofProver, initTracing } from "@moonproof/native-proof";
+
+// dApp-facing wallet provider — auto-selects loopback / deep-link
+// transport so dApps don't branch on environment. Mirrors
+// @midnight-ntwrk/dapp-connector-api's WalletConnectedAPI shape.
+export {
+  connectWallet,
+  LoopbackTransport,
+  DeepLinkTransport,
+  buildDeepLinkUrl,
+} from "./wallet/index.js";
+
+export type {
+  ConnectedConfiguration,
+  ConnectionStatus,
+  DesiredInput,
+  DesiredOutput,
+  KeyMaterialProvider,
+  MoonproofWalletAPI,
+  DappProvingProvider,
+  SignDataOptions,
+  Signature,
+  TokenType,
+  WalletProviderOptions,
+  WalletTransport,
+} from "./wallet/index.js";

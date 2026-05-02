@@ -6,7 +6,11 @@
   "type": "module",
   "workspaces": [
     "packages/native-proof",
-    "packages/sdk"
+    "packages/sdk",
+    "packages/midnight-js-provider",
+    "examples/in-process",
+    "examples/loopback-dapp",
+    "examples/midnight-js-dapp"
   ],
   "scripts": {
     "build:native": "cd packages/native-proof && bun run build:native",
