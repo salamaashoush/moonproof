@@ -15,6 +15,7 @@ mod doctor;
 mod faucet;
 pub mod init;
 mod keystore;
+mod prove;
 mod toolchain;
 mod version;
 mod wallet;
@@ -44,5 +45,6 @@ pub fn dispatch(cli: Cli) -> Result<()> {
         Command::Contract(args) => contract::run(args),
         Command::Build(args) => build::run(args),
         Command::Deploy(args) => deploy::run(args, no_keychain),
+        Command::Prove(args) => prove::run(args),
     }
 }

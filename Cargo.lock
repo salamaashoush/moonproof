@@ -5125,6 +5125,7 @@ dependencies = [
  "moonproof-prover",
  "moonproof-runtime",
  "moonproof-runtime-ir",
+ "moonproof-server",
  "moonproof-test-fixtures",
  "moonproof-utils",
  "moonproof-wallet",

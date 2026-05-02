@@ -59,6 +59,12 @@ pub enum Command {
     Init(InitArgs),
     /// Manage the local-dev container harness.
     Dev(DevArgs),
+    /// Generate proofs locally — same operations as the
+    /// `moonproof-server` HTTP endpoints, exposed as CLI subcommands.
+    /// Also lets you run the HTTP proof-server itself via
+    /// `moonproof prove serve`, removing the need for a separate
+    /// docker image for the prover.
+    Prove(ProveArgs),
     /// Create and manage wallets, accounts, balances, transfers.
     Wallet(WalletArgs),
     /// Format-level keystore operations (advanced).
@@ -492,6 +498,132 @@ pub enum DepMode {
     /// moonproof crates ship to crates.io. Version defaults to this
     /// CLI's `CARGO_PKG_VERSION`; override with `--deps-version`.
     CratesIo,
+}
+
+// ---------- prove ----------
+
+#[derive(Debug, Args)]
+pub struct ProveArgs {
+    #[command(subcommand)]
+    pub command: ProveCommand,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum ProveCommand {
+    /// Low-level: prove a `ProofPreimageVersioned` payload. Mirrors
+    /// the server's `POST /prove` endpoint.
+    Preimage(ProvePreimageArgs),
+    /// Transaction-level: prove every input of an unproven tx. Mirrors
+    /// the server's `POST /prove-tx` endpoint.
+    Tx(ProveTxArgs),
+    /// Validate a `ProofPreimageVersioned` shape against the optional
+    /// IR. Mirrors `POST /check`.
+    Check(ProveCheckArgs),
+    /// Extract the circuit `k` (size exponent) from a ZKIR payload.
+    /// Mirrors `POST /k`.
+    K(ProveKArgs),
+    /// Pre-fetch the SRS file for a given circuit `k` from the
+    /// Midnight S3 bucket. Mirrors `GET /fetch-params/:k`.
+    FetchParams(ProveFetchParamsArgs),
+    /// JSON analysis of a ZKIR. Mirrors `POST /api/circuit-info`.
+    CircuitInfo(ProveCircuitInfoArgs),
+    /// Print the prover-engine version string. Mirrors `GET /version`.
+    Version,
+    /// Print the supported proof-preimage versions. Mirrors
+    /// `GET /proof-versions`.
+    Versions,
+    /// Run a one-shot health check (always OK if the binary loads).
+    /// Mirrors `GET /health`.
+    Health,
+    /// Run the HTTP proof-server in this process. Identical surface
+    /// to the standalone `moonproof-server` binary; lets you skip the
+    /// docker image entirely.
+    Serve(ProveServeArgs),
+}
+
+#[derive(Debug, Args)]
+pub struct ProvePreimageArgs {
+    /// Path to a `ProofPreimageVersioned` (binary, midnight-tagged).
+    /// Use `-` for stdin.
+    #[arg(long = "in", short = 'i')]
+    pub input: String,
+    /// Optional `ProvingKeyMaterial` (binary, midnight-tagged) — if
+    /// omitted, built-in ZSwap/Dust key resolution is used.
+    #[arg(long = "keys")]
+    pub keys: Option<String>,
+    /// Optional binding-input `Fr` scalar, hex-encoded.
+    #[arg(long = "binding-input")]
+    pub binding_input: Option<String>,
+    /// Output path for the resulting `ProofVersioned` bytes. Use `-`
+    /// for stdout (refused if stdout is a TTY).
+    #[arg(long = "out", short = 'o', default_value = "-")]
+    pub output: String,
+    /// Override the prover engine's max concurrent slot count.
+    #[arg(long)]
+    pub concurrency: Option<usize>,
+}
+
+#[derive(Debug, Args)]
+pub struct ProveTxArgs {
+    /// Path to an unproven transaction payload (binary). Use `-` for stdin.
+    #[arg(long = "in", short = 'i')]
+    pub input: String,
+    /// Output path for the proven transaction. Use `-` for stdout
+    /// (refused if stdout is a TTY).
+    #[arg(long = "out", short = 'o', default_value = "-")]
+    pub output: String,
+    #[arg(long)]
+    pub concurrency: Option<usize>,
+}
+
+#[derive(Debug, Args)]
+pub struct ProveCheckArgs {
+    /// Path to a `ProofPreimageVersioned` (binary). Use `-` for stdin.
+    #[arg(long = "in", short = 'i')]
+    pub input: String,
+    /// Optional ZKIR payload (binary, midnight-tagged) to cross-check
+    /// the preimage against.
+    #[arg(long = "ir")]
+    pub ir: Option<String>,
+}
+
+#[derive(Debug, Args)]
+pub struct ProveKArgs {
+    /// Path to a `ProofPreimageVersioned` (binary). Use `-` for stdin.
+    #[arg(long = "in", short = 'i')]
+    pub input: String,
+}
+
+#[derive(Debug, Args)]
+pub struct ProveFetchParamsArgs {
+    /// Circuit size exponent (typically 10..=24).
+    pub k: u8,
+}
+
+#[derive(Debug, Args)]
+pub struct ProveCircuitInfoArgs {
+    /// Path to a ZKIR JSON payload (compactc `circuit-info` input).
+    #[arg(long = "ir")]
+    pub ir: String,
+    /// Emit JSON (default). Currently the only supported format.
+    #[arg(long, default_value_t = true)]
+    pub json: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct ProveServeArgs {
+    /// Bind address (`host:port`). Defaults to `0.0.0.0:6300` —
+    /// matches the upstream proof-server image so JS SDK callers and
+    /// docker-compose stacks need no port-mapping changes.
+    #[arg(long, default_value = "0.0.0.0:6300")]
+    pub bind: std::net::SocketAddr,
+    /// Override the prover engine's max concurrent slot count.
+    #[arg(long)]
+    pub max_concurrent: Option<usize>,
+    /// Override the request body size limit (bytes). Default 256 MiB
+    /// — fits every Midnight-published ProvingKeyMaterial blob.
+    #[arg(long, default_value_t = moonproof_server::DEFAULT_BODY_LIMIT_BYTES)]
+    pub body_limit_bytes: usize,
 }
 
 // ---------- dev ----------
@@ -1275,6 +1407,103 @@ mod tests {
         };
         assert_eq!(args.name, "alice");
         assert_eq!(args.mnemonic.as_deref(), Some("abandon ... art"));
+    }
+
+    #[test]
+    fn prove_subcommands_parse() {
+        // version / health / versions take no args.
+        let cli = Cli::try_parse_from(["moonproof", "prove", "version"]).unwrap();
+        assert!(matches!(
+            cli.command,
+            Command::Prove(ProveArgs {
+                command: ProveCommand::Version
+            })
+        ));
+        let cli = Cli::try_parse_from(["moonproof", "prove", "health"]).unwrap();
+        assert!(matches!(
+            cli.command,
+            Command::Prove(ProveArgs {
+                command: ProveCommand::Health
+            })
+        ));
+        let cli = Cli::try_parse_from(["moonproof", "prove", "versions"]).unwrap();
+        assert!(matches!(
+            cli.command,
+            Command::Prove(ProveArgs {
+                command: ProveCommand::Versions
+            })
+        ));
+
+        // fetch-params <k>
+        let cli = Cli::try_parse_from(["moonproof", "prove", "fetch-params", "12"]).unwrap();
+        let Command::Prove(ProveArgs {
+            command: ProveCommand::FetchParams(args),
+        }) = cli.command
+        else {
+            panic!()
+        };
+        assert_eq!(args.k, 12);
+
+        // preimage with all flags
+        let cli = Cli::try_parse_from([
+            "moonproof",
+            "prove",
+            "preimage",
+            "--in",
+            "preimage.bin",
+            "--keys",
+            "pkm.bin",
+            "--binding-input",
+            "0x1234",
+            "--out",
+            "proof.bin",
+            "--concurrency",
+            "4",
+        ])
+        .unwrap();
+        let Command::Prove(ProveArgs {
+            command: ProveCommand::Preimage(args),
+        }) = cli.command
+        else {
+            panic!()
+        };
+        assert_eq!(args.input, "preimage.bin");
+        assert_eq!(args.keys.as_deref(), Some("pkm.bin"));
+        assert_eq!(args.binding_input.as_deref(), Some("0x1234"));
+        assert_eq!(args.output, "proof.bin");
+        assert_eq!(args.concurrency, Some(4));
+
+        // serve defaults
+        let cli = Cli::try_parse_from(["moonproof", "prove", "serve"]).unwrap();
+        let Command::Prove(ProveArgs {
+            command: ProveCommand::Serve(args),
+        }) = cli.command
+        else {
+            panic!()
+        };
+        assert_eq!(args.bind.port(), 6300);
+        assert_eq!(args.bind.ip().to_string(), "0.0.0.0");
+        assert!(args.max_concurrent.is_none());
+
+        // serve override
+        let cli = Cli::try_parse_from([
+            "moonproof",
+            "prove",
+            "serve",
+            "--bind",
+            "127.0.0.1:6400",
+            "--max-concurrent",
+            "2",
+        ])
+        .unwrap();
+        let Command::Prove(ProveArgs {
+            command: ProveCommand::Serve(args),
+        }) = cli.command
+        else {
+            panic!()
+        };
+        assert_eq!(args.bind.port(), 6400);
+        assert_eq!(args.max_concurrent, Some(2));
     }
 
     #[test]
