@@ -3,18 +3,19 @@
 # stale `flutter_tester` processes, then run the wallet app.
 #
 # Hot reload alone DOES NOT rebuild the native .so — touching any
-# Rust file under crates/moonproof_sdk/rust/ requires a fresh
-# `flutter run`. This script bundles the regen + clean + run so the
-# ABI never drifts between Dart bindings and the loaded native lib.
+# Rust file under apps/moonproof_wallet/bridge/rust/ requires a
+# fresh `flutter run`. This script bundles the regen + clean + run
+# so the ABI never drifts between Dart bindings and the loaded
+# native lib.
 
 set -euo pipefail
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
-SDK="$REPO/crates/moonproof_sdk"
 APP="$REPO/apps/moonproof_wallet"
+BRIDGE="$APP/bridge"
 
 echo "==> regenerating flutter_rust_bridge bindings"
-cd "$SDK"
+cd "$BRIDGE"
 flutter_rust_bridge_codegen generate
 
 echo "==> flutter clean (forces cargokit to rebuild native lib)"
