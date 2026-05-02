@@ -9,6 +9,15 @@
 # packages, and plugins designed to encourage good coding practices.
 include: package:flutter_lints/flutter.yaml
 
+analyzer:
+  exclude:
+    # The bundled bridge package + cargokit carry their own pubspec
+    # / analyzer config; analyzing them transitively from the
+    # wallet app surfaces noise unrelated to wallet code. cargokit
+    # in particular ships extra build-tool deps the bridge pubspec
+    # doesn't include.
+    - "bridge/**"
+
 linter:
   # The lint rules applied to this project can be customized in the
   # section below to disable rules from the `package:flutter_lints/flutter.yaml`

@@ -2,7 +2,7 @@ import 'dart:collection';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
-import 'package:moonproof_sdk/moonproof_sdk.dart';
+import 'package:moonproof_wallet_bridge/moonproof_wallet_bridge.dart';
 
 /// Ring-buffered log feed pushed by the SDK's tracing layer. Keep
 /// the most recent N entries to bound memory; older lines fall off.

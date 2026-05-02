@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:moonproof_sdk/moonproof_sdk.dart';
+import 'package:moonproof_wallet_bridge/moonproof_wallet_bridge.dart';
 
 import '../state/activity_state.dart';
 import '../state/address_book_state.dart';

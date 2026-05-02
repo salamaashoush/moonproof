@@ -1,6 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
-import 'package:moonproof_sdk/moonproof_sdk.dart';
+import 'package:moonproof_wallet_bridge/moonproof_wallet_bridge.dart';
 
 import 'wallet_state.dart';
 

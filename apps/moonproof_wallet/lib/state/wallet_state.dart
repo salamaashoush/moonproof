@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
-import 'package:moonproof_sdk/moonproof_sdk.dart';
+import 'package:moonproof_wallet_bridge/moonproof_wallet_bridge.dart';
 
 /// Built-in Midnight network presets, sourced from the SDK (single
 /// source of truth: `crates/wallet/src/session/presets.rs`). Compile

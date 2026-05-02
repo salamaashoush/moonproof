@@ -5521,7 +5521,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "moonproof_flutter_sdk"
+name = "moonproof_wallet_bridge"
 version = "0.1.0"
 dependencies = [
  "anyhow",

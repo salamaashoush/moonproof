@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:moonproof_sdk/moonproof_sdk.dart';
+import 'package:moonproof_wallet_bridge/moonproof_wallet_bridge.dart';
 
 /// Modal sheet that drives a `prepareNativeSendProving` stream and
 /// resolves with `true` once `kind == "ready"`. Resolves with `false`

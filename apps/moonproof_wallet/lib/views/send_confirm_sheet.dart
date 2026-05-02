@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:moonproof_sdk/moonproof_sdk.dart';
+import 'package:moonproof_wallet_bridge/moonproof_wallet_bridge.dart';
 
 import '../state/wallet_state.dart';
 

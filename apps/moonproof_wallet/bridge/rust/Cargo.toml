@@ -1,0 +1,37 @@
+[package]
+name = "moonproof_wallet_bridge"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "flutter_rust_bridge surface used by the Moonproof reference wallet (apps/moonproof_wallet). Internal — a public Moonproof Flutter SDK is a separate, future carve-out."
+
+[lib]
+crate-type = ["cdylib", "staticlib"]
+
+[dependencies]
+flutter_rust_bridge = "=2.12.0"
+
+anyhow = { workspace = true }
+chrono = { workspace = true }
+dirs = { workspace = true }
+futures = { workspace = true }
+hex = { workspace = true }
+midnight-base-crypto = { workspace = true }
+moonproof-indexer-client = { workspace = true }
+moonproof-keystore = { workspace = true }
+moonproof-node-client = { workspace = true }
+moonproof-prover = { workspace = true }
+moonproof-runtime = { workspace = true }
+moonproof-wallet = { workspace = true }
+tokio = { workspace = true, features = ["rt", "sync", "macros"] }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+rand = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+zeroize = { workspace = true }
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(frb_expand)'] }

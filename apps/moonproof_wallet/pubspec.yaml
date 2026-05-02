@@ -33,11 +33,12 @@ dependencies:
 
   cupertino_icons: ^1.0.8
 
-  # Moonproof Flutter SDK — keystore / wallet / prover / indexer bridge
-  # over the Rust core. Path-dep against the in-repo package; the
-  # external pub.dev release will swap to a versioned dep.
-  moonproof_sdk:
-    path: ../../crates/moonproof_sdk
+  # Internal flutter_rust_bridge surface — keystore / wallet /
+  # prover / indexer over the Rust core. Lives next to the wallet
+  # app under `./bridge/`. Renamed from `moonproof_sdk` so the
+  # public Moonproof Flutter SDK carve-out can take that name later.
+  moonproof_wallet_bridge:
+    path: ./bridge
 
   # Reactive state management — Riverpod was picked over Bloc/Provider
   # for its testability and structured-async integration. Providers
