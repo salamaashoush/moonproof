@@ -4,6 +4,21 @@
 <dict>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
+	<key>NSCameraUsageDescription</key>
+	<string>Moonproof needs camera access to scan QR codes for recipient addresses.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Moonproof uses Face ID to unlock your wallet without retyping your password.</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>com.moonproof.wallet</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>moonproof</string>
+			</array>
+		</dict>
+	</array>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>

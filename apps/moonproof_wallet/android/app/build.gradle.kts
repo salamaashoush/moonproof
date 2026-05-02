@@ -24,6 +24,9 @@ android {
         applicationId = "com.moonproof.moonproof_wallet"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
+        // 23 unlocks: flutter_secure_storage (Keystore), local_auth
+        // BiometricPrompt, mobile_scanner Camera2 paths. Below 23
+        // the secure-storage plugin throws at runtime.
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
