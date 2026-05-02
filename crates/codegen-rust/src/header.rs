@@ -40,27 +40,26 @@ pub fn emit_header(typed: &TypedContractIR, ir_json_bytes: &[u8]) -> TokenStream
         #[doc = #line3]
         #[doc = #line4]
         #[doc = #line5]
-        #[allow(clippy::all, clippy::pedantic)]
-        #[allow(unused_imports, unused_variables, dead_code)]
-        #[allow(non_snake_case, non_camel_case_types)]
+        #[allow(clippy::all, clippy::pedantic, non_snake_case, non_camel_case_types, dead_code)]
     }
 }
 
 /// Emit the standard `use` block — the single entry point for
 /// everything the generated module reaches into.
+///
+/// Only paths that emitted surface items reference by short name go
+/// here. `Arc`, `serde::*`, `CircuitId` etc. are referenced via
+/// fully-qualified paths in surface emitters and via local re-imports
+/// inside `pub mod types`, so they don't need to be imported at the
+/// generated module's top.
 pub fn emit_use_block() -> TokenStream {
     quote! {
-        use std::sync::Arc;
-
-        use ::serde::{Serialize, Deserialize};
-
         use ::moonproof_runtime::{
             deploy_contract,
             find_deployed_contract,
             DeployContractOptions,
             FindDeployedContractOptions,
             DeployedContract as RuntimeDeployedContract,
-            FoundContract as RuntimeFoundContract,
             IrExecutable,
             ContractRuntimeError,
             CallOptions,
@@ -68,7 +67,7 @@ pub fn emit_use_block() -> TokenStream {
         use ::moonproof_runtime::providers::ErasedProviders;
         use ::moonproof_runtime::types::{CircuitId, ContractAddress};
         use ::moonproof_runtime::tx_model::FinalizedCallTxData;
-        use ::moonproof_runtime::witnesses::{Witnesses as RuntimeWitnesses, NoWitnesses};
+        use ::moonproof_runtime::witnesses::Witnesses as RuntimeWitnesses;
         use ::moonproof_runtime::codegen_support;
         use ::rand::{Rng, CryptoRng};
     }

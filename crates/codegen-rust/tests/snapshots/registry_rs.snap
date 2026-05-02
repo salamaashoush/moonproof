@@ -7,22 +7,17 @@ assertion_line: 26
 ///compiler-version: 0.31.101  language-version: 0.23.101  runtime-version: 0.16.0
 ///schema-version: 1  ir_sha256: 088c1893aa692ab4d919a72fc839b5cb3e62774d6f736a557f184925a03c3746
 ///Do not edit by hand. Re-run `moonproof codegen` after compactc.
-#[allow(clippy::all, clippy::pedantic)]
-#[allow(unused_imports, unused_variables, dead_code)]
-#[allow(non_snake_case, non_camel_case_types)]
-mod __moonproof_generated {
-    use std::sync::Arc;
-    use ::serde::{Serialize, Deserialize};
+#[allow(clippy::all, clippy::pedantic, non_snake_case, non_camel_case_types, dead_code)]
+mod registry_impl {
     use ::moonproof_runtime::{
         deploy_contract, find_deployed_contract, DeployContractOptions,
         FindDeployedContractOptions, DeployedContract as RuntimeDeployedContract,
-        FoundContract as RuntimeFoundContract, IrExecutable, ContractRuntimeError,
-        CallOptions,
+        IrExecutable, ContractRuntimeError, CallOptions,
     };
     use ::moonproof_runtime::providers::ErasedProviders;
     use ::moonproof_runtime::types::{CircuitId, ContractAddress};
     use ::moonproof_runtime::tx_model::FinalizedCallTxData;
-    use ::moonproof_runtime::witnesses::{Witnesses as RuntimeWitnesses, NoWitnesses};
+    use ::moonproof_runtime::witnesses::Witnesses as RuntimeWitnesses;
     use ::moonproof_runtime::codegen_support;
     use ::rand::{Rng, CryptoRng};
     ///Embedded runtime-ir CBOR for the `registry` contract — loaded by every deploy / join call so generated code is self-contained at runtime.
@@ -428,4 +423,4 @@ mod __moonproof_generated {
     }
 }
 #[allow(unused_imports)]
-pub use __moonproof_generated::*;
+pub use registry_impl::*;

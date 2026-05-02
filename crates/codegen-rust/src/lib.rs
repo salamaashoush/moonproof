@@ -77,7 +77,7 @@ pub fn emit(typed: &TypedContractIR) -> Result<EmittedContract> {
     let zst_block = surface::emit_contract_struct_and_methods(typed, "")?;
     let deployed = surface::emit_deployed_handle(typed)?;
 
-    // Everything generated lives inside `mod __moonproof_generated { ... }`
+    // Everything generated lives inside `mod <contract>_impl { ... }`
     // and is re-exported via a glob `pub use`. Reasons:
     //
     // - Inner attrs (`#![allow]`, `#![doc]`) at file top break the
@@ -85,12 +85,12 @@ pub fn emit(typed: &TypedContractIR) -> Result<EmittedContract> {
     //   build.rs scaffolds use; outer attrs on a wrapping module work
     //   in both that pattern and the plain `mod x;` (file-as-module)
     //   pattern.
-    // - The wrapping module also scopes the `use ...` block so
-    //   downstream code that `include!()`s the file doesn't leak
-    //   `Arc`, `serde::*`, etc. into its own namespace.
+    // - Contract-named wrapper makes the inner module discoverable in
+    //   error messages and trace dumps.
+    let inner_mod_ident = quote::format_ident!("{}_impl", typed.contract_name);
     let module: TokenStream = quote! {
         #header
-        mod __moonproof_generated {
+        mod #inner_mod_ident {
             #uses
 
             #runtime_ir_const
@@ -109,7 +109,7 @@ pub fn emit(typed: &TypedContractIR) -> Result<EmittedContract> {
             #deployed
         }
         #[allow(unused_imports)]
-        pub use __moonproof_generated::*;
+        pub use #inner_mod_ident::*;
     };
 
     let file: syn::File = syn::parse2(module).map_err(|source| RustEmitError::Syn {
