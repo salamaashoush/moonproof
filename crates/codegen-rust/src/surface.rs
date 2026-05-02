@@ -66,6 +66,162 @@ pub fn emit_witnesses_trait(typed: &TypedContractIR) -> TokenStream {
     }
 }
 
+/// Emit a `Mock<Name>Witnesses` test helper. The struct stores per-witness
+/// scripted callbacks; missing entries fall through to a `fallback` (or
+/// error if none registered). Tests use this to drive contract-call paths
+/// without authoring a full `Witnesses` impl.
+pub fn emit_mock_witnesses(typed: &TypedContractIR) -> TokenStream {
+    let mock_name = ident(&typed.mock_witnesses_struct_name());
+    let contract = &typed.contract_name;
+    let doc = format!(
+        "Scripted-witnesses test helper for the `{contract}` contract. \
+         Register per-witness callbacks with [`{mock}::with`] / \
+         [`{mock}::with_const`]; unscripted witnesses fall through to the \
+         registered fallback (or error). For tests only — production code \
+         should implement [`{trait_name}`] directly.",
+        mock = typed.mock_witnesses_struct_name(),
+        trait_name = typed.witnesses_trait_name(),
+    );
+    quote! {
+        #[doc = #doc]
+        pub struct #mock_name {
+            scripts: ::std::collections::HashMap<
+                ::std::string::String,
+                ::std::sync::Arc<
+                    dyn ::std::ops::Fn(
+                            &::serde_json::Value,
+                            &::serde_json::Value,
+                        )
+                            -> ::moonproof_runtime::IrResult<
+                                ::moonproof_runtime::witnesses::WitnessResult,
+                            >
+                        + ::std::marker::Send
+                        + ::std::marker::Sync,
+                >,
+            >,
+            fallback: ::std::option::Option<
+                ::std::sync::Arc<
+                    dyn ::std::ops::Fn(
+                            &str,
+                            &::serde_json::Value,
+                            &::serde_json::Value,
+                        )
+                            -> ::moonproof_runtime::IrResult<
+                                ::moonproof_runtime::witnesses::WitnessResult,
+                            >
+                        + ::std::marker::Send
+                        + ::std::marker::Sync,
+                >,
+            >,
+        }
+
+        impl ::std::fmt::Debug for #mock_name {
+            fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+                f.debug_struct(stringify!(#mock_name))
+                    .field("scripts", &self.scripts.keys().collect::<::std::vec::Vec<_>>())
+                    .field("has_fallback", &self.fallback.is_some())
+                    .finish()
+            }
+        }
+
+        impl ::std::default::Default for #mock_name {
+            fn default() -> Self {
+                Self {
+                    scripts: ::std::collections::HashMap::new(),
+                    fallback: ::std::option::Option::None,
+                }
+            }
+        }
+
+        impl #mock_name {
+            #[doc = "Construct an empty mock — every witness invocation errors until scripted."]
+            #[must_use]
+            pub fn new() -> Self {
+                ::std::default::Default::default()
+            }
+
+            #[doc = "Register a callback for `witness_name`. The callback receives the \
+                     JSON-shaped circuit args + current private state and returns a \
+                     `WitnessResult`."]
+            #[must_use]
+            pub fn with<F>(mut self, witness_name: impl Into<::std::string::String>, f: F) -> Self
+            where
+                F: ::std::ops::Fn(
+                        &::serde_json::Value,
+                        &::serde_json::Value,
+                    )
+                        -> ::moonproof_runtime::IrResult<
+                            ::moonproof_runtime::witnesses::WitnessResult,
+                        >
+                    + ::std::marker::Send
+                    + ::std::marker::Sync
+                    + 'static,
+            {
+                self.scripts.insert(witness_name.into(), ::std::sync::Arc::new(f));
+                self
+            }
+
+            #[doc = "Register a constant-value callback for `witness_name` — returns \
+                     `observed` to the circuit and threads `next_private_state` forward."]
+            #[must_use]
+            pub fn with_const(
+                self,
+                witness_name: impl Into<::std::string::String>,
+                observed: ::serde_json::Value,
+                next_private_state: ::serde_json::Value,
+            ) -> Self {
+                self.with(witness_name, move |_args, _ps| {
+                    ::std::result::Result::Ok(::moonproof_runtime::witnesses::WitnessResult {
+                        observed: observed.clone(),
+                        next_private_state: next_private_state.clone(),
+                    })
+                })
+            }
+
+            #[doc = "Register a fallback for any unscripted witness invocation."]
+            #[must_use]
+            pub fn with_fallback<F>(mut self, f: F) -> Self
+            where
+                F: ::std::ops::Fn(
+                        &str,
+                        &::serde_json::Value,
+                        &::serde_json::Value,
+                    )
+                        -> ::moonproof_runtime::IrResult<
+                            ::moonproof_runtime::witnesses::WitnessResult,
+                        >
+                    + ::std::marker::Send
+                    + ::std::marker::Sync
+                    + 'static,
+            {
+                self.fallback = ::std::option::Option::Some(::std::sync::Arc::new(f));
+                self
+            }
+        }
+
+        impl RuntimeWitnesses for #mock_name {
+            fn invoke(
+                &self,
+                witness_name: &str,
+                args: &::serde_json::Value,
+                private_state: &::serde_json::Value,
+            ) -> ::moonproof_runtime::IrResult<::moonproof_runtime::witnesses::WitnessResult> {
+                if let ::std::option::Option::Some(f) = self.scripts.get(witness_name) {
+                    return f(args, private_state);
+                }
+                if let ::std::option::Option::Some(f) = self.fallback.as_ref() {
+                    return f(witness_name, args, private_state);
+                }
+                ::std::result::Result::Err(::moonproof_runtime::IrDriverError::Witness(format!(
+                    "mock witnesses received invocation for '{witness_name}' but no script \
+                     or fallback was registered; call `.with(\"{witness_name}\", ...)` \
+                     before deploy"
+                )))
+            }
+        }
+    }
+}
+
 pub fn emit_default_witnesses(typed: &TypedContractIR) -> TokenStream {
     let default_name = ident(&typed.default_witnesses_struct_name());
     let has_witnesses = !typed.runtime_ir.witnesses.is_empty();

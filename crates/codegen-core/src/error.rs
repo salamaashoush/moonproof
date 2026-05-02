@@ -70,6 +70,15 @@ pub enum CodegenError {
 
     #[error("contract directory {0} has no readable runtime-ir.cbor")]
     NoRuntimeIr(PathBuf),
+
+    #[error("contract '{from}' depends_on unknown contract '{contract}' (no `[contracts.{contract}]` section in moonproof.toml)")]
+    ContractUnknownDependency { from: String, contract: String },
+
+    #[error("contract dependency cycle involving {chain:?}")]
+    ContractDependencyCycle { chain: Vec<String> },
+
+    #[error("contract '{contract}' references missing output directory {dir}")]
+    ContractMissingOutputDir { contract: String, dir: PathBuf },
 }
 
 pub type Result<T> = std::result::Result<T, CodegenError>;

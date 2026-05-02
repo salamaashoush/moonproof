@@ -12,6 +12,8 @@
 //! - `pub trait <Name>Witnesses: moonproof_runtime::Witnesses + 'static`
 //!   — host-supplied witness scope.
 //! - `pub struct Default<Name>Witnesses` — witness-free ZST.
+//! - `pub struct Mock<Name>Witnesses` — scripted-witnesses test helper
+//!   (per-witness callback registry + fallback).
 //! - `pub type <Name>PrivateState` — opaque alias.
 //! - `pub struct Deployed<Name><W>` — handle returned by deploy / join.
 //! - `pub struct <Name>Ledger<'a, W>` — typed ledger reader.
@@ -70,6 +72,7 @@ pub fn emit(typed: &TypedContractIR) -> Result<EmittedContract> {
     let args = surface::emit_args_struct(typed)?;
     let trait_decl = surface::emit_witnesses_trait(typed);
     let default_w = surface::emit_default_witnesses(typed);
+    let mock_w = surface::emit_mock_witnesses(typed);
     let private_state = surface::emit_private_state_alias(typed);
     let zst_block = surface::emit_contract_struct_and_methods(typed, "")?;
     let deployed = surface::emit_deployed_handle(typed)?;
@@ -88,6 +91,7 @@ pub fn emit(typed: &TypedContractIR) -> Result<EmittedContract> {
         #private_state
         #trait_decl
         #default_w
+        #mock_w
 
         #zst_block
         #deployed
@@ -144,6 +148,11 @@ mod tests {
         assert!(out.source.contains("pub struct CounterArgs"));
         assert!(out.source.contains("pub trait CounterWitnesses"));
         assert!(out.source.contains("pub struct DefaultCounterWitnesses"));
+        assert!(out.source.contains("pub struct MockCounterWitnesses"));
+        assert!(out.source.contains("impl MockCounterWitnesses"));
+        assert!(out.source.contains("pub fn with"));
+        assert!(out.source.contains("pub fn with_const"));
+        assert!(out.source.contains("pub fn with_fallback"));
         assert!(out.source.contains("pub type CounterPrivateState = ();"));
         assert!(out.source.contains("pub struct DeployedCounter"));
         assert!(out.source.contains("pub struct CounterLedger"));

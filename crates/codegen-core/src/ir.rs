@@ -60,6 +60,12 @@ impl TypedContractIR {
         format!("Default{}Witnesses", self.rust_struct_name())
     }
 
+    /// `Mock<rust_struct_name>Witnesses` — scripted-witnesses test helper.
+    #[must_use]
+    pub fn mock_witnesses_struct_name(&self) -> String {
+        format!("Mock{}Witnesses", self.rust_struct_name())
+    }
+
     /// `<rust_struct_name>Witnesses` — the witnesses trait.
     #[must_use]
     pub fn witnesses_trait_name(&self) -> String {
