@@ -49,6 +49,12 @@ export {
 
 export type { LocalProofProviderOptions } from "./local-provider.js";
 
+// CLI subprocess prover factory functions — shells out to the
+// `moonproof` binary, no NAPI link required.
+export { cliProvingProvider, cliProofProvider } from "./cli-provider.js";
+
+export type { CliProofProviderOptions } from "./cli-provider.js";
+
 // App-aware provider (auto-launches Moonproof app via deep link)
 export {
   appProvingProvider,
@@ -62,6 +68,7 @@ export { HttpProofProvider } from "./http-provider.js";
 export { LocalProofProvider } from "./local-provider.js";
 export { FallbackProofProvider } from "./fallback-provider.js";
 export { AppProofProvider } from "./app-provider.js";
+export { CliProofProvider } from "./cli-provider.js";
 
 // Lower-level helpers
 export { createProofProvider } from "./proof-provider.js";

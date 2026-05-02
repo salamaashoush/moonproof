@@ -67,28 +67,47 @@ fn build_engine(concurrency: Option<usize>) -> Result<Arc<ProverEngine>> {
 // ---------------- prove preimage ------------------------------------------
 
 async fn prove_preimage(args: ProvePreimageArgs) -> Result<()> {
-    let preimage_bytes = read_input(&args.input).with_context(|| format!("read --in {}", args.input))?;
-    let preimage: ProofPreimageVersioned = tagged_deserialize(&preimage_bytes[..])
-        .map_err(|e| anyhow!("decode ProofPreimageVersioned from --in: {e}"))?;
+    // Resolve `--wire` first; otherwise build the 3-tuple from the
+    // separate `--in` / `--keys` / `--binding-input` flags. The two
+    // paths produce identical engine-input shape.
+    let (preimage, key_material, binding) = if let Some(wire_path) = args.wire.as_deref() {
+        let body = read_input(wire_path)
+            .with_context(|| format!("read --wire {wire_path}"))?;
+        let tuple: (
+            ProofPreimageVersioned,
+            Option<ProvingKeyMaterial>,
+            Option<Fr>,
+        ) = tagged_deserialize(&body[..])
+            .map_err(|e| anyhow!("decode wire-format prove tuple: {e}"))?;
+        tuple
+    } else {
+        let in_path = args.input.as_deref().expect("clap ArgGroup ensures one of --in/--wire");
+        let preimage_bytes = read_input(in_path)
+            .with_context(|| format!("read --in {in_path}"))?;
+        let preimage: ProofPreimageVersioned = tagged_deserialize(&preimage_bytes[..])
+            .map_err(|e| anyhow!("decode ProofPreimageVersioned from --in: {e}"))?;
 
-    let key_material = match args.keys.as_deref() {
-        Some(path) => {
-            let bytes = read_input(path).with_context(|| format!("read --keys {path}"))?;
-            let pkm: ProvingKeyMaterial = tagged_deserialize(&bytes[..])
-                .map_err(|e| anyhow!("decode ProvingKeyMaterial from --keys: {e}"))?;
-            Some(pkm)
-        }
-        None => None,
-    };
+        let key_material = match args.keys.as_deref() {
+            Some(path) => {
+                let bytes = read_input(path).with_context(|| format!("read --keys {path}"))?;
+                let pkm: ProvingKeyMaterial = tagged_deserialize(&bytes[..])
+                    .map_err(|e| anyhow!("decode ProvingKeyMaterial from --keys: {e}"))?;
+                Some(pkm)
+            }
+            None => None,
+        };
 
-    let binding = match args.binding_input.as_deref() {
-        Some(hex_str) => {
-            let bytes = decode_fr_hex(hex_str)?;
-            let fr: Fr = tagged_deserialize(&bytes[..])
-                .map_err(|e| anyhow!("decode Fr binding-input: {e}"))?;
-            Some(fr)
-        }
-        None => None,
+        let binding = match args.binding_input.as_deref() {
+            Some(hex_str) => {
+                let bytes = decode_fr_hex(hex_str)?;
+                let fr: Fr = tagged_deserialize(&bytes[..])
+                    .map_err(|e| anyhow!("decode Fr binding-input: {e}"))?;
+                Some(fr)
+            }
+            None => None,
+        };
+
+        (preimage, key_material, binding)
     };
 
     let engine = build_engine(args.concurrency)?;
@@ -130,18 +149,30 @@ async fn prove_tx(args: ProveTxArgs) -> Result<()> {
 // ---------------- check ----------------------------------------------------
 
 fn check(args: ProveCheckArgs) -> Result<()> {
-    let preimage_bytes = read_input(&args.input).with_context(|| format!("read --in {}", args.input))?;
-    let preimage: ProofPreimageVersioned = tagged_deserialize(&preimage_bytes[..])
-        .map_err(|e| anyhow!("decode ProofPreimageVersioned from --in: {e}"))?;
+    let preimage = if let Some(wire_path) = args.wire.as_deref() {
+        let body = read_input(wire_path)
+            .with_context(|| format!("read --wire {wire_path}"))?;
+        // The HTTP /check body is `(ProofPreimageVersioned, Option<WrappedIr>)`.
+        let tuple: (
+            ProofPreimageVersioned,
+            Option<moonproof_prover::WrappedIr>,
+        ) = tagged_deserialize(&body[..])
+            .map_err(|e| anyhow!("decode wire-format check tuple: {e}"))?;
+        tuple.0
+    } else {
+        let in_path = args.input.as_deref().expect("clap ArgGroup ensures one of --in/--wire");
+        let preimage_bytes = read_input(in_path)
+            .with_context(|| format!("read --in {in_path}"))?;
+        let preimage: ProofPreimageVersioned = tagged_deserialize(&preimage_bytes[..])
+            .map_err(|e| anyhow!("decode ProofPreimageVersioned from --in: {e}"))?;
 
-    if let Some(ir_path) = args.ir.as_deref() {
-        let ir_bytes = read_input(ir_path).with_context(|| format!("read --ir {ir_path}"))?;
-        let _ir = parse_zkir_tagged(&ir_bytes[..])
-            .map_err(|e| anyhow!("decode ZKIR from --ir: {e}"))?;
-        // Decode succeeded — preimage + IR are syntactically valid.
-        // The HTTP `/check` endpoint applies no deeper semantic
-        // cross-check today, so we mirror that.
-    }
+        if let Some(ir_path) = args.ir.as_deref() {
+            let ir_bytes = read_input(ir_path).with_context(|| format!("read --ir {ir_path}"))?;
+            let _ir = parse_zkir_tagged(&ir_bytes[..])
+                .map_err(|e| anyhow!("decode ZKIR from --ir: {e}"))?;
+        }
+        preimage
+    };
 
     println!(
         "{{\"ok\":true,\"preimage_kind\":{:?}}}",

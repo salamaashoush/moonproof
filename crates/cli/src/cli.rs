@@ -542,18 +542,32 @@ pub enum ProveCommand {
 }
 
 #[derive(Debug, Args)]
+#[command(group(
+    ArgGroup::new("preimage_input")
+        .required(true)
+        .args(["input", "wire"]),
+))]
 pub struct ProvePreimageArgs {
     /// Path to a `ProofPreimageVersioned` (binary, midnight-tagged).
-    /// Use `-` for stdin.
-    #[arg(long = "in", short = 'i')]
-    pub input: String,
+    /// Use `-` for stdin. Pair with `--keys` + `--binding-input` for
+    /// the matching components.
+    #[arg(long = "in", short = 'i', conflicts_with = "wire")]
+    pub input: Option<String>,
     /// Optional `ProvingKeyMaterial` (binary, midnight-tagged) — if
     /// omitted, built-in ZSwap/Dust key resolution is used.
-    #[arg(long = "keys")]
+    #[arg(long = "keys", conflicts_with = "wire")]
     pub keys: Option<String>,
     /// Optional binding-input `Fr` scalar, hex-encoded.
-    #[arg(long = "binding-input")]
+    #[arg(long = "binding-input", conflicts_with = "wire")]
     pub binding_input: Option<String>,
+    /// Path to a tagged 3-tuple
+    /// `(ProofPreimageVersioned, Option<ProvingKeyMaterial>, Option<Fr>)`
+    /// — byte-identical to the HTTP `POST /prove` request body the
+    /// midnight-ledger SDK produces via `createProvingPayload`. Lets
+    /// scripts and the TS `cliProvingProvider` pipe the same payload
+    /// in unchanged. Use `-` for stdin.
+    #[arg(long = "wire", conflicts_with_all = ["input", "keys", "binding_input"])]
+    pub wire: Option<String>,
     /// Output path for the resulting `ProofVersioned` bytes. Use `-`
     /// for stdout (refused if stdout is a TTY).
     #[arg(long = "out", short = 'o', default_value = "-")]
@@ -577,14 +591,24 @@ pub struct ProveTxArgs {
 }
 
 #[derive(Debug, Args)]
+#[command(group(
+    ArgGroup::new("check_input")
+        .required(true)
+        .args(["input", "wire"]),
+))]
 pub struct ProveCheckArgs {
     /// Path to a `ProofPreimageVersioned` (binary). Use `-` for stdin.
-    #[arg(long = "in", short = 'i')]
-    pub input: String,
+    #[arg(long = "in", short = 'i', conflicts_with = "wire")]
+    pub input: Option<String>,
     /// Optional ZKIR payload (binary, midnight-tagged) to cross-check
     /// the preimage against.
-    #[arg(long = "ir")]
+    #[arg(long = "ir", conflicts_with = "wire")]
     pub ir: Option<String>,
+    /// Path to a tagged 2-tuple `(ProofPreimageVersioned, Option<WrappedIr>)`
+    /// — byte-identical to the HTTP `POST /check` request body
+    /// `createCheckPayload` produces. Use `-` for stdin.
+    #[arg(long = "wire", conflicts_with_all = ["input", "ir"])]
+    pub wire: Option<String>,
 }
 
 #[derive(Debug, Args)]
@@ -1467,7 +1491,8 @@ mod tests {
         else {
             panic!()
         };
-        assert_eq!(args.input, "preimage.bin");
+        assert_eq!(args.input.as_deref(), Some("preimage.bin"));
+        assert!(args.wire.is_none());
         assert_eq!(args.keys.as_deref(), Some("pkm.bin"));
         assert_eq!(args.binding_input.as_deref(), Some("0x1234"));
         assert_eq!(args.output, "proof.bin");
@@ -1484,6 +1509,44 @@ mod tests {
         assert_eq!(args.bind.port(), 6300);
         assert_eq!(args.bind.ip().to_string(), "0.0.0.0");
         assert!(args.max_concurrent.is_none());
+
+        // wire mode mutual-exclusion: --wire alone parses
+        let cli = Cli::try_parse_from([
+            "moonproof",
+            "prove",
+            "preimage",
+            "--wire",
+            "tuple.bin",
+            "--out",
+            "proof.bin",
+        ])
+        .unwrap();
+        let Command::Prove(ProveArgs {
+            command: ProveCommand::Preimage(args),
+        }) = cli.command
+        else {
+            panic!()
+        };
+        assert!(args.input.is_none());
+        assert_eq!(args.wire.as_deref(), Some("tuple.bin"));
+
+        // wire conflicts with --in
+        assert!(Cli::try_parse_from([
+            "moonproof",
+            "prove",
+            "preimage",
+            "--wire",
+            "tuple.bin",
+            "--in",
+            "p.bin"
+        ])
+        .is_err());
+
+        // requires one of the two input modes
+        assert!(
+            Cli::try_parse_from(["moonproof", "prove", "preimage", "--out", "x.bin"])
+                .is_err()
+        );
 
         // serve override
         let cli = Cli::try_parse_from([
