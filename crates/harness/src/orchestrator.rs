@@ -7,7 +7,7 @@
 //!      Windows — via `Docker::connect_with_local_defaults`
 //!
 //! The orchestrator owns: pull, create, start, stop, remove, logs,
-//! inspect. Health probes live in [`crate::dev::health`].
+//! inspect. Health probes live in [`crate::health`].
 
 use std::collections::HashMap;
 use std::time::Duration;
@@ -309,7 +309,10 @@ async fn create_and_start(
     Ok(())
 }
 
-async fn inspect_by_name(
+/// Look up a container by name. Returns `None` on 404, `Err` on any
+/// other failure. Pub so the [`crate::sandbox`] module can read back
+/// host-port assignments after a stack starts.
+pub async fn inspect_by_name(
     docker: &Docker,
     name: &str,
 ) -> Result<Option<bollard::models::ContainerInspectResponse>> {
@@ -422,7 +425,7 @@ pub fn tail_logs(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::dev::spec::{default_spec, HarnessService, ReadinessSignal};
+    use crate::spec::{default_spec, HarnessService, ReadinessSignal};
 
     fn synthetic(key: &'static str, depends_on: Vec<&'static str>) -> HarnessService {
         HarnessService {
