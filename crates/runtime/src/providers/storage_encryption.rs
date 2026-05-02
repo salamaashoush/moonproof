@@ -123,6 +123,7 @@ pub type Salt = [u8; SALT_LENGTH];
 /// [`Cipher::derive_with_salt`] (importer reusing an existing salt).
 /// `encrypt` and `decrypt` operate on UTF-8 strings and return /
 /// expect base64 envelopes.
+#[derive(Clone)]
 pub struct Cipher {
     key: [u8; KEY_LENGTH],
     salt: Salt,

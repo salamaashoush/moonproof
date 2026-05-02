@@ -32,6 +32,10 @@ aes-gcm.workspace = true
 pbkdf2.workspace = true
 hmac.workspace = true
 
+# Disk-backed private-state + wallet-snapshot storage. See workspace
+# Cargo.toml for the rationale on choosing redb.
+redb.workspace = true
+
 # Logging
 tracing.workspace = true
 
@@ -79,6 +83,7 @@ moonproof-runtime-ir.workspace = true
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["full", "test-util"] }
+tempfile.workspace = true
 moonproof-test-fixtures.workspace = true
 # `test-utilities` exposes `TestState`, `tx_prove_bind`, `test_intents` —
 # used by our contract-pipeline unit tests to seed LedgerState and prove

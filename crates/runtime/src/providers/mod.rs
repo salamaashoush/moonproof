@@ -24,7 +24,11 @@
 //! need it for integration points.
 
 pub mod capability;
+pub mod disk_pending_tx;
+pub mod disk_private_state;
+pub mod disk_tx_history;
 pub mod facade_wallet;
+pub mod wallet_store;
 pub mod fs_zk_config;
 pub mod in_memory_private_state;
 pub mod indexer_public_data;
@@ -51,6 +55,12 @@ pub use capability::{
 /// generic shape transparently.
 pub type DynContractProviders = ErasedProviders;
 
+pub use disk_private_state::{
+    DiskPrivateStateConfig, DiskPrivateStateProvider, PrivateStoragePassword, StaticPassword,
+};
+pub use disk_pending_tx::{DiskPendingTransactionsConfig, DiskPendingTransactionsStorage};
+pub use disk_tx_history::{DiskTransactionHistoryConfig, DiskTransactionHistoryStorage};
+pub use wallet_store::{WalletStore, WalletStoreConfig};
 pub use facade_wallet::FacadeWalletProvider;
 pub use fs_zk_config::FileSystemZkConfigProvider;
 pub use in_memory_private_state::InMemoryPrivateStateProvider;
