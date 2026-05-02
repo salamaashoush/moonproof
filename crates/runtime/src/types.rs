@@ -336,8 +336,11 @@ pub struct FinalizedTxData {
     pub block_author: Option<String>,
     /// The indexer's internal row id.
     pub indexer_id: i64,
-    /// On-chain protocol version when the tx applied.
-    pub protocol_version: u64,
+    /// On-chain protocol version when the tx applied. Wrapped via
+    /// [`moonproof_wallet::ProtocolVersion`] for forward-compat
+    /// branding (serializes as a bare number — no on-disk JSON
+    /// shape change from the prior `u64`).
+    pub protocol_version: moonproof_wallet::ProtocolVersion,
     /// Application-time status.
     pub status: TxStatus,
     /// Per-segment application status, if the indexer broke the tx

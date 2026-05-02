@@ -75,6 +75,7 @@ url.workspace = true
 # produce an end-to-end bundle without callers reaching into three
 # sibling crates themselves.
 moonproof-prover.workspace = true
+moonproof-utils.workspace = true
 moonproof-node-client.workspace = true
 
 # Runtime IR (the runtime-ir.cbor schema) — the IR-driver module under

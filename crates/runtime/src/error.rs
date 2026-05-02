@@ -423,7 +423,7 @@ mod tests {
             block_timestamp_ms: 1_700_000_000_000,
             block_author: Some("alice".to_owned()),
             indexer_id: 42,
-            protocol_version: 8,
+            protocol_version: moonproof_wallet::ProtocolVersion(8),
             status: TxStatus::FailEntirely,
             segment_status_map: Some(seg),
             fees: Fees {

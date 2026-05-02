@@ -322,7 +322,7 @@ mod tests {
             block_timestamp_ms: 0,
             block_author: None,
             indexer_id: 0,
-            protocol_version: 8,
+            protocol_version: moonproof_wallet::ProtocolVersion(8),
             status: TxStatus::SucceedEntirely,
             segment_status_map: None,
             fees: crate::types::Fees {

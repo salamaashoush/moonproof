@@ -133,7 +133,7 @@ impl PublicDataProvider for ScriptedPublicData {
             block_timestamp_ms: 0,
             block_author: None,
             indexer_id: 0,
-            protocol_version: 8,
+            protocol_version: moonproof_wallet::ProtocolVersion(8),
             status: self.status,
             segment_status_map: None,
             fees: Fees {

@@ -22,6 +22,7 @@ url.workspace = true
 # testnet) without pulling OpenSSL — local-dev only ever needs `ws://`.
 tokio-tungstenite = { version = "0.27", features = ["rustls-tls-webpki-roots"] }
 futures-util = "0.3"
+async-stream = "0.3"
 
 # Serialization
 serde.workspace = true

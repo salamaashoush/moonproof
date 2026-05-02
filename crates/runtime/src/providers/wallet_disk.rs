@@ -17,13 +17,124 @@ use anyhow::{bail, Result};
 use midnight_serialize::Serializable;
 use moonproof_wallet::session::{NetworkConfig, WalletSession};
 use moonproof_wallet::testing::FundedTestWallet;
-use sha2::{Digest, Sha256};
 
 use super::disk_private_state::PrivateStoragePassword;
 
 /// File name of the per-wallet redb database. Holds wallet snapshot,
 /// pending tx, and tx history rows scoped per-account.
 pub const WALLET_DB_FILENAME: &str = "wallet.redb";
+
+/// Magic prefix every valid redb file starts with, per the redb v4
+/// on-disk format. Inspired by PNG's magic number.
+const REDB_MAGIC: [u8; 9] = [b'r', b'e', b'd', b'b', 0x1A, 0x0A, 0xA9, 0x0D, 0x0A];
+
+/// Minimum size of a sane redb v4 file: 9-byte magic + the two
+/// 128-byte commit slots plus their leading header bytes
+/// (`DB_HEADER_SIZE = 320`). We use 1 KiB as a safety floor — any
+/// smaller is conclusively a torn write.
+const REDB_MIN_BYTES: u64 = 1024;
+
+/// Validate that `path` looks like a real redb v4 file. If it
+/// exists but the magic is missing or the file is shorter than the
+/// minimum sane header layout, the file is **deleted** so the
+/// caller's `redb::Database::open` doesn't panic on truncated state.
+///
+/// Used by all wallet-snapshot / pending-tx / tx-history disk
+/// stores to recover from abrupt OS-level kills (Android pulling
+/// the rug mid-commit, power loss between the redb commit and the
+/// filesystem fsync, etc.) without falling back to a
+/// `catch_unwind` workaround.
+///
+/// Returns `true` if the file was deleted (caller should treat as
+/// fresh DB), `false` otherwise.
+pub fn validate_or_clear(path: &std::path::Path) -> Result<bool> {
+    use std::io::Read as _;
+
+    let meta = match std::fs::metadata(path) {
+        Ok(m) => m,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+        Err(e) => bail!("stat {}: {e}", path.display()),
+    };
+    if !meta.is_file() {
+        return Ok(false);
+    }
+    let len = meta.len();
+    if len < REDB_MIN_BYTES {
+        tracing::warn!(
+            "redb file too small ({len} bytes < {REDB_MIN_BYTES}) — deleting {}",
+            path.display()
+        );
+        std::fs::remove_file(path).ok();
+        return Ok(true);
+    }
+    let mut head = [0u8; 9];
+    let mut f = match std::fs::File::open(path) {
+        Ok(f) => f,
+        Err(e) => {
+            tracing::warn!("redb open for validation failed: {e} — deleting {}", path.display());
+            std::fs::remove_file(path).ok();
+            return Ok(true);
+        }
+    };
+    if let Err(e) = f.read_exact(&mut head) {
+        tracing::warn!(
+            "redb header read failed: {e} — deleting {}",
+            path.display()
+        );
+        std::fs::remove_file(path).ok();
+        return Ok(true);
+    }
+    if head != REDB_MAGIC {
+        tracing::warn!(
+            "redb magic mismatch (got {head:02x?}) — deleting {}",
+            path.display()
+        );
+        std::fs::remove_file(path).ok();
+        return Ok(true);
+    }
+    Ok(false)
+}
+
+#[cfg(test)]
+mod validate_tests {
+    use super::*;
+
+    #[test]
+    fn missing_file_is_a_noop() {
+        let tmp = tempfile::tempdir().unwrap();
+        let p = tmp.path().join("wallet.redb");
+        assert!(!validate_or_clear(&p).unwrap());
+    }
+
+    #[test]
+    fn too_small_file_is_deleted() {
+        let tmp = tempfile::tempdir().unwrap();
+        let p = tmp.path().join("wallet.redb");
+        std::fs::write(&p, b"small").unwrap();
+        assert!(validate_or_clear(&p).unwrap());
+        assert!(!p.exists());
+    }
+
+    #[test]
+    fn missing_magic_is_deleted() {
+        let tmp = tempfile::tempdir().unwrap();
+        let p = tmp.path().join("wallet.redb");
+        std::fs::write(&p, vec![0u8; 4096]).unwrap();
+        assert!(validate_or_clear(&p).unwrap());
+        assert!(!p.exists());
+    }
+
+    #[test]
+    fn valid_magic_is_kept() {
+        let tmp = tempfile::tempdir().unwrap();
+        let p = tmp.path().join("wallet.redb");
+        let mut bytes = REDB_MAGIC.to_vec();
+        bytes.resize(REDB_MIN_BYTES as usize + 16, 0);
+        std::fs::write(&p, &bytes).unwrap();
+        assert!(!validate_or_clear(&p).unwrap());
+        assert!(p.exists());
+    }
+}
 
 /// Account id for wallet-side disk stores. Combines the
 /// network-independent `owner_bytes` (BIP44-derived ed25519
@@ -61,11 +172,11 @@ pub fn derive_password_for(wallet: &FundedTestWallet) -> Result<Arc<dyn PrivateS
     if signing_key_bytes.is_empty() {
         bail!("wallet signing key is empty — cannot derive disk-store password");
     }
-    let mut hasher = Sha256::new();
-    hasher.update(b"moonproof:disk-private-state-v1");
-    hasher.update(&signing_key_bytes);
-    hasher.update(wallet.owner_bytes());
-    let pw = hex::encode(hasher.finalize());
+    let pw = moonproof_utils::Sha256Builder::new()
+        .add(b"moonproof:disk-private-state-v1")
+        .add(&signing_key_bytes)
+        .add(wallet.owner_bytes())
+        .finalize_hex();
     if pw.len() < 16 {
         bail!("derived disk password has unexpected length");
     }

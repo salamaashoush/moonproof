@@ -379,7 +379,7 @@ mod tests {
     fn entry(hash: &str) -> TransactionHistoryEntry {
         TransactionHistoryEntry {
             hash: hash.to_owned(),
-            protocol_version: 8,
+            protocol_version: moonproof_wallet::ProtocolVersion(8),
             status: TransactionHistoryStatus::Success,
             identifiers: None,
             timestamp_ms: None,

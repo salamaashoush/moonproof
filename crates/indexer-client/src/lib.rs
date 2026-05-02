@@ -11,6 +11,7 @@
 
 mod client;
 mod error;
+pub mod pagination;
 mod provider;
 mod queries;
 pub mod subscription;

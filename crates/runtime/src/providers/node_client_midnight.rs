@@ -24,7 +24,6 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use moonproof_node_client::{NodeClient, SubmissionStage};
-use sha2::{Digest, Sha256};
 
 use crate::error::Result;
 use crate::providers::midnight::MidnightProvider;
@@ -107,9 +106,7 @@ impl<C: NodeClient + 'static> MidnightProvider for NodeClientMidnightProvider<C>
 /// round trip avoids requiring well-formed bytes (so unit tests can
 /// pass arbitrary fixture bytes and still get a deterministic id).
 fn compute_midnight_tx_hash(bytes: &[u8]) -> String {
-    let mut hasher = Sha256::new();
-    hasher.update(bytes);
-    hex::encode(hasher.finalize())
+    moonproof_utils::sha256_hex(bytes)
 }
 
 #[cfg(test)]

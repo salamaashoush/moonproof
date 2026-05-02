@@ -1012,7 +1012,7 @@ fn parse_finalized_tx_from_json(
         block_timestamp_ms: block_ts_ms,
         block_author,
         indexer_id,
-        protocol_version,
+        protocol_version: moonproof_wallet::ProtocolVersion(protocol_version),
         status,
         segment_status_map,
         fees,

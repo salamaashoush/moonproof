@@ -21,10 +21,9 @@
 //!   consult it or let the task run until it errors, whichever fits
 //!   their app.
 
-use std::sync::Arc;
-
 use futures::StreamExt;
 use moonproof_indexer_client::{subscribe_contract_actions, BlockOffset};
+use moonproof_utils::StateCell;
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
 
@@ -33,23 +32,28 @@ use crate::state::{contract_address_to_hex, fold_contract_actions, ContractRunti
 
 /// Handle returned by [`spawn`] — consumers pull state updates via
 /// `watch()` and can abort the driver via `abort()`.
+///
+/// State storage + change broadcast are delegated to the shared
+/// [`moonproof_utils::StateCell`] primitive (same one
+/// [`moonproof_wallet::runtime::WalletRuntime`] uses for facade
+/// state). The runtime-specific addition is the [`JoinHandle`]
+/// driving the indexer subscription loop.
 pub struct Watcher {
-    receiver: watch::Receiver<ContractRuntimeState>,
+    state: StateCell<ContractRuntimeState>,
     task: JoinHandle<Result<()>>,
 }
 
 impl Watcher {
     /// Latest observed runtime state. Cheaply cloneable; use
     /// [`Self::watch`] to observe changes.
-    #[must_use]
-    pub fn current(&self) -> ContractRuntimeState {
-        self.receiver.borrow().clone()
+    pub async fn current(&self) -> ContractRuntimeState {
+        self.state.current().await
     }
 
     /// Borrow the underlying watch receiver for change notifications.
     #[must_use]
     pub fn watch(&self) -> watch::Receiver<ContractRuntimeState> {
-        self.receiver.clone()
+        self.state.changes()
     }
 
     /// Wait for the driver task to finish. Returns the driver's exit
@@ -117,30 +121,22 @@ pub async fn spawn(
             ))
         })?;
 
-    let (tx, rx) = watch::channel(initial_state.clone());
-    let state_arc = Arc::new(tokio::sync::Mutex::new(initial_state));
-
-    let driver_state = state_arc.clone();
-    let driver_tx = tx;
+    let cell = StateCell::new(initial_state);
+    let driver_cell = cell.clone();
     let task: JoinHandle<Result<()>> = tokio::spawn(async move {
         let mut stream = subscription;
         while let Some(tick_res) = stream.next().await {
             let tick = tick_res.map_err(|e| {
                 ContractRuntimeError::Indexer(format!("contractActions stream error: {e}"))
             })?;
-            let mut guard = driver_state.lock().await;
-            let old = guard.clone();
-            let new_state = fold_contract_actions(old, [tick])?;
-            *guard = new_state.clone();
-            // `send_replace` is infallible and doesn't block — it
-            // updates the watch's current value even if nobody is
-            // subscribed yet.
-            let _ = driver_tx.send_replace(new_state);
+            driver_cell
+                .apply::<_, ContractRuntimeError>(|old| fold_contract_actions(old, [tick]))
+                .await?;
         }
         Ok(())
     });
 
-    Ok(Watcher { receiver: rx, task })
+    Ok(Watcher { state: cell, task })
 }
 
 #[cfg(test)]
@@ -171,15 +167,15 @@ mod tests {
         );
         let address = ContractAddress(HashOutput([0xabu8; 32]));
         let runtime_state = ContractRuntimeState::new(address, state);
-        let (_tx, rx) = watch::channel(runtime_state.clone());
         // An inert `JoinHandle` — spawned task immediately exits.
         let task = tokio::runtime::Handle::try_current()
             .ok()
             .map(|h| h.spawn(async { Ok(()) as Result<()> }));
         if let Some(task) = task {
-            let watcher = Watcher { receiver: rx, task };
-            let current = watcher.current();
-            assert_eq!(current.address(), &address);
+            let cell = StateCell::new(runtime_state.clone());
+            let watcher = Watcher { state: cell, task };
+            let rx = watcher.watch();
+            assert_eq!(rx.borrow().address(), &address);
         }
     }
 }
