@@ -1,9 +1,12 @@
 pub mod activity;
 pub mod address_book;
+pub mod dapp;
+pub mod data_dir;
 pub mod dev_console;
 pub mod diagnostics;
 pub mod indexer;
 pub mod keystore;
 pub mod prover;
 pub mod sync;
+pub mod ui_prefs;
 pub mod wallet;

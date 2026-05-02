@@ -264,15 +264,12 @@ pub fn default_keystore_dir() -> Option<String> {
 // ---------------------------------------------------------------------------
 
 fn resolve_data_dir(data_dir: Option<String>) -> anyhow::Result<PathBuf> {
-    match data_dir {
-        Some(s) => Ok(PathBuf::from(s)),
-        None => platform_default_keystore_dir()
-            .ok_or_else(|| anyhow::anyhow!("could not resolve a default keystore dir on this OS")),
-    }
+    crate::api::data_dir::resolve(data_dir)
+        .ok_or_else(|| anyhow::anyhow!("could not resolve a default keystore dir on this OS"))
 }
 
 fn platform_default_keystore_dir() -> Option<PathBuf> {
-    dirs::config_dir().map(|p| p.join("moonproof").join("keystores"))
+    crate::api::data_dir::resolve(None)
 }
 
 fn summary_from_file(file: &ks_format::KeystoreFile, path: &Path) -> KeystoreSummary {

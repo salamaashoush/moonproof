@@ -33,7 +33,7 @@ use moonproof_wallet::pending_tx::{
 };
 use moonproof_wallet::session::{
     self, connect_node, derive_wallet, submit_signed_recipe_with_backend, sync_wallet_fresh,
-    ttl_from, NetworkConfig, ProvingBackend as SessionProvingBackend, SyncedWallet, WalletSession,
+    ttl_from, NetworkConfig, ProvingBackend as SessionProvingBackend, WalletSession,
     TRANSACTION_TTL_SECS,
 };
 use moonproof_wallet::testing::FundedTestWallet;
@@ -42,7 +42,7 @@ use moonproof_wallet::tx_history::{
 };
 use moonproof_wallet::{build_facade_transfer_recipe, dust_wallet_balance, FacadeState, TokenType};
 use std::sync::Arc as StdArc;
-use tokio::sync::{Notify, RwLock};
+use tokio::sync::RwLock;
 
 // ---------------------------------------------------------------------------
 // host-friendly DTOs
@@ -231,16 +231,19 @@ pub struct TransferOutcome {
 /// [`open_session_with_keystore`]; closed via [`session_close`].
 #[frb(opaque)]
 pub struct Session {
-    inner: Arc<RwLock<SessionState>>,
+    pub(crate) inner: Arc<RwLock<SessionState>>,
 }
 
-struct SessionState {
+pub(crate) struct SessionState {
     /// Network identity + endpoints. Always set; consumed lazily.
-    network: NetworkConfig,
+    pub(crate) network: NetworkConfig,
+    // Note: more fields below remain private to this file by default;
+    // crate-internal accessors below expose what the dapp adapter
+    // needs without leaking the whole struct.
     /// Derived wallet — available immediately after unlock. Re-derived
     /// in-place when the network switches (Lace pattern: keys are
     /// network-independent, only the bech32 encoding rotates).
-    wallet: FundedTestWallet,
+    pub(crate) wallet: FundedTestWallet,
     /// 64-byte BIP39 seed retained behind the unlocked session so
     /// network switches can re-derive `wallet` + `addresses` under
     /// the new `NetworkId`. Zeroized on session drop.
@@ -269,18 +272,25 @@ struct SessionState {
     /// `<owner>:<network_id>` account id and reopened on network
     /// switch — per-network isolation, no cross-network bleed.
     activity: Option<ActivityStores>,
-    /// Notifier signalling a fresh tx-history / pending-tx write.
-    /// Subscription streams await on it to push fresh snapshots to
-    /// the UI without polling.
-    activity_notify: Arc<Notify>,
 }
 
 /// Disk-backed activity stores for a single (owner, network_id) pair.
-/// Cheap to clone — both fields are `Arc`-internally.
+/// Both stores are wrapped in moonproof_wallet's `Watched*Storage`
+/// adapters — UIs subscribe via the wrapper's `subscribe()` to
+/// react to mutations without polling. Cheap to clone (Arc-shared
+/// inner state + Arc-shared broadcast sender).
 #[derive(Clone)]
 pub(crate) struct ActivityStores {
-    pub(crate) pending: Arc<DiskPendingTransactionsStorage>,
-    pub(crate) history: Arc<DiskTransactionHistoryStorage>,
+    pub(crate) pending: Arc<
+        moonproof_wallet::pending_tx::WatchedPendingTransactionsStorage<
+            DiskPendingTransactionsStorage,
+        >,
+    >,
+    pub(crate) history: Arc<
+        moonproof_wallet::tx_history::WatchedTransactionHistoryStorage<
+            DiskTransactionHistoryStorage,
+        >,
+    >,
 }
 
 impl Session {
@@ -293,13 +303,6 @@ impl Session {
         self.inner.read().await.activity.clone()
     }
 
-    /// Borrow `(activity_stores, activity_notify)` together —
-    /// avoids two read-locks for [`crate::api::activity`]'s subscribe
-    /// loops.
-    pub(crate) async fn inner_state(&self) -> (Option<ActivityStores>, Arc<Notify>) {
-        let s = self.inner.read().await;
-        (s.activity.clone(), s.activity_notify.clone())
-    }
 
     /// Snapshot of `(WalletSession, prior_facade)` used by the
     /// reactive sync loop. Returns `None` when the session is
@@ -324,10 +327,48 @@ impl Session {
     pub(crate) async fn is_online(&self) -> bool {
         self.inner.read().await.node.is_some()
     }
+
+    /// Snapshot of the unshielded signing key. Exposed crate-internally
+    /// so [`crate::api::dapp`] can honor `signData` requests against
+    /// the live session without copying the wallet primitive into the
+    /// dApp adapter.
+    pub(crate) async fn signing_key(&self) -> midnight_base_crypto::signatures::SigningKey {
+        self.inner.read().await.wallet.signing_key.clone()
+    }
+
+    /// Snapshot of the shielded zswap secret keys. Used by the dApp
+    /// adapter to compute shielded balances per token.
+    pub(crate) async fn zswap_keys(
+        &self,
+    ) -> midnight_zswap::keys::SecretKeys {
+        self.inner.read().await.wallet.zswap_secret_keys()
+    }
+
+    /// Snapshot of the active node-client pointer (if connected).
+    /// Used by the dApp adapter's `submitTransaction` path.
+    pub(crate) async fn node_client(
+        &self,
+    ) -> Option<std::sync::Arc<moonproof_node_client::PolkadotNodeClient>> {
+        self.inner.read().await.node.clone()
+    }
+
+    /// Snapshot of the activity stores (tx history + pending tx),
+    /// or `None` if disk persistence is disabled.
+    pub(crate) async fn activity_stores_clone(&self) -> Option<ActivityStores> {
+        self.inner.read().await.activity.clone()
+    }
+
+    /// Snapshot of the cached `(facade, block_ts_secs)` last-sync
+    /// pair. `None` until first successful sync.
+    pub(crate) async fn last_sync_clone(
+        &self,
+    ) -> Option<(moonproof_wallet::FacadeState, u64)> {
+        self.inner.read().await.last_sync.clone()
+    }
 }
 
 impl SessionState {
-    fn require_session(&self) -> anyhow::Result<WalletSession> {
+    pub(crate) fn require_session(&self) -> anyhow::Result<WalletSession> {
         let node = self.node.clone().ok_or_else(|| {
             anyhow::anyhow!("wallet is offline — call sessionConnect(network) before sync / send")
         })?;
@@ -385,15 +426,27 @@ pub async fn open_session_with_keystore(
             last_sync: None,
             data_dir,
             activity,
-            activity_notify: Arc::new(Notify::new()),
         })),
     })
 }
 
-/// Best-effort opener for the activity stores. Errors at any step
-/// (missing dir, redb open failure, password derivation) demote to
-/// `None` so the session is still usable — the UI only loses the
-/// Activity tab in that case, never the wallet itself.
+/// Best-effort opener for the activity stores. Layered robustness:
+///
+/// 1. **Magic + min-size pre-check** via
+///    [`wallet_disk::validate_or_clear`] catches the easy cases
+///    (zero-length, missing magic, smaller than redb's header).
+/// 2. **Open in catch_unwind** as defense-in-depth. redb v4 panics
+///    on deeper consistency mismatches (`raw_file_len() >=
+///    header.layout().len()` etc.) that prefix validation can't
+///    detect — a process killed mid-grow can leave a magic-valid
+///    file whose page count doesn't match the header layout. We
+///    catch that, delete the file, retry once. Tx history +
+///    pending list are derivable from the indexer on next sync,
+///    so blowing the cache is a soft degrade.
+///
+/// Errors at any other step (missing dir, password derivation)
+/// demote to `None` — the UI only loses the Activity tab in that
+/// case, never the wallet itself.
 fn open_activity_stores(
     wallet: &FundedTestWallet,
     network: &NetworkConfig,
@@ -407,6 +460,10 @@ fn open_activity_stores(
         }
     };
     let db_path = dir.join(wallet_disk::WALLET_DB_FILENAME);
+    if let Err(e) = wallet_disk::validate_or_clear(&db_path) {
+        tracing::warn!("redb pre-validation errored: {e}");
+    }
+
     let password: Arc<dyn PrivateStoragePassword> = match wallet_disk::derive_password_for(wallet) {
         Ok(p) => p,
         Err(e) => {
@@ -415,25 +472,70 @@ fn open_activity_stores(
         }
     };
     let account_id = wallet_disk::default_account_id_for(wallet, network);
-    let pending = match DiskPendingTransactionsStorage::open(DiskPendingTransactionsConfig {
+
+    if let Some(stores) =
+        try_open_activity_stores(db_path.clone(), account_id.clone(), password.clone())
+    {
+        return Some(stores);
+    }
+    tracing::warn!(
+        "redb open failed magic-valid file at {} — wiping + retrying once",
+        db_path.display()
+    );
+    if let Err(e) = std::fs::remove_file(&db_path) {
+        tracing::warn!("could not remove corrupt wallet.redb: {e}");
+        return None;
+    }
+    try_open_activity_stores(db_path, account_id, password)
+}
+
+/// Open both activity stores. Wraps each open in `catch_unwind` so
+/// redb's internal assertion failures don't tear the isolate down
+/// — they surface as `None` for the caller to retry with a fresh
+/// file. Returns `Some(stores)` only when both opens succeed
+/// without panic + without error.
+fn try_open_activity_stores(
+    db_path: std::path::PathBuf,
+    account_id: String,
+    password: Arc<dyn PrivateStoragePassword>,
+) -> Option<ActivityStores> {
+    let pending_cfg = DiskPendingTransactionsConfig {
         db_path: db_path.clone(),
         account_id: account_id.clone(),
         password: password.clone(),
-    }) {
-        Ok(s) => Arc::new(s),
-        Err(e) => {
-            tracing::warn!("pending-tx store disabled — open: {e}");
-            return None;
-        }
     };
-    let history = match DiskTransactionHistoryStorage::open(DiskTransactionHistoryConfig {
+    let history_cfg = DiskTransactionHistoryConfig {
         db_path,
         account_id,
         password,
-    }) {
-        Ok(s) => Arc::new(s),
-        Err(e) => {
-            tracing::warn!("tx-history store disabled — open: {e}");
+    };
+    let pending = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        DiskPendingTransactionsStorage::open(pending_cfg)
+    })) {
+        Ok(Ok(s)) => Arc::new(
+            moonproof_wallet::pending_tx::WatchedPendingTransactionsStorage::new(s),
+        ),
+        Ok(Err(e)) => {
+            tracing::warn!("pending-tx store open failed: {e}");
+            return None;
+        }
+        Err(_) => {
+            tracing::warn!("pending-tx store open panicked — file likely truncated");
+            return None;
+        }
+    };
+    let history = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        DiskTransactionHistoryStorage::open(history_cfg)
+    })) {
+        Ok(Ok(s)) => Arc::new(
+            moonproof_wallet::tx_history::WatchedTransactionHistoryStorage::new(s),
+        ),
+        Ok(Err(e)) => {
+            tracing::warn!("tx-history store open failed: {e}");
+            return None;
+        }
+        Err(_) => {
+            tracing::warn!("tx-history store open panicked — file likely truncated");
             return None;
         }
     };
@@ -492,7 +594,9 @@ pub async fn session_connect(
         // so subsequent submits land in the right keyspace and the
         // Activity stream reflects the new chain's records.
         state.activity = open_activity_stores(&state.wallet, &net_cfg, state.data_dir.as_deref());
-        state.activity_notify.notify_waiters();
+        // Watched* wrappers broadcast their own Cleared/Upserted
+        // events on every mutation — no manual notify needed when
+        // the new ActivityStores opens.
     }
     state.network = net_cfg;
     state.node = Some(node);
@@ -514,12 +618,41 @@ pub async fn session_is_online(session: &Session) -> bool {
     session.inner.read().await.node.is_some()
 }
 
-/// Drop the session. The handle becomes inert; the underlying node
-/// WebSocket closes when the last reference falls.
+/// Securely tear down the session: zero the BIP39 seed, drop the
+/// derived wallet (its `SecretKey` / `SigningKey` fields zeroize on
+/// drop), close the node WebSocket, and clear the cached chain
+/// snapshot. The opaque is borrowed (not consumed) so frb doesn't
+/// panic when sibling Riverpod providers still hold references for
+/// the trailing microtask — the secrets are wiped *now*, not when
+/// the last reference happens to release.
+///
+/// After this call the session handle is a husk: every signing or
+/// sync attempt will produce data derived from a publicly-known
+/// throwaway seed (`FundedTestWallet::genesis`) under the same
+/// network, never the original keystore. Re-deriving the real
+/// wallet requires a fresh `open_session_with_keystore` call with
+/// the keystore password.
 #[frb]
-pub fn session_close(_session: Session) {
-    // Move-by-value drops the Arc<RwLock<SessionState>>; the
-    // node-client closes its WebSocket on Drop.
+pub async fn session_close(session: &Session) {
+    use zeroize::Zeroize;
+
+    let mut state = session.inner.write().await;
+    state.node = None;
+    state.last_sync = None;
+    state.activity = None;
+    // Wipe the seed bytes in place — the underlying `Vec<u8>` is
+    // already wrapped in `Zeroizing`, so dropping it would zero
+    // eventually; calling `zeroize` forces the wipe right now.
+    state.seed.zeroize();
+    // Replace the derived wallet with a throwaway. The old value's
+    // `SecretKey` / `SigningKey` impls zeroize on drop — at the
+    // moment the assignment lands, every byte of user signing key
+    // material is overwritten. The placeholder uses the public
+    // genesis seed; it cannot sign for the user's address.
+    let net = state.network.network_id.clone();
+    if let Ok(placeholder) = FundedTestWallet::genesis(net) {
+        state.wallet = placeholder;
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -565,8 +698,8 @@ pub async fn session_sync_now(session: &Session) -> anyhow::Result<WalletBalance
         let state = session.inner.read().await;
         state.require_session()?
     };
-    let SyncedWallet { facade, block_ts } = sync_wallet_fresh(&session_view).await?;
-    let block_ts_secs = block_ts.to_secs();
+    let facade = sync_wallet_fresh(&session_view).await?;
+    let block_ts_secs = facade.chain_tip_ts().to_secs();
     let balances = balances_from_facade(&facade, block_ts_secs);
     let mut state = session.inner.write().await;
     state.last_sync = Some((facade, block_ts_secs));
@@ -634,13 +767,13 @@ pub async fn session_send_native(
             sender_owner: owner_bytes,
         };
         let options = TransferOptions {
-            ttl: ttl_from(synced.block_ts),
-            current_time: synced.block_ts,
+            ttl: ttl_from(synced.chain_tip_ts()),
+            current_time: synced.chain_tip_ts(),
             pay_fees: true,
         };
         let (recipe, updated_facade) = build_facade_transfer_recipe(
             &mut rng,
-            synced.facade.clone(),
+            synced.clone(),
             &outputs,
             &keys,
             &options,
@@ -650,7 +783,7 @@ pub async fn session_send_native(
         // pending spend even before the next sync confirms it.
         drop(state);
         let mut state = session.inner.write().await;
-        state.last_sync = Some((updated_facade, synced.block_ts.to_secs()));
+        state.last_sync = Some((updated_facade, synced.chain_tip_ts().to_secs()));
         recipe
     };
 
@@ -689,10 +822,9 @@ pub async fn session_send_native(
             tracing::warn!("recording submission to pending-tx + tx-history failed: {e}");
         }
     }
-    {
-        let state = session.inner.read().await;
-        state.activity_notify.notify_waiters();
-    }
+    // No manual notify — the Watched* storage wrappers used inside
+    // the activity recorder broadcast Upserted events automatically
+    // after each pending/history write.
 
     let event = outcome.event;
     let block = event.block().map(|(h, n)| (h.to_owned(), n as i64));
@@ -788,7 +920,7 @@ async fn record_native_send(
 
         let history_entry = TransactionHistoryEntry {
             hash: tx_hash,
-            protocol_version: 8,
+            protocol_version: moonproof_wallet::ProtocolVersion(8),
             status: TransactionHistoryStatus::Success,
             identifiers: None,
             timestamp_ms: Some(now_ms),
@@ -812,12 +944,8 @@ async fn record_native_send(
 // ---------------------------------------------------------------------------
 
 fn resolve_keystore_dir(data_dir: Option<String>) -> anyhow::Result<PathBuf> {
-    match data_dir {
-        Some(s) => Ok(PathBuf::from(s)),
-        None => dirs::config_dir()
-            .map(|p| p.join("moonproof").join("keystores"))
-            .ok_or_else(|| anyhow::anyhow!("could not resolve a default keystore dir")),
-    }
+    crate::api::data_dir::resolve(data_dir)
+        .ok_or_else(|| anyhow::anyhow!("could not resolve a default keystore dir"))
 }
 
 fn network_info_to_config(info: &NetworkInfo) -> NetworkConfig {

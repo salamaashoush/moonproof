@@ -6,7 +6,7 @@
 import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `activity_stores`, `balances_from_facade`, `custom_networks_path`, `from_preset`, `inner_state`, `is_online`, `network_info_to_config`, `open_activity_stores`, `parse_wait_stage`, `record_native_send`, `require_session`, `resolve_keystore_dir`, `store_last_sync`, `sync_inputs`, `write_custom_networks`
+// These functions are ignored because they are not marked as `pub`: `activity_stores_clone`, `activity_stores`, `balances_from_facade`, `custom_networks_path`, `from_preset`, `inner_state`, `is_online`, `last_sync_clone`, `network_info_to_config`, `node_client`, `open_activity_stores`, `parse_wait_stage`, `record_native_send`, `require_session`, `resolve_keystore_dir`, `signing_key`, `store_last_sync`, `sync_inputs`, `try_open_activity_stores`, `write_custom_networks`, `zswap_keys`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `ActivityStores`, `SessionState`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`, `clone`, `fmt`, `fmt`, `fmt`, `fmt`
 
@@ -103,8 +103,20 @@ Future<void> sessionDisconnect({required Session session}) =>
 Future<bool> sessionIsOnline({required Session session}) =>
     RustLib.instance.api.crateApiWalletSessionIsOnline(session: session);
 
-/// Drop the session. The handle becomes inert; the underlying node
-/// WebSocket closes when the last reference falls.
+/// Securely tear down the session: zero the BIP39 seed, drop the
+/// derived wallet (its `SecretKey` / `SigningKey` fields zeroize on
+/// drop), close the node WebSocket, and clear the cached chain
+/// snapshot. The opaque is borrowed (not consumed) so frb doesn't
+/// panic when sibling Riverpod providers still hold references for
+/// the trailing microtask — the secrets are wiped *now*, not when
+/// the last reference happens to release.
+///
+/// After this call the session handle is a husk: every signing or
+/// sync attempt will produce data derived from a publicly-known
+/// throwaway seed (`FundedTestWallet::genesis`) under the same
+/// network, never the original keystore. Re-deriving the real
+/// wallet requires a fresh `open_session_with_keystore` call with
+/// the keystore password.
 Future<void> sessionClose({required Session session}) =>
     RustLib.instance.api.crateApiWalletSessionClose(session: session);
 
@@ -143,7 +155,7 @@ Future<TransferOutcome> sessionSendNative({
   wait: wait,
 );
 
-// Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<Session>>
+// Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner< Session>>
 abstract class Session implements RustOpaqueInterface {}
 
 /// Caller-supplied network description. `network_id` follows the

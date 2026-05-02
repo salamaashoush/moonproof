@@ -19,12 +19,20 @@ dirs = { workspace = true }
 futures = { workspace = true }
 hex = { workspace = true }
 midnight-base-crypto = { workspace = true }
+midnight-zswap = { workspace = true }
+midnight-coin-structure = { workspace = true }
+midnight-serialize = { workspace = true }
+midnight-transient-crypto = { workspace = true }
 moonproof-indexer-client = { workspace = true }
 moonproof-keystore = { workspace = true }
 moonproof-node-client = { workspace = true }
+moonproof-dapp-bridge = { workspace = true }
 moonproof-prover = { workspace = true }
 moonproof-runtime = { workspace = true }
 moonproof-wallet = { workspace = true }
+async-trait = { workspace = true }
+base64 = { workspace = true }
+url = { workspace = true }
 tokio = { workspace = true, features = ["rt", "sync", "macros"] }
 tracing = { workspace = true }
 tracing-subscriber = { workspace = true }
@@ -32,6 +40,9 @@ rand = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 zeroize = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(frb_expand)'] }

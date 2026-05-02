@@ -119,23 +119,14 @@ pub async fn session_subscribe_tx_history(
     session: &Session,
     sink: StreamSink<Vec<TxHistoryEntryDto>>,
 ) -> anyhow::Result<()> {
-    let (stores_opt, notify) = {
-        let inner = session.inner_state().await;
-        (inner.0, inner.1)
-    };
+    let stores_opt = session.activity_stores().await;
+    // Subscribe BEFORE pushing the initial snapshot so writes
+    // landing in between still wake the loop.
+    let mut rx = stores_opt.as_ref().map(|s| s.history.subscribe());
     loop {
-        // Register the waiter before reading so a write landing
-        // during the snapshot still wakes us — `Notify` only delivers
-        // to already-registered futures.
-        let waiter = notify.notified();
-        tokio::pin!(waiter);
-        waiter.as_mut().enable();
-
         let snapshot = match stores_opt.as_ref() {
             Some(s) => {
-                let mut all = s
-                    .history
-                    .get_all()
+                let mut all = TransactionHistoryStorage::get_all(&*s.history)
                     .await
                     .map_err(|e| anyhow::anyhow!("read tx history: {e}"))?;
                 sort_history_newest_first(&mut all);
@@ -146,7 +137,16 @@ pub async fn session_subscribe_tx_history(
         if sink.add(snapshot).is_err() {
             break;
         }
-        waiter.await;
+        match rx.as_mut() {
+            Some(r) => match r.recv().await {
+                Ok(_) => {}
+                // Lagged consumer: drop into the snapshot path
+                // anyway — full re-read recovers from missed events.
+                Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {}
+                Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
+            },
+            None => break,
+        }
     }
     Ok(())
 }
@@ -158,20 +158,12 @@ pub async fn session_subscribe_pending_txs(
     session: &Session,
     sink: StreamSink<Vec<PendingTxEntryDto>>,
 ) -> anyhow::Result<()> {
-    let (stores_opt, notify) = {
-        let inner = session.inner_state().await;
-        (inner.0, inner.1)
-    };
+    let stores_opt = session.activity_stores().await;
+    let mut rx = stores_opt.as_ref().map(|s| s.pending.subscribe());
     loop {
-        let waiter = notify.notified();
-        tokio::pin!(waiter);
-        waiter.as_mut().enable();
-
         let snapshot = match stores_opt.as_ref() {
             Some(s) => {
-                let mut all = s
-                    .pending
-                    .get_all()
+                let mut all = PendingTransactionsStorage::get_all(&*s.pending)
                     .await
                     .map_err(|e| anyhow::anyhow!("read pending tx: {e}"))?;
                 all.sort_by(|a, b| b.creation_time_ms.cmp(&a.creation_time_ms));
@@ -182,7 +174,14 @@ pub async fn session_subscribe_pending_txs(
         if sink.add(snapshot).is_err() {
             break;
         }
-        waiter.await;
+        match rx.as_mut() {
+            Some(r) => match r.recv().await {
+                Ok(_) => {}
+                Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {}
+                Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
+            },
+            None => break,
+        }
     }
     Ok(())
 }
@@ -196,22 +195,15 @@ pub async fn session_subscribe_pending_txs(
 /// this is purely client-side state.
 #[frb]
 pub async fn session_clear_activity(session: &Session) -> anyhow::Result<()> {
-    let (stores_opt, notify) = {
-        let inner = session.inner_state().await;
-        (inner.0, inner.1)
-    };
+    let stores_opt = session.activity_stores().await;
     if let Some(stores) = stores_opt {
-        stores
-            .history
-            .clear()
+        TransactionHistoryStorage::clear(&*stores.history)
             .await
             .map_err(|e| anyhow::anyhow!("clear tx history: {e}"))?;
-        stores
-            .pending
-            .clear()
+        PendingTransactionsStorage::clear(&*stores.pending)
             .await
             .map_err(|e| anyhow::anyhow!("clear pending tx: {e}"))?;
-        notify.notify_waiters();
+        // Watched* wrappers broadcast Cleared events automatically.
     }
     Ok(())
 }

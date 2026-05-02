@@ -5,12 +5,15 @@
 
 import 'api/activity.dart';
 import 'api/address_book.dart';
+import 'api/dapp.dart';
+import 'api/data_dir.dart';
 import 'api/dev_console.dart';
 import 'api/diagnostics.dart';
 import 'api/indexer.dart';
 import 'api/keystore.dart';
 import 'api/prover.dart';
 import 'api/sync.dart';
+import 'api/ui_prefs.dart';
 import 'api/wallet.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -99,6 +102,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   RustStreamSink<String> dco_decode_StreamSink_String_Sse(dynamic raw);
 
   @protected
+  RustStreamSink<DappRequestEvent> dco_decode_StreamSink_dapp_request_event_Sse(
+    dynamic raw,
+  );
+
+  @protected
   RustStreamSink<DevLogEntry> dco_decode_StreamSink_dev_log_entry_Sse(
     dynamic raw,
   );
@@ -129,6 +137,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   bool dco_decode_bool(dynamic raw);
 
   @protected
+  Session
+  dco_decode_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSession(
+    dynamic raw,
+  );
+
+  @protected
   AddressBookEntry dco_decode_box_autoadd_address_book_entry(dynamic raw);
 
   @protected
@@ -144,7 +158,22 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ProvingBackend dco_decode_box_autoadd_proving_backend(dynamic raw);
 
   @protected
+  int dco_decode_box_autoadd_u_16(dynamic raw);
+
+  @protected
+  UiPrefs dco_decode_box_autoadd_ui_prefs(dynamic raw);
+
+  @protected
   WalletBalances dco_decode_box_autoadd_wallet_balances(dynamic raw);
+
+  @protected
+  DappPermissionEntry dco_decode_dapp_permission_entry(dynamic raw);
+
+  @protected
+  DappRequestEvent dco_decode_dapp_request_event(dynamic raw);
+
+  @protected
+  DeepLinkOutcome dco_decode_deep_link_outcome(dynamic raw);
 
   @protected
   DevLogEntry dco_decode_dev_log_entry(dynamic raw);
@@ -166,6 +195,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<AddressBookEntry> dco_decode_list_address_book_entry(dynamic raw);
+
+  @protected
+  List<DappPermissionEntry> dco_decode_list_dapp_permission_entry(dynamic raw);
 
   @protected
   List<KeystoreSummary> dco_decode_list_keystore_summary(dynamic raw);
@@ -195,6 +227,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   String? dco_decode_opt_String(dynamic raw);
 
   @protected
+  Session?
+  dco_decode_opt_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSession(
+    dynamic raw,
+  );
+
+  @protected
   AddressBookEntry? dco_decode_opt_box_autoadd_address_book_entry(dynamic raw);
 
   @protected
@@ -205,6 +243,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   NetworkInfo? dco_decode_opt_box_autoadd_network_info(dynamic raw);
+
+  @protected
+  int? dco_decode_opt_box_autoadd_u_16(dynamic raw);
 
   @protected
   WalletBalances? dco_decode_opt_box_autoadd_wallet_balances(dynamic raw);
@@ -228,7 +269,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   TxHistoryEntryDto dco_decode_tx_history_entry_dto(dynamic raw);
 
   @protected
+  int dco_decode_u_16(dynamic raw);
+
+  @protected
   int dco_decode_u_8(dynamic raw);
+
+  @protected
+  UiPrefs dco_decode_ui_prefs(dynamic raw);
 
   @protected
   void dco_decode_unit(dynamic raw);
@@ -305,6 +352,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  RustStreamSink<DappRequestEvent> sse_decode_StreamSink_dapp_request_event_Sse(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   RustStreamSink<DevLogEntry> sse_decode_StreamSink_dev_log_entry_Sse(
     SseDeserializer deserializer,
   );
@@ -341,6 +393,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   bool sse_decode_bool(SseDeserializer deserializer);
 
   @protected
+  Session
+  sse_decode_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSession(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   AddressBookEntry sse_decode_box_autoadd_address_book_entry(
     SseDeserializer deserializer,
   );
@@ -360,9 +418,26 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  int sse_decode_box_autoadd_u_16(SseDeserializer deserializer);
+
+  @protected
+  UiPrefs sse_decode_box_autoadd_ui_prefs(SseDeserializer deserializer);
+
+  @protected
   WalletBalances sse_decode_box_autoadd_wallet_balances(
     SseDeserializer deserializer,
   );
+
+  @protected
+  DappPermissionEntry sse_decode_dapp_permission_entry(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  DappRequestEvent sse_decode_dapp_request_event(SseDeserializer deserializer);
+
+  @protected
+  DeepLinkOutcome sse_decode_deep_link_outcome(SseDeserializer deserializer);
 
   @protected
   DevLogEntry sse_decode_dev_log_entry(SseDeserializer deserializer);
@@ -384,6 +459,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<AddressBookEntry> sse_decode_list_address_book_entry(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<DappPermissionEntry> sse_decode_list_dapp_permission_entry(
     SseDeserializer deserializer,
   );
 
@@ -421,6 +501,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   String? sse_decode_opt_String(SseDeserializer deserializer);
 
   @protected
+  Session?
+  sse_decode_opt_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSession(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   AddressBookEntry? sse_decode_opt_box_autoadd_address_book_entry(
     SseDeserializer deserializer,
   );
@@ -435,6 +521,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   NetworkInfo? sse_decode_opt_box_autoadd_network_info(
     SseDeserializer deserializer,
   );
+
+  @protected
+  int? sse_decode_opt_box_autoadd_u_16(SseDeserializer deserializer);
 
   @protected
   WalletBalances? sse_decode_opt_box_autoadd_wallet_balances(
@@ -464,7 +553,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  int sse_decode_u_16(SseDeserializer deserializer);
+
+  @protected
   int sse_decode_u_8(SseDeserializer deserializer);
+
+  @protected
+  UiPrefs sse_decode_ui_prefs(SseDeserializer deserializer);
 
   @protected
   void sse_decode_unit(SseDeserializer deserializer);
@@ -554,6 +649,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_StreamSink_dapp_request_event_Sse(
+    RustStreamSink<DappRequestEvent> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_StreamSink_dev_log_entry_Sse(
     RustStreamSink<DevLogEntry> self,
     SseSerializer serializer,
@@ -596,6 +697,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_bool(bool self, SseSerializer serializer);
 
   @protected
+  void
+  sse_encode_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSession(
+    Session self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_address_book_entry(
     AddressBookEntry self,
     SseSerializer serializer,
@@ -623,8 +731,32 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_u_16(int self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_ui_prefs(UiPrefs self, SseSerializer serializer);
+
+  @protected
   void sse_encode_box_autoadd_wallet_balances(
     WalletBalances self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_dapp_permission_entry(
+    DappPermissionEntry self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_dapp_request_event(
+    DappRequestEvent self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_deep_link_outcome(
+    DeepLinkOutcome self,
     SseSerializer serializer,
   );
 
@@ -652,6 +784,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_address_book_entry(
     List<AddressBookEntry> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_dapp_permission_entry(
+    List<DappPermissionEntry> self,
     SseSerializer serializer,
   );
 
@@ -701,6 +839,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_opt_String(String? self, SseSerializer serializer);
 
   @protected
+  void
+  sse_encode_opt_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSession(
+    Session? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_address_book_entry(
     AddressBookEntry? self,
     SseSerializer serializer,
@@ -720,6 +865,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     NetworkInfo? self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_opt_box_autoadd_u_16(int? self, SseSerializer serializer);
 
   @protected
   void sse_encode_opt_box_autoadd_wallet_balances(
@@ -761,7 +909,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_u_16(int self, SseSerializer serializer);
+
+  @protected
   void sse_encode_u_8(int self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_ui_prefs(UiPrefs self, SseSerializer serializer);
 
   @protected
   void sse_encode_unit(void self, SseSerializer serializer);

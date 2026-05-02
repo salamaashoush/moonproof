@@ -49,12 +49,8 @@ pub struct Diagnostics {
 
 #[frb]
 pub fn read_diagnostics(data_dir: Option<String>) -> anyhow::Result<Diagnostics> {
-    let dir = match data_dir {
-        Some(s) => PathBuf::from(s),
-        None => dirs::config_dir()
-            .map(|p| p.join("moonproof").join("keystores"))
-            .ok_or_else(|| anyhow::anyhow!("could not resolve a default config dir"))?,
-    };
+    let dir = crate::api::data_dir::resolve(data_dir)
+        .ok_or_else(|| anyhow::anyhow!("could not resolve a default config dir"))?;
 
     let wallet_redb = dir.join(wallet_disk::WALLET_DB_FILENAME);
     let custom_networks = dir.join("custom-networks.json");

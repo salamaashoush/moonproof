@@ -305,11 +305,7 @@ pub fn write_proving_backend(
 }
 
 fn backend_path(data_dir: Option<String>) -> anyhow::Result<PathBuf> {
-    let base = match data_dir {
-        Some(s) => PathBuf::from(s),
-        None => dirs::config_dir()
-            .map(|p| p.join("moonproof").join("keystores"))
-            .ok_or_else(|| anyhow::anyhow!("could not resolve a default config dir"))?,
-    };
+    let base = crate::api::data_dir::resolve(data_dir)
+        .ok_or_else(|| anyhow::anyhow!("could not resolve a default config dir"))?;
     Ok(base.join(PROVING_BACKEND_FILENAME))
 }
