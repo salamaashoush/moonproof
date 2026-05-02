@@ -118,6 +118,19 @@ pub struct ContractSection {
     /// constructor args.
     #[serde(default)]
     pub constructor_args: BTreeMap<String, toml::Value>,
+    /// Other contracts (must exist in this `[contracts]` table) that
+    /// this contract calls into. Drives codegen's cross-contract
+    /// handle emission and the topological order in which contracts
+    /// are deployed by `moonproof deploy --all`. Empty for standalone
+    /// contracts.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub depends_on: Vec<String>,
+    /// Optional sha256 hex digest of the contract's
+    /// `runtime-ir.cbor`. When set, build/codegen rehash the file and
+    /// error on mismatch — guards against a silent recompile shifting
+    /// bytes out from under callers.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub runtime_ir_sha256: Option<String>,
 }
 
 #[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
