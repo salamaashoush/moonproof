@@ -30,7 +30,20 @@ fn run_async<F: std::future::Future<Output = Result<()>>>(fut: F) -> Result<()> 
 
 async fn start(args: DevStartArgs) -> Result<()> {
     let docker = orchestrator::connect()?;
-    let spec = spec::default_spec();
+    let mut spec = spec::default_spec();
+
+    if args.no_proof_server {
+        spec.services.retain(|s| s.key != "proof-server");
+        eprintln!(
+            "note: --no-proof-server set; skipping the proof-server docker container."
+        );
+        eprintln!(
+            "      run `moonproof prove serve` in another shell, or wire your dApp to"
+        );
+        eprintln!(
+            "      `cliProvingProvider` / `localProvingProvider` from @moonproof/sdk."
+        );
+    }
 
     tracing::info!(network = %spec.docker_network, "ensuring docker network");
     orchestrator::ensure_network(&docker, &spec).await?;

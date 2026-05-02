@@ -303,6 +303,29 @@ pub struct ContractCallArgs {
     /// JSON output (one object per call).
     #[arg(long)]
     pub json: bool,
+    /// Build the unproven transaction and stop. Does not prove,
+    /// balance, or submit. Implies `--no-submit`. The output file gets
+    /// the tagged-serialized `UnprovenTx` bytes — feed it to
+    /// `moonproof prove tx --in <file>` (or any Midnight proof-server)
+    /// to generate the proof externally.
+    #[arg(long = "emit-unproven-tx")]
+    pub emit_unproven_tx: Option<PathBuf>,
+    /// Build + prove and stop before fee-balancing. Output is the
+    /// tagged-serialized `ProvenTx`.
+    #[arg(long = "emit-proven-tx")]
+    pub emit_proven_tx: Option<PathBuf>,
+    /// Build + prove + balance and stop before submission. Output is
+    /// the tagged-serialized `FinalizedTx` — the exact bytes the node
+    /// would have received. Useful for offline signing flows or
+    /// handing the prepared tx to a separate node operator.
+    #[arg(long = "emit-tx")]
+    pub emit_tx: Option<PathBuf>,
+    /// Skip submission to the chain. When combined with one of the
+    /// `--emit-*` flags, the pipeline runs only as far as the chosen
+    /// emit demands. Without an emit flag this still runs the full
+    /// build + prove + balance pipeline (useful for timing).
+    #[arg(long = "no-submit")]
+    pub no_submit: bool,
 }
 
 #[derive(Debug, Args)]
@@ -683,6 +706,13 @@ pub struct DevStartArgs {
     /// Skip the readiness wait (containers may not yet be serving).
     #[arg(long = "no-wait")]
     pub no_wait: bool,
+    /// Skip the proof-server docker container. Run `moonproof prove
+    /// serve` (in another shell or via the new lib path) instead, or
+    /// use `cliProvingProvider` / `localProvingProvider` from
+    /// `@moonproof/sdk`. Saves the 2 GiB image pull on first
+    /// `dev start` and lets you swap proving backends per session.
+    #[arg(long = "no-proof-server")]
+    pub no_proof_server: bool,
 }
 
 #[derive(Debug, Args)]
@@ -1431,6 +1461,93 @@ mod tests {
         };
         assert_eq!(args.name, "alice");
         assert_eq!(args.mnemonic.as_deref(), Some("abandon ... art"));
+    }
+
+    #[test]
+    fn dev_start_no_proof_server_flag_parses() {
+        let cli = Cli::try_parse_from([
+            "moonproof",
+            "dev",
+            "start",
+            "--detach",
+            "--no-proof-server",
+        ])
+        .unwrap();
+        let Command::Dev(DevArgs {
+            command: DevCommand::Start(args),
+        }) = cli.command
+        else {
+            panic!()
+        };
+        assert!(args.no_proof_server);
+        assert!(args.detach);
+
+        // Default: flag absent.
+        let cli = Cli::try_parse_from(["moonproof", "dev", "start"]).unwrap();
+        let Command::Dev(DevArgs {
+            command: DevCommand::Start(args),
+        }) = cli.command
+        else {
+            panic!()
+        };
+        assert!(!args.no_proof_server);
+    }
+
+    #[test]
+    fn contract_call_emit_and_no_submit_flags_parse() {
+        let cli = Cli::try_parse_from([
+            "moonproof",
+            "contract",
+            "call",
+            "counter",
+            "increment",
+            "--emit-unproven-tx",
+            "ut.bin",
+            "--emit-proven-tx",
+            "pt.bin",
+            "--emit-tx",
+            "t.bin",
+            "--no-submit",
+        ])
+        .unwrap();
+        let Command::Contract(ContractArgs {
+            command: ContractCommand::Call(args),
+        }) = cli.command
+        else {
+            panic!()
+        };
+        assert_eq!(args.name, "counter");
+        assert_eq!(args.circuit, "increment");
+        assert!(args.no_submit);
+        assert_eq!(
+            args.emit_unproven_tx.as_ref().unwrap().to_str(),
+            Some("ut.bin")
+        );
+        assert_eq!(
+            args.emit_proven_tx.as_ref().unwrap().to_str(),
+            Some("pt.bin")
+        );
+        assert_eq!(args.emit_tx.as_ref().unwrap().to_str(), Some("t.bin"));
+
+        // Default: all flags absent.
+        let cli = Cli::try_parse_from([
+            "moonproof",
+            "contract",
+            "call",
+            "counter",
+            "increment",
+        ])
+        .unwrap();
+        let Command::Contract(ContractArgs {
+            command: ContractCommand::Call(args),
+        }) = cli.command
+        else {
+            panic!()
+        };
+        assert!(!args.no_submit);
+        assert!(args.emit_unproven_tx.is_none());
+        assert!(args.emit_proven_tx.is_none());
+        assert!(args.emit_tx.is_none());
     }
 
     #[test]

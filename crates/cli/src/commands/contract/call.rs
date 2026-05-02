@@ -11,9 +11,10 @@ use moonproof_codegen_core::load_typed_contract_ir;
 use moonproof_runtime::providers::ZkConfigProvider;
 use moonproof_runtime::tx_interfaces::CallOptions;
 use moonproof_runtime::types::CircuitId;
+use moonproof_runtime::providers::{HasMidnight, HasPublicData, HasProof, HasWallet, ProveTxConfig};
 use moonproof_runtime::{
-    find_deployed_contract, FeeBalancingConfig, FindDeployedContractOptions, IrExecutable,
-    NoWitnesses,
+    create_unproven_call_tx, find_deployed_contract, FeeBalancingConfig,
+    FindDeployedContractOptions, IrExecutable, NoWitnesses, UnprovenCallTxOptions,
 };
 use moonproof_witness_adapters::{ConstantWitnesses, ScriptWitnesses};
 
@@ -186,7 +187,7 @@ async fn run_async(args: ContractCallArgs) -> Result<()> {
     let mut rng = rand::thread_rng();
     let found = find_deployed_contract(
         &mut rng,
-        exec,
+        exec.clone(),
         providers.clone(),
         FindDeployedContractOptions {
             contract_address: address,
@@ -244,6 +245,99 @@ async fn run_async(args: ContractCallArgs) -> Result<()> {
         session.network.network_id.to_string(),
     );
 
+    // Staged pipeline: when any `--emit-*` or `--no-submit` flag is
+    // set we bypass `call_tx.call(...)` (which submits in one shot)
+    // and run build → prove → balance → submit ourselves so we can
+    // intercept each stage. Without flags we keep the existing
+    // single-shot path so behaviour is unchanged for normal callers.
+    let target_stage = pick_stage(&args);
+    if !target_stage.is_full_submit() || any_emit_set(&args) {
+        let unproven_options = UnprovenCallTxOptions {
+            contract_address: address,
+            circuit_id: CircuitId::new(&args.circuit),
+            args: args_value,
+            private_state_id: None,
+            initial_private_state,
+            network_id: session.network.network_id.to_string(),
+            current_time: block_ts,
+            fee_balancing: Some(fee_balancing),
+            additional_coin_enc_public_key_mappings: None,
+        };
+        let mut staged_rng = rand::thread_rng();
+        let unproven =
+            create_unproven_call_tx(&mut staged_rng, &exec, &*providers, unproven_options)
+                .await
+                .with_context(|| format!("build unproven `{}.{}`", args.name, args.circuit))?;
+        if let Some(path) = args.emit_unproven_tx.as_ref() {
+            write_tagged(path, unproven.tx.unproven_tx.to_tagged_bytes()?)?;
+            eprintln!("emitted unproven tx -> {}", path.display());
+        }
+        if matches!(target_stage, Stage::Build) {
+            return Ok(());
+        }
+
+        // Run the same shielded-balancing pre-submit hook the
+        // single-shot path uses, then prove.
+        let tx_for_prove = pre_submit(unproven.tx.unproven_tx.clone())?;
+        let proven = providers
+            .proof()
+            .prove_tx(tx_for_prove, &ProveTxConfig::default())
+            .await
+            .with_context(|| format!("prove `{}.{}`", args.name, args.circuit))?;
+        if let Some(path) = args.emit_proven_tx.as_ref() {
+            write_tagged(path, proven.to_tagged_bytes()?)?;
+            eprintln!("emitted proven tx -> {}", path.display());
+        }
+        if matches!(target_stage, Stage::Prove) {
+            return Ok(());
+        }
+
+        let balanced = providers
+            .wallet()
+            .balance_tx(proven, None)
+            .await
+            .with_context(|| format!("balance `{}.{}`", args.name, args.circuit))?;
+        if let Some(path) = args.emit_tx.as_ref() {
+            write_tagged(path, balanced.to_tagged_bytes()?)?;
+            eprintln!("emitted balanced tx -> {}", path.display());
+        }
+        if matches!(target_stage, Stage::Balance) {
+            return Ok(());
+        }
+
+        let tx_id = providers
+            .midnight()
+            .submit_tx(balanced)
+            .await
+            .with_context(|| format!("submit `{}.{}`", args.name, args.circuit))?;
+        let finalized = providers
+            .public_data()
+            .watch_for_tx_data(&tx_id)
+            .await
+            .with_context(|| format!("await finalization of `{}.{}`", args.name, args.circuit))?;
+        let tx_hash = format!("{:?}", finalized.tx_hash);
+        let block_height = finalized.block_height;
+        if args.json {
+            println!(
+                "{}",
+                serde_json::json!({
+                    "name": args.name,
+                    "circuit": args.circuit,
+                    "tx_hash": tx_hash,
+                    "block_height": block_height,
+                    "address": hex::encode(address.0 .0),
+                })
+            );
+        } else {
+            println!(
+                "{}.{}: tx {} (block {})",
+                args.name, args.circuit, tx_hash, block_height
+            );
+        }
+        let _ = args.wait;
+        return Ok(());
+    }
+
     let options = CallOptions {
         current_time: block_ts,
         network_id: session.network.network_id.to_string(),
@@ -285,6 +379,53 @@ async fn run_async(args: ContractCallArgs) -> Result<()> {
         );
     }
     let _ = args.wait; // wait stage not yet plumbed into runtime call surface
+    Ok(())
+}
+
+/// Pipeline stage the CLI should stop at. Derived from `--no-submit`
+/// + which `--emit-*` flag is the deepest set.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Stage {
+    Build,
+    Prove,
+    Balance,
+    Submit,
+}
+
+impl Stage {
+    fn is_full_submit(self) -> bool {
+        matches!(self, Self::Submit)
+    }
+}
+
+fn pick_stage(args: &ContractCallArgs) -> Stage {
+    if !args.no_submit {
+        return Stage::Submit;
+    }
+    if args.emit_tx.is_some() {
+        Stage::Balance
+    } else if args.emit_proven_tx.is_some() {
+        Stage::Prove
+    } else {
+        Stage::Build
+    }
+}
+
+fn any_emit_set(args: &ContractCallArgs) -> bool {
+    args.emit_unproven_tx.is_some()
+        || args.emit_proven_tx.is_some()
+        || args.emit_tx.is_some()
+}
+
+fn write_tagged(path: &Path, bytes: Vec<u8>) -> Result<()> {
+    if let Some(parent) = path.parent() {
+        if !parent.as_os_str().is_empty() {
+            std::fs::create_dir_all(parent)
+                .with_context(|| format!("create parent of {}", path.display()))?;
+        }
+    }
+    std::fs::write(path, bytes)
+        .with_context(|| format!("write {}", path.display()))?;
     Ok(())
 }
 
