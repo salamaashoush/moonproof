@@ -8,12 +8,14 @@ use moonproof_wallet::abstractions::NetworkId;
 use rand::rngs::OsRng;
 
 use crate::cli::{
-    HardwareDevice, ImportSource, PubkeyFormat, Scope, ScopeQuery, TableJson, WalletAccountAddArgs,
-    WalletAccountArgs, WalletAccountCommand, WalletAccountListArgs, WalletAccountRemoveArgs,
-    WalletAccountShowArgs, WalletAddressArgs, WalletArgs, WalletBalanceArgs, WalletCoinsArgs,
-    WalletCommand, WalletDeleteArgs, WalletExportPubkeysArgs, WalletHistoryArgs, WalletImportArgs,
+    HardwareDevice, ImportSource, PubkeyFormat, Scope, ScopeQuery, SignEncoding, TableJson,
+    WalletAccountAddArgs, WalletAccountArgs, WalletAccountCommand, WalletAccountListArgs,
+    WalletAccountRemoveArgs, WalletAccountShowArgs, WalletAddressArgs, WalletArgs,
+    WalletBalanceArgs, WalletCoinsArgs, WalletCommand, WalletDeleteArgs, WalletDeregisterDustArgs,
+    WalletExportPubkeysArgs, WalletExportSeedArgs, WalletHistoryArgs, WalletImportArgs,
     WalletListArgs, WalletLockArgs, WalletNewArgs, WalletPendingArgs, WalletRegisterDustArgs,
-    WalletRenameArgs, WalletShowArgs, WalletSyncArgs, WalletTransferArgs, WalletUnlockArgs,
+    WalletRenameArgs, WalletRotatePasswordArgs, WalletShowArgs, WalletSignArgs, WalletSyncArgs,
+    WalletTransferArgs, WalletUnlockArgs, WalletVerifyArgs,
 };
 use crate::config::{edit as config_edit, paths as config_paths, resolver};
 use crate::wallet::{paths, prompt};
@@ -38,6 +40,11 @@ pub fn run(args: WalletArgs, no_keychain: bool) -> Result<()> {
         WalletCommand::Sync(a) => run_async(sync_wallet_cmd(a, no_keychain)),
         WalletCommand::Pending(a) => run_async(pending_cmd(a, no_keychain)),
         WalletCommand::History(a) => run_async(history_cmd(a, no_keychain)),
+        WalletCommand::RotatePassword(a) => rotate_password(&a),
+        WalletCommand::ExportSeed(a) => export_seed(&a),
+        WalletCommand::Sign(a) => sign_message(&a, no_keychain),
+        WalletCommand::Verify(a) => verify_message(&a),
+        WalletCommand::DeregisterDust(a) => run_async(deregister_dust(a, no_keychain)),
     }
 }
 
@@ -776,6 +783,167 @@ async fn register_dust(args: WalletRegisterDustArgs, no_keychain: bool) -> Resul
     Ok(())
 }
 
+// ---------------------------------------------------------------- deregister-dust
+
+async fn deregister_dust(args: WalletDeregisterDustArgs, no_keychain: bool) -> Result<()> {
+    use crate::wallet::{chain, unlock as ks_unlock};
+    use moonproof_wallet::{build_deregistration_recipe, RegistrationParams};
+
+    let name = resolve_keystore_name(args.keystore.as_deref())?;
+    let unlocked = ks_unlock::unlock_keystore(&name, no_keychain)?;
+    let network = chain::resolve_network(None)?;
+
+    let wallet =
+        ks_unlock::with_seed_bytes(&unlocked, |seed| chain::derive_wallet(seed, &network))?;
+    let node = chain::connect_node(&network).await?;
+    let session = chain::WalletSession {
+        network,
+        wallet,
+        node,
+    };
+    let synced = chain::sync_wallet(&session).await?;
+
+    let registered: Vec<_> = synced
+        .unshielded
+        .available()
+        .filter(|u| u.meta.registered_for_dust_generation)
+        .cloned()
+        .collect();
+    if registered.is_empty() {
+        println!("nothing to deregister: no registered NIGHT UTXOs found");
+        return Ok(());
+    }
+
+    let block_ts = synced.chain_tip_ts();
+    let ttl = chain::ttl_from(block_ts);
+    let params = RegistrationParams {
+        night_signing_key: &session.wallet.signing_key,
+        night_verifying_key: &session.wallet.verifying_key,
+        ttl,
+        current_time: block_ts,
+    };
+
+    let mut rng = rand::rngs::OsRng;
+    let (signed, _) = build_deregistration_recipe(
+        &mut rng,
+        synced.clone(),
+        &registered,
+        &params,
+    )
+    .map_err(|e| anyhow::anyhow!("build_deregistration_recipe: {e}"))?;
+
+    let stage = moonproof_node_client::SubmissionStage::InBlock;
+    let event = chain::submit_signed_recipe(&session, signed.recipe, stage).await?;
+
+    println!("deregistered {} UTXO(s)", registered.len());
+    print_submission_event(&event);
+    Ok(())
+}
+
+// ---------------------------------------------------------------- rotate-password
+
+fn rotate_password(args: &WalletRotatePasswordArgs) -> Result<()> {
+    let (scope, path, file) = locate_keystore(&args.name)?;
+    let old = prompt::read_password(&format!("Current password for keystore '{}'", args.name))?;
+    let new = prompt::read_new_password(&format!("New password for keystore '{}'", args.name))?;
+    let mut rng = OsRng;
+    let rotated = migrate::change_password(&mut rng, &file, &old, &new)
+        .map_err(|e| anyhow::anyhow!("rotating keystore password: {e}"))?;
+    ks_format::write_atomic(&path, &rotated)
+        .map_err(|e| anyhow::anyhow!("writing rotated keystore: {e}"))?;
+    // Any cached unlock under the old password is now stale — purge it.
+    if let Ok(bridge) = bridge_for_scope(scope) {
+        let project = active_project_root_hash();
+        let _ = bridge.delete(&project, &args.name);
+    }
+    println!("rotated password for {}", args.name);
+    println!("note: cached keychain unlock (if any) was purged; re-unlock with `wallet unlock`");
+    Ok(())
+}
+
+// ---------------------------------------------------------------- export-seed
+
+fn export_seed(args: &WalletExportSeedArgs) -> Result<()> {
+    if !args.confirm {
+        anyhow::bail!(
+            "exporting the seed prints irrecoverable secret material; re-run with --confirm to proceed"
+        );
+    }
+    let (_scope, _path, file) = locate_keystore(&args.name)?;
+    let password = prompt::read_password(&format!("Password for keystore '{}'", args.name))?;
+    let seed = ks_format::unlock_encrypted_seed(&file, &password)
+        .map_err(|e| anyhow::anyhow!("unlocking keystore: {e}"))?;
+    let seed_hex = seed.expose(|b| Ok::<_, std::convert::Infallible>(hex::encode(b.0)))?;
+    if args.json {
+        println!("{}", serde_json::json!({
+            "name": args.name,
+            "seed_hex": seed_hex,
+        }));
+    } else {
+        println!("seed_hex={seed_hex}");
+        println!("note: keystore stores raw seed bytes only; the original BIP39 mnemonic is not recoverable from a stored keystore.");
+    }
+    Ok(())
+}
+
+// ---------------------------------------------------------------- sign
+
+fn sign_message(args: &WalletSignArgs, no_keychain: bool) -> Result<()> {
+    use crate::wallet::unlock as ks_unlock;
+    use moonproof_wallet::signing::{sign_data, signing_key_from_seed};
+
+    let name = resolve_keystore_name(args.keystore.as_deref())?;
+    let unlocked = ks_unlock::unlock_keystore(&name, no_keychain)?;
+
+    let payload = decode_sign_payload(&args.message, args.encoding)?;
+    let output = ks_unlock::with_seed_bytes(&unlocked, |seed| {
+        let sk = signing_key_from_seed(seed, 0, 0)
+            .map_err(|e| anyhow::anyhow!("derive signing key: {e}"))?;
+        sign_data(&sk, &payload).map_err(|e| anyhow::anyhow!("sign_data: {e}"))
+    })?;
+
+    if args.json {
+        println!("{}", serde_json::json!({
+            "data_hex": output.data_hex,
+            "signature_hex": output.signature_hex,
+            "verifying_key_hex": output.verifying_key_hex,
+        }));
+    } else {
+        println!("data_hex          {}", output.data_hex);
+        println!("signature_hex     {}", output.signature_hex);
+        println!("verifying_key_hex {}", output.verifying_key_hex);
+    }
+    Ok(())
+}
+
+fn verify_message(args: &WalletVerifyArgs) -> Result<()> {
+    use moonproof_wallet::signing::verify_data;
+    let payload = decode_sign_payload(&args.message, args.encoding)?;
+    let ok = verify_data(&args.verifying_key, &payload, &args.signature)
+        .map_err(|e| anyhow::anyhow!("verify_data: {e}"))?;
+    if ok {
+        println!("ok: signature verifies for {} bytes", payload.len());
+        Ok(())
+    } else {
+        anyhow::bail!("signature does NOT verify");
+    }
+}
+
+fn decode_sign_payload(message: &str, encoding: SignEncoding) -> Result<Vec<u8>> {
+    use moonproof_wallet::signing::DataEncoding;
+    match encoding {
+        SignEncoding::Text => Ok(message.as_bytes().to_vec()),
+        SignEncoding::Hex => DataEncoding::Hex
+            .decode(message)
+            .map_err(|e| anyhow::anyhow!("hex decode: {e}")),
+        SignEncoding::Base64 => DataEncoding::Base64
+            .decode(message)
+            .map_err(|e| anyhow::anyhow!("base64 decode: {e}")),
+        SignEncoding::File => std::fs::read(message)
+            .with_context(|| format!("read message file {message}")),
+    }
+}
+
 async fn coins(args: WalletCoinsArgs, no_keychain: bool) -> Result<()> {
     use crate::wallet::{chain, unlock as ks_unlock};
 
@@ -1252,6 +1420,11 @@ async fn sync_wallet_cmd(args: WalletSyncArgs, no_keychain: bool) -> Result<()> 
         .await
         .map_err(|e| anyhow::anyhow!("load prior snapshot: {e}"))?;
 
+    // Capture the prior-snapshot signal so the first-iteration print
+    // can report it. Subsequent iterations of `--watch` re-save into
+    // the same store, so "had_prior_snapshot" stays true.
+    let mut prior_snapshot = prior;
+    loop {
     // Use the explicit fresh-sync entry point so chain::sync_wallet's
     // built-in load/save doesn't double up on the explicit
     // `store.save` below — the cmd reports byte counts the auto-path
@@ -1264,6 +1437,7 @@ async fn sync_wallet_cmd(args: WalletSyncArgs, no_keychain: bool) -> Result<()> 
         .await
         .map_err(|e| anyhow::anyhow!("save snapshot: {e}"))?;
 
+    let prior = prior_snapshot.take();
     let progress = synced.progress();
     if args.json {
         println!(
@@ -1329,6 +1503,17 @@ async fn sync_wallet_cmd(args: WalletSyncArgs, no_keychain: bool) -> Result<()> 
                 "no (gaps)"
             }
         );
+    }
+        if !args.watch {
+            break;
+        }
+        if !args.json {
+            println!(
+                "--- next sync in {}s (Ctrl-C to stop) ---",
+                args.interval.as_secs()
+            );
+        }
+        tokio::time::sleep(args.interval).await;
     }
     Ok(())
 }

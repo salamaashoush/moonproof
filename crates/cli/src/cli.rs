@@ -611,6 +611,82 @@ pub enum WalletCommand {
     /// List transaction-history entries recorded by prior
     /// submissions in the disk store.
     History(WalletHistoryArgs),
+    /// Re-encrypt a keystore under a new password.
+    RotatePassword(WalletRotatePasswordArgs),
+    /// Print the keystore's seed (hex). Requires explicit --confirm.
+    /// The seed is unrecoverable secret material — handle with care.
+    ExportSeed(WalletExportSeedArgs),
+    /// Sign an off-chain message with the wallet's signing key.
+    Sign(WalletSignArgs),
+    /// Verify an off-chain message signature against a verifying key.
+    Verify(WalletVerifyArgs),
+    /// Inverse of `register-dust`: free the wallet's NIGHT UTXO
+    /// registration so it stops generating DUST.
+    DeregisterDust(WalletDeregisterDustArgs),
+}
+
+#[derive(Debug, Args)]
+pub struct WalletRotatePasswordArgs {
+    pub name: String,
+}
+
+#[derive(Debug, Args)]
+pub struct WalletExportSeedArgs {
+    pub name: String,
+    /// Required acknowledgement that the operator understands the seed
+    /// is sensitive material. Without this flag the command refuses.
+    #[arg(long)]
+    pub confirm: bool,
+    /// Emit JSON instead of `seed_hex=...` text.
+    #[arg(long)]
+    pub json: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct WalletSignArgs {
+    /// The message to sign. Interpretation depends on `--encoding`.
+    pub message: String,
+    /// `text` (default): sign the UTF-8 bytes verbatim.
+    /// `hex` / `base64`: decode first.
+    /// `file`: treat `<message>` as a path; sign its raw bytes.
+    #[arg(long, value_enum, default_value_t = SignEncoding::Text)]
+    pub encoding: SignEncoding,
+    #[arg(long)]
+    pub keystore: Option<String>,
+    /// Emit JSON `{ "data_hex", "signature_hex", "verifying_key_hex" }`
+    /// instead of human text.
+    #[arg(long)]
+    pub json: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct WalletVerifyArgs {
+    /// The signed message. Interpretation depends on `--encoding`.
+    pub message: String,
+    /// Hex-encoded signature produced by `wallet sign`.
+    #[arg(long)]
+    pub signature: String,
+    /// Hex-encoded verifying key.
+    #[arg(long = "verifying-key")]
+    pub verifying_key: String,
+    #[arg(long, value_enum, default_value_t = SignEncoding::Text)]
+    pub encoding: SignEncoding,
+}
+
+#[derive(Debug, Args)]
+pub struct WalletDeregisterDustArgs {
+    #[arg(long)]
+    pub keystore: Option<String>,
+}
+
+#[derive(Debug, Default, Clone, Copy, ValueEnum)]
+#[value(rename_all = "kebab-case")]
+pub enum SignEncoding {
+    #[default]
+    Text,
+    Hex,
+    Base64,
+    File,
 }
 
 #[derive(Debug, Args)]
@@ -650,6 +726,13 @@ pub struct WalletSyncArgs {
     /// Emit a JSON summary of the synced state instead of human text.
     #[arg(long)]
     pub json: bool,
+    /// Continuously re-sync at `--interval` until interrupted (Ctrl-C).
+    /// Without this flag the command runs one sync and exits.
+    #[arg(long)]
+    pub watch: bool,
+    /// Polling interval used by `--watch` (default `30s`).
+    #[arg(long, value_parser = parse_humantime, default_value = "30s")]
+    pub interval: Duration,
 }
 
 #[derive(Debug, Args)]
@@ -1192,6 +1275,124 @@ mod tests {
         };
         assert_eq!(args.name, "alice");
         assert_eq!(args.mnemonic.as_deref(), Some("abandon ... art"));
+    }
+
+    #[test]
+    fn wallet_rotate_password_parses() {
+        let cli =
+            Cli::try_parse_from(["moonproof", "wallet", "rotate-password", "tester"]).unwrap();
+        let Command::Wallet(WalletArgs {
+            command: WalletCommand::RotatePassword(args),
+        }) = cli.command
+        else {
+            panic!()
+        };
+        assert_eq!(args.name, "tester");
+    }
+
+    #[test]
+    fn wallet_export_seed_requires_confirm() {
+        let cli =
+            Cli::try_parse_from(["moonproof", "wallet", "export-seed", "tester"]).unwrap();
+        let Command::Wallet(WalletArgs {
+            command: WalletCommand::ExportSeed(args),
+        }) = cli.command
+        else {
+            panic!()
+        };
+        assert!(!args.confirm, "default confirm = false");
+
+        let cli =
+            Cli::try_parse_from(["moonproof", "wallet", "export-seed", "tester", "--confirm"])
+                .unwrap();
+        let Command::Wallet(WalletArgs {
+            command: WalletCommand::ExportSeed(args),
+        }) = cli.command
+        else {
+            panic!()
+        };
+        assert!(args.confirm);
+    }
+
+    #[test]
+    fn wallet_sign_and_verify_round_trip_args() {
+        let cli = Cli::try_parse_from([
+            "moonproof",
+            "wallet",
+            "sign",
+            "hello",
+            "--encoding",
+            "text",
+            "--keystore",
+            "tester",
+            "--json",
+        ])
+        .unwrap();
+        let Command::Wallet(WalletArgs {
+            command: WalletCommand::Sign(args),
+        }) = cli.command
+        else {
+            panic!()
+        };
+        assert_eq!(args.message, "hello");
+        assert_eq!(args.keystore.as_deref(), Some("tester"));
+        assert!(args.json);
+        assert!(matches!(args.encoding, SignEncoding::Text));
+
+        let cli = Cli::try_parse_from([
+            "moonproof",
+            "wallet",
+            "verify",
+            "hello",
+            "--signature",
+            "deadbeef",
+            "--verifying-key",
+            "cafe",
+        ])
+        .unwrap();
+        let Command::Wallet(WalletArgs {
+            command: WalletCommand::Verify(args),
+        }) = cli.command
+        else {
+            panic!()
+        };
+        assert_eq!(args.message, "hello");
+        assert_eq!(args.signature, "deadbeef");
+        assert_eq!(args.verifying_key, "cafe");
+    }
+
+    #[test]
+    fn wallet_deregister_dust_parses() {
+        let cli =
+            Cli::try_parse_from(["moonproof", "wallet", "deregister-dust"]).unwrap();
+        let Command::Wallet(WalletArgs {
+            command: WalletCommand::DeregisterDust(args),
+        }) = cli.command
+        else {
+            panic!()
+        };
+        assert!(args.keystore.is_none());
+    }
+
+    #[test]
+    fn wallet_sync_watch_flag_parses() {
+        let cli = Cli::try_parse_from([
+            "moonproof",
+            "wallet",
+            "sync",
+            "--watch",
+            "--interval",
+            "10s",
+        ])
+        .unwrap();
+        let Command::Wallet(WalletArgs {
+            command: WalletCommand::Sync(args),
+        }) = cli.command
+        else {
+            panic!()
+        };
+        assert!(args.watch);
+        assert_eq!(args.interval, std::time::Duration::from_secs(10));
     }
 
     #[test]

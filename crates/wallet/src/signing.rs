@@ -139,6 +139,23 @@ where
     signing_key.sign(rng, payload)
 }
 
+/// Derive the wallet's primary signing key from a BIP32 master seed.
+///
+/// Mirrors the path the runtime wallet uses for sealing inputs:
+/// `m/account'/Role::NightExternal/index`. Defaults to
+/// `(account=0, index=0)`. The resulting key is what every
+/// `sign-message` flow against the keystore should use.
+pub fn signing_key_from_seed(seed: &[u8], account: u32, index: u32) -> Result<SigningKey> {
+    let hd = crate::hd::HDWallet::from_seed(seed)
+        .map_err(|e| WalletError::SigningFailed(format!("derive HD wallet from seed: {e}")))?;
+    let secret = hd
+        .account(account)
+        .role(crate::hd::Role::NightExternal)
+        .derive(index)
+        .map_err(|e| WalletError::SigningFailed(format!("derive NightExternal[{account}/{index}]: {e}")))?;
+    crate::unshielded::ledger_adapter::signing_key_from_bytes(secret.as_bytes())
+}
+
 /// Verify a hex-encoded signature against a hex-encoded verifying
 /// key + raw payload. Symmetrical helper for tests + dApp-side
 /// verification utilities.
