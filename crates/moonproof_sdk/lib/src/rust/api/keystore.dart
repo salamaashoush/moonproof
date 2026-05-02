@@ -6,15 +6,159 @@
 import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
+// These functions are ignored because they are not marked as `pub`: `platform_default_keystore_dir`, `resolve_data_dir`, `summary_from_file`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `fmt`
+
 /// Generate a fresh BIP39 mnemonic phrase. `words` must be one of
 /// 12 / 15 / 18 / 21 / 24.
-///
-/// The 64-byte seed derived from the phrase is dropped here — callers
-/// that need a sealed seed go through `keystore_create` (added in a
-/// follow-up commit), which writes the encrypted keystore file.
 Future<String> generateMnemonic({required int words}) =>
     RustLib.instance.api.crateApiKeystoreGenerateMnemonic(words: words);
 
-/// Validate a BIP39 `phrase` against the English wordlist + checksum.
+/// Validate a BIP39 phrase against the English wordlist + checksum.
 bool validateMnemonic({required String phrase}) =>
     RustLib.instance.api.crateApiKeystoreValidateMnemonic(phrase: phrase);
+
+/// Create a new encrypted-seed keystore. Generates the BIP39 seed
+/// from `mnemonic`, derives addresses for `network`, seals the seed
+/// under `password` (Argon2id + AES-256-GCM), and writes it to
+/// `<data_dir>/<name>.json` atomically.
+///
+/// `data_dir` is created if missing. Pass `None` to use the platform
+/// default (`<config-dir>/moonproof/keystores`).
+///
+/// Returns the same summary `keystore_list` would return for the
+/// freshly written file.
+Future<KeystoreSummary> keystoreCreate({
+  required String name,
+  required String password,
+  required String mnemonic,
+  required String network,
+  String? dataDir,
+}) => RustLib.instance.api.crateApiKeystoreKeystoreCreate(
+  name: name,
+  password: password,
+  mnemonic: mnemonic,
+  network: network,
+  dataDir: dataDir,
+);
+
+/// List every keystore present in `data_dir`. Files that fail to
+/// parse are skipped silently — callers who need stricter handling
+/// should walk the directory themselves.
+///
+/// Pass `None` for `data_dir` to use the platform default.
+Future<List<KeystoreSummary>> keystoreList({String? dataDir}) =>
+    RustLib.instance.api.crateApiKeystoreKeystoreList(dataDir: dataDir);
+
+/// Read a single keystore by name. Useful for refreshing UI after
+/// `keystore_create` / `keystore_change_password`.
+Future<KeystoreSummary> keystoreRead({required String name, String? dataDir}) =>
+    RustLib.instance.api.crateApiKeystoreKeystoreRead(
+      name: name,
+      dataDir: dataDir,
+    );
+
+/// Verify `password` decrypts the keystore. Returns `true` on
+/// success. Used by lock screens that don't need the seed itself —
+/// session-mounting that hands out a usable signing handle is a
+/// separate API (added when the wallet session bridge lands).
+Future<bool> keystoreVerifyPassword({
+  required String name,
+  required String password,
+  String? dataDir,
+}) => RustLib.instance.api.crateApiKeystoreKeystoreVerifyPassword(
+  name: name,
+  password: password,
+  dataDir: dataDir,
+);
+
+/// Re-encrypt an existing keystore under a new password. Atomically
+/// replaces the on-disk file via the same temp-rename dance
+/// `keystore_create` uses.
+Future<KeystoreSummary> keystoreChangePassword({
+  required String name,
+  required String oldPassword,
+  required String newPassword,
+  String? dataDir,
+}) => RustLib.instance.api.crateApiKeystoreKeystoreChangePassword(
+  name: name,
+  oldPassword: oldPassword,
+  newPassword: newPassword,
+  dataDir: dataDir,
+);
+
+/// Delete a keystore from disk. The file is unlinked; the encrypted
+/// blob is not separately wiped (rely on FS-level encryption / disk
+/// shred for that).
+Future<void> keystoreDelete({required String name, String? dataDir}) => RustLib
+    .instance
+    .api
+    .crateApiKeystoreKeystoreDelete(name: name, dataDir: dataDir);
+
+/// Default data directory for keystores when the host doesn't pass
+/// one explicitly: `<config-dir>/moonproof/keystores`.
+String? defaultKeystoreDir() =>
+    RustLib.instance.api.crateApiKeystoreDefaultKeystoreDir();
+
+/// Host-friendly summary of a keystore. Mirrors the data callers need
+/// for list / show flows without exposing the encrypted blob, KDF
+/// params, or any raw bytes. Built from
+/// [`moonproof_keystore::format::KeystoreFile`].
+class KeystoreSummary {
+  final String name;
+  final String createdAtIso;
+
+  /// `"encrypted_seed"` or `"hardware_ref"`.
+  final String kind;
+  final String? network;
+  final String? nightAddress;
+  final String? shieldedAddress;
+  final String? dustAddress;
+  final String? coinPkHex;
+  final String? encPkHex;
+
+  /// Absolute path of the on-disk file.
+  final String path;
+
+  const KeystoreSummary({
+    required this.name,
+    required this.createdAtIso,
+    required this.kind,
+    this.network,
+    this.nightAddress,
+    this.shieldedAddress,
+    this.dustAddress,
+    this.coinPkHex,
+    this.encPkHex,
+    required this.path,
+  });
+
+  @override
+  int get hashCode =>
+      name.hashCode ^
+      createdAtIso.hashCode ^
+      kind.hashCode ^
+      network.hashCode ^
+      nightAddress.hashCode ^
+      shieldedAddress.hashCode ^
+      dustAddress.hashCode ^
+      coinPkHex.hashCode ^
+      encPkHex.hashCode ^
+      path.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is KeystoreSummary &&
+          runtimeType == other.runtimeType &&
+          name == other.name &&
+          createdAtIso == other.createdAtIso &&
+          kind == other.kind &&
+          network == other.network &&
+          nightAddress == other.nightAddress &&
+          shieldedAddress == other.shieldedAddress &&
+          dustAddress == other.dustAddress &&
+          coinPkHex == other.coinPkHex &&
+          encPkHex == other.encPkHex &&
+          path == other.path;
+}

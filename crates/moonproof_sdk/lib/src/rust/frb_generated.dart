@@ -3,7 +3,10 @@
 
 // ignore_for_file: unused_import, unused_element, unnecessary_import, duplicate_ignore, invalid_use_of_internal_member, annotate_overrides, non_constant_identifier_names, curly_braces_in_flow_control_structures, prefer_const_literals_to_create_immutables, unused_field
 
+import 'api/indexer.dart';
 import 'api/keystore.dart';
+import 'api/prover.dart';
+import 'api/wallet.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'frb_generated.dart';
@@ -66,7 +69,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.12.0';
 
   @override
-  int get rustContentHash => 1652063687;
+  int get rustContentHash => -1019717300;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -78,11 +81,161 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
 }
 
 abstract class RustLibApi extends BaseApi {
+  Future<IndexerClient> crateApiIndexerIndexerClientConnect({
+    required String httpUrl,
+  });
+
+  String crateApiIndexerIndexerClientEndpoint({required IndexerClient that});
+
+  Future<void> crateApiProverProverEngineFetchSrs({
+    required ProverEngine that,
+    required int k,
+  });
+
+  Future<ProverEngine> crateApiProverProverEngineFromEnv();
+
+  Future<Uint8List> crateApiProverProverEngineProveTxBytes({
+    required ProverEngine that,
+    required List<int> payload,
+  });
+
+  String? crateApiKeystoreDefaultKeystoreDir();
+
+  Future<void> crateApiWalletDeleteCustomNetwork({
+    required String name,
+    String? dataDir,
+  });
+
   Future<String> crateApiKeystoreGenerateMnemonic({required int words});
 
   Future<void> crateApiKeystoreInitApp();
 
+  Future<KeystoreSummary> crateApiKeystoreKeystoreChangePassword({
+    required String name,
+    required String oldPassword,
+    required String newPassword,
+    String? dataDir,
+  });
+
+  Future<KeystoreSummary> crateApiKeystoreKeystoreCreate({
+    required String name,
+    required String password,
+    required String mnemonic,
+    required String network,
+    String? dataDir,
+  });
+
+  Future<void> crateApiKeystoreKeystoreDelete({
+    required String name,
+    String? dataDir,
+  });
+
+  Future<List<KeystoreSummary>> crateApiKeystoreKeystoreList({String? dataDir});
+
+  Future<KeystoreSummary> crateApiKeystoreKeystoreRead({
+    required String name,
+    String? dataDir,
+  });
+
+  Future<bool> crateApiKeystoreKeystoreVerifyPassword({
+    required String name,
+    required String password,
+    String? dataDir,
+  });
+
+  Future<List<NetworkInfo>> crateApiWalletListCustomNetworks({String? dataDir});
+
+  List<NetworkInfo> crateApiWalletListNetworkPresets();
+
+  String? crateApiWalletNetworkFaucetUrl({required String networkName});
+
+  NetworkInfo? crateApiWalletNetworkPreset({required String name});
+
+  Future<Session> crateApiWalletOpenSessionWithKeystore({
+    required String keystoreName,
+    required String password,
+    required NetworkInfo network,
+    String? dataDir,
+  });
+
+  Future<void> crateApiWalletSaveCustomNetwork({
+    required NetworkInfo entry,
+    String? dataDir,
+  });
+
+  Future<WalletAddresses> crateApiWalletSessionAddresses({
+    required Session session,
+  });
+
+  Future<WalletBalances?> crateApiWalletSessionCachedBalances({
+    required Session session,
+  });
+
+  Future<void> crateApiWalletSessionClose({required Session session});
+
+  Future<void> crateApiWalletSessionConnect({
+    required Session session,
+    NetworkInfo? network,
+  });
+
+  Future<void> crateApiWalletSessionDisconnect({required Session session});
+
+  Future<bool> crateApiWalletSessionIsOnline({required Session session});
+
+  Future<TransferOutcome> crateApiWalletSessionSendNative({
+    required Session session,
+    required String toBech32,
+    required String amountAtomic,
+    required String wait,
+  });
+
+  Future<WalletBalances> crateApiWalletSessionSyncNow({
+    required Session session,
+  });
+
+  Stream<String> crateApiIndexerSubscribeDustLedgerEventsJson({
+    required String httpUrl,
+    PlatformInt64? startId,
+  });
+
+  Stream<String> crateApiIndexerSubscribeShieldedTxsJson({
+    required String httpUrl,
+    required String sessionId,
+    PlatformInt64? startIndex,
+  });
+
+  Stream<String> crateApiIndexerSubscribeUnshieldedTxsJson({
+    required String httpUrl,
+    required String address,
+    PlatformInt64? startId,
+  });
+
   bool crateApiKeystoreValidateMnemonic({required String phrase});
+
+  int crateApiProverZkirCircuitK({required String json});
+
+  RustArcIncrementStrongCountFnType
+  get rust_arc_increment_strong_count_IndexerClient;
+
+  RustArcDecrementStrongCountFnType
+  get rust_arc_decrement_strong_count_IndexerClient;
+
+  CrossPlatformFinalizerArg
+  get rust_arc_decrement_strong_count_IndexerClientPtr;
+
+  RustArcIncrementStrongCountFnType
+  get rust_arc_increment_strong_count_ProverEngine;
+
+  RustArcDecrementStrongCountFnType
+  get rust_arc_decrement_strong_count_ProverEngine;
+
+  CrossPlatformFinalizerArg get rust_arc_decrement_strong_count_ProverEnginePtr;
+
+  RustArcIncrementStrongCountFnType get rust_arc_increment_strong_count_Session;
+
+  RustArcDecrementStrongCountFnType get rust_arc_decrement_strong_count_Session;
+
+  CrossPlatformFinalizerArg get rust_arc_decrement_strong_count_SessionPtr;
 }
 
 class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
@@ -94,6 +247,230 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   });
 
   @override
+  Future<IndexerClient> crateApiIndexerIndexerClientConnect({
+    required String httpUrl,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(httpUrl, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 1,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData:
+              sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerIndexerClient,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiIndexerIndexerClientConnectConstMeta,
+        argValues: [httpUrl],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiIndexerIndexerClientConnectConstMeta =>
+      const TaskConstMeta(
+        debugName: "IndexerClient_connect",
+        argNames: ["httpUrl"],
+      );
+
+  @override
+  String crateApiIndexerIndexerClientEndpoint({required IndexerClient that}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerIndexerClient(
+            that,
+            serializer,
+          );
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 2)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiIndexerIndexerClientEndpointConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiIndexerIndexerClientEndpointConstMeta =>
+      const TaskConstMeta(
+        debugName: "IndexerClient_endpoint",
+        argNames: ["that"],
+      );
+
+  @override
+  Future<void> crateApiProverProverEngineFetchSrs({
+    required ProverEngine that,
+    required int k,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerProverEngine(
+            that,
+            serializer,
+          );
+          sse_encode_u_8(k, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 3,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiProverProverEngineFetchSrsConstMeta,
+        argValues: [that, k],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiProverProverEngineFetchSrsConstMeta =>
+      const TaskConstMeta(
+        debugName: "ProverEngine_fetch_srs",
+        argNames: ["that", "k"],
+      );
+
+  @override
+  Future<ProverEngine> crateApiProverProverEngineFromEnv() {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 4,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData:
+              sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerProverEngine,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiProverProverEngineFromEnvConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiProverProverEngineFromEnvConstMeta =>
+      const TaskConstMeta(debugName: "ProverEngine_from_env", argNames: []);
+
+  @override
+  Future<Uint8List> crateApiProverProverEngineProveTxBytes({
+    required ProverEngine that,
+    required List<int> payload,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerProverEngine(
+            that,
+            serializer,
+          );
+          sse_encode_list_prim_u_8_loose(payload, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 5,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_prim_u_8_strict,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiProverProverEngineProveTxBytesConstMeta,
+        argValues: [that, payload],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiProverProverEngineProveTxBytesConstMeta =>
+      const TaskConstMeta(
+        debugName: "ProverEngine_prove_tx_bytes",
+        argNames: ["that", "payload"],
+      );
+
+  @override
+  String? crateApiKeystoreDefaultKeystoreDir() {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 6)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_String,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiKeystoreDefaultKeystoreDirConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiKeystoreDefaultKeystoreDirConstMeta =>
+      const TaskConstMeta(debugName: "default_keystore_dir", argNames: []);
+
+  @override
+  Future<void> crateApiWalletDeleteCustomNetwork({
+    required String name,
+    String? dataDir,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(name, serializer);
+          sse_encode_opt_String(dataDir, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 7,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiWalletDeleteCustomNetworkConstMeta,
+        argValues: [name, dataDir],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiWalletDeleteCustomNetworkConstMeta =>
+      const TaskConstMeta(
+        debugName: "delete_custom_network",
+        argNames: ["name", "dataDir"],
+      );
+
+  @override
   Future<String> crateApiKeystoreGenerateMnemonic({required int words}) {
     return handler.executeNormal(
       NormalTask(
@@ -103,7 +480,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 1,
+            funcId: 8,
             port: port_,
           );
         },
@@ -130,7 +507,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 2,
+            funcId: 9,
             port: port_,
           );
         },
@@ -149,13 +526,817 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "init_app", argNames: []);
 
   @override
+  Future<KeystoreSummary> crateApiKeystoreKeystoreChangePassword({
+    required String name,
+    required String oldPassword,
+    required String newPassword,
+    String? dataDir,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(name, serializer);
+          sse_encode_String(oldPassword, serializer);
+          sse_encode_String(newPassword, serializer);
+          sse_encode_opt_String(dataDir, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 10,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_keystore_summary,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiKeystoreKeystoreChangePasswordConstMeta,
+        argValues: [name, oldPassword, newPassword, dataDir],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiKeystoreKeystoreChangePasswordConstMeta =>
+      const TaskConstMeta(
+        debugName: "keystore_change_password",
+        argNames: ["name", "oldPassword", "newPassword", "dataDir"],
+      );
+
+  @override
+  Future<KeystoreSummary> crateApiKeystoreKeystoreCreate({
+    required String name,
+    required String password,
+    required String mnemonic,
+    required String network,
+    String? dataDir,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(name, serializer);
+          sse_encode_String(password, serializer);
+          sse_encode_String(mnemonic, serializer);
+          sse_encode_String(network, serializer);
+          sse_encode_opt_String(dataDir, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 11,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_keystore_summary,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiKeystoreKeystoreCreateConstMeta,
+        argValues: [name, password, mnemonic, network, dataDir],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiKeystoreKeystoreCreateConstMeta =>
+      const TaskConstMeta(
+        debugName: "keystore_create",
+        argNames: ["name", "password", "mnemonic", "network", "dataDir"],
+      );
+
+  @override
+  Future<void> crateApiKeystoreKeystoreDelete({
+    required String name,
+    String? dataDir,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(name, serializer);
+          sse_encode_opt_String(dataDir, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 12,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiKeystoreKeystoreDeleteConstMeta,
+        argValues: [name, dataDir],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiKeystoreKeystoreDeleteConstMeta =>
+      const TaskConstMeta(
+        debugName: "keystore_delete",
+        argNames: ["name", "dataDir"],
+      );
+
+  @override
+  Future<List<KeystoreSummary>> crateApiKeystoreKeystoreList({
+    String? dataDir,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_opt_String(dataDir, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 13,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_keystore_summary,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiKeystoreKeystoreListConstMeta,
+        argValues: [dataDir],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiKeystoreKeystoreListConstMeta =>
+      const TaskConstMeta(debugName: "keystore_list", argNames: ["dataDir"]);
+
+  @override
+  Future<KeystoreSummary> crateApiKeystoreKeystoreRead({
+    required String name,
+    String? dataDir,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(name, serializer);
+          sse_encode_opt_String(dataDir, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 14,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_keystore_summary,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiKeystoreKeystoreReadConstMeta,
+        argValues: [name, dataDir],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiKeystoreKeystoreReadConstMeta =>
+      const TaskConstMeta(
+        debugName: "keystore_read",
+        argNames: ["name", "dataDir"],
+      );
+
+  @override
+  Future<bool> crateApiKeystoreKeystoreVerifyPassword({
+    required String name,
+    required String password,
+    String? dataDir,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(name, serializer);
+          sse_encode_String(password, serializer);
+          sse_encode_opt_String(dataDir, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 15,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_bool,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiKeystoreKeystoreVerifyPasswordConstMeta,
+        argValues: [name, password, dataDir],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiKeystoreKeystoreVerifyPasswordConstMeta =>
+      const TaskConstMeta(
+        debugName: "keystore_verify_password",
+        argNames: ["name", "password", "dataDir"],
+      );
+
+  @override
+  Future<List<NetworkInfo>> crateApiWalletListCustomNetworks({
+    String? dataDir,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_opt_String(dataDir, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 16,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_network_info,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiWalletListCustomNetworksConstMeta,
+        argValues: [dataDir],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiWalletListCustomNetworksConstMeta =>
+      const TaskConstMeta(
+        debugName: "list_custom_networks",
+        argNames: ["dataDir"],
+      );
+
+  @override
+  List<NetworkInfo> crateApiWalletListNetworkPresets() {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 17)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_network_info,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiWalletListNetworkPresetsConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiWalletListNetworkPresetsConstMeta =>
+      const TaskConstMeta(debugName: "list_network_presets", argNames: []);
+
+  @override
+  String? crateApiWalletNetworkFaucetUrl({required String networkName}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(networkName, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 18)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_String,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiWalletNetworkFaucetUrlConstMeta,
+        argValues: [networkName],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiWalletNetworkFaucetUrlConstMeta =>
+      const TaskConstMeta(
+        debugName: "network_faucet_url",
+        argNames: ["networkName"],
+      );
+
+  @override
+  NetworkInfo? crateApiWalletNetworkPreset({required String name}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(name, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 19)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_box_autoadd_network_info,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiWalletNetworkPresetConstMeta,
+        argValues: [name],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiWalletNetworkPresetConstMeta =>
+      const TaskConstMeta(debugName: "network_preset", argNames: ["name"]);
+
+  @override
+  Future<Session> crateApiWalletOpenSessionWithKeystore({
+    required String keystoreName,
+    required String password,
+    required NetworkInfo network,
+    String? dataDir,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(keystoreName, serializer);
+          sse_encode_String(password, serializer);
+          sse_encode_box_autoadd_network_info(network, serializer);
+          sse_encode_opt_String(dataDir, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 20,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData:
+              sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSession,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiWalletOpenSessionWithKeystoreConstMeta,
+        argValues: [keystoreName, password, network, dataDir],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiWalletOpenSessionWithKeystoreConstMeta =>
+      const TaskConstMeta(
+        debugName: "open_session_with_keystore",
+        argNames: ["keystoreName", "password", "network", "dataDir"],
+      );
+
+  @override
+  Future<void> crateApiWalletSaveCustomNetwork({
+    required NetworkInfo entry,
+    String? dataDir,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_box_autoadd_network_info(entry, serializer);
+          sse_encode_opt_String(dataDir, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 21,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiWalletSaveCustomNetworkConstMeta,
+        argValues: [entry, dataDir],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiWalletSaveCustomNetworkConstMeta =>
+      const TaskConstMeta(
+        debugName: "save_custom_network",
+        argNames: ["entry", "dataDir"],
+      );
+
+  @override
+  Future<WalletAddresses> crateApiWalletSessionAddresses({
+    required Session session,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSession(
+            session,
+            serializer,
+          );
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 22,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_wallet_addresses,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiWalletSessionAddressesConstMeta,
+        argValues: [session],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiWalletSessionAddressesConstMeta =>
+      const TaskConstMeta(
+        debugName: "session_addresses",
+        argNames: ["session"],
+      );
+
+  @override
+  Future<WalletBalances?> crateApiWalletSessionCachedBalances({
+    required Session session,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSession(
+            session,
+            serializer,
+          );
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 23,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_box_autoadd_wallet_balances,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiWalletSessionCachedBalancesConstMeta,
+        argValues: [session],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiWalletSessionCachedBalancesConstMeta =>
+      const TaskConstMeta(
+        debugName: "session_cached_balances",
+        argNames: ["session"],
+      );
+
+  @override
+  Future<void> crateApiWalletSessionClose({required Session session}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSession(
+            session,
+            serializer,
+          );
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 24,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiWalletSessionCloseConstMeta,
+        argValues: [session],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiWalletSessionCloseConstMeta =>
+      const TaskConstMeta(debugName: "session_close", argNames: ["session"]);
+
+  @override
+  Future<void> crateApiWalletSessionConnect({
+    required Session session,
+    NetworkInfo? network,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSession(
+            session,
+            serializer,
+          );
+          sse_encode_opt_box_autoadd_network_info(network, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 25,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiWalletSessionConnectConstMeta,
+        argValues: [session, network],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiWalletSessionConnectConstMeta =>
+      const TaskConstMeta(
+        debugName: "session_connect",
+        argNames: ["session", "network"],
+      );
+
+  @override
+  Future<void> crateApiWalletSessionDisconnect({required Session session}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSession(
+            session,
+            serializer,
+          );
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 26,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiWalletSessionDisconnectConstMeta,
+        argValues: [session],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiWalletSessionDisconnectConstMeta =>
+      const TaskConstMeta(
+        debugName: "session_disconnect",
+        argNames: ["session"],
+      );
+
+  @override
+  Future<bool> crateApiWalletSessionIsOnline({required Session session}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSession(
+            session,
+            serializer,
+          );
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 27,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_bool,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiWalletSessionIsOnlineConstMeta,
+        argValues: [session],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiWalletSessionIsOnlineConstMeta =>
+      const TaskConstMeta(
+        debugName: "session_is_online",
+        argNames: ["session"],
+      );
+
+  @override
+  Future<TransferOutcome> crateApiWalletSessionSendNative({
+    required Session session,
+    required String toBech32,
+    required String amountAtomic,
+    required String wait,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSession(
+            session,
+            serializer,
+          );
+          sse_encode_String(toBech32, serializer);
+          sse_encode_String(amountAtomic, serializer);
+          sse_encode_String(wait, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 28,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_transfer_outcome,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiWalletSessionSendNativeConstMeta,
+        argValues: [session, toBech32, amountAtomic, wait],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiWalletSessionSendNativeConstMeta =>
+      const TaskConstMeta(
+        debugName: "session_send_native",
+        argNames: ["session", "toBech32", "amountAtomic", "wait"],
+      );
+
+  @override
+  Future<WalletBalances> crateApiWalletSessionSyncNow({
+    required Session session,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSession(
+            session,
+            serializer,
+          );
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 29,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_wallet_balances,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiWalletSessionSyncNowConstMeta,
+        argValues: [session],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiWalletSessionSyncNowConstMeta =>
+      const TaskConstMeta(debugName: "session_sync_now", argNames: ["session"]);
+
+  @override
+  Stream<String> crateApiIndexerSubscribeDustLedgerEventsJson({
+    required String httpUrl,
+    PlatformInt64? startId,
+  }) {
+    final sink = RustStreamSink<String>();
+    unawaited(
+      handler.executeNormal(
+        NormalTask(
+          callFfi: (port_) {
+            final serializer = SseSerializer(generalizedFrbRustBinding);
+            sse_encode_String(httpUrl, serializer);
+            sse_encode_opt_box_autoadd_i_64(startId, serializer);
+            sse_encode_StreamSink_String_Sse(sink, serializer);
+            pdeCallFfi(
+              generalizedFrbRustBinding,
+              serializer,
+              funcId: 30,
+              port: port_,
+            );
+          },
+          codec: SseCodec(
+            decodeSuccessData: sse_decode_unit,
+            decodeErrorData: sse_decode_AnyhowException,
+          ),
+          constMeta: kCrateApiIndexerSubscribeDustLedgerEventsJsonConstMeta,
+          argValues: [httpUrl, startId, sink],
+          apiImpl: this,
+        ),
+      ),
+    );
+    return sink.stream;
+  }
+
+  TaskConstMeta get kCrateApiIndexerSubscribeDustLedgerEventsJsonConstMeta =>
+      const TaskConstMeta(
+        debugName: "subscribe_dust_ledger_events_json",
+        argNames: ["httpUrl", "startId", "sink"],
+      );
+
+  @override
+  Stream<String> crateApiIndexerSubscribeShieldedTxsJson({
+    required String httpUrl,
+    required String sessionId,
+    PlatformInt64? startIndex,
+  }) {
+    final sink = RustStreamSink<String>();
+    unawaited(
+      handler.executeNormal(
+        NormalTask(
+          callFfi: (port_) {
+            final serializer = SseSerializer(generalizedFrbRustBinding);
+            sse_encode_String(httpUrl, serializer);
+            sse_encode_String(sessionId, serializer);
+            sse_encode_opt_box_autoadd_i_64(startIndex, serializer);
+            sse_encode_StreamSink_String_Sse(sink, serializer);
+            pdeCallFfi(
+              generalizedFrbRustBinding,
+              serializer,
+              funcId: 31,
+              port: port_,
+            );
+          },
+          codec: SseCodec(
+            decodeSuccessData: sse_decode_unit,
+            decodeErrorData: sse_decode_AnyhowException,
+          ),
+          constMeta: kCrateApiIndexerSubscribeShieldedTxsJsonConstMeta,
+          argValues: [httpUrl, sessionId, startIndex, sink],
+          apiImpl: this,
+        ),
+      ),
+    );
+    return sink.stream;
+  }
+
+  TaskConstMeta get kCrateApiIndexerSubscribeShieldedTxsJsonConstMeta =>
+      const TaskConstMeta(
+        debugName: "subscribe_shielded_txs_json",
+        argNames: ["httpUrl", "sessionId", "startIndex", "sink"],
+      );
+
+  @override
+  Stream<String> crateApiIndexerSubscribeUnshieldedTxsJson({
+    required String httpUrl,
+    required String address,
+    PlatformInt64? startId,
+  }) {
+    final sink = RustStreamSink<String>();
+    unawaited(
+      handler.executeNormal(
+        NormalTask(
+          callFfi: (port_) {
+            final serializer = SseSerializer(generalizedFrbRustBinding);
+            sse_encode_String(httpUrl, serializer);
+            sse_encode_String(address, serializer);
+            sse_encode_opt_box_autoadd_i_64(startId, serializer);
+            sse_encode_StreamSink_String_Sse(sink, serializer);
+            pdeCallFfi(
+              generalizedFrbRustBinding,
+              serializer,
+              funcId: 32,
+              port: port_,
+            );
+          },
+          codec: SseCodec(
+            decodeSuccessData: sse_decode_unit,
+            decodeErrorData: sse_decode_AnyhowException,
+          ),
+          constMeta: kCrateApiIndexerSubscribeUnshieldedTxsJsonConstMeta,
+          argValues: [httpUrl, address, startId, sink],
+          apiImpl: this,
+        ),
+      ),
+    );
+    return sink.stream;
+  }
+
+  TaskConstMeta get kCrateApiIndexerSubscribeUnshieldedTxsJsonConstMeta =>
+      const TaskConstMeta(
+        debugName: "subscribe_unshielded_txs_json",
+        argNames: ["httpUrl", "address", "startId", "sink"],
+      );
+
+  @override
   bool crateApiKeystoreValidateMnemonic({required String phrase}) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(phrase, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 3)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 33)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_bool,
@@ -171,10 +1352,144 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiKeystoreValidateMnemonicConstMeta =>
       const TaskConstMeta(debugName: "validate_mnemonic", argNames: ["phrase"]);
 
+  @override
+  int crateApiProverZkirCircuitK({required String json}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(json, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 34)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_u_8,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiProverZkirCircuitKConstMeta,
+        argValues: [json],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiProverZkirCircuitKConstMeta =>
+      const TaskConstMeta(debugName: "zkir_circuit_k", argNames: ["json"]);
+
+  RustArcIncrementStrongCountFnType
+  get rust_arc_increment_strong_count_IndexerClient => wire
+      .rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerIndexerClient;
+
+  RustArcDecrementStrongCountFnType
+  get rust_arc_decrement_strong_count_IndexerClient => wire
+      .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerIndexerClient;
+
+  RustArcIncrementStrongCountFnType
+  get rust_arc_increment_strong_count_ProverEngine => wire
+      .rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerProverEngine;
+
+  RustArcDecrementStrongCountFnType
+  get rust_arc_decrement_strong_count_ProverEngine => wire
+      .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerProverEngine;
+
+  RustArcIncrementStrongCountFnType
+  get rust_arc_increment_strong_count_Session => wire
+      .rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSession;
+
+  RustArcDecrementStrongCountFnType
+  get rust_arc_decrement_strong_count_Session => wire
+      .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSession;
+
   @protected
   AnyhowException dco_decode_AnyhowException(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return AnyhowException(raw as String);
+  }
+
+  @protected
+  IndexerClient
+  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerIndexerClient(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return IndexerClientImpl.frbInternalDcoDecode(raw as List<dynamic>);
+  }
+
+  @protected
+  ProverEngine
+  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerProverEngine(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return ProverEngineImpl.frbInternalDcoDecode(raw as List<dynamic>);
+  }
+
+  @protected
+  Session
+  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSession(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return SessionImpl.frbInternalDcoDecode(raw as List<dynamic>);
+  }
+
+  @protected
+  IndexerClient
+  dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerIndexerClient(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return IndexerClientImpl.frbInternalDcoDecode(raw as List<dynamic>);
+  }
+
+  @protected
+  ProverEngine
+  dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerProverEngine(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return ProverEngineImpl.frbInternalDcoDecode(raw as List<dynamic>);
+  }
+
+  @protected
+  Session
+  dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSession(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return SessionImpl.frbInternalDcoDecode(raw as List<dynamic>);
+  }
+
+  @protected
+  IndexerClient
+  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerIndexerClient(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return IndexerClientImpl.frbInternalDcoDecode(raw as List<dynamic>);
+  }
+
+  @protected
+  ProverEngine
+  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerProverEngine(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return ProverEngineImpl.frbInternalDcoDecode(raw as List<dynamic>);
+  }
+
+  @protected
+  Session
+  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSession(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return SessionImpl.frbInternalDcoDecode(raw as List<dynamic>);
+  }
+
+  @protected
+  RustStreamSink<String> dco_decode_StreamSink_String_Sse(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    throw UnimplementedError();
   }
 
   @protected
@@ -190,9 +1505,125 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  PlatformInt64 dco_decode_box_autoadd_i_64(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_i_64(raw);
+  }
+
+  @protected
+  NetworkInfo dco_decode_box_autoadd_network_info(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_network_info(raw);
+  }
+
+  @protected
+  WalletBalances dco_decode_box_autoadd_wallet_balances(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_wallet_balances(raw);
+  }
+
+  @protected
+  PlatformInt64 dco_decode_i_64(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dcoDecodeI64(raw);
+  }
+
+  @protected
+  KeystoreSummary dco_decode_keystore_summary(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 10)
+      throw Exception('unexpected arr length: expect 10 but see ${arr.length}');
+    return KeystoreSummary(
+      name: dco_decode_String(arr[0]),
+      createdAtIso: dco_decode_String(arr[1]),
+      kind: dco_decode_String(arr[2]),
+      network: dco_decode_opt_String(arr[3]),
+      nightAddress: dco_decode_opt_String(arr[4]),
+      shieldedAddress: dco_decode_opt_String(arr[5]),
+      dustAddress: dco_decode_opt_String(arr[6]),
+      coinPkHex: dco_decode_opt_String(arr[7]),
+      encPkHex: dco_decode_opt_String(arr[8]),
+      path: dco_decode_String(arr[9]),
+    );
+  }
+
+  @protected
+  List<KeystoreSummary> dco_decode_list_keystore_summary(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_keystore_summary).toList();
+  }
+
+  @protected
+  List<NetworkInfo> dco_decode_list_network_info(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_network_info).toList();
+  }
+
+  @protected
+  List<int> dco_decode_list_prim_u_8_loose(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw as List<int>;
+  }
+
+  @protected
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as Uint8List;
+  }
+
+  @protected
+  NetworkInfo dco_decode_network_info(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 6)
+      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    return NetworkInfo(
+      name: dco_decode_String(arr[0]),
+      indexerHttp: dco_decode_String(arr[1]),
+      nodeWs: dco_decode_String(arr[2]),
+      networkId: dco_decode_String(arr[3]),
+      chainKind: dco_decode_opt_String(arr[4]),
+      proofServerUrl: dco_decode_opt_String(arr[5]),
+    );
+  }
+
+  @protected
+  String? dco_decode_opt_String(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_String(raw);
+  }
+
+  @protected
+  PlatformInt64? dco_decode_opt_box_autoadd_i_64(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_i_64(raw);
+  }
+
+  @protected
+  NetworkInfo? dco_decode_opt_box_autoadd_network_info(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_network_info(raw);
+  }
+
+  @protected
+  WalletBalances? dco_decode_opt_box_autoadd_wallet_balances(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_wallet_balances(raw);
+  }
+
+  @protected
+  TransferOutcome dco_decode_transfer_outcome(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    return TransferOutcome(
+      txHash: dco_decode_String(arr[0]),
+      stage: dco_decode_String(arr[1]),
+      blockHash: dco_decode_opt_String(arr[2]),
+      blockHeight: dco_decode_opt_box_autoadd_i_64(arr[3]),
+    );
   }
 
   @protected
@@ -208,10 +1639,159 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BigInt dco_decode_usize(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dcoDecodeU64(raw);
+  }
+
+  @protected
+  WalletAddresses dco_decode_wallet_addresses(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    return WalletAddresses(
+      nightBech32: dco_decode_String(arr[0]),
+      shieldedBech32: dco_decode_opt_String(arr[1]),
+      dustBech32: dco_decode_opt_String(arr[2]),
+      coinPkHex: dco_decode_String(arr[3]),
+      encPkHex: dco_decode_String(arr[4]),
+    );
+  }
+
+  @protected
+  WalletBalances dco_decode_wallet_balances(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return WalletBalances(
+      nightAvailableAtomic: dco_decode_String(arr[0]),
+      dustAvailableAtomic: dco_decode_String(arr[1]),
+    );
+  }
+
+  @protected
   AnyhowException sse_decode_AnyhowException(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var inner = sse_decode_String(deserializer);
     return AnyhowException(inner);
+  }
+
+  @protected
+  IndexerClient
+  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerIndexerClient(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return IndexerClientImpl.frbInternalSseDecode(
+      sse_decode_usize(deserializer),
+      sse_decode_i_32(deserializer),
+    );
+  }
+
+  @protected
+  ProverEngine
+  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerProverEngine(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return ProverEngineImpl.frbInternalSseDecode(
+      sse_decode_usize(deserializer),
+      sse_decode_i_32(deserializer),
+    );
+  }
+
+  @protected
+  Session
+  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSession(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return SessionImpl.frbInternalSseDecode(
+      sse_decode_usize(deserializer),
+      sse_decode_i_32(deserializer),
+    );
+  }
+
+  @protected
+  IndexerClient
+  sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerIndexerClient(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return IndexerClientImpl.frbInternalSseDecode(
+      sse_decode_usize(deserializer),
+      sse_decode_i_32(deserializer),
+    );
+  }
+
+  @protected
+  ProverEngine
+  sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerProverEngine(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return ProverEngineImpl.frbInternalSseDecode(
+      sse_decode_usize(deserializer),
+      sse_decode_i_32(deserializer),
+    );
+  }
+
+  @protected
+  Session
+  sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSession(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return SessionImpl.frbInternalSseDecode(
+      sse_decode_usize(deserializer),
+      sse_decode_i_32(deserializer),
+    );
+  }
+
+  @protected
+  IndexerClient
+  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerIndexerClient(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return IndexerClientImpl.frbInternalSseDecode(
+      sse_decode_usize(deserializer),
+      sse_decode_i_32(deserializer),
+    );
+  }
+
+  @protected
+  ProverEngine
+  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerProverEngine(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return ProverEngineImpl.frbInternalSseDecode(
+      sse_decode_usize(deserializer),
+      sse_decode_i_32(deserializer),
+    );
+  }
+
+  @protected
+  Session
+  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSession(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return SessionImpl.frbInternalSseDecode(
+      sse_decode_usize(deserializer),
+      sse_decode_i_32(deserializer),
+    );
+  }
+
+  @protected
+  RustStreamSink<String> sse_decode_StreamSink_String_Sse(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    throw UnimplementedError('Unreachable ()');
   }
 
   @protected
@@ -228,10 +1808,180 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  PlatformInt64 sse_decode_box_autoadd_i_64(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_i_64(deserializer));
+  }
+
+  @protected
+  NetworkInfo sse_decode_box_autoadd_network_info(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_network_info(deserializer));
+  }
+
+  @protected
+  WalletBalances sse_decode_box_autoadd_wallet_balances(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_wallet_balances(deserializer));
+  }
+
+  @protected
+  PlatformInt64 sse_decode_i_64(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return deserializer.buffer.getPlatformInt64();
+  }
+
+  @protected
+  KeystoreSummary sse_decode_keystore_summary(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_name = sse_decode_String(deserializer);
+    var var_createdAtIso = sse_decode_String(deserializer);
+    var var_kind = sse_decode_String(deserializer);
+    var var_network = sse_decode_opt_String(deserializer);
+    var var_nightAddress = sse_decode_opt_String(deserializer);
+    var var_shieldedAddress = sse_decode_opt_String(deserializer);
+    var var_dustAddress = sse_decode_opt_String(deserializer);
+    var var_coinPkHex = sse_decode_opt_String(deserializer);
+    var var_encPkHex = sse_decode_opt_String(deserializer);
+    var var_path = sse_decode_String(deserializer);
+    return KeystoreSummary(
+      name: var_name,
+      createdAtIso: var_createdAtIso,
+      kind: var_kind,
+      network: var_network,
+      nightAddress: var_nightAddress,
+      shieldedAddress: var_shieldedAddress,
+      dustAddress: var_dustAddress,
+      coinPkHex: var_coinPkHex,
+      encPkHex: var_encPkHex,
+      path: var_path,
+    );
+  }
+
+  @protected
+  List<KeystoreSummary> sse_decode_list_keystore_summary(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <KeystoreSummary>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_keystore_summary(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<NetworkInfo> sse_decode_list_network_info(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <NetworkInfo>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_network_info(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<int> sse_decode_list_prim_u_8_loose(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var len_ = sse_decode_i_32(deserializer);
+    return deserializer.buffer.getUint8List(len_);
+  }
+
+  @protected
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var len_ = sse_decode_i_32(deserializer);
     return deserializer.buffer.getUint8List(len_);
+  }
+
+  @protected
+  NetworkInfo sse_decode_network_info(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_name = sse_decode_String(deserializer);
+    var var_indexerHttp = sse_decode_String(deserializer);
+    var var_nodeWs = sse_decode_String(deserializer);
+    var var_networkId = sse_decode_String(deserializer);
+    var var_chainKind = sse_decode_opt_String(deserializer);
+    var var_proofServerUrl = sse_decode_opt_String(deserializer);
+    return NetworkInfo(
+      name: var_name,
+      indexerHttp: var_indexerHttp,
+      nodeWs: var_nodeWs,
+      networkId: var_networkId,
+      chainKind: var_chainKind,
+      proofServerUrl: var_proofServerUrl,
+    );
+  }
+
+  @protected
+  String? sse_decode_opt_String(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_String(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  PlatformInt64? sse_decode_opt_box_autoadd_i_64(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_i_64(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  NetworkInfo? sse_decode_opt_box_autoadd_network_info(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_network_info(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  WalletBalances? sse_decode_opt_box_autoadd_wallet_balances(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_wallet_balances(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  TransferOutcome sse_decode_transfer_outcome(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_txHash = sse_decode_String(deserializer);
+    var var_stage = sse_decode_String(deserializer);
+    var var_blockHash = sse_decode_opt_String(deserializer);
+    var var_blockHeight = sse_decode_opt_box_autoadd_i_64(deserializer);
+    return TransferOutcome(
+      txHash: var_txHash,
+      stage: var_stage,
+      blockHash: var_blockHash,
+      blockHeight: var_blockHeight,
+    );
   }
 
   @protected
@@ -243,6 +1993,40 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @protected
   void sse_decode_unit(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
+  }
+
+  @protected
+  BigInt sse_decode_usize(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return deserializer.buffer.getBigUint64();
+  }
+
+  @protected
+  WalletAddresses sse_decode_wallet_addresses(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_nightBech32 = sse_decode_String(deserializer);
+    var var_shieldedBech32 = sse_decode_opt_String(deserializer);
+    var var_dustBech32 = sse_decode_opt_String(deserializer);
+    var var_coinPkHex = sse_decode_String(deserializer);
+    var var_encPkHex = sse_decode_String(deserializer);
+    return WalletAddresses(
+      nightBech32: var_nightBech32,
+      shieldedBech32: var_shieldedBech32,
+      dustBech32: var_dustBech32,
+      coinPkHex: var_coinPkHex,
+      encPkHex: var_encPkHex,
+    );
+  }
+
+  @protected
+  WalletBalances sse_decode_wallet_balances(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_nightAvailableAtomic = sse_decode_String(deserializer);
+    var var_dustAvailableAtomic = sse_decode_String(deserializer);
+    return WalletBalances(
+      nightAvailableAtomic: var_nightAvailableAtomic,
+      dustAvailableAtomic: var_dustAvailableAtomic,
+    );
   }
 
   @protected
@@ -261,6 +2045,140 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void
+  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerIndexerClient(
+    IndexerClient self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_usize(
+      (self as IndexerClientImpl).frbInternalSseEncode(move: true),
+      serializer,
+    );
+  }
+
+  @protected
+  void
+  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerProverEngine(
+    ProverEngine self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_usize(
+      (self as ProverEngineImpl).frbInternalSseEncode(move: true),
+      serializer,
+    );
+  }
+
+  @protected
+  void
+  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSession(
+    Session self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_usize(
+      (self as SessionImpl).frbInternalSseEncode(move: true),
+      serializer,
+    );
+  }
+
+  @protected
+  void
+  sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerIndexerClient(
+    IndexerClient self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_usize(
+      (self as IndexerClientImpl).frbInternalSseEncode(move: false),
+      serializer,
+    );
+  }
+
+  @protected
+  void
+  sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerProverEngine(
+    ProverEngine self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_usize(
+      (self as ProverEngineImpl).frbInternalSseEncode(move: false),
+      serializer,
+    );
+  }
+
+  @protected
+  void
+  sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSession(
+    Session self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_usize(
+      (self as SessionImpl).frbInternalSseEncode(move: false),
+      serializer,
+    );
+  }
+
+  @protected
+  void
+  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerIndexerClient(
+    IndexerClient self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_usize(
+      (self as IndexerClientImpl).frbInternalSseEncode(move: null),
+      serializer,
+    );
+  }
+
+  @protected
+  void
+  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerProverEngine(
+    ProverEngine self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_usize(
+      (self as ProverEngineImpl).frbInternalSseEncode(move: null),
+      serializer,
+    );
+  }
+
+  @protected
+  void
+  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSession(
+    Session self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_usize(
+      (self as SessionImpl).frbInternalSseEncode(move: null),
+      serializer,
+    );
+  }
+
+  @protected
+  void sse_encode_StreamSink_String_Sse(
+    RustStreamSink<String> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(
+      self.setupAndSerialize(
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+      ),
+      serializer,
+    );
+  }
+
+  @protected
   void sse_encode_String(String self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_list_prim_u_8_strict(utf8.encoder.convert(self), serializer);
@@ -273,6 +2191,93 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_box_autoadd_i_64(
+    PlatformInt64 self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_64(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_network_info(
+    NetworkInfo self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_network_info(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_wallet_balances(
+    WalletBalances self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_wallet_balances(self, serializer);
+  }
+
+  @protected
+  void sse_encode_i_64(PlatformInt64 self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    serializer.buffer.putPlatformInt64(self);
+  }
+
+  @protected
+  void sse_encode_keystore_summary(
+    KeystoreSummary self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.name, serializer);
+    sse_encode_String(self.createdAtIso, serializer);
+    sse_encode_String(self.kind, serializer);
+    sse_encode_opt_String(self.network, serializer);
+    sse_encode_opt_String(self.nightAddress, serializer);
+    sse_encode_opt_String(self.shieldedAddress, serializer);
+    sse_encode_opt_String(self.dustAddress, serializer);
+    sse_encode_opt_String(self.coinPkHex, serializer);
+    sse_encode_opt_String(self.encPkHex, serializer);
+    sse_encode_String(self.path, serializer);
+  }
+
+  @protected
+  void sse_encode_list_keystore_summary(
+    List<KeystoreSummary> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_keystore_summary(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_network_info(
+    List<NetworkInfo> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_network_info(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_prim_u_8_loose(
+    List<int> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    serializer.buffer.putUint8List(
+      self is Uint8List ? self : Uint8List.fromList(self),
+    );
+  }
+
+  @protected
   void sse_encode_list_prim_u_8_strict(
     Uint8List self,
     SseSerializer serializer,
@@ -280,6 +2285,78 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.length, serializer);
     serializer.buffer.putUint8List(self);
+  }
+
+  @protected
+  void sse_encode_network_info(NetworkInfo self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.name, serializer);
+    sse_encode_String(self.indexerHttp, serializer);
+    sse_encode_String(self.nodeWs, serializer);
+    sse_encode_String(self.networkId, serializer);
+    sse_encode_opt_String(self.chainKind, serializer);
+    sse_encode_opt_String(self.proofServerUrl, serializer);
+  }
+
+  @protected
+  void sse_encode_opt_String(String? self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_String(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_i_64(
+    PlatformInt64? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_i_64(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_network_info(
+    NetworkInfo? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_network_info(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_wallet_balances(
+    WalletBalances? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_wallet_balances(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_transfer_outcome(
+    TransferOutcome self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.txHash, serializer);
+    sse_encode_String(self.stage, serializer);
+    sse_encode_opt_String(self.blockHash, serializer);
+    sse_encode_opt_box_autoadd_i_64(self.blockHeight, serializer);
   }
 
   @protected
@@ -294,8 +2371,120 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_usize(BigInt self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    serializer.buffer.putBigUint64(self);
+  }
+
+  @protected
+  void sse_encode_wallet_addresses(
+    WalletAddresses self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.nightBech32, serializer);
+    sse_encode_opt_String(self.shieldedBech32, serializer);
+    sse_encode_opt_String(self.dustBech32, serializer);
+    sse_encode_String(self.coinPkHex, serializer);
+    sse_encode_String(self.encPkHex, serializer);
+  }
+
+  @protected
+  void sse_encode_wallet_balances(
+    WalletBalances self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.nightAvailableAtomic, serializer);
+    sse_encode_String(self.dustAvailableAtomic, serializer);
+  }
+
+  @protected
   void sse_encode_i_32(int self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     serializer.buffer.putInt32(self);
   }
+}
+
+@sealed
+class IndexerClientImpl extends RustOpaque implements IndexerClient {
+  // Not to be used by end users
+  IndexerClientImpl.frbInternalDcoDecode(List<dynamic> wire)
+    : super.frbInternalDcoDecode(wire, _kStaticData);
+
+  // Not to be used by end users
+  IndexerClientImpl.frbInternalSseDecode(BigInt ptr, int externalSizeOnNative)
+    : super.frbInternalSseDecode(ptr, externalSizeOnNative, _kStaticData);
+
+  static final _kStaticData = RustArcStaticData(
+    rustArcIncrementStrongCount:
+        RustLib.instance.api.rust_arc_increment_strong_count_IndexerClient,
+    rustArcDecrementStrongCount:
+        RustLib.instance.api.rust_arc_decrement_strong_count_IndexerClient,
+    rustArcDecrementStrongCountPtr:
+        RustLib.instance.api.rust_arc_decrement_strong_count_IndexerClientPtr,
+  );
+
+  /// HTTP(S) base URL the client was opened against.
+  String endpoint() =>
+      RustLib.instance.api.crateApiIndexerIndexerClientEndpoint(that: this);
+}
+
+@sealed
+class ProverEngineImpl extends RustOpaque implements ProverEngine {
+  // Not to be used by end users
+  ProverEngineImpl.frbInternalDcoDecode(List<dynamic> wire)
+    : super.frbInternalDcoDecode(wire, _kStaticData);
+
+  // Not to be used by end users
+  ProverEngineImpl.frbInternalSseDecode(BigInt ptr, int externalSizeOnNative)
+    : super.frbInternalSseDecode(ptr, externalSizeOnNative, _kStaticData);
+
+  static final _kStaticData = RustArcStaticData(
+    rustArcIncrementStrongCount:
+        RustLib.instance.api.rust_arc_increment_strong_count_ProverEngine,
+    rustArcDecrementStrongCount:
+        RustLib.instance.api.rust_arc_decrement_strong_count_ProverEngine,
+    rustArcDecrementStrongCountPtr:
+        RustLib.instance.api.rust_arc_decrement_strong_count_ProverEnginePtr,
+  );
+
+  /// Pre-fetch SRS for a given circuit size `k`. Useful for
+  /// "downloading proving keys (one-time setup)" UX flows on first
+  /// send: call this before the first `prove_tx_bytes` so the user
+  /// sees progress instead of a stalled spinner.
+  Future<void> fetchSrs({required int k}) =>
+      RustLib.instance.api.crateApiProverProverEngineFetchSrs(that: this, k: k);
+
+  /// Generate a proof for a tagged-serialized
+  /// `Transaction<ProofPreimageMarker, _, _>` payload. Returns the
+  /// tagged-serialized `Transaction<ProofMarker, _, _>` bytes.
+  ///
+  /// Wire format matches the official proof-server `/prove`
+  /// endpoint. Pass the body as raw bytes; this is the wallet's
+  /// transaction-level proving entry point.
+  Future<Uint8List> proveTxBytes({required List<int> payload}) => RustLib
+      .instance
+      .api
+      .crateApiProverProverEngineProveTxBytes(that: this, payload: payload);
+}
+
+@sealed
+class SessionImpl extends RustOpaque implements Session {
+  // Not to be used by end users
+  SessionImpl.frbInternalDcoDecode(List<dynamic> wire)
+    : super.frbInternalDcoDecode(wire, _kStaticData);
+
+  // Not to be used by end users
+  SessionImpl.frbInternalSseDecode(BigInt ptr, int externalSizeOnNative)
+    : super.frbInternalSseDecode(ptr, externalSizeOnNative, _kStaticData);
+
+  static final _kStaticData = RustArcStaticData(
+    rustArcIncrementStrongCount:
+        RustLib.instance.api.rust_arc_increment_strong_count_Session,
+    rustArcDecrementStrongCount:
+        RustLib.instance.api.rust_arc_decrement_strong_count_Session,
+    rustArcDecrementStrongCountPtr:
+        RustLib.instance.api.rust_arc_decrement_strong_count_SessionPtr,
+  );
 }
