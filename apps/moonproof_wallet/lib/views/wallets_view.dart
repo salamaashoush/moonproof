@@ -5,6 +5,7 @@ import 'package:moonproof_sdk/moonproof_sdk.dart';
 
 import '../state/error_messages.dart';
 import '../state/wallet_state.dart';
+import '../widgets/responsive.dart';
 
 class WalletsView extends ConsumerWidget {
   const WalletsView({super.key});
@@ -21,11 +22,15 @@ class WalletsView extends ConsumerWidget {
           if (list.isEmpty) {
             return _Empty(onCreate: () => context.go('/create'));
           }
-          return ListView.separated(
-            padding: const EdgeInsets.all(16),
-            itemCount: list.length,
-            separatorBuilder: (_, _) => const SizedBox(height: 8),
-            itemBuilder: (_, i) => _WalletTile(summary: list[i]),
+          return ResponsiveBody(
+            maxWidth: 640,
+            padding: EdgeInsets.zero,
+            child: ListView.separated(
+              padding: const EdgeInsets.all(16),
+              itemCount: list.length,
+              separatorBuilder: (_, _) => const SizedBox(height: 8),
+              itemBuilder: (_, i) => _WalletTile(summary: list[i]),
+            ),
           );
         },
       ),
@@ -148,10 +153,16 @@ class _WalletTile extends ConsumerWidget {
 }
 
 Future<void> _showUnlockSheet(BuildContext context, WidgetRef ref, KeystoreSummary summary) async {
+  // Non-dismissable: a half-typed password shouldn't vanish on a
+  // backdrop tap, and dismissing without unlocking historically
+  // left the UI in a confused state. Force an explicit Cancel /
+  // Unlock decision.
   await showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
-    showDragHandle: true,
+    showDragHandle: false,
+    isDismissible: false,
+    enableDrag: false,
     builder: (ctx) => Padding(
       padding: EdgeInsets.only(
         bottom: MediaQuery.of(ctx).viewInsets.bottom,
@@ -234,11 +245,30 @@ class _UnlockSheetState extends ConsumerState<_UnlockSheet> {
             ),
           ],
           const SizedBox(height: 16),
-          FilledButton(
-            onPressed: _busy ? null : _submit,
-            child: _busy
-                ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                : const Text('Unlock'),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: _busy
+                      ? null
+                      : () => Navigator.of(context).pop(),
+                  child: const Text('Cancel'),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: FilledButton(
+                  onPressed: _busy ? null : _submit,
+                  child: _busy
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Text('Unlock'),
+                ),
+              ),
+            ],
           ),
         ],
       ),

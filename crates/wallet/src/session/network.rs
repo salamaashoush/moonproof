@@ -18,11 +18,16 @@ pub struct NetworkConfig {
     pub name: String,
     pub indexer_http: String,
     pub node_ws: String,
-    /// Optional remote proof-server URL. The session's local in-process
-    /// proving path doesn't read this — it's carried so a future
-    /// `--remote-prover` flag (or SDK setting) can route through it
-    /// without re-plumbing the network bundle.
+    /// Default LOCAL proof-server URL for the network — typically
+    /// `http://127.0.0.1:6300` (the dev-loop harness server). Used
+    /// when the user picks `LocalProofServer` as their proving
+    /// backend without overriding the URL.
     pub proof_server_url: Option<String>,
+    /// Official REMOTE proof-server URL hosted by the network
+    /// operator. `None` for `localdev` (no public remote). Used
+    /// when the user picks `RemoteOfficial` as their proving
+    /// backend.
+    pub proof_server_remote_url: Option<String>,
     pub network_id: NetworkId,
     pub chain_kind: String,
 }
@@ -103,6 +108,7 @@ mod tests {
             indexer_http: String::new(),
             node_ws: String::new(),
             proof_server_url: None,
+            proof_server_remote_url: None,
             network_id: NetworkId::MainNet,
             chain_kind: "mainnet".to_owned(),
         };
@@ -126,6 +132,7 @@ mod tests {
             indexer_http: String::new(),
             node_ws: String::new(),
             proof_server_url: None,
+            proof_server_remote_url: None,
             network_id: NetworkId::Undeployed,
             chain_kind: "localdev".to_owned(),
         };
@@ -145,6 +152,7 @@ mod tests {
             indexer_http: String::new(),
             node_ws: String::new(),
             proof_server_url: Some("http://127.0.0.1:6300".to_owned()),
+            proof_server_remote_url: None,
             network_id: NetworkId::Undeployed,
             chain_kind: "localdev".to_owned(),
         };

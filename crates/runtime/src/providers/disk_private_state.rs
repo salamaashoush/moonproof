@@ -191,9 +191,7 @@ fn db_registry() -> &'static Mutex<HashMap<PathBuf, Weak<Database>>> {
 }
 
 pub(crate) fn open_or_share_database(path: &std::path::Path) -> Result<Arc<Database>> {
-    let canon = path
-        .canonicalize()
-        .unwrap_or_else(|_| path.to_path_buf());
+    let canon = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
     let mut reg = db_registry().lock().expect("db_registry mutex poisoned");
     if let Some(weak) = reg.get(&canon) {
         if let Some(db) = weak.upgrade() {
@@ -232,8 +230,11 @@ impl DiskPrivateStateProvider {
                     .map_err(|e| disk_error("read meta version", e))?
                     .is_none()
                 {
-                    meta.insert(key.as_slice(), STORE_FORMAT_VERSION.to_le_bytes().as_slice())
-                        .map_err(|e| disk_error("write meta version", e))?;
+                    meta.insert(
+                        key.as_slice(),
+                        STORE_FORMAT_VERSION.to_le_bytes().as_slice(),
+                    )
+                    .map_err(|e| disk_error("write meta version", e))?;
                 }
                 let _ = write
                     .open_table(PRIVATE_STATES_TABLE)
@@ -281,8 +282,11 @@ impl DiskPrivateStateProvider {
                 }
             };
             let new_salt = random_salt();
-            let new_cipher =
-                Cipher::derive_with_salt(&new_password, &new_salt, crate::providers::storage_encryption::PBKDF2_ITERATIONS_V2);
+            let new_cipher = Cipher::derive_with_salt(
+                &new_password,
+                &new_salt,
+                crate::providers::storage_encryption::PBKDF2_ITERATIONS_V2,
+            );
 
             let write = inner
                 .db
@@ -296,8 +300,7 @@ impl DiskPrivateStateProvider {
                 let prefix = inner.account_hash.to_vec();
                 let to_rewrite = collect_envelope_rows(&ps_table, &prefix)?;
                 for (key, envelope) in to_rewrite {
-                    let plain =
-                        decrypt_envelope_with_cipher(&inner, &old_cached, &envelope)?;
+                    let plain = decrypt_envelope_with_cipher(&inner, &old_cached, &envelope)?;
                     let new_envelope = encrypt_value(&new_cipher, &plain);
                     ps_table
                         .insert(key.as_slice(), new_envelope.as_bytes())
@@ -309,8 +312,7 @@ impl DiskPrivateStateProvider {
                     .map_err(|e| disk_error("rotate open signing_keys", e))?;
                 let to_rewrite = collect_envelope_rows(&sk_table, &prefix)?;
                 for (key, envelope) in to_rewrite {
-                    let plain =
-                        decrypt_envelope_with_cipher(&inner, &old_cached, &envelope)?;
+                    let plain = decrypt_envelope_with_cipher(&inner, &old_cached, &envelope)?;
                     let new_envelope = encrypt_value(&new_cipher, &plain);
                     sk_table
                         .insert(key.as_slice(), new_envelope.as_bytes())
@@ -326,9 +328,7 @@ impl DiskPrivateStateProvider {
                 )
                 .map_err(|e| disk_error("rotate write salt", e))?;
             }
-            write
-                .commit()
-                .map_err(|e| disk_error("rotate commit", e))?;
+            write.commit().map_err(|e| disk_error("rotate commit", e))?;
             *cache = Some(CachedCipher {
                 cipher: new_cipher,
                 salt: new_salt,
@@ -419,9 +419,7 @@ pub(crate) fn load_or_init_salt_for_account(
                 .map_err(|e| disk_error("write salt", e))?;
         }
     }
-    write
-        .commit()
-        .map_err(|e| disk_error("commit meta", e))?;
+    write.commit().map_err(|e| disk_error("commit meta", e))?;
     Ok(existing_salt.unwrap_or(salt))
 }
 
@@ -498,9 +496,7 @@ impl PrivateStateProvider for DiskPrivateStateProvider {
                     .insert(key.as_slice(), envelope.as_bytes())
                     .map_err(|e| disk_error("set insert", e))?;
             }
-            write
-                .commit()
-                .map_err(|e| disk_error("set commit", e))?;
+            write.commit().map_err(|e| disk_error("set commit", e))?;
             Ok(())
         })
         .await
@@ -555,9 +551,7 @@ impl PrivateStateProvider for DiskPrivateStateProvider {
                     .remove(key.as_slice())
                     .map_err(|e| disk_error("remove delete", e))?;
             }
-            write
-                .commit()
-                .map_err(|e| disk_error("remove commit", e))?;
+            write.commit().map_err(|e| disk_error("remove commit", e))?;
             Ok(())
         })
         .await
@@ -582,9 +576,7 @@ impl PrivateStateProvider for DiskPrivateStateProvider {
                         .map_err(|e| disk_error("clear delete", e))?;
                 }
             }
-            write
-                .commit()
-                .map_err(|e| disk_error("clear commit", e))?;
+            write.commit().map_err(|e| disk_error("clear commit", e))?;
             Ok(())
         })
         .await
@@ -736,10 +728,7 @@ impl PrivateStateProvider for DiskPrivateStateProvider {
                 .map_err(|e| disk_error("export open_table", e))?;
             let prefix = ps_scope_prefix(&inner.account_hash, &address);
             let mut states: HashMap<String, String> = HashMap::new();
-            for entry in table
-                .iter()
-                .map_err(|e| disk_error("export iter", e))?
-            {
+            for entry in table.iter().map_err(|e| disk_error("export iter", e))? {
                 let (k, v) = entry.map_err(|e| disk_error("export entry", e))?;
                 let key_bytes = k.value();
                 if !key_bytes.starts_with(&prefix) {
@@ -774,12 +763,11 @@ impl PrivateStateProvider for DiskPrivateStateProvider {
                 state_count: states.len(),
                 states,
             };
-            let payload_json = serde_json::to_string(&payload).map_err(|e| {
-                ContractRuntimeError::Provider {
+            let payload_json =
+                serde_json::to_string(&payload).map_err(|e| ContractRuntimeError::Provider {
                     provider: PROVIDER_NAME,
                     message: format!("serialize export payload: {e}"),
-                }
-            })?;
+                })?;
             let mut rng = rand::thread_rng();
             let cipher = Cipher::derive(&mut rng, &password);
             let envelope = cipher.encrypt(&mut rng, &payload_json);
@@ -881,8 +869,7 @@ impl PrivateStateProvider for DiskPrivateStateProvider {
                     .open_table(PRIVATE_STATES_TABLE)
                     .map_err(|e| disk_error("import open_table_w", e))?;
                 for (id_str, hex_bytes) in &payload.states {
-                    let bytes =
-                        hex::decode(hex_bytes).map_err(|_| decrypt_failed_error())?;
+                    let bytes = hex::decode(hex_bytes).map_err(|_| decrypt_failed_error())?;
                     let key = ps_key(
                         &inner.account_hash,
                         &address,
@@ -913,9 +900,7 @@ impl PrivateStateProvider for DiskPrivateStateProvider {
                         .map_err(|e| disk_error("import insert", e))?;
                 }
             }
-            write
-                .commit()
-                .map_err(|e| disk_error("import commit", e))?;
+            write.commit().map_err(|e| disk_error("import commit", e))?;
             Ok(ImportPrivateStatesResult {
                 imported,
                 skipped,
@@ -960,8 +945,7 @@ impl PrivateStateProvider for DiskPrivateStateProvider {
                 if addr_bytes.len() != 32 {
                     continue;
                 }
-                let envelope =
-                    std::str::from_utf8(v.value()).map_err(|_| corruption_error())?;
+                let envelope = std::str::from_utf8(v.value()).map_err(|_| corruption_error())?;
                 let plain = decrypt_envelope_with_cipher(&inner, &cached, envelope)?;
                 keys.insert(hex::encode(addr_bytes), hex::encode(&plain));
             }
@@ -986,12 +970,11 @@ impl PrivateStateProvider for DiskPrivateStateProvider {
                 key_count: keys.len(),
                 keys,
             };
-            let payload_json = serde_json::to_string(&payload).map_err(|e| {
-                ContractRuntimeError::Provider {
+            let payload_json =
+                serde_json::to_string(&payload).map_err(|e| ContractRuntimeError::Provider {
                     provider: PROVIDER_NAME,
                     message: format!("serialize signing-key export payload: {e}"),
-                }
-            })?;
+                })?;
             let mut rng = rand::thread_rng();
             let cipher = Cipher::derive(&mut rng, &password);
             let envelope = cipher.encrypt(&mut rng, &payload_json);
@@ -1026,8 +1009,7 @@ impl PrivateStateProvider for DiskPrivateStateProvider {
             let payload_json = decrypt_export_envelope(&envelope, &salt_hex, &password)?;
             let payload: SigningKeyPayload =
                 serde_json::from_str(&payload_json).map_err(|_| decrypt_failed_error())?;
-            if payload.version != PAYLOAD_FORMAT_VERSION
-                || payload.keys.len() != payload.key_count
+            if payload.version != PAYLOAD_FORMAT_VERSION || payload.keys.len() != payload.key_count
             {
                 return Err(decrypt_failed_error());
             }
@@ -1118,9 +1100,7 @@ impl PrivateStateProvider for DiskPrivateStateProvider {
                         (true, ImportConflictStrategy::Error) => {
                             return Err(ContractRuntimeError::Provider {
                                 provider: PROVIDER_NAME,
-                                message: format!(
-                                    "conflict on signing key for address {addr_hex}"
-                                ),
+                                message: format!("conflict on signing key for address {addr_hex}"),
                             });
                         }
                         (false, _) => {
@@ -1194,10 +1174,7 @@ fn meta_format_version_key() -> Vec<u8> {
     vec![META_TAG_FORMAT_VERSION]
 }
 
-fn ps_scope_prefix(
-    account_hash: &[u8; ACCOUNT_HASH_LEN],
-    address: &ContractAddress,
-) -> Vec<u8> {
+fn ps_scope_prefix(account_hash: &[u8; ACCOUNT_HASH_LEN], address: &ContractAddress) -> Vec<u8> {
     let mut k = Vec::with_capacity(ACCOUNT_HASH_LEN + 32);
     k.extend_from_slice(account_hash);
     k.extend_from_slice(&address.0 .0);
@@ -1251,10 +1228,7 @@ where
     T: ReadableTable<&'static [u8], &'static [u8]>,
 {
     let mut out = Vec::new();
-    for entry in table
-        .iter()
-        .map_err(|e| disk_error("iter envelopes", e))?
-    {
+    for entry in table.iter().map_err(|e| disk_error("iter envelopes", e))? {
         let (k, v) = entry.map_err(|e| disk_error("entry envelopes", e))?;
         let kb = k.value();
         if !kb.starts_with(prefix) {
@@ -1522,10 +1496,7 @@ mod tests {
         let bob = make_provider(&dir, "bob", "TheQuickBrownFox-12345!");
         alice.set_contract_address(&addr(0x01)).await.unwrap();
         bob.set_contract_address(&addr(0x01)).await.unwrap();
-        alice
-            .set(&PrivateStateId::new("a"), vec![1])
-            .await
-            .unwrap();
+        alice.set(&PrivateStateId::new("a"), vec![1]).await.unwrap();
         bob.set(&PrivateStateId::new("b"), vec![2]).await.unwrap();
         alice.clear().await.unwrap();
         assert_eq!(alice.get(&PrivateStateId::new("a")).await.unwrap(), None);
@@ -1543,7 +1514,10 @@ mod tests {
         p.set(&PrivateStateId::new("ps"), b"payload".to_vec())
             .await
             .unwrap();
-        let migrated = p.rotate_password("AnotherStrongPassword!9999").await.unwrap();
+        let migrated = p
+            .rotate_password("AnotherStrongPassword!9999")
+            .await
+            .unwrap();
         assert!(migrated >= 1);
         assert_eq!(
             p.get(&PrivateStateId::new("ps")).await.unwrap(),

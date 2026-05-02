@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../widgets/responsive.dart';
+
 class WelcomeView extends StatelessWidget {
   const WelcomeView({super.key});
 
@@ -9,7 +11,8 @@ class WelcomeView extends StatelessWidget {
     final theme = Theme.of(context);
     return Scaffold(
       body: SafeArea(
-        child: Padding(
+        child: ResponsiveBody(
+          maxWidth: 480,
           padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,

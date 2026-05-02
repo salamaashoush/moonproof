@@ -1,9 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:moonproof_sdk/moonproof_sdk.dart';
 
+import '../state/address_book_state.dart';
 import '../state/error_messages.dart';
 import '../state/wallet_state.dart';
+import '../widgets/responsive.dart';
+import 'proving_prep_modal.dart';
+import 'send_confirm_sheet.dart';
 
 class SendView extends ConsumerStatefulWidget {
   const SendView({super.key});
@@ -26,6 +31,47 @@ class _SendViewState extends ConsumerState<SendView> {
     super.dispose();
   }
 
+  Future<void> _pickContact() async {
+    final entries = ref.read(scopedAddressBookProvider);
+    if (entries.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Address book is empty on this network')),
+      );
+      return;
+    }
+    final picked = await showModalBottomSheet<AddressBookEntry>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) {
+        return SafeArea(
+          child: ListView.separated(
+            shrinkWrap: true,
+            padding: const EdgeInsets.fromLTRB(0, 8, 0, 16),
+            itemCount: entries.length,
+            separatorBuilder: (_, _) => const Divider(height: 1),
+            itemBuilder: (_, i) {
+              final e = entries[i];
+              return ListTile(
+                leading: const CircleAvatar(child: Icon(Icons.person)),
+                title: Text(e.name),
+                subtitle: Text(
+                  e.bech32,
+                  style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                onTap: () => Navigator.of(ctx).pop(e),
+              );
+            },
+          ),
+        );
+      },
+    );
+    if (picked != null && mounted) {
+      setState(() => _to.text = picked.bech32);
+    }
+  }
+
   Future<void> _submit() async {
     setState(() {
       _busy = true;
@@ -34,8 +80,62 @@ class _SendViewState extends ConsumerState<SendView> {
     });
     try {
       final atomic = parseNightAmount(_amount.text);
+      final to = _to.text.trim();
+      if (to.isEmpty) {
+        setState(() {
+          _busy = false;
+          _error = 'recipient required';
+        });
+        return;
+      }
+
+      // Confirmation sheet — recap amount + recipient + balance
+      // delta before any work happens. Cancellation here means no
+      // proof generation, no submit.
+      final contacts = ref.read(scopedAddressBookProvider);
+      final contactName = lookupContactName(contacts, to);
+      final balances = ref.read(walletBalancesProvider).value;
+      if (!mounted) return;
+      final confirmed = await showSendConfirmSheet(
+        context,
+        recipientBech32: to,
+        contactName: contactName,
+        amountAtomic: atomic,
+        balances: balances,
+      );
+      if (!mounted) return;
+      if (!confirmed) {
+        setState(() => _busy = false);
+        return;
+      }
+
+      // First send of this session: pre-warm proving keys with a
+      // visible per-key checklist. Subsequent sends skip the modal —
+      // resolution is cached on disk so the actual prove path is
+      // fast.
+      final keysReady = ref.read(provingKeysReadyProvider);
+      if (!keysReady && mounted) {
+        final result = await showProvingPrepModal(
+          context,
+          expectedKeys: nativeSendKeyLocations(),
+        );
+        if (!mounted) return;
+        if (result.cancelled) {
+          setState(() => _busy = false);
+          return;
+        }
+        if (!result.ready) {
+          setState(() {
+            _busy = false;
+            _error = result.error ?? 'preparing proving keys failed';
+          });
+          return;
+        }
+        ref.read(provingKeysReadyProvider.notifier).state = true;
+      }
+
       final outcome = await ref.read(walletActionsProvider).send(
-            toBech32: _to.text.trim(),
+            toBech32: to,
             amountAtomic: atomic,
             waitMode: 'in-block',
           );
@@ -61,7 +161,8 @@ class _SendViewState extends ConsumerState<SendView> {
         leading: BackButton(onPressed: () => context.go('/home')),
       ),
       body: SafeArea(
-        child: Padding(
+        child: ResponsiveBody(
+          maxWidth: 560,
           padding: const EdgeInsets.all(24),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -82,9 +183,14 @@ class _SendViewState extends ConsumerState<SendView> {
               ),
               TextField(
                 controller: _to,
-                decoration: const InputDecoration(
+                decoration: InputDecoration(
                   labelText: 'Recipient address',
                   helperText: 'bech32m unshielded address (mn_addr_…)',
+                  suffixIcon: IconButton(
+                    tooltip: 'Pick from contacts',
+                    icon: const Icon(Icons.contacts),
+                    onPressed: _pickContact,
+                  ),
                 ),
                 autofocus: true,
               ),

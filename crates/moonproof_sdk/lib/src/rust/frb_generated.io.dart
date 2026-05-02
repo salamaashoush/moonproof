@@ -3,9 +3,14 @@
 
 // ignore_for_file: unused_import, unused_element, unnecessary_import, duplicate_ignore, invalid_use_of_internal_member, annotate_overrides, non_constant_identifier_names, curly_braces_in_flow_control_structures, prefer_const_literals_to_create_immutables, unused_field
 
+import 'api/activity.dart';
+import 'api/address_book.dart';
+import 'api/dev_console.dart';
+import 'api/diagnostics.dart';
 import 'api/indexer.dart';
 import 'api/keystore.dart';
 import 'api/prover.dart';
+import 'api/sync.dart';
 import 'api/wallet.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -94,10 +99,40 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   RustStreamSink<String> dco_decode_StreamSink_String_Sse(dynamic raw);
 
   @protected
+  RustStreamSink<DevLogEntry> dco_decode_StreamSink_dev_log_entry_Sse(
+    dynamic raw,
+  );
+
+  @protected
+  RustStreamSink<List<PendingTxEntryDto>>
+  dco_decode_StreamSink_list_pending_tx_entry_dto_Sse(dynamic raw);
+
+  @protected
+  RustStreamSink<List<TxHistoryEntryDto>>
+  dco_decode_StreamSink_list_tx_history_entry_dto_Sse(dynamic raw);
+
+  @protected
+  RustStreamSink<ProvingPrepEvent> dco_decode_StreamSink_proving_prep_event_Sse(
+    dynamic raw,
+  );
+
+  @protected
+  RustStreamSink<SyncEvent> dco_decode_StreamSink_sync_event_Sse(dynamic raw);
+
+  @protected
   String dco_decode_String(dynamic raw);
 
   @protected
+  AddressBookEntry dco_decode_address_book_entry(dynamic raw);
+
+  @protected
   bool dco_decode_bool(dynamic raw);
+
+  @protected
+  AddressBookEntry dco_decode_box_autoadd_address_book_entry(dynamic raw);
+
+  @protected
+  bool dco_decode_box_autoadd_bool(dynamic raw);
 
   @protected
   PlatformInt64 dco_decode_box_autoadd_i_64(dynamic raw);
@@ -106,7 +141,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   NetworkInfo dco_decode_box_autoadd_network_info(dynamic raw);
 
   @protected
+  ProvingBackend dco_decode_box_autoadd_proving_backend(dynamic raw);
+
+  @protected
   WalletBalances dco_decode_box_autoadd_wallet_balances(dynamic raw);
+
+  @protected
+  DevLogEntry dco_decode_dev_log_entry(dynamic raw);
+
+  @protected
+  Diagnostics dco_decode_diagnostics(dynamic raw);
+
+  @protected
+  int dco_decode_i_32(dynamic raw);
 
   @protected
   PlatformInt64 dco_decode_i_64(dynamic raw);
@@ -115,10 +162,22 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   KeystoreSummary dco_decode_keystore_summary(dynamic raw);
 
   @protected
+  List<String> dco_decode_list_String(dynamic raw);
+
+  @protected
+  List<AddressBookEntry> dco_decode_list_address_book_entry(dynamic raw);
+
+  @protected
   List<KeystoreSummary> dco_decode_list_keystore_summary(dynamic raw);
 
   @protected
   List<NetworkInfo> dco_decode_list_network_info(dynamic raw);
+
+  @protected
+  List<PendingTxEntryDto> dco_decode_list_pending_tx_entry_dto(dynamic raw);
+
+  @protected
+  Int32List dco_decode_list_prim_i_32_strict(dynamic raw);
 
   @protected
   List<int> dco_decode_list_prim_u_8_loose(dynamic raw);
@@ -127,10 +186,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw);
 
   @protected
+  List<TxHistoryEntryDto> dco_decode_list_tx_history_entry_dto(dynamic raw);
+
+  @protected
   NetworkInfo dco_decode_network_info(dynamic raw);
 
   @protected
   String? dco_decode_opt_String(dynamic raw);
+
+  @protected
+  AddressBookEntry? dco_decode_opt_box_autoadd_address_book_entry(dynamic raw);
+
+  @protected
+  bool? dco_decode_opt_box_autoadd_bool(dynamic raw);
 
   @protected
   PlatformInt64? dco_decode_opt_box_autoadd_i_64(dynamic raw);
@@ -142,7 +210,22 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   WalletBalances? dco_decode_opt_box_autoadd_wallet_balances(dynamic raw);
 
   @protected
+  PendingTxEntryDto dco_decode_pending_tx_entry_dto(dynamic raw);
+
+  @protected
+  ProvingBackend dco_decode_proving_backend(dynamic raw);
+
+  @protected
+  ProvingPrepEvent dco_decode_proving_prep_event(dynamic raw);
+
+  @protected
+  SyncEvent dco_decode_sync_event(dynamic raw);
+
+  @protected
   TransferOutcome dco_decode_transfer_outcome(dynamic raw);
+
+  @protected
+  TxHistoryEntryDto dco_decode_tx_history_entry_dto(dynamic raw);
 
   @protected
   int dco_decode_u_8(dynamic raw);
@@ -222,10 +305,48 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  RustStreamSink<DevLogEntry> sse_decode_StreamSink_dev_log_entry_Sse(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  RustStreamSink<List<PendingTxEntryDto>>
+  sse_decode_StreamSink_list_pending_tx_entry_dto_Sse(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  RustStreamSink<List<TxHistoryEntryDto>>
+  sse_decode_StreamSink_list_tx_history_entry_dto_Sse(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  RustStreamSink<ProvingPrepEvent> sse_decode_StreamSink_proving_prep_event_Sse(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  RustStreamSink<SyncEvent> sse_decode_StreamSink_sync_event_Sse(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   String sse_decode_String(SseDeserializer deserializer);
 
   @protected
+  AddressBookEntry sse_decode_address_book_entry(SseDeserializer deserializer);
+
+  @protected
   bool sse_decode_bool(SseDeserializer deserializer);
+
+  @protected
+  AddressBookEntry sse_decode_box_autoadd_address_book_entry(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  bool sse_decode_box_autoadd_bool(SseDeserializer deserializer);
 
   @protected
   PlatformInt64 sse_decode_box_autoadd_i_64(SseDeserializer deserializer);
@@ -234,15 +355,37 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   NetworkInfo sse_decode_box_autoadd_network_info(SseDeserializer deserializer);
 
   @protected
+  ProvingBackend sse_decode_box_autoadd_proving_backend(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   WalletBalances sse_decode_box_autoadd_wallet_balances(
     SseDeserializer deserializer,
   );
+
+  @protected
+  DevLogEntry sse_decode_dev_log_entry(SseDeserializer deserializer);
+
+  @protected
+  Diagnostics sse_decode_diagnostics(SseDeserializer deserializer);
+
+  @protected
+  int sse_decode_i_32(SseDeserializer deserializer);
 
   @protected
   PlatformInt64 sse_decode_i_64(SseDeserializer deserializer);
 
   @protected
   KeystoreSummary sse_decode_keystore_summary(SseDeserializer deserializer);
+
+  @protected
+  List<String> sse_decode_list_String(SseDeserializer deserializer);
+
+  @protected
+  List<AddressBookEntry> sse_decode_list_address_book_entry(
+    SseDeserializer deserializer,
+  );
 
   @protected
   List<KeystoreSummary> sse_decode_list_keystore_summary(
@@ -253,16 +396,37 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<NetworkInfo> sse_decode_list_network_info(SseDeserializer deserializer);
 
   @protected
+  List<PendingTxEntryDto> sse_decode_list_pending_tx_entry_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  Int32List sse_decode_list_prim_i_32_strict(SseDeserializer deserializer);
+
+  @protected
   List<int> sse_decode_list_prim_u_8_loose(SseDeserializer deserializer);
 
   @protected
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer);
 
   @protected
+  List<TxHistoryEntryDto> sse_decode_list_tx_history_entry_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   NetworkInfo sse_decode_network_info(SseDeserializer deserializer);
 
   @protected
   String? sse_decode_opt_String(SseDeserializer deserializer);
+
+  @protected
+  AddressBookEntry? sse_decode_opt_box_autoadd_address_book_entry(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  bool? sse_decode_opt_box_autoadd_bool(SseDeserializer deserializer);
 
   @protected
   PlatformInt64? sse_decode_opt_box_autoadd_i_64(SseDeserializer deserializer);
@@ -278,7 +442,26 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  PendingTxEntryDto sse_decode_pending_tx_entry_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ProvingBackend sse_decode_proving_backend(SseDeserializer deserializer);
+
+  @protected
+  ProvingPrepEvent sse_decode_proving_prep_event(SseDeserializer deserializer);
+
+  @protected
+  SyncEvent sse_decode_sync_event(SseDeserializer deserializer);
+
+  @protected
   TransferOutcome sse_decode_transfer_outcome(SseDeserializer deserializer);
+
+  @protected
+  TxHistoryEntryDto sse_decode_tx_history_entry_dto(
+    SseDeserializer deserializer,
+  );
 
   @protected
   int sse_decode_u_8(SseDeserializer deserializer);
@@ -294,9 +477,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   WalletBalances sse_decode_wallet_balances(SseDeserializer deserializer);
-
-  @protected
-  int sse_decode_i_32(SseDeserializer deserializer);
 
   @protected
   void sse_encode_AnyhowException(
@@ -374,10 +554,55 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_StreamSink_dev_log_entry_Sse(
+    RustStreamSink<DevLogEntry> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_StreamSink_list_pending_tx_entry_dto_Sse(
+    RustStreamSink<List<PendingTxEntryDto>> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_StreamSink_list_tx_history_entry_dto_Sse(
+    RustStreamSink<List<TxHistoryEntryDto>> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_StreamSink_proving_prep_event_Sse(
+    RustStreamSink<ProvingPrepEvent> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_StreamSink_sync_event_Sse(
+    RustStreamSink<SyncEvent> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_String(String self, SseSerializer serializer);
 
   @protected
+  void sse_encode_address_book_entry(
+    AddressBookEntry self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_bool(bool self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_address_book_entry(
+    AddressBookEntry self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_bool(bool self, SseSerializer serializer);
 
   @protected
   void sse_encode_box_autoadd_i_64(
@@ -392,10 +617,25 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_proving_backend(
+    ProvingBackend self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_wallet_balances(
     WalletBalances self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_dev_log_entry(DevLogEntry self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_diagnostics(Diagnostics self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_i_32(int self, SseSerializer serializer);
 
   @protected
   void sse_encode_i_64(PlatformInt64 self, SseSerializer serializer);
@@ -403,6 +643,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_keystore_summary(
     KeystoreSummary self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_String(List<String> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_address_book_entry(
+    List<AddressBookEntry> self,
     SseSerializer serializer,
   );
 
@@ -419,6 +668,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_pending_tx_entry_dto(
+    List<PendingTxEntryDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_prim_i_32_strict(
+    Int32List self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_prim_u_8_loose(List<int> self, SseSerializer serializer);
 
   @protected
@@ -428,10 +689,25 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_tx_history_entry_dto(
+    List<TxHistoryEntryDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_network_info(NetworkInfo self, SseSerializer serializer);
 
   @protected
   void sse_encode_opt_String(String? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_address_book_entry(
+    AddressBookEntry? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_bool(bool? self, SseSerializer serializer);
 
   @protected
   void sse_encode_opt_box_autoadd_i_64(
@@ -452,8 +728,35 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_pending_tx_entry_dto(
+    PendingTxEntryDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_proving_backend(
+    ProvingBackend self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_proving_prep_event(
+    ProvingPrepEvent self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_sync_event(SyncEvent self, SseSerializer serializer);
+
+  @protected
   void sse_encode_transfer_outcome(
     TransferOutcome self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_tx_history_entry_dto(
+    TxHistoryEntryDto self,
     SseSerializer serializer,
   );
 
@@ -477,9 +780,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     WalletBalances self,
     SseSerializer serializer,
   );
-
-  @protected
-  void sse_encode_i_32(int self, SseSerializer serializer);
 }
 
 // Section: wire_class

@@ -31,3 +31,5 @@ tracing.workspace = true
 parking_lot.workspace = true
 lru.workspace = true
 hex.workspace = true
+reqwest = { workspace = true }
+async-trait.workspace = true

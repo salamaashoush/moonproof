@@ -8,6 +8,7 @@ import 'package:moonproof_sdk/moonproof_sdk.dart';
 
 import '../state/error_messages.dart';
 import '../state/wallet_state.dart';
+import '../widgets/responsive.dart';
 import 'configure_midnight_step.dart';
 
 /// Lace-style 3-step Create flow:
@@ -166,7 +167,8 @@ class _CreateWalletViewState extends ConsumerState<CreateWalletView> {
         leading: BackButton(onPressed: _onBack),
       ),
       body: SafeArea(
-        child: Padding(
+        child: ResponsiveBody(
+          maxWidth: 720,
           padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,

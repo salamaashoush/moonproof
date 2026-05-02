@@ -11,10 +11,9 @@ use crate::cli::{
     HardwareDevice, ImportSource, PubkeyFormat, Scope, ScopeQuery, TableJson, WalletAccountAddArgs,
     WalletAccountArgs, WalletAccountCommand, WalletAccountListArgs, WalletAccountRemoveArgs,
     WalletAccountShowArgs, WalletAddressArgs, WalletArgs, WalletBalanceArgs, WalletCoinsArgs,
-    WalletCommand, WalletDeleteArgs, WalletExportPubkeysArgs, WalletHistoryArgs,
-    WalletImportArgs, WalletListArgs, WalletLockArgs, WalletNewArgs, WalletPendingArgs,
-    WalletRegisterDustArgs, WalletRenameArgs, WalletShowArgs, WalletSyncArgs,
-    WalletTransferArgs, WalletUnlockArgs,
+    WalletCommand, WalletDeleteArgs, WalletExportPubkeysArgs, WalletHistoryArgs, WalletImportArgs,
+    WalletListArgs, WalletLockArgs, WalletNewArgs, WalletPendingArgs, WalletRegisterDustArgs,
+    WalletRenameArgs, WalletShowArgs, WalletSyncArgs, WalletTransferArgs, WalletUnlockArgs,
 };
 use crate::config::{edit as config_edit, paths as config_paths, resolver};
 use crate::wallet::{paths, prompt};
@@ -283,10 +282,17 @@ fn import_hardware(_device: Option<HardwareDevice>) -> Result<()> {
     )
 }
 
+const MNEMONIC_ENV: &str = "MOONPROOF_MNEMONIC";
+
 fn import_mnemonic(args: &WalletImportArgs) -> Result<()> {
-    let phrase =
-        rpassword::prompt_password(format!("BIP39 mnemonic for keystore '{}': ", args.name))
-            .context("reading mnemonic")?;
+    let phrase = match std::env::var(MNEMONIC_ENV) {
+        Ok(s) if !s.is_empty() => s,
+        _ => rpassword::prompt_password(format!(
+            "BIP39 mnemonic for keystore '{}': ",
+            args.name
+        ))
+        .context("reading mnemonic")?,
+    };
     let seed_secret =
         seed::seed_from_mnemonic(phrase.trim()).map_err(|e| anyhow::anyhow!("{e}"))?;
     seal_imported_seed(&args.name, args.scope, args.cache_in_keychain, seed_secret)
@@ -1193,7 +1199,6 @@ mod tests {
 // `rm <project>/.moonproof/private-state.redb` (deletes the whole
 // store) or the future `wallet reset` command.
 
-
 // ===================================================================
 // Wallet sync — drain indexer + persist a snapshot
 // ===================================================================
@@ -1253,8 +1258,8 @@ async fn sync_wallet_cmd(args: WalletSyncArgs, no_keychain: bool) -> Result<()> 
     // `store.save` below — the cmd reports byte counts the auto-path
     // hides.
     let synced = chain::sync_wallet_fresh(&session).await?;
-    let snapshot = WalletSnapshot::capture(&synced.facade)
-        .with_context(|| "capturing wallet snapshot")?;
+    let snapshot =
+        WalletSnapshot::capture(&synced.facade).with_context(|| "capturing wallet snapshot")?;
     let written = store
         .save(&snapshot)
         .await
@@ -1397,7 +1402,10 @@ async fn pending_cmd(args: WalletPendingArgs, no_keychain: bool) -> Result<()> {
         println!("(no pending-tx entries at {})", db_path.display());
         return Ok(());
     }
-    println!("{:<66} {:<16} {:<22} ttl", "tx_hash", "status", "submitted_at_ms");
+    println!(
+        "{:<66} {:<16} {:<22} ttl",
+        "tx_hash", "status", "submitted_at_ms"
+    );
     for e in entries {
         let status = match e.result.as_ref().map(|r| r.status) {
             None => "PENDING".to_owned(),
@@ -1470,7 +1478,10 @@ async fn history_cmd(args: WalletHistoryArgs, no_keychain: bool) -> Result<()> {
         println!("(no tx-history entries at {})", db_path.display());
         return Ok(());
     }
-    println!("{:<66} {:<8} {:<22} fees", "tx_hash", "status", "timestamp_ms");
+    println!(
+        "{:<66} {:<8} {:<22} fees",
+        "tx_hash", "status", "timestamp_ms"
+    );
     for e in entries {
         let ts = e
             .timestamp_ms

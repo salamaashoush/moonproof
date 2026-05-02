@@ -22,6 +22,7 @@
 
 mod engine;
 mod error;
+mod http_provider;
 mod provider;
 mod resolver;
 mod versioned;
@@ -29,6 +30,7 @@ mod versioned_ir;
 
 pub use engine::{ProofResult, ProverEngine};
 pub use error::ProverError;
+pub use http_provider::HttpProvingProvider;
 pub use provider::EngineProvingProvider;
 pub use resolver::BuiltinResolver;
 pub use versioned::{ProofPreimageVersioned, ProofVersioned};

@@ -15,8 +15,7 @@ fn fixture_ir(name: &str) -> RuntimeIr {
     p.push("../test-fixtures/contracts");
     p.push(name);
     p.push("runtime-ir.cbor");
-    moonproof_runtime_ir::from_path(&p)
-        .unwrap_or_else(|e| panic!("loading {}: {e}", p.display()))
+    moonproof_runtime_ir::from_path(&p).unwrap_or_else(|e| panic!("loading {}: {e}", p.display()))
 }
 
 fn render_circuits(name: &str) -> String {

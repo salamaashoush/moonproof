@@ -5,10 +5,15 @@ import 'package:moonproof_sdk/moonproof_sdk.dart';
 
 import '../state/error_messages.dart';
 import '../state/wallet_state.dart';
+import '../widgets/responsive.dart';
 
 /// Lace-style top bar: app logo + Midnight badge, active network
 /// pill, sync status + resync icon, Receive / Send buttons, wallet
 /// switcher dropdown.
+///
+/// Adapts to width. Compact (< 600px): badge text hides, sync label
+/// hides, Receive / Send become icon-only, wallet switcher shows
+/// avatar+caret only. Medium / desktop: full layout.
 class HomeTopBar extends ConsumerWidget implements PreferredSizeWidget {
   const HomeTopBar({super.key, required this.activeWalletName});
 
@@ -21,13 +26,18 @@ class HomeTopBar extends ConsumerWidget implements PreferredSizeWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final network = ref.watch(selectedNetworkProvider);
-    final online = ref.watch(sessionOnlineProvider);
+    final wsOpen = ref.watch(sessionOnlineProvider);
     final balances = ref.watch(walletBalancesProvider);
-    final syncing = balances is AsyncLoading;
+    final status = ref.watch(walletSyncStatusProvider);
+    final online = wsOpen && status == 'online';
+    final reconnecting = status == 'reconnecting';
+    final syncing = !reconnecting &&
+        (balances is AsyncLoading || status == 'connecting');
+    final compact = isCompact(context);
 
     return Container(
       height: 64,
-      padding: const EdgeInsets.symmetric(horizontal: 16),
+      padding: EdgeInsets.symmetric(horizontal: compact ? 8 : 16),
       decoration: BoxDecoration(
         color: theme.colorScheme.surface,
         border: Border(
@@ -36,44 +46,59 @@ class HomeTopBar extends ConsumerWidget implements PreferredSizeWidget {
       ),
       child: Row(
         children: [
-          _MidnightBadge(),
-          const SizedBox(width: 8),
+          _MidnightBadge(compact: compact),
+          SizedBox(width: compact ? 4 : 8),
           _NetworkPill(
             network: network,
             onTap: () => _showNetworkPicker(context, ref),
           ),
-          const SizedBox(width: 12),
+          SizedBox(width: compact ? 6 : 12),
           _SyncStatus(
             online: online,
             syncing: syncing,
-            onResync: online && !syncing
-                ? () => ref.read(walletBalancesProvider.notifier).sync()
+            reconnecting: reconnecting,
+            compact: compact,
+            onResync: !syncing
+                ? () => ref.read(walletBalancesProvider.notifier).refresh()
                 : null,
           ),
           const Spacer(),
-          OutlinedButton.icon(
-            onPressed: () => context.go('/home/receive'),
-            icon: const Icon(Icons.arrow_downward, size: 16),
-            label: const Text('Receive'),
-            style: OutlinedButton.styleFrom(
-              minimumSize: const Size(0, 36),
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              textStyle: const TextStyle(fontWeight: FontWeight.w500),
+          if (compact) ...[
+            IconButton(
+              tooltip: 'Receive',
+              icon: const Icon(Icons.arrow_downward),
+              onPressed: () => context.go('/home/receive'),
             ),
-          ),
-          const SizedBox(width: 8),
-          FilledButton.icon(
-            onPressed: online ? () => context.go('/home/send') : null,
-            icon: const Icon(Icons.arrow_upward, size: 16),
-            label: const Text('Send'),
-            style: FilledButton.styleFrom(
-              minimumSize: const Size(0, 36),
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              textStyle: const TextStyle(fontWeight: FontWeight.w500),
+            IconButton(
+              tooltip: 'Send',
+              icon: const Icon(Icons.arrow_upward),
+              onPressed: online ? () => context.go('/home/send') : null,
             ),
-          ),
-          const SizedBox(width: 12),
-          _WalletSwitcher(activeName: activeWalletName),
+          ] else ...[
+            OutlinedButton.icon(
+              onPressed: () => context.go('/home/receive'),
+              icon: const Icon(Icons.arrow_downward, size: 16),
+              label: const Text('Receive'),
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size(0, 36),
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                textStyle: const TextStyle(fontWeight: FontWeight.w500),
+              ),
+            ),
+            const SizedBox(width: 8),
+            FilledButton.icon(
+              onPressed: online ? () => context.go('/home/send') : null,
+              icon: const Icon(Icons.arrow_upward, size: 16),
+              label: const Text('Send'),
+              style: FilledButton.styleFrom(
+                minimumSize: const Size(0, 36),
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                textStyle: const TextStyle(fontWeight: FontWeight.w500),
+              ),
+            ),
+          ],
+          SizedBox(width: compact ? 4 : 12),
+          _WalletSwitcher(activeName: activeWalletName, compact: compact),
         ],
       ),
     );
@@ -81,11 +106,17 @@ class HomeTopBar extends ConsumerWidget implements PreferredSizeWidget {
 }
 
 class _MidnightBadge extends StatelessWidget {
+  const _MidnightBadge({this.compact = false});
+  final bool compact;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      padding: EdgeInsets.symmetric(
+        horizontal: compact ? 8 : 12,
+        vertical: 6,
+      ),
       decoration: BoxDecoration(
         color: theme.colorScheme.surfaceContainerHighest,
         borderRadius: BorderRadius.circular(20),
@@ -105,11 +136,13 @@ class _MidnightBadge extends StatelessWidget {
             ),
             child: Icon(Icons.nights_stay_rounded, size: 12, color: theme.colorScheme.onPrimary),
           ),
-          const SizedBox(width: 8),
-          const Text(
-            'Midnight',
-            style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
-          ),
+          if (!compact) ...[
+            const SizedBox(width: 8),
+            const Text(
+              'Midnight',
+              style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+            ),
+          ],
         ],
       ),
     );
@@ -146,20 +179,26 @@ class _SyncStatus extends StatelessWidget {
   const _SyncStatus({
     required this.online,
     required this.syncing,
+    required this.reconnecting,
     required this.onResync,
+    this.compact = false,
   });
   final bool online;
   final bool syncing;
+  final bool reconnecting;
+  final bool compact;
   final VoidCallback? onResync;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final (color, label) = syncing
-        ? (theme.colorScheme.tertiary, 'Syncing…')
-        : online
-            ? (Colors.greenAccent.shade400, 'Wallet synced')
-            : (theme.colorScheme.outline, 'Offline');
+    final (color, label) = reconnecting
+        ? (theme.colorScheme.error, 'Sync error')
+        : syncing
+            ? (theme.colorScheme.tertiary, 'Syncing…')
+            : online
+                ? (Colors.greenAccent.shade400, 'Wallet synced')
+                : (theme.colorScheme.outline, 'Offline');
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -168,11 +207,13 @@ class _SyncStatus extends StatelessWidget {
           height: 8,
           decoration: BoxDecoration(color: color, shape: BoxShape.circle),
         ),
-        const SizedBox(width: 6),
-        Text(
-          label,
-          style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant),
-        ),
+        if (!compact) ...[
+          const SizedBox(width: 6),
+          Text(
+            label,
+            style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant),
+          ),
+        ],
         const SizedBox(width: 4),
         IconButton(
           icon: syncing
@@ -181,11 +222,15 @@ class _SyncStatus extends StatelessWidget {
                   height: 14,
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
-              : const Icon(Icons.refresh, size: 16),
+              : Icon(
+                  reconnecting ? Icons.sync_problem_outlined : Icons.refresh,
+                  size: 16,
+                  color: reconnecting ? theme.colorScheme.error : null,
+                ),
           onPressed: onResync,
           padding: EdgeInsets.zero,
           constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-          tooltip: 'Sync now',
+          tooltip: reconnecting ? 'Retry sync' : 'Sync now',
         ),
       ],
     );
@@ -193,13 +238,14 @@ class _SyncStatus extends StatelessWidget {
 }
 
 class _WalletSwitcher extends ConsumerWidget {
-  const _WalletSwitcher({required this.activeName});
+  const _WalletSwitcher({required this.activeName, this.compact = false});
   final String activeName;
+  final bool compact;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
-    final wallets = ref.watch(walletListProvider).valueOrNull ?? const [];
+    final wallets = ref.watch(walletListProvider).value ?? const [];
     return PopupMenuButton<String>(
       tooltip: 'Switch wallet',
       offset: const Offset(0, 44),
@@ -265,7 +311,10 @@ class _WalletSwitcher extends ConsumerWidget {
         return items;
       },
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        padding: EdgeInsets.symmetric(
+          horizontal: compact ? 8 : 10,
+          vertical: 6,
+        ),
         decoration: BoxDecoration(
           color: theme.colorScheme.primaryContainer.withValues(alpha: 0.4),
           borderRadius: BorderRadius.circular(20),
@@ -279,15 +328,17 @@ class _WalletSwitcher extends ConsumerWidget {
               size: 16,
               color: theme.colorScheme.primary,
             ),
-            const SizedBox(width: 8),
-            Text(
-              activeName,
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                color: theme.colorScheme.primary,
+            if (!compact) ...[
+              const SizedBox(width: 8),
+              Text(
+                activeName,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: theme.colorScheme.primary,
+                ),
               ),
-            ),
+            ],
             const SizedBox(width: 4),
             Icon(Icons.expand_more, size: 16, color: theme.colorScheme.primary),
           ],
@@ -418,7 +469,9 @@ Future<void> _showSwitchUnlockSheet(
   await showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
-    showDragHandle: true,
+    isDismissible: false,
+    enableDrag: false,
+    showDragHandle: false,
     builder: (ctx) => Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
       child: _SwitchUnlockSheet(targetName: name),
@@ -497,15 +550,30 @@ class _SwitchUnlockSheetState extends ConsumerState<_SwitchUnlockSheet> {
             ),
           ],
           const SizedBox(height: 16),
-          FilledButton(
-            onPressed: _busy ? null : _submit,
-            child: _busy
-                ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Text('Unlock'),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: _busy
+                      ? null
+                      : () => Navigator.of(context).pop(),
+                  child: const Text('Cancel'),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: FilledButton(
+                  onPressed: _busy ? null : _submit,
+                  child: _busy
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Text('Unlock'),
+                ),
+              ),
+            ],
           ),
         ],
       ),

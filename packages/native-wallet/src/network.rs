@@ -31,9 +31,12 @@ pub struct NetworkConfig {
     /// Substrate node WebSocket endpoint, e.g.
     /// `wss://rpc.preview.midnight.network`.
     pub node_ws: String,
-    /// Optional remote proof-server URL. Local in-process proving is
-    /// the default; pass `Some(...)` to route through a remote.
+    /// Default LOCAL proof-server URL (typically
+    /// `http://127.0.0.1:6300` for the dev-loop harness).
     pub proof_server_url: Option<String>,
+    /// Official REMOTE proof-server URL hosted by the network
+    /// operator; `None` for `localdev`.
+    pub proof_server_remote_url: Option<String>,
     /// `NetworkId` the wallet stamps onto outgoing transactions.
     pub network_id: NetworkId,
     /// Canonical chain family label (`"mainnet"`, `"preprod"`,
@@ -49,6 +52,7 @@ impl From<RustNetworkConfig> for NetworkConfig {
             indexer_http: c.indexer_http,
             node_ws: c.node_ws,
             proof_server_url: c.proof_server_url,
+            proof_server_remote_url: c.proof_server_remote_url,
             network_id: c.network_id.into(),
             chain_kind: c.chain_kind,
         }
@@ -62,6 +66,7 @@ impl From<NetworkConfig> for RustNetworkConfig {
             indexer_http: c.indexer_http,
             node_ws: c.node_ws,
             proof_server_url: c.proof_server_url,
+            proof_server_remote_url: c.proof_server_remote_url,
             network_id: c.network_id.into(),
             chain_kind: c.chain_kind,
         }

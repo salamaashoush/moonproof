@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/legacy.dart';
 import 'package:moonproof_sdk/moonproof_sdk.dart';
 
 /// Built-in Midnight network presets, sourced from the SDK (single
@@ -38,7 +39,7 @@ class CustomNetworksNotifier extends AsyncNotifier<List<NetworkInfo>> {
 /// Combined list — built-in presets first, then user-saved custom
 /// entries. UIs render this directly.
 final allNetworksProvider = Provider<List<NetworkInfo>>((ref) {
-  final custom = ref.watch(customNetworksProvider).valueOrNull ?? const [];
+  final custom = ref.watch(customNetworksProvider).value ?? const [];
   return [...builtinNetworkPresets, ...custom];
 });
 
@@ -113,6 +114,18 @@ final selectedNetworkProvider = StateProvider<NetworkInfo>((ref) {
   return defaultLocalDevNetwork();
 });
 
+/// `true` once the proving keys have been pre-warmed at least once
+/// for the active session. Lets the SendView skip the
+/// `prepare_native_send_proving` modal on subsequent sends — the
+/// keys live in the on-disk cache, so re-running the resolver is
+/// fast but unnecessary.
+final provingKeysReadyProvider = StateProvider.autoDispose<bool>((ref) {
+  // Resets when the session changes (autoDispose) — fresh unlock,
+  // fresh prep cycle.
+  ref.watch(activeSessionProvider);
+  return false;
+});
+
 /// Cached snapshot of the active session's addresses. Lazy — fetched
 /// the first time a screen reads it after unlock.
 final activeAddressesProvider = FutureProvider<WalletAddresses?>((ref) async {
@@ -121,27 +134,149 @@ final activeAddressesProvider = FutureProvider<WalletAddresses?>((ref) async {
   return sessionAddresses(session: session);
 });
 
-/// Live balances for the active session. Kicks off a sync the first
-/// time a screen reads it; subsequent reads return cached values
-/// until `walletSyncProvider.refresh()` runs.
-final walletBalancesProvider = AsyncNotifierProvider<WalletBalancesNotifier, WalletBalances?>(
+/// Reactive sync stream for the active session. Drives both
+/// [walletBalancesProvider] and [walletSyncStatusProvider] —
+/// `Stream<SyncEvent>` from the SDK pushes balance + status + progress
+/// frames as the indexer ticks; the providers split the stream by
+/// `event.kind` so widgets watch only what they need.
+///
+/// `autoDispose` so the long-lived Rust task closes when no widget
+/// is listening (the next `sink.add` returns Err and the loop
+/// exits). When a wallet locks, the stream provider rebuilds
+/// against `null` and yields the empty stream, which the Rust task
+/// notices via the dropped Dart subscription.
+final _syncEventsStreamProvider =
+    StreamProvider.autoDispose<SyncEvent>((ref) {
+  final session = ref.watch(activeSessionProvider);
+  if (session == null) {
+    return const Stream<SyncEvent>.empty();
+  }
+  return sessionSubscribeSyncEvents(session: session);
+});
+
+/// Latest balances from the reactive sync stream. `null` while the
+/// session is locked or before the first balance frame lands.
+final walletBalancesProvider = NotifierProvider<WalletBalancesNotifier, AsyncValue<WalletBalances?>>(
   WalletBalancesNotifier.new,
 );
 
-class WalletBalancesNotifier extends AsyncNotifier<WalletBalances?> {
+class WalletBalancesNotifier extends Notifier<AsyncValue<WalletBalances?>> {
+  /// Last balance we surfaced. Held as a Notifier field so non-balance
+  /// frames (status / progress) don't blank the UI — Riverpod
+  /// disallows reading `state` from inside `build()`, so we keep the
+  /// prior value here instead.
+  WalletBalances? _last;
+
   @override
-  Future<WalletBalances?> build() async {
+  AsyncValue<WalletBalances?> build() {
     final session = ref.watch(activeSessionProvider);
-    if (session == null) return null;
-    return sessionCachedBalances(session: session);
+    if (session == null) {
+      _last = null;
+      return const AsyncData(null);
+    }
+    final ev = ref.watch(_syncEventsStreamProvider);
+    if (ev is AsyncError) {
+      return AsyncError(
+        (ev as AsyncError).error,
+        (ev as AsyncError).stackTrace,
+      );
+    }
+    final value = ev.value;
+    if (value == null) {
+      return _last == null ? const AsyncLoading() : AsyncData(_last);
+    }
+    if (value.kind == 'balances') {
+      _last = WalletBalances(
+        nightAvailableAtomic: value.nightAtomic ?? '0',
+        dustAvailableAtomic: value.dustAtomic ?? '0',
+      );
+      return AsyncData(_last);
+    }
+    // `failed` frame with no prior balance: don't leave UI stuck on
+    // an infinite spinner. Render dashes instead — the dedicated
+    // sync-error banner already shows the cause.
+    if (value.kind == 'failed' && _last == null) {
+      return const AsyncData(null);
+    }
+    // Non-balance frame — keep prior cache.
+    return _last == null ? const AsyncLoading() : AsyncData(_last);
   }
 
-  /// Force a sync and update state with the fresh balances.
-  Future<void> sync() async {
-    final session = ref.read(activeSessionProvider);
-    if (session == null) return;
-    state = const AsyncLoading();
-    state = await AsyncValue.guard(() => sessionSyncNow(session: session));
+  /// Cosmetic refresh trigger — the underlying stream polls on its
+  /// own cadence, but this lets the user force a rebuild of the
+  /// stream provider (which kicks the Rust loop awake).
+  void refresh() {
+    ref.invalidate(_syncEventsStreamProvider);
+  }
+}
+
+/// High-level sync status: `'online'` | `'offline'` | `'reconnecting'`.
+/// Derived from the latest `SyncEvent` with `kind == 'status'` plus
+/// a fallback to `'offline'` while the session is locked.
+final walletSyncStatusProvider = Provider<String>((ref) {
+  final session = ref.watch(activeSessionProvider);
+  if (session == null) return 'offline';
+  final ev = ref.watch(_syncEventsStreamProvider);
+  final value = ev.value;
+  if (value == null) return 'connecting';
+  if (value.kind == 'status') return value.status ?? 'offline';
+  // Implicit online: a balances/progress frame just landed.
+  return 'online';
+});
+
+/// Latest sync progress frame. `null` until the first `progress`
+/// event lands.
+final walletSyncProgressProvider = Provider<SyncEvent?>((ref) {
+  final session = ref.watch(activeSessionProvider);
+  if (session == null) return null;
+  final ev = ref.watch(_syncEventsStreamProvider);
+  final value = ev.value;
+  if (value == null) return null;
+  if (value.kind == 'progress') return value;
+  return null;
+});
+
+/// Last sync failure surfaced by the reactive sync stream. Cleared
+/// on the next successful balances/progress frame. Watched by Home
+/// to show a dismissible error banner.
+final walletSyncErrorProvider =
+    NotifierProvider<WalletSyncErrorNotifier, String?>(
+  WalletSyncErrorNotifier.new,
+);
+
+class WalletSyncErrorNotifier extends Notifier<String?> {
+  String? _last;
+
+  @override
+  String? build() {
+    final session = ref.watch(activeSessionProvider);
+    if (session == null) {
+      _last = null;
+      return null;
+    }
+    final ev = ref.watch(_syncEventsStreamProvider);
+    if (ev is AsyncError) {
+      _last = (ev as AsyncError).error.toString();
+      return _last;
+    }
+    final value = ev.value;
+    if (value == null) return _last;
+    if (value.kind == 'failed') {
+      _last = value.error ?? 'sync failed';
+      return _last;
+    }
+    if (value.kind == 'balances' || value.kind == 'progress') {
+      _last = null;
+      return null;
+    }
+    return _last;
+  }
+
+  /// Dismiss the current banner. Stays cleared until the next failed
+  /// frame.
+  void dismiss() {
+    _last = null;
+    state = null;
   }
 }
 
@@ -155,9 +290,11 @@ class WalletActions {
 
   final Ref _ref;
 
-  /// Unlock a keystore — does NOT open the node WebSocket. UI lands
-  /// on Home immediately; user explicitly triggers `connect` when
-  /// they want sync / send.
+  /// Unlock a keystore + open the node WebSocket. Connect runs in
+  /// the background — UI lands on Home immediately, sync status
+  /// pill flips to "online" once the WS is up. A connect failure
+  /// flips `sessionOnlineProvider` to `false`; the user can retry
+  /// from the network picker.
   Future<void> unlock({
     required String name,
     required String password,
@@ -173,6 +310,21 @@ class WalletActions {
     _ref.read(activeWalletNameProvider.notifier).state = name;
     _ref.read(sessionOnlineProvider.notifier).state = false;
     _ref.read(selectedNetworkProvider.notifier).state = net;
+    // Fire-and-forget connect — failures surface via the sync
+    // stream's "reconnecting" status + dev console logs.
+    unawaited(_autoConnect(session, net));
+  }
+
+  Future<void> _autoConnect(Session session, NetworkInfo net) async {
+    try {
+      await sessionConnect(session: session, network: net);
+      _ref.read(sessionOnlineProvider.notifier).state = true;
+      // Sync stream watches `is_online` and resumes on its own —
+      // a manual refresh here would invalidate the stream provider
+      // and spawn a *second* sync loop racing the first.
+    } on Object {
+      _ref.read(sessionOnlineProvider.notifier).state = false;
+    }
   }
 
   /// Open the node WebSocket against `network` (or the currently
@@ -187,7 +339,9 @@ class WalletActions {
     await sessionConnect(session: session, network: net);
     _ref.read(sessionOnlineProvider.notifier).state = true;
     _ref.read(selectedNetworkProvider.notifier).state = net;
-    unawaited(_ref.read(walletBalancesProvider.notifier).sync());
+    // Reactive sync stream picks up the connect on its next tick —
+    // no manual refresh needed.
+    _ref.read(walletBalancesProvider.notifier).refresh();
   }
 
   Future<void> disconnect() async {
@@ -221,8 +375,10 @@ class WalletActions {
       amountAtomic: amountAtomic,
       wait: waitMode,
     );
-    // Refresh balances post-send.
-    unawaited(_ref.read(walletBalancesProvider.notifier).sync());
+    // Reactive sync picks up the post-send balance change; force a
+    // stream rebuild so the next tick lands without waiting out the
+    // poll interval.
+    _ref.read(walletBalancesProvider.notifier).refresh();
     return outcome;
   }
 }

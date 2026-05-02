@@ -5349,6 +5349,7 @@ name = "moonproof-prover"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "async-trait",
  "blake2b_simd",
  "hex",
  "lru 0.12.5",
@@ -5367,6 +5368,7 @@ dependencies = [
  "parking_lot",
  "rand 0.8.6",
  "rayon",
+ "reqwest 0.12.28",
  "serde",
  "serde_json",
  "thiserror 2.0.18",
@@ -5533,11 +5535,14 @@ dependencies = [
  "moonproof-keystore",
  "moonproof-node-client",
  "moonproof-prover",
+ "moonproof-runtime",
  "moonproof-wallet",
  "rand 0.8.6",
  "serde",
  "serde_json",
  "tokio",
+ "tracing",
+ "tracing-subscriber",
  "zeroize",
 ]
 

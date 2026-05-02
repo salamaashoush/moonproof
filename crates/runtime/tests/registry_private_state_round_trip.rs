@@ -38,7 +38,7 @@ use moonproof_runtime::error::ContractRuntimeError;
 use moonproof_runtime::fee_balancing::FeeBalancingConfig;
 use moonproof_runtime::providers::{
     ErasedProviders, FacadeWalletProvider, FileSystemZkConfigProvider,
-    InMemoryPrivateStateProvider, IndexerPublicDataProvider, InProcessProofProvider,
+    InMemoryPrivateStateProvider, InProcessProofProvider, IndexerPublicDataProvider,
     NodeClientMidnightProvider, PrivateStateProvider, ZkConfigProvider,
 };
 use moonproof_runtime::tx_interfaces::CallOptions;

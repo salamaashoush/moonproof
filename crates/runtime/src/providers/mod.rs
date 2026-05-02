@@ -28,19 +28,20 @@ pub mod disk_pending_tx;
 pub mod disk_private_state;
 pub mod disk_tx_history;
 pub mod facade_wallet;
-pub mod wallet_store;
 pub mod fs_zk_config;
 pub mod in_memory_private_state;
+pub mod in_process_proof;
 pub mod indexer_public_data;
 pub mod logger;
 pub mod midnight;
-pub mod in_process_proof;
 pub mod node_client_midnight;
 pub mod private_state;
 pub mod proof;
 pub mod public_data;
 pub mod storage_encryption;
 pub mod wallet;
+pub mod wallet_disk;
+pub mod wallet_store;
 pub mod zk_config;
 
 pub use capability::{
@@ -55,19 +56,18 @@ pub use capability::{
 /// generic shape transparently.
 pub type DynContractProviders = ErasedProviders;
 
+pub use disk_pending_tx::{DiskPendingTransactionsConfig, DiskPendingTransactionsStorage};
 pub use disk_private_state::{
     DiskPrivateStateConfig, DiskPrivateStateProvider, PrivateStoragePassword, StaticPassword,
 };
-pub use disk_pending_tx::{DiskPendingTransactionsConfig, DiskPendingTransactionsStorage};
 pub use disk_tx_history::{DiskTransactionHistoryConfig, DiskTransactionHistoryStorage};
-pub use wallet_store::{WalletStore, WalletStoreConfig};
 pub use facade_wallet::FacadeWalletProvider;
 pub use fs_zk_config::FileSystemZkConfigProvider;
 pub use in_memory_private_state::InMemoryPrivateStateProvider;
+pub use in_process_proof::InProcessProofProvider;
 pub use indexer_public_data::IndexerPublicDataProvider;
 pub use logger::LoggerProvider;
 pub use midnight::MidnightProvider;
-pub use in_process_proof::InProcessProofProvider;
 pub use node_client_midnight::NodeClientMidnightProvider;
 pub use private_state::{
     ExportPrivateStatesOptions, ImportConflictStrategy, ImportPrivateStatesOptions,
@@ -77,6 +77,8 @@ pub use private_state::{
 pub use proof::{ProofProvider, ProveTxConfig};
 pub use public_data::PublicDataProvider;
 pub use wallet::WalletProvider;
+pub use wallet_disk::{default_session_account_id, derive_session_password, WALLET_DB_FILENAME};
+pub use wallet_store::{WalletStore, WalletStoreConfig};
 pub use zk_config::ZkConfigProvider;
 
 use std::sync::Arc;

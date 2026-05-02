@@ -10,12 +10,33 @@ use std::time::Duration as StdDuration;
 use anyhow::{anyhow, Context, Result};
 use midnight_base_crypto::time::{Duration as MidnightDuration, Timestamp};
 use moonproof_node_client::{SubmissionEvent, SubmissionStage};
-use moonproof_prover::{EngineProvingProvider, ProverEngine};
+use moonproof_prover::{EngineProvingProvider, HttpProvingProvider, ProverEngine};
 
 use crate::facade::{
     finalize_recipe as finalize_facade_recipe, serialize_finalized, sign_recipe, submit_finalized,
 };
 use crate::{SubmissionOptions, TokenType, UnprovenTransactionRecipe, WalletError};
+
+/// Where to compute the ZK proof for a wallet-built transaction.
+/// Mirrors the proof-server picker in the Flutter app's Settings.
+#[derive(Debug, Clone)]
+pub enum ProvingBackend {
+    /// In-process `ProverEngine` — moonproof's differentiator. SRS
+    /// + key files cached at the platform default data dir; no
+    /// proof-server required.
+    InProcess,
+    /// HTTP proof-server. Use the LOCAL preset URL
+    /// (`http://127.0.0.1:6300` for the dev-loop harness),
+    /// REMOTE preset URL (network's published proof-server), or
+    /// any custom URL.
+    HttpServer { base_url: String },
+}
+
+impl Default for ProvingBackend {
+    fn default() -> Self {
+        Self::InProcess
+    }
+}
 
 use super::connect::WalletSession;
 use super::sync::{sync_wallet_fresh, SyncedWallet, INDEXER_SYNC_TIMEOUT};
@@ -44,6 +65,25 @@ pub fn build_engine_provider() -> Result<EngineProvingProvider> {
     Ok(EngineProvingProvider::new(Arc::new(engine)))
 }
 
+/// Finalize a signed recipe through the chosen proving backend.
+fn finalize_with_backend(
+    signed_recipe: UnprovenTransactionRecipe,
+    backend: &ProvingBackend,
+) -> Result<crate::FinalizedTransactionRecipe> {
+    match backend {
+        ProvingBackend::InProcess => {
+            let engine = build_engine_provider()?;
+            finalize_facade_recipe(&signed_recipe, engine)
+                .map_err(|e| anyhow!("finalize_recipe (in-process): {e}"))
+        }
+        ProvingBackend::HttpServer { base_url } => {
+            let engine = HttpProvingProvider::new(base_url.clone());
+            finalize_facade_recipe(&signed_recipe, engine)
+                .map_err(|e| anyhow!("finalize_recipe (remote {base_url}): {e}"))
+        }
+    }
+}
+
 /// Outcome of a session submission. `event` is the node-client event
 /// describing the requested stage; `raw_tx_bytes` is the wire-encoded
 /// transaction handed to the node (kept so callers can persist it
@@ -54,22 +94,37 @@ pub struct SubmissionOutcome {
 }
 
 /// Sign, prove, serialize, submit, and wait for the requested stage.
-/// Returns the bytes alongside the event so the caller can record the
-/// submission into a disk store if desired (best-effort path; see
-/// CLI's `record_submission`).
+/// Defaults to in-process proving — see
+/// [`submit_signed_recipe_with_backend`] to route proof generation
+/// through a remote / loopback proof-server instead.
 pub async fn submit_signed_recipe(
     session: &WalletSession,
     recipe: UnprovenTransactionRecipe,
     stage: SubmissionStage,
+) -> Result<SubmissionOutcome> {
+    submit_signed_recipe_with_backend(session, recipe, stage, &ProvingBackend::InProcess).await
+}
+
+/// Same as [`submit_signed_recipe`] but routes proof generation
+/// through `backend`. Backends:
+///
+/// - [`ProvingBackend::InProcess`] — moonproof's in-process
+///   ProverEngine. Default.
+/// - [`ProvingBackend::HttpServer`] — POSTs to a local or remote
+///   proof-server's `/check` + `/prove` endpoints (same wire format
+///   the official Midnight proof-server speaks).
+pub async fn submit_signed_recipe_with_backend(
+    session: &WalletSession,
+    recipe: UnprovenTransactionRecipe,
+    stage: SubmissionStage,
+    backend: &ProvingBackend,
 ) -> Result<SubmissionOutcome> {
     let signed_recipe = {
         let mut rng = rand::rngs::OsRng;
         sign_recipe(recipe, &session.wallet.signing_key, &mut rng)
             .map_err(|e| anyhow!("sign_recipe: {e}"))?
     };
-    let engine = build_engine_provider()?;
-    let finalized = finalize_facade_recipe(&signed_recipe, engine)
-        .map_err(|e| anyhow!("finalize_recipe: {e}"))?;
+    let finalized = finalize_with_backend(signed_recipe, backend)?;
     let bytes = serialize_finalized(&finalized).map_err(|e| anyhow!("serialize_finalized: {e}"))?;
     let bytes_for_record = bytes.clone();
 

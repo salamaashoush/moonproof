@@ -194,13 +194,11 @@ mod tests {
         // Empty tx has no preimages — the dummy prover never gets
         // its trait methods called.
         let unproven_typed = crate::tx_phase::UnprovenTx::new(unproven);
-        let proven = futures::executor::block_on(
-            crate::providers::ProofProvider::prove_tx(
-                &crate::test_helpers::PassThroughProof,
-                unproven_typed,
-                &crate::providers::ProveTxConfig::default(),
-            ),
-        )
+        let proven = futures::executor::block_on(crate::providers::ProofProvider::prove_tx(
+            &crate::test_helpers::PassThroughProof,
+            unproven_typed,
+            &crate::providers::ProveTxConfig::default(),
+        ))
         .expect("PassThroughProof on empty tx");
         let sealed = proven
             .into_inner()

@@ -27,7 +27,7 @@ use moonproof_runtime::deploy_contract::{deploy_contract, DeployContractOptions}
 use moonproof_runtime::fee_balancing::FeeBalancingConfig;
 use moonproof_runtime::providers::{
     ErasedProviders, FacadeWalletProvider, FileSystemZkConfigProvider,
-    InMemoryPrivateStateProvider, IndexerPublicDataProvider, InProcessProofProvider,
+    InMemoryPrivateStateProvider, InProcessProofProvider, IndexerPublicDataProvider,
     NodeClientMidnightProvider,
 };
 use moonproof_runtime::state::ContractRuntimeState;

@@ -67,6 +67,7 @@ pub fn resolve_network(name: Option<&str>) -> Result<NetworkConfig> {
         indexer_http,
         node_ws,
         proof_server_url: net.proof_server_url.clone(),
+        proof_server_remote_url: None,
         network_id,
         chain_kind,
     })
@@ -107,16 +108,15 @@ pub async fn sync_wallet_persisted(
     if private_state_cfg.map(|c| c.disabled).unwrap_or(None) == Some(true) {
         return sync_wallet_fresh(session).await;
     }
-    let db_path = crate::wallet::private_state::resolve_wallet_disk_path(project_root, private_state_cfg);
+    let db_path =
+        crate::wallet::private_state::resolve_wallet_disk_path(project_root, private_state_cfg);
     let account_id = private_state_cfg
         .and_then(|c| c.account_id.clone())
         .unwrap_or_else(|| crate::wallet::private_state::default_account_id(session));
     let password = match crate::wallet::private_state::session_password(session) {
         Ok(p) => p,
         Err(e) => {
-            tracing::warn!(
-                "wallet snapshot persistence disabled: {e}; falling back to fresh sync"
-            );
+            tracing::warn!("wallet snapshot persistence disabled: {e}; falling back to fresh sync");
             return sync_wallet_fresh(session).await;
         }
     };
@@ -237,8 +237,7 @@ pub async fn submit_signed_recipe(
     recipe: UnprovenTransactionRecipe,
     stage: SubmissionStage,
 ) -> Result<SubmissionEvent> {
-    let outcome =
-        moonproof_wallet::session::submit_signed_recipe(session, recipe, stage).await?;
+    let outcome = moonproof_wallet::session::submit_signed_recipe(session, recipe, stage).await?;
     if let Err(e) = record_submission(session, &outcome.event, &outcome.raw_tx_bytes).await {
         tracing::warn!("recording submission to pending-tx + tx-history failed: {e}");
     }
@@ -336,10 +335,7 @@ async fn record_submission(
     // Tx-history entry. Only write once we've observed the block —
     // history is "what happened on chain", and a Submitted-only
     // event hasn't crossed that line yet.
-    if matches!(
-        stage,
-        SubmissionStage::InBlock | SubmissionStage::Finalized
-    ) {
+    if matches!(stage, SubmissionStage::InBlock | SubmissionStage::Finalized) {
         let history = DiskTransactionHistoryStorage::open(DiskTransactionHistoryConfig {
             db_path,
             account_id,

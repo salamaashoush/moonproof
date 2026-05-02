@@ -17,16 +17,12 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use moonproof_wallet::tx_history::{
-    TransactionHistoryEntry, TransactionHistoryStorage,
-};
+use moonproof_wallet::tx_history::{TransactionHistoryEntry, TransactionHistoryStorage};
 use moonproof_wallet::WalletError;
 use redb::{Database, ReadableDatabase, ReadableTable, TableDefinition};
 use tokio::sync::RwLock;
 
-use crate::providers::disk_private_state::{
-    open_or_share_database, PrivateStoragePassword,
-};
+use crate::providers::disk_private_state::{open_or_share_database, PrivateStoragePassword};
 use crate::providers::storage_encryption::{parse_envelope, Cipher, Salt};
 
 const TABLE: TableDefinition<&[u8], &[u8]> = TableDefinition::new("moonproof:tx_history");
@@ -78,9 +74,8 @@ impl DiskTransactionHistoryStorage {
     pub fn open(config: DiskTransactionHistoryConfig) -> Result<Self, WalletError> {
         if let Some(parent) = config.db_path.parent() {
             if !parent.as_os_str().is_empty() {
-                std::fs::create_dir_all(parent).map_err(|e| {
-                    WalletError::Serialization(format!("create_dir_all: {e}"))
-                })?;
+                std::fs::create_dir_all(parent)
+                    .map_err(|e| WalletError::Serialization(format!("create_dir_all: {e}")))?;
             }
         }
         let db = open_or_share_database(&config.db_path).map_err(into_wallet_err)?;
@@ -163,9 +158,7 @@ impl TransactionHistoryStorage for DiskTransactionHistoryStorage {
                     .map_err(|e| WalletError::Serialization(format!("open table upsert: {e}")))?;
                 table
                     .insert(key_bytes.as_slice(), envelope.as_bytes())
-                    .map_err(|e| {
-                        WalletError::Serialization(format!("insert upsert: {e}"))
-                    })?;
+                    .map_err(|e| WalletError::Serialization(format!("insert upsert: {e}")))?;
             }
             write
                 .commit()
@@ -197,9 +190,8 @@ impl TransactionHistoryStorage for DiskTransactionHistoryStorage {
             let envelope = std::str::from_utf8(value.value())
                 .map_err(|_| WalletError::Serialization("non-utf8 envelope".to_owned()))?;
             let bytes = decrypt(&cached, envelope)?;
-            let entry: TransactionHistoryEntry = serde_json::from_slice(&bytes).map_err(|e| {
-                WalletError::Serialization(format!("decode entry: {e}"))
-            })?;
+            let entry: TransactionHistoryEntry = serde_json::from_slice(&bytes)
+                .map_err(|e| WalletError::Serialization(format!("decode entry: {e}")))?;
             Ok(Some(entry))
         })
         .await
@@ -222,8 +214,8 @@ impl TransactionHistoryStorage for DiskTransactionHistoryStorage {
                 .iter()
                 .map_err(|e| WalletError::Serialization(format!("iter: {e}")))?
             {
-                let (k, v) = entry
-                    .map_err(|e| WalletError::Serialization(format!("iter entry: {e}")))?;
+                let (k, v) =
+                    entry.map_err(|e| WalletError::Serialization(format!("iter entry: {e}")))?;
                 let kb = k.value();
                 if !kb.starts_with(&prefix) {
                     continue;
@@ -231,10 +223,8 @@ impl TransactionHistoryStorage for DiskTransactionHistoryStorage {
                 let envelope = std::str::from_utf8(v.value())
                     .map_err(|_| WalletError::Serialization("non-utf8 envelope".to_owned()))?;
                 let bytes = decrypt(&cached, envelope)?;
-                let parsed: TransactionHistoryEntry =
-                    serde_json::from_slice(&bytes).map_err(|e| {
-                        WalletError::Serialization(format!("decode entry: {e}"))
-                    })?;
+                let parsed: TransactionHistoryEntry = serde_json::from_slice(&bytes)
+                    .map_err(|e| WalletError::Serialization(format!("decode entry: {e}")))?;
                 out.push(parsed);
             }
             Ok(out)
@@ -340,8 +330,8 @@ fn encrypt_value(cipher: &Cipher, plain_bytes: &[u8]) -> String {
 }
 
 fn decrypt(cached: &CachedCipher, envelope: &str) -> Result<Vec<u8>, WalletError> {
-    let parts =
-        parse_envelope(envelope).map_err(|e| WalletError::Serialization(format!("envelope: {e}")))?;
+    let parts = parse_envelope(envelope)
+        .map_err(|e| WalletError::Serialization(format!("envelope: {e}")))?;
     let cipher = if parts.salt == cached.salt {
         cached.cipher.clone()
     } else {
@@ -469,5 +459,4 @@ mod tests {
         assert!(store.get("aa").await.unwrap().is_none());
         assert!(store.get("bb").await.unwrap().is_some());
     }
-
 }

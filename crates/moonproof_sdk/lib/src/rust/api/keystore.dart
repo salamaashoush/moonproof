@@ -87,6 +87,27 @@ Future<KeystoreSummary> keystoreChangePassword({
   dataDir: dataDir,
 );
 
+/// Decrypt the keystore and return the raw 64-byte BIP39 seed as a
+/// hex string. **Disclosure path**: anyone holding this hex value
+/// can reconstruct every derived key, so the UI must gate it behind
+/// a fresh password prompt + a "tap to reveal" gesture.
+///
+/// Note: keystores store the *seed* (the PBKDF2 output of the
+/// mnemonic) rather than the mnemonic phrase itself — the
+/// derivation is one-way, so the original 24-word phrase cannot be
+/// recovered from a created keystore. Hex seed is the recovery
+/// primitive available post-creation; users who want a recoverable
+/// phrase must capture it at create time.
+Future<String> keystoreExportSeedHex({
+  required String name,
+  required String password,
+  String? dataDir,
+}) => RustLib.instance.api.crateApiKeystoreKeystoreExportSeedHex(
+  name: name,
+  password: password,
+  dataDir: dataDir,
+);
+
 /// Delete a keystore from disk. The file is unlinked; the encrypted
 /// blob is not separately wiped (rely on FS-level encryption / disk
 /// shred for that).

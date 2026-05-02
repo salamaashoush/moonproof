@@ -31,9 +31,17 @@ use crate::{DustState, UnshieldedState};
 
 use super::connect::WalletSession;
 
-/// Hard ceiling on indexer-driven sync. Per RFC §"wallet balance":
-/// 60s timeout = hard error.
+/// Hard ceiling for the entire sync iteration. Acts as a safety
+/// belt for non-poll callers (CLI's one-shot `wallet balance`) so a
+/// totally unresponsive indexer can't pin a process.
 pub const INDEXER_SYNC_TIMEOUT: StdDuration = StdDuration::from_secs(60);
+
+/// Per-message idle timeout for drain loops. Mirrors midnight-wallet's
+/// streaming-fold model: indexer streams events live, idle = caught
+/// up. Tight enough that fast indexer ticks still drain in one
+/// iteration; loose enough that a slow first event doesn't get
+/// mistaken for "done".
+const DRAIN_IDLE_TIMEOUT: StdDuration = StdDuration::from_secs(2);
 
 /// Fully-synced wallet view: facade state with the latest unshielded
 /// + dust + shielded events folded in, plus the chain block timestamp
@@ -57,10 +65,19 @@ pub async fn sync_wallet_resumable(
     session: &WalletSession,
     prior: Option<FacadeState>,
 ) -> Result<SyncedWallet> {
+    tracing::info!(
+        indexer = %session.network.indexer_http,
+        resume = prior.is_some(),
+        "sync: fetch_chain_parameters"
+    );
     let params = fetch_chain_parameters(&session.network.indexer_http)
         .await
         .map_err(|e| anyhow!("fetch chain parameters: {e}"))?;
     let block_ts = Timestamp::from_secs(params.chain_time_secs);
+    tracing::info!(
+        chain_time_secs = params.chain_time_secs,
+        "sync: chain_parameters_ok"
+    );
 
     let dust_sk = session.wallet.dust_secret_key();
     let zswap_keys = session.wallet.zswap_secret_keys();
@@ -87,26 +104,55 @@ pub async fn sync_wallet_resumable(
         }
     };
 
+    tracing::info!(unshielded_start, "sync: drain_unshielded");
     let unshielded_ticks = drain_unshielded_from(
         &session.network.indexer_http,
         &session.wallet.bech32_address,
         unshielded_start,
     )
     .await?;
+    tracing::info!(ticks = unshielded_ticks.len(), "sync: unshielded_drained");
     let facade = fold_unshielded_ticks(facade, session.wallet.owner_bytes(), unshielded_ticks)
         .map_err(|e| anyhow!("fold unshielded ticks: {e}"))?;
 
-    let shielded_ticks =
-        drain_shielded_from(&session.network.indexer_http, &session.wallet, shielded_start)
-            .await
-            .with_context(|| "draining shielded transaction subscription")?;
+    tracing::info!(shielded_start, "sync: drain_shielded");
+    let shielded_ticks = drain_shielded_from(
+        &session.network.indexer_http,
+        &session.wallet,
+        shielded_start,
+    )
+    .await
+    .with_context(|| "draining shielded transaction subscription")?;
+    tracing::info!(ticks = shielded_ticks.len(), "sync: shielded_drained");
     let facade = fold_shielded_ticks(facade, &zswap_keys, shielded_ticks)
         .map_err(|e| anyhow!("fold shielded ticks: {e}"))?;
 
-    let dust_blobs = drain_dust_from(&session.network.indexer_http, dust_start).await?;
+    tracing::info!(dust_start, "sync: drain_dust");
+    let (dust_blobs, dust_max_id) =
+        drain_dust_from(&session.network.indexer_http, dust_start, dust_start).await?;
+    tracing::info!(
+        blobs = dust_blobs.len(),
+        dust_max_id,
+        "sync: dust_drained"
+    );
     let (facade, _) = fold_dust_events(facade, &dust_sk, &dust_blobs, block_ts)
         .map_err(|e| anyhow!("fold dust events: {e}"))?;
 
+    // Advance dust applied_index past everything we just folded so
+    // the next reactive-sync iteration resumes from `max_id + 1`
+    // rather than re-draining the same events. The dust state
+    // doesn't track ids itself — the indexer-side raw id is the
+    // authoritative cursor.
+    let facade = if dust_max_id >= 0 {
+        let dust_progress_update =
+            crate::dust::SyncProgressUpdate::new().with_applied_index(dust_max_id as u64);
+        let next_dust = facade.dust.clone().update_progress(dust_progress_update);
+        facade.with_dust(next_dust)
+    } else {
+        facade
+    };
+
+    tracing::info!("sync: done");
     Ok(SyncedWallet { facade, block_ts })
 }
 
@@ -136,13 +182,11 @@ async fn drain_shielded_from(
         .ok()
         .as_deref()
         == Some("1");
-    let deadline = tokio::time::Instant::now() + INDEXER_SYNC_TIMEOUT;
     loop {
-        let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
-        if remaining.is_zero() {
-            break;
-        }
-        match tokio::time::timeout(remaining, sub.next()).await {
+        // Idle exit: midnight-wallet's streaming-fold equivalent.
+        // No global deadline — if the indexer keeps pushing
+        // events, keep folding. Idle silence = caught up.
+        match tokio::time::timeout(DRAIN_IDLE_TIMEOUT, sub.next()).await {
             Err(_) => break,
             Ok(None) => break,
             Ok(Some(Err(e))) => return Err(anyhow!("shielded subscription error: {e:?}")),
@@ -161,11 +205,19 @@ async fn drain_shielded_from(
                 }
                 let is_progress = tick.is_progress();
                 let highest_relevant = tick.highest_relevant_zswap_end_index.unwrap_or(0);
+                out.push(tick);
                 if !is_progress {
-                    out.push(tick);
+                    // Exit as soon as we've folded the last
+                    // relevant tx — without this, we'd wait for
+                    // the next heartbeat progress tick (~30s on
+                    // local-dev) to confirm "caught up".
+                    let seen_relevant =
+                        out.iter().filter(|t| !t.is_progress()).count() as i64;
+                    if highest_relevant > 0 && seen_relevant >= highest_relevant {
+                        break;
+                    }
                     continue;
                 }
-                out.push(tick);
                 if resume {
                     break;
                 }
@@ -194,26 +246,18 @@ async fn drain_unshielded_from(
         .await
         .map_err(|e| anyhow!("open unshieldedTransactions subscription: {e}"))?;
     let mut collected = Vec::new();
-    let mut last_applied: i64 = 0;
+    // Resume-aware watermark: when caller passes `start_id = N + 1`
+    // (snapshot already applied everything through `N`), the indexer
+    // emits a progress tick with `highest_transaction_id = N` and no
+    // real ticks. Initialising to `start_id - 1` lets the
+    // `last_applied >= highest_seen` break fire on that first
+    // progress tick instead of looping until the global deadline.
+    let mut last_applied: i64 = (start_id - 1).max(0);
     let mut highest_seen: i64 = 0;
-    let deadline = tokio::time::Instant::now() + INDEXER_SYNC_TIMEOUT;
 
     loop {
-        let now = tokio::time::Instant::now();
-        if now >= deadline {
-            anyhow::bail!(
-                "timed out after {}s waiting for the indexer to drain unshielded transactions for {bech32_address}",
-                INDEXER_SYNC_TIMEOUT.as_secs()
-            );
-        }
-        let remaining = deadline.saturating_duration_since(now);
-        match tokio::time::timeout(remaining, stream.next()).await {
-            Err(_) => {
-                anyhow::bail!(
-                    "timed out after {}s waiting for the indexer to drain unshielded transactions for {bech32_address}",
-                    INDEXER_SYNC_TIMEOUT.as_secs()
-                );
-            }
+        match tokio::time::timeout(DRAIN_IDLE_TIMEOUT, stream.next()).await {
+            Err(_) => break, // idle = caught up
             Ok(None) => break,
             Ok(Some(Err(e))) => return Err(anyhow!("unshielded subscription error: {e}")),
             Ok(Some(Ok(tick))) => {
@@ -231,6 +275,16 @@ async fn drain_unshielded_from(
                     last_applied = last_applied.max(id);
                 }
                 collected.push(tick);
+                // Indexer typically streams a progress tick FIRST
+                // (telling us highest=N) followed by N tx ticks.
+                // Without this break, we wait ~30s for the next
+                // heartbeat progress tick to confirm we're caught
+                // up. Mirroring midnight-wallet's logic — match
+                // applied vs the previously-announced watermark
+                // and exit immediately when they meet.
+                if highest_seen > 0 && last_applied >= highest_seen {
+                    break;
+                }
             }
         }
     }
@@ -239,32 +293,34 @@ async fn drain_unshielded_from(
 
 /// Drain the indexer's global `dustLedgerEvents` subscription. Walks
 /// from `start_id` (or 0 for full replay) until `ev.max_id <= ev.id`
-/// or the timeout fires.
-async fn drain_dust_from(indexer_url: &str, start_id: i64) -> Result<Vec<String>> {
-    let start = if start_id > 0 { Some(start_id) } else { Some(0) };
+/// or the timeout fires. Returns `(blobs, max_id)` so the caller can
+/// advance the dust sub-state's `applied_index` past every event we
+/// just folded — without it, a poll-based reactive loop re-drains
+/// the same events on its next iteration and the dust generation
+/// tree rejects the duplicate inserts ("expected to insert index N,
+/// received 0").
+///
+/// `max_id` is `-1` when the indexer returned no events (fresh chain
+/// with no dust activity yet).
+async fn drain_dust_from(
+    indexer_url: &str,
+    start_id: i64,
+    skip_below: i64,
+) -> Result<(Vec<String>, i64)> {
+    let start = if start_id > 0 {
+        Some(start_id)
+    } else {
+        Some(0)
+    };
     let mut stream = subscribe_dust_ledger_events(indexer_url, start)
         .await
         .map_err(|e| anyhow!("open dustLedgerEvents subscription: {e}"))?;
     let mut out = Vec::new();
-    let deadline = tokio::time::Instant::now() + INDEXER_SYNC_TIMEOUT;
-    let mut max_id: i64 = -1;
+    let mut max_id: i64 = skip_below.saturating_sub(1);
 
     loop {
-        let now = tokio::time::Instant::now();
-        if now >= deadline {
-            anyhow::bail!(
-                "timed out after {}s waiting for the indexer to drain dust events",
-                INDEXER_SYNC_TIMEOUT.as_secs()
-            );
-        }
-        let remaining = deadline.saturating_duration_since(now);
-        match tokio::time::timeout(remaining, stream.next()).await {
-            Err(_) => {
-                anyhow::bail!(
-                    "timed out after {}s waiting for the indexer to drain dust events",
-                    INDEXER_SYNC_TIMEOUT.as_secs()
-                );
-            }
+        match tokio::time::timeout(DRAIN_IDLE_TIMEOUT, stream.next()).await {
+            Err(_) => break, // idle = caught up; midnight-wallet's streaming-fold model
             Ok(None) => break,
             Ok(Some(Err(e))) => return Err(anyhow!("dust subscription error: {e}")),
             Ok(Some(Ok(ev))) => {
@@ -278,5 +334,5 @@ async fn drain_dust_from(indexer_url: &str, start_id: i64) -> Result<Vec<String>
             }
         }
     }
-    Ok(out)
+    Ok((out, max_id))
 }

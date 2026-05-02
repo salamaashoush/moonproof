@@ -6,9 +6,9 @@
 import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `balances_from_facade`, `custom_networks_path`, `from_preset`, `network_info_to_config`, `parse_wait_stage`, `require_session`, `resolve_keystore_dir`, `write_custom_networks`
-// These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `SessionState`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`, `fmt`, `fmt`, `fmt`, `fmt`
+// These functions are ignored because they are not marked as `pub`: `activity_stores`, `balances_from_facade`, `custom_networks_path`, `from_preset`, `inner_state`, `is_online`, `network_info_to_config`, `open_activity_stores`, `parse_wait_stage`, `record_native_send`, `require_session`, `resolve_keystore_dir`, `store_last_sync`, `sync_inputs`, `write_custom_networks`
+// These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `ActivityStores`, `SessionState`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`, `clone`, `fmt`, `fmt`, `fmt`, `fmt`
 
 /// Every built-in Midnight network preset, in the order surfaced to
 /// the UI (least → most production: localdev, devnet, qanet, preview,
@@ -155,7 +155,16 @@ class NetworkInfo {
   final String nodeWs;
   final String networkId;
   final String? chainKind;
+
+  /// Default LOCAL proof-server URL — typically
+  /// `http://127.0.0.1:6300` (the dev-loop harness server). Used
+  /// when the user picks `LocalProofServer` in Settings.
   final String? proofServerUrl;
+
+  /// Official REMOTE proof-server URL hosted by the network
+  /// operator. `None` for `localdev`. Used when the user picks
+  /// `RemoteOfficial` in Settings.
+  final String? proofServerRemoteUrl;
 
   const NetworkInfo({
     required this.name,
@@ -164,6 +173,7 @@ class NetworkInfo {
     required this.networkId,
     this.chainKind,
     this.proofServerUrl,
+    this.proofServerRemoteUrl,
   });
 
   @override
@@ -173,7 +183,8 @@ class NetworkInfo {
       nodeWs.hashCode ^
       networkId.hashCode ^
       chainKind.hashCode ^
-      proofServerUrl.hashCode;
+      proofServerUrl.hashCode ^
+      proofServerRemoteUrl.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -185,7 +196,8 @@ class NetworkInfo {
           nodeWs == other.nodeWs &&
           networkId == other.networkId &&
           chainKind == other.chainKind &&
-          proofServerUrl == other.proofServerUrl;
+          proofServerUrl == other.proofServerUrl &&
+          proofServerRemoteUrl == other.proofServerRemoteUrl;
 }
 
 /// Result of submitting a transaction. `block_hash` / `block_height`

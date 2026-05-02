@@ -376,12 +376,9 @@ mod tests {
         // re-derive addresses under a new NetworkId without
         // touching the underlying keys.
         let seed = [7u8; 32];
-        let undeployed =
-            FundedTestWallet::from_seed(&seed, NetworkId::Undeployed).unwrap();
-        let preview =
-            FundedTestWallet::from_seed(&seed, NetworkId::Preview).unwrap();
-        let preprod =
-            FundedTestWallet::from_seed(&seed, NetworkId::PreProd).unwrap();
+        let undeployed = FundedTestWallet::from_seed(&seed, NetworkId::Undeployed).unwrap();
+        let preview = FundedTestWallet::from_seed(&seed, NetworkId::Preview).unwrap();
+        let preprod = FundedTestWallet::from_seed(&seed, NetworkId::PreProd).unwrap();
 
         // Identity (network-INDEPENDENT) — same on every network.
         assert_eq!(undeployed.owner_bytes(), preview.owner_bytes());

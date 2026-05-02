@@ -34,7 +34,8 @@ pub use presets::{
     all_presets, faucet_url, preset_by_name, DEFAULT_LOCAL_PROOF_SERVER, PRESET_NAMES,
 };
 pub use submit::{
-    build_engine_provider, submit_signed_recipe, ttl_from, wait_for_dust_balance,
-    wait_for_native_balance, SubmissionOutcome, TRANSACTION_TTL_SECS,
+    build_engine_provider, submit_signed_recipe, submit_signed_recipe_with_backend, ttl_from,
+    wait_for_dust_balance, wait_for_native_balance, ProvingBackend, SubmissionOutcome,
+    TRANSACTION_TTL_SECS,
 };
 pub use sync::{sync_wallet_fresh, sync_wallet_resumable, SyncedWallet, INDEXER_SYNC_TIMEOUT};

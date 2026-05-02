@@ -130,11 +130,7 @@ pub trait PendingTransactionsStorage: Send + Sync + std::fmt::Debug {
 
     /// Stamp `result` onto the entry at `hash`. No-op if the entry
     /// doesn't exist (the chain reported back about a tx we forgot).
-    async fn mark_result(
-        &self,
-        hash: &str,
-        result: PendingTransactionResult,
-    ) -> Result<()>;
+    async fn mark_result(&self, hash: &str, result: PendingTransactionResult) -> Result<()>;
 
     async fn get(&self, hash: &str) -> Result<Option<PendingTransactionEntry>>;
     async fn get_all(&self) -> Result<Vec<PendingTransactionEntry>>;
@@ -161,11 +157,7 @@ impl<T: PendingTransactionsStorage + ?Sized> PendingTransactionsStorage for Arc<
     async fn upsert(&self, entry: PendingTransactionEntry) -> Result<()> {
         (**self).upsert(entry).await
     }
-    async fn mark_result(
-        &self,
-        hash: &str,
-        result: PendingTransactionResult,
-    ) -> Result<()> {
+    async fn mark_result(&self, hash: &str, result: PendingTransactionResult) -> Result<()> {
         (**self).mark_result(hash, result).await
     }
     async fn get(&self, hash: &str) -> Result<Option<PendingTransactionEntry>> {
@@ -202,11 +194,7 @@ impl PendingTransactionsStorage for InMemoryPendingTransactionsStorage {
         Ok(())
     }
 
-    async fn mark_result(
-        &self,
-        hash: &str,
-        result: PendingTransactionResult,
-    ) -> Result<()> {
+    async fn mark_result(&self, hash: &str, result: PendingTransactionResult) -> Result<()> {
         let mut map = self.inner.write().await;
         if let Some(existing) = map.get_mut(hash) {
             existing.result = Some(result);
@@ -243,11 +231,7 @@ impl PendingTransactionsStorage for NoOpPendingTransactionsStorage {
     async fn upsert(&self, _entry: PendingTransactionEntry) -> Result<()> {
         Ok(())
     }
-    async fn mark_result(
-        &self,
-        _hash: &str,
-        _result: PendingTransactionResult,
-    ) -> Result<()> {
+    async fn mark_result(&self, _hash: &str, _result: PendingTransactionResult) -> Result<()> {
         Ok(())
     }
     async fn get(&self, _hash: &str) -> Result<Option<PendingTransactionEntry>> {
@@ -384,7 +368,10 @@ mod tests {
                 "cc",
                 PendingTransactionResult {
                     status: PendingTransactionStatus::PartialSuccess,
-                    segments: vec![SegmentResult { id: 0, success: true }],
+                    segments: vec![SegmentResult {
+                        id: 0,
+                        success: true,
+                    }],
                 },
             )
             .await

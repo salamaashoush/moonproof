@@ -3,7 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'state/wallet_state.dart';
+import 'views/activity_view.dart';
+import 'views/address_book_view.dart';
 import 'views/create_wallet_view.dart';
+import 'views/dev_console_view.dart';
 import 'views/home_view.dart';
 import 'views/receive_view.dart';
 import 'views/restore_wallet_view.dart';
@@ -11,12 +14,13 @@ import 'views/send_view.dart';
 import 'views/settings_view.dart';
 import 'views/wallets_view.dart';
 import 'views/welcome_view.dart';
+import 'widgets/app_shell.dart';
 
 final routerProvider = Provider<GoRouter>((ref) {
   return GoRouter(
     initialLocation: '/',
     redirect: (context, state) {
-      final wallets = ref.read(walletListProvider).valueOrNull ?? const [];
+      final wallets = ref.read(walletListProvider).value ?? const [];
       final hasSession = ref.read(activeSessionProvider) != null;
       final loc = state.matchedLocation;
 
@@ -56,23 +60,48 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/restore',
         builder: (_, _) => const RestoreWalletView(),
       ),
-      GoRoute(
-        path: '/home',
-        builder: (_, _) => const HomeView(),
+      // ShellRoute wraps the post-unlock destinations with the
+      // adaptive AppShell — bottom nav on phone, navigation rail
+      // on tablet+. Modal flows (send / receive) sit OUTSIDE the
+      // shell so their full-screen back button doesn't collide
+      // with the rail's nav state.
+      ShellRoute(
+        builder: (context, state, child) => AppShell(
+          currentRoute: state.matchedLocation,
+          child: child,
+        ),
         routes: [
           GoRoute(
-            path: 'send',
-            builder: (_, _) => const SendView(),
+            path: '/home',
+            builder: (_, _) => const HomeView(),
           ),
           GoRoute(
-            path: 'receive',
-            builder: (_, _) => const ReceiveView(),
+            path: '/home/activity',
+            builder: (_, _) => const ActivityView(),
           ),
           GoRoute(
-            path: 'settings',
+            path: '/home/contacts',
+            builder: (_, _) => const AddressBookView(),
+          ),
+          GoRoute(
+            path: '/home/settings',
             builder: (_, _) => const SettingsView(),
           ),
+          // Dev console lives inside the shell so the rail / bottom
+          // nav stay visible — tap any other destination to leave.
+          GoRoute(
+            path: '/home/devconsole',
+            builder: (_, _) => const DevConsoleView(),
+          ),
         ],
+      ),
+      GoRoute(
+        path: '/home/send',
+        builder: (_, _) => const SendView(),
+      ),
+      GoRoute(
+        path: '/home/receive',
+        builder: (_, _) => const ReceiveView(),
       ),
     ],
   );

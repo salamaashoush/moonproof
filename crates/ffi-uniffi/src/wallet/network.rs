@@ -32,6 +32,7 @@ pub struct NetworkConfig {
     pub indexer_http: String,
     pub node_ws: String,
     pub proof_server_url: Option<String>,
+    pub proof_server_remote_url: Option<String>,
     pub network_id: NetworkId,
     pub chain_kind: String,
 }
@@ -43,6 +44,7 @@ impl From<RustNetworkConfig> for NetworkConfig {
             indexer_http: c.indexer_http,
             node_ws: c.node_ws,
             proof_server_url: c.proof_server_url,
+            proof_server_remote_url: c.proof_server_remote_url,
             network_id: c.network_id.into(),
             chain_kind: c.chain_kind,
         }
@@ -56,6 +58,7 @@ impl From<NetworkConfig> for RustNetworkConfig {
             indexer_http: c.indexer_http,
             node_ws: c.node_ws,
             proof_server_url: c.proof_server_url,
+            proof_server_remote_url: c.proof_server_remote_url,
             network_id: c.network_id.into(),
             chain_kind: c.chain_kind,
         }

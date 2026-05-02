@@ -154,30 +154,37 @@ class _ConfigureMidnightStepState extends ConsumerState<ConfigureMidnightStep> {
             style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
           ),
           const SizedBox(height: 8),
-          RadioListTile<bool>(
-            value: true,
+          RadioGroup<bool>(
             groupValue: _useRemoteProver,
-            onChanged: _busy ? null : (v) => setState(() => _useRemoteProver = v ?? false),
-            title: const Text('Remote'),
-            subtitle: TextField(
-              controller: _proofServer,
-              enabled: _useRemoteProver && !_busy,
-              decoration: const InputDecoration(
-                isDense: true,
-                hintText: 'http://127.0.0.1:6300',
-              ),
+            onChanged: (v) {
+              if (_busy) return;
+              setState(() => _useRemoteProver = v ?? false);
+            },
+            child: Column(
+              children: [
+                RadioListTile<bool>(
+                  value: true,
+                  title: const Text('Remote'),
+                  subtitle: TextField(
+                    controller: _proofServer,
+                    enabled: _useRemoteProver && !_busy,
+                    decoration: const InputDecoration(
+                      isDense: true,
+                      hintText: 'http://127.0.0.1:6300',
+                    ),
+                  ),
+                  contentPadding: EdgeInsets.zero,
+                ),
+                RadioListTile<bool>(
+                  value: false,
+                  title: const Text('Local'),
+                  subtitle: const Text(
+                    'In-process ProverEngine. SRS files lazy-fetched on first prove.',
+                  ),
+                  contentPadding: EdgeInsets.zero,
+                ),
+              ],
             ),
-            contentPadding: EdgeInsets.zero,
-          ),
-          RadioListTile<bool>(
-            value: false,
-            groupValue: _useRemoteProver,
-            onChanged: _busy ? null : (v) => setState(() => _useRemoteProver = v ?? false),
-            title: const Text('Local'),
-            subtitle: const Text(
-              'In-process ProverEngine. SRS files lazy-fetched on first prove.',
-            ),
-            contentPadding: EdgeInsets.zero,
           ),
           const SizedBox(height: 16),
           Text(

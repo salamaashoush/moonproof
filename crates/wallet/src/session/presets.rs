@@ -50,7 +50,10 @@ pub fn preset_by_name(name: &str) -> Option<NetworkConfig> {
 /// All built-in presets, in the order returned by [`PRESET_NAMES`].
 #[must_use]
 pub fn all_presets() -> Vec<NetworkConfig> {
-    PRESET_NAMES.iter().filter_map(|n| preset_by_name(n)).collect()
+    PRESET_NAMES
+        .iter()
+        .filter_map(|n| preset_by_name(n))
+        .collect()
 }
 
 /// Local-dev harness — `moonproof dev start` brings up a node +
@@ -62,6 +65,7 @@ pub fn localdev() -> NetworkConfig {
         indexer_http: "http://127.0.0.1:8088/api/v4/graphql".to_owned(),
         node_ws: "ws://127.0.0.1:9944".to_owned(),
         proof_server_url: Some(DEFAULT_LOCAL_PROOF_SERVER.to_owned()),
+        proof_server_remote_url: None,
         network_id: NetworkId::Undeployed,
         chain_kind: "localdev".to_owned(),
     }
@@ -74,6 +78,7 @@ pub fn preview() -> NetworkConfig {
         indexer_http: "https://indexer.preview.midnight.network/api/v4/graphql".to_owned(),
         node_ws: "wss://rpc.preview.midnight.network".to_owned(),
         proof_server_url: Some(DEFAULT_LOCAL_PROOF_SERVER.to_owned()),
+        proof_server_remote_url: Some("https://proof-server.preview.midnight.network".to_owned()),
         network_id: NetworkId::Preview,
         chain_kind: "preview".to_owned(),
     }
@@ -86,6 +91,7 @@ pub fn preprod() -> NetworkConfig {
         indexer_http: "https://indexer.preprod.midnight.network/api/v4/graphql".to_owned(),
         node_ws: "wss://rpc.preprod.midnight.network".to_owned(),
         proof_server_url: Some(DEFAULT_LOCAL_PROOF_SERVER.to_owned()),
+        proof_server_remote_url: Some("https://proof-server.preprod.midnight.network".to_owned()),
         network_id: NetworkId::PreProd,
         chain_kind: "preprod".to_owned(),
     }

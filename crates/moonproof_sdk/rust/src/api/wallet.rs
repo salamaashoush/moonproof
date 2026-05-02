@@ -15,21 +15,34 @@ use std::sync::Arc;
 use flutter_rust_bridge::frb;
 use moonproof_keystore::format as ks_format;
 use moonproof_keystore::format::KeystoreAddresses;
+use moonproof_node_client::PolkadotNodeClient;
 use moonproof_node_client::SubmissionStage;
+use moonproof_runtime::providers::wallet_disk;
+use moonproof_runtime::providers::{
+    DiskPendingTransactionsConfig, DiskPendingTransactionsStorage, DiskTransactionHistoryConfig,
+    DiskTransactionHistoryStorage, PrivateStoragePassword,
+};
 use moonproof_wallet::abstractions::NetworkId;
 use moonproof_wallet::address::UnshieldedAddress;
 use moonproof_wallet::facade::transfer::{
     CombinedTokenTransfer, TransferOptions, TransferSigningKeys, UnshieldedTokenTransfer,
 };
-use moonproof_node_client::PolkadotNodeClient;
+use moonproof_wallet::pending_tx::{
+    PendingTransactionEntry, PendingTransactionResult, PendingTransactionStatus,
+    PendingTransactionsStorage,
+};
 use moonproof_wallet::session::{
-    self, connect_node, derive_wallet, submit_signed_recipe, sync_wallet_fresh, ttl_from,
-    NetworkConfig, SyncedWallet, WalletSession,
+    self, connect_node, derive_wallet, submit_signed_recipe_with_backend, sync_wallet_fresh,
+    ttl_from, NetworkConfig, ProvingBackend as SessionProvingBackend, SyncedWallet, WalletSession,
+    TRANSACTION_TTL_SECS,
 };
 use moonproof_wallet::testing::FundedTestWallet;
+use moonproof_wallet::tx_history::{
+    TransactionHistoryEntry, TransactionHistoryStatus, TransactionHistoryStorage,
+};
 use moonproof_wallet::{build_facade_transfer_recipe, dust_wallet_balance, FacadeState, TokenType};
 use std::sync::Arc as StdArc;
-use tokio::sync::RwLock;
+use tokio::sync::{Notify, RwLock};
 
 // ---------------------------------------------------------------------------
 // host-friendly DTOs
@@ -45,7 +58,14 @@ pub struct NetworkInfo {
     pub node_ws: String,
     pub network_id: String,
     pub chain_kind: Option<String>,
+    /// Default LOCAL proof-server URL — typically
+    /// `http://127.0.0.1:6300` (the dev-loop harness server). Used
+    /// when the user picks `LocalProofServer` in Settings.
     pub proof_server_url: Option<String>,
+    /// Official REMOTE proof-server URL hosted by the network
+    /// operator. `None` for `localdev`. Used when the user picks
+    /// `RemoteOfficial` in Settings.
+    pub proof_server_remote_url: Option<String>,
 }
 
 impl NetworkInfo {
@@ -57,6 +77,7 @@ impl NetworkInfo {
             network_id: p.network_id.to_string(),
             chain_kind: Some(p.chain_kind),
             proof_server_url: p.proof_server_url,
+            proof_server_remote_url: p.proof_server_remote_url,
         }
     }
 }
@@ -117,8 +138,8 @@ pub fn list_custom_networks(data_dir: Option<String>) -> anyhow::Result<Vec<Netw
     if !path.exists() {
         return Ok(Vec::new());
     }
-    let bytes = std::fs::read(&path)
-        .map_err(|e| anyhow::anyhow!("reading {}: {e}", path.display()))?;
+    let bytes =
+        std::fs::read(&path).map_err(|e| anyhow::anyhow!("reading {}: {e}", path.display()))?;
     let entries: Vec<NetworkInfo> = serde_json::from_slice(&bytes)
         .map_err(|e| anyhow::anyhow!("parsing custom networks: {e}"))?;
     Ok(entries)
@@ -129,10 +150,7 @@ pub fn list_custom_networks(data_dir: Option<String>) -> anyhow::Result<Vec<Netw
 /// avoid shadowing the canonical URL table — pick a different name
 /// for forks.
 #[frb]
-pub fn save_custom_network(
-    entry: NetworkInfo,
-    data_dir: Option<String>,
-) -> anyhow::Result<()> {
+pub fn save_custom_network(entry: NetworkInfo, data_dir: Option<String>) -> anyhow::Result<()> {
     if session::preset_by_name(&entry.name).is_some() {
         anyhow::bail!(
             "`{}` is a built-in preset; pick a different name for the custom entry",
@@ -165,10 +183,7 @@ fn custom_networks_path(data_dir: Option<String>) -> anyhow::Result<std::path::P
     Ok(dir.join(CUSTOM_NETWORKS_FILENAME))
 }
 
-fn write_custom_networks(
-    entries: &[NetworkInfo],
-    data_dir: Option<String>,
-) -> anyhow::Result<()> {
+fn write_custom_networks(entries: &[NetworkInfo], data_dir: Option<String>) -> anyhow::Result<()> {
     let path = custom_networks_path(data_dir)?;
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)
@@ -240,14 +255,81 @@ struct SessionState {
     /// cleared on every network switch — sync state belongs to one
     /// network, never spans them.
     last_sync: Option<(FacadeState, u64)>,
+    /// Caller-supplied keystore directory (the same `data_dir`
+    /// argument the session was opened with). Retained so network
+    /// switches reopen the activity stores under the same root —
+    /// the platform default would diverge from a custom dir set on
+    /// `open_session_with_keystore`.
+    data_dir: Option<String>,
+    /// Per-account redb stores for tx history + pending transactions.
+    /// `None` when disk persistence has been disabled (in-memory only)
+    /// or when opening the on-disk store failed; in that case every
+    /// activity-side operation is a best-effort no-op so the wallet
+    /// stays usable. Both stores are scoped under the same
+    /// `<owner>:<network_id>` account id and reopened on network
+    /// switch — per-network isolation, no cross-network bleed.
+    activity: Option<ActivityStores>,
+    /// Notifier signalling a fresh tx-history / pending-tx write.
+    /// Subscription streams await on it to push fresh snapshots to
+    /// the UI without polling.
+    activity_notify: Arc<Notify>,
+}
+
+/// Disk-backed activity stores for a single (owner, network_id) pair.
+/// Cheap to clone — both fields are `Arc`-internally.
+#[derive(Clone)]
+pub(crate) struct ActivityStores {
+    pub(crate) pending: Arc<DiskPendingTransactionsStorage>,
+    pub(crate) history: Arc<DiskTransactionHistoryStorage>,
+}
+
+impl Session {
+    /// Borrow the active activity stores, if any. Returns `None`
+    /// when disk persistence was disabled (no keystore dir, redb
+    /// open failure, etc.). Used by [`crate::api::activity`] to
+    /// implement subscription streams without exposing internal
+    /// session state.
+    pub(crate) async fn activity_stores(&self) -> Option<ActivityStores> {
+        self.inner.read().await.activity.clone()
+    }
+
+    /// Borrow `(activity_stores, activity_notify)` together —
+    /// avoids two read-locks for [`crate::api::activity`]'s subscribe
+    /// loops.
+    pub(crate) async fn inner_state(&self) -> (Option<ActivityStores>, Arc<Notify>) {
+        let s = self.inner.read().await;
+        (s.activity.clone(), s.activity_notify.clone())
+    }
+
+    /// Snapshot of `(WalletSession, prior_facade)` used by the
+    /// reactive sync loop. Returns `None` when the session is
+    /// offline (no node WS) so the caller can wait for a connect
+    /// before driving any sync work.
+    pub(crate) async fn sync_inputs(&self) -> Option<(WalletSession, Option<FacadeState>)> {
+        let s = self.inner.read().await;
+        let session_view = s.require_session().ok()?;
+        let prior = s.last_sync.as_ref().map(|(f, _)| f.clone());
+        Some((session_view, prior))
+    }
+
+    /// Persist the freshly-synced facade back into the session so
+    /// subsequent calls (UI reads + further sync iterations) can
+    /// resume from it.
+    pub(crate) async fn store_last_sync(&self, facade: FacadeState, block_ts_secs: u64) {
+        let mut s = self.inner.write().await;
+        s.last_sync = Some((facade, block_ts_secs));
+    }
+
+    /// Whether the node WebSocket is open.
+    pub(crate) async fn is_online(&self) -> bool {
+        self.inner.read().await.node.is_some()
+    }
 }
 
 impl SessionState {
     fn require_session(&self) -> anyhow::Result<WalletSession> {
         let node = self.node.clone().ok_or_else(|| {
-            anyhow::anyhow!(
-                "wallet is offline — call sessionConnect(network) before sync / send"
-            )
+            anyhow::anyhow!("wallet is offline — call sessionConnect(network) before sync / send")
         })?;
         Ok(WalletSession {
             network: self.network.clone(),
@@ -276,11 +358,11 @@ pub async fn open_session_with_keystore(
     network: NetworkInfo,
     data_dir: Option<String>,
 ) -> anyhow::Result<Session> {
-    let dir = resolve_keystore_dir(data_dir)?;
-    let path = ks_format::keystore_path(&dir, &keystore_name)
-        .map_err(|e| anyhow::anyhow!("{e}"))?;
-    let file = ks_format::read(&path)
-        .map_err(|e| anyhow::anyhow!("reading {}: {e}", path.display()))?;
+    let dir = resolve_keystore_dir(data_dir.clone())?;
+    let path =
+        ks_format::keystore_path(&dir, &keystore_name).map_err(|e| anyhow::anyhow!("{e}"))?;
+    let file =
+        ks_format::read(&path).map_err(|e| anyhow::anyhow!("reading {}: {e}", path.display()))?;
     let seed = ks_format::unlock_encrypted_seed(&file, password.as_bytes())
         .map_err(|e| anyhow::anyhow!("unlocking keystore: {e}"))?;
 
@@ -289,8 +371,9 @@ pub async fn open_session_with_keystore(
     let wallet = seed.expose(|b| derive_wallet(&b.0, &net_cfg))?;
     let addresses =
         seed.expose(|b| moonproof_wallet::derive_addresses(&b.0, &net_cfg.network_id))?;
-    let seed_bytes =
-        zeroize::Zeroizing::new(seed.expose(|b| b.0.to_vec()));
+    let seed_bytes = zeroize::Zeroizing::new(seed.expose(|b| b.0.to_vec()));
+
+    let activity = open_activity_stores(&wallet, &net_cfg, data_dir.as_deref());
 
     Ok(Session {
         inner: Arc::new(RwLock::new(SessionState {
@@ -300,8 +383,61 @@ pub async fn open_session_with_keystore(
             node: None,
             addresses,
             last_sync: None,
+            data_dir,
+            activity,
+            activity_notify: Arc::new(Notify::new()),
         })),
     })
+}
+
+/// Best-effort opener for the activity stores. Errors at any step
+/// (missing dir, redb open failure, password derivation) demote to
+/// `None` so the session is still usable — the UI only loses the
+/// Activity tab in that case, never the wallet itself.
+fn open_activity_stores(
+    wallet: &FundedTestWallet,
+    network: &NetworkConfig,
+    data_dir: Option<&str>,
+) -> Option<ActivityStores> {
+    let dir = match resolve_keystore_dir(data_dir.map(|s| s.to_owned())) {
+        Ok(d) => d,
+        Err(e) => {
+            tracing::warn!("activity stores disabled — keystore dir: {e}");
+            return None;
+        }
+    };
+    let db_path = dir.join(wallet_disk::WALLET_DB_FILENAME);
+    let password: Arc<dyn PrivateStoragePassword> = match wallet_disk::derive_password_for(wallet) {
+        Ok(p) => p,
+        Err(e) => {
+            tracing::warn!("activity stores disabled — derive password: {e}");
+            return None;
+        }
+    };
+    let account_id = wallet_disk::default_account_id_for(wallet, network);
+    let pending = match DiskPendingTransactionsStorage::open(DiskPendingTransactionsConfig {
+        db_path: db_path.clone(),
+        account_id: account_id.clone(),
+        password: password.clone(),
+    }) {
+        Ok(s) => Arc::new(s),
+        Err(e) => {
+            tracing::warn!("pending-tx store disabled — open: {e}");
+            return None;
+        }
+    };
+    let history = match DiskTransactionHistoryStorage::open(DiskTransactionHistoryConfig {
+        db_path,
+        account_id,
+        password,
+    }) {
+        Ok(s) => Arc::new(s),
+        Err(e) => {
+            tracing::warn!("tx-history store disabled — open: {e}");
+            return None;
+        }
+    };
+    Some(ActivityStores { pending, history })
 }
 
 /// Open the node WebSocket for `session`. Required before any sync
@@ -331,7 +467,13 @@ pub async fn session_connect(
             None => (state.network.clone(), false),
         }
     };
+    tracing::info!(
+        node_ws = %net_cfg.node_ws,
+        network = %net_cfg.network_id,
+        "session: connecting node WebSocket"
+    );
     let node = connect_node(&net_cfg).await?;
+    tracing::info!("session: node WebSocket connected");
     let mut state = session.inner.write().await;
     if needs_rederive {
         // Re-derive the wallet + addresses under the new
@@ -344,6 +486,13 @@ pub async fn session_connect(
         state.addresses = new_addresses;
         // Network changed — sync state from old network is invalid.
         state.last_sync = None;
+    }
+    if needs_rederive {
+        // account_id rolls over with the network. Reopen both stores
+        // so subsequent submits land in the right keyspace and the
+        // Activity stream reflects the new chain's records.
+        state.activity = open_activity_stores(&state.wallet, &net_cfg, state.data_dir.as_deref());
+        state.activity_notify.notify_waiters();
     }
     state.network = net_cfg;
     state.node = Some(node);
@@ -489,9 +638,14 @@ pub async fn session_send_native(
             current_time: synced.block_ts,
             pay_fees: true,
         };
-        let (recipe, updated_facade) =
-            build_facade_transfer_recipe(&mut rng, synced.facade.clone(), &outputs, &keys, &options)
-                .map_err(|e| anyhow::anyhow!("build transfer recipe: {e}"))?;
+        let (recipe, updated_facade) = build_facade_transfer_recipe(
+            &mut rng,
+            synced.facade.clone(),
+            &outputs,
+            &keys,
+            &options,
+        )
+        .map_err(|e| anyhow::anyhow!("build transfer recipe: {e}"))?;
         // Keep the projected facade so subsequent UI reads see the
         // pending spend even before the next sync confirms it.
         drop(state);
@@ -500,7 +654,45 @@ pub async fn session_send_native(
         recipe
     };
 
-    let outcome = submit_signed_recipe(&session_view, recipe, stage).await?;
+    // Resolve the persisted proving backend for the active network
+    // (in-process by default; user can flip to a local or remote
+    // proof server in Settings → Configure Midnight Nodes).
+    let backend = {
+        let state = session.inner.read().await;
+        let net_id = state.network.network_id.to_string();
+        let data_dir = state.data_dir.clone();
+        match crate::api::prover::read_proving_backend(net_id, data_dir) {
+            Ok(b) => b.to_session(),
+            Err(e) => {
+                tracing::warn!(error = %e, "could not read proving backend; falling back to in-process");
+                SessionProvingBackend::InProcess
+            }
+        }
+    };
+    tracing::info!(?backend, "send: proving backend");
+    let outcome = submit_signed_recipe_with_backend(&session_view, recipe, stage, &backend).await?;
+
+    let activity = {
+        let state = session.inner.read().await;
+        state.activity.clone()
+    };
+    if let Some(stores) = activity.as_ref() {
+        if let Err(e) = record_native_send(
+            stores,
+            &outcome.event,
+            &outcome.raw_tx_bytes,
+            &to_bech32,
+            amount,
+        )
+        .await
+        {
+            tracing::warn!("recording submission to pending-tx + tx-history failed: {e}");
+        }
+    }
+    {
+        let state = session.inner.read().await;
+        state.activity_notify.notify_waiters();
+    }
 
     let event = outcome.event;
     let block = event.block().map(|(h, n)| (h.to_owned(), n as i64));
@@ -510,6 +702,109 @@ pub async fn session_send_native(
         block_hash: block.as_ref().map(|(h, _)| h.clone()),
         block_height: block.map(|(_, n)| n),
     })
+}
+
+/// Persist the just-submitted native NIGHT transfer into the
+/// pending-tx + tx-history disk stores. Mirrors CLI's
+/// `record_submission` but adds the recipient + amount under the
+/// history entry's `unshielded` section so the Activity tab can
+/// render `Sent X NIGHT to <addr>` without re-deriving from raw
+/// bytes.
+async fn record_native_send(
+    stores: &ActivityStores,
+    event: &moonproof_node_client::SubmissionEvent,
+    tx_bytes: &[u8],
+    recipient_bech32: &str,
+    amount_atomic: u128,
+) -> anyhow::Result<()> {
+    let now_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0);
+    let tx_hash = event.tx_hash().to_owned();
+    let stage = event.stage();
+    let block = event.block().map(|(h, n)| (h.to_owned(), n));
+
+    let pending_entry = PendingTransactionEntry {
+        hash: tx_hash.clone(),
+        creation_time_ms: now_ms,
+        segment_ids: Vec::new(),
+        ttl_secs: Some(TRANSACTION_TTL_SECS as i64),
+        raw_tx_hex: Some(hex::encode(tx_bytes)),
+        result: match stage {
+            SubmissionStage::Submitted => None,
+            SubmissionStage::InBlock | SubmissionStage::Finalized => {
+                Some(PendingTransactionResult {
+                    status: PendingTransactionStatus::Success,
+                    segments: Vec::new(),
+                })
+            }
+        },
+    };
+    stores
+        .pending
+        .upsert(pending_entry)
+        .await
+        .map_err(|e| anyhow::anyhow!("upsert pending-tx: {e}"))?;
+
+    if matches!(stage, SubmissionStage::InBlock | SubmissionStage::Finalized) {
+        let mut unshielded = serde_json::Map::new();
+        unshielded.insert(
+            "direction".to_owned(),
+            serde_json::Value::String("sent".to_owned()),
+        );
+        unshielded.insert(
+            "recipient".to_owned(),
+            serde_json::Value::String(recipient_bech32.to_owned()),
+        );
+        unshielded.insert(
+            "amount_atomic".to_owned(),
+            serde_json::Value::String(amount_atomic.to_string()),
+        );
+        unshielded.insert(
+            "token".to_owned(),
+            serde_json::Value::String("native".to_owned()),
+        );
+
+        let mut extra = serde_json::Map::new();
+        extra.insert(
+            "stage".to_owned(),
+            serde_json::Value::String(stage.as_tag().to_owned()),
+        );
+        if let Some((block_hash, block_height)) = block {
+            extra.insert(
+                "block_hash".to_owned(),
+                serde_json::Value::String(block_hash),
+            );
+            extra.insert(
+                "block_height".to_owned(),
+                serde_json::Value::Number(block_height.into()),
+            );
+        }
+        extra.insert(
+            "submitted_at_unix_ms".to_owned(),
+            serde_json::Value::Number(now_ms.into()),
+        );
+
+        let history_entry = TransactionHistoryEntry {
+            hash: tx_hash,
+            protocol_version: 8,
+            status: TransactionHistoryStatus::Success,
+            identifiers: None,
+            timestamp_ms: Some(now_ms),
+            fees: None,
+            shielded: None,
+            unshielded: Some(serde_json::Value::Object(unshielded)),
+            dust: None,
+            extra: serde_json::Value::Object(extra),
+        };
+        stores
+            .history
+            .upsert(history_entry)
+            .await
+            .map_err(|e| anyhow::anyhow!("upsert tx-history: {e}"))?;
+    }
+    Ok(())
 }
 
 // ---------------------------------------------------------------------------
@@ -536,6 +831,7 @@ fn network_info_to_config(info: &NetworkInfo) -> NetworkConfig {
         indexer_http: info.indexer_http.clone(),
         node_ws: info.node_ws.clone(),
         proof_server_url: info.proof_server_url.clone(),
+        proof_server_remote_url: info.proof_server_remote_url.clone(),
         network_id,
         chain_kind,
     }

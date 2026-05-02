@@ -16,8 +16,8 @@ use moonproof_wallet::abstractions::NetworkId;
 #[frb]
 pub fn generate_mnemonic(words: u8) -> anyhow::Result<String> {
     let mut rng = rand::rngs::OsRng;
-    let (phrase, _seed) = ks_seed::generate(&mut rng, usize::from(words))
-        .map_err(|err| anyhow::anyhow!("{err}"))?;
+    let (phrase, _seed) =
+        ks_seed::generate(&mut rng, usize::from(words)).map_err(|err| anyhow::anyhow!("{err}"))?;
     Ok(phrase)
 }
 
@@ -78,8 +78,7 @@ pub fn keystore_create(
     std::fs::create_dir_all(&dir)
         .map_err(|e| anyhow::anyhow!("creating keystore dir {}: {e}", dir.display()))?;
 
-    let path = ks_format::keystore_path(&dir, &name)
-        .map_err(|e| anyhow::anyhow!("{e}"))?;
+    let path = ks_format::keystore_path(&dir, &name).map_err(|e| anyhow::anyhow!("{e}"))?;
     if path.exists() {
         anyhow::bail!(
             "keystore `{name}` already exists at {}; pick a different name or delete first",
@@ -90,8 +89,7 @@ pub fn keystore_create(
     let net = NetworkId::from_label(&network);
     let seed_secret = ks_seed::seed_from_mnemonic(&mnemonic)
         .map_err(|e| anyhow::anyhow!("parsing mnemonic: {e}"))?;
-    let addresses =
-        seed_secret.expose(|b| moonproof_wallet::derive_addresses(&b.0, &net))?;
+    let addresses = seed_secret.expose(|b| moonproof_wallet::derive_addresses(&b.0, &net))?;
 
     let mut rng = rand::rngs::OsRng;
     let created_at = chrono::Utc::now();
@@ -124,8 +122,8 @@ pub fn keystore_list(data_dir: Option<String>) -> anyhow::Result<Vec<KeystoreSum
     }
 
     let mut out = Vec::new();
-    for entry in std::fs::read_dir(&dir)
-        .map_err(|e| anyhow::anyhow!("reading {}: {e}", dir.display()))?
+    for entry in
+        std::fs::read_dir(&dir).map_err(|e| anyhow::anyhow!("reading {}: {e}", dir.display()))?
     {
         let entry = match entry {
             Ok(e) => e,
@@ -149,10 +147,9 @@ pub fn keystore_list(data_dir: Option<String>) -> anyhow::Result<Vec<KeystoreSum
 #[frb]
 pub fn keystore_read(name: String, data_dir: Option<String>) -> anyhow::Result<KeystoreSummary> {
     let dir = resolve_data_dir(data_dir)?;
-    let path = ks_format::keystore_path(&dir, &name)
-        .map_err(|e| anyhow::anyhow!("{e}"))?;
-    let file = ks_format::read(&path)
-        .map_err(|e| anyhow::anyhow!("reading {}: {e}", path.display()))?;
+    let path = ks_format::keystore_path(&dir, &name).map_err(|e| anyhow::anyhow!("{e}"))?;
+    let file =
+        ks_format::read(&path).map_err(|e| anyhow::anyhow!("reading {}: {e}", path.display()))?;
     Ok(summary_from_file(&file, &path))
 }
 
@@ -167,10 +164,9 @@ pub fn keystore_verify_password(
     data_dir: Option<String>,
 ) -> anyhow::Result<bool> {
     let dir = resolve_data_dir(data_dir)?;
-    let path = ks_format::keystore_path(&dir, &name)
-        .map_err(|e| anyhow::anyhow!("{e}"))?;
-    let file = ks_format::read(&path)
-        .map_err(|e| anyhow::anyhow!("reading {}: {e}", path.display()))?;
+    let path = ks_format::keystore_path(&dir, &name).map_err(|e| anyhow::anyhow!("{e}"))?;
+    let file =
+        ks_format::read(&path).map_err(|e| anyhow::anyhow!("reading {}: {e}", path.display()))?;
     match ks_format::unlock_encrypted_seed(&file, password.as_bytes()) {
         Ok(_) => Ok(true),
         Err(moonproof_keystore::Error::Decrypt) => Ok(false),
@@ -189,10 +185,9 @@ pub fn keystore_change_password(
     data_dir: Option<String>,
 ) -> anyhow::Result<KeystoreSummary> {
     let dir = resolve_data_dir(data_dir)?;
-    let path = ks_format::keystore_path(&dir, &name)
-        .map_err(|e| anyhow::anyhow!("{e}"))?;
-    let file = ks_format::read(&path)
-        .map_err(|e| anyhow::anyhow!("reading {}: {e}", path.display()))?;
+    let path = ks_format::keystore_path(&dir, &name).map_err(|e| anyhow::anyhow!("{e}"))?;
+    let file =
+        ks_format::read(&path).map_err(|e| anyhow::anyhow!("reading {}: {e}", path.display()))?;
 
     let seed = ks_format::unlock_encrypted_seed(&file, old_password.as_bytes())
         .map_err(|e| anyhow::anyhow!("unlocking: {e}"))?;
@@ -220,16 +215,40 @@ pub fn keystore_change_password(
     Ok(summary_from_file(&new_file, &path))
 }
 
+/// Decrypt the keystore and return the raw 64-byte BIP39 seed as a
+/// hex string. **Disclosure path**: anyone holding this hex value
+/// can reconstruct every derived key, so the UI must gate it behind
+/// a fresh password prompt + a "tap to reveal" gesture.
+///
+/// Note: keystores store the *seed* (the PBKDF2 output of the
+/// mnemonic) rather than the mnemonic phrase itself — the
+/// derivation is one-way, so the original 24-word phrase cannot be
+/// recovered from a created keystore. Hex seed is the recovery
+/// primitive available post-creation; users who want a recoverable
+/// phrase must capture it at create time.
+#[frb]
+pub fn keystore_export_seed_hex(
+    name: String,
+    password: String,
+    data_dir: Option<String>,
+) -> anyhow::Result<String> {
+    let dir = resolve_data_dir(data_dir)?;
+    let path = ks_format::keystore_path(&dir, &name).map_err(|e| anyhow::anyhow!("{e}"))?;
+    let file =
+        ks_format::read(&path).map_err(|e| anyhow::anyhow!("reading {}: {e}", path.display()))?;
+    let seed = ks_format::unlock_encrypted_seed(&file, password.as_bytes())
+        .map_err(|e| anyhow::anyhow!("unlocking: {e}"))?;
+    Ok(seed.expose(|b| hex::encode(b.0)))
+}
+
 /// Delete a keystore from disk. The file is unlinked; the encrypted
 /// blob is not separately wiped (rely on FS-level encryption / disk
 /// shred for that).
 #[frb]
 pub fn keystore_delete(name: String, data_dir: Option<String>) -> anyhow::Result<()> {
     let dir = resolve_data_dir(data_dir)?;
-    let path = ks_format::keystore_path(&dir, &name)
-        .map_err(|e| anyhow::anyhow!("{e}"))?;
-    std::fs::remove_file(&path)
-        .map_err(|e| anyhow::anyhow!("removing {}: {e}", path.display()))?;
+    let path = ks_format::keystore_path(&dir, &name).map_err(|e| anyhow::anyhow!("{e}"))?;
+    std::fs::remove_file(&path).map_err(|e| anyhow::anyhow!("removing {}: {e}", path.display()))?;
     Ok(())
 }
 
@@ -258,9 +277,11 @@ fn platform_default_keystore_dir() -> Option<PathBuf> {
 
 fn summary_from_file(file: &ks_format::KeystoreFile, path: &Path) -> KeystoreSummary {
     let (kind, addresses, network) = match &file.body {
-        ks_format::KeystoreBody::EncryptedSeed(b) => {
-            ("encrypted_seed", b.addresses.as_ref(), b.addresses.as_ref().map(|a| a.network.clone()))
-        }
+        ks_format::KeystoreBody::EncryptedSeed(b) => (
+            "encrypted_seed",
+            b.addresses.as_ref(),
+            b.addresses.as_ref().map(|a| a.network.clone()),
+        ),
         ks_format::KeystoreBody::HardwareRef(_) => ("hardware_ref", None, None),
     };
 

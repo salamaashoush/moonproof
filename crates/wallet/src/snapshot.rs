@@ -166,16 +166,15 @@ impl WalletSnapshot {
         let shielded_state = shielded.restore(zswap_keys, network_id.clone(), protocol_version)?;
         let unshielded_progress = unshielded.progress;
         let unshielded_state = unshielded.restore();
-        let dust_state =
-            dust.restore(dust_secret, dust_params, network_id.clone(), protocol_version)?;
-        let facade = FacadeState::new(
-            shielded_state,
-            unshielded_state,
-            dust_state,
-            network_id,
-        )
-        .with_protocol_version(protocol_version)
-        .with_unshielded_progress(unshielded_progress);
+        let dust_state = dust.restore(
+            dust_secret,
+            dust_params,
+            network_id.clone(),
+            protocol_version,
+        )?;
+        let facade = FacadeState::new(shielded_state, unshielded_state, dust_state, network_id)
+            .with_protocol_version(protocol_version)
+            .with_unshielded_progress(unshielded_progress);
         Ok(facade)
     }
 
@@ -184,24 +183,21 @@ impl WalletSnapshot {
     /// at-rest persistence path, prefer wrapping the bytes in the
     /// `moonproof-runtime` storage-encryption envelope.
     pub fn to_bytes(&self) -> Result<Vec<u8>> {
-        serde_json::to_vec_pretty(self).map_err(|e| {
-            WalletError::Serialization(format!("encode wallet snapshot: {e}"))
-        })
+        serde_json::to_vec_pretty(self)
+            .map_err(|e| WalletError::Serialization(format!("encode wallet snapshot: {e}")))
     }
 
     /// Compact JSON variant — denser but still UTF-8 / git-friendly.
     pub fn to_bytes_compact(&self) -> Result<Vec<u8>> {
-        serde_json::to_vec(self).map_err(|e| {
-            WalletError::Serialization(format!("encode wallet snapshot: {e}"))
-        })
+        serde_json::to_vec(self)
+            .map_err(|e| WalletError::Serialization(format!("encode wallet snapshot: {e}")))
     }
 
     /// Decode a snapshot from JSON bytes produced by either
     /// [`Self::to_bytes`] or [`Self::to_bytes_compact`].
     pub fn from_bytes(bytes: &[u8]) -> Result<Self> {
-        let snap: Self = serde_json::from_slice(bytes).map_err(|e| {
-            WalletError::Serialization(format!("decode wallet snapshot: {e}"))
-        })?;
+        let snap: Self = serde_json::from_slice(bytes)
+            .map_err(|e| WalletError::Serialization(format!("decode wallet snapshot: {e}")))?;
         if snap.format_version > SNAPSHOT_FORMAT_VERSION {
             return Err(WalletError::Serialization(format!(
                 "snapshot format_version {} is newer than this build supports ({})",
@@ -237,9 +233,7 @@ impl ShieldedSnapshot {
         })?;
         let mut cursor = Cursor::new(bytes);
         let local: ZswapLocalState<ShieldedDb> = tagged_deserialize(&mut cursor).map_err(|e| {
-            WalletError::Serialization(format!(
-                "tagged_deserialize(ZswapLocalState): {e}"
-            ))
+            WalletError::Serialization(format!("tagged_deserialize(ZswapLocalState): {e}"))
         })?;
         let mut state = ShieldedState::init(local, zswap_keys, network_id);
         state = state.with_protocol_version(protocol_version);
@@ -279,23 +273,17 @@ impl DustSnapshot {
         for p in state.pending() {
             let mut buf = Vec::new();
             tagged_serialize(&p.utxo, &mut buf).map_err(|e| {
-                WalletError::Serialization(format!(
-                    "tagged_serialize(QualifiedDustOutput): {e}"
-                ))
+                WalletError::Serialization(format!("tagged_serialize(QualifiedDustOutput): {e}"))
             })?;
             let utxo_len = u32::try_from(buf.len()).map_err(|_| {
-                WalletError::Serialization(
-                    "QualifiedDustOutput tagged size > u32::MAX".to_owned(),
-                )
+                WalletError::Serialization("QualifiedDustOutput tagged size > u32::MAX".to_owned())
             })?;
             // [u32 LE utxo_len || utxo bytes || nullifier bytes]
             let mut framed = Vec::with_capacity(4 + buf.len() + 64);
             framed.extend_from_slice(&utxo_len.to_le_bytes());
             framed.extend_from_slice(&buf);
             tagged_serialize(&p.nullifier, &mut framed).map_err(|e| {
-                WalletError::Serialization(format!(
-                    "tagged_serialize(DustNullifier): {e}"
-                ))
+                WalletError::Serialization(format!("tagged_serialize(DustNullifier): {e}"))
             })?;
             pending_dust_hex.push(hex::encode(&framed));
         }
@@ -320,23 +308,17 @@ impl DustSnapshot {
         protocol_version: ProtocolVersion,
     ) -> Result<DustState> {
         let bytes = hex::decode(&self.local_state_hex).map_err(|e| {
-            WalletError::Serialization(format!(
-                "dust snapshot: local_state_hex is not hex: {e}"
-            ))
+            WalletError::Serialization(format!("dust snapshot: local_state_hex is not hex: {e}"))
         })?;
         let mut cursor = Cursor::new(bytes);
         let local: DustLocalState<crate::dust::ledger_adapter::Db> =
             tagged_deserialize(&mut cursor).map_err(|e| {
-                WalletError::Serialization(format!(
-                    "tagged_deserialize(DustLocalState): {e}"
-                ))
+                WalletError::Serialization(format!("tagged_deserialize(DustLocalState): {e}"))
             })?;
         let mut pending = Vec::with_capacity(self.pending_dust_hex.len());
         for hex_blob in &self.pending_dust_hex {
             let raw = hex::decode(hex_blob).map_err(|e| {
-                WalletError::Serialization(format!(
-                    "dust pending entry: not hex: {e}"
-                ))
+                WalletError::Serialization(format!("dust pending entry: not hex: {e}"))
             })?;
             if raw.len() < 4 {
                 return Err(WalletError::Serialization(
@@ -350,19 +332,13 @@ impl DustSnapshot {
                 ));
             }
             let mut utxo_cursor = Cursor::new(&raw[4..4 + utxo_len]);
-            let utxo: QualifiedDustOutput =
-                tagged_deserialize(&mut utxo_cursor).map_err(|e| {
-                    WalletError::Serialization(format!(
-                        "tagged_deserialize(QualifiedDustOutput): {e}"
-                    ))
-                })?;
+            let utxo: QualifiedDustOutput = tagged_deserialize(&mut utxo_cursor).map_err(|e| {
+                WalletError::Serialization(format!("tagged_deserialize(QualifiedDustOutput): {e}"))
+            })?;
             let mut null_cursor = Cursor::new(&raw[4 + utxo_len..]);
-            let nullifier: DustNullifier =
-                tagged_deserialize(&mut null_cursor).map_err(|e| {
-                    WalletError::Serialization(format!(
-                        "tagged_deserialize(DustNullifier): {e}"
-                    ))
-                })?;
+            let nullifier: DustNullifier = tagged_deserialize(&mut null_cursor).map_err(|e| {
+                WalletError::Serialization(format!("tagged_deserialize(DustNullifier): {e}"))
+            })?;
             pending.push(PendingDustSpend::new(utxo, nullifier));
         }
         let public_key = midnight_ledger::dust::DustPublicKey::from(secret_key.clone());

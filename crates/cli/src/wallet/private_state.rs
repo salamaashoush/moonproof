@@ -22,19 +22,18 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use anyhow::{bail, Result};
-use midnight_serialize::Serializable;
+use anyhow::Result;
+use moonproof_runtime::providers::wallet_disk;
 use moonproof_runtime::providers::{
     DiskPrivateStateConfig, DiskPrivateStateProvider, InMemoryPrivateStateProvider,
     PrivateStateProvider, PrivateStoragePassword,
 };
-use sha2::{Digest, Sha256};
 
 use crate::config::schema::PrivateStateSection;
 use crate::wallet::chain::WalletSession;
 
 const DEFAULT_CONTRACT_FILENAME: &str = "private-state.redb";
-const DEFAULT_WALLET_FILENAME: &str = "wallet.redb";
+const DEFAULT_WALLET_FILENAME: &str = wallet_disk::WALLET_DB_FILENAME;
 const DEFAULT_SUBDIR: &str = ".moonproof";
 
 /// Build a [`PrivateStateProvider`] for `session` according to `cfg`.
@@ -52,32 +51,23 @@ pub fn build(
     let account_id = cfg
         .and_then(|c| c.account_id.clone())
         .unwrap_or_else(|| default_account_id(session));
-    let password = derive_password_from_session(session)?;
+    let password = wallet_disk::derive_session_password(session)?;
     let provider = DiskPrivateStateProvider::open(DiskPrivateStateConfig {
         db_path: path,
         account_id,
-        password: Arc::new(password),
+        password,
     })
     .map_err(|e| anyhow::anyhow!("open disk private-state provider: {e}"))?;
     Ok(Arc::new(provider))
 }
 
-/// Default `account_id` for an unlocked session. Combines the
-/// network-independent `owner_bytes` (BIP44-derived ed25519
-/// verifying key, identical across every network the same seed
-/// targets) with the active network's id label, so wallet snapshot,
-/// tx history, and pending-tx rows live in distinct redb keyspaces
-/// per network — no cross-network state bleed when the user
-/// switches between testnet and preprod.
-///
-/// Matches the Lace-style "one wallet, per-network state" pattern.
+/// Default `account_id` for an unlocked session. Re-exported from
+/// [`wallet_disk::default_session_account_id`] so the CLI keeps its
+/// historical name for callers; both surfaces compute the same
+/// `<owner_hex>:<network_id>` pair.
 #[must_use]
 pub fn default_account_id(session: &WalletSession) -> String {
-    format!(
-        "{}:{}",
-        hex::encode(session.wallet.owner_bytes()),
-        session.network.network_id,
-    )
+    wallet_disk::default_session_account_id(session)
 }
 
 /// Resolve the on-disk redb path for the **contract** private-state
@@ -112,15 +102,11 @@ pub fn resolve_wallet_disk_path(
     resolve_path(project_root, cfg, DEFAULT_WALLET_FILENAME)
 }
 
-/// Build the wallet-derived password source for a given session. Same
-/// derivation as the one used by [`build`], exposed so non-`build`
-/// callers (wallet save/load, future GUI integration) get the same
-/// stable per-wallet password.
-pub fn session_password(
-    session: &WalletSession,
-) -> Result<Arc<dyn PrivateStoragePassword>> {
-    let pw = derive_password_from_session(session)?;
-    Ok(Arc::new(pw))
+/// Build the wallet-derived password source for a given session. Thin
+/// pass-through to [`wallet_disk::derive_session_password`] kept under
+/// its CLI-historical name for the existing call sites.
+pub fn session_password(session: &WalletSession) -> Result<Arc<dyn PrivateStoragePassword>> {
+    wallet_disk::derive_session_password(session)
 }
 
 fn resolve_path(
@@ -146,39 +132,6 @@ fn resolve_path(
         return joined;
     }
     project_root.join(DEFAULT_SUBDIR).join(default_filename)
-}
-
-/// Wallet-derived password source. Stable across runs as long as the
-/// wallet's signing-key material is stable, so a freshly-restored
-/// wallet (same seed, same network) produces the same password and
-/// can re-open an existing redb file.
-#[derive(Debug, Clone)]
-struct WalletDerivedPassword(String);
-
-impl PrivateStoragePassword for WalletDerivedPassword {
-    fn password(&self) -> moonproof_runtime::Result<String> {
-        Ok(self.0.clone())
-    }
-}
-
-fn derive_password_from_session(session: &WalletSession) -> Result<WalletDerivedPassword> {
-    let mut signing_key_bytes = Vec::new();
-    Serializable::serialize(&session.wallet.signing_key, &mut signing_key_bytes)
-        .map_err(|e| anyhow::anyhow!("serialize signing key: {e}"))?;
-    if signing_key_bytes.is_empty() {
-        bail!("session signing key is empty — cannot derive disk-store password");
-    }
-    let mut hasher = Sha256::new();
-    hasher.update(b"moonproof:disk-private-state-v1");
-    hasher.update(&signing_key_bytes);
-    let owner = session.wallet.owner_bytes();
-    hasher.update(owner);
-    let digest = hasher.finalize();
-    let pw = hex::encode(digest);
-    if pw.len() < 16 {
-        bail!("derived disk password has unexpected length");
-    }
-    Ok(WalletDerivedPassword(pw))
 }
 
 #[cfg(test)]
@@ -221,7 +174,10 @@ mod tests {
         };
         let contract = resolve_contract_disk_path(Path::new("/tmp/proj"), Some(&cfg));
         let wallet = resolve_wallet_disk_path(Path::new("/tmp/proj"), Some(&cfg));
-        assert_eq!(contract, PathBuf::from("/tmp/proj/custom-dir/private-state.redb"));
+        assert_eq!(
+            contract,
+            PathBuf::from("/tmp/proj/custom-dir/private-state.redb")
+        );
         assert_eq!(wallet, PathBuf::from("/tmp/proj/custom-dir/wallet.redb"));
     }
 

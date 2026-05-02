@@ -112,8 +112,8 @@ where
 {
     while let Some(item) = stream.next().await {
         let tick = item.map_err(|e| anyhow::anyhow!("subscription error: {e}"))?;
-        let json = serde_json::to_string(&tick)
-            .map_err(|e| anyhow::anyhow!("serializing tick: {e}"))?;
+        let json =
+            serde_json::to_string(&tick).map_err(|e| anyhow::anyhow!("serializing tick: {e}"))?;
         if sink.add(json).is_err() {
             break;
         }

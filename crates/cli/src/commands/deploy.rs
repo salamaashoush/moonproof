@@ -10,8 +10,8 @@ use anyhow::{anyhow, bail, Context, Result};
 use moonproof_codegen_core::{load_typed_contract_ir, TypedContractIR};
 use moonproof_prover::{EngineProvingProvider, ProverEngine};
 use moonproof_runtime::providers::{
-    ErasedProviders, FacadeWalletProvider, FileSystemZkConfigProvider, IndexerPublicDataProvider,
-    InProcessProofProvider, NodeClientMidnightProvider,
+    ErasedProviders, FacadeWalletProvider, FileSystemZkConfigProvider, InProcessProofProvider,
+    IndexerPublicDataProvider, NodeClientMidnightProvider,
 };
 use moonproof_runtime::types::{CircuitId, CoinPublicKey, EncPublicKey};
 use moonproof_runtime::{deploy_contract, DeployContractOptions, FeeBalancingConfig, IrExecutable};
@@ -234,13 +234,8 @@ async fn deploy_one(
     }
 
     // Build providers + executable.
-    let providers = build_providers(
-        session,
-        &contract_dir,
-        project_root,
-        private_state_cfg,
-    )
-    .await?;
+    let providers =
+        build_providers(session, &contract_dir, project_root, private_state_cfg).await?;
     let sentinels = build_deploy_sentinels(project_root, &session.network.name, session, synced)?;
     let constructor_args = build_constructor_args(section, &typed, &sentinels)?;
     let executable = Arc::new(

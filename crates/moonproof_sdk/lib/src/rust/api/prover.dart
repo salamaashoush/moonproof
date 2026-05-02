@@ -6,11 +6,57 @@
 import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
+// These functions are ignored because they are not marked as `pub`: `backend_path`, `failed`, `probing`, `read_store`, `ready`, `resolving`, `to_session`, `write_store`
+// These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `BackendStore`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `fmt`, `fmt`, `fmt`
+// These functions are ignored (category: IgnoreBecauseOwnerTyShouldIgnore): `default`
+
 /// Parse a Compact ZKIR JSON document and return its circuit size
 /// `k`. Auto-detects v2 vs v3. Synchronous — no I/O. Used by tooling
 /// that wants to size SRS pre-fetch before the first prove call.
 int zkirCircuitK({required String json}) =>
     RustLib.instance.api.crateApiProverZkirCircuitK(json: json);
+
+/// Built-in ZSwap + Dust circuit key locations the wallet always
+/// needs for a native NIGHT send. Exposed so the wallet app can
+/// render a deterministic checklist.
+List<String> nativeSendKeyLocations() =>
+    RustLib.instance.api.crateApiProverNativeSendKeyLocations();
+
+/// Pre-warm the on-disk SRS / built-in proving-key cache for a
+/// native NIGHT send. Emits a `ProvingPrepEvent` per step so the UI
+/// can render a checklist; once `Ready` lands, the next call into
+/// [`super::wallet::session_send_native`] proves without waiting on
+/// the network.
+///
+/// Subsequent calls are cheap: the resolver hits the same on-disk
+/// cache the actual prove path uses, so a cold cache makes one
+/// download and every later prep hits the warm path immediately.
+Stream<ProvingPrepEvent> prepareNativeSendProving() =>
+    RustLib.instance.api.crateApiProverPrepareNativeSendProving();
+
+/// Read the persisted proving-backend choice for `network_id`.
+/// Falls back to default (in-process) when the network has no
+/// stored override.
+Future<ProvingBackend> readProvingBackend({
+  required String networkId,
+  String? dataDir,
+}) => RustLib.instance.api.crateApiProverReadProvingBackend(
+  networkId: networkId,
+  dataDir: dataDir,
+);
+
+/// Persist `backend` for `network_id`. Other networks' choices are
+/// preserved.
+Future<void> writeProvingBackend({
+  required String networkId,
+  required ProvingBackend backend,
+  String? dataDir,
+}) => RustLib.instance.api.crateApiProverWriteProvingBackend(
+  networkId: networkId,
+  backend: backend,
+  dataDir: dataDir,
+);
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<ProverEngine>>
 abstract class ProverEngine implements RustOpaqueInterface {
@@ -34,4 +80,84 @@ abstract class ProverEngine implements RustOpaqueInterface {
   /// endpoint. Pass the body as raw bytes; this is the wallet's
   /// transaction-level proving entry point.
   Future<Uint8List> proveTxBytes({required List<int> payload});
+}
+
+/// Persisted proving-backend choice. Per-network — different
+/// networks have different official remote proof-server URLs; the
+/// user typically wants in-process on testnet but remote on
+/// mainnet, etc.
+///
+/// `kind` selects:
+/// - `"in_process"` — moonproof's unique in-process ProverEngine.
+///   No proof server required. URL field ignored.
+/// - `"local_proof_server"` — POST to a locally-running proof
+///   server (default URL `http://127.0.0.1:6300`, the dev-loop
+///   harness). URL field is the picker's current URL.
+/// - `"remote_official"` — POST to the network operator's official
+///   proof server. URL field is the network's preset
+///   `proof_server_remote_url`.
+/// - `"custom"` — POST to a user-entered URL.
+///
+/// `kind` is a flat string (rather than a Rust enum) so frb codegens
+/// the Dart binding without needing freezed.
+class ProvingBackend {
+  final String kind;
+  final String? url;
+
+  const ProvingBackend({required this.kind, this.url});
+
+  static Future<ProvingBackend> default_() =>
+      RustLib.instance.api.crateApiProverProvingBackendDefault();
+
+  @override
+  int get hashCode => kind.hashCode ^ url.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ProvingBackend &&
+          runtimeType == other.runtimeType &&
+          kind == other.kind &&
+          url == other.url;
+}
+
+/// Coarse-grained progress event surfaced by
+/// [`prepare_native_send_proving`]. The wallet UI maps each `kind`
+/// to a step in the "downloading proving keys" modal so first-send
+/// latency is visible to the user instead of looking like a stall.
+///
+/// `kind` is one of:
+///
+/// - `"probing"` — initial probe; checking what already lives in the
+///   on-disk cache.
+/// - `"resolving"` — about to resolve `key_location`. Downloads the
+///   matching prover/verifier/IR triple from the Midnight S3 bucket
+///   if it isn't already cached.
+/// - `"ready"` — all built-in keys are present locally; proving is
+///   ready.
+/// - `"failed"` — resolution failed for `key_location` with
+///   `error`. The send flow falls back to lazy fetch during prove
+///   (which surfaces the same error to the user).
+///
+/// Flattened struct (rather than a Rust enum) to avoid the freezed
+/// codegen dep that flutter_rust_bridge requires for payload-bearing
+/// Dart unions.
+class ProvingPrepEvent {
+  final String kind;
+  final String? keyLocation;
+  final String? error;
+
+  const ProvingPrepEvent({required this.kind, this.keyLocation, this.error});
+
+  @override
+  int get hashCode => kind.hashCode ^ keyLocation.hashCode ^ error.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ProvingPrepEvent &&
+          runtimeType == other.runtimeType &&
+          kind == other.kind &&
+          keyLocation == other.keyLocation &&
+          error == other.error;
 }

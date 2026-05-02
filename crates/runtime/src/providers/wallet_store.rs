@@ -34,9 +34,7 @@ use moonproof_wallet::WalletSnapshot;
 use redb::{Database, ReadableDatabase, TableDefinition};
 use tokio::sync::RwLock;
 
-use crate::providers::disk_private_state::{
-    open_or_share_database, PrivateStoragePassword,
-};
+use crate::providers::disk_private_state::{open_or_share_database, PrivateStoragePassword};
 use crate::providers::storage_encryption::{parse_envelope, Cipher, Salt};
 
 const TABLE: TableDefinition<&[u8], &[u8]> = TableDefinition::new("moonproof:wallet_snapshots");
@@ -136,9 +134,9 @@ impl WalletStore {
                 .begin_write()
                 .map_err(|e| WalletError::Serialization(format!("begin_write save: {e}")))?;
             {
-                let mut table = write.open_table(TABLE).map_err(|e| {
-                    WalletError::Serialization(format!("open table save: {e}"))
-                })?;
+                let mut table = write
+                    .open_table(TABLE)
+                    .map_err(|e| WalletError::Serialization(format!("open table save: {e}")))?;
                 table
                     .insert(key.as_slice(), envelope.as_bytes())
                     .map_err(|e| WalletError::Serialization(format!("insert save: {e}")))?;
@@ -162,9 +160,9 @@ impl WalletStore {
                 .db
                 .begin_read()
                 .map_err(|e| WalletError::Serialization(format!("begin_read load: {e}")))?;
-            let table = read.open_table(TABLE).map_err(|e| {
-                WalletError::Serialization(format!("open table load: {e}"))
-            })?;
+            let table = read
+                .open_table(TABLE)
+                .map_err(|e| WalletError::Serialization(format!("open table load: {e}")))?;
             let Some(value) = table
                 .get(key.as_slice())
                 .map_err(|e| WalletError::Serialization(format!("lookup load: {e}")))?
@@ -190,9 +188,9 @@ impl WalletStore {
                 .begin_write()
                 .map_err(|e| WalletError::Serialization(format!("begin_write clear: {e}")))?;
             {
-                let mut table = write.open_table(TABLE).map_err(|e| {
-                    WalletError::Serialization(format!("open table clear: {e}"))
-                })?;
+                let mut table = write
+                    .open_table(TABLE)
+                    .map_err(|e| WalletError::Serialization(format!("open table clear: {e}")))?;
                 table
                     .remove(key.as_slice())
                     .map_err(|e| WalletError::Serialization(format!("remove clear: {e}")))?;
@@ -215,9 +213,10 @@ impl Inner {
         if let Some(c) = cache.as_ref() {
             return Ok(c.clone());
         }
-        let pw = self.password.password().map_err(|e| {
-            WalletError::Serialization(format!("password provider: {e}"))
-        })?;
+        let pw = self
+            .password
+            .password()
+            .map_err(|e| WalletError::Serialization(format!("password provider: {e}")))?;
         let salt = crate::providers::disk_private_state::load_or_init_salt_for_account(
             &self.db,
             &self.account_hash,
@@ -283,8 +282,7 @@ fn decrypt(cached: &CachedCipher, envelope: &str) -> Result<Vec<u8>, WalletError
     let plain_hex = cipher
         .decrypt(envelope)
         .map_err(|e| WalletError::Serialization(format!("decrypt: {e}")))?;
-    hex::decode(&plain_hex)
-        .map_err(|_| WalletError::Serialization("non-hex plaintext".to_owned()))
+    hex::decode(&plain_hex).map_err(|_| WalletError::Serialization("non-hex plaintext".to_owned()))
 }
 
 #[cfg(test)]

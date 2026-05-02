@@ -119,9 +119,10 @@ pub use tx_phase::{FinalizedTx, ProvenTx, UnprovenTx};
 pub use providers::{
     ContractProviders, ErasedProviders, FacadeWalletProvider, FileSystemZkConfigProvider,
     HasLogger, HasMidnight, HasPrivateState, HasProof, HasPublicData, HasWallet, HasZkConfig,
-    InMemoryPrivateStateProvider, IndexerPublicDataProvider, LoggerProvider, MaintenanceDefaults,
-    MidnightProvider, InProcessProofProvider, NodeClientMidnightProvider, PrivateStateProvider,
-    ProofProvider, ProveTxConfig, Providers, PublicDataProvider, WalletProvider, ZkConfigProvider,
+    InMemoryPrivateStateProvider, InProcessProofProvider, IndexerPublicDataProvider,
+    LoggerProvider, MaintenanceDefaults, MidnightProvider, NodeClientMidnightProvider,
+    PrivateStateProvider, ProofProvider, ProveTxConfig, Providers, PublicDataProvider,
+    WalletProvider, ZkConfigProvider,
 };
 
 // State + scoped transactions.

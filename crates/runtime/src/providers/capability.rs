@@ -115,10 +115,20 @@ macro_rules! capability_blanket {
     };
 }
 
-capability_blanket!(HasProof, Proof, proof, ret &Self::Proof);
-capability_blanket!(HasWallet, Wallet, wallet, ret &Self::Wallet);
-capability_blanket!(HasMidnight, Midnight, midnight, ret &Self::Midnight);
-capability_blanket!(HasPublicData, PublicData, public_data, ret &Self::PublicData);
-capability_blanket!(HasPrivateState, PrivateState, private_state, ret &Self::PrivateState);
-capability_blanket!(HasZkConfig, ZkConfig, zk_config, ret &Self::ZkConfig);
+capability_blanket!(HasProof, Proof, proof, ret & Self::Proof);
+capability_blanket!(HasWallet, Wallet, wallet, ret & Self::Wallet);
+capability_blanket!(HasMidnight, Midnight, midnight, ret & Self::Midnight);
+capability_blanket!(
+    HasPublicData,
+    PublicData,
+    public_data,
+    ret & Self::PublicData
+);
+capability_blanket!(
+    HasPrivateState,
+    PrivateState,
+    private_state,
+    ret & Self::PrivateState
+);
+capability_blanket!(HasZkConfig, ZkConfig, zk_config, ret & Self::ZkConfig);
 capability_blanket!(HasLogger, Logger, logger, ret Option<&Self::Logger>);

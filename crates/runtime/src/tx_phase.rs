@@ -238,9 +238,7 @@ impl Clone for ProvenTx {
 
 impl FinalizedTx {
     #[must_use]
-    pub fn new(
-        tx: Transaction<Signature, ProofMarker, PureGeneratorPedersen, InMemoryDB>,
-    ) -> Self {
+    pub fn new(tx: Transaction<Signature, ProofMarker, PureGeneratorPedersen, InMemoryDB>) -> Self {
         Self {
             inner: tx,
             cached_bytes: OnceLock::new(),

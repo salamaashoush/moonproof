@@ -16,9 +16,7 @@ use moonproof_wallet::WalletError;
 use redb::{Database, ReadableDatabase, ReadableTable, TableDefinition};
 use tokio::sync::RwLock;
 
-use crate::providers::disk_private_state::{
-    open_or_share_database, PrivateStoragePassword,
-};
+use crate::providers::disk_private_state::{open_or_share_database, PrivateStoragePassword};
 use crate::providers::storage_encryption::{parse_envelope, Cipher, Salt};
 
 const TABLE: TableDefinition<&[u8], &[u8]> = TableDefinition::new("moonproof:pending_tx");
@@ -107,9 +105,10 @@ impl Inner {
         if let Some(c) = cache.as_ref() {
             return Ok(c.clone());
         }
-        let pw = self.password.password().map_err(|e| {
-            WalletError::Serialization(format!("password provider: {e}"))
-        })?;
+        let pw = self
+            .password
+            .password()
+            .map_err(|e| WalletError::Serialization(format!("password provider: {e}")))?;
         let salt = crate::providers::disk_private_state::load_or_init_salt_for_account(
             &self.db,
             &self.account_hash,
@@ -144,9 +143,9 @@ impl PendingTransactionsStorage for DiskPendingTransactionsStorage {
                 .begin_write()
                 .map_err(|e| WalletError::Serialization(format!("begin_write: {e}")))?;
             {
-                let mut table = write.open_table(TABLE).map_err(|e| {
-                    WalletError::Serialization(format!("open table: {e}"))
-                })?;
+                let mut table = write
+                    .open_table(TABLE)
+                    .map_err(|e| WalletError::Serialization(format!("open table: {e}")))?;
                 table
                     .insert(key.as_slice(), envelope.as_bytes())
                     .map_err(|e| WalletError::Serialization(format!("insert: {e}")))?;
@@ -181,9 +180,9 @@ impl PendingTransactionsStorage for DiskPendingTransactionsStorage {
                 .db
                 .begin_read()
                 .map_err(|e| WalletError::Serialization(format!("begin_read: {e}")))?;
-            let table = read.open_table(TABLE).map_err(|e| {
-                WalletError::Serialization(format!("open table: {e}"))
-            })?;
+            let table = read
+                .open_table(TABLE)
+                .map_err(|e| WalletError::Serialization(format!("open table: {e}")))?;
             let Some(value) = table
                 .get(key.as_slice())
                 .map_err(|e| WalletError::Serialization(format!("lookup: {e}")))?
@@ -208,17 +207,17 @@ impl PendingTransactionsStorage for DiskPendingTransactionsStorage {
                 .db
                 .begin_read()
                 .map_err(|e| WalletError::Serialization(format!("begin_read: {e}")))?;
-            let table = read.open_table(TABLE).map_err(|e| {
-                WalletError::Serialization(format!("open table: {e}"))
-            })?;
+            let table = read
+                .open_table(TABLE)
+                .map_err(|e| WalletError::Serialization(format!("open table: {e}")))?;
             let prefix = inner.account_hash.to_vec();
             let mut out = Vec::new();
             for entry in table
                 .iter()
                 .map_err(|e| WalletError::Serialization(format!("iter: {e}")))?
             {
-                let (k, v) = entry
-                    .map_err(|e| WalletError::Serialization(format!("iter entry: {e}")))?;
+                let (k, v) =
+                    entry.map_err(|e| WalletError::Serialization(format!("iter entry: {e}")))?;
                 let kb = k.value();
                 if !kb.starts_with(&prefix) {
                     continue;
@@ -227,9 +226,7 @@ impl PendingTransactionsStorage for DiskPendingTransactionsStorage {
                     .map_err(|_| WalletError::Serialization("non-utf8 envelope".to_owned()))?;
                 let bytes = decrypt(&cached, envelope)?;
                 let parsed: PendingTransactionEntry = serde_json::from_slice(&bytes)
-                    .map_err(|e| {
-                        WalletError::Serialization(format!("decode entry: {e}"))
-                    })?;
+                    .map_err(|e| WalletError::Serialization(format!("decode entry: {e}")))?;
                 out.push(parsed);
             }
             Ok(out)
@@ -247,9 +244,9 @@ impl PendingTransactionsStorage for DiskPendingTransactionsStorage {
                 .begin_write()
                 .map_err(|e| WalletError::Serialization(format!("begin_write: {e}")))?;
             {
-                let mut table = write.open_table(TABLE).map_err(|e| {
-                    WalletError::Serialization(format!("open table: {e}"))
-                })?;
+                let mut table = write
+                    .open_table(TABLE)
+                    .map_err(|e| WalletError::Serialization(format!("open table: {e}")))?;
                 table
                     .remove(key.as_slice())
                     .map_err(|e| WalletError::Serialization(format!("remove: {e}")))?;
@@ -270,9 +267,9 @@ impl PendingTransactionsStorage for DiskPendingTransactionsStorage {
                 .begin_write()
                 .map_err(|e| WalletError::Serialization(format!("begin_write: {e}")))?;
             {
-                let mut table = write.open_table(TABLE).map_err(|e| {
-                    WalletError::Serialization(format!("open table: {e}"))
-                })?;
+                let mut table = write
+                    .open_table(TABLE)
+                    .map_err(|e| WalletError::Serialization(format!("open table: {e}")))?;
                 let prefix = inner.account_hash.to_vec();
                 let mut keys: Vec<Vec<u8>> = Vec::new();
                 for entry in table
@@ -347,8 +344,7 @@ fn decrypt(cached: &CachedCipher, envelope: &str) -> Result<Vec<u8>, WalletError
     let plain_hex = cipher
         .decrypt(envelope)
         .map_err(|e| WalletError::Serialization(format!("decrypt: {e}")))?;
-    hex::decode(&plain_hex)
-        .map_err(|_| WalletError::Serialization("non-hex plaintext".to_owned()))
+    hex::decode(&plain_hex).map_err(|_| WalletError::Serialization("non-hex plaintext".to_owned()))
 }
 
 #[cfg(test)]
