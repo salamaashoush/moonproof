@@ -64,10 +64,27 @@ impl Engine {
     /// statements like `let x = 1`.
     pub fn eval(&self, source: &str) -> Result<Option<String>> {
         self.context.with(|ctx| -> Result<Option<String>> {
-            let value: rquickjs::Value = ctx
-                .eval(source)
+            // Evaluate in promise mode so top-level `await` parses
+            // and so any host fn that returns a Promise (or a sync
+            // value the user `await`s) finishes here on the calling
+            // thread. `Promise::finish` pumps the QuickJS job queue
+            // until the promise settles — adequate for the REPL's
+            // sync/blocking host fns. Futures-driven host fns will
+            // move to `AsyncContext` when they land.
+            //
+            // QuickJS's async eval wraps the result as `{value: X}`
+            // (or `{}` for statements that produce no value), so
+            // unwrap to the inner field before handing it to the
+            // preamble's `__format` helper.
+            let promise = ctx
+                .eval_promise(source)
                 .catch(&ctx)
                 .map_err(|e| format_caught_error(&e))?;
+            let wrapped: rquickjs::Value = promise
+                .finish()
+                .catch(&ctx)
+                .map_err(|e| format_caught_error(&e))?;
+            let value = unwrap_async_eval_result(&ctx, wrapped)?;
             if value.is_undefined() {
                 return Ok(None);
             }
@@ -82,6 +99,25 @@ impl Engine {
             Ok(Some(rendered))
         })
     }
+}
+
+/// QuickJS's `JS_EVAL_FLAG_ASYNC` always resolves with an object
+/// `{value: X}` (or `{}` for statements). Strip that wrapper so the
+/// REPL's pretty-printer sees the original last-expression value.
+fn unwrap_async_eval_result<'js>(
+    ctx: &rquickjs::Ctx<'js>,
+    value: rquickjs::Value<'js>,
+) -> Result<rquickjs::Value<'js>> {
+    if let Some(obj) = value.as_object() {
+        if obj.contains_key("value")? {
+            return Ok(obj.get("value")?);
+        }
+        // Empty wrapper object — script produced no value (statement
+        // like `let x = 1`). Surface as undefined so the REPL omits
+        // the print.
+        return Ok(rquickjs::Value::new_undefined(ctx.clone()));
+    }
+    Ok(value)
 }
 
 /// Render a `CaughtError` so REPL output shows the JS exception

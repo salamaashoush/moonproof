@@ -162,9 +162,18 @@ fn install_contracts_namespace<'js>(ctx: &Ctx<'js>, _session: ReplSession) -> Re
 
 /// Convert any path-shaped input the user might pass into `load()`
 /// into the on-disk `(name, contract_dir, runtime-ir.cbor path)`
-/// triple the loader needs.
+/// triple the loader needs. Accepts:
+///
+/// - A `.compact` source — invokes `compactc` (cached by source
+///   SHA-256 under `<XDG_CACHE>/moonproof/compactc/<hash>/`) and
+///   loads the resulting IR.
+/// - A contract output dir, its `compiler/` subdir, or the
+///   `runtime-ir.cbor` file directly.
 fn resolve_ir_path(path: &str) -> Result<(String, PathBuf, PathBuf)> {
     let raw = PathBuf::from(path);
+    if raw.is_file() && raw.extension().and_then(|s| s.to_str()) == Some("compact") {
+        return compile_and_resolve(&raw);
+    }
     if raw.is_file() {
         let dir = raw
             .parent()
@@ -203,10 +212,117 @@ fn resolve_ir_path(path: &str) -> Result<(String, PathBuf, PathBuf)> {
         }
     }
     bail!(
-        "no runtime-ir.cbor at `{}` (accepts a contract dir, its `compiler/` subdir, \
-         or the runtime-ir.cbor file directly)",
+        "no runtime-ir.cbor at `{}` (accepts a `.compact` source, a contract dir, \
+         its `compiler/` subdir, or the runtime-ir.cbor file directly)",
         path
     )
+}
+
+/// Run `compactc` on a `.compact` source, caching the output dir
+/// under `<XDG_CACHE>/moonproof/compactc/<sha256(source)>/`. A
+/// matching cache hit reuses the prior compile; a miss invokes
+/// `compactc` exactly once and writes a `.source-path` marker so
+/// repeat REPL sessions can identify which input the cache entry
+/// corresponds to.
+fn compile_and_resolve(source_path: &Path) -> Result<(String, PathBuf, PathBuf)> {
+    use sha2::{Digest, Sha256};
+
+    let bytes = std::fs::read(source_path)
+        .with_context(|| format!("reading {}", source_path.display()))?;
+    let mut hasher = Sha256::new();
+    hasher.update(&bytes);
+    let hash = hex::encode(hasher.finalize());
+
+    let cache_root = dirs::cache_dir()
+        .ok_or_else(|| anyhow!("no cache dir available for compactc output"))?
+        .join("moonproof")
+        .join("compactc");
+    let out_dir = cache_root.join(&hash);
+    let ir_path = out_dir.join("runtime-ir.cbor");
+    let nested_ir = out_dir.join("compiler").join("runtime-ir.cbor");
+    let name = source_path
+        .file_stem()
+        .and_then(|n| n.to_str())
+        .unwrap_or("contract")
+        .to_owned();
+
+    if ir_path.exists() || nested_ir.exists() {
+        let resolved = if nested_ir.exists() { nested_ir } else { ir_path };
+        return Ok((name, out_dir, resolved));
+    }
+
+    let compactc = resolve_compactc().ok_or_else(|| {
+        anyhow!(
+            "compactc not on PATH and no `moonproof toolchain` install found — \
+             run `moonproof toolchain install <version>` then `moonproof toolchain use <version>`, \
+             or add a compactc binary to PATH"
+        )
+    })?;
+    std::fs::create_dir_all(&out_dir)
+        .with_context(|| format!("creating cache dir {}", out_dir.display()))?;
+    let status = std::process::Command::new(&compactc)
+        .arg(source_path)
+        .arg(&out_dir)
+        .status()
+        .with_context(|| format!("invoking {}", compactc.display()))?;
+    if !status.success() {
+        bail!(
+            "compactc exited with status {status} for `{}`",
+            source_path.display()
+        );
+    }
+    // Record what input this cache entry corresponds to so a future
+    // session can answer "where did this IR come from". Best-effort.
+    let _ = std::fs::write(out_dir.join(".source-path"), source_path.display().to_string());
+
+    let resolved = if nested_ir.exists() {
+        nested_ir
+    } else if ir_path.exists() {
+        ir_path
+    } else {
+        bail!(
+            "compactc finished without emitting a `runtime-ir.cbor` under {}",
+            out_dir.display()
+        );
+    };
+    Ok((name, out_dir, resolved))
+}
+
+/// Locate the `compactc` binary. Mirrors the CLI's lookup: PATH
+/// first, then any toolchain version installed under
+/// `~/.compact/versions/<version>/<triple>/compactc`. Kept here as
+/// a small standalone helper rather than a session-level dep so the
+/// console crate stays free of the toolchain crate's directory
+/// layout knowledge.
+fn resolve_compactc() -> Option<PathBuf> {
+    if let Some(p) = which_on_path("compactc") {
+        return Some(p);
+    }
+    let versions_dir = dirs::home_dir()?.join(".compact").join("versions");
+    let mut entries: Vec<_> = std::fs::read_dir(&versions_dir)
+        .ok()?
+        .filter_map(|e| e.ok())
+        .map(|e| e.path())
+        .collect();
+    entries.sort();
+    entries.into_iter().rev().find_map(|version_dir| {
+        std::fs::read_dir(&version_dir).ok()?.find_map(|triple| {
+            let triple = triple.ok()?;
+            let candidate = triple.path().join("compactc");
+            candidate.is_file().then_some(candidate)
+        })
+    })
+}
+
+fn which_on_path(bin: &str) -> Option<PathBuf> {
+    let path = std::env::var_os("PATH")?;
+    for dir in std::env::split_paths(&path) {
+        let candidate = dir.join(bin);
+        if candidate.is_file() {
+            return Some(candidate);
+        }
+    }
+    None
 }
 
 fn resolve_and_load(

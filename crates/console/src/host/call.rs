@@ -64,6 +64,127 @@ pub fn install<'js>(ctx: &Ctx<'js>, session: ReplSession) -> Result<()> {
     Ok(())
 }
 
+fn read_ledger_field(session: &ReplSession, deployed_id: &str, field: &str) -> Result<String> {
+    use moonproof_codegen_core::load_typed_contract_ir;
+    use moonproof_runtime::codegen_support;
+
+    let deployed = session
+        .deployed(deployed_id)
+        .ok_or_else(|| anyhow!("unknown deployed contract id `{deployed_id}`"))?;
+    let ir_entry = session
+        .ir(&deployed.ir_id)
+        .ok_or_else(|| anyhow!("deployed contract refers to missing IR `{}`", deployed.ir_id))?;
+    let typed = load_typed_contract_ir(&ir_entry.name, &ir_entry.contract_dir)
+        .with_context(|| format!("loading typed IR for `{}`", ir_entry.name))?;
+    let (field_index, storage_json) = typed
+        .runtime_ir
+        .ledger
+        .iter()
+        .enumerate()
+        .find_map(|(i, f)| (f.name == field).then(|| (i, f.storage.clone())))
+        .ok_or_else(|| {
+            anyhow!(
+                "ledger field `{field}` not found on contract `{}` (have: {})",
+                ir_entry.name,
+                typed
+                    .runtime_ir
+                    .ledger
+                    .iter()
+                    .map(|f| f.name.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", "),
+            )
+        })?;
+    let storage_kind = match &storage_json {
+        serde_json::Value::Object(o) => o
+            .get("storage")
+            .and_then(|v| v.as_str())
+            .map(str::to_owned)
+            .unwrap_or_default(),
+        serde_json::Value::String(s) => s.clone(),
+        _ => String::new(),
+    };
+
+    let providers = deployed.providers.clone();
+    let address = deployed.address;
+
+    let value: serde_json::Value = session.runtime().block_on(async move {
+        let result: Result<serde_json::Value> = match storage_kind.as_str() {
+            "Counter" => {
+                let n = codegen_support::read_counter_field(&providers, &address, field_index)
+                    .await
+                    .map_err(|e| anyhow!("read Counter `{field}`: {e}"))?;
+                Ok(serde_json::json!(n))
+            }
+            "Cell" => {
+                let descriptor = parse_descriptor(&storage_json, "type")?;
+                codegen_support::read_cell_field(&providers, &address, field_index, &descriptor)
+                    .await
+                    .map_err(|e| anyhow!("read Cell `{field}`: {e}"))
+            }
+            "Map" => {
+                let key = parse_descriptor(&storage_json, "key")?;
+                let val = parse_descriptor(&storage_json, "value")?;
+                codegen_support::read_map_field(
+                    &providers,
+                    &address,
+                    field_index,
+                    &key,
+                    &val,
+                )
+                .await
+                .map_err(|e| anyhow!("read Map `{field}`: {e}"))
+            }
+            "Set" => {
+                let descriptor = parse_descriptor(&storage_json, "type")?;
+                codegen_support::read_set_field(&providers, &address, field_index, &descriptor)
+                    .await
+                    .map_err(|e| anyhow!("read Set `{field}`: {e}"))
+            }
+            "List" => {
+                let descriptor = parse_descriptor(&storage_json, "type")?;
+                codegen_support::read_list_field(&providers, &address, field_index, &descriptor)
+                    .await
+                    .map_err(|e| anyhow!("read List `{field}`: {e}"))
+            }
+            "MerkleTree" => codegen_support::read_merkle_tree_field(
+                &providers,
+                &address,
+                field_index,
+            )
+            .await
+            .map_err(|e| anyhow!("read MerkleTree `{field}`: {e}")),
+            "HistoricMerkleTree" => codegen_support::read_historic_merkle_tree_field(
+                &providers,
+                &address,
+                field_index,
+            )
+            .await
+            .map_err(|e| anyhow!("read HistoricMerkleTree `{field}`: {e}")),
+            other => Err(anyhow!(
+                "ledger storage `{other}` is not recognised (expected Counter / Cell / \
+                 Map / Set / List / MerkleTree / HistoricMerkleTree)"
+            )),
+        };
+        result
+    })?;
+    Ok(value.to_string())
+}
+
+fn parse_descriptor(
+    storage: &serde_json::Value,
+    field: &str,
+) -> Result<moonproof_runtime_ir::ir::TypeDescriptor> {
+    let raw = storage.get(field).ok_or_else(|| {
+        anyhow!(
+            "ledger storage shape missing `{field}` descriptor: {}",
+            storage
+        )
+    })?;
+    serde_json::from_value(raw.clone())
+        .with_context(|| format!("parsing `{field}` descriptor from ledger storage shape"))
+}
+
 struct CircuitOutcome {
     address_hex: String,
     tx_hash: String,
@@ -181,20 +302,3 @@ fn invoke_circuit(
     })
 }
 
-fn read_ledger_field(
-    session: &ReplSession,
-    deployed_id: &str,
-    _field: &str,
-) -> Result<String> {
-    let deployed = session
-        .deployed(deployed_id)
-        .ok_or_else(|| anyhow!("unknown deployed contract id `{deployed_id}`"))?;
-    let _ = deployed;
-    // Ledger reads land in a follow-up commit — needs the indexer-
-    // backed contract-state walker that the CLI's `contract read`
-    // command uses, ported into the session layer. Surface a
-    // descriptive error rather than silently returning a placeholder.
-    Err(anyhow!(
-        "ledger reads are not yet wired (use `wallet.balance`/`tx(...)` for now)"
-    ))
-}

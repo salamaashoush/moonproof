@@ -69,7 +69,10 @@ globalThis.__wrapDeployed = function (meta) {
       get(_t, field) {
         if (typeof field === "symbol") return undefined;
         if (ledgerSet.has(field)) {
-          return () => __readLedger(meta.id, field);
+          // Host fn returns the field as a JSON string so amounts /
+          // bytes / nested storage shapes survive the boundary
+          // intact. Lift back into a real JS value here.
+          return () => JSON.parse(__readLedger(meta.id, field));
         }
         return undefined;
       },
