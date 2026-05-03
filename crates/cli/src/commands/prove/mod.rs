@@ -28,6 +28,8 @@ use crate::cli::{
     ProveKArgs, ProvePreimageArgs, ProveServeArgs, ProveTxArgs,
 };
 
+mod warm;
+
 pub fn run(args: ProveArgs) -> Result<()> {
     match args.command {
         ProveCommand::Preimage(a) => block_on(prove_preimage(a)),
@@ -35,6 +37,7 @@ pub fn run(args: ProveArgs) -> Result<()> {
         ProveCommand::Check(a) => check(a),
         ProveCommand::K(a) => extract_k(a),
         ProveCommand::FetchParams(a) => block_on(fetch_params(a)),
+        ProveCommand::Warm(a) => warm::run(a),
         ProveCommand::CircuitInfo(a) => circuit_info(a),
         ProveCommand::Version => {
             println!("{}", env!("CARGO_PKG_VERSION"));
