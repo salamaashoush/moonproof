@@ -175,6 +175,22 @@ impl ReplSession {
         &self.inner.runtime
     }
 
+    /// Switch the active network preset. Drops the cached wallet,
+    /// node connection, and synced facade so the next host-fn call
+    /// re-derives them under the new preset. Loaded IRs and
+    /// deployed-contract registries persist across the switch — the
+    /// caller can re-use them against the new chain by calling
+    /// `join(ir, addr)` with the address on that network.
+    pub fn use_network(&self, name: &str) -> Result<NetworkConfig> {
+        let net = chain::resolve_network(Some(name)).context("resolving network preset")?;
+        chain::assert_not_mainnet(&net).context("mainnet refusal")?;
+        let mut st = self.inner.state.lock().unwrap();
+        st.network = Some(net.clone());
+        st.wallet_session = None;
+        st.synced = None;
+        Ok(net)
+    }
+
     /// Register a freshly loaded IR. Returns the opaque id the JS
     /// `load()` call surfaces to the caller.
     pub fn register_ir(&self, name: String, contract_dir: PathBuf, ir: Arc<RuntimeIr>) -> String {

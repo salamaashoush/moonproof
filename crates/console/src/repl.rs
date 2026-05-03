@@ -119,8 +119,29 @@ fn handle_dot_command(line: &str) -> bool {
             println!(".help    show this help");
             println!(".exit    quit the REPL (also Ctrl-D)");
             println!();
-            println!("scaffold build — host functions (load, deploy, wallet, ...) ");
-            println!("are wired in subsequent commits.");
+            println!("contract:");
+            println!("  load(path)             load runtime-ir.cbor or .compact (cached)");
+            println!("  await deploy(ir, args) deploy + wait, returns Proxy");
+            println!("  await join(ir, addr)   attach to deployed address");
+            println!("  await c.<circuit>(...)  invoke provable circuit on Proxy");
+            println!("  await c.ledger.<f>()   read on-chain ledger field");
+            println!();
+            println!("wallet:");
+            println!("  wallet.address()                 NIGHT bech32");
+            println!("  wallet.balance()                 NIGHT/DUST/shielded summary");
+            println!("  wallet.sync()                    force a fresh indexer drain");
+            println!("  wallet.coins()                   live shielded coins");
+            println!("  await wallet.transfer(addr, amt)");
+            println!("  await wallet.faucet(amt?)        50000 NIGHT default");
+            println!("  await wallet.registerDust()");
+            println!();
+            println!("network / contracts:");
+            println!("  network.current() / network.list()");
+            println!("  contracts.list() / contracts.deployed(name)");
+            println!();
+            println!("preamble:");
+            println!("  hex.encode(bytes) / hex.decode(str)");
+            println!("  time.now()");
             true
         }
         ".exit" => true,

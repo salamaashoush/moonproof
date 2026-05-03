@@ -51,6 +51,50 @@ globalThis.__format = function (v) {
 // Reserved property names short-circuit to the underlying meta
 // object so `c.address`, `c.name`, `c.id` keep working as plain
 // fields.
+// Hex encode/decode helpers — pure JS, no host fn round-trip.
+globalThis.hex = {
+  encode(bytes) {
+    let out = "";
+    const arr = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+    for (let i = 0; i < arr.length; i++) {
+      out += arr[i].toString(16).padStart(2, "0");
+    }
+    return out;
+  },
+  decode(str) {
+    const trimmed = str.startsWith("0x") || str.startsWith("0X") ? str.slice(2) : str;
+    if (trimmed.length % 2 !== 0) {
+      throw new Error(`hex string length must be even (got ${trimmed.length})`);
+    }
+    const out = new Uint8Array(trimmed.length / 2);
+    for (let i = 0; i < out.length; i++) {
+      const byte = parseInt(trimmed.slice(i * 2, i * 2 + 2), 16);
+      if (Number.isNaN(byte)) {
+        throw new Error(`invalid hex byte at offset ${i * 2}`);
+      }
+      out[i] = byte;
+    }
+    return out;
+  },
+};
+
+// Wall-clock helpers.
+globalThis.time = {
+  now() {
+    return Date.now();
+  },
+  // QuickJS has no setTimeout, so the sleep promise resolves
+  // synchronously after the host's `time.sleepBlocking(ms)` host fn
+  // would block — there's no real timer wheel here. For now, expose
+  // the synchronous sleep via the host call only when added. Until
+  // then, surface the API shape so users see the boundary.
+  sleep(_ms) {
+    throw new Error(
+      "time.sleep is not yet wired (no setTimeout in QuickJS); add when host-side timer lands",
+    );
+  },
+};
+
 globalThis.__wrapDeployed = function (meta) {
   const reserved = new Set([
     "id",

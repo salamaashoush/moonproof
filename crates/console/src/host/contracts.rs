@@ -151,12 +151,91 @@ fn join_handle(
     Ok((id, entry))
 }
 
-fn install_contracts_namespace<'js>(ctx: &Ctx<'js>, _session: ReplSession) -> Result<()> {
-    // Reserved namespace; populated by the contracts.* tier-2
-    // bindings (`list`, `deployed`, `inspect`) in a follow-up
-    // commit. Created here so JS code probing `typeof contracts`
-    // sees an object instead of `undefined`.
-    install_namespace(ctx, "contracts", &[])?;
+fn install_contracts_namespace<'js>(ctx: &Ctx<'js>, session: ReplSession) -> Result<()> {
+    let list = {
+        let _session = session.clone();
+        Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'js>| -> rquickjs::Result<rquickjs::Array<'js>> {
+                let cfg = match moonproof_config::resolver::resolve() {
+                    Ok(c) => c,
+                    Err(e) => return Err(throw(&ctx, anyhow!("loading layered config: {e}"))),
+                };
+                let arr = rquickjs::Array::new(ctx.clone())?;
+                let mut idx = 0;
+                for (name, sec) in &cfg.merged.contracts {
+                    let entry = Object::new(ctx.clone())?;
+                    entry.set("name", name.clone())?;
+                    if let Some(src) = &sec.source {
+                        entry.set("source", src.clone())?;
+                    }
+                    if let Some(dir) = &sec.output_dir {
+                        entry.set("outputDir", dir.clone())?;
+                    }
+                    arr.set(idx, entry)?;
+                    idx += 1;
+                }
+                Ok(arr)
+            },
+        )?
+    };
+
+    let deployed = {
+        let _session = session.clone();
+        Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'js>, name: String| -> rquickjs::Result<rquickjs::Value<'js>> {
+                let cfg = match moonproof_config::resolver::resolve() {
+                    Ok(c) => c,
+                    Err(e) => return Err(throw(&ctx, anyhow!("loading layered config: {e}"))),
+                };
+                let net = match moonproof_session::wallet::chain::resolve_network(None) {
+                    Ok(n) => n,
+                    Err(e) => return Err(throw(&ctx, e)),
+                };
+                let project_root = cfg
+                    .project_path
+                    .as_ref()
+                    .and_then(|p| p.parent().map(Path::to_path_buf))
+                    .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
+                let cache_path = project_root
+                    .join(".moonproof/deployments")
+                    .join(format!("{}.toml", net.name));
+                if !cache_path.exists() {
+                    return Ok(rquickjs::Value::new_null(ctx.clone()));
+                }
+                let raw = match std::fs::read_to_string(&cache_path) {
+                    Ok(s) => s,
+                    Err(e) => return Err(throw(&ctx, anyhow!("reading {}: {e}", cache_path.display()))),
+                };
+                let parsed: serde_json::Value = match toml::from_str::<serde_json::Value>(&raw) {
+                    Ok(v) => v,
+                    Err(e) => return Err(throw(&ctx, anyhow!("parsing {}: {e}", cache_path.display()))),
+                };
+                let entry = parsed
+                    .get("contracts")
+                    .and_then(|c| c.get(&name))
+                    .cloned();
+                match entry {
+                    Some(serde_json::Value::Object(map)) => {
+                        let obj = Object::new(ctx.clone())?;
+                        obj.set("name", name)?;
+                        obj.set("network", net.name.clone())?;
+                        if let Some(addr) = map.get("address").and_then(|v| v.as_str()) {
+                            obj.set("address", addr.to_owned())?;
+                        }
+                        if let Some(tx) = map.get("tx_hash").and_then(|v| v.as_str()) {
+                            obj.set("txHash", tx.to_owned())?;
+                        }
+                        Ok(obj.into_value())
+                    }
+                    _ => Ok(rquickjs::Value::new_null(ctx.clone())),
+                }
+            },
+        )?
+    };
+
+    install_namespace(ctx, "contracts", &[("list", list), ("deployed", deployed)])?;
     Ok(())
 }
 
