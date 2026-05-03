@@ -1,0 +1,209 @@
+//! QuickJS engine wiring: builds the runtime + context, installs the
+//! console.log shim from `preamble.js`, evaluates user-typed source.
+//!
+//! The Day 1-2 scaffold runs the engine in synchronous mode — every
+//! expression is evaluated to completion on the calling thread. The
+//! async bridge (`AsyncRuntime`/`AsyncContext`) is wired in once the
+//! first host function that returns a `Promise` lands.
+
+use anyhow::{anyhow, Context as _, Result};
+use rquickjs::{CatchResultExt as _, Context, Function, Object, Runtime};
+
+const PREAMBLE: &str = include_str!("preamble.js");
+
+/// Owned QuickJS runtime + context. Single-threaded; the REPL serialises
+/// every eval through the same context so global state (declarations,
+/// loaded IRs, deployed contracts) persists between prompts.
+pub struct Engine {
+    _runtime: Runtime,
+    context: Context,
+}
+
+impl Engine {
+    /// Build a fresh engine with the console.log shim installed.
+    pub fn new() -> Result<Self> {
+        let runtime = Runtime::new().context("creating QuickJS runtime")?;
+        let context = Context::full(&runtime).context("creating QuickJS context")?;
+
+        context.with(|ctx| -> Result<()> {
+            install_console(&ctx).context("installing console shim")?;
+            ctx.eval::<(), _>(PREAMBLE)
+                .catch(&ctx)
+                .map_err(|e| anyhow!("evaluating preamble.js: {e}"))?;
+            Ok(())
+        })?;
+
+        Ok(Self {
+            _runtime: runtime,
+            context,
+        })
+    }
+
+    /// Evaluate a single REPL input line. Returns the JS value of the
+    /// last expression, formatted via the preamble's `__format`
+    /// helper. `None` means the result was `undefined` — typical for
+    /// statements like `let x = 1`.
+    pub fn eval(&self, source: &str) -> Result<Option<String>> {
+        self.context.with(|ctx| -> Result<Option<String>> {
+            let value: rquickjs::Value = ctx
+                .eval(source)
+                .catch(&ctx)
+                .map_err(|e| anyhow!("{e}"))?;
+            if value.is_undefined() {
+                return Ok(None);
+            }
+            let globals = ctx.globals();
+            let formatter: Function = globals
+                .get("__format")
+                .context("preamble missing __format")?;
+            let rendered: String = formatter
+                .call((value,))
+                .catch(&ctx)
+                .map_err(|e| anyhow!("formatting result: {e}"))?;
+            Ok(Some(rendered))
+        })
+    }
+}
+
+/// Install a minimal `console` object exposing `log`, `error`, `warn`,
+/// `info`. Each routes through `tracing` so REPL output and harness
+/// logs share a sink.
+fn install_console(ctx: &rquickjs::Ctx<'_>) -> Result<()> {
+    let console = Object::new(ctx.clone()).context("constructing console object")?;
+
+    let log = Function::new(ctx.clone(), |args: rquickjs::function::Rest<rquickjs::Value>| {
+        let msg = render_args(&args);
+        println!("{msg}");
+    })
+    .context("creating console.log fn")?;
+
+    let info = Function::new(
+        ctx.clone(),
+        |args: rquickjs::function::Rest<rquickjs::Value>| {
+            let msg = render_args(&args);
+            tracing::info!(target: "moonproof::console", "{msg}");
+            println!("{msg}");
+        },
+    )
+    .context("creating console.info fn")?;
+
+    let warn = Function::new(
+        ctx.clone(),
+        |args: rquickjs::function::Rest<rquickjs::Value>| {
+            let msg = render_args(&args);
+            tracing::warn!(target: "moonproof::console", "{msg}");
+            eprintln!("{msg}");
+        },
+    )
+    .context("creating console.warn fn")?;
+
+    let error = Function::new(
+        ctx.clone(),
+        |args: rquickjs::function::Rest<rquickjs::Value>| {
+            let msg = render_args(&args);
+            tracing::error!(target: "moonproof::console", "{msg}");
+            eprintln!("{msg}");
+        },
+    )
+    .context("creating console.error fn")?;
+
+    console.set("log", log).context("installing console.log")?;
+    console.set("info", info).context("installing console.info")?;
+    console.set("warn", warn).context("installing console.warn")?;
+    console.set("error", error).context("installing console.error")?;
+
+    ctx.globals()
+        .set("console", console)
+        .context("binding console global")?;
+    Ok(())
+}
+
+fn render_args(args: &rquickjs::function::Rest<rquickjs::Value>) -> String {
+    args.iter()
+        .map(value_to_display)
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn value_to_display(v: &rquickjs::Value) -> String {
+    if let Some(s) = v.as_string() {
+        return s.to_string().unwrap_or_default();
+    }
+    if let Some(n) = v.as_number() {
+        return format_number(n);
+    }
+    if let Some(b) = v.as_bool() {
+        return b.to_string();
+    }
+    if v.is_null() {
+        return "null".to_owned();
+    }
+    if v.is_undefined() {
+        return "undefined".to_owned();
+    }
+    if let Some(big) = v.as_big_int() {
+        return match big.clone().to_i64() {
+            Ok(n) => format!("{n}n"),
+            Err(_) => "<bigint>".to_owned(),
+        };
+    }
+    // Fall back to JSON stringify for arrays/objects when possible;
+    // otherwise show the type tag. Real pretty-printing comes later.
+    match v.ctx().json_stringify(v.clone()) {
+        Ok(Some(s)) => s.to_string().unwrap_or_default(),
+        _ => format!("[{:?}]", v.type_of()),
+    }
+}
+
+fn format_number(n: f64) -> String {
+    if n.fract() == 0.0 && n.is_finite() && n.abs() < 1e16 {
+        format!("{}", n as i64)
+    } else {
+        format!("{n}")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn evaluates_arithmetic() {
+        let engine = Engine::new().unwrap();
+        assert_eq!(engine.eval("1 + 1").unwrap().as_deref(), Some("2"));
+    }
+
+    #[test]
+    fn returns_none_for_undefined() {
+        let engine = Engine::new().unwrap();
+        assert_eq!(engine.eval("let x = 5").unwrap(), None);
+    }
+
+    #[test]
+    fn formats_bigint_with_n_suffix() {
+        let engine = Engine::new().unwrap();
+        assert_eq!(engine.eval("42n + 1n").unwrap().as_deref(), Some("43n"));
+    }
+
+    #[test]
+    fn formats_array_via_preamble() {
+        let engine = Engine::new().unwrap();
+        let out = engine.eval("[1, 2, 3]").unwrap().unwrap();
+        assert!(out.contains('1') && out.contains('3'));
+    }
+
+    #[test]
+    fn surfaces_runtime_error() {
+        let engine = Engine::new().unwrap();
+        let err = engine.eval("never_defined_xyz").unwrap_err();
+        assert!(format!("{err:#}").contains("never_defined_xyz"));
+    }
+
+    #[test]
+    fn state_persists_across_eval_calls() {
+        let engine = Engine::new().unwrap();
+        engine.eval("globalThis.counter = 0").unwrap();
+        engine.eval("counter += 7").unwrap();
+        assert_eq!(engine.eval("counter").unwrap().as_deref(), Some("7"));
+    }
+}

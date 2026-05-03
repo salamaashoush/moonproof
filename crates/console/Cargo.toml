@@ -1,0 +1,36 @@
+[package]
+name = "moonproof-console"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "moonproof console — embedded JS REPL (QuickJS) for Compact contract dev. Loads runtime IR, deploys, and calls circuits as JS expressions."
+
+[dependencies]
+moonproof-runtime = { workspace = true }
+moonproof-runtime-ir = { workspace = true }
+moonproof-codegen-core = { workspace = true }
+moonproof-config = { workspace = true }
+
+# Embedded JS engine. QuickJS-NG via rquickjs. ES2023 (async/await,
+# Proxy, BigInt, classes), millisecond startup, ~1MB binary delta.
+# `parallel` adds Send/Sync bounds so the host can drive eval from
+# tokio tasks; `futures` enables the JS-Promise ↔ Rust-future bridge.
+rquickjs = { version = "0.11", features = ["full", "parallel", "futures"] }
+
+# Async runtime — the REPL hands JS-host fns off to a tokio task pool
+# so deploy / chain / proof-server calls don't block the eval thread.
+tokio = { workspace = true }
+
+# Line editor with persistent history file. Tab completion gets a
+# rustyline `Helper` impl wired in once the JS surface stabilises.
+rustyline = "14"
+
+anyhow = { workspace = true }
+serde_json = { workspace = true }
+tracing = { workspace = true }
+dirs = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }

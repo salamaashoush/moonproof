@@ -98,6 +98,10 @@ pub enum Command {
     Verify(VerifyArgs),
     /// Fetch + decode a finalized transaction by its hash.
     Tx(TxArgs),
+    /// Open an interactive Compact REPL backed by an embedded JS
+    /// engine. Loads `runtime-ir.cbor` files and drives deploy / call
+    /// against the active network.
+    Console(ConsoleArgs),
     /// Generate shell completion scripts.
     Completions(CompletionsArgs),
     /// Print version, build, and toolchain identity.
@@ -554,6 +558,25 @@ pub struct TxArgs {
     /// JSON output instead of human text.
     #[arg(long)]
     pub json: bool,
+}
+
+// ---------- console ----------
+
+#[derive(Debug, Args)]
+pub struct ConsoleArgs {
+    /// Network preset name from `[networks.<name>]`. Defaults to
+    /// `[dev] default_network` once the session host functions are
+    /// wired in; ignored by the Day 1-2 scaffold.
+    #[arg(long)]
+    pub network: Option<String>,
+    /// Wallet keystore name to unlock for the session. Same alias as
+    /// `--keystore` elsewhere in the CLI.
+    #[arg(long, alias = "keystore")]
+    pub wallet: Option<String>,
+    /// Override the persistent history file location. Defaults to
+    /// `<config_dir>/moonproof/repl_history`.
+    #[arg(long)]
+    pub history_path: Option<PathBuf>,
 }
 
 // ---------- verify ----------

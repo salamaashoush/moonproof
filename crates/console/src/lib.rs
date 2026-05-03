@@ -1,0 +1,40 @@
+//! Embedded JavaScript REPL for the moonproof dev workflow.
+//!
+//! `moonproof console` opens a QuickJS prompt with host functions
+//! bound to the same Rust crates the CLI uses (`moonproof-runtime`,
+//! `moonproof-runtime-ir`, etc.). The REPL is the dynamic-IR
+//! counterpart of the codegen-emitted typed surface — circuit names
+//! resolve at runtime against a loaded `runtime-ir.cbor` rather than
+//! at compile time.
+//!
+//! The crate is organised so the engine wiring (`engine`) is
+//! independent from the REPL loop (`repl`) — both reachable through
+//! [`run`].
+
+mod engine;
+mod repl;
+
+use std::path::PathBuf;
+
+use anyhow::Result;
+
+/// Arguments accepted by `moonproof console`. Kept here (rather than
+/// in `crates/cli`) so the crate stays usable as a library even if
+/// the CLI binary is bypassed.
+#[derive(Debug, Clone, Default)]
+pub struct ConsoleArgs {
+    /// Network preset to bind the session to (e.g. `localdev`,
+    /// `testnet`). Resolved later — Day 1-2 scaffold only stores it.
+    pub network: Option<String>,
+    /// Wallet keystore name to unlock for the session.
+    pub wallet: Option<String>,
+    /// Override location of the persistent history file. Defaults to
+    /// `~/.config/moonproof/repl_history`.
+    pub history_path: Option<PathBuf>,
+}
+
+/// Entry point invoked from the CLI binary. Blocks until the user
+/// exits the REPL (Ctrl-D / Ctrl-C / `.exit`).
+pub fn run(args: ConsoleArgs) -> Result<()> {
+    repl::run(args)
+}

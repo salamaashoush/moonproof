@@ -8,6 +8,7 @@ mod build;
 mod codegen;
 mod completions;
 mod config;
+mod console;
 mod contract;
 pub mod deploy;
 mod dev;
@@ -55,6 +56,7 @@ pub fn dispatch(cli: Cli) -> Result<()> {
         Command::Watch(args) => watch::run(args),
         Command::Verify(args) => verify::run(args),
         Command::Tx(args) => tx::run(args),
+        Command::Console(args) => console::run(args),
         Command::Prove(args) => prove::run(args),
     }
 }
