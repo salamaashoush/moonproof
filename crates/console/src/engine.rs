@@ -62,6 +62,30 @@ impl Engine {
     /// last expression, formatted via the preamble's `__format`
     /// helper. `None` means the result was `undefined` — typical for
     /// statements like `let x = 1`.
+    /// Enumerate own-property names of a JS expression. Used by the
+    /// REPL's tab-completion helper: `c.<TAB>` evaluates
+    /// `Object.keys(c)` to enumerate the deployed-contract Proxy's
+    /// circuit + ledger field names. A failed eval (undefined
+    /// expression, parse error) returns an empty list rather than
+    /// surfacing — the caller falls back to its static keyword set.
+    pub fn keys_of(&self, expr: &str) -> Vec<String> {
+        let snippet = format!("(()=>{{try{{return Object.keys(({}));}}catch{{return [];}}}})()", expr);
+        let result: Result<Vec<String>> = self.context.with(|ctx| -> Result<Vec<String>> {
+            let arr: rquickjs::Array = ctx
+                .eval(snippet.as_bytes())
+                .catch(&ctx)
+                .map_err(|e| format_caught_error(&e))?;
+            let mut out = Vec::with_capacity(arr.len());
+            for i in 0..arr.len() {
+                if let Ok(s) = arr.get::<String>(i) {
+                    out.push(s);
+                }
+            }
+            Ok(out)
+        });
+        result.unwrap_or_default()
+    }
+
     pub fn eval(&self, source: &str) -> Result<Option<String>> {
         self.context.with(|ctx| -> Result<Option<String>> {
             // Evaluate in promise mode so top-level `await` parses

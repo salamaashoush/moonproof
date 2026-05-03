@@ -1,20 +1,51 @@
 //! Interactive REPL loop: rustyline for line editing + persistent
 //! history, [`crate::engine::Engine`] for evaluation.
 //!
-//! Day 1-2 scope: pure JS eval (no host functions yet beyond
-//! `console`). Loop exits cleanly on Ctrl-D, Ctrl-C, or `.exit`.
+//! The line editor is wired with a [`ConsoleHelper`] that drives
+//! tab completion against both the static REPL globals and the live
+//! QuickJS context (so `c.<TAB>` enumerates the deployed-contract
+//! Proxy's circuits + ledger fields by evaluating `Object.keys(c)`).
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use anyhow::{Context as _, Result};
-use rustyline::error::ReadlineError;
-use rustyline::{DefaultEditor, Editor};
+use rustyline::completion::{Completer, Pair};
+use rustyline::highlight::Highlighter;
+use rustyline::hint::Hinter;
+use rustyline::history::DefaultHistory;
+use rustyline::validate::Validator;
+use rustyline::{error::ReadlineError, Editor, Helper};
 
 use crate::engine::Engine;
 use crate::ConsoleArgs;
 
 const PROMPT: &str = "moonproof> ";
 const CONTINUATION: &str = "       ... ";
+
+/// Top-level globals the completer offers when no `.` precedes the
+/// cursor. Internal `__*` globals (`__format`, `__callCircuit`,
+/// `__readLedger`, `__wrapDeployed`) are intentionally hidden — the
+/// preamble owns them and exposing them invites accidental misuse.
+const ROOT_GLOBALS: &[&str] = &[
+    "load",
+    "deploy",
+    "join",
+    "compactc",
+    "wallet",
+    "network",
+    "contracts",
+    "hex",
+    "time",
+    "console",
+    "globalThis",
+    "JSON",
+    "Object",
+    "Array",
+    "Math",
+    "Promise",
+    "BigInt",
+];
 
 /// Resolve the persistent history path. Defaults to
 /// `<user_config_dir>/moonproof/repl_history`; explicit override via
@@ -29,8 +60,13 @@ fn history_path(args: &ConsoleArgs) -> Result<PathBuf> {
 }
 
 pub fn run(args: ConsoleArgs) -> Result<()> {
-    let engine = Engine::new(args.clone())?;
-    let mut editor: Editor<(), _> = DefaultEditor::new().context("constructing line editor")?;
+    let engine = Arc::new(Engine::new(args.clone())?);
+    let helper = ConsoleHelper {
+        engine: engine.clone(),
+    };
+    let mut editor: Editor<ConsoleHelper, DefaultHistory> =
+        Editor::new().context("constructing line editor")?;
+    editor.set_helper(Some(helper));
 
     let history = history_path(&args)?;
     if let Some(parent) = history.parent() {
@@ -136,7 +172,7 @@ fn handle_dot_command(line: &str) -> bool {
             println!("  await wallet.registerDust()");
             println!();
             println!("network / contracts:");
-            println!("  network.current() / network.list()");
+            println!("  network.current() / network.list() / network.use(name)");
             println!("  contracts.list() / contracts.deployed(name)");
             println!();
             println!("preamble:");
@@ -166,4 +202,154 @@ fn is_incomplete(err: &anyhow::Error) -> bool {
         || msg.contains("expecting '}'")
         || msg.contains("expecting ')'")
         || msg.contains("expecting ']'")
+}
+
+/// rustyline `Helper` that drives identifier completion against the
+/// REPL's static globals and the QuickJS context. Hint / highlight /
+/// validate keep the rustyline defaults so the helper stays small.
+struct ConsoleHelper {
+    engine: Arc<Engine>,
+}
+
+impl Helper for ConsoleHelper {}
+impl Hinter for ConsoleHelper {
+    type Hint = String;
+}
+impl Highlighter for ConsoleHelper {}
+impl Validator for ConsoleHelper {}
+
+impl Completer for ConsoleHelper {
+    type Candidate = Pair;
+
+    fn complete(
+        &self,
+        line: &str,
+        pos: usize,
+        _ctx: &rustyline::Context<'_>,
+    ) -> rustyline::Result<(usize, Vec<Pair>)> {
+        let (start, fragment) = split_fragment(line, pos);
+
+        // Dot-chain completion: `expr.partial<TAB>` evaluates
+        // `Object.keys(expr)` and filters by `partial`. The expr is
+        // everything from `start` back to the previous identifier
+        // boundary (we don't try to handle parens for v1).
+        if let Some((expr_start, expr, partial)) = split_dot_chain(line, pos) {
+            let mut keys = self.engine.keys_of(expr);
+            keys.retain(|k| k.starts_with(partial));
+            keys.sort();
+            keys.dedup();
+            let pairs = keys
+                .into_iter()
+                .map(|k| Pair {
+                    display: k.clone(),
+                    replacement: k,
+                })
+                .collect();
+            // Replace from after the dot, not from `expr_start`.
+            let replace_at = expr_start + expr.len() + 1;
+            return Ok((replace_at, pairs));
+        }
+
+        // Bare identifier — match against static globals + every
+        // top-level key the QuickJS context currently exposes.
+        let mut all: Vec<String> = ROOT_GLOBALS.iter().map(|s| (*s).to_owned()).collect();
+        for k in self.engine.keys_of("globalThis") {
+            if !k.starts_with("__") && !all.iter().any(|x| x == &k) {
+                all.push(k);
+            }
+        }
+        all.retain(|k| k.starts_with(fragment));
+        all.sort();
+        all.dedup();
+        let pairs = all
+            .into_iter()
+            .map(|k| Pair {
+                display: k.clone(),
+                replacement: k,
+            })
+            .collect();
+        Ok((start, pairs))
+    }
+}
+
+/// Walk back from `pos` to the start of the current identifier
+/// fragment. Returns `(start, fragment)` so the completer knows
+/// where to splice its replacement.
+fn split_fragment(line: &str, pos: usize) -> (usize, &str) {
+    let bytes = line.as_bytes();
+    let mut start = pos;
+    while start > 0 {
+        let prev = bytes[start - 1];
+        if prev.is_ascii_alphanumeric() || prev == b'_' || prev == b'$' {
+            start -= 1;
+        } else {
+            break;
+        }
+    }
+    (start, &line[start..pos])
+}
+
+/// Detect dot-chain completion: a fragment of the form
+/// `<expr>.<partial>` where `<expr>` is a sequence of `.`-separated
+/// identifiers (no parens / brackets in v1). Returns
+/// `(expr_start_offset, expr_text, partial)` when the cursor is
+/// after a `.`; `None` for plain identifier completion.
+fn split_dot_chain(line: &str, pos: usize) -> Option<(usize, &str, &str)> {
+    let (frag_start, partial) = split_fragment(line, pos);
+    if frag_start == 0 || line.as_bytes()[frag_start - 1] != b'.' {
+        return None;
+    }
+    // Walk back across the dotted expression.
+    let bytes = line.as_bytes();
+    let mut expr_start = frag_start - 1;
+    while expr_start > 0 {
+        let prev = bytes[expr_start - 1];
+        if prev.is_ascii_alphanumeric() || prev == b'_' || prev == b'$' || prev == b'.' {
+            expr_start -= 1;
+        } else {
+            break;
+        }
+    }
+    let expr = &line[expr_start..frag_start - 1];
+    if expr.is_empty() {
+        return None;
+    }
+    Some((expr_start, expr, partial))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn split_fragment_finds_token_under_cursor() {
+        let (start, frag) = split_fragment("wal", 3);
+        assert_eq!(start, 0);
+        assert_eq!(frag, "wal");
+    }
+
+    #[test]
+    fn split_fragment_handles_mid_line_cursor() {
+        let (start, frag) = split_fragment("let x = wallet.balance()", 12);
+        assert_eq!(start, 8);
+        assert_eq!(frag, "wall");
+    }
+
+    #[test]
+    fn split_dot_chain_extracts_expr_and_partial() {
+        let result = split_dot_chain("c.in", 4);
+        assert_eq!(result, Some((0, "c", "in")));
+    }
+
+    #[test]
+    fn split_dot_chain_handles_nested_dots() {
+        let result = split_dot_chain("c.ledger.ro", 11);
+        assert_eq!(result, Some((0, "c.ledger", "ro")));
+    }
+
+    #[test]
+    fn split_dot_chain_returns_none_without_dot() {
+        let result = split_dot_chain("wallet", 6);
+        assert_eq!(result, None);
+    }
 }

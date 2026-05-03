@@ -11,10 +11,12 @@
 //! independent from the REPL loop (`repl`) — both reachable through
 //! [`run`].
 
-mod engine;
+pub mod engine;
 mod host;
 mod repl;
 mod session;
+
+pub use engine::Engine;
 
 use std::path::PathBuf;
 
