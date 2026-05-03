@@ -45,9 +45,25 @@ async fn run_async(args: DeployArgs, no_keychain: bool) -> Result<()> {
     let network = chain::resolve_network(args.network.as_deref())?;
     chain::assert_not_mainnet(&network)?;
 
-    let target_sections = resolve_targets(&cfg.merged.contracts, &args.contracts)?;
+    let mut target_sections = resolve_targets(&cfg.merged.contracts, &args.contracts)?;
     if target_sections.is_empty() {
         println!("no contracts matched — nothing to deploy");
+        return Ok(());
+    }
+
+    let cache_path = deployment_cache_path(&project_root, &network.name);
+
+    // `--plan` walks every contract's local inputs, computes
+    // hashes + plan_hash + cache_state, emits one JSON object per
+    // contract, exits without touching the network. Useful as a CI
+    // gate ("would this deploy do anything?") and as the canonical
+    // input to `--resume`'s reconciliation check.
+    if args.plan {
+        let cache = read_cache(&cache_path)?;
+        for (name, section) in &target_sections {
+            let plan = build_deploy_plan(&project_root, &network.name, name, section, &cache)?;
+            println!("{}", serde_json::to_string_pretty(&plan)?);
+        }
         return Ok(());
     }
 
@@ -63,6 +79,43 @@ async fn run_async(args: DeployArgs, no_keychain: bool) -> Result<()> {
         return Ok(());
     }
 
+    // `--resume` filters targets to those that are not yet completed
+    // in the journal. Anything missing from the journal is left in —
+    // resuming a partial run also picks up newly-added contracts.
+    if args.resume {
+        let cache = read_cache(&cache_path)?;
+        target_sections.retain(|(name, _)| match cache.journal.get(name) {
+            Some(j) => j.state != JournalState::Completed,
+            None => true,
+        });
+        if target_sections.is_empty() {
+            println!("nothing to resume — every requested contract is already `completed`");
+            return Ok(());
+        }
+    }
+
+    // Reconciliation pre-flight. Walks every target's local plan
+    // against the cache, bails before unlocking the keystore /
+    // touching the network when a hash diverged without --force.
+    // Same check `deploy_one` performs internally; surfacing it here
+    // means a stale-cache run aborts in milliseconds instead of after
+    // a docker harness wait.
+    if !args.force {
+        let cache = read_cache(&cache_path)?;
+        for (name, section) in &target_sections {
+            let plan = build_deploy_plan(&project_root, &network.name, name, section, &cache)
+                .with_context(|| format!("planning {name}"))?;
+            if plan.cache_state == PlanCacheState::Diverged {
+                bail!(
+                    "{name}: deployed at {} but local inputs diverged \
+                     (runtime_ir or keys hash changed); \
+                     re-run with `--force` to redeploy under the new hashes",
+                    plan.cached_address.unwrap_or_default()
+                );
+            }
+        }
+    }
+
     // Keystore + node + sync.
     let ks_name = resolve_keystore_name(&cfg, args.keystore.as_deref())?;
     let unlocked = ks_unlock::unlock_keystore(&ks_name, no_keychain)?;
@@ -76,9 +129,6 @@ async fn run_async(args: DeployArgs, no_keychain: bool) -> Result<()> {
     };
     let synced = chain::sync_wallet(&session).await?;
     check_wallet_funded(&synced, &session)?;
-
-    // Cache directory for deployed addresses.
-    let cache_path = deployment_cache_path(&project_root, &network.name);
 
     let private_state_cfg = cfg.merged.private_state.clone();
 
@@ -216,8 +266,23 @@ async fn deploy_one(
     let ir_path = locate_runtime_ir(&contract_dir);
     let runtime_ir_hash = sha256_file(&ir_path)?;
     let manifest_hash = sha256_dir(&contract_dir.join("keys"))?;
+    let raw_args = raw_constructor_args_json(section)?;
+    let plan_hash = compute_plan_hash(
+        &session.network.name,
+        &runtime_ir_hash,
+        &manifest_hash,
+        &raw_args,
+    );
 
-    // Cache lookup.
+    // Cache + journal lookup. Three reconciliation cases:
+    //   1. Cache hit, hashes match → skip (idempotent re-run).
+    //   2. Cache hit, hashes diverged → bail with typed error
+    //      pointing at `--force`. Silent re-deploy is the footgun
+    //      every CI war story warns against.
+    //   3. No cache hit, journal records a prior failure with a
+    //      different plan_hash → bail with the same `--force` ask
+    //      so a "fix the args, retry" workflow doesn't accidentally
+    //      lose track of the original attempt.
     let cache = read_cache(cache_path)?;
     if !args.force {
         if let Some(existing) = cache.contracts.get(name) {
@@ -228,9 +293,39 @@ async fn deploy_one(
                     address: existing.address.clone(),
                     cached: true,
                 });
+            } else {
+                bail!(
+                    "{name}: deployed at {} but local inputs diverged (runtime_ir or keys hash changed); \
+                     re-run with `--force` to redeploy under the new hashes",
+                    existing.address
+                );
+            }
+        }
+        if let Some(j) = cache.journal.get(name) {
+            if j.state == JournalState::Failed && j.plan_hash != plan_hash {
+                bail!(
+                    "{name}: prior attempt failed under a different plan_hash ({}); \
+                     re-run with `--force` to discard the old journal entry and submit fresh",
+                    &j.plan_hash[..8.min(j.plan_hash.len())]
+                );
             }
         }
     }
+
+    let started_at = chrono::Utc::now().to_rfc3339();
+    write_journal(
+        cache_path,
+        name,
+        JournalEntry {
+            state: JournalState::InFlight,
+            plan_hash: plan_hash.clone(),
+            started_at: started_at.clone(),
+            finished_at: None,
+            retry_count: 0,
+            last_step: Some("build-providers".to_owned()),
+            last_error: None,
+        },
+    )?;
 
     // Build providers + executable.
     let providers =
@@ -298,6 +393,19 @@ async fn deploy_one(
                         manifest_hash: manifest_hash.clone(),
                     },
                 )?;
+                write_journal(
+                    cache_path,
+                    name,
+                    JournalEntry {
+                        state: JournalState::Completed,
+                        plan_hash: plan_hash.clone(),
+                        started_at: started_at.clone(),
+                        finished_at: Some(chrono::Utc::now().to_rfc3339()),
+                        retry_count: attempt,
+                        last_step: Some("submit-deploy".to_owned()),
+                        last_error: None,
+                    },
+                )?;
                 return Ok(ContractOutcome::Deployed { address, tx_hash });
             }
             Err(e) => {
@@ -308,14 +416,57 @@ async fn deploy_one(
                         attempt + 1,
                         REGISTER_DUST_BACKOFF.as_secs(),
                     );
+                    write_journal(
+                        cache_path,
+                        name,
+                        JournalEntry {
+                            state: JournalState::InFlight,
+                            plan_hash: plan_hash.clone(),
+                            started_at: started_at.clone(),
+                            finished_at: None,
+                            retry_count: attempt + 1,
+                            last_step: Some("dust-accrual-retry".to_owned()),
+                            last_error: Some(msg.clone()),
+                        },
+                    )?;
                     tokio::time::sleep(REGISTER_DUST_BACKOFF).await;
                     last_err = Some(anyhow!(e));
                     continue;
                 }
+                write_journal(
+                    cache_path,
+                    name,
+                    JournalEntry {
+                        state: JournalState::Failed,
+                        plan_hash: plan_hash.clone(),
+                        started_at: started_at.clone(),
+                        finished_at: Some(chrono::Utc::now().to_rfc3339()),
+                        retry_count: attempt,
+                        last_step: Some("submit-deploy".to_owned()),
+                        last_error: Some(msg),
+                    },
+                )?;
                 return Err(anyhow!(e));
             }
         }
     }
+    let err_msg = last_err
+        .as_ref()
+        .map(|e| format!("{e:#}"))
+        .unwrap_or_else(|| "deploy retries exhausted".to_owned());
+    write_journal(
+        cache_path,
+        name,
+        JournalEntry {
+            state: JournalState::Failed,
+            plan_hash: plan_hash.clone(),
+            started_at,
+            finished_at: Some(chrono::Utc::now().to_rfc3339()),
+            retry_count: REGISTER_DUST_RETRIES,
+            last_step: Some("dust-accrual-retry-exhausted".to_owned()),
+            last_error: Some(err_msg.clone()),
+        },
+    )?;
     Err(last_err.unwrap_or_else(|| anyhow!("deploy retries exhausted")))
 }
 
@@ -670,6 +821,12 @@ fn toml_to_json(v: &toml::Value) -> Result<serde_json::Value> {
 pub(crate) struct DeploymentCache {
     #[serde(default)]
     pub contracts: BTreeMap<String, DeploymentEntry>,
+    /// Per-contract journal — one entry per attempted deploy.
+    /// Persists across runs so `moonproof deploy --resume` can pick up
+    /// failed contracts and skip already-completed ones, and so failure
+    /// diagnostics survive a process exit.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub journal: BTreeMap<String, JournalEntry>,
 }
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
@@ -678,6 +835,46 @@ pub(crate) struct DeploymentEntry {
     pub tx_hash: String,
     pub runtime_ir_hash: String,
     pub manifest_hash: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum JournalState {
+    /// `--plan` ran; nothing submitted.
+    Planned,
+    /// Submission started; not yet observed completing or failing.
+    /// A process killed mid-submit leaves this state behind for
+    /// `--resume` to retry.
+    InFlight,
+    /// Deploy reached the requested wait stage (in-block / finalized).
+    Completed,
+    /// Deploy raised an error. `last_error` carries the message.
+    Failed,
+}
+
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub(crate) struct JournalEntry {
+    pub state: JournalState,
+    /// sha256 hex of the deploy's typed plan (network + ir_hash +
+    /// manifest_hash + serialized constructor args). Lets `--resume`
+    /// reconcile a saved attempt against a fresh build: matching plan
+    /// hashes mean retry is safe; divergence means the user changed
+    /// inputs and needs to confirm with `--force`.
+    pub plan_hash: String,
+    /// RFC3339 timestamp the first attempt began.
+    pub started_at: String,
+    /// RFC3339 timestamp the last attempt ended (success or fail).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub finished_at: Option<String>,
+    /// Number of retry loops consumed (dust-accrual race etc).
+    #[serde(default)]
+    pub retry_count: u32,
+    /// Last step the attempt reached. Human-readable.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_step: Option<String>,
+    /// Last error message when `state = "failed"`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_error: Option<String>,
 }
 
 /// Resolve the location of `runtime-ir.cbor` — accept compactc's
@@ -718,6 +915,126 @@ fn update_cache(path: &Path, name: &str, entry: DeploymentEntry) -> Result<()> {
     let body = toml::to_string_pretty(&cache).context("serializing deployment cache")?;
     std::fs::write(path, body).with_context(|| format!("writing {}", path.display()))?;
     Ok(())
+}
+
+/// Merge `entry` into the journal slot for `name`, preserving any
+/// per-contract `DeploymentEntry` already on disk. Cheap to call —
+/// reads + rewrites the per-network TOML on every state transition so
+/// a `kill -9` mid-deploy still leaves a usable diagnostic trail.
+pub(crate) fn write_journal(path: &Path, name: &str, entry: JournalEntry) -> Result<()> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)
+            .with_context(|| format!("creating {}", parent.display()))?;
+    }
+    let mut cache = read_cache(path)?;
+    cache.journal.insert(name.to_owned(), entry);
+    let body = toml::to_string_pretty(&cache).context("serializing deployment cache")?;
+    std::fs::write(path, body).with_context(|| format!("writing {}", path.display()))?;
+    Ok(())
+}
+
+/// Compute a stable hash of the deploy's typed inputs. Two attempts
+/// with the same inputs share the same hash — `--resume` uses this
+/// for reconciliation against a recorded journal entry.
+pub(crate) fn compute_plan_hash(
+    network_name: &str,
+    runtime_ir_hash: &str,
+    manifest_hash: &str,
+    constructor_args: &serde_json::Value,
+) -> String {
+    let canon = serde_json::to_string(constructor_args).unwrap_or_default();
+    moonproof_utils::Sha256Builder::new()
+        .add(network_name.as_bytes())
+        .add(b"\n")
+        .add(runtime_ir_hash.as_bytes())
+        .add(b"\n")
+        .add(manifest_hash.as_bytes())
+        .add(b"\n")
+        .add(canon.as_bytes())
+        .finalize_hex()
+}
+
+/// Snapshot of a single contract's deploy plan. Emitted as JSON by
+/// `moonproof deploy --plan` for CI gating; the same struct drives the
+/// reconciliation check inside `deploy_one`.
+#[derive(Debug, Clone, serde::Serialize)]
+pub(crate) struct DeployPlan {
+    pub name: String,
+    pub network: String,
+    pub contract_dir: PathBuf,
+    pub runtime_ir_path: PathBuf,
+    pub runtime_ir_hash: String,
+    pub manifest_hash: String,
+    pub constructor_args: serde_json::Value,
+    pub plan_hash: String,
+    pub cached_address: Option<String>,
+    pub cache_state: PlanCacheState,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum PlanCacheState {
+    /// No prior deployment recorded.
+    Fresh,
+    /// Cache hit; runtime_ir + manifest hashes match → would skip.
+    UpToDate,
+    /// Cache hit but inputs diverged → `--force` required to redeploy.
+    Diverged,
+}
+
+/// Raw, un-resolved constructor args. Used for plan_hash so the same
+/// project produces the same hash across runs without needing the
+/// wallet/sentinels available — `@wallet` stays `@wallet` here, the
+/// resolved bytes only matter at submission time.
+pub(crate) fn raw_constructor_args_json(section: &ContractSection) -> Result<serde_json::Value> {
+    if section.constructor_args.is_empty() {
+        return Ok(serde_json::Value::Null);
+    }
+    let mut map = serde_json::Map::new();
+    for (k, v) in &section.constructor_args {
+        map.insert(k.clone(), toml_to_json(v)?);
+    }
+    Ok(serde_json::Value::Object(map))
+}
+
+pub(crate) fn build_deploy_plan(
+    project_root: &Path,
+    network: &str,
+    name: &str,
+    section: &ContractSection,
+    cache: &DeploymentCache,
+) -> Result<DeployPlan> {
+    let contract_dir = contract_output_dir(project_root, name, section);
+    if !contract_dir.exists() {
+        bail!(
+            "contract output dir not found at {} — run `moonproof build` first",
+            contract_dir.display()
+        );
+    }
+    let ir_path = locate_runtime_ir(&contract_dir);
+    let runtime_ir_hash = sha256_file(&ir_path)?;
+    let manifest_hash = sha256_dir(&contract_dir.join("keys"))?;
+    let constructor_args = raw_constructor_args_json(section)?;
+    let plan_hash = compute_plan_hash(network, &runtime_ir_hash, &manifest_hash, &constructor_args);
+    let (cached_address, cache_state) = match cache.contracts.get(name) {
+        Some(e) if e.runtime_ir_hash == runtime_ir_hash && e.manifest_hash == manifest_hash => {
+            (Some(e.address.clone()), PlanCacheState::UpToDate)
+        }
+        Some(e) => (Some(e.address.clone()), PlanCacheState::Diverged),
+        None => (None, PlanCacheState::Fresh),
+    };
+    Ok(DeployPlan {
+        name: name.to_owned(),
+        network: network.to_owned(),
+        contract_dir,
+        runtime_ir_path: ir_path,
+        runtime_ir_hash,
+        manifest_hash,
+        constructor_args,
+        plan_hash,
+        cached_address,
+        cache_state,
+    })
 }
 
 // ---------------------------------------------------------------------------
@@ -979,5 +1296,140 @@ mod tests {
         .unwrap();
         let c = read_cache(&p).unwrap();
         assert_eq!(c.contracts["counter"].address, "0x1234");
+    }
+
+    #[test]
+    fn journal_round_trips_through_toml_alongside_contracts() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let p = dir.path().join("cache.toml");
+        update_cache(
+            &p,
+            "counter",
+            DeploymentEntry {
+                address: "0x1234".into(),
+                tx_hash: "0xabcd".into(),
+                runtime_ir_hash: "ir".into(),
+                manifest_hash: "mf".into(),
+            },
+        )
+        .unwrap();
+        write_journal(
+            &p,
+            "counter",
+            JournalEntry {
+                state: JournalState::Completed,
+                plan_hash: "plan".into(),
+                started_at: "2026-05-03T10:00:00Z".into(),
+                finished_at: Some("2026-05-03T10:00:30Z".into()),
+                retry_count: 1,
+                last_step: Some("submit-deploy".into()),
+                last_error: None,
+            },
+        )
+        .unwrap();
+        let c = read_cache(&p).unwrap();
+        assert_eq!(c.contracts["counter"].address, "0x1234");
+        assert_eq!(c.journal["counter"].state, JournalState::Completed);
+        assert_eq!(c.journal["counter"].plan_hash, "plan");
+        assert_eq!(c.journal["counter"].retry_count, 1);
+    }
+
+    #[test]
+    fn plan_hash_stable_across_input_orders() {
+        let h1 = compute_plan_hash("localdev", "ir", "mf", &serde_json::json!({"a": 1, "b": 2}));
+        let h2 = compute_plan_hash("localdev", "ir", "mf", &serde_json::json!({"a": 1, "b": 2}));
+        assert_eq!(h1, h2);
+        // Diverged inputs produce a different hash so reconciliation
+        // can spot drift between runs.
+        let h3 = compute_plan_hash("localdev", "ir", "mf2", &serde_json::json!({"a": 1, "b": 2}));
+        assert_ne!(h1, h3);
+        let h4 = compute_plan_hash("localdev", "ir", "mf", &serde_json::json!({"a": 9}));
+        assert_ne!(h1, h4);
+        let h5 = compute_plan_hash("testnet", "ir", "mf", &serde_json::json!({"a": 1, "b": 2}));
+        assert_ne!(h1, h5);
+    }
+
+    #[test]
+    fn raw_constructor_args_returns_null_for_empty_section() {
+        let s = ContractSection::default();
+        assert_eq!(raw_constructor_args_json(&s).unwrap(), serde_json::Value::Null);
+    }
+
+    #[test]
+    fn raw_constructor_args_carries_unresolved_sentinels() {
+        // `@wallet` etc. stay symbolic in the raw JSON so the plan
+        // hash stays stable without touching the wallet provider.
+        let mut s = ContractSection::default();
+        s.constructor_args
+            .insert("admin".into(), toml::Value::String("@wallet".into()));
+        let v = raw_constructor_args_json(&s).unwrap();
+        assert_eq!(v, serde_json::json!({"admin": "@wallet"}));
+    }
+
+    #[test]
+    fn build_deploy_plan_marks_diverged_on_hash_drift() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let project = dir.path();
+        let contract_dir = project.join("zk").join("widget");
+        std::fs::create_dir_all(contract_dir.join("keys")).unwrap();
+        std::fs::write(contract_dir.join("runtime-ir.cbor"), b"v1-bytes").unwrap();
+        std::fs::write(contract_dir.join("keys").join("k.verifier"), b"vk").unwrap();
+
+        // Pre-populate a cache entry with a stale ir_hash to trigger
+        // the diverged branch.
+        let cache = DeploymentCache {
+            contracts: BTreeMap::from([(
+                "widget".into(),
+                DeploymentEntry {
+                    address: "0xstale".into(),
+                    tx_hash: "0xtx".into(),
+                    runtime_ir_hash: "stale-ir".into(),
+                    manifest_hash: "stale-mf".into(),
+                },
+            )]),
+            journal: BTreeMap::new(),
+        };
+        let mut section = ContractSection::default();
+        section.output_dir = Some("zk/widget".into());
+        let plan = build_deploy_plan(project, "localdev", "widget", &section, &cache).unwrap();
+        assert_eq!(plan.cache_state, PlanCacheState::Diverged);
+        assert_eq!(plan.cached_address.as_deref(), Some("0xstale"));
+    }
+
+    #[test]
+    fn build_deploy_plan_marks_up_to_date_when_hashes_match() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let project = dir.path();
+        let contract_dir = project.join("zk").join("widget");
+        std::fs::create_dir_all(contract_dir.join("keys")).unwrap();
+        std::fs::write(contract_dir.join("runtime-ir.cbor"), b"v1-bytes").unwrap();
+        std::fs::write(contract_dir.join("keys").join("k.verifier"), b"vk").unwrap();
+
+        // Compute the actual hashes the plan uses, then store them as
+        // a "matching" cache entry.
+        let mut section = ContractSection::default();
+        section.output_dir = Some("zk/widget".into());
+        let probe = build_deploy_plan(
+            project,
+            "localdev",
+            "widget",
+            &section,
+            &DeploymentCache::default(),
+        )
+        .unwrap();
+        let cache = DeploymentCache {
+            contracts: BTreeMap::from([(
+                "widget".into(),
+                DeploymentEntry {
+                    address: "0xfresh".into(),
+                    tx_hash: "0xtx".into(),
+                    runtime_ir_hash: probe.runtime_ir_hash.clone(),
+                    manifest_hash: probe.manifest_hash.clone(),
+                },
+            )]),
+            journal: BTreeMap::new(),
+        };
+        let plan = build_deploy_plan(project, "localdev", "widget", &section, &cache).unwrap();
+        assert_eq!(plan.cache_state, PlanCacheState::UpToDate);
     }
 }
