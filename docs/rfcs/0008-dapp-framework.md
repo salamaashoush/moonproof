@@ -186,13 +186,104 @@ cw-orchestrator's biggest single differentiator. The Rust user writes one deploy
 
 Eleven items, ordered by ecosystem-evidence-weighted ROI. Each names the concrete crate change and the existing primitive it builds on. None are speculative — every one has a working precedent in the ecosystems surveyed.
 
-### A. `moonproof console` — Rust-first REPL
+### A. `moonproof console` — Compact REPL via embedded QuickJS
 
-A `chisel`-equivalent. New crate `crates/console` (~600 LOC) hosting a `clap-repl`-driven shell that pre-loads the project's providers + wallet + the codegen-emitted typed contracts as in-scope variables. Uses [`rustyline`](https://github.com/kkawakam/rustyline) for input + [`reedline`](https://github.com/nushell/reedline) for completions. Subset of supported commands at v1: variable bindings, `await` for async exprs, `.deploy <Counter>`, `.call <addr> <circuit> [args]`, `.read <addr> <field>`, `.faucet <amount>`, `.dump` (state snapshot), `.fork <network>` (lazy mainnet fork once Surfpool-equivalent lands; deferred to v2).
+A real Compact REPL: load a `.compact` source, deploy it, then call its
+circuits as JS expressions. Hardhat-console / chisel-tier UX brought to
+Midnight without a `bun` / `node` dependency at runtime.
 
-CLI surface: `moonproof console [--network <name>] [--wallet <name>]`.
+**Engine**: [`rquickjs`](https://crates.io/crates/rquickjs) embeds
+QuickJS-NG into the moonproof binary. ~1MB binary delta, MIT/BSD-licensed,
+ES2023 support (async/await, classes, Proxy, BigInt), millisecond startup,
+direct host-function injection from Rust without NAPI marshaling. Single
+binary distribution — `moonproof console` works on a fresh box.
 
-Why: Foundry chisel + Hardhat console + Anchor shell are the productivity tier-1 missing piece. Cited specifically in the Solidity Survey 2025 as "what would have kept me on Hardhat" by Foundry-converts.
+**CLI surface**: `moonproof console [--network <name>] [--wallet <name>]`.
+
+**Session shape**:
+
+```js
+moonproof v0.1.0 — connected to localdev (chain ws://127.0.0.1:9944)
+wallet: dev (unlocked, balance 50000 NIGHT, 1234 DUST)
+
+moonproof> const ir = await load("contracts/counter.compact")
+moonproof> const c = await deploy(ir)
+counter: deployed at 0xabc...
+moonproof> await c.increment()
+ok (block 1234)
+moonproof> await c.round()
+1n
+moonproof> for (let i = 0; i < 10; i++) await c.increment()
+moonproof> await c.round()
+11n
+moonproof> .save session.js
+```
+
+**Host functions injected at startup** (from Rust into the QuickJS context):
+
+| JS surface | Rust call site |
+|---|---|
+| `compactc(source: string \| Path): Promise<IrHandle>` | shell out to compactc (toolchain-resolved), parse output dir |
+| `load(path: string): Promise<IrHandle>` | `RuntimeIrHandle::from_path` → wrap as JS class |
+| `deploy(ir: IrHandle, args?: object): Promise<DeployedContract>` | `moonproof_runtime::deploy_contract` w/ existing providers + IR-driven `IrExecutable` |
+| `join(ir: IrHandle, addr: string): Promise<DeployedContract>` | `moonproof_runtime::find_deployed_contract` |
+| `wallet.balance() / address() / faucet(n)` | reuses `commands::wallet` machinery |
+| `network.use(name) / current()` | session-scoped switch |
+| `tx(hash): Promise<Tx>` | reuses `commands::tx` |
+| `snapshot.{save,load,list,drop}(id)` | layer-1 `LedgerSnapshot` from RFC item D |
+| `console.log/error/dir` | rquickjs shim → `tracing` |
+
+**Typed `c.increment()` via Proxy** — when `deploy()` resolves, the
+returned `DeployedContract` is a JS `Proxy` whose `get(target, prop)`
+trap looks `prop` up in the IR's `circuits[]` / `ledger[]` and returns
+an async fn calling `IrExecutable::execute_circuit(prop, json_args)` /
+the indexer query path. **No codegen step** — Proxy resolves circuit
+names at runtime against the loaded IR. `Object.keys(c)` enumerates
+circuit + ledger field names for tab completion.
+
+**Why QuickJS instead of bun-spawn or pure-Rust grammar**:
+- vs `bun repl` w/ injected context: no external dep, ~100x faster
+  startup, single-binary distribution. Sidesteps the
+  `@moonproof/native-runtime` wallet/balancing gap entirely — REPL
+  calls Rust directly, not through NAPI.
+- vs custom mini-grammar (chumsky / winnow): same engineering effort
+  (~2 weeks) but vastly more capable. Loops, async, Proxy, all of JS.
+  Users write real scripts, not constrained DSL.
+
+**Async bridge**: rquickjs supports `AsyncContext` + `Promise`. Each
+host fn returns a JS `Promise` whose body is a `tokio::spawn` task
+running real Rust async (proof / indexer / node). Single tokio runtime
+per session.
+
+**Persistence**:
+- History: `~/.config/moonproof/repl_history`
+- `.save <file>` dumps the current session's command list to a `.js`
+  file the user can re-run via `bun run` or replay via
+  `.load-session <file>`
+
+**What it WON'T do (v1)**:
+- No npm imports at runtime — host fns provide everything; no
+  `import "left-pad"`. Users that want full npm spawn `bun repl`
+  separately.
+- No real chain fork — `snapshot.*` is layer-1 simulator state, not
+  on-chain rewind.
+- No mainnet (banner refuses).
+- No DevTools / debugger (rquickjs has minimal hooks).
+
+**Crate layout**: new `crates/console/` (~1500 LOC). Depends on
+`rquickjs`, `tokio`, `moonproof-runtime`, `moonproof-runtime-ir`,
+`moonproof-codegen-core`, `moonproof-cli` (re-exports the wallet /
+network / chain helpers it needs). The CLI binary `moonproof console`
+just calls `moonproof_console::run(args)`.
+
+**Why this beats every other path the RFC considered**:
+- Cited as "what would have kept me on Hardhat" in the Solidity
+  Survey 2025 by Foundry-converts. Hardhat console + chisel are the
+  tier-1 productivity verbs missing in every privacy-chain stack.
+- Aztec / Mina / Aleo / StarkNet have nothing equivalent.
+- moonproof gets it for free because the IR-driven `IrExecutable` is
+  already runtime-loadable — no per-contract codegen needed inside
+  the REPL.
 
 ### B. `moonproof test` — top-level test orchestrator
 
