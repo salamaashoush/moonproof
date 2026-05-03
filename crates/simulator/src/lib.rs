@@ -63,6 +63,7 @@
 
 pub mod accessors;
 pub mod block;
+pub mod cheats;
 pub mod circuit;
 pub mod error;
 pub mod genesis;
@@ -73,6 +74,10 @@ pub mod strictness;
 pub mod time;
 pub mod transition;
 
+pub use cheats::{
+    Coverage, CoverageHit, CoverageStats, ExpectedRevert, FuzzConfig, FuzzOutcome, FuzzReport,
+    LedgerSnapshot, RosterReport, Snapshot,
+};
 pub use circuit::CircuitSimulator;
 pub use error::{Result, SimulatorError};
 pub use genesis::GenesisMint;

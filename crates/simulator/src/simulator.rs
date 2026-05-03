@@ -226,6 +226,44 @@ impl Simulator {
     pub fn current_block_number(&self) -> u64 {
         self.state.blocks.last().map_or(0, |b| b.number)
     }
+
+    // --- Cheatcodes ----------------------------------------------------
+    //
+    // Layer-1 cheats. See [`crate::cheats`] for the Snapshot type and
+    // the layer-2 cheats on [`crate::CircuitSimulator`].
+
+    /// Cheatcode: set the block clock to `ts` directly. Mirror of
+    /// Foundry's `vm.warp(ts)`. The next block produced via
+    /// [`Self::produce_empty_block`] / [`Self::produce_block`] will
+    /// carry this timestamp.
+    pub fn warp(&mut self, ts: Timestamp) {
+        self.state.current_time = ts;
+    }
+
+    /// Cheatcode: produce `n` empty blocks. Mirror of Foundry's
+    /// `vm.roll(blockNumber)` (relative form).
+    pub fn roll(&mut self, n: u64) -> Result<()> {
+        for _ in 0..n {
+            self.produce_empty_block()?;
+        }
+        Ok(())
+    }
+
+    /// Cheatcode: capture the full simulator state. Cheap clone —
+    /// `LedgerState`'s storage is `Arc`-shared, so the snapshot only
+    /// duplicates surrounding metadata. Pair with [`Self::revert_to`]
+    /// to bracket destructive sequences.
+    #[must_use]
+    pub fn snapshot(&self) -> crate::cheats::LedgerSnapshot {
+        crate::cheats::LedgerSnapshot {
+            state: self.state.clone(),
+        }
+    }
+
+    /// Cheatcode: restore a captured snapshot.
+    pub fn revert_to(&mut self, snap: crate::cheats::LedgerSnapshot) {
+        self.state = snap.state;
+    }
 }
 
 /// Convenience helper — same default-funded pools the
@@ -283,5 +321,33 @@ mod tests {
         assert_eq!(locked, 0);
         assert_eq!(reserve, MAX_SUPPLY);
         assert_eq!(treasury, 0);
+    }
+
+    #[test]
+    fn warp_sets_absolute_clock() {
+        let mut sim = Simulator::new("undeployed");
+        sim.warp(Timestamp::from_secs(1_700_000_000));
+        assert_eq!(sim.current_time().to_secs(), 1_700_000_000);
+    }
+
+    #[test]
+    fn roll_produces_n_empty_blocks() {
+        let mut sim = Simulator::new("undeployed");
+        sim.roll(5).unwrap();
+        assert_eq!(sim.current_block_number(), 5);
+    }
+
+    #[test]
+    fn snapshot_and_revert_to_round_trip_layer_1_state() {
+        let mut sim = Simulator::new("undeployed");
+        let snap = sim.snapshot();
+        sim.advance_time(120);
+        sim.produce_empty_block().unwrap();
+        sim.produce_empty_block().unwrap();
+        assert_eq!(sim.current_block_number(), 2);
+        assert_eq!(sim.current_time().to_secs(), 120);
+        sim.revert_to(snap);
+        assert_eq!(sim.current_block_number(), 0);
+        assert_eq!(sim.current_time().to_secs(), 0);
     }
 }

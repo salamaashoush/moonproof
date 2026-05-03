@@ -72,6 +72,7 @@ pub struct CircuitSimulator<W: Witnesses + 'static> {
     contract_address: ContractAddress,
     coin_public_key: CoinPublicKey,
     block_time: Timestamp,
+    coverage: crate::cheats::Coverage,
 }
 
 impl<W: Witnesses + 'static> std::fmt::Debug for CircuitSimulator<W> {
@@ -115,6 +116,7 @@ impl<W: Witnesses + 'static> CircuitSimulator<W> {
             contract_address: ContractAddress(HashOutput([0xa0u8; 32])),
             coin_public_key,
             block_time: Timestamp::from_secs(0),
+            coverage: crate::cheats::Coverage::default(),
         })
     }
 
@@ -136,6 +138,7 @@ impl<W: Witnesses + 'static> CircuitSimulator<W> {
             contract_address,
             coin_public_key,
             block_time: Timestamp::from_secs(0),
+            coverage: crate::cheats::Coverage::default(),
         }
     }
 
@@ -203,14 +206,165 @@ impl<W: Witnesses + 'static> CircuitSimulator<W> {
             coin_public_key: self.coin_public_key,
             tblock: self.block_time,
         };
-        let result = self
-            .executable
-            .execute_circuit(circuit_name, ctx, args)
-            .await
+        let outcome = self.executable.execute_circuit(circuit_name, ctx, args).await;
+        self.coverage.record(circuit_name, outcome.is_ok());
+        let result = outcome
             .map_err(|e| SimulatorError::Apply(format!("circuit {circuit_name}: {e:?}")))?;
         self.contract_state = result.next_contract_state.clone();
         self.private_state = result.next_private_state.clone();
         self.zswap_local_state = result.next_zswap_local_state.clone();
         Ok(result)
+    }
+
+    /// Borrow the in-progress [`crate::cheats::Coverage`] tracker.
+    /// Records every circuit invocation since construction (or the
+    /// last [`crate::cheats::Coverage::clear`] call).
+    #[must_use]
+    pub fn coverage(&self) -> &crate::cheats::Coverage {
+        &self.coverage
+    }
+
+    /// Mutable borrow of the coverage tracker — for `clear()` /
+    /// manual `record()` from a host that wraps `call`.
+    pub fn coverage_mut(&mut self) -> &mut crate::cheats::Coverage {
+        &mut self.coverage
+    }
+
+    // --- Cheatcodes ----------------------------------------------------
+    //
+    // Cheatcodes mutate the simulator into shapes that exercise paths
+    // production callers can't easily reach: forced clock advance,
+    // caller spoofing, snapshot/restore for branching scenarios,
+    // expect-revert for negative tests. See [`crate::cheats`] for the
+    // shared types and the layer-1 surface.
+
+    /// Cheatcode: set the block clock used for subsequent circuit
+    /// calls. Mutating equivalent of [`Self::with_block_time`] —
+    /// useful inside a test loop where the simulator is already
+    /// borrowed mutably and the builder consume-self pattern can't be
+    /// used.
+    pub fn warp(&mut self, ts: Timestamp) {
+        self.block_time = ts;
+    }
+
+    /// Cheatcode: override the caller's coin public key for
+    /// subsequent circuit calls. Mutating equivalent of
+    /// [`Self::with_coin_public_key`].
+    pub fn prank(&mut self, pk: CoinPublicKey) {
+        self.coin_public_key = pk;
+    }
+
+    /// Cheatcode: capture the full simulator state. Pair with
+    /// [`Self::revert_to`] to bracket a destructive subsequence.
+    /// Cheap clone — the state is `Arc`-shared internally.
+    #[must_use]
+    pub fn snapshot(&self) -> crate::cheats::Snapshot {
+        crate::cheats::Snapshot {
+            contract_state: self.contract_state.clone(),
+            private_state: self.private_state.clone(),
+            zswap_local_state: self.zswap_local_state.clone(),
+            contract_address: self.contract_address,
+            coin_public_key: self.coin_public_key,
+            block_time: self.block_time,
+        }
+    }
+
+    /// Cheatcode: restore a captured snapshot. The snapshot is moved
+    /// in — to revert to the same point twice, take two snapshots.
+    pub fn revert_to(&mut self, snap: crate::cheats::Snapshot) {
+        self.contract_state = snap.contract_state;
+        self.private_state = snap.private_state;
+        self.zswap_local_state = snap.zswap_local_state;
+        self.contract_address = snap.contract_address;
+        self.coin_public_key = snap.coin_public_key;
+        self.block_time = snap.block_time;
+    }
+
+    /// Cheatcode: assert a circuit call fails, optionally with a
+    /// substring in the error message. State stays at the pre-call
+    /// snapshot — `expect_revert` rolls back automatically before
+    /// returning so a successful negative test composes with later
+    /// positive tests.
+    ///
+    /// Returns `Ok(error)` when the inner call errored matching
+    /// `matcher`, `Err(SimulatorError::Apply)` when it succeeded
+    /// (test fails) or errored without matching the predicate.
+    pub async fn expect_revert(
+        &mut self,
+        matcher: crate::cheats::ExpectedRevert,
+        circuit_name: &str,
+        args: Value,
+    ) -> Result<SimulatorError> {
+        let snap = self.snapshot();
+        let outcome = self.call(circuit_name, args).await;
+        // Always rewind — the call body partially mutated state
+        // before the error fires in some IR paths, so independently
+        // restoring is the only safe contract.
+        self.revert_to(snap);
+        match outcome {
+            Ok(_) => Err(SimulatorError::Apply(format!(
+                "expect_revert: circuit {circuit_name} succeeded but a revert was expected"
+            ))),
+            Err(e) => {
+                if matcher.matches(&e) {
+                    Ok(e)
+                } else {
+                    Err(SimulatorError::Apply(format!(
+                        "expect_revert: circuit {circuit_name} reverted but message did not match {matcher:?}: {e}"
+                    )))
+                }
+            }
+        }
+    }
+
+    /// Cheatcode: run `scenario` `cfg.runs` times, each iteration
+    /// seeded deterministically from `cfg.base_seed`. Returns a
+    /// [`crate::cheats::FuzzReport`] aggregating every iteration's
+    /// outcome.
+    ///
+    /// Each iteration starts from the simulator state captured at
+    /// the call site (a snapshot is taken once up front), runs the
+    /// scenario closure with a fresh seeded RNG, then reverts the
+    /// simulator before the next iteration. Errors do not stop the
+    /// fuzz — every run executes so the report can show the full
+    /// failure shape.
+    ///
+    /// Reproducing a failing iteration: read `outcome.seed` from the
+    /// report, then rebuild the simulator + invoke the same scenario
+    /// closure with `StdRng::seed_from_u64(seed)`.
+    pub async fn fuzz<F>(
+        &mut self,
+        cfg: crate::cheats::FuzzConfig,
+        mut scenario: F,
+    ) -> crate::cheats::FuzzReport
+    where
+        F: for<'a> FnMut(
+            &'a mut CircuitSimulator<W>,
+            &'a mut rand::rngs::StdRng,
+        ) -> std::pin::Pin<
+            Box<dyn std::future::Future<Output = Result<()>> + 'a>,
+        >,
+    {
+        use rand::SeedableRng;
+        let baseline = self.snapshot();
+        let mut report = crate::cheats::FuzzReport {
+            runs: cfg.runs,
+            outcomes: Vec::with_capacity(cfg.runs),
+        };
+        for iteration in 0..cfg.runs {
+            let seed = cfg.base_seed.wrapping_add(iteration as u64);
+            let mut rng = rand::rngs::StdRng::seed_from_u64(seed);
+            self.revert_to(baseline.clone());
+            let outcome = scenario(self, &mut rng).await;
+            report.outcomes.push(crate::cheats::FuzzOutcome {
+                seed,
+                iteration,
+                error: outcome.err().map(|e| format!("{e}")),
+            });
+        }
+        // Leave simulator at the baseline so callers can chain more
+        // calls afterward without surprise mutations.
+        self.revert_to(baseline);
+        report
     }
 }

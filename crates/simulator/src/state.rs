@@ -36,12 +36,18 @@ pub struct BlockTransaction {
 }
 
 /// Produced block. Mirror of TS `Block`.
-#[derive(Debug)]
+///
+/// `transactions` is `Vec<Arc<BlockTransaction>>` so the block (and
+/// the surrounding [`SimulatorState`]) is cheaply cloneable —
+/// [`TransactionResult`] from `midnight-ledger` is not `Clone`, so
+/// we share the per-tx outcome via `Arc` instead. Cheatcode snapshot
+/// / revert depends on this.
+#[derive(Debug, Clone)]
 pub struct Block {
     pub number: u64,
     pub hash: HashOutput,
     pub timestamp: Timestamp,
-    pub transactions: Vec<BlockTransaction>,
+    pub transactions: Vec<Arc<BlockTransaction>>,
 }
 
 /// Mempool entry — strictness is optional so the block producer can
@@ -89,7 +95,12 @@ pub struct BlockInfo {
 }
 
 /// Top-level simulator state. Mirror of TS `SimulatorState`.
-#[derive(Debug)]
+///
+/// `Clone` is derived so cheatcodes can snapshot and restore the full
+/// state cheaply — `LedgerState<InMemoryDB>` shares its storage via
+/// `Arc` internally, so a clone here only duplicates the surrounding
+/// metadata.
+#[derive(Debug, Clone)]
 pub struct SimulatorState {
     pub network_id: String,
     pub ledger: LedgerState<InMemoryDB>,

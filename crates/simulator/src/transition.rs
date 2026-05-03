@@ -54,10 +54,10 @@ pub fn apply_transaction(
         number: block_number,
         hash: block_context.parent_block_hash,
         timestamp: block_time,
-        transactions: vec![BlockTransaction {
+        transactions: vec![Arc::new(BlockTransaction {
             tx: Arc::new(tx),
             result: clone_tx_result(&tx_result),
-        }],
+        })],
     };
     state.ledger = new_ledger;
     state.blocks.push(clone_block(&block));
@@ -98,15 +98,15 @@ pub fn process_transactions(
     transactions: &[ReadyTransaction],
     block_context: &BlockContext,
     block_time: midnight_base_crypto::time::Timestamp,
-) -> Result<(Vec<BlockTransaction>, LedgerState<InMemoryDB>)> {
-    let mut block_txs: Vec<BlockTransaction> = Vec::with_capacity(transactions.len());
+) -> Result<(Vec<Arc<BlockTransaction>>, LedgerState<InMemoryDB>)> {
+    let mut block_txs: Vec<Arc<BlockTransaction>> = Vec::with_capacity(transactions.len());
     let mut current_ledger = ledger.clone();
     for ready in transactions {
         let outcome = process_transaction(&current_ledger, ready, block_context, block_time)?;
-        block_txs.push(BlockTransaction {
+        block_txs.push(Arc::new(BlockTransaction {
             tx: outcome.tx,
             result: outcome.result,
-        });
+        }));
         current_ledger = outcome.new_ledger;
     }
     Ok((block_txs, current_ledger))
