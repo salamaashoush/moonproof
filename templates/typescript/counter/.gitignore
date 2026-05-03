@@ -5,3 +5,6 @@
 keystores/
 target/
 node_modules/
+zk/
+src/contracts/
+dist/

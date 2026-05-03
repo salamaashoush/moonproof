@@ -1,0 +1,39 @@
+/**
+ * {{name}} — moonproof TypeScript dapp scaffold.
+ *
+ * Workflow:
+ *   1. `moonproof dev start`            — local node + indexer + prover
+ *   2. `moonproof wallet new dev`       — create encrypted keystore
+ *   3. `moonproof faucet --wallet dev`  — fund the keystore
+ *   4. `moonproof build`                — compactc + codegen ts
+ *   5. `moonproof deploy`               — submits deploy tx
+ *
+ * `moonproof build` writes `src/contracts/<name>.ts` per entry in
+ * `[contracts.*]`. The shape emitted for `counter`:
+ *
+ *   class Counter {
+ *     constructor(inner: DeployedFromIr);
+ *     get address(): string;
+ *     async increment(): Promise<unknown>;   // one per provable circuit
+ *     async round(): Promise<unknown>;       // one per exported ledger field
+ *   }
+ *
+ * Plus const tables: PROVABLE_CIRCUITS, CONTRACT_NAME,
+ * VERIFIER_KEY_DIGESTS.
+ *
+ * To wire end-to-end against a running harness, build a
+ * `DeployedFromIr` via `@moonproof/native-runtime`'s `deployFromIr`
+ * (or `findDeployedContract`) and pass it into `new Counter(...)`.
+ * Kept minimal here so the file typechecks without a node running.
+ */
+
+import {
+  CONTRACT_NAME,
+  Counter,
+  PROVABLE_CIRCUITS,
+} from "./contracts/counter.ts";
+
+console.log(`hello from {{name}} — typed client for "${CONTRACT_NAME}"`);
+console.log(`provable circuits: ${PROVABLE_CIRCUITS.join(", ")}`);
+
+export type { Counter };

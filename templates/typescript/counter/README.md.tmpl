@@ -1,11 +1,59 @@
 # {{name}}
 
-TypeScript project scaffolded by `moonproof init`.
+Moonproof TypeScript dapp.
 
-## Quickstart
+## Setup
 
 ```bash
+# Install deps (bun or npm both work)
+bun install            # or: npm install
+
+# Bring up local harness
 moonproof dev start
+
+# Create + fund a wallet
 moonproof wallet new dev
-moonproof faucet --keystore dev
+moonproof faucet --wallet dev
+```
+
+## Build + codegen
+
+```bash
+moonproof build                     # compactc + codegen ts + tsc
+moonproof codegen --lang ts --watch # incremental on .compact changes
+```
+
+`moonproof build` runs compactc on every `[contracts.*]` source, then
+emits typed TS clients into `src/contracts/`. The generated module
+shape per contract:
+
+```ts
+import { Counter, PROVABLE_CIRCUITS, CONTRACT_NAME, VERIFIER_KEY_DIGESTS }
+  from "./contracts/counter.ts";
+```
+
+`Counter` exposes one async method per provable circuit + one async
+accessor per exported ledger field, wrapping
+`@moonproof/native-runtime`'s `DeployedFromIr`.
+
+## Deploy + call
+
+```bash
+moonproof deploy                # every [contracts.*] entry
+moonproof contract call counter increment
+moonproof contract read counter round
+```
+
+## Run
+
+```bash
+node src/index.ts               # node 22+ runs .ts natively
+bun run src/index.ts            # or via bun
+```
+
+## Test
+
+```bash
+moonproof test                   # dispatches to bun test by default
+moonproof test --integration     # auto-spins sandbox, runs harness tests
 ```
