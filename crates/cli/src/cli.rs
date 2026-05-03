@@ -122,12 +122,12 @@ pub enum Language {
     Csharp,
 }
 
-#[derive(Copy, Clone, Debug, PartialEq, Eq, ValueEnum)]
-#[value(rename_all = "lowercase")]
-pub enum Scope {
-    Project,
-    User,
-}
+/// `Scope` lives in `moonproof_config::paths` so the keystore +
+/// config helpers in `crates/session` can refer to the same type
+/// without depending on the CLI crate. Re-exported here so existing
+/// `crate::cli::Scope` callers keep resolving and clap continues to
+/// drive the derive on this crate's argument structs.
+pub use moonproof_config::paths::Scope;
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq, ValueEnum)]
 #[value(rename_all = "lowercase")]

@@ -9,7 +9,8 @@ const USER_DIR_NAME: &str = "moonproof";
 const USER_FILENAME: &str = "config.toml";
 
 /// Which scope a config-file path is for.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+#[value(rename_all = "lowercase")]
 pub enum Scope {
     Project,
     User,

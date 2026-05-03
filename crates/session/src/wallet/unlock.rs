@@ -15,9 +15,10 @@ use moonproof_keystore::keychain::{self, KeychainBridge};
 use moonproof_keystore::seed::{Seed, SeedBuf};
 use moonproof_keystore::Secret;
 
-use crate::cli::Scope;
-use crate::config::paths as config_paths;
+use moonproof_config::paths as config_paths;
+
 use crate::wallet::{paths, prompt};
+use crate::Scope;
 
 /// Outcome of [`unlock_keystore`] — the decrypted seed plus the path
 /// it came from (for diagnostics).

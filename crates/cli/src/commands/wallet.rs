@@ -714,7 +714,11 @@ async fn transfer(args: WalletTransferArgs, no_keychain: bool) -> Result<()> {
         build_facade_transfer_recipe(&mut rng, synced.clone(), &outputs, &keys, &options)
             .map_err(|e| anyhow::anyhow!("build_facade_transfer_recipe: {e}"))?;
 
-    let stage = chain::wait_mode_to_stage(args.wait);
+    let stage = match args.wait {
+        crate::cli::WaitMode::Submitted => moonproof_node_client::SubmissionStage::Submitted,
+        crate::cli::WaitMode::InBlock => moonproof_node_client::SubmissionStage::InBlock,
+        crate::cli::WaitMode::Finalized => moonproof_node_client::SubmissionStage::Finalized,
+    };
     let event = chain::submit_signed_recipe(&session, recipe, stage).await?;
 
     print_submission_event(&event);

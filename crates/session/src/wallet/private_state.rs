@@ -29,7 +29,8 @@ use moonproof_runtime::providers::{
     PrivateStateProvider, PrivateStoragePassword,
 };
 
-use crate::config::schema::PrivateStateSection;
+use moonproof_config::schema::PrivateStateSection;
+
 use crate::wallet::chain::WalletSession;
 
 const DEFAULT_CONTRACT_FILENAME: &str = "private-state.redb";

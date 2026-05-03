@@ -22,6 +22,12 @@ anyhow = { workspace = true }
 tracing = { workspace = true }
 tempfile = { workspace = true }
 
+# `clap::ValueEnum` derive on `paths::Scope` so the same enum drives
+# both layered config resolution and CLI argument parsing — keeps
+# downstream crates from defining a parallel mirror with conversion
+# boilerplate.
+clap = { workspace = true }
+
 [dev-dependencies]
 tempfile = { workspace = true }
 

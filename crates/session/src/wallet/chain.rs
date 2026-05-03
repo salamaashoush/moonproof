@@ -7,7 +7,7 @@
 //! the same code path. This module keeps the CLI-specific glue:
 //! layered config → `NetworkConfig`, disk-backed snapshot
 //! persistence, pending-tx + tx-history recording, and the
-//! `WaitMode → SubmissionStage` mapping.
+//! `WaitMode → SubmissionStage` mapping (kept in the CLI layer).
 //!
 //! Re-exports the session primitives so existing CLI call sites
 //! (`crate::wallet::chain::WalletSession`,
@@ -24,10 +24,8 @@ pub use moonproof_wallet::session::{
     WalletSession, INDEXER_SYNC_TIMEOUT, TRANSACTION_TTL_SECS,
 };
 
+use moonproof_config::resolver;
 use moonproof_wallet::UnprovenTransactionRecipe;
-
-use crate::cli::WaitMode;
-use crate::config::resolver;
 
 /// Resolve a network preset by name (e.g. `--network localdev`) or
 /// fall back to `[dev] default_network` from the merged config.
@@ -101,7 +99,7 @@ pub async fn sync_wallet(session: &WalletSession) -> Result<FacadeState> {
 pub async fn sync_wallet_persisted(
     session: &WalletSession,
     project_root: &std::path::Path,
-    private_state_cfg: Option<&crate::config::schema::PrivateStateSection>,
+    private_state_cfg: Option<&moonproof_config::schema::PrivateStateSection>,
 ) -> Result<FacadeState> {
     use moonproof_runtime::providers::{WalletStore, WalletStoreConfig};
     use moonproof_wallet::WalletSnapshot;
@@ -214,17 +212,6 @@ fn is_stale_snapshot_error(err: &anyhow::Error) -> bool {
         || s.contains("inserted") && s.contains("expected to insert")
         || s.contains("merkle tree index mismatch")
         || s.contains("snapshot")
-}
-
-/// Convert the user-facing `--wait submitted|in-block|finalized`
-/// choice into a node-client [`SubmissionStage`].
-#[must_use]
-pub fn wait_mode_to_stage(mode: WaitMode) -> SubmissionStage {
-    match mode {
-        WaitMode::Submitted => SubmissionStage::Submitted,
-        WaitMode::InBlock => SubmissionStage::InBlock,
-        WaitMode::Finalized => SubmissionStage::Finalized,
-    }
 }
 
 /// Sign + prove + serialize + submit through
@@ -382,23 +369,3 @@ async fn record_submission(
     Ok(())
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn wait_mode_to_stage_preserves_user_choice() {
-        assert_eq!(
-            wait_mode_to_stage(WaitMode::Submitted),
-            SubmissionStage::Submitted
-        );
-        assert_eq!(
-            wait_mode_to_stage(WaitMode::InBlock),
-            SubmissionStage::InBlock
-        );
-        assert_eq!(
-            wait_mode_to_stage(WaitMode::Finalized),
-            SubmissionStage::Finalized
-        );
-    }
-}

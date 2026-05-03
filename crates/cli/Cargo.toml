@@ -27,6 +27,7 @@ moonproof-witness-adapters = { workspace = true }
 moonproof-harness = { workspace = true }
 moonproof-config = { workspace = true }
 moonproof-console = { workspace = true }
+moonproof-session = { workspace = true }
 moonproof-utils = { workspace = true }
 
 # Bundled templates for `moonproof init` — embeds the

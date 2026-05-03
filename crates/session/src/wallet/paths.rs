@@ -12,8 +12,9 @@ use std::path::PathBuf;
 use anyhow::{Context, Result};
 use moonproof_keystore::format;
 
-use crate::cli::Scope;
-use crate::config::paths as config_paths;
+use moonproof_config::paths as config_paths;
+
+use crate::Scope;
 
 const KEYSTORE_DIR_NAME: &str = ".moonproof";
 const KEYSTORE_SUBDIR: &str = "keystores";

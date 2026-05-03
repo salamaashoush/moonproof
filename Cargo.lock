@@ -5197,6 +5197,7 @@ dependencies = [
  "moonproof-runtime",
  "moonproof-runtime-ir",
  "moonproof-server",
+ "moonproof-session",
  "moonproof-test-fixtures",
  "moonproof-utils",
  "moonproof-wallet",
@@ -5280,6 +5281,7 @@ name = "moonproof-config"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "clap",
  "dirs",
  "hex",
  "moonproof-codegen-core",
@@ -5628,6 +5630,37 @@ dependencies = [
  "tower-http",
  "tracing",
  "tracing-subscriber",
+]
+
+[[package]]
+name = "moonproof-session"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "chrono",
+ "dirs",
+ "hex",
+ "midnight-base-crypto",
+ "midnight-coin-structure",
+ "midnight-ledger",
+ "midnight-serialize",
+ "midnight-transient-crypto",
+ "midnight-zswap",
+ "moonproof-config",
+ "moonproof-keystore",
+ "moonproof-node-client",
+ "moonproof-runtime",
+ "moonproof-runtime-ir",
+ "moonproof-wallet",
+ "moonproof-witness-adapters",
+ "rand 0.8.6",
+ "rpassword",
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
+ "thiserror 2.0.18",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]

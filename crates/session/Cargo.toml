@@ -1,0 +1,42 @@
+[package]
+name = "moonproof-session"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Shared session helpers used by the moonproof CLI and console: keystore unlock, network resolution, wallet sync, contract-arg encoding, sentinels."
+
+[dependencies]
+moonproof-keystore = { workspace = true }
+moonproof-wallet = { workspace = true }
+moonproof-runtime = { workspace = true }
+moonproof-runtime-ir = { workspace = true }
+moonproof-witness-adapters = { workspace = true }
+moonproof-node-client = { workspace = true }
+moonproof-config = { workspace = true }
+
+midnight-zswap = { workspace = true }
+midnight-transient-crypto = { workspace = true }
+midnight-serialize = { workspace = true }
+midnight-base-crypto = { workspace = true }
+midnight-coin-structure = { workspace = true }
+midnight-ledger = { workspace = true }
+
+anyhow = { workspace = true }
+thiserror = { workspace = true }
+serde_json = { workspace = true }
+hex = { workspace = true }
+rand = { workspace = true }
+sha2 = { workspace = true }
+chrono = { workspace = true }
+dirs = { workspace = true }
+rpassword = { workspace = true }
+tracing = { workspace = true }
+tokio = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+
+[lints]
+workspace = true
