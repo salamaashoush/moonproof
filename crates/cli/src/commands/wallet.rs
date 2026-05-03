@@ -15,7 +15,7 @@ use crate::cli::{
     WalletExportPubkeysArgs, WalletExportSeedArgs, WalletHistoryArgs, WalletImportArgs,
     WalletListArgs, WalletLockArgs, WalletNewArgs, WalletPendingArgs, WalletRegisterDustArgs,
     WalletRenameArgs, WalletRotatePasswordArgs, WalletShowArgs, WalletSignArgs, WalletSyncArgs,
-    WalletTransferArgs, WalletUnlockArgs, WalletVerifyArgs,
+    WalletTransferArgs, WalletUnlockArgs, WalletUseArgs, WalletVerifyArgs,
 };
 use crate::config::{edit as config_edit, paths as config_paths, resolver};
 use crate::wallet::{paths, prompt};
@@ -45,7 +45,54 @@ pub fn run(args: WalletArgs, no_keychain: bool) -> Result<()> {
         WalletCommand::Sign(a) => sign_message(&a, no_keychain),
         WalletCommand::Verify(a) => verify_message(&a),
         WalletCommand::DeregisterDust(a) => run_async(deregister_dust(a, no_keychain)),
+        WalletCommand::Use(a) => use_wallet(&a),
     }
+}
+
+// ---------------------------------------------------------------- use
+
+fn use_wallet(args: &WalletUseArgs) -> Result<()> {
+    // Validate keystore exists at either scope before writing config.
+    // Refuse to silently set a default to a missing keystore.
+    // Project-scope lookup is soft: if no project moonproof.toml is
+    // around, the user may still have a user-scope keystore.
+    let project_path = paths::keystore_path(Scope::Project, &args.name).ok();
+    let user_path = paths::keystore_path(Scope::User, &args.name)?;
+    let project_present = project_path.as_ref().is_some_and(|p| p.exists());
+    let user_present = user_path.exists();
+    if !project_present && !user_present {
+        let project_hint = project_path
+            .as_ref()
+            .map(|p| format!(" or {}", p.display()))
+            .unwrap_or_default();
+        anyhow::bail!(
+            "no keystore named {} on disk (looked for {}{}); \
+             run `moonproof wallet new {}` first or pick a different name",
+            args.name,
+            user_path.display(),
+            project_hint,
+            args.name,
+        );
+    }
+
+    let target = match args.scope {
+        Scope::User => config_paths::user_path()?,
+        Scope::Project => config_paths::project_path()?.ok_or_else(|| {
+            anyhow::anyhow!(
+                "no project moonproof.toml found in current dir or any ancestor; \
+                 run `moonproof wallet use --scope user {}` to set a user-scope default",
+                args.name
+            )
+        })?,
+    };
+    config_edit::set(&target, "wallet.default_keystore", &args.name)
+        .with_context(|| format!("writing wallet.default_keystore in {}", target.display()))?;
+    println!(
+        "set [wallet] default_keystore = {} in {}",
+        args.name,
+        target.display()
+    );
+    Ok(())
 }
 
 fn run_async<F: std::future::Future<Output = Result<()>>>(fut: F) -> Result<()> {

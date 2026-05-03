@@ -69,6 +69,8 @@ pub enum Command {
     Wallet(WalletArgs),
     /// Format-level keystore operations (advanced).
     Keystore(KeystoreArgs),
+    /// Manage network presets and the active default network.
+    Network(NetworkArgs),
     /// Fund a local-dev wallet, account, or address from the genesis seed.
     Faucet(FaucetArgs),
     /// Install and select pinned compactc toolchain versions.
@@ -85,6 +87,17 @@ pub enum Command {
     Build(BuildArgs),
     /// Deploy contracts to the configured network.
     Deploy(DeployArgs),
+    /// Run the project's tests (cargo test wrapper with optional
+    /// sandbox spin-up, coverage, fuzz, and watch).
+    Test(TestArgs),
+    /// Re-run a command on file changes. Defaults to
+    /// `moonproof build && moonproof test` when no command is given.
+    Watch(WatchArgs),
+    /// Verify a deployed contract's on-chain verifier keys match the
+    /// local build.
+    Verify(VerifyArgs),
+    /// Fetch + decode a finalized transaction by its hash.
+    Tx(TxArgs),
     /// Generate shell completion scripts.
     Completions(CompletionsArgs),
     /// Print version, build, and toolchain identity.
@@ -196,7 +209,44 @@ pub enum ConfigPathScope {
 #[derive(Copy, Clone, Debug, PartialEq, Eq, ValueEnum)]
 #[value(rename_all = "lowercase")]
 pub enum CodegenLang {
+    /// In-process Rust emitter (`moonproof-codegen-rust`).
     Rust,
+    /// TypeScript emitter via subprocess plugin. Configured in
+    /// `[codegen.plugins.ts]`; bundled fallback at
+    /// `<repo>/packages/codegen-ts`.
+    Ts,
+    /// Python emitter via subprocess plugin. Configured in
+    /// `[codegen.plugins.python]`.
+    Python,
+    /// Kotlin emitter via subprocess plugin. Configured in
+    /// `[codegen.plugins.kotlin]`.
+    Kotlin,
+    /// Swift emitter via subprocess plugin. Configured in
+    /// `[codegen.plugins.swift]`.
+    Swift,
+    /// Go emitter via subprocess plugin. Configured in
+    /// `[codegen.plugins.go]`.
+    Go,
+    /// .NET / C# emitter via subprocess plugin. Configured in
+    /// `[codegen.plugins.csharp]`.
+    Csharp,
+}
+
+impl CodegenLang {
+    /// Stable string id used for `[codegen.plugins.<id>]` lookup and
+    /// the bundled-plugin directory name (`packages/codegen-<id>`).
+    #[must_use]
+    pub fn as_id(&self) -> &'static str {
+        match self {
+            Self::Rust => "rust",
+            Self::Ts => "ts",
+            Self::Python => "python",
+            Self::Kotlin => "kotlin",
+            Self::Swift => "swift",
+            Self::Go => "go",
+            Self::Csharp => "csharp",
+        }
+    }
 }
 
 // ---------- contract ----------
@@ -222,6 +272,22 @@ pub enum ContractCommand {
     /// `ProvenTx` / `FinalizedTx`). Closes the offline-build loop:
     /// build on one machine, prove on another, submit from a third.
     Submit(ContractSubmitArgs),
+    /// Print compactc version, IR hash, manifest digests, ledger
+    /// schema, circuit signatures, and deployed address (if any) for
+    /// a project contract.
+    Inspect(ContractInspectArgs),
+}
+
+#[derive(Debug, Args)]
+pub struct ContractInspectArgs {
+    /// Contract name (key in `[contracts.*]`).
+    pub name: String,
+    /// Network preset for the deployed-address lookup.
+    #[arg(long)]
+    pub network: Option<String>,
+    /// JSON output.
+    #[arg(long)]
+    pub json: bool,
 }
 
 #[derive(Debug, Args)]
@@ -241,7 +307,7 @@ pub struct ContractSubmitArgs {
     /// needs the wallet's dust + zswap secrets. Optional for
     /// `--stage finalized` (used only to scope the chain connection;
     /// any keystore works).
-    #[arg(long)]
+    #[arg(long = "wallet", visible_alias = "keystore")]
     pub keystore: Option<String>,
     /// JSON output.
     #[arg(long)]
@@ -334,7 +400,7 @@ pub struct ContractCallArgs {
     #[arg(long)]
     pub network: Option<String>,
     /// Keystore name.
-    #[arg(long)]
+    #[arg(long = "wallet", visible_alias = "keystore")]
     pub keystore: Option<String>,
     /// How long to wait for the call tx.
     #[arg(long, value_enum, default_value_t = WaitMode::InBlock)]
@@ -434,20 +500,139 @@ pub struct DeployArgs {
     pub network: Option<String>,
     /// Keystore to use for the deployer signing keys.  Defaults to
     /// `[wallet] default_keystore`.
-    #[arg(long)]
+    #[arg(long = "wallet", visible_alias = "keystore")]
     pub keystore: Option<String>,
     /// Re-deploy even when the local cache + on-chain state agree.
+    /// Also overrides the reconciliation check: a diverged plan_hash
+    /// in the journal aborts the deploy unless `--force` is passed.
     #[arg(long)]
     pub force: bool,
     /// How long to wait per submission.
     #[arg(long, value_enum, default_value_t = WaitMode::InBlock)]
     pub wait: WaitMode,
     /// Skip the actual submission — print the plan only.
-    #[arg(long = "dry-run")]
+    #[arg(long = "dry-run", conflicts_with = "plan")]
     pub dry_run: bool,
+    /// Emit the typed deploy plan as JSON (one object per contract).
+    /// Stronger form of `--dry-run` aimed at CI gating: walks every
+    /// per-contract input, computes plan_hash + cache_state, exits
+    /// without touching the network.
+    #[arg(long, conflicts_with = "dry_run")]
+    pub plan: bool,
+    /// Continue an interrupted multi-contract deploy. Skips contracts
+    /// whose journal state is `completed`; retries `failed` and
+    /// `in-flight`. Errors when a recorded `plan_hash` no longer
+    /// matches the current build (suggesting `--force`).
+    #[arg(long)]
+    pub resume: bool,
     /// Emit one JSON object per contract for tooling consumers.
     #[arg(long)]
     pub json: bool,
+}
+
+// ---------- warm ----------
+
+#[derive(Debug, Args)]
+pub struct WarmArgs {
+    /// Names of contracts to warm. Empty → every contract in
+    /// `[contracts.*]`.
+    pub contracts: Vec<String>,
+    /// Emit one JSON object per fetched k for tooling consumers.
+    #[arg(long)]
+    pub json: bool,
+}
+
+// ---------- tx ----------
+
+#[derive(Debug, Args)]
+pub struct TxArgs {
+    /// Hex transaction hash. Accepts an optional `0x` prefix.
+    pub hash: String,
+    /// Network preset name; defaults to `[dev] default_network`.
+    #[arg(long)]
+    pub network: Option<String>,
+    /// JSON output instead of human text.
+    #[arg(long)]
+    pub json: bool,
+}
+
+// ---------- verify ----------
+
+#[derive(Debug, Args)]
+pub struct VerifyArgs {
+    /// Names of contracts to verify.  When empty, every contract in
+    /// `[contracts.*]` with a deployment-cache entry is verified.
+    pub contracts: Vec<String>,
+    /// Override the contract address (defaults to
+    /// `.moonproof/deployments/<network>.toml` for the contract).
+    #[arg(long)]
+    pub address: Option<String>,
+    /// Network preset name from `[networks.<name>]`. Defaults to
+    /// `[dev] default_network`.
+    #[arg(long)]
+    pub network: Option<String>,
+    /// Emit one JSON object per contract for tooling consumers.
+    #[arg(long)]
+    pub json: bool,
+}
+
+// ---------- watch ----------
+
+#[derive(Debug, Args)]
+pub struct WatchArgs {
+    /// Glob-ish pattern restricting which files trigger a re-run.
+    /// Substring match: `--filter src/` only re-runs on changes
+    /// under `src/`. Repeatable.
+    #[arg(long = "filter")]
+    pub filter: Vec<String>,
+    /// Debounce window for coalescing rapid bursts of events.
+    /// Default 300ms — same window `moonproof codegen --watch` uses.
+    #[arg(long, value_parser = parse_humantime, default_value = "300ms")]
+    pub debounce: Duration,
+    /// Command to re-run. When empty, defaults to
+    /// `moonproof build && moonproof test`. Anything after `--` is
+    /// forwarded verbatim — pipes / env / multi-word commands are
+    /// supported by routing through `sh -c`.
+    #[arg(last = true)]
+    pub command: Vec<String>,
+}
+
+// ---------- test ----------
+
+#[derive(Debug, Args)]
+pub struct TestArgs {
+    /// Optional test name filter passed verbatim to `cargo test`.
+    /// Same shape as `cargo test <filter>` — substring match against
+    /// every test name in the workspace.
+    pub filter: Option<String>,
+    /// Spin up the bollard sandbox before running tests, run
+    /// `cargo test -- --ignored` (the harness-required tests gated
+    /// behind `#[ignore]`), then tear the sandbox down. Mirrors
+    /// `anchor test`'s auto-validator and `aztec test`'s sandbox
+    /// boot.
+    #[arg(long)]
+    pub integration: bool,
+    /// Run `cargo llvm-cov` instead of `cargo test`. Requires the
+    /// `cargo-llvm-cov` binary on PATH; surface a helpful install
+    /// hint when it's missing.
+    #[arg(long)]
+    pub coverage: bool,
+    /// Re-run on file changes (`.compact`, `runtime-ir.cbor`,
+    /// `manifest.toml`, `*.rs`, `Cargo.toml`). Same notify-rs
+    /// machinery `moonproof codegen --watch` uses; 300ms debounce.
+    #[arg(long)]
+    pub watch: bool,
+    /// Set the `MOONPROOF_FUZZ_RUNS` env var for the cargo invocation.
+    /// Tests that opt into the simulator's `fuzz()` cheatcode can
+    /// read this to scale per-iteration runs (defaults to whatever
+    /// the test code passes — 64 in `FuzzConfig::default()`).
+    #[arg(long = "fuzz")]
+    pub fuzz_runs: Option<u32>,
+    /// Forwarded to the test runner (anything after `--`). Lets
+    /// callers pass cargo-test-specific args without moonproof
+    /// re-implementing them: `moonproof test -- --nocapture`.
+    #[arg(last = true)]
+    pub passthrough: Vec<String>,
 }
 
 // ---------- codegen ----------
@@ -587,6 +772,10 @@ pub enum ProveCommand {
     /// Pre-fetch the SRS file for a given circuit `k` from the
     /// Midnight S3 bucket. Mirrors `GET /fetch-params/:k`.
     FetchParams(ProveFetchParamsArgs),
+    /// Project-level prefetch: walk every `[contracts.*]` zkir,
+    /// dedupe by circuit `k`, parallel-fetch SRS for each. Cuts
+    /// time-to-first-proof on cold checkouts.
+    Warm(WarmArgs),
     /// JSON analysis of a ZKIR. Mirrors `POST /api/circuit-info`.
     CircuitInfo(ProveCircuitInfoArgs),
     /// Print the prover-engine version string. Mirrors `GET /version`.
@@ -848,6 +1037,21 @@ pub enum WalletCommand {
     /// Inverse of `register-dust`: free the wallet's NIGHT UTXO
     /// registration so it stops generating DUST.
     DeregisterDust(WalletDeregisterDustArgs),
+    /// Set the active default wallet for subsequent commands.
+    /// Writes `[wallet] default_keystore` to the user-scope config so
+    /// every later `--wallet`-defaulting command picks the chosen
+    /// keystore without re-typing it.
+    Use(WalletUseArgs),
+}
+
+#[derive(Debug, Args)]
+pub struct WalletUseArgs {
+    /// Keystore name to mark as default. Must already exist on disk
+    /// (created via `wallet new` / `wallet import`).
+    pub name: String,
+    /// Write to project-scope config instead of the user-scope config.
+    #[arg(long, value_enum, default_value_t = Scope::User)]
+    pub scope: Scope,
 }
 
 #[derive(Debug, Args)]
@@ -876,7 +1080,7 @@ pub struct WalletSignArgs {
     /// `file`: treat `<message>` as a path; sign its raw bytes.
     #[arg(long, value_enum, default_value_t = SignEncoding::Text)]
     pub encoding: SignEncoding,
-    #[arg(long)]
+    #[arg(long = "wallet", visible_alias = "keystore")]
     pub keystore: Option<String>,
     /// Emit JSON `{ "data_hex", "signature_hex", "verifying_key_hex" }`
     /// instead of human text.
@@ -900,7 +1104,7 @@ pub struct WalletVerifyArgs {
 
 #[derive(Debug, Args)]
 pub struct WalletDeregisterDustArgs {
-    #[arg(long)]
+    #[arg(long = "wallet", visible_alias = "keystore")]
     pub keystore: Option<String>,
 }
 
@@ -916,7 +1120,7 @@ pub enum SignEncoding {
 
 #[derive(Debug, Args)]
 pub struct WalletPendingArgs {
-    #[arg(long)]
+    #[arg(long = "wallet", visible_alias = "keystore")]
     pub keystore: Option<String>,
     #[arg(long)]
     pub network: Option<String>,
@@ -930,7 +1134,7 @@ pub struct WalletPendingArgs {
 
 #[derive(Debug, Args)]
 pub struct WalletHistoryArgs {
-    #[arg(long)]
+    #[arg(long = "wallet", visible_alias = "keystore")]
     pub keystore: Option<String>,
     #[arg(long)]
     pub network: Option<String>,
@@ -942,7 +1146,7 @@ pub struct WalletHistoryArgs {
 #[derive(Debug, Args)]
 pub struct WalletSyncArgs {
     /// Keystore name; defaults to `[wallet] default_keystore`.
-    #[arg(long)]
+    #[arg(long = "wallet", visible_alias = "keystore")]
     pub keystore: Option<String>,
     /// Network preset name from `[networks.<name>]`. Defaults to
     /// `[dev] default_network`.
@@ -1046,7 +1250,7 @@ pub struct WalletExportPubkeysArgs {
 #[derive(Debug, Args)]
 pub struct WalletAddressArgs {
     /// Keystore name; defaults to `[wallet] default_keystore` in config.
-    #[arg(long)]
+    #[arg(long = "wallet", visible_alias = "keystore")]
     pub keystore: Option<String>,
     #[arg(long, value_enum, default_value_t = WalletRole::All)]
     pub role: WalletRole,
@@ -1054,7 +1258,7 @@ pub struct WalletAddressArgs {
 
 #[derive(Debug, Args)]
 pub struct WalletBalanceArgs {
-    #[arg(long)]
+    #[arg(long = "wallet", visible_alias = "keystore")]
     pub keystore: Option<String>,
     /// Network preset name from `[networks.<name>]` in config.
     #[arg(long)]
@@ -1074,20 +1278,20 @@ pub struct WalletTransferArgs {
     pub memo: Option<String>,
     #[arg(long, value_enum, default_value_t = WaitMode::InBlock)]
     pub wait: WaitMode,
-    #[arg(long)]
+    #[arg(long = "wallet", visible_alias = "keystore")]
     pub keystore: Option<String>,
 }
 
 #[derive(Debug, Args)]
 pub struct WalletRegisterDustArgs {
-    #[arg(long)]
+    #[arg(long = "wallet", visible_alias = "keystore")]
     pub keystore: Option<String>,
 }
 
 #[derive(Debug, Args)]
 pub struct WalletCoinsArgs {
     /// Keystore name; defaults to `[wallet] default_keystore`.
-    #[arg(long)]
+    #[arg(long = "wallet", visible_alias = "keystore")]
     pub keystore: Option<String>,
     /// Restrict to one token color (`NIGHT` or hex `ShieldedTokenType`).
     #[arg(long, default_value = "all")]
@@ -1137,7 +1341,7 @@ pub struct WalletAccountAddArgs {
     #[arg(long = "mnemonic-env")]
     pub mnemonic_env: Option<String>,
     /// Reference to an existing moonproof-managed keystore.
-    #[arg(long = "keystore")]
+    #[arg(long = "wallet", visible_alias = "keystore")]
     pub keystore: Option<String>,
     #[arg(long, value_enum, default_value_t = Scope::Project)]
     pub scope: Scope,
@@ -1163,6 +1367,43 @@ pub struct WalletAccountRemoveArgs {
     #[arg(long)]
     pub confirm: bool,
     #[arg(long, value_enum, default_value_t = Scope::Project)]
+    pub scope: Scope,
+}
+
+// ---------- network ----------
+
+#[derive(Debug, Args)]
+pub struct NetworkArgs {
+    #[command(subcommand)]
+    pub command: NetworkCommand,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum NetworkCommand {
+    /// List configured networks across all layers (project, user,
+    /// defaults). Marks the current `[dev] default_network` with `*`.
+    List(NetworkListArgs),
+    /// Set the active default network for subsequent commands. Writes
+    /// `[dev] default_network` to the user-scope config so every later
+    /// `--network`-defaulting command picks the chosen preset without
+    /// re-typing it.
+    Use(NetworkUseArgs),
+}
+
+#[derive(Debug, Args)]
+pub struct NetworkListArgs {
+    /// Emit JSON instead of human text.
+    #[arg(long)]
+    pub json: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct NetworkUseArgs {
+    /// Network preset name. Must be declared in `[networks.<name>]`
+    /// (in the project, user, or defaults layer).
+    pub name: String,
+    /// Write to project-scope config instead of the user-scope config.
+    #[arg(long, value_enum, default_value_t = Scope::User)]
     pub scope: Scope,
 }
 
@@ -1210,7 +1451,7 @@ pub struct KeystoreConfirmArgs {
 ))]
 pub struct FaucetArgs {
     /// Fund a moonproof-managed encrypted keystore (NIGHT + auto-DUST).
-    #[arg(long = "keystore")]
+    #[arg(long = "wallet", visible_alias = "keystore")]
     pub keystore: Option<String>,
     /// Fund a single account from `[dev.accounts]` in moonproof.toml.
     #[arg(long = "account")]
@@ -1401,6 +1642,9 @@ fn parse_duration(s: &str) -> Result<Duration, String> {
     let n: u64 = num_part
         .parse()
         .map_err(|e| format!("duration `{s}` numeric parse failed: {e}"))?;
+    if unit_part == "ms" {
+        return Ok(Duration::from_millis(n));
+    }
     let secs = match unit_part {
         "s" | "" => n,
         "m" => n.checked_mul(60).ok_or("duration overflow")?,
@@ -1903,6 +2147,271 @@ mod tests {
                 .unwrap_or_else(|e| panic!("shell {shell}: {e}"));
             assert!(matches!(cli.command, Command::Completions(_)));
         }
+    }
+
+    #[test]
+    fn wallet_flag_accepts_both_wallet_and_keystore_aliases() {
+        // Canonical: --wallet (the new primary flag).
+        let cli =
+            Cli::try_parse_from(["moonproof", "wallet", "balance", "--wallet", "alice"]).unwrap();
+        let Command::Wallet(WalletArgs {
+            command: WalletCommand::Balance(args),
+        }) = cli.command
+        else {
+            panic!()
+        };
+        assert_eq!(args.keystore.as_deref(), Some("alice"));
+
+        // Backwards-compat alias: --keystore continues to parse so
+        // existing scripts and docs do not break in a single release.
+        let cli =
+            Cli::try_parse_from(["moonproof", "wallet", "balance", "--keystore", "alice"]).unwrap();
+        let Command::Wallet(WalletArgs {
+            command: WalletCommand::Balance(args),
+        }) = cli.command
+        else {
+            panic!()
+        };
+        assert_eq!(args.keystore.as_deref(), Some("alice"));
+    }
+
+    #[test]
+    fn wallet_use_parses_with_default_user_scope() {
+        let cli = Cli::try_parse_from(["moonproof", "wallet", "use", "alice"]).unwrap();
+        let Command::Wallet(WalletArgs {
+            command: WalletCommand::Use(args),
+        }) = cli.command
+        else {
+            panic!()
+        };
+        assert_eq!(args.name, "alice");
+        assert!(matches!(args.scope, Scope::User));
+    }
+
+    #[test]
+    fn wallet_use_accepts_project_scope_override() {
+        let cli = Cli::try_parse_from([
+            "moonproof",
+            "wallet",
+            "use",
+            "alice",
+            "--scope",
+            "project",
+        ])
+        .unwrap();
+        let Command::Wallet(WalletArgs {
+            command: WalletCommand::Use(args),
+        }) = cli.command
+        else {
+            panic!()
+        };
+        assert!(matches!(args.scope, Scope::Project));
+    }
+
+    #[test]
+    fn network_use_parses_with_default_user_scope() {
+        let cli = Cli::try_parse_from(["moonproof", "network", "use", "testnet"]).unwrap();
+        let Command::Network(NetworkArgs {
+            command: NetworkCommand::Use(args),
+        }) = cli.command
+        else {
+            panic!()
+        };
+        assert_eq!(args.name, "testnet");
+        assert!(matches!(args.scope, Scope::User));
+    }
+
+    #[test]
+    fn network_list_parses() {
+        let cli = Cli::try_parse_from(["moonproof", "network", "list", "--json"]).unwrap();
+        let Command::Network(NetworkArgs {
+            command: NetworkCommand::List(args),
+        }) = cli.command
+        else {
+            panic!()
+        };
+        assert!(args.json);
+    }
+
+    #[test]
+    fn test_command_default_parses_with_optional_filter() {
+        let cli = Cli::try_parse_from(["moonproof", "test"]).unwrap();
+        let Command::Test(args) = cli.command else {
+            panic!()
+        };
+        assert!(args.filter.is_none());
+        assert!(!args.integration);
+        assert!(!args.coverage);
+        assert!(!args.watch);
+        assert!(args.fuzz_runs.is_none());
+
+        let cli = Cli::try_parse_from(["moonproof", "test", "counter_increment"]).unwrap();
+        let Command::Test(args) = cli.command else {
+            panic!()
+        };
+        assert_eq!(args.filter.as_deref(), Some("counter_increment"));
+    }
+
+    #[test]
+    fn test_command_flags_parse() {
+        let cli = Cli::try_parse_from([
+            "moonproof",
+            "test",
+            "--integration",
+            "--fuzz",
+            "256",
+            "--",
+            "--nocapture",
+        ])
+        .unwrap();
+        let Command::Test(args) = cli.command else {
+            panic!()
+        };
+        assert!(args.integration);
+        assert_eq!(args.fuzz_runs, Some(256));
+        assert_eq!(args.passthrough, vec!["--nocapture".to_owned()]);
+    }
+
+    #[test]
+    fn prove_warm_parses_with_no_args() {
+        let cli = Cli::try_parse_from(["moonproof", "prove", "warm"]).unwrap();
+        let Command::Prove(ProveArgs {
+            command: ProveCommand::Warm(args),
+        }) = cli.command
+        else {
+            panic!()
+        };
+        assert!(args.contracts.is_empty());
+        assert!(!args.json);
+    }
+
+    #[test]
+    fn prove_warm_parses_with_explicit_contracts_and_json() {
+        let cli = Cli::try_parse_from([
+            "moonproof", "prove", "warm", "counter", "registry", "--json",
+        ])
+        .unwrap();
+        let Command::Prove(ProveArgs {
+            command: ProveCommand::Warm(args),
+        }) = cli.command
+        else {
+            panic!()
+        };
+        assert_eq!(
+            args.contracts,
+            vec!["counter".to_owned(), "registry".to_owned()]
+        );
+        assert!(args.json);
+    }
+
+    #[test]
+    fn tx_parses_with_hash() {
+        let cli = Cli::try_parse_from(["moonproof", "tx", "0xdeadbeef", "--json"]).unwrap();
+        let Command::Tx(args) = cli.command else {
+            panic!()
+        };
+        assert_eq!(args.hash, "0xdeadbeef");
+        assert!(args.json);
+    }
+
+    #[test]
+    fn contract_inspect_parses_with_name() {
+        let cli = Cli::try_parse_from(["moonproof", "contract", "inspect", "counter"]).unwrap();
+        let Command::Contract(ContractArgs {
+            command: ContractCommand::Inspect(args),
+        }) = cli.command
+        else {
+            panic!()
+        };
+        assert_eq!(args.name, "counter");
+        assert!(!args.json);
+    }
+
+    #[test]
+    fn verify_parses_with_no_args() {
+        let cli = Cli::try_parse_from(["moonproof", "verify"]).unwrap();
+        let Command::Verify(args) = cli.command else {
+            panic!()
+        };
+        assert!(args.contracts.is_empty());
+        assert!(args.address.is_none());
+        assert!(!args.json);
+    }
+
+    #[test]
+    fn verify_parses_with_explicit_args() {
+        let cli = Cli::try_parse_from([
+            "moonproof",
+            "verify",
+            "counter",
+            "--address",
+            "0xCAFE",
+            "--network",
+            "preview",
+            "--json",
+        ])
+        .unwrap();
+        let Command::Verify(args) = cli.command else {
+            panic!()
+        };
+        assert_eq!(args.contracts, vec!["counter".to_owned()]);
+        assert_eq!(args.address.as_deref(), Some("0xCAFE"));
+        assert_eq!(args.network.as_deref(), Some("preview"));
+        assert!(args.json);
+    }
+
+    #[test]
+    fn watch_default_command_parses_with_no_args() {
+        let cli = Cli::try_parse_from(["moonproof", "watch"]).unwrap();
+        let Command::Watch(args) = cli.command else {
+            panic!()
+        };
+        assert!(args.command.is_empty());
+        assert_eq!(args.debounce, std::time::Duration::from_millis(300));
+        assert!(args.filter.is_empty());
+    }
+
+    #[test]
+    fn watch_user_command_after_double_dash_parses() {
+        let cli = Cli::try_parse_from([
+            "moonproof",
+            "watch",
+            "--debounce",
+            "1s",
+            "--filter",
+            "src/",
+            "--",
+            "cargo",
+            "check",
+        ])
+        .unwrap();
+        let Command::Watch(args) = cli.command else {
+            panic!()
+        };
+        assert_eq!(args.debounce, std::time::Duration::from_secs(1));
+        assert_eq!(args.filter, vec!["src/".to_owned()]);
+        assert_eq!(args.command, vec!["cargo".to_owned(), "check".to_owned()]);
+    }
+
+    #[test]
+    fn deploy_plan_and_resume_parse_and_conflict_with_dry_run() {
+        let cli = Cli::try_parse_from(["moonproof", "deploy", "--plan"]).unwrap();
+        let Command::Deploy(args) = cli.command else {
+            panic!()
+        };
+        assert!(args.plan);
+        assert!(!args.dry_run);
+        assert!(!args.resume);
+
+        let cli = Cli::try_parse_from(["moonproof", "deploy", "--resume"]).unwrap();
+        let Command::Deploy(args) = cli.command else {
+            panic!()
+        };
+        assert!(args.resume);
+        assert!(!args.plan);
+
+        // --plan and --dry-run are mutually exclusive (clap conflicts).
+        assert!(Cli::try_parse_from(["moonproof", "deploy", "--plan", "--dry-run"]).is_err());
     }
 
     #[test]

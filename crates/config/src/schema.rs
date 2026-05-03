@@ -21,6 +21,13 @@ pub struct Config {
     pub contracts: BTreeMap<String, ContractSection>,
     pub codegen: Option<CodegenSection>,
     pub private_state: Option<PrivateStateSection>,
+    /// Anchor-style script table. `moonproof test` /
+    /// `moonproof build` / etc. consult `[scripts.<verb>]` first; if
+    /// present, the value runs as a shell command. When absent, the
+    /// command falls back to the language-default runner picked from
+    /// `[project] language`.
+    #[serde(default)]
+    pub scripts: BTreeMap<String, String>,
 }
 
 #[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -187,6 +194,7 @@ pub fn defaults() -> Config {
         contracts: BTreeMap::new(),
         codegen: None,
         private_state: None,
+        scripts: BTreeMap::new(),
     }
 }
 

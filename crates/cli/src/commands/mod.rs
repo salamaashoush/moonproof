@@ -9,16 +9,21 @@ mod codegen;
 mod completions;
 mod config;
 mod contract;
-mod deploy;
+pub mod deploy;
 mod dev;
 mod doctor;
 mod faucet;
 pub mod init;
 mod keystore;
+mod network;
 mod prove;
+mod test;
 mod toolchain;
+mod tx;
+mod verify;
 mod version;
 mod wallet;
+mod watch;
 
 pub fn dispatch(cli: Cli) -> Result<()> {
     let verbose = cli.verbose > 0;
@@ -37,6 +42,7 @@ pub fn dispatch(cli: Cli) -> Result<()> {
         Command::Config(args) => config::run(args),
         Command::Wallet(args) => wallet::run(args, no_keychain),
         Command::Keystore(args) => keystore::run(args),
+        Command::Network(args) => network::run(args),
         Command::Toolchain(args) => toolchain::run(args),
         Command::Doctor(args) => doctor::run(args),
 
@@ -45,6 +51,10 @@ pub fn dispatch(cli: Cli) -> Result<()> {
         Command::Contract(args) => contract::run(args),
         Command::Build(args) => build::run(args),
         Command::Deploy(args) => deploy::run(args, no_keychain),
+        Command::Test(args) => test::run(args),
+        Command::Watch(args) => watch::run(args),
+        Command::Verify(args) => verify::run(args),
+        Command::Tx(args) => tx::run(args),
         Command::Prove(args) => prove::run(args),
     }
 }

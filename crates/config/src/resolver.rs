@@ -121,6 +121,9 @@ fn merge_into(base: &mut Config, incoming: &Config) {
         let dst = base.contracts.entry(key.clone()).or_default();
         merge_contract(dst, val);
     }
+    for (key, val) in &incoming.scripts {
+        base.scripts.insert(key.clone(), val.clone());
+    }
 }
 
 fn merge_project(dst: &mut ProjectSection, src: &ProjectSection) {
@@ -314,6 +317,7 @@ mod tests {
             contracts: BTreeMap::new(),
             codegen: None,
             private_state: None,
+            scripts: BTreeMap::new(),
         }
     }
 
