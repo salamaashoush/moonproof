@@ -15,6 +15,13 @@ moonproof-config = { workspace = true }
 moonproof-session = { workspace = true }
 moonproof-wallet = { workspace = true }
 
+midnight-base-crypto = { workspace = true }
+midnight-coin-structure = { workspace = true }
+midnight-serialize = { workspace = true }
+moonproof-prover = { workspace = true }
+rand = { workspace = true }
+url = { workspace = true }
+
 # Embedded JS engine. QuickJS-NG via rquickjs. ES2023 (async/await,
 # Proxy, BigInt, classes), millisecond startup, ~1MB binary delta.
 # `parallel` adds Send/Sync bounds so the host can drive eval from

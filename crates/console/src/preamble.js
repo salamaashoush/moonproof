@@ -43,3 +43,65 @@ globalThis.__format = function (v) {
   return String(v);
 };
 
+// Wrap a deployed-contract metadata object in a JS Proxy so the
+// caller can write `await c.increment()` / `c.ledger.round()` —
+// circuit and ledger name lookups dispatch back into Rust through
+// the `__callCircuit` / `__readLedger` host functions.
+//
+// Reserved property names short-circuit to the underlying meta
+// object so `c.address`, `c.name`, `c.id` keep working as plain
+// fields.
+globalThis.__wrapDeployed = function (meta) {
+  const reserved = new Set([
+    "id",
+    "name",
+    "address",
+    "circuits",
+    "ledger",
+    "__handleKind",
+  ]);
+  const circuitSet = new Set(meta.circuits);
+  const ledgerSet = new Set(meta.ledger);
+
+  const ledgerProxy = new Proxy(
+    {},
+    {
+      get(_t, field) {
+        if (typeof field === "symbol") return undefined;
+        if (ledgerSet.has(field)) {
+          return () => __readLedger(meta.id, field);
+        }
+        return undefined;
+      },
+      ownKeys() {
+        return [...meta.ledger];
+      },
+      getOwnPropertyDescriptor() {
+        return { enumerable: true, configurable: true };
+      },
+    },
+  );
+
+  return new Proxy(meta, {
+    get(t, prop) {
+      if (typeof prop === "symbol") return t[prop];
+      if (prop === "ledger") return ledgerProxy;
+      if (reserved.has(prop)) return t[prop];
+      if (circuitSet.has(prop)) {
+        return (...args) =>
+          __callCircuit(t.id, prop, JSON.stringify(args ?? []));
+      }
+      return Reflect.get(t, prop);
+    },
+    has(t, prop) {
+      return reserved.has(prop) || circuitSet.has(prop) || prop === "ledger";
+    },
+    ownKeys(t) {
+      return [...meta.circuits, "id", "name", "address", "ledger"];
+    },
+    getOwnPropertyDescriptor() {
+      return { enumerable: true, configurable: true };
+    },
+  });
+};
+

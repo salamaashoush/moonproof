@@ -16,6 +16,8 @@ use rquickjs::{Ctx, Exception, Function, Object};
 
 use crate::session::ReplSession;
 
+mod call;
+mod contracts;
 mod network;
 mod wallet;
 
@@ -25,7 +27,9 @@ mod wallet;
 /// returned JS values stay tied to the same `Ctx`.
 pub fn install<'js>(ctx: &Ctx<'js>, session: ReplSession) -> Result<()> {
     wallet::install(ctx, session.clone()).context("installing wallet host fns")?;
-    network::install(ctx, session).context("installing network host fns")?;
+    network::install(ctx, session.clone()).context("installing network host fns")?;
+    contracts::install(ctx, session.clone()).context("installing contracts host fns")?;
+    call::install(ctx, session).context("installing circuit-call host fns")?;
     Ok(())
 }
 

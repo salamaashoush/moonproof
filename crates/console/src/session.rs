@@ -11,9 +11,15 @@
 //! from the REPL's eval thread and never from a tokio worker, so
 //! contention is naturally serialised.
 
+use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use anyhow::{anyhow, Context as _, Result};
+use midnight_coin_structure::contract::ContractAddress;
+use moonproof_runtime::providers::ErasedProviders;
+use moonproof_runtime::{IrExecutable, NoWitnesses};
+use moonproof_runtime_ir::ir::RuntimeIr;
 use moonproof_session::wallet::{
     chain::{self, FacadeState, NetworkConfig, WalletSession},
     unlock::{self as ks_unlock, UnlockedKeystore},
@@ -40,6 +46,37 @@ struct SessionState {
     unlocked: Option<UnlockedKeystore>,
     wallet_session: Option<Arc<WalletSession>>,
     synced: Option<FacadeState>,
+    /// Loaded runtime IRs keyed by an opaque id the JS layer holds
+    /// onto. The id is what `load()` returns inside the JS handle
+    /// object; `deploy()` and `join()` look the IR up through the
+    /// session rather than serialising it across the JS boundary.
+    irs: HashMap<String, IrEntry>,
+    /// Deployed contracts keyed by address-derived id. Each entry
+    /// owns the cached executable + providers so repeat circuit
+    /// calls don't rebuild the provider stack.
+    deployed: HashMap<String, DeployedEntry>,
+    /// Monotonic counter for opaque handle ids.
+    next_id: u64,
+}
+
+/// Loaded IR plus the on-disk directory the verifier keys live in
+/// (`<dir>/keys/<circuit>.{prover,verifier}`).
+#[derive(Clone)]
+pub struct IrEntry {
+    pub ir: Arc<RuntimeIr>,
+    pub contract_dir: PathBuf,
+    pub name: String,
+}
+
+/// Deployed contract handle. The JS layer holds the id; every
+/// `c.<circuit>(...)` and `c.ledger.<field>` lookup re-enters Rust
+/// through the host fn that resolves this entry.
+#[derive(Clone)]
+pub struct DeployedEntry {
+    pub address: ContractAddress,
+    pub ir_id: String,
+    pub executable: Arc<IrExecutable<NoWitnesses>>,
+    pub providers: Arc<ErasedProviders>,
 }
 
 impl ReplSession {
@@ -130,4 +167,52 @@ impl ReplSession {
         }
         self.refresh_sync()
     }
+
+    /// Borrow the parent tokio runtime handle. Used by host fns
+    /// that need to drive their own async work outside the cached
+    /// session helpers.
+    pub fn runtime(&self) -> &Handle {
+        &self.inner.runtime
+    }
+
+    /// Register a freshly loaded IR. Returns the opaque id the JS
+    /// `load()` call surfaces to the caller.
+    pub fn register_ir(&self, name: String, contract_dir: PathBuf, ir: Arc<RuntimeIr>) -> String {
+        let mut st = self.inner.state.lock().unwrap();
+        let id = format!("ir-{}", next_id(&mut st.next_id));
+        st.irs.insert(
+            id.clone(),
+            IrEntry {
+                ir,
+                contract_dir,
+                name,
+            },
+        );
+        id
+    }
+
+    /// Look up a previously registered IR by id.
+    pub fn ir(&self, id: &str) -> Option<IrEntry> {
+        self.inner.state.lock().unwrap().irs.get(id).cloned()
+    }
+
+    /// Register a freshly deployed (or joined) contract. Returns
+    /// the opaque id the JS deployed-contract handle carries.
+    pub fn register_deployed(&self, entry: DeployedEntry) -> String {
+        let mut st = self.inner.state.lock().unwrap();
+        let id = format!("dc-{}", next_id(&mut st.next_id));
+        st.deployed.insert(id.clone(), entry);
+        id
+    }
+
+    /// Look up a deployed contract by id.
+    pub fn deployed(&self, id: &str) -> Option<DeployedEntry> {
+        self.inner.state.lock().unwrap().deployed.get(id).cloned()
+    }
+}
+
+fn next_id(counter: &mut u64) -> u64 {
+    let id = *counter;
+    *counter = counter.checked_add(1).unwrap_or(0);
+    id
 }
