@@ -1,9 +1,11 @@
 // Tiny JS shim loaded once per REPL session before the user gets a
 // prompt. Keeps the Rust side small: anything that's idiomatic in JS
-// (formatting helpers, future .save / .load aliases) lives here.
+// (formatting helpers, host-fn JSON wrappers) lives here.
 //
 // Globals defined:
 //   __format(value)  — REPL pretty-printer used by `engine.rs::eval`.
+//   wallet.*, network.*, …  — host fns wrapped to return parsed
+//     objects when the underlying Rust closure returned a JSON string.
 
 globalThis.__format = function (v) {
   if (v === null) return "null";
@@ -40,3 +42,4 @@ globalThis.__format = function (v) {
   }
   return String(v);
 };
+

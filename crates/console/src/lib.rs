@@ -12,7 +12,9 @@
 //! [`run`].
 
 mod engine;
+mod host;
 mod repl;
+mod session;
 
 use std::path::PathBuf;
 

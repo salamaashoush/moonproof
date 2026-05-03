@@ -29,7 +29,7 @@ fn history_path(args: &ConsoleArgs) -> Result<PathBuf> {
 }
 
 pub fn run(args: ConsoleArgs) -> Result<()> {
-    let engine = Engine::new()?;
+    let engine = Engine::new(args.clone())?;
     let mut editor: Editor<(), _> = DefaultEditor::new().context("constructing line editor")?;
 
     let history = history_path(&args)?;

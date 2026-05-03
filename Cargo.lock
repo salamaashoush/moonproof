@@ -5301,10 +5301,13 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "dirs",
+ "hex",
  "moonproof-codegen-core",
  "moonproof-config",
  "moonproof-runtime",
  "moonproof-runtime-ir",
+ "moonproof-session",
+ "moonproof-wallet",
  "rquickjs",
  "rustyline",
  "serde_json",

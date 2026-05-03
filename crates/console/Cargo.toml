@@ -12,6 +12,8 @@ moonproof-runtime = { workspace = true }
 moonproof-runtime-ir = { workspace = true }
 moonproof-codegen-core = { workspace = true }
 moonproof-config = { workspace = true }
+moonproof-session = { workspace = true }
+moonproof-wallet = { workspace = true }
 
 # Embedded JS engine. QuickJS-NG via rquickjs. ES2023 (async/await,
 # Proxy, BigInt, classes), millisecond startup, ~1MB binary delta.
@@ -31,6 +33,7 @@ anyhow = { workspace = true }
 serde_json = { workspace = true }
 tracing = { workspace = true }
 dirs = { workspace = true }
+hex = { workspace = true }
 
 [dev-dependencies]
 tempfile = { workspace = true }

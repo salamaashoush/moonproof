@@ -9,24 +9,41 @@
 use anyhow::{anyhow, Context as _, Result};
 use rquickjs::{CatchResultExt as _, Context, Function, Object, Runtime};
 
+use crate::host;
+use crate::session::ReplSession;
+use crate::ConsoleArgs;
+
 const PREAMBLE: &str = include_str!("preamble.js");
 
-/// Owned QuickJS runtime + context. Single-threaded; the REPL serialises
+/// Owned QuickJS runtime + context plus the parent tokio runtime that
+/// drives host-fn async work. Single-threaded; the REPL serialises
 /// every eval through the same context so global state (declarations,
 /// loaded IRs, deployed contracts) persists between prompts.
 pub struct Engine {
     _runtime: Runtime,
     context: Context,
+    _tokio: tokio::runtime::Runtime,
+    _session: ReplSession,
 }
 
 impl Engine {
-    /// Build a fresh engine with the console.log shim installed.
-    pub fn new() -> Result<Self> {
+    /// Build a fresh engine. `args` carries the network / wallet
+    /// hints from the CLI; the embedded session resolves them lazily
+    /// when a host fn first needs them.
+    pub fn new(args: ConsoleArgs) -> Result<Self> {
+        let tokio = tokio::runtime::Builder::new_multi_thread()
+            .enable_all()
+            .thread_name("moonproof-console")
+            .build()
+            .context("building tokio runtime")?;
+        let session = ReplSession::new(args, tokio.handle().clone());
+
         let runtime = Runtime::new().context("creating QuickJS runtime")?;
         let context = Context::full(&runtime).context("creating QuickJS context")?;
 
         context.with(|ctx| -> Result<()> {
             install_console(&ctx).context("installing console shim")?;
+            host::install(&ctx, session.clone()).context("installing host fns")?;
             ctx.eval::<(), _>(PREAMBLE)
                 .catch(&ctx)
                 .map_err(|e| anyhow!("evaluating preamble.js: {e}"))?;
@@ -36,6 +53,8 @@ impl Engine {
         Ok(Self {
             _runtime: runtime,
             context,
+            _tokio: tokio,
+            _session: session,
         })
     }
 
@@ -48,7 +67,7 @@ impl Engine {
             let value: rquickjs::Value = ctx
                 .eval(source)
                 .catch(&ctx)
-                .map_err(|e| anyhow!("{e}"))?;
+                .map_err(|e| format_caught_error(&e))?;
             if value.is_undefined() {
                 return Ok(None);
             }
@@ -59,9 +78,38 @@ impl Engine {
             let rendered: String = formatter
                 .call((value,))
                 .catch(&ctx)
-                .map_err(|e| anyhow!("formatting result: {e}"))?;
+                .map_err(|e| format_caught_error(&e))?;
             Ok(Some(rendered))
         })
+    }
+}
+
+/// Render a `CaughtError` so REPL output shows the JS exception
+/// message directly instead of rquickjs's debug-printed
+/// `String(Ok("…"))` wrapper. Falls back to the catch-all Display
+/// for non-string exceptions (Error objects already format
+/// readably; raw values render via JSON.stringify).
+fn format_caught_error(err: &rquickjs::CaughtError<'_>) -> anyhow::Error {
+    use rquickjs::CaughtError;
+
+    match err {
+        CaughtError::Exception(exc) => {
+            let message = exc.message();
+            let body = match message {
+                Some(m) if !m.is_empty() => m,
+                _ => exc.to_string(),
+            };
+            anyhow!("{body}")
+        }
+        CaughtError::Value(v) => {
+            if let Some(s) = v.as_string() {
+                if let Ok(rendered) = s.to_string() {
+                    return anyhow!("{rendered}");
+                }
+            }
+            anyhow!("{err}")
+        }
+        other => anyhow!("{other}"),
     }
 }
 
@@ -169,39 +217,39 @@ mod tests {
 
     #[test]
     fn evaluates_arithmetic() {
-        let engine = Engine::new().unwrap();
+        let engine = Engine::new(ConsoleArgs::default()).unwrap();
         assert_eq!(engine.eval("1 + 1").unwrap().as_deref(), Some("2"));
     }
 
     #[test]
     fn returns_none_for_undefined() {
-        let engine = Engine::new().unwrap();
+        let engine = Engine::new(ConsoleArgs::default()).unwrap();
         assert_eq!(engine.eval("let x = 5").unwrap(), None);
     }
 
     #[test]
     fn formats_bigint_with_n_suffix() {
-        let engine = Engine::new().unwrap();
+        let engine = Engine::new(ConsoleArgs::default()).unwrap();
         assert_eq!(engine.eval("42n + 1n").unwrap().as_deref(), Some("43n"));
     }
 
     #[test]
     fn formats_array_via_preamble() {
-        let engine = Engine::new().unwrap();
+        let engine = Engine::new(ConsoleArgs::default()).unwrap();
         let out = engine.eval("[1, 2, 3]").unwrap().unwrap();
         assert!(out.contains('1') && out.contains('3'));
     }
 
     #[test]
     fn surfaces_runtime_error() {
-        let engine = Engine::new().unwrap();
+        let engine = Engine::new(ConsoleArgs::default()).unwrap();
         let err = engine.eval("never_defined_xyz").unwrap_err();
         assert!(format!("{err:#}").contains("never_defined_xyz"));
     }
 
     #[test]
     fn state_persists_across_eval_calls() {
-        let engine = Engine::new().unwrap();
+        let engine = Engine::new(ConsoleArgs::default()).unwrap();
         engine.eval("globalThis.counter = 0").unwrap();
         engine.eval("counter += 7").unwrap();
         assert_eq!(engine.eval("counter").unwrap().as_deref(), Some("7"));
