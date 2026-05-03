@@ -58,13 +58,29 @@ pub fn run_at(parent: &Path, args: InitArgs) -> Result<()> {
     let templates_root = source.root()?;
     let template_dir = templates_root.join(lang_slug).join(&args.template);
     if !template_dir.is_dir() {
+        let available = list_variants(&templates_root, lang_slug)
+            .unwrap_or_else(|_| "<none>".into());
+        // Common confusion: user typed a language name as the
+        // `--template` arg (e.g. `--template rust` when they meant
+        // `--language rust --template counter`). When `args.template`
+        // matches one of the known language slugs and the requested
+        // dir doesn't exist, surface the hint up-front.
+        let language_hint = matches!(args.template.as_str(), "rust" | "typescript")
+            .then_some(format!(
+                "\n  hint: `--template {}` looks like a language name; \
+                 did you mean `--language {} --template counter`?",
+                args.template, args.template,
+            ))
+            .unwrap_or_default();
         anyhow::bail!(
-            "template `{}/{}` not found in source `{}` (looked in {}). available variants: {}",
+            "template `{}/{}` not found in source `{}` (looked in {}). \
+             available variants: {}{}",
             lang_slug,
             args.template,
             source.describe(),
             template_dir.display(),
-            list_variants(&templates_root, lang_slug).unwrap_or_else(|_| "<none>".into()),
+            available,
+            language_hint,
         );
     }
 

@@ -24,7 +24,7 @@ use midnight_onchain_runtime::ops::Op;
 use midnight_onchain_runtime::result_mode::ResultModeGather;
 use midnight_onchain_runtime::state::ContractState;
 use midnight_storage::db::InMemoryDB;
-use serde_json::Value;
+use moonproof_runtime_ir::RuntimeValue as Value;
 
 use crate::types::CoinPublicKey;
 use crate::utils::zswap_utils::CompactZswapLocalState;

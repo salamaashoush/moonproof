@@ -48,20 +48,23 @@ use serde_json::Value as JsonValue;
 // Witnesses
 // ============================================================================
 
-/// JS-side witness invocation result.
+/// JS-side witness invocation result. The values cross as native
+/// JS types via [`NapiRuntimeValue`] — no JSON-string round-trip,
+/// so byte buffers stay `Uint8Array`, structs stay objects, and
+/// large unsigned integers stay `bigint`.
 #[napi(object)]
 pub struct WitnessInvocation {
-    /// JSON-encoded value the circuit observes.
-    pub observed_json: String,
-    /// JSON-encoded next private state.
-    pub next_private_state_json: String,
+    /// Value the circuit observes.
+    pub observed: crate::NapiRuntimeValue,
+    /// Next private state to thread into the next call.
+    pub next_private_state: crate::NapiRuntimeValue,
 }
 
 #[napi(object)]
 pub struct WitnessInvokeArgs {
     pub witness_name: String,
-    pub args_json: String,
-    pub private_state_json: String,
+    pub args: crate::NapiRuntimeValue,
+    pub private_state: crate::NapiRuntimeValue,
 }
 
 type TsfnInvoke = ThreadsafeFunction<
@@ -130,14 +133,17 @@ impl RtWitnesses for WitnessesAdapter {
     fn invoke(
         &self,
         witness_name: &str,
-        args: &JsonValue,
-        private_state: &JsonValue,
+        args: &moonproof_runtime_ir::RuntimeValue,
+        private_state: &moonproof_runtime_ir::RuntimeValue,
     ) -> std::result::Result<WitnessResult, IrDriverError> {
+        // RuntimeValue crosses NAPI as native JS types via the
+        // `NapiRuntimeValue` wrapper — Bytes stay Uint8Array, Int
+        // stays bigint, Object stays plain object. No JSON layer.
         let cb = Arc::clone(&self.invoke);
         let payload = WitnessInvokeArgs {
             witness_name: witness_name.to_string(),
-            args_json: args.to_string(),
-            private_state_json: private_state.to_string(),
+            args: crate::NapiRuntimeValue(args.clone()),
+            private_state: crate::NapiRuntimeValue(private_state.clone()),
         };
         let result = tokio::task::block_in_place(|| {
             tokio::runtime::Handle::current().block_on(async move {
@@ -150,15 +156,9 @@ impl RtWitnesses for WitnessesAdapter {
                     .map_err(|e| IrDriverError::Witness(format!("invoke promise: {e}")))
             })
         })?;
-        let observed: JsonValue = serde_json::from_str(&result.observed_json)
-            .map_err(|e| IrDriverError::Witness(format!("observed_json parse: {e}")))?;
-        let next_private_state: JsonValue = serde_json::from_str(&result.next_private_state_json)
-            .map_err(|e| {
-            IrDriverError::Witness(format!("next_private_state_json parse: {e}"))
-        })?;
         Ok(WitnessResult {
-            observed,
-            next_private_state,
+            observed: result.observed.0,
+            next_private_state: result.next_private_state.0,
         })
     }
 }

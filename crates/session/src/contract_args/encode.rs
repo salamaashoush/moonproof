@@ -23,7 +23,7 @@
 use std::collections::BTreeMap;
 
 use moonproof_runtime_ir::ir::{Argument, IntLit, StructField, TypeDescriptor};
-use serde_json::Value;
+use moonproof_runtime_ir::RuntimeValue as Value;
 
 use super::sentinels::{ResolvedSentinel, SentinelContext, SentinelError};
 
@@ -303,8 +303,8 @@ fn parse_uint(literal: &str, maxval: &IntLit, descriptor: &TypeDescriptor) -> Re
             format!("value {v} exceeds Uint maxval {max}"),
         ));
     }
-    if v <= u128::from(u64::MAX) {
-        Ok(Value::Number((v as u64).into()))
+    if let Ok(i) = i128::try_from(v) {
+        Ok(Value::Int(i))
     } else {
         Ok(Value::String(v.to_string()))
     }
@@ -390,19 +390,20 @@ fn parse_struct(
     sentinels: &dyn SentinelContext,
     descriptor: &TypeDescriptor,
 ) -> Result<Value> {
-    let parsed: Value = serde_json::from_str(literal).map_err(|e| {
+    let parsed_json: serde_json::Value = serde_json::from_str(literal).map_err(|e| {
         arg_err(
             descriptor,
             format!("struct {name} expects a JSON object literal: {e}"),
         )
     })?;
+    let parsed: Value = parsed_json.into();
     let obj = parsed.as_object().cloned().ok_or_else(|| {
         arg_err(
             descriptor,
             format!("struct {name}: expected JSON object, got {parsed}"),
         )
     })?;
-    let mut out = serde_json::Map::with_capacity(elements.len());
+    let mut out = std::collections::BTreeMap::new();
     for field in elements {
         let raw = obj.get(&field.name).cloned().ok_or_else(|| {
             arg_err(
@@ -445,8 +446,9 @@ fn parse_enum(
 fn parse_array_or_csv(literal: &str, descriptor: &TypeDescriptor) -> Result<Vec<String>> {
     let trimmed = literal.trim();
     if trimmed.starts_with('[') {
-        let v: Value = serde_json::from_str(trimmed)
+        let parsed: serde_json::Value = serde_json::from_str(trimmed)
             .map_err(|e| arg_err(descriptor, format!("expected JSON array: {e}")))?;
+        let v: Value = parsed.into();
         let arr = v
             .as_array()
             .cloned()
@@ -484,9 +486,9 @@ fn coerce_json(
 ) -> Result<Value> {
     match raw {
         Value::String(s) => encode_argument(descriptor, &s, sentinels),
-        Value::Number(n) => match descriptor {
-            TypeDescriptor::Uint { maxval, .. } => parse_uint(&n.to_string(), maxval, descriptor),
-            _ => Ok(Value::Number(n)),
+        Value::Int(i) => match descriptor {
+            TypeDescriptor::Uint { maxval, .. } => parse_uint(&i.to_string(), maxval, descriptor),
+            _ => Ok(Value::Int(i)),
         },
         Value::Bool(b) => match descriptor {
             TypeDescriptor::Boolean => Ok(Value::Bool(b)),
@@ -499,6 +501,7 @@ fn coerce_json(
             // Recurse element-by-element so nested sentinels resolve.
             descend_json(descriptor, raw, sentinels)
         }
+        Value::Bytes(_) => Ok(raw),
         Value::Null => Ok(Value::Null),
     }
 }
@@ -510,7 +513,7 @@ fn descend_json(
 ) -> Result<Value> {
     match (descriptor, raw) {
         (TypeDescriptor::Struct { elements, .. }, Value::Object(map)) => {
-            let mut out = serde_json::Map::with_capacity(elements.len());
+            let mut out = std::collections::BTreeMap::new();
             for field in elements {
                 let v = map.get(&field.name).cloned().ok_or_else(|| {
                     arg_err(descriptor, format!("struct missing field `{}`", field.name))
@@ -630,7 +633,7 @@ fn apply_field_path(
     })?;
     let entry = obj
         .entry(descend.1.to_owned())
-        .or_insert(Value::Object(serde_json::Map::new()));
+        .or_insert(Value::Object(std::collections::BTreeMap::new()));
     apply_field_path(entry, &descend.0, &path[1..], raw, sentinels)
 }
 

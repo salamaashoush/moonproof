@@ -18,6 +18,11 @@
 //! `require_local_dev` smoke check; runs under `cargo test --
 //! --ignored`.
 
+
+macro_rules! rv {
+    ($($t:tt)*) => { ::moonproof_runtime_ir::RuntimeValue::from(::serde_json::json!($($t)*)) };
+}
+
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration as StdDuration;
@@ -27,7 +32,7 @@ use midnight_base_crypto::hash::HashOutput;
 use midnight_base_crypto::time::{Duration, Timestamp};
 use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
-use serde_json::Value;
+use moonproof_runtime_ir::RuntimeValue as Value;
 use url::Url;
 
 use moonproof_indexer_client::{
@@ -273,7 +278,7 @@ async fn mint_then_genesis_wallet_observes_shielded_coin() {
     let nonce = HashOutput(rng.r#gen::<[u8; 32]>());
 
     eprintln!("[6/9] submitting mint call (value={mint_value})");
-    let mint_args = serde_json::json!({
+    let mint_args = rv!({
         "domainSep": hex::encode(domain_sep.0),
         "value": mint_value,
         "nonce": hex::encode(nonce.0),
@@ -461,7 +466,7 @@ async fn query_tx_zswap_index_field(indexer_url: &str, tx_hash: &str, field: &st
             r#"query {{ transactions(offset: {{ hash: "{tx_hash}" }}) {{ __typename ... on RegularTransaction {{ {field} }} }} }}"#
         ),
     });
-    let resp: Value = reqwest::Client::new()
+    let resp: serde_json::Value = reqwest::Client::new()
         .post(indexer_url)
         .json(&body)
         .send()

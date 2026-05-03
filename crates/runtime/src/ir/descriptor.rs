@@ -9,7 +9,7 @@
 
 use midnight_base_crypto::fab::AlignedValue;
 use moonproof_runtime_ir::ir::TypeDescriptor;
-use serde_json::Value;
+use moonproof_runtime_ir::RuntimeValue as Value;
 
 use super::error::{IrDriverError, Result};
 
@@ -183,7 +183,7 @@ fn encode_enum(name: &str, elements: &[String], value: &Value) -> Result<Aligned
 pub fn encode_default(descriptor: &TypeDescriptor) -> Result<AlignedValue> {
     match descriptor {
         TypeDescriptor::Boolean => Ok(AlignedValue::from(false)),
-        TypeDescriptor::Uint { maxval, .. } => encode_uint(maxval, &Value::Number(0.into())),
+        TypeDescriptor::Uint { maxval, .. } => encode_uint(maxval, &Value::Int(0)),
         TypeDescriptor::Counter => Ok(AlignedValue::from(0u64)),
         TypeDescriptor::Bytes { length } => {
             let zeros = "00".repeat(*length as usize);
@@ -408,7 +408,7 @@ pub fn decode_aligned_value(
                     })?
                 };
             if n <= u128::from(u64::MAX) {
-                Ok(Value::Number((n as u64).into()))
+                Ok(Value::Int(i128::from(n as u64)))
             } else {
                 Ok(Value::String(n.to_string()))
             }
@@ -417,7 +417,7 @@ pub fn decode_aligned_value(
             let atom = consume(atoms, cursor, descriptor)?;
             let n = u64::try_from(atom)
                 .map_err(|e| IrDriverError::TypeMismatch(format!("counter→u64 decode: {e:?}")))?;
-            Ok(Value::Number(n.into()))
+            Ok(Value::Int(i128::from(n)))
         }
         TypeDescriptor::Bytes { length } => {
             let atom = consume(atoms, cursor, descriptor)?;
@@ -432,7 +432,7 @@ pub fn decode_aligned_value(
             decode_aligned_value(of, atoms, cursor)
         }
         TypeDescriptor::Struct { elements, .. } => {
-            let mut obj = serde_json::Map::with_capacity(elements.len());
+            let mut obj = std::collections::BTreeMap::<String, Value>::new();
             for field in elements {
                 let v = decode_aligned_value(&field.field_type, atoms, cursor)?;
                 obj.insert(field.name.clone(), v);

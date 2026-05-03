@@ -36,5 +36,6 @@ pub use protocol::{
     CodeGenRequest, CodeGenResponse, GeneratedFile, SerializableTypedContractIR, PROTOCOL_VERSION,
 };
 pub use types::{
-    BindingKind, NominalDecl, NominalField, Resolver, RustBinding, TypesTable, UintRung,
+    safe_ident, BindingKind, NominalDecl, NominalField, Resolver, RustBinding, TypesTable,
+    UintRung,
 };

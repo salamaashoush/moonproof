@@ -41,6 +41,7 @@ use rand::{CryptoRng, Rng};
 
 use crate::error::Result;
 use crate::executable::ConstructorContext;
+use moonproof_runtime_ir::RuntimeValue;
 use crate::fee_balancing::{apply_fee_balancing, FeeBalancingConfig};
 use crate::ir::witnesses::Witnesses;
 use crate::ir_executable::IrExecutable;
@@ -62,10 +63,10 @@ use crate::utils::ledger_utils::{build_contract_deploy, ttl_one_hour};
 /// collapses).
 pub struct UnprovenDeployTxOptions {
     /// Constructor arguments. `()` for no-arg constructors.
-    pub constructor_args: serde_json::Value,
+    pub constructor_args: RuntimeValue,
     /// Initial private state the constructor runs against. Use the
     /// `Default` value for stateless contracts (`PS = ()` → `()`).
-    pub initial_private_state: serde_json::Value,
+    pub initial_private_state: RuntimeValue,
     /// The signing key the deploy will install as the contract's
     /// maintenance authority. Callers should persist this under the
     /// deployed contract's address on tx success.
@@ -109,7 +110,7 @@ pub async fn create_unproven_deploy_tx<W, R, C>(
     executable: &IrExecutable<W>,
     providers: &C,
     options: UnprovenDeployTxOptions,
-) -> Result<UnsubmittedDeployTxData<serde_json::Value>>
+) -> Result<UnsubmittedDeployTxData<RuntimeValue>>
 where
     W: Witnesses + 'static,
     R: Rng + CryptoRng,
@@ -148,7 +149,7 @@ pub async fn create_unproven_deploy_tx_from_keys<W, R, Z: ZkConfigProvider + ?Si
     _coin_public_key: CoinPublicKey,
     _encryption_public_key: EncPublicKey,
     options: UnprovenDeployTxOptions,
-) -> Result<UnsubmittedDeployTxData<serde_json::Value>>
+) -> Result<UnsubmittedDeployTxData<RuntimeValue>>
 where
     W: Witnesses + 'static,
     R: Rng + CryptoRng,
@@ -266,8 +267,8 @@ mod tests {
     use crate::providers::fs_zk_config::FileSystemZkConfigProvider;
     use crate::test_helpers::{counter_fixture_root, counter_ir_executable};
     use rand::rngs::StdRng;
+    use moonproof_runtime_ir::RuntimeValue as Value;
     use rand::SeedableRng;
-    use serde_json::Value;
 
     fn fixture_options() -> UnprovenDeployTxOptions {
         UnprovenDeployTxOptions {

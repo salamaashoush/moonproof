@@ -16,14 +16,14 @@ use std::sync::Arc;
 use anyhow::{anyhow, Context as _, Result};
 use moonproof_runtime::tx_interfaces::CallOptions;
 use moonproof_runtime::types::CircuitId;
-use moonproof_runtime::{
-    find_deployed_contract, FeeBalancingConfig, FindDeployedContractOptions,
-};
+use moonproof_runtime::{find_deployed_contract, FindDeployedContractOptions};
 use moonproof_session::contract_args::{encode_arguments, EncodeOptions, NoSentinels};
 use rquickjs::{Ctx, Function, Object};
 
 use crate::session::ReplSession;
+use crate::witnesses::ctx_tls;
 
+use super::scoped::with_current_scope;
 use super::throw;
 
 pub fn install<'js>(ctx: &Ctx<'js>, session: ReplSession) -> Result<()> {
@@ -35,6 +35,7 @@ pub fn install<'js>(ctx: &Ctx<'js>, session: ReplSession) -> Result<()> {
               circuit_name: String,
               args_json: String|
               -> rquickjs::Result<Object<'js>> {
+            let _guard = ctx_tls::install(&ctx);
             let result = match invoke_circuit(&session_call, &deployed_id, &circuit_name, &args_json) {
                 Ok(r) => r,
                 Err(e) => return Err(throw(&ctx, e)),
@@ -66,7 +67,7 @@ pub fn install<'js>(ctx: &Ctx<'js>, session: ReplSession) -> Result<()> {
 
 fn read_ledger_field(session: &ReplSession, deployed_id: &str, field: &str) -> Result<String> {
     use moonproof_codegen_core::load_typed_contract_ir;
-    use moonproof_runtime::codegen_support;
+    use moonproof_runtime::ledger;
 
     let deployed = session
         .deployed(deployed_id)
@@ -111,56 +112,105 @@ fn read_ledger_field(session: &ReplSession, deployed_id: &str, field: &str) -> R
     let value: serde_json::Value = session.runtime().block_on(async move {
         let result: Result<serde_json::Value> = match storage_kind.as_str() {
             "Counter" => {
-                let n = codegen_support::read_counter_field(&providers, &address, field_index)
+                let buf = ledger::read_counter_atoms(&providers, &address, field_index)
                     .await
                     .map_err(|e| anyhow!("read Counter `{field}`: {e}"))?;
-                Ok(serde_json::json!(n))
+                ledger::project_atoms_as_json(&buf, &counter_descriptor())
+                    .map_err(|e| anyhow!("project Counter `{field}`: {e}"))
             }
             "Cell" => {
                 let descriptor = parse_descriptor(&storage_json, "type")?;
-                codegen_support::read_cell_field(&providers, &address, field_index, &descriptor)
+                let buf = ledger::read_cell_atoms(&providers, &address, field_index)
                     .await
-                    .map_err(|e| anyhow!("read Cell `{field}`: {e}"))
+                    .map_err(|e| anyhow!("read Cell `{field}`: {e}"))?;
+                ledger::project_atoms_as_json(&buf, &descriptor)
+                    .map_err(|e| anyhow!("project Cell `{field}`: {e}"))
             }
             "Map" => {
                 let key = parse_descriptor(&storage_json, "key")?;
                 let val = parse_descriptor(&storage_json, "value")?;
-                codegen_support::read_map_field(
-                    &providers,
-                    &address,
-                    field_index,
-                    &key,
-                    &val,
-                )
-                .await
-                .map_err(|e| anyhow!("read Map `{field}`: {e}"))
+                let entries = ledger::read_map_atoms(&providers, &address, field_index)
+                    .await
+                    .map_err(|e| anyhow!("read Map `{field}`: {e}"))?;
+                let mut obj = serde_json::Map::with_capacity(entries.len());
+                for (k_buf, v_buf) in &entries {
+                    let k_json = ledger::project_atoms_as_json(k_buf, &key)
+                        .map_err(|e| anyhow!("project Map key `{field}`: {e}"))?;
+                    let v_json = if v_buf.atoms.is_empty() {
+                        serde_json::Value::Null
+                    } else {
+                        ledger::project_atoms_as_json(v_buf, &val)
+                            .map_err(|e| anyhow!("project Map value `{field}`: {e}"))?
+                    };
+                    let key_str = match k_json {
+                        serde_json::Value::String(s) => s,
+                        other => other.to_string(),
+                    };
+                    obj.insert(key_str, v_json);
+                }
+                Ok(serde_json::Value::Object(obj))
             }
             "Set" => {
                 let descriptor = parse_descriptor(&storage_json, "type")?;
-                codegen_support::read_set_field(&providers, &address, field_index, &descriptor)
+                let entries = ledger::read_set_atoms(&providers, &address, field_index)
                     .await
-                    .map_err(|e| anyhow!("read Set `{field}`: {e}"))
+                    .map_err(|e| anyhow!("read Set `{field}`: {e}"))?;
+                let mut arr = Vec::with_capacity(entries.len());
+                for buf in &entries {
+                    arr.push(
+                        ledger::project_atoms_as_json(buf, &descriptor)
+                            .map_err(|e| anyhow!("project Set entry `{field}`: {e}"))?,
+                    );
+                }
+                Ok(serde_json::Value::Array(arr))
             }
             "List" => {
                 let descriptor = parse_descriptor(&storage_json, "type")?;
-                codegen_support::read_list_field(&providers, &address, field_index, &descriptor)
+                let entries = ledger::read_list_atoms(&providers, &address, field_index)
                     .await
-                    .map_err(|e| anyhow!("read List `{field}`: {e}"))
+                    .map_err(|e| anyhow!("read List `{field}`: {e}"))?;
+                let mut arr = Vec::with_capacity(entries.len());
+                for buf in &entries {
+                    if buf.atoms.is_empty() {
+                        arr.push(serde_json::Value::Null);
+                    } else {
+                        arr.push(
+                            ledger::project_atoms_as_json(buf, &descriptor)
+                                .map_err(|e| anyhow!("project List entry `{field}`: {e}"))?,
+                        );
+                    }
+                }
+                Ok(serde_json::Value::Array(arr))
             }
-            "MerkleTree" => codegen_support::read_merkle_tree_field(
-                &providers,
-                &address,
-                field_index,
-            )
-            .await
-            .map_err(|e| anyhow!("read MerkleTree `{field}`: {e}")),
-            "HistoricMerkleTree" => codegen_support::read_historic_merkle_tree_field(
-                &providers,
-                &address,
-                field_index,
-            )
-            .await
-            .map_err(|e| anyhow!("read HistoricMerkleTree `{field}`: {e}")),
+            "MerkleTree" => {
+                let snap =
+                    ledger::read_merkle_tree_atoms(&providers, &address, field_index)
+                        .await
+                        .map_err(|e| anyhow!("read MerkleTree `{field}`: {e}"))?;
+                Ok(serde_json::json!({
+                    "root": hex::encode(&snap.root),
+                    "height": snap.height,
+                }))
+            }
+            "HistoricMerkleTree" => {
+                let snap = ledger::read_historic_merkle_tree_atoms(
+                    &providers,
+                    &address,
+                    field_index,
+                )
+                .await
+                .map_err(|e| anyhow!("read HistoricMerkleTree `{field}`: {e}"))?;
+                Ok(serde_json::json!({
+                    "live": {
+                        "root": hex::encode(&snap.live.root),
+                        "height": snap.live.height,
+                    },
+                    "history": snap.history.iter().map(|s| serde_json::json!({
+                        "root": hex::encode(&s.root),
+                        "height": s.height,
+                    })).collect::<Vec<_>>(),
+                }))
+            }
             other => Err(anyhow!(
                 "ledger storage `{other}` is not recognised (expected Counter / Cell / \
                  Map / Set / List / MerkleTree / HistoricMerkleTree)"
@@ -169,6 +219,13 @@ fn read_ledger_field(session: &ReplSession, deployed_id: &str, field: &str) -> R
         result
     })?;
     Ok(value.to_string())
+}
+
+fn counter_descriptor() -> moonproof_runtime_ir::ir::TypeDescriptor {
+    moonproof_runtime_ir::ir::TypeDescriptor::Uint {
+        maxval: moonproof_runtime_ir::ir::IntLit::from_u128(u128::from(u64::MAX)),
+        alignment_bytes: None,
+    }
 }
 
 fn parse_descriptor(
@@ -243,21 +300,20 @@ fn invoke_circuit(
         &EncodeOptions::default(),
     )
     .with_context(|| format!("encoding args for `{circuit_name}`"))?;
+    let encoded_args: moonproof_runtime_ir::RuntimeValue = encoded_args;
 
-    let session_handle = session.ensure_wallet()?;
-    let synced = session.refresh_sync()?;
     let providers = deployed.providers.clone();
     let exec = deployed.executable.clone();
     let address = deployed.address;
+    let submit_ctx = session.submit_context()?;
 
-    let dust_sk = session_handle.wallet.dust_secret_key();
-    let block_ts = synced.chain_tip_ts();
-    let ttl = moonproof_session::wallet::chain::ttl_from(block_ts);
-    let fee_balancing = FeeBalancingConfig::new(synced.dust.clone(), dust_sk, block_ts, ttl);
-
+    let mut rng = session.next_rng();
+    let mut rng2 = session.next_rng();
+    // If a `scopedTx` is active on this thread, route this circuit
+    // call through `call_with_optional_scope` so the unproven tx
+    // merges into the scope's queue instead of submitting directly.
+    let scope_ctx = with_current_scope(|s| s.cloned());
     let outcome = session.runtime().block_on(async move {
-        use rand::SeedableRng;
-        let mut rng = rand::rngs::StdRng::from_entropy();
         let found = find_deployed_contract(
             &mut rng,
             exec,
@@ -278,23 +334,62 @@ fn invoke_circuit(
         })?;
 
         let options = CallOptions {
-            current_time: block_ts,
-            network_id: session_handle.network.network_id.to_string(),
-            fee_balancing: Some(fee_balancing),
-            initial_private_state: Some(serde_json::Value::Null),
+            current_time: submit_ctx.current_time,
+            network_id: submit_ctx.network_id,
+            fee_balancing: Some(submit_ctx.fee_balancing),
+            initial_private_state: Some(moonproof_runtime_ir::RuntimeValue::Null),
             ..CallOptions::default()
         };
-        let mut rng2 = rand::rngs::StdRng::from_entropy();
-        found
-            .call_tx
-            .call(&mut rng2, &CircuitId::new(circuit_name), encoded_args, options)
-            .await
-            .with_context(|| format!("call `{circuit_name}`"))
+        let circuit_id = CircuitId::new(circuit_name.to_owned());
+        if let Some(scope) = scope_ctx.as_ref() {
+            // Scope-aware path: merges into queue, no immediate
+            // submit. Returns a CallTxOutcome with `finalized=None`
+            // until the scope exits.
+            let outcome = found
+                .call_tx
+                .call_with_optional_scope(
+                    &mut rng2,
+                    &circuit_id,
+                    encoded_args,
+                    options,
+                    Some(scope),
+                )
+                .await
+                .with_context(|| format!("scoped call `{circuit_name}`"))?;
+            // Return a dummy FinalizedCallTxData so the calling host
+            // fn signature stays uniform — the real submission +
+            // tx-hash come from the scope's submit() at scope exit.
+            // Surface tx hash from outcome.unproven if available.
+            Ok::<_, anyhow::Error>(outcome)
+        } else {
+            // Non-scoped path: submit + wait, return finalized data.
+            let outcome = found
+                .call_tx
+                .call_with_optional_scope(
+                    &mut rng2,
+                    &circuit_id,
+                    encoded_args,
+                    options,
+                    None,
+                )
+                .await
+                .with_context(|| format!("call `{circuit_name}`"))?;
+            Ok(outcome)
+        }
     })?;
 
     let _ = Arc::strong_count(&deployed.executable); // silence unused
-    let tx_hash = outcome.finalized.tx_hash.as_str().to_owned();
-    let block_height = outcome.finalized.block_height;
+    // Inside a scope, `outcome.finalized` is `None` until the scope
+    // exit submits the merged batch. Surface placeholder values so
+    // the JS surface stays uniform; the real tx hash returns from
+    // `scopedTx`'s own resolved object.
+    let (tx_hash, block_height) = match &outcome.finalized {
+        Some(f) => (
+            f.finalized.tx_hash.as_str().to_owned(),
+            f.finalized.block_height,
+        ),
+        None => (String::new(), 0u64),
+    };
     Ok(CircuitOutcome {
         address_hex: format!("0x{}", hex::encode(address.0 .0)),
         tx_hash,

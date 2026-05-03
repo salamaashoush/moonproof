@@ -9,6 +9,11 @@
 //! `HistoricMerkleTree<10, Bytes<32>>`, `Maybe<...>`, and
 //! `QualifiedShieldedCoinInfo`.
 
+
+macro_rules! rv {
+    ($($t:tt)*) => { ::moonproof_runtime_ir::RuntimeValue::from(::serde_json::json!($($t)*)) };
+}
+
 use std::sync::Arc;
 
 use midnight_base_crypto::hash::HashOutput;
@@ -20,7 +25,7 @@ use moonproof_runtime::executable::{CircuitCallContext, ConstructorContext, Init
 use moonproof_runtime::types::CoinPublicKey;
 use moonproof_runtime::utils::zswap_utils::CompactZswapLocalState;
 use moonproof_runtime::{IrDriverError, IrExecutable, Witnesses};
-use serde_json::Value;
+use moonproof_runtime_ir::RuntimeValue as Value;
 
 #[derive(Debug, Default)]
 struct MicroDaoWitnesses;
@@ -38,25 +43,25 @@ impl Witnesses for MicroDaoWitnesses {
             "localAdvanceState" => Value::Array(Vec::new()),
             "localRecordVote" => Value::Array(Vec::new()),
             "localVoteCast" => {
-                let mut obj = serde_json::Map::new();
+                let mut obj = std::collections::BTreeMap::new();
                 obj.insert("is_some".to_string(), Value::Bool(false));
                 obj.insert("value".to_string(), Value::Bool(false));
                 Value::Object(obj)
             }
             "ownPublicKey" => {
-                let mut obj = serde_json::Map::new();
+                let mut obj = std::collections::BTreeMap::new();
                 obj.insert("bytes".to_string(), Value::String("00".repeat(32)));
                 Value::Object(obj)
             }
             "createZswapOutput" | "createZswapInput" => Value::Array(Vec::new()),
             "localPathOfPk" | "localPathOfCm" => {
-                let mut obj = serde_json::Map::new();
+                let mut obj = std::collections::BTreeMap::new();
                 obj.insert("is_some".to_string(), Value::Bool(false));
-                let mut inner = serde_json::Map::new();
+                let mut inner = std::collections::BTreeMap::new();
                 inner.insert("leaf".to_string(), Value::String("00".repeat(32)));
                 let path: Vec<Value> = (0..10)
                     .map(|_| {
-                        let mut step = serde_json::Map::new();
+                        let mut step = std::collections::BTreeMap::new();
                         step.insert("sibling".to_string(), Value::String("00".repeat(32)));
                         step.insert("goes_left".to_string(), Value::Bool(false));
                         Value::Object(step)
@@ -98,7 +103,7 @@ impl Witnesses for AuthorizedWitnesses {
             "localState" => Value::String("initial".to_string()),
             "localAdvanceState" | "localRecordVote" => Value::Array(Vec::new()),
             "ownPublicKey" => {
-                let mut obj = serde_json::Map::new();
+                let mut obj = std::collections::BTreeMap::new();
                 obj.insert("bytes".to_string(), Value::String("00".repeat(32)));
                 Value::Object(obj)
             }
@@ -135,7 +140,7 @@ impl Witnesses for CashOutWitnesses {
         let observed = match name {
             "localSecretKey" => Value::String(hex::encode(self.secret_key)),
             "ownPublicKey" => {
-                let mut obj = serde_json::Map::new();
+                let mut obj = std::collections::BTreeMap::new();
                 obj.insert(
                     "bytes".to_string(),
                     Value::String(hex::encode(self.own_public_key)),
@@ -383,7 +388,7 @@ async fn ir_micro_dao_advance_walks_full_ir() {
 #[tokio::test]
 async fn ir_micro_dao_set_topic_walks_full_ir() {
     let (exec, init) = loaded().await;
-    let args = serde_json::json!({
+    let args = rv!({
         "newTopic": hex::encode(b"hello"),
         "newBeneficiary": { "bytes": "88".repeat(32) },
     });
@@ -408,7 +413,7 @@ async fn ir_micro_dao_vote_reveal_walks_full_ir() {
 #[tokio::test]
 async fn ir_micro_dao_buy_in_walks_full_ir() {
     let (exec, init) = loaded().await;
-    let coin = serde_json::json!({
+    let coin = rv!({
         "nonce": "AA".repeat(32),
         "color": "BB".repeat(32),
         "value": 100_000u64,
@@ -455,7 +460,7 @@ async fn ir_micro_dao_set_topic_succeeds_with_correct_authority() {
         .execute_circuit(
             "setTopic",
             fresh_call_ctx(init.initial_contract_state),
-            serde_json::json!({
+            rv!({
                 "newTopic": hex::encode(b"hello-dao"),
                 "newBeneficiary": { "bytes": "88".repeat(32) },
             }),
@@ -506,7 +511,7 @@ async fn ir_micro_dao_set_topic_then_advance_chain_succeeds() {
         .execute_circuit(
             "setTopic",
             fresh_call_ctx(state),
-            serde_json::json!({
+            rv!({
                 "newTopic": hex::encode(b"topic"),
                 "newBeneficiary": { "bytes": "88".repeat(32) },
             }),
@@ -573,7 +578,7 @@ async fn ir_micro_dao_full_state_transition_chain_succeeds() {
         .execute_circuit(
             "setTopic",
             fresh_call_ctx(state),
-            serde_json::json!({
+            rv!({
                 "newTopic": hex::encode(b"chain-test"),
                 "newBeneficiary": { "bytes": "88".repeat(32) },
             }),
@@ -656,7 +661,7 @@ async fn ir_micro_dao_cash_out_succeeds_end_to_end() {
         .execute_circuit(
             "setTopic",
             fresh_call_ctx(state),
-            serde_json::json!({
+            rv!({
                 "newTopic": hex::encode(b"cashout-test"),
                 "newBeneficiary": { "bytes": hex::encode(beneficiary_pk) },
             }),
@@ -715,7 +720,7 @@ async fn ir_micro_dao_buy_in_succeeds_with_native_token_coin() {
         .with_coin_commitments(vec![(commitment, 0u64)]);
     let init = exec.initialize(ctor_ctx(), Value::Null).await.unwrap();
 
-    let coin = serde_json::json!({
+    let coin = rv!({
         "nonce": hex::encode(nonce),
         "color": hex::encode(color),
         "value": value as u64,

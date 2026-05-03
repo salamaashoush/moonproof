@@ -23,7 +23,7 @@ use moonproof_runtime::{encode_literal, IrExecutable};
 use moonproof_runtime::{
     CircuitId as RtCircuitId, FinalizedCallTxData, PrivateStateId as RtPrivateStateId,
 };
-use moonproof_runtime_ir::RuntimeIr;
+use moonproof_runtime_ir::{RuntimeIr, RuntimeValue};
 use napi::bindgen_prelude::*;
 use napi_derive::napi;
 use rand::rngs::OsRng;
@@ -68,8 +68,10 @@ pub struct PersistentStateEntry {
 
 #[napi(object)]
 pub struct DeployFromIrOptions {
-    pub constructor_args_json: String,
-    pub initial_private_state_json: String,
+    /// Constructor arguments as a typed `RuntimeValue` tree
+    /// (no JSON-string wire — bytes stay `Uint8Array`, etc.).
+    pub constructor_args: crate::NapiRuntimeValue,
+    pub initial_private_state: crate::NapiRuntimeValue,
     /// Tagged-serialized SigningKey, optional.
     pub signing_key_bytes: Option<Buffer>,
     pub current_time_secs: i64,
@@ -82,7 +84,9 @@ pub struct FindFromIrOptions {
     /// Tagged-serialized ContractAddress.
     pub contract_address_bytes: Buffer,
     pub private_state_id: Option<String>,
-    pub initial_private_state_json: Option<String>,
+    /// Pre-serialised private state bytes for restoration (a
+    /// host-supplied opaque payload — not a typed RuntimeValue).
+    pub initial_private_state_bytes: Option<Buffer>,
     pub signing_key_bytes: Option<Buffer>,
 }
 
@@ -90,25 +94,55 @@ pub struct FindFromIrOptions {
 pub struct CallFromIrOptions {
     pub current_time_secs: i64,
     pub network_id_label: String,
-    pub initial_private_state_json: Option<String>,
+    pub initial_private_state: Option<crate::NapiRuntimeValue>,
 }
 
 #[napi(object)]
 pub struct CallFromIrResult {
     pub finalized: FinalizedTxData,
-    pub circuit_return_value_json: String,
+    /// Circuit return value as a typed `RuntimeValue`.
+    pub circuit_return_value: crate::NapiRuntimeValue,
 }
 
 impl CallFromIrResult {
-    fn from_rust(v: FinalizedCallTxData<JsonValue, JsonValue>) -> Self {
+    fn from_rust(v: FinalizedCallTxData<RuntimeValue, RuntimeValue>) -> Self {
         let finalized = FinalizedTxData::from(v.finalized);
-        let circuit_return_value_json =
-            serde_json::to_string(&v.result.private.result).unwrap_or_else(|_| "null".to_owned());
         Self {
             finalized,
-            circuit_return_value_json,
+            circuit_return_value: crate::NapiRuntimeValue(v.result.private.result),
         }
     }
+}
+
+/// Per-entry atom buffers for `read_map_atoms`. Keys + values are
+/// each a `Buffer[]` (one buffer per atom in the `AlignedValue`).
+#[napi(object)]
+pub struct MapEntryAtoms {
+    pub key: Vec<Buffer>,
+    pub value: Vec<Buffer>,
+}
+
+/// Snapshot of a `MerkleTree<…>`-storage ledger field surfaced to
+/// JS — root bytes + tree depth.
+#[napi(object)]
+pub struct MerkleTreeAtoms {
+    pub root: Buffer,
+    pub height: u32,
+}
+
+/// Snapshot of a `HistoricMerkleTree<…>`-storage ledger field — the
+/// live tree plus a bounded history window.
+#[napi(object)]
+pub struct HistoricMerkleTreeAtoms {
+    pub live: MerkleTreeAtoms,
+    pub history: Vec<MerkleTreeAtoms>,
+}
+
+fn atoms_to_buffers(buf: &moonproof_runtime::ledger::AtomBuffer) -> Vec<Buffer> {
+    buf.atoms
+        .iter()
+        .map(|a| Buffer::from(a.clone()))
+        .collect()
 }
 
 // ============================================================================
@@ -116,12 +150,14 @@ impl CallFromIrResult {
 // ============================================================================
 
 /// Successfully-deployed (or found) contract instance, dynamic path.
-/// Use [`DeployedFromIr#call`] to invoke a circuit.
+/// Use [`DeployedFromIr#call`] to invoke a circuit, or
+/// `read_*_atoms` to fetch raw ledger atoms.
 #[napi]
 pub struct DeployedFromIr {
     contract_address: ContractAddress,
     call_tx: Arc<CircuitCallTx<crate::callbacks::WitnessesAdapter>>,
     ir: Arc<RuntimeIr>,
+    providers: Arc<moonproof_runtime::providers::ErasedProviders>,
 }
 
 #[napi]
@@ -143,30 +179,151 @@ impl DeployedFromIr {
             .collect()
     }
 
-    /// Invoke `circuit_id` with a JSON array of arguments — one
+    /// Read raw atoms for a `Counter`-storage ledger field at
+    /// `index`. Returns the atom buffer as `Buffer[]` so the
+    /// JS-side `AtomCursor` (in `@moonproof/codegen-ts-rt`) can
+    /// walk it against the descriptor codegen-ts inlined.
+    #[napi]
+    pub async fn read_counter_atoms(&self, index: u32) -> Result<Vec<Buffer>> {
+        let buf = moonproof_runtime::ledger::read_counter_atoms(
+            self.providers.as_ref(),
+            &self.contract_address,
+            index as usize,
+        )
+        .await
+        .map_err(|e| Error::from_reason(format!("read_counter_atoms({index}): {e}")))?;
+        Ok(atoms_to_buffers(&buf))
+    }
+
+    /// Read raw atoms for a `Cell<T>`-storage ledger field at `index`.
+    #[napi]
+    pub async fn read_cell_atoms(&self, index: u32) -> Result<Vec<Buffer>> {
+        let buf = moonproof_runtime::ledger::read_cell_atoms(
+            self.providers.as_ref(),
+            &self.contract_address,
+            index as usize,
+        )
+        .await
+        .map_err(|e| Error::from_reason(format!("read_cell_atoms({index}): {e}")))?;
+        Ok(atoms_to_buffers(&buf))
+    }
+
+    /// Read entries of a `Map<K, V>`-storage ledger field. Each
+    /// entry is `{key: Buffer[], value: Buffer[]}`; an empty
+    /// `value` array maps the on-chain `Null` slot.
+    #[napi]
+    pub async fn read_map_atoms(&self, index: u32) -> Result<Vec<MapEntryAtoms>> {
+        let entries = moonproof_runtime::ledger::read_map_atoms(
+            self.providers.as_ref(),
+            &self.contract_address,
+            index as usize,
+        )
+        .await
+        .map_err(|e| Error::from_reason(format!("read_map_atoms({index}): {e}")))?;
+        Ok(entries
+            .into_iter()
+            .map(|(k, v)| MapEntryAtoms {
+                key: atoms_to_buffers(&k),
+                value: atoms_to_buffers(&v),
+            })
+            .collect())
+    }
+
+    /// Read entries of a `Set<T>`-storage ledger field — the
+    /// element atoms only (sets are encoded as `Map<T, Null>` so
+    /// the value slots are dropped).
+    #[napi]
+    pub async fn read_set_atoms(&self, index: u32) -> Result<Vec<Vec<Buffer>>> {
+        let entries = moonproof_runtime::ledger::read_set_atoms(
+            self.providers.as_ref(),
+            &self.contract_address,
+            index as usize,
+        )
+        .await
+        .map_err(|e| Error::from_reason(format!("read_set_atoms({index}): {e}")))?;
+        Ok(entries.iter().map(atoms_to_buffers).collect())
+    }
+
+    /// Read entries of a `List<T>`-storage ledger field — one
+    /// `Buffer[]` per slot (≤ 16). An empty inner array marks an
+    /// on-chain `Null` slot.
+    #[napi]
+    pub async fn read_list_atoms(&self, index: u32) -> Result<Vec<Vec<Buffer>>> {
+        let entries = moonproof_runtime::ledger::read_list_atoms(
+            self.providers.as_ref(),
+            &self.contract_address,
+            index as usize,
+        )
+        .await
+        .map_err(|e| Error::from_reason(format!("read_list_atoms({index}): {e}")))?;
+        Ok(entries.iter().map(atoms_to_buffers).collect())
+    }
+
+    /// Read a `MerkleTree<depth, T>`-storage ledger field — the
+    /// canonical `{root, height}` view (the storage shape is
+    /// structural, not atom-shaped).
+    #[napi]
+    pub async fn read_merkle_tree_atoms(&self, index: u32) -> Result<MerkleTreeAtoms> {
+        let snap = moonproof_runtime::ledger::read_merkle_tree_atoms(
+            self.providers.as_ref(),
+            &self.contract_address,
+            index as usize,
+        )
+        .await
+        .map_err(|e| Error::from_reason(format!("read_merkle_tree_atoms({index}): {e}")))?;
+        Ok(MerkleTreeAtoms {
+            root: Buffer::from(snap.root),
+            height: u32::from(snap.height),
+        })
+    }
+
+    /// Read a `HistoricMerkleTree<depth, T>`-storage ledger field —
+    /// the live tree plus the bounded history window.
+    #[napi]
+    pub async fn read_historic_merkle_tree_atoms(
+        &self,
+        index: u32,
+    ) -> Result<HistoricMerkleTreeAtoms> {
+        let snap = moonproof_runtime::ledger::read_historic_merkle_tree_atoms(
+            self.providers.as_ref(),
+            &self.contract_address,
+            index as usize,
+        )
+        .await
+        .map_err(|e| {
+            Error::from_reason(format!("read_historic_merkle_tree_atoms({index}): {e}"))
+        })?;
+        Ok(HistoricMerkleTreeAtoms {
+            live: MerkleTreeAtoms {
+                root: Buffer::from(snap.live.root),
+                height: u32::from(snap.live.height),
+            },
+            history: snap
+                .history
+                .into_iter()
+                .map(|s| MerkleTreeAtoms {
+                    root: Buffer::from(s.root),
+                    height: u32::from(s.height),
+                })
+                .collect(),
+        })
+    }
+
+    /// Invoke `circuit_id` with the typed arg list — one
     /// element per argument, encoded against the IR's circuit-arg
-    /// type descriptors.
+    /// type descriptors. `args` is normally a `RuntimeValue::Array`
+    /// (positional) or a `RuntimeValue::Object` (named) — same as
+    /// the dynamic-arg shape every other moonproof surface accepts.
     #[napi]
     pub async fn call(
         &self,
         circuit_id: String,
-        args_json: String,
+        args: crate::NapiRuntimeValue,
         options: CallFromIrOptions,
     ) -> Result<CallFromIrResult> {
-        let args_value: JsonValue = serde_json::from_str(&args_json)
-            .map_err(|e| Error::from_reason(format!("call args_json parse: {e}")))?;
+        let initial_private_state = options.initial_private_state.map(|v| v.0);
 
-        let initial_private_state = match options.initial_private_state_json {
-            None => None,
-            Some(json) => {
-                let v: JsonValue = serde_json::from_str(&json).map_err(|e| {
-                    Error::from_reason(format!("initial_private_state_json parse: {e}"))
-                })?;
-                Some(v)
-            }
-        };
-
-        let call_options = CallOptions::<JsonValue> {
+        let call_options = CallOptions::<RuntimeValue> {
             current_time: Timestamp::from_secs(
                 u64::try_from(options.current_time_secs).unwrap_or(0),
             ),
@@ -179,7 +336,7 @@ impl DeployedFromIr {
         let mut rng = OsRng;
         let result = self
             .call_tx
-            .call(&mut rng, &circuit_rust, args_value, call_options)
+            .call(&mut rng, &circuit_rust, args.0, call_options)
             .await
             .map_err(|e| Error::from_reason(format!("call failed: {e}")))?;
         Ok(CallFromIrResult::from_rust(result))
@@ -198,11 +355,8 @@ pub async fn deploy_from_ir(
     witnesses: &Witnesses,
     options: DeployFromIrOptions,
 ) -> Result<DeployedFromIr> {
-    let constructor_args: JsonValue = serde_json::from_str(&options.constructor_args_json)
-        .map_err(|e| Error::from_reason(format!("constructor_args_json parse: {e}")))?;
-    let initial_private_state: JsonValue =
-        serde_json::from_str(&options.initial_private_state_json)
-            .map_err(|e| Error::from_reason(format!("initial_private_state_json parse: {e}")))?;
+    let constructor_args: RuntimeValue = options.constructor_args.0;
+    let initial_private_state: RuntimeValue = options.initial_private_state.0;
     let signing_key = match options.signing_key_bytes {
         None => None,
         Some(b) => Some(de_signing_key(&b)?),
@@ -240,6 +394,7 @@ pub async fn deploy_from_ir(
         contract_address,
         call_tx,
         ir: ir_arc,
+        providers: providers.inner(),
     })
 }
 
@@ -258,7 +413,7 @@ pub async fn find_deployed_from_ir(
 ) -> Result<DeployedFromIr> {
     let address = de_address(&options.contract_address_bytes)?;
     let private_state_id = options.private_state_id.map(RtPrivateStateId);
-    let initial_private_state_bytes = options.initial_private_state_json.map(|j| j.into_bytes());
+    let initial_private_state_bytes = options.initial_private_state_bytes.map(|b| b.to_vec());
     let signing_key = match options.signing_key_bytes {
         None => None,
         Some(b) => Some(de_signing_key(&b)?),
@@ -286,5 +441,6 @@ pub async fn find_deployed_from_ir(
         contract_address,
         call_tx,
         ir: ir_arc,
+        providers: providers.inner(),
     })
 }

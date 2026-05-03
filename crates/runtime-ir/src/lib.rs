@@ -17,6 +17,7 @@ pub mod error;
 pub mod ir;
 pub mod literal;
 pub mod loader;
+pub mod value;
 
 pub use error::{IrError, Result};
 pub use ir::{
@@ -24,3 +25,4 @@ pub use ir::{
     RuntimeIr, Statement, TypeDescriptor, VmInstr, VmOp, Witness,
 };
 pub use loader::{from_cbor_slice, from_path};
+pub use value::RuntimeValue;

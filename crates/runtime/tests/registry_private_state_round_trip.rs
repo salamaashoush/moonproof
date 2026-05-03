@@ -17,6 +17,11 @@
 //!
 //! Gated `#[ignore]` + `#[serial(harness)]` + `require_local_dev`.
 
+
+macro_rules! rv {
+    ($($t:tt)*) => { ::moonproof_runtime_ir::RuntimeValue::from(::serde_json::json!($($t)*)) };
+}
+
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration as StdDuration;
@@ -25,7 +30,7 @@ use futures::StreamExt;
 use midnight_base_crypto::time::{Duration, Timestamp};
 use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
-use serde_json::Value;
+use moonproof_runtime_ir::RuntimeValue as Value;
 use url::Url;
 
 use moonproof_indexer_client::{
@@ -72,8 +77,8 @@ impl Witnesses for LocalCountWitnesses {
         let current = private_state.as_u64().unwrap_or(0);
         let next = current.saturating_add(1);
         Ok(moonproof_runtime::witnesses::WitnessResult {
-            observed: Value::Number(current.into()),
-            next_private_state: Value::Number(next.into()),
+            observed: Value::Int(current as i128),
+            next_private_state: Value::Int(next as i128),
         })
     }
 }
@@ -242,12 +247,12 @@ async fn registry_two_calls_round_trip_private_state() {
         .call(
             &mut rng,
             &CircuitId::new("incrementBy"),
-            serde_json::json!(3u16),
+            rv!(3u16),
             CallOptions {
                 current_time: block_ts2,
                 network_id: "undeployed".to_owned(),
                 fee_balancing: Some(fee_balancing2),
-                initial_private_state: Some(Value::Number(initial_state.into())),
+                initial_private_state: Some(Value::Int(initial_state as i128)),
                 serialize_next_private_state: Some(registry_serializer()),
                 ..CallOptions::default()
             },
@@ -286,12 +291,12 @@ async fn registry_two_calls_round_trip_private_state() {
         .call(
             &mut rng,
             &CircuitId::new("incrementBy"),
-            serde_json::json!(5u16),
+            rv!(5u16),
             CallOptions {
                 current_time: block_ts3,
                 network_id: "undeployed".to_owned(),
                 fee_balancing: Some(fee_balancing3),
-                initial_private_state: Some(Value::Number(observed_into_call2.into())),
+                initial_private_state: Some(Value::Int(observed_into_call2 as i128)),
                 serialize_next_private_state: Some(registry_serializer()),
                 ..CallOptions::default()
             },
@@ -379,7 +384,7 @@ async fn deploy_registry_with_dust_retry(
     for attempt in 1..=MAX_DEPLOY_ATTEMPTS {
         let opts = DeployContractOptions {
             constructor_args: Value::Null,
-            initial_private_state: Value::Number(initial_state.into()),
+            initial_private_state: Value::Int(initial_state as i128),
             signing_key: None,
             additional_coin_enc_public_key_mappings: None,
             current_time: block_ts,

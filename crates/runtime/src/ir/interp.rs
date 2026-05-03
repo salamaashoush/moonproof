@@ -26,7 +26,7 @@ use midnight_storage::db::InMemoryDB;
 use moonproof_runtime_ir::ir::{
     AdtOpInvocation, CircuitBody, Expression, RuntimeIr, Statement, TypeDescriptor,
 };
-use serde_json::Value;
+use moonproof_runtime_ir::RuntimeValue as Value;
 
 use super::descriptor::{decode_aligned_value_full, encode_literal};
 use super::error::{IrDriverError, Result};
@@ -495,7 +495,7 @@ pub fn eval_expression(state: &mut InterpState<'_>, expr: &Expression) -> Result
                 )));
             }
             Ok(Value::Array(
-                bytes.into_iter().map(|b| Value::Number(b.into())).collect(),
+                bytes.into_iter().map(|b| Value::Int(i128::from(b))).collect(),
             ))
         }
         Expression::CastFromEnum { to, value, .. } => {
@@ -549,7 +549,7 @@ pub fn eval_expression(state: &mut InterpState<'_>, expr: &Expression) -> Result
                     }
                 }
             }
-            Ok(Value::Number((idx as u64).into()))
+            Ok(Value::Int(i128::from(idx as u64)))
         }
         Expression::CastToEnum { to, value, .. } => {
             // `(u as MyEnum)` — convert a numeric tag back to the
@@ -589,7 +589,7 @@ pub fn eval_expression(state: &mut InterpState<'_>, expr: &Expression) -> Result
                     bytes.len()
                 ))
             })?;
-            Ok(Value::Number(byte.into()))
+            Ok(Value::Int(i128::from(byte)))
         }
         Expression::Assign { name, value } => {
             // Compact `name = expr` — re-bind the local. Used inside
@@ -699,7 +699,7 @@ fn eval_cast_from_bytes(
                 )));
             }
             if n <= u128::from(u64::MAX) {
-                Ok(Value::Number((n as u64).into()))
+                Ok(Value::Int(i128::from(n as u64)))
             } else {
                 Ok(Value::String(n.to_string()))
             }
@@ -743,7 +743,7 @@ fn eval_binop(op: &str, left: &Value, right: &Value) -> Result<Value> {
             .ok_or_else(|| IrDriverError::VmOp(format!("binop '{sym}' overflow: {l} {sym} {r}")))?;
         // JSON safe-integer range — emit number for ≤u64, string above.
         if v <= u128::from(u64::MAX) {
-            Ok(Value::Number((v as u64).into()))
+            Ok(Value::Int(i128::from(v as u64)))
         } else {
             Ok(Value::String(v.to_string()))
         }
@@ -767,17 +767,16 @@ fn eval_binop(op: &str, left: &Value, right: &Value) -> Result<Value> {
 /// produce zero, structs/tuples produce nested defaults, enums pick
 /// the first variant.
 fn default_value_for_descriptor(descriptor: &TypeDescriptor) -> Result<Value> {
-    use serde_json::Map as JsonMap;
     match descriptor {
         TypeDescriptor::Boolean => Ok(Value::Bool(false)),
-        TypeDescriptor::Uint { .. } | TypeDescriptor::Counter => Ok(Value::Number(0.into())),
+        TypeDescriptor::Uint { .. } | TypeDescriptor::Counter => Ok(Value::Int(0)),
         TypeDescriptor::Bytes { length } => Ok(Value::String("00".repeat(*length as usize))),
         TypeDescriptor::Field => Ok(Value::String("00".repeat(32))),
         TypeDescriptor::Alias { of, .. } | TypeDescriptor::Cell { of } => {
             default_value_for_descriptor(of)
         }
         TypeDescriptor::Struct { elements, .. } => {
-            let mut obj = JsonMap::with_capacity(elements.len());
+            let mut obj = std::collections::BTreeMap::<String, Value>::new();
             for f in elements {
                 obj.insert(f.name.clone(), default_value_for_descriptor(&f.field_type)?);
             }
@@ -841,7 +840,7 @@ fn eval_new(
                     got: arg_values.len(),
                 });
             }
-            let mut obj = serde_json::Map::with_capacity(elements.len());
+            let mut obj = std::collections::BTreeMap::<String, Value>::new();
             for (field, v) in elements.iter().zip(arg_values.into_iter()) {
                 obj.insert(field.name.clone(), v);
             }
@@ -924,7 +923,7 @@ fn invoke_function(
             let body_v = obj
                 .get("body")
                 .ok_or_else(|| IrDriverError::InvalidIr("lambda missing 'body'".into()))?;
-            let body: Statement = serde_json::from_value(body_v.clone())
+            let body: Statement = serde_json::from_value(serde_json::Value::from(body_v.clone()))
                 .map_err(|e| IrDriverError::InvalidIr(format!("lambda body deserialize: {e}")))?;
             // Run the lambda in a sub-scope: fresh locals + args bound
             // to the supplied values. Mutations to contract_state /
@@ -977,7 +976,7 @@ fn eval_fold(
     let init_value_expr = init_obj
         .get("value")
         .ok_or_else(|| IrDriverError::InvalidIr("fold.initial missing 'value'".into()))?;
-    let init_expr: Expression = serde_json::from_value(init_value_expr.clone())
+    let init_expr: Expression = serde_json::from_value(serde_json::Value::from(init_value_expr.clone()))
         .map_err(|e| IrDriverError::InvalidIr(format!("fold.initial.value deserialize: {e}")))?;
     let mut acc = eval_expression(state, &init_expr)?;
     let arg_arrays = eval_map_arguments(state, arguments)?;
@@ -1041,7 +1040,7 @@ fn eval_map_arguments(state: &mut InterpState<'_>, arguments: &[Value]) -> Resul
         let value_v = obj
             .get("value")
             .ok_or_else(|| IrDriverError::InvalidIr("map/fold argument missing 'value'".into()))?;
-        let value_expr: Expression = serde_json::from_value(value_v.clone())
+        let value_expr: Expression = serde_json::from_value(serde_json::Value::from(value_v.clone()))
             .map_err(|e| IrDriverError::InvalidIr(format!("map/fold argument deserialize: {e}")))?;
         let v = eval_expression(state, &value_expr)?;
         let arr = v.as_array().cloned().ok_or_else(|| {
@@ -1082,7 +1081,8 @@ fn eval_call(
     let arg_values = arg_values?;
     let args_json = Value::Array(arg_values.clone());
 
-    // Contract witness — appears in `witnesses[]`.
+    // Contract witness — appears in `witnesses[]`. Witnesses trait
+    // takes RuntimeValue end-to-end; no JSON intermediate.
     if let Some(witness_def) = state.ir.witnesses.iter().find(|w| w.name == function) {
         let result = state
             .witnesses

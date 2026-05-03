@@ -12,6 +12,7 @@ use rand::{CryptoRng, Rng};
 
 use crate::error::Result;
 use crate::fee_balancing::FeeBalancingConfig;
+use moonproof_runtime_ir::RuntimeValue;
 use crate::find_deployed_contract::FoundContract;
 use crate::ir::witnesses::Witnesses;
 use crate::ir_executable::IrExecutable;
@@ -38,8 +39,8 @@ use std::sync::Arc;
 /// - `private_state_id` + `persist_serialized_state` let the caller
 ///   opt into persisting the constructor's initial private state.
 pub struct DeployContractOptions {
-    pub constructor_args: serde_json::Value,
-    pub initial_private_state: serde_json::Value,
+    pub constructor_args: RuntimeValue,
+    pub initial_private_state: RuntimeValue,
     pub signing_key: Option<SigningKey>,
     pub additional_coin_enc_public_key_mappings:
         Option<HashMap<crate::types::CoinPublicKey, crate::types::EncPublicKey>>,
@@ -64,7 +65,7 @@ pub struct DeployContractOptions {
 /// contract's address, plus the full
 /// [`FinalizedDeployTxData`] for diagnostics.
 pub struct DeployedContract<W: Witnesses + 'static> {
-    pub deploy_tx_data: FinalizedDeployTxData<serde_json::Value>,
+    pub deploy_tx_data: FinalizedDeployTxData<RuntimeValue>,
     pub call_tx: CircuitCallTx<W>,
     pub circuit_maintenance_tx: CircuitMaintenanceTxInterfaces,
     pub contract_maintenance_tx: ContractMaintenanceTx,
@@ -185,8 +186,8 @@ mod tests {
     use super::*;
     use crate::test_helpers::{counter_ir_executable, scripted_providers};
     use crate::types::{PrivateStateId, TxStatus};
+    use moonproof_runtime_ir::RuntimeValue as Value;
     use rand::SeedableRng;
-    use serde_json::Value;
 
     fn baseline_options() -> DeployContractOptions {
         DeployContractOptions {

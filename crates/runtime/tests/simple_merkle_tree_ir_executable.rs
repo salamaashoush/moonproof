@@ -11,6 +11,11 @@
 //!
 //! Hits the `Op::Root` VM op (the `tree.checkRoot` lowering).
 
+
+macro_rules! rv {
+    ($($t:tt)*) => { ::moonproof_runtime_ir::RuntimeValue::from(::serde_json::json!($($t)*)) };
+}
+
 use std::sync::Arc;
 
 use midnight_base_crypto::hash::HashOutput;
@@ -30,8 +35,8 @@ impl Witnesses for MerkleTreeWitnesses {
     fn invoke(
         &self,
         witness_name: &str,
-        _args: &serde_json::Value,
-        private_state: &serde_json::Value,
+        _args: &moonproof_runtime_ir::RuntimeValue,
+        private_state: &moonproof_runtime_ir::RuntimeValue,
     ) -> Result<moonproof_runtime::witnesses::WitnessResult, IrDriverError> {
         if witness_name != "find" {
             return Err(IrDriverError::Witness(format!(
@@ -39,7 +44,7 @@ impl Witnesses for MerkleTreeWitnesses {
             )));
         }
         Ok(moonproof_runtime::witnesses::WitnessResult {
-            observed: serde_json::Value::Object(serde_json::Map::new()),
+            observed: moonproof_runtime_ir::RuntimeValue::Object(std::collections::BTreeMap::new()),
             next_private_state: private_state.clone(),
         })
     }
@@ -81,12 +86,12 @@ async fn ir_simple_merkle_tree_initialize_succeeds() {
     let init = exec
         .initialize(
             ConstructorContext {
-                initial_private_state: serde_json::Value::Null,
+                initial_private_state: moonproof_runtime_ir::RuntimeValue::Null,
                 initial_zswap_local_state: CompactZswapLocalState::empty(dummy_coin_public_key()),
                 coin_public_key: dummy_coin_public_key(),
                 signing_key: dummy_signing_key(),
             },
-            serde_json::Value::Null,
+            moonproof_runtime_ir::RuntimeValue::Null,
         )
         .await
         .expect("simple-merkle-tree initialize succeeds");
@@ -104,12 +109,12 @@ async fn ir_simple_merkle_tree_store_executes() {
     let init = exec
         .initialize(
             ConstructorContext {
-                initial_private_state: serde_json::Value::Null,
+                initial_private_state: moonproof_runtime_ir::RuntimeValue::Null,
                 initial_zswap_local_state: CompactZswapLocalState::empty(dummy_coin_public_key()),
                 coin_public_key: dummy_coin_public_key(),
                 signing_key: dummy_signing_key(),
             },
-            serde_json::Value::Null,
+            moonproof_runtime_ir::RuntimeValue::Null,
         )
         .await
         .unwrap();
@@ -120,14 +125,14 @@ async fn ir_simple_merkle_tree_store_executes() {
     let call_ctx = CircuitCallContext {
         contract_address: dummy_contract_address(),
         contract_state: init.initial_contract_state,
-        private_state: serde_json::Value::Null,
+        private_state: moonproof_runtime_ir::RuntimeValue::Null,
         ledger_parameters: INITIAL_PARAMETERS.clone(),
         coin_public_key: dummy_coin_public_key(),
         tblock: Timestamp::from_secs(0),
     };
 
     let result = exec
-        .execute_circuit("store", call_ctx, serde_json::json!(42u32))
+        .execute_circuit("store", call_ctx, rv!(42u32))
         .await
         .expect("store(42) executes (HistoricMerkleTree.insert)");
 

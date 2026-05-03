@@ -261,8 +261,32 @@ impl<'a> Resolver<'a> {
             }
             TypeDescriptor::Cell { of } => self.resolve(descriptor_id, of),
             TypeDescriptor::Alias { of, .. } => self.resolve(descriptor_id, of),
-            TypeDescriptor::Opaque { .. } => {
-                Err(CodegenError::UnsupportedDescriptor { variant: "Opaque" })
+            TypeDescriptor::Opaque { ts_type } => {
+                // Mirror compactc's TS codegen
+                // (compact/compiler/typescript-passes.ss:1271-1276,
+                // 2813-2819, 3328-3333) and the runtime's
+                // `descriptor::encode_opaque` arms — three passes,
+                // same hardcoded match, same `else` error.
+                //
+                // Two sentinels are the complete set compactc 0.30.0
+                // emits at the circuit boundary; `JubjubPoint` is
+                // emitted by stdlib internals only and is handled
+                // inline by codegen (no public Rust binding yet —
+                // add in lockstep with runtime + a fixture if a
+                // future contract surfaces it).
+                let rendered = match ts_type.as_str() {
+                    "string" => "String",
+                    "Uint8Array" => "Vec<u8>",
+                    other => {
+                        return Err(CodegenError::UnsupportedOpaque {
+                            ts_type: other.to_owned(),
+                        });
+                    }
+                };
+                Ok(RustBinding {
+                    rendered: rendered.to_owned(),
+                    kind: BindingKind::Primitive,
+                })
             }
             TypeDescriptor::Map { .. } => {
                 Err(CodegenError::UnsupportedDescriptor { variant: "Map" })

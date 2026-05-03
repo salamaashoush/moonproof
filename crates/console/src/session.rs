@@ -18,7 +18,11 @@ use std::sync::{Arc, Mutex};
 use anyhow::{anyhow, Context as _, Result};
 use midnight_coin_structure::contract::ContractAddress;
 use moonproof_runtime::providers::ErasedProviders;
-use moonproof_runtime::{IrExecutable, NoWitnesses};
+use moonproof_runtime::IrExecutable;
+use rand::rngs::{OsRng, StdRng};
+use rand::{RngCore, SeedableRng};
+
+use crate::witnesses::DynamicWitnesses;
 use moonproof_runtime_ir::ir::RuntimeIr;
 use moonproof_session::wallet::{
     chain::{self, FacadeState, NetworkConfig, WalletSession},
@@ -38,6 +42,32 @@ struct Inner {
     args: ConsoleArgs,
     runtime: Handle,
     state: Mutex<SessionState>,
+    /// Session RNG strategy. `Entropy` (the default) draws fresh
+    /// randomness from `OsRng` for every new sub-RNG; `Seeded`
+    /// derives every sub-RNG from a single user-provided seed so a
+    /// script's tx hashes / addresses / nonces become reproducible
+    /// across runs. Each `next_rng()` advances the parent RNG by one
+    /// `u64` so spawned sub-RNGs are independent streams.
+    rng: Mutex<RngMode>,
+}
+
+/// Bundle of submit-pipeline knobs derived from the live wallet +
+/// indexer-synced state. Returned by [`ReplSession::submit_context`]
+/// so deploy / call / maintenance host fns share one build path.
+#[derive(Clone)]
+pub struct SubmitContext {
+    pub current_time: midnight_base_crypto::time::Timestamp,
+    pub network_id: String,
+    pub fee_balancing: moonproof_runtime::FeeBalancingConfig,
+}
+
+/// Session-level RNG strategy. Switched at runtime via
+/// [`ReplSession::seed_rng`] / [`ReplSession::reset_rng`]. Mutex
+/// because both branches advance internal state (the seeded RNG
+/// produces a new u64 per branch; entropy mode reads `OsRng`).
+pub enum RngMode {
+    Entropy,
+    Seeded(StdRng),
 }
 
 #[derive(Default)]
@@ -70,12 +100,14 @@ pub struct IrEntry {
 
 /// Deployed contract handle. The JS layer holds the id; every
 /// `c.<circuit>(...)` and `c.ledger.<field>` lookup re-enters Rust
-/// through the host fn that resolves this entry.
+/// through the host fn that resolves this entry. The executable
+/// stores [`DynamicWitnesses`] so deploys with a JS-callback
+/// witnesses bundle and deploys without witnesses share one type.
 #[derive(Clone)]
 pub struct DeployedEntry {
     pub address: ContractAddress,
     pub ir_id: String,
-    pub executable: Arc<IrExecutable<NoWitnesses>>,
+    pub executable: Arc<IrExecutable<DynamicWitnesses>>,
     pub providers: Arc<ErasedProviders>,
 }
 
@@ -91,8 +123,77 @@ impl ReplSession {
                 args,
                 runtime,
                 state: Mutex::new(SessionState::default()),
+                rng: Mutex::new(RngMode::Entropy),
             }),
         }
+    }
+
+    /// Branch a fresh `StdRng` for one operation. In entropy mode
+    /// each call samples `OsRng`; in seeded mode each call advances
+    /// the parent RNG by one `u64` and re-seeds a child from it, so
+    /// every spawned RNG is an independent stream but the order is
+    /// deterministic given the parent seed.
+    pub fn next_rng(&self) -> StdRng {
+        let mut state = self.inner.rng.lock().unwrap();
+        match &mut *state {
+            RngMode::Entropy => StdRng::from_entropy(),
+            RngMode::Seeded(rng) => StdRng::seed_from_u64(rng.next_u64()),
+        }
+    }
+
+    /// Switch the session into seeded mode. Subsequent
+    /// [`Self::next_rng`] calls derive deterministically from `seed`.
+    pub fn seed_rng(&self, seed: u64) {
+        *self.inner.rng.lock().unwrap() = RngMode::Seeded(StdRng::seed_from_u64(seed));
+    }
+
+    /// Restore entropy mode (default). Useful for scripts that want
+    /// to mix deterministic setup with non-deterministic execution.
+    pub fn reset_rng(&self) {
+        *self.inner.rng.lock().unwrap() = RngMode::Entropy;
+    }
+
+    /// True when the session is in seeded RNG mode. Surfaced to JS
+    /// so scripts can branch on whether reproducibility is in
+    /// effect.
+    pub fn rng_seeded(&self) -> bool {
+        matches!(*self.inner.rng.lock().unwrap(), RngMode::Seeded(_))
+    }
+
+    /// Pull `n` bytes from the session RNG. In entropy mode this
+    /// reads `OsRng`; in seeded mode, the parent RNG.
+    pub fn rng_bytes(&self, n: usize) -> Vec<u8> {
+        let mut out = vec![0u8; n];
+        let mut state = self.inner.rng.lock().unwrap();
+        match &mut *state {
+            RngMode::Entropy => OsRng.fill_bytes(&mut out),
+            RngMode::Seeded(rng) => rng.fill_bytes(&mut out),
+        }
+        out
+    }
+
+    /// Build the chain-time + network-id + dust fee-balancing tuple
+    /// every submit-pipeline (deploy / call / maintenance) needs.
+    /// Forces a fresh sync against the indexer so the chain-tip
+    /// timestamp + dust state are up-to-date. Centralized here so
+    /// host fns don't duplicate the build pattern.
+    pub fn submit_context(&self) -> Result<SubmitContext> {
+        let session = self.ensure_wallet()?;
+        let synced = self.refresh_sync()?;
+        let dust_sk = session.wallet.dust_secret_key();
+        let block_ts = synced.chain_tip_ts();
+        let ttl = chain::ttl_from(block_ts);
+        let fee_balancing = moonproof_runtime::FeeBalancingConfig::new(
+            synced.dust.clone(),
+            dust_sk,
+            block_ts,
+            ttl,
+        );
+        Ok(SubmitContext {
+            current_time: block_ts,
+            network_id: session.network.network_id.to_string(),
+            fee_balancing,
+        })
     }
 
     /// Resolve the network preset (lazy). Cached after the first
@@ -175,6 +276,18 @@ impl ReplSession {
         &self.inner.runtime
     }
 
+    /// Path of the script the REPL was invoked against
+    /// (`--exec script.js`). `None` in interactive mode.
+    pub fn exec_path(&self) -> Option<&std::path::Path> {
+        self.inner.args.exec.as_deref()
+    }
+
+    /// Trailing positional arguments forwarded to the script. Empty
+    /// when running interactively.
+    pub fn script_args(&self) -> &[String] {
+        &self.inner.args.script_args
+    }
+
     /// Borrow the unlocked seed bytes long enough to derive a key
     /// or sign a payload. Errors when no wallet has been unlocked
     /// yet — callers should hit `ensure_wallet()` first to trigger
@@ -237,6 +350,21 @@ impl ReplSession {
     /// Look up a deployed contract by id.
     pub fn deployed(&self, id: &str) -> Option<DeployedEntry> {
         self.inner.state.lock().unwrap().deployed.get(id).cloned()
+    }
+
+    /// Borrow any registered deployed contract. Used by `scopedTx`
+    /// to pluck a provider stack — every deployed entry shares the
+    /// same wallet/network bundle, so any one suffices for scope
+    /// merging.
+    pub fn any_deployed(&self) -> Option<DeployedEntry> {
+        self.inner
+            .state
+            .lock()
+            .unwrap()
+            .deployed
+            .values()
+            .next()
+            .cloned()
     }
 }
 

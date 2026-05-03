@@ -16,10 +16,20 @@ use rquickjs::{Ctx, Exception, Function, Object};
 
 use crate::session::ReplSession;
 
+mod address;
+mod bytes;
 mod call;
 mod contracts;
+mod fs;
+pub(crate) mod json_bridge;
+mod maintenance;
 mod network;
-mod prove;
+mod path;
+mod process;
+pub(super) mod prove;
+mod rng;
+mod runtime;
+mod scoped;
 mod tx;
 mod wallet;
 
@@ -33,7 +43,16 @@ pub fn install<'js>(ctx: &Ctx<'js>, session: ReplSession) -> Result<()> {
     contracts::install(ctx, session.clone()).context("installing contracts host fns")?;
     call::install(ctx, session.clone()).context("installing circuit-call host fns")?;
     tx::install(ctx, session.clone()).context("installing tx host fns")?;
-    prove::install(ctx, session).context("installing prove host fns")?;
+    prove::install(ctx, session.clone()).context("installing prove host fns")?;
+    address::install(ctx, session.clone()).context("installing address host fns")?;
+    process::install(ctx, session.clone()).context("installing process host fns")?;
+    rng::install(ctx, session.clone()).context("installing rng host fns")?;
+    maintenance::install(ctx, session.clone()).context("installing maintenance host fns")?;
+    scoped::install(ctx, session.clone()).context("installing scopedTx host fn")?;
+    runtime::install(ctx, session).context("installing runtime host fns")?;
+    fs::install(ctx).context("installing fs host fns")?;
+    path::install(ctx).context("installing path host fns")?;
+    bytes::install(ctx).context("installing bytes host fns")?;
     Ok(())
 }
 

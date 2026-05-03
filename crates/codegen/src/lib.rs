@@ -48,6 +48,7 @@
 
 pub mod rust;
 pub mod ts;
+pub(crate) mod ts_atom_walker;
 
 use moonproof_codegen_core::TypedContractIR;
 use thiserror::Error;

@@ -28,6 +28,7 @@ use rand::{CryptoRng, Rng};
 
 use crate::error::{ContractRuntimeError, ContractsError, Result};
 use crate::ir::witnesses::Witnesses;
+use moonproof_runtime_ir::RuntimeValue;
 use crate::ir_executable::IrExecutable;
 use crate::providers::{PrivateStateProvider, Providers};
 use crate::submit_tx::{submit_tx, SubmitTxOptions};
@@ -61,7 +62,7 @@ pub async fn submit_deploy_tx<W, R, C>(
     executable: &IrExecutable<W>,
     providers: &C,
     options: SubmitDeployTxOptions,
-) -> Result<FinalizedDeployTxData<serde_json::Value>>
+) -> Result<FinalizedDeployTxData<RuntimeValue>>
 where
     W: Witnesses + 'static,
     R: Rng + CryptoRng,
@@ -128,8 +129,8 @@ mod tests {
     use crate::types::{PrivateStateId, TxStatus};
     use midnight_base_crypto::signatures::SigningKey;
     use midnight_base_crypto::time::Timestamp;
+    use moonproof_runtime_ir::RuntimeValue as Value;
     use rand::SeedableRng;
-    use serde_json::Value;
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::{Arc, Mutex};
 

@@ -1,0 +1,7 @@
+[project]
+name = "bboard-e2e"
+language = "rust"
+
+[contracts.bboard]
+source = "contracts/bboard.compact"
+output_dir = "zk/bboard"

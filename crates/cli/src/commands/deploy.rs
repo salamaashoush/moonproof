@@ -345,7 +345,7 @@ async fn deploy_one(
 
     let deploy_opts = DeployContractOptions {
         constructor_args,
-        initial_private_state: serde_json::Value::Null,
+        initial_private_state: moonproof_runtime_ir::RuntimeValue::Null,
         signing_key: None,
         additional_coin_enc_public_key_mappings: None,
         current_time: block_ts,
@@ -699,7 +699,8 @@ fn build_constructor_args(
     section: &ContractSection,
     typed: &TypedContractIR,
     sentinels: &dyn crate::contract_args::SentinelContext,
-) -> Result<serde_json::Value> {
+) -> Result<moonproof_runtime_ir::RuntimeValue> {
+    use moonproof_runtime_ir::RuntimeValue;
     let descriptors = &typed.runtime_ir.constructor.arguments;
     if descriptors.is_empty() {
         if !section.constructor_args.is_empty() {
@@ -709,7 +710,7 @@ fn build_constructor_args(
                 section.constructor_args.len(),
             );
         }
-        return Ok(serde_json::Value::Null);
+        return Ok(RuntimeValue::Null);
     }
     let mut values = Vec::with_capacity(descriptors.len());
     for arg in descriptors {
@@ -721,8 +722,8 @@ fn build_constructor_args(
                 typed.contract_name,
             )
         })?;
-        let json = toml_to_json(raw)?;
-        let encoded = crate::contract_args::encode_json_argument(&arg.arg_type, json, sentinels)
+        let rv = toml_to_runtime(raw)?;
+        let encoded = crate::contract_args::encode_json_argument(&arg.arg_type, rv, sentinels)
             .with_context(|| {
                 format!(
                     "encoding constructor argument `{}` for contract `{}`",
@@ -734,7 +735,7 @@ fn build_constructor_args(
     if values.len() == 1 {
         return Ok(values.into_iter().next().unwrap());
     }
-    Ok(serde_json::Value::Array(values))
+    Ok(RuntimeValue::Array(values))
 }
 
 /// Build the sentinel resolver for `moonproof deploy` — same shape
@@ -813,69 +814,47 @@ fn toml_to_json(v: &toml::Value) -> Result<serde_json::Value> {
     })
 }
 
+/// Direct `toml::Value` → [`moonproof_runtime_ir::RuntimeValue`]
+/// conversion used by [`build_constructor_args`]. Skips the
+/// `serde_json::Value` intermediate the CLI used to thread through
+/// the encoder. Floats — Compact has no float type — surface as
+/// strings so the encoder's typed coercion can decide what to do
+/// with them, matching the behaviour of `From<JsonValue> for
+/// RuntimeValue` for `Number(f64)`.
+fn toml_to_runtime(v: &toml::Value) -> Result<moonproof_runtime_ir::RuntimeValue> {
+    use moonproof_runtime_ir::RuntimeValue as R;
+    Ok(match v {
+        toml::Value::String(s) => R::String(s.clone()),
+        toml::Value::Integer(i) => R::Int(i128::from(*i)),
+        toml::Value::Float(f) => R::String(format!("{f}")),
+        toml::Value::Boolean(b) => R::Bool(*b),
+        toml::Value::Datetime(d) => R::String(d.to_string()),
+        toml::Value::Array(arr) => {
+            R::Array(arr.iter().map(toml_to_runtime).collect::<Result<_>>()?)
+        }
+        toml::Value::Table(t) => {
+            let mut m = std::collections::BTreeMap::new();
+            for (k, v) in t {
+                m.insert(k.clone(), toml_to_runtime(v)?);
+            }
+            R::Object(m)
+        }
+    })
+}
+
 // ---------------------------------------------------------------------------
 // .moonproof/deployments/<network>.toml cache
+//
+// Types + read/write helpers live in `moonproof_session::deployments`
+// — shared by CLI deploy, REPL deploy host fn, and any future surface
+// that touches the cache. Re-exported here so the rest of this file
+// can keep its internal `pub(crate)` references without prefix churn.
 // ---------------------------------------------------------------------------
 
-#[derive(Debug, Default, serde::Serialize, serde::Deserialize)]
-pub(crate) struct DeploymentCache {
-    #[serde(default)]
-    pub contracts: BTreeMap<String, DeploymentEntry>,
-    /// Per-contract journal — one entry per attempted deploy.
-    /// Persists across runs so `moonproof deploy --resume` can pick up
-    /// failed contracts and skip already-completed ones, and so failure
-    /// diagnostics survive a process exit.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub journal: BTreeMap<String, JournalEntry>,
-}
-
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
-pub(crate) struct DeploymentEntry {
-    pub address: String,
-    pub tx_hash: String,
-    pub runtime_ir_hash: String,
-    pub manifest_hash: String,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub(crate) enum JournalState {
-    /// `--plan` ran; nothing submitted.
-    Planned,
-    /// Submission started; not yet observed completing or failing.
-    /// A process killed mid-submit leaves this state behind for
-    /// `--resume` to retry.
-    InFlight,
-    /// Deploy reached the requested wait stage (in-block / finalized).
-    Completed,
-    /// Deploy raised an error. `last_error` carries the message.
-    Failed,
-}
-
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
-pub(crate) struct JournalEntry {
-    pub state: JournalState,
-    /// sha256 hex of the deploy's typed plan (network + ir_hash +
-    /// manifest_hash + serialized constructor args). Lets `--resume`
-    /// reconcile a saved attempt against a fresh build: matching plan
-    /// hashes mean retry is safe; divergence means the user changed
-    /// inputs and needs to confirm with `--force`.
-    pub plan_hash: String,
-    /// RFC3339 timestamp the first attempt began.
-    pub started_at: String,
-    /// RFC3339 timestamp the last attempt ended (success or fail).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub finished_at: Option<String>,
-    /// Number of retry loops consumed (dust-accrual race etc).
-    #[serde(default)]
-    pub retry_count: u32,
-    /// Last step the attempt reached. Human-readable.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub last_step: Option<String>,
-    /// Last error message when `state = "failed"`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub last_error: Option<String>,
-}
+pub(crate) use moonproof_session::deployments::{
+    compute_plan_hash, deployment_cache_path, read_cache, update_cache, write_journal,
+    DeploymentCache, DeploymentEntry, JournalEntry, JournalState,
+};
 
 /// Resolve the location of `runtime-ir.cbor` — accept compactc's
 /// nested `compiler/runtime-ir.cbor` layout as well as the
@@ -886,72 +865,6 @@ pub(crate) fn locate_runtime_ir(contract_dir: &Path) -> PathBuf {
         return nested;
     }
     contract_dir.join("runtime-ir.cbor")
-}
-
-pub(crate) fn deployment_cache_path(project_root: &Path, network_name: &str) -> PathBuf {
-    project_root
-        .join(".moonproof/deployments")
-        .join(format!("{network_name}.toml"))
-}
-
-pub(crate) fn read_cache(path: &Path) -> Result<DeploymentCache> {
-    if !path.exists() {
-        return Ok(DeploymentCache::default());
-    }
-    let raw =
-        std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
-    let cache: DeploymentCache =
-        toml::from_str(&raw).with_context(|| format!("parsing {}", path.display()))?;
-    Ok(cache)
-}
-
-fn update_cache(path: &Path, name: &str, entry: DeploymentEntry) -> Result<()> {
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)
-            .with_context(|| format!("creating {}", parent.display()))?;
-    }
-    let mut cache = read_cache(path)?;
-    cache.contracts.insert(name.to_owned(), entry);
-    let body = toml::to_string_pretty(&cache).context("serializing deployment cache")?;
-    std::fs::write(path, body).with_context(|| format!("writing {}", path.display()))?;
-    Ok(())
-}
-
-/// Merge `entry` into the journal slot for `name`, preserving any
-/// per-contract `DeploymentEntry` already on disk. Cheap to call —
-/// reads + rewrites the per-network TOML on every state transition so
-/// a `kill -9` mid-deploy still leaves a usable diagnostic trail.
-pub(crate) fn write_journal(path: &Path, name: &str, entry: JournalEntry) -> Result<()> {
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)
-            .with_context(|| format!("creating {}", parent.display()))?;
-    }
-    let mut cache = read_cache(path)?;
-    cache.journal.insert(name.to_owned(), entry);
-    let body = toml::to_string_pretty(&cache).context("serializing deployment cache")?;
-    std::fs::write(path, body).with_context(|| format!("writing {}", path.display()))?;
-    Ok(())
-}
-
-/// Compute a stable hash of the deploy's typed inputs. Two attempts
-/// with the same inputs share the same hash — `--resume` uses this
-/// for reconciliation against a recorded journal entry.
-pub(crate) fn compute_plan_hash(
-    network_name: &str,
-    runtime_ir_hash: &str,
-    manifest_hash: &str,
-    constructor_args: &serde_json::Value,
-) -> String {
-    let canon = serde_json::to_string(constructor_args).unwrap_or_default();
-    moonproof_utils::Sha256Builder::new()
-        .add(network_name.as_bytes())
-        .add(b"\n")
-        .add(runtime_ir_hash.as_bytes())
-        .add(b"\n")
-        .add(manifest_hash.as_bytes())
-        .add(b"\n")
-        .add(canon.as_bytes())
-        .finalize_hex()
 }
 
 /// Snapshot of a single contract's deploy plan. Emitted as JSON by
@@ -1048,25 +961,7 @@ fn sha256_file(path: &Path) -> Result<String> {
 }
 
 fn sha256_dir(path: &Path) -> Result<String> {
-    if !path.exists() {
-        return Ok(String::new());
-    }
-    let mut h = moonproof_utils::Sha256Builder::new();
-    let mut entries: Vec<_> = std::fs::read_dir(path)
-        .with_context(|| format!("reading {}", path.display()))?
-        .filter_map(|e| e.ok())
-        .collect();
-    entries.sort_by_key(std::fs::DirEntry::file_name);
-    for e in entries {
-        let bytes =
-            std::fs::read(e.path()).with_context(|| format!("reading {}", e.path().display()))?;
-        h = h
-            .add(e.file_name().to_string_lossy().as_bytes())
-            .add(b":")
-            .add(&bytes)
-            .add(b"\n");
-    }
-    Ok(h.finalize_hex())
+    moonproof_utils::sha256_dir(path).with_context(|| format!("hashing {}", path.display()))
 }
 
 // ---------------------------------------------------------------------------
@@ -1229,7 +1124,7 @@ mod tests {
         let sentinels = crate::contract_args::NoSentinels;
         assert_eq!(
             build_constructor_args(&s, &typed, &sentinels).unwrap(),
-            serde_json::Value::Null
+            moonproof_runtime_ir::RuntimeValue::Null
         );
     }
 
@@ -1251,7 +1146,7 @@ mod tests {
         );
         let sentinels = crate::contract_args::NoSentinels;
         let v = build_constructor_args(&s, &typed, &sentinels).unwrap();
-        assert_eq!(v, serde_json::json!(1000u64));
+        assert_eq!(v, moonproof_runtime_ir::RuntimeValue::Int(1000));
     }
 
     #[test]

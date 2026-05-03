@@ -20,7 +20,7 @@ use moonproof_runtime::executable::ConstructorContext;
 use moonproof_runtime::types::CoinPublicKey;
 use moonproof_runtime::utils::zswap_utils::CompactZswapLocalState;
 use moonproof_runtime::{IrDriverError, IrExecutable, NoWitnesses, Witnesses};
-use serde_json::Value;
+use moonproof_runtime_ir::RuntimeValue as Value;
 
 fn fixture_path(name: &str) -> std::path::PathBuf {
     let mut p = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));

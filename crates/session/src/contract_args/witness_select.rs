@@ -9,6 +9,7 @@
 
 use moonproof_runtime::ir::error::Result as IrResult;
 use moonproof_runtime::ir::witnesses::{NoWitnesses, WitnessResult, Witnesses};
+use moonproof_runtime_ir::RuntimeValue;
 use moonproof_witness_adapters::{ConstantWitnesses, ScriptWitnesses};
 
 #[derive(Debug)]
@@ -22,8 +23,8 @@ impl Witnesses for CliWitnesses {
     fn invoke(
         &self,
         witness_name: &str,
-        args: &serde_json::Value,
-        private_state: &serde_json::Value,
+        args: &RuntimeValue,
+        private_state: &RuntimeValue,
     ) -> IrResult<WitnessResult> {
         match self {
             CliWitnesses::None(b) => b.invoke(witness_name, args, private_state),

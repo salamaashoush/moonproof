@@ -18,7 +18,7 @@ use midnight_storage::arena::Sp;
 use midnight_storage::db::InMemoryDB;
 use midnight_storage::storage::Array as StorageArray;
 use moonproof_runtime_ir::ir::{RuntimeIr, VmInstr};
-use serde_json::Value;
+use moonproof_runtime_ir::RuntimeValue as Value;
 
 use super::descriptor::{encode_default, encode_literal, json_as_u128};
 use super::error::{IrDriverError, Result};
@@ -272,7 +272,7 @@ pub fn decode_int_arg(value: &Value, scope: &EvalScope<'_>) -> Result<u128> {
                     .get("value")
                     .ok_or_else(|| IrDriverError::InvalidIr("ref missing 'value'".into()))?;
                 let expr: moonproof_runtime_ir::ir::Expression =
-                    serde_json::from_value(inner.clone()).map_err(|e| {
+                    serde_json::from_value(serde_json::Value::from(inner.clone())).map_err(|e| {
                         IrDriverError::InvalidIr(format!("ref.value not an Expression: {e}"))
                     })?;
                 let resolved = scope.resolve_expr(&expr)?;
@@ -309,7 +309,7 @@ pub fn decode_int_arg(value: &Value, scope: &EvalScope<'_>) -> Result<u128> {
                     IrDriverError::InvalidIr("vm:max-sizeof missing 'type'".into())
                 })?;
                 let descriptor: moonproof_runtime_ir::ir::TypeDescriptor =
-                    serde_json::from_value(type_obj.clone()).map_err(|e| {
+                    serde_json::from_value(serde_json::Value::from(type_obj.clone())).map_err(|e| {
                         IrDriverError::InvalidIr(format!(
                             "vm:max-sizeof.type not a TypeDescriptor: {e}"
                         ))
@@ -368,7 +368,7 @@ fn decode_path_elt(value: &Value, scope: &EvalScope<'_>) -> Result<Key> {
                     .get("value")
                     .ok_or_else(|| IrDriverError::InvalidIr("path ref missing 'value'".into()))?;
                 let expr: moonproof_runtime_ir::ir::Expression =
-                    serde_json::from_value(inner.clone()).map_err(|e| {
+                    serde_json::from_value(serde_json::Value::from(inner.clone())).map_err(|e| {
                         IrDriverError::InvalidIr(format!("path ref.value not an Expression: {e}"))
                     })?;
                 let resolved = scope.resolve_expr(&expr)?;
@@ -376,7 +376,7 @@ fn decode_path_elt(value: &Value, scope: &EvalScope<'_>) -> Result<Key> {
                 // through the reference type descriptor if present.
                 if let Some(type_obj) = obj.get("type") {
                     let descriptor: moonproof_runtime_ir::ir::TypeDescriptor =
-                        serde_json::from_value(type_obj.clone()).map_err(|e| {
+                        serde_json::from_value(serde_json::Value::from(type_obj.clone())).map_err(|e| {
                             IrDriverError::InvalidIr(format!(
                                 "path ref.type not a TypeDescriptor: {e}"
                             ))
@@ -520,13 +520,13 @@ fn decode_aligned_value(value: &Value, scope: &EvalScope<'_>) -> Result<AlignedV
                 IrDriverError::InvalidIr("aligned-value ref missing 'type'".into())
             })?;
             let descriptor: moonproof_runtime_ir::ir::TypeDescriptor =
-                serde_json::from_value(type_obj.clone()).map_err(|e| {
+                serde_json::from_value(serde_json::Value::from(type_obj.clone())).map_err(|e| {
                     IrDriverError::InvalidIr(format!("ref.type not a TypeDescriptor: {e}"))
                 })?;
             let inner = obj.get("value").ok_or_else(|| {
                 IrDriverError::InvalidIr("aligned-value ref missing 'value'".into())
             })?;
-            let expr: moonproof_runtime_ir::ir::Expression = serde_json::from_value(inner.clone())
+            let expr: moonproof_runtime_ir::ir::Expression = serde_json::from_value(serde_json::Value::from(inner.clone()))
                 .map_err(|e| {
                     IrDriverError::InvalidIr(format!("ref.value not an Expression: {e}"))
                 })?;
@@ -542,7 +542,7 @@ fn decode_aligned_value(value: &Value, scope: &EvalScope<'_>) -> Result<AlignedV
                 IrDriverError::InvalidIr("aligned-value null missing 'type'".into())
             })?;
             let descriptor: moonproof_runtime_ir::ir::TypeDescriptor =
-                serde_json::from_value(type_obj.clone()).map_err(|e| {
+                serde_json::from_value(serde_json::Value::from(type_obj.clone())).map_err(|e| {
                     IrDriverError::InvalidIr(format!("null.type not a TypeDescriptor: {e}"))
                 })?;
             encode_default(&descriptor)

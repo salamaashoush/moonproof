@@ -8,6 +8,11 @@
 //! in the wrapped `Transaction` and that `new_coins` lists the
 //! freshly minted coin addressed to the caller wallet.
 
+
+macro_rules! rv {
+    ($($t:tt)*) => { ::moonproof_runtime_ir::RuntimeValue::from(::serde_json::json!($($t)*)) };
+}
+
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -16,7 +21,7 @@ use midnight_ledger::structure::Transaction;
 use midnight_storage::db::InMemoryDB;
 use rand::rngs::StdRng;
 use rand::SeedableRng;
-use serde_json::Value;
+use moonproof_runtime_ir::RuntimeValue as Value;
 
 use moonproof_runtime::executable::ConstructorContext;
 use moonproof_runtime::providers::{FileSystemZkConfigProvider, ZkConfigProvider};
@@ -98,7 +103,7 @@ fn wallet_encryption_public_key() -> EncPublicKey {
 }
 
 fn mint_args(recipient: CoinPublicKey) -> Value {
-    serde_json::json!({
+    rv!({
         "domainSep": "01".repeat(32),
         "value": 1_000u64,
         "nonce": "02".repeat(32),
@@ -243,7 +248,7 @@ async fn mint_call_output_ciphertext_decrypts_with_wallet_keys() {
         build_contract_deploy(&mut rng, init.initial_contract_state.clone()).unwrap();
 
     let mut options = mint_call_options(contract_address);
-    options.args = serde_json::json!({
+    options.args = rv!({
         "domainSep": "a1".repeat(32),
         "value": 1_000_000u64,
         "nonce": "77".repeat(32),
@@ -321,7 +326,7 @@ async fn mint_to_unknown_recipient_errors_with_resolver_diagnostic() {
 
     let unknown_recipient = CoinPublicKey([0xBB; 32]);
     let mut opts = mint_call_options(contract_address);
-    opts.args = serde_json::json!({
+    opts.args = rv!({
         "domainSep": "01".repeat(32),
         "value": 1u64,
         "nonce": "02".repeat(32),

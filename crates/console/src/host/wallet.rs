@@ -331,26 +331,9 @@ fn submit_transfer(
 ) -> Result<moonproof_node_client::SubmissionEvent> {
     use moonproof_session::wallet::chain;
     use moonproof_wallet::{
-        build_facade_transfer_recipe, CombinedTokenTransfer, TransferOptions,
-        TransferSigningKeys, UnshieldedTokenTransfer,
+        build_combined_outputs, build_facade_transfer_recipe, TransferOptions,
+        TransferSigningKeys,
     };
-
-    let token = match token_label {
-        "NIGHT" | "night" | "native" => TokenType::new("native"),
-        "DUST" | "dust" => {
-            return Err(anyhow!(
-                "dust transfers are paid as fees, not user-initiated transfers; \
-                 pass `token: \"NIGHT\"` (default)"
-            ))
-        }
-        other => {
-            return Err(anyhow!(
-                "custom token transfers are not yet wired (got `{other}`); \
-                 only NIGHT is supported in this REPL build"
-            ))
-        }
-    };
-    let recipient_owner = decode_unshielded_recipient(addr)?;
 
     let s = session.ensure_wallet()?;
     let synced = session.refresh_sync()?;
@@ -363,13 +346,8 @@ fn submit_transfer(
         night_verifying_key: &s.wallet.verifying_key,
         sender_owner: s.wallet.owner_bytes(),
     };
-    let outputs = vec![CombinedTokenTransfer::Unshielded(vec![
-        UnshieldedTokenTransfer {
-            token_type: token,
-            recipient: recipient_owner,
-            amount,
-        },
-    ])];
+
+    let outputs = build_combined_outputs(addr, amount, token_label)?;
 
     let block_ts = synced.chain_tip_ts();
     let ttl = chain::ttl_from(block_ts);
@@ -379,7 +357,7 @@ fn submit_transfer(
         pay_fees: true,
     };
 
-    let mut rng = rand::rngs::OsRng;
+    let mut rng = session.next_rng();
     let (recipe, _) = build_facade_transfer_recipe(&mut rng, synced.clone(), &outputs, &keys, &options)
         .map_err(|e| anyhow!("build_facade_transfer_recipe: {e}"))?;
 
@@ -443,7 +421,7 @@ fn submit_faucet(
         pay_fees: true,
     };
 
-    let mut rng = rand::rngs::OsRng;
+    let mut rng = session.next_rng();
     let (recipe, _) = build_facade_transfer_recipe(&mut rng, synced, &outputs, &keys, &options)
         .map_err(|e| anyhow!("build_facade_transfer_recipe: {e}"))?;
 
@@ -487,7 +465,7 @@ fn submit_register_dust(
         current_time: block_ts,
     };
 
-    let mut rng = rand::rngs::OsRng;
+    let mut rng = session.next_rng();
     let (signed, _) = build_registration_recipe(
         &mut rng,
         synced.clone(),
@@ -505,12 +483,6 @@ fn submit_register_dust(
             moonproof_node_client::SubmissionStage::InBlock,
         ))?;
     Ok(event)
-}
-
-fn decode_unshielded_recipient(addr: &str) -> Result<[u8; 32]> {
-    let parsed = moonproof_wallet::address::UnshieldedAddress::parse(addr)
-        .map_err(|e| anyhow!("recipient `{addr}` is not a valid unshielded bech32 address: {e}"))?;
-    Ok(parsed.0)
 }
 
 fn submission_to_js<'js>(

@@ -15,7 +15,11 @@ use midnight_coin_structure::contract::ContractAddress;
 use moonproof_runtime::executable::{CircuitCallContext, ConstructorContext};
 use moonproof_runtime::utils::zswap_utils::CompactZswapLocalState;
 use moonproof_runtime::{IrDriverError, IrExecutable, Witnesses};
-use serde_json::{json, Value};
+use moonproof_runtime_ir::RuntimeValue as Value;
+/// Test-local helper: build a RuntimeValue via JSON literal syntax.
+macro_rules! rv {
+    ($($t:tt)*) => { ::moonproof_runtime_ir::RuntimeValue::from(::serde_json::json!($($t)*)) };
+}
 
 /// Witness provider for issuer_registry. The contract has no entries
 /// in `witnesses[]`, but the IR has `natives[]` with class=witness
@@ -35,7 +39,7 @@ impl Witnesses for IssuerRegistryWitnesses {
     ) -> Result<moonproof_runtime::witnesses::WitnessResult, IrDriverError> {
         match witness_name {
             "ownPublicKey" => Ok(moonproof_runtime::witnesses::WitnessResult {
-                observed: json!({ "bytes": self.own_pk.clone() }),
+                observed: rv!({ "bytes": self.own_pk.clone() }),
                 next_private_state: private_state.clone(),
             }),
             other => Err(IrDriverError::Witness(format!(
@@ -85,7 +89,7 @@ fn caller_owner_either() -> Value {
     // left=caller_pk. The right branch must still carry a default
     // ContractAddress for the IR boundary, since the struct's wire
     // shape always has all fields.
-    json!({
+    rv!({
         "is_left": true,
         "left": { "bytes": caller_pk_hex() },
         "right": { "bytes": "00".repeat(32) },
@@ -193,7 +197,7 @@ async fn ir_executable_register_issuer_inserts_into_map() {
         .execute_circuit(
             "registerIssuer",
             call_ctx,
-            serde_json::json!({
+            rv!({
                 "publicKey": "ab".repeat(32),
                 "name": hex::encode(b"issuer-1"),
             }),
@@ -243,11 +247,11 @@ async fn ir_executable_get_issuer_status_returns_inactive_for_unknown_key() {
         .execute_circuit(
             "getIssuerStatus",
             call_ctx,
-            serde_json::json!("ab".repeat(32)),
+            rv!("ab".repeat(32)),
         )
         .await
         .expect("getIssuerStatus succeeds");
     // For an unknown key the contract returns IssuerStatus::INACTIVE
     // (variant 0). Read circuits don't advance state.
-    assert_eq!(result.result, json!("INACTIVE"));
+    assert_eq!(result.result, rv!("INACTIVE"));
 }

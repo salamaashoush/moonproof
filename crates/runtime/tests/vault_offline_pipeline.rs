@@ -17,6 +17,11 @@
 //!    resulting `next_zswap_local_state` carries one input + one
 //!    (or two, for the partial case) typed outputs.
 
+
+macro_rules! rv {
+    ($($t:tt)*) => { ::moonproof_runtime_ir::RuntimeValue::from(::serde_json::json!($($t)*)) };
+}
+
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -26,7 +31,7 @@ use midnight_ledger::structure::Transaction;
 use midnight_storage::db::InMemoryDB;
 use rand::rngs::StdRng;
 use rand::SeedableRng;
-use serde_json::Value;
+use moonproof_runtime_ir::RuntimeValue as Value;
 
 use moonproof_runtime::executable::{CircuitCallContext, ConstructorContext};
 use moonproof_runtime::providers::{FileSystemZkConfigProvider, ZkConfigProvider};
@@ -117,7 +122,7 @@ fn wallet_encryption_public_key() -> EncPublicKey {
 }
 
 fn sample_coin_json() -> Value {
-    serde_json::json!({
+    rv!({
         "nonce": "33".repeat(32),
         "color": "00".repeat(32),
         "value": 1_500u64,
@@ -231,7 +236,7 @@ async fn withdraw_with_empty_chain_state_errors_with_contract_input_context_diag
     };
 
     let qcoin_value: u128 = 1_500;
-    let args = serde_json::json!({
+    let args = rv!({
         "qcoin": {
             "nonce": "33".repeat(32),
             "color": "00".repeat(32),
@@ -279,7 +284,7 @@ async fn withdraw_executes_and_fires_zswap_witnesses() {
         .expect("vault constructor must run");
 
     let qcoin_value: u64 = 1_500;
-    let args = serde_json::json!({
+    let args = rv!({
         "qcoin": {
             "nonce": "33".repeat(32),
             "color": "00".repeat(32),
@@ -343,7 +348,7 @@ async fn withdraw_partial_fires_extra_change_witness() {
         .await
         .expect("vault constructor must run");
 
-    let args = serde_json::json!({
+    let args = rv!({
         "qcoin": {
             "nonce": "55".repeat(32),
             "color": "cc".repeat(32),

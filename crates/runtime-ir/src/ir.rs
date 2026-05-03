@@ -385,7 +385,7 @@ pub struct BindingTarget {
 #[serde(tag = "expr", rename_all = "kebab-case")]
 pub enum Expression {
     Literal {
-        value: serde_json::Value,
+        value: crate::value::RuntimeValue,
     },
     Var {
         name: String,
@@ -558,14 +558,14 @@ pub enum Expression {
     },
     Map {
         length: IntLit,
-        function: serde_json::Value,
-        arguments: Vec<serde_json::Value>,
+        function: crate::value::RuntimeValue,
+        arguments: Vec<crate::value::RuntimeValue>,
     },
     Fold {
         length: IntLit,
-        function: serde_json::Value,
-        initial: serde_json::Value,
-        arguments: Vec<serde_json::Value>,
+        function: crate::value::RuntimeValue,
+        initial: crate::value::RuntimeValue,
+        arguments: Vec<crate::value::RuntimeValue>,
     },
     AdtOp(AdtOpInvocation),
     ContractCall {
@@ -645,20 +645,21 @@ pub enum PathElement {
 /// that need typed access can match on `op` and decode manually, or
 /// use the helpers in `crate::vm`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct VmInstr(pub serde_json::Map<String, serde_json::Value>);
+pub struct VmInstr(pub std::collections::BTreeMap<String, crate::value::RuntimeValue>);
 
 impl VmInstr {
     #[must_use]
     pub fn op(&self) -> Option<&str> {
-        self.0.get("op").and_then(serde_json::Value::as_str)
+        self.0.get("op").and_then(crate::value::RuntimeValue::as_str)
     }
 }
 
 /// One VM-op argument value.  This is a recursive structure because
 /// VM ops can carry nested values: `{"vm": "state-value", "kind": "cell",
-/// "value": {"vm": "align", ...}}`.  We model it as untyped JSON for
-/// flexibility — `crate::vm::VmValue` provides a typed interpretation.
-pub type VmOp = serde_json::Value;
+/// "value": {"vm": "align", ...}}`.  We model it as untyped
+/// [`RuntimeValue`] for flexibility — `crate::vm::VmValue` provides
+/// a typed interpretation.
+pub type VmOp = crate::value::RuntimeValue;
 
 // ===========================================================================
 // Initial state-value tree (for constructor.initial-state)
@@ -671,7 +672,7 @@ pub enum StateValue {
     Cell {
         #[serde(default)]
         descriptor: Option<String>,
-        value: serde_json::Value,
+        value: crate::value::RuntimeValue,
     },
     CellExpr {
         #[serde(default)]

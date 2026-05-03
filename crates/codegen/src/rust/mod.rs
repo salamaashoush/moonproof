@@ -9,6 +9,7 @@
 //! environment-dependent breaks, so two runs against the same IR
 //! produce byte-identical sources.
 
+pub(crate) mod atom_walker;
 pub(crate) mod decls;
 pub(crate) mod error;
 pub(crate) mod header;

@@ -25,7 +25,7 @@ use midnight_onchain_runtime::state::{
 use midnight_storage::db::InMemoryDB;
 use midnight_storage::storage::HashMap as StorageHashMap;
 use moonproof_runtime_ir::ir::{Argument, RuntimeIr};
-use serde_json::Value;
+use moonproof_runtime_ir::RuntimeValue as Value;
 
 use crate::error::{ContractRuntimeError, Result as RuntimeResult};
 use crate::executable::{

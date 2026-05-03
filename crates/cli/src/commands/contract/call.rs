@@ -231,13 +231,15 @@ async fn run_async(args: ContractCallArgs) -> Result<()> {
     // "no prior state" value; the witness backend gets it as-is and
     // can return its own `next_private_state` from the script /
     // constant table.
-    let initial_private_state = match args.private_state.as_deref() {
-        Some(raw) => Some(
-            serde_json::from_str::<serde_json::Value>(raw)
-                .with_context(|| format!("parsing --private-state JSON `{raw}`"))?,
-        ),
-        None => Some(serde_json::Value::Null),
-    };
+    let initial_private_state: Option<moonproof_runtime_ir::RuntimeValue> =
+        match args.private_state.as_deref() {
+            Some(raw) => Some(
+                serde_json::from_str::<serde_json::Value>(raw)
+                    .with_context(|| format!("parsing --private-state JSON `{raw}`"))?
+                    .into(),
+            ),
+            None => Some(moonproof_runtime_ir::RuntimeValue::Null),
+        };
 
     let pre_submit = build_shielded_balancer_hook(
         session.wallet.zswap_secret_keys(),
@@ -581,12 +583,24 @@ fn apply_coin_overrides(
                 bail!("--coin {idx} has color {got}, but --coin-color filter is {want}");
             }
         }
-        let qualified = serde_json::json!({
-            "nonce": hex::encode(qcoin.nonce.0 .0),
-            "color": hex::encode(qcoin.type_.0 .0),
-            "value": qcoin.value,
-            "mt_index": qcoin.mt_index,
-        });
+        let qualified = moonproof_runtime_ir::RuntimeValue::Object(std::collections::BTreeMap::from([
+            (
+                "nonce".to_owned(),
+                moonproof_runtime_ir::RuntimeValue::String(hex::encode(qcoin.nonce.0 .0)),
+            ),
+            (
+                "color".to_owned(),
+                moonproof_runtime_ir::RuntimeValue::String(hex::encode(qcoin.type_.0 .0)),
+            ),
+            (
+                "value".to_owned(),
+                moonproof_runtime_ir::RuntimeValue::Int(qcoin.value as i128),
+            ),
+            (
+                "mt_index".to_owned(),
+                moonproof_runtime_ir::RuntimeValue::Int(qcoin.mt_index as i128),
+            ),
+        ]));
         options
             .struct_overrides
             .insert("QualifiedShieldedCoinInfo".to_owned(), qualified);
@@ -602,11 +616,20 @@ fn apply_coin_overrides(
             use rand::RngCore;
             rand::thread_rng().fill_bytes(&mut fresh_nonce);
         }
-        let fresh = serde_json::json!({
-            "nonce": hex::encode(fresh_nonce),
-            "color": hex::encode(qcoin.type_.0 .0),
-            "value": qcoin.value,
-        });
+        let fresh = moonproof_runtime_ir::RuntimeValue::Object(std::collections::BTreeMap::from([
+            (
+                "nonce".to_owned(),
+                moonproof_runtime_ir::RuntimeValue::String(hex::encode(fresh_nonce)),
+            ),
+            (
+                "color".to_owned(),
+                moonproof_runtime_ir::RuntimeValue::String(hex::encode(qcoin.type_.0 .0)),
+            ),
+            (
+                "value".to_owned(),
+                moonproof_runtime_ir::RuntimeValue::Int(qcoin.value as i128),
+            ),
+        ]));
         options
             .struct_overrides
             .insert("ShieldedCoinInfo".to_owned(), fresh);
@@ -619,11 +642,22 @@ fn apply_coin_overrides(
         let mut nonce_bytes = [0u8; 32];
         rng.fill_bytes(&mut nonce_bytes);
         let value_u128 = parse_coin_value(value_str)?;
-        let fresh = serde_json::json!({
-            "nonce": hex::encode(nonce_bytes),
-            "color": color,
-            "value": value_u128,
-        });
+        let value_i128 = i128::try_from(value_u128)
+            .map_err(|_| anyhow!("--coin-value {value_u128} exceeds i128 range"))?;
+        let fresh = moonproof_runtime_ir::RuntimeValue::Object(std::collections::BTreeMap::from([
+            (
+                "nonce".to_owned(),
+                moonproof_runtime_ir::RuntimeValue::String(hex::encode(nonce_bytes)),
+            ),
+            (
+                "color".to_owned(),
+                moonproof_runtime_ir::RuntimeValue::String(color),
+            ),
+            (
+                "value".to_owned(),
+                moonproof_runtime_ir::RuntimeValue::Int(value_i128),
+            ),
+        ]));
         options
             .struct_overrides
             .insert("ShieldedCoinInfo".to_owned(), fresh);
@@ -637,9 +671,12 @@ fn apply_coin_overrides(
 
     if let Some(bech32) = &args.recipient {
         let pubkey_bytes = decode_recipient_bech32(bech32, &session.network.network_id)?;
-        let recipient_value = serde_json::json!({
-            "bytes": hex::encode(pubkey_bytes),
-        });
+        let recipient_value = moonproof_runtime_ir::RuntimeValue::Object(
+            std::collections::BTreeMap::from([(
+                "bytes".to_owned(),
+                moonproof_runtime_ir::RuntimeValue::String(hex::encode(pubkey_bytes)),
+            )]),
+        );
         options
             .struct_overrides
             .insert("ZswapCoinPublicKey".to_owned(), recipient_value);

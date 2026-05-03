@@ -23,8 +23,8 @@
 use std::collections::BTreeMap;
 
 use moonproof_runtime_ir::ir::TypeDescriptor;
+use moonproof_runtime_ir::RuntimeValue as Value;
 use rand::RngCore;
-use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 #[derive(Debug, thiserror::Error)]
@@ -221,7 +221,7 @@ impl CallSentinels {
     ) -> std::result::Result<ResolvedSentinel, SentinelError> {
         match descriptor {
             TypeDescriptor::Uint { .. } | TypeDescriptor::Counter | TypeDescriptor::Field => {
-                Ok(ResolvedSentinel(Value::Number(self.block_ts_secs.into())))
+                Ok(ResolvedSentinel(Value::Int(self.block_ts_secs as i128)))
             }
             TypeDescriptor::Alias { of, .. } | TypeDescriptor::Cell { of } => {
                 self.resolve_now(raw, of)
@@ -294,7 +294,7 @@ fn wrap_pubkey_for_descriptor(
                 "ZswapCoinPublicKey" | "CoinPublicKey" | "ContractAddress" => keys.coin_pk,
                 _ => keys.coin_pk,
             };
-            let mut obj = serde_json::Map::with_capacity(1);
+            let mut obj = std::collections::BTreeMap::new();
             obj.insert(elements[0].name.clone(), Value::String(hex::encode(pk)));
             Ok(Value::Object(obj))
         }
@@ -320,7 +320,7 @@ fn wrap_address_for_descriptor(
         TypeDescriptor::Bytes { length: 32 } => Ok(Value::String(hex::encode(address))),
         TypeDescriptor::Struct { name, elements } if elements.len() == 1 => {
             let _ = name; // any single-`bytes`-field struct is acceptable
-            let mut obj = serde_json::Map::with_capacity(1);
+            let mut obj = std::collections::BTreeMap::new();
             obj.insert(elements[0].name.clone(), Value::String(hex::encode(address)));
             Ok(Value::Object(obj))
         }
@@ -394,7 +394,7 @@ mod tests {
         let v = s
             .resolve("@wallet", &pubkey_struct("ZswapCoinPublicKey"))
             .unwrap();
-        assert_eq!(v.0["bytes"], Value::String(hex::encode(coin_pk())));
+        assert_eq!(v.0.get("bytes"), Some(&Value::String(hex::encode(coin_pk()))));
     }
 
     #[test]
@@ -403,7 +403,7 @@ mod tests {
         let v = s
             .resolve("@wallet", &pubkey_struct("EncPublicKey"))
             .unwrap();
-        assert_eq!(v.0["bytes"], Value::String(hex::encode(enc_pk())));
+        assert_eq!(v.0.get("bytes"), Some(&Value::String(hex::encode(enc_pk()))));
     }
 
     #[test]
@@ -412,7 +412,7 @@ mod tests {
         let v = s
             .resolve("@wallet:alice", &pubkey_struct("ZswapCoinPublicKey"))
             .unwrap();
-        assert_eq!(v.0["bytes"], Value::String("01".repeat(32)));
+        assert_eq!(v.0.get("bytes"), Some(&Value::String("01".repeat(32))));
     }
 
     #[test]
@@ -421,7 +421,7 @@ mod tests {
         let v = s
             .resolve("@contract:counter", &pubkey_struct("ContractAddress"))
             .unwrap();
-        assert_eq!(v.0["bytes"], Value::String("cc".repeat(32)));
+        assert_eq!(v.0.get("bytes"), Some(&Value::String("cc".repeat(32))));
     }
 
     #[test]
@@ -433,7 +433,7 @@ mod tests {
                 &pubkey_struct("ContractAddress"),
             )
             .unwrap();
-        assert_eq!(v.0["bytes"], Value::String("cc".repeat(32)));
+        assert_eq!(v.0.get("bytes"), Some(&Value::String("cc".repeat(32))));
     }
 
     #[test]
@@ -457,7 +457,7 @@ mod tests {
                 },
             )
             .unwrap();
-        assert_eq!(v.0, Value::Number(1_700_000_000u64.into()));
+        assert_eq!(v.0, Value::Int(1_700_000_000i128));
     }
 
     #[test]

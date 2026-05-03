@@ -15,6 +15,7 @@ pub mod engine;
 mod host;
 mod repl;
 mod session;
+mod witnesses;
 
 pub use engine::Engine;
 
@@ -35,10 +36,23 @@ pub struct ConsoleArgs {
     /// Override location of the persistent history file. Defaults to
     /// `~/.config/moonproof/repl_history`.
     pub history_path: Option<PathBuf>,
+    /// Evaluate a JS file and exit instead of entering the interactive
+    /// loop. The file body is evaluated in promise mode so top-level
+    /// `await` parses; the last expression's value is printed if not
+    /// `undefined`. Errors propagate as the process exit code.
+    pub exec: Option<PathBuf>,
+    /// Positional arguments forwarded to the script as `process.argv`
+    /// (with the script path as `argv[0]`). Empty when running
+    /// interactively.
+    pub script_args: Vec<String>,
 }
 
 /// Entry point invoked from the CLI binary. Blocks until the user
-/// exits the REPL (Ctrl-D / Ctrl-C / `.exit`).
+/// exits the REPL (Ctrl-D / Ctrl-C / `.exit`), or — when
+/// `args.exec` is set — until the script file finishes.
 pub fn run(args: ConsoleArgs) -> Result<()> {
+    if let Some(path) = args.exec.clone() {
+        return repl::exec_file(args, &path);
+    }
     repl::run(args)
 }

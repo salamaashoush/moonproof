@@ -85,6 +85,7 @@ fn substitute(input: &str, vars: &Vars) -> String {
         .replace("{{moonproof_repo}}", &vars.moonproof_repo)
         .replace("{{moonproof_ref}}", &vars.moonproof_ref)
         .replace("{{dep_runtime}}", &vars.deps.runtime)
+        .replace("{{dep_codegen_rust_rt}}", &vars.deps.codegen_rust_rt)
         .replace("{{dep_codegen_build}}", &vars.deps.codegen_build)
         .replace("{{dep_simulator}}", &vars.deps.simulator)
         .replace("{{dep_harness}}", &vars.deps.harness)
@@ -103,6 +104,7 @@ mod tests {
             moonproof_ref: "main".into(),
             deps: ScaffoldDeps {
                 runtime: "{ git = \"https://x/y\" }".into(),
+                codegen_rust_rt: "{ git = \"https://x/y\" }".into(),
                 codegen_build: "{ git = \"https://x/y\" }".into(),
                 simulator: "{ git = \"https://x/y\" }".into(),
                 harness: "{ git = \"https://x/y\" }".into(),

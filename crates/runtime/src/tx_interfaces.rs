@@ -25,6 +25,7 @@ use rand::{CryptoRng, Rng};
 use crate::error::Result;
 use crate::fee_balancing::FeeBalancingConfig;
 use crate::ir::witnesses::Witnesses;
+use moonproof_runtime_ir::RuntimeValue;
 use crate::ir_executable::IrExecutable;
 use crate::providers::ErasedProviders;
 use crate::submit_call_tx::{
@@ -231,9 +232,9 @@ impl<W: Witnesses + 'static> CircuitCallTx<W> {
         &self,
         rng: &mut R,
         circuit_id: &CircuitId,
-        args: serde_json::Value,
-        options: CallOptions<serde_json::Value>,
-    ) -> Result<FinalizedCallTxData<serde_json::Value, serde_json::Value>>
+        args: RuntimeValue,
+        options: CallOptions<RuntimeValue>,
+    ) -> Result<FinalizedCallTxData<RuntimeValue, RuntimeValue>>
     where
         R: Rng + CryptoRng,
         serde_json::Value: Clone + Send + Sync + 'static,
@@ -260,12 +261,12 @@ impl<W: Witnesses + 'static> CircuitCallTx<W> {
         &self,
         rng: &mut R,
         circuit_id: &CircuitId,
-        args: serde_json::Value,
-        options: CallOptions<serde_json::Value>,
+        args: RuntimeValue,
+        options: CallOptions<RuntimeValue>,
         tx_ctx: Option<
-            &Arc<crate::transaction::TransactionContextImpl<serde_json::Value, serde_json::Value>>,
+            &Arc<crate::transaction::TransactionContextImpl<RuntimeValue, RuntimeValue>>,
         >,
-    ) -> Result<crate::submit_call_tx::CallTxOutcome<serde_json::Value, serde_json::Value>>
+    ) -> Result<crate::submit_call_tx::CallTxOutcome<RuntimeValue, RuntimeValue>>
     where
         R: Rng + CryptoRng,
         serde_json::Value: Clone + Send + Sync + 'static,

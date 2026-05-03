@@ -14,6 +14,7 @@
 //! pulls them in.
 
 pub mod contract_args;
+pub mod deployments;
 pub mod wallet;
 
 pub use moonproof_config::paths::Scope;

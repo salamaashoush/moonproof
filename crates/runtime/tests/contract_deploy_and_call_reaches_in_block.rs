@@ -18,7 +18,7 @@ use futures::StreamExt;
 use midnight_base_crypto::time::{Duration, Timestamp};
 use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
-use serde_json::Value;
+use moonproof_runtime_ir::RuntimeValue as Value;
 
 use moonproof_indexer_client::{
     subscribe_dust_ledger_events, subscribe_unshielded_transactions, UnshieldedTxRaw,

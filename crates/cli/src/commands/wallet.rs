@@ -648,23 +648,14 @@ fn print_balance(
 
 async fn transfer(args: WalletTransferArgs, no_keychain: bool) -> Result<()> {
     use crate::wallet::{chain, unlock as ks_unlock};
-    use moonproof_wallet::{
-        build_facade_transfer_recipe, CombinedTokenTransfer, TokenType, TransferOptions,
-        TransferSigningKeys, UnshieldedTokenTransfer,
-    };
+    use moonproof_wallet::{build_facade_transfer_recipe, TransferOptions, TransferSigningKeys};
 
     let name = resolve_keystore_name(args.keystore.as_deref())?;
     let unlocked = ks_unlock::unlock_keystore(&name, no_keychain)?;
     let network = chain::resolve_network(None)?;
 
-    let token = match args.token.as_str() {
-        "NIGHT" | "night" | "native" => TokenType::new("native"),
-        "DUST" | "dust" => anyhow::bail!(
-            "dust transfers are paid as fees, not user-initiated transfers; pass --token NIGHT or a custom token type hex"
-        ),
-        hex_str => parse_hex_token_label(hex_str)?,
-    };
-    let recipient_owner = decode_unshielded_recipient(&args.address)?;
+    let outputs =
+        moonproof_wallet::build_combined_outputs(&args.address, args.amount, &args.token)?;
 
     let wallet =
         ks_unlock::with_seed_bytes(&unlocked, |seed| chain::derive_wallet(seed, &network))?;
@@ -685,13 +676,6 @@ async fn transfer(args: WalletTransferArgs, no_keychain: bool) -> Result<()> {
         night_verifying_key: &session.wallet.verifying_key,
         sender_owner: session.wallet.owner_bytes(),
     };
-    let outputs = vec![CombinedTokenTransfer::Unshielded(vec![
-        UnshieldedTokenTransfer {
-            token_type: token,
-            recipient: recipient_owner,
-            amount: args.amount,
-        },
-    ])];
 
     let block_ts = synced.chain_tip_ts();
     let ttl = chain::ttl_from(block_ts);
@@ -748,31 +732,6 @@ fn print_submission_event(event: &moonproof_node_client::SubmissionEvent) {
             println!("finalized: tx_hash={tx_hash} block={block_hash} height={block_height}");
         }
     }
-}
-
-/// `TokenType` is the on-chain hex label string the SDK uses (e.g.
-/// `"native"` for NIGHT). For non-native tokens, we accept either a
-/// canonical hex string or a label that already passes through —
-/// `TokenType::new` doesn't validate, so a 64-char hex string is
-/// accepted as-is.
-fn parse_hex_token_label(value: &str) -> Result<moonproof_wallet::TokenType> {
-    let trimmed = value.trim_start_matches("0x");
-    if trimmed.is_empty() {
-        anyhow::bail!("token label is empty");
-    }
-    if !trimmed.chars().all(|c| c.is_ascii_hexdigit()) {
-        anyhow::bail!(
-            "token label `{value}` is neither `NIGHT`/`native` nor a hex-encoded token type"
-        );
-    }
-    Ok(moonproof_wallet::TokenType::new(trimmed.to_owned()))
-}
-
-fn decode_unshielded_recipient(bech32_str: &str) -> Result<[u8; 32]> {
-    let addr = moonproof_wallet::address::UnshieldedAddress::parse(bech32_str).map_err(|e| {
-        anyhow::anyhow!("address `{bech32_str}` is not a valid unshielded address: {e}")
-    })?;
-    Ok(addr.0)
 }
 
 async fn register_dust(args: WalletRegisterDustArgs, no_keychain: bool) -> Result<()> {

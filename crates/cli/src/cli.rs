@@ -19,7 +19,14 @@ OS keychain caching and Ledger hardware-wallet signing), fund local-dev
 accounts, install pinned compactc toolchains, and diagnose the lot —
 all from one binary, against Docker / Podman / Colima.
 
-Run `moonproof <COMMAND> --help` for command-specific help.";
+Run `moonproof <COMMAND> --help` for command-specific help.
+
+Environment variables:
+  MOONPROOF_KEYSTORE_PASSWORD   When set, every keystore-password
+                                prompt reads this value instead of the
+                                TTY. Useful for CI / scripted flows.
+                                Pair with --no-keychain to bypass any
+                                cached OS-keychain unlock.";
 
 #[derive(Debug, Parser)]
 #[command(
@@ -577,6 +584,17 @@ pub struct ConsoleArgs {
     /// `<config_dir>/moonproof/repl_history`.
     #[arg(long)]
     pub history_path: Option<PathBuf>,
+    /// Evaluate a JS file and exit instead of entering the interactive
+    /// loop. Top-level `await` is supported; the last expression's
+    /// value is printed unless it is `undefined`.
+    #[arg(long, value_name = "FILE")]
+    pub exec: Option<PathBuf>,
+    /// Positional arguments forwarded to the script as
+    /// `process.argv` (with the script path as `argv[0]`). Use `--`
+    /// before the script args to stop clap from interpreting flags
+    /// (e.g. `moonproof console --exec script.js -- --foo bar`).
+    #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+    pub script_args: Vec<String>,
 }
 
 // ---------- verify ----------
@@ -1187,7 +1205,17 @@ pub struct WalletSyncArgs {
     pub interval: Duration,
 }
 
+/// Headless / scripted callers can supply the encryption password via
+/// the `MOONPROOF_KEYSTORE_PASSWORD` environment variable; when set,
+/// every keystore-password prompt in the CLI reads from it instead
+/// of the TTY. The variable is consumed once per process start so
+/// CI logs can't leak it into later subprocesses.
 #[derive(Debug, Args)]
+#[command(
+    long_about = "Generate a fresh BIP39 mnemonic and write an encrypted keystore.\n\n\
+                  Headless usage: set MOONPROOF_KEYSTORE_PASSWORD=<pwd> in the env\n\
+                  to skip the password prompt."
+)]
 pub struct WalletNewArgs {
     pub name: String,
     #[arg(long, value_enum, default_value_t = Scope::Project)]
@@ -1204,6 +1232,11 @@ pub struct WalletNewArgs {
 }
 
 #[derive(Debug, Args)]
+#[command(
+    long_about = "Import a keystore from a mnemonic / seed-hex / file / hardware device.\n\n\
+                  Headless usage: set MOONPROOF_KEYSTORE_PASSWORD=<pwd> in the env\n\
+                  to skip the encryption password prompt."
+)]
 pub struct WalletImportArgs {
     pub name: String,
     #[arg(long = "from", value_enum, default_value_t = ImportSource::Mnemonic)]

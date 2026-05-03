@@ -59,13 +59,13 @@ async fn ir_executable_synthetic_iter_add_all_runs_fold_and_tuple_ref() {
     let exec = IrExecutable::from_path(synthetic_iter_ir_path(), Arc::new(NoWitnesses))
         .expect("synthetic_iter IR loads");
     let ctor_ctx = ConstructorContext {
-        initial_private_state: serde_json::Value::Null,
+        initial_private_state: moonproof_runtime_ir::RuntimeValue::Null,
         initial_zswap_local_state: CompactZswapLocalState::empty(dummy_coin_public_key()),
         coin_public_key: dummy_coin_public_key(),
         signing_key: dummy_signing_key(),
     };
     let init = exec
-        .initialize(ctor_ctx, serde_json::Value::Null)
+        .initialize(ctor_ctx, moonproof_runtime_ir::RuntimeValue::Null)
         .await
         .expect("synthetic_iter initialize succeeds");
 
@@ -93,7 +93,7 @@ async fn ir_executable_synthetic_iter_add_all_runs_fold_and_tuple_ref() {
     let call_ctx = CircuitCallContext {
         contract_address: dummy_contract_address(),
         contract_state: init.initial_contract_state,
-        private_state: serde_json::Value::Null,
+        private_state: moonproof_runtime_ir::RuntimeValue::Null,
         ledger_parameters: INITIAL_PARAMETERS.clone(),
         coin_public_key: dummy_coin_public_key(),
         tblock: Timestamp::from_secs(0),

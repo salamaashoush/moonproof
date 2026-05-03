@@ -46,7 +46,7 @@ use midnight_coin_structure::contract::ContractAddress;
 use midnight_ledger::structure::INITIAL_PARAMETERS;
 use midnight_onchain_runtime::state::ContractState;
 use midnight_storage::db::InMemoryDB;
-use serde_json::Value;
+use moonproof_runtime_ir::RuntimeValue as Value;
 
 use moonproof_runtime::executable::{
     CircuitCallContext, ConstructorContext, ExecuteCircuitResult,

@@ -24,8 +24,11 @@ pub mod entry_points;
 pub mod ir;
 pub mod maintenance;
 pub mod providers;
+pub mod runtime_value;
 pub mod state;
 pub mod types;
+
+pub use runtime_value::NapiRuntimeValue;
 
 use napi_derive::napi;
 

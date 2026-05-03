@@ -1,0 +1,544 @@
+//! [`RuntimeValue`] — the dynamically-typed value enum the IR
+//! interpreter and witness backends carry on the operand stack.
+//!
+//! Replaces the previous `serde_json::Value`-as-stack-value design
+//! (which forced every byte buffer through hex-string round-trips
+//! and coupled the IR interpreter to the `serde_json` crate). The
+//! new enum is byte-honest: `Bytes(Vec<u8>)` keeps bytes as bytes,
+//! `Int(i128)` covers every Compact `Uint<…>` rung, and `Object` is
+//! a `BTreeMap` so iteration order is deterministic across runs.
+//!
+//! `From<serde_json::Value>` / `Into<serde_json::Value>`
+//! conversions exist as a migration aid — call sites that haven't
+//! crossed over yet stage at the boundary. Long-term every IR
+//! interpreter / witness call should be RuntimeValue end-to-end and
+//! the conversions become display-only (`runtime::ledger`'s
+//! human-surface projector).
+
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value as JsonValue;
+
+/// Dynamically-typed value carried by the IR interpreter and witness
+/// backends. See module docs for design notes.
+///
+/// `Deserialize` is hand-written (see below) rather than derived
+/// `#[serde(untagged)]` because serde's untagged dispatch buffers
+/// integers through its internal `Content` enum, which has no
+/// `i128` variant. CBOR integers (the IR-on-disk format) would
+/// silently fail to match the `Int(i128)` variant. The hand-written
+/// visitor accepts every CBOR / JSON primitive and chooses the
+/// `RuntimeValue` variant directly.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(untagged)]
+pub enum RuntimeValue {
+    Null,
+    Bool(bool),
+    /// All Compact `Uint<…>` rungs fit; values above i128 (which
+    /// Compact doesn't emit at the value layer) are not
+    /// representable.
+    Int(i128),
+    /// Raw byte buffer — `Bytes<N>`, `Opaque<Uint8Array>`, `Field`
+    /// (32-byte LE), JubjubPoint coords.
+    #[serde(with = "byte_buf_serde")]
+    Bytes(Vec<u8>),
+    /// `Opaque<string>` and enum variant names.
+    String(String),
+    /// `Vector<…, T>` and `Tuple<…>` payloads.
+    Array(Vec<RuntimeValue>),
+    /// Struct payloads keyed by IR field name. Ordered for
+    /// determinism across runs.
+    Object(BTreeMap<String, RuntimeValue>),
+}
+
+impl<'de> Deserialize<'de> for RuntimeValue {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        use serde::de::{Error, MapAccess, SeqAccess, Visitor};
+
+        struct RvVisitor;
+
+        impl<'de> Visitor<'de> for RvVisitor {
+            type Value = RuntimeValue;
+
+            fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+                f.write_str(
+                    "any RuntimeValue (null, bool, integer, bytes, string, array, or object)",
+                )
+            }
+
+            fn visit_unit<E: Error>(self) -> Result<RuntimeValue, E> {
+                Ok(RuntimeValue::Null)
+            }
+
+            fn visit_none<E: Error>(self) -> Result<RuntimeValue, E> {
+                Ok(RuntimeValue::Null)
+            }
+
+            fn visit_some<D: serde::Deserializer<'de>>(
+                self,
+                d: D,
+            ) -> Result<RuntimeValue, D::Error> {
+                d.deserialize_any(self)
+            }
+
+            fn visit_bool<E: Error>(self, v: bool) -> Result<RuntimeValue, E> {
+                Ok(RuntimeValue::Bool(v))
+            }
+
+            fn visit_i64<E: Error>(self, v: i64) -> Result<RuntimeValue, E> {
+                Ok(RuntimeValue::Int(i128::from(v)))
+            }
+
+            fn visit_u64<E: Error>(self, v: u64) -> Result<RuntimeValue, E> {
+                Ok(RuntimeValue::Int(i128::from(v)))
+            }
+
+            fn visit_i128<E: Error>(self, v: i128) -> Result<RuntimeValue, E> {
+                Ok(RuntimeValue::Int(v))
+            }
+
+            fn visit_u128<E: Error>(self, v: u128) -> Result<RuntimeValue, E> {
+                i128::try_from(v)
+                    .map(RuntimeValue::Int)
+                    .map_err(|_| Error::custom(format!("u128 value {v} exceeds i128 range")))
+            }
+
+            fn visit_f64<E: Error>(self, v: f64) -> Result<RuntimeValue, E> {
+                // Compact has no float type; encode as String so the
+                // host can surface unexpected upstream payloads
+                // without losing information. This matches the
+                // `From<JsonValue> for RuntimeValue` shim.
+                Ok(RuntimeValue::String(format!("{v}")))
+            }
+
+            fn visit_str<E: Error>(self, v: &str) -> Result<RuntimeValue, E> {
+                Ok(RuntimeValue::String(v.to_owned()))
+            }
+
+            fn visit_string<E: Error>(self, v: String) -> Result<RuntimeValue, E> {
+                Ok(RuntimeValue::String(v))
+            }
+
+            fn visit_bytes<E: Error>(self, v: &[u8]) -> Result<RuntimeValue, E> {
+                Ok(RuntimeValue::Bytes(v.to_vec()))
+            }
+
+            fn visit_byte_buf<E: Error>(self, v: Vec<u8>) -> Result<RuntimeValue, E> {
+                Ok(RuntimeValue::Bytes(v))
+            }
+
+            fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<RuntimeValue, A::Error> {
+                let mut out = Vec::with_capacity(seq.size_hint().unwrap_or(0));
+                while let Some(elem) = seq.next_element::<RuntimeValue>()? {
+                    out.push(elem);
+                }
+                Ok(RuntimeValue::Array(out))
+            }
+
+            fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<RuntimeValue, A::Error> {
+                let mut out = BTreeMap::new();
+                while let Some((k, v)) = map.next_entry::<String, RuntimeValue>()? {
+                    out.insert(k, v);
+                }
+                Ok(RuntimeValue::Object(out))
+            }
+        }
+
+        d.deserialize_any(RvVisitor)
+    }
+}
+
+impl RuntimeValue {
+    /// Convenience constructor for unit / `Tuple<>` results.
+    #[must_use]
+    pub fn unit() -> Self {
+        RuntimeValue::Array(Vec::new())
+    }
+
+    /// Borrow a struct field by name. Returns `None` if `self` is
+    /// not an object or the field is absent.
+    #[must_use]
+    pub fn field(&self, name: &str) -> Option<&RuntimeValue> {
+        match self {
+            RuntimeValue::Object(o) => o.get(name),
+            _ => None,
+        }
+    }
+
+    /// Type tag string for diagnostics.
+    #[must_use]
+    pub fn type_label(&self) -> &'static str {
+        match self {
+            RuntimeValue::Null => "null",
+            RuntimeValue::Bool(_) => "bool",
+            RuntimeValue::Int(_) => "int",
+            RuntimeValue::Bytes(_) => "bytes",
+            RuntimeValue::String(_) => "string",
+            RuntimeValue::Array(_) => "array",
+            RuntimeValue::Object(_) => "object",
+        }
+    }
+
+    // ----- serde_json::Value-style accessors (migration aid) -----
+
+    #[must_use]
+    pub fn is_null(&self) -> bool {
+        matches!(self, RuntimeValue::Null)
+    }
+
+    #[must_use]
+    pub fn is_number(&self) -> bool {
+        matches!(self, RuntimeValue::Int(_))
+    }
+
+    #[must_use]
+    pub fn is_string(&self) -> bool {
+        matches!(self, RuntimeValue::String(_))
+    }
+
+    #[must_use]
+    pub fn is_array(&self) -> bool {
+        matches!(self, RuntimeValue::Array(_))
+    }
+
+    #[must_use]
+    pub fn is_object(&self) -> bool {
+        matches!(self, RuntimeValue::Object(_))
+    }
+
+    #[must_use]
+    pub fn is_bool(&self) -> bool {
+        matches!(self, RuntimeValue::Bool(_))
+    }
+
+    #[must_use]
+    pub fn as_bool(&self) -> Option<bool> {
+        match self {
+            RuntimeValue::Bool(b) => Some(*b),
+            _ => None,
+        }
+    }
+
+    #[must_use]
+    pub fn as_i128(&self) -> Option<i128> {
+        match self {
+            RuntimeValue::Int(i) => Some(*i),
+            _ => None,
+        }
+    }
+
+    #[must_use]
+    pub fn as_u64(&self) -> Option<u64> {
+        match self {
+            RuntimeValue::Int(i) if *i >= 0 => u64::try_from(*i).ok(),
+            _ => None,
+        }
+    }
+
+    #[must_use]
+    pub fn as_u128(&self) -> Option<u128> {
+        match self {
+            RuntimeValue::Int(i) if *i >= 0 => u128::try_from(*i).ok(),
+            _ => None,
+        }
+    }
+
+    #[must_use]
+    pub fn as_str(&self) -> Option<&str> {
+        match self {
+            RuntimeValue::String(s) => Some(s.as_str()),
+            _ => None,
+        }
+    }
+
+    #[must_use]
+    pub fn as_bytes(&self) -> Option<&[u8]> {
+        match self {
+            RuntimeValue::Bytes(b) => Some(b.as_slice()),
+            _ => None,
+        }
+    }
+
+    #[must_use]
+    pub fn as_array(&self) -> Option<&Vec<RuntimeValue>> {
+        match self {
+            RuntimeValue::Array(a) => Some(a),
+            _ => None,
+        }
+    }
+
+    #[must_use]
+    pub fn as_array_mut(&mut self) -> Option<&mut Vec<RuntimeValue>> {
+        match self {
+            RuntimeValue::Array(a) => Some(a),
+            _ => None,
+        }
+    }
+
+    #[must_use]
+    pub fn as_object(&self) -> Option<&BTreeMap<String, RuntimeValue>> {
+        match self {
+            RuntimeValue::Object(o) => Some(o),
+            _ => None,
+        }
+    }
+
+    #[must_use]
+    pub fn as_object_mut(&mut self) -> Option<&mut BTreeMap<String, RuntimeValue>> {
+        match self {
+            RuntimeValue::Object(o) => Some(o),
+            _ => None,
+        }
+    }
+
+    /// Object field / array index lookup. Mirrors
+    /// `serde_json::Value::get`. Accepts a `&str` (object key) or
+    /// `usize` (array index).
+    #[must_use]
+    pub fn get<I: ValueIndex>(&self, idx: I) -> Option<&RuntimeValue> {
+        idx.get_in(self)
+    }
+}
+
+/// Index trait for [`RuntimeValue::get`]. Mirrors
+/// `serde_json::value::Index` — `&str` indexes objects, `usize`
+/// indexes arrays.
+pub trait ValueIndex {
+    fn get_in<'a>(&self, v: &'a RuntimeValue) -> Option<&'a RuntimeValue>;
+}
+
+impl ValueIndex for &str {
+    fn get_in<'a>(&self, v: &'a RuntimeValue) -> Option<&'a RuntimeValue> {
+        match v {
+            RuntimeValue::Object(o) => o.get(*self),
+            _ => None,
+        }
+    }
+}
+
+impl ValueIndex for usize {
+    fn get_in<'a>(&self, v: &'a RuntimeValue) -> Option<&'a RuntimeValue> {
+        match v {
+            RuntimeValue::Array(a) => a.get(*self),
+            _ => None,
+        }
+    }
+}
+
+impl ValueIndex for &String {
+    fn get_in<'a>(&self, v: &'a RuntimeValue) -> Option<&'a RuntimeValue> {
+        self.as_str().get_in(v)
+    }
+}
+
+impl std::fmt::Display for RuntimeValue {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            RuntimeValue::Null => f.write_str("null"),
+            RuntimeValue::Bool(b) => write!(f, "{b}"),
+            RuntimeValue::Int(i) => write!(f, "{i}"),
+            RuntimeValue::Bytes(b) => write!(f, "0x{}", hex::encode(b)),
+            RuntimeValue::String(s) => write!(f, "{s:?}"),
+            RuntimeValue::Array(a) => {
+                f.write_str("[")?;
+                for (i, v) in a.iter().enumerate() {
+                    if i > 0 {
+                        f.write_str(", ")?;
+                    }
+                    write!(f, "{v}")?;
+                }
+                f.write_str("]")
+            }
+            RuntimeValue::Object(o) => {
+                f.write_str("{")?;
+                for (i, (k, v)) in o.iter().enumerate() {
+                    if i > 0 {
+                        f.write_str(", ")?;
+                    }
+                    write!(f, "{k:?}: {v}")?;
+                }
+                f.write_str("}")
+            }
+        }
+    }
+}
+
+mod byte_buf_serde {
+    //! Serialise `Bytes` as base64 / deserialise from base64 or
+    //! `[u8]` / hex string. Keeps cbor + json round trips honest:
+    //! cbor stores raw bytes (efficient), json stores hex (matches
+    //! upstream IR-on-disk shape from compactc).
+    use serde::{Deserializer, Serializer};
+
+    pub fn serialize<S: Serializer>(v: &Vec<u8>, s: S) -> Result<S::Ok, S::Error> {
+        // Use serde_bytes for binary cbor; falls back to a string
+        // representation when the serializer is human-readable
+        // (json) — hex matches compactc's IR convention.
+        if s.is_human_readable() {
+            s.serialize_str(&hex::encode(v))
+        } else {
+            s.serialize_bytes(v)
+        }
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<u8>, D::Error> {
+        use serde::de::{Error, Visitor};
+        struct V;
+        impl<'de> Visitor<'de> for V {
+            type Value = Vec<u8>;
+            fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+                f.write_str("byte buffer (raw bytes, hex string, or array of u8)")
+            }
+            fn visit_bytes<E: Error>(self, v: &[u8]) -> Result<Vec<u8>, E> {
+                Ok(v.to_vec())
+            }
+            fn visit_byte_buf<E: Error>(self, v: Vec<u8>) -> Result<Vec<u8>, E> {
+                Ok(v)
+            }
+            fn visit_str<E: Error>(self, v: &str) -> Result<Vec<u8>, E> {
+                hex::decode(v).map_err(|e| Error::custom(format!("hex decode: {e}")))
+            }
+            fn visit_seq<A: serde::de::SeqAccess<'de>>(
+                self,
+                mut seq: A,
+            ) -> Result<Vec<u8>, A::Error> {
+                let mut out = Vec::with_capacity(seq.size_hint().unwrap_or(0));
+                while let Some(b) = seq.next_element::<u8>()? {
+                    out.push(b);
+                }
+                Ok(out)
+            }
+        }
+        d.deserialize_any(V)
+    }
+}
+
+// ---------------------------------------------------------------------------
+// JSON bridge — migration aid + human-surface projection
+// ---------------------------------------------------------------------------
+
+impl From<RuntimeValue> for JsonValue {
+    fn from(v: RuntimeValue) -> Self {
+        match v {
+            RuntimeValue::Null => JsonValue::Null,
+            RuntimeValue::Bool(b) => JsonValue::Bool(b),
+            RuntimeValue::Int(i) => {
+                if let Ok(u) = u64::try_from(i) {
+                    JsonValue::Number(u.into())
+                } else if let Ok(s) = i64::try_from(i) {
+                    JsonValue::Number(s.into())
+                } else {
+                    JsonValue::String(i.to_string())
+                }
+            }
+            RuntimeValue::Bytes(b) => JsonValue::String(hex::encode(b)),
+            RuntimeValue::String(s) => JsonValue::String(s),
+            RuntimeValue::Array(a) => JsonValue::Array(a.into_iter().map(Into::into).collect()),
+            RuntimeValue::Object(o) => {
+                let mut m = serde_json::Map::with_capacity(o.len());
+                for (k, v) in o {
+                    m.insert(k, v.into());
+                }
+                JsonValue::Object(m)
+            }
+        }
+    }
+}
+
+impl From<JsonValue> for RuntimeValue {
+    fn from(v: JsonValue) -> Self {
+        match v {
+            JsonValue::Null => RuntimeValue::Null,
+            JsonValue::Bool(b) => RuntimeValue::Bool(b),
+            JsonValue::Number(n) => {
+                if let Some(u) = n.as_u64() {
+                    RuntimeValue::Int(i128::from(u))
+                } else if let Some(s) = n.as_i64() {
+                    RuntimeValue::Int(i128::from(s))
+                } else if let Some(f) = n.as_f64() {
+                    // Compact has no float type; this only fires for
+                    // unexpected upstream payloads. Truncate to i128
+                    // rather than silently losing precision.
+                    RuntimeValue::Int(f as i128)
+                } else {
+                    RuntimeValue::Null
+                }
+            }
+            // Strings could be byte buffers (hex) or actual strings —
+            // ambiguous without context. The interpreter / typed
+            // decoders disambiguate at use; default to String here so
+            // round-tripping `Opaque<string>` doesn't corrupt UTF-8.
+            JsonValue::String(s) => RuntimeValue::String(s),
+            JsonValue::Array(a) => RuntimeValue::Array(a.into_iter().map(Into::into).collect()),
+            JsonValue::Object(o) => {
+                let mut m = BTreeMap::new();
+                for (k, v) in o {
+                    m.insert(k, v.into());
+                }
+                RuntimeValue::Object(m)
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn round_trip_through_json_preserves_shape() {
+        let rv = RuntimeValue::Object(BTreeMap::from([
+            ("a".into(), RuntimeValue::Bool(true)),
+            ("b".into(), RuntimeValue::Int(42)),
+            (
+                "c".into(),
+                RuntimeValue::Array(vec![
+                    RuntimeValue::Null,
+                    RuntimeValue::String("hi".into()),
+                ]),
+            ),
+        ]));
+        let j: JsonValue = rv.clone().into();
+        let back: RuntimeValue = j.into();
+        assert_eq!(rv, back);
+    }
+
+    #[test]
+    fn bytes_serializes_as_hex_in_json() {
+        let rv = RuntimeValue::Bytes(vec![0xaa, 0xbb]);
+        let j: JsonValue = rv.into();
+        assert_eq!(j, json!("aabb"));
+    }
+
+    #[test]
+    fn unit_is_empty_array() {
+        assert_eq!(RuntimeValue::unit(), RuntimeValue::Array(vec![]));
+    }
+
+    #[test]
+    fn type_labels_disambiguate() {
+        assert_eq!(RuntimeValue::Null.type_label(), "null");
+        assert_eq!(RuntimeValue::Bool(true).type_label(), "bool");
+        assert_eq!(RuntimeValue::Int(0).type_label(), "int");
+        assert_eq!(RuntimeValue::Bytes(vec![]).type_label(), "bytes");
+        assert_eq!(RuntimeValue::String("".into()).type_label(), "string");
+        assert_eq!(RuntimeValue::Array(vec![]).type_label(), "array");
+        assert_eq!(
+            RuntimeValue::Object(BTreeMap::new()).type_label(),
+            "object"
+        );
+    }
+
+    #[test]
+    fn cbor_round_trips_bytes_as_raw() {
+        let rv = RuntimeValue::Bytes(vec![1, 2, 3, 4]);
+        let mut buf = Vec::new();
+        ciborium::ser::into_writer(&rv, &mut buf).unwrap();
+        // CBOR major type 2 (byte string) header for length 4 = 0x44.
+        assert!(buf.contains(&0x44));
+        let back: RuntimeValue = ciborium::de::from_reader(&buf[..]).unwrap();
+        assert_eq!(back, rv);
+    }
+}

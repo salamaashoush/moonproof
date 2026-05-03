@@ -51,13 +51,13 @@ fn tx_to_js<'js>(ctx: Ctx<'js>, value: &serde_json::Value) -> rquickjs::Result<O
     let obj = Object::new(ctx.clone())?;
     if let serde_json::Value::Object(map) = value {
         for (k, v) in map {
-            obj.set(k.as_str(), json_to_js(&ctx, v)?)?;
+            obj.set(k.as_str(), runtime_to_js(&ctx, v)?)?;
         }
     }
     Ok(obj)
 }
 
-fn json_to_js<'js>(
+fn runtime_to_js<'js>(
     ctx: &Ctx<'js>,
     value: &serde_json::Value,
 ) -> rquickjs::Result<rquickjs::Value<'js>> {
@@ -86,14 +86,14 @@ fn json_to_js<'js>(
         serde_json::Value::Array(arr) => {
             let js_arr = Array::new(ctx.clone())?;
             for (i, item) in arr.iter().enumerate() {
-                js_arr.set(i, json_to_js(ctx, item)?)?;
+                js_arr.set(i, runtime_to_js(ctx, item)?)?;
             }
             Ok(js_arr.into_value())
         }
         serde_json::Value::Object(map) => {
             let obj = Object::new(ctx.clone())?;
             for (k, v) in map {
-                obj.set(k.as_str(), json_to_js(ctx, v)?)?;
+                obj.set(k.as_str(), runtime_to_js(ctx, v)?)?;
             }
             Ok(obj.into_value())
         }

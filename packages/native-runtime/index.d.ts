@@ -53,13 +53,52 @@ export declare class ContractProvidersBuilder {
 
 /**
  * Successfully-deployed (or found) contract instance, dynamic path.
- * Use [`DeployedFromIr#call`] to invoke a circuit.
+ * Use [`DeployedFromIr#call`] to invoke a circuit, or
+ * `read_*_atoms` to fetch raw ledger atoms.
  */
 export declare class DeployedFromIr {
   /** Tagged-serialized `ContractAddress` bytes. */
   contractAddressBytes(): Buffer
   /** Provable circuits exported by the contract. */
   provableCircuitIds(): Array<string>
+  /**
+   * Read raw atoms for a `Counter`-storage ledger field at
+   * `index`. Returns the atom buffer as `Buffer[]` so the
+   * JS-side `AtomCursor` (in `@moonproof/codegen-ts-rt`) can
+   * walk it against the descriptor codegen-ts inlined.
+   */
+  readCounterAtoms(index: number): Promise<Array<Buffer>>
+  /** Read raw atoms for a `Cell<T>`-storage ledger field at `index`. */
+  readCellAtoms(index: number): Promise<Array<Buffer>>
+  /**
+   * Read entries of a `Map<K, V>`-storage ledger field. Each
+   * entry is `{key: Buffer[], value: Buffer[]}`; an empty
+   * `value` array maps the on-chain `Null` slot.
+   */
+  readMapAtoms(index: number): Promise<Array<MapEntryAtoms>>
+  /**
+   * Read entries of a `Set<T>`-storage ledger field — the
+   * element atoms only (sets are encoded as `Map<T, Null>` so
+   * the value slots are dropped).
+   */
+  readSetAtoms(index: number): Promise<Array<Array<Buffer>>>
+  /**
+   * Read entries of a `List<T>`-storage ledger field — one
+   * `Buffer[]` per slot (≤ 16). An empty inner array marks an
+   * on-chain `Null` slot.
+   */
+  readListAtoms(index: number): Promise<Array<Array<Buffer>>>
+  /**
+   * Read a `MerkleTree<depth, T>`-storage ledger field — the
+   * canonical `{root, height}` view (the storage shape is
+   * structural, not atom-shaped).
+   */
+  readMerkleTreeAtoms(index: number): Promise<MerkleTreeAtoms>
+  /**
+   * Read a `HistoricMerkleTree<depth, T>`-storage ledger field —
+   * the live tree plus the bounded history window.
+   */
+  readHistoricMerkleTreeAtoms(index: number): Promise<HistoricMerkleTreeAtoms>
   /**
    * Invoke `circuit_id` with a JSON array of arguments — one
    * element per argument, encoded against the IR's circuit-arg
@@ -436,6 +475,15 @@ export interface FindFromIrOptions {
 }
 
 /**
+ * Snapshot of a `HistoricMerkleTree<…>`-storage ledger field — the
+ * live tree plus a bounded history window.
+ */
+export interface HistoricMerkleTreeAtoms {
+  live: MerkleTreeAtoms
+  history: Array<MerkleTreeAtoms>
+}
+
+/**
  * Conflict resolution for private-state / signing-key imports.
  * Mirror of the runtime's `ImportConflictStrategy`.
  */
@@ -480,6 +528,24 @@ export interface LogEvent {
   /** Level name: "Trace" / "Debug" / "Info" / "Warn" / "Error". */
   level: string
   message: string
+}
+
+/**
+ * Per-entry atom buffers for `read_map_atoms`. Keys + values are
+ * each a `Buffer[]` (one buffer per atom in the `AlignedValue`).
+ */
+export interface MapEntryAtoms {
+  key: Array<Buffer>
+  value: Array<Buffer>
+}
+
+/**
+ * Snapshot of a `MerkleTree<…>`-storage ledger field surfaced to
+ * JS — root bytes + tree depth.
+ */
+export interface MerkleTreeAtoms {
+  root: Buffer
+  height: number
 }
 
 export interface NativeSignature {

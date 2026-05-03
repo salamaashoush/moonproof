@@ -12,6 +12,7 @@ members = [
     "crates/runtime-ir",
     "crates/codegen-core",
     "crates/codegen",
+    "crates/codegen-rust-rt",
     "crates/codegen-build",
     "crates/console",
     "crates/session",
@@ -53,6 +54,7 @@ moonproof-runtime-ir = { path = "crates/runtime-ir" }
 moonproof-codegen-core = { path = "crates/codegen-core" }
 moonproof-codegen = { path = "crates/codegen" }
 moonproof-codegen-build = { path = "crates/codegen-build" }
+moonproof-codegen-rust-rt = { path = "crates/codegen-rust-rt" }
 moonproof-console = { path = "crates/console" }
 moonproof-session = { path = "crates/session" }
 moonproof-witness-adapters = { path = "crates/witness-adapters" }

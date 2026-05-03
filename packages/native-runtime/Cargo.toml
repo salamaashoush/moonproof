@@ -10,7 +10,7 @@ license = "MIT"
 crate-type = ["cdylib"]
 
 [dependencies]
-napi = { version = "3.0.0", default-features = false, features = ["napi3", "tokio_rt", "async"] }
+napi = { version = "3.0.0", default-features = false, features = ["napi3", "napi6", "tokio_rt", "async"] }
 napi-derive = { version = "3.0.0", default-features = false, features = ["type-def"] }
 
 # Core runtime — runtime-ir handles parsing of compactc artifacts;

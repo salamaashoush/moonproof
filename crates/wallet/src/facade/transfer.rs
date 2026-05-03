@@ -697,6 +697,98 @@ where
 /// (which uses the caller's rng).
 const FEE_ESTIMATOR_RNG_SEED: u64 = 0xFE_ED_FA_CE;
 
+// =====================================================================
+// Convenience: parse a loose `(recipient, amount, token_label)` triple
+// into the `Vec<CombinedTokenTransfer>` shape `build_facade_transfer_recipe`
+// expects. Used by both the CLI's `wallet transfer` verb and the REPL's
+// `wallet.transfer(...)` host fn so the dispatch lives in one place.
+// =====================================================================
+
+/// Map an unshielded token label to a [`TokenType`]. The `"NIGHT"` /
+/// `"night"` / `"native"` aliases collapse onto the canonical
+/// `"native"` label every other workspace site keys on; arbitrary
+/// labels (custom unshielded token types) pass through verbatim
+/// (matches `crates/cli/src/commands/wallet.rs` and the upstream TS
+/// SDK convention).
+#[must_use]
+pub fn parse_unshielded_token_label(label: &str) -> TokenType {
+    match label {
+        "NIGHT" | "night" | "native" => TokenType::new("native"),
+        other => TokenType::new(other),
+    }
+}
+
+/// Map a shielded token label to a [`ShieldedTokenType`]. `"NIGHT"`
+/// / `"native"` resolves to [`ShieldedTokenType::default`] (the
+/// reserved zero-hash); any other label is parsed as 32-byte hex —
+/// the same form `ContractAddress::custom_shielded_token_type`
+/// emits.
+pub fn parse_shielded_token_label(label: &str) -> Result<ShieldedTokenType> {
+    use midnight_base_crypto::hash::HashOutput;
+    if matches!(label, "NIGHT" | "night" | "native") {
+        return Ok(ShieldedTokenType::default());
+    }
+    let trimmed = label.trim_start_matches("0x");
+    let bytes = hex::decode(trimmed).map_err(|e| {
+        WalletError::Bech32(format!("shielded token-type `{label}` not 32-byte hex: {e}"))
+    })?;
+    let arr: [u8; 32] = bytes.as_slice().try_into().map_err(|_| {
+        WalletError::Bech32(format!(
+            "shielded token-type must be 32 bytes; got {}",
+            bytes.len()
+        ))
+    })?;
+    Ok(ShieldedTokenType(HashOutput(arr)))
+}
+
+/// Auto-dispatch a transfer-output triple based on the recipient's
+/// bech32m kind. Shielded address + label → `Shielded(...)` batch;
+/// unshielded address + label → `Unshielded(...)` batch.
+///
+/// Errors:
+/// - `DUST` rejected (fee-only on this ledger).
+/// - Recipient bech32m parses as neither shielded nor unshielded.
+/// - Shielded path: token label not `"native"` or 32-byte hex.
+pub fn build_combined_outputs(
+    recipient: &str,
+    amount: u128,
+    token_label: &str,
+) -> Result<Vec<CombinedTokenTransfer>> {
+    use crate::address::UnshieldedAddress;
+
+    if matches!(token_label, "DUST" | "dust") {
+        return Err(WalletError::Bech32(
+            "dust transfers are paid as fees, not user-initiated transfers".to_owned(),
+        ));
+    }
+
+    if let Ok(shielded) = ShieldedAddress::parse(recipient) {
+        let token_type = parse_shielded_token_label(token_label)?;
+        return Ok(vec![CombinedTokenTransfer::Shielded(vec![
+            ShieldedTokenTransfer {
+                token_type,
+                recipient: shielded,
+                amount,
+            },
+        ])]);
+    }
+
+    if let Ok(unshielded) = UnshieldedAddress::parse(recipient) {
+        let token_type = parse_unshielded_token_label(token_label);
+        return Ok(vec![CombinedTokenTransfer::Unshielded(vec![
+            UnshieldedTokenTransfer {
+                token_type,
+                recipient: unshielded.0,
+                amount,
+            },
+        ])]);
+    }
+
+    Err(WalletError::Bech32(format!(
+        "recipient `{recipient}` is neither a valid shielded nor unshielded bech32m address"
+    )))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1281,5 +1373,51 @@ mod tests {
             }
             Transaction::ClaimRewards(_) => panic!("expected Standard"),
         }
+    }
+
+    #[test]
+    fn parse_unshielded_token_label_normalises_native_aliases() {
+        assert_eq!(parse_unshielded_token_label("NIGHT").as_str(), "native");
+        assert_eq!(parse_unshielded_token_label("native").as_str(), "native");
+        assert_eq!(
+            parse_unshielded_token_label("custom-tok").as_str(),
+            "custom-tok"
+        );
+    }
+
+    #[test]
+    fn parse_shielded_token_label_native_maps_to_default() {
+        assert_eq!(
+            parse_shielded_token_label("native").unwrap(),
+            ShieldedTokenType::default()
+        );
+    }
+
+    #[test]
+    fn parse_shielded_token_label_accepts_32_byte_hex_with_or_without_prefix() {
+        let bare = "a".repeat(64);
+        let prefixed = format!("0x{bare}");
+        let parsed_a = parse_shielded_token_label(&bare).unwrap();
+        let parsed_b = parse_shielded_token_label(&prefixed).unwrap();
+        assert_eq!(parsed_a, parsed_b);
+        assert_eq!(parsed_a.0 .0[..], [0xaa; 32][..]);
+    }
+
+    #[test]
+    fn parse_shielded_token_label_rejects_wrong_length() {
+        let err = parse_shielded_token_label(&"a".repeat(62)).unwrap_err();
+        assert!(format!("{err}").contains("32 bytes"));
+    }
+
+    #[test]
+    fn build_combined_outputs_rejects_dust() {
+        let err = build_combined_outputs("addr", 1, "DUST").unwrap_err();
+        assert!(format!("{err}").contains("dust"));
+    }
+
+    #[test]
+    fn build_combined_outputs_rejects_invalid_address() {
+        let err = build_combined_outputs("not-bech32", 1, "NIGHT").unwrap_err();
+        assert!(format!("{err}").contains("neither a valid shielded nor unshielded"));
     }
 }

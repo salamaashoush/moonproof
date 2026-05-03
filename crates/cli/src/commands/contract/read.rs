@@ -7,7 +7,7 @@ use anyhow::{anyhow, bail, Context, Result};
 use midnight_base_crypto::hash::HashOutput;
 use midnight_coin_structure::contract::ContractAddress;
 use moonproof_codegen_core::load_typed_contract_ir;
-use moonproof_runtime::codegen_support;
+use moonproof_runtime::ledger;
 use moonproof_runtime::providers::{
     ErasedProviders, FileSystemZkConfigProvider, InMemoryPrivateStateProvider,
     IndexerPublicDataProvider,
@@ -117,34 +117,83 @@ async fn run_async(args: ContractReadArgs) -> Result<()> {
         .midnight(midnight)
         .build();
 
+    // Dynamic CLI path: fetch raw atoms via runtime::ledger, then
+    // project against the IR descriptor for display.  Per-contract
+    // typed bindings (codegen-rust) walk atoms directly via
+    // AtomCursor; CLI doesn't have those at hand, so it goes through
+    // the descriptor-driven projector.
     let value: serde_json::Value = match storage_kind.as_str() {
         "Counter" => {
-            let n = codegen_support::read_counter_field(&providers, &address, field_index).await?;
-            serde_json::json!(n)
+            let buf = ledger::read_counter_atoms(&providers, &address, field_index).await?;
+            ledger::project_atoms_as_json(&buf, &counter_descriptor())?
         }
         "Cell" => {
             let descriptor = parse_descriptor(&storage_json, "type")?;
-            codegen_support::read_cell_field(&providers, &address, field_index, &descriptor).await?
+            let buf = ledger::read_cell_atoms(&providers, &address, field_index).await?;
+            ledger::project_atoms_as_json(&buf, &descriptor)?
         }
         "Map" => {
             let key = parse_descriptor(&storage_json, "key")?;
             let val = parse_descriptor(&storage_json, "value")?;
-            codegen_support::read_map_field(&providers, &address, field_index, &key, &val).await?
+            let entries = ledger::read_map_atoms(&providers, &address, field_index).await?;
+            let mut obj = serde_json::Map::with_capacity(entries.len());
+            for (k_buf, v_buf) in &entries {
+                let k_json = ledger::project_atoms_as_json(k_buf, &key)?;
+                let v_json = if v_buf.atoms.is_empty() {
+                    serde_json::Value::Null
+                } else {
+                    ledger::project_atoms_as_json(v_buf, &val)?
+                };
+                let key_str = match k_json {
+                    serde_json::Value::String(s) => s,
+                    other => other.to_string(),
+                };
+                obj.insert(key_str, v_json);
+            }
+            serde_json::Value::Object(obj)
         }
         "Set" => {
             let descriptor = parse_descriptor(&storage_json, "type")?;
-            codegen_support::read_set_field(&providers, &address, field_index, &descriptor).await?
+            let entries = ledger::read_set_atoms(&providers, &address, field_index).await?;
+            let mut arr = Vec::with_capacity(entries.len());
+            for buf in &entries {
+                arr.push(ledger::project_atoms_as_json(buf, &descriptor)?);
+            }
+            serde_json::Value::Array(arr)
         }
         "List" => {
             let descriptor = parse_descriptor(&storage_json, "type")?;
-            codegen_support::read_list_field(&providers, &address, field_index, &descriptor).await?
+            let entries = ledger::read_list_atoms(&providers, &address, field_index).await?;
+            let mut arr = Vec::with_capacity(entries.len());
+            for buf in &entries {
+                if buf.atoms.is_empty() {
+                    arr.push(serde_json::Value::Null);
+                } else {
+                    arr.push(ledger::project_atoms_as_json(buf, &descriptor)?);
+                }
+            }
+            serde_json::Value::Array(arr)
         }
         "MerkleTree" => {
-            codegen_support::read_merkle_tree_field(&providers, &address, field_index).await?
+            let snap = ledger::read_merkle_tree_atoms(&providers, &address, field_index).await?;
+            serde_json::json!({
+                "root": hex::encode(&snap.root),
+                "height": snap.height,
+            })
         }
         "HistoricMerkleTree" => {
-            codegen_support::read_historic_merkle_tree_field(&providers, &address, field_index)
-                .await?
+            let snap =
+                ledger::read_historic_merkle_tree_atoms(&providers, &address, field_index).await?;
+            serde_json::json!({
+                "live": {
+                    "root": hex::encode(&snap.live.root),
+                    "height": snap.live.height,
+                },
+                "history": snap.history.iter().map(|s| serde_json::json!({
+                    "root": hex::encode(&s.root),
+                    "height": s.height,
+                })).collect::<Vec<_>>(),
+            })
         }
         other => bail!(
             "ledger storage `{other}` is not recognised by the IR-driven reader — \
@@ -175,6 +224,13 @@ async fn run_async(args: ContractReadArgs) -> Result<()> {
         );
     }
     Ok(())
+}
+
+fn counter_descriptor() -> moonproof_runtime_ir::ir::TypeDescriptor {
+    moonproof_runtime_ir::ir::TypeDescriptor::Uint {
+        maxval: moonproof_runtime_ir::ir::IntLit::from_u128(u128::from(u64::MAX)),
+        alignment_bytes: None,
+    }
 }
 
 fn parse_descriptor(

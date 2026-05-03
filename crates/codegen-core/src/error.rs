@@ -48,6 +48,13 @@ pub enum CodegenError {
     UnsupportedDescriptor { variant: &'static str },
 
     #[error(
+        "Opaque<{ts_type:?}> has no canonical Rust mapping in codegen-core; \
+         add a primitive binding under [primitives.opaque] in types.toml or \
+         use one of the supported sentinels (\"string\", \"Uint8Array\")"
+    )]
+    UnsupportedOpaque { ts_type: String },
+
+    #[error(
         "duplicate Struct descriptor name '{name}' with different field \
          shapes (descriptors {first_id} and {second_id}). \
          The second occurrence is mangled with a `_d<id>` suffix; both \
@@ -79,6 +86,9 @@ pub enum CodegenError {
 
     #[error("contract '{contract}' references missing output directory {dir}")]
     ContractMissingOutputDir { contract: String, dir: PathBuf },
+
+    #[error("{0}")]
+    Other(String),
 }
 
 pub type Result<T> = std::result::Result<T, CodegenError>;

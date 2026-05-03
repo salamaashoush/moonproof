@@ -9,7 +9,7 @@ use std::sync::{Arc, OnceLock};
 
 use anyhow::{anyhow, Context as _, Result};
 use moonproof_prover::{parse_zkir_tagged, ProverEngine, VersionedIr};
-use rquickjs::{Ctx, Function, Object};
+use rquickjs::{Array, Ctx, Function, Object, TypedArray};
 
 use crate::session::ReplSession;
 
@@ -87,10 +87,91 @@ pub fn install<'js>(ctx: &Ctx<'js>, session: ReplSession) -> Result<()> {
         )?
     };
 
+    let session_preimage = session.clone();
+    let preimage_fn = Function::new(
+        ctx.clone(),
+        move |ctx: Ctx<'js>, input: rquickjs::Value<'js>| -> rquickjs::Result<TypedArray<'js, u8>> {
+            let bytes = match value_to_bytes(&input) {
+                Ok(b) => b,
+                Err(e) => return Err(throw(&ctx, e)),
+            };
+            let engine = match shared_engine() {
+                Ok(e) => e,
+                Err(e) => return Err(throw(&ctx, e)),
+            };
+            let result = session_preimage
+                .runtime()
+                .block_on(engine.prove_serialized_preimage(&bytes));
+            match result {
+                Ok(proof_bytes) => TypedArray::new(ctx, proof_bytes.as_slice()),
+                Err(e) => Err(throw(&ctx, anyhow!("prove preimage: {e}"))),
+            }
+        },
+    )?;
+
+    let session_tx = session.clone();
+    let tx_fn = Function::new(
+        ctx.clone(),
+        move |ctx: Ctx<'js>, input: rquickjs::Value<'js>| -> rquickjs::Result<TypedArray<'js, u8>> {
+            let bytes = match value_to_bytes(&input) {
+                Ok(b) => b,
+                Err(e) => return Err(throw(&ctx, e)),
+            };
+            let engine = match shared_engine() {
+                Ok(e) => e,
+                Err(e) => return Err(throw(&ctx, e)),
+            };
+            let result = session_tx
+                .runtime()
+                .block_on(engine.prove_tx_bytes(&bytes));
+            match result {
+                Ok(proven) => TypedArray::new(ctx, proven.as_slice()),
+                Err(e) => Err(throw(&ctx, anyhow!("prove tx: {e}"))),
+            }
+        },
+    )?;
+
+    let session_check = session.clone();
+    let check_fn = Function::new(
+        ctx.clone(),
+        move |ctx: Ctx<'js>, input: rquickjs::Value<'js>| -> rquickjs::Result<Array<'js>> {
+            let bytes = match value_to_bytes(&input) {
+                Ok(b) => b,
+                Err(e) => return Err(throw(&ctx, e)),
+            };
+            let engine = match shared_engine() {
+                Ok(e) => e,
+                Err(e) => return Err(throw(&ctx, e)),
+            };
+            let result = session_check
+                .runtime()
+                .block_on(engine.check_serialized_preimage(&bytes));
+            let inputs = match result {
+                Ok(v) => v,
+                Err(e) => return Err(throw(&ctx, anyhow!("check preimage: {e}"))),
+            };
+            let arr = Array::new(ctx.clone())?;
+            for (i, v) in inputs.into_iter().enumerate() {
+                match v {
+                    Some(s) => arr.set(i, s)?,
+                    None => arr.set(i, rquickjs::Value::new_null(ctx.clone()))?,
+                }
+            }
+            Ok(arr)
+        },
+    )?;
+
     install_namespace(
         ctx,
         "prove",
-        &[("k", k_fn), ("fetchParams", fetch_params), ("circuitInfo", circuit_info)],
+        &[
+            ("k", k_fn),
+            ("fetchParams", fetch_params),
+            ("circuitInfo", circuit_info),
+            ("preimage", preimage_fn),
+            ("tx", tx_fn),
+            ("check", check_fn),
+        ],
     )
     .context("binding prove host fns")?;
     Ok(())
@@ -99,6 +180,10 @@ pub fn install<'js>(ctx: &Ctx<'js>, session: ReplSession) -> Result<()> {
 /// Coerce a JS value to a byte buffer. Accepts `Uint8Array`,
 /// hex string (with or without `0x` prefix), or a path-shaped
 /// string treated as a file to read off disk.
+pub(super) fn value_to_bytes_pub(v: &rquickjs::Value<'_>) -> Result<Vec<u8>> {
+    value_to_bytes(v)
+}
+
 fn value_to_bytes(v: &rquickjs::Value<'_>) -> Result<Vec<u8>> {
     if let Some(obj) = v.as_object() {
         if let Some(typed) = obj.as_typed_array::<u8>() {

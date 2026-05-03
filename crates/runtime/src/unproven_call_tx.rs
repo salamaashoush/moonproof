@@ -27,6 +27,7 @@ use rand::{CryptoRng, Rng};
 
 use crate::error::{ContractRuntimeError, ContractsError, Result};
 use crate::executable::CircuitCallContext;
+use moonproof_runtime_ir::RuntimeValue;
 use crate::fee_balancing::{apply_fee_balancing, FeeBalancingConfig};
 use crate::get_states::{get_public_states, get_states};
 use crate::ir::witnesses::Witnesses;
@@ -52,7 +53,7 @@ pub struct UnprovenCallTxOptions {
     pub circuit_id: CircuitId,
     /// Circuit arguments as a JSON [`serde_json::Value`] matching the
     /// IR's argument signature. `Value::Null` for no-arg circuits.
-    pub args: serde_json::Value,
+    pub args: RuntimeValue,
     /// If `Some`, the call is private-state-aware: the circuit runs
     /// against whatever private state is stored under this id, and
     /// [`submit_call_tx`](crate::submit_call_tx) will persist the
@@ -63,7 +64,7 @@ pub struct UnprovenCallTxOptions {
     /// the provider store. `None` → load from
     /// `private_state_id` via the provider (requires
     /// `private_state_id = Some`).
-    pub initial_private_state: Option<serde_json::Value>,
+    pub initial_private_state: Option<RuntimeValue>,
     /// Network id the transaction targets.
     pub network_id: String,
     /// "Now" timestamp — TTL is derived as `current_time + 1h` to
@@ -95,7 +96,7 @@ impl Default for UnprovenCallTxOptions {
                 midnight_base_crypto::hash::HashOutput([0u8; 32]),
             ),
             circuit_id: CircuitId::default(),
-            args: serde_json::Value::Null,
+            args: RuntimeValue::Null,
             private_state_id: None,
             initial_private_state: None,
             network_id: String::new(),
@@ -135,11 +136,11 @@ pub struct InitialStates<PS> {
 pub async fn create_unproven_call_tx_from_initial_states<W, R>(
     rng: &mut R,
     executable: &IrExecutable<W>,
-    initial: InitialStates<serde_json::Value>,
+    initial: InitialStates<RuntimeValue>,
     options: UnprovenCallTxOptions,
     coin_public_key: CoinPublicKey,
     encryption_public_key: EncPublicKey,
-) -> Result<UnsubmittedCallTxData<serde_json::Value, serde_json::Value>>
+) -> Result<UnsubmittedCallTxData<RuntimeValue, RuntimeValue>>
 where
     W: Witnesses + 'static,
     R: Rng + CryptoRng,
@@ -325,8 +326,8 @@ where
                 input: input_for_result,
                 output: output_for_result,
                 private_transcript_outputs: priv_outputs_for_result,
-                result: exec.result,
-                next_private_state: exec.next_private_state,
+                result: exec.result.into(),
+                next_private_state: exec.next_private_state.into(),
                 next_zswap_local_state: exec.next_zswap_local_state,
             },
         },
@@ -356,7 +357,7 @@ pub async fn create_unproven_call_tx<W, R, C>(
     executable: &IrExecutable<W>,
     providers: &C,
     options: UnprovenCallTxOptions,
-) -> Result<UnsubmittedCallTxData<serde_json::Value, serde_json::Value>>
+) -> Result<UnsubmittedCallTxData<RuntimeValue, RuntimeValue>>
 where
     W: Witnesses + 'static,
     R: Rng + CryptoRng,
@@ -373,7 +374,7 @@ where
         .await?;
 
     // Fetch current states. Two paths: with or without private state.
-    let fetched_initial: InitialStates<serde_json::Value> = match &options.private_state_id {
+    let fetched_initial: InitialStates<RuntimeValue> = match &options.private_state_id {
         Some(psi) => {
             // Public + private path.
             let states = get_states(
@@ -459,7 +460,6 @@ mod tests {
     use crate::test_helpers::counter_ir_executable;
     use rand::rngs::StdRng;
     use rand::SeedableRng;
-    use serde_json::Value;
 
     async fn counter_executable_and_state() -> (
         IrExecutable<NoWitnesses>,
@@ -467,7 +467,7 @@ mod tests {
     ) {
         let executable = counter_ir_executable().await;
         let ctor = crate::executable::ConstructorContext {
-            initial_private_state: Value::Null,
+            initial_private_state: moonproof_runtime_ir::RuntimeValue::Null,
             initial_zswap_local_state: crate::utils::zswap_utils::CompactZswapLocalState::empty(
                 CoinPublicKey([0u8; 32]),
             ),
@@ -475,7 +475,10 @@ mod tests {
             signing_key: midnight_base_crypto::signatures::SigningKey::from_bytes(&[0x11u8; 32])
                 .unwrap(),
         };
-        let init = executable.initialize(ctor, Value::Null).await.unwrap();
+        let init = executable
+            .initialize(ctor, moonproof_runtime_ir::RuntimeValue::Null)
+            .await
+            .unwrap();
         (executable, init.initial_contract_state)
     }
 
@@ -489,9 +492,9 @@ mod tests {
     #[tokio::test]
     async fn build_unproven_call_tx_for_counter_increment() {
         let (executable, state) = counter_executable_and_state().await;
-        let initial = InitialStates::<Value> {
+        let initial = InitialStates::<RuntimeValue> {
             contract_state: state,
-            initial_private_state: Value::Null,
+            initial_private_state: RuntimeValue::Null,
             zswap_chain_state_bytes: Vec::new(),
             ledger_parameters_bytes: Vec::new(),
         };
@@ -529,9 +532,9 @@ mod tests {
     #[tokio::test]
     async fn unknown_circuit_id_is_rejected_with_provider_error() {
         let (executable, state) = counter_executable_and_state().await;
-        let initial = InitialStates::<Value> {
+        let initial = InitialStates::<RuntimeValue> {
             contract_state: state,
-            initial_private_state: Value::Null,
+            initial_private_state: RuntimeValue::Null,
             zswap_chain_state_bytes: Vec::new(),
             ledger_parameters_bytes: Vec::new(),
         };
@@ -559,9 +562,9 @@ mod tests {
     #[tokio::test]
     async fn serialized_call_tx_roundtrips_through_tagged_deserialize() {
         let (executable, state) = counter_executable_and_state().await;
-        let initial = InitialStates::<Value> {
+        let initial = InitialStates::<RuntimeValue> {
             contract_state: state,
-            initial_private_state: Value::Null,
+            initial_private_state: RuntimeValue::Null,
             zswap_chain_state_bytes: Vec::new(),
             ledger_parameters_bytes: Vec::new(),
         };

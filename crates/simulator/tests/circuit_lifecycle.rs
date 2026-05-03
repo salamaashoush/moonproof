@@ -8,7 +8,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use serde_json::Value;
+use moonproof_runtime_ir::RuntimeValue as Value;
 
 use moonproof_runtime::providers::{FileSystemZkConfigProvider, ZkConfigProvider};
 use moonproof_runtime::types::CircuitId;

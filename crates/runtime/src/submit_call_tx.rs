@@ -25,6 +25,7 @@ use rand::{CryptoRng, Rng};
 
 use crate::error::{ContractRuntimeError, ContractsError, Result};
 use crate::ir::witnesses::Witnesses;
+use moonproof_runtime_ir::RuntimeValue;
 use crate::ir_executable::IrExecutable;
 use crate::providers::{PrivateStateProvider, Providers};
 use crate::submit_tx::{submit_tx, SubmitTxOptions};
@@ -64,7 +65,7 @@ pub struct SubmitCallTxOptions {
     /// persisted on success. If either is `None`, no state is
     /// persisted — matches TS's "only persist when both id and
     /// provider are present" behaviour.
-    pub serialize_next_private_state: Option<PrivateStateSerializer<serde_json::Value>>,
+    pub serialize_next_private_state: Option<PrivateStateSerializer<RuntimeValue>>,
     /// Optional pre-submit hook.  See [`PreSubmitTxHook`].
     pub pre_submit: Option<PreSubmitTxHook>,
 }
@@ -121,12 +122,11 @@ pub async fn submit_call_tx<W, R, C>(
     executable: &IrExecutable<W>,
     providers: &C,
     options: SubmitCallTxOptions,
-    tx_ctx: Option<&Arc<TransactionContextImpl<serde_json::Value, serde_json::Value>>>,
-) -> Result<CallTxOutcome<serde_json::Value, serde_json::Value>>
+    tx_ctx: Option<&Arc<TransactionContextImpl<RuntimeValue, RuntimeValue>>>,
+) -> Result<CallTxOutcome<RuntimeValue, RuntimeValue>>
 where
     W: Witnesses + 'static,
     R: Rng + CryptoRng,
-    serde_json::Value: Clone + Send + Sync + 'static,
     C: Providers + ?Sized,
 {
     let circuit_id = options.unproven.circuit_id.clone();
@@ -192,7 +192,7 @@ pub async fn submit_call_tx_async<W, R, C>(
     executable: &IrExecutable<W>,
     providers: &C,
     options: SubmitCallTxOptions,
-) -> Result<SubmittedCallTx<serde_json::Value, serde_json::Value>>
+) -> Result<SubmittedCallTx<RuntimeValue, RuntimeValue>>
 where
     W: Witnesses + 'static,
     R: Rng + CryptoRng,
@@ -222,8 +222,8 @@ mod tests {
     };
     use crate::types::{CircuitId, TxStatus};
     use crate::unproven_call_tx::UnprovenCallTxOptions;
+    use moonproof_runtime_ir::RuntimeValue as Value;
     use rand::SeedableRng;
-    use serde_json::Value;
 
     #[test]
     fn options_compile_for_stateless_executable() {
@@ -255,7 +255,7 @@ mod tests {
     ) -> midnight_onchain_runtime::state::ContractState<midnight_storage::db::InMemoryDB> {
         let executable = counter_ir_executable().await;
         let ctor = crate::executable::ConstructorContext {
-            initial_private_state: Value::Null,
+            initial_private_state: moonproof_runtime_ir::RuntimeValue::Null,
             initial_zswap_local_state: crate::utils::zswap_utils::CompactZswapLocalState::empty(
                 crate::types::CoinPublicKey([0u8; 32]),
             ),
@@ -264,7 +264,7 @@ mod tests {
                 .unwrap(),
         };
         executable
-            .initialize(ctor, Value::Null)
+            .initialize(ctor, moonproof_runtime_ir::RuntimeValue::Null)
             .await
             .unwrap()
             .initial_contract_state

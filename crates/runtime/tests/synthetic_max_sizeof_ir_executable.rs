@@ -60,27 +60,27 @@ async fn ir_executable_synthetic_max_sizeof_peek_runs_list_head() {
     let exec = IrExecutable::from_path(ir_path(), Arc::new(NoWitnesses))
         .expect("synthetic_max_sizeof IR loads");
     let ctor_ctx = ConstructorContext {
-        initial_private_state: serde_json::Value::Null,
+        initial_private_state: moonproof_runtime_ir::RuntimeValue::Null,
         initial_zswap_local_state: CompactZswapLocalState::empty(dummy_coin_public_key()),
         coin_public_key: dummy_coin_public_key(),
         signing_key: dummy_signing_key(),
     };
     let init = exec
-        .initialize(ctor_ctx, serde_json::Value::Null)
+        .initialize(ctor_ctx, moonproof_runtime_ir::RuntimeValue::Null)
         .await
         .expect("synthetic_max_sizeof initialize succeeds");
 
     let call_ctx = CircuitCallContext {
         contract_address: dummy_contract_address(),
         contract_state: init.initial_contract_state,
-        private_state: serde_json::Value::Null,
+        private_state: moonproof_runtime_ir::RuntimeValue::Null,
         ledger_parameters: INITIAL_PARAMETERS.clone(),
         coin_public_key: dummy_coin_public_key(),
         tblock: Timestamp::from_secs(0),
     };
 
     let result = exec
-        .execute_circuit("peek", call_ctx, serde_json::Value::Null)
+        .execute_circuit("peek", call_ctx, moonproof_runtime_ir::RuntimeValue::Null)
         .await
         .expect("peek executes without Unimplemented (max-sizeof + add arms in scope)");
 
@@ -99,12 +99,12 @@ async fn ir_executable_synthetic_max_sizeof_peek_runs_list_head() {
         .expect("Maybe<Uint<64>> decodes as a JSON object");
     let is_some = obj
         .get("is_some")
-        .and_then(serde_json::Value::as_bool)
+        .and_then(moonproof_runtime_ir::RuntimeValue::as_bool)
         .expect("Maybe.is_some is a Boolean");
     assert!(is_some, "queue had two entries; head should be Some(...)");
     let value = obj
         .get("value")
-        .and_then(serde_json::Value::as_u64)
+        .and_then(moonproof_runtime_ir::RuntimeValue::as_u64)
         .expect("Maybe.value is decodable as u64");
     assert_eq!(value, 2, "head() returns the most-recent pushFront (=2)");
 }

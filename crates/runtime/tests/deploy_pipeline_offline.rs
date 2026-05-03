@@ -28,7 +28,7 @@ use midnight_ledger::verify::WellFormedStrictness;
 use midnight_storage::db::InMemoryDB;
 use rand::rngs::StdRng;
 use rand::SeedableRng;
-use serde_json::Value;
+use moonproof_runtime_ir::RuntimeValue as Value;
 
 use moonproof_runtime::executable::ConstructorContext;
 use moonproof_runtime::providers::{FileSystemZkConfigProvider, ZkConfigProvider};

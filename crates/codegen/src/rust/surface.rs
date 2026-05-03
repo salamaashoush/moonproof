@@ -8,6 +8,7 @@ use quote::quote;
 use moonproof_codegen_core::{BindingKind, RustBinding, TypedContractIR};
 use moonproof_runtime_ir::ir::{CircuitBody, LedgerField, TypeDescriptor};
 
+use crate::rust::atom_walker::walk_descriptor;
 use crate::rust::error::{Result, RustEmitError};
 use crate::rust::naming::{ident, to_snake_case, ty_from_str};
 
@@ -654,7 +655,7 @@ fn emit_ledger_reader(typed: &TypedContractIR) -> Result<TokenStream> {
 
     let mut field_methods = Vec::new();
     for (idx, f) in typed.runtime_ir.ledger.iter().enumerate() {
-        field_methods.push(emit_one_ledger_field(idx, f)?);
+        field_methods.push(emit_one_ledger_field(idx, f, typed)?);
     }
 
     let doc = format!(
@@ -674,38 +675,188 @@ fn emit_ledger_reader(typed: &TypedContractIR) -> Result<TokenStream> {
     })
 }
 
-fn emit_one_ledger_field(index: usize, f: &LedgerField) -> Result<TokenStream> {
+fn emit_one_ledger_field(
+    index: usize,
+    f: &LedgerField,
+    typed: &TypedContractIR,
+) -> Result<TokenStream> {
     let name = ident(&to_snake_case(&f.name));
-    // The IR's LedgerField uses `#[serde(flatten)]` for storage, so
-    // the runtime-ir.cbor's `"storage": "Counter"` deserializes into
-    // a JSON object `{"storage": "Counter"}` rather than the bare
-    // string.  Object-shaped storage descriptors (e.g.
-    // `{"storage": "Cell", "type-descriptor": ...}`) likewise carry
-    // the discriminant under the `storage` key.
-    let storage = match &f.storage {
-        ::serde_json::Value::Object(o) => o
-            .get("storage")
-            .and_then(|v| v.as_str())
-            .map(|s| s.to_owned())
-            .unwrap_or_else(|| "Unknown".to_owned()),
-        ::serde_json::Value::String(s) => s.clone(),
-        other => other.to_string(),
-    };
+    let storage = parse_storage_kind(&f.storage);
     let idx_lit = Literal::usize_unsuffixed(index);
+    let field_lit = Literal::string(&f.name);
     let doc = format!(
         "Read the `{}` ledger field.  Storage shape: `{}`.",
         f.name, storage
     );
 
+    let provider_call = quote! {
+        self.handle.providers.as_ref(),
+        self.handle.address(),
+        #idx_lit,
+    };
+    let wrap_decode_err = quote! {
+        |e| ContractRuntimeError::Provider {
+            provider: "codegen-rust",
+            message: format!("decoding ledger field `{}`: {e}", #field_lit),
+        }
+    };
+
     match storage.as_str() {
         "Counter" => Ok(quote! {
             #[doc = #doc]
             pub async fn #name(&self) -> ::std::result::Result<u64, ContractRuntimeError> {
-                codegen_support::read_counter_field(
-                    self.handle.providers.as_ref(),
-                    self.handle.address(),
-                    #idx_lit,
-                ).await
+                let buf = ledger::read_counter_atoms(#provider_call).await?;
+                let mut cur = AtomCursor::new(&buf.atoms);
+                let __out: u64 = cur.decode_uint::<u64>(8).map_err(#wrap_decode_err)?;
+                cur.finish().map_err(#wrap_decode_err)?;
+                Ok(__out)
+            }
+        }),
+        "Cell" => {
+            let descriptor = parse_inner_descriptor(&f.storage, "type", &f.name)?;
+            let walk = walk_descriptor(&descriptor, typed)?;
+            let ty = walk.rust_type;
+            let expr = walk.decode_expr;
+            Ok(quote! {
+                #[doc = #doc]
+                pub async fn #name(&self) -> ::std::result::Result<#ty, ContractRuntimeError> {
+                    let buf = ledger::read_cell_atoms(#provider_call).await?;
+                    let mut cur = AtomCursor::new(&buf.atoms);
+                    let __out: #ty = (|| -> ::std::result::Result<#ty, compact_rt::DecodeError> {
+                        Ok(#expr)
+                    })().map_err(#wrap_decode_err)?;
+                    cur.finish().map_err(#wrap_decode_err)?;
+                    Ok(__out)
+                }
+            })
+        }
+        "Map" => {
+            let key_desc = parse_inner_descriptor(&f.storage, "key", &f.name)?;
+            let val_desc = parse_inner_descriptor(&f.storage, "value", &f.name)?;
+            let key_walk = walk_descriptor(&key_desc, typed)?;
+            let val_walk = walk_descriptor(&val_desc, typed)?;
+            let key_ty = key_walk.rust_type;
+            let key_expr = key_walk.decode_expr;
+            let val_ty = val_walk.rust_type;
+            let val_expr = val_walk.decode_expr;
+            Ok(quote! {
+                #[doc = #doc]
+                pub async fn #name(
+                    &self,
+                ) -> ::std::result::Result<
+                    compact_rt::CompactMap<#key_ty, #val_ty>,
+                    ContractRuntimeError,
+                > {
+                    let entries = ledger::read_map_atoms(#provider_call).await?;
+                    let mut __map = ::std::collections::BTreeMap::new();
+                    for (k_buf, v_buf) in &entries {
+                        let mut cur = AtomCursor::new(&k_buf.atoms);
+                        let __key: #key_ty = (|| -> ::std::result::Result<#key_ty, compact_rt::DecodeError> {
+                            Ok(#key_expr)
+                        })().map_err(#wrap_decode_err)?;
+                        cur.finish().map_err(#wrap_decode_err)?;
+                        let mut cur = AtomCursor::new(&v_buf.atoms);
+                        let __value: #val_ty = (|| -> ::std::result::Result<#val_ty, compact_rt::DecodeError> {
+                            Ok(#val_expr)
+                        })().map_err(#wrap_decode_err)?;
+                        cur.finish().map_err(#wrap_decode_err)?;
+                        __map.insert(__key, __value);
+                    }
+                    Ok(compact_rt::CompactMap::new(__map))
+                }
+            })
+        }
+        "Set" => {
+            let descriptor = parse_inner_descriptor(&f.storage, "type", &f.name)?;
+            let walk = walk_descriptor(&descriptor, typed)?;
+            let ty = walk.rust_type;
+            let expr = walk.decode_expr;
+            Ok(quote! {
+                #[doc = #doc]
+                pub async fn #name(
+                    &self,
+                ) -> ::std::result::Result<
+                    compact_rt::CompactSet<#ty>,
+                    ContractRuntimeError,
+                > {
+                    let entries = ledger::read_set_atoms(#provider_call).await?;
+                    let mut __vec: ::std::vec::Vec<#ty> =
+                        ::std::vec::Vec::with_capacity(entries.len());
+                    for buf in &entries {
+                        let mut cur = AtomCursor::new(&buf.atoms);
+                        let __item: #ty = (|| -> ::std::result::Result<#ty, compact_rt::DecodeError> {
+                            Ok(#expr)
+                        })().map_err(#wrap_decode_err)?;
+                        cur.finish().map_err(#wrap_decode_err)?;
+                        __vec.push(__item);
+                    }
+                    Ok(compact_rt::CompactSet::new(__vec))
+                }
+            })
+        }
+        "List" => {
+            let descriptor = parse_inner_descriptor(&f.storage, "type", &f.name)?;
+            let walk = walk_descriptor(&descriptor, typed)?;
+            let ty = walk.rust_type;
+            let expr = walk.decode_expr;
+            Ok(quote! {
+                #[doc = #doc]
+                pub async fn #name(
+                    &self,
+                ) -> ::std::result::Result<
+                    compact_rt::CompactList<#ty>,
+                    ContractRuntimeError,
+                > {
+                    let entries = ledger::read_list_atoms(#provider_call).await?;
+                    let mut __vec: ::std::vec::Vec<#ty> =
+                        ::std::vec::Vec::with_capacity(entries.len());
+                    for buf in &entries {
+                        let mut cur = AtomCursor::new(&buf.atoms);
+                        let __item: #ty = (|| -> ::std::result::Result<#ty, compact_rt::DecodeError> {
+                            Ok(#expr)
+                        })().map_err(#wrap_decode_err)?;
+                        cur.finish().map_err(#wrap_decode_err)?;
+                        __vec.push(__item);
+                    }
+                    Ok(compact_rt::CompactList::new(__vec))
+                }
+            })
+        }
+        "MerkleTree" => Ok(quote! {
+            #[doc = #doc]
+            pub async fn #name(
+                &self,
+            ) -> ::std::result::Result<
+                compact_rt::CompactMerkleTreeView,
+                ContractRuntimeError,
+            > {
+                let snap = ledger::read_merkle_tree_atoms(#provider_call).await?;
+                Ok(compact_rt::CompactMerkleTreeView {
+                    root: ::hex::encode(&snap.root),
+                    height: snap.height,
+                })
+            }
+        }),
+        "HistoricMerkleTree" => Ok(quote! {
+            #[doc = #doc]
+            pub async fn #name(
+                &self,
+            ) -> ::std::result::Result<
+                compact_rt::CompactHistoricMerkleTreeView,
+                ContractRuntimeError,
+            > {
+                let snap = ledger::read_historic_merkle_tree_atoms(#provider_call).await?;
+                let history = snap.history.iter().map(|s| compact_rt::CompactMerkleTreeView {
+                    root: ::hex::encode(&s.root),
+                    height: s.height,
+                }).collect();
+                Ok(compact_rt::CompactHistoricMerkleTreeView {
+                    live: compact_rt::CompactMerkleTreeView {
+                        root: ::hex::encode(&snap.live.root),
+                        height: snap.live.height,
+                    },
+                    history,
+                })
             }
         }),
         other => Err(RustEmitError::UnsupportedLedgerStorage {
@@ -713,6 +864,35 @@ fn emit_one_ledger_field(index: usize, f: &LedgerField) -> Result<TokenStream> {
             storage: other.to_owned(),
         }),
     }
+}
+
+fn parse_storage_kind(storage: &::serde_json::Value) -> String {
+    match storage {
+        ::serde_json::Value::Object(o) => o
+            .get("storage")
+            .and_then(|v| v.as_str())
+            .map(str::to_owned)
+            .unwrap_or_else(|| "Unknown".to_owned()),
+        ::serde_json::Value::String(s) => s.clone(),
+        other => other.to_string(),
+    }
+}
+
+fn parse_inner_descriptor(
+    storage: &::serde_json::Value,
+    key: &str,
+    field: &str,
+) -> Result<TypeDescriptor> {
+    let raw = storage.get(key).ok_or_else(|| {
+        RustEmitError::Core(moonproof_codegen_core::CodegenError::Other(format!(
+            "ledger field `{field}` storage shape missing `{key}` descriptor"
+        )))
+    })?;
+    serde_json::from_value(raw.clone()).map_err(|e| {
+        RustEmitError::Core(moonproof_codegen_core::CodegenError::Other(format!(
+            "parsing `{key}` descriptor for ledger field `{field}`: {e}"
+        )))
+    })
 }
 
 // ---------------------------------------------------------------------------

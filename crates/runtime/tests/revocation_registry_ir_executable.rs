@@ -12,7 +12,11 @@ use midnight_coin_structure::contract::ContractAddress;
 use moonproof_runtime::executable::{CircuitCallContext, ConstructorContext};
 use moonproof_runtime::utils::zswap_utils::CompactZswapLocalState;
 use moonproof_runtime::{IrDriverError, IrExecutable, Witnesses};
-use serde_json::{json, Value};
+use moonproof_runtime_ir::RuntimeValue as Value;
+/// Test-local helper: build a RuntimeValue via JSON literal syntax.
+macro_rules! rv {
+    ($($t:tt)*) => { ::moonproof_runtime_ir::RuntimeValue::from(::serde_json::json!($($t)*)) };
+}
 
 #[derive(Debug)]
 struct RevocationRegistryWitnesses {
@@ -28,7 +32,7 @@ impl Witnesses for RevocationRegistryWitnesses {
     ) -> Result<moonproof_runtime::witnesses::WitnessResult, IrDriverError> {
         match witness_name {
             "ownPublicKey" => Ok(moonproof_runtime::witnesses::WitnessResult {
-                observed: json!({ "bytes": self.own_pk.clone() }),
+                observed: rv!({ "bytes": self.own_pk.clone() }),
                 next_private_state: private_state.clone(),
             }),
             other => Err(IrDriverError::Witness(format!(
@@ -74,7 +78,7 @@ fn ctor_ctx() -> ConstructorContext {
 }
 
 fn caller_owner_either() -> Value {
-    json!({
+    rv!({
         "is_left": true,
         "left": { "bytes": caller_pk_hex() },
         "right": { "bytes": "00".repeat(32) },
@@ -144,7 +148,7 @@ async fn ir_executable_revoke_inserts_into_set_and_advances_counter() {
         .execute_circuit(
             "revoke",
             call_ctx,
-            serde_json::json!({
+            rv!({
                 "rootHash": "ab".repeat(32),
                 "issuerKeyHash": "cd".repeat(32),
                 "reason": hex::encode(b"key-compromise"),

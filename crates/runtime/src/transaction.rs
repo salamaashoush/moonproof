@@ -474,7 +474,7 @@ mod tests {
     async fn fresh_contract_state() -> ContractState<InMemoryDB> {
         let executable = counter_ir_executable().await;
         let ctor = crate::executable::ConstructorContext {
-            initial_private_state: Value::Null,
+            initial_private_state: moonproof_runtime_ir::RuntimeValue::Null,
             initial_zswap_local_state: crate::utils::zswap_utils::CompactZswapLocalState::empty(
                 crate::types::CoinPublicKey([0u8; 32]),
             ),
@@ -483,7 +483,7 @@ mod tests {
                 .unwrap(),
         };
         executable
-            .initialize(ctor, Value::Null)
+            .initialize(ctor, moonproof_runtime_ir::RuntimeValue::Null)
             .await
             .unwrap()
             .initial_contract_state

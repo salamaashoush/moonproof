@@ -39,7 +39,7 @@ use midnight_base_crypto::time::Timestamp;
 use midnight_coin_structure::contract::ContractAddress;
 use midnight_onchain_runtime::state::ContractState;
 use midnight_storage::db::InMemoryDB;
-use serde_json::Value;
+use moonproof_runtime_ir::RuntimeValue as Value;
 
 use moonproof_runtime::types::CoinPublicKey;
 use moonproof_runtime::utils::zswap_utils::CompactZswapLocalState;

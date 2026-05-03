@@ -27,7 +27,11 @@ use midnight_ledger::verify::WellFormedStrictness;
 use midnight_storage::db::InMemoryDB;
 use rand::rngs::StdRng;
 use rand::SeedableRng;
-use serde_json::{json, Value};
+use moonproof_runtime_ir::RuntimeValue as Value;
+/// Test-local helper: build a RuntimeValue via JSON literal syntax.
+macro_rules! rv {
+    ($($t:tt)*) => { ::moonproof_runtime_ir::RuntimeValue::from(::serde_json::json!($($t)*)) };
+}
 
 use moonproof_runtime::executable::ConstructorContext;
 use moonproof_runtime::providers::{FileSystemZkConfigProvider, ZkConfigProvider};
@@ -148,7 +152,7 @@ async fn ir_executable_for_fixture(fixture_name: &str) -> IrExecutable<NoopWitne
 }
 
 fn caller_owner_either(pk_hex: &str) -> Value {
-    json!({
+    rv!({
         "is_left": true,
         "left": { "bytes": pk_hex },
         "right": { "bytes": "00".repeat(32) },

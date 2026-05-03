@@ -46,6 +46,31 @@ pub fn sha256_file_hex(path: &Path) -> io::Result<String> {
     Ok(crate::hex::to_hex(&sha256_file(path)?))
 }
 
+/// Hash a directory's flat file contents in name-sorted order.
+/// Empty / missing dirs hash to the empty string. Each entry is
+/// folded as `<filename>:<bytes>\n` so reorderings on disk don't
+/// change the digest. Used by deployment-cache reconciliation
+/// (matches `moonproof deploy --resume`'s manifest-hash check) +
+/// any caller that needs a stable identity for a `keys/` /
+/// `zkir/` directory.
+pub fn sha256_dir(path: &Path) -> io::Result<String> {
+    if !path.exists() {
+        return Ok(String::new());
+    }
+    let mut h = Sha256Builder::new();
+    let mut entries: Vec<_> = std::fs::read_dir(path)?.filter_map(|e| e.ok()).collect();
+    entries.sort_by_key(std::fs::DirEntry::file_name);
+    for e in entries {
+        let bytes = std::fs::read(e.path())?;
+        h = h
+            .add(e.file_name().to_string_lossy().as_bytes())
+            .add(b":")
+            .add(&bytes)
+            .add(b"\n");
+    }
+    Ok(h.finalize_hex())
+}
+
 /// Multi-update SHA-256 builder. Use when the hash semantics require
 /// multiple buffers (namespace prefixes, separators, multi-field
 /// derivation):

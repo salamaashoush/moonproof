@@ -11,6 +11,6 @@ pub mod hex;
 pub mod state;
 
 pub use events::{EventBus, DEFAULT_CAPACITY};
-pub use hash::{sha256, sha256_file, sha256_file_hex, sha256_hex, Sha256Builder};
+pub use hash::{sha256, sha256_dir, sha256_file, sha256_file_hex, sha256_hex, Sha256Builder};
 pub use hex::{is_hex, parse_hex, parse_hex_n, to_hex, to_hex_prefixed, HexError};
 pub use state::StateCell;

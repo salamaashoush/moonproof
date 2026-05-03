@@ -57,8 +57,13 @@ pub fn emit(typed: &TypedContractIR) -> Result<EmittedContract> {
     )
     .map_err(|e| TsEmitError::Render(e.to_string()))?;
 
-    writeln!(s, "\nimport type {{ DeployedFromIr }} from \"@moonproof/native-runtime\";\n")
+    writeln!(s, "\nimport type {{ DeployedFromIr }} from \"@moonproof/native-runtime\";")
         .map_err(|e| TsEmitError::Render(e.to_string()))?;
+    writeln!(
+        s,
+        "import {{ AtomCursor, CompactMap, CompactSet, CompactList, CompactMerkleTreeView, CompactHistoricMerkleTreeView }} from \"@moonproof/codegen-ts-rt\";\n"
+    )
+    .map_err(|e| TsEmitError::Render(e.to_string()))?;
 
     // ----- consts -----
     writeln!(s, "export const CONTRACT_NAME = \"{name}\" as const;")
@@ -152,17 +157,31 @@ pub fn emit(typed: &TypedContractIR) -> Result<EmittedContract> {
     .map_err(|e| TsEmitError::Render(e.to_string()))?;
 
     for c in ir.circuits.iter().filter(|c| c.exported && c.proof) {
-        let args = c
+        let mut params: Vec<String> = c
             .arguments
             .iter()
             .map(|a| format!("{}: {}", a.name, descriptor_ts(&a.arg_type)))
-            .collect::<Vec<_>>()
-            .join(", ");
-        let arg_array = if c.arguments.is_empty() {
-            "null".to_owned()
+            .collect();
+        // Last positional: the NAPI `CallFromIrOptions` bundle the
+        // host needs to pass for `current_time_secs` / `network_id`
+        // / etc. Keep it required so emitted code matches the NAPI
+        // signature.
+        let import_call_options =
+            "import type { CallFromIrOptions } from \"@moonproof/native-runtime\";";
+        if !s.contains(import_call_options) {
+            // The header printed the type imports earlier; we splice
+            // CallFromIrOptions in as well by writing a dedicated
+            // line. Idempotent across loop iterations via the
+            // contains-guard.
+            s.insert_str(0, &format!("{import_call_options}\n"));
+        }
+        params.push("options: CallFromIrOptions".to_owned());
+        let params_str = params.join(", ");
+        let args_payload = if c.arguments.is_empty() {
+            "JSON.stringify([])".to_owned()
         } else {
             format!(
-                "[{}]",
+                "JSON.stringify([{}])",
                 c.arguments
                     .iter()
                     .map(|a| a.name.clone())
@@ -172,19 +191,14 @@ pub fn emit(typed: &TypedContractIR) -> Result<EmittedContract> {
         };
         writeln!(
             s,
-            "  async {n}({args}): Promise<unknown> {{\n    return await this.inner.call(\"{n}\", {arg_array});\n  }}\n",
+            "  async {n}({params_str}): Promise<unknown> {{\n    return await this.inner.call(\"{n}\", {args_payload}, options);\n  }}\n",
             n = c.name
         )
         .map_err(|e| TsEmitError::Render(e.to_string()))?;
     }
 
-    for f in ir.ledger.iter().filter(|f| f.exported) {
-        writeln!(
-            s,
-            "  async {n}(): Promise<unknown> {{\n    return await this.inner.queryLedgerField(\"{n}\");\n  }}\n",
-            n = f.name
-        )
-        .map_err(|e| TsEmitError::Render(e.to_string()))?;
+    for (idx, f) in ir.ledger.iter().enumerate().filter(|(_, f)| f.exported) {
+        emit_ledger_field_method(&mut s, idx, f)?;
     }
 
     writeln!(s, "}}").map_err(|e| TsEmitError::Render(e.to_string()))?;
@@ -199,6 +213,172 @@ pub fn emit(typed: &TypedContractIR) -> Result<EmittedContract> {
 
 // --- helpers ---------------------------------------------------------
 
+fn emit_ledger_field_method(
+    s: &mut String,
+    idx: usize,
+    f: &moonproof_runtime_ir::ir::LedgerField,
+) -> Result<()> {
+    let name = &f.name;
+    let storage = parse_storage_kind(&f.storage);
+    match storage.as_str() {
+        "Counter" => writeln!(
+            s,
+            "  async {name}(): Promise<bigint> {{\n    \
+             const buf = await this.inner.readCounterAtoms({idx});\n    \
+             const cur = new AtomCursor(buf);\n    \
+             const out = cur.decodeUint(8);\n    \
+             cur.finish();\n    \
+             return out;\n  \
+             }}\n"
+        )
+        .map_err(|e| TsEmitError::Render(e.to_string()))?,
+        "Cell" => {
+            let descriptor = parse_inner_descriptor(&f.storage, "type", name)?;
+            let walk = crate::ts_atom_walker::walk_descriptor(&descriptor)?;
+            let ty = walk.ts_type;
+            let expr = walk.decode_expr;
+            writeln!(
+                s,
+                "  async {name}(): Promise<{ty}> {{\n    \
+                 const buf = await this.inner.readCellAtoms({idx});\n    \
+                 const cur = new AtomCursor(buf);\n    \
+                 const out = {expr};\n    \
+                 cur.finish();\n    \
+                 return out;\n  \
+                 }}\n"
+            )
+            .map_err(|e| TsEmitError::Render(e.to_string()))?;
+        }
+        "Map" => {
+            let key_desc = parse_inner_descriptor(&f.storage, "key", name)?;
+            let val_desc = parse_inner_descriptor(&f.storage, "value", name)?;
+            let key_walk = crate::ts_atom_walker::walk_descriptor(&key_desc)?;
+            let val_walk = crate::ts_atom_walker::walk_descriptor(&val_desc)?;
+            writeln!(
+                s,
+                "  async {name}(): Promise<CompactMap<{kt}, {vt}>> {{\n    \
+                 const entries = await this.inner.readMapAtoms({idx});\n    \
+                 const __pairs: [{kt}, {vt}][] = [];\n    \
+                 for (const e of entries) {{\n      \
+                   {{ const cur = new AtomCursor(e.key); const __k = {kx}; cur.finish();\n        \
+                       const cur2 = new AtomCursor(e.value); const __v = (cur2.remaining() === 0 ? null : (() => {{ const cur = cur2; return {vx}; }})()); if (cur2.remaining() !== 0) cur2.finish();\n        \
+                       __pairs.push([__k, __v as {vt}]); }}\n    \
+                 }}\n    \
+                 return new CompactMap(__pairs);\n  \
+                 }}\n",
+                kt = key_walk.ts_type,
+                kx = key_walk.decode_expr,
+                vt = val_walk.ts_type,
+                vx = val_walk.decode_expr,
+            )
+            .map_err(|e| TsEmitError::Render(e.to_string()))?;
+        }
+        "Set" => {
+            let descriptor = parse_inner_descriptor(&f.storage, "type", name)?;
+            let walk = crate::ts_atom_walker::walk_descriptor(&descriptor)?;
+            let ty = walk.ts_type;
+            let expr = walk.decode_expr;
+            writeln!(
+                s,
+                "  async {name}(): Promise<CompactSet<{ty}>> {{\n    \
+                 const entries = await this.inner.readSetAtoms({idx});\n    \
+                 const __out: {ty}[] = [];\n    \
+                 for (const atoms of entries) {{\n      \
+                   const cur = new AtomCursor(atoms); __out.push({expr}); cur.finish();\n    \
+                 }}\n    \
+                 return new CompactSet(__out);\n  \
+                 }}\n"
+            )
+            .map_err(|e| TsEmitError::Render(e.to_string()))?;
+        }
+        "List" => {
+            let descriptor = parse_inner_descriptor(&f.storage, "type", name)?;
+            let walk = crate::ts_atom_walker::walk_descriptor(&descriptor)?;
+            let ty = walk.ts_type;
+            let expr = walk.decode_expr;
+            writeln!(
+                s,
+                "  async {name}(): Promise<CompactList<{ty}>> {{\n    \
+                 const entries = await this.inner.readListAtoms({idx});\n    \
+                 const __out: {ty}[] = [];\n    \
+                 for (const atoms of entries) {{\n      \
+                   if (atoms.length === 0) continue;\n      \
+                   const cur = new AtomCursor(atoms); __out.push({expr}); cur.finish();\n    \
+                 }}\n    \
+                 return new CompactList(__out);\n  \
+                 }}\n"
+            )
+            .map_err(|e| TsEmitError::Render(e.to_string()))?;
+        }
+        "MerkleTree" => writeln!(
+            s,
+            "  async {name}(): Promise<CompactMerkleTreeView> {{\n    \
+             const snap = await this.inner.readMerkleTreeAtoms({idx});\n    \
+             return {{\n      \
+               root: () => Buffer.from(snap.root).toString('hex'),\n      \
+               height: () => snap.height,\n      \
+               isFull: () => false,\n    \
+             }};\n  \
+             }}\n"
+        )
+        .map_err(|e| TsEmitError::Render(e.to_string()))?,
+        "HistoricMerkleTree" => writeln!(
+            s,
+            "  async {name}(): Promise<CompactHistoricMerkleTreeView> {{\n    \
+             const snap = await this.inner.readHistoricMerkleTreeAtoms({idx});\n    \
+             const mkView = (s: {{ root: Uint8Array; height: number }}): CompactMerkleTreeView => ({{\n      \
+               root: () => Buffer.from(s.root).toString('hex'),\n      \
+               height: () => s.height,\n      \
+               isFull: () => false,\n    \
+             }});\n    \
+             const live = mkView(snap.live);\n    \
+             const history = snap.history.map(mkView);\n    \
+             return {{\n      \
+               live: () => live,\n      \
+               history: () => history,\n      \
+               checkRoot: (r: string) => live.root() === r || history.some(h => h.root() === r),\n    \
+             }};\n  \
+             }}\n"
+        )
+        .map_err(|e| TsEmitError::Render(e.to_string()))?,
+        other => {
+            return Err(TsEmitError::Render(format!(
+                "ledger field `{name}` has unsupported storage shape `{other}`"
+            )));
+        }
+    }
+    Ok(())
+}
+
+fn parse_storage_kind(storage: &serde_json::Value) -> String {
+    match storage {
+        serde_json::Value::Object(o) => o
+            .get("storage")
+            .and_then(|v| v.as_str())
+            .map(str::to_owned)
+            .unwrap_or_else(|| "Unknown".to_owned()),
+        serde_json::Value::String(s) => s.clone(),
+        other => other.to_string(),
+    }
+}
+
+fn parse_inner_descriptor(
+    storage: &serde_json::Value,
+    key: &str,
+    field: &str,
+) -> Result<TypeDescriptor> {
+    let raw = storage.get(key).ok_or_else(|| {
+        TsEmitError::Render(format!(
+            "ledger field `{field}` storage shape missing `{key}` descriptor"
+        ))
+    })?;
+    serde_json::from_value(raw.clone()).map_err(|e| {
+        TsEmitError::Render(format!(
+            "parsing `{key}` descriptor for ledger field `{field}`: {e}"
+        ))
+    })
+}
+
 fn capitalize(s: &str) -> String {
     let mut c = s.chars();
     match c.next() {
@@ -207,7 +387,7 @@ fn capitalize(s: &str) -> String {
     }
 }
 
-fn descriptor_ts(d: &TypeDescriptor) -> String {
+pub(crate) fn descriptor_ts(d: &TypeDescriptor) -> String {
     match d {
         TypeDescriptor::Boolean => "boolean".into(),
         TypeDescriptor::Field => "string".into(), // hex-encoded BLS scalar

@@ -57,8 +57,8 @@
 //! [`ChargedState`]: midnight_onchain_runtime::state::ChargedState
 
 pub mod call;
-pub mod codegen_support;
 pub mod deploy;
+pub mod ledger;
 pub mod deploy_contract;
 pub mod error;
 pub mod executable;

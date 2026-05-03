@@ -6,6 +6,11 @@ use moonproof_runtime::ir::descriptor::encode_literal;
 use moonproof_runtime_ir::ir::{Argument, IntLit, StructField, TypeDescriptor};
 use serde_json::json;
 
+/// Test-local helper: build a RuntimeValue via JSON literal syntax.
+macro_rules! rv {
+    ($($t:tt)*) => { ::moonproof_runtime_ir::RuntimeValue::from(::serde_json::json!($($t)*)) };
+}
+
 use super::{
     encode::{encode_argument, encode_arguments, render_signature, render_type, EncodeOptions},
     sentinels::NoSentinels,
@@ -42,31 +47,31 @@ fn pubkey_struct(name: &str) -> TypeDescriptor {
 fn boolean_accepts_short_forms() {
     let d = TypeDescriptor::Boolean;
     let n = NoSentinels;
-    assert_eq!(encode_argument(&d, "true", &n).unwrap(), json!(true));
-    assert_eq!(encode_argument(&d, "1", &n).unwrap(), json!(true));
-    assert_eq!(encode_argument(&d, "false", &n).unwrap(), json!(false));
-    assert_eq!(encode_argument(&d, "0", &n).unwrap(), json!(false));
-    assert_eq!(encode_argument(&d, "yes", &n).unwrap(), json!(true));
+    assert_eq!(encode_argument(&d, "true", &n).unwrap(), rv!(true));
+    assert_eq!(encode_argument(&d, "1", &n).unwrap(), rv!(true));
+    assert_eq!(encode_argument(&d, "false", &n).unwrap(), rv!(false));
+    assert_eq!(encode_argument(&d, "0", &n).unwrap(), rv!(false));
+    assert_eq!(encode_argument(&d, "yes", &n).unwrap(), rv!(true));
     assert!(encode_argument(&d, "maybe", &n).is_err());
-    encode_literal(&d, &json!(true)).unwrap();
+    encode_literal(&d, &rv!(true)).unwrap();
 }
 
 #[test]
 fn uint_accepts_dec_hex_and_unit_suffixes() {
     let d = uint(u128::from(u64::MAX));
     let n = NoSentinels;
-    assert_eq!(encode_argument(&d, "1000", &n).unwrap(), json!(1000u64));
-    assert_eq!(encode_argument(&d, "0xff", &n).unwrap(), json!(255u64));
-    assert_eq!(encode_argument(&d, "100k", &n).unwrap(), json!(100_000u64));
+    assert_eq!(encode_argument(&d, "1000", &n).unwrap(), rv!(1000u64));
+    assert_eq!(encode_argument(&d, "0xff", &n).unwrap(), rv!(255u64));
+    assert_eq!(encode_argument(&d, "100k", &n).unwrap(), rv!(100_000u64));
     assert_eq!(
         encode_argument(&d, "1.5M", &n).unwrap(),
-        json!(1_500_000u64)
+        rv!(1_500_000u64)
     );
     assert_eq!(
         encode_argument(&d, "1_000_000", &n).unwrap(),
-        json!(1_000_000u64)
+        rv!(1_000_000u64)
     );
-    encode_literal(&d, &json!(100_000u64)).unwrap();
+    encode_literal(&d, &rv!(100_000u64)).unwrap();
 }
 
 #[test]
@@ -74,7 +79,7 @@ fn uint_rejects_overflow() {
     let d = uint(255);
     let n = NoSentinels;
     assert!(encode_argument(&d, "1000", &n).is_err());
-    encode_literal(&d, &json!(255)).unwrap();
+    encode_literal(&d, &rv!(255)).unwrap();
 }
 
 #[test]
@@ -82,12 +87,12 @@ fn bytes_round_trip_through_encode_literal() {
     let d = bytes(32);
     let n = NoSentinels;
     let hex = "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20";
-    assert_eq!(encode_argument(&d, hex, &n).unwrap(), json!(hex));
+    assert_eq!(encode_argument(&d, hex, &n).unwrap(), rv!(hex));
     assert_eq!(
         encode_argument(&d, &format!("0x{hex}"), &n).unwrap(),
-        json!(hex)
+        rv!(hex)
     );
-    encode_literal(&d, &json!(hex)).unwrap();
+    encode_literal(&d, &rv!(hex)).unwrap();
 }
 
 #[test]
@@ -103,8 +108,8 @@ fn opaque_string_passes_through() {
         ts_type: "string".into(),
     };
     let n = NoSentinels;
-    assert_eq!(encode_argument(&d, "hello", &n).unwrap(), json!("hello"));
-    encode_literal(&d, &json!("hello")).unwrap();
+    assert_eq!(encode_argument(&d, "hello", &n).unwrap(), rv!("hello"));
+    encode_literal(&d, &rv!("hello")).unwrap();
 }
 
 #[test]
@@ -113,8 +118,8 @@ fn opaque_uint8array_strips_prefix() {
         ts_type: "Uint8Array".into(),
     };
     let n = NoSentinels;
-    assert_eq!(encode_argument(&d, "0xdead", &n).unwrap(), json!("dead"));
-    encode_literal(&d, &json!("dead")).unwrap();
+    assert_eq!(encode_argument(&d, "0xdead", &n).unwrap(), rv!("dead"));
+    encode_literal(&d, &rv!("dead")).unwrap();
 }
 
 #[test]
@@ -124,9 +129,9 @@ fn enum_accepts_variant_string() {
         elements: vec!["Red".into(), "Green".into(), "Blue".into()],
     };
     let n = NoSentinels;
-    assert_eq!(encode_argument(&d, "Green", &n).unwrap(), json!("Green"));
+    assert_eq!(encode_argument(&d, "Green", &n).unwrap(), rv!("Green"));
     assert!(encode_argument(&d, "Yellow", &n).is_err());
-    encode_literal(&d, &json!("Green")).unwrap();
+    encode_literal(&d, &rv!("Green")).unwrap();
 }
 
 #[test]
@@ -136,12 +141,12 @@ fn field_accepts_hex_and_decimal() {
     let hex = encode_argument(&d, "0x01", &n).unwrap();
     assert_eq!(
         hex,
-        json!("0100000000000000000000000000000000000000000000000000000000000000")
+        rv!("0100000000000000000000000000000000000000000000000000000000000000")
     );
     let dec = encode_argument(&d, "1234567890", &n).unwrap();
     let mut le = [0u8; 32];
     le[..16].copy_from_slice(&1234567890u128.to_le_bytes());
-    assert_eq!(dec, json!(hex::encode(le)));
+    assert_eq!(dec, rv!(hex::encode(le)));
 }
 
 // ---------------------------------------------------------------------------
@@ -153,7 +158,7 @@ fn struct_parses_inline_json() {
     let n = NoSentinels;
     let hex = "00".repeat(32);
     let v = encode_argument(&d, &format!(r#"{{"bytes":"{hex}"}}"#), &n).unwrap();
-    assert_eq!(v["bytes"], json!(hex));
+    assert_eq!(v.get("bytes"), Some(&rv!(hex)));
     encode_literal(&d, &v).unwrap();
 }
 
@@ -165,9 +170,9 @@ fn vector_parses_csv_and_json() {
     };
     let n = NoSentinels;
     let csv = encode_argument(&d, "1,2,3", &n).unwrap();
-    assert_eq!(csv, json!([1, 2, 3]));
+    assert_eq!(csv, rv!([1, 2, 3]));
     let json_form = encode_argument(&d, "[1,2,3]", &n).unwrap();
-    assert_eq!(json_form, json!([1, 2, 3]));
+    assert_eq!(json_form, rv!([1, 2, 3]));
     encode_literal(&d, &csv).unwrap();
 }
 
@@ -188,7 +193,7 @@ fn tuple_uses_array_form() {
     };
     let n = NoSentinels;
     let v = encode_argument(&d, "[3, true]", &n).unwrap();
-    assert_eq!(v, json!([3, true]));
+    assert_eq!(v, rv!([3, true]));
     encode_literal(&d, &v).unwrap();
 }
 
@@ -200,7 +205,7 @@ fn alias_unwraps_to_inner() {
     };
     let n = NoSentinels;
     let v = encode_argument(&d, "42", &n).unwrap();
-    assert_eq!(v, json!(42));
+    assert_eq!(v, rv!(42));
     encode_literal(&d, &v).unwrap();
 }
 
@@ -306,7 +311,7 @@ fn contract_arg_resolves_via_contract_sentinel() {
         circuits: Vec::new(),
     };
     let v = encode_argument(&d, "@contract:counter", &ctx).unwrap();
-    assert_eq!(v, json!("cc".repeat(32)));
+    assert_eq!(v, rv!("cc".repeat(32)));
 }
 
 // ---------------------------------------------------------------------------
@@ -352,7 +357,7 @@ fn arity_mismatch_is_an_error() {
 fn zero_arg_yields_null() {
     let n = NoSentinels;
     let v = encode_arguments(&[], &[], &n, &EncodeOptions::default()).unwrap();
-    assert_eq!(v, serde_json::Value::Null);
+    assert_eq!(v, moonproof_runtime_ir::RuntimeValue::Null);
 }
 
 #[test]
@@ -375,7 +380,7 @@ fn multi_arg_yields_array() {
         &EncodeOptions::default(),
     )
     .unwrap();
-    assert_eq!(v, json!([3, true]));
+    assert_eq!(v, rv!([3, true]));
 }
 
 // ---------------------------------------------------------------------------
@@ -409,16 +414,16 @@ fn struct_override_fills_named_struct_arg() {
     let mut options = EncodeOptions::default();
     options.struct_overrides.insert(
         "ShieldedCoinInfo".into(),
-        json!({
+        rv!({
             "nonce": "11".repeat(32),
             "color": "22".repeat(32),
             "value": 1000u64,
         }),
     );
     let v = encode_arguments(&descriptors, &[], &n, &options).unwrap();
-    assert_eq!(v["nonce"], json!("11".repeat(32)));
-    assert_eq!(v["color"], json!("22".repeat(32)));
-    assert_eq!(v["value"], json!(1000u64));
+    assert_eq!(v.get("nonce"), Some(&rv!("11".repeat(32))));
+    assert_eq!(v.get("color"), Some(&rv!("22".repeat(32))));
+    assert_eq!(v.get("value"), Some(&rv!(1000u64)));
 }
 
 #[test]
@@ -441,10 +446,10 @@ fn struct_override_short_circuits_arity_check() {
     let mut options = EncodeOptions::default();
     options
         .struct_overrides
-        .insert("ShieldedCoinInfo".into(), json!({}));
+        .insert("ShieldedCoinInfo".into(), rv!({}));
     // Only one positional needed since the first arg is auto-filled.
     let v = encode_arguments(&descriptors, &["500".into()], &n, &options).unwrap();
-    assert_eq!(v[1], json!(500u64));
+    assert_eq!(v.get(1usize), Some(&rv!(500u64)));
 }
 
 #[test]
@@ -461,5 +466,5 @@ fn field_override_fills_struct_field() {
         .insert("recipient.bytes".into(), "00".repeat(32));
     let initial_obj = format!(r#"{{"bytes":"{}"}}"#, "ff".repeat(32));
     let v = encode_arguments(&descriptors, &[initial_obj], &n, &options).unwrap();
-    assert_eq!(v["bytes"], json!("0".repeat(64)));
+    assert_eq!(v.get("bytes"), Some(&rv!("0".repeat(64))));
 }

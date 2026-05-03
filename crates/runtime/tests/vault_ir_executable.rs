@@ -6,6 +6,11 @@
 //! flow (sendShielded) plus the output flow (receiveShielded) of the
 //! shielded-coin kernel ops.
 
+
+macro_rules! rv {
+    ($($t:tt)*) => { ::moonproof_runtime_ir::RuntimeValue::from(::serde_json::json!($($t)*)) };
+}
+
 use std::sync::Arc;
 
 use midnight_base_crypto::hash::HashOutput;
@@ -25,13 +30,13 @@ impl Witnesses for VaultWitnesses {
     fn invoke(
         &self,
         witness_name: &str,
-        _args: &serde_json::Value,
-        private_state: &serde_json::Value,
+        _args: &moonproof_runtime_ir::RuntimeValue,
+        private_state: &moonproof_runtime_ir::RuntimeValue,
     ) -> Result<moonproof_runtime::witnesses::WitnessResult, IrDriverError> {
         match witness_name {
             "createZswapInput" | "createZswapOutput" => {
                 Ok(moonproof_runtime::witnesses::WitnessResult {
-                    observed: serde_json::Value::Array(Vec::new()),
+                    observed: moonproof_runtime_ir::RuntimeValue::Array(Vec::new()),
                     next_private_state: private_state.clone(),
                 })
             }
@@ -83,12 +88,12 @@ async fn ir_executable_vault_initialize_registers_both_circuits() {
     let init = exec
         .initialize(
             ConstructorContext {
-                initial_private_state: serde_json::Value::Null,
+                initial_private_state: moonproof_runtime_ir::RuntimeValue::Null,
                 initial_zswap_local_state: CompactZswapLocalState::empty(dummy_coin_public_key()),
                 coin_public_key: dummy_coin_public_key(),
                 signing_key: dummy_signing_key(),
             },
-            serde_json::Value::Null,
+            moonproof_runtime_ir::RuntimeValue::Null,
         )
         .await
         .expect("vault initialize succeeds");
@@ -106,17 +111,17 @@ async fn ir_executable_vault_deposit_executes_without_unimplemented() {
     let init = exec
         .initialize(
             ConstructorContext {
-                initial_private_state: serde_json::Value::Null,
+                initial_private_state: moonproof_runtime_ir::RuntimeValue::Null,
                 initial_zswap_local_state: CompactZswapLocalState::empty(dummy_coin_public_key()),
                 coin_public_key: dummy_coin_public_key(),
                 signing_key: dummy_signing_key(),
             },
-            serde_json::Value::Null,
+            moonproof_runtime_ir::RuntimeValue::Null,
         )
         .await
         .unwrap();
 
-    let coin = serde_json::json!({
+    let coin = rv!({
         "nonce": "11".repeat(32),
         "color": "22".repeat(32),
         "value": 1_000u64,
@@ -125,7 +130,7 @@ async fn ir_executable_vault_deposit_executes_without_unimplemented() {
     let call_ctx = CircuitCallContext {
         contract_address: dummy_contract_address(),
         contract_state: init.initial_contract_state,
-        private_state: serde_json::Value::Null,
+        private_state: moonproof_runtime_ir::RuntimeValue::Null,
         ledger_parameters: INITIAL_PARAMETERS.clone(),
         coin_public_key: dummy_coin_public_key(),
         tblock: Timestamp::from_secs(0),
@@ -146,18 +151,18 @@ async fn ir_executable_vault_withdraw_executes_without_unimplemented() {
     let init = exec
         .initialize(
             ConstructorContext {
-                initial_private_state: serde_json::Value::Null,
+                initial_private_state: moonproof_runtime_ir::RuntimeValue::Null,
                 initial_zswap_local_state: CompactZswapLocalState::empty(dummy_coin_public_key()),
                 coin_public_key: dummy_coin_public_key(),
                 signing_key: dummy_signing_key(),
             },
-            serde_json::Value::Null,
+            moonproof_runtime_ir::RuntimeValue::Null,
         )
         .await
         .unwrap();
 
     // withdraw takes 3 args: qcoin (struct), recipient (struct), value (uint128)
-    let args = serde_json::json!({
+    let args = rv!({
         "qcoin": {
             "nonce": "11".repeat(32),
             "color": "22".repeat(32),
@@ -171,7 +176,7 @@ async fn ir_executable_vault_withdraw_executes_without_unimplemented() {
     let call_ctx = CircuitCallContext {
         contract_address: dummy_contract_address(),
         contract_state: init.initial_contract_state,
-        private_state: serde_json::Value::Null,
+        private_state: moonproof_runtime_ir::RuntimeValue::Null,
         ledger_parameters: INITIAL_PARAMETERS.clone(),
         coin_public_key: dummy_coin_public_key(),
         tblock: Timestamp::from_secs(0),

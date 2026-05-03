@@ -12,6 +12,8 @@ moonproof-runtime = { workspace = true }
 moonproof-runtime-ir = { workspace = true }
 moonproof-codegen-core = { workspace = true }
 moonproof-config = { workspace = true }
+moonproof-utils = { workspace = true }
+chrono = { workspace = true }
 moonproof-session = { workspace = true }
 moonproof-wallet = { workspace = true }
 
@@ -24,6 +26,9 @@ moonproof-node-client = { workspace = true }
 moonproof-prover = { workspace = true }
 rand = { workspace = true }
 sha2 = { workspace = true }
+blake2b_simd = { workspace = true }
+base64 = { workspace = true }
+bech32 = { workspace = true }
 toml = { workspace = true }
 url = { workspace = true }
 
@@ -40,6 +45,11 @@ tokio = { workspace = true }
 # Line editor with persistent history file. Tab completion gets a
 # rustyline `Helper` impl wired in once the JS surface stabilises.
 rustyline = "14"
+
+# Syntax highlighting for the line being typed. Pure-Rust regex
+# (`regex-fancy`) avoids dragging in Oniguruma's C build. Default
+# syntax + theme bundles cover JavaScript out of the box.
+syntect = { version = "5.3", default-features = false, features = ["default-fancy"] }
 
 anyhow = { workspace = true }
 serde_json = { workspace = true }

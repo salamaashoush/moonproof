@@ -5,6 +5,11 @@
 //! fixture reaches: `vector->bytes`, `bytes->vector`, `bytes-ref`,
 //! `field->bytes`, and `cast-from-bytes` for non-`Field` targets.
 
+
+macro_rules! rv {
+    ($($t:tt)*) => { ::moonproof_runtime_ir::RuntimeValue::from(::serde_json::json!($($t)*)) };
+}
+
 use std::sync::Arc;
 
 use midnight_base_crypto::hash::HashOutput;
@@ -43,7 +48,7 @@ fn fresh_call_ctx(
     CircuitCallContext {
         contract_address: dummy_contract_address(),
         contract_state: state,
-        private_state: serde_json::Value::Null,
+        private_state: moonproof_runtime_ir::RuntimeValue::Null,
         ledger_parameters: INITIAL_PARAMETERS.clone(),
         coin_public_key: dummy_coin_public_key(),
         tblock: Timestamp::from_secs(0),
@@ -56,12 +61,12 @@ async fn loaded_executable() -> (IrExecutable<NoWitnesses>, InitializeResult) {
     let init = exec
         .initialize(
             ConstructorContext {
-                initial_private_state: serde_json::Value::Null,
+                initial_private_state: moonproof_runtime_ir::RuntimeValue::Null,
                 initial_zswap_local_state: CompactZswapLocalState::empty(dummy_coin_public_key()),
                 coin_public_key: dummy_coin_public_key(),
                 signing_key: dummy_signing_key(),
             },
-            serde_json::Value::Null,
+            moonproof_runtime_ir::RuntimeValue::Null,
         )
         .await
         .expect("synthetic_casts initialize");
@@ -97,7 +102,7 @@ async fn ir_executable_synthetic_casts_provable_circuits() {
 #[tokio::test]
 async fn ir_synthetic_casts_pack_vector_executes() {
     let (exec, init) = loaded_executable().await;
-    let xs = serde_json::json!([1u8, 2u8, 3u8, 4u8, 5u8, 6u8, 7u8, 8u8]);
+    let xs = rv!([1u8, 2u8, 3u8, 4u8, 5u8, 6u8, 7u8, 8u8]);
     let mut before = Vec::new();
     midnight_serialize::tagged_serialize(&init.initial_contract_state, &mut before).unwrap();
     let result = exec
@@ -120,7 +125,7 @@ async fn ir_synthetic_casts_pack_vector_executes() {
 #[tokio::test]
 async fn ir_synthetic_casts_unpack_to_vector_executes() {
     let (exec, init) = loaded_executable().await;
-    let bytes = serde_json::json!(hex::encode([
+    let bytes = rv!(hex::encode([
         0x10u8, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17
     ]));
     exec.execute_circuit(
@@ -137,7 +142,7 @@ async fn ir_synthetic_casts_field_to_bytes_executes() {
     let (exec, init) = loaded_executable().await;
     let mut le = [0u8; 32];
     le[0] = 42;
-    let f = serde_json::json!(hex::encode(le));
+    let f = rv!(hex::encode(le));
     exec.execute_circuit(
         "field_to_bytes_demo",
         fresh_call_ctx(init.initial_contract_state),
@@ -150,7 +155,7 @@ async fn ir_synthetic_casts_field_to_bytes_executes() {
 #[tokio::test]
 async fn ir_synthetic_casts_cast_bytes_to_uint_executes() {
     let (exec, init) = loaded_executable().await;
-    let bytes = serde_json::json!(hex::encode([0x01u8, 0x02, 0x03, 0x04]));
+    let bytes = rv!(hex::encode([0x01u8, 0x02, 0x03, 0x04]));
     exec.execute_circuit(
         "cast_bytes_to_uint",
         fresh_call_ctx(init.initial_contract_state),

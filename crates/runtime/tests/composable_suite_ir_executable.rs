@@ -7,6 +7,11 @@
 //! evidence the driver handles real-world contracts beyond the
 //! moonproof test fixtures.
 
+
+macro_rules! rv {
+    ($($t:tt)*) => { ::moonproof_runtime_ir::RuntimeValue::from(::serde_json::json!($($t)*)) };
+}
+
 use std::sync::Arc;
 
 use midnight_base_crypto::fab::AlignedValue;
@@ -27,20 +32,20 @@ impl Witnesses for GenericWitnesses {
     fn invoke(
         &self,
         witness_name: &str,
-        _args: &serde_json::Value,
-        private_state: &serde_json::Value,
+        _args: &moonproof_runtime_ir::RuntimeValue,
+        private_state: &moonproof_runtime_ir::RuntimeValue,
     ) -> Result<moonproof_runtime::witnesses::WitnessResult, IrDriverError> {
         let observed = match witness_name {
-            "tmpCallRand" => serde_json::Value::String("00".repeat(32)),
+            "tmpCallRand" => moonproof_runtime_ir::RuntimeValue::String("00".repeat(32)),
             // tmpDoCall declared `(coin): []` returns the empty tuple.
-            "tmpDoCall" => serde_json::Value::Array(Vec::new()),
+            "tmpDoCall" => moonproof_runtime_ir::RuntimeValue::Array(Vec::new()),
             // createZswapOutput / createZswapInput — host hooks; void.
-            "createZswapOutput" | "createZswapInput" => serde_json::Value::Array(Vec::new()),
+            "createZswapOutput" | "createZswapInput" => moonproof_runtime_ir::RuntimeValue::Array(Vec::new()),
             other if other.starts_with("local") || other.starts_with("get") => {
-                serde_json::Value::Number(0.into())
+                moonproof_runtime_ir::RuntimeValue::Int(0 as i128)
             }
-            "secretKey" => serde_json::Value::String("00".repeat(32)),
-            _ => serde_json::Value::String("00".repeat(32)),
+            "secretKey" => moonproof_runtime_ir::RuntimeValue::String("00".repeat(32)),
+            _ => moonproof_runtime_ir::RuntimeValue::String("00".repeat(32)),
         };
         Ok(moonproof_runtime::witnesses::WitnessResult {
             observed,
@@ -74,12 +79,12 @@ async fn initialize(name: &str) -> InitializeResult {
         .unwrap_or_else(|e| panic!("{name} IR loads: {e}"));
     exec.initialize(
         ConstructorContext {
-            initial_private_state: serde_json::Value::Null,
+            initial_private_state: moonproof_runtime_ir::RuntimeValue::Null,
             initial_zswap_local_state: CompactZswapLocalState::empty(dummy_coin_public_key()),
             coin_public_key: dummy_coin_public_key(),
             signing_key: dummy_signing_key(),
         },
-        serde_json::Value::Null,
+        moonproof_runtime_ir::RuntimeValue::Null,
     )
     .await
     .unwrap_or_else(|e| panic!("{name} initialize: {e}"))
@@ -113,14 +118,14 @@ async fn ir_composable_inner_set_runs_until_authority_assert() {
     let call_ctx = CircuitCallContext {
         contract_address: dummy_contract_address(),
         contract_state: init.initial_contract_state,
-        private_state: serde_json::Value::Null,
+        private_state: moonproof_runtime_ir::RuntimeValue::Null,
         ledger_parameters: INITIAL_PARAMETERS.clone(),
         coin_public_key: dummy_coin_public_key(),
         tblock: Timestamp::from_secs(0),
     };
     let mut le = [0u8; 32];
     le[0] = 7;
-    let f = serde_json::json!(hex::encode(le));
+    let f = rv!(hex::encode(le));
     let err = exec
         .execute_circuit("set", call_ctx, f)
         .await
@@ -144,7 +149,7 @@ async fn ir_composable_burn_advances_state() {
     let exec = IrExecutable::from_path(fixture_path("composable_burn"), Arc::new(GenericWitnesses))
         .unwrap();
     let init = initialize("composable_burn").await;
-    let coin = serde_json::json!({
+    let coin = rv!({
         "nonce": "11".repeat(32),
         "color": "22".repeat(32),
         "value": 1_000u64,
@@ -152,7 +157,7 @@ async fn ir_composable_burn_advances_state() {
     let call_ctx = CircuitCallContext {
         contract_address: dummy_contract_address(),
         contract_state: init.initial_contract_state,
-        private_state: serde_json::Value::Null,
+        private_state: moonproof_runtime_ir::RuntimeValue::Null,
         ledger_parameters: INITIAL_PARAMETERS.clone(),
         coin_public_key: dummy_coin_public_key(),
         tblock: Timestamp::from_secs(0),
@@ -251,7 +256,7 @@ async fn ir_composable_inner_set_advances_state_with_matching_authority() {
     let call_ctx = CircuitCallContext {
         contract_address: dummy_contract_address(),
         contract_state: init.initial_contract_state,
-        private_state: serde_json::Value::Null,
+        private_state: moonproof_runtime_ir::RuntimeValue::Null,
         ledger_parameters: INITIAL_PARAMETERS.clone(),
         coin_public_key: dummy_coin_public_key(),
         tblock: Timestamp::from_secs(0),
@@ -259,7 +264,7 @@ async fn ir_composable_inner_set_advances_state_with_matching_authority() {
     // Field arg encoded as 32-byte LE hex with low byte = 7.
     let mut le = [0u8; 32];
     le[0] = 7;
-    let f_json = serde_json::json!(hex::encode(le));
+    let f_json = rv!(hex::encode(le));
     let result = exec
         .execute_circuit("set", call_ctx, f_json)
         .await
@@ -289,7 +294,7 @@ async fn ir_composable_relay_send_to_burn_advances_state() {
         IrExecutable::from_path(fixture_path("composable_relay"), Arc::new(GenericWitnesses))
             .unwrap();
     let init = initialize("composable_relay").await;
-    let coin = serde_json::json!({
+    let coin = rv!({
         "nonce": "11".repeat(32),
         "color": "22".repeat(32),
         "value": 1_000u64,
@@ -297,7 +302,7 @@ async fn ir_composable_relay_send_to_burn_advances_state() {
     let call_ctx = CircuitCallContext {
         contract_address: dummy_contract_address(),
         contract_state: init.initial_contract_state,
-        private_state: serde_json::Value::Null,
+        private_state: moonproof_runtime_ir::RuntimeValue::Null,
         ledger_parameters: INITIAL_PARAMETERS.clone(),
         coin_public_key: dummy_coin_public_key(),
         tblock: Timestamp::from_secs(0),

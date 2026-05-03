@@ -25,10 +25,12 @@ use moonproof_runtime::find_deployed_contract::{
 };
 use moonproof_runtime::tx_interfaces::{CallOptions, CircuitCallTx};
 use moonproof_runtime::witnesses::WitnessResult;
-use moonproof_runtime::{encode_literal, IrExecutable, Witnesses as DriverWitnesses};
-use moonproof_runtime_ir::RuntimeIr;
+use moonproof_runtime::{IrExecutable, Witnesses as DriverWitnesses};
+use moonproof_runtime_ir::{RuntimeIr, RuntimeValue};
 use rand::rngs::OsRng;
-use serde_json::Value;
+use serde_json::Value as JsonValue;
+
+use crate::runtime_value::{ffi_to_runtime_value, FfiRuntimeValue};
 
 use crate::runtime::{CircuitId, FinalizedTxData};
 use crate::runtime_providers::{
@@ -41,18 +43,19 @@ use crate::runtime_providers::{
 
 /// Result returned by [`Witnesses::invoke`] — the value the circuit
 /// observes plus the rotated private state to thread into the next
-/// call.
+/// call. Values cross as typed [`FfiRuntimeValue`] (no JSON
+/// intermediate).
 #[derive(Clone, uniffi::Record)]
 pub struct WitnessInvocation {
-    /// JSON-encoded value the circuit observes.
-    pub observed_json: String,
-    /// JSON-encoded next private state.
-    pub next_private_state_json: String,
+    /// Value the circuit observes.
+    pub observed: FfiRuntimeValue,
+    /// Rotated private state to thread into the next call.
+    pub next_private_state: FfiRuntimeValue,
 }
 
-/// Host-side witnesses callback. Implementations decode the
-/// JSON-shaped args + private state and return a
-/// [`WitnessInvocation`].
+/// Host-side witnesses callback. Implementations receive typed
+/// [`FfiRuntimeValue`] payloads + return the same — no JSON-string
+/// round-trip.
 ///
 /// `Send + Sync` is **load-bearing** — the runtime may invoke witness
 /// callbacks from worker threads (proof generation pools, async
@@ -61,14 +64,15 @@ pub struct WitnessInvocation {
 /// [`crate::keystore::SigningProvider`] pattern.
 #[uniffi::export(callback_interface)]
 pub trait Witnesses: Send + Sync {
-    /// Invoke the named witness with JSON-shaped args + the current
-    /// private state. Returns the observed value + the rotated
-    /// private state.
+    /// Invoke the named witness with the current private state +
+    /// circuit-supplied args. Both arrive as typed
+    /// [`FfiRuntimeValue`]; the host returns the observed value +
+    /// the rotated private state in the same shape.
     fn invoke(
         &self,
         witness_name: String,
-        args_json: String,
-        private_state_json: String,
+        args: FfiRuntimeValue,
+        private_state: FfiRuntimeValue,
     ) -> Result<WitnessInvocation, RuntimeError>;
 }
 
@@ -88,33 +92,31 @@ impl DriverWitnesses for WitnessesAdapter {
     fn invoke(
         &self,
         witness_name: &str,
-        args: &Value,
-        private_state: &Value,
+        args: &RuntimeValue,
+        private_state: &RuntimeValue,
     ) -> std::result::Result<WitnessResult, moonproof_runtime::IrDriverError> {
-        let args_json = serde_json::to_string(args).map_err(|e| {
-            moonproof_runtime::IrDriverError::Witness(format!("args serialize failed: {e}"))
-        })?;
-        let ps_json = serde_json::to_string(private_state).map_err(|e| {
-            moonproof_runtime::IrDriverError::Witness(format!(
-                "private_state serialize failed: {e}"
-            ))
-        })?;
+        // RuntimeValue crosses UniFFI as a typed `FfiRuntimeValue`
+        // sum type — Bytes stay bytes, Object stays a typed map. No
+        // JSON layer.
         let result = self
             .inner
-            .invoke(witness_name.to_owned(), args_json, ps_json)
+            .invoke(
+                witness_name.to_owned(),
+                args.clone().into(),
+                private_state.clone().into(),
+            )
             .map_err(|e| moonproof_runtime::IrDriverError::Witness(format!("{e:?}")))?;
-        let observed: Value = serde_json::from_str(&result.observed_json).map_err(|e| {
-            moonproof_runtime::IrDriverError::Witness(format!("observed_json parse failed: {e}"))
+        let observed = ffi_to_runtime_value(result.observed).map_err(|e| {
+            moonproof_runtime::IrDriverError::Witness(format!("observed decode: {e}"))
         })?;
-        let next_ps: Value =
-            serde_json::from_str(&result.next_private_state_json).map_err(|e| {
-                moonproof_runtime::IrDriverError::Witness(format!(
-                    "next_private_state_json parse failed: {e}"
-                ))
-            })?;
+        let next_private_state = ffi_to_runtime_value(result.next_private_state).map_err(|e| {
+            moonproof_runtime::IrDriverError::Witness(format!(
+                "next_private_state decode: {e}"
+            ))
+        })?;
         Ok(WitnessResult {
             observed,
-            next_private_state: next_ps,
+            next_private_state,
         })
     }
 }
@@ -279,22 +281,28 @@ impl DeployedFromIr {
         args_json: String,
         options: CallFromIrOptions,
     ) -> Result<CallFromIrResult, RuntimeError> {
-        let args_value: Value =
+        // Foreign-host args still cross the FFI as a JSON string
+        // (the wire format every binding can synthesise without
+        // building an `FfiRuntimeValue` tree by hand). Internal
+        // typed value layer is RuntimeValue.
+        let args_json_value: JsonValue =
             serde_json::from_str(&args_json).map_err(|e| RuntimeError::Runtime {
                 details: format!("call args_json parse failed: {e}"),
             })?;
+        let args_value: RuntimeValue = args_json_value.into();
 
         let initial_private_state = match options.initial_private_state_json {
             None => None,
             Some(json) => {
-                let v: Value = serde_json::from_str(&json).map_err(|e| RuntimeError::Runtime {
-                    details: format!("call initial_private_state_json parse failed: {e}"),
-                })?;
-                Some(v)
+                let v: JsonValue =
+                    serde_json::from_str(&json).map_err(|e| RuntimeError::Runtime {
+                        details: format!("call initial_private_state_json parse failed: {e}"),
+                    })?;
+                Some(RuntimeValue::from(v))
             }
         };
 
-        let call_options = CallOptions::<Value> {
+        let call_options = CallOptions::<RuntimeValue> {
             current_time: Timestamp::from_secs(options.current_time_secs),
             network_id: options.network_id,
             initial_private_state,
@@ -322,10 +330,11 @@ pub struct CallFromIrResult {
 }
 
 impl CallFromIrResult {
-    fn from_rust(v: moonproof_runtime::FinalizedCallTxData<Value, Value>) -> Self {
+    fn from_rust(v: moonproof_runtime::FinalizedCallTxData<RuntimeValue, RuntimeValue>) -> Self {
         let finalized = FinalizedTxData::from(v.finalized);
+        let result_jv: JsonValue = v.result.private.result.clone().into();
         let circuit_return_value_json =
-            serde_json::to_string(&v.result.private.result).unwrap_or_else(|_| "null".to_owned());
+            serde_json::to_string(&result_jv).unwrap_or_else(|_| "null".to_owned());
         Self {
             finalized,
             circuit_return_value_json,
@@ -345,16 +354,20 @@ pub async fn deploy_from_ir(
     witnesses: Box<dyn Witnesses>,
     options: DeployFromIrOptions,
 ) -> Result<Arc<DeployedFromIr>, RuntimeError> {
-    let constructor_args: Value =
+    let constructor_args_jv: JsonValue =
         serde_json::from_str(&options.constructor_args_json).map_err(|e| {
             RuntimeError::Runtime {
                 details: format!("constructor_args_json parse failed: {e}"),
             }
         })?;
-    let initial_private_state: Value = serde_json::from_str(&options.initial_private_state_json)
-        .map_err(|e| RuntimeError::Runtime {
-            details: format!("initial_private_state_json parse failed: {e}"),
+    let constructor_args: RuntimeValue = constructor_args_jv.into();
+    let initial_private_state_jv: JsonValue =
+        serde_json::from_str(&options.initial_private_state_json).map_err(|e| {
+            RuntimeError::Runtime {
+                details: format!("initial_private_state_json parse failed: {e}"),
+            }
         })?;
+    let initial_private_state: RuntimeValue = initial_private_state_jv.into();
     let signing_key = match options.signing_key {
         None => None,
         Some(sk) => Some(sk.into_rust().map_err(RuntimeError::from)?),

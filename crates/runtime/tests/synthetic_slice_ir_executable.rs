@@ -5,6 +5,11 @@
 //! fixture reaches: `tuple-slice` (literal-start sub-vector) and
 //! `bytes-slice` (sub-byte-string).
 
+
+macro_rules! rv {
+    ($($t:tt)*) => { ::moonproof_runtime_ir::RuntimeValue::from(::serde_json::json!($($t)*)) };
+}
+
 use std::sync::Arc;
 
 use midnight_base_crypto::hash::HashOutput;
@@ -39,12 +44,12 @@ async fn loaded() -> (IrExecutable<NoWitnesses>, InitializeResult) {
     let init = exec
         .initialize(
             ConstructorContext {
-                initial_private_state: serde_json::Value::Null,
+                initial_private_state: moonproof_runtime_ir::RuntimeValue::Null,
                 initial_zswap_local_state: CompactZswapLocalState::empty(dummy_coin_public_key()),
                 coin_public_key: dummy_coin_public_key(),
                 signing_key: dummy_signing_key(),
             },
-            serde_json::Value::Null,
+            moonproof_runtime_ir::RuntimeValue::Null,
         )
         .await
         .expect("synthetic_slice initialize");
@@ -57,7 +62,7 @@ fn fresh_call_ctx(
     CircuitCallContext {
         contract_address: ContractAddress(HashOutput([0x77u8; 32])),
         contract_state: state,
-        private_state: serde_json::Value::Null,
+        private_state: moonproof_runtime_ir::RuntimeValue::Null,
         ledger_parameters: INITIAL_PARAMETERS.clone(),
         coin_public_key: dummy_coin_public_key(),
         tblock: Timestamp::from_secs(0),
@@ -82,7 +87,7 @@ async fn ir_synthetic_slice_provable_circuits() {
 #[tokio::test]
 async fn ir_synthetic_slice_vector_executes() {
     let (exec, init) = loaded().await;
-    let xs = serde_json::json!([0x10u8, 0x20u8, 0x30u8, 0x40u8, 0x50u8]);
+    let xs = rv!([0x10u8, 0x20u8, 0x30u8, 0x40u8, 0x50u8]);
     let mut before = Vec::new();
     midnight_serialize::tagged_serialize(&init.initial_contract_state, &mut before).unwrap();
     let result = exec
@@ -107,7 +112,7 @@ async fn ir_synthetic_slice_fields_executes() {
         le[..8].copy_from_slice(&n.to_le_bytes());
         hex::encode(le)
     };
-    let xs = serde_json::json!([
+    let xs = rv!([
         to_field_hex(1),
         to_field_hex(2),
         to_field_hex(3),
@@ -127,7 +132,7 @@ async fn ir_synthetic_slice_fields_executes() {
 #[tokio::test]
 async fn ir_synthetic_slice_bytes_executes() {
     let (exec, init) = loaded().await;
-    let bytes = serde_json::json!(hex::encode([
+    let bytes = rv!(hex::encode([
         0xA0u8, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5, 0xA6, 0xA7
     ]));
     exec.execute_circuit(

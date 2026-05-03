@@ -11,5 +11,7 @@ pub fn run(args: ConsoleArgs) -> Result<()> {
         network: args.network,
         wallet: args.wallet,
         history_path: args.history_path,
+        exec: args.exec,
+        script_args: args.script_args,
     })
 }

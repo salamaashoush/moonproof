@@ -54,6 +54,11 @@
 //! `witnesses.invoke(name, args, private_state)` whenever the IR's
 //! body calls a witness function.
 
+
+macro_rules! rv {
+    ($($t:tt)*) => { ::moonproof_runtime_ir::RuntimeValue::from(::serde_json::json!($($t)*)) };
+}
+
 use std::env;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -64,7 +69,7 @@ use futures::StreamExt;
 use midnight_base_crypto::time::{Duration, Timestamp};
 use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
-use serde_json::Value;
+use moonproof_runtime_ir::RuntimeValue as Value;
 use url::Url;
 
 use moonproof_indexer_client::{
@@ -312,7 +317,7 @@ async fn main() -> anyhow::Result<()> {
     let ttl2 = block_ts2 + Duration::from_secs(3_600);
     let fee_balancing2 = FeeBalancingConfig::new(facade2.dust, dust_sk.clone(), block_ts2, ttl2);
 
-    let mint_args = serde_json::json!({
+    let mint_args = rv!({
         "domainSep": "01".repeat(32),
         "value": 1_000_000u64,
         "nonce": format!("{:02x}", rand::thread_rng().r#gen::<u8>()).repeat(32),

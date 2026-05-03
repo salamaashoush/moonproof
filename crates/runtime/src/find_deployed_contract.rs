@@ -22,6 +22,7 @@ use rand::{CryptoRng, Rng};
 
 use crate::error::{ContractRuntimeError, ContractsError, Result};
 use crate::ir::witnesses::Witnesses;
+use moonproof_runtime_ir::RuntimeValue;
 use crate::ir_executable::IrExecutable;
 use crate::providers::ErasedProviders;
 use crate::tx_interfaces::{
@@ -142,7 +143,7 @@ pub struct FindDeployedContractOptions {
 
 /// A contract-instance found on-chain. Port of TS `FoundContract<C>`.
 pub struct FoundContract<W: Witnesses + 'static> {
-    pub deploy_tx_data: FinalizedDeployTxData<serde_json::Value>,
+    pub deploy_tx_data: FinalizedDeployTxData<RuntimeValue>,
     pub call_tx: CircuitCallTx<W>,
     pub circuit_maintenance_tx: CircuitMaintenanceTxInterfaces,
     pub contract_maintenance_tx: ContractMaintenanceTx,
@@ -164,7 +165,6 @@ pub async fn find_deployed_contract<W, R>(
 ) -> Result<FoundContract<W>>
 where
     W: Witnesses + 'static,
-    serde_json::Value: Default,
     R: Rng + CryptoRng,
 {
     providers
@@ -291,7 +291,7 @@ where
             contract_address: options.contract_address,
             initial_contract_state,
         },
-        private: UnsubmittedDeployTxPrivateDataFull::<serde_json::Value> {
+        private: UnsubmittedDeployTxPrivateDataFull::<RuntimeValue> {
             signing_key,
             // The initial_private_state slot on a find-path contract
             // isn't derivable from chain alone — the caller passed it
@@ -309,7 +309,7 @@ where
             // about what the runtime can produce; stateful callers
             // that care about the initial state rather than the
             // current one must preserve it themselves off-chain.
-            initial_private_state: serde_json::Value::default(),
+            initial_private_state: RuntimeValue::Null,
             // We don't know the wallet's coin_public_key here — `find`
             // operates on a contract address, not on a wallet. Fall
             // back to all-zeros; callers that need a wallet-anchored
