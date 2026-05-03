@@ -19,6 +19,8 @@ use crate::session::ReplSession;
 mod call;
 mod contracts;
 mod network;
+mod prove;
+mod tx;
 mod wallet;
 
 /// Bind every host namespace into `ctx`. Called once at engine boot
@@ -29,7 +31,9 @@ pub fn install<'js>(ctx: &Ctx<'js>, session: ReplSession) -> Result<()> {
     wallet::install(ctx, session.clone()).context("installing wallet host fns")?;
     network::install(ctx, session.clone()).context("installing network host fns")?;
     contracts::install(ctx, session.clone()).context("installing contracts host fns")?;
-    call::install(ctx, session).context("installing circuit-call host fns")?;
+    call::install(ctx, session.clone()).context("installing circuit-call host fns")?;
+    tx::install(ctx, session.clone()).context("installing tx host fns")?;
+    prove::install(ctx, session).context("installing prove host fns")?;
     Ok(())
 }
 

@@ -77,7 +77,10 @@ pub fn install<'js>(ctx: &Ctx<'js>, session: ReplSession) -> Result<()> {
     let coins = build_coins(ctx, session.clone())?;
     let transfer = build_transfer(ctx, session.clone())?;
     let faucet = build_faucet(ctx, session.clone())?;
-    let register_dust = build_register_dust(ctx, session)?;
+    let register_dust = build_register_dust(ctx, session.clone())?;
+    let sign = build_sign(ctx, session.clone())?;
+    let verify = build_verify(ctx)?;
+    let history = build_history(ctx, session)?;
 
     install_namespace(
         ctx,
@@ -90,10 +93,141 @@ pub fn install<'js>(ctx: &Ctx<'js>, session: ReplSession) -> Result<()> {
             ("transfer", transfer),
             ("faucet", faucet),
             ("registerDust", register_dust),
+            ("sign", sign),
+            ("verify", verify),
+            ("history", history),
         ],
     )
     .context("binding wallet host fns")?;
     Ok(())
+}
+
+fn build_sign<'js>(ctx: &Ctx<'js>, session: ReplSession) -> Result<Function<'js>> {
+    use moonproof_wallet::signing::{sign_data, signing_key_from_seed};
+    Ok(Function::new(
+        ctx.clone(),
+        move |ctx: Ctx<'js>,
+              message: String,
+              encoding: Opt<String>|
+              -> rquickjs::Result<Object<'js>> {
+            let payload = match decode_payload(&message, encoding.0.as_deref()) {
+                Ok(p) => p,
+                Err(e) => return Err(throw(&ctx, e)),
+            };
+            let _ = session.ensure_wallet().map_err(|e| throw(&ctx, e))?;
+            let signed_result = session.with_seed_bytes(|seed| {
+                let sk = signing_key_from_seed(seed, 0, 0)
+                    .map_err(|e| anyhow!("derive signing key: {e}"))?;
+                sign_data(&sk, &payload).map_err(|e| anyhow!("sign_data: {e}"))
+            });
+            let signed = match signed_result.and_then(|r| r) {
+                Ok(s) => s,
+                Err(e) => return Err(throw(&ctx, e)),
+            };
+            let obj = Object::new(ctx.clone())?;
+            obj.set("dataHex", signed.data_hex)?;
+            obj.set("signatureHex", signed.signature_hex)?;
+            obj.set("verifyingKeyHex", signed.verifying_key_hex)?;
+            Ok(obj)
+        },
+    )?)
+}
+
+fn build_verify<'js>(ctx: &Ctx<'js>) -> Result<Function<'js>> {
+    use moonproof_wallet::signing::verify_data;
+    Ok(Function::new(
+        ctx.clone(),
+        move |ctx: Ctx<'js>,
+              message: String,
+              signature_hex: String,
+              verifying_key_hex: String,
+              encoding: Opt<String>|
+              -> rquickjs::Result<bool> {
+            let payload = match decode_payload(&message, encoding.0.as_deref()) {
+                Ok(p) => p,
+                Err(e) => return Err(throw(&ctx, e)),
+            };
+            verify_data(&verifying_key_hex, &payload, &signature_hex)
+                .map_err(|e| throw(&ctx, anyhow!("verify_data: {e}")))
+        },
+    )?)
+}
+
+fn decode_payload(message: &str, encoding: Option<&str>) -> Result<Vec<u8>> {
+    use moonproof_wallet::signing::DataEncoding;
+    match encoding.unwrap_or("text") {
+        "text" | "Text" | "utf8" => Ok(message.as_bytes().to_vec()),
+        "hex" | "Hex" => DataEncoding::Hex
+            .decode(message)
+            .map_err(|e| anyhow!("hex decode: {e}")),
+        "base64" | "Base64" => DataEncoding::Base64
+            .decode(message)
+            .map_err(|e| anyhow!("base64 decode: {e}")),
+        "file" | "File" => std::fs::read(message)
+            .with_context(|| format!("read message file {message}")),
+        other => Err(anyhow!("unknown encoding `{other}` (expected text/hex/base64/file)")),
+    }
+}
+
+fn build_history<'js>(ctx: &Ctx<'js>, session: ReplSession) -> Result<Function<'js>> {
+    use moonproof_runtime::providers::{DiskTransactionHistoryConfig, DiskTransactionHistoryStorage};
+    use moonproof_session::wallet::private_state as wallet_private_state;
+    use moonproof_wallet::tx_history::TransactionHistoryStorage;
+
+    Ok(Function::new(
+        ctx.clone(),
+        move |ctx: Ctx<'js>| -> rquickjs::Result<rquickjs::Array<'js>> {
+            let s = session.ensure_wallet().map_err(|e| throw(&ctx, e))?;
+            let cfg = match moonproof_config::resolver::resolve() {
+                Ok(c) => c,
+                Err(e) => return Err(throw(&ctx, anyhow!("loading config: {e}"))),
+            };
+            let project_root = cfg
+                .project_path
+                .as_ref()
+                .and_then(|p| p.parent().map(std::path::Path::to_path_buf))
+                .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| ".".into()));
+            let private_state_cfg = cfg.merged.private_state.clone();
+            let db_path = wallet_private_state::resolve_wallet_disk_path(
+                &project_root,
+                private_state_cfg.as_ref(),
+            );
+            let account_id = private_state_cfg
+                .as_ref()
+                .and_then(|c| c.account_id.clone())
+                .unwrap_or_else(|| wallet_private_state::default_account_id(&s));
+            let password = match wallet_private_state::session_password(&s) {
+                Ok(p) => p,
+                Err(e) => return Err(throw(&ctx, anyhow!("derive session password: {e}"))),
+            };
+            let store = match DiskTransactionHistoryStorage::open(DiskTransactionHistoryConfig {
+                db_path: db_path.clone(),
+                account_id,
+                password,
+            }) {
+                Ok(s) => s,
+                Err(e) => return Err(throw(&ctx, anyhow!("open tx-history store: {e}"))),
+            };
+            let entries = match session.runtime().block_on(store.get_all()) {
+                Ok(v) => v,
+                Err(e) => return Err(throw(&ctx, anyhow!("get_all: {e}"))),
+            };
+            let arr = rquickjs::Array::new(ctx.clone())?;
+            for (i, entry) in entries.into_iter().enumerate() {
+                let obj = Object::new(ctx.clone())?;
+                obj.set("hash", entry.hash)?;
+                obj.set("status", format!("{:?}", entry.status))?;
+                if let Some(ts) = entry.timestamp_ms {
+                    obj.set("timestampMs", ts)?;
+                }
+                if let Some(fees) = entry.fees {
+                    obj.set("fees", u128_to_bigint(&ctx, fees as u128)?)?;
+                }
+                arr.set(i, obj)?;
+            }
+            Ok(arr)
+        },
+    )?)
 }
 
 fn build_coins<'js>(ctx: &Ctx<'js>, session: ReplSession) -> Result<Function<'js>> {

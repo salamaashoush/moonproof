@@ -5308,6 +5308,7 @@ dependencies = [
  "midnight-serialize",
  "moonproof-codegen-core",
  "moonproof-config",
+ "moonproof-indexer-client",
  "moonproof-node-client",
  "moonproof-prover",
  "moonproof-runtime",

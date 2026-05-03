@@ -175,6 +175,19 @@ impl ReplSession {
         &self.inner.runtime
     }
 
+    /// Borrow the unlocked seed bytes long enough to derive a key
+    /// or sign a payload. Errors when no wallet has been unlocked
+    /// yet — callers should hit `ensure_wallet()` first to trigger
+    /// the unlock prompt.
+    pub fn with_seed_bytes<R>(&self, f: impl FnOnce(&[u8]) -> R) -> Result<R> {
+        let st = self.inner.state.lock().unwrap();
+        let unlocked = st
+            .unlocked
+            .as_ref()
+            .ok_or_else(|| anyhow!("no wallet unlocked yet (call wallet.address / wallet.balance first)"))?;
+        Ok(ks_unlock::with_seed_bytes(unlocked, f))
+    }
+
     /// Switch the active network preset. Drops the cached wallet,
     /// node connection, and synced facade so the next host-fn call
     /// re-derives them under the new preset. Loaded IRs and

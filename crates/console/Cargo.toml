@@ -19,6 +19,7 @@ midnight-base-crypto = { workspace = true }
 midnight-coin-structure = { workspace = true }
 midnight-ledger = { workspace = true }
 midnight-serialize = { workspace = true }
+moonproof-indexer-client = { workspace = true }
 moonproof-node-client = { workspace = true }
 moonproof-prover = { workspace = true }
 rand = { workspace = true }

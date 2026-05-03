@@ -293,7 +293,7 @@ fn invoke_circuit(
     })?;
 
     let _ = Arc::strong_count(&deployed.executable); // silence unused
-    let tx_hash = format!("{:?}", outcome.finalized.tx_hash);
+    let tx_hash = outcome.finalized.tx_hash.as_str().to_owned();
     let block_height = outcome.finalized.block_height;
     Ok(CircuitOutcome {
         address_hex: format!("0x{}", hex::encode(address.0 .0)),
