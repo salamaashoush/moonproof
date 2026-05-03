@@ -1,5 +1,5 @@
 [package]
-name        = "moonproof-codegen-rust"
+name        = "moonproof-codegen"
 version.workspace     = true
 edition.workspace     = true
 authors.workspace     = true

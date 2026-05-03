@@ -7,7 +7,7 @@ use sha2::{Digest, Sha256};
 
 use moonproof_codegen_core::TypedContractIR;
 
-use crate::error::Result;
+use crate::rust::error::Result;
 
 /// Emit the doc-comment + lint-allow attributes that decorate the
 /// wrapping module. Outer-only — the surrounding pipeline puts

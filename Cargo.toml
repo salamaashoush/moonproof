@@ -11,7 +11,7 @@ members = [
     "crates/runtime",
     "crates/runtime-ir",
     "crates/codegen-core",
-    "crates/codegen-rust",
+    "crates/codegen",
     "crates/codegen-build",
     "crates/test-fixtures",
     "crates/keystore",
@@ -49,7 +49,7 @@ moonproof-wallet = { path = "crates/wallet" }
 moonproof-runtime = { path = "crates/runtime" }
 moonproof-runtime-ir = { path = "crates/runtime-ir" }
 moonproof-codegen-core = { path = "crates/codegen-core" }
-moonproof-codegen-rust = { path = "crates/codegen-rust" }
+moonproof-codegen = { path = "crates/codegen" }
 moonproof-codegen-build = { path = "crates/codegen-build" }
 moonproof-witness-adapters = { path = "crates/witness-adapters" }
 moonproof-dapp-bridge = { path = "crates/dapp-bridge" }
@@ -204,7 +204,7 @@ vergen-gix = { version = "=9.1.0", features = ["build", "cargo", "rustc"] }
 # perf-budget gates per RFC 0002 §"Performance budget".
 criterion = { version = "0.5", features = ["html_reports"] }
 
-# Source-code generation toolchain — used by `crates/codegen-rust` to
+# Source-code generation toolchain — used by `crates/codegen` to
 # emit per-contract typed bindings from runtime-ir.cbor.  `quote` +
 # `proc-macro2` build the TokenStream; `syn` parses dynamic
 # Rust-expression strings (field types like `[u8; 32]`, custom

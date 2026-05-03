@@ -4,7 +4,7 @@ use heck::ToSnakeCase;
 use proc_macro2::Ident;
 use quote::format_ident;
 
-use crate::error::{Result, RustEmitError};
+use crate::rust::error::{Result, RustEmitError};
 
 /// Convert a camelCase IR identifier (e.g. `incrementBy`,
 /// `mintShieldedToken`) into the snake-cased form used for Rust

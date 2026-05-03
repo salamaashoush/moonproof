@@ -55,7 +55,7 @@ fn run_once(args: &CodegenArgs, cfg: &ResolvedConfig, project_root: &Path) -> Re
         );
     }
     for (name, section) in &contracts {
-        match emit_one(args, project_root, &out_dir, name, section) {
+        match emit_one(args, project_root, &out_dir, name, section, cfg) {
             Ok(report) => println!("{report}"),
             Err(e) => errors.push(format!("{name}: {e:#}")),
         }
@@ -156,8 +156,8 @@ fn emit_one(
     out_dir: &Path,
     name: &str,
     section: &ContractSection,
+    _cfg: &ResolvedConfig,
 ) -> Result<String> {
-    let _ = matches!(args.lang, CodegenLang::Rust);
     let contract_dir = contract_output_dir(project_root, name, section);
     if !contract_dir.exists() {
         return Err(anyhow!(
@@ -175,16 +175,30 @@ fn emit_one(
         return run_check(name, &new_lock, &lock_path);
     }
 
-    // Emit source.
-    let emitted = moonproof_codegen_rust::emit(&typed)
-        .with_context(|| format!("emitting Rust source for `{name}`"))?;
+    // Single dispatcher: codegen crate maps `Lang` to its in-process
+    // emitter submodule (`rust/`, `ts/`, …). One process, one binary,
+    // no plugin protocol — adding a language is a new submodule in
+    // `crates/codegen/src/<lang>/` plus a new `Lang` variant.
+    let lang = match args.lang {
+        CodegenLang::Rust => moonproof_codegen::Lang::Rust,
+        CodegenLang::Ts => moonproof_codegen::Lang::Ts,
+        other => bail!(
+            "language `{}` is not yet implemented; add a submodule under \
+             crates/codegen/src/<lang>/ and a Lang variant to wire it",
+            other.as_id()
+        ),
+    };
+    let emitted = moonproof_codegen::emit(&typed, lang)
+        .with_context(|| format!("emitting `{}` source for `{name}`", args.lang.as_id()))?;
     let source_path = out_dir.join(&emitted.source_filename);
     let runtime_ir_path = out_dir.join(&emitted.runtime_ir_filename);
 
-    write_if_changed(&source_path, &emitted.source)
+    write_if_changed_bytes(&source_path, emitted.source.as_bytes())
         .with_context(|| format!("writing {}", source_path.display()))?;
-    write_if_changed_bytes(&runtime_ir_path, &emitted.runtime_ir_cbor)
-        .with_context(|| format!("writing {}", runtime_ir_path.display()))?;
+    if !emitted.runtime_ir_cbor.is_empty() {
+        write_if_changed_bytes(&runtime_ir_path, &emitted.runtime_ir_cbor)
+            .with_context(|| format!("writing {}", runtime_ir_path.display()))?;
+    }
     let lock_json = new_lock
         .to_json_string()
         .map_err(|e| anyhow!("serializing lock: {e}"))?;
@@ -376,12 +390,20 @@ mod tests {
         };
         let mut section = ContractSection::default();
         section.output_dir = None;
+        let cfg_stub = ResolvedConfig {
+            merged: crate::config::schema::Config::default(),
+            project_path: None,
+            user_path: PathBuf::new(),
+            project_layer: None,
+            user_layer: None,
+        };
         let err = emit_one(
             &args,
             project,
             &project.join("src/contracts"),
             "nonexistent",
             &section,
+            &cfg_stub,
         )
         .unwrap_err();
         let msg = err.to_string();

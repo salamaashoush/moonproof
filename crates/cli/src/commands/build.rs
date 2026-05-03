@@ -131,7 +131,7 @@ fn run_codegen(
         }
         let typed = moonproof_codegen_core::load_typed_contract_ir(name, &contract_dir)
             .with_context(|| format!("loading typed IR for `{name}`"))?;
-        let emitted = moonproof_codegen_rust::emit(&typed)
+        let emitted = moonproof_codegen::emit(&typed, moonproof_codegen::Lang::Rust)
             .with_context(|| format!("emitting Rust source for `{name}`"))?;
         std::fs::write(out_dir.join(&emitted.source_filename), &emitted.source)?;
         std::fs::write(

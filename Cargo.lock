@@ -5115,8 +5115,8 @@ dependencies = [
  "midnight-serialize",
  "midnight-transient-crypto",
  "midnight-zswap",
+ "moonproof-codegen",
  "moonproof-codegen-core",
- "moonproof-codegen-rust",
  "moonproof-config",
  "moonproof-harness",
  "moonproof-indexer-client",
@@ -5152,12 +5152,35 @@ dependencies = [
 ]
 
 [[package]]
+name = "moonproof-codegen"
+version = "0.1.0"
+dependencies = [
+ "ciborium",
+ "heck 0.5.0",
+ "hex",
+ "insta",
+ "moonproof-codegen-core",
+ "moonproof-runtime",
+ "moonproof-runtime-ir",
+ "prettyplease",
+ "proc-macro2",
+ "quote 1.0.45",
+ "rand 0.8.6",
+ "serde_json",
+ "sha2 0.10.9",
+ "syn 2.0.117",
+ "tempfile",
+ "thiserror 2.0.18",
+ "tokio",
+]
+
+[[package]]
 name = "moonproof-codegen-build"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "moonproof-codegen",
  "moonproof-codegen-core",
- "moonproof-codegen-rust",
  "moonproof-runtime-ir",
  "serde",
  "tempfile",
@@ -5179,29 +5202,6 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.18",
  "toml",
-]
-
-[[package]]
-name = "moonproof-codegen-rust"
-version = "0.1.0"
-dependencies = [
- "ciborium",
- "heck 0.5.0",
- "hex",
- "insta",
- "moonproof-codegen-core",
- "moonproof-runtime",
- "moonproof-runtime-ir",
- "prettyplease",
- "proc-macro2",
- "quote 1.0.45",
- "rand 0.8.6",
- "serde_json",
- "sha2 0.10.9",
- "syn 2.0.117",
- "tempfile",
- "thiserror 2.0.18",
- "tokio",
 ]
 
 [[package]]
@@ -5557,6 +5557,7 @@ dependencies = [
  "midnight-zswap",
  "moonproof-runtime",
  "rand 0.8.6",
+ "serde",
  "serde_json",
  "sha2 0.10.9",
  "thiserror 2.0.18",

@@ -13,8 +13,8 @@ use quote::quote;
 
 use moonproof_codegen_core::{BindingKind, NominalDecl, RustBinding, TypedContractIR};
 
-use crate::error::Result;
-use crate::naming::{ident, ty_from_str};
+use crate::rust::error::Result;
+use crate::rust::naming::{ident, ty_from_str};
 
 /// Walk the contract's descriptor table and emit one struct / enum
 /// declaration per unique canonical name.  Iteration order matches

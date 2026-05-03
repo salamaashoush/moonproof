@@ -8,8 +8,8 @@ use quote::quote;
 use moonproof_codegen_core::{BindingKind, RustBinding, TypedContractIR};
 use moonproof_runtime_ir::ir::{CircuitBody, LedgerField, TypeDescriptor};
 
-use crate::error::{Result, RustEmitError};
-use crate::naming::{ident, to_snake_case, ty_from_str};
+use crate::rust::error::{Result, RustEmitError};
+use crate::rust::naming::{ident, to_snake_case, ty_from_str};
 
 // ---------------------------------------------------------------------------
 // Args struct (constructor arguments)

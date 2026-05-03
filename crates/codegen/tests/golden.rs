@@ -5,7 +5,7 @@
 use std::path::PathBuf;
 
 use moonproof_codegen_core::load_typed_contract_ir;
-use moonproof_codegen_rust::emit;
+use moonproof_codegen::{emit, Lang};
 
 fn fixture_dir(name: &str) -> PathBuf {
     let mut p = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
@@ -17,7 +17,7 @@ fn fixture_dir(name: &str) -> PathBuf {
 
 fn snapshot(name: &str) {
     let typed = load_typed_contract_ir(name, &fixture_dir(name)).unwrap();
-    let out = emit(&typed).unwrap();
+    let out = emit(&typed, Lang::Rust).unwrap();
     insta::with_settings!({
         snapshot_path => "snapshots",
         prepend_module_to_snapshot => false,

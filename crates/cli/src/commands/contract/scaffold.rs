@@ -201,7 +201,7 @@ fn try_first_compile_pass(
     // pipeline `moonproof codegen` uses.
     let typed = moonproof_codegen_core::load_typed_contract_ir(name, &out_dir)
         .with_context(|| format!("loading typed IR for `{name}`"))?;
-    let emitted = moonproof_codegen_rust::emit(&typed)
+    let emitted = moonproof_codegen::emit(&typed, moonproof_codegen::Lang::Rust)
         .with_context(|| format!("emitting Rust source for `{name}`"))?;
     let dest_dir = project_root.join("src").join("contracts");
     std::fs::create_dir_all(&dest_dir)?;

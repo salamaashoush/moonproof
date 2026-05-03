@@ -109,7 +109,7 @@ pub fn run_from_paths(manifest_dir: &Path, out_dir: &Path) -> Result<()> {
             .with_context(|| format!("loading typed IR for `{name}`"))?;
 
         let emitted =
-            moonproof_codegen_rust::emit(&typed).with_context(|| format!("emitting `{name}`"))?;
+            moonproof_codegen::emit(&typed, moonproof_codegen::Lang::Rust).with_context(|| format!("emitting `{name}`"))?;
         let runtime_ir_filename = emitted.runtime_ir_filename.clone();
         let lock = IrLock::from_typed(&typed);
 

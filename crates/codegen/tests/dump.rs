@@ -5,7 +5,7 @@
 use std::path::PathBuf;
 
 use moonproof_codegen_core::load_typed_contract_ir;
-use moonproof_codegen_rust::emit;
+use moonproof_codegen::{emit, Lang};
 
 fn fixture_dir(name: &str) -> PathBuf {
     let mut p = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
@@ -18,7 +18,7 @@ fn fixture_dir(name: &str) -> PathBuf {
 #[test]
 fn counter_emit_round_trips_through_syn() {
     let typed = load_typed_contract_ir("counter", &fixture_dir("counter")).unwrap();
-    let out = emit(&typed).unwrap();
+    let out = emit(&typed, Lang::Rust).unwrap();
     // Re-parse the formatted output through syn — proves nothing is
     // lexically broken.  The compile-time correctness gate runs in
     // the snapshot+real-compile crate (separate test).
@@ -34,7 +34,7 @@ fn counter_emit_round_trips_through_syn() {
 fn every_fixture_emits_and_reparses() {
     for name in ["counter", "mint", "vault", "registry"] {
         let typed = load_typed_contract_ir(name, &fixture_dir(name)).unwrap();
-        let out = emit(&typed).unwrap();
+        let out = emit(&typed, Lang::Rust).unwrap();
         let _: syn::File = syn::parse_str(&out.source)
             .unwrap_or_else(|e| panic!("{name} source did not re-parse: {e}"));
         assert!(
