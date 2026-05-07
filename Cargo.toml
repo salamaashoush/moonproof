@@ -30,6 +30,7 @@ members = [
     "packages/native-wallet",
     "packages/native-runtime",
     "packages/native-indexer",
+    "packages/runtime",
     "xtask",
 ]
 

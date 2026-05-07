@@ -1,0 +1,50 @@
+[package]
+name = "moonproof-runtime-bindings"
+version = "0.1.0"
+authors = ["sashoush"]
+edition = "2024"
+description = "Wasm + NAPI bindings for moonproof-runtime — IR introspection, IR-driven circuit executor, RuntimeValue marshaling, contract state"
+license = "MIT"
+
+[lib]
+crate-type = ["cdylib"]
+
+[features]
+default = ["backend-napi"]
+backend-napi = ["dep:napi", "dep:napi-derive"]
+backend-wasm = ["dep:wasm-bindgen", "dep:js-sys", "dep:serde-wasm-bindgen", "dep:console_error_panic_hook"]
+
+[dependencies]
+moonproof-runtime = { workspace = true }
+moonproof-runtime-ir = { path = "../../crates/runtime-ir" }
+
+async-trait = "0.1"
+
+midnight-base-crypto = { workspace = true }
+midnight-coin-structure = { workspace = true }
+midnight-onchain-runtime = { workspace = true }
+midnight-serialize = { workspace = true }
+midnight-storage = { workspace = true }
+
+serde = { workspace = true }
+serde_json = { workspace = true }
+hex = "0.4"
+
+# NAPI v3 — same features native-runtime uses (napi6 for typed array APIs).
+napi = { version = "3.0.0", default-features = false, features = ["napi3", "napi6", "tokio_rt", "async"], optional = true }
+napi-derive = { version = "3.0.0", default-features = false, features = ["type-def"], optional = true }
+
+# wasm-bindgen for pure wasm32-unknown-unknown browser target.
+wasm-bindgen = { version = "0.2", optional = true }
+js-sys = { version = "0.3", optional = true }
+serde-wasm-bindgen = { version = "0.6", optional = true }
+console_error_panic_hook = { version = "0.1", optional = true }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+tokio = { version = "1", features = ["rt", "rt-multi-thread"] }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+getrandom = { version = "0.3", features = ["wasm_js"] }
+
+[build-dependencies]
+napi-build = "2"

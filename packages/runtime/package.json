@@ -1,0 +1,62 @@
+{
+  "name": "@moonproof/runtime",
+  "version": "0.1.0",
+  "description": "Wasm + NAPI bindings for moonproof-runtime — IR introspection, IR-driven circuit executor, RuntimeValue marshaling, contract state. Browser via wasm-bindgen, Node via NAPI.",
+  "main": "index.js",
+  "module": "index.mjs",
+  "types": "index.d.ts",
+  "browser": "browser.js",
+  "exports": {
+    ".": {
+      "browser": "./browser.js",
+      "import": "./index.mjs",
+      "require": "./index.js",
+      "default": "./index.js"
+    }
+  },
+  "license": "MIT",
+  "keywords": [
+    "napi-rs",
+    "wasm-bindgen",
+    "midnight",
+    "moonproof",
+    "runtime",
+    "compact",
+    "compactc",
+    "smart-contract"
+  ],
+  "files": [
+    "index.d.ts",
+    "index.js",
+    "index.mjs",
+    "browser.js",
+    "wasm/"
+  ],
+  "napi": {
+    "binaryName": "moonproof-runtime",
+    "targets": [
+      "x86_64-unknown-linux-gnu",
+      "aarch64-unknown-linux-gnu",
+      "aarch64-apple-darwin",
+      "x86_64-pc-windows-msvc",
+      "aarch64-pc-windows-msvc"
+    ]
+  },
+  "engines": {
+    "node": ">= 18"
+  },
+  "scripts": {
+    "build": "napi build --platform --release && napi artifacts -o . --npm-dir npm",
+    "build:debug": "napi build --platform && napi artifacts -o . --npm-dir npm",
+    "build:wasm": "RUSTFLAGS='--cfg getrandom_backend=\"wasm_js\"' wasm-pack build --target bundler --no-default-features --features backend-wasm --out-dir wasm",
+    "artifacts": "napi artifacts -d ../../artifacts",
+    "prepublishOnly": "napi prepublish -t npm",
+    "test": "bun test",
+    "version": "napi version",
+    "check": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@napi-rs/cli": "^3.5.1",
+    "typescript": "^5.9.3"
+  }
+}
