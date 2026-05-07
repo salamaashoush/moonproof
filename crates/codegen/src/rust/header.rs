@@ -54,21 +54,22 @@ pub fn emit_header(typed: &TypedContractIR, ir_json_bytes: &[u8]) -> TokenStream
 /// generated module's top.
 pub fn emit_use_block() -> TokenStream {
     quote! {
-        use ::moonproof_runtime::{
+        use ::moonproof_host::{
             deploy_contract,
             find_deployed_contract,
             DeployContractOptions,
             FindDeployedContractOptions,
             DeployedContract as RuntimeDeployedContract,
-            IrExecutable,
             ContractRuntimeError,
             CallOptions,
         };
-        use ::moonproof_runtime::providers::ErasedProviders;
-        use ::moonproof_host::types::{CircuitId, ContractAddress};
-        use ::moonproof_runtime::tx_model::FinalizedCallTxData;
+        use ::moonproof_runtime::IrExecutable;
+        use ::moonproof_host::providers::ErasedProviders;
+        use ::moonproof_runtime::types::{CircuitId, ContractAddress};
+        use ::moonproof_host::tx_model::FinalizedCallTxData;
         use ::moonproof_runtime::witnesses::Witnesses as RuntimeWitnesses;
         use ::moonproof_runtime::ledger;
+        use ::moonproof_host::ledger_readers;
         use ::moonproof_runtime::compact_types as compact_rt;
         use ::moonproof_runtime::walker;
         use ::moonproof_runtime_ir::value::RuntimeValue;

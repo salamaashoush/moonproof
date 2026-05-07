@@ -38,6 +38,7 @@ fn check_one(name: &str) {
     let workspace = workspace_root();
     let runtime_path = workspace.join("crates/runtime");
     let runtime_ir_path = workspace.join("crates/runtime-ir");
+    let host_path = workspace.join("crates/host");
 
     std::fs::create_dir_all(crate_dir.join("src")).unwrap();
 
@@ -45,12 +46,13 @@ fn check_one(name: &str) {
         r#"[package]
 name = "emit_{name}"
 version = "0.0.0"
-edition = "2021"
+edition = "2024"
 publish = false
 
 [dependencies]
 moonproof-runtime = {{ path = "{rt}" }}
 moonproof-runtime-ir = {{ path = "{rt_ir}" }}
+moonproof-host = {{ path = "{host}" }}
 serde = {{ version = "1", features = ["derive"] }}
 serde_json = "1"
 rand = "0.8"
@@ -60,6 +62,7 @@ tokio = {{ version = "1", features = ["full"] }}
 "#,
         rt = runtime_path.display(),
         rt_ir = runtime_ir_path.display(),
+        host = host_path.display(),
     );
     std::fs::write(crate_dir.join("Cargo.toml"), cargo_toml).unwrap();
 

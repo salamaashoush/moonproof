@@ -429,8 +429,8 @@ pub fn emit_contract_struct_and_methods(
         fn build_executable<W: #trait_name>(
             witnesses: W,
             verifier_keys: ::std::collections::HashMap<
-                ::moonproof_host::types::CircuitId,
-                ::moonproof_host::types::VerifierKey,
+                ::moonproof_runtime::types::CircuitId,
+                ::moonproof_runtime::types::VerifierKey,
             >,
         ) -> ::moonproof_runtime::IrResult<
             ::std::sync::Arc<IrExecutable<W>>,
@@ -537,14 +537,14 @@ pub fn emit_contract_struct_and_methods(
                 providers: &ErasedProviders,
             ) -> ::std::result::Result<
                 ::std::collections::HashMap<
-                    ::moonproof_host::types::CircuitId,
-                    ::moonproof_host::types::VerifierKey,
+                    ::moonproof_runtime::types::CircuitId,
+                    ::moonproof_runtime::types::VerifierKey,
                 >,
                 ContractRuntimeError,
             > {
                 let mut out = ::std::collections::HashMap::new();
                 for circuit in PROVABLE_CIRCUITS {
-                    let id = ::moonproof_host::types::CircuitId::new(*circuit);
+                    let id = ::moonproof_runtime::types::CircuitId::new(*circuit);
                     let vk = providers.zk_config.get_verifier_key(&id).await?;
                     out.insert(id, vk);
                 }
@@ -816,7 +816,7 @@ fn emit_one_ledger_field(
         "Counter" => Ok(quote! {
             #[doc = #doc]
             pub async fn #name(&self) -> ::std::result::Result<u64, ContractRuntimeError> {
-                let buf = ledger::read_counter_atoms(#provider_call).await?;
+                let buf = ledger_readers::read_counter_atoms(#provider_call).await?;
                 let v = walker::walk_counter(&buf).map_err(#wrap_decode_err)?;
                 <u64 as ::std::convert::TryFrom<RuntimeValue>>::try_from(v).map_err(#wrap_proj_err)
             }
@@ -828,7 +828,7 @@ fn emit_one_ledger_field(
             Ok(quote! {
                 #[doc = #doc]
                 pub async fn #name(&self) -> ::std::result::Result<#ty, ContractRuntimeError> {
-                    let buf = ledger::read_cell_atoms(#provider_call).await?;
+                    let buf = ledger_readers::read_cell_atoms(#provider_call).await?;
                     // Pre-parsed schema from IrExecutable — zero serde_json reparse on the hot path.
                     let __desc: &::moonproof_runtime_ir::ir::TypeDescriptor =
                         match self.handle.executable.ledger_schema(#idx_lit) {
@@ -861,7 +861,7 @@ fn emit_one_ledger_field(
                     compact_rt::CompactMap<#key_ty, #val_ty>,
                     ContractRuntimeError,
                 > {
-                    let entries = ledger::read_map_atoms(#provider_call).await?;
+                    let entries = ledger_readers::read_map_atoms(#provider_call).await?;
                     let (__key_desc, __val_desc): (&::moonproof_runtime_ir::ir::TypeDescriptor, &::moonproof_runtime_ir::ir::TypeDescriptor) =
                         match self.handle.executable.ledger_schema(#idx_lit) {
                             Some(::moonproof_runtime::ir_executable::LedgerFieldSchema::Map { key, value }) => (key, value),
@@ -902,7 +902,7 @@ fn emit_one_ledger_field(
                     compact_rt::CompactSet<#ty>,
                     ContractRuntimeError,
                 > {
-                    let entries = ledger::read_set_atoms(#provider_call).await?;
+                    let entries = ledger_readers::read_set_atoms(#provider_call).await?;
                     let __desc: &::moonproof_runtime_ir::ir::TypeDescriptor =
                         match self.handle.executable.ledger_schema(#idx_lit) {
                             Some(::moonproof_runtime::ir_executable::LedgerFieldSchema::Set { of }) => of,
@@ -935,7 +935,7 @@ fn emit_one_ledger_field(
                     compact_rt::CompactList<#ty>,
                     ContractRuntimeError,
                 > {
-                    let entries = ledger::read_list_atoms(#provider_call).await?;
+                    let entries = ledger_readers::read_list_atoms(#provider_call).await?;
                     let __desc: &::moonproof_runtime_ir::ir::TypeDescriptor =
                         match self.handle.executable.ledger_schema(#idx_lit) {
                             Some(::moonproof_runtime::ir_executable::LedgerFieldSchema::List { of }) => of,
@@ -964,7 +964,7 @@ fn emit_one_ledger_field(
                 compact_rt::CompactMerkleTreeView,
                 ContractRuntimeError,
             > {
-                let snap = ledger::read_merkle_tree_atoms(#provider_call).await?;
+                let snap = ledger_readers::read_merkle_tree_atoms(#provider_call).await?;
                 Ok(compact_rt::CompactMerkleTreeView {
                     root: snap.root.clone(),
                     height: snap.height,
@@ -979,7 +979,7 @@ fn emit_one_ledger_field(
                 compact_rt::CompactHistoricMerkleTreeView,
                 ContractRuntimeError,
             > {
-                let snap = ledger::read_historic_merkle_tree_atoms(#provider_call).await?;
+                let snap = ledger_readers::read_historic_merkle_tree_atoms(#provider_call).await?;
                 let history = snap.history.iter().map(|s| compact_rt::CompactMerkleTreeView {
                     root: s.root.clone(),
                     height: s.height,
