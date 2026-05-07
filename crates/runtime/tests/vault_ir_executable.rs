@@ -7,11 +7,10 @@
 //! shielded-coin kernel ops.
 
 
-macro_rules! rv {
-    ($($t:tt)*) => { ::moonproof_runtime_ir::RuntimeValue::from(::serde_json::json!($($t)*)) };
-}
-
+use std::collections::BTreeMap;
 use std::sync::Arc;
+
+use moonproof_runtime_ir::RuntimeValue as Value;
 
 use midnight_base_crypto::hash::HashOutput;
 use midnight_base_crypto::signatures::SigningKey;
@@ -121,11 +120,13 @@ async fn ir_executable_vault_deposit_executes_without_unimplemented() {
         .await
         .unwrap();
 
-    let coin = rv!({
-        "nonce": "11".repeat(32),
-        "color": "22".repeat(32),
-        "value": 1_000u64,
-    });
+    let coin = {
+        let mut obj = BTreeMap::new();
+        obj.insert("nonce".to_string(), Value::Bytes(vec![0x11u8; 32]));
+        obj.insert("color".to_string(), Value::Bytes(vec![0x22u8; 32]));
+        obj.insert("value".to_string(), Value::Int(1_000));
+        Value::Object(obj)
+    };
 
     let call_ctx = CircuitCallContext {
         contract_address: dummy_contract_address(),
@@ -162,16 +163,20 @@ async fn ir_executable_vault_withdraw_executes_without_unimplemented() {
         .unwrap();
 
     // withdraw takes 3 args: qcoin (struct), recipient (struct), value (uint128)
-    let args = rv!({
-        "qcoin": {
-            "nonce": "11".repeat(32),
-            "color": "22".repeat(32),
-            "value": 1_000u64,
-            "mt_index": 7u64,
-        },
-        "recipient": { "bytes": "99".repeat(32) },
-        "value": 1_000u64,
-    });
+    let args = {
+        let mut qcoin = BTreeMap::new();
+        qcoin.insert("nonce".to_string(), Value::Bytes(vec![0x11u8; 32]));
+        qcoin.insert("color".to_string(), Value::Bytes(vec![0x22u8; 32]));
+        qcoin.insert("value".to_string(), Value::Int(1_000));
+        qcoin.insert("mt_index".to_string(), Value::Int(7));
+        let mut recipient = BTreeMap::new();
+        recipient.insert("bytes".to_string(), Value::Bytes(vec![0x99u8; 32]));
+        let mut obj = BTreeMap::new();
+        obj.insert("qcoin".to_string(), Value::Object(qcoin));
+        obj.insert("recipient".to_string(), Value::Object(recipient));
+        obj.insert("value".to_string(), Value::Int(1_000));
+        Value::Object(obj)
+    };
 
     let call_ctx = CircuitCallContext {
         contract_address: dummy_contract_address(),

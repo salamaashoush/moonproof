@@ -12,11 +12,9 @@
 //! Hits the `Op::Root` VM op (the `tree.checkRoot` lowering).
 
 
-macro_rules! rv {
-    ($($t:tt)*) => { ::moonproof_runtime_ir::RuntimeValue::from(::serde_json::json!($($t)*)) };
-}
-
 use std::sync::Arc;
+
+use moonproof_runtime_ir::RuntimeValue as Value;
 
 use midnight_base_crypto::hash::HashOutput;
 use midnight_base_crypto::signatures::SigningKey;
@@ -132,7 +130,7 @@ async fn ir_simple_merkle_tree_store_executes() {
     };
 
     let result = exec
-        .execute_circuit("store", call_ctx, rv!(42u32))
+        .execute_circuit("store", call_ctx, Value::Int(42))
         .await
         .expect("store(42) executes (HistoricMerkleTree.insert)");
 

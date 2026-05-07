@@ -31,9 +31,9 @@ impl Witnesses for ComposableOuterWitnesses {
         let observed = match witness_name {
             "tmpDoCall" => moonproof_runtime_ir::RuntimeValue::String("hello".to_string()),
             "tmpCallRand" => {
-                let mut bytes = [0u8; 32];
+                let mut bytes = vec![0u8; 32];
                 bytes[0] = 42;
-                moonproof_runtime_ir::RuntimeValue::String(hex::encode(bytes))
+                moonproof_runtime_ir::RuntimeValue::Bytes(bytes)
             }
             other => {
                 return Err(IrDriverError::Witness(format!(

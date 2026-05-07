@@ -6,12 +6,6 @@
 //! the contract's binary key material, and produces a
 //! [`TypedContractIR`] bundle that emitters consume.
 //!
-//! The protocol shape for out-of-process plugins
-//! ([`CodeGenRequest`](protocol::CodeGenRequest) /
-//! [`CodeGenResponse`](protocol::CodeGenResponse)) is reserved here
-//! so non-Rust emitters can adopt the same wire format later — only
-//! the in-process Rust path uses it today.
-//!
 //! # Hard-error discipline
 //!
 //! Any descriptor variant the type table does not yet handle surfaces
@@ -25,16 +19,12 @@ pub mod ir;
 pub mod load;
 pub mod lock;
 pub mod manifest;
-pub mod protocol;
 pub mod types;
 
 pub use error::{CodegenError, Result};
 pub use ir::TypedContractIR;
 pub use load::{load_typed_contract_ir, load_typed_contract_ir_from_bytes};
 pub use manifest::{ContentAddressedManifest, ManifestEntry};
-pub use protocol::{
-    CodeGenRequest, CodeGenResponse, GeneratedFile, SerializableTypedContractIR, PROTOCOL_VERSION,
-};
 pub use types::{
     safe_ident, BindingKind, NominalDecl, NominalField, Resolver, RustBinding, TypesTable,
     UintRung,

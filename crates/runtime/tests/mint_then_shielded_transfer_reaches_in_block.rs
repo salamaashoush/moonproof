@@ -19,10 +19,7 @@
 //! --ignored`.
 
 
-macro_rules! rv {
-    ($($t:tt)*) => { ::moonproof_runtime_ir::RuntimeValue::from(::serde_json::json!($($t)*)) };
-}
-
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration as StdDuration;
@@ -278,12 +275,16 @@ async fn mint_then_genesis_wallet_observes_shielded_coin() {
     let nonce = HashOutput(rng.r#gen::<[u8; 32]>());
 
     eprintln!("[6/9] submitting mint call (value={mint_value})");
-    let mint_args = rv!({
-        "domainSep": hex::encode(domain_sep.0),
-        "value": mint_value,
-        "nonce": hex::encode(nonce.0),
-        "recipient": { "bytes": hex::encode(wallet_cpk.0) },
-    });
+    let mint_args = {
+        let mut recipient = BTreeMap::new();
+        recipient.insert("bytes".to_string(), Value::Bytes(wallet_cpk.0.to_vec()));
+        let mut obj = BTreeMap::new();
+        obj.insert("domainSep".to_string(), Value::Bytes(domain_sep.0.to_vec()));
+        obj.insert("value".to_string(), Value::Int(mint_value as i128));
+        obj.insert("nonce".to_string(), Value::Bytes(nonce.0.to_vec()));
+        obj.insert("recipient".to_string(), Value::Object(recipient));
+        Value::Object(obj)
+    };
     let call_result = deployed
         .call_tx
         .call(

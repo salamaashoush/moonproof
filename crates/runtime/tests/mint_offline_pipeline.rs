@@ -9,10 +9,7 @@
 //! freshly minted coin addressed to the caller wallet.
 
 
-macro_rules! rv {
-    ($($t:tt)*) => { ::moonproof_runtime_ir::RuntimeValue::from(::serde_json::json!($($t)*)) };
-}
-
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -103,12 +100,18 @@ fn wallet_encryption_public_key() -> EncPublicKey {
 }
 
 fn mint_args(recipient: CoinPublicKey) -> Value {
-    rv!({
-        "domainSep": "01".repeat(32),
-        "value": 1_000u64,
-        "nonce": "02".repeat(32),
-        "recipient": { "bytes": hex::encode(recipient.0) },
-    })
+    build_mint_args([0x01u8; 32], 1_000, [0x02u8; 32], recipient.0)
+}
+
+fn build_mint_args(domain_sep: [u8; 32], value: u64, nonce: [u8; 32], recipient: [u8; 32]) -> Value {
+    let mut recipient_obj = BTreeMap::new();
+    recipient_obj.insert("bytes".to_string(), Value::Bytes(recipient.to_vec()));
+    let mut obj = BTreeMap::new();
+    obj.insert("domainSep".to_string(), Value::Bytes(domain_sep.to_vec()));
+    obj.insert("value".to_string(), Value::Int(value as i128));
+    obj.insert("nonce".to_string(), Value::Bytes(nonce.to_vec()));
+    obj.insert("recipient".to_string(), Value::Object(recipient_obj));
+    Value::Object(obj)
 }
 
 fn mint_call_options(
@@ -248,12 +251,7 @@ async fn mint_call_output_ciphertext_decrypts_with_wallet_keys() {
         build_contract_deploy(&mut rng, init.initial_contract_state.clone()).unwrap();
 
     let mut options = mint_call_options(contract_address);
-    options.args = rv!({
-        "domainSep": "a1".repeat(32),
-        "value": 1_000_000u64,
-        "nonce": "77".repeat(32),
-        "recipient": { "bytes": hex::encode(real_wallet_cpk.0) },
-    });
+    options.args = build_mint_args([0xa1u8; 32], 1_000_000, [0x77u8; 32], real_wallet_cpk.0);
 
     let initial = InitialStates::<Value> {
         contract_state: initial_state,
@@ -326,12 +324,7 @@ async fn mint_to_unknown_recipient_errors_with_resolver_diagnostic() {
 
     let unknown_recipient = CoinPublicKey([0xBB; 32]);
     let mut opts = mint_call_options(contract_address);
-    opts.args = rv!({
-        "domainSep": "01".repeat(32),
-        "value": 1u64,
-        "nonce": "02".repeat(32),
-        "recipient": { "bytes": hex::encode(unknown_recipient.0) },
-    });
+    opts.args = build_mint_args([0x01u8; 32], 1, [0x02u8; 32], unknown_recipient.0);
 
     let initial = InitialStates::<Value> {
         contract_state: initial_state,

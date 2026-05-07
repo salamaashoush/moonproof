@@ -78,21 +78,12 @@ fn encode_opaque(ts_type: &str, value: &Value) -> Result<AlignedValue> {
             Ok(AlignedValue::from(s.as_bytes().to_vec()))
         }
         "Uint8Array" => {
-            // Accept the byte-honest `RuntimeValue::Bytes` form
-            // (codegen-emitted user code uses this) AND the legacy
-            // hex-string form (interp internals still produce this).
-            let bytes = match value {
-                Value::Bytes(b) => b.clone(),
-                Value::String(s) => hex::decode(s).map_err(|e| {
-                    IrDriverError::TypeMismatch(format!("invalid hex for Opaque<Uint8Array>: {e}"))
-                })?,
-                other => {
-                    return Err(IrDriverError::TypeMismatch(format!(
-                        "expected Bytes or hex string for Opaque<Uint8Array>, got {other}"
-                    )));
-                }
-            };
-            Ok(AlignedValue::from(bytes))
+            let bytes = value.as_bytes().ok_or_else(|| {
+                IrDriverError::TypeMismatch(format!(
+                    "expected Bytes for Opaque<Uint8Array>, got {value}"
+                ))
+            })?;
+            Ok(AlignedValue::from(bytes.to_vec()))
         }
         other => Err(IrDriverError::unimplemented(format!(
             "encode_literal Opaque<{other}>"
@@ -192,8 +183,7 @@ pub fn encode_default(descriptor: &TypeDescriptor) -> Result<AlignedValue> {
         TypeDescriptor::Uint { maxval, .. } => encode_uint(maxval, &Value::Int(0)),
         TypeDescriptor::Counter => Ok(AlignedValue::from(0u64)),
         TypeDescriptor::Bytes { length } => {
-            let zeros = "00".repeat(*length as usize);
-            encode_bytes(*length, &Value::String(zeros))
+            encode_bytes(*length, &Value::Bytes(vec![0u8; *length as usize]))
         }
         TypeDescriptor::Alias { of, .. } | TypeDescriptor::Cell { of } => encode_default(of),
         TypeDescriptor::Struct { elements, .. } => {
@@ -224,7 +214,7 @@ pub fn encode_default(descriptor: &TypeDescriptor) -> Result<AlignedValue> {
                 "encode_default for Opaque<{other}>"
             ))),
         },
-        TypeDescriptor::Field => encode_field(&Value::String("0".to_string())),
+        TypeDescriptor::Field => encode_field(&Value::Int(0)),
         TypeDescriptor::Map { .. }
         | TypeDescriptor::Set { .. }
         | TypeDescriptor::List { .. }
@@ -279,16 +269,10 @@ pub fn encode_uint(
 /// `compact-runtime/dist/casts.js::convertBytesToField`), zero-padded
 /// to 32 bytes, and the result is the same hex string.
 pub fn encode_field(value: &Value) -> Result<AlignedValue> {
-    // Accept four shapes:
-    // 1. `RuntimeValue::Bytes` — byte-honest 32-byte LE BLS scalar
-    //    (codegen-emitted user code uses this).
-    // 2. JSON hex string — the canonical Field representation produced
-    //    by `Expression::CastFromBytes` and the transient-hash natives.
-    // 3. JSON number / decimal string — produced by arithmetic
-    //    (`Expression::Binop`) on Field-typed operands. Numerics are
-    //    re-encoded as `Fr::from(u128)`.
-    // 4. `RuntimeValue::Int` — small numeric literal (Field constants
-    //    appearing in the IR as raw Int).
+    // Canonical: `RuntimeValue::Bytes` (32-byte LE BLS scalar repr).
+    // `Int` / decimal `String` accepted for arithmetic results
+    // (`Expression::Binop` on Field operands; the >u64::MAX path
+    // promotes to decimal-string).
     let fr = if let Some(b) = value.as_bytes() {
         midnight_transient_crypto::curve::Fr::from_le_bytes(b).ok_or_else(|| {
             IrDriverError::TypeMismatch(format!(
@@ -296,28 +280,18 @@ pub fn encode_field(value: &Value) -> Result<AlignedValue> {
                 b.len()
             ))
         })?
+    } else if let Some(n) = value.as_u128() {
+        midnight_transient_crypto::curve::Fr::from(n)
     } else if let Some(s) = value.as_str() {
-        // Try hex first; if it doesn't decode, try as a decimal big-int.
-        if let Ok(bytes) = hex::decode(s) {
-            midnight_transient_crypto::curve::Fr::from_le_bytes(&bytes).ok_or_else(|| {
-                IrDriverError::TypeMismatch(format!(
-                    "Field value out of range: {} bytes (0x{s}) does not fit in Fr",
-                    bytes.len()
-                ))
-            })?
-        } else {
-            let n: u128 = s.parse().map_err(|e| {
-                IrDriverError::TypeMismatch(format!(
-                    "Field string is neither hex nor decimal: '{s}' ({e})"
-                ))
-            })?;
-            midnight_transient_crypto::curve::Fr::from(n)
-        }
-    } else if let Some(n) = value.as_u64() {
+        let n: u128 = s.parse().map_err(|e| {
+            IrDriverError::TypeMismatch(format!(
+                "Field decimal-string parse failed: '{s}' ({e})"
+            ))
+        })?;
         midnight_transient_crypto::curve::Fr::from(n)
     } else {
         return Err(IrDriverError::TypeMismatch(format!(
-            "Field expects bytes / hex string / numeric, got {value}"
+            "Field expects bytes or numeric, got {value}"
         )));
     };
     Ok(AlignedValue::from(fr))
@@ -333,26 +307,18 @@ pub fn encode_field(value: &Value) -> Result<AlignedValue> {
 /// we produce the same wire bytes by mirroring that strip rule on the
 /// raw vec.
 pub fn encode_bytes(length: u32, value: &Value) -> Result<AlignedValue> {
-    // Byte-honest path (codegen-emitted user code) + legacy hex-string
-    // path (interp internals).
-    let bytes: Vec<u8> = match value {
-        Value::Bytes(b) => b.clone(),
-        Value::String(s) => hex::decode(s).map_err(|e| {
-            IrDriverError::TypeMismatch(format!("invalid hex for Bytes<{length}>: {e}"))
-        })?,
-        other => {
-            return Err(IrDriverError::TypeMismatch(format!(
-                "expected Bytes or hex string for Bytes<{length}>, got {other}"
-            )));
-        }
-    };
+    let bytes = value.as_bytes().ok_or_else(|| {
+        IrDriverError::TypeMismatch(format!(
+            "expected Bytes for Bytes<{length}>, got {value}"
+        ))
+    })?;
     if bytes.len() != length as usize {
         return Err(IrDriverError::TypeMismatch(format!(
             "Bytes<{length}> received {} bytes",
             bytes.len()
         )));
     }
-    bytes_aligned_value(length, &bytes)
+    bytes_aligned_value(length, bytes)
 }
 
 /// Build a `Bytes<length>`-shaped AlignedValue from a length-N byte

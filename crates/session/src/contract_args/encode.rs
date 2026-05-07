@@ -267,9 +267,9 @@ fn parse_field(literal: &str, descriptor: &TypeDescriptor) -> Result<Value> {
         let n: u128 = literal.parse().map_err(|e: std::num::ParseIntError| {
             arg_err(descriptor, format!("Field decimal parse failed: {e}"))
         })?;
-        let mut le = [0u8; 32];
+        let mut le = vec![0u8; 32];
         le[..16].copy_from_slice(&n.to_le_bytes());
-        return Ok(Value::String(hex::encode(le)));
+        return Ok(Value::Bytes(le));
     }
     Err(arg_err(
         descriptor,
@@ -288,7 +288,7 @@ fn field_from_hex(hex_str: &str, descriptor: &TypeDescriptor) -> Result<Value> {
     }
     let mut padded = bytes;
     padded.resize(32, 0);
-    Ok(Value::String(hex::encode(padded)))
+    Ok(Value::Bytes(padded))
 }
 
 fn parse_uint(literal: &str, maxval: &IntLit, descriptor: &TypeDescriptor) -> Result<Value> {
@@ -320,7 +320,7 @@ fn parse_bytes(literal: &str, length: u32, descriptor: &TypeDescriptor) -> Resul
             format!("Bytes<{length}> got {} bytes", bytes.len()),
         ));
     }
-    Ok(Value::String(hex::encode(bytes)))
+    Ok(Value::Bytes(bytes))
 }
 
 fn parse_opaque(literal: &str, ts_type: &str, descriptor: &TypeDescriptor) -> Result<Value> {
@@ -328,8 +328,9 @@ fn parse_opaque(literal: &str, ts_type: &str, descriptor: &TypeDescriptor) -> Re
         "string" => Ok(Value::String(literal.to_owned())),
         "Uint8Array" => {
             let trimmed = literal.trim_start_matches("0x");
-            hex::decode(trimmed).map_err(|e| arg_err(descriptor, format!("not valid hex: {e}")))?;
-            Ok(Value::String(trimmed.to_owned()))
+            let bytes = hex::decode(trimmed)
+                .map_err(|e| arg_err(descriptor, format!("not valid hex: {e}")))?;
+            Ok(Value::Bytes(bytes))
         }
         other => Err(arg_err(
             descriptor,

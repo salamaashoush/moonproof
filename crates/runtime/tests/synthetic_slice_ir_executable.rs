@@ -6,11 +6,9 @@
 //! `bytes-slice` (sub-byte-string).
 
 
-macro_rules! rv {
-    ($($t:tt)*) => { ::moonproof_runtime_ir::RuntimeValue::from(::serde_json::json!($($t)*)) };
-}
-
 use std::sync::Arc;
+
+use moonproof_runtime_ir::RuntimeValue as Value;
 
 use midnight_base_crypto::hash::HashOutput;
 use midnight_base_crypto::signatures::SigningKey;
@@ -44,12 +42,12 @@ async fn loaded() -> (IrExecutable<NoWitnesses>, InitializeResult) {
     let init = exec
         .initialize(
             ConstructorContext {
-                initial_private_state: moonproof_runtime_ir::RuntimeValue::Null,
+                initial_private_state: Value::Null,
                 initial_zswap_local_state: CompactZswapLocalState::empty(dummy_coin_public_key()),
                 coin_public_key: dummy_coin_public_key(),
                 signing_key: dummy_signing_key(),
             },
-            moonproof_runtime_ir::RuntimeValue::Null,
+            Value::Null,
         )
         .await
         .expect("synthetic_slice initialize");
@@ -62,7 +60,7 @@ fn fresh_call_ctx(
     CircuitCallContext {
         contract_address: ContractAddress(HashOutput([0x77u8; 32])),
         contract_state: state,
-        private_state: moonproof_runtime_ir::RuntimeValue::Null,
+        private_state: Value::Null,
         ledger_parameters: INITIAL_PARAMETERS.clone(),
         coin_public_key: dummy_coin_public_key(),
         tblock: Timestamp::from_secs(0),
@@ -87,7 +85,13 @@ async fn ir_synthetic_slice_provable_circuits() {
 #[tokio::test]
 async fn ir_synthetic_slice_vector_executes() {
     let (exec, init) = loaded().await;
-    let xs = rv!([0x10u8, 0x20u8, 0x30u8, 0x40u8, 0x50u8]);
+    let xs = Value::Array(vec![
+        Value::Int(0x10),
+        Value::Int(0x20),
+        Value::Int(0x30),
+        Value::Int(0x40),
+        Value::Int(0x50),
+    ]);
     let mut before = Vec::new();
     midnight_serialize::tagged_serialize(&init.initial_contract_state, &mut before).unwrap();
     let result = exec
@@ -107,18 +111,18 @@ async fn ir_synthetic_slice_vector_executes() {
 #[tokio::test]
 async fn ir_synthetic_slice_fields_executes() {
     let (exec, init) = loaded().await;
-    let to_field_hex = |n: u64| {
-        let mut le = [0u8; 32];
+    let to_field_bytes = |n: u64| {
+        let mut le = vec![0u8; 32];
         le[..8].copy_from_slice(&n.to_le_bytes());
-        hex::encode(le)
+        Value::Bytes(le)
     };
-    let xs = rv!([
-        to_field_hex(1),
-        to_field_hex(2),
-        to_field_hex(3),
-        to_field_hex(4),
-        to_field_hex(5),
-        to_field_hex(6),
+    let xs = Value::Array(vec![
+        to_field_bytes(1),
+        to_field_bytes(2),
+        to_field_bytes(3),
+        to_field_bytes(4),
+        to_field_bytes(5),
+        to_field_bytes(6),
     ]);
     exec.execute_circuit(
         "slice_fields",
@@ -132,9 +136,9 @@ async fn ir_synthetic_slice_fields_executes() {
 #[tokio::test]
 async fn ir_synthetic_slice_bytes_executes() {
     let (exec, init) = loaded().await;
-    let bytes = rv!(hex::encode([
-        0xA0u8, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5, 0xA6, 0xA7
-    ]));
+    let bytes = Value::Bytes(vec![
+        0xA0u8, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5, 0xA6, 0xA7,
+    ]);
     exec.execute_circuit(
         "slice_bytes",
         fresh_call_ctx(init.initial_contract_state),

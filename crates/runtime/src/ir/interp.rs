@@ -246,7 +246,7 @@ pub fn eval_expression(state: &mut InterpState<'_>, expr: &Expression) -> Result
             // Slice a byte buffer. Returns `length` bytes starting at
             // byte index `start`.
             let v = eval_expression(state, value)?;
-            let bytes = v.as_bytes_compat().ok_or_else(|| {
+            let bytes = v.as_bytes().ok_or_else(|| {
                 IrDriverError::TypeMismatch(format!("bytes-slice on non-bytes value: {v}"))
             })?;
             let start_v = eval_expression(state, start)?;
@@ -411,23 +411,21 @@ pub fn eval_expression(state: &mut InterpState<'_>, expr: &Expression) -> Result
             // `compact-runtime/dist/casts.js::convertFieldToBytes`.
             let v = eval_expression(state, value)?;
             let n = *length as usize;
-            // Accept byte-honest Bytes; legacy decimal-string for
-            // numerics produced by Binop on Field-typed operands.
+            // Byte-honest: Field-typed values are RuntimeValue::Bytes
+            // (32-byte LE Fr repr). Numeric Field literals from
+            // arithmetic on Field operands surface as RuntimeValue::Int
+            // (small) or RuntimeValue::String(decimal) (big).
             let bytes = if let Some(b) = v.as_bytes() {
                 b.to_vec()
+            } else if let Some(big) = v.as_u128() {
+                big.to_le_bytes().to_vec()
             } else if let Some(s) = v.as_str() {
-                if let Ok(b) = hex::decode(s) {
-                    b
-                } else {
-                    let big: u128 = s.parse().map_err(|e| {
-                        IrDriverError::TypeMismatch(format!(
-                            "field->bytes input not hex/decimal: '{s}' ({e})"
-                        ))
-                    })?;
-                    big.to_le_bytes().to_vec()
-                }
-            } else if let Some(big) = v.as_u64() {
-                u128::from(big).to_le_bytes().to_vec()
+                let big: u128 = s.parse().map_err(|e| {
+                    IrDriverError::TypeMismatch(format!(
+                        "field->bytes input numeric string not decimal u128: '{s}' ({e})"
+                    ))
+                })?;
+                big.to_le_bytes().to_vec()
             } else {
                 return Err(IrDriverError::TypeMismatch(format!(
                     "field->bytes input neither bytes nor numeric: {v}"
@@ -477,7 +475,7 @@ pub fn eval_expression(state: &mut InterpState<'_>, expr: &Expression) -> Result
             // Inverse of VectorToBytes: split a Bytes<N> buffer into
             // N u8 elements.
             let v = eval_expression(state, value)?;
-            let bytes = v.as_bytes_compat().ok_or_else(|| {
+            let bytes = v.as_bytes().ok_or_else(|| {
                 IrDriverError::TypeMismatch(format!("bytes->vector input not bytes: {v}"))
             })?;
             let n = *length as usize;
@@ -569,7 +567,7 @@ pub fn eval_expression(state: &mut InterpState<'_>, expr: &Expression) -> Result
         Expression::BytesRef { value, index, .. } => {
             // Indexed read into a Bytes<N> — returns a single Uint<8>.
             let v = eval_expression(state, value)?;
-            let bytes = v.as_bytes_compat().ok_or_else(|| {
+            let bytes = v.as_bytes().ok_or_else(|| {
                 IrDriverError::TypeMismatch(format!("bytes-ref input not bytes: {v}"))
             })?;
             let idx_v = eval_expression(state, index)?;
@@ -639,10 +637,12 @@ fn eval_cast_from_bytes(
     value: &Expression,
 ) -> Result<Value> {
     let v = eval_expression(state, value)?;
-    let bytes_cow = v.as_bytes_compat().ok_or_else(|| {
-        IrDriverError::TypeMismatch(format!("cast-from-bytes input not bytes: {v}"))
-    })?;
-    let bytes: Vec<u8> = bytes_cow.into_owned();
+    let bytes: Vec<u8> = v
+        .as_bytes()
+        .ok_or_else(|| {
+            IrDriverError::TypeMismatch(format!("cast-from-bytes input not bytes: {v}"))
+        })?
+        .to_vec();
     let length_u = length as usize;
     if bytes.len() != length_u {
         return Err(IrDriverError::TypeMismatch(format!(
@@ -757,8 +757,8 @@ fn default_value_for_descriptor(descriptor: &TypeDescriptor) -> Result<Value> {
     match descriptor {
         TypeDescriptor::Boolean => Ok(Value::Bool(false)),
         TypeDescriptor::Uint { .. } | TypeDescriptor::Counter => Ok(Value::Int(0)),
-        TypeDescriptor::Bytes { length } => Ok(Value::String("00".repeat(*length as usize))),
-        TypeDescriptor::Field => Ok(Value::String("00".repeat(32))),
+        TypeDescriptor::Bytes { length } => Ok(Value::Bytes(vec![0u8; *length as usize])),
+        TypeDescriptor::Field => Ok(Value::Bytes(vec![0u8; 32])),
         TypeDescriptor::Alias { of, .. } | TypeDescriptor::Cell { of } => {
             default_value_for_descriptor(of)
         }
@@ -794,6 +794,7 @@ fn default_value_for_descriptor(descriptor: &TypeDescriptor) -> Result<Value> {
         }
         TypeDescriptor::Opaque { ts_type } => match ts_type.as_str() {
             "string" => Ok(Value::String(String::new())),
+            "Uint8Array" => Ok(Value::Bytes(Vec::new())),
             other => Err(IrDriverError::unimplemented(format!(
                 "default_value for Opaque<{other}>"
             ))),
@@ -1408,7 +1409,7 @@ fn eval_native_circuit(
                     got: arg_values.len(),
                 });
             }
-            let bytes = arg_values[0].as_bytes_compat().ok_or_else(|| {
+            let bytes = arg_values[0].as_bytes().ok_or_else(|| {
                 IrDriverError::TypeMismatch(format!(
                     "upgradeFromTransient input not bytes: {}",
                     arg_values[0]

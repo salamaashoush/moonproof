@@ -30,7 +30,7 @@ use serde_json::Value as JsonValue;
 /// silently fail to match the `Int(i128)` variant. The hand-written
 /// visitor accepts every CBOR / JSON primitive and chooses the
 /// `RuntimeValue` variant directly.
-#[derive(Debug, Clone, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(untagged)]
 pub enum RuntimeValue {
     Null,
@@ -149,31 +149,6 @@ impl<'de> Deserialize<'de> for RuntimeValue {
     }
 }
 
-/// Custom equality that treats byte-honest `Bytes(b)` and the
-/// legacy hex-encoded `String(hex(b))` shape as equal. The two
-/// variants represent the same value through different encodings;
-/// without this bridge, comparisons across boundaries
-/// (codegen-emitted user code → byte-honest, decode_aligned_value
-/// pre-migration → hex String) would spuriously return false.
-impl PartialEq for RuntimeValue {
-    fn eq(&self, other: &Self) -> bool {
-        match (self, other) {
-            (Self::Null, Self::Null) => true,
-            (Self::Bool(a), Self::Bool(b)) => a == b,
-            (Self::Int(a), Self::Int(b)) => a == b,
-            (Self::Bytes(a), Self::Bytes(b)) => a == b,
-            (Self::String(a), Self::String(b)) => a == b,
-            (Self::Array(a), Self::Array(b)) => a == b,
-            (Self::Object(a), Self::Object(b)) => a == b,
-            // Bridge: same bytes regardless of representation.
-            (Self::Bytes(b), Self::String(s)) | (Self::String(s), Self::Bytes(b)) => {
-                hex::decode(s).map(|h| h == *b).unwrap_or(false)
-            }
-            _ => false,
-        }
-    }
-}
-
 impl RuntimeValue {
     /// Convenience constructor for unit / `Tuple<>` results.
     #[must_use]
@@ -285,19 +260,7 @@ impl RuntimeValue {
         }
     }
 
-    /// Best-effort byte-buffer accessor that handles both the
-    /// byte-honest `Bytes` variant AND the legacy hex-encoded
-    /// `String` shape produced by older paths through
-    /// `decode_aligned_value`. Returns owned bytes via `Cow::Owned`
-    /// only on the hex-decode path; `Bytes` returns a borrowed slice.
-    #[must_use]
-    pub fn as_bytes_compat(&self) -> Option<std::borrow::Cow<'_, [u8]>> {
-        match self {
-            RuntimeValue::Bytes(b) => Some(std::borrow::Cow::Borrowed(b.as_slice())),
-            RuntimeValue::String(s) => hex::decode(s).ok().map(std::borrow::Cow::Owned),
-            _ => None,
-        }
-    }
+
 
     #[must_use]
     pub fn as_array(&self) -> Option<&Vec<RuntimeValue>> {
@@ -629,17 +592,12 @@ impl From<Vec<u8>> for RuntimeValue {
 impl<const N: usize> TryFrom<RuntimeValue> for [u8; N] {
     type Error = ValueProjectionError;
     fn try_from(v: RuntimeValue) -> Result<Self, Self::Error> {
-        // Accept both byte-honest `Bytes` and the legacy hex-`String`
-        // shape `decode_aligned_value` historically emitted.  Pad to
-        // declared N (compactc strips trailing zeros on the wire).
+        // Pad to declared N (compactc strips trailing zeros on the wire).
         let bytes: Vec<u8> = match v {
             RuntimeValue::Bytes(b) => b,
-            RuntimeValue::String(s) => hex::decode(&s).map_err(|e| {
-                ValueProjectionError::new(format!("[u8; {N}] hex decode `{s}`: {e}"))
-            })?,
             other => {
                 return Err(ValueProjectionError::new(format!(
-                    "expected Bytes/hex-String for [u8; {N}], got {}",
+                    "expected Bytes for [u8; {N}], got {}",
                     other.type_label()
                 )));
             }
@@ -661,11 +619,8 @@ impl TryFrom<RuntimeValue> for Vec<u8> {
     fn try_from(v: RuntimeValue) -> Result<Self, Self::Error> {
         match v {
             RuntimeValue::Bytes(b) => Ok(b),
-            RuntimeValue::String(s) => hex::decode(&s).map_err(|e| {
-                ValueProjectionError::new(format!("Vec<u8> hex decode `{s}`: {e}"))
-            }),
             other => Err(ValueProjectionError::new(format!(
-                "expected Bytes/hex-String for Vec<u8>, got {}",
+                "expected Bytes for Vec<u8>, got {}",
                 other.type_label()
             ))),
         }

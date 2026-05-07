@@ -1,0 +1,114 @@
+{
+  "compiler-version": "0.31.101",
+  "language-version": "0.23.101",
+  "runtime-version": "0.16.0",
+  "circuits": [
+    {
+      "name": "slice_vector",
+      "pure": false,
+      "proof": true,
+      "arguments": [
+        {
+          "name": "xs",
+          "type": {
+            "type-name": "Vector",
+            "length": 5,
+            "type": {
+              "type-name": "Uint",
+              "maxval": 255
+            }
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "Tuple",
+        "types": [
+        ]
+      }
+    },
+    {
+      "name": "slice_fields",
+      "pure": false,
+      "proof": true,
+      "arguments": [
+        {
+          "name": "xs",
+          "type": {
+            "type-name": "Vector",
+            "length": 6,
+            "type": {
+              "type-name": "Field"
+            }
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "Tuple",
+        "types": [
+        ]
+      }
+    },
+    {
+      "name": "slice_bytes",
+      "pure": false,
+      "proof": true,
+      "arguments": [
+        {
+          "name": "input",
+          "type": {
+            "type-name": "Bytes",
+            "length": 8
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "Tuple",
+        "types": [
+        ]
+      }
+    }
+  ],
+  "witnesses": [
+  ],
+  "contracts": [
+  ],
+  "ledger": [
+    {
+      "name": "first_two",
+      "index": 0,
+      "exported": true,
+      "storage": "Cell",
+      "type": {
+        "type-name": "Vector",
+        "length": 2,
+        "type": {
+          "type-name": "Uint",
+          "maxval": 255
+        }
+      }
+    },
+    {
+      "name": "middle_field",
+      "index": 1,
+      "exported": true,
+      "storage": "Cell",
+      "type": {
+        "type-name": "Vector",
+        "length": 3,
+        "type": {
+          "type-name": "Field"
+        }
+      }
+    },
+    {
+      "name": "result_bytes",
+      "index": 2,
+      "exported": true,
+      "storage": "Cell",
+      "type": {
+        "type-name": "Bytes",
+        "length": 3
+      }
+    }
+  ]
+}

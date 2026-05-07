@@ -145,7 +145,7 @@ impl SentinelContext for CallSentinels {
             "keystore" => self.resolve_wallet(raw, descriptor, Some(tail)),
             "contract" => self.resolve_contract(raw, descriptor, tail),
             "now" => self.resolve_now(raw, descriptor),
-            "nonce" => Ok(ResolvedSentinel(Value::String(hex::encode(random_nonce())))),
+            "nonce" => Ok(ResolvedSentinel(Value::Bytes(random_nonce().to_vec()))),
             "hex32" => self.resolve_hex32(raw, tail),
             "domain" => self.resolve_domain(raw, tail),
             "bech32" => Err(SentinelError::Unsupported(
@@ -253,7 +253,7 @@ impl CallSentinels {
         }
         let mut padded = bytes;
         padded.resize(32, 0);
-        Ok(ResolvedSentinel(Value::String(hex::encode(padded))))
+        Ok(ResolvedSentinel(Value::Bytes(padded)))
     }
 
     fn resolve_domain(
@@ -270,7 +270,7 @@ impl CallSentinels {
         let mut h = Sha256::new();
         h.update(tail.as_bytes());
         let digest = h.finalize();
-        Ok(ResolvedSentinel(Value::String(hex::encode(digest))))
+        Ok(ResolvedSentinel(Value::Bytes(digest.to_vec())))
     }
 }
 
@@ -287,7 +287,7 @@ fn wrap_pubkey_for_descriptor(
     keys: &WalletKeys,
 ) -> std::result::Result<Value, SentinelError> {
     match descriptor {
-        TypeDescriptor::Bytes { length: 32 } => Ok(Value::String(hex::encode(keys.coin_pk))),
+        TypeDescriptor::Bytes { length: 32 } => Ok(Value::Bytes(keys.coin_pk.to_vec())),
         TypeDescriptor::Struct { name, elements } if elements.len() == 1 => {
             let pk = match name.as_str() {
                 "EncPublicKey" => keys.enc_pk,
@@ -295,7 +295,7 @@ fn wrap_pubkey_for_descriptor(
                 _ => keys.coin_pk,
             };
             let mut obj = std::collections::BTreeMap::new();
-            obj.insert(elements[0].name.clone(), Value::String(hex::encode(pk)));
+            obj.insert(elements[0].name.clone(), Value::Bytes(pk.to_vec()));
             Ok(Value::Object(obj))
         }
         TypeDescriptor::Alias { of, .. } | TypeDescriptor::Cell { of } => {
@@ -317,14 +317,14 @@ fn wrap_address_for_descriptor(
     address: &[u8; 32],
 ) -> std::result::Result<Value, SentinelError> {
     match descriptor {
-        TypeDescriptor::Bytes { length: 32 } => Ok(Value::String(hex::encode(address))),
+        TypeDescriptor::Bytes { length: 32 } => Ok(Value::Bytes(address.to_vec())),
         TypeDescriptor::Struct { name, elements } if elements.len() == 1 => {
             let _ = name; // any single-`bytes`-field struct is acceptable
             let mut obj = std::collections::BTreeMap::new();
-            obj.insert(elements[0].name.clone(), Value::String(hex::encode(address)));
+            obj.insert(elements[0].name.clone(), Value::Bytes(address.to_vec()));
             Ok(Value::Object(obj))
         }
-        TypeDescriptor::Contract { .. } => Ok(Value::String(hex::encode(address))),
+        TypeDescriptor::Contract { .. } => Ok(Value::Bytes(address.to_vec())),
         TypeDescriptor::Alias { of, .. } | TypeDescriptor::Cell { of } => {
             wrap_address_for_descriptor(raw, of, address)
         }
@@ -394,7 +394,7 @@ mod tests {
         let v = s
             .resolve("@wallet", &pubkey_struct("ZswapCoinPublicKey"))
             .unwrap();
-        assert_eq!(v.0.get("bytes"), Some(&Value::String(hex::encode(coin_pk()))));
+        assert_eq!(v.0.get("bytes"), Some(&Value::Bytes(coin_pk().to_vec())));
     }
 
     #[test]
@@ -403,7 +403,7 @@ mod tests {
         let v = s
             .resolve("@wallet", &pubkey_struct("EncPublicKey"))
             .unwrap();
-        assert_eq!(v.0.get("bytes"), Some(&Value::String(hex::encode(enc_pk()))));
+        assert_eq!(v.0.get("bytes"), Some(&Value::Bytes(enc_pk().to_vec())));
     }
 
     #[test]
@@ -412,7 +412,7 @@ mod tests {
         let v = s
             .resolve("@wallet:alice", &pubkey_struct("ZswapCoinPublicKey"))
             .unwrap();
-        assert_eq!(v.0.get("bytes"), Some(&Value::String("01".repeat(32))));
+        assert_eq!(v.0.get("bytes"), Some(&Value::Bytes(vec![0x01u8; 32])));
     }
 
     #[test]
@@ -421,7 +421,7 @@ mod tests {
         let v = s
             .resolve("@contract:counter", &pubkey_struct("ContractAddress"))
             .unwrap();
-        assert_eq!(v.0.get("bytes"), Some(&Value::String("cc".repeat(32))));
+        assert_eq!(v.0.get("bytes"), Some(&Value::Bytes(vec![0xccu8; 32])));
     }
 
     #[test]
@@ -433,7 +433,7 @@ mod tests {
                 &pubkey_struct("ContractAddress"),
             )
             .unwrap();
-        assert_eq!(v.0.get("bytes"), Some(&Value::String("cc".repeat(32))));
+        assert_eq!(v.0.get("bytes"), Some(&Value::Bytes(vec![0xccu8; 32])));
     }
 
     #[test]
@@ -461,12 +461,12 @@ mod tests {
     }
 
     #[test]
-    fn nonce_returns_32_byte_hex() {
+    fn nonce_returns_32_byte_buffer() {
         let s = ctx();
         let v = s
             .resolve("@nonce", &TypeDescriptor::Bytes { length: 32 })
             .unwrap();
-        assert_eq!(v.0.as_str().unwrap().len(), 64);
+        assert_eq!(v.0.as_bytes().unwrap().len(), 32);
     }
 
     #[test]
@@ -477,8 +477,8 @@ mod tests {
             .unwrap();
         let mut h = Sha256::new();
         h.update(b"test");
-        let expect = hex::encode(h.finalize());
-        assert_eq!(v.0, Value::String(expect));
+        let expect = h.finalize().to_vec();
+        assert_eq!(v.0, Value::Bytes(expect));
     }
 
     #[test]
@@ -487,11 +487,9 @@ mod tests {
         let v = s
             .resolve("@hex32:abcd", &TypeDescriptor::Bytes { length: 32 })
             .unwrap();
-        assert_eq!(
-            v.0,
-            Value::String(
-                "abcd000000000000000000000000000000000000000000000000000000000000".into()
-            )
-        );
+        let mut expect = vec![0u8; 32];
+        expect[0] = 0xab;
+        expect[1] = 0xcd;
+        assert_eq!(v.0, Value::Bytes(expect));
     }
 }

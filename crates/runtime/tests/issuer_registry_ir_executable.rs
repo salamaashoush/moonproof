@@ -16,18 +16,14 @@ use moonproof_runtime::executable::{CircuitCallContext, ConstructorContext};
 use moonproof_runtime::utils::zswap_utils::CompactZswapLocalState;
 use moonproof_runtime::{IrDriverError, IrExecutable, Witnesses};
 use moonproof_runtime_ir::RuntimeValue as Value;
-/// Test-local helper: build a RuntimeValue via JSON literal syntax.
-macro_rules! rv {
-    ($($t:tt)*) => { ::moonproof_runtime_ir::RuntimeValue::from(::serde_json::json!($($t)*)) };
-}
 
 /// Witness provider for issuer_registry. The contract has no entries
 /// in `witnesses[]`, but the IR has `natives[]` with class=witness
 /// (`ownPublicKey`) — host-injected at call-time.
 #[derive(Debug)]
 struct IssuerRegistryWitnesses {
-    /// 32-byte caller public key (bytes), hex-encoded.
-    own_pk: String,
+    /// 32-byte caller public key (raw bytes).
+    own_pk: Vec<u8>,
 }
 
 impl Witnesses for IssuerRegistryWitnesses {
@@ -38,10 +34,14 @@ impl Witnesses for IssuerRegistryWitnesses {
         private_state: &Value,
     ) -> Result<moonproof_runtime::witnesses::WitnessResult, IrDriverError> {
         match witness_name {
-            "ownPublicKey" => Ok(moonproof_runtime::witnesses::WitnessResult {
-                observed: rv!({ "bytes": self.own_pk.clone() }),
-                next_private_state: private_state.clone(),
-            }),
+            "ownPublicKey" => {
+                let mut obj = std::collections::BTreeMap::new();
+                obj.insert("bytes".to_string(), Value::Bytes(self.own_pk.clone()));
+                Ok(moonproof_runtime::witnesses::WitnessResult {
+                    observed: Value::Object(obj),
+                    next_private_state: private_state.clone(),
+                })
+            }
             other => Err(IrDriverError::Witness(format!(
                 "unexpected witness '{other}' (issuer_registry only uses ownPublicKey)"
             ))),
@@ -57,15 +57,15 @@ fn fixture_path() -> std::path::PathBuf {
     p
 }
 
-fn caller_pk_hex() -> String {
-    "01".repeat(32)
+fn caller_pk_bytes() -> Vec<u8> {
+    vec![0x01u8; 32]
 }
 
 fn make_executable() -> IrExecutable<IssuerRegistryWitnesses> {
     IrExecutable::from_path(
         fixture_path(),
         Arc::new(IssuerRegistryWitnesses {
-            own_pk: caller_pk_hex(),
+            own_pk: caller_pk_bytes(),
         }),
     )
     .expect("issuer_registry IR loads")
@@ -89,11 +89,15 @@ fn caller_owner_either() -> Value {
     // left=caller_pk. The right branch must still carry a default
     // ContractAddress for the IR boundary, since the struct's wire
     // shape always has all fields.
-    rv!({
-        "is_left": true,
-        "left": { "bytes": caller_pk_hex() },
-        "right": { "bytes": "00".repeat(32) },
-    })
+    let mut left_obj = std::collections::BTreeMap::new();
+    left_obj.insert("bytes".to_string(), Value::Bytes(caller_pk_bytes()));
+    let mut right_obj = std::collections::BTreeMap::new();
+    right_obj.insert("bytes".to_string(), Value::Bytes(vec![0u8; 32]));
+    let mut obj = std::collections::BTreeMap::new();
+    obj.insert("is_left".to_string(), Value::Bool(true));
+    obj.insert("left".to_string(), Value::Object(left_obj));
+    obj.insert("right".to_string(), Value::Object(right_obj));
+    Value::Object(obj)
 }
 
 #[tokio::test]
@@ -197,10 +201,12 @@ async fn ir_executable_register_issuer_inserts_into_map() {
         .execute_circuit(
             "registerIssuer",
             call_ctx,
-            rv!({
-                "publicKey": "ab".repeat(32),
-                "name": hex::encode(b"issuer-1"),
-            }),
+            {
+                let mut obj = std::collections::BTreeMap::new();
+                obj.insert("publicKey".to_string(), Value::Bytes(vec![0xabu8; 32]));
+                obj.insert("name".to_string(), Value::String("issuer-1".to_string()));
+                Value::Object(obj)
+            },
         )
         .await
         .expect("registerIssuer succeeds");
@@ -247,11 +253,11 @@ async fn ir_executable_get_issuer_status_returns_inactive_for_unknown_key() {
         .execute_circuit(
             "getIssuerStatus",
             call_ctx,
-            rv!("ab".repeat(32)),
+            Value::Bytes(vec![0xabu8; 32]),
         )
         .await
         .expect("getIssuerStatus succeeds");
     // For an unknown key the contract returns IssuerStatus::INACTIVE
     // (variant 0). Read circuits don't advance state.
-    assert_eq!(result.result, rv!("INACTIVE"));
+    assert_eq!(result.result, Value::String("INACTIVE".to_string()));
 }

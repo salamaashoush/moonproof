@@ -16,18 +16,14 @@ use moonproof_runtime::executable::{CircuitCallContext, ConstructorContext};
 use moonproof_runtime::utils::zswap_utils::CompactZswapLocalState;
 use moonproof_runtime::{IrDriverError, IrExecutable, Witnesses};
 use moonproof_runtime_ir::RuntimeValue as Value;
-/// Test-local helper: build a RuntimeValue via JSON literal syntax.
-macro_rules! rv {
-    ($($t:tt)*) => { ::moonproof_runtime_ir::RuntimeValue::from(::serde_json::json!($($t)*)) };
-}
 
 #[derive(Debug)]
 struct IdentityRegistryWitnesses {
-    own_pk: String,
+    own_pk: Vec<u8>,
     /// Host-managed 32-byte secret backing the `ownerSecretKey`
     /// witness. In production this comes from a keystore — for the
     /// test a deterministic value is fine.
-    owner_sk: String,
+    owner_sk: Vec<u8>,
 }
 
 impl Witnesses for IdentityRegistryWitnesses {
@@ -38,12 +34,16 @@ impl Witnesses for IdentityRegistryWitnesses {
         private_state: &Value,
     ) -> Result<moonproof_runtime::witnesses::WitnessResult, IrDriverError> {
         match witness_name {
-            "ownPublicKey" => Ok(moonproof_runtime::witnesses::WitnessResult {
-                observed: rv!({ "bytes": self.own_pk.clone() }),
-                next_private_state: private_state.clone(),
-            }),
+            "ownPublicKey" => {
+                let mut obj = std::collections::BTreeMap::new();
+                obj.insert("bytes".to_string(), Value::Bytes(self.own_pk.clone()));
+                Ok(moonproof_runtime::witnesses::WitnessResult {
+                    observed: Value::Object(obj),
+                    next_private_state: private_state.clone(),
+                })
+            }
             "ownerSecretKey" => Ok(moonproof_runtime::witnesses::WitnessResult {
-                observed: Value::String(self.owner_sk.clone()),
+                observed: Value::Bytes(self.owner_sk.clone()),
                 next_private_state: private_state.clone(),
             }),
             other => Err(IrDriverError::Witness(format!(
@@ -61,20 +61,20 @@ fn fixture_path() -> std::path::PathBuf {
     p
 }
 
-fn caller_pk_hex() -> String {
-    "01".repeat(32)
+fn caller_pk_bytes() -> Vec<u8> {
+    vec![0x01u8; 32]
 }
 
-fn owner_sk_hex() -> String {
-    "02".repeat(32)
+fn owner_sk_bytes() -> Vec<u8> {
+    vec![0x02u8; 32]
 }
 
 fn make_executable() -> IrExecutable<IdentityRegistryWitnesses> {
     IrExecutable::from_path(
         fixture_path(),
         Arc::new(IdentityRegistryWitnesses {
-            own_pk: caller_pk_hex(),
-            owner_sk: owner_sk_hex(),
+            own_pk: caller_pk_bytes(),
+            owner_sk: owner_sk_bytes(),
         }),
     )
     .expect("identity_registry IR loads")
@@ -94,11 +94,15 @@ fn ctor_ctx() -> ConstructorContext {
 }
 
 fn caller_owner_either() -> Value {
-    rv!({
-        "is_left": true,
-        "left": { "bytes": caller_pk_hex() },
-        "right": { "bytes": "00".repeat(32) },
-    })
+    let mut left_obj = std::collections::BTreeMap::new();
+    left_obj.insert("bytes".to_string(), Value::Bytes(caller_pk_bytes()));
+    let mut right_obj = std::collections::BTreeMap::new();
+    right_obj.insert("bytes".to_string(), Value::Bytes(vec![0u8; 32]));
+    let mut obj = std::collections::BTreeMap::new();
+    obj.insert("is_left".to_string(), Value::Bool(true));
+    obj.insert("left".to_string(), Value::Object(left_obj));
+    obj.insert("right".to_string(), Value::Object(right_obj));
+    Value::Object(obj)
 }
 
 #[tokio::test]
@@ -173,11 +177,13 @@ async fn ir_executable_register_identity_advances_state() {
         .execute_circuit(
             "registerIdentity",
             call_ctx,
-            rv!({
-                "didHash": "aa".repeat(32),
-                "commitment": "bb".repeat(32),
-                "issuerKeyHash": "cc".repeat(32),
-            }),
+            {
+                let mut obj = std::collections::BTreeMap::new();
+                obj.insert("didHash".to_string(), Value::Bytes(vec![0xaau8; 32]));
+                obj.insert("commitment".to_string(), Value::Bytes(vec![0xbbu8; 32]));
+                obj.insert("issuerKeyHash".to_string(), Value::Bytes(vec![0xccu8; 32]));
+                Value::Object(obj)
+            },
         )
         .await
         .expect("registerIdentity succeeds");

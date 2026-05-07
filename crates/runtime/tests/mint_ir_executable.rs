@@ -10,11 +10,10 @@
 //! existing-entry accumulation.
 
 
-macro_rules! rv {
-    ($($t:tt)*) => { ::moonproof_runtime_ir::RuntimeValue::from(::serde_json::json!($($t)*)) };
-}
-
+use std::collections::BTreeMap;
 use std::sync::Arc;
+
+use moonproof_runtime_ir::RuntimeValue as Value;
 
 use midnight_base_crypto::hash::HashOutput;
 use midnight_base_crypto::signatures::SigningKey;
@@ -68,6 +67,18 @@ fn dummy_contract_address() -> ContractAddress {
     ContractAddress(HashOutput([0x77u8; 32]))
 }
 
+/// Build the `mint(domainSep, value, nonce, recipient)` args.
+fn mint_args(domain_sep: [u8; 32], value: u64, nonce: [u8; 32], recipient: [u8; 32]) -> Value {
+    let mut recipient_obj = BTreeMap::new();
+    recipient_obj.insert("bytes".to_string(), Value::Bytes(recipient.to_vec()));
+    let mut obj = BTreeMap::new();
+    obj.insert("domainSep".to_string(), Value::Bytes(domain_sep.to_vec()));
+    obj.insert("value".to_string(), Value::Int(value as i128));
+    obj.insert("nonce".to_string(), Value::Bytes(nonce.to_vec()));
+    obj.insert("recipient".to_string(), Value::Object(recipient_obj));
+    Value::Object(obj)
+}
+
 #[tokio::test]
 async fn ir_executable_mint_provable_circuits_match_ir() {
     let exec =
@@ -117,12 +128,7 @@ async fn ir_executable_mint_executes_without_unimplemented() {
         .await
         .expect("mint initialize succeeds");
 
-    let args = rv!({
-        "domainSep": "11".repeat(32),
-        "value": 1000u64,
-        "nonce": "22".repeat(32),
-        "recipient": { "bytes": "33".repeat(32) },
-    });
+    let args = mint_args([0x11u8; 32], 1000, [0x22u8; 32], [0x33u8; 32]);
 
     let call_ctx = CircuitCallContext {
         contract_address: dummy_contract_address(),
@@ -175,12 +181,7 @@ async fn ir_executable_mint_bridges_create_zswap_output_into_local_state() {
         .expect("mint initialize");
 
     let recipient_pk = CoinPublicKey([0xCC; 32]);
-    let args = rv!({
-        "domainSep": "11".repeat(32),
-        "value": 4_242u64,
-        "nonce": "22".repeat(32),
-        "recipient": { "bytes": hex::encode(recipient_pk.0) },
-    });
+    let args = mint_args([0x11u8; 32], 4_242, [0x22u8; 32], recipient_pk.0);
 
     let call_ctx = CircuitCallContext {
         contract_address: dummy_contract_address(),

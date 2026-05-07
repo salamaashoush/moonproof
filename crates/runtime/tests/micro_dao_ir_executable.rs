@@ -10,10 +10,7 @@
 //! `QualifiedShieldedCoinInfo`.
 
 
-macro_rules! rv {
-    ($($t:tt)*) => { ::moonproof_runtime_ir::RuntimeValue::from(::serde_json::json!($($t)*)) };
-}
-
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use midnight_base_crypto::hash::HashOutput;
@@ -38,31 +35,31 @@ impl Witnesses for MicroDaoWitnesses {
         ps: &Value,
     ) -> Result<moonproof_runtime::witnesses::WitnessResult, IrDriverError> {
         let observed = match name {
-            "localSecretKey" => Value::String("00".repeat(32)),
+            "localSecretKey" => Value::Bytes(vec![0u8; 32]),
             "localState" => Value::String("initial".to_string()),
             "localAdvanceState" => Value::Array(Vec::new()),
             "localRecordVote" => Value::Array(Vec::new()),
             "localVoteCast" => {
-                let mut obj = std::collections::BTreeMap::new();
+                let mut obj = BTreeMap::new();
                 obj.insert("is_some".to_string(), Value::Bool(false));
                 obj.insert("value".to_string(), Value::Bool(false));
                 Value::Object(obj)
             }
             "ownPublicKey" => {
-                let mut obj = std::collections::BTreeMap::new();
-                obj.insert("bytes".to_string(), Value::String("00".repeat(32)));
+                let mut obj = BTreeMap::new();
+                obj.insert("bytes".to_string(), Value::Bytes(vec![0u8; 32]));
                 Value::Object(obj)
             }
             "createZswapOutput" | "createZswapInput" => Value::Array(Vec::new()),
             "localPathOfPk" | "localPathOfCm" => {
-                let mut obj = std::collections::BTreeMap::new();
+                let mut obj = BTreeMap::new();
                 obj.insert("is_some".to_string(), Value::Bool(false));
-                let mut inner = std::collections::BTreeMap::new();
-                inner.insert("leaf".to_string(), Value::String("00".repeat(32)));
+                let mut inner = BTreeMap::new();
+                inner.insert("leaf".to_string(), Value::Bytes(vec![0u8; 32]));
                 let path: Vec<Value> = (0..10)
                     .map(|_| {
-                        let mut step = std::collections::BTreeMap::new();
-                        step.insert("sibling".to_string(), Value::String("00".repeat(32)));
+                        let mut step = BTreeMap::new();
+                        step.insert("sibling".to_string(), Value::Bytes(vec![0u8; 32]));
                         step.insert("goes_left".to_string(), Value::Bool(false));
                         Value::Object(step)
                     })
@@ -99,12 +96,12 @@ impl Witnesses for AuthorizedWitnesses {
         ps: &Value,
     ) -> Result<moonproof_runtime::witnesses::WitnessResult, IrDriverError> {
         let observed = match name {
-            "localSecretKey" => Value::String(hex::encode(self.secret_key)),
+            "localSecretKey" => Value::Bytes(self.secret_key.to_vec()),
             "localState" => Value::String("initial".to_string()),
             "localAdvanceState" | "localRecordVote" => Value::Array(Vec::new()),
             "ownPublicKey" => {
-                let mut obj = std::collections::BTreeMap::new();
-                obj.insert("bytes".to_string(), Value::String("00".repeat(32)));
+                let mut obj = BTreeMap::new();
+                obj.insert("bytes".to_string(), Value::Bytes(vec![0u8; 32]));
                 Value::Object(obj)
             }
             other => {
@@ -138,12 +135,12 @@ impl Witnesses for CashOutWitnesses {
         ps: &Value,
     ) -> Result<moonproof_runtime::witnesses::WitnessResult, IrDriverError> {
         let observed = match name {
-            "localSecretKey" => Value::String(hex::encode(self.secret_key)),
+            "localSecretKey" => Value::Bytes(self.secret_key.to_vec()),
             "ownPublicKey" => {
-                let mut obj = std::collections::BTreeMap::new();
+                let mut obj = BTreeMap::new();
                 obj.insert(
                     "bytes".to_string(),
-                    Value::String(hex::encode(self.own_public_key)),
+                    Value::Bytes(self.own_public_key.to_vec()),
                 );
                 Value::Object(obj)
             }
@@ -161,6 +158,25 @@ impl Witnesses for CashOutWitnesses {
             next_private_state: ps.clone(),
         })
     }
+}
+
+/// Build the `setTopic(newTopic: Opaque<"string">, newBeneficiary: ZswapCoinPublicKey)` args.
+fn set_topic_args(topic: &str, beneficiary_pk: [u8; 32]) -> Value {
+    let mut beneficiary = BTreeMap::new();
+    beneficiary.insert("bytes".to_string(), Value::Bytes(beneficiary_pk.to_vec()));
+    let mut obj = BTreeMap::new();
+    obj.insert("newTopic".to_string(), Value::String(topic.to_string()));
+    obj.insert("newBeneficiary".to_string(), Value::Object(beneficiary));
+    Value::Object(obj)
+}
+
+/// Build a `ShieldedCoinInfo { nonce: Bytes<32>, color: Bytes<32>, value: Uint<...> }`.
+fn shielded_coin_info(nonce: [u8; 32], color: [u8; 32], value: u64) -> Value {
+    let mut obj = BTreeMap::new();
+    obj.insert("nonce".to_string(), Value::Bytes(nonce.to_vec()));
+    obj.insert("color".to_string(), Value::Bytes(color.to_vec()));
+    obj.insert("value".to_string(), Value::Int(value as i128));
+    Value::Object(obj)
 }
 
 fn ir_path() -> std::path::PathBuf {
@@ -388,10 +404,7 @@ async fn ir_micro_dao_advance_walks_full_ir() {
 #[tokio::test]
 async fn ir_micro_dao_set_topic_walks_full_ir() {
     let (exec, init) = loaded().await;
-    let args = rv!({
-        "newTopic": hex::encode(b"hello"),
-        "newBeneficiary": { "bytes": "88".repeat(32) },
-    });
+    let args = set_topic_args("hello", [0x88u8; 32]);
     let outcome = drive_circuit(&exec, &init, "setTopic", args).await;
     eprintln!("setTopic: {outcome:?}");
 }
@@ -413,11 +426,7 @@ async fn ir_micro_dao_vote_reveal_walks_full_ir() {
 #[tokio::test]
 async fn ir_micro_dao_buy_in_walks_full_ir() {
     let (exec, init) = loaded().await;
-    let coin = rv!({
-        "nonce": "AA".repeat(32),
-        "color": "BB".repeat(32),
-        "value": 100_000u64,
-    });
+    let coin = shielded_coin_info([0xAAu8; 32], [0xBBu8; 32], 100_000);
     let outcome = drive_circuit(&exec, &init, "buyIn", coin).await;
     eprintln!("buyIn: {outcome:?}");
 }
@@ -460,10 +469,7 @@ async fn ir_micro_dao_set_topic_succeeds_with_correct_authority() {
         .execute_circuit(
             "setTopic",
             fresh_call_ctx(init.initial_contract_state),
-            rv!({
-                "newTopic": hex::encode(b"hello-dao"),
-                "newBeneficiary": { "bytes": "88".repeat(32) },
-            }),
+            set_topic_args("hello-dao", [0x88u8; 32]),
         )
         .await
         .expect("setTopic with valid auth should succeed");
@@ -511,10 +517,7 @@ async fn ir_micro_dao_set_topic_then_advance_chain_succeeds() {
         .execute_circuit(
             "setTopic",
             fresh_call_ctx(state),
-            rv!({
-                "newTopic": hex::encode(b"topic"),
-                "newBeneficiary": { "bytes": "88".repeat(32) },
-            }),
+            set_topic_args("topic", [0x88u8; 32]),
         )
         .await
         .expect("setTopic step 1 succeeds (setup → commit)");
@@ -578,10 +581,7 @@ async fn ir_micro_dao_full_state_transition_chain_succeeds() {
         .execute_circuit(
             "setTopic",
             fresh_call_ctx(state),
-            rv!({
-                "newTopic": hex::encode(b"chain-test"),
-                "newBeneficiary": { "bytes": "88".repeat(32) },
-            }),
+            set_topic_args("chain-test", [0x88u8; 32]),
         )
         .await
         .expect("setTopic step 1 succeeds (setup → commit)");
@@ -661,10 +661,7 @@ async fn ir_micro_dao_cash_out_succeeds_end_to_end() {
         .execute_circuit(
             "setTopic",
             fresh_call_ctx(state),
-            rv!({
-                "newTopic": hex::encode(b"cashout-test"),
-                "newBeneficiary": { "bytes": hex::encode(beneficiary_pk) },
-            }),
+            set_topic_args("cashout-test", beneficiary_pk),
         )
         .await
         .expect("setTopic with valid auth + beneficiary succeeds");
@@ -720,11 +717,7 @@ async fn ir_micro_dao_buy_in_succeeds_with_native_token_coin() {
         .with_coin_commitments(vec![(commitment, 0u64)]);
     let init = exec.initialize(ctor_ctx(), Value::Null).await.unwrap();
 
-    let coin = rv!({
-        "nonce": hex::encode(nonce),
-        "color": hex::encode(color),
-        "value": value as u64,
-    });
+    let coin = shielded_coin_info(nonce, color, value as u64);
 
     let outcome = exec
         .execute_circuit("buyIn", fresh_call_ctx(init.initial_contract_state), coin)

@@ -15,7 +15,7 @@
 //!   attach any keys, build the deploy as usual, and assert the
 //!   `well_formed` error message contains "verifier".
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -28,10 +28,6 @@ use midnight_storage::db::InMemoryDB;
 use rand::rngs::StdRng;
 use rand::SeedableRng;
 use moonproof_runtime_ir::RuntimeValue as Value;
-/// Test-local helper: build a RuntimeValue via JSON literal syntax.
-macro_rules! rv {
-    ($($t:tt)*) => { ::moonproof_runtime_ir::RuntimeValue::from(::serde_json::json!($($t)*)) };
-}
 
 use moonproof_runtime::executable::ConstructorContext;
 use moonproof_runtime::providers::{FileSystemZkConfigProvider, ZkConfigProvider};
@@ -151,12 +147,16 @@ async fn ir_executable_for_fixture(fixture_name: &str) -> IrExecutable<NoopWitne
         .with_verifier_keys(keys)
 }
 
-fn caller_owner_either(pk_hex: &str) -> Value {
-    rv!({
-        "is_left": true,
-        "left": { "bytes": pk_hex },
-        "right": { "bytes": "00".repeat(32) },
-    })
+fn caller_owner_either(pk_bytes: [u8; 32]) -> Value {
+    let mut left = BTreeMap::new();
+    left.insert("bytes".to_string(), Value::Bytes(pk_bytes.to_vec()));
+    let mut right = BTreeMap::new();
+    right.insert("bytes".to_string(), Value::Bytes(vec![0u8; 32]));
+    let mut obj = BTreeMap::new();
+    obj.insert("is_left".to_string(), Value::Bool(true));
+    obj.insert("left".to_string(), Value::Object(left));
+    obj.insert("right".to_string(), Value::Object(right));
+    Value::Object(obj)
 }
 
 // ===== VK-having fixtures: well_formed must PASS ====================
@@ -203,7 +203,7 @@ async fn assert_well_formed_rejects_for_missing_vk(fixture_name: &str, ctor_args
 async fn ir_driven_identity_registry_deploy_rejects_without_vks() {
     assert_well_formed_rejects_for_missing_vk(
         "identity_registry",
-        caller_owner_either(&"01".repeat(32)),
+        caller_owner_either([0x01u8; 32]),
     )
     .await;
 }
@@ -212,7 +212,7 @@ async fn ir_driven_identity_registry_deploy_rejects_without_vks() {
 async fn ir_driven_issuer_registry_deploy_rejects_without_vks() {
     assert_well_formed_rejects_for_missing_vk(
         "issuer_registry",
-        caller_owner_either(&"01".repeat(32)),
+        caller_owner_either([0x01u8; 32]),
     )
     .await;
 }
@@ -221,7 +221,7 @@ async fn ir_driven_issuer_registry_deploy_rejects_without_vks() {
 async fn ir_driven_revocation_registry_deploy_rejects_without_vks() {
     assert_well_formed_rejects_for_missing_vk(
         "revocation_registry",
-        caller_owner_either(&"01".repeat(32)),
+        caller_owner_either([0x01u8; 32]),
     )
     .await;
 }

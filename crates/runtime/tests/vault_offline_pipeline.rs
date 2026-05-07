@@ -18,10 +18,7 @@
 //!    (or two, for the partial case) typed outputs.
 
 
-macro_rules! rv {
-    ($($t:tt)*) => { ::moonproof_runtime_ir::RuntimeValue::from(::serde_json::json!($($t)*)) };
-}
-
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -122,11 +119,33 @@ fn wallet_encryption_public_key() -> EncPublicKey {
 }
 
 fn sample_coin_json() -> Value {
-    rv!({
-        "nonce": "33".repeat(32),
-        "color": "00".repeat(32),
-        "value": 1_500u64,
-    })
+    let mut obj = BTreeMap::new();
+    obj.insert("nonce".to_string(), Value::Bytes(vec![0x33u8; 32]));
+    obj.insert("color".to_string(), Value::Bytes(vec![0u8; 32]));
+    obj.insert("value".to_string(), Value::Int(1_500));
+    Value::Object(obj)
+}
+
+fn build_withdraw_args(
+    qcoin_nonce: [u8; 32],
+    qcoin_color: [u8; 32],
+    qcoin_value: u64,
+    qcoin_mt_index: u64,
+    recipient_pk: [u8; 32],
+    value: u128,
+) -> Value {
+    let mut qcoin = BTreeMap::new();
+    qcoin.insert("nonce".to_string(), Value::Bytes(qcoin_nonce.to_vec()));
+    qcoin.insert("color".to_string(), Value::Bytes(qcoin_color.to_vec()));
+    qcoin.insert("value".to_string(), Value::Int(qcoin_value as i128));
+    qcoin.insert("mt_index".to_string(), Value::Int(qcoin_mt_index as i128));
+    let mut recipient = BTreeMap::new();
+    recipient.insert("bytes".to_string(), Value::Bytes(recipient_pk.to_vec()));
+    let mut obj = BTreeMap::new();
+    obj.insert("qcoin".to_string(), Value::Object(qcoin));
+    obj.insert("recipient".to_string(), Value::Object(recipient));
+    obj.insert("value".to_string(), Value::Int(value as i128));
+    Value::Object(obj)
 }
 
 #[tokio::test]
@@ -236,16 +255,14 @@ async fn withdraw_with_empty_chain_state_errors_with_contract_input_context_diag
     };
 
     let qcoin_value: u128 = 1_500;
-    let args = rv!({
-        "qcoin": {
-            "nonce": "33".repeat(32),
-            "color": "00".repeat(32),
-            "value": qcoin_value,
-            "mt_index": 0u64,
-        },
-        "recipient": { "bytes": hex::encode(wallet_coin_public_key().0) },
-        "value": qcoin_value, // full withdrawal — no change
-    });
+    let args = build_withdraw_args(
+        [0x33u8; 32],
+        [0u8; 32],
+        qcoin_value as u64,
+        0,
+        wallet_coin_public_key().0,
+        qcoin_value, // full withdrawal — no change
+    );
 
     let options = UnprovenCallTxOptions {
         contract_address,
@@ -284,16 +301,14 @@ async fn withdraw_executes_and_fires_zswap_witnesses() {
         .expect("vault constructor must run");
 
     let qcoin_value: u64 = 1_500;
-    let args = rv!({
-        "qcoin": {
-            "nonce": "33".repeat(32),
-            "color": "00".repeat(32),
-            "value": qcoin_value,
-            "mt_index": 0u64,
-        },
-        "recipient": { "bytes": hex::encode(wallet_coin_public_key().0) },
-        "value": qcoin_value, // full withdrawal — no change
-    });
+    let args = build_withdraw_args(
+        [0x33u8; 32],
+        [0u8; 32],
+        qcoin_value,
+        0,
+        wallet_coin_public_key().0,
+        qcoin_value as u128, // full withdrawal — no change
+    );
 
     let ctx = CircuitCallContext {
         contract_address: midnight_coin_structure::contract::ContractAddress(HashOutput(
@@ -348,16 +363,14 @@ async fn withdraw_partial_fires_extra_change_witness() {
         .await
         .expect("vault constructor must run");
 
-    let args = rv!({
-        "qcoin": {
-            "nonce": "55".repeat(32),
-            "color": "cc".repeat(32),
-            "value": 2_000u64,
-            "mt_index": 9u64,
-        },
-        "recipient": { "bytes": "11".repeat(32) },
-        "value": 750u64, // partial — change is 1_250
-    });
+    let args = build_withdraw_args(
+        [0x55u8; 32],
+        [0xccu8; 32],
+        2_000,
+        9,
+        [0x11u8; 32],
+        750, // partial — change is 1_250
+    );
 
     let ctx = CircuitCallContext {
         contract_address: midnight_coin_structure::contract::ContractAddress(HashOutput(

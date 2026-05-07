@@ -13,8 +13,7 @@ use moonproof_runtime_ir::ir::RuntimeIr;
 use crate::manifest::ContentAddressedManifest;
 use crate::types::RustBinding;
 
-/// Loader output.  Threaded into per-language emitters via the
-/// [`crate::protocol::CodeGenRequest`] envelope.
+/// Loader output.  Threaded into per-language emitters.
 #[derive(Debug, Clone)]
 pub struct TypedContractIR {
     /// User-facing identifier — `"counter"` / `"mint"` / etc.  Drives

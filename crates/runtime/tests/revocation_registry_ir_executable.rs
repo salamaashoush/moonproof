@@ -13,14 +13,11 @@ use moonproof_runtime::executable::{CircuitCallContext, ConstructorContext};
 use moonproof_runtime::utils::zswap_utils::CompactZswapLocalState;
 use moonproof_runtime::{IrDriverError, IrExecutable, Witnesses};
 use moonproof_runtime_ir::RuntimeValue as Value;
-/// Test-local helper: build a RuntimeValue via JSON literal syntax.
-macro_rules! rv {
-    ($($t:tt)*) => { ::moonproof_runtime_ir::RuntimeValue::from(::serde_json::json!($($t)*)) };
-}
+use std::collections::BTreeMap;
 
 #[derive(Debug)]
 struct RevocationRegistryWitnesses {
-    own_pk: String,
+    own_pk: Vec<u8>,
 }
 
 impl Witnesses for RevocationRegistryWitnesses {
@@ -31,10 +28,14 @@ impl Witnesses for RevocationRegistryWitnesses {
         private_state: &Value,
     ) -> Result<moonproof_runtime::witnesses::WitnessResult, IrDriverError> {
         match witness_name {
-            "ownPublicKey" => Ok(moonproof_runtime::witnesses::WitnessResult {
-                observed: rv!({ "bytes": self.own_pk.clone() }),
-                next_private_state: private_state.clone(),
-            }),
+            "ownPublicKey" => {
+                let mut obj = BTreeMap::new();
+                obj.insert("bytes".to_string(), Value::Bytes(self.own_pk.clone()));
+                Ok(moonproof_runtime::witnesses::WitnessResult {
+                    observed: Value::Object(obj),
+                    next_private_state: private_state.clone(),
+                })
+            }
             other => Err(IrDriverError::Witness(format!(
                 "unexpected witness '{other}'"
             ))),
@@ -50,15 +51,15 @@ fn fixture_path() -> std::path::PathBuf {
     p
 }
 
-fn caller_pk_hex() -> String {
-    "01".repeat(32)
+fn caller_pk_bytes() -> Vec<u8> {
+    vec![0x01u8; 32]
 }
 
 fn make_executable() -> IrExecutable<RevocationRegistryWitnesses> {
     IrExecutable::from_path(
         fixture_path(),
         Arc::new(RevocationRegistryWitnesses {
-            own_pk: caller_pk_hex(),
+            own_pk: caller_pk_bytes(),
         }),
     )
     .expect("revocation_registry IR loads")
@@ -78,11 +79,15 @@ fn ctor_ctx() -> ConstructorContext {
 }
 
 fn caller_owner_either() -> Value {
-    rv!({
-        "is_left": true,
-        "left": { "bytes": caller_pk_hex() },
-        "right": { "bytes": "00".repeat(32) },
-    })
+    let mut left = BTreeMap::new();
+    left.insert("bytes".to_string(), Value::Bytes(caller_pk_bytes()));
+    let mut right = BTreeMap::new();
+    right.insert("bytes".to_string(), Value::Bytes(vec![0u8; 32]));
+    let mut obj = BTreeMap::new();
+    obj.insert("is_left".to_string(), Value::Bool(true));
+    obj.insert("left".to_string(), Value::Object(left));
+    obj.insert("right".to_string(), Value::Object(right));
+    Value::Object(obj)
 }
 
 #[tokio::test]
@@ -148,11 +153,13 @@ async fn ir_executable_revoke_inserts_into_set_and_advances_counter() {
         .execute_circuit(
             "revoke",
             call_ctx,
-            rv!({
-                "rootHash": "ab".repeat(32),
-                "issuerKeyHash": "cd".repeat(32),
-                "reason": hex::encode(b"key-compromise"),
-            }),
+            {
+                let mut obj = BTreeMap::new();
+                obj.insert("rootHash".to_string(), Value::Bytes(vec![0xabu8; 32]));
+                obj.insert("issuerKeyHash".to_string(), Value::Bytes(vec![0xcdu8; 32]));
+                obj.insert("reason".to_string(), Value::String("key-compromise".to_string()));
+                Value::Object(obj)
+            },
         )
         .await
         .expect("revoke succeeds");

@@ -74,7 +74,7 @@ impl Witnesses for ConstantSecretKeyWitness {
     ) -> Result<moonproof_runtime::witnesses::WitnessResult, IrDriverError> {
         match witness_name {
             "private$secret_key" => Ok(moonproof_runtime::witnesses::WitnessResult {
-                observed: Value::String("11".repeat(32)),
+                observed: Value::Bytes(vec![0x11u8; 32]),
                 next_private_state: private_state.clone(),
             }),
             other => Err(IrDriverError::Witness(format!(
@@ -92,7 +92,7 @@ async fn extracted_tiny_initialize_walks_without_unimplemented() {
     )
     .expect("extracted_tiny IR loads");
     // tiny's constructor takes `v: Field`. Pass a hex Field literal.
-    let ctor_args = Value::String("00".repeat(32));
+    let ctor_args = Value::Bytes(vec![0u8; 32]);
     exec.initialize(dummy_ctor_ctx(), ctor_args)
         .await
         .expect("extracted_tiny constructor walks without Unimplemented");
@@ -176,7 +176,7 @@ async fn extracted_tiny_clear_circuit_uses_default_ref() {
 
     // Initialize (set state to STATE.set with authority + value).
     let init = exec
-        .initialize(dummy_ctor_ctx(), Value::String("00".repeat(32)))
+        .initialize(dummy_ctor_ctx(), Value::Bytes(vec![0u8; 32]))
         .await
         .expect("tiny initialize");
 
