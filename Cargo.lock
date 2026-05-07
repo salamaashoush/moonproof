@@ -5546,7 +5546,32 @@ dependencies = [
 ]
 
 [[package]]
-name = "moonproof-native-runtime"
+name = "moonproof-native-wallet"
+version = "0.1.0"
+dependencies = [
+ "hex",
+ "midnight-base-crypto",
+ "midnight-coin-structure",
+ "midnight-ledger",
+ "midnight-onchain-runtime",
+ "midnight-serialize",
+ "midnight-storage",
+ "midnight-transient-crypto",
+ "midnight-zswap",
+ "moonproof-indexer-client",
+ "moonproof-node-client",
+ "moonproof-prover",
+ "moonproof-wallet",
+ "napi",
+ "napi-build",
+ "napi-derive",
+ "rand 0.8.6",
+ "tokio",
+ "url",
+]
+
+[[package]]
+name = "moonproof-node-bindings"
 version = "0.1.0"
 dependencies = [
  "async-trait",
@@ -5570,31 +5595,6 @@ dependencies = [
  "rand 0.8.6",
  "serde",
  "serde_json",
- "tokio",
- "url",
-]
-
-[[package]]
-name = "moonproof-native-wallet"
-version = "0.1.0"
-dependencies = [
- "hex",
- "midnight-base-crypto",
- "midnight-coin-structure",
- "midnight-ledger",
- "midnight-onchain-runtime",
- "midnight-serialize",
- "midnight-storage",
- "midnight-transient-crypto",
- "midnight-zswap",
- "moonproof-indexer-client",
- "moonproof-node-client",
- "moonproof-prover",
- "moonproof-wallet",
- "napi",
- "napi-build",
- "napi-derive",
- "rand 0.8.6",
  "tokio",
  "url",
 ]

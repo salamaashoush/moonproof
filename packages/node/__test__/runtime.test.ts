@@ -31,12 +31,12 @@ const counterFixture = resolve(
 );
 
 // =============================================================================
-// Smoke tests — exercise the @moonproof/native-runtime surface against a
+// Smoke tests — exercise the @moonproof/node surface against a
 // known runtime-ir.cbor fixture. The harness assumes `bun run build:debug`
 // has produced the .node + index.* files in the package root.
 // =============================================================================
 
-describe('@moonproof/native-runtime', () => {
+describe('@moonproof/node', () => {
   describe('package metadata', () => {
     it('exports a version string', () => {
       const v = version();

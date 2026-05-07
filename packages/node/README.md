@@ -1,4 +1,4 @@
-# @moonproof/native-runtime
+# @moonproof/node
 
 Native NAPI-RS bindings for `moonproof-runtime-ir` — typed introspection
 over Compact compiler `runtime-ir.cbor` artefacts.
@@ -25,15 +25,15 @@ node-only NAPI binding right now.
 ## Install
 
 ```sh
-npm install @moonproof/native-runtime
+npm install @moonproof/node
 # or
-bun add @moonproof/native-runtime
+bun add @moonproof/node
 ```
 
 ## Usage
 
 ```typescript
-import { RuntimeIrHandle } from '@moonproof/native-runtime';
+import { RuntimeIrHandle } from '@moonproof/node';
 
 const ir = RuntimeIrHandle.fromPath('contract/runtime-ir.cbor');
 console.log('compiler:', ir.compilerVersion());

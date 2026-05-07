@@ -28,7 +28,7 @@ members = [
     "crates/utils",
     "packages/native-proof",
     "packages/native-wallet",
-    "packages/native-runtime",
+    "packages/node",
     "packages/native-indexer",
     "packages/runtime",
     "xtask",

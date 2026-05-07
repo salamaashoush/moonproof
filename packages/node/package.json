@@ -1,0 +1,63 @@
+{
+  "name": "@moonproof/node",
+  "version": "0.1.0",
+  "description": "NAPI bindings for moonproof's Node-side host orchestration — providers, callbacks, deploy/call/maintenance lifecycle, submission. Browser path lives in @moonproof/runtime.",
+  "main": "index.js",
+  "module": "index.mjs",
+  "types": "index.d.ts",
+  "exports": {
+    ".": {
+      "import": "./index.mjs",
+      "require": "./index.js",
+      "default": "./index.js"
+    }
+  },
+  "license": "MIT",
+  "keywords": [
+    "napi-rs",
+    "midnight",
+    "moonproof",
+    "node",
+    "compact",
+    "compactc",
+    "smart-contract"
+  ],
+  "files": [
+    "index.d.ts",
+    "index.js",
+    "index.mjs"
+  ],
+  "napi": {
+    "binaryName": "moonproof-node",
+    "targets": [
+      "x86_64-unknown-linux-gnu",
+      "aarch64-unknown-linux-gnu",
+      "aarch64-apple-darwin",
+      "x86_64-pc-windows-msvc",
+      "aarch64-pc-windows-msvc"
+    ]
+  },
+  "engines": {
+    "node": ">= 18"
+  },
+  "scripts": {
+    "build": "napi build --platform --release && napi artifacts -o . --npm-dir npm",
+    "build:debug": "napi build --platform && napi artifacts -o . --npm-dir npm",
+    "artifacts": "napi artifacts -d ../../artifacts",
+    "prepublishOnly": "napi prepublish -t npm",
+    "test": "bun test",
+    "version": "napi version",
+    "check": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@napi-rs/cli": "^3.5.1",
+    "typescript": "^5.9.3"
+  },
+  "optionalDependencies": {
+    "@moonproof/node-linux-x64-gnu": "0.1.0",
+    "@moonproof/node-linux-arm64-gnu": "0.1.0",
+    "@moonproof/node-darwin-arm64": "0.1.0",
+    "@moonproof/node-win32-x64-msvc": "0.1.0",
+    "@moonproof/node-win32-arm64-msvc": "0.1.0"
+  }
+}

@@ -1,9 +1,9 @@
 [package]
-name = "moonproof-native-runtime"
+name = "moonproof-node-bindings"
 version = "0.1.0"
 authors = ["sashoush"]
-edition = "2021"
-description = "Native NAPI-RS bindings for moonproof-runtime — RuntimeIrHandle introspection + dynamic-loading entry points"
+edition = "2024"
+description = "NAPI bindings for moonproof's Node-side host orchestration — providers, callbacks, deploy/call/maintenance lifecycle, submission. Browser path lives in @moonproof/runtime."
 license = "MIT"
 
 [lib]
