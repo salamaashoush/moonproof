@@ -243,14 +243,11 @@ pub fn eval_expression(state: &mut InterpState<'_>, expr: &Expression) -> Result
             length,
             ..
         } => {
-            // Slice on a hex-encoded Bytes<N>. Returns a hex string of
-            // `length` bytes starting at byte index `start`.
+            // Slice a byte buffer. Returns `length` bytes starting at
+            // byte index `start`.
             let v = eval_expression(state, value)?;
-            let s = v.as_str().ok_or_else(|| {
-                IrDriverError::TypeMismatch(format!("bytes-slice on non-hex-string: {v}"))
-            })?;
-            let bytes = hex::decode(s).map_err(|e| {
-                IrDriverError::TypeMismatch(format!("bytes-slice invalid hex: {e}"))
+            let bytes = v.as_bytes_compat().ok_or_else(|| {
+                IrDriverError::TypeMismatch(format!("bytes-slice on non-bytes value: {v}"))
             })?;
             let start_v = eval_expression(state, start)?;
             let start_u = super::descriptor::json_as_u128(&start_v)? as usize;
@@ -268,9 +265,7 @@ pub fn eval_expression(state: &mut InterpState<'_>, expr: &Expression) -> Result
                     bytes.len()
                 )));
             }
-            Ok(Value::String(hex::encode(
-                &bytes[start_u..start_u + length_u],
-            )))
+            Ok(Value::Bytes(bytes[start_u..start_u + length_u].to_vec()))
         }
         Expression::TupleRef { value, index } => {
             let v = eval_expression(state, value)?;
@@ -416,9 +411,11 @@ pub fn eval_expression(state: &mut InterpState<'_>, expr: &Expression) -> Result
             // `compact-runtime/dist/casts.js::convertFieldToBytes`.
             let v = eval_expression(state, value)?;
             let n = *length as usize;
-            // Field JSON is a hex-encoded LE byte string; numerics are
-            // also accepted (Binop produces them).
-            let bytes = if let Some(s) = v.as_str() {
+            // Accept byte-honest Bytes; legacy decimal-string for
+            // numerics produced by Binop on Field-typed operands.
+            let bytes = if let Some(b) = v.as_bytes() {
+                b.to_vec()
+            } else if let Some(s) = v.as_str() {
                 if let Ok(b) = hex::decode(s) {
                     b
                 } else {
@@ -433,7 +430,7 @@ pub fn eval_expression(state: &mut InterpState<'_>, expr: &Expression) -> Result
                 u128::from(big).to_le_bytes().to_vec()
             } else {
                 return Err(IrDriverError::TypeMismatch(format!(
-                    "field->bytes input neither hex nor numeric: {v}"
+                    "field->bytes input neither bytes nor numeric: {v}"
                 )));
             };
             // Verify the value fits in N bytes (any non-zero high bytes are an overflow).
@@ -448,12 +445,11 @@ pub fn eval_expression(state: &mut InterpState<'_>, expr: &Expression) -> Result
             let mut out = vec![0u8; n];
             let copy_len = bytes.len().min(n);
             out[..copy_len].copy_from_slice(&bytes[..copy_len]);
-            Ok(Value::String(hex::encode(out)))
+            Ok(Value::Bytes(out))
         }
         Expression::VectorToBytes { length, value } => {
-            // Compact's `vector->bytes` only applies to
-            // `Vector<N, Uint<8>>`: pack the per-element bytes into a
-            // single Bytes<N> hex string in declaration order.
+            // Compact's `vector->bytes` packs `Vector<N, Uint<8>>`
+            // elements into a single `Bytes<N>` byte buffer.
             let v = eval_expression(state, value)?;
             let arr = v.as_array().ok_or_else(|| {
                 IrDriverError::TypeMismatch(format!("vector->bytes input not array: {v}"))
@@ -475,17 +471,14 @@ pub fn eval_expression(state: &mut InterpState<'_>, expr: &Expression) -> Result
                     })?;
                 out.push(byte);
             }
-            Ok(Value::String(hex::encode(out)))
+            Ok(Value::Bytes(out))
         }
         Expression::BytesToVector { length, value } => {
-            // Inverse of VectorToBytes: split a Bytes<N> hex string
-            // into N u8 elements.
+            // Inverse of VectorToBytes: split a Bytes<N> buffer into
+            // N u8 elements.
             let v = eval_expression(state, value)?;
-            let s = v.as_str().ok_or_else(|| {
-                IrDriverError::TypeMismatch(format!("bytes->vector input not hex string: {v}"))
-            })?;
-            let bytes = hex::decode(s).map_err(|e| {
-                IrDriverError::TypeMismatch(format!("bytes->vector invalid hex: {e}"))
+            let bytes = v.as_bytes_compat().ok_or_else(|| {
+                IrDriverError::TypeMismatch(format!("bytes->vector input not bytes: {v}"))
             })?;
             let n = *length as usize;
             if bytes.len() != n {
@@ -495,7 +488,7 @@ pub fn eval_expression(state: &mut InterpState<'_>, expr: &Expression) -> Result
                 )));
             }
             Ok(Value::Array(
-                bytes.into_iter().map(|b| Value::Int(i128::from(b))).collect(),
+                bytes.iter().map(|&b| Value::Int(i128::from(b))).collect(),
             ))
         }
         Expression::CastFromEnum { to, value, .. } => {
@@ -576,11 +569,9 @@ pub fn eval_expression(state: &mut InterpState<'_>, expr: &Expression) -> Result
         Expression::BytesRef { value, index, .. } => {
             // Indexed read into a Bytes<N> — returns a single Uint<8>.
             let v = eval_expression(state, value)?;
-            let s = v.as_str().ok_or_else(|| {
-                IrDriverError::TypeMismatch(format!("bytes-ref input not hex string: {v}"))
+            let bytes = v.as_bytes_compat().ok_or_else(|| {
+                IrDriverError::TypeMismatch(format!("bytes-ref input not bytes: {v}"))
             })?;
-            let bytes = hex::decode(s)
-                .map_err(|e| IrDriverError::TypeMismatch(format!("bytes-ref invalid hex: {e}")))?;
             let idx_v = eval_expression(state, index)?;
             let idx = super::descriptor::json_as_u128(&idx_v)? as usize;
             let byte = *bytes.get(idx).ok_or_else(|| {
@@ -648,14 +639,10 @@ fn eval_cast_from_bytes(
     value: &Expression,
 ) -> Result<Value> {
     let v = eval_expression(state, value)?;
-    let s = v.as_str().ok_or_else(|| {
-        IrDriverError::TypeMismatch(format!("cast-from-bytes input not hex string: {v}"))
+    let bytes_cow = v.as_bytes_compat().ok_or_else(|| {
+        IrDriverError::TypeMismatch(format!("cast-from-bytes input not bytes: {v}"))
     })?;
-    let bytes = hex::decode(s).map_err(|e| {
-        IrDriverError::TypeMismatch(format!(
-            "cast-from-bytes invalid hex for length {length}: {e}"
-        ))
-    })?;
+    let bytes: Vec<u8> = bytes_cow.into_owned();
     let length_u = length as usize;
     if bytes.len() != length_u {
         return Err(IrDriverError::TypeMismatch(format!(
@@ -674,7 +661,7 @@ fn eval_cast_from_bytes(
                     hex::encode(&buf)
                 )));
             }
-            Ok(Value::String(hex::encode(&buf)))
+            Ok(Value::Bytes(buf))
         }
         TypeDescriptor::Uint { maxval, .. } => {
             // Per `convertBytesToUint`: read LE, verify ≤ maxval.
@@ -1336,7 +1323,7 @@ fn eval_native_circuit(
             let mut hasher = PersistentHashWriter::default();
             ValueReprAlignedValue(av).binary_repr(&mut hasher);
             let HashOutput(bytes) = hasher.finalize();
-            Ok(Value::String(hex::encode(bytes)))
+            Ok(Value::Bytes(bytes.to_vec()))
         }
         // `transientHash(value) -> Field` — Poseidon hash of the
         // value's `field_vec()` representation. Mirrors
@@ -1354,7 +1341,7 @@ fn eval_native_circuit(
             use midnight_transient_crypto::repr::FieldRepr;
             let repr = ValueReprAlignedValue(av).field_vec();
             let fr = midnight_transient_crypto::hash::transient_hash(&repr);
-            Ok(Value::String(hex::encode(fr.as_le_bytes())))
+            Ok(Value::Bytes(fr.as_le_bytes().to_vec()))
         }
         // `transientCommit(value, opening) -> Field` — commits to a
         // value with a Field opening via Poseidon. Mirrors
@@ -1385,7 +1372,7 @@ fn eval_native_circuit(
             let mut preimage = vec![opening_fr];
             ValueReprAlignedValue(value_av).field_repr(&mut preimage);
             let fr = midnight_transient_crypto::hash::transient_hash(&preimage);
-            Ok(Value::String(hex::encode(fr.as_le_bytes())))
+            Ok(Value::Bytes(fr.as_le_bytes().to_vec()))
         }
         // `degradeToTransient(persistent) -> Field` — extracts the
         // 2nd field-element of a 32-byte `HashOutput`'s `field_vec`
@@ -1408,7 +1395,7 @@ fn eval_native_circuit(
             let mut arr = [0u8; 32];
             arr.copy_from_slice(&buf);
             let fr = midnight_transient_crypto::hash::degrade_to_transient(HashOutput(arr));
-            Ok(Value::String(hex::encode(fr.as_le_bytes())))
+            Ok(Value::Bytes(fr.as_le_bytes().to_vec()))
         }
         // `upgradeFromTransient(transient) -> Bytes<32>` — converts a
         // Field to a 32-byte HashOutput by taking its LE byte repr.
@@ -1421,21 +1408,18 @@ fn eval_native_circuit(
                     got: arg_values.len(),
                 });
             }
-            let s = arg_values[0].as_str().ok_or_else(|| {
+            let bytes = arg_values[0].as_bytes_compat().ok_or_else(|| {
                 IrDriverError::TypeMismatch(format!(
-                    "upgradeFromTransient input not hex string: {}",
+                    "upgradeFromTransient input not bytes: {}",
                     arg_values[0]
                 ))
-            })?;
-            let bytes = hex::decode(s).map_err(|e| {
-                IrDriverError::TypeMismatch(format!("upgradeFromTransient hex decode: {e}"))
             })?;
             let fr =
                 midnight_transient_crypto::curve::Fr::from_le_bytes(&bytes).ok_or_else(|| {
                     IrDriverError::TypeMismatch("upgradeFromTransient: input not a valid Fr".into())
                 })?;
             let HashOutput(out) = midnight_transient_crypto::hash::upgrade_from_transient(fr);
-            Ok(Value::String(hex::encode(out)))
+            Ok(Value::Bytes(out.to_vec()))
         }
         // `persistentCommit(value, opening) -> Bytes<32>` mirrors the
         // canonical Rust impl at
@@ -1478,7 +1462,7 @@ fn eval_native_circuit(
             use midnight_transient_crypto::fab::ValueReprAlignedValue;
             let HashOutput(bytes) =
                 persistent_commit(&ValueReprAlignedValue(value_av), HashOutput(opening_arr));
-            Ok(Value::String(hex::encode(bytes)))
+            Ok(Value::Bytes(bytes.to_vec()))
         }
         // `coinCommitment(coin: ShieldedCoinInfo, recipient: Either<...>) -> Bytes<32>`
         // — direct-call form of the `coin-commit` VM wrapper. Same
@@ -1518,7 +1502,7 @@ fn eval_native_circuit(
                     ))
                 })?;
             let HashOutput(bytes) = coin.commitment(&recipient).0;
-            Ok(Value::String(hex::encode(bytes)))
+            Ok(Value::Bytes(bytes.to_vec()))
         }
         // `tokenType(domain_sep: Bytes<32>, contractAddress: ContractAddress) -> Bytes<32>`
         // — derive the per-contract custom token type. Mirrors
@@ -1554,7 +1538,7 @@ fn eval_native_circuit(
             let addr = midnight_coin_structure::contract::ContractAddress(HashOutput(addr_arr));
             let midnight_coin_structure::coin::ShieldedTokenType(HashOutput(bytes)) =
                 addr.custom_shielded_token_type(HashOutput(domain_arr));
-            Ok(Value::String(hex::encode(bytes)))
+            Ok(Value::Bytes(bytes.to_vec()))
         }
         other => Err(IrDriverError::unimplemented(format!(
             "native circuit '{other}'"

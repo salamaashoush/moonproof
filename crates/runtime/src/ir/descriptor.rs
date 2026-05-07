@@ -443,12 +443,11 @@ pub fn decode_aligned_value(
         }
         TypeDescriptor::Bytes { length } => {
             let atom = consume(atoms, cursor, descriptor)?;
-            // ValueAtom strips trailing zeros, so we re-pad to the
-            // declared length before hex-encoding. The atom's raw
-            // bytes are the prefix; pad with zeros to N.
+            // ValueAtom strips trailing zeros — re-pad to declared N
+            // before returning the byte-honest `Bytes` variant.
             let mut buf = atom.0.clone();
             buf.resize(*length as usize, 0);
-            Ok(Value::String(hex::encode(&buf)))
+            Ok(Value::Bytes(buf))
         }
         TypeDescriptor::Alias { of, .. } | TypeDescriptor::Cell { of } => {
             decode_aligned_value(of, atoms, cursor)
@@ -500,12 +499,10 @@ pub fn decode_aligned_value(
                 Ok(Value::String(s.to_owned()))
             }
             "Uint8Array" => {
-                // Raw byte buffer — hex-encode, matching the JSON
-                // convention `Bytes<N>` uses. `Opaque<Uint8Array>`
-                // doesn't carry a declared length, so the atom's
-                // bytes are returned verbatim (no padding).
+                // Raw byte buffer — byte-honest. No length declared,
+                // so atom bytes are returned verbatim (no padding).
                 let atom = consume(atoms, cursor, descriptor)?;
-                Ok(Value::String(hex::encode(&atom.0)))
+                Ok(Value::Bytes(atom.0.clone()))
             }
             other => Err(IrDriverError::unimplemented(format!(
                 "decode_aligned_value Opaque<{other}>"
@@ -513,11 +510,11 @@ pub fn decode_aligned_value(
         },
         TypeDescriptor::Field => {
             let atom = consume(atoms, cursor, descriptor)?;
-            // Pad to 32 bytes (the LE repr length the upstream Fr
-            // expects). ValueAtom strips trailing zeros so we re-pad.
+            // 32-byte LE repr (BLS scalar Fr). ValueAtom strips
+            // trailing zeros — re-pad to 32 before emitting.
             let mut buf = atom.0.clone();
             buf.resize(32, 0);
-            Ok(Value::String(hex::encode(&buf)))
+            Ok(Value::Bytes(buf))
         }
         TypeDescriptor::Map { .. }
         | TypeDescriptor::Set { .. }

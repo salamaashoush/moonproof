@@ -21,7 +21,7 @@
 
 use std::collections::BTreeMap;
 
-use midnight_base_crypto::fab::{Alignment, AlignedValue, Value as FabValue, ValueAtom};
+use midnight_base_crypto::fab::{AlignedValue, Alignment, Value as FabValue, ValueAtom};
 use moonproof_runtime_ir::ir::TypeDescriptor;
 use moonproof_runtime_ir::value::RuntimeValue;
 
@@ -95,12 +95,12 @@ pub fn walk_list(d: &TypeDescriptor, entries: &[AtomBuffer]) -> Result<RuntimeVa
 }
 
 /// Walk a `MerkleTree<depth, T>` snapshot into a
-/// `{ root: hex-string, height: int }` object.
+/// `{ root: bytes, height: int }` object — byte-honest.
 pub fn walk_merkle_tree(snap: &MerkleTreeSnapshot) -> RuntimeValue {
     let mut obj = BTreeMap::new();
     obj.insert(
         "root".to_owned(),
-        RuntimeValue::String(hex::encode(&snap.root)),
+        RuntimeValue::Bytes(snap.root.clone()),
     );
     obj.insert(
         "height".to_owned(),
@@ -126,13 +126,15 @@ pub fn walk_historic_merkle_tree(snap: &HistoricMerkleTreeSnapshot) -> RuntimeVa
 // =========================================================================
 
 fn walk_atom_buffer(d: &TypeDescriptor, buf: &AtomBuffer) -> Result<RuntimeValue> {
-    let value_atoms: Vec<ValueAtom> = buf.atoms.iter().map(|b| ValueAtom(b.clone())).collect();
+    // `AtomBuffer.atoms: Vec<ValueAtom>` already, so pass the slice
+    // straight through to `decode_aligned_value` — no per-atom byte
+    // clone (used to be `iter().map(|b| ValueAtom(b.clone()))`).
     let mut cursor = 0;
-    let v = decode_aligned_value(d, &value_atoms, &mut cursor)?;
-    if cursor != value_atoms.len() {
+    let v = decode_aligned_value(d, &buf.atoms, &mut cursor)?;
+    if cursor != buf.atoms.len() {
         return Err(IrDriverError::TypeMismatch(format!(
             "AtomBuffer had {} atoms but descriptor consumed {cursor}",
-            value_atoms.len()
+            buf.atoms.len()
         )));
     }
     Ok(v)
@@ -181,7 +183,7 @@ mod tests {
     use moonproof_runtime_ir::ir::{IntLit, StructField};
 
     fn buf(parts: &[&[u8]]) -> AtomBuffer {
-        AtomBuffer::new(parts.iter().map(|a| a.to_vec()).collect())
+        AtomBuffer::from_byte_buffers(parts.iter().map(|a| a.to_vec()).collect())
     }
 
     #[test]
@@ -197,14 +199,17 @@ mod tests {
     }
 
     #[test]
-    fn cell_field_lowers_to_hex_string() {
+    fn cell_field_decodes_to_bytes() {
         let mut bytes = vec![0u8; 32];
         bytes[0] = 0xab;
         let b = buf(&[&bytes]);
         let v = walk_cell(&TypeDescriptor::Field, &b).unwrap();
         match v {
-            RuntimeValue::String(s) => assert_eq!(s.len(), 64),
-            other => panic!("expected hex String, got {other:?}"),
+            RuntimeValue::Bytes(out) => {
+                assert_eq!(out.len(), 32);
+                assert_eq!(out[0], 0xab);
+            }
+            other => panic!("expected Bytes, got {other:?}"),
         }
     }
 
@@ -286,14 +291,14 @@ mod tests {
         let entries = vec![
             // (key=1, value=true)
             (
-                AtomBuffer::new(vec![vec![1u8]]),
-                AtomBuffer::new(vec![vec![1u8]]),
+                AtomBuffer::from_byte_buffers(vec![vec![1u8]]),
+                AtomBuffer::from_byte_buffers(vec![vec![1u8]]),
             ),
             // (key=2, value=Null) — the shape `Set<T>`-as-`Map<T,Null>`
             // produces in `read_set_atoms`: zero atoms in the value slot.
             (
-                AtomBuffer::new(vec![vec![2u8]]),
-                AtomBuffer::new(Vec::new()),
+                AtomBuffer::from_byte_buffers(vec![vec![2u8]]),
+                AtomBuffer::from_byte_buffers(Vec::new()),
             ),
         ];
         let v = walk_map(&TypeDescriptor::Counter, &TypeDescriptor::Boolean, &entries).unwrap();
@@ -309,8 +314,8 @@ mod tests {
     #[test]
     fn walk_set_emits_array() {
         let entries = vec![
-            AtomBuffer::new(vec![vec![1u8]]),
-            AtomBuffer::new(vec![vec![2u8]]),
+            AtomBuffer::from_byte_buffers(vec![vec![1u8]]),
+            AtomBuffer::from_byte_buffers(vec![vec![2u8]]),
         ];
         let v = walk_set(&TypeDescriptor::Counter, &entries).unwrap();
         assert_eq!(
@@ -322,9 +327,9 @@ mod tests {
     #[test]
     fn walk_list_emits_array() {
         let entries = vec![
-            AtomBuffer::new(vec![vec![10u8]]),
-            AtomBuffer::new(vec![vec![20u8]]),
-            AtomBuffer::new(vec![vec![30u8]]),
+            AtomBuffer::from_byte_buffers(vec![vec![10u8]]),
+            AtomBuffer::from_byte_buffers(vec![vec![20u8]]),
+            AtomBuffer::from_byte_buffers(vec![vec![30u8]]),
         ];
         let v = walk_list(&TypeDescriptor::Counter, &entries).unwrap();
         assert_eq!(
@@ -346,7 +351,7 @@ mod tests {
         let v = walk_merkle_tree(&snap);
         match v {
             RuntimeValue::Object(o) => {
-                assert_eq!(o.get("root"), Some(&RuntimeValue::String("aabb".into())));
+                assert_eq!(o.get("root"), Some(&RuntimeValue::Bytes(vec![0xaa, 0xbb])));
                 assert_eq!(o.get("height"), Some(&RuntimeValue::Int(3)));
             }
             other => panic!("expected Object, got {other:?}"),

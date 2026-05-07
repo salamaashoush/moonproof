@@ -146,7 +146,7 @@ pub use executable::{
 pub use ir::descriptor::{decode_aligned_value_full, encode_literal};
 pub use ir::error::{IrDriverError, Result as IrResult};
 pub use ir::witnesses::{self, NoWitnesses, Witnesses};
-pub use ir_executable::IrExecutable;
+pub use ir_executable::{IrExecutable, LedgerFieldSchema};
 
 // Top-level deploy + find + maintenance entry points.
 pub use deploy_contract::{deploy_contract, DeployContractOptions, DeployedContract};

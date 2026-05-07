@@ -42,25 +42,43 @@ use crate::error::{ContractRuntimeError, Result};
 use crate::providers::{HasPublicData, PublicDataProvider};
 
 /// Raw atom buffer — sequence of [`midnight_base_crypto::fab::ValueAtom`]
-/// byte slices. The unit each `*-rt` `AtomCursor` walks.
+/// values. Wraps `Vec<ValueAtom>` directly so downstream walkers can
+/// pass `&buf.atoms` straight into
+/// [`super::ir::descriptor::decode_aligned_value`] without
+/// reconstructing a second `Vec<ValueAtom>` per read (saves one
+/// per-atom byte-buffer clone on every ledger access).
 ///
 /// Length-zero buffer is the canonical representation of `Null` in
 /// inlined positions (e.g. a `Map<K, Null>`-backed `Set` value slot).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct AtomBuffer {
-    pub atoms: Vec<Vec<u8>>,
+    pub atoms: Vec<ValueAtom>,
 }
 
 impl AtomBuffer {
     #[must_use]
-    pub fn new(atoms: Vec<Vec<u8>>) -> Self {
+    pub fn new(atoms: Vec<ValueAtom>) -> Self {
         Self { atoms }
+    }
+
+    /// Construct from raw byte buffers (one per atom). Wraps each
+    /// buffer in a `ValueAtom` without copying byte contents.
+    #[must_use]
+    pub fn from_byte_buffers(buffers: Vec<Vec<u8>>) -> Self {
+        Self {
+            atoms: buffers.into_iter().map(ValueAtom).collect(),
+        }
+    }
+
+    /// Borrowed view of each atom's raw bytes.
+    pub fn byte_buffers(&self) -> impl Iterator<Item = &[u8]> {
+        self.atoms.iter().map(|a| a.0.as_slice())
     }
 
     #[must_use]
     pub fn from_aligned(av: &AlignedValue) -> Self {
         Self {
-            atoms: av.value.0.iter().map(|atom| atom.0.clone()).collect(),
+            atoms: av.value.0.clone(),
         }
     }
 
@@ -349,7 +367,7 @@ pub fn project_atoms_as_json(
     buf: &AtomBuffer,
     descriptor: &TypeDescriptor,
 ) -> Result<JsonValue> {
-    let atoms: Vec<ValueAtom> = buf.atoms.iter().map(|b| ValueAtom(b.clone())).collect();
+    let atoms: &[ValueAtom] = &buf.atoms;
     let mut cursor = 0;
     let v = crate::ir::descriptor::decode_aligned_value(descriptor, &atoms, &mut cursor).map_err(
         |e| ContractRuntimeError::Provider {

@@ -30,7 +30,7 @@ use serde_json::Value as JsonValue;
 /// silently fail to match the `Int(i128)` variant. The hand-written
 /// visitor accepts every CBOR / JSON primitive and chooses the
 /// `RuntimeValue` variant directly.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Eq, Serialize)]
 #[serde(untagged)]
 pub enum RuntimeValue {
     Null,
@@ -149,6 +149,31 @@ impl<'de> Deserialize<'de> for RuntimeValue {
     }
 }
 
+/// Custom equality that treats byte-honest `Bytes(b)` and the
+/// legacy hex-encoded `String(hex(b))` shape as equal. The two
+/// variants represent the same value through different encodings;
+/// without this bridge, comparisons across boundaries
+/// (codegen-emitted user code → byte-honest, decode_aligned_value
+/// pre-migration → hex String) would spuriously return false.
+impl PartialEq for RuntimeValue {
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Null, Self::Null) => true,
+            (Self::Bool(a), Self::Bool(b)) => a == b,
+            (Self::Int(a), Self::Int(b)) => a == b,
+            (Self::Bytes(a), Self::Bytes(b)) => a == b,
+            (Self::String(a), Self::String(b)) => a == b,
+            (Self::Array(a), Self::Array(b)) => a == b,
+            (Self::Object(a), Self::Object(b)) => a == b,
+            // Bridge: same bytes regardless of representation.
+            (Self::Bytes(b), Self::String(s)) | (Self::String(s), Self::Bytes(b)) => {
+                hex::decode(s).map(|h| h == *b).unwrap_or(false)
+            }
+            _ => false,
+        }
+    }
+}
+
 impl RuntimeValue {
     /// Convenience constructor for unit / `Tuple<>` results.
     #[must_use]
@@ -256,6 +281,20 @@ impl RuntimeValue {
     pub fn as_bytes(&self) -> Option<&[u8]> {
         match self {
             RuntimeValue::Bytes(b) => Some(b.as_slice()),
+            _ => None,
+        }
+    }
+
+    /// Best-effort byte-buffer accessor that handles both the
+    /// byte-honest `Bytes` variant AND the legacy hex-encoded
+    /// `String` shape produced by older paths through
+    /// `decode_aligned_value`. Returns owned bytes via `Cow::Owned`
+    /// only on the hex-decode path; `Bytes` returns a borrowed slice.
+    #[must_use]
+    pub fn as_bytes_compat(&self) -> Option<std::borrow::Cow<'_, [u8]>> {
+        match self {
+            RuntimeValue::Bytes(b) => Some(std::borrow::Cow::Borrowed(b.as_slice())),
+            RuntimeValue::String(s) => hex::decode(s).ok().map(std::borrow::Cow::Owned),
             _ => None,
         }
     }

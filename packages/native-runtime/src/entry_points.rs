@@ -141,7 +141,7 @@ pub struct HistoricMerkleTreeAtoms {
 fn atoms_to_buffers(buf: &moonproof_runtime::ledger::AtomBuffer) -> Vec<Buffer> {
     buf.atoms
         .iter()
-        .map(|a| Buffer::from(a.clone()))
+        .map(|a| Buffer::from(a.0.clone()))
         .collect()
 }
 
