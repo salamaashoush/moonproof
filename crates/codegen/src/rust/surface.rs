@@ -90,8 +90,8 @@ pub fn emit_mock_witnesses(typed: &TypedContractIR) -> TokenStream {
                 ::std::string::String,
                 ::std::sync::Arc<
                     dyn ::std::ops::Fn(
-                            &::serde_json::Value,
-                            &::serde_json::Value,
+                            &::moonproof_runtime_ir::RuntimeValue,
+                            &::moonproof_runtime_ir::RuntimeValue,
                         )
                             -> ::moonproof_runtime::IrResult<
                                 ::moonproof_runtime::witnesses::WitnessResult,
@@ -104,8 +104,8 @@ pub fn emit_mock_witnesses(typed: &TypedContractIR) -> TokenStream {
                 ::std::sync::Arc<
                     dyn ::std::ops::Fn(
                             &str,
-                            &::serde_json::Value,
-                            &::serde_json::Value,
+                            &::moonproof_runtime_ir::RuntimeValue,
+                            &::moonproof_runtime_ir::RuntimeValue,
                         )
                             -> ::moonproof_runtime::IrResult<
                                 ::moonproof_runtime::witnesses::WitnessResult,
@@ -148,8 +148,8 @@ pub fn emit_mock_witnesses(typed: &TypedContractIR) -> TokenStream {
             pub fn with<F>(mut self, witness_name: impl Into<::std::string::String>, f: F) -> Self
             where
                 F: ::std::ops::Fn(
-                        &::serde_json::Value,
-                        &::serde_json::Value,
+                        &::moonproof_runtime_ir::RuntimeValue,
+                        &::moonproof_runtime_ir::RuntimeValue,
                     )
                         -> ::moonproof_runtime::IrResult<
                             ::moonproof_runtime::witnesses::WitnessResult,
@@ -168,8 +168,8 @@ pub fn emit_mock_witnesses(typed: &TypedContractIR) -> TokenStream {
             pub fn with_const(
                 self,
                 witness_name: impl Into<::std::string::String>,
-                observed: ::serde_json::Value,
-                next_private_state: ::serde_json::Value,
+                observed: ::moonproof_runtime_ir::RuntimeValue,
+                next_private_state: ::moonproof_runtime_ir::RuntimeValue,
             ) -> Self {
                 self.with(witness_name, move |_args, _ps| {
                     ::std::result::Result::Ok(::moonproof_runtime::witnesses::WitnessResult {
@@ -185,8 +185,8 @@ pub fn emit_mock_witnesses(typed: &TypedContractIR) -> TokenStream {
             where
                 F: ::std::ops::Fn(
                         &str,
-                        &::serde_json::Value,
-                        &::serde_json::Value,
+                        &::moonproof_runtime_ir::RuntimeValue,
+                        &::moonproof_runtime_ir::RuntimeValue,
                     )
                         -> ::moonproof_runtime::IrResult<
                             ::moonproof_runtime::witnesses::WitnessResult,
@@ -204,8 +204,8 @@ pub fn emit_mock_witnesses(typed: &TypedContractIR) -> TokenStream {
             fn invoke(
                 &self,
                 witness_name: &str,
-                args: &::serde_json::Value,
-                private_state: &::serde_json::Value,
+                args: &::moonproof_runtime_ir::RuntimeValue,
+                private_state: &::moonproof_runtime_ir::RuntimeValue,
             ) -> ::moonproof_runtime::IrResult<::moonproof_runtime::witnesses::WitnessResult> {
                 if let ::std::option::Option::Some(f) = self.scripts.get(witness_name) {
                     return f(args, private_state);
@@ -253,8 +253,8 @@ pub fn emit_default_witnesses(typed: &TypedContractIR) -> TokenStream {
             fn invoke(
                 &self,
                 witness_name: &str,
-                _args: &::serde_json::Value,
-                _private_state: &::serde_json::Value,
+                _args: &::moonproof_runtime_ir::RuntimeValue,
+                _private_state: &::moonproof_runtime_ir::RuntimeValue,
             ) -> ::moonproof_runtime::IrResult<::moonproof_runtime::witnesses::WitnessResult> {
                 Err(::moonproof_runtime::IrDriverError::Witness(format!(
                     "default witnesses provider received invocation for '{witness_name}'; \
@@ -290,7 +290,7 @@ pub fn emit_private_state_alias(typed: &TypedContractIR) -> TokenStream {
         );
         quote! {
             #[doc = #doc]
-            pub type #alias = ::serde_json::Value;
+            pub type #alias = ::moonproof_runtime_ir::RuntimeValue;
         }
     }
 }
@@ -590,36 +590,34 @@ fn emit_one_circuit_method(c: &CircuitBody, typed: &TypedContractIR) -> Result<T
     let circuit_id_lit = Literal::string(&c.name);
 
     let mut params: Vec<TokenStream> = Vec::new();
-    let mut arg_assembly: Vec<TokenStream> = Vec::new();
+    let mut arg_encodes: Vec<TokenStream> = Vec::new();
     for arg in &c.arguments {
         let n = ident(&to_snake_case(&arg.name));
-        let t = ty_from_str(&render_arg_type(&arg.arg_type, typed)?)?;
+        let walk = crate::rust::atom_walker::walk_descriptor(&arg.arg_type, typed)?;
+        let t = walk.rust_type.clone();
         params.push(quote! { #n: #t });
-        // serde_json::to_value is infallible for the types we emit
-        // (primitive / array / struct of serde-derived types).
-        arg_assembly.push(quote! {
-            ::serde_json::to_value(#n).map_err(|e| ContractRuntimeError::Provider {
-                provider: "codegen",
-                message: format!(
-                    "encoding circuit `{}` argument `{}`: {e}",
-                    #circuit_id_lit,
-                    stringify!(#n),
-                ),
-            })?
-        });
+        let enc = walk.encode_expr;
+        // Mirror the projection walker's directness: build RuntimeValue
+        // straight from the typed binding, no serde_json detour.
+        arg_encodes.push(quote! {{
+            let x: #t = #n;
+            #enc
+        }});
     }
 
     // Args shape:
-    // - 0-arg circuits → Value::Null
-    // - 1-arg circuits → just the value
-    // - N-arg circuits → JSON array (positional)
+    // - 0-arg circuits → RuntimeValue::Null
+    // - 1-arg circuits → the single encoded value
+    // - N-arg circuits → RuntimeValue::Array of positional encodings
     let args_expr: TokenStream = match c.arguments.len() {
-        0 => quote! { ::serde_json::Value::Null },
+        0 => quote! { ::moonproof_runtime_ir::RuntimeValue::Null },
         1 => {
-            let only = &arg_assembly[0];
+            let only = &arg_encodes[0];
             quote! { #only }
         }
-        _ => quote! { ::serde_json::Value::Array(vec![ #( #arg_assembly ),* ]) },
+        _ => quote! {
+            ::moonproof_runtime_ir::RuntimeValue::Array(::std::vec![ #( #arg_encodes ),* ])
+        },
     };
 
     let doc = format!(
@@ -634,9 +632,9 @@ fn emit_one_circuit_method(c: &CircuitBody, typed: &TypedContractIR) -> Result<T
             &self,
             rng: &mut R,
             #( #params, )*
-            options: CallOptions<::serde_json::Value>,
+            options: CallOptions<::moonproof_runtime_ir::RuntimeValue>,
         ) -> ::std::result::Result<
-            FinalizedCallTxData<::serde_json::Value, ::serde_json::Value>,
+            FinalizedCallTxData<::moonproof_runtime_ir::RuntimeValue, ::moonproof_runtime_ir::RuntimeValue>,
             ContractRuntimeError,
         > {
             let args_value = #args_expr;
@@ -701,31 +699,42 @@ fn emit_one_ledger_field(
         }
     };
 
+    let wrap_proj_err = quote! {
+        |e: ::moonproof_runtime_ir::value::ValueProjectionError| ContractRuntimeError::Provider {
+            provider: "codegen-rust",
+            message: format!("projecting ledger field `{}`: {e}", #field_lit),
+        }
+    };
+
     match storage.as_str() {
         "Counter" => Ok(quote! {
             #[doc = #doc]
             pub async fn #name(&self) -> ::std::result::Result<u64, ContractRuntimeError> {
                 let buf = ledger::read_counter_atoms(#provider_call).await?;
-                let mut cur = AtomCursor::new(&buf.atoms);
-                let __out: u64 = cur.decode_uint::<u64>(8).map_err(#wrap_decode_err)?;
-                cur.finish().map_err(#wrap_decode_err)?;
-                Ok(__out)
+                let v = walker::walk_counter(&buf).map_err(#wrap_decode_err)?;
+                <u64 as ::std::convert::TryFrom<RuntimeValue>>::try_from(v).map_err(#wrap_proj_err)
             }
         }),
         "Cell" => {
             let descriptor = parse_inner_descriptor(&f.storage, "type", &f.name)?;
             let walk = walk_descriptor(&descriptor, typed)?;
             let ty = walk.rust_type;
-            let expr = walk.decode_expr;
+            let proj = walk.project_expr;
             Ok(quote! {
                 #[doc = #doc]
                 pub async fn #name(&self) -> ::std::result::Result<#ty, ContractRuntimeError> {
                     let buf = ledger::read_cell_atoms(#provider_call).await?;
-                    let mut cur = AtomCursor::new(&buf.atoms);
-                    let __out: #ty = (|| -> ::std::result::Result<#ty, compact_rt::DecodeError> {
-                        Ok(#expr)
-                    })().map_err(#wrap_decode_err)?;
-                    cur.finish().map_err(#wrap_decode_err)?;
+                    let __field = &self.handle.executable.ir().ledger[#idx_lit];
+                    let __desc: ::moonproof_runtime_ir::ir::TypeDescriptor =
+                        ::serde_json::from_value(__field.storage["type"].clone())
+                            .map_err(|e| ContractRuntimeError::Provider {
+                                provider: "codegen-rust",
+                                message: format!("parsing cell descriptor for `{}`: {e}", #field_lit),
+                            })?;
+                    let v: RuntimeValue = walker::walk_cell(&__desc, &buf).map_err(#wrap_decode_err)?;
+                    let __out: #ty = (|v: RuntimeValue| -> ::std::result::Result<#ty, ::moonproof_runtime_ir::value::ValueProjectionError> {
+                        ::std::result::Result::Ok(#proj)
+                    })(v).map_err(#wrap_proj_err)?;
                     Ok(__out)
                 }
             })
@@ -736,9 +745,9 @@ fn emit_one_ledger_field(
             let key_walk = walk_descriptor(&key_desc, typed)?;
             let val_walk = walk_descriptor(&val_desc, typed)?;
             let key_ty = key_walk.rust_type;
-            let key_expr = key_walk.decode_expr;
+            let key_proj = key_walk.project_expr;
             let val_ty = val_walk.rust_type;
-            let val_expr = val_walk.decode_expr;
+            let val_proj = val_walk.project_expr;
             Ok(quote! {
                 #[doc = #doc]
                 pub async fn #name(
@@ -748,18 +757,33 @@ fn emit_one_ledger_field(
                     ContractRuntimeError,
                 > {
                     let entries = ledger::read_map_atoms(#provider_call).await?;
+                    let __field = &self.handle.executable.ir().ledger[#idx_lit];
+                    let __key_desc: ::moonproof_runtime_ir::ir::TypeDescriptor =
+                        ::serde_json::from_value(__field.storage["key"].clone())
+                            .map_err(|e| ContractRuntimeError::Provider {
+                                provider: "codegen-rust",
+                                message: format!("parsing map key descriptor for `{}`: {e}", #field_lit),
+                            })?;
+                    let __val_desc: ::moonproof_runtime_ir::ir::TypeDescriptor =
+                        ::serde_json::from_value(__field.storage["value"].clone())
+                            .map_err(|e| ContractRuntimeError::Provider {
+                                provider: "codegen-rust",
+                                message: format!("parsing map value descriptor for `{}`: {e}", #field_lit),
+                            })?;
                     let mut __map = ::std::collections::BTreeMap::new();
                     for (k_buf, v_buf) in &entries {
-                        let mut cur = AtomCursor::new(&k_buf.atoms);
-                        let __key: #key_ty = (|| -> ::std::result::Result<#key_ty, compact_rt::DecodeError> {
-                            Ok(#key_expr)
-                        })().map_err(#wrap_decode_err)?;
-                        cur.finish().map_err(#wrap_decode_err)?;
-                        let mut cur = AtomCursor::new(&v_buf.atoms);
-                        let __value: #val_ty = (|| -> ::std::result::Result<#val_ty, compact_rt::DecodeError> {
-                            Ok(#val_expr)
-                        })().map_err(#wrap_decode_err)?;
-                        cur.finish().map_err(#wrap_decode_err)?;
+                        let v: RuntimeValue = walker::walk_cell(&__key_desc, k_buf).map_err(#wrap_decode_err)?;
+                        let __key: #key_ty = (|v: RuntimeValue| -> ::std::result::Result<#key_ty, ::moonproof_runtime_ir::value::ValueProjectionError> {
+                            ::std::result::Result::Ok(#key_proj)
+                        })(v).map_err(#wrap_proj_err)?;
+                        let v: RuntimeValue = if v_buf.atoms.is_empty() {
+                            RuntimeValue::Null
+                        } else {
+                            walker::walk_cell(&__val_desc, v_buf).map_err(#wrap_decode_err)?
+                        };
+                        let __value: #val_ty = (|v: RuntimeValue| -> ::std::result::Result<#val_ty, ::moonproof_runtime_ir::value::ValueProjectionError> {
+                            ::std::result::Result::Ok(#val_proj)
+                        })(v).map_err(#wrap_proj_err)?;
                         __map.insert(__key, __value);
                     }
                     Ok(compact_rt::CompactMap::new(__map))
@@ -770,7 +794,7 @@ fn emit_one_ledger_field(
             let descriptor = parse_inner_descriptor(&f.storage, "type", &f.name)?;
             let walk = walk_descriptor(&descriptor, typed)?;
             let ty = walk.rust_type;
-            let expr = walk.decode_expr;
+            let proj = walk.project_expr;
             Ok(quote! {
                 #[doc = #doc]
                 pub async fn #name(
@@ -780,14 +804,19 @@ fn emit_one_ledger_field(
                     ContractRuntimeError,
                 > {
                     let entries = ledger::read_set_atoms(#provider_call).await?;
-                    let mut __vec: ::std::vec::Vec<#ty> =
-                        ::std::vec::Vec::with_capacity(entries.len());
+                    let __field = &self.handle.executable.ir().ledger[#idx_lit];
+                    let __desc: ::moonproof_runtime_ir::ir::TypeDescriptor =
+                        ::serde_json::from_value(__field.storage["type"].clone())
+                            .map_err(|e| ContractRuntimeError::Provider {
+                                provider: "codegen-rust",
+                                message: format!("parsing set descriptor for `{}`: {e}", #field_lit),
+                            })?;
+                    let mut __vec: ::std::vec::Vec<#ty> = ::std::vec::Vec::with_capacity(entries.len());
                     for buf in &entries {
-                        let mut cur = AtomCursor::new(&buf.atoms);
-                        let __item: #ty = (|| -> ::std::result::Result<#ty, compact_rt::DecodeError> {
-                            Ok(#expr)
-                        })().map_err(#wrap_decode_err)?;
-                        cur.finish().map_err(#wrap_decode_err)?;
+                        let v: RuntimeValue = walker::walk_cell(&__desc, buf).map_err(#wrap_decode_err)?;
+                        let __item: #ty = (|v: RuntimeValue| -> ::std::result::Result<#ty, ::moonproof_runtime_ir::value::ValueProjectionError> {
+                            ::std::result::Result::Ok(#proj)
+                        })(v).map_err(#wrap_proj_err)?;
                         __vec.push(__item);
                     }
                     Ok(compact_rt::CompactSet::new(__vec))
@@ -798,7 +827,7 @@ fn emit_one_ledger_field(
             let descriptor = parse_inner_descriptor(&f.storage, "type", &f.name)?;
             let walk = walk_descriptor(&descriptor, typed)?;
             let ty = walk.rust_type;
-            let expr = walk.decode_expr;
+            let proj = walk.project_expr;
             Ok(quote! {
                 #[doc = #doc]
                 pub async fn #name(
@@ -808,14 +837,19 @@ fn emit_one_ledger_field(
                     ContractRuntimeError,
                 > {
                     let entries = ledger::read_list_atoms(#provider_call).await?;
-                    let mut __vec: ::std::vec::Vec<#ty> =
-                        ::std::vec::Vec::with_capacity(entries.len());
+                    let __field = &self.handle.executable.ir().ledger[#idx_lit];
+                    let __desc: ::moonproof_runtime_ir::ir::TypeDescriptor =
+                        ::serde_json::from_value(__field.storage["type"].clone())
+                            .map_err(|e| ContractRuntimeError::Provider {
+                                provider: "codegen-rust",
+                                message: format!("parsing list descriptor for `{}`: {e}", #field_lit),
+                            })?;
+                    let mut __vec: ::std::vec::Vec<#ty> = ::std::vec::Vec::with_capacity(entries.len());
                     for buf in &entries {
-                        let mut cur = AtomCursor::new(&buf.atoms);
-                        let __item: #ty = (|| -> ::std::result::Result<#ty, compact_rt::DecodeError> {
-                            Ok(#expr)
-                        })().map_err(#wrap_decode_err)?;
-                        cur.finish().map_err(#wrap_decode_err)?;
+                        let v: RuntimeValue = walker::walk_cell(&__desc, buf).map_err(#wrap_decode_err)?;
+                        let __item: #ty = (|v: RuntimeValue| -> ::std::result::Result<#ty, ::moonproof_runtime_ir::value::ValueProjectionError> {
+                            ::std::result::Result::Ok(#proj)
+                        })(v).map_err(#wrap_proj_err)?;
                         __vec.push(__item);
                     }
                     Ok(compact_rt::CompactList::new(__vec))

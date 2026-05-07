@@ -140,7 +140,7 @@ mod tests {
         let out = emit(&typed, Lang::Rust).unwrap();
         assert!(out
             .source
-            .contains("pub type RegistryPrivateState = ::serde_json::Value;"));
+            .contains("pub type RegistryPrivateState = ::moonproof_runtime_ir::RuntimeValue;"));
         assert!(out.source.contains("pub async fn increment_by"));
     }
 

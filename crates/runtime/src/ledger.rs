@@ -2,10 +2,11 @@
 //! the contract's root array and surface it as raw atom buffers
 //! ([`AtomBuffer`]) for downstream typed decoders.
 //!
-//! Language-agnostic. Each binding language's `*-rt` package
-//! (`crates/codegen-rust-rt`, `packages/codegen-ts-rt`, …) walks the
-//! atoms via its own `AtomCursor` driven by the descriptor the
-//! codegen emitter inlined at codegen time. No JSON intermediate, no
+//! Language-agnostic. The single descriptor walker in
+//! [`crate::walker`] turns these atom buffers into
+//! [`moonproof_runtime_ir::RuntimeValue`]; per-language emitters
+//! (Rust, TypeScript via napi/wasm, Swift/Python/etc via uniffi)
+//! project from there into typed shapes. No JSON intermediate, no
 //! per-byte hex round-trip.
 //!
 //! Each `read_<shape>_atoms` covers one storage variant — Counter /

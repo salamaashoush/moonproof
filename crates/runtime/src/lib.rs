@@ -57,6 +57,10 @@
 //! [`ChargedState`]: midnight_onchain_runtime::state::ChargedState
 
 pub mod call;
+pub mod compact_types;
+// Re-export `hex` so generated code can reach for `moonproof_runtime::hex`
+// without pulling a parallel dep into every scaffolded project.
+pub use hex;
 pub mod deploy;
 pub mod ledger;
 pub mod deploy_contract;

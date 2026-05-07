@@ -1,31 +1,20 @@
-//! Typed view wrappers around the JSON snapshots produced by
-//! `runtime::ledger` for the multi-element storage shapes
-//! (Map / Set / List / MerkleTree / HistoricMerkleTree).
+//! Typed wrappers + named shapes returned by the Rust source emitted
+//! by `moonproof-codegen`. Mirrors compactc's `compact-types.ts`
+//! type SET; the projection from atom buffers happens through
+//! [`crate::walker`] (single source of truth across every binding
+//! language).
 //!
-//! These mirror the per-shape op-class methods that compactc's TS
-//! ledger emission exposes
-//! (`compact/compiler/typescript-passes.ss:935-1028`) — `lookup`,
-//! `member`, `size`, `is_empty`, `head`, `length`, `root`,
-//! `check_root`, etc. — translated to idiomatic Rust.
-//!
-//! The wrappers are dumb owned snapshots: there's no on-chain
-//! re-query inside the view methods. Codegen-rust emits one async
-//! ledger-reader fn per field that fetches a fresh snapshot, so each
-//! call to `c.ledger.balances()` returns a `CompactMap` reflecting
-//! the chain head at fetch time. Mirrors what midnight-js's
-//! contract-state JS proxy does after fetching the typed ledger
-//! state.
+//! These live in `moonproof-runtime` so generated code, library code,
+//! and downstream consumers all reach for the same type — there's no
+//! per-language duplicate.
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use serde_json::Value;
+// ---------------------------------------------------------------------------
+// Multi-element storage views
+// ---------------------------------------------------------------------------
 
-use crate::decode::{as_object, as_string, as_vec, object_field, DecodeError, DecodeResult};
-
-/// Typed wrapper over a `Map<K, V>` ledger snapshot, mirroring the
-/// midnight-js shape: `lookup(k) -> Option<&V>`, `member(k) -> bool`,
-/// `size()`, `is_empty()`, plus iteration. Generated code returns
-/// this from every map-shaped ledger reader.
+/// Typed wrapper over a `Map<K, V>` ledger snapshot.
 #[derive(Debug, Clone)]
 pub struct CompactMap<K, V> {
     inner: BTreeMap<K, V>,
@@ -99,10 +88,7 @@ impl<T: Ord> CompactSet<T> {
     }
 }
 
-/// Typed wrapper over a `List<T>` snapshot. Compact lists are bounded
-/// (≤ 16 entries on the wire) but consumers don't need to know that;
-/// the methods mirror midnight-js's interface — `head`, `is_empty`,
-/// `length`, plus `iter`.
+/// Typed wrapper over a `List<T>` snapshot.
 #[derive(Debug, Clone)]
 pub struct CompactList<T> {
     inner: Vec<T>,
@@ -134,15 +120,10 @@ impl<T> CompactList<T> {
     }
 }
 
-/// Summary view of a `MerkleTree<depth, T>` ledger field. The full
-/// tree is rarely useful at the read boundary (potentially huge); the
-/// runtime helper returns `{ root, height }` and we surface it as a
-/// typed struct so generated code reads `m.root()` / `m.height()`.
+/// Summary view of a `MerkleTree<depth, T>` field — root + height.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CompactMerkleTreeView {
-    /// Hex root digest. Empty when the tree has no leaves.
     pub root: String,
-    /// Tree depth at the time of the read.
     pub height: u8,
 }
 
@@ -155,18 +136,13 @@ impl CompactMerkleTreeView {
     pub fn height(&self) -> u8 {
         self.height
     }
-    /// Mirrors midnight-js's `MerkleTree.isFull()` — without the full
-    /// tree state we can't tell, so this surfaces as `false`.
-    /// Consumers that need a definitive answer pull the full ledger
-    /// state and inspect it directly.
     #[must_use]
     pub fn is_full(&self) -> bool {
         false
     }
 }
 
-/// Summary view of a `HistoricMerkleTree<depth, T>` field — the live
-/// tree plus a bounded history window of prior roots.
+/// Summary view of a `HistoricMerkleTree<depth, T>` field.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CompactHistoricMerkleTreeView {
     pub live: CompactMerkleTreeView,
@@ -182,9 +158,6 @@ impl CompactHistoricMerkleTreeView {
     pub fn history(&self) -> &[CompactMerkleTreeView] {
         &self.history
     }
-    /// Mirrors `HistoricMerkleTree.checkRoot(r)` — true when `root`
-    /// equals the live root or appears anywhere in the history
-    /// window.
     pub fn check_root(&self, root: &str) -> bool {
         if self.live.root == root {
             return true;
@@ -193,37 +166,78 @@ impl CompactHistoricMerkleTreeView {
     }
 }
 
-/// Decode the runtime's `read_merkle_tree_field` JSON output into
-/// the typed view.
-pub fn decode_merkle_tree_view(v: &Value) -> DecodeResult<CompactMerkleTreeView> {
-    let obj = as_object(v)?;
-    let root = as_string(object_field(obj, "root")?)?;
-    let height_raw = object_field(obj, "height")?;
-    let height = height_raw
-        .as_u64()
-        .ok_or_else(|| DecodeError::new("MerkleTree height was not a number".to_owned()))?;
-    let height = u8::try_from(height).map_err(|e| {
-        DecodeError::new(format!("MerkleTree height {height} doesn't fit u8: {e}"))
-    })?;
-    Ok(CompactMerkleTreeView { root, height })
+// ---------------------------------------------------------------------------
+// Named scalar / tuple shapes (descriptor projections)
+// ---------------------------------------------------------------------------
+
+/// Point in the embedded elliptic curve. Field elements are little-
+/// endian 32-byte BLS-scalar repr.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct JubjubPoint {
+    pub x: [u8; 32],
+    pub y: [u8; 32],
 }
 
-/// Decode the runtime's `read_historic_merkle_tree_field` JSON
-/// output into the typed view.
-pub fn decode_historic_merkle_tree_view(
-    v: &Value,
-) -> DecodeResult<CompactHistoricMerkleTreeView> {
-    let obj = as_object(v)?;
-    let live = decode_merkle_tree_view(object_field(obj, "live")?)?;
-    let history_raw = object_field(obj, "history")?;
-    let history = as_vec(history_raw, decode_merkle_tree_view)?;
-    Ok(CompactHistoricMerkleTreeView { live, history })
+/// Hash value of a Merkle tree.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MerkleTreeDigest {
+    pub field: [u8; 32],
+}
+
+/// Entry in a Merkle path.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MerkleTreePathEntry {
+    pub sibling: MerkleTreeDigest,
+    pub goes_left: bool,
+}
+
+/// Path demonstrating inclusion in a Merkle tree.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MerkleTreePath<A> {
+    pub leaf: A,
+    pub path: Vec<MerkleTreePathEntry>,
+}
+
+/// Coin public-key wrapper.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ZswapCoinPublicKey {
+    pub bytes: [u8; 32],
+}
+
+/// Contract-address wrapper (the descriptor-projection shape; distinct
+/// from [`midnight_coin_structure::contract::ContractAddress`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ContractAddress {
+    pub bytes: [u8; 32],
+}
+
+/// Shielded coin descriptor.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ShieldedCoinInfo {
+    pub nonce: [u8; 32],
+    pub color: [u8; 32],
+    pub value: u128,
+}
+
+/// Recipient of a coin produced by a circuit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Recipient {
+    pub is_left: bool,
+    pub left: ZswapCoinPublicKey,
+    pub right: ContractAddress,
+}
+
+/// Shielded-coin recipient.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ShieldedCoinRecipient {
+    pub is_left: bool,
+    pub left: ZswapCoinPublicKey,
+    pub right: ContractAddress,
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
 
     #[test]
     fn map_view_methods() {
@@ -244,23 +258,23 @@ mod tests {
     }
 
     #[test]
-    fn merkle_view_decodes() {
-        let v = json!({"root": "deadbeef", "height": 3});
-        let mt = decode_merkle_tree_view(&v).unwrap();
-        assert_eq!(mt.root(), "deadbeef");
-        assert_eq!(mt.height(), 3);
-    }
-
-    #[test]
-    fn historic_merkle_view_check_root_walks_window() {
-        let v = json!({
-            "live": {"root": "aaaa", "height": 2},
-            "history": [
-                {"root": "bbbb", "height": 2},
-                {"root": "cccc", "height": 2},
+    fn historic_check_root_walks_window() {
+        let h = CompactHistoricMerkleTreeView {
+            live: CompactMerkleTreeView {
+                root: "aaaa".into(),
+                height: 2,
+            },
+            history: vec![
+                CompactMerkleTreeView {
+                    root: "bbbb".into(),
+                    height: 2,
+                },
+                CompactMerkleTreeView {
+                    root: "cccc".into(),
+                    height: 2,
+                },
             ],
-        });
-        let h = decode_historic_merkle_tree_view(&v).unwrap();
+        };
         assert!(h.check_root("aaaa"));
         assert!(h.check_root("cccc"));
         assert!(!h.check_root("dead"));

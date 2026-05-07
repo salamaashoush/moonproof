@@ -69,8 +69,9 @@ pub fn emit_use_block() -> TokenStream {
         use ::moonproof_runtime::tx_model::FinalizedCallTxData;
         use ::moonproof_runtime::witnesses::Witnesses as RuntimeWitnesses;
         use ::moonproof_runtime::ledger;
-        use ::moonproof_codegen_rust_rt as compact_rt;
-        use ::moonproof_codegen_rust_rt::AtomCursor;
+        use ::moonproof_runtime::compact_types as compact_rt;
+        use ::moonproof_runtime::walker;
+        use ::moonproof_runtime_ir::value::RuntimeValue;
         use ::rand::{Rng, CryptoRng};
     }
 }

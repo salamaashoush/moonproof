@@ -1,12 +1,26 @@
-//! Descriptor walker that turns a [`TypeDescriptor`] into a paired
-//! `(rust_type, decode_expr)`. Used by [`super::surface`] when
-//! emitting typed ledger readers — the decoder is inlined per field
-//! so the generated source contains zero descriptor dispatch at
-//! runtime; the walk happens once at codegen time.
+//! Per-descriptor projection / encoding helpers used by [`super::surface`]
+//! and [`super::decls`]. Walks a [`TypeDescriptor`] at **codegen time**
+//! and yields three token streams:
 //!
-//! Each `decode_expr` consumes some atoms from a borrowed
-//! [`AtomCursor`] in scope as `cur`. Composite shapes (Struct,
-//! Tuple, Vector, Enum) compose their children's expressions.
+//! - `rust_type` — the Rust type the binding surface uses.
+//! - `project_expr` — projects an in-scope `v: RuntimeValue` into
+//!   `rust_type` (returns the typed value or `Err(ValueProjectionError)`).
+//! - `encode_expr` — encodes an in-scope `x: rust_type` back into
+//!   [`RuntimeValue`].
+//!
+//! Per the rule "audit before deciding": atom decoding lives in
+//! `moonproof_runtime::walker` (which delegates to
+//! `crate::ir::descriptor`). This module **does not** walk atoms.
+//! For primitives it emits trivial `(x).into()` / `try_into()` calls
+//! resolving to the [`From`] / [`TryFrom`] impls on
+//! [`moonproof_runtime_ir::RuntimeValue`]. For descriptor-driven
+//! special cases (Bytes / Field / Opaque<Uint8Array> use the
+//! hex-string convention `runtime::ir::descriptor` emits; Vector and
+//! Tuple compose recursively) it emits short inline shapes. Nominal
+//! types (Struct / Enum) defer to per-type
+//! `impl From<types::Foo> for RuntimeValue` /
+//! `impl TryFrom<RuntimeValue> for types::Foo` that
+//! [`super::decls`] generates.
 
 use proc_macro2::{Literal, TokenStream};
 use quote::quote;
@@ -17,60 +31,73 @@ use moonproof_runtime_ir::ir::{IntLit, TypeDescriptor};
 use crate::rust::error::{Result, RustEmitError};
 use crate::rust::naming::{ident, ty_from_str};
 
-/// Result of walking one descriptor: the Rust type expression of the
-/// decoded value + an expression that produces a value of that type
-/// when evaluated against an in-scope `cur: &mut AtomCursor`.
 #[derive(Debug, Clone)]
 pub struct DescriptorWalk {
     pub rust_type: TokenStream,
-    pub decode_expr: TokenStream,
+    pub project_expr: TokenStream,
+    pub encode_expr: TokenStream,
 }
 
-/// Recursively walk `d` and emit the typed-decode plan. `typed`
-/// resolves nominal struct/enum names to their canonical
-/// `types::Foo` paths.
 pub fn walk_descriptor(d: &TypeDescriptor, typed: &TypedContractIR) -> Result<DescriptorWalk> {
     match d {
         TypeDescriptor::Boolean => Ok(DescriptorWalk {
             rust_type: quote! { bool },
-            decode_expr: quote! { cur.decode_bool()? },
+            project_expr: quote! { <bool as ::std::convert::TryFrom<::moonproof_runtime_ir::RuntimeValue>>::try_from(v)? },
+            encode_expr: quote! { <::moonproof_runtime_ir::RuntimeValue as ::std::convert::From<bool>>::from(x) },
         }),
         TypeDescriptor::Counter => Ok(DescriptorWalk {
             rust_type: quote! { u64 },
-            decode_expr: quote! { cur.decode_uint::<u64>(8)? },
+            project_expr: quote! { <u64 as ::std::convert::TryFrom<::moonproof_runtime_ir::RuntimeValue>>::try_from(v)? },
+            encode_expr: quote! { <::moonproof_runtime_ir::RuntimeValue as ::std::convert::From<u64>>::from(x) },
         }),
         TypeDescriptor::Field => Ok(DescriptorWalk {
             rust_type: quote! { [u8; 32] },
-            decode_expr: quote! { cur.decode_field()? },
+            project_expr: hex_string_to_array(32),
+            encode_expr: hex_array_to_string(),
         }),
         TypeDescriptor::Uint {
             maxval,
-            alignment_bytes,
+            alignment_bytes: _,
         } => {
             let rust_ty = pick_uint_type(maxval)?;
             let rust_ty_tokens = ty_from_str(rust_ty)?;
-            let byte_len = uint_byte_len(maxval, alignment_bytes.as_ref());
-            let byte_len_lit = Literal::usize_unsuffixed(byte_len);
             Ok(DescriptorWalk {
                 rust_type: quote! { #rust_ty_tokens },
-                decode_expr: quote! { cur.decode_uint::<#rust_ty_tokens>(#byte_len_lit)? },
+                project_expr: quote! {
+                    <#rust_ty_tokens as ::std::convert::TryFrom<::moonproof_runtime_ir::RuntimeValue>>::try_from(v)?
+                },
+                encode_expr: quote! {
+                    <::moonproof_runtime_ir::RuntimeValue as ::std::convert::From<#rust_ty_tokens>>::from(x)
+                },
             })
         }
         TypeDescriptor::Bytes { length } => {
             let len_lit = Literal::u64_unsuffixed(u64::from(*length));
             Ok(DescriptorWalk {
                 rust_type: quote! { [u8; #len_lit] },
-                decode_expr: quote! { cur.decode_bytes::<#len_lit>()? },
+                project_expr: hex_string_to_array(*length),
+                encode_expr: hex_array_to_string(),
             })
         }
         TypeDescriptor::Opaque { ts_type } => match ts_type.as_str() {
             "string" => Ok(DescriptorWalk {
                 rust_type: quote! { ::std::string::String },
-                decode_expr: quote! { cur.decode_opaque_string()? },
+                project_expr: quote! {
+                    <::std::string::String as ::std::convert::TryFrom<::moonproof_runtime_ir::RuntimeValue>>::try_from(v)?
+                },
+                encode_expr: quote! {
+                    <::moonproof_runtime_ir::RuntimeValue as ::std::convert::From<::std::string::String>>::from(x)
+                },
             }),
             "Uint8Array" => Ok(DescriptorWalk {
                 rust_type: quote! { ::std::vec::Vec<u8> },
-                decode_expr: quote! { cur.decode_opaque_bytes()? },
+                project_expr: quote! {{
+                    let __s = <::std::string::String as ::std::convert::TryFrom<::moonproof_runtime_ir::RuntimeValue>>::try_from(v)?;
+                    ::moonproof_runtime::hex::decode(&__s).map_err(|e| ::moonproof_runtime_ir::value::ValueProjectionError::new(
+                        format!("Opaque<Uint8Array> hex decode: {e}")
+                    ))?
+                }},
+                encode_expr: quote! { ::moonproof_runtime_ir::RuntimeValue::String(::moonproof_runtime::hex::encode(&x)) },
             }),
             other => Err(RustEmitError::Core(
                 moonproof_codegen_core::CodegenError::UnsupportedOpaque {
@@ -81,24 +108,48 @@ pub fn walk_descriptor(d: &TypeDescriptor, typed: &TypedContractIR) -> Result<De
         TypeDescriptor::Vector { length, elt_type } => {
             let inner = walk_descriptor(elt_type, typed)?;
             let inner_ty = &inner.rust_type;
-            let inner_expr = &inner.decode_expr;
+            let inner_proj = &inner.project_expr;
+            let inner_enc = &inner.encode_expr;
             let len_lit = Literal::u64_unsuffixed(u64::from(*length));
-            let len_usize = *length as usize;
-            let len_usize_lit = Literal::usize_unsuffixed(len_usize);
+            let len_usize_lit = Literal::usize_unsuffixed(*length as usize);
             Ok(DescriptorWalk {
                 rust_type: quote! { [#inner_ty; #len_lit] },
-                decode_expr: quote! {{
-                    let mut __vec: ::std::vec::Vec<#inner_ty> =
-                        ::std::vec::Vec::with_capacity(#len_usize_lit);
-                    for _ in 0..#len_usize_lit {
-                        __vec.push(#inner_expr);
+                project_expr: quote! {{
+                    let __arr_v = match v {
+                        ::moonproof_runtime_ir::RuntimeValue::Array(a) => a,
+                        other => return ::std::result::Result::Err(
+                            ::moonproof_runtime_ir::value::ValueProjectionError::new(
+                                format!("expected Vector array, got {}", other.type_label())
+                            )
+                        ),
+                    };
+                    if __arr_v.len() != #len_usize_lit {
+                        return ::std::result::Result::Err(
+                            ::moonproof_runtime_ir::value::ValueProjectionError::new(
+                                format!("Vector expected {} elements, got {}", #len_usize_lit, __arr_v.len())
+                            )
+                        );
+                    }
+                    let mut __vec: ::std::vec::Vec<#inner_ty> = ::std::vec::Vec::with_capacity(#len_usize_lit);
+                    for __child in __arr_v {
+                        let v: ::moonproof_runtime_ir::RuntimeValue = __child;
+                        __vec.push(#inner_proj);
                     }
                     let __arr: [#inner_ty; #len_lit] = __vec.try_into().map_err(|_| {
-                        ::moonproof_codegen_rust_rt::DecodeError::new(
-                            "Vector length mismatch after decoding".to_owned(),
+                        ::moonproof_runtime_ir::value::ValueProjectionError::new(
+                            "Vector length mismatch after projection".to_owned()
                         )
                     })?;
                     __arr
+                }},
+                encode_expr: quote! {{
+                    let __src: [#inner_ty; #len_lit] = x;
+                    let mut __out: ::std::vec::Vec<::moonproof_runtime_ir::RuntimeValue> =
+                        ::std::vec::Vec::with_capacity(#len_usize_lit);
+                    for x in __src {
+                        __out.push(#inner_enc);
+                    }
+                    ::moonproof_runtime_ir::RuntimeValue::Array(__out)
                 }},
             })
         }
@@ -106,24 +157,68 @@ pub fn walk_descriptor(d: &TypeDescriptor, typed: &TypedContractIR) -> Result<De
             if types.is_empty() {
                 return Ok(DescriptorWalk {
                     rust_type: quote! { () },
-                    decode_expr: quote! { () },
+                    project_expr: quote! { () },
+                    encode_expr: quote! { ::moonproof_runtime_ir::RuntimeValue::Array(::std::vec::Vec::new()) },
                 });
             }
             let walks: Vec<DescriptorWalk> = types
                 .iter()
                 .map(|t| walk_descriptor(t, typed))
                 .collect::<Result<_>>()?;
-            let tys = walks.iter().map(|w| &w.rust_type);
-            let exprs = walks.iter().map(|w| &w.decode_expr);
+            let arity_lit = Literal::usize_unsuffixed(types.len());
+            let tys: Vec<&TokenStream> = walks.iter().map(|w| &w.rust_type).collect();
+            let elem_projs: Vec<TokenStream> = walks
+                .iter()
+                .enumerate()
+                .map(|(i, w)| {
+                    let i_lit = Literal::usize_unsuffixed(i);
+                    let proj = &w.project_expr;
+                    quote! {{
+                        let v: ::moonproof_runtime_ir::RuntimeValue = ::std::mem::take(&mut __arr_v[#i_lit]);
+                        #proj
+                    }}
+                })
+                .collect();
+            let elem_encodes: Vec<TokenStream> = walks
+                .iter()
+                .enumerate()
+                .map(|(i, w)| {
+                    let i_lit = syn::Index::from(i);
+                    let inner_enc = &w.encode_expr;
+                    let inner_ty = &w.rust_type;
+                    quote! {{
+                        let x: #inner_ty = __src.#i_lit;
+                        #inner_enc
+                    }}
+                })
+                .collect();
             Ok(DescriptorWalk {
                 rust_type: quote! { ( #( #tys ),* , ) },
-                decode_expr: quote! { ( #( #exprs ),* , ) },
+                project_expr: quote! {{
+                    let mut __arr_v = match v {
+                        ::moonproof_runtime_ir::RuntimeValue::Array(a) => a,
+                        other => return ::std::result::Result::Err(
+                            ::moonproof_runtime_ir::value::ValueProjectionError::new(
+                                format!("expected Tuple array, got {}", other.type_label())
+                            )
+                        ),
+                    };
+                    if __arr_v.len() != #arity_lit {
+                        return ::std::result::Result::Err(
+                            ::moonproof_runtime_ir::value::ValueProjectionError::new(
+                                format!("Tuple expected {} elements, got {}", #arity_lit, __arr_v.len())
+                            )
+                        );
+                    }
+                    ( #( #elem_projs ),* , )
+                }},
+                encode_expr: quote! {{
+                    let __src: ( #( #tys ),* , ) = x;
+                    ::moonproof_runtime_ir::RuntimeValue::Array(::std::vec![ #( #elem_encodes ),* ])
+                }},
             })
         }
-        TypeDescriptor::Struct { name, elements } => {
-            // Resolve the canonical nominal name through the same
-            // resolver `surface::render_arg_type` uses so emitted
-            // decoders point at the right `types::Foo`.
+        TypeDescriptor::Struct { name, .. } | TypeDescriptor::Enum { name, .. } => {
             let table = moonproof_codegen_core::TypesTable::load();
             let mut resolver = moonproof_codegen_core::Resolver::new(&table);
             let binding = resolver
@@ -131,65 +226,18 @@ pub fn walk_descriptor(d: &TypeDescriptor, typed: &TypedContractIR) -> Result<De
                 .map_err(RustEmitError::Core)?;
             let canonical = match binding.kind {
                 moonproof_codegen_core::BindingKind::Struct(decl) => decl.canonical_name,
-                _ => name.clone(),
-            };
-            let canonical_id = ident(&canonical);
-            let mut field_inits = Vec::with_capacity(elements.len());
-            for f in elements {
-                let n = ident(&moonproof_codegen_core::safe_ident(&f.name));
-                let inner = walk_descriptor(&f.field_type, typed)?;
-                let expr = inner.decode_expr;
-                field_inits.push(quote! { #n: #expr });
-            }
-            Ok(DescriptorWalk {
-                rust_type: quote! { types::#canonical_id },
-                decode_expr: quote! { types::#canonical_id { #( #field_inits ),* } },
-            })
-        }
-        TypeDescriptor::Enum { name, elements } => {
-            let table = moonproof_codegen_core::TypesTable::load();
-            let mut resolver = moonproof_codegen_core::Resolver::new(&table);
-            let binding = resolver
-                .resolve("ledger", d)
-                .map_err(RustEmitError::Core)?;
-            let canonical = match binding.kind {
                 moonproof_codegen_core::BindingKind::Enum(decl) => decl.canonical_name,
                 _ => name.clone(),
             };
             let canonical_id = ident(&canonical);
-            let max_value: u32 = elements
-                .len()
-                .saturating_sub(1)
-                .try_into()
-                .map_err(|_| RustEmitError::Core(moonproof_codegen_core::CodegenError::Other(
-                    format!("enum `{name}` has too many variants for u32 discriminant"),
-                )))?;
-            let max_lit = Literal::u32_unsuffixed(max_value);
-            let arms = elements.iter().enumerate().map(|(i, v)| {
-                let idx_lit = Literal::u32_unsuffixed(i as u32);
-                let var_id = ident(v);
-                quote! { #idx_lit => types::#canonical_id::#var_id, }
-            });
-            // Discriminant byte-width: smallest power-of-two big enough
-            // to hold the max index. compactc emits 1 byte for ≤256
-            // variants which covers every contract we've seen.
-            let byte_len = if elements.len() <= 256 {
-                1usize
-            } else if elements.len() <= 65536 {
-                2
-            } else {
-                4
-            };
-            let byte_len_lit = Literal::usize_unsuffixed(byte_len);
             Ok(DescriptorWalk {
                 rust_type: quote! { types::#canonical_id },
-                decode_expr: quote! {{
-                    let __idx = cur.decode_enum_index(#byte_len_lit, #max_lit)?;
-                    match __idx {
-                        #( #arms )*
-                        _ => unreachable!("decode_enum_index bounds-checked the discriminant"),
-                    }
-                }},
+                project_expr: quote! {
+                    <types::#canonical_id as ::std::convert::TryFrom<::moonproof_runtime_ir::RuntimeValue>>::try_from(v)?
+                },
+                encode_expr: quote! {
+                    <::moonproof_runtime_ir::RuntimeValue as ::std::convert::From<types::#canonical_id>>::from(x)
+                },
             })
         }
         TypeDescriptor::Cell { of } | TypeDescriptor::Alias { of, .. } => {
@@ -204,6 +252,30 @@ pub fn walk_descriptor(d: &TypeDescriptor, typed: &TypedContractIR) -> Result<De
             variant: descriptor_kind(d),
         }),
     }
+}
+
+fn hex_string_to_array(length: u32) -> TokenStream {
+    let len_lit = Literal::u64_unsuffixed(u64::from(length));
+    let len_usize = length as usize;
+    let len_usize_lit = Literal::usize_unsuffixed(len_usize);
+    quote! {{
+        let __s = <::std::string::String as ::std::convert::TryFrom<::moonproof_runtime_ir::RuntimeValue>>::try_from(v)?;
+        let __b = ::moonproof_runtime::hex::decode(&__s).map_err(|e| {
+            ::moonproof_runtime_ir::value::ValueProjectionError::new(
+                format!("hex decode for Bytes<{}>: {}", #len_usize_lit, e)
+            )
+        })?;
+        let __arr: [u8; #len_lit] = __b.as_slice().try_into().map_err(|_| {
+            ::moonproof_runtime_ir::value::ValueProjectionError::new(
+                format!("hex decoded to {} bytes, expected {}", __b.len(), #len_usize_lit)
+            )
+        })?;
+        __arr
+    }}
+}
+
+fn hex_array_to_string() -> TokenStream {
+    quote! { ::moonproof_runtime_ir::RuntimeValue::String(::moonproof_runtime::hex::encode(&x)) }
 }
 
 fn descriptor_kind(d: &TypeDescriptor) -> &'static str {
@@ -245,27 +317,4 @@ fn pick_uint_type(maxval: &IntLit) -> Result<&'static str> {
             maxval: maxval.to_string(),
         },
     ))
-}
-
-fn uint_byte_len(maxval: &IntLit, alignment_bytes: Option<&u32>) -> usize {
-    if let Some(b) = alignment_bytes {
-        return *b as usize;
-    }
-    // Mirror `CompactTypeUnsignedInteger` upstream: byte_len is the
-    // smallest byte count covering the maxval.
-    let n = maxval.0;
-    let zero = ethnum::I256::from(0u8);
-    if n == zero {
-        return 1;
-    }
-    let mut bytes = 0usize;
-    let mut cap = ethnum::I256::from(1u8);
-    while cap <= n {
-        cap = cap.saturating_mul(ethnum::I256::from(256u32));
-        bytes += 1;
-        if bytes >= 16 {
-            return 16;
-        }
-    }
-    bytes
 }

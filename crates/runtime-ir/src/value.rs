@@ -482,6 +482,165 @@ impl From<JsonValue> for RuntimeValue {
     }
 }
 
+// ---------------------------------------------------------------------------
+// Primitive From / TryFrom — typed Rust ↔ RuntimeValue
+//
+// Generated code (Rust ledger readers, circuit method args) reaches
+// for these so `(arg).into()` and `rv.try_into()` round-trip a
+// primitive without any descriptor walk on the consumer side.
+// Conventions match `runtime::ir::descriptor`'s `decode_aligned_value`
+// so values from on-chain reads project the same way values pushed
+// at deploy/call time do.
+//
+// `[u8; N]` and `Vec<u8>` are deliberately NOT given blanket impls:
+// the Compact wire convention treats `Bytes<N>` / `Field` /
+// `Opaque<Uint8Array>` as hex-encoded strings, while a `Vector<N,
+// Uint<8>>` would round-trip through `Array(Int)`. Codegen emits the
+// right shape per descriptor.
+// ---------------------------------------------------------------------------
+
+/// Failure projecting a [`RuntimeValue`] back into a typed Rust
+/// scalar. Carried by every `TryFrom<RuntimeValue>` impl so generated
+/// code can wrap with field/argument context.
+#[derive(Debug, Clone, thiserror::Error)]
+#[error("RuntimeValue projection: {0}")]
+pub struct ValueProjectionError(pub String);
+
+impl ValueProjectionError {
+    pub fn new(msg: impl Into<String>) -> Self {
+        Self(msg.into())
+    }
+}
+
+impl From<bool> for RuntimeValue {
+    fn from(b: bool) -> Self {
+        RuntimeValue::Bool(b)
+    }
+}
+
+macro_rules! from_uint {
+    ($($t:ty),*) => {
+        $(
+            impl From<$t> for RuntimeValue {
+                fn from(n: $t) -> Self {
+                    RuntimeValue::Int(i128::from(n))
+                }
+            }
+        )*
+    };
+}
+from_uint!(u8, u16, u32, u64);
+
+macro_rules! from_int {
+    ($($t:ty),*) => {
+        $(
+            impl From<$t> for RuntimeValue {
+                fn from(n: $t) -> Self {
+                    RuntimeValue::Int(i128::from(n))
+                }
+            }
+        )*
+    };
+}
+from_int!(i8, i16, i32, i64);
+
+impl From<i128> for RuntimeValue {
+    fn from(n: i128) -> Self {
+        RuntimeValue::Int(n)
+    }
+}
+
+impl From<u128> for RuntimeValue {
+    fn from(n: u128) -> Self {
+        match i128::try_from(n) {
+            Ok(i) => RuntimeValue::Int(i),
+            Err(_) => RuntimeValue::String(n.to_string()),
+        }
+    }
+}
+
+impl From<String> for RuntimeValue {
+    fn from(s: String) -> Self {
+        RuntimeValue::String(s)
+    }
+}
+
+impl From<&str> for RuntimeValue {
+    fn from(s: &str) -> Self {
+        RuntimeValue::String(s.to_owned())
+    }
+}
+
+// Reverse: TryFrom<RuntimeValue> for primitives.
+
+impl TryFrom<RuntimeValue> for bool {
+    type Error = ValueProjectionError;
+    fn try_from(v: RuntimeValue) -> Result<Self, Self::Error> {
+        match v {
+            RuntimeValue::Bool(b) => Ok(b),
+            other => Err(ValueProjectionError::new(format!(
+                "expected bool, got {}",
+                other.type_label()
+            ))),
+        }
+    }
+}
+
+macro_rules! try_from_uint {
+    ($($t:ty),*) => {
+        $(
+            impl TryFrom<RuntimeValue> for $t {
+                type Error = ValueProjectionError;
+                fn try_from(v: RuntimeValue) -> Result<Self, Self::Error> {
+                    let n = match &v {
+                        RuntimeValue::Int(i) if *i >= 0 => u128::try_from(*i).ok(),
+                        RuntimeValue::String(s) => s.parse::<u128>().ok(),
+                        _ => None,
+                    };
+                    let n = n.ok_or_else(|| ValueProjectionError::new(format!(
+                        "expected non-negative integer for {}, got {}",
+                        stringify!($t),
+                        v.type_label()
+                    )))?;
+                    <$t>::try_from(n).map_err(|e| ValueProjectionError::new(format!(
+                        "uint {} doesn't fit {}: {}", n, stringify!($t), e
+                    )))
+                }
+            }
+        )*
+    };
+}
+try_from_uint!(u8, u16, u32, u64, u128);
+
+impl TryFrom<RuntimeValue> for i128 {
+    type Error = ValueProjectionError;
+    fn try_from(v: RuntimeValue) -> Result<Self, Self::Error> {
+        match &v {
+            RuntimeValue::Int(i) => Ok(*i),
+            RuntimeValue::String(s) => s.parse::<i128>().map_err(|e| {
+                ValueProjectionError::new(format!("not an i128 string: `{s}` ({e})"))
+            }),
+            _ => Err(ValueProjectionError::new(format!(
+                "expected i128, got {}",
+                v.type_label()
+            ))),
+        }
+    }
+}
+
+impl TryFrom<RuntimeValue> for String {
+    type Error = ValueProjectionError;
+    fn try_from(v: RuntimeValue) -> Result<Self, Self::Error> {
+        match v {
+            RuntimeValue::String(s) => Ok(s),
+            other => Err(ValueProjectionError::new(format!(
+                "expected string, got {}",
+                other.type_label()
+            ))),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

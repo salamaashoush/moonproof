@@ -5304,15 +5304,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "moonproof-codegen-rust-rt"
-version = "0.1.0"
-dependencies = [
- "hex",
- "serde_json",
- "thiserror 2.0.18",
-]
-
-[[package]]
 name = "moonproof-config"
 version = "0.1.0"
 dependencies = [
