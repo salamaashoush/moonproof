@@ -8,9 +8,107 @@ use quote::quote;
 use moonproof_codegen_core::{BindingKind, RustBinding, TypedContractIR};
 use moonproof_runtime_ir::ir::{CircuitBody, LedgerField, TypeDescriptor};
 
-use crate::rust::atom_walker::walk_descriptor;
 use crate::rust::error::{Result, RustEmitError};
 use crate::rust::naming::{ident, to_snake_case, ty_from_str};
+
+/// Resolve `descriptor` through codegen-core's `Resolver` and return
+/// the user-facing Rust type token stream — qualified with `types::`
+/// for nominals (struct / enum) so callers from outside the `types`
+/// submodule resolve them.
+fn render_rust_type(d: &TypeDescriptor) -> Result<TokenStream> {
+    let table = moonproof_codegen_core::TypesTable::load();
+    let mut resolver = moonproof_codegen_core::Resolver::new(&table);
+    let binding = resolver
+        .resolve("ledger", d)
+        .map_err(RustEmitError::Core)?;
+    let rendered = qualify_binding(&binding);
+    let parsed = ty_from_str(&rendered)?;
+    Ok(quote! { #parsed })
+}
+
+fn qualify_binding(b: &RustBinding) -> String {
+    match &b.kind {
+        BindingKind::Struct(decl) | BindingKind::Enum(decl) => {
+            format!("types::{}", decl.canonical_name)
+        }
+        _ => b.rendered.clone(),
+    }
+}
+
+/// Build a `RuntimeValue` from an in-scope binding `x: rust_type`.
+/// Pure trait call for primitives / `[u8; N]` / nominals; explicit
+/// inline construction for the composite shapes (`Vector<N, T>`,
+/// `Tuple<...>`) that have no blanket `From<[T; N]>` impl in stable
+/// Rust.
+fn encode_call(d: &TypeDescriptor) -> Result<TokenStream> {
+    match d {
+        TypeDescriptor::Vector { length, elt_type } => {
+            let inner_ty = render_rust_type(elt_type)?;
+            let inner_enc = encode_call(elt_type)?;
+            let n_lit = Literal::usize_unsuffixed(*length as usize);
+            Ok(quote! {{
+                let mut __out: ::std::vec::Vec<::moonproof_runtime_ir::RuntimeValue> =
+                    ::std::vec::Vec::with_capacity(#n_lit);
+                for x in <[#inner_ty; #n_lit] as ::std::iter::IntoIterator>::into_iter(x) {
+                    __out.push(#inner_enc);
+                }
+                ::moonproof_runtime_ir::RuntimeValue::Array(__out)
+            }})
+        }
+        TypeDescriptor::Cell { of } | TypeDescriptor::Alias { of, .. } => encode_call(of),
+        // Boolean / Counter / Uint / Bytes / Field / Opaque / Tuple /
+        // Struct / Enum all hit a `From<T> for RuntimeValue` impl
+        // (primitive From in `runtime-ir`, tuple From up to arity 12,
+        // nominal From emitted by `decls.rs`).
+        _ => Ok(quote! {
+            <::moonproof_runtime_ir::RuntimeValue as ::std::convert::From<_>>::from(x)
+        }),
+    }
+}
+
+/// Project a `RuntimeValue` (in scope as `v`) into `rust_type`.
+fn project_call(d: &TypeDescriptor) -> Result<TokenStream> {
+    let rust_ty = render_rust_type(d)?;
+    match d {
+        TypeDescriptor::Vector { length, elt_type } => {
+            let inner_ty = render_rust_type(elt_type)?;
+            let inner_proj = project_call(elt_type)?;
+            let n_lit = Literal::usize_unsuffixed(*length as usize);
+            Ok(quote! {{
+                let mut __arr_v = match v {
+                    ::moonproof_runtime_ir::RuntimeValue::Array(a) => a,
+                    other => return ::std::result::Result::Err(
+                        ::moonproof_runtime_ir::value::ValueProjectionError::new(
+                            format!("expected Vector array, got {}", other.type_label())
+                        )
+                    ),
+                };
+                if __arr_v.len() != #n_lit {
+                    return ::std::result::Result::Err(
+                        ::moonproof_runtime_ir::value::ValueProjectionError::new(
+                            format!("Vector expected {} elements, got {}", #n_lit, __arr_v.len())
+                        )
+                    );
+                }
+                let mut __vec: ::std::vec::Vec<#inner_ty> = ::std::vec::Vec::with_capacity(#n_lit);
+                for __child in __arr_v.drain(..) {
+                    let v: ::moonproof_runtime_ir::RuntimeValue = __child;
+                    __vec.push(#inner_proj);
+                }
+                let __arr: [#inner_ty; #n_lit] = __vec.try_into().map_err(|_| {
+                    ::moonproof_runtime_ir::value::ValueProjectionError::new(
+                        "Vector length mismatch after projection".to_owned()
+                    )
+                })?;
+                __arr
+            }})
+        }
+        TypeDescriptor::Cell { of } | TypeDescriptor::Alias { of, .. } => project_call(of),
+        _ => Ok(quote! {
+            <#rust_ty as ::std::convert::TryFrom<::moonproof_runtime_ir::RuntimeValue>>::try_from(v)?
+        }),
+    }
+}
 
 // ---------------------------------------------------------------------------
 // Args struct (constructor arguments)
@@ -593,17 +691,15 @@ fn emit_one_circuit_method(c: &CircuitBody, typed: &TypedContractIR) -> Result<T
     let mut arg_encodes: Vec<TokenStream> = Vec::new();
     for arg in &c.arguments {
         let n = ident(&to_snake_case(&arg.name));
-        let walk = crate::rust::atom_walker::walk_descriptor(&arg.arg_type, typed)?;
-        let t = walk.rust_type.clone();
+        let t = render_rust_type(&arg.arg_type)?;
         params.push(quote! { #n: #t });
-        let enc = walk.encode_expr;
-        // Mirror the projection walker's directness: build RuntimeValue
-        // straight from the typed binding, no serde_json detour.
+        let enc = encode_call(&arg.arg_type)?;
         arg_encodes.push(quote! {{
             let x: #t = #n;
             #enc
         }});
     }
+    let _ = typed;
 
     // Args shape:
     // - 0-arg circuits → RuntimeValue::Null
@@ -676,7 +772,7 @@ fn emit_ledger_reader(typed: &TypedContractIR) -> Result<TokenStream> {
 fn emit_one_ledger_field(
     index: usize,
     f: &LedgerField,
-    typed: &TypedContractIR,
+    _typed: &TypedContractIR,
 ) -> Result<TokenStream> {
     let name = ident(&to_snake_case(&f.name));
     let storage = parse_storage_kind(&f.storage);
@@ -717,9 +813,8 @@ fn emit_one_ledger_field(
         }),
         "Cell" => {
             let descriptor = parse_inner_descriptor(&f.storage, "type", &f.name)?;
-            let walk = walk_descriptor(&descriptor, typed)?;
-            let ty = walk.rust_type;
-            let proj = walk.project_expr;
+            let ty = render_rust_type(&descriptor)?;
+            let proj = project_call(&descriptor)?;
             Ok(quote! {
                 #[doc = #doc]
                 pub async fn #name(&self) -> ::std::result::Result<#ty, ContractRuntimeError> {
@@ -742,12 +837,10 @@ fn emit_one_ledger_field(
         "Map" => {
             let key_desc = parse_inner_descriptor(&f.storage, "key", &f.name)?;
             let val_desc = parse_inner_descriptor(&f.storage, "value", &f.name)?;
-            let key_walk = walk_descriptor(&key_desc, typed)?;
-            let val_walk = walk_descriptor(&val_desc, typed)?;
-            let key_ty = key_walk.rust_type;
-            let key_proj = key_walk.project_expr;
-            let val_ty = val_walk.rust_type;
-            let val_proj = val_walk.project_expr;
+            let key_ty = render_rust_type(&key_desc)?;
+            let key_proj = project_call(&key_desc)?;
+            let val_ty = render_rust_type(&val_desc)?;
+            let val_proj = project_call(&val_desc)?;
             Ok(quote! {
                 #[doc = #doc]
                 pub async fn #name(
@@ -792,9 +885,8 @@ fn emit_one_ledger_field(
         }
         "Set" => {
             let descriptor = parse_inner_descriptor(&f.storage, "type", &f.name)?;
-            let walk = walk_descriptor(&descriptor, typed)?;
-            let ty = walk.rust_type;
-            let proj = walk.project_expr;
+            let ty = render_rust_type(&descriptor)?;
+            let proj = project_call(&descriptor)?;
             Ok(quote! {
                 #[doc = #doc]
                 pub async fn #name(
@@ -825,9 +917,8 @@ fn emit_one_ledger_field(
         }
         "List" => {
             let descriptor = parse_inner_descriptor(&f.storage, "type", &f.name)?;
-            let walk = walk_descriptor(&descriptor, typed)?;
-            let ty = walk.rust_type;
-            let proj = walk.project_expr;
+            let ty = render_rust_type(&descriptor)?;
+            let proj = project_call(&descriptor)?;
             Ok(quote! {
                 #[doc = #doc]
                 pub async fn #name(

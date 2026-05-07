@@ -571,6 +571,151 @@ impl From<&str> for RuntimeValue {
     }
 }
 
+// Byte buffers — `Bytes<N>`, `Field`, `Opaque<Uint8Array>` all bridge
+// through these. RuntimeValue::Bytes is the byte-honest canonical
+// representation (no hex round-trip). Generated code uses these
+// blanket impls in both directions.
+impl<const N: usize> From<[u8; N]> for RuntimeValue {
+    fn from(b: [u8; N]) -> Self {
+        RuntimeValue::Bytes(b.to_vec())
+    }
+}
+
+impl From<Vec<u8>> for RuntimeValue {
+    fn from(b: Vec<u8>) -> Self {
+        RuntimeValue::Bytes(b)
+    }
+}
+
+impl<const N: usize> TryFrom<RuntimeValue> for [u8; N] {
+    type Error = ValueProjectionError;
+    fn try_from(v: RuntimeValue) -> Result<Self, Self::Error> {
+        // Accept both byte-honest `Bytes` and the legacy hex-`String`
+        // shape `decode_aligned_value` historically emitted.  Pad to
+        // declared N (compactc strips trailing zeros on the wire).
+        let bytes: Vec<u8> = match v {
+            RuntimeValue::Bytes(b) => b,
+            RuntimeValue::String(s) => hex::decode(&s).map_err(|e| {
+                ValueProjectionError::new(format!("[u8; {N}] hex decode `{s}`: {e}"))
+            })?,
+            other => {
+                return Err(ValueProjectionError::new(format!(
+                    "expected Bytes/hex-String for [u8; {N}], got {}",
+                    other.type_label()
+                )));
+            }
+        };
+        if bytes.len() > N {
+            return Err(ValueProjectionError::new(format!(
+                "[u8; {N}] expected ≤ {N} bytes, got {}",
+                bytes.len()
+            )));
+        }
+        let mut out = [0u8; N];
+        out[..bytes.len()].copy_from_slice(&bytes);
+        Ok(out)
+    }
+}
+
+impl TryFrom<RuntimeValue> for Vec<u8> {
+    type Error = ValueProjectionError;
+    fn try_from(v: RuntimeValue) -> Result<Self, Self::Error> {
+        match v {
+            RuntimeValue::Bytes(b) => Ok(b),
+            RuntimeValue::String(s) => hex::decode(&s).map_err(|e| {
+                ValueProjectionError::new(format!("Vec<u8> hex decode `{s}`: {e}"))
+            }),
+            other => Err(ValueProjectionError::new(format!(
+                "expected Bytes/hex-String for Vec<u8>, got {}",
+                other.type_label()
+            ))),
+        }
+    }
+}
+
+// Tuple From / TryFrom — per-arity (1..=12). Compact's tuple
+// descriptor walks positionally; the runtime convention is
+// `RuntimeValue::Array` with one element per slot.
+//
+// Note: macro positional re-use of generics + an `idx` token (each
+// tuple arity gets a hand-written impl block in the macro expansion)
+// keeps inference straightforward without nightly variadic generics.
+macro_rules! tuple_impls {
+    ( $( ( $arity:literal, $( ($t:ident, $idx:tt) ),+ ) ),+ $(,)? ) => {
+        $(
+            impl< $( $t ),+ > From<( $( $t , )+ )> for RuntimeValue
+            where $( $t: Into<RuntimeValue> ),+
+            {
+                fn from(t: ( $( $t , )+ )) -> Self {
+                    RuntimeValue::Array(::std::vec![ $( t.$idx.into() ),+ ])
+                }
+            }
+
+            impl< $( $t ),+ > TryFrom<RuntimeValue> for ( $( $t , )+ )
+            where $( $t: TryFrom<RuntimeValue, Error = ValueProjectionError> ),+
+            {
+                type Error = ValueProjectionError;
+                fn try_from(v: RuntimeValue) -> Result<Self, Self::Error> {
+                    let mut arr = match v {
+                        RuntimeValue::Array(a) => a,
+                        other => return Err(ValueProjectionError::new(format!(
+                            "expected Array for tuple of arity {}, got {}",
+                            $arity, other.type_label()
+                        ))),
+                    };
+                    if arr.len() != $arity {
+                        return Err(ValueProjectionError::new(format!(
+                            "tuple expected {} elements, got {}", $arity, arr.len()
+                        )));
+                    }
+                    let mut iter = arr.drain(..);
+                    Ok(( $( {
+                        let _ = $idx;  // referenced for macro symmetry
+                        let elem = iter.next().expect("checked length");
+                        <$t>::try_from(elem)?
+                    } , )+ ))
+                }
+            }
+        )+
+    };
+}
+
+tuple_impls!(
+    (1,  (T0, 0)),
+    (2,  (T0, 0), (T1, 1)),
+    (3,  (T0, 0), (T1, 1), (T2, 2)),
+    (4,  (T0, 0), (T1, 1), (T2, 2), (T3, 3)),
+    (5,  (T0, 0), (T1, 1), (T2, 2), (T3, 3), (T4, 4)),
+    (6,  (T0, 0), (T1, 1), (T2, 2), (T3, 3), (T4, 4), (T5, 5)),
+    (7,  (T0, 0), (T1, 1), (T2, 2), (T3, 3), (T4, 4), (T5, 5), (T6, 6)),
+    (8,  (T0, 0), (T1, 1), (T2, 2), (T3, 3), (T4, 4), (T5, 5), (T6, 6), (T7, 7)),
+    (9,  (T0, 0), (T1, 1), (T2, 2), (T3, 3), (T4, 4), (T5, 5), (T6, 6), (T7, 7), (T8, 8)),
+    (10, (T0, 0), (T1, 1), (T2, 2), (T3, 3), (T4, 4), (T5, 5), (T6, 6), (T7, 7), (T8, 8), (T9, 9)),
+    (11, (T0, 0), (T1, 1), (T2, 2), (T3, 3), (T4, 4), (T5, 5), (T6, 6), (T7, 7), (T8, 8), (T9, 9), (T10, 10)),
+    (12, (T0, 0), (T1, 1), (T2, 2), (T3, 3), (T4, 4), (T5, 5), (T6, 6), (T7, 7), (T8, 8), (T9, 9), (T10, 10), (T11, 11)),
+);
+
+// Empty tuple — `()`.
+impl From<()> for RuntimeValue {
+    fn from(_: ()) -> Self {
+        RuntimeValue::Array(::std::vec::Vec::new())
+    }
+}
+
+impl TryFrom<RuntimeValue> for () {
+    type Error = ValueProjectionError;
+    fn try_from(v: RuntimeValue) -> Result<Self, Self::Error> {
+        match v {
+            RuntimeValue::Array(a) if a.is_empty() => Ok(()),
+            RuntimeValue::Null => Ok(()),
+            other => Err(ValueProjectionError::new(format!(
+                "expected empty Array / Null for `()`, got {}",
+                other.type_label()
+            ))),
+        }
+    }
+}
+
 // Reverse: TryFrom<RuntimeValue> for primitives.
 
 impl TryFrom<RuntimeValue> for bool {

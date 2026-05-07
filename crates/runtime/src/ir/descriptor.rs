@@ -78,14 +78,20 @@ fn encode_opaque(ts_type: &str, value: &Value) -> Result<AlignedValue> {
             Ok(AlignedValue::from(s.as_bytes().to_vec()))
         }
         "Uint8Array" => {
-            let s = value.as_str().ok_or_else(|| {
-                IrDriverError::TypeMismatch(format!(
-                    "expected hex string for Opaque<Uint8Array>, got {value}"
-                ))
-            })?;
-            let bytes = hex::decode(s).map_err(|e| {
-                IrDriverError::TypeMismatch(format!("invalid hex for Opaque<Uint8Array>: {e}"))
-            })?;
+            // Accept the byte-honest `RuntimeValue::Bytes` form
+            // (codegen-emitted user code uses this) AND the legacy
+            // hex-string form (interp internals still produce this).
+            let bytes = match value {
+                Value::Bytes(b) => b.clone(),
+                Value::String(s) => hex::decode(s).map_err(|e| {
+                    IrDriverError::TypeMismatch(format!("invalid hex for Opaque<Uint8Array>: {e}"))
+                })?,
+                other => {
+                    return Err(IrDriverError::TypeMismatch(format!(
+                        "expected Bytes or hex string for Opaque<Uint8Array>, got {other}"
+                    )));
+                }
+            };
             Ok(AlignedValue::from(bytes))
         }
         other => Err(IrDriverError::unimplemented(format!(
@@ -273,13 +279,24 @@ pub fn encode_uint(
 /// `compact-runtime/dist/casts.js::convertBytesToField`), zero-padded
 /// to 32 bytes, and the result is the same hex string.
 pub fn encode_field(value: &Value) -> Result<AlignedValue> {
-    // Accept both shapes:
-    // 1. JSON hex string — the canonical Field representation produced
+    // Accept four shapes:
+    // 1. `RuntimeValue::Bytes` — byte-honest 32-byte LE BLS scalar
+    //    (codegen-emitted user code uses this).
+    // 2. JSON hex string — the canonical Field representation produced
     //    by `Expression::CastFromBytes` and the transient-hash natives.
-    // 2. JSON number / decimal string — produced by arithmetic
+    // 3. JSON number / decimal string — produced by arithmetic
     //    (`Expression::Binop`) on Field-typed operands. Numerics are
     //    re-encoded as `Fr::from(u128)`.
-    let fr = if let Some(s) = value.as_str() {
+    // 4. `RuntimeValue::Int` — small numeric literal (Field constants
+    //    appearing in the IR as raw Int).
+    let fr = if let Some(b) = value.as_bytes() {
+        midnight_transient_crypto::curve::Fr::from_le_bytes(b).ok_or_else(|| {
+            IrDriverError::TypeMismatch(format!(
+                "Field value out of range: {} bytes does not fit in Fr",
+                b.len()
+            ))
+        })?
+    } else if let Some(s) = value.as_str() {
         // Try hex first; if it doesn't decode, try as a decimal big-int.
         if let Ok(bytes) = hex::decode(s) {
             midnight_transient_crypto::curve::Fr::from_le_bytes(&bytes).ok_or_else(|| {
@@ -300,7 +317,7 @@ pub fn encode_field(value: &Value) -> Result<AlignedValue> {
         midnight_transient_crypto::curve::Fr::from(n)
     } else {
         return Err(IrDriverError::TypeMismatch(format!(
-            "Field expects hex string or numeric, got {value}"
+            "Field expects bytes / hex string / numeric, got {value}"
         )));
     };
     Ok(AlignedValue::from(fr))
@@ -316,14 +333,19 @@ pub fn encode_field(value: &Value) -> Result<AlignedValue> {
 /// we produce the same wire bytes by mirroring that strip rule on the
 /// raw vec.
 pub fn encode_bytes(length: u32, value: &Value) -> Result<AlignedValue> {
-    let s = value.as_str().ok_or_else(|| {
-        IrDriverError::TypeMismatch(format!(
-            "expected hex string for Bytes<{length}>, got {value}"
-        ))
-    })?;
-    let bytes = hex::decode(s).map_err(|e| {
-        IrDriverError::TypeMismatch(format!("invalid hex for Bytes<{length}>: {e}"))
-    })?;
+    // Byte-honest path (codegen-emitted user code) + legacy hex-string
+    // path (interp internals).
+    let bytes: Vec<u8> = match value {
+        Value::Bytes(b) => b.clone(),
+        Value::String(s) => hex::decode(s).map_err(|e| {
+            IrDriverError::TypeMismatch(format!("invalid hex for Bytes<{length}>: {e}"))
+        })?,
+        other => {
+            return Err(IrDriverError::TypeMismatch(format!(
+                "expected Bytes or hex string for Bytes<{length}>, got {other}"
+            )));
+        }
+    };
     if bytes.len() != length as usize {
         return Err(IrDriverError::TypeMismatch(format!(
             "Bytes<{length}> received {} bytes",

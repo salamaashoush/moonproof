@@ -16,7 +16,6 @@ use quote::quote;
 use moonproof_codegen_core::{BindingKind, NominalDecl, RustBinding, TypedContractIR};
 use moonproof_runtime_ir::ir::TypeDescriptor;
 
-use crate::rust::atom_walker::walk_descriptor;
 use crate::rust::error::Result;
 use crate::rust::naming::{ident, ty_from_str};
 
@@ -128,37 +127,24 @@ fn emit_struct_conversions(
     let mut field_encodes: Vec<TokenStream> = Vec::with_capacity(decl.fields.len());
     let mut field_projections: Vec<TokenStream> = Vec::with_capacity(decl.fields.len());
 
+    let _ = descriptor_elements;
+    let _ = typed;
+
     for f in &decl.fields {
         let n_id = ident(&f.name);
         let n_lit = Literal::string(&f.name);
-        let bare_t = ty_from_str(field_type_path(&f.binding).as_str())?;
-
-        // Per-field descriptor drives the encode/project shape. If
-        // we don't have a descriptor (older fixture / non-Struct
-        // binding sneaking in), fall back to the trait-call path —
-        // works for primitives and nominals.
-        let walk = match descriptor_elements
-            .and_then(|elts| elts.iter().find(|e| e.name == f.name))
-        {
-            Some(field_desc) => Some(walk_descriptor(&field_desc.field_type, typed)?),
-            None => None,
-        };
         // Conversion impls live OUTSIDE the `types` submodule, so
-        // any nominal field type must be qualified `types::Foo`.
-        // `walk_descriptor.rust_type` already does this for nominals;
-        // fall back to the bare binding name for primitives /
-        // arrays / tuples (which need no qualifier).
-        let (qualified_t, proj_expr, enc_expr) = match walk.as_ref() {
-            Some(w) => (
-                w.rust_type.clone(),
-                w.project_expr.clone(),
-                w.encode_expr.clone(),
-            ),
-            None => (
-                quote! { #bare_t },
-                quote! { <#bare_t as ::std::convert::TryFrom<::moonproof_runtime_ir::RuntimeValue>>::try_from(v)? },
-                quote! { <::moonproof_runtime_ir::RuntimeValue as ::std::convert::From<#bare_t>>::from(x) },
-            ),
+        // qualify nominal references with `types::`.
+        let qualified_t = qualify_field_type(&f.binding)?;
+        // Pure trait calls — `From<T> for RuntimeValue` and
+        // `TryFrom<RuntimeValue> for T` cover every primitive,
+        // `[u8; N]`, tuple, and (via decls-emitted impls) every
+        // nominal struct/enum.
+        let enc_expr = quote! {
+            <::moonproof_runtime_ir::RuntimeValue as ::std::convert::From<#qualified_t>>::from(x)
+        };
+        let proj_expr = quote! {
+            <#qualified_t as ::std::convert::TryFrom<::moonproof_runtime_ir::RuntimeValue>>::try_from(v)?
         };
 
         field_encodes.push(quote! {{
@@ -292,6 +278,20 @@ fn emit_enum_conversions(decl: &NominalDecl) -> TokenStream {
 /// `decls.rs` emission scope.
 fn field_type_path(binding: &RustBinding) -> String {
     binding.rendered.clone()
+}
+
+/// Render a field type qualified for use OUTSIDE the `types` submodule
+/// (the conversion-impl scope). Nominal references get the `types::`
+/// prefix; primitives / arrays / tuples pass through unchanged.
+fn qualify_field_type(binding: &RustBinding) -> Result<TokenStream> {
+    let rendered = match &binding.kind {
+        BindingKind::Struct(decl) | BindingKind::Enum(decl) => {
+            format!("types::{}", decl.canonical_name)
+        }
+        _ => binding.rendered.clone(),
+    };
+    let parsed = ty_from_str(&rendered)?;
+    Ok(quote! { #parsed })
 }
 
 #[cfg(test)]
