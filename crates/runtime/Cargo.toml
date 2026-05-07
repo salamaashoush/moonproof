@@ -82,6 +82,10 @@ moonproof-node-client.workspace = true
 # `moonproof_runtime::ir` interprets parsed IR at runtime.
 moonproof-runtime-ir.workspace = true
 
+# 256-bit signed integer for `IntLit` byte-width inference inside the
+# walker's `uint_byte_len` helper — same crate the IR types use.
+ethnum = { workspace = true }
+
 [dev-dependencies]
 tokio = { workspace = true, features = ["full", "test-util"] }
 tempfile.workspace = true

@@ -86,6 +86,7 @@ pub mod tx_interfaces;
 pub mod tx_model;
 pub mod tx_phase;
 pub mod types;
+pub mod walker;
 pub mod unproven_call_tx;
 pub mod unproven_deploy_tx;
 pub mod utils;

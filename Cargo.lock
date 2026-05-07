@@ -5616,6 +5616,7 @@ dependencies = [
  "async-trait",
  "base64 0.22.1",
  "bon",
+ "ethnum",
  "futures",
  "hex",
  "hmac 0.12.1",
