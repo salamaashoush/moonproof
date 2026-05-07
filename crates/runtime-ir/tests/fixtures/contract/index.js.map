@@ -1,8 +1,0 @@
-{
-  "version": 3,
-  "file": "index.js",
-  "sourceRoot": "../",
-  "sources": ["synthetic_slice.compact"],
-  "names": [],
-  "mappings": ";;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;EAEA;;;;;;;;;;MAMA,AAAA,YAGC;;;;;cAH2B,IAAsB;;;;;;;;;;;;;;;;;;yCAAtB,IAAsB;;;;;;;yEAAtB,IAAsB;;;OAGjD;MAED,AAAA,YAGC;;;;;cAH2B,IAAoB;;;;;;;;;;;;;;;;;;yCAApB,IAAoB;;;;;;;yEAApB,IAAoB;;;OAG/C;MAED,AAAA,WAGC;;;;;cAH0B,OAAe;;;;;;;;;;;;;;;;;;yCAAf,OAAe;;;;;;;wEAAf,OAAe;;;OAGzC;;;;;;;;;;;;GACA;EApBD;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;IAEA;;;;;;;;;yEAA4C;IAC5C;;;;;;;;;yEAA6C;IAC7C;;;;;;;;;yEAAqC;;;;;;;GAgBpC;EAdD,AAAA,eAGC,4BAH2B,IAAsB;UAC1C,QAA4C,0BAAN,IAAE;IAC9C;;;;;;;2HAAqB,QAAM;;yEAAlB;;GACV;EAED,AAAA,eAGC,4BAH2B,IAAoB;UACxC,QAA0C,0BAAN,IAAE;IAC5C;;;;;;;2HAAwB,QAAM;;yEAAlB;;GACb;EAED,AAAA,cAGC,4BAH0B,OAAe;UAClC,QAAqC,+BAAT,OAAK;IACvC;;;;;;;2HAAwB,QAAM;;yEAAlB;;GACb;;;;;;;;;;;;;;;;IAjBD;qCAAA;;;;;;;;;;;0GAA4C;KAAA;IAC5C;qCAAA;;;;;;;;;;;0GAA6C;KAAA;IAC7C;qCAAA;;;;;;;;;;;0GAAqC;KAAA;;;;;;;;;;"
-}
