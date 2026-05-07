@@ -36,10 +36,10 @@ const tx = await proofProvider.proveTx(unprovenTx);
 ```
 
 For the wallet half — HD derivation, addresses, signing — depend
-on `@moonproof/native-wallet`:
+on `@moonproof/node-wallet`:
 
 ```ts
-import { HdWallet } from "@moonproof/native-wallet";
+import { HdWallet } from "@moonproof/node-wallet";
 
 const hd = HdWallet.fromMnemonic("abandon …");
 const account = hd.account(0);

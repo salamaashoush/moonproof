@@ -232,7 +232,7 @@ The existing UniFFI (`crates/ffi-uniffi/src/`) and napi-rs (`packages/native-*/s
 - **One file per Rust module** (`facade_transfer.rs`, `facade_swap.rs`, `dust_recipes.rs`, ...). Mirrors the Rust crate layout 1:1, hostile to host-language navigation.
 - **Free functions instead of cohesive objects**. Hosts call `wallet_create_session(...)`, `wallet_get_balance(session, ...)`, `wallet_subscribe_sync(session, ...)` — no method dispatch, no autocomplete affordances.
 - **Stringly-typed errors** (`Error::from_reason(format!(...))`). Hosts pattern-match on string contents.
-- **Manual From/Into shadow enums** for every `enum` that crosses the boundary (see `Role` in `packages/native-wallet/src/hd.rs`).
+- **Manual From/Into shadow enums** for every `enum` that crosses the boundary (see `Role` in `packages/node-wallet/src/hd.rs`).
 
 The Flutter SDK rejects every one of these.
 

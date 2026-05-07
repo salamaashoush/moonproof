@@ -74,7 +74,7 @@ export { CliProofProvider } from "./cli-provider.js";
 export { createProofProvider } from "./proof-provider.js";
 
 // Re-export native prover for direct access
-export { MoonproofProver, initTracing } from "@moonproof/native-proof";
+export { MoonproofProver, initTracing } from "@moonproof/node-proof";
 
 // dApp-facing wallet provider — auto-selects loopback / deep-link
 // transport so dApps don't branch on environment. Mirrors

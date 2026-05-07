@@ -14,7 +14,7 @@
  *   MOONPROOF_SEED=<hex> bun run start
  */
 
-import { FundedTestWallet, NetworkId } from "@moonproof/native-wallet";
+import { FundedTestWallet, NetworkId } from "@moonproof/node-wallet";
 import { localProvingProvider, MoonproofProver } from "@moonproof/sdk";
 
 async function main() {

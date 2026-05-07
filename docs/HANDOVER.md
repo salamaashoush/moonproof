@@ -85,7 +85,7 @@ See `packages/runtime/README.md` for the full dual-backend rundown.
 - `crates/codegen/src/ts_atom_walker.rs` deleted — atom walking happens native-side now
 - `packages/runtime` napi types renamed `NapiRuntimeValue` → `RuntimeValue` for cleaner JS API
 - All napi `Buffer` types switched to `Uint8Array` so generated TS works on both Node and browsers without per-platform casts
-- All `@moonproof/native-runtime` / `@moonproof/codegen-ts-rt` references purged from doc comments
+- All `@moonproof/node` / `@moonproof/codegen-ts-rt` references purged from doc comments
 - Workspace `package.json` `workspaces` updated (`packages/runtime`, `packages/node` added; stale entries removed)
 
 ### Recent committed history

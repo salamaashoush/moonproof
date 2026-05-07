@@ -1527,7 +1527,7 @@ impl rt::private_state::PrivateStateProvider for PrivateStateAdapter {
 // Eight async query / watch methods. The two stream methods at the
 // bottom of the trait are not exposed to the host (matching UniFFI):
 // hosts that want streams use the typed indexer subscription Objects
-// from `@moonproof/native-indexer`.
+// from `@moonproof/node-indexer`.
 //
 // Wire shape: ContractAddress + ContractState ride as tagged-serialize
 // Buffers; ContractStateQueryAt rides as Option<JSON String>;
@@ -1865,7 +1865,7 @@ impl PublicDataProvider {
     /// The two stream methods on the runtime trait
     /// (`contract_state_stream` / `unshielded_balances_stream`) are
     /// not exposed — hosts that need streams use the typed indexer
-    /// subscription Objects from `@moonproof/native-indexer`.
+    /// subscription Objects from `@moonproof/node-indexer`.
     #[napi(factory)]
     pub fn from_delegate(delegate: PublicDataProviderDelegate<'_>) -> Result<Self> {
         let query_contract_state_cb = Arc::new(
@@ -2169,7 +2169,7 @@ impl rt::public_data::PublicDataProvider for PublicDataAdapter {
         Err(rt_provider_err(
             "PublicDataProvider.contract_state_stream",
             "not exposed via NAPI; use the indexer subscription Objects from \
-             @moonproof/native-indexer and apply contract-state transitions \
+             @moonproof/node-indexer and apply contract-state transitions \
              client-side",
         ))
     }

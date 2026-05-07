@@ -94,7 +94,7 @@ deep-link transport is new and is the primary mobile path.
 For dApps that **embed** the moonproof core directly:
 
 - TS / Bun via `@moonproof/sdk` calling NAPI bindings
-  (`packages/native-wallet`).
+  (`packages/node-wallet`).
 - Swift / Kotlin / Python / Ruby / C# / Go via UniFFI
   (`crates/ffi-uniffi`).
 - Same-process Rust apps via `moonproof-wallet` crate.
@@ -191,7 +191,7 @@ same `ApprovalQueue` the loopback transport uses.
 the active provider:
 
 1. If `process.env.MOONPROOF_EMBEDDED === '1'` or the
-   `@moonproof/native-wallet` NAPI module loads in-process →
+   `@moonproof/node-wallet` NAPI module loads in-process →
    **in-process** transport.
 2. Else if a loopback ping to `http://127.0.0.1:6301/healthz`
    succeeds within a short timeout → **loopback** transport.

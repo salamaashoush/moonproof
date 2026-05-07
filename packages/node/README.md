@@ -45,7 +45,7 @@ console.log('ledger fields:', ir.ledgerFieldNames());
 ## Build
 
 ```sh
-cd packages/native-runtime
+cd packages/node
 bun run build
 bun run build:wasm
 ```

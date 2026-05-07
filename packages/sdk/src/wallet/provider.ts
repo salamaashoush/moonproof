@@ -26,7 +26,7 @@ import { DeepLinkTransport } from "./transports/deep-link.js";
  * Probe the available transports in priority order and return the
  * first one that works:
  *
- * 1. **in-process** — when `@moonproof/native-wallet`'s in-process
+ * 1. **in-process** — when `@moonproof/node-wallet`'s in-process
  *    session surface lands. v1 stub: skipped.
  * 2. **loopback** — `127.0.0.1:6301/healthz` reachable.
  * 3. **deep-link** — fallback when `deepLinkCallback` is provided.
@@ -42,7 +42,7 @@ export async function connectWallet(
 
   if (force === "in-process") {
     throw new Error(
-      "in-process transport requires the moonproof-native-wallet session surface, " +
+      "in-process transport requires the moonproof-node-wallet session surface, " +
         "which is not exposed in moonproof v1. Use loopback or deep-link instead.",
     );
   }

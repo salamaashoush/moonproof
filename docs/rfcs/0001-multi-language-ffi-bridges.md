@@ -12,7 +12,7 @@
 Expose `moonproof-runtime` (and its underlying wallet / proof / indexer crates) as **idiomatic native libraries in every host language we care about, using two tools and only two**:
 
 - **UniFFI** (Mozilla, plus its third-party bindgen ecosystem) — covers Python, Kotlin, Swift, Ruby (first-party); Go, C#, Java, Dart, Kotlin Multiplatform, React Native, Node (third-party). One Rust crate annotated with `#[uniffi::export]` proc-macros, N generated bindings — the bindgen reads the cdylib's metadata in library-mode.
-- **NAPI-RS** — Node / Bun / Deno only. Already in place via `packages/native-proof`. Kept on its own tool because UniFFI's Node bindings are still "early development" and NAPI-RS produces materially better JS today.
+- **NAPI-RS** — Node / Bun / Deno only. Already in place via `packages/node-proof`. Kept on its own tool because UniFFI's Node bindings are still "early development" and NAPI-RS produces materially better JS today.
 
 That's it. Two tools, one Rust runtime, every host language we want covered.
 
@@ -88,7 +88,7 @@ This collapses most of the per-host tooling decision into one question: **UniFFI
 
 | Host | Tool | Maintainer | Reason |
 |---|---|---|---|
-| Node / Bun / Deno | **NAPI-RS** | community, mature | Already in place (`packages/native-proof`). UniFFI's Node bindings are explicitly tagged "early development" — NAPI-RS produces measurably more idiomatic JS today (real `Promise`s, native async support, `ThreadsafeFunction`, `Buffer` interop). Re-evaluate once UniFFI Node lands stable. |
+| Node / Bun / Deno | **NAPI-RS** | community, mature | Already in place (`packages/node-proof`). UniFFI's Node bindings are explicitly tagged "early development" — NAPI-RS produces measurably more idiomatic JS today (real `Promise`s, native async support, `ThreadsafeFunction`, `Buffer` interop). Re-evaluate once UniFFI Node lands stable. |
 | Python | **UniFFI** (first-party) | Mozilla | Drops the original draft's PyO3 recommendation. UniFFI's Python is first-party, supports async via callback interfaces, and removes one binding crate from the matrix. Trade: slightly less idiomatic than hand-written PyO3 (no native `dataclass` derives, type stubs are coarser). Worth it for the maintenance reduction. *Re-evaluate per use case if Python users want richer typing.* |
 | Java / Kotlin | **UniFFI** (first-party for Kotlin/JVM); optionally **Gobley** for Kotlin Multiplatform | Mozilla / Gobley project | Kotlin/JVM straight from UniFFI gates Android adoption. If we want to ship Kotlin/Native for iOS too (avoiding a separate Swift binding), Gobley extends UniFFI to Kotlin Multiplatform. Vanilla Java exists via [`IronCoreLabs/uniffi-bindgen-java`](https://github.com/IronCoreLabs/uniffi-bindgen-java) — useful for legacy JVM consumers that aren't on Kotlin. |
 | Swift | **UniFFI** (first-party) | Mozilla | Built-in. Async via Swift `async/await` integration. xcframework distribution. Already proven by Mozilla's iOS apps. |
@@ -366,7 +366,7 @@ Where UniFFI hits a hard wall — generic types, lifetimes, foreign types pulled
 
 | Host | Tool | Status |
 |---|---|---|
-| Node / Bun / Deno | NAPI-RS (existing `packages/native-proof`) | shipping |
+| Node / Bun / Deno | NAPI-RS (existing `packages/node-proof`) | shipping |
 | Python | UniFFI (Mozilla first-party) | shipping; `pip install moonproof` wheel |
 | Kotlin / Java / Android | UniFFI (Mozilla first-party) | shipping |
 | Swift / iOS | UniFFI (Mozilla first-party) | shipping |
@@ -399,7 +399,7 @@ Optional third-party bindgens — Kotlin Multiplatform (Gobley), Dart, React Nat
 - [`crates/runtime/`](../../crates/runtime/) — the Rust source-of-truth.
 - [`crates/runtime-ir/`](../../crates/runtime-ir/) — typed Rust consumer for compactc's `runtime-ir.json` (already shipped). Powers the `deploy_from_ir` dynamic-loading entry point this RFC exposes across every binding.
 - [Patched compactc fork — `salamaashoush/compact:feat/json-ir-emitter`](https://github.com/salamaashoush/compact/tree/feat/json-ir-emitter) — emits `compiler/runtime-ir.json` next to existing TypeScript outputs. Schema spec at `compact/doc/runtime-ir.md`. Verified against all moonproof + OwlID production fixtures.
-- [`packages/native-proof/`](../../packages/native-proof/) — existing NAPI-RS pattern used as template.
+- [`packages/node-proof/`](../../packages/node-proof/) — existing NAPI-RS pattern used as template.
 - [UniFFI](https://mozilla.github.io/uniffi-rs/) — Mozilla's docs.
 - [UniFFI proc-macros](https://mozilla.github.io/uniffi-rs/latest/proc_macro/index.html) — `#[uniffi::export]` / `#[derive(uniffi::Record)]` etc.
 - [`mozilla/uniffi-rs#third-party-foreign-language-bindings`](https://github.com/mozilla/uniffi-rs#third-party-foreign-language-bindings) — canonical list of community bindgens for Go, C#, Dart, Java, KMP, React Native, Node.

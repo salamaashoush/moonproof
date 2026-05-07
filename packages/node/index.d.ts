@@ -158,7 +158,7 @@ export declare class PublicDataProvider {
    * The two stream methods on the runtime trait
    * (`contract_state_stream` / `unshielded_balances_stream`) are
    * not exposed — hosts that need streams use the typed indexer
-   * subscription Objects from `@moonproof/native-indexer`.
+   * subscription Objects from `@moonproof/node-indexer`.
    */
   static fromDelegate(delegate: PublicDataProviderDelegate): PublicDataProvider
   /**

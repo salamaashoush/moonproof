@@ -8,7 +8,7 @@
 //! Dust state is taken as tagged-serialized bytes (rather than a
 //! native-wallet DustState handle) so this package stays free of
 //! cross-package class dependencies. Hosts that hold a
-//! `@moonproof/native-wallet`'s `DustState` use its byte-export
+//! `@moonproof/node-wallet`'s `DustState` use its byte-export
 //! helpers to feed in.
 
 use std::sync::Arc;

@@ -1,0 +1,36 @@
+{
+  "name": "@moonproof/node-proof-wasm32-wasi",
+  "version": "0.1.0",
+  "cpu": [
+    "wasm32"
+  ],
+  "main": "moonproof-node-proof.wasi.cjs",
+  "files": [
+    "moonproof-node-proof.wasm32-wasi.wasm",
+    "moonproof-node-proof.wasi.cjs",
+    "moonproof-node-proof.wasi-browser.js",
+    "wasi-worker.mjs",
+    "wasi-worker-browser.mjs"
+  ],
+  "description": "Native NAPI-RS bindings for ZK proof generation on the Midnight blockchain",
+  "keywords": [
+    "napi-rs",
+    "midnight",
+    "moonproof",
+    "zk-snark",
+    "proof-generation",
+    "plonk",
+    "halo2",
+    "bls12-381"
+  ],
+  "license": "MIT",
+  "engines": {
+    "node": ">=14.0.0"
+  },
+  "browser": "moonproof-node-proof.wasi-browser.js",
+  "dependencies": {
+    "@napi-rs/wasm-runtime": "^1.1.2",
+    "@emnapi/core": "1.9.2",
+    "@emnapi/runtime": "1.9.2"
+  }
+}

@@ -9,7 +9,7 @@
  * matching the official Midnight proof server behavior.
  */
 
-import { MoonproofProver, initTracing } from "@moonproof/native-proof";
+import { MoonproofProver, initTracing } from "@moonproof/node-proof";
 import {
   createProvingPayload,
   createCheckPayload,

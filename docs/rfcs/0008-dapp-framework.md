@@ -140,7 +140,7 @@ Every moonproof contract execution path goes through `IrExecutable<W>`:
 - Codegen-emitted typed surface (`Counter::deploy(rng, providers, args, options)`) constructs an `IrExecutable` from the embedded CBOR + the user's `Witnesses` impl, then calls `moonproof_runtime::deploy_contract`.
 - Dynamic CLI path (`moonproof contract call <name> <circuit>`) loads the IR from disk, builds an `IrExecutable`, dispatches witness calls to script/in-process backends.
 - Simulator (`crates/simulator`) drives `IrExecutable::execute_circuit` directly without proving for the fast inner loop.
-- TS path (`@moonproof/native-runtime`'s `DeployedFromIr`) wraps the same `IrExecutable` over NAPI.
+- TS path (`@moonproof/node`'s `DeployedFromIr`) wraps the same `IrExecutable` over NAPI.
 
 This is the cw-orchestrator pattern brought to Compact: **same code runs against the in-process simulator, the bollard sandbox, and the live network**, because the contract's behavioral abstraction is an `IrExecutable`, not a per-environment client. RFC 0003's `MoonproofClient` was the wrong abstraction; `IrExecutable` is the right one and it shipped.
 
@@ -244,7 +244,7 @@ circuit + ledger field names for tab completion.
 **Why QuickJS instead of bun-spawn or pure-Rust grammar**:
 - vs `bun repl` w/ injected context: no external dep, ~100x faster
   startup, single-binary distribution. Sidesteps the
-  `@moonproof/native-runtime` wallet/balancing gap entirely — REPL
+  `@moonproof/node` wallet/balancing gap entirely — REPL
   calls Rust directly, not through NAPI.
 - vs custom mini-grammar (chumsky / winnow): same engineering effort
   (~2 weeks) but vastly more capable. Loops, async, Proxy, all of JS.

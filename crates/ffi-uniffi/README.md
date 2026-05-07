@@ -460,7 +460,7 @@ Testing: `FundedTestWallet.genesis(network)` /
 | Ruby    | first-party | Skipped — bindgen lacks callback-interface support upstream |
 | Go      | NordSecurity| Generated, smoke + concurrent-signing + contract suite pass |
 | .NET    | NordSecurity| Generated, BLOCKED upstream (bindgen caps at UniFFI 0.29.4)  |
-| Node.js | NAPI-RS     | Lives in `packages/native-proof` (separate package layout)   |
+| Node.js | NAPI-RS     | Lives in `packages/node-proof` (separate package layout)   |
 
 ## Build + test
 
@@ -485,7 +485,7 @@ resulting tag triggers every publish workflow:
 
 | Channel       | Workflow                  | Output                                |
 |---------------|---------------------------|---------------------------------------|
-| npm           | `publish.yml`             | `@moonproof/native-proof` + `@moonproof/sdk` |
+| npm           | `publish.yml`             | `@moonproof/node-proof` + `@moonproof/sdk` |
 | npm           | `publish-native.yml`      | `@moonproof/native-{wallet,runtime,indexer}` |
 | PyPI          | `publish-python.yml`      | `moonproof-X.Y.Z-py3-none-<plat>.whl` (six platforms) |
 | Maven Central | `publish-kotlin.yml`      | fat JAR (Maven Central staging — promote via Sonatype UI) |

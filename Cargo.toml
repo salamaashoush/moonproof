@@ -26,10 +26,10 @@ members = [
     "crates/harness",
     "crates/config",
     "crates/utils",
-    "packages/native-proof",
-    "packages/native-wallet",
+    "packages/node-proof",
+    "packages/node-wallet",
     "packages/node",
-    "packages/native-indexer",
+    "packages/node-indexer",
     "packages/runtime",
     "xtask",
 ]
