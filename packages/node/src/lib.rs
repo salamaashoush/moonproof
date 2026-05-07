@@ -1,34 +1,34 @@
 #![deny(clippy::all)]
 
-//! Moonproof native-runtime — NAPI-RS bindings for the contract
-//! pipeline runtime.
+//! `@moonproof/node` — NAPI-RS bindings for the host-side contract
+//! pipeline (providers, transaction phase handles, builder, contract
+//! maintenance flows).
 //!
-//! Mirrors `crates/ffi-uniffi/src/{runtime,runtime_ir_introspection,
-//! runtime_state,runtime_maintenance,runtime_builtin_providers,
-//! runtime_providers}.rs` across the Node-side surface.
+//! Runtime concepts (IR introspection, IR-driven circuit executor,
+//! `RuntimeValue` marshaling, `ContractStateHandle` ledger readers)
+//! live in `@moonproof/runtime` (`packages/runtime`) — this package
+//! is host-lifecycle only.
 //!
-//! Module layout matches the FFI-uniffi crate:
+//! Module layout:
 //!
-//! - [`ir`] — Typed introspection over a parsed `runtime-ir.cbor`.
-//! - [`types`] — Runtime value types + status enums.
-//! - [`state`] — ContractRuntimeState + fold + hex codecs.
-//! - [`providers`] — Built-in providers + ContractProviders bundle +
-//!   ContractProvidersBuilder.
+//! - [`callbacks`] — Provider adapters (`ProofProvider` /
+//!   `WalletProvider` / `MidnightProvider` / `ZkConfigProvider` /
+//!   `LoggerProvider`) wrapping JS delegate callbacks via
+//!   `ThreadsafeFunction`, plus typed transaction-phase handles
+//!   (`UnprovenTx` / `ProvenTx` / `FinalizedTx`).
+//! - [`providers`] — `ContractProviders` bundle + builder.
 //! - [`maintenance`] — `submit_insert_verifier_key_tx` /
-//!   `submit_remove_verifier_key_tx` /
-//!   `submit_replace_authority_tx` + `MaintenanceFeeBalancingConfig`
-//!   + `ttl_one_hour_secs` + `contract_address_to_hex`.
+//!   `submit_remove_verifier_key_tx` / `submit_replace_authority_tx`
+//!   + `MaintenanceFeeBalancingConfig` + helpers.
+//! - [`types`] — Host-side typed records + status enums
+//!   (`PrivateStateId` / `BlockHash` / `TransactionId` /
+//!   `TransactionHash` / `CircuitId` / `Zkir` / `ProverKey` /
+//!   `VerifierKey` / `ZkConfig` / `TxStatus` / `SegmentStatus`).
 
 pub mod callbacks;
-pub mod entry_points;
-pub mod ir;
 pub mod maintenance;
 pub mod providers;
-pub mod runtime_value;
-pub mod state;
 pub mod types;
-
-pub use runtime_value::NapiRuntimeValue;
 
 use napi_derive::napi;
 

@@ -13,14 +13,16 @@ crate-type = ["cdylib"]
 napi = { version = "3.0.0", default-features = false, features = ["napi3", "napi6", "tokio_rt", "async"] }
 napi-derive = { version = "3.0.0", default-features = false, features = ["type-def"] }
 
-# Core runtime — runtime-ir handles parsing of compactc artifacts;
-# the runtime crate itself drives contract deploy / call pipelines.
-moonproof-runtime-ir = { path = "../../crates/runtime-ir" }
-moonproof-runtime = { workspace = true }
+# Host-lifecycle pipeline (deploy / call / find / submit /
+# maintenance) + provider adapters. Runtime concepts (IR exec, value
+# marshaling, ledger reads) live in `@moonproof/runtime` /
+# `moonproof-runtime-bindings` and are NOT pulled in here.
 moonproof-host = { workspace = true }
 moonproof-prover = { workspace = true }
+moonproof-runtime = { workspace = true }
 moonproof-node-client = { workspace = true }
 moonproof-wallet = { workspace = true }
+
 async-trait = "0.1"
 midnight-base-crypto = { workspace = true }
 midnight-coin-structure = { workspace = true }
@@ -28,7 +30,7 @@ midnight-ledger = { workspace = true }
 midnight-onchain-runtime = { workspace = true }
 midnight-serialize = { workspace = true }
 midnight-storage = { workspace = true }
-midnight-transient-crypto = { workspace = true }
+
 rand = "0.8"
 serde = { workspace = true }
 serde_json = { workspace = true }

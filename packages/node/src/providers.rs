@@ -52,10 +52,6 @@ impl ContractProviders {
             inner: Arc::new(inner),
         }
     }
-
-    pub(crate) fn inner(&self) -> Arc<RustContractProviders> {
-        self.inner.clone()
-    }
 }
 
 #[napi]

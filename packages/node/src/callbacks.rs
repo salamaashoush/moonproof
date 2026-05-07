@@ -32,8 +32,6 @@ use moonproof_host::types::{
     UnshieldedBalance as RtUnshieldedBalance, UnshieldedBalances as RtUnshieldedBalances,
     VerifierKey as RtVerifierKey, Zkir as RtZkir,
 };
-use moonproof_runtime::witnesses::{WitnessResult, Witnesses as RtWitnesses};
-use moonproof_runtime::IrDriverError;
 use moonproof_host::ContractRuntimeError;
 use moonproof_host::Result as RtResult;
 use napi::bindgen_prelude::*;
@@ -43,129 +41,9 @@ use napi_derive::napi;
 #[allow(unused_imports)]
 use napi::bindgen_prelude::{FnArgs, JavaScriptClassExt, Reference};
 use serde::{Deserialize, Serialize};
-use serde_json::Value as JsonValue;
 
 // ============================================================================
-// Witnesses
-// ============================================================================
-
-/// JS-side witness invocation result. The values cross as native
-/// JS types via [`NapiRuntimeValue`] — no JSON-string round-trip,
-/// so byte buffers stay `Uint8Array`, structs stay objects, and
-/// large unsigned integers stay `bigint`.
-#[napi(object)]
-pub struct WitnessInvocation {
-    /// Value the circuit observes.
-    pub observed: crate::NapiRuntimeValue,
-    /// Next private state to thread into the next call.
-    pub next_private_state: crate::NapiRuntimeValue,
-}
-
-#[napi(object)]
-pub struct WitnessInvokeArgs {
-    pub witness_name: String,
-    pub args: crate::NapiRuntimeValue,
-    pub private_state: crate::NapiRuntimeValue,
-}
-
-type TsfnInvoke = ThreadsafeFunction<
-    WitnessInvokeArgs,
-    Promise<WitnessInvocation>,
-    WitnessInvokeArgs,
-    Status,
-    false,
-    true,
-    0,
->;
-
-/// Host-implemented witness callback. Construct from a single async
-/// JS function that takes `{witnessName, argsJson, privateStateJson}`
-/// and returns `{observedJson, nextPrivateStateJson}`.
-#[napi]
-pub struct Witnesses {
-    invoke_cb: Arc<TsfnInvoke>,
-}
-
-#[napi]
-impl Witnesses {
-    #[napi(constructor)]
-    pub fn new(
-        invoke: Function<'_, WitnessInvokeArgs, Promise<WitnessInvocation>>,
-    ) -> Result<Self> {
-        let tsfn = invoke
-            .build_threadsafe_function()
-            .callee_handled::<false>()
-            .weak::<true>()
-            .max_queue_size::<0>()
-            .build()?;
-        Ok(Self {
-            invoke_cb: Arc::new(tsfn),
-        })
-    }
-}
-
-impl Witnesses {
-    pub(crate) fn as_runtime(&self) -> Arc<dyn RtWitnesses> {
-        Arc::new(WitnessesAdapter {
-            invoke: Arc::clone(&self.invoke_cb),
-        })
-    }
-
-    /// Concrete-type accessor used by the entry points module so the
-    /// `IrExecutable<WitnessesAdapter>` generic parameter resolves.
-    pub(crate) fn as_runtime_adapter(&self) -> Arc<WitnessesAdapter> {
-        Arc::new(WitnessesAdapter {
-            invoke: Arc::clone(&self.invoke_cb),
-        })
-    }
-}
-
-pub(crate) struct WitnessesAdapter {
-    invoke: Arc<TsfnInvoke>,
-}
-
-impl std::fmt::Debug for WitnessesAdapter {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("WitnessesAdapter").finish_non_exhaustive()
-    }
-}
-
-impl RtWitnesses for WitnessesAdapter {
-    fn invoke(
-        &self,
-        witness_name: &str,
-        args: &moonproof_runtime_ir::RuntimeValue,
-        private_state: &moonproof_runtime_ir::RuntimeValue,
-    ) -> std::result::Result<WitnessResult, IrDriverError> {
-        // RuntimeValue crosses NAPI as native JS types via the
-        // `NapiRuntimeValue` wrapper — Bytes stay Uint8Array, Int
-        // stays bigint, Object stays plain object. No JSON layer.
-        let cb = Arc::clone(&self.invoke);
-        let payload = WitnessInvokeArgs {
-            witness_name: witness_name.to_string(),
-            args: crate::NapiRuntimeValue(args.clone()),
-            private_state: crate::NapiRuntimeValue(private_state.clone()),
-        };
-        let result = tokio::task::block_in_place(|| {
-            tokio::runtime::Handle::current().block_on(async move {
-                let promise = cb
-                    .call_async(payload)
-                    .await
-                    .map_err(|e| IrDriverError::Witness(format!("invoke ts call: {e}")))?;
-                promise
-                    .await
-                    .map_err(|e| IrDriverError::Witness(format!("invoke promise: {e}")))
-            })
-        })?;
-        Ok(WitnessResult {
-            observed: result.observed.0,
-            next_private_state: result.next_private_state.0,
-        })
-    }
-}
-
-// ============================================================================
-// Helper macro: define a single-method async callback adapter.
+// Provider error helper
 // ============================================================================
 
 fn rt_provider_err<E: std::fmt::Display>(context: &'static str, e: E) -> ContractRuntimeError {
