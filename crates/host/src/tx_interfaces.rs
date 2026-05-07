@@ -6,11 +6,11 @@
 //!
 //! # Shape differences from TS
 //!
-//! The TS `CircuitCallTxInterface<C>` is a mapped type keyed by
+//! The TS `ContractCallsInterface<C>` is a mapped type keyed by
 //! circuit id, where each value is a typed variadic closure. Rust's
 //! generic system can't express "function type that depends on a key
 //! in a struct-level map", so the Rust port uses an explicit
-//! `call(circuit_id, args)` method on [`CircuitCallTx`]. Semantically
+//! `call(circuit_id, args)` method on [`ContractCalls`]. Semantically
 //! equivalent — slightly more explicit at the call site.
 //!
 //! Maintenance interfaces are a 1:1 port.
@@ -41,7 +41,7 @@ use crate::types::{CircuitId, FinalizedTxData, PrivateStateId, VerifierKey};
 use crate::unproven_call_tx::UnprovenCallTxOptions;
 
 // =====================================================================
-// CircuitCallTx — contract-specific call tx factory
+// ContractCalls — contract-specific call tx factory
 // =====================================================================
 
 /// Per-call options for maintenance methods on [`CircuitMaintenanceTx`]
@@ -83,7 +83,7 @@ fn resolve_maintenance_options(
     })
 }
 
-/// Per-call options for [`CircuitCallTx::call`]. Bundles the
+/// Per-call options for [`ContractCalls::call`]. Bundles the
 /// chain-derived time + network id + optional dust-fee balancing +
 /// optional private-state plumbing into a single struct so the
 /// method signature stays readable.
@@ -99,7 +99,7 @@ pub struct CallOptions<PS> {
     pub fee_balancing: Option<FeeBalancingConfig>,
     /// Override the circuit's initial private state. `None` means
     /// "load from the provider using
-    /// [`CircuitCallTx::private_state_id`]".
+    /// [`ContractCalls::private_state_id`]".
     pub initial_private_state: Option<PS>,
     /// Serializer for the circuit's next-private-state. Needed for
     /// private-state-aware contracts so the call tx can persist the
@@ -156,10 +156,10 @@ impl<PS> std::fmt::Debug for CallOptions<PS> {
 
 /// A contract-specific wrapper around the call-tx pipeline.
 ///
-/// Port of TS `CircuitCallTxInterface<C>`. Each instance is bound to
+/// Port of TS `ContractCallsInterface<C>`. Each instance is bound to
 /// one deployed contract (contract address + optional private state
 /// id) and a providers bundle; calling
-/// [`CircuitCallTx::call`](Self::call) routes through the submit
+/// [`ContractCalls::call`](Self::call) routes through the submit
 /// pipeline and returns the finalized tx data.
 ///
 /// Concrete typed call-tx wrappers live at the caller's boundary — we
@@ -167,25 +167,25 @@ impl<PS> std::fmt::Debug for CallOptions<PS> {
 /// dynamically typed at the edge (via `AlignedValue`). Typed wrappers
 /// are trivial to write on top (e.g. `counter.increment()` →
 /// `call_tx.call(&CircuitId::new("increment"), vec![], ...)`).
-pub struct CircuitCallTx<W: Witnesses + 'static> {
+pub struct ContractCalls<W: Witnesses + 'static> {
     providers: Arc<ErasedProviders>,
     executable: Arc<IrExecutable<W>>,
     contract_address: ContractAddress,
     private_state_id: Option<PrivateStateId>,
 }
 
-impl<W: Witnesses + 'static> std::fmt::Debug for CircuitCallTx<W> {
+impl<W: Witnesses + 'static> std::fmt::Debug for ContractCalls<W> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("CircuitCallTx")
+        f.debug_struct("ContractCalls")
             .field("contract_address", &self.contract_address)
             .field("private_state_id", &self.private_state_id)
             .finish_non_exhaustive()
     }
 }
 
-impl<W: Witnesses + 'static> CircuitCallTx<W> {
+impl<W: Witnesses + 'static> ContractCalls<W> {
     /// Construct a new call-tx interface for `contract_address`.
-    /// Port of TS `createCircuitCallTxInterface`.
+    /// Port of TS `createContractCallsInterface`.
     #[must_use]
     pub fn new(
         providers: Arc<ErasedProviders>,
@@ -228,16 +228,25 @@ impl<W: Witnesses + 'static> CircuitCallTx<W> {
     /// # Errors
     ///
     /// Propagates any error from the submit pipeline.
+    /// Invoke `circuit_id` with `args`. Routes through
+    /// [`submit_call_tx`] and returns the finalized call-tx data.
+    ///
+    /// `circuit_id: impl Into<CircuitId>` — accepts `&str`, `String`,
+    /// or an owned `CircuitId`, mirroring the TS variadic
+    /// `contract.circuits.<circuit_id>(...)` shape.
+    ///
+    /// # Errors
+    ///
+    /// Propagates any error from the submit pipeline.
     pub async fn call<R>(
         &self,
         rng: &mut R,
-        circuit_id: &CircuitId,
+        circuit_id: impl Into<CircuitId>,
         args: RuntimeValue,
         options: CallOptions<RuntimeValue>,
     ) -> Result<FinalizedCallTxData<RuntimeValue, RuntimeValue>>
     where
         R: Rng + CryptoRng,
-        serde_json::Value: Clone + Send + Sync + 'static,
     {
         let outcome = self
             .call_with_optional_scope(rng, circuit_id, args, options, None)
@@ -245,7 +254,7 @@ impl<W: Witnesses + 'static> CircuitCallTx<W> {
         outcome
             .finalized
             .ok_or_else(|| crate::error::ContractRuntimeError::Provider {
-                provider: "CircuitCallTx::call",
+                provider: "ContractCalls::call",
                 message: "submit_call_tx returned no finalized data on the unscoped path"
                     .to_owned(),
             })
@@ -255,12 +264,11 @@ impl<W: Witnesses + 'static> CircuitCallTx<W> {
     /// When `tx_ctx = Some(ctx)`, the call is merged into the scope's
     /// queue and submission is deferred to the surrounding
     /// [`crate::with_contract_scoped_transaction`] closure exit. When
-    /// `tx_ctx = None`, this is exactly equivalent to [`Self::call`].
-    /// Port of TS `circuitCallTxInterface[circuitId](txCtx?, ...args)`.
+    /// `tx_ctx = None`, behaviour matches [`Self::call`].
     pub async fn call_with_optional_scope<R>(
         &self,
         rng: &mut R,
-        circuit_id: &CircuitId,
+        circuit_id: impl Into<CircuitId>,
         args: RuntimeValue,
         options: CallOptions<RuntimeValue>,
         tx_ctx: Option<
@@ -269,11 +277,10 @@ impl<W: Witnesses + 'static> CircuitCallTx<W> {
     ) -> Result<crate::submit_call_tx::CallTxOutcome<RuntimeValue, RuntimeValue>>
     where
         R: Rng + CryptoRng,
-        serde_json::Value: Clone + Send + Sync + 'static,
     {
         let unproven = UnprovenCallTxOptions {
             contract_address: self.contract_address,
-            circuit_id: circuit_id.clone(),
+            circuit_id: circuit_id.into(),
             args,
             private_state_id: self.private_state_id.clone(),
             initial_private_state: options.initial_private_state,

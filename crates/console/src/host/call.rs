@@ -347,7 +347,7 @@ fn invoke_circuit(
             // submit. Returns a CallTxOutcome with `finalized=None`
             // until the scope exits.
             let outcome = found
-                .call_tx
+                .calls()
                 .call_with_optional_scope(
                     &mut rng2,
                     &circuit_id,
@@ -365,7 +365,7 @@ fn invoke_circuit(
         } else {
             // Non-scoped path: submit + wait, return finalized data.
             let outcome = found
-                .call_tx
+                .calls()
                 .call_with_optional_scope(
                     &mut rng2,
                     &circuit_id,

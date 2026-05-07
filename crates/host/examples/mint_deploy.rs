@@ -77,7 +77,7 @@ use moonproof_indexer_client::{
 };
 use moonproof_node_client::{Config as NodeClientConfig, PolkadotNodeClient};
 use moonproof_prover::{EngineProvingProvider, ProverEngine};
-use moonproof_host::deploy_contract::{deploy_contract, DeployContractOptions};
+use moonproof_host::contract::{deploy_contract, DeployContractOptions};
 use moonproof_host::fee_balancing::FeeBalancingConfig;
 use moonproof_host::providers::{
     ErasedProviders, FacadeWalletProvider, FileSystemZkConfigProvider,
@@ -274,20 +274,20 @@ async fn main() -> anyhow::Result<()> {
     .context("deploy_contract")?;
 
     if !matches!(
-        deployed.deploy_tx_data.public.finalized.status,
+        deployed.finalized_deploy_tx().status,
         TxStatus::SucceedEntirely
     ) {
         anyhow::bail!(
             "deploy did not succeed — status: {:?}",
-            deployed.deploy_tx_data.public.finalized.status
+            deployed.finalized_deploy_tx().status
         );
     }
 
     println!(
         "mint contract deployed: address={}, tx_id={}, block={}",
-        contract_address_to_hex(&deployed.deploy_tx_data.public.contract_address),
-        deployed.deploy_tx_data.public.finalized.tx_id,
-        deployed.deploy_tx_data.public.finalized.block_height,
+        contract_address_to_hex(&deployed.contract_address()),
+        deployed.finalized_deploy_tx().tx_id,
+        deployed.finalized_deploy_tx().block_height,
     );
 
     // -----------------------------------------------------------------
@@ -329,7 +329,7 @@ async fn main() -> anyhow::Result<()> {
 
     eprintln!("=> submitting mint call");
     let call_result = deployed
-        .call_tx
+        .calls()
         .call(
             &mut rng,
             &CircuitId::new("mint"),

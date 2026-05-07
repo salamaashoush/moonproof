@@ -25,7 +25,7 @@ use moonproof_indexer_client::{
 };
 use moonproof_node_client::{Config as NodeClientConfig, PolkadotNodeClient};
 use moonproof_prover::{EngineProvingProvider, ProverEngine};
-use moonproof_host::deploy_contract::{deploy_contract, DeployContractOptions};
+use moonproof_host::contract::{deploy_contract, DeployContractOptions};
 use moonproof_host::fee_balancing::FeeBalancingConfig;
 use moonproof_host::providers::{
     ErasedProviders, FacadeWalletProvider, FileSystemZkConfigProvider,
@@ -173,15 +173,15 @@ async fn contract_deploy_and_call_reaches_in_block() {
         .expect("deploy_contract");
 
     assert_eq!(
-        deployed.deploy_tx_data.public.finalized.status,
+        deployed.finalized_deploy_tx().status,
         TxStatus::SucceedEntirely,
     );
     eprintln!(
         "  counter deployed at {} — deploy tx {}",
         moonproof_runtime::state::contract_address_to_hex(
-            &deployed.deploy_tx_data.public.contract_address
+            &deployed.contract_address()
         ),
-        deployed.deploy_tx_data.public.finalized.tx_id
+        deployed.finalized_deploy_tx().tx_id
     );
 
     let params2 = fetch_chain_parameters(&indexer_http)
@@ -207,7 +207,7 @@ async fn contract_deploy_and_call_reaches_in_block() {
 
     eprintln!("[8/9] submitting increment call");
     let call_result = deployed
-        .call_tx
+        .calls()
         .call(
             &mut rng,
             &CircuitId::new("increment"),
@@ -238,14 +238,14 @@ async fn contract_deploy_and_call_reaches_in_block() {
 
     use moonproof_host::providers::PublicDataProvider;
     let post_call_state = public_data
-        .query_contract_state(&deployed.deploy_tx_data.public.contract_address, None)
+        .query_contract_state(&deployed.contract_address(), None)
         .await
         .expect("query_contract_state")
         .expect("contract state must be present after call");
     let fresh_bytes = {
         let mut b = Vec::new();
         midnight_serialize::tagged_serialize(
-            &deployed.deploy_tx_data.public.initial_contract_state,
+            &deployed.initial_contract_state(),
             &mut b,
         )
         .expect("serialize fresh deploy state");

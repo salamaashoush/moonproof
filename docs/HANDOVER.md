@@ -2,7 +2,7 @@
 
 > **Read [RULES.md](RULES.md) and [VISION.md](VISION.md) first.** RULES are non-negotiable. VISION is the big picture. This file is the live "where are we right now" snapshot — updated continuously during a session, finalized at session end.
 
-**Last updated**: 2026-05-08 — `@moonproof/runtime` exposes the full `moonproof_runtime` crate via napi (Node) + wasm (browser). TS codegen rewritten to depend only on this package; every fixture's emitted TypeScript validates against the real `index.d.ts` via `tsc --noEmit`. Generated `Contract<PS, W>.circuits.increment(ctx)` runs end-to-end through napi on the counter fixture (0n → 1n).
+**Last updated**: 2026-05-08 — Phase A audit of `moonproof-host` complete; findings live in **"Audit results (Phase A output, 2026-05-08)"** below. Awaiting user OK before Phase B refactor commits. `@moonproof/runtime` exposes the full `moonproof_runtime` crate via napi (Node) + wasm (browser). TS codegen rewritten to depend only on this package; every fixture's emitted TypeScript validates against the real `index.d.ts` via `tsc --noEmit`. Generated `Contract<PS, W>.circuits.increment(ctx)` runs end-to-end through napi on the counter fixture (0n → 1n).
 
 **Pending — next session**: **Audit the `moonproof-host` crate FIRST**, refactor its public API so it composes cleanly with codegen-emitted `Contract<W>` (from the new `@moonproof/runtime` shape) and the underlying `moonproof_runtime::IrExecutable<W>`. Only AFTER the host API is ergonomic do you write the napi wrapper in `@moonproof/node`. See **"Pending — host crate audit + node bindings"** below for the full prompt.
 
@@ -249,6 +249,190 @@ If Phase B added methods like `Counter<W>::deploy(...)` / `.find(...)`, mirror t
 - `cd packages/runtime && bun test` (6/6)
 - `cd packages/node && bun run build` (napi build clean)
 - New `packages/node/__test__/lifecycle.test.ts` — drives a generated counter through deploy → call → read end-to-end against `moonproof dev` harness (gated `if (!process.env.MOONPROOF_LIVE) return;`)
+
+### Audit results (Phase A output, 2026-05-08)
+
+> Walked every public item out of `crates/host/src/lib.rs` end-to-end against the three real consumers — `crates/cli` (production), `crates/codegen` snapshots (Rust template surface), and `packages/node` (current host-only napi). Findings ranked by impact on the napi seam + ergonomic value to in-tree Rust users.
+
+#### Top tier — blocks clean napi binding
+
+**A1 — `DeployedContract<W>` and `FoundContract<W>` are byte-identical and should collapse**
+
+Both structs carry the same four fields:
+```rust
+pub deploy_tx_data: FinalizedDeployTxData<RuntimeValue>
+pub call_tx: CircuitCallTx<W>
+pub circuit_maintenance_tx: CircuitMaintenanceTxInterfaces
+pub contract_maintenance_tx: ContractMaintenanceTx
+```
+`DeployedContract::into_found()` is a no-op shim that exists *because* the shapes are identical. Worse, `find_deployed_contract` synthesizes a half-fake `FinalizedDeployTxData`:
+```rust
+private: UnsubmittedDeployTxPrivateDataFull::<RuntimeValue> {
+    signing_key,                            // resolved
+    initial_private_state: RuntimeValue::Null,                  // FAKE
+    initial_zswap_local_state: CompactZswapLocalState::empty(...), // FAKE
+    unproven_tx: None,                                           // FAKE
+    new_coins: Vec::new(),                                       // FAKE
+},
+```
+The type promises data the find-path can't produce. Both `crates/cli/src/commands/contract/call.rs` (the one in-tree consumer of `find_deployed_contract`) and `verify.rs` immediately discard everything except `call_tx`/`contract_address`.
+
+**Fix**: one type. Both paths actually produce a real `FinalizedTxData` (find calls `watch_for_deploy_tx_data`), so it's non-optional:
+```rust
+pub struct DeployedContract<W: Witnesses + 'static> {
+    pub contract_address: ContractAddress,
+    pub initial_contract_state: ContractState<InMemoryDB>,
+    pub signing_key: SigningKey,
+    pub finalized_deploy_tx: FinalizedTxData,
+    pub call_tx: CircuitCallTx<W>,
+    pub circuit_maintenance_tx: CircuitMaintenanceTxInterfaces,
+    pub contract_maintenance_tx: ContractMaintenanceTx,
+}
+```
+Drop `FoundContract`. Drop the synthesized `FinalizedDeployTxData` on the find path.
+
+---
+
+**A2 — Three-tier options proliferation (deploy)**
+
+```
+DeployContractOptions    → SubmitDeployTxOptions    → UnprovenDeployTxOptions
+{constructor_args,         {unproven: Unproven...,    {constructor_args,
+ initial_private_state,     persistent_state}          initial_private_state,
+ signing_key: Option<>,                                signing_key: SigningKey,
+ additional_*_mappings,                                additional_*_mappings,
+ current_time,                                         current_time,
+ network_id,                                           network_id,
+ persistent_state,                                     fee_balancing}
+ fee_balancing}
+```
+Same fields three times. `deploy_contract`'s entire body is sample-fresh-key-if-None plus a copy into `submit_opts`. `submit_deploy_tx`'s body is `create_unproven_deploy_tx → submit_tx → persist`. The middle layer does no real work.
+
+Same shape on the call side:
+```
+CallOptions<PS>    → SubmitCallTxOptions    → UnprovenCallTxOptions
+                     {unproven: Unproven...,
+                      serialize_next_private_state,
+                      pre_submit}
+```
+
+**Fix**: two layers, not three. Lift `signing_key: Option<SigningKey>` + sample-fresh logic into `UnprovenDeployTxOptions` itself (or into `create_unproven_deploy_tx`). Top-level `deploy_contract(rng, executable, providers, opts: DeployContractOptions)` becomes a thin alias for `create_unproven_deploy_tx → submit_tx → persist`. Use `bon::Builder` so the compile-time-required + sensibly-defaulted fields shape is enforced once. Same restructure on the call side: collapse `SubmitCallTxOptions` → `UnprovenCallTxOptions { …, serialize_next_private_state, pre_submit }`.
+
+---
+
+**A3 — Dead `<PS, R>` generics on `tx_model.rs`**
+
+`UnsubmittedCallTxData<PS, R>`, `FinalizedCallTxData<PS, R>`, `SubmittedCallTx<PS, R>`, `FinalizedDeployTxData<PS>`, `UnsubmittedDeployTxData<PS>` etc. all carry `<PS, R>` generics. **Every caller in the workspace pins both to `RuntimeValue`**. The generic was speculative for typed PS/R support that never landed (and the runtime layer settled on `RuntimeValue` as the single canonical type).
+
+**Fix**: drop the generics, hardcode `RuntimeValue` everywhere. Removes ~40 `where PS: Clone + Send + Sync + 'static` clauses across the crate. `TransactionContextImpl<PS, R>` similarly collapses to non-generic (one less type parameter on the napi seam).
+
+---
+
+**A4 — `tx_model.rs` partial-fields hierarchy is over-decomposed**
+
+Five deploy-tx data shapes:
+- `UnsubmittedDeployTxPublicData`
+- `UnsubmittedDeployTxPrivateData<PS>`
+- `UnsubmittedDeployTxPrivateDataFull<PS>`
+- `UnsubmittedDeployTxDataBase<PS>`
+- `UnsubmittedDeployTxData<PS>`
+- `FinalizedDeployTxDataBase<PS>` / `FinalizedDeployTxPublicData` / `FinalizedDeployTxData<PS>`
+
+Eight types for "deploy tx, varying levels of finalized". The CLI + node bindings only consume `UnsubmittedDeployTxData` and `FinalizedDeployTxData`. Rest are unused decomposition copied from the TS discriminated-union shape.
+
+**Fix**: keep `UnsubmittedDeployTxData`, `FinalizedDeployTxData`, `UnsubmittedCallTxData`, `FinalizedCallTxData`, `UnsubmittedTxData`. Delete the rest. Combined with **A3**, the type count drops from ~15 to ~5.
+
+---
+
+#### Mid tier — improves Rust ergonomics + flows downstream into napi
+
+**B1 — `CircuitCallTx::call` is one-shot; CLI bypasses it for staged calls**
+
+The `--emit-*` / `--no-submit` flag matrix in `crates/cli/src/commands/contract/call.rs:256-340` reimplements the full unproven → prove → balance → submit pipeline by reaching into providers directly, because `CircuitCallTx::call(...)` is all-or-nothing. The `pre_submit` hook intercepts at one point only. This is the only consumer of staged calling but it's the most important one — the moment a JS user wants `--emit-unproven-tx`-style intermediate access (debugging, manual signing, batch coordination) the same workaround lands across the FFI seam.
+
+**Fix**: expose the pipeline as separable methods on `CircuitCallTx<W>`:
+```rust
+impl<W: Witnesses + 'static> CircuitCallTx<W> {
+    pub async fn build_unproven(...) -> UnsubmittedCallTxData;
+    pub async fn prove(...) -> ProvenTx;
+    pub async fn balance(...) -> FinalizedTx;
+    pub async fn submit(...) -> FinalizedTxData;
+    pub async fn call(...) -> FinalizedCallTxData;  // existing one-shot
+}
+```
+The CLI staged path collapses to ~30 lines. The napi binding gets the same shape for free.
+
+---
+
+**B2 — `MaintenanceDefaults` resolution is asymmetric**
+
+`CircuitMaintenanceTx::insert_verifier_key(rng, vk, options: Option<MaintenanceOptions>)` resolves `Option<>` against `providers.maintenance_defaults` via a private `resolve_maintenance_options` fn in `tx_interfaces.rs`. But the underlying `submit_insert_verifier_key_tx(rng, providers, RustInsertOpts {…})` doesn't know about `MaintenanceDefaults` — direct callers (the `packages/node` napi wrapper, and any custom consumer) get no fallback.
+
+**Fix**: hoist the resolution into the bare submit fns *or* remove `MaintenanceDefaults` entirely (callers always know chain-tip + network at call time). I lean toward **remove** — the `Arc<dyn Fn() -> Timestamp + Send + Sync>` shape doesn't translate cleanly across the napi boundary anyway (Q1/Q2 of Phase C revisits this), and "two ways to specify per-call overrides" is exactly the kind of fork that proliferates.
+
+---
+
+**B3 — `ledger_readers::read_*_atoms` is a misshapen wrapper**
+
+The seven `read_<shape>_atoms(providers, address, index)` async fns return raw `AtomBuffer` / `Vec<(AtomBuffer, AtomBuffer)>` / `MerkleTreeSnapshot` — the consumer (CLI `read.rs`, codegen `walker::walk_*`) then has to project against a `TypeDescriptor` to get a value. Two-step process. The runtime side already presents a one-shot decode in `ContractStateHandle.read*Field(state)` (sync) on the JS side, and codegen-emitted `CounterLedger::round() -> Result<u64>` on the Rust side.
+
+The CLI's `read.rs` does the two-step manually because it doesn't have descriptor knowledge at compile time. Fine — but the host wrapper just bundles "fetch state + slice field". Generated typed code (Rust + TS) walks the bytes itself with the descriptor it already knows.
+
+**Fix options**:
+- (a) Replace with one async helper `query_contract_state_full(providers, address) -> ContractState<InMemoryDB>` and drop the per-shape async slicers. Caller projects with `walker::*` synchronously. Preferred — minimal API.
+- (b) Keep them as a convenience but document them as "raw atom buffers, decode separately". Status quo, just clearer.
+
+I recommend (a). The CLI's `read.rs` shrinks proportionately. Generated TS already lives on `ContractStateHandle` (state-fetched-once-decode-many).
+
+---
+
+#### Low tier — polish
+
+**C1 — `CircuitMaintenanceTxInterfaces` uses `Vec<(CircuitId, ...)>` for keyed lookup.** O(n). Switch to `IndexMap` (preserves insertion order, O(1) lookup). Trivial.
+
+**C2 — `executable` parameters take `Arc<IrExecutable<W>>` strictly.** Codegen-emitted `Counter::executable() -> &Arc<IrExecutable<W>>` returns `&Arc`, so callers do `counter.executable().clone()`. Prefer `executable: impl Into<Arc<IrExecutable<W>>>` so both `Arc<…>` and `&Arc<…>` work. Trivial.
+
+**C3 — Stale `serde_json::Value` references in option struct docs.** `UnprovenDeployTxOptions::initial_private_state` actually holds `RuntimeValue` (since the runtime split). Docstrings still talk about `serde_json::Value`. Fold into the **A3** sweep when collapsing generics.
+
+**C4 — `_unused_finalized_tx_data_anchor()` in `transaction.rs:447`.** Vestigial dead-code anchor — should be deleted (memory feedback says no `_unused()` stubs).
+
+#### Out of scope — defer
+
+- **D1 — Scoped-tx ergonomics**: `with_contract_scoped_transaction` + `submit_call_tx(…, tx_ctx: Option<&Arc<TransactionContextImpl<…>>>)` is fine for now. Single test consumer; napi consumers don't need it Phase C. Revisit when a JS consumer asks.
+- **D2 — `MaintenanceDefaults` napi mapping**: depends on B2 outcome. If we remove `MaintenanceDefaults`, this evaporates.
+
+#### Mapping audit findings → Phase B commits
+
+Suggested ordering — each commit ships logically + workspace tests stay green at the tip:
+
+1. `refactor(host): collapse FoundContract into DeployedContract` (A1, A4 partial)
+2. `refactor(host): drop dead <PS, R> generics in tx_model + transaction` (A3)
+3. `refactor(host): consolidate options structs (deploy + call), 3-tier → 2-tier` (A2)
+4. `refactor(host): trim tx_model.rs partial-field shapes` (A4)
+5. `feat(host): staged CircuitCallTx — build_unproven/prove/balance/submit methods` (B1)
+6. `refactor(host): replace read_*_atoms with single query_contract_state_full + walker docs` (B3)
+7. `refactor(host): hoist or remove MaintenanceDefaults` (B2)
+8. `refactor(host): IndexMap-backed CircuitMaintenanceTxInterfaces + executable: impl Into<Arc<…>>` (C1, C2)
+9. `chore(host): cleanup — drop _unused_anchor, fix stale serde_json::Value docs` (C3, C4)
+
+Workspace tests stay ≥ 1081 at every tip. Most commits are pure-refactor + test-rename; no behaviour change.
+
+#### Mapping audit findings → Phase C napi shape
+
+A1 + A2 + A3 + A4 land **before** the napi bindings → the bindings collapse to mechanical wrappers:
+- `DeployedContract` napi class ↔ `moonproof_host::DeployedContract` (one type, not two).
+- `deployContract(executable, providers, options)` napi free fn → one option struct, no nested `unproven: …` indirection.
+- `circuitCallTx.buildUnproven() / prove() / balance() / submit() / call()` → mirrors B1's staged Rust API, eliminates the JS-side staged workaround.
+
+Once Phase B lands, Phase C is `#[napi]` annotations + `Buffer`/`Uint8Array` marshaling + the `RuntimeValue` ↔ JS marshaling helpers (extract into shared crate per Phase C plan).
+
+#### Q1 / Q2 / Q3 architectural questions — initial leans (subject to user OK)
+
+- **Q1 (witnesses bridge)**: lean **(a) JS callback** — codegen-emitted TS already builds the dispatcher in the `Contract` constructor + exposes it as `witnessesCallback`. Bridging by class identity (b) gains nothing while costing an extra `WitnessesIn` extractor. Confirmed by the `packages/node/src/callbacks.rs::ProvenTxIn` pattern's complexity — same machinery for one more type isn't worth it for the witness path.
+- **Q2 (IR / contract identity acceptance)**: lean **(b) structurally-typed `{ runtimeIrCborBytes, witnessesCallback }`**. Generated TS exposes both fields; JS users pass `await deployContract(contract, providers, options)` and TS structural typing matches. Update Phase D codegen to surface `runtimeIrCborBytes: Uint8Array` (decoded once from `RUNTIME_IR_CBOR_BASE64`) + `witnessesCallback: WitnessCallback` as readonly fields on `Contract<PS, W>`.
+- **Q3 (DeployedContract owns IrExecutable)**: **yes** — needed for `.call(...)` invocations. JS-side users see only the contract handle.
+
+---
 
 ### Files to read first (next session)
 

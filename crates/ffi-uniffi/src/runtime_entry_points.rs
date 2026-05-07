@@ -19,11 +19,10 @@ use std::sync::Arc;
 
 use midnight_base_crypto::time::Timestamp;
 use midnight_coin_structure::contract::ContractAddress;
-use moonproof_host::deploy_contract::{deploy_contract, DeployContractOptions};
-use moonproof_host::find_deployed_contract::{
-    find_deployed_contract, FindDeployedContractOptions,
+use moonproof_host::contract::{
+    deploy_contract, find_deployed_contract, DeployContractOptions, FindDeployedContractOptions,
 };
-use moonproof_host::tx_interfaces::{CallOptions, CircuitCallTx};
+use moonproof_host::tx_interfaces::{CallOptions, ContractCalls};
 use moonproof_runtime::witnesses::WitnessResult;
 use moonproof_runtime::{IrExecutable, Witnesses as DriverWitnesses};
 use moonproof_runtime_ir::{RuntimeIr, RuntimeValue};
@@ -240,15 +239,15 @@ pub struct CallFromIrOptions {
 /// A successfully-deployed (or found) contract instance, dynamic
 /// path. Use [`Self::call`] to invoke a circuit.
 ///
-/// Holds the contract address + an `Arc<CircuitCallTx<...>>` rather
-/// than the full `DeployedContract` / `FoundContract` so the handle's
+/// Holds the contract address + an `Arc<ContractCalls<...>>` rather
+/// than the full [`Contract`](moonproof_host::Contract) so the handle's
 /// async methods don't need to lock the underlying state across an
 /// `.await` (avoiding the `MutexGuard: !Send` constraint UniFFI's
 /// async runtime imposes).
 #[derive(uniffi::Object)]
 pub struct DeployedFromIr {
     contract_address: ContractAddress,
-    call_tx: Arc<CircuitCallTx<WitnessesAdapter>>,
+    call_tx: Arc<ContractCalls<WitnessesAdapter>>,
     ir: Arc<RuntimeIr>,
 }
 
@@ -404,10 +403,13 @@ pub async fn deploy_from_ir(
         })?;
 
     let contract_address = *deployed.contract_address();
-    let call_tx = Arc::new(deployed.call_tx);
+    let calls = match deployed {
+        moonproof_host::Contract::Deployed { calls, .. }
+        | moonproof_host::Contract::Found { calls, .. } => calls,
+    };
     Ok(Arc::new(DeployedFromIr {
         contract_address,
-        call_tx,
+        call_tx: Arc::new(calls),
         ir: ir.inner.clone(),
     }))
 }
@@ -457,11 +459,14 @@ pub async fn find_deployed_from_ir(
             details: format!("find_deployed_from_ir failed: {e}"),
         })?;
 
-    let contract_address = *found.call_tx.contract_address();
-    let call_tx = Arc::new(found.call_tx);
+    let contract_address = *found.contract_address();
+    let calls = match found {
+        moonproof_host::Contract::Deployed { calls, .. }
+        | moonproof_host::Contract::Found { calls, .. } => calls,
+    };
     Ok(Arc::new(DeployedFromIr {
         contract_address,
-        call_tx,
+        call_tx: Arc::new(calls),
         ir: ir.inner.clone(),
     }))
 }

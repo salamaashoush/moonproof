@@ -477,7 +477,7 @@ fn build_inspect<'js>(ctx: &Ctx<'js>) -> Result<Function<'js>> {
 fn build_verify<'js>(ctx: &Ctx<'js>, session: ReplSession) -> Result<Function<'js>> {
     use midnight_base_crypto::hash::HashOutput;
     use midnight_coin_structure::contract::ContractAddress;
-    use moonproof_host::find_deployed_contract::verify_contract_state;
+    use moonproof_host::verify_contract_state;
     use moonproof_host::providers::{PublicDataProvider, ZkConfigProvider};
     use moonproof_host::types::{CircuitId, VerifierKey};
 
@@ -962,7 +962,7 @@ fn deploy_handle(
         match result {
             Ok(deployed) => {
                 let entry = DeployedEntry {
-                    address: deployed.deploy_tx_data.public.contract_address,
+                    address: *deployed.contract_address(),
                     ir_id: ir_id.to_owned(),
                     executable: exec.clone(),
                     providers: providers.clone(),
@@ -1013,7 +1013,7 @@ fn deploy_handle(
 fn persist_deployment_cache(
     session: &crate::session::ReplSession,
     ir_entry: &crate::session::IrEntry,
-    deployed: &moonproof_host::DeployedContract<DynamicWitnesses>,
+    deployed: &moonproof_host::Contract<DynamicWitnesses>,
 ) -> Result<()> {
     let net = session.ensure_network()?;
     let cfg = moonproof_config::resolver::resolve()
@@ -1031,14 +1031,8 @@ fn persist_deployment_cache(
     let manifest_hash = moonproof_utils::sha256_dir(&ir_entry.contract_dir.join("keys"))
         .with_context(|| format!("hashing {}/keys", ir_entry.contract_dir.display()))?;
 
-    let address_hex = hex::encode(deployed.deploy_tx_data.public.contract_address.0 .0);
-    let tx_hash = deployed
-        .deploy_tx_data
-        .public
-        .finalized
-        .tx_hash
-        .as_str()
-        .to_owned();
+    let address_hex = hex::encode(deployed.contract_address().0 .0);
+    let tx_hash = deployed.finalized_deploy_tx().tx_hash.as_str().to_owned();
 
     let entry = DeploymentEntry {
         address: address_hex,

@@ -8,11 +8,10 @@
 //! environment.
 
 pub mod call;
+pub mod contract;
 pub mod deploy;
-pub mod deploy_contract;
 pub mod error;
 pub mod fee_balancing;
-pub mod find_deployed_contract;
 pub mod get_states;
 pub mod get_unshielded_balances;
 pub mod ledger_readers;
@@ -69,14 +68,14 @@ pub use transaction::{
     TransactionContextImpl,
 };
 
-pub use deploy_contract::{deploy_contract, DeployContractOptions, DeployedContract};
-pub use find_deployed_contract::{
-    find_deployed_contract, verify_contract_state, FindDeployedContractOptions, FoundContract,
+pub use contract::{
+    deploy_contract, find_deployed_contract, verifier_keys_equal, verify_contract_state, Contract,
+    DeployContractOptions, FindDeployedContractOptions,
 };
 pub use maintenance::build_unproven_maintenance_tx;
 
 pub use tx_interfaces::{
-    CallOptions, CircuitCallTx, CircuitMaintenanceTx, CircuitMaintenanceTxInterfaces,
+    CallOptions, ContractCalls, CircuitMaintenanceTx, CircuitMaintenanceTxInterfaces,
     ContractMaintenanceTx, MaintenanceOptions,
 };
 pub use tx_model::{

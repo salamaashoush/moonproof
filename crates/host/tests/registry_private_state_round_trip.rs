@@ -38,7 +38,7 @@ use moonproof_indexer_client::{
 };
 use moonproof_node_client::{Config as NodeClientConfig, PolkadotNodeClient};
 use moonproof_prover::{EngineProvingProvider, ProverEngine};
-use moonproof_host::deploy_contract::{deploy_contract, DeployContractOptions};
+use moonproof_host::contract::{deploy_contract, DeployContractOptions};
 use moonproof_host::error::ContractRuntimeError;
 use moonproof_host::fee_balancing::FeeBalancingConfig;
 use moonproof_host::providers::{
@@ -211,9 +211,9 @@ async fn registry_two_calls_round_trip_private_state() {
         params.dust,
     )
     .await;
-    let contract_address = deployed.deploy_tx_data.public.contract_address;
+    let contract_address = *deployed.contract_address();
     assert_eq!(
-        deployed.deploy_tx_data.public.finalized.status,
+        deployed.finalized_deploy_tx().status,
         TxStatus::SucceedEntirely
     );
 
@@ -244,7 +244,7 @@ async fn registry_two_calls_round_trip_private_state() {
 
     eprintln!("[5/9] submitting incrementBy(amount=3) — call 1");
     let call1 = deployed
-        .call_tx
+        .calls()
         .call(
             &mut rng,
             &CircuitId::new("incrementBy"),
@@ -288,7 +288,7 @@ async fn registry_two_calls_round_trip_private_state() {
         "[7/9] submitting incrementBy(amount=5) — call 2 (initial_private_state={observed_into_call2})"
     );
     let call2 = deployed
-        .call_tx
+        .calls()
         .call(
             &mut rng,
             &CircuitId::new("incrementBy"),
@@ -324,7 +324,7 @@ async fn registry_two_calls_round_trip_private_state() {
     let mut deploy_bytes = Vec::new();
     let mut post_bytes = Vec::new();
     midnight_serialize::tagged_serialize(
-        &deployed.deploy_tx_data.public.initial_contract_state,
+        &deployed.initial_contract_state(),
         &mut deploy_bytes,
     )
     .unwrap();
@@ -376,7 +376,7 @@ async fn deploy_registry_with_dust_retry(
     dust_sk: &midnight_ledger::dust::DustSecretKey,
     zswap_keys: &midnight_zswap::keys::SecretKeys,
     dust_params: midnight_ledger::dust::DustParameters,
-) -> moonproof_host::deploy_contract::DeployedContract<LocalCountWitnesses> {
+) -> moonproof_host::Contract<LocalCountWitnesses> {
     const MAX_DEPLOY_ATTEMPTS: usize = 4;
     const DEPLOY_RETRY_DELAY_SECS: u64 = 30;
 

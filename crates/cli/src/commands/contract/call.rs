@@ -352,13 +352,7 @@ async fn run_async(args: ContractCallArgs) -> Result<()> {
 
     let mut rng2 = rand::thread_rng();
     let outcome = found
-        .call_tx
-        .call(
-            &mut rng2,
-            &CircuitId::new(&args.circuit),
-            args_value,
-            options,
-        )
+        .call(&mut rng2, args.circuit.as_str(), args_value, options)
         .await
         .with_context(|| format!("call `{}.{}`", args.name, args.circuit))?;
 

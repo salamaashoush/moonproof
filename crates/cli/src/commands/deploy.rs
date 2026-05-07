@@ -380,9 +380,9 @@ async fn deploy_one(
         {
             Ok(deployed) => {
                 let address = moonproof_runtime::state::contract_address_to_hex(
-                    &deployed.deploy_tx_data.public.contract_address,
+                    deployed.contract_address(),
                 );
-                let tx_hash = format!("{:?}", deployed.deploy_tx_data.public.finalized.tx_hash);
+                let tx_hash = format!("{:?}", deployed.finalized_deploy_tx().tx_hash);
                 let _ = args.wait;
                 update_cache(
                     cache_path,

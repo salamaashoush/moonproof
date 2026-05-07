@@ -39,7 +39,7 @@ use moonproof_indexer_client::{
 use moonproof_node_client::SubmissionStage;
 use moonproof_node_client::{Config as NodeClientConfig, PolkadotNodeClient};
 use moonproof_prover::{EngineProvingProvider, ProverEngine};
-use moonproof_host::deploy_contract::{deploy_contract, DeployContractOptions};
+use moonproof_host::contract::{deploy_contract, DeployContractOptions};
 use moonproof_host::fee_balancing::FeeBalancingConfig;
 use moonproof_host::providers::{
     ErasedProviders, FacadeWalletProvider, FileSystemZkConfigProvider,
@@ -242,14 +242,14 @@ async fn mint_then_genesis_wallet_observes_shielded_coin() {
         .await
         .expect("deploy_contract");
     assert_eq!(
-        deployed.deploy_tx_data.public.finalized.status,
+        deployed.finalized_deploy_tx().status,
         TxStatus::SucceedEntirely,
     );
-    let mint_address = deployed.deploy_tx_data.public.contract_address;
+    let mint_address = deployed.contract_address();
     eprintln!(
         "[5/9] mint deployed at {} — deploy tx {}",
         moonproof_runtime::state::contract_address_to_hex(&mint_address),
-        deployed.deploy_tx_data.public.finalized.tx_id
+        deployed.finalized_deploy_tx().tx_id
     );
 
     let params2 = fetch_chain_parameters(&indexer_http)
@@ -287,7 +287,7 @@ async fn mint_then_genesis_wallet_observes_shielded_coin() {
         Value::Object(obj)
     };
     let call_result = deployed
-        .call_tx
+        .calls()
         .call(
             &mut rng,
             &CircuitId::new("mint"),

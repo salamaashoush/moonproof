@@ -23,7 +23,7 @@ use moonproof_indexer_client::{
 };
 use moonproof_node_client::{Config as NodeClientConfig, PolkadotNodeClient};
 use moonproof_prover::{EngineProvingProvider, ProverEngine};
-use moonproof_host::deploy_contract::{deploy_contract, DeployContractOptions};
+use moonproof_host::contract::{deploy_contract, DeployContractOptions};
 use moonproof_host::fee_balancing::FeeBalancingConfig;
 use moonproof_host::providers::{
     ErasedProviders, FacadeWalletProvider, FileSystemZkConfigProvider,
@@ -166,10 +166,10 @@ async fn sync_driver_observes_state_advance() {
     .await
     .expect("deploy_contract");
     assert_eq!(
-        deployed.deploy_tx_data.public.finalized.status,
+        deployed.finalized_deploy_tx().status,
         TxStatus::SucceedEntirely
     );
-    let contract_address = deployed.deploy_tx_data.public.contract_address;
+    let contract_address = *deployed.contract_address();
     eprintln!(
         "[5/8] counter deployed at {}",
         moonproof_runtime::state::contract_address_to_hex(&contract_address)
@@ -177,11 +177,7 @@ async fn sync_driver_observes_state_advance() {
 
     let initial_state = ContractRuntimeState::new(
         contract_address,
-        deployed
-            .deploy_tx_data
-            .public
-            .initial_contract_state
-            .clone(),
+        deployed.initial_contract_state().clone(),
     );
     let watcher = spawn(&indexer_http, initial_state, None)
         .await
@@ -212,7 +208,7 @@ async fn sync_driver_observes_state_advance() {
 
     eprintln!("[7/8] submitting increment call");
     let call_result = deployed
-        .call_tx
+        .calls()
         .call(
             &mut rng,
             &CircuitId::new("increment"),

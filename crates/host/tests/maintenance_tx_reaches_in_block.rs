@@ -27,9 +27,7 @@ use moonproof_indexer_client::{
 };
 use moonproof_node_client::{Config as NodeClientConfig, PolkadotNodeClient};
 use moonproof_prover::{EngineProvingProvider, ProverEngine};
-use moonproof_host::deploy_contract::{
-    deploy_contract, DeployContractOptions, DeployedContract,
-};
+use moonproof_host::contract::{deploy_contract, Contract, DeployContractOptions};
 use moonproof_host::error::ContractRuntimeError;
 use moonproof_host::fee_balancing::FeeBalancingConfig;
 use moonproof_host::providers::{
@@ -252,7 +250,7 @@ impl Harness {
         &mut self,
         rng: &mut R,
         counter: Arc<IrExecutable<NoWitnesses>>,
-    ) -> DeployedContract<NoWitnesses> {
+    ) -> Contract<NoWitnesses> {
         const MAX_DEPLOY_ATTEMPTS: usize = 4;
         const DEPLOY_RETRY_DELAY_SECS: u64 = 30;
         for attempt in 1..=MAX_DEPLOY_ATTEMPTS {
@@ -325,9 +323,9 @@ async fn insert_verifier_key_reaches_in_block() {
     let deployed = harness
         .deploy_counter_with_dust_retry(&mut rng, counter.clone())
         .await;
-    let contract_address = deployed.deploy_tx_data.public.contract_address;
+    let contract_address = *deployed.contract_address();
     assert_eq!(
-        deployed.deploy_tx_data.public.finalized.status,
+        deployed.finalized_deploy_tx().status,
         TxStatus::SucceedEntirely
     );
 
@@ -385,9 +383,9 @@ async fn remove_verifier_key_reaches_in_block() {
     let deployed = harness
         .deploy_counter_with_dust_retry(&mut rng, counter.clone())
         .await;
-    let contract_address = deployed.deploy_tx_data.public.contract_address;
+    let contract_address = *deployed.contract_address();
     assert_eq!(
-        deployed.deploy_tx_data.public.finalized.status,
+        deployed.finalized_deploy_tx().status,
         TxStatus::SucceedEntirely
     );
 
@@ -441,15 +439,10 @@ async fn replace_authority_reaches_in_block() {
     let deployed = harness
         .deploy_counter_with_dust_retry(&mut rng, counter.clone())
         .await;
-    let contract_address = deployed.deploy_tx_data.public.contract_address;
-    let original_authority = deployed
-        .deploy_tx_data
-        .private
-        .signing_key
-        .clone()
-        .verifying_key();
+    let contract_address = *deployed.contract_address();
+    let original_authority = deployed.signing_key().clone().verifying_key();
     assert_eq!(
-        deployed.deploy_tx_data.public.finalized.status,
+        deployed.finalized_deploy_tx().status,
         TxStatus::SucceedEntirely
     );
 

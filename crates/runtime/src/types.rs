@@ -135,6 +135,12 @@ impl From<&str> for CircuitId {
     }
 }
 
+impl From<&CircuitId> for CircuitId {
+    fn from(c: &CircuitId) -> Self {
+        c.clone()
+    }
+}
+
 impl From<String> for CircuitId {
     fn from(s: String) -> Self {
         Self(s)

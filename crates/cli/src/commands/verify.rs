@@ -8,7 +8,7 @@ use anyhow::{anyhow, bail, Context, Result};
 use hex::FromHex;
 use midnight_base_crypto::hash::HashOutput;
 use midnight_coin_structure::contract::ContractAddress;
-use moonproof_host::find_deployed_contract::verify_contract_state;
+use moonproof_host::verify_contract_state;
 use moonproof_host::providers::{FileSystemZkConfigProvider, IndexerPublicDataProvider, ZkConfigProvider};
 use moonproof_host::types::{CircuitId, VerifierKey};
 
