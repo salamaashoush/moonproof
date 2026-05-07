@@ -5,7 +5,11 @@
   "description": "Third-party ZK proof generation toolkit for the Midnight blockchain — desktop app, HTTP server, and Node.js SDK",
   "type": "module",
   "workspaces": [
+    "packages/runtime",
+    "packages/node",
     "packages/native-proof",
+    "packages/native-indexer",
+    "packages/native-wallet",
     "packages/sdk",
     "packages/midnight-js-provider",
     "examples/in-process",
@@ -13,10 +17,14 @@
     "examples/midnight-js-dapp"
   ],
   "scripts": {
+    "build:runtime": "cd packages/runtime && bun run build",
+    "build:runtime:wasm": "cd packages/runtime && bun run build:wasm",
+    "build:node": "cd packages/node && bun run build",
     "build:native": "cd packages/native-proof && bun run build:native",
     "build:wasm": "cd packages/native-proof && bun run build:wasm",
     "build:sdk": "cd packages/sdk && bun run build",
-    "test": "bun run test:native && bun run test:sdk",
+    "test": "bun run test:runtime && bun run test:native && bun run test:sdk",
+    "test:runtime": "cd packages/runtime && bun test",
     "test:native": "cd packages/native-proof && bun test",
     "test:sdk": "cd packages/sdk && bun test",
     "schema:indexer": "bash scripts/sync-indexer-schema.sh"

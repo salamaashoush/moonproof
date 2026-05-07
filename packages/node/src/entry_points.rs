@@ -179,9 +179,10 @@ impl DeployedFromIr {
     }
 
     /// Read raw atoms for a `Counter`-storage ledger field at
-    /// `index`. Returns the atom buffer as `Buffer[]` so the
-    /// JS-side `AtomCursor` (in `@moonproof/codegen-ts-rt`) can
-    /// walk it against the descriptor codegen-ts inlined.
+    /// `index`. Returns the atom buffer as `Buffer[]`. Legacy path —
+    /// new code should use `@moonproof/runtime`'s
+    /// `ContractStateHandle.readCounterField` which performs the
+    /// decode native-side without crossing atoms over the FFI seam.
     #[napi]
     pub async fn read_counter_atoms(&self, index: u32) -> Result<Vec<Buffer>> {
         let buf = moonproof_host::ledger_readers::read_counter_atoms(
