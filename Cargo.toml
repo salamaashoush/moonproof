@@ -257,6 +257,51 @@ midnight-proofs = "^0.7"
 midnight-curves = "^0.2"
 midnight-circuits = "^6.0"
 
+# =============================================================================
+# Release profile — size-optimized for distribution.
+#
+# Targets: `packages/runtime` (napi + wasm) ship as user-installable
+# binaries, so binary size matters more than micro-second compile-time
+# speed-ups. Settings:
+#
+# - `lto = "fat"`         link-time optimization across crates;
+#                         dead-code elimination across the dep graph.
+#                         Compile cost: ~2-3x build time vs default.
+# - `codegen-units = 1`   single codegen unit; better dead-code
+#                         elimination + inlining decisions. Sequential
+#                         compile (no parallelism in the final crate).
+# - `opt-level = "z"`     optimize for size (alternative: "s" =
+#                         size-but-keep-some-speed). Slower runtime
+#                         than "3" by ~5-15% on hot paths but reduces
+#                         binary size 30-50%.
+# - `strip = "symbols"`   drop debug symbols + unwind tables from the
+#                         emitted binary post-link.
+# - `panic = "abort"`     drop panic-unwinding tables; panics terminate.
+#                         Saves ~5-10% size. Verified `catch_unwind`
+#                         is not used as a control-flow primitive
+#                         anywhere in the workspace.
+# - `debug = false`       no embedded debug info.
+# - `incremental = false` no incremental compilation cache (max LTO).
+#
+# A `release-fast` profile preserves the cargo-default speed-tuned
+# settings for benches / latency-sensitive proof generation runs.
+# =============================================================================
+[profile.release]
+lto = "fat"
+codegen-units = 1
+opt-level = "z"
+strip = "symbols"
+panic = "abort"
+debug = false
+incremental = false
+
+[profile.release-fast]
+inherits = "release"
+opt-level = 3
+lto = "thin"
+codegen-units = 16
+panic = "unwind"
+
 [workspace.lints.rust]
 unsafe_code = "forbid"
 
