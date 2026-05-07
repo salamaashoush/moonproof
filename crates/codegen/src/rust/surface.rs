@@ -404,162 +404,90 @@ pub fn emit_private_state_alias(typed: &TypedContractIR) -> TokenStream {
 }
 
 // ---------------------------------------------------------------------------
-// Contract ZST + deploy/join free functions
+// Contract<W> — pure-compute typed wrapper around IrExecutable<W>.
+// Mirrors the upstream `compactc` TS `class Contract<PS, W>`: holds
+// witnesses + the IR-driven executor, exposes per-circuit dispatch
+// (off-chain) and constructor execution. Lifecycle (deploy / join /
+// submit / find / call-tx) is NOT emitted here — users invoke
+// `moonproof_host::deploy_contract(contract.executable(), ...)` etc.
+// directly. Keeps generated code wasm-friendly with zero host imports.
 // ---------------------------------------------------------------------------
 
 pub fn emit_contract_struct_and_methods(
     typed: &TypedContractIR,
-    runtime_ir_module_path: &str,
+    _runtime_ir_module_path: &str,
 ) -> Result<TokenStream> {
     let zst = ident(&typed.rust_struct_name());
-    let args_t = ident(&typed.args_struct_name());
-    let deployed_t = ident(&typed.deployed_struct_name());
-    let default_w = ident(&typed.default_witnesses_struct_name());
     let trait_name = ident(&typed.witnesses_trait_name());
 
     let zst_doc = format!(
-        "Typed front-end for the `{}` contract.  Carries no state \
-         itself — every call routes through the IR-driven runtime.",
+        "Typed front-end for the `{}` contract — wraps an `IrExecutable<W>` \
+         that runs circuits off-chain. Lifecycle (deploy / call / submit) \
+         lives in `moonproof_host`; pass `contract.executable()` into \
+         those host fns when you need to push state on-chain.",
         typed.contract_name,
     );
-    let _ = runtime_ir_module_path;
-    let runtime_ir_const = quote! { RUNTIME_IR_CBOR };
-    let zst_name_lit = Literal::string(&typed.contract_name);
-    let executable_builder = quote! {
-        fn build_executable<W: #trait_name>(
-            witnesses: W,
-            verifier_keys: ::std::collections::HashMap<
-                ::moonproof_runtime::types::CircuitId,
-                ::moonproof_runtime::types::VerifierKey,
-            >,
-        ) -> ::moonproof_runtime::IrResult<
-            ::std::sync::Arc<IrExecutable<W>>,
-        > {
-            let exec = IrExecutable::from_cbor_slice(#runtime_ir_const, ::std::sync::Arc::new(witnesses))?
-                .with_verifier_keys(
-                    verifier_keys
-                        .into_iter()
-                        .map(|(id, vk)| (id.as_str().to_owned(), vk))
-                        .collect(),
-                );
-            Ok(::std::sync::Arc::new(exec))
-        }
-    };
 
-    let deploy_methods = quote! {
-        impl #zst {
-            #[doc = "Deploy a fresh instance using the witness-free default."]
-            pub async fn deploy<R: Rng + CryptoRng>(
-                rng: &mut R,
-                providers: ::std::sync::Arc<ErasedProviders>,
-                args: #args_t,
-                options: DeployContractOptions,
-            ) -> ::std::result::Result<
-                #deployed_t<#default_w>,
-                ContractRuntimeError,
-            > {
-                Self::deploy_with_witnesses(rng, providers, args, #default_w, options).await
-            }
-
-            #[doc = "Deploy a fresh instance with caller-supplied witnesses."]
-            pub async fn deploy_with_witnesses<W, R>(
-                rng: &mut R,
-                providers: ::std::sync::Arc<ErasedProviders>,
-                args: #args_t,
-                witnesses: W,
-                options: DeployContractOptions,
-            ) -> ::std::result::Result<
-                #deployed_t<W>,
-                ContractRuntimeError,
-            >
-            where
-                W: #trait_name,
-                R: Rng + CryptoRng,
-            {
-                let _ = args;
-                let verifier_keys = Self::resolve_verifier_keys(providers.as_ref()).await?;
-                let exec = build_executable::<W>(witnesses, verifier_keys)
-                    .map_err(|e| ContractRuntimeError::Provider {
-                        provider: "codegen",
-                        message: format!("building IrExecutable for `{}`: {e}", #zst_name_lit),
-                    })?;
-                let deployed = deploy_contract(rng, exec.clone(), providers.clone(), options).await?;
-                Ok(#deployed_t { inner: ::std::sync::Arc::new(deployed), executable: exec, providers })
-            }
-
-            #[doc = "Connect to an already-deployed contract using witness-free default."]
-            pub async fn join<R: Rng + CryptoRng>(
-                rng: &mut R,
-                providers: ::std::sync::Arc<ErasedProviders>,
-                address: ContractAddress,
-                options: FindDeployedContractOptions,
-            ) -> ::std::result::Result<
-                #deployed_t<#default_w>,
-                ContractRuntimeError,
-            > {
-                Self::join_with_witnesses(rng, providers, address, #default_w, options).await
-            }
-
-            #[doc = "Connect to an already-deployed contract with caller-supplied witnesses."]
-            pub async fn join_with_witnesses<W, R>(
-                rng: &mut R,
-                providers: ::std::sync::Arc<ErasedProviders>,
-                address: ContractAddress,
-                witnesses: W,
-                options: FindDeployedContractOptions,
-            ) -> ::std::result::Result<
-                #deployed_t<W>,
-                ContractRuntimeError,
-            >
-            where
-                W: #trait_name,
-                R: Rng + CryptoRng,
-            {
-                let mut options = options;
-                options.contract_address = address;
-                let verifier_keys = Self::resolve_verifier_keys(providers.as_ref()).await?;
-                let exec = build_executable::<W>(witnesses, verifier_keys)
-                    .map_err(|e| ContractRuntimeError::Provider {
-                        provider: "codegen",
-                        message: format!("building IrExecutable for `{}`: {e}", #zst_name_lit),
-                    })?;
-                let found = find_deployed_contract(rng, exec.clone(), providers.clone(), options).await?;
-                let inner_deployed: RuntimeDeployedContract<W> = RuntimeDeployedContract {
-                    deploy_tx_data: found.deploy_tx_data,
-                    call_tx: found.call_tx,
-                    circuit_maintenance_tx: found.circuit_maintenance_tx,
-                    contract_maintenance_tx: found.contract_maintenance_tx,
-                };
-                Ok(#deployed_t { inner: ::std::sync::Arc::new(inner_deployed), executable: exec, providers })
-            }
-
-            async fn resolve_verifier_keys(
-                providers: &ErasedProviders,
-            ) -> ::std::result::Result<
-                ::std::collections::HashMap<
-                    ::moonproof_runtime::types::CircuitId,
-                    ::moonproof_runtime::types::VerifierKey,
-                >,
-                ContractRuntimeError,
-            > {
-                let mut out = ::std::collections::HashMap::new();
-                for circuit in PROVABLE_CIRCUITS {
-                    let id = ::moonproof_runtime::types::CircuitId::new(*circuit);
-                    let vk = providers.zk_config.get_verifier_key(&id).await?;
-                    out.insert(id, vk);
-                }
-                Ok(out)
-            }
-        }
-    };
+    let circuit_methods = emit_circuit_methods(typed)?;
 
     Ok(quote! {
         #[doc = #zst_doc]
-        pub struct #zst;
+        pub struct #zst<W: #trait_name> {
+            witnesses: ::std::sync::Arc<W>,
+            executable: ::std::sync::Arc<IrExecutable<W>>,
+        }
 
-        #executable_builder
+        impl<W: #trait_name + Clone + 'static> #zst<W> {
+            #[doc = "Construct from caller-supplied witnesses. The IR CBOR is bundled at codegen time."]
+            pub fn new(witnesses: W) -> IrResult<Self> {
+                let witnesses = ::std::sync::Arc::new(witnesses);
+                let exec = IrExecutable::from_cbor_slice(RUNTIME_IR_CBOR, witnesses.clone())?;
+                Ok(Self {
+                    witnesses,
+                    executable: ::std::sync::Arc::new(exec),
+                })
+            }
 
-        #deploy_methods
+            #[doc = "Attach verifier keys to the underlying executable."]
+            #[must_use]
+            pub fn with_verifier_keys(
+                mut self,
+                keys: ::std::collections::HashMap<CircuitId, VerifierKey>,
+            ) -> Self {
+                let exec = ::std::sync::Arc::make_mut(&mut self.executable);
+                exec.set_verifier_keys(
+                    keys.into_iter()
+                        .map(|(id, vk)| (id.as_str().to_owned(), vk))
+                        .collect(),
+                );
+                self
+            }
+
+            #[doc = "Witnesses bundle bound to this contract instance."]
+            #[must_use]
+            pub fn witnesses(&self) -> &::std::sync::Arc<W> {
+                &self.witnesses
+            }
+
+            #[doc = "Underlying IR executable. Pass into `moonproof_host::deploy_contract` / `find_deployed_contract` to drive on-chain lifecycle."]
+            #[must_use]
+            pub fn executable(&self) -> &::std::sync::Arc<IrExecutable<W>> {
+                &self.executable
+            }
+
+            #[doc = "Run the contract constructor off-chain. Returns the initial state + private state + zswap local state."]
+            pub async fn initial_state(
+                &self,
+                ctx: ConstructorContext,
+            ) -> ::std::result::Result<
+                ::moonproof_runtime::executable::InitializeResult,
+                ContractRuntimeError,
+            > {
+                self.executable.initialize(ctx, RuntimeValue::Null).await
+            }
+
+            #circuit_methods
+        }
     })
 }
 
@@ -606,83 +534,15 @@ pub fn emit_const_block(typed: &TypedContractIR) -> TokenStream {
 }
 
 // ---------------------------------------------------------------------------
-// Deployed handle + circuit methods + ledger reader
+// Per-circuit dispatch — emitted as methods on `Contract<W>`. Each one
+// runs the named circuit OFF-CHAIN via `IrExecutable::execute_circuit`
+// and returns the runtime's `ExecuteCircuitResult` (transcripts +
+// next state). Lifecycle wrappers (deploy / call-tx / submit) live in
+// `moonproof_host` — users call those directly with
+// `contract.executable()` when they want on-chain effects.
 // ---------------------------------------------------------------------------
 
-pub fn emit_deployed_handle(typed: &TypedContractIR) -> Result<TokenStream> {
-    let zst = ident(&typed.rust_struct_name());
-    let deployed = ident(&typed.deployed_struct_name());
-    let trait_name = ident(&typed.witnesses_trait_name());
-    let ledger = ident(&typed.ledger_struct_name());
-
-    let deployed_doc = format!(
-        "Typed handle to a deployed `{}` instance.  Returned by both \
-         deploy and join paths.",
-        typed.contract_name
-    );
-
-    let circuit_methods = emit_circuit_methods(typed)?;
-    let ledger_section = emit_ledger_reader(typed)?;
-
-    Ok(quote! {
-        #[doc = #deployed_doc]
-        pub struct #deployed<W: #trait_name> {
-            inner: ::std::sync::Arc<RuntimeDeployedContract<W>>,
-            executable: ::std::sync::Arc<IrExecutable<W>>,
-            providers: ::std::sync::Arc<ErasedProviders>,
-        }
-
-        impl<W: #trait_name> #deployed<W> {
-            #[doc = "Address this handle is bound to."]
-            #[must_use]
-            pub fn address(&self) -> &ContractAddress {
-                self.inner.contract_address()
-            }
-
-            #[doc = "Underlying providers bundle (for advanced use cases)."]
-            #[must_use]
-            pub fn providers(&self) -> &::std::sync::Arc<ErasedProviders> {
-                &self.providers
-            }
-
-            #[doc = "Underlying IR executable (for advanced use cases)."]
-            #[must_use]
-            pub fn executable(&self) -> &::std::sync::Arc<IrExecutable<W>> {
-                &self.executable
-            }
-
-            #[doc = "Typed read-only view over the contract's ledger fields."]
-            #[must_use]
-            pub fn ledger(&self) -> #ledger<'_, W> {
-                #ledger { handle: self }
-            }
-
-            #circuit_methods
-        }
-
-        #ledger_section
-
-        // Allow callers to convert into the runtime's plain
-        // DeployedContract<W> when they need the lower-level surface.
-        impl<W: #trait_name> ::std::ops::Deref for #deployed<W> {
-            type Target = RuntimeDeployedContract<W>;
-            fn deref(&self) -> &Self::Target {
-                &self.inner
-            }
-        }
-
-        // Marker — keeps the contract ZST uncallable but reachable
-        // for type-level uses (e.g. trait bounds).
-        impl ::std::convert::AsRef<()> for #zst {
-            fn as_ref(&self) -> &() { &() }
-        }
-    })
-}
-
 fn emit_circuit_methods(typed: &TypedContractIR) -> Result<TokenStream> {
-    let trait_name = ident(&typed.witnesses_trait_name());
-    let _ = trait_name; // referenced via outer impl block; avoid unused warning here.
-
     let mut methods = Vec::new();
     for c in &typed.runtime_ir.circuits {
         if !c.exported || !c.proof {
@@ -711,10 +571,6 @@ fn emit_one_circuit_method(c: &CircuitBody, typed: &TypedContractIR) -> Result<T
     }
     let _ = typed;
 
-    // Args shape:
-    // - 0-arg circuits → RuntimeValue::Null
-    // - 1-arg circuits → the single encoded value
-    // - N-arg circuits → RuntimeValue::Array of positional encodings
     let args_expr: TokenStream = match c.arguments.len() {
         0 => quote! { ::moonproof_runtime_ir::RuntimeValue::Null },
         1 => {
@@ -727,34 +583,40 @@ fn emit_one_circuit_method(c: &CircuitBody, typed: &TypedContractIR) -> Result<T
     };
 
     let doc = format!(
-        "Call the `{}` circuit.  Routes through the IR-driven \
-         runtime and returns the finalized call-tx data.",
-        c.name
+        "Run the `{}` circuit off-chain. Returns the transcripts + \
+         next-state bundle the host's call-tx pipeline will consume \
+         when it builds an UnprovenCallTx. Pure compute — no providers, \
+         no network.",
+        c.name,
     );
 
     Ok(quote! {
         #[doc = #doc]
-        pub async fn #method<R: Rng + CryptoRng>(
+        pub async fn #method(
             &self,
-            rng: &mut R,
+            ctx: CircuitCallContext,
             #( #params, )*
-            options: CallOptions<::moonproof_runtime_ir::RuntimeValue>,
         ) -> ::std::result::Result<
-            FinalizedCallTxData<::moonproof_runtime_ir::RuntimeValue, ::moonproof_runtime_ir::RuntimeValue>,
+            ::moonproof_runtime::executable::ExecuteCircuitResult,
             ContractRuntimeError,
         > {
             let args_value = #args_expr;
-            self.inner
-                .call_tx
-                .call(rng, &CircuitId::new(#circuit_id_lit), args_value, options)
+            self.executable
+                .execute_circuit(#circuit_id_lit, ctx, args_value)
                 .await
         }
     })
 }
 
-fn emit_ledger_reader(typed: &TypedContractIR) -> Result<TokenStream> {
+/// Emit the upstream-shape sync ledger view: a `Ledger<'a>` struct
+/// holding `(state, executable_for_schema)` + per-field sync getters,
+/// and a `pub fn ledger(state, executable) -> Ledger` free function.
+///
+/// Mirrors compactc TS's `function ledger(state)` exactly — the
+/// caller has already fetched the `ContractState` (via the indexer
+/// or a local deploy), this just decodes typed views off it.
+pub fn emit_ledger_reader(typed: &TypedContractIR) -> Result<TokenStream> {
     let ledger_name = ident(&typed.ledger_struct_name());
-    let deployed = ident(&typed.deployed_struct_name());
     let trait_name = ident(&typed.witnesses_trait_name());
 
     let mut field_methods = Vec::new();
@@ -763,18 +625,34 @@ fn emit_ledger_reader(typed: &TypedContractIR) -> Result<TokenStream> {
     }
 
     let doc = format!(
-        "Typed read-only view over the `{}` contract's ledger fields.",
+        "Typed read-only view over the `{}` contract's ledger fields. \
+         Constructed via [`ledger`] from a `ContractState` already \
+         fetched by the caller.",
+        typed.contract_name,
+    );
+    let fn_doc = format!(
+        "Decode the on-chain `ContractState` of the `{}` contract into a \
+         typed read-only view. Pure compute — no providers, no network.",
         typed.contract_name,
     );
 
     Ok(quote! {
         #[doc = #doc]
         pub struct #ledger_name<'a, W: #trait_name> {
-            handle: &'a #deployed<W>,
+            state: &'a ContractState<InMemoryDB>,
+            executable: ::std::sync::Arc<IrExecutable<W>>,
         }
 
         impl<'a, W: #trait_name> #ledger_name<'a, W> {
             #( #field_methods )*
+        }
+
+        #[doc = #fn_doc]
+        pub fn ledger<'a, W: #trait_name>(
+            state: &'a ContractState<InMemoryDB>,
+            executable: ::std::sync::Arc<IrExecutable<W>>,
+        ) -> #ledger_name<'a, W> {
+            #ledger_name { state, executable }
         }
     })
 }
@@ -788,35 +666,37 @@ fn emit_one_ledger_field(
     let storage = parse_storage_kind(&f.storage);
     let idx_lit = Literal::usize_unsuffixed(index);
     let field_lit = Literal::string(&f.name);
+    let storage_lit = Literal::string(&storage);
     let doc = format!(
-        "Read the `{}` ledger field.  Storage shape: `{}`.",
-        f.name, storage
+        "Read the `{}` ledger field. Storage shape: `{}`.",
+        f.name, storage,
     );
 
-    let provider_call = quote! {
-        self.handle.providers.as_ref(),
-        self.handle.address(),
-        #idx_lit,
-    };
     let wrap_decode_err = quote! {
         |e| ContractRuntimeError::Provider {
             provider: "codegen-rust",
             message: format!("decoding ledger field `{}`: {e}", #field_lit),
         }
     };
-
     let wrap_proj_err = quote! {
         |e: ::moonproof_runtime_ir::value::ValueProjectionError| ContractRuntimeError::Provider {
             provider: "codegen-rust",
             message: format!("projecting ledger field `{}`: {e}", #field_lit),
         }
     };
+    let wrap_field_err = quote! {
+        |e| ContractRuntimeError::Provider {
+            provider: "codegen-rust",
+            message: format!("fetching ledger field `{}` (storage `{}`): {e}", #field_lit, #storage_lit),
+        }
+    };
 
     match storage.as_str() {
         "Counter" => Ok(quote! {
             #[doc = #doc]
-            pub async fn #name(&self) -> ::std::result::Result<u64, ContractRuntimeError> {
-                let buf = ledger_readers::read_counter_atoms(#provider_call).await?;
+            pub fn #name(&self) -> ::std::result::Result<u64, ContractRuntimeError> {
+                let cell = ledger::field_at(self.state, #idx_lit).map_err(#wrap_field_err)?;
+                let buf = ledger::counter_atoms(&cell).map_err(#wrap_field_err)?;
                 let v = walker::walk_counter(&buf).map_err(#wrap_decode_err)?;
                 <u64 as ::std::convert::TryFrom<RuntimeValue>>::try_from(v).map_err(#wrap_proj_err)
             }
@@ -827,11 +707,11 @@ fn emit_one_ledger_field(
             let proj = project_call(&descriptor)?;
             Ok(quote! {
                 #[doc = #doc]
-                pub async fn #name(&self) -> ::std::result::Result<#ty, ContractRuntimeError> {
-                    let buf = ledger_readers::read_cell_atoms(#provider_call).await?;
-                    // Pre-parsed schema from IrExecutable — zero serde_json reparse on the hot path.
+                pub fn #name(&self) -> ::std::result::Result<#ty, ContractRuntimeError> {
+                    let cell = ledger::field_at(self.state, #idx_lit).map_err(#wrap_field_err)?;
+                    let buf = ledger::cell_atoms(&cell).map_err(#wrap_field_err)?;
                     let __desc: &::moonproof_runtime_ir::ir::TypeDescriptor =
-                        match self.handle.executable.ledger_schema(#idx_lit) {
+                        match self.executable.ledger_schema(#idx_lit) {
                             Some(::moonproof_runtime::ir_executable::LedgerFieldSchema::Cell { of }) => of,
                             other => return Err(ContractRuntimeError::Provider {
                                 provider: "codegen-rust",
@@ -855,15 +735,16 @@ fn emit_one_ledger_field(
             let val_proj = project_call(&val_desc)?;
             Ok(quote! {
                 #[doc = #doc]
-                pub async fn #name(
+                pub fn #name(
                     &self,
                 ) -> ::std::result::Result<
                     compact_rt::CompactMap<#key_ty, #val_ty>,
                     ContractRuntimeError,
                 > {
-                    let entries = ledger_readers::read_map_atoms(#provider_call).await?;
+                    let cell = ledger::field_at(self.state, #idx_lit).map_err(#wrap_field_err)?;
+                    let entries = ledger::map_entries(&cell).map_err(#wrap_field_err)?;
                     let (__key_desc, __val_desc): (&::moonproof_runtime_ir::ir::TypeDescriptor, &::moonproof_runtime_ir::ir::TypeDescriptor) =
-                        match self.handle.executable.ledger_schema(#idx_lit) {
+                        match self.executable.ledger_schema(#idx_lit) {
                             Some(::moonproof_runtime::ir_executable::LedgerFieldSchema::Map { key, value }) => (key, value),
                             other => return Err(ContractRuntimeError::Provider {
                                 provider: "codegen-rust",
@@ -896,15 +777,16 @@ fn emit_one_ledger_field(
             let proj = project_call(&descriptor)?;
             Ok(quote! {
                 #[doc = #doc]
-                pub async fn #name(
+                pub fn #name(
                     &self,
                 ) -> ::std::result::Result<
                     compact_rt::CompactSet<#ty>,
                     ContractRuntimeError,
                 > {
-                    let entries = ledger_readers::read_set_atoms(#provider_call).await?;
+                    let cell = ledger::field_at(self.state, #idx_lit).map_err(#wrap_field_err)?;
+                    let entries = ledger::set_entries(&cell).map_err(#wrap_field_err)?;
                     let __desc: &::moonproof_runtime_ir::ir::TypeDescriptor =
-                        match self.handle.executable.ledger_schema(#idx_lit) {
+                        match self.executable.ledger_schema(#idx_lit) {
                             Some(::moonproof_runtime::ir_executable::LedgerFieldSchema::Set { of }) => of,
                             other => return Err(ContractRuntimeError::Provider {
                                 provider: "codegen-rust",
@@ -929,15 +811,16 @@ fn emit_one_ledger_field(
             let proj = project_call(&descriptor)?;
             Ok(quote! {
                 #[doc = #doc]
-                pub async fn #name(
+                pub fn #name(
                     &self,
                 ) -> ::std::result::Result<
                     compact_rt::CompactList<#ty>,
                     ContractRuntimeError,
                 > {
-                    let entries = ledger_readers::read_list_atoms(#provider_call).await?;
+                    let cell = ledger::field_at(self.state, #idx_lit).map_err(#wrap_field_err)?;
+                    let entries = ledger::list_entries(&cell).map_err(#wrap_field_err)?;
                     let __desc: &::moonproof_runtime_ir::ir::TypeDescriptor =
-                        match self.handle.executable.ledger_schema(#idx_lit) {
+                        match self.executable.ledger_schema(#idx_lit) {
                             Some(::moonproof_runtime::ir_executable::LedgerFieldSchema::List { of }) => of,
                             other => return Err(ContractRuntimeError::Provider {
                                 provider: "codegen-rust",
@@ -958,35 +841,37 @@ fn emit_one_ledger_field(
         }
         "MerkleTree" => Ok(quote! {
             #[doc = #doc]
-            pub async fn #name(
+            pub fn #name(
                 &self,
             ) -> ::std::result::Result<
                 compact_rt::CompactMerkleTreeView,
                 ContractRuntimeError,
             > {
-                let snap = ledger_readers::read_merkle_tree_atoms(#provider_call).await?;
+                let cell = ledger::field_at(self.state, #idx_lit).map_err(#wrap_field_err)?;
+                let snap = ledger::merkle_tree_snapshot(&cell).map_err(#wrap_field_err)?;
                 Ok(compact_rt::CompactMerkleTreeView {
-                    root: snap.root.clone(),
+                    root: snap.root,
                     height: snap.height,
                 })
             }
         }),
         "HistoricMerkleTree" => Ok(quote! {
             #[doc = #doc]
-            pub async fn #name(
+            pub fn #name(
                 &self,
             ) -> ::std::result::Result<
                 compact_rt::CompactHistoricMerkleTreeView,
                 ContractRuntimeError,
             > {
-                let snap = ledger_readers::read_historic_merkle_tree_atoms(#provider_call).await?;
-                let history = snap.history.iter().map(|s| compact_rt::CompactMerkleTreeView {
-                    root: s.root.clone(),
+                let cell = ledger::field_at(self.state, #idx_lit).map_err(#wrap_field_err)?;
+                let snap = ledger::historic_merkle_tree_snapshot(&cell).map_err(#wrap_field_err)?;
+                let history = snap.history.into_iter().map(|s| compact_rt::CompactMerkleTreeView {
+                    root: s.root,
                     height: s.height,
                 }).collect();
                 Ok(compact_rt::CompactHistoricMerkleTreeView {
                     live: compact_rt::CompactMerkleTreeView {
-                        root: snap.live.root.clone(),
+                        root: snap.live.root,
                         height: snap.live.height,
                     },
                     history,

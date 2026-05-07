@@ -43,7 +43,7 @@ pub fn emit(typed: &TypedContractIR) -> Result<EmittedContract> {
     let mock_w = surface::emit_mock_witnesses(typed);
     let private_state = surface::emit_private_state_alias(typed);
     let zst_block = surface::emit_contract_struct_and_methods(typed, "")?;
-    let deployed = surface::emit_deployed_handle(typed)?;
+    let ledger_view = surface::emit_ledger_reader(typed)?;
 
     // Everything generated lives inside `mod <contract>_impl { ... }`
     // and is re-exported via a glob `pub use`. Reasons:
@@ -74,7 +74,7 @@ pub fn emit(typed: &TypedContractIR) -> Result<EmittedContract> {
             #mock_w
 
             #zst_block
-            #deployed
+            #ledger_view
         }
         #[allow(unused_imports)]
         pub use #inner_mod_ident::*;

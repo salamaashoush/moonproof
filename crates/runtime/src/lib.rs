@@ -60,3 +60,9 @@ pub use ir_executable::{IrExecutable, LedgerFieldSchema};
 pub use state::{contract_address_to_hex, ContractRuntimeState};
 
 pub use zswap_local::{CompactZswapLocalState, CompactZswapOutput};
+
+// Re-export the storage-bound midnight types codegen-emitted code
+// reaches for so generated user crates only need a `moonproof-runtime`
+// dep, not direct deps on midnight crates.
+pub use midnight_onchain_runtime::state::ContractState;
+pub use midnight_storage::db::InMemoryDB;

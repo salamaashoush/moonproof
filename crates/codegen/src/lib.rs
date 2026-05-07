@@ -117,7 +117,7 @@ mod tests {
     fn counter_emits_clean_rust_source() {
         let typed = load_typed_contract_ir("counter", &fixture_dir("counter")).unwrap();
         let out = emit(&typed, Lang::Rust).unwrap();
-        assert!(out.source.contains("pub struct Counter;"));
+        assert!(out.source.contains("pub struct Counter<W: CounterWitnesses>"));
         assert!(out.source.contains("pub struct CounterArgs"));
         assert!(out.source.contains("pub trait CounterWitnesses"));
         assert!(out.source.contains("pub struct DefaultCounterWitnesses"));
@@ -127,11 +127,18 @@ mod tests {
         assert!(out.source.contains("pub fn with_const"));
         assert!(out.source.contains("pub fn with_fallback"));
         assert!(out.source.contains("pub type CounterPrivateState = ();"));
-        assert!(out.source.contains("pub struct DeployedCounter"));
+        assert!(out.source.contains("pub fn ledger<"));
         assert!(out.source.contains("pub struct CounterLedger"));
         assert!(out.source.contains("pub async fn increment"));
-        assert!(out.source.contains("pub async fn round"));
+        assert!(out.source.contains("pub fn round"));
         assert!(out.source.contains("PROVABLE_CIRCUITS"));
+        // Generated code must NOT pull in moonproof_host as a dep —
+        // pure compute only, mirrors upstream compactc TS emit. Doc
+        // comments may mention host (as guidance for the caller); the
+        // load-bearing check is that no `use ::moonproof_host` import
+        // and no `::moonproof_host::` path expression appears.
+        assert!(!out.source.contains("use ::moonproof_host"));
+        assert!(!out.source.contains("::moonproof_host::"));
     }
 
     #[test]

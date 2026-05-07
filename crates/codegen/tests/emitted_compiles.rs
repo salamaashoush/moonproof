@@ -38,10 +38,14 @@ fn check_one(name: &str) {
     let workspace = workspace_root();
     let runtime_path = workspace.join("crates/runtime");
     let runtime_ir_path = workspace.join("crates/runtime-ir");
-    let host_path = workspace.join("crates/host");
 
     std::fs::create_dir_all(crate_dir.join("src")).unwrap();
 
+    // Generated code depends on `moonproof-runtime` + `moonproof-runtime-ir`
+    // ONLY — no host dep. That's the load-bearing invariant: emit
+    // mirrors upstream compactc TS (pure compute Contract + circuits +
+    // initial_state + ledger). Lifecycle (deploy/call/submit) lives in
+    // moonproof-host and is invoked by the user with `contract.executable()`.
     let cargo_toml = format!(
         r#"[package]
 name = "emit_{name}"
@@ -52,17 +56,13 @@ publish = false
 [dependencies]
 moonproof-runtime = {{ path = "{rt}" }}
 moonproof-runtime-ir = {{ path = "{rt_ir}" }}
-moonproof-host = {{ path = "{host}" }}
 serde = {{ version = "1", features = ["derive"] }}
 serde_json = "1"
-rand = "0.8"
-tokio = {{ version = "1", features = ["full"] }}
 
 [workspace]
 "#,
         rt = runtime_path.display(),
         rt_ir = runtime_ir_path.display(),
-        host = host_path.display(),
     );
     std::fs::write(crate_dir.join("Cargo.toml"), cargo_toml).unwrap();
 

@@ -5,8 +5,10 @@ edition = "2021"
 build = "build.rs"
 
 [dependencies]
+# Generated contract code depends on the wasm-friendly runtime only —
+# matches upstream compactc TS emit. Host orchestration (deploy / call /
+# submit) lives in `moonproof-host` and is invoked by user code.
 moonproof-runtime = {{dep_runtime}}
-moonproof-host = {{dep_host}}
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 rand = "0.8"
@@ -16,6 +18,9 @@ tokio = { version = "1", features = ["full"] }
 moonproof-codegen-build = {{dep_codegen_build}}
 
 [dev-dependencies]
+# Node-side host orchestration — used by integration tests that
+# exercise providers / circuit simulation against a real ledger.
+moonproof-host = {{dep_host}}
 # Layer-2 simulator: drive circuits in-process, no docker, no proving.
 # Used by tests/circuit_simulation.rs.
 moonproof-simulator = {{dep_simulator}}

@@ -14,7 +14,7 @@
 //! [`moonproof_runtime_ir::RuntimeValue`].
 
 use midnight_base_crypto::fab::{AlignedValue, ValueAtom};
-use midnight_onchain_runtime::state::StateValue;
+use midnight_onchain_runtime::state::{ContractState, StateValue};
 use midnight_storage::db::InMemoryDB;
 use midnight_storage::Storable;
 use midnight_transient_crypto::merkle_tree::MerkleTree;
@@ -109,6 +109,166 @@ pub fn merkle_root_bytes<A: Storable<InMemoryDB>>(
     match tree.root() {
         Some(d) => d.0.as_le_bytes().to_vec(),
         None => Vec::new(),
+    }
+}
+
+/// Pull the cell at `index` from the contract's root state array.
+///
+/// Pure-compute helper used by codegen-emitted ledger views: the
+/// caller hands in a ContractState already fetched from the indexer
+/// (or built locally), and this returns a clone of the inline
+/// StateValue at that index.
+pub fn field_at(state: &ContractState<InMemoryDB>, index: usize) -> Result<StateValue<InMemoryDB>> {
+    match state.data.get_ref() {
+        StateValue::Array(arr) => {
+            let len = arr.len();
+            arr.get(index).map(|sp| (*sp).clone()).ok_or_else(|| {
+                ContractRuntimeError::Provider {
+                    provider: "runtime::ledger",
+                    message: format!(
+                        "ledger field index {index} out of range (state has {len} elements)"
+                    ),
+                }
+            })
+        }
+        other => Err(ContractRuntimeError::Provider {
+            provider: "runtime::ledger",
+            message: format!("expected ledger root to be StateValue::Array, got {other:?}"),
+        }),
+    }
+}
+
+/// Decode a `Counter`-storage cell into its [`AtomBuffer`].
+pub fn counter_atoms(sv: &StateValue<InMemoryDB>) -> Result<AtomBuffer> {
+    match sv {
+        StateValue::Cell(av) => Ok(AtomBuffer::from_aligned(&**av)),
+        other => Err(ContractRuntimeError::Provider {
+            provider: "runtime::ledger",
+            message: format!("expected Counter cell, got {other:?}"),
+        }),
+    }
+}
+
+/// Decode a `Cell<T>`-storage cell into its [`AtomBuffer`].
+pub fn cell_atoms(sv: &StateValue<InMemoryDB>) -> Result<AtomBuffer> {
+    match sv {
+        StateValue::Cell(av) => Ok(AtomBuffer::from_aligned(&**av)),
+        other => Err(ContractRuntimeError::Provider {
+            provider: "runtime::ledger",
+            message: format!("expected Cell, got {other:?}"),
+        }),
+    }
+}
+
+/// Decode a `Map<K, V>`-storage cell into one entry per stored key.
+pub fn map_entries(sv: &StateValue<InMemoryDB>) -> Result<Vec<(AtomBuffer, AtomBuffer)>> {
+    let StateValue::Map(map) = sv else {
+        return Err(ContractRuntimeError::Provider {
+            provider: "runtime::ledger",
+            message: format!("expected Map, got {sv:?}"),
+        });
+    };
+    let mut out = Vec::with_capacity(map.size());
+    for entry in map.iter() {
+        let (k_sp, v_sp) = &*entry;
+        out.push((AtomBuffer::from_aligned(&**k_sp), AtomBuffer::from_inline(&v_sp)?));
+    }
+    Ok(out)
+}
+
+/// Decode a `Set<T>`-storage cell into one entry per element.
+pub fn set_entries(sv: &StateValue<InMemoryDB>) -> Result<Vec<AtomBuffer>> {
+    let StateValue::Map(map) = sv else {
+        return Err(ContractRuntimeError::Provider {
+            provider: "runtime::ledger",
+            message: format!("expected Set, got {sv:?}"),
+        });
+    };
+    let mut out = Vec::with_capacity(map.size());
+    for entry in map.iter() {
+        let (k_sp, _) = &*entry;
+        out.push(AtomBuffer::from_aligned(&**k_sp));
+    }
+    Ok(out)
+}
+
+/// Decode a `List<T>`-storage cell into one entry per slot.
+pub fn list_entries(sv: &StateValue<InMemoryDB>) -> Result<Vec<AtomBuffer>> {
+    let StateValue::Array(arr) = sv else {
+        return Err(ContractRuntimeError::Provider {
+            provider: "runtime::ledger",
+            message: format!("expected List, got {sv:?}"),
+        });
+    };
+    let mut out = Vec::with_capacity(arr.len() as usize);
+    for item in arr.iter() {
+        out.push(AtomBuffer::from_inline(&item)?);
+    }
+    Ok(out)
+}
+
+/// Decode a `MerkleTree<depth, T>`-storage cell into its snapshot.
+pub fn merkle_tree_snapshot(sv: &StateValue<InMemoryDB>) -> Result<MerkleTreeSnapshot> {
+    let StateValue::BoundedMerkleTree(tree) = sv else {
+        return Err(ContractRuntimeError::Provider {
+            provider: "runtime::ledger",
+            message: format!("expected MerkleTree, got {sv:?}"),
+        });
+    };
+    Ok(MerkleTreeSnapshot {
+        root: merkle_root_bytes(tree),
+        height: tree.height(),
+    })
+}
+
+/// Decode a `HistoricMerkleTree<depth, T>`-storage cell into its snapshot.
+pub fn historic_merkle_tree_snapshot(
+    sv: &StateValue<InMemoryDB>,
+) -> Result<HistoricMerkleTreeSnapshot> {
+    match sv {
+        StateValue::BoundedMerkleTree(mt) => Ok(HistoricMerkleTreeSnapshot {
+            live: MerkleTreeSnapshot {
+                root: merkle_root_bytes(mt),
+                height: mt.height(),
+            },
+            history: Vec::new(),
+        }),
+        StateValue::Array(arr) => {
+            let live_sp = arr.get(0).ok_or_else(|| ContractRuntimeError::Provider {
+                provider: "runtime::ledger",
+                message: "HistoricMerkleTree array empty".to_owned(),
+            })?;
+            let live = match &*live_sp {
+                StateValue::BoundedMerkleTree(mt) => MerkleTreeSnapshot {
+                    root: merkle_root_bytes(mt),
+                    height: mt.height(),
+                },
+                other => {
+                    return Err(ContractRuntimeError::Provider {
+                        provider: "runtime::ledger",
+                        message: format!(
+                            "HistoricMerkleTree slot 0 was not a MerkleTree: {other:?}"
+                        ),
+                    });
+                }
+            };
+            let mut history = Vec::new();
+            for i in 1..arr.len() {
+                if let Some(slot) = arr.get(i) {
+                    if let StateValue::BoundedMerkleTree(mt) = &*slot {
+                        history.push(MerkleTreeSnapshot {
+                            root: merkle_root_bytes(mt),
+                            height: mt.height(),
+                        });
+                    }
+                }
+            }
+            Ok(HistoricMerkleTreeSnapshot { live, history })
+        }
+        other => Err(ContractRuntimeError::Provider {
+            provider: "runtime::ledger",
+            message: format!("expected HistoricMerkleTree, got {other:?}"),
+        }),
     }
 }
 

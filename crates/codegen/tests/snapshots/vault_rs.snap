@@ -9,22 +9,15 @@ assertion_line: 26
 ///Do not edit by hand. Re-run `moonproof codegen` after compactc.
 #[allow(clippy::all, clippy::pedantic, non_snake_case, non_camel_case_types, dead_code)]
 mod vault_impl {
-    use ::moonproof_host::{
-        deploy_contract, find_deployed_contract, DeployContractOptions,
-        FindDeployedContractOptions, DeployedContract as RuntimeDeployedContract,
-        ContractRuntimeError, CallOptions,
-    };
     use ::moonproof_runtime::IrExecutable;
-    use ::moonproof_host::providers::ErasedProviders;
-    use ::moonproof_runtime::types::{CircuitId, ContractAddress};
-    use ::moonproof_host::tx_model::FinalizedCallTxData;
+    use ::moonproof_runtime::types::{CircuitId, VerifierKey};
+    use ::moonproof_runtime::executable::{CircuitCallContext, ConstructorContext};
     use ::moonproof_runtime::witnesses::Witnesses as RuntimeWitnesses;
     use ::moonproof_runtime::ledger;
-    use ::moonproof_host::ledger_readers;
     use ::moonproof_runtime::compact_types as compact_rt;
     use ::moonproof_runtime::walker;
+    use ::moonproof_runtime::{ContractRuntimeError, ContractState, InMemoryDB, IrResult};
     use ::moonproof_runtime_ir::value::RuntimeValue;
-    use ::rand::{Rng, CryptoRng};
     ///Embedded runtime-ir CBOR for the `vault` contract — loaded by every deploy / join call so generated code is self-contained at runtime.
     const RUNTIME_IR_CBOR: &[u8] = include_bytes!("vault.runtime-ir.cbor");
     ///Provable circuit names (the `register-operations` list from runtime-ir.cbor).
@@ -1078,188 +1071,63 @@ mod vault_impl {
             )
         }
     }
-    ///Typed front-end for the `vault` contract.  Carries no state itself — every call routes through the IR-driven runtime.
-    pub struct Vault;
-    fn build_executable<W: VaultWitnesses>(
-        witnesses: W,
-        verifier_keys: ::std::collections::HashMap<
-            ::moonproof_runtime::types::CircuitId,
-            ::moonproof_runtime::types::VerifierKey,
-        >,
-    ) -> ::moonproof_runtime::IrResult<::std::sync::Arc<IrExecutable<W>>> {
-        let exec = IrExecutable::from_cbor_slice(
-                RUNTIME_IR_CBOR,
-                ::std::sync::Arc::new(witnesses),
-            )?
-            .with_verifier_keys(
-                verifier_keys
-                    .into_iter()
-                    .map(|(id, vk)| (id.as_str().to_owned(), vk))
-                    .collect(),
-            );
-        Ok(::std::sync::Arc::new(exec))
-    }
-    impl Vault {
-        ///Deploy a fresh instance using the witness-free default.
-        pub async fn deploy<R: Rng + CryptoRng>(
-            rng: &mut R,
-            providers: ::std::sync::Arc<ErasedProviders>,
-            args: VaultArgs,
-            options: DeployContractOptions,
-        ) -> ::std::result::Result<
-            DeployedVault<DefaultVaultWitnesses>,
-            ContractRuntimeError,
-        > {
-            Self::deploy_with_witnesses(
-                    rng,
-                    providers,
-                    args,
-                    DefaultVaultWitnesses,
-                    options,
-                )
-                .await
-        }
-        ///Deploy a fresh instance with caller-supplied witnesses.
-        pub async fn deploy_with_witnesses<W, R>(
-            rng: &mut R,
-            providers: ::std::sync::Arc<ErasedProviders>,
-            args: VaultArgs,
-            witnesses: W,
-            options: DeployContractOptions,
-        ) -> ::std::result::Result<DeployedVault<W>, ContractRuntimeError>
-        where
-            W: VaultWitnesses,
-            R: Rng + CryptoRng,
-        {
-            let _ = args;
-            let verifier_keys = Self::resolve_verifier_keys(providers.as_ref()).await?;
-            let exec = build_executable::<W>(witnesses, verifier_keys)
-                .map_err(|e| ContractRuntimeError::Provider {
-                    provider: "codegen",
-                    message: format!("building IrExecutable for `{}`: {e}", "vault"),
-                })?;
-            let deployed = deploy_contract(rng, exec.clone(), providers.clone(), options)
-                .await?;
-            Ok(DeployedVault {
-                inner: ::std::sync::Arc::new(deployed),
-                executable: exec,
-                providers,
-            })
-        }
-        ///Connect to an already-deployed contract using witness-free default.
-        pub async fn join<R: Rng + CryptoRng>(
-            rng: &mut R,
-            providers: ::std::sync::Arc<ErasedProviders>,
-            address: ContractAddress,
-            options: FindDeployedContractOptions,
-        ) -> ::std::result::Result<
-            DeployedVault<DefaultVaultWitnesses>,
-            ContractRuntimeError,
-        > {
-            Self::join_with_witnesses(
-                    rng,
-                    providers,
-                    address,
-                    DefaultVaultWitnesses,
-                    options,
-                )
-                .await
-        }
-        ///Connect to an already-deployed contract with caller-supplied witnesses.
-        pub async fn join_with_witnesses<W, R>(
-            rng: &mut R,
-            providers: ::std::sync::Arc<ErasedProviders>,
-            address: ContractAddress,
-            witnesses: W,
-            options: FindDeployedContractOptions,
-        ) -> ::std::result::Result<DeployedVault<W>, ContractRuntimeError>
-        where
-            W: VaultWitnesses,
-            R: Rng + CryptoRng,
-        {
-            let mut options = options;
-            options.contract_address = address;
-            let verifier_keys = Self::resolve_verifier_keys(providers.as_ref()).await?;
-            let exec = build_executable::<W>(witnesses, verifier_keys)
-                .map_err(|e| ContractRuntimeError::Provider {
-                    provider: "codegen",
-                    message: format!("building IrExecutable for `{}`: {e}", "vault"),
-                })?;
-            let found = find_deployed_contract(
-                    rng,
-                    exec.clone(),
-                    providers.clone(),
-                    options,
-                )
-                .await?;
-            let inner_deployed: RuntimeDeployedContract<W> = RuntimeDeployedContract {
-                deploy_tx_data: found.deploy_tx_data,
-                call_tx: found.call_tx,
-                circuit_maintenance_tx: found.circuit_maintenance_tx,
-                contract_maintenance_tx: found.contract_maintenance_tx,
-            };
-            Ok(DeployedVault {
-                inner: ::std::sync::Arc::new(inner_deployed),
-                executable: exec,
-                providers,
-            })
-        }
-        async fn resolve_verifier_keys(
-            providers: &ErasedProviders,
-        ) -> ::std::result::Result<
-            ::std::collections::HashMap<
-                ::moonproof_runtime::types::CircuitId,
-                ::moonproof_runtime::types::VerifierKey,
-            >,
-            ContractRuntimeError,
-        > {
-            let mut out = ::std::collections::HashMap::new();
-            for circuit in PROVABLE_CIRCUITS {
-                let id = ::moonproof_runtime::types::CircuitId::new(*circuit);
-                let vk = providers.zk_config.get_verifier_key(&id).await?;
-                out.insert(id, vk);
-            }
-            Ok(out)
-        }
-    }
-    ///Typed handle to a deployed `vault` instance.  Returned by both deploy and join paths.
-    pub struct DeployedVault<W: VaultWitnesses> {
-        inner: ::std::sync::Arc<RuntimeDeployedContract<W>>,
+    ///Typed front-end for the `vault` contract — wraps an `IrExecutable<W>` that runs circuits off-chain. Lifecycle (deploy / call / submit) lives in `moonproof_host`; pass `contract.executable()` into those host fns when you need to push state on-chain.
+    pub struct Vault<W: VaultWitnesses> {
+        witnesses: ::std::sync::Arc<W>,
         executable: ::std::sync::Arc<IrExecutable<W>>,
-        providers: ::std::sync::Arc<ErasedProviders>,
     }
-    impl<W: VaultWitnesses> DeployedVault<W> {
-        ///Address this handle is bound to.
-        #[must_use]
-        pub fn address(&self) -> &ContractAddress {
-            self.inner.contract_address()
+    impl<W: VaultWitnesses + Clone + 'static> Vault<W> {
+        ///Construct from caller-supplied witnesses. The IR CBOR is bundled at codegen time.
+        pub fn new(witnesses: W) -> IrResult<Self> {
+            let witnesses = ::std::sync::Arc::new(witnesses);
+            let exec = IrExecutable::from_cbor_slice(
+                RUNTIME_IR_CBOR,
+                witnesses.clone(),
+            )?;
+            Ok(Self {
+                witnesses,
+                executable: ::std::sync::Arc::new(exec),
+            })
         }
-        ///Underlying providers bundle (for advanced use cases).
+        ///Attach verifier keys to the underlying executable.
         #[must_use]
-        pub fn providers(&self) -> &::std::sync::Arc<ErasedProviders> {
-            &self.providers
+        pub fn with_verifier_keys(
+            mut self,
+            keys: ::std::collections::HashMap<CircuitId, VerifierKey>,
+        ) -> Self {
+            let exec = ::std::sync::Arc::make_mut(&mut self.executable);
+            exec.set_verifier_keys(
+                keys.into_iter().map(|(id, vk)| (id.as_str().to_owned(), vk)).collect(),
+            );
+            self
         }
-        ///Underlying IR executable (for advanced use cases).
+        ///Witnesses bundle bound to this contract instance.
+        #[must_use]
+        pub fn witnesses(&self) -> &::std::sync::Arc<W> {
+            &self.witnesses
+        }
+        ///Underlying IR executable. Pass into `moonproof_host::deploy_contract` / `find_deployed_contract` to drive on-chain lifecycle.
         #[must_use]
         pub fn executable(&self) -> &::std::sync::Arc<IrExecutable<W>> {
             &self.executable
         }
-        ///Typed read-only view over the contract's ledger fields.
-        #[must_use]
-        pub fn ledger(&self) -> VaultLedger<'_, W> {
-            VaultLedger { handle: self }
-        }
-        ///Call the `deposit` circuit.  Routes through the IR-driven runtime and returns the finalized call-tx data.
-        pub async fn deposit<R: Rng + CryptoRng>(
+        ///Run the contract constructor off-chain. Returns the initial state + private state + zswap local state.
+        pub async fn initial_state(
             &self,
-            rng: &mut R,
-            coin: types::ShieldedCoinInfo,
-            options: CallOptions<::moonproof_runtime_ir::RuntimeValue>,
+            ctx: ConstructorContext,
         ) -> ::std::result::Result<
-            FinalizedCallTxData<
-                ::moonproof_runtime_ir::RuntimeValue,
-                ::moonproof_runtime_ir::RuntimeValue,
-            >,
+            ::moonproof_runtime::executable::InitializeResult,
+            ContractRuntimeError,
+        > {
+            self.executable.initialize(ctx, RuntimeValue::Null).await
+        }
+        ///Run the `deposit` circuit off-chain. Returns the transcripts + next-state bundle the host's call-tx pipeline will consume when it builds an UnprovenCallTx. Pure compute — no providers, no network.
+        pub async fn deposit(
+            &self,
+            ctx: CircuitCallContext,
+            coin: types::ShieldedCoinInfo,
+        ) -> ::std::result::Result<
+            ::moonproof_runtime::executable::ExecuteCircuitResult,
             ContractRuntimeError,
         > {
             let args_value = {
@@ -1268,24 +1136,17 @@ mod vault_impl {
                     _,
                 >>::from(x)
             };
-            self.inner
-                .call_tx
-                .call(rng, &CircuitId::new("deposit"), args_value, options)
-                .await
+            self.executable.execute_circuit("deposit", ctx, args_value).await
         }
-        ///Call the `withdraw` circuit.  Routes through the IR-driven runtime and returns the finalized call-tx data.
-        pub async fn withdraw<R: Rng + CryptoRng>(
+        ///Run the `withdraw` circuit off-chain. Returns the transcripts + next-state bundle the host's call-tx pipeline will consume when it builds an UnprovenCallTx. Pure compute — no providers, no network.
+        pub async fn withdraw(
             &self,
-            rng: &mut R,
+            ctx: CircuitCallContext,
             qcoin: types::QualifiedShieldedCoinInfo,
             recipient: types::ZswapCoinPublicKey,
             value: u128,
-            options: CallOptions<::moonproof_runtime_ir::RuntimeValue>,
         ) -> ::std::result::Result<
-            FinalizedCallTxData<
-                ::moonproof_runtime_ir::RuntimeValue,
-                ::moonproof_runtime_ir::RuntimeValue,
-            >,
+            ::moonproof_runtime::executable::ExecuteCircuitResult,
             ContractRuntimeError,
         > {
             let args_value = ::moonproof_runtime_ir::RuntimeValue::Array(
@@ -1299,27 +1160,21 @@ mod vault_impl {
                     ::from(x) }
                 ],
             );
-            self.inner
-                .call_tx
-                .call(rng, &CircuitId::new("withdraw"), args_value, options)
-                .await
+            self.executable.execute_circuit("withdraw", ctx, args_value).await
         }
     }
-    ///Typed read-only view over the `vault` contract's ledger fields.
+    ///Typed read-only view over the `vault` contract's ledger fields. Constructed via [`ledger`] from a `ContractState` already fetched by the caller.
     pub struct VaultLedger<'a, W: VaultWitnesses> {
-        handle: &'a DeployedVault<W>,
+        state: &'a ContractState<InMemoryDB>,
+        executable: ::std::sync::Arc<IrExecutable<W>>,
     }
     impl<'a, W: VaultWitnesses> VaultLedger<'a, W> {}
-    impl<W: VaultWitnesses> ::std::ops::Deref for DeployedVault<W> {
-        type Target = RuntimeDeployedContract<W>;
-        fn deref(&self) -> &Self::Target {
-            &self.inner
-        }
-    }
-    impl ::std::convert::AsRef<()> for Vault {
-        fn as_ref(&self) -> &() {
-            &()
-        }
+    ///Decode the on-chain `ContractState` of the `vault` contract into a typed read-only view. Pure compute — no providers, no network.
+    pub fn ledger<'a, W: VaultWitnesses>(
+        state: &'a ContractState<InMemoryDB>,
+        executable: ::std::sync::Arc<IrExecutable<W>>,
+    ) -> VaultLedger<'a, W> {
+        VaultLedger { state, executable }
     }
 }
 #[allow(unused_imports)]

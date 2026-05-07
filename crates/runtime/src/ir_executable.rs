@@ -146,6 +146,18 @@ impl<W: Witnesses + 'static> std::fmt::Debug for IrExecutable<W> {
     }
 }
 
+impl<W: Witnesses + 'static> Clone for IrExecutable<W> {
+    fn clone(&self) -> Self {
+        Self {
+            ir: self.ir.clone(),
+            witnesses: self.witnesses.clone(),
+            ledger_schemas: self.ledger_schemas.clone(),
+            verifier_keys: self.verifier_keys.clone(),
+            coin_commitments: self.coin_commitments.clone(),
+        }
+    }
+}
+
 impl<W: Witnesses + 'static> IrExecutable<W> {
     /// Build an executable from a parsed IR + witnesses callback.
     #[must_use]
@@ -205,6 +217,15 @@ impl<W: Witnesses + 'static> IrExecutable<W> {
     ) -> Self {
         self.verifier_keys = keys;
         self
+    }
+
+    /// In-place setter — use when the caller holds `&mut` to an
+    /// already-Arc'd executable (e.g. via [`std::sync::Arc::make_mut`]).
+    pub fn set_verifier_keys(
+        &mut self,
+        keys: std::collections::HashMap<String, crate::types::VerifierKey>,
+    ) {
+        self.verifier_keys = keys;
     }
 
     /// Attach a single verifier key keyed by circuit name. Convenience
