@@ -35,20 +35,27 @@
 //!
 //! ## TypeScript output
 //!
-//! - `class <Name>` wrapping `@moonproof/native-runtime`'s
-//!   `DeployedFromIr`. One async method per provable circuit, one
-//!   async accessor per exported ledger field.
-//! - `interface <Name>Args`, `interface <Name>Witnesses`, struct/enum
-//!   nominals as TS interfaces / discriminated unions.
-//! - `PROVABLE_CIRCUITS`, `CONTRACT_NAME`, `VERIFIER_KEY_DIGESTS`
-//!   const exports.
+//! Mirrors upstream compactc's TS emit shape exactly:
+//!
+//! - `class Contract<PS, W extends Witnesses<PS>>` with `witnesses` /
+//!   `circuits` / `impureCircuits` / `provableCircuits` fields and an
+//!   async `initialState(constructorContext)` method.
+//! - free `function ledger(state): Ledger` with one sync getter per
+//!   ledger field (decoded native-side via `ContractStateHandle`).
+//! - `Witnesses<PS>` / `Circuits<PS>` / `ImpureCircuits<PS>` /
+//!   `ProvableCircuits<PS>` / `PureCircuits` / `Ledger` type aliases.
+//! - `pureCircuits` const + `contractReferenceLocations` const.
+//! - Inlined runtime-ir CBOR (base64) so the generated module is
+//!   self-contained.
+//! - Imports come ONLY from `@moonproof/runtime`. Lifecycle (deploy /
+//!   call / find / submit) lives in `@moonproof/sdk` + `@moonproof/node`
+//!   and is invoked by users against `contract.rawExecutable`.
 //!
 //! Both emitters share the same [`EmittedContract`] envelope so the
 //! CLI's writer is language-agnostic.
 
 pub mod rust;
 pub mod ts;
-pub(crate) mod ts_atom_walker;
 
 use moonproof_codegen_core::TypedContractIR;
 use thiserror::Error;
@@ -60,8 +67,8 @@ pub enum Lang {
     /// Rust — typed deploy / join / call surface targeting
     /// `moonproof_runtime` directly. The flagship emitter.
     Rust,
-    /// TypeScript — typed client targeting `@moonproof/sdk` +
-    /// `@moonproof/native-runtime` (NAPI bindings).
+    /// TypeScript — pure-compute `Contract<PS, W>` matching upstream
+    /// compactc's emit shape; depends only on `@moonproof/runtime`.
     Ts,
 }
 
@@ -176,9 +183,27 @@ mod tests {
         let typed = load_typed_contract_ir("counter", &fixture_dir("counter")).unwrap();
         let out = emit(&typed, Lang::Ts).unwrap();
         assert_eq!(out.source_filename, "counter.ts");
-        assert!(out.source.contains("export class Counter"));
+        // Upstream-shape Contract<PS, W> + circuits + initialState +
+        // free ledger() + pureCircuits.
+        assert!(out.source.contains("export class Contract<PS"));
+        assert!(out.source.contains("readonly witnesses: W"));
+        assert!(out.source.contains("readonly circuits: Circuits<PS>"));
+        assert!(out.source.contains("readonly impureCircuits: ImpureCircuits<PS>"));
+        assert!(out.source.contains("readonly provableCircuits: ProvableCircuits<PS>"));
+        assert!(out.source.contains("async initialState"));
+        assert!(out.source.contains("export function ledger"));
+        assert!(out.source.contains("export const pureCircuits"));
         assert!(out.source.contains("PROVABLE_CIRCUITS"));
-        assert!(out.source.contains("async increment"));
-        assert!(out.source.contains("@moonproof/native-runtime"));
+        assert!(out.source.contains("RUNTIME_IR_CBOR_BASE64"));
+        // Imports come from @moonproof/runtime ONLY — no
+        // @moonproof/sdk / @moonproof/node coupling in generated code.
+        // Check `from "..."` import-target strings rather than arbitrary
+        // substring matches so doc comments referencing host packages
+        // for guidance don't trip the test.
+        assert!(out.source.contains("from \"@moonproof/runtime\""));
+        assert!(!out.source.contains("from \"@moonproof/sdk\""));
+        assert!(!out.source.contains("from \"@moonproof/node\""));
+        assert!(!out.source.contains("from \"@moonproof/native-runtime\""));
+        assert!(!out.source.contains("from \"@moonproof/codegen-ts-rt\""));
     }
 }

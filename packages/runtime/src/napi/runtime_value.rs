@@ -22,36 +22,38 @@
 use std::collections::BTreeMap;
 use std::ptr;
 
-use moonproof_runtime_ir::RuntimeValue;
+use moonproof_runtime_ir::RuntimeValue as IrValue;
 use napi::bindgen_prelude::*;
 use napi::{check_status, sys, type_of, Env, Error, Status, ValueType};
 
-/// NAPI-bridged wrapper around [`RuntimeValue`]. Use as the type in
-/// any `#[napi(object)]` struct field or Function arg/return slot
-/// that needs to round-trip dynamically-typed values to JS.
+/// NAPI-bridged wrapper around [`IrValue`]
+/// (`moonproof_runtime_ir::RuntimeValue`). Use as the type in any
+/// `#[napi(object)]` struct field or Function arg/return slot that
+/// needs to round-trip dynamically-typed values to JS as native
+/// shapes (Bytes ↔ Uint8Array, Int ↔ bigint, Object ↔ plain object).
 #[derive(Debug, Clone)]
-pub struct NapiRuntimeValue(pub RuntimeValue);
+pub struct RuntimeValue(pub IrValue);
 
-impl From<RuntimeValue> for NapiRuntimeValue {
-    fn from(v: RuntimeValue) -> Self {
+impl From<IrValue> for RuntimeValue {
+    fn from(v: IrValue) -> Self {
         Self(v)
     }
 }
 
-impl From<NapiRuntimeValue> for RuntimeValue {
-    fn from(v: NapiRuntimeValue) -> Self {
+impl From<RuntimeValue> for IrValue {
+    fn from(v: RuntimeValue) -> Self {
         v.0
     }
 }
 
-impl std::ops::Deref for NapiRuntimeValue {
-    type Target = RuntimeValue;
+impl std::ops::Deref for RuntimeValue {
+    type Target = IrValue;
     fn deref(&self) -> &Self::Target {
         &self.0
     }
 }
 
-impl TypeName for NapiRuntimeValue {
+impl TypeName for RuntimeValue {
     fn type_name() -> &'static str {
         "RuntimeValue"
     }
@@ -60,15 +62,15 @@ impl TypeName for NapiRuntimeValue {
     }
 }
 
-impl ValidateNapiValue for NapiRuntimeValue {}
+impl ValidateNapiValue for RuntimeValue {}
 
-impl ToNapiValue for NapiRuntimeValue {
+impl ToNapiValue for RuntimeValue {
     unsafe fn to_napi_value(env: sys::napi_env, val: Self) -> Result<sys::napi_value> {
         unsafe { runtime_value_to_napi(env, &val.0) }
     }
 }
 
-impl FromNapiValue for NapiRuntimeValue {
+impl FromNapiValue for RuntimeValue {
     unsafe fn from_napi_value(env: sys::napi_env, napi_val: sys::napi_value) -> Result<Self> {
         Ok(Self(unsafe { napi_to_runtime_value(env, napi_val) }?))
     }
@@ -76,46 +78,46 @@ impl FromNapiValue for NapiRuntimeValue {
 
 unsafe fn runtime_value_to_napi(
     env: sys::napi_env,
-    v: &RuntimeValue,
+    v: &IrValue,
 ) -> Result<sys::napi_value> {
     match v {
-        RuntimeValue::Null => unsafe { Null::to_napi_value(env, Null) },
-        RuntimeValue::Bool(b) => unsafe { bool::to_napi_value(env, *b) },
-        RuntimeValue::Int(i) => unsafe { i128_to_bigint(env, *i) },
-        RuntimeValue::Bytes(b) => unsafe { Buffer::to_napi_value(env, Buffer::from(b.clone())) },
-        RuntimeValue::String(s) => unsafe { String::to_napi_value(env, s.clone()) },
-        RuntimeValue::Array(a) => {
+        IrValue::Null => unsafe { Null::to_napi_value(env, Null) },
+        IrValue::Bool(b) => unsafe { bool::to_napi_value(env, *b) },
+        IrValue::Int(i) => unsafe { i128_to_bigint(env, *i) },
+        IrValue::Bytes(b) => unsafe { Uint8Array::to_napi_value(env, Uint8Array::from(b.clone())) },
+        IrValue::String(s) => unsafe { String::to_napi_value(env, s.clone()) },
+        IrValue::Array(a) => {
             let mut arr_ptr = ptr::null_mut();
             check_status!(
                 unsafe { sys::napi_create_array_with_length(env, a.len(), &mut arr_ptr) },
-                "create RuntimeValue::Array"
+                "create IrValue::Array"
             )?;
             for (i, item) in a.iter().enumerate() {
                 let item_ptr = unsafe { runtime_value_to_napi(env, item)? };
                 check_status!(
                     unsafe { sys::napi_set_element(env, arr_ptr, i as u32, item_ptr) },
-                    "set RuntimeValue::Array element"
+                    "set IrValue::Array element"
                 )?;
             }
             Ok(arr_ptr)
         }
-        RuntimeValue::Object(o) => {
+        IrValue::Object(o) => {
             let mut obj_ptr = ptr::null_mut();
             check_status!(
                 unsafe { sys::napi_create_object(env, &mut obj_ptr) },
-                "create RuntimeValue::Object"
+                "create IrValue::Object"
             )?;
             for (k, val) in o {
                 let val_ptr = unsafe { runtime_value_to_napi(env, val)? };
                 let c_key = std::ffi::CString::new(k.as_bytes()).map_err(|e| {
                     Error::new(
                         Status::InvalidArg,
-                        format!("RuntimeValue::Object key contains NUL: {e}"),
+                        format!("IrValue::Object key contains NUL: {e}"),
                     )
                 })?;
                 check_status!(
                     unsafe { sys::napi_set_named_property(env, obj_ptr, c_key.as_ptr(), val_ptr) },
-                    "set RuntimeValue::Object property"
+                    "set IrValue::Object property"
                 )?;
             }
             Ok(obj_ptr)
@@ -126,11 +128,11 @@ unsafe fn runtime_value_to_napi(
 unsafe fn napi_to_runtime_value(
     env: sys::napi_env,
     napi_val: sys::napi_value,
-) -> Result<RuntimeValue> {
+) -> Result<IrValue> {
     let ty = type_of!(env, napi_val)?;
     match ty {
-        ValueType::Null | ValueType::Undefined => Ok(RuntimeValue::Null),
-        ValueType::Boolean => Ok(RuntimeValue::Bool(unsafe {
+        ValueType::Null | ValueType::Undefined => Ok(IrValue::Null),
+        ValueType::Boolean => Ok(IrValue::Bool(unsafe {
             bool::from_napi_value(env, napi_val)?
         })),
         ValueType::Number => {
@@ -138,14 +140,14 @@ unsafe fn napi_to_runtime_value(
             // Compact has no float; truncate to i128. Callers that
             // care should pass bigint, which routes through the
             // BigInt arm below preserving every bit.
-            Ok(RuntimeValue::Int(f as i128))
+            Ok(IrValue::Int(f as i128))
         }
-        ValueType::BigInt => unsafe { bigint_to_i128(env, napi_val) }.map(RuntimeValue::Int),
-        ValueType::String => Ok(RuntimeValue::String(unsafe {
+        ValueType::BigInt => unsafe { bigint_to_i128(env, napi_val) }.map(IrValue::Int),
+        ValueType::String => Ok(IrValue::String(unsafe {
             String::from_napi_value(env, napi_val)?
         })),
         ValueType::Object => {
-            // Disambiguate: Buffer / typed array → Bytes;
+            // Disambiguate: Uint8Array / typed array → Bytes;
             // array → Array; plain object → Object.
             let mut is_buffer = false;
             check_status!(
@@ -153,8 +155,8 @@ unsafe fn napi_to_runtime_value(
                 "napi_is_buffer"
             )?;
             if is_buffer {
-                let buf = unsafe { Buffer::from_napi_value(env, napi_val)? };
-                return Ok(RuntimeValue::Bytes(buf.to_vec()));
+                let buf = unsafe { Uint8Array::from_napi_value(env, napi_val)? };
+                return Ok(IrValue::Bytes(buf.to_vec()));
             }
             let mut is_typed_array = false;
             check_status!(
@@ -163,7 +165,7 @@ unsafe fn napi_to_runtime_value(
             )?;
             if is_typed_array {
                 let buf = unsafe { Uint8Array::from_napi_value(env, napi_val)? };
-                return Ok(RuntimeValue::Bytes(buf.to_vec()));
+                return Ok(IrValue::Bytes(buf.to_vec()));
             }
             let mut is_array = false;
             check_status!(
@@ -185,7 +187,7 @@ unsafe fn napi_to_runtime_value(
                     )?;
                     out.push(unsafe { napi_to_runtime_value(env, elem)? });
                 }
-                return Ok(RuntimeValue::Array(out));
+                return Ok(IrValue::Array(out));
             }
             // Plain object — walk own enumerable string keys.
             let env_wrap = Env::from(env);
@@ -194,12 +196,12 @@ unsafe fn napi_to_runtime_value(
             let keys = Object::keys(&object)?;
             let mut out = BTreeMap::new();
             for key in keys {
-                let val: Option<NapiRuntimeValue> = object.get(&key)?;
-                if let Some(NapiRuntimeValue(rv)) = val {
+                let val: Option<RuntimeValue> = object.get(&key)?;
+                if let Some(RuntimeValue(rv)) = val {
                     out.insert(key, rv);
                 }
             }
-            Ok(RuntimeValue::Object(out))
+            Ok(IrValue::Object(out))
         }
         ValueType::Function => Err(Error::new(
             Status::InvalidArg,

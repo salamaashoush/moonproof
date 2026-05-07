@@ -5254,6 +5254,7 @@ dependencies = [
 name = "moonproof-codegen"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
  "ciborium",
  "ethnum",
  "heck 0.5.0",
@@ -5680,24 +5681,30 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "console_error_panic_hook",
+ "ethnum",
  "getrandom 0.3.4",
  "hex",
  "js-sys",
  "midnight-base-crypto",
  "midnight-coin-structure",
+ "midnight-ledger",
  "midnight-onchain-runtime",
  "midnight-serialize",
  "midnight-storage",
+ "midnight-transient-crypto",
  "moonproof-runtime",
  "moonproof-runtime-ir",
  "napi",
  "napi-build",
  "napi-derive",
+ "rand 0.8.6",
  "serde",
  "serde-wasm-bindgen",
+ "serde_bytes",
  "serde_json",
  "tokio",
  "wasm-bindgen",
+ "wasm-bindgen-futures",
 ]
 
 [[package]]

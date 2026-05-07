@@ -25,7 +25,7 @@ use napi_derive::napi;
 /// Decode a hex-encoded `ContractState<InMemoryDB>` into its
 /// canonical tagged-serialize bytes.
 #[napi]
-pub fn decode_contract_state_hex(state_hex: String) -> Result<Buffer> {
+pub fn decode_contract_state_hex(state_hex: String) -> Result<Uint8Array> {
     let bytes = hex::decode(&state_hex)
         .map_err(|e| Error::from_reason(format!("decode_contract_state_hex: {e}")))?;
     let _state: ContractState<InMemoryDB> = tagged_deserialize(&mut bytes.as_slice())
@@ -33,14 +33,14 @@ pub fn decode_contract_state_hex(state_hex: String) -> Result<Buffer> {
     let mut out = Vec::with_capacity(bytes.len());
     tagged_serialize(&_state, &mut out)
         .map_err(|e| Error::from_reason(format!("decode_contract_state_hex: re-serialize: {e}")))?;
-    Ok(Buffer::from(out))
+    Ok(Uint8Array::from(out))
 }
 
 /// Encode a tagged-serialized `ContractState<InMemoryDB>` byte
 /// stream as the hex form the indexer's
 /// `contractAction.state` field uses.
 #[napi]
-pub fn encode_contract_state_hex(state_bytes: Buffer) -> Result<String> {
+pub fn encode_contract_state_hex(state_bytes: Uint8Array) -> Result<String> {
     // Validate — refuse to emit hex for bytes that don't parse.
     let _state: ContractState<InMemoryDB> = tagged_deserialize(&mut state_bytes.as_ref())
         .map_err(|e| Error::from_reason(format!("encode_contract_state_hex: parse: {e}")))?;
@@ -50,8 +50,36 @@ pub fn encode_contract_state_hex(state_bytes: Buffer) -> Result<String> {
 /// Encode a `ContractAddress` (as tagged-serialize bytes) to its
 /// canonical hex form.
 #[napi]
-pub fn address_to_hex(address_bytes: Buffer) -> Result<String> {
+pub fn address_to_hex(address_bytes: Uint8Array) -> Result<String> {
     let _addr: ContractAddress = tagged_deserialize(&mut address_bytes.as_ref())
         .map_err(|e| Error::from_reason(format!("address_to_hex: parse: {e}")))?;
     Ok(hex::encode(address_bytes.as_ref()))
+}
+
+/// Encode a `ContractAddress` directly from its 32 raw bytes (the
+/// shape `moonproof_runtime::contract_address_to_hex` produces).
+#[napi]
+pub fn contract_address_to_hex(address_bytes: Uint8Array) -> Result<String> {
+    if address_bytes.len() != 32 {
+        return Err(Error::from_reason(format!(
+            "contract_address_to_hex: expected 32 bytes, got {}",
+            address_bytes.len()
+        )));
+    }
+    Ok(hex::encode(address_bytes.as_ref()))
+}
+
+/// Parse a 64-hex-char address into the raw 32 bytes — inverse of
+/// [`contract_address_to_hex`].
+#[napi]
+pub fn decode_contract_address(hex_str: String) -> Result<Uint8Array> {
+    let bytes = hex::decode(&hex_str)
+        .map_err(|e| Error::from_reason(format!("decode_contract_address: {e}")))?;
+    if bytes.len() != 32 {
+        return Err(Error::from_reason(format!(
+            "decode_contract_address: expected 32 bytes, got {}",
+            bytes.len()
+        )));
+    }
+    Ok(Uint8Array::from(bytes))
 }

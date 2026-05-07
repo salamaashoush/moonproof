@@ -44,3 +44,34 @@ fn every_fixture_emits_and_reparses() {
         );
     }
 }
+
+#[test]
+fn dump_typescript_for_local_inspection() {
+    for name in ["counter", "mint", "vault", "registry"] {
+        let typed = load_typed_contract_ir(name, &fixture_dir(name)).unwrap();
+        let out = emit(&typed, Lang::Ts).unwrap();
+        let dst = std::env::temp_dir().join(format!("moonproof-emit-{name}.ts"));
+        std::fs::write(&dst, &out.source)
+            .unwrap_or_else(|e| panic!("write {}: {e}", dst.display()));
+        eprintln!(
+            "{name} → {} ({} bytes, {} lines)",
+            dst.display(),
+            out.source.len(),
+            out.source.lines().count()
+        );
+        // Sanity: every fixture must emit at least the upstream-shape
+        // surface.
+        for marker in [
+            "export class Contract<PS",
+            "export function ledger",
+            "export const pureCircuits",
+            "RUNTIME_IR_CBOR_BASE64",
+            "from \"@moonproof/runtime\"",
+        ] {
+            assert!(
+                out.source.contains(marker),
+                "{name}: missing `{marker}` in emit"
+            );
+        }
+    }
+}

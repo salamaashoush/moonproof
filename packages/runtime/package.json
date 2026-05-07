@@ -8,11 +8,20 @@
   "browser": "browser.js",
   "exports": {
     ".": {
-      "browser": "./browser.js",
+      "types": "./index.d.ts",
+      "browser": {
+        "types": "./index.d.ts",
+        "default": "./browser.js"
+      },
       "import": "./index.mjs",
       "require": "./index.js",
       "default": "./index.js"
-    }
+    },
+    "./wasm": {
+      "types": "./wasm/moonproof_runtime_bindings.d.ts",
+      "default": "./wasm/moonproof_runtime_bindings.js"
+    },
+    "./package.json": "./package.json"
   },
   "license": "MIT",
   "keywords": [
@@ -30,6 +39,7 @@
     "index.js",
     "index.mjs",
     "browser.js",
+    "dts-header.d.ts",
     "wasm/"
   ],
   "napi": {
@@ -46,9 +56,9 @@
     "node": ">= 18"
   },
   "scripts": {
-    "build": "napi build --platform --release && napi artifacts -o . --npm-dir npm",
-    "build:debug": "napi build --platform && napi artifacts -o . --npm-dir npm",
-    "build:wasm": "RUSTFLAGS='--cfg getrandom_backend=\"wasm_js\"' wasm-pack build --target bundler --no-default-features --features backend-wasm --out-dir wasm",
+    "build": "napi build --platform --release --dts-header \"$(cat dts-header.d.ts)\" && napi artifacts -o . --npm-dir npm",
+    "build:debug": "napi build --platform --dts-header \"$(cat dts-header.d.ts)\" && napi artifacts -o . --npm-dir npm",
+    "build:wasm": "RUSTFLAGS='--cfg getrandom_backend=\"wasm_js\"' wasm-pack build --release --target bundler --out-dir wasm . -- --no-default-features --features backend-wasm",
     "artifacts": "napi artifacts -d ../../artifacts",
     "prepublishOnly": "napi prepublish -t npm",
     "test": "bun test",
@@ -57,6 +67,7 @@
   },
   "devDependencies": {
     "@napi-rs/cli": "^3.5.1",
+    "@types/node": "^20",
     "typescript": "^5.9.3"
   }
 }

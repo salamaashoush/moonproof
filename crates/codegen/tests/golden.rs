@@ -27,6 +27,33 @@ fn snapshot(name: &str) {
     });
 }
 
+fn ts_snapshot(name: &str) {
+    let typed = load_typed_contract_ir(name, &fixture_dir(name)).unwrap();
+    let out = emit(&typed, Lang::Ts).unwrap();
+    // The base64-encoded CBOR varies depending on serializer ordering;
+    // strip the line so the snapshot remains stable across runs but
+    // still asserts the surrounding shape.
+    let scrubbed: String = out
+        .source
+        .lines()
+        .map(|line| {
+            if line.starts_with("export const RUNTIME_IR_CBOR_BASE64 = ") {
+                "export const RUNTIME_IR_CBOR_BASE64 = \"<scrubbed>\";".to_owned()
+            } else {
+                line.to_owned()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    insta::with_settings!({
+        snapshot_path => "snapshots",
+        prepend_module_to_snapshot => false,
+        omit_expression => true,
+    }, {
+        insta::assert_snapshot!(format!("{name}_ts"), scrubbed);
+    });
+}
+
 #[test]
 fn counter_snapshot() {
     snapshot("counter");
@@ -45,4 +72,24 @@ fn mint_snapshot() {
 #[test]
 fn vault_snapshot() {
     snapshot("vault");
+}
+
+#[test]
+fn counter_ts_snapshot() {
+    ts_snapshot("counter");
+}
+
+#[test]
+fn registry_ts_snapshot() {
+    ts_snapshot("registry");
+}
+
+#[test]
+fn mint_ts_snapshot() {
+    ts_snapshot("mint");
+}
+
+#[test]
+fn vault_ts_snapshot() {
+    ts_snapshot("vault");
 }

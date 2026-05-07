@@ -1,25 +1,32 @@
 //! In-process TypeScript emitter — turns a [`TypedContractIR`] into a
-//! single `<name>.ts` source file targeting `@moonproof/sdk` +
-//! `@moonproof/native-runtime` (the NAPI-RS bindings to
-//! `moonproof_runtime`).
+//! single `<name>.ts` source file matching upstream compactc's TS
+//! emit shape (`class Contract<PS, W>` + `circuits` / `impureCircuits`
+//! / `provableCircuits` + `initialState` + free `ledger()` fn +
+//! `pureCircuits` const + `Witnesses<PS>` / `Circuits<PS>` / etc. type
+//! aliases).
 //!
-//! Output shape per contract:
+//! Generated code depends ONLY on `@moonproof/runtime` — never
+//! `@moonproof/sdk` or `@moonproof/node`. Lifecycle (deploy / call /
+//! find / submit) lives in those packages and is invoked by the user
+//! against `contract` instances.
 //!
-//! - File header naming the source IR + compactc versions.
-//! - `interface <Name>Args` — constructor arguments.
-//! - `interface <Name>Witnesses` — witness-callback shape.
-//! - Nominal types — Compact `Struct` → TS `interface`,
-//!   Compact `Enum` → TS discriminated string union.
-//! - `class <Name>` wrapping `DeployedFromIr`. Async method per
-//!   provable circuit + async accessor per exported ledger field.
-//! - `PROVABLE_CIRCUITS`, `CONTRACT_NAME`, `VERIFIER_KEY_DIGESTS`
-//!   `as const` exports.
+//! Divergence from upstream compactc:
+//! - `circuits.<name>(context)` returns `Promise<CircuitResults<PS, R>>`
+//!   (async). Upstream is sync because its bodies inline VM
+//!   instructions; ours dispatch through the runtime's IR-driven
+//!   `IrExecutable.executeCircuit`, which is async on the Rust side
+//!   (witness callbacks may go round-trip through threadsafe-fns).
+//! - `CircuitContext` / `ConstructorContext` are moonproof-shaped
+//!   records (just the fields the executor needs). Upstream consumes
+//!   richer compact-runtime types built by helpers; users moving from
+//!   upstream wrap once.
 
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
 
+use base64::Engine as _;
 use moonproof_codegen_core::TypedContractIR;
-use moonproof_runtime_ir::TypeDescriptor;
+use moonproof_runtime_ir::ir::{IntLit, RuntimeIr, TypeDescriptor};
 use thiserror::Error;
 
 use crate::EmittedContract;
@@ -28,6 +35,8 @@ use crate::EmittedContract;
 pub enum TsEmitError {
     #[error("failed to render TypeScript source: {0}")]
     Render(String),
+    #[error("failed to serialize runtime-ir to CBOR: {0}")]
+    Serialize(String),
 }
 
 pub type Result<T> = std::result::Result<T, TsEmitError>;
@@ -35,7 +44,17 @@ pub type Result<T> = std::result::Result<T, TsEmitError>;
 pub fn emit(typed: &TypedContractIR) -> Result<EmittedContract> {
     let name = &typed.contract_name;
     let cap = capitalize(name);
-    let ir = &typed.runtime_ir;
+    let ir = typed.runtime_ir.as_ref();
+
+    // Re-serialize the parsed IR back into CBOR. Inlined as base64 in
+    // the generated TS so a single file is enough to bootstrap the
+    // contract — same shape as the Rust emit's `include_bytes!(...)`
+    // sibling, but without requiring bundler config to import binary
+    // assets.
+    let mut cbor_buf = Vec::with_capacity(2048);
+    ciborium::ser::into_writer(&ir, &mut cbor_buf)
+        .map_err(|e| TsEmitError::Serialize(e.to_string()))?;
+    let cbor_b64 = base64::engine::general_purpose::STANDARD.encode(&cbor_buf);
 
     let mut s = String::new();
 
@@ -55,20 +74,23 @@ pub fn emit(typed: &TypedContractIR) -> Result<EmittedContract> {
         rv = ir.runtime_version,
         sv = ir.schema_version,
     )
-    .map_err(|e| TsEmitError::Render(e.to_string()))?;
+    .map_err(render_err)?;
 
-    writeln!(s, "\nimport type {{ DeployedFromIr }} from \"@moonproof/native-runtime\";")
-        .map_err(|e| TsEmitError::Render(e.to_string()))?;
+    writeln!(s).map_err(render_err)?;
+
+    // ----- imports — runtime ONLY -----
     writeln!(
         s,
-        "import {{ AtomCursor, CompactMap, CompactSet, CompactList, CompactMerkleTreeView, CompactHistoricMerkleTreeView }} from \"@moonproof/codegen-ts-rt\";\n"
+        "import {{\n  \
+         IrExecutable,\n  \
+         Witnesses as WitnessesBridge,\n  \
+         ContractStateHandle,\n  \
+         type RuntimeValue,\n\
+         }} from \"@moonproof/runtime\";\n"
     )
-    .map_err(|e| TsEmitError::Render(e.to_string()))?;
+    .map_err(render_err)?;
 
-    // ----- consts -----
-    writeln!(s, "export const CONTRACT_NAME = \"{name}\" as const;")
-        .map_err(|e| TsEmitError::Render(e.to_string()))?;
-
+    // ----- module-level constants -----
     let provable_names: Vec<&str> = ir
         .circuits
         .iter()
@@ -80,16 +102,31 @@ pub fn emit(typed: &TypedContractIR) -> Result<EmittedContract> {
         .map(|n| format!("\"{n}\""))
         .collect::<Vec<_>>()
         .join(", ");
-    writeln!(s, "export const PROVABLE_CIRCUITS = [{provable_list}] as const;\n")
-        .map_err(|e| TsEmitError::Render(e.to_string()))?;
 
-    writeln!(s, "export const VERIFIER_KEY_DIGESTS = {{").map_err(|e| TsEmitError::Render(e.to_string()))?;
+    writeln!(s, "export const CONTRACT_NAME = \"{name}\" as const;").map_err(render_err)?;
+    writeln!(
+        s,
+        "export const PROVABLE_CIRCUITS = [{provable_list}] as const;"
+    )
+    .map_err(render_err)?;
+
+    writeln!(s, "export const VERIFIER_KEY_DIGESTS = {{").map_err(render_err)?;
     for (k, v) in &typed.manifest.verifier_keys {
-        writeln!(s, "  {k}: \"{}\",", v.sha256).map_err(|e| TsEmitError::Render(e.to_string()))?;
+        writeln!(s, "  {k}: \"{}\",", v.sha256).map_err(render_err)?;
     }
-    writeln!(s, "}} as const;\n").map_err(|e| TsEmitError::Render(e.to_string()))?;
+    writeln!(s, "}} as const;\n").map_err(render_err)?;
 
-    // ----- nominal types -----
+    // Inlined runtime-ir CBOR (base64). Decoded once at construction
+    // time; the bytes are passed to `IrExecutable.fromCborSlice`.
+    writeln!(
+        s,
+        "/** runtime-ir.cbor bytes, base64-encoded. Decoded once per Contract construction. */"
+    )
+    .map_err(render_err)?;
+    writeln!(s, "export const RUNTIME_IR_CBOR_BASE64 = \"{cbor_b64}\";\n")
+        .map_err(render_err)?;
+
+    // ----- nominal types (struct / enum) -----
     let mut seen: BTreeSet<String> = BTreeSet::new();
     let mut decls = String::new();
     for desc in ir.descriptors.values() {
@@ -101,6 +138,12 @@ pub fn emit(typed: &TypedContractIR) -> Result<EmittedContract> {
         }
         emit_nominal(&c.result_type, &mut seen, &mut decls);
     }
+    for w in &ir.witnesses {
+        for a in &w.arguments {
+            emit_nominal(&a.arg_type, &mut seen, &mut decls);
+        }
+        emit_nominal(&w.result_type, &mut seen, &mut decls);
+    }
     for a in &ir.constructor.arguments {
         emit_nominal(&a.arg_type, &mut seen, &mut decls);
     }
@@ -111,97 +154,255 @@ pub fn emit(typed: &TypedContractIR) -> Result<EmittedContract> {
 
     // ----- args interface -----
     if ir.constructor.arguments.is_empty() {
-        writeln!(s, "export type {cap}Args = Record<string, never>;")
-            .map_err(|e| TsEmitError::Render(e.to_string()))?;
+        writeln!(s, "export type {cap}Args = Record<string, never>;").map_err(render_err)?;
     } else {
-        writeln!(s, "export interface {cap}Args {{").map_err(|e| TsEmitError::Render(e.to_string()))?;
+        writeln!(s, "export interface {cap}Args {{").map_err(render_err)?;
         for a in &ir.constructor.arguments {
             writeln!(s, "  {}: {};", a.name, descriptor_ts(&a.arg_type))
-                .map_err(|e| TsEmitError::Render(e.to_string()))?;
+                .map_err(render_err)?;
         }
-        writeln!(s, "}}").map_err(|e| TsEmitError::Render(e.to_string()))?;
+        writeln!(s, "}}").map_err(render_err)?;
     }
-    writeln!(s).map_err(|e| TsEmitError::Render(e.to_string()))?;
+    writeln!(s).map_err(render_err)?;
 
-    // ----- witnesses interface -----
+    // ----- Witnesses<PS> alias -----
+    // Upstream signature: `<witnessName>(privateState: PS, ...args): [PS, R]`
     if ir.witnesses.is_empty() {
-        writeln!(s, "export type {cap}Witnesses = Record<string, never>;")
-            .map_err(|e| TsEmitError::Render(e.to_string()))?;
+        writeln!(s, "export type Witnesses<PS> = Record<string, never>;").map_err(render_err)?;
     } else {
-        writeln!(s, "export interface {cap}Witnesses {{").map_err(|e| TsEmitError::Render(e.to_string()))?;
+        writeln!(s, "export type Witnesses<PS> = {{").map_err(render_err)?;
         for w in &ir.witnesses {
-            let args = w
-                .arguments
-                .iter()
-                .map(|a| format!("{}: {}", a.name, descriptor_ts(&a.arg_type)))
-                .collect::<Vec<_>>()
-                .join(", ");
-            writeln!(s, "  {}({args}): {};", w.name, descriptor_ts(&w.result_type))
-                .map_err(|e| TsEmitError::Render(e.to_string()))?;
+            let mut params = vec!["privateState: PS".to_owned()];
+            for a in &w.arguments {
+                params.push(format!("{}: {}", a.name, descriptor_ts(&a.arg_type)));
+            }
+            writeln!(
+                s,
+                "  {n}({params}): [PS, {ret}];",
+                n = w.name,
+                params = params.join(", "),
+                ret = descriptor_ts(&w.result_type),
+            )
+            .map_err(render_err)?;
         }
-        writeln!(s, "}}").map_err(|e| TsEmitError::Render(e.to_string()))?;
+        writeln!(s, "}};").map_err(render_err)?;
     }
-    writeln!(s).map_err(|e| TsEmitError::Render(e.to_string()))?;
+    writeln!(s).map_err(render_err)?;
 
-    // ----- class -----
-    // Avoid TS-only constructor parameter properties — Node 22+'s
-    // strip-only TS loader rejects them. Declare the field, assign
-    // in the body. Same shape, runs under both bun and node.
+    // ----- Ledger alias -----
+    writeln!(s, "export type Ledger = {{").map_err(render_err)?;
+    for f in &ir.ledger {
+        let (ty, _) = ledger_field_ts(&f.storage)?;
+        writeln!(s, "  readonly {n}: {ty};", n = f.name).map_err(render_err)?;
+    }
+    writeln!(s, "}};").map_err(render_err)?;
+    writeln!(s).map_err(render_err)?;
+
+    // ----- CircuitContext / CircuitResults / ConstructorContext / ConstructorResult -----
     writeln!(
         s,
-        "/**\n * Typed handle for a deployed {cap}. Wraps the IR-driven runtime's\n\
-         * `DeployedFromIr` (from `@moonproof/native-runtime`) and exposes\n\
-         * one async method per provable circuit + one async accessor\n\
-         * per exported ledger field.\n */\nexport class {cap} {{\n  private readonly inner: DeployedFromIr;\n\n  constructor(inner: DeployedFromIr) {{\n    this.inner = inner;\n  }}\n\n  /** Contract address (32-byte hex). */\n  get address(): string {{\n    return this.inner.contractAddressBytes().toString();\n  }}\n"
+        "export interface CircuitContext<PS> {{\n  \
+           contractAddressBytes: Uint8Array;\n  \
+           contractStateBytes: Uint8Array;\n  \
+           privateState: PS;\n  \
+           coinPublicKeyBytes: Uint8Array;\n  \
+           currentTimeSecs: number | bigint;\n  \
+           ledgerParametersBytes?: Uint8Array;\n\
+         }}\n"
     )
-    .map_err(|e| TsEmitError::Render(e.to_string()))?;
+    .map_err(render_err)?;
 
+    writeln!(
+        s,
+        "export interface CircuitResults<PS, R> {{\n  \
+           result: R;\n  \
+           context: CircuitContext<PS>;\n  \
+           proofData: {{\n    \
+             input: Uint8Array;\n    \
+             output: Uint8Array;\n  \
+           }};\n\
+         }}\n"
+    )
+    .map_err(render_err)?;
+
+    writeln!(
+        s,
+        "export interface ConstructorContext<PS> {{\n  \
+           initialPrivateState: PS;\n  \
+           coinPublicKeyBytes: Uint8Array;\n  \
+           signingKeyBytes?: Uint8Array;\n\
+         }}\n"
+    )
+    .map_err(render_err)?;
+
+    writeln!(
+        s,
+        "export interface ConstructorResult<PS> {{\n  \
+           initialContractStateBytes: Uint8Array;\n  \
+           initialPrivateState: PS;\n\
+         }}\n"
+    )
+    .map_err(render_err)?;
+
+    // ----- ImpureCircuits / ProvableCircuits / Circuits / PureCircuits -----
+    if provable_names.is_empty() {
+        writeln!(s, "export type ImpureCircuits<PS> = Record<string, never>;")
+            .map_err(render_err)?;
+    } else {
+        writeln!(s, "export type ImpureCircuits<PS> = {{").map_err(render_err)?;
+        for c in ir.circuits.iter().filter(|c| c.exported && c.proof) {
+            let params = circuit_method_params(&c.arguments);
+            writeln!(
+                s,
+                "  {n}(context: CircuitContext<PS>{params}): Promise<CircuitResults<PS, {ret}>>;",
+                n = c.name,
+                ret = descriptor_ts(&c.result_type),
+            )
+            .map_err(render_err)?;
+        }
+        writeln!(s, "}};").map_err(render_err)?;
+    }
+
+    writeln!(s, "export type ProvableCircuits<PS> = ImpureCircuits<PS>;").map_err(render_err)?;
+    writeln!(s, "export type Circuits<PS> = ImpureCircuits<PS>;").map_err(render_err)?;
+    writeln!(s, "export type PureCircuits = Record<string, never>;\n").map_err(render_err)?;
+
+    // ----- Contract class -----
+    writeln!(
+        s,
+        "export class Contract<PS, W extends Witnesses<PS> = Witnesses<PS>> {{\n  \
+           readonly witnesses: W;\n  \
+           readonly circuits: Circuits<PS>;\n  \
+           readonly impureCircuits: ImpureCircuits<PS>;\n  \
+           readonly provableCircuits: ProvableCircuits<PS>;\n  \
+           private readonly executable: IrExecutable;\n"
+    )
+    .map_err(render_err)?;
+
+    writeln!(s, "  constructor(witnesses: W) {{").map_err(render_err)?;
+    writeln!(s, "    this.witnesses = witnesses;").map_err(render_err)?;
+    writeln!(
+        s,
+        "    const cborBytes = base64ToBytes(RUNTIME_IR_CBOR_BASE64);"
+    )
+    .map_err(render_err)?;
+    writeln!(
+        s,
+        "    const witnessBridge = new WitnessesBridge(({{ witnessName, args, privateState }}) => {{\n      \
+           const fn = (witnesses as Record<string, Function | undefined>)[witnessName];\n      \
+           if (typeof fn !== \"function\") {{\n        \
+             throw new Error(`unknown witness: ${{witnessName}}`);\n      \
+           }}\n      \
+           const argList = Array.isArray(args) ? args : args === null || args === undefined ? [] : [args];\n      \
+           const result = (fn as Function).call(witnesses, privateState, ...argList);\n      \
+           if (!Array.isArray(result) || result.length !== 2) {{\n        \
+             throw new Error(`witness ${{witnessName}} must return [nextPrivateState, observed]`);\n      \
+           }}\n      \
+           const [nextPrivateState, observed] = result;\n      \
+           return {{ observed, nextPrivateState }};\n    \
+         }});"
+    )
+    .map_err(render_err)?;
+    writeln!(
+        s,
+        "    this.executable = IrExecutable.fromCborSlice(cborBytes, witnessBridge);"
+    )
+    .map_err(render_err)?;
+
+    // circuits dispatcher
+    writeln!(s, "    this.circuits = {{").map_err(render_err)?;
     for c in ir.circuits.iter().filter(|c| c.exported && c.proof) {
-        let mut params: Vec<String> = c
+        emit_circuit_dispatcher(&mut s, c)?;
+    }
+    writeln!(s, "    }};").map_err(render_err)?;
+    writeln!(s, "    this.impureCircuits = this.circuits;").map_err(render_err)?;
+    writeln!(s, "    this.provableCircuits = this.circuits;").map_err(render_err)?;
+    writeln!(s, "  }}\n").map_err(render_err)?;
+
+    // initialState
+    writeln!(
+        s,
+        "  async initialState(constructorContext: ConstructorContext<PS>{ctor_args}): Promise<ConstructorResult<PS>> {{",
+        ctor_args = if ir.constructor.arguments.is_empty() {
+            String::new()
+        } else {
+            format!(", args: {cap}Args")
+        },
+    )
+    .map_err(render_err)?;
+    let ctor_args_payload = if ir.constructor.arguments.is_empty() {
+        "null".to_owned()
+    } else if ir.constructor.arguments.len() == 1 {
+        format!("args.{}", ir.constructor.arguments[0].name)
+    } else {
+        let names: Vec<String> = ir
+            .constructor
             .arguments
             .iter()
-            .map(|a| format!("{}: {}", a.name, descriptor_ts(&a.arg_type)))
+            .map(|a| format!("args.{}", a.name))
             .collect();
-        // Last positional: the NAPI `CallFromIrOptions` bundle the
-        // host needs to pass for `current_time_secs` / `network_id`
-        // / etc. Keep it required so emitted code matches the NAPI
-        // signature.
-        let import_call_options =
-            "import type { CallFromIrOptions } from \"@moonproof/native-runtime\";";
-        if !s.contains(import_call_options) {
-            // The header printed the type imports earlier; we splice
-            // CallFromIrOptions in as well by writing a dedicated
-            // line. Idempotent across loop iterations via the
-            // contains-guard.
-            s.insert_str(0, &format!("{import_call_options}\n"));
-        }
-        params.push("options: CallFromIrOptions".to_owned());
-        let params_str = params.join(", ");
-        let args_payload = if c.arguments.is_empty() {
-            "JSON.stringify([])".to_owned()
-        } else {
-            format!(
-                "JSON.stringify([{}])",
-                c.arguments
-                    .iter()
-                    .map(|a| a.name.clone())
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            )
-        };
-        writeln!(
-            s,
-            "  async {n}({params_str}): Promise<unknown> {{\n    return await this.inner.call(\"{n}\", {args_payload}, options);\n  }}\n",
-            n = c.name
-        )
-        .map_err(|e| TsEmitError::Render(e.to_string()))?;
-    }
+        format!("[{}]", names.join(", "))
+    };
+    writeln!(
+        s,
+        "    const result = await this.executable.initialize({{\n      \
+           initialPrivateState: constructorContext.initialPrivateState as unknown as RuntimeValue,\n      \
+           coinPublicKeyBytes: constructorContext.coinPublicKeyBytes,\n      \
+           signingKeyBytes: constructorContext.signingKeyBytes,\n    \
+         }}, {ctor_args_payload} as unknown as RuntimeValue);"
+    )
+    .map_err(render_err)?;
+    writeln!(
+        s,
+        "    return {{\n      \
+           initialContractStateBytes: result.initialContractStateBytes,\n      \
+           initialPrivateState: result.initialPrivateState as unknown as PS,\n    \
+         }};\n  }}\n"
+    )
+    .map_err(render_err)?;
 
-    for (idx, f) in ir.ledger.iter().enumerate().filter(|(_, f)| f.exported) {
-        emit_ledger_field_method(&mut s, idx, f)?;
-    }
+    // executable accessor (escape hatch for users wanting the underlying handle)
+    writeln!(
+        s,
+        "  get rawExecutable(): IrExecutable {{ return this.executable; }}\n}}\n"
+    )
+    .map_err(render_err)?;
 
-    writeln!(s, "}}").map_err(|e| TsEmitError::Render(e.to_string()))?;
+    // ----- ledger() free fn -----
+    writeln!(
+        s,
+        "export function ledger(state: Uint8Array | ContractStateHandle): Ledger {{\n  \
+           const handle = state instanceof ContractStateHandle ? state : ContractStateHandle.fromBytes(state);\n  \
+           return {{"
+    )
+    .map_err(render_err)?;
+    for (idx, f) in ir.ledger.iter().enumerate() {
+        emit_ledger_field_getter(&mut s, idx, f)?;
+    }
+    writeln!(s, "  }};\n}}\n").map_err(render_err)?;
+
+    // ----- pureCircuits + contractReferenceLocations (upstream parity) -----
+    writeln!(s, "export const pureCircuits: PureCircuits = {{}};\n").map_err(render_err)?;
+    writeln!(
+        s,
+        "export const contractReferenceLocations = {{ tag: \"publicLedgerArray\" as const, indices: {{}} as Record<string, never> }};\n"
+    )
+    .map_err(render_err)?;
+
+    // ----- base64 helper (single-file emit, no extra imports) -----
+    writeln!(
+        s,
+        "function base64ToBytes(b64: string): Uint8Array {{\n  \
+           if (typeof Buffer !== \"undefined\") {{\n    \
+             return new Uint8Array(Buffer.from(b64, \"base64\"));\n  \
+           }}\n  \
+           const binary = atob(b64);\n  \
+           const out = new Uint8Array(binary.length);\n  \
+           for (let i = 0; i < binary.length; i++) out[i] = binary.charCodeAt(i);\n  \
+           return out;\n\
+         }}\n"
+    )
+    .map_err(render_err)?;
 
     Ok(EmittedContract {
         source: s,
@@ -211,143 +412,183 @@ pub fn emit(typed: &TypedContractIR) -> Result<EmittedContract> {
     })
 }
 
-// --- helpers ---------------------------------------------------------
+// =====================================================================
+// Helpers
+// =====================================================================
 
-fn emit_ledger_field_method(
+fn render_err(e: std::fmt::Error) -> TsEmitError {
+    TsEmitError::Render(e.to_string())
+}
+
+fn capitalize(s: &str) -> String {
+    let mut c = s.chars();
+    match c.next() {
+        Some(first) => first.to_uppercase().collect::<String>() + c.as_str(),
+        None => String::new(),
+    }
+}
+
+fn circuit_method_params(args: &[moonproof_runtime_ir::ir::Argument]) -> String {
+    if args.is_empty() {
+        String::new()
+    } else {
+        let parts: Vec<String> = args
+            .iter()
+            .map(|a| format!("{}: {}", a.name, descriptor_ts(&a.arg_type)))
+            .collect();
+        format!(", {}", parts.join(", "))
+    }
+}
+
+fn emit_circuit_dispatcher(s: &mut String, c: &moonproof_runtime_ir::ir::CircuitBody) -> Result<()> {
+    let args_decl = if c.arguments.is_empty() {
+        String::new()
+    } else {
+        let parts: Vec<String> = c
+            .arguments
+            .iter()
+            .map(|a| format!("{}: {}", a.name, descriptor_ts(&a.arg_type)))
+            .collect();
+        format!(", {}", parts.join(", "))
+    };
+    let args_payload = if c.arguments.is_empty() {
+        "null".to_owned()
+    } else if c.arguments.len() == 1 {
+        c.arguments[0].name.clone()
+    } else {
+        let names: Vec<String> = c.arguments.iter().map(|a| a.name.clone()).collect();
+        format!("[{}]", names.join(", "))
+    };
+    writeln!(
+        s,
+        "      {n}: async (context: CircuitContext<PS>{args_decl}): Promise<CircuitResults<PS, {ret}>> => {{\n        \
+           const res = await this.executable.executeCircuit(\"{n}\", {{\n          \
+             contractAddressBytes: context.contractAddressBytes,\n          \
+             privateState: context.privateState as unknown as RuntimeValue,\n          \
+             coinPublicKeyBytes: context.coinPublicKeyBytes,\n          \
+             currentTimeSecs: Number(context.currentTimeSecs),\n          \
+             ledgerParametersBytes: context.ledgerParametersBytes,\n        \
+           }}, context.contractStateBytes, {args_payload} as unknown as RuntimeValue);\n        \
+           return {{\n          \
+             result: res.result as unknown as {ret},\n          \
+             context: {{\n            \
+               ...context,\n            \
+               contractStateBytes: res.nextContractStateBytes,\n            \
+               privateState: res.nextPrivateState as unknown as PS,\n          \
+             }},\n          \
+             proofData: {{ input: res.inputBytes, output: res.outputBytes }},\n        \
+           }};\n      \
+         }},",
+        n = c.name,
+        ret = descriptor_ts(&c.result_type),
+    )
+    .map_err(render_err)?;
+    Ok(())
+}
+
+fn emit_ledger_field_getter(
     s: &mut String,
     idx: usize,
     f: &moonproof_runtime_ir::ir::LedgerField,
 ) -> Result<()> {
-    let name = &f.name;
     let storage = parse_storage_kind(&f.storage);
-    match storage.as_str() {
-        "Counter" => writeln!(
-            s,
-            "  async {name}(): Promise<bigint> {{\n    \
-             const buf = await this.inner.readCounterAtoms({idx});\n    \
-             const cur = new AtomCursor(buf);\n    \
-             const out = cur.decodeUint(8);\n    \
-             cur.finish();\n    \
-             return out;\n  \
-             }}\n"
-        )
-        .map_err(|e| TsEmitError::Render(e.to_string()))?,
+    let getter = match storage.as_str() {
+        "Counter" => format!(
+            "    get {n}() {{ return handle.readCounterField({idx}); }},",
+            n = f.name
+        ),
         "Cell" => {
-            let descriptor = parse_inner_descriptor(&f.storage, "type", name)?;
-            let walk = crate::ts_atom_walker::walk_descriptor(&descriptor)?;
-            let ty = walk.ts_type;
-            let expr = walk.decode_expr;
-            writeln!(
-                s,
-                "  async {name}(): Promise<{ty}> {{\n    \
-                 const buf = await this.inner.readCellAtoms({idx});\n    \
-                 const cur = new AtomCursor(buf);\n    \
-                 const out = {expr};\n    \
-                 cur.finish();\n    \
-                 return out;\n  \
-                 }}\n"
+            let inner = parse_inner_descriptor(&f.storage, "type", &f.name)?;
+            let json = serde_json::to_string(&inner)
+                .map_err(|e| TsEmitError::Render(format!("descriptor json: {e}")))?;
+            format!(
+                "    get {n}() {{ return handle.readCellField({idx}, {json:?}); }},",
+                n = f.name
             )
-            .map_err(|e| TsEmitError::Render(e.to_string()))?;
         }
         "Map" => {
-            let key_desc = parse_inner_descriptor(&f.storage, "key", name)?;
-            let val_desc = parse_inner_descriptor(&f.storage, "value", name)?;
-            let key_walk = crate::ts_atom_walker::walk_descriptor(&key_desc)?;
-            let val_walk = crate::ts_atom_walker::walk_descriptor(&val_desc)?;
-            writeln!(
-                s,
-                "  async {name}(): Promise<CompactMap<{kt}, {vt}>> {{\n    \
-                 const entries = await this.inner.readMapAtoms({idx});\n    \
-                 const __pairs: [{kt}, {vt}][] = [];\n    \
-                 for (const e of entries) {{\n      \
-                   {{ const cur = new AtomCursor(e.key); const __k = {kx}; cur.finish();\n        \
-                       const cur2 = new AtomCursor(e.value); const __v = (cur2.remaining() === 0 ? null : (() => {{ const cur = cur2; return {vx}; }})()); if (cur2.remaining() !== 0) cur2.finish();\n        \
-                       __pairs.push([__k, __v as {vt}]); }}\n    \
-                 }}\n    \
-                 return new CompactMap(__pairs);\n  \
-                 }}\n",
-                kt = key_walk.ts_type,
-                kx = key_walk.decode_expr,
-                vt = val_walk.ts_type,
-                vx = val_walk.decode_expr,
+            let key_d = parse_inner_descriptor(&f.storage, "key", &f.name)?;
+            let val_d = parse_inner_descriptor(&f.storage, "value", &f.name)?;
+            let key_json = serde_json::to_string(&key_d)
+                .map_err(|e| TsEmitError::Render(format!("descriptor json: {e}")))?;
+            let val_json = serde_json::to_string(&val_d)
+                .map_err(|e| TsEmitError::Render(format!("descriptor json: {e}")))?;
+            format!(
+                "    get {n}() {{ return handle.readMapField({idx}, {key_json:?}, {val_json:?}); }},",
+                n = f.name
             )
-            .map_err(|e| TsEmitError::Render(e.to_string()))?;
         }
         "Set" => {
-            let descriptor = parse_inner_descriptor(&f.storage, "type", name)?;
-            let walk = crate::ts_atom_walker::walk_descriptor(&descriptor)?;
-            let ty = walk.ts_type;
-            let expr = walk.decode_expr;
-            writeln!(
-                s,
-                "  async {name}(): Promise<CompactSet<{ty}>> {{\n    \
-                 const entries = await this.inner.readSetAtoms({idx});\n    \
-                 const __out: {ty}[] = [];\n    \
-                 for (const atoms of entries) {{\n      \
-                   const cur = new AtomCursor(atoms); __out.push({expr}); cur.finish();\n    \
-                 }}\n    \
-                 return new CompactSet(__out);\n  \
-                 }}\n"
+            let inner = parse_inner_descriptor(&f.storage, "type", &f.name)?;
+            let json = serde_json::to_string(&inner)
+                .map_err(|e| TsEmitError::Render(format!("descriptor json: {e}")))?;
+            format!(
+                "    get {n}() {{ return handle.readSetField({idx}, {json:?}); }},",
+                n = f.name
             )
-            .map_err(|e| TsEmitError::Render(e.to_string()))?;
         }
         "List" => {
-            let descriptor = parse_inner_descriptor(&f.storage, "type", name)?;
-            let walk = crate::ts_atom_walker::walk_descriptor(&descriptor)?;
-            let ty = walk.ts_type;
-            let expr = walk.decode_expr;
-            writeln!(
-                s,
-                "  async {name}(): Promise<CompactList<{ty}>> {{\n    \
-                 const entries = await this.inner.readListAtoms({idx});\n    \
-                 const __out: {ty}[] = [];\n    \
-                 for (const atoms of entries) {{\n      \
-                   if (atoms.length === 0) continue;\n      \
-                   const cur = new AtomCursor(atoms); __out.push({expr}); cur.finish();\n    \
-                 }}\n    \
-                 return new CompactList(__out);\n  \
-                 }}\n"
+            let inner = parse_inner_descriptor(&f.storage, "type", &f.name)?;
+            let json = serde_json::to_string(&inner)
+                .map_err(|e| TsEmitError::Render(format!("descriptor json: {e}")))?;
+            format!(
+                "    get {n}() {{ return handle.readListField({idx}, {json:?}); }},",
+                n = f.name
             )
-            .map_err(|e| TsEmitError::Render(e.to_string()))?;
         }
-        "MerkleTree" => writeln!(
-            s,
-            "  async {name}(): Promise<CompactMerkleTreeView> {{\n    \
-             const snap = await this.inner.readMerkleTreeAtoms({idx});\n    \
-             return {{\n      \
-               root: () => Buffer.from(snap.root).toString('hex'),\n      \
-               height: () => snap.height,\n      \
-               isFull: () => false,\n    \
-             }};\n  \
-             }}\n"
-        )
-        .map_err(|e| TsEmitError::Render(e.to_string()))?,
-        "HistoricMerkleTree" => writeln!(
-            s,
-            "  async {name}(): Promise<CompactHistoricMerkleTreeView> {{\n    \
-             const snap = await this.inner.readHistoricMerkleTreeAtoms({idx});\n    \
-             const mkView = (s: {{ root: Uint8Array; height: number }}): CompactMerkleTreeView => ({{\n      \
-               root: () => Buffer.from(s.root).toString('hex'),\n      \
-               height: () => s.height,\n      \
-               isFull: () => false,\n    \
-             }});\n    \
-             const live = mkView(snap.live);\n    \
-             const history = snap.history.map(mkView);\n    \
-             return {{\n      \
-               live: () => live,\n      \
-               history: () => history,\n      \
-               checkRoot: (r: string) => live.root() === r || history.some(h => h.root() === r),\n    \
-             }};\n  \
-             }}\n"
-        )
-        .map_err(|e| TsEmitError::Render(e.to_string()))?,
+        "MerkleTree" => format!(
+            "    get {n}() {{ return handle.readMerkleTreeField({idx}); }},",
+            n = f.name
+        ),
+        "HistoricMerkleTree" => format!(
+            "    get {n}() {{ return handle.readHistoricMerkleTreeField({idx}); }},",
+            n = f.name
+        ),
         other => {
             return Err(TsEmitError::Render(format!(
-                "ledger field `{name}` has unsupported storage shape `{other}`"
+                "ledger field `{}` has unsupported storage shape `{other}`",
+                f.name
             )));
         }
-    }
+    };
+    writeln!(s, "{getter}").map_err(render_err)?;
     Ok(())
+}
+
+fn ledger_field_ts(storage: &serde_json::Value) -> Result<(String, String)> {
+    let kind = parse_storage_kind(storage);
+    let ty = match kind.as_str() {
+        "Counter" => "bigint".to_owned(),
+        "Cell" => {
+            let inner = parse_inner_descriptor(storage, "type", "<cell>")?;
+            descriptor_ts(&inner)
+        }
+        "Map" => {
+            let key = parse_inner_descriptor(storage, "key", "<map>")?;
+            let value = parse_inner_descriptor(storage, "value", "<map>")?;
+            format!(
+                "Array<{{ key: {}; value: {} }}>",
+                descriptor_ts(&key),
+                descriptor_ts(&value)
+            )
+        }
+        "Set" => {
+            let inner = parse_inner_descriptor(storage, "type", "<set>")?;
+            format!("Array<{}>", descriptor_ts(&inner))
+        }
+        "List" => {
+            let inner = parse_inner_descriptor(storage, "type", "<list>")?;
+            format!("Array<{}>", descriptor_ts(&inner))
+        }
+        "MerkleTree" => "{ root: Uint8Array; height: number }".to_owned(),
+        "HistoricMerkleTree" => "{ live: { root: Uint8Array; height: number }; history: Array<{ root: Uint8Array; height: number }> }".to_owned(),
+        other => {
+            return Err(TsEmitError::Render(format!(
+                "unsupported ledger storage shape `{other}`"
+            )));
+        }
+    };
+    Ok((ty, kind))
 }
 
 fn parse_storage_kind(storage: &serde_json::Value) -> String {
@@ -379,29 +620,17 @@ fn parse_inner_descriptor(
     })
 }
 
-fn capitalize(s: &str) -> String {
-    let mut c = s.chars();
-    match c.next() {
-        Some(first) => first.to_uppercase().collect::<String>() + c.as_str(),
-        None => String::new(),
-    }
-}
-
 pub(crate) fn descriptor_ts(d: &TypeDescriptor) -> String {
     match d {
         TypeDescriptor::Boolean => "boolean".into(),
-        TypeDescriptor::Field => "string".into(), // hex-encoded BLS scalar
-        TypeDescriptor::Uint { maxval, .. } => {
-            // Uint above 2^53 forces bigint; below stays number-friendly.
-            let s = maxval.to_string();
-            if s.len() <= 15 {
-                "number | bigint".into()
-            } else {
-                "bigint".into()
-            }
-        }
+        TypeDescriptor::Field => "Uint8Array".into(),
+        TypeDescriptor::Uint { maxval, .. } => uint_ts(maxval),
         TypeDescriptor::Bytes { .. } => "Uint8Array".into(),
-        TypeDescriptor::Opaque { .. } => "string".into(),
+        TypeDescriptor::Opaque { ts_type } => match ts_type.as_str() {
+            "string" => "string".into(),
+            "Uint8Array" => "Uint8Array".into(),
+            other => other.to_string(),
+        },
         TypeDescriptor::Vector { elt_type, .. } => format!("{}[]", descriptor_ts(elt_type)),
         TypeDescriptor::Tuple { types } => {
             if types.is_empty() {
@@ -420,7 +649,7 @@ pub(crate) fn descriptor_ts(d: &TypeDescriptor) -> String {
         TypeDescriptor::Struct { name, .. } => name.clone(),
         TypeDescriptor::Enum { name, .. } => name.clone(),
         TypeDescriptor::Alias { name, .. } => name.clone(),
-        TypeDescriptor::Contract { .. } => "string".into(),
+        TypeDescriptor::Contract { .. } => "Uint8Array".into(),
         TypeDescriptor::Cell { of } => descriptor_ts(of),
         TypeDescriptor::Counter => "bigint".into(),
         TypeDescriptor::Map { key, value } => {
@@ -432,6 +661,15 @@ pub(crate) fn descriptor_ts(d: &TypeDescriptor) -> String {
         TypeDescriptor::HistoricMerkleTree { of, .. } => {
             format!("HistoricMerkleTree<{}>", descriptor_ts(of))
         }
+    }
+}
+
+fn uint_ts(maxval: &IntLit) -> String {
+    let s = maxval.0.to_string();
+    if s.len() <= 15 {
+        "number | bigint".into()
+    } else {
+        "bigint".into()
     }
 }
 
@@ -479,3 +717,8 @@ fn emit_nominal(d: &TypeDescriptor, seen: &mut BTreeSet<String>, out: &mut Strin
         _ => {}
     }
 }
+
+// Suppress unused-warning if the IR-level helper isn't reached on
+// some fixture's emit path.
+#[allow(dead_code)]
+fn _phantom_ir(_: &RuntimeIr) {}

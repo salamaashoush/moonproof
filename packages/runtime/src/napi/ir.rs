@@ -180,7 +180,7 @@ impl RuntimeIrHandle {
 
     /// Parse an in-memory CBOR byte buffer.
     #[napi(factory)]
-    pub fn from_cbor(bytes: Buffer) -> Result<Self> {
+    pub fn from_cbor(bytes: Uint8Array) -> Result<Self> {
         let inner = from_cbor_slice(&bytes).map_err(|e| Error::from_reason(e.to_string()))?;
         Ok(Self {
             inner: Arc::new(inner),
