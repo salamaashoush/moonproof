@@ -20,7 +20,7 @@ use midnight_base_crypto::signatures::SigningKey;
 use midnight_base_crypto::time::Timestamp;
 use midnight_coin_structure::contract::ContractAddress;
 use moonproof_runtime::executable::{CircuitCallContext, ConstructorContext};
-use moonproof_runtime::utils::zswap_utils::CompactZswapLocalState;
+use moonproof_runtime::CompactZswapLocalState;
 use moonproof_runtime::{IrDriverError, IrExecutable, Witnesses};
 
 /// Local-count witness — mirrors `RegistryExecutable::local_count_witness`'s

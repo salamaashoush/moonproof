@@ -22,9 +22,9 @@ use midnight_coin_structure::contract::ContractAddress;
 use midnight_onchain_runtime::state::ContractState;
 use midnight_serialize::{tagged_deserialize, tagged_serialize};
 use midnight_storage::db::InMemoryDB;
-use moonproof_runtime::providers as rt;
-use moonproof_runtime::providers::public_data::ZSwapAndContractState as RtZSwapAndContractState;
-use moonproof_runtime::types::{
+use moonproof_host::providers as rt;
+use moonproof_host::providers::public_data::ZSwapAndContractState as RtZSwapAndContractState;
+use moonproof_host::types::{
     BlockHash as RtBlockHash, CircuitId as RtCircuitId,
     ContractStateQueryAt as RtContractStateQueryAt, FinalizedTxData as RtFinalizedTxData,
     PrivateStateId as RtPrivateStateId, ProverKey as RtProverKey, SegmentStatus as RtSegmentStatus,
@@ -34,7 +34,8 @@ use moonproof_runtime::types::{
 };
 use moonproof_runtime::witnesses::{WitnessResult, Witnesses as RtWitnesses};
 use moonproof_runtime::IrDriverError;
-use moonproof_runtime::{ContractRuntimeError, Result as RtResult};
+use moonproof_host::ContractRuntimeError;
+use moonproof_host::Result as RtResult;
 use napi::bindgen_prelude::*;
 use napi::threadsafe_function::ThreadsafeFunction;
 use napi_derive::napi;
@@ -192,7 +193,7 @@ fn rt_provider_err<E: std::fmt::Display>(context: &'static str, e: E) -> Contrac
 // JS callback receives as a class instance. See `ProofProvider::new`.
 // ============================================================================
 
-use moonproof_runtime::tx_phase::{
+use moonproof_host::tx_phase::{
     FinalizedTx as RtFinalizedTx, ProvenTx as RtProvenTx, UnprovenTx as RtUnprovenTx,
 };
 
@@ -536,8 +537,8 @@ impl WalletProvider {
             .map_err(|_| Error::from_reason("coin_public_key: expected 32 bytes"))?;
         let enc_pk = <[u8; 32]>::try_from(&encryption_public_key[..])
             .map_err(|_| Error::from_reason("encryption_public_key: expected 32 bytes"))?;
-        let cpk = moonproof_runtime::types::CoinPublicKey(coin_pk);
-        let epk = moonproof_runtime::types::EncPublicKey(enc_pk);
+        let cpk = moonproof_host::types::CoinPublicKey(coin_pk);
+        let epk = moonproof_host::types::EncPublicKey(enc_pk);
         Ok(Self {
             inner: Arc::new(rt::facade_wallet::FacadeWalletProvider::new(cpk, epk)),
         })
@@ -555,14 +556,14 @@ impl WalletProvider {
     /// Caller's Zswap coin public key (32 bytes).
     #[napi]
     pub fn coin_public_key(&self) -> Buffer {
-        use moonproof_runtime::providers::WalletProvider;
+        use moonproof_host::providers::WalletProvider;
         Buffer::from(self.inner.coin_public_key().0.to_vec())
     }
 
     /// Caller's Zswap encryption public key (32 bytes).
     #[napi]
     pub fn encryption_public_key(&self) -> Buffer {
-        use moonproof_runtime::providers::WalletProvider;
+        use moonproof_host::providers::WalletProvider;
         Buffer::from(self.inner.encryption_public_key().0.to_vec())
     }
 }
@@ -598,12 +599,12 @@ impl rt::wallet::WalletProvider for WalletAdapter {
         Ok(unwrap_arc(finalized.0))
     }
 
-    fn coin_public_key(&self) -> moonproof_runtime::types::CoinPublicKey {
-        moonproof_runtime::types::CoinPublicKey(self.coin_pk)
+    fn coin_public_key(&self) -> moonproof_host::types::CoinPublicKey {
+        moonproof_host::types::CoinPublicKey(self.coin_pk)
     }
 
-    fn encryption_public_key(&self) -> moonproof_runtime::types::EncPublicKey {
-        moonproof_runtime::types::EncPublicKey(self.enc_pk)
+    fn encryption_public_key(&self) -> moonproof_host::types::EncPublicKey {
+        moonproof_host::types::EncPublicKey(self.enc_pk)
     }
 }
 
@@ -1825,7 +1826,7 @@ fn finalized_from_json(s: &str) -> RtResult<RtFinalizedTxData> {
             Some(out)
         }
     };
-    let unshielded = moonproof_runtime::types::UnshieldedUtxos {
+    let unshielded = moonproof_host::types::UnshieldedUtxos {
         created: dto
             .unshielded
             .created
@@ -1853,7 +1854,7 @@ fn finalized_from_json(s: &str) -> RtResult<RtFinalizedTxData> {
         protocol_version: moonproof_wallet::ProtocolVersion(dto.protocol_version),
         status,
         segment_status_map,
-        fees: moonproof_runtime::types::Fees {
+        fees: moonproof_host::types::Fees {
             paid_fees: dto.fees.paid_fees,
             estimated_fees: dto.fees.estimated_fees,
         },
@@ -1862,7 +1863,7 @@ fn finalized_from_json(s: &str) -> RtResult<RtFinalizedTxData> {
     })
 }
 
-fn decode_utxo_json(u: UnshieldedUtxoJson) -> RtResult<moonproof_runtime::types::UnshieldedUtxo> {
+fn decode_utxo_json(u: UnshieldedUtxoJson) -> RtResult<moonproof_host::types::UnshieldedUtxo> {
     let owner_bytes = hex::decode(&u.owner_hex)
         .map_err(|e| rt_provider_err("PublicDataProvider.unshielded.owner_hex", e))?;
     let owner: ContractAddress = rt_de(&owner_bytes, "ContractAddress")?;
@@ -1892,7 +1893,7 @@ fn decode_utxo_json(u: UnshieldedUtxoJson) -> RtResult<moonproof_runtime::types:
         .value
         .parse::<u128>()
         .map_err(|e| rt_provider_err("PublicDataProvider.unshielded.value", e))?;
-    Ok(moonproof_runtime::types::UnshieldedUtxo {
+    Ok(moonproof_host::types::UnshieldedUtxo {
         owner,
         intent_hash,
         token_type,
@@ -2285,7 +2286,7 @@ impl rt::public_data::PublicDataProvider for PublicDataAdapter {
     async fn contract_state_stream(
         &self,
         _address: &ContractAddress,
-        _start: moonproof_runtime::ContractStateStreamStart,
+        _start: moonproof_host::ContractStateStreamStart,
     ) -> RtResult<rt::public_data::PublicDataStream<ContractState<InMemoryDB>>> {
         Err(rt_provider_err(
             "PublicDataProvider.contract_state_stream",
@@ -2298,7 +2299,7 @@ impl rt::public_data::PublicDataProvider for PublicDataAdapter {
     async fn unshielded_balances_stream(
         &self,
         _address: &ContractAddress,
-        _start: moonproof_runtime::ContractStateStreamStart,
+        _start: moonproof_host::ContractStateStreamStart,
     ) -> RtResult<rt::public_data::PublicDataStream<RtUnshieldedBalances>> {
         Err(rt_provider_err(
             "PublicDataProvider.unshielded_balances_stream",

@@ -8,14 +8,15 @@ use anyhow::{anyhow, bail, Context, Result};
 use midnight_base_crypto::hash::HashOutput;
 use midnight_coin_structure::contract::ContractAddress;
 use moonproof_codegen_core::load_typed_contract_ir;
-use moonproof_runtime::providers::ZkConfigProvider;
-use moonproof_runtime::tx_interfaces::CallOptions;
-use moonproof_runtime::types::CircuitId;
-use moonproof_runtime::providers::{HasMidnight, HasPublicData, HasProof, HasWallet, ProveTxConfig};
-use moonproof_runtime::{
+use moonproof_host::providers::ZkConfigProvider;
+use moonproof_host::tx_interfaces::CallOptions;
+use moonproof_host::types::CircuitId;
+use moonproof_host::providers::{HasMidnight, HasPublicData, HasProof, HasWallet, ProveTxConfig};
+use moonproof_host::{
     create_unproven_call_tx, find_deployed_contract, FeeBalancingConfig,
-    FindDeployedContractOptions, IrExecutable, NoWitnesses, UnprovenCallTxOptions,
+    FindDeployedContractOptions, UnprovenCallTxOptions,
 };
+use moonproof_runtime::{IrExecutable, NoWitnesses};
 use moonproof_witness_adapters::{ConstantWitnesses, ScriptWitnesses};
 
 use crate::cli::ContractCallArgs;
@@ -505,8 +506,8 @@ fn build_shielded_balancer_hook(
     zswap_keys: midnight_zswap::keys::SecretKeys,
     shielded_state: moonproof_wallet::shielded::ShieldedState,
     network_id: String,
-) -> moonproof_runtime::PreSubmitTxHook {
-    Box::new(move |unproven: moonproof_runtime::tx_phase::UnprovenTx| {
+) -> moonproof_host::PreSubmitTxHook {
+    Box::new(move |unproven: moonproof_host::tx_phase::UnprovenTx| {
         let tx = unproven.into_inner();
         let mut rng = rand::thread_rng();
         let (balanced_tx, _next_state) = moonproof_wallet::shielded::balance_contract_call_tx(
@@ -516,11 +517,11 @@ fn build_shielded_balancer_hook(
             tx,
             &network_id,
         )
-        .map_err(|e| moonproof_runtime::ContractRuntimeError::Provider {
+        .map_err(|e| moonproof_host::ContractRuntimeError::Provider {
             provider: "pre_submit::balance_contract_call_tx",
             message: format!("wallet-side shielded balancing failed: {e}"),
         })?;
-        Ok(moonproof_runtime::tx_phase::UnprovenTx::new(balanced_tx))
+        Ok(moonproof_host::tx_phase::UnprovenTx::new(balanced_tx))
     })
 }
 

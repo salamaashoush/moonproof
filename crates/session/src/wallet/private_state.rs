@@ -23,8 +23,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use anyhow::Result;
-use moonproof_runtime::providers::wallet_disk;
-use moonproof_runtime::providers::{
+use moonproof_host::providers::wallet_disk;
+use moonproof_host::providers::{
     DiskPrivateStateConfig, DiskPrivateStateProvider, InMemoryPrivateStateProvider,
     PrivateStateProvider, PrivateStoragePassword,
 };

@@ -51,8 +51,8 @@ use moonproof_runtime_ir::RuntimeValue as Value;
 use moonproof_runtime::executable::{
     CircuitCallContext, ConstructorContext, ExecuteCircuitResult,
 };
-use moonproof_runtime::types::CoinPublicKey;
-use moonproof_runtime::utils::zswap_utils::CompactZswapLocalState;
+use moonproof_host::types::CoinPublicKey;
+use moonproof_host::utils::zswap_utils::CompactZswapLocalState;
 use moonproof_runtime::{IrExecutable, Witnesses};
 
 use crate::error::{Result, SimulatorError};

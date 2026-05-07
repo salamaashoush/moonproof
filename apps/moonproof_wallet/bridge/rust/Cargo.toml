@@ -29,6 +29,7 @@ moonproof-node-client = { workspace = true }
 moonproof-dapp-bridge = { workspace = true }
 moonproof-prover = { workspace = true }
 moonproof-runtime = { workspace = true }
+moonproof-host = { workspace = true }
 moonproof-wallet = { workspace = true }
 async-trait = { workspace = true }
 base64 = { workspace = true }

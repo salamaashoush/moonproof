@@ -65,7 +65,7 @@ pub fn emit_use_block() -> TokenStream {
             CallOptions,
         };
         use ::moonproof_runtime::providers::ErasedProviders;
-        use ::moonproof_runtime::types::{CircuitId, ContractAddress};
+        use ::moonproof_host::types::{CircuitId, ContractAddress};
         use ::moonproof_runtime::tx_model::FinalizedCallTxData;
         use ::moonproof_runtime::witnesses::Witnesses as RuntimeWitnesses;
         use ::moonproof_runtime::ledger;

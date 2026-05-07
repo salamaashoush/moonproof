@@ -9,6 +9,7 @@ description = "moonproof console — embedded JS REPL (QuickJS) for Compact cont
 
 [dependencies]
 moonproof-runtime = { workspace = true }
+moonproof-host = { workspace = true }
 moonproof-runtime-ir = { workspace = true }
 moonproof-codegen-core = { workspace = true }
 moonproof-config = { workspace = true }

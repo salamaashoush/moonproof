@@ -170,7 +170,7 @@ fn decode_payload(message: &str, encoding: Option<&str>) -> Result<Vec<u8>> {
 }
 
 fn build_history<'js>(ctx: &Ctx<'js>, session: ReplSession) -> Result<Function<'js>> {
-    use moonproof_runtime::providers::{DiskTransactionHistoryConfig, DiskTransactionHistoryStorage};
+    use moonproof_host::providers::{DiskTransactionHistoryConfig, DiskTransactionHistoryStorage};
     use moonproof_session::wallet::private_state as wallet_private_state;
     use moonproof_wallet::tx_history::TransactionHistoryStorage;
 

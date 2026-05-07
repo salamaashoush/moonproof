@@ -429,8 +429,8 @@ pub fn emit_contract_struct_and_methods(
         fn build_executable<W: #trait_name>(
             witnesses: W,
             verifier_keys: ::std::collections::HashMap<
-                ::moonproof_runtime::types::CircuitId,
-                ::moonproof_runtime::types::VerifierKey,
+                ::moonproof_host::types::CircuitId,
+                ::moonproof_host::types::VerifierKey,
             >,
         ) -> ::moonproof_runtime::IrResult<
             ::std::sync::Arc<IrExecutable<W>>,
@@ -537,14 +537,14 @@ pub fn emit_contract_struct_and_methods(
                 providers: &ErasedProviders,
             ) -> ::std::result::Result<
                 ::std::collections::HashMap<
-                    ::moonproof_runtime::types::CircuitId,
-                    ::moonproof_runtime::types::VerifierKey,
+                    ::moonproof_host::types::CircuitId,
+                    ::moonproof_host::types::VerifierKey,
                 >,
                 ContractRuntimeError,
             > {
                 let mut out = ::std::collections::HashMap::new();
                 for circuit in PROVABLE_CIRCUITS {
-                    let id = ::moonproof_runtime::types::CircuitId::new(*circuit);
+                    let id = ::moonproof_host::types::CircuitId::new(*circuit);
                     let vk = providers.zk_config.get_verifier_key(&id).await?;
                     out.insert(id, vk);
                 }

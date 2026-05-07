@@ -17,6 +17,7 @@ napi-derive = { version = "3.0.0", default-features = false, features = ["type-d
 # the runtime crate itself drives contract deploy / call pipelines.
 moonproof-runtime-ir = { path = "../../crates/runtime-ir" }
 moonproof-runtime = { workspace = true }
+moonproof-host = { workspace = true }
 moonproof-prover = { workspace = true }
 moonproof-node-client = { workspace = true }
 moonproof-wallet = { workspace = true }

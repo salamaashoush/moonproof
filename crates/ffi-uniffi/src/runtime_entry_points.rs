@@ -19,11 +19,11 @@ use std::sync::Arc;
 
 use midnight_base_crypto::time::Timestamp;
 use midnight_coin_structure::contract::ContractAddress;
-use moonproof_runtime::deploy_contract::{deploy_contract, DeployContractOptions};
-use moonproof_runtime::find_deployed_contract::{
+use moonproof_host::deploy_contract::{deploy_contract, DeployContractOptions};
+use moonproof_host::find_deployed_contract::{
     find_deployed_contract, FindDeployedContractOptions,
 };
-use moonproof_runtime::tx_interfaces::{CallOptions, CircuitCallTx};
+use moonproof_host::tx_interfaces::{CallOptions, CircuitCallTx};
 use moonproof_runtime::witnesses::WitnessResult;
 use moonproof_runtime::{IrExecutable, Witnesses as DriverWitnesses};
 use moonproof_runtime_ir::{RuntimeIr, RuntimeValue};
@@ -330,7 +330,7 @@ pub struct CallFromIrResult {
 }
 
 impl CallFromIrResult {
-    fn from_rust(v: moonproof_runtime::FinalizedCallTxData<RuntimeValue, RuntimeValue>) -> Self {
+    fn from_rust(v: moonproof_host::FinalizedCallTxData<RuntimeValue, RuntimeValue>) -> Self {
         let finalized = FinalizedTxData::from(v.finalized);
         let result_jv: JsonValue = v.result.private.result.clone().into();
         let circuit_return_value_json =

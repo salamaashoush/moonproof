@@ -18,7 +18,7 @@ use midnight_coin_structure::contract::ContractAddress;
 use midnight_ledger::structure::INITIAL_PARAMETERS;
 use moonproof_runtime::executable::{CircuitCallContext, ConstructorContext, InitializeResult};
 use moonproof_runtime::types::CoinPublicKey;
-use moonproof_runtime::utils::zswap_utils::CompactZswapLocalState;
+use moonproof_runtime::CompactZswapLocalState;
 use moonproof_runtime::{IrDriverError, IrExecutable, Witnesses};
 
 #[derive(Debug, Default)]

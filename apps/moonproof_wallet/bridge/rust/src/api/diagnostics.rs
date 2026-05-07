@@ -6,7 +6,7 @@
 use std::path::PathBuf;
 
 use flutter_rust_bridge::frb;
-use moonproof_runtime::providers::wallet_disk;
+use moonproof_host::providers::wallet_disk;
 
 /// Snapshot of useful state for the Diagnostics screen. All fields
 /// are non-secret — paths, sizes, and version strings.

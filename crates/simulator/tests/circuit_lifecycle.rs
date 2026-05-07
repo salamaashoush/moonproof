@@ -10,8 +10,8 @@ use std::sync::Arc;
 
 use moonproof_runtime_ir::RuntimeValue as Value;
 
-use moonproof_runtime::providers::{FileSystemZkConfigProvider, ZkConfigProvider};
-use moonproof_runtime::types::CircuitId;
+use moonproof_host::providers::{FileSystemZkConfigProvider, ZkConfigProvider};
+use moonproof_host::types::CircuitId;
 use moonproof_runtime::{IrExecutable, NoWitnesses};
 use moonproof_simulator::{CircuitSimulator, ExpectedRevert, FuzzConfig};
 

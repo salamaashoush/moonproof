@@ -38,7 +38,7 @@ use crate::ir::interp::{encode_input, encode_output, run_statement, InterpState}
 use crate::ir::state_value::build_state_value;
 use crate::ir::vm_decode::{decode_op, EvalScope};
 use crate::ir::witnesses::Witnesses;
-use crate::utils::zswap_utils::CompactZswapLocalState;
+use crate::zswap_local::CompactZswapLocalState;
 
 /// Parsed-once schema for one ledger field. Eliminates the per-call
 /// `serde_json::from_value(field.storage["..."].clone())` reparse on

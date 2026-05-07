@@ -35,10 +35,10 @@ use rand::SeedableRng;
 use moonproof_runtime_ir::RuntimeValue as Value;
 
 use moonproof_runtime::executable::ConstructorContext;
-use moonproof_runtime::providers::{FileSystemZkConfigProvider, ZkConfigProvider};
-use moonproof_runtime::types::{CircuitId, CoinPublicKey};
-use moonproof_runtime::utils::ledger_utils::build_contract_deploy;
-use moonproof_runtime::utils::zswap_utils::CompactZswapLocalState;
+use moonproof_host::providers::{FileSystemZkConfigProvider, ZkConfigProvider};
+use moonproof_host::types::{CircuitId, CoinPublicKey};
+use moonproof_host::utils::ledger_utils::build_contract_deploy;
+use moonproof_host::utils::zswap_utils::CompactZswapLocalState;
 use moonproof_runtime::{IrExecutable, NoWitnesses};
 
 use moonproof_simulator::Simulator;

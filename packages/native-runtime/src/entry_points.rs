@@ -14,15 +14,14 @@ use std::sync::Arc;
 use midnight_base_crypto::time::Timestamp;
 use midnight_coin_structure::contract::ContractAddress;
 use midnight_serialize::{tagged_deserialize, tagged_serialize};
-use moonproof_runtime::deploy_contract::{deploy_contract, DeployContractOptions};
-use moonproof_runtime::find_deployed_contract::{
+use moonproof_host::deploy_contract::{deploy_contract, DeployContractOptions};
+use moonproof_host::find_deployed_contract::{
     find_deployed_contract, FindDeployedContractOptions,
 };
-use moonproof_runtime::tx_interfaces::{CallOptions, CircuitCallTx};
+use moonproof_host::tx_interfaces::{CallOptions, CircuitCallTx};
 use moonproof_runtime::{encode_literal, IrExecutable};
-use moonproof_runtime::{
-    CircuitId as RtCircuitId, FinalizedCallTxData, PrivateStateId as RtPrivateStateId,
-};
+use moonproof_runtime::{CircuitId as RtCircuitId, PrivateStateId as RtPrivateStateId};
+use moonproof_host::FinalizedCallTxData;
 use moonproof_runtime_ir::{RuntimeIr, RuntimeValue};
 use napi::bindgen_prelude::*;
 use napi_derive::napi;
@@ -157,7 +156,7 @@ pub struct DeployedFromIr {
     contract_address: ContractAddress,
     call_tx: Arc<CircuitCallTx<crate::callbacks::WitnessesAdapter>>,
     ir: Arc<RuntimeIr>,
-    providers: Arc<moonproof_runtime::providers::ErasedProviders>,
+    providers: Arc<moonproof_host::providers::ErasedProviders>,
 }
 
 #[napi]
@@ -185,7 +184,7 @@ impl DeployedFromIr {
     /// walk it against the descriptor codegen-ts inlined.
     #[napi]
     pub async fn read_counter_atoms(&self, index: u32) -> Result<Vec<Buffer>> {
-        let buf = moonproof_runtime::ledger::read_counter_atoms(
+        let buf = moonproof_host::ledger_readers::read_counter_atoms(
             self.providers.as_ref(),
             &self.contract_address,
             index as usize,
@@ -198,7 +197,7 @@ impl DeployedFromIr {
     /// Read raw atoms for a `Cell<T>`-storage ledger field at `index`.
     #[napi]
     pub async fn read_cell_atoms(&self, index: u32) -> Result<Vec<Buffer>> {
-        let buf = moonproof_runtime::ledger::read_cell_atoms(
+        let buf = moonproof_host::ledger_readers::read_cell_atoms(
             self.providers.as_ref(),
             &self.contract_address,
             index as usize,
@@ -213,7 +212,7 @@ impl DeployedFromIr {
     /// `value` array maps the on-chain `Null` slot.
     #[napi]
     pub async fn read_map_atoms(&self, index: u32) -> Result<Vec<MapEntryAtoms>> {
-        let entries = moonproof_runtime::ledger::read_map_atoms(
+        let entries = moonproof_host::ledger_readers::read_map_atoms(
             self.providers.as_ref(),
             &self.contract_address,
             index as usize,
@@ -234,7 +233,7 @@ impl DeployedFromIr {
     /// the value slots are dropped).
     #[napi]
     pub async fn read_set_atoms(&self, index: u32) -> Result<Vec<Vec<Buffer>>> {
-        let entries = moonproof_runtime::ledger::read_set_atoms(
+        let entries = moonproof_host::ledger_readers::read_set_atoms(
             self.providers.as_ref(),
             &self.contract_address,
             index as usize,
@@ -249,7 +248,7 @@ impl DeployedFromIr {
     /// on-chain `Null` slot.
     #[napi]
     pub async fn read_list_atoms(&self, index: u32) -> Result<Vec<Vec<Buffer>>> {
-        let entries = moonproof_runtime::ledger::read_list_atoms(
+        let entries = moonproof_host::ledger_readers::read_list_atoms(
             self.providers.as_ref(),
             &self.contract_address,
             index as usize,
@@ -264,7 +263,7 @@ impl DeployedFromIr {
     /// structural, not atom-shaped).
     #[napi]
     pub async fn read_merkle_tree_atoms(&self, index: u32) -> Result<MerkleTreeAtoms> {
-        let snap = moonproof_runtime::ledger::read_merkle_tree_atoms(
+        let snap = moonproof_host::ledger_readers::read_merkle_tree_atoms(
             self.providers.as_ref(),
             &self.contract_address,
             index as usize,
@@ -284,7 +283,7 @@ impl DeployedFromIr {
         &self,
         index: u32,
     ) -> Result<HistoricMerkleTreeAtoms> {
-        let snap = moonproof_runtime::ledger::read_historic_merkle_tree_atoms(
+        let snap = moonproof_host::ledger_readers::read_historic_merkle_tree_atoms(
             self.providers.as_ref(),
             &self.contract_address,
             index as usize,

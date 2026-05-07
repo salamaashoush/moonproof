@@ -26,7 +26,7 @@
 
 use std::sync::Arc;
 
-use moonproof_runtime::providers::{self as rt, ErasedProviders as RustContractProviders};
+use moonproof_host::providers::{self as rt, ErasedProviders as RustContractProviders};
 use napi::bindgen_prelude::*;
 use napi_derive::napi;
 

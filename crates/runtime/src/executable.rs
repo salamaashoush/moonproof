@@ -27,7 +27,7 @@ use midnight_storage::db::InMemoryDB;
 use moonproof_runtime_ir::RuntimeValue as Value;
 
 use crate::types::CoinPublicKey;
-use crate::utils::zswap_utils::CompactZswapLocalState;
+use crate::zswap_local::CompactZswapLocalState;
 
 /// The result of running a circuit off-chain — everything needed to
 /// assemble a `ContractDeploy` / `ContractCallPrototype` downstream.

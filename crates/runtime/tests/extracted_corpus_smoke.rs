@@ -18,7 +18,7 @@ use std::sync::Arc;
 use midnight_base_crypto::signatures::SigningKey;
 use moonproof_runtime::executable::ConstructorContext;
 use moonproof_runtime::types::CoinPublicKey;
-use moonproof_runtime::utils::zswap_utils::CompactZswapLocalState;
+use moonproof_runtime::CompactZswapLocalState;
 use moonproof_runtime::{IrDriverError, IrExecutable, NoWitnesses, Witnesses};
 use moonproof_runtime_ir::RuntimeValue as Value;
 

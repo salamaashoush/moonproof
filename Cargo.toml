@@ -10,6 +10,7 @@ members = [
     "crates/wallet",
     "crates/runtime",
     "crates/runtime-ir",
+    "crates/host",
     "crates/codegen-core",
     "crates/codegen",
     "crates/codegen-build",
@@ -50,6 +51,7 @@ moonproof-node-client = { path = "crates/node-client" }
 moonproof-wallet = { path = "crates/wallet" }
 moonproof-runtime = { path = "crates/runtime" }
 moonproof-runtime-ir = { path = "crates/runtime-ir" }
+moonproof-host = { path = "crates/host" }
 moonproof-codegen-core = { path = "crates/codegen-core" }
 moonproof-codegen = { path = "crates/codegen" }
 moonproof-codegen-build = { path = "crates/codegen-build" }

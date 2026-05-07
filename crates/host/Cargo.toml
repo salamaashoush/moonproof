@@ -1,0 +1,77 @@
+[package]
+name = "moonproof-host"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+description = "Node-side host orchestration for the moonproof contract pipeline — providers, deploy/call/maintenance lifecycle, fee balancing, submission, indexer-driven sync"
+
+[dependencies]
+# Wasm-friendly runtime core (walker + IR executor + state struct + types).
+moonproof-runtime.workspace = true
+moonproof-runtime-ir.workspace = true
+
+# Async / errors
+tokio = { workspace = true, features = ["rt", "macros", "sync"] }
+async-trait.workspace = true
+thiserror.workspace = true
+anyhow.workspace = true
+futures.workspace = true
+bon.workspace = true
+
+# Serialization / hashing / encoding
+serde.workspace = true
+serde_json.workspace = true
+hex.workspace = true
+base64.workspace = true
+sha2.workspace = true
+aes-gcm.workspace = true
+pbkdf2.workspace = true
+hmac.workspace = true
+
+# Disk-backed private-state + wallet-snapshot storage.
+redb.workspace = true
+
+# Logging
+tracing.workspace = true
+
+# Randomness (used when building ContractDeploy + ContractCallPrototype nonces)
+rand.workspace = true
+
+# Midnight ledger primitives
+midnight-base-crypto.workspace = true
+midnight-ledger.workspace = true
+midnight-coin-structure.workspace = true
+midnight-serialize.workspace = true
+midnight-storage.workspace = true
+midnight-onchain-runtime.workspace = true
+midnight-transient-crypto.workspace = true
+midnight-zkir.workspace = true
+midnight-zswap.workspace = true
+
+# Indexer-side one-shot query (`find_deployed_contract`) + the typed
+# `ContractActionTickRaw` the sync fold helper consumes.
+moonproof-indexer-client.workspace = true
+
+# Wallet facade — contract recipes merge into `UnprovenTransactionRecipe`.
+moonproof-wallet.workspace = true
+
+# Direct GraphQL-over-HTTP transport for IndexerPublicDataProvider.
+reqwest.workspace = true
+url.workspace = true
+
+# Concrete `MoonproofProofProvider` wraps the in-process `ProverEngine`;
+# `NodeClientMidnightProvider` wraps a `NodeClient` impl.
+moonproof-prover.workspace = true
+moonproof-utils.workspace = true
+moonproof-node-client.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["full", "test-util"] }
+tempfile.workspace = true
+moonproof-test-fixtures.workspace = true
+midnight-ledger = { git = "https://github.com/midnightntwrk/midnight-ledger.git", branch = "ledger-8", package = "midnight-ledger", features = ["test-utilities", "proving"] }
+serde_json = { workspace = true }
+serial_test = "3"
+
+[lints]
+workspace = true

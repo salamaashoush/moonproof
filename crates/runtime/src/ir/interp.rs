@@ -32,7 +32,7 @@ use super::descriptor::{decode_aligned_value_full, encode_literal};
 use super::error::{IrDriverError, Result};
 use super::vm_decode::{decode_op, EvalScope};
 use super::witnesses::Witnesses;
-use crate::utils::zswap_utils::{CompactZswapLocalState, CompactZswapOutput};
+use crate::zswap_local::{CompactZswapLocalState, CompactZswapOutput};
 
 /// Mutable state the interpreter maintains during a single circuit
 /// execution.

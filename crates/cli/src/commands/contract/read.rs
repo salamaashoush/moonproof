@@ -7,8 +7,9 @@ use anyhow::{anyhow, bail, Context, Result};
 use midnight_base_crypto::hash::HashOutput;
 use midnight_coin_structure::contract::ContractAddress;
 use moonproof_codegen_core::load_typed_contract_ir;
+use moonproof_host::ledger_readers as ledger_r;
 use moonproof_runtime::ledger;
-use moonproof_runtime::providers::{
+use moonproof_host::providers::{
     ErasedProviders, FileSystemZkConfigProvider, InMemoryPrivateStateProvider,
     IndexerPublicDataProvider,
 };
@@ -124,18 +125,18 @@ async fn run_async(args: ContractReadArgs) -> Result<()> {
     // the descriptor-driven projector.
     let value: serde_json::Value = match storage_kind.as_str() {
         "Counter" => {
-            let buf = ledger::read_counter_atoms(&providers, &address, field_index).await?;
+            let buf = ledger_r::read_counter_atoms(&providers, &address, field_index).await?;
             ledger::project_atoms_as_json(&buf, &counter_descriptor())?
         }
         "Cell" => {
             let descriptor = parse_descriptor(&storage_json, "type")?;
-            let buf = ledger::read_cell_atoms(&providers, &address, field_index).await?;
+            let buf = ledger_r::read_cell_atoms(&providers, &address, field_index).await?;
             ledger::project_atoms_as_json(&buf, &descriptor)?
         }
         "Map" => {
             let key = parse_descriptor(&storage_json, "key")?;
             let val = parse_descriptor(&storage_json, "value")?;
-            let entries = ledger::read_map_atoms(&providers, &address, field_index).await?;
+            let entries = ledger_r::read_map_atoms(&providers, &address, field_index).await?;
             let mut obj = serde_json::Map::with_capacity(entries.len());
             for (k_buf, v_buf) in &entries {
                 let k_json = ledger::project_atoms_as_json(k_buf, &key)?;
@@ -154,7 +155,7 @@ async fn run_async(args: ContractReadArgs) -> Result<()> {
         }
         "Set" => {
             let descriptor = parse_descriptor(&storage_json, "type")?;
-            let entries = ledger::read_set_atoms(&providers, &address, field_index).await?;
+            let entries = ledger_r::read_set_atoms(&providers, &address, field_index).await?;
             let mut arr = Vec::with_capacity(entries.len());
             for buf in &entries {
                 arr.push(ledger::project_atoms_as_json(buf, &descriptor)?);
@@ -163,7 +164,7 @@ async fn run_async(args: ContractReadArgs) -> Result<()> {
         }
         "List" => {
             let descriptor = parse_descriptor(&storage_json, "type")?;
-            let entries = ledger::read_list_atoms(&providers, &address, field_index).await?;
+            let entries = ledger_r::read_list_atoms(&providers, &address, field_index).await?;
             let mut arr = Vec::with_capacity(entries.len());
             for buf in &entries {
                 if buf.atoms.is_empty() {
@@ -175,7 +176,7 @@ async fn run_async(args: ContractReadArgs) -> Result<()> {
             serde_json::Value::Array(arr)
         }
         "MerkleTree" => {
-            let snap = ledger::read_merkle_tree_atoms(&providers, &address, field_index).await?;
+            let snap = ledger_r::read_merkle_tree_atoms(&providers, &address, field_index).await?;
             serde_json::json!({
                 "root": hex::encode(&snap.root),
                 "height": snap.height,
@@ -183,7 +184,7 @@ async fn run_async(args: ContractReadArgs) -> Result<()> {
         }
         "HistoricMerkleTree" => {
             let snap =
-                ledger::read_historic_merkle_tree_atoms(&providers, &address, field_index).await?;
+                ledger_r::read_historic_merkle_tree_atoms(&providers, &address, field_index).await?;
             serde_json::json!({
                 "live": {
                     "root": hex::encode(&snap.live.root),
@@ -261,9 +262,9 @@ fn parse_address(s: &str) -> Result<ContractAddress> {
 // The read path doesn't sign / submit — we satisfy the
 // ContractProviders trait bounds with bail-on-call stubs.
 
-fn unused_proof_provider() -> Arc<dyn moonproof_runtime::providers::ProofProvider> {
-    use moonproof_runtime::providers::{ProofProvider, ProveTxConfig};
-    use moonproof_runtime::tx_phase::{ProvenTx, UnprovenTx};
+fn unused_proof_provider() -> Arc<dyn moonproof_host::providers::ProofProvider> {
+    use moonproof_host::providers::{ProofProvider, ProveTxConfig};
+    use moonproof_host::tx_phase::{ProvenTx, UnprovenTx};
     #[derive(Debug)]
     struct Stub;
     #[async_trait::async_trait]
@@ -272,8 +273,8 @@ fn unused_proof_provider() -> Arc<dyn moonproof_runtime::providers::ProofProvide
             &self,
             _: UnprovenTx,
             _: &ProveTxConfig,
-        ) -> moonproof_runtime::Result<ProvenTx> {
-            Err(moonproof_runtime::ContractRuntimeError::Provider {
+        ) -> moonproof_host::Result<ProvenTx> {
+            Err(moonproof_host::ContractRuntimeError::Provider {
                 provider: "read",
                 message: "proof provider unused on the read path".into(),
             })
@@ -282,10 +283,10 @@ fn unused_proof_provider() -> Arc<dyn moonproof_runtime::providers::ProofProvide
     Arc::new(Stub)
 }
 
-fn unused_wallet_provider() -> Arc<dyn moonproof_runtime::providers::WalletProvider> {
-    use moonproof_runtime::providers::WalletProvider;
-    use moonproof_runtime::tx_phase::{FinalizedTx, ProvenTx};
-    use moonproof_runtime::types::{CoinPublicKey, EncPublicKey};
+fn unused_wallet_provider() -> Arc<dyn moonproof_host::providers::WalletProvider> {
+    use moonproof_host::providers::WalletProvider;
+    use moonproof_host::tx_phase::{FinalizedTx, ProvenTx};
+    use moonproof_host::types::{CoinPublicKey, EncPublicKey};
     #[derive(Debug)]
     struct Stub;
     #[async_trait::async_trait]
@@ -294,8 +295,8 @@ fn unused_wallet_provider() -> Arc<dyn moonproof_runtime::providers::WalletProvi
             &self,
             _: ProvenTx,
             _: Option<i64>,
-        ) -> moonproof_runtime::Result<FinalizedTx> {
-            Err(moonproof_runtime::ContractRuntimeError::Provider {
+        ) -> moonproof_host::Result<FinalizedTx> {
+            Err(moonproof_host::ContractRuntimeError::Provider {
                 provider: "read",
                 message: "wallet provider unused on the read path".into(),
             })
@@ -310,16 +311,16 @@ fn unused_wallet_provider() -> Arc<dyn moonproof_runtime::providers::WalletProvi
     Arc::new(Stub)
 }
 
-fn unused_midnight_provider() -> Arc<dyn moonproof_runtime::providers::MidnightProvider> {
-    use moonproof_runtime::providers::MidnightProvider;
-    use moonproof_runtime::tx_phase::FinalizedTx;
-    use moonproof_runtime::types::TransactionId;
+fn unused_midnight_provider() -> Arc<dyn moonproof_host::providers::MidnightProvider> {
+    use moonproof_host::providers::MidnightProvider;
+    use moonproof_host::tx_phase::FinalizedTx;
+    use moonproof_host::types::TransactionId;
     #[derive(Debug)]
     struct Stub;
     #[async_trait::async_trait]
     impl MidnightProvider for Stub {
-        async fn submit_tx(&self, _: FinalizedTx) -> moonproof_runtime::Result<TransactionId> {
-            Err(moonproof_runtime::ContractRuntimeError::Provider {
+        async fn submit_tx(&self, _: FinalizedTx) -> moonproof_host::Result<TransactionId> {
+            Err(moonproof_host::ContractRuntimeError::Provider {
                 provider: "read",
                 message: "midnight provider unused on the read path".into(),
             })

@@ -1383,7 +1383,7 @@ mod tests {
 async fn sync_wallet_cmd(args: WalletSyncArgs, no_keychain: bool) -> Result<()> {
     use crate::config::resolver::resolve;
     use crate::wallet::{chain, private_state as wallet_private_state, unlock as ks_unlock};
-    use moonproof_runtime::providers::{WalletStore, WalletStoreConfig};
+    use moonproof_host::providers::{WalletStore, WalletStoreConfig};
     use moonproof_wallet::WalletSnapshot;
     use std::path::Path;
 
@@ -1535,7 +1535,7 @@ async fn sync_wallet_cmd(args: WalletSyncArgs, no_keychain: bool) -> Result<()> 
 async fn pending_cmd(args: WalletPendingArgs, no_keychain: bool) -> Result<()> {
     use crate::config::resolver::resolve;
     use crate::wallet::{chain, private_state as wallet_private_state, unlock as ks_unlock};
-    use moonproof_runtime::providers::{
+    use moonproof_host::providers::{
         DiskPendingTransactionsConfig, DiskPendingTransactionsStorage,
     };
     use moonproof_wallet::pending_tx::PendingTransactionsStorage;
@@ -1620,7 +1620,7 @@ async fn pending_cmd(args: WalletPendingArgs, no_keychain: bool) -> Result<()> {
 async fn history_cmd(args: WalletHistoryArgs, no_keychain: bool) -> Result<()> {
     use crate::config::resolver::resolve;
     use crate::wallet::{chain, private_state as wallet_private_state, unlock as ks_unlock};
-    use moonproof_runtime::providers::{
+    use moonproof_host::providers::{
         DiskTransactionHistoryConfig, DiskTransactionHistoryStorage,
     };
     use moonproof_wallet::tx_history::TransactionHistoryStorage;

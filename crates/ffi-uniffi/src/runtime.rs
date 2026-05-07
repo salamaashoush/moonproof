@@ -2,7 +2,7 @@
 //! helpers.
 //!
 //! This module mirrors the runtime crate's
-//! [`moonproof_runtime::types`] surface as UniFFI Records and Enums.
+//! [`moonproof_host::types`] surface as UniFFI Records and Enums.
 //! Hosts use these to inspect chain-observed transactions
 //! ([`FinalizedTxData`]), describe contract-state subscription
 //! starts ([`ContractStateStreamStart`]), and pass ZK artifacts
@@ -27,15 +27,17 @@
 
 use std::collections::HashMap;
 
-use moonproof_runtime::{
-    BlockHash as RustBlockHash, CircuitId as RustCircuitId,
+use moonproof_host::{
     ContractStateQueryAt as RustContractStateQueryAt,
     ContractStateStreamStart as RustContractStateStreamStart, Fees as RustFees,
-    FinalizedTxData as RustFinalizedTxData, PrivateStateId as RustPrivateStateId,
-    ProverKey as RustProverKey, SegmentStatus as RustSegmentStatus,
-    TransactionHash as RustTransactionHash, TransactionId as RustTransactionId,
+    FinalizedTxData as RustFinalizedTxData, SegmentStatus as RustSegmentStatus,
     TxStatus as RustTxStatus, UnshieldedBalance as RustUnshieldedBalance,
     UnshieldedUtxo as RustUnshieldedUtxo, UnshieldedUtxos as RustUnshieldedUtxos,
+};
+use moonproof_runtime::{
+    BlockHash as RustBlockHash, CircuitId as RustCircuitId,
+    PrivateStateId as RustPrivateStateId, ProverKey as RustProverKey,
+    TransactionHash as RustTransactionHash, TransactionId as RustTransactionId,
     VerifierKey as RustVerifierKey, ZkConfig as RustZkConfig, Zkir as RustZkir,
 };
 
@@ -464,9 +466,9 @@ pub enum LogLevel {
     Error,
 }
 
-impl From<moonproof_runtime::providers::logger::LogLevel> for LogLevel {
-    fn from(v: moonproof_runtime::providers::logger::LogLevel) -> Self {
-        use moonproof_runtime::providers::logger::LogLevel as R;
+impl From<moonproof_host::providers::logger::LogLevel> for LogLevel {
+    fn from(v: moonproof_host::providers::logger::LogLevel) -> Self {
+        use moonproof_host::providers::logger::LogLevel as R;
         match v {
             R::Trace => Self::Trace,
             R::Debug => Self::Debug,
@@ -477,9 +479,9 @@ impl From<moonproof_runtime::providers::logger::LogLevel> for LogLevel {
     }
 }
 
-impl From<LogLevel> for moonproof_runtime::providers::logger::LogLevel {
+impl From<LogLevel> for moonproof_host::providers::logger::LogLevel {
     fn from(v: LogLevel) -> Self {
-        use moonproof_runtime::providers::logger::LogLevel as R;
+        use moonproof_host::providers::logger::LogLevel as R;
         match v {
             LogLevel::Trace => R::Trace,
             LogLevel::Debug => R::Debug,
@@ -514,8 +516,8 @@ impl std::fmt::Debug for LoggerProviderAdapter {
     }
 }
 
-impl moonproof_runtime::providers::logger::LoggerProvider for LoggerProviderAdapter {
-    fn log(&self, level: moonproof_runtime::providers::logger::LogLevel, message: &str) {
+impl moonproof_host::providers::logger::LoggerProvider for LoggerProviderAdapter {
+    fn log(&self, level: moonproof_host::providers::logger::LogLevel, message: &str) {
         self.inner.log(level.into(), message.to_owned());
     }
 }
