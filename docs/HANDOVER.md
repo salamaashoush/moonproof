@@ -2,11 +2,33 @@
 
 > **Read [RULES.md](RULES.md) and [VISION.md](VISION.md) first.** RULES are non-negotiable. VISION is the big picture. This file is the live "where are we right now" snapshot — updated continuously during a session, finalized at session end.
 
-**Last updated**: 2026-05-08 — runtime-ffi binding distribution wired for python/kotlin/swift/go (linux-x86_64); python end-to-end verified via `git+ssh://...#subdirectory=...` install.
+**Last updated**: 2026-05-08 — runtime-ffi binding distribution wired for **all 6 host langs** (Python / Kotlin / Swift / Go / C# / Ruby), linux-x86_64. Each lang's `counter` scaffold prints the canonical hello line end-to-end via the language-native package manager.
 
-## Latest session — runtime-ffi binding distribution
+## Latest session — runtime-ffi end-to-end across all 6 host languages
 
-`0c7734a..HEAD` on `main`:
+`a99df5f..HEAD` on `main`:
+
+- `5e81f6e switch Witnesses to with_foreign trait export so ruby bindgen accepts it` — UniFFI 0.31's Ruby bindgen rejects `callback_interface` metadata; the broader `#[uniffi::export(with_foreign)]` form is accepted. Cascade: every `Box<dyn Witnesses>` swapped to `Arc<dyn Witnesses>` (with_foreign lifts via Arc, not Box). Ruby gemspec + `bundles/runtime-ffi/ruby/lib/` shipped; the bindgen output's `ffi_lib` patched to load the bundled cdylib via `File.expand_path` so no `LD_LIBRARY_PATH` needed. Templates: ruby `Gemfile.tmpl` resolves `gem "moonproof_runtime_ffi", git: '{{moonproof_repo}}', glob: 'bindings/runtime-ffi/ruby/*.gemspec'`.
+- `f9c6b2f re-export moonproof_runtime_ir as moonproof_runtime::runtime_ir` — codegen-emitted Rust counter / mint / vault / registry referenced `::moonproof_runtime_ir::*` paths but the rust scaffold's Cargo.toml only depends on `moonproof-runtime`. Added `pub use moonproof_runtime_ir as runtime_ir;` to `crates/runtime/src/lib.rs` (mirrors the existing `pub use hex;` pattern); rust codegen now emits `::moonproof_runtime::runtime_ir::*`.
+- `a99df5f unblock C# binding via salamaashoush/uniffi-bindgen-cs fork` — NordSecurity caps at UniFFI 0.29.4. Forked to `salamaashoush/uniffi-bindgen-cs#uniffi-0.31` based on jmbryan4's PR #163. Two template fixes on top: (a) sequence allocation `new T[(length)]` is a syntax error when T = `byte[]`; switched to `(T[])Array.CreateInstance(typeof(T), length)`. (b) Default `access_modifier` from `internal` → `public` so the binding crosses assembly boundaries. `mise run setup-bindgens` installs from the fork. C# template uses MSBuild's `MoonproofHome` property defaulting to `../moonproof`; `<ProjectReference>` to the binding csproj.
+- `422adfb map u128 Counter to lang-native bigint, not truncating fixed-width` — UniFFI 0.31's FFI tops at u64; Counter (u128 in Rust) roundtrips through a decimal `String`. Each lang's typed `CounterLedger` field is now arbitrary-precision: Kotlin `java.math.BigInteger`, Swift `UInt128` (Swift 6 stdlib), Go `*math/big.Int`, C# `System.Numerics.BigInteger`. Python (`int`) + Ruby (`Integer`) already arbitrary-precision. Plus several scaffold fixes: Kotlin codegen had stale `moonproof.runtime.X` refs (sweep to `uniffi.moonproof_runtime_ffi.X`); Kotlin scaffold's Main.kt now uses `{{name_snake}}.contracts.counter` so it matches the codegen-derived package; Swift `Package.swift` linkerSettings resolved relative to consumer cwd (silently linking nothing) — now uses absolute path computed from `#file`.
+
+### End-to-end verification (all 6 langs)
+
+```
+counter-python  $ python main.py            → hello from counter-python — typed client for "counter" / provable circuits: increment
+counter-kotlin  $ gradle run                → ✓
+counter-swift   $ swift run                 → ✓
+counter-go      $ go run .                  → ✓
+counter-csharp  $ dotnet run                → ✓
+counter-ruby    $ bundle exec ruby main.rb  → ✓
+```
+
+Toolchains installed via mise (`go 1.23.12, dotnet 8.0.420, java temurin-21, kotlin 2.0.21, ruby 3.3.11, swift 6.1.3, gradle latest`). Swift on Arch needs the `~/.local/lib/swift-shims/{libncurses.so.6,libxml2.so.2}` shim (mise.toml comments document the libncurses one; libxml2 is the same pattern).
+
+## Earlier this session — runtime-ffi binding distribution
+
+`0c7734a..5b4b14c` on `main`:
 
 - `d2ce9c9 fix host-lang codegen imports to match uniffi-bindgen package paths` — Kotlin imports now point at `uniffi.moonproof_runtime_ffi.X` (was the placeholder `moonproof.runtime.X`); Go uses `runtimeffi "github.com/salamaashoush/moonproof/bindings/runtime-ffi/go/runtimeffi"`; C# uses `using uniffi.moonproof_runtime_ffi;`. Snapshots regenerated for the 12 affected fixtures × langs.
 - `eaf5c27 add committed runtime-ffi bindings for python/kotlin/swift/go (linux-x86_64)` — full bindgen output checked in under `bindings/runtime-ffi/<lang>/` with the linux-x86_64 cdylib alongside. Python: `pyproject.toml` + `moonproof_runtime_ffi/{__init__.py,_native.py,libmoonproof_runtime_ffi.so}`; Kotlin: standalone Gradle library project + `NativeLibraryLoader.kt` + JAR resource cdylib + patched `findLibraryName`; Swift: `Package.swift` with two-target layout (C target carries modulemap+header+.so via `linkerSettings.unsafeFlags(["-L<path>", "-Wl,-rpath,<path>"])`; Swift target wraps it); Go: `go.mod` + `runtimeffi/{runtimeffi.go,runtimeffi.h,cgo.go,libmoonproof_runtime_ffi.so}` where `cgo.go` carries `#cgo LDFLAGS: -L${SRCDIR} -lmoonproof_runtime_ffi -Wl,-rpath,${SRCDIR}` so the binding is self-contained without LD_LIBRARY_PATH or post-clone shell steps. Ruby + C# are intentionally empty (READMEs document the upstream bindgen gaps that block them; skipped by `scripts/generate-runtime-ffi-bindings.sh`).
@@ -27,11 +49,12 @@ provable circuits: increment
 
 Pip resolves `moonproof_runtime_ffi @ git+ssh://git@github.com/salamaashoush/moonproof.git@main#subdirectory=bindings/runtime-ffi/python` against the user's ssh agent (the repo is private). Bundled cdylib loads via the UniFFI-emitted loader's `os.path.join(os.path.dirname(__file__), libname)` — no LD_LIBRARY_PATH needed.
 
-### Pending / toolchain-gated
+### Pending / future work
 
-- **Kotlin / Swift / Go end-to-end smoke**: deferred. `kotlinc`, `swiftc`, and `go` are not on this dev machine's PATH; the bindgen output is structurally correct (snapshot tests cover the emit shape, the binding directories follow each language's package-manager conventions verbatim) but the `moonproof init counter-<lang> + build + run` round-trip needs a runtime to confirm. Install kotlinc / swiftc / go and run the same flow as the python verification above.
-- **Ruby + C#**: blocked upstream. Ruby — UniFFI 0.31's bindgen rejects callback interfaces and `runtime-ffi` has `Witnesses` (mozilla/uniffi-rs#3010). C# — `uniffi-bindgen-cs` is pinned to UniFFI 0.29.4 while `runtime-ffi` compiles against 0.31. Both trackable in `bindings/runtime-ffi/{ruby,csharp}/README.md`.
-- **Cross-platform cdylibs**: `scripts/generate-runtime-ffi-bindings.sh` only emits linux-x86_64. Other targets need a cross-build matrix that drops one .so/.dylib/.dll per platform under each binding's bundle path (Python `package_data`, Kotlin `src/main/resources/<os-arch>/`, Swift `Sources/moonproof_runtime_ffiFFI/lib/`, Go `runtimeffi/`).
+- **Cross-platform cdylibs**: `scripts/generate-runtime-ffi-bindings.sh` only emits linux-x86_64. Other targets need a cross-build matrix that drops one .so/.dylib/.dll per platform under each binding's bundle path (Python `package_data`, Kotlin `src/main/resources/<os-arch>/`, Swift `Sources/moonproof_runtime_ffiFFI/lib/`, Go `runtimeffi/`, C# `runtimes/<rid>/native/`, Ruby `lib/moonproof_runtime_ffi/`).
+- **Per-language emit-compile gates** (`crates/codegen/tests/emit_compiles_{python,kotlin,swift,csharp,go,ruby}.rs`) need updating to use the real bindgen output (bindings/runtime-ffi/<lang>/) instead of hand-rolled stub files. Currently the gates skip when the toolchain is missing; with mise toolchains installed they should drive the full real binding.
+- **`bindings/<lang>/` (sdk-ffi)**: still on the regen-on-build pattern; eventually the sdk-ffi bindings should follow the same in-tree-committed shape so user dapps can wire the lifecycle/contract layer through git+ssh too.
+- **Stale TS/JS emit cleanup**: When a user runs `moonproof codegen --lang typescript` then `--lang swift` in the same project, leftover `index.{js,d.ts,js.map}` files litter `managed/<name>/contract/`. SwiftPM's `sources` listing now names `counter.swift` explicitly to dodge the issue, but a proper fix is per-lang subdirs (`managed/<name>/contract/<lang>/`) or a `moonproof clean` pass that drops other-lang output before emitting.
 
 ## Earlier work — three load-bearing cleanups
 

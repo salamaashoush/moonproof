@@ -26,6 +26,7 @@ node = "24"             # current LTS (Jod, since 2025-10)
 go = "1.23"
 java = "temurin-21"     # current LTS
 kotlin = "2.0.21"
+gradle = "latest"       # composite-build consumer for io.moonproof:runtime-ffi
 ruby = "3.3"
 dotnet = "8"            # current LTS
 swift = "6.1.3"         # see [settings] below for platform / experimental notes
