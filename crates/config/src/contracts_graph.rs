@@ -23,8 +23,8 @@ pub type Result<T> = std::result::Result<T, CodegenError>;
 /// - every `depends_on` resolves to a sibling `[contracts.<name>]`;
 /// - the dep graph is acyclic;
 /// - every contract's `output_dir` (resolved against `project_root`)
-///   exists if declared, otherwise the default `zk/<name>` directory
-///   is checked;
+///   exists if declared, otherwise the default `managed/<name>`
+///   directory is checked;
 /// - every set `runtime_ir_sha256` matches the on-disk
 ///   `runtime-ir.cbor` bytes.
 pub fn validate(cfg: &Config, project_root: &Path) -> Result<()> {
@@ -147,17 +147,17 @@ pub fn dependents_of(cfg: &Config, name: &str) -> Vec<String> {
 
 /// Resolve a contract's output directory the same way `moonproof
 /// build` does: explicit `output_dir` if set, otherwise
-/// `zk/<name>` under `project_root`.
+/// `managed/<name>` under `project_root` (matching midnight's
+/// canonical layout — see `crate::paths::managed_dir`).
 pub fn output_dir(cfg: &Config, name: &str, project_root: &Path) -> PathBuf {
     let entry = cfg.contracts.get(name);
     let raw = entry
         .and_then(|e| e.output_dir.as_deref())
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("zk").join(name));
-    if raw.is_absolute() {
-        raw
-    } else {
-        project_root.join(raw)
+        .map(PathBuf::from);
+    match raw {
+        Some(raw) if raw.is_absolute() => raw,
+        Some(raw) => project_root.join(raw),
+        None => crate::paths::managed_dir(project_root, name),
     }
 }
 
@@ -289,7 +289,7 @@ mod tests {
     #[test]
     fn validate_catches_runtime_ir_digest_mismatch() {
         let tmp = TempDir::new().unwrap();
-        write_bytes(tmp.path(), "zk/token/runtime-ir.cbor", b"real");
+        write_bytes(tmp.path(), "managed/token/runtime-ir.cbor", b"real");
         let mut contracts = BTreeMap::new();
         contracts.insert(
             "token".into(),
@@ -309,8 +309,8 @@ mod tests {
     #[test]
     fn validate_passes_when_all_artifacts_present() {
         let tmp = TempDir::new().unwrap();
-        touch(tmp.path(), "zk/token/runtime-ir.cbor");
-        touch(tmp.path(), "zk/market/runtime-ir.cbor");
+        touch(tmp.path(), "managed/token/runtime-ir.cbor");
+        touch(tmp.path(), "managed/market/runtime-ir.cbor");
         let mut contracts = BTreeMap::new();
         contracts.insert("token".into(), ContractSection::default());
         contracts.insert(
@@ -349,12 +349,12 @@ mod tests {
     }
 
     #[test]
-    fn output_dir_defaults_to_zk_name() {
+    fn output_dir_defaults_to_managed_name() {
         let mut contracts = BTreeMap::new();
         contracts.insert("token".into(), ContractSection::default());
         let cfg = cfg_with(contracts);
         let dir = output_dir(&cfg, "token", Path::new("/proj"));
-        assert_eq!(dir, PathBuf::from("/proj/zk/token"));
+        assert_eq!(dir, PathBuf::from("/proj/managed/token"));
     }
 
     #[test]

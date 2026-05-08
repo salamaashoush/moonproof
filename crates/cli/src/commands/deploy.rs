@@ -566,7 +566,7 @@ pub(crate) fn contract_output_dir(
     if let Some(d) = &section.output_dir {
         return project_root.join(d);
     }
-    project_root.join("zk").join(name)
+    moonproof_config::paths::managed_dir(project_root, name)
 }
 
 /// Resolve which contracts to deploy and order them so dependencies
@@ -1266,7 +1266,7 @@ mod tests {
     fn build_deploy_plan_marks_diverged_on_hash_drift() {
         let dir = tempfile::TempDir::new().unwrap();
         let project = dir.path();
-        let contract_dir = project.join("zk").join("widget");
+        let contract_dir = project.join("managed").join("widget");
         std::fs::create_dir_all(contract_dir.join("keys")).unwrap();
         std::fs::write(contract_dir.join("runtime-ir.cbor"), b"v1-bytes").unwrap();
         std::fs::write(contract_dir.join("keys").join("k.verifier"), b"vk").unwrap();
@@ -1286,7 +1286,7 @@ mod tests {
             journal: BTreeMap::new(),
         };
         let mut section = ContractSection::default();
-        section.output_dir = Some("zk/widget".into());
+        section.output_dir = Some("managed/widget".into());
         let plan = build_deploy_plan(project, "localdev", "widget", &section, &cache).unwrap();
         assert_eq!(plan.cache_state, PlanCacheState::Diverged);
         assert_eq!(plan.cached_address.as_deref(), Some("0xstale"));
@@ -1296,7 +1296,7 @@ mod tests {
     fn build_deploy_plan_marks_up_to_date_when_hashes_match() {
         let dir = tempfile::TempDir::new().unwrap();
         let project = dir.path();
-        let contract_dir = project.join("zk").join("widget");
+        let contract_dir = project.join("managed").join("widget");
         std::fs::create_dir_all(contract_dir.join("keys")).unwrap();
         std::fs::write(contract_dir.join("runtime-ir.cbor"), b"v1-bytes").unwrap();
         std::fs::write(contract_dir.join("keys").join("k.verifier"), b"vk").unwrap();
@@ -1304,7 +1304,7 @@ mod tests {
         // Compute the actual hashes the plan uses, then store them as
         // a "matching" cache entry.
         let mut section = ContractSection::default();
-        section.output_dir = Some("zk/widget".into());
+        section.output_dir = Some("managed/widget".into());
         let probe = build_deploy_plan(
             project,
             "localdev",

@@ -8,6 +8,7 @@ use std::path::Path;
 
 use anyhow::{Context, Result};
 use moonproof_compactc_runner::{compile_if_stale, CompileOutcome};
+use moonproof_config::paths::managed_dir;
 
 use crate::config::schema::ContractSection;
 
@@ -32,7 +33,7 @@ pub fn ensure_outputs(
             .unwrap_or_else(|| format!("contracts/{name}.compact"));
         let source = project_root.join(&source_rel);
         let out_dir = section.output_dir.as_ref().map_or_else(
-            || project_root.join("zk").join(name),
+            || managed_dir(project_root, name),
             |d| project_root.join(d),
         );
         match compile_if_stale(&source, &out_dir)

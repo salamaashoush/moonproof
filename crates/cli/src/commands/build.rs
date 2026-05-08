@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use anyhow::{anyhow, bail, Context, Result};
+use moonproof_config::paths::managed_dir;
 
 use crate::cli::BuildArgs;
 use crate::commands::compactc;
@@ -82,7 +83,7 @@ fn run_codegen(
             }
         }
         let contract_dir = section.output_dir.as_ref().map_or_else(
-            || project_root.join("zk").join(name),
+            || managed_dir(project_root, name),
             |d| project_root.join(d),
         );
         if !contract_dir.exists() {

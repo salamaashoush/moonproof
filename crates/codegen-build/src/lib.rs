@@ -85,8 +85,12 @@ pub fn run_from_paths(manifest_dir: &Path, out_dir: &Path) -> Result<()> {
     emit_rerun(&manifest_path);
 
     for (name, section) in &cfg.contracts {
+        // Default output dir matches the canonical `managed/<name>/`
+        // layout (see `moonproof_config::paths::managed_dir`); kept
+        // hardcoded here so the build-script crate doesn't take a
+        // dep on `moonproof-config` for one path-join.
         let contract_dir = section.output_dir.as_ref().map_or_else(
-            || manifest_dir.join("zk").join(name),
+            || manifest_dir.join("managed").join(name),
             |d| manifest_dir.join(d),
         );
 
@@ -268,11 +272,11 @@ mod tests {
             .parent()
             .unwrap()
             .join("test-fixtures/contracts/counter");
-        let dst = project.join("zk/counter");
+        let dst = project.join("managed/counter");
         copy_dir(&fixture, &dst);
         std::fs::write(
             project.join("moonproof.toml"),
-            "[contracts.counter]\noutput_dir = \"zk/counter\"\n",
+            "[contracts.counter]\noutput_dir = \"managed/counter\"\n",
         )
         .unwrap();
 

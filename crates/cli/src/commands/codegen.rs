@@ -9,12 +9,12 @@ use anyhow::{anyhow, bail, Context, Result};
 use moonproof_codegen_core::{load_typed_contract_ir, lock::IrLock, ContentAddressedManifest};
 use notify::{EventKind, RecursiveMode, Watcher};
 
+use moonproof_config::paths::{managed_contract_dir, managed_dir};
+
 use crate::cli::{CodegenArgs, CodegenLang};
 use crate::commands::compactc;
 use crate::config::resolver::{resolve, ResolvedConfig};
 use crate::config::schema::ContractSection;
-
-const DEFAULT_OUT_DIR: &str = "src/contracts";
 
 pub fn run(args: CodegenArgs) -> Result<()> {
     let cfg = resolve()?;
@@ -45,9 +45,6 @@ fn run_once(args: &CodegenArgs, cfg: &ResolvedConfig, project_root: &Path) -> Re
         println!("compactc: compiled {compiled}, up-to-date {up_to_date}");
     }
 
-    let out_dir = resolve_out_dir(args, cfg, project_root);
-    std::fs::create_dir_all(&out_dir).with_context(|| format!("creating {}", out_dir.display()))?;
-
     let mut errors: Vec<String> = Vec::new();
     let contracts: Vec<(String, ContractSection)> = cfg
         .merged
@@ -66,6 +63,13 @@ fn run_once(args: &CodegenArgs, cfg: &ResolvedConfig, project_root: &Path) -> Re
         );
     }
     for (name, section) in &contracts {
+        // Per-contract output dir (managed/<name>/contract/) unless
+        // the user pinned an explicit shared dir on the CLI / in
+        // [codegen]. Lets multi-contract projects coexist cleanly
+        // and matches midnight's `managed/` layout.
+        let out_dir = resolve_out_dir(args, cfg, project_root, name);
+        std::fs::create_dir_all(&out_dir)
+            .with_context(|| format!("creating {}", out_dir.display()))?;
         match emit_one(args, project_root, &out_dir, name, section, cfg) {
             Ok(report) => println!("{report}"),
             Err(e) => errors.push(format!("{name}: {e:#}")),
@@ -298,29 +302,41 @@ fn write_if_changed_bytes(path: &Path, content: &[u8]) -> Result<()> {
     Ok(())
 }
 
-/// Resolve `--out` against the config's `[codegen]` section + the
-/// hard-coded fallback (`src/contracts/`).
-fn resolve_out_dir(args: &CodegenArgs, cfg: &ResolvedConfig, project_root: &Path) -> PathBuf {
+/// Resolve the per-contract output dir.
+///
+/// Priority:
+/// 1. Explicit CLI `--out` flag (legacy: shared across all contracts)
+/// 2. `[codegen] out_dir` in moonproof.toml (legacy: shared)
+/// 3. `managed/<name>/contract/` (default — matches midnight's
+///    `managed/` layout; one tree per contract)
+fn resolve_out_dir(
+    args: &CodegenArgs,
+    cfg: &ResolvedConfig,
+    project_root: &Path,
+    name: &str,
+) -> PathBuf {
     if let Some(out) = &args.out {
         if out.is_absolute() {
             return out.clone();
         }
         return project_root.join(out);
     }
-    let configured = cfg
+    if let Some(configured) = cfg
         .merged
         .codegen
         .as_ref()
         .and_then(|c| c.out_dir.clone())
-        .unwrap_or_else(|| DEFAULT_OUT_DIR.to_owned());
-    project_root.join(configured)
+    {
+        return project_root.join(configured);
+    }
+    managed_contract_dir(project_root, name)
 }
 
 fn contract_output_dir(project_root: &Path, name: &str, section: &ContractSection) -> PathBuf {
     if let Some(d) = &section.output_dir {
         return project_root.join(d);
     }
-    project_root.join("zk").join(name)
+    managed_dir(project_root, name)
 }
 
 #[cfg(test)]
@@ -330,7 +346,7 @@ mod tests {
     use tempfile::TempDir;
 
     fn touch_contract_dir(root: &Path, name: &str) {
-        let dir = root.join("zk").join(name);
+        let dir = managed_dir(root, name);
         std::fs::create_dir_all(dir.join("keys")).unwrap();
         std::fs::create_dir_all(dir.join("zkir")).unwrap();
     }
@@ -358,7 +374,7 @@ mod tests {
             check: false,
             watch: false,
         };
-        let resolved = resolve_out_dir(&cli, &cfg, tmp.path());
+        let resolved = resolve_out_dir(&cli, &cfg, tmp.path(), "counter");
         assert!(resolved.ends_with("custom/out"), "{}", resolved.display());
 
         let cli = CodegenArgs {
@@ -368,7 +384,7 @@ mod tests {
             check: false,
             watch: false,
         };
-        let resolved = resolve_out_dir(&cli, &cfg, tmp.path());
+        let resolved = resolve_out_dir(&cli, &cfg, tmp.path(), "counter");
         assert!(resolved.ends_with("explicit"));
 
         let cfg_no_codegen = ResolvedConfig {
@@ -385,8 +401,13 @@ mod tests {
             check: false,
             watch: false,
         };
-        let resolved = resolve_out_dir(&cli, &cfg_no_codegen, tmp.path());
-        assert!(resolved.ends_with("src/contracts"));
+        let resolved = resolve_out_dir(&cli, &cfg_no_codegen, tmp.path(), "counter");
+        // No `[codegen]` section -> per-contract `managed/<name>/contract/`.
+        assert!(
+            resolved.ends_with("managed/counter/contract"),
+            "{}",
+            resolved.display()
+        );
     }
 
     #[test]

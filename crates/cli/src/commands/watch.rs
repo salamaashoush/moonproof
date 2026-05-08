@@ -42,7 +42,7 @@ pub fn run(args: WatchArgs) -> Result<()> {
         project_root.join("src"),
         project_root.join("tests"),
         project_root.join("contracts"),
-        project_root.join("zk"),
+        project_root.join("managed"),
         project_root.join("Cargo.toml"),
         project_root.join("moonproof.toml"),
     ]

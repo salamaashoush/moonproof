@@ -394,7 +394,7 @@ fn build_inspect<'js>(ctx: &Ctx<'js>) -> Result<Function<'js>> {
             let contract_dir = if let Some(d) = &section.output_dir {
                 project_root.join(d)
             } else {
-                project_root.join("zk").join(&name)
+                moonproof_config::paths::managed_dir(&project_root, &name)
             };
             if !contract_dir.exists() {
                 return Err(throw(
@@ -508,7 +508,7 @@ fn build_verify<'js>(ctx: &Ctx<'js>, session: ReplSession) -> Result<Function<'j
             let contract_dir = if let Some(d) = &section.output_dir {
                 project_root.join(d)
             } else {
-                project_root.join("zk").join(&name)
+                moonproof_config::paths::managed_dir(&project_root, &name)
             };
 
             let net = match session.ensure_network() {

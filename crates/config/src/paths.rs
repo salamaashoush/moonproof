@@ -54,6 +54,58 @@ pub fn scope_path(scope: Scope) -> Result<Option<PathBuf>> {
     }
 }
 
+// =====================================================================
+// Per-contract `managed/<name>/` artifact tree
+// =====================================================================
+//
+// Mirrors midnight's published convention (see `OwlID/.../managed/`,
+// `example-counter/.../managed/`): every artifact for one contract
+// lives under a single `managed/<name>/` umbrella with four canonical
+// subdirs:
+//
+//   managed/<name>/contract/    codegen-emitted host bindings
+//   managed/<name>/compiler/    contract-info.json + runtime-ir.cbor
+//   managed/<name>/zkir/        *.zkir + *.bzkir per circuit
+//   managed/<name>/keys/        *.prover + *.verifier per circuit
+//
+// Centralizing every per-contract artifact under one root avoids the
+// scattered `zk/<name>/` + `src/contracts/<name>.<ext>` layout that
+// preceded this and matches what midnight's tooling (compactc fork +
+// upstream codegen) emits natively.
+
+/// `<project_root>/managed/<contract_name>/` — the per-contract root.
+pub fn managed_dir(project_root: &Path, contract_name: &str) -> PathBuf {
+    project_root.join("managed").join(contract_name)
+}
+
+/// `<project_root>/managed/<contract_name>/compiler/` — compactc
+/// metadata: `contract-info.json`, `runtime-ir.cbor`, `manifest.toml`.
+/// Also where the runtime-ir lives that codegen reads.
+pub fn managed_compiler_dir(project_root: &Path, contract_name: &str) -> PathBuf {
+    managed_dir(project_root, contract_name).join("compiler")
+}
+
+/// `<project_root>/managed/<contract_name>/zkir/` — `<circuit>.zkir`
+/// and `<circuit>.bzkir` per provable circuit.
+pub fn managed_zkir_dir(project_root: &Path, contract_name: &str) -> PathBuf {
+    managed_dir(project_root, contract_name).join("zkir")
+}
+
+/// `<project_root>/managed/<contract_name>/keys/` — `<circuit>.prover`
+/// and `<circuit>.verifier` per provable circuit.
+pub fn managed_keys_dir(project_root: &Path, contract_name: &str) -> PathBuf {
+    managed_dir(project_root, contract_name).join("keys")
+}
+
+/// `<project_root>/managed/<contract_name>/contract/` — codegen output
+/// (typed host bindings). The emitted file lives at
+/// `contract/<contract_name>.<ext>` for file-as-module languages and
+/// `contract/<contract_name>/<contract_name>.<ext>` for per-package
+/// languages (kotlin / csharp / go).
+pub fn managed_contract_dir(project_root: &Path, contract_name: &str) -> PathBuf {
+    managed_dir(project_root, contract_name).join("contract")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -184,7 +184,7 @@ fn try_first_compile_pass(
     let compactc = which("compactc").context(
         "compactc not on PATH — install via `moonproof toolchain install <version>` then re-run",
     )?;
-    let out_dir = project_root.join("zk").join(name);
+    let out_dir = moonproof_config::paths::managed_dir(project_root, name);
     std::fs::create_dir_all(&out_dir)?;
     let status = Command::new(&compactc)
         .arg(project_root.join(source_rel))

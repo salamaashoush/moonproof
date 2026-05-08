@@ -158,5 +158,5 @@ fn contract_output_dir(project_root: &Path, name: &str, section: &ContractSectio
     if let Some(d) = &section.output_dir {
         return project_root.join(d);
     }
-    project_root.join("zk").join(name)
+    moonproof_config::paths::managed_dir(project_root, name)
 }
