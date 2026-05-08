@@ -54,6 +54,30 @@ fn ts_snapshot(name: &str) {
     });
 }
 
+fn host_snapshot(name: &str, lang: Lang, suffix: &str, cbor_marker: &str) {
+    let typed = load_typed_contract_ir(name, &fixture_dir(name)).unwrap();
+    let out = emit(&typed, lang).unwrap();
+    let scrubbed: String = out
+        .source
+        .lines()
+        .map(|line| {
+            if line.contains(cbor_marker) {
+                format!("{cbor_marker}<scrubbed>")
+            } else {
+                line.to_owned()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    insta::with_settings!({
+        snapshot_path => "snapshots",
+        prepend_module_to_snapshot => false,
+        omit_expression => true,
+    }, {
+        insta::assert_snapshot!(format!("{name}_{suffix}"), scrubbed);
+    });
+}
+
 #[test]
 fn counter_snapshot() {
     snapshot("counter");
@@ -93,3 +117,68 @@ fn mint_ts_snapshot() {
 fn vault_ts_snapshot() {
     ts_snapshot("vault");
 }
+
+// ============================================================================
+// Per-language host snapshots × 4 fixtures (counter / mint / vault / registry)
+// ============================================================================
+
+const PY_CBOR: &str = "RUNTIME_IR_CBOR_BASE64 = \"";
+const KT_CBOR: &str = "RUNTIME_IR_CBOR_BASE64: String = \"";
+const SWIFT_CBOR: &str = "RUNTIME_IR_CBOR_BASE64: String = \"";
+const CS_CBOR: &str = "RuntimeIrCborBase64 = \"";
+const GO_CBOR: &str = "RuntimeIrCborBase64 = \"";
+const RB_CBOR: &str = "RUNTIME_IR_CBOR_BASE64 = '";
+
+#[test]
+fn counter_py_snapshot() { host_snapshot("counter", Lang::Python, "py", PY_CBOR); }
+#[test]
+fn mint_py_snapshot() { host_snapshot("mint", Lang::Python, "py", PY_CBOR); }
+#[test]
+fn vault_py_snapshot() { host_snapshot("vault", Lang::Python, "py", PY_CBOR); }
+#[test]
+fn registry_py_snapshot() { host_snapshot("registry", Lang::Python, "py", PY_CBOR); }
+
+#[test]
+fn counter_kt_snapshot() { host_snapshot("counter", Lang::Kotlin, "kt", KT_CBOR); }
+#[test]
+fn mint_kt_snapshot() { host_snapshot("mint", Lang::Kotlin, "kt", KT_CBOR); }
+#[test]
+fn vault_kt_snapshot() { host_snapshot("vault", Lang::Kotlin, "kt", KT_CBOR); }
+#[test]
+fn registry_kt_snapshot() { host_snapshot("registry", Lang::Kotlin, "kt", KT_CBOR); }
+
+#[test]
+fn counter_swift_snapshot() { host_snapshot("counter", Lang::Swift, "swift", SWIFT_CBOR); }
+#[test]
+fn mint_swift_snapshot() { host_snapshot("mint", Lang::Swift, "swift", SWIFT_CBOR); }
+#[test]
+fn vault_swift_snapshot() { host_snapshot("vault", Lang::Swift, "swift", SWIFT_CBOR); }
+#[test]
+fn registry_swift_snapshot() { host_snapshot("registry", Lang::Swift, "swift", SWIFT_CBOR); }
+
+#[test]
+fn counter_cs_snapshot() { host_snapshot("counter", Lang::Csharp, "cs", CS_CBOR); }
+#[test]
+fn mint_cs_snapshot() { host_snapshot("mint", Lang::Csharp, "cs", CS_CBOR); }
+#[test]
+fn vault_cs_snapshot() { host_snapshot("vault", Lang::Csharp, "cs", CS_CBOR); }
+#[test]
+fn registry_cs_snapshot() { host_snapshot("registry", Lang::Csharp, "cs", CS_CBOR); }
+
+#[test]
+fn counter_go_snapshot() { host_snapshot("counter", Lang::Go, "go", GO_CBOR); }
+#[test]
+fn mint_go_snapshot() { host_snapshot("mint", Lang::Go, "go", GO_CBOR); }
+#[test]
+fn vault_go_snapshot() { host_snapshot("vault", Lang::Go, "go", GO_CBOR); }
+#[test]
+fn registry_go_snapshot() { host_snapshot("registry", Lang::Go, "go", GO_CBOR); }
+
+#[test]
+fn counter_rb_snapshot() { host_snapshot("counter", Lang::Ruby, "rb", RB_CBOR); }
+#[test]
+fn mint_rb_snapshot() { host_snapshot("mint", Lang::Ruby, "rb", RB_CBOR); }
+#[test]
+fn vault_rb_snapshot() { host_snapshot("vault", Lang::Ruby, "rb", RB_CBOR); }
+#[test]
+fn registry_rb_snapshot() { host_snapshot("registry", Lang::Ruby, "rb", RB_CBOR); }
