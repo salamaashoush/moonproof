@@ -77,7 +77,7 @@ use moonproof_indexer_client::{
 };
 use moonproof_node_client::{Config as NodeClientConfig, PolkadotNodeClient};
 use moonproof_prover::{EngineProvingProvider, ProverEngine};
-use moonproof_host::contract::{deploy_contract, DeployContractOptions};
+use moonproof_host::contract::{deploy_contract, DeployOptions};
 use moonproof_host::fee_balancing::FeeBalancingConfig;
 use moonproof_host::providers::{
     ErasedProviders, FacadeWalletProvider, FileSystemZkConfigProvider,
@@ -259,7 +259,7 @@ async fn main() -> anyhow::Result<()> {
         &mut rng,
         mint.clone(),
         providers.clone(),
-        DeployContractOptions {
+        DeployOptions {
             constructor_args: Value::Null,
             initial_private_state: Value::Null,
             signing_key: None,

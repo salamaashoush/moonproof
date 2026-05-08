@@ -70,7 +70,7 @@ pub use transaction::{
 
 pub use contract::{
     deploy_contract, find_deployed_contract, verifier_keys_equal, verify_contract_state, Contract,
-    DeployContractOptions, FindDeployedContractOptions,
+    FindDeployedContractOptions,
 };
 pub use maintenance::build_unproven_maintenance_tx;
 
@@ -86,16 +86,16 @@ pub use tx_model::{
 };
 
 pub use submit_call_tx::{
-    submit_call_tx, CallTxOutcome, PreSubmitTxHook, PrivateStateSerializer, SubmitCallTxOptions,
+    submit_call_tx, CallTxOutcome, PreSubmitTxHook, PrivateStateSerializer,
 };
-pub use submit_deploy_tx::{submit_deploy_tx, SubmitDeployTxOptions};
+pub use submit_deploy_tx::submit_deploy_tx;
 pub use submit_tx::{submit_tx, submit_tx_async};
 pub use unproven_call_tx::{
-    create_unproven_call_tx, create_unproven_call_tx_from_initial_states, InitialStates,
-    UnprovenCallTxOptions,
+    create_unproven_call_tx, create_unproven_call_tx_from_initial_states, BuildCallOptions,
+    InitialStates,
 };
 pub use unproven_deploy_tx::{
-    create_unproven_deploy_tx, create_unproven_deploy_tx_from_keys, UnprovenDeployTxOptions,
+    create_unproven_deploy_tx, create_unproven_deploy_tx_from_keys, DeployOptions,
 };
 
 pub use sync::{spawn as spawn_sync, Watcher};

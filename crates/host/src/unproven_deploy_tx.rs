@@ -1,34 +1,25 @@
-//! Port of
-//! `@midnight-ntwrk/midnight-js-contracts/src/unproven-deploy-tx.ts`.
+//! Build an unproven deploy transaction.
 //!
-//! Runs a contract's constructor via [`ContractExecutable`], builds a
-//! [`ContractDeploy`](midnight_ledger::structure::ContractDeploy), wraps it
-//! in an unproven transaction, and returns everything the submit
-//! pipeline needs as a single [`UnsubmittedDeployTxData`] bundle.
+//! Runs the contract's constructor via
+//! [`IrExecutable::initialize`], wraps the result in a
+//! [`ContractDeploy`](midnight_ledger::structure::ContractDeploy),
+//! tagged-serializes into the [`UnsubmittedDeployTxData`] bundle the
+//! submit-tx pipeline consumes.
 //!
-//! # Two entry points (mirroring TS)
+//! Two entry points:
 //!
 //! - [`create_unproven_deploy_tx`] — full-providers entry. Takes a
-//!   [`ContractProviders`] bundle and extracts the coin-/encryption-
-//!   public keys from the wallet provider. Matches TS
-//!   `createUnprovenDeployTx`.
+//!   provider bundle and pulls coin / encryption public keys off the
+//!   wallet provider.
 //! - [`create_unproven_deploy_tx_from_keys`] — lower-level entry that
-//!   takes the keys + zk-config provider directly. Matches TS
-//!   `createUnprovenDeployTxFromVerifierKeys`. Useful when the caller
-//!   doesn't have a full providers bundle (e.g. test harnesses).
+//!   takes the keys + zk-config provider directly. Useful for test
+//!   harnesses without a full provider bundle.
 //!
-//! # Private state handling
-//!
-//! The TS `UnprovenDeployTxOptions` is a discriminated union — with or
-//! without `initialPrivateState`. Rust collapses both shapes into a
-//! single [`UnprovenDeployTxOptions`] struct with a concrete
-//! `initial_private_state: serde_json::Value` because the executable's
-//! type-level `PrivateState` already carries the "none" case via
-//! `PrivateState = ()` for stateless contracts.
-//!
-//! The returned [`UnsubmittedDeployTxData::private::initial_private_state`]
-//! reflects exactly what the caller should persist under their chosen
-//! `PrivateStateId` on tx success.
+//! Both accept a [`DeployOptions`] bundle. `signing_key` is
+//! `Option<SigningKey>` — when `None`, a fresh key is sampled from the
+//! supplied RNG and persisted on the returned tx data. The contract's
+//! `initial_private_state` is always [`RuntimeValue`]; pass
+//! [`RuntimeValue::Null`] for stateless contracts.
 
 use std::collections::HashMap;
 #[cfg(test)]
@@ -49,51 +40,51 @@ use crate::providers::{HasWallet, HasZkConfig, WalletProvider, ZkConfigProvider}
 use crate::tx_model::{
     UnsubmittedDeployTxData, UnsubmittedDeployTxPrivateDataFull, UnsubmittedDeployTxPublicData,
 };
-use crate::types::{CoinPublicKey, EncPublicKey};
+use crate::types::{CoinPublicKey, EncPublicKey, PrivateStateId};
 use crate::utils::ledger_utils::{build_contract_deploy, ttl_one_hour};
 
 // =====================================================================
 // Options
 // =====================================================================
 
-/// Configuration for building an unproven deploy transaction.
-///
-/// Merges TS `DeployTxOptionsBase<C>` + `DeployTxOptionsWithPrivateState<C>`
-/// into a single struct (see module docs for why the TS union
-/// collapses).
-pub struct UnprovenDeployTxOptions {
-    /// Constructor arguments. `()` for no-arg constructors.
+/// Configuration for [`deploy_contract`](crate::contract::deploy_contract)
+/// and the lower-level [`create_unproven_deploy_tx`] / [`submit_deploy_tx`](crate::submit_deploy_tx)
+/// entry points.
+pub struct DeployOptions {
+    /// Constructor arguments. [`RuntimeValue::Null`] for no-arg constructors.
     pub constructor_args: RuntimeValue,
-    /// Initial private state the constructor runs against. Use the
-    /// `Default` value for stateless contracts (`PS = ()` → `()`).
+    /// Initial private state the constructor runs against.
+    /// [`RuntimeValue::Null`] for stateless contracts.
     pub initial_private_state: RuntimeValue,
     /// The signing key the deploy will install as the contract's
-    /// maintenance authority. Callers should persist this under the
-    /// deployed contract's address on tx success.
-    pub signing_key: SigningKey,
+    /// maintenance authority. When `None`, a fresh key is sampled
+    /// from the supplied RNG. Callers should persist the resolved key
+    /// under the deployed contract's address on tx success.
+    pub signing_key: Option<SigningKey>,
     /// Optional extra `(CoinPublicKey, EncPublicKey)` pairs — merged
     /// into the encryption-key resolver so circuits that produce
     /// outputs addressed to third parties (not the current wallet)
-    /// can encrypt them correctly. Matches TS
-    /// `additionalCoinEncPublicKeyMappings`.
+    /// can encrypt them correctly.
     pub additional_coin_enc_public_key_mappings: Option<HashMap<CoinPublicKey, EncPublicKey>>,
-    /// "Now" timestamp — the intent's TTL is derived from this as
-    /// `current_time + 1 hour`, matching TS `ttlOneHour()`. Must be
-    /// chain-derived (indexer's latest block time) — not
-    /// `SystemTime::now()`.
+    /// Chain-tip timestamp. The intent's TTL is derived as
+    /// `current_time + 1 hour`. Must be chain-derived
+    /// (indexer's latest block time) — not `SystemTime::now()`.
     pub current_time: Timestamp,
     /// Network id the transaction targets (e.g. `"local-test"`).
     pub network_id: String,
+    /// If `Some((id, bytes))`, persist `bytes` under `id` in the
+    /// private-state provider on successful submission. Caller
+    /// pre-serializes; the runtime stays serde-format-agnostic.
+    /// Consumed by the submit pipeline; ignored at the unproven-tx
+    /// build stage.
+    pub persistent_state: Option<(PrivateStateId, Vec<u8>)>,
     /// Optional dust-fee balancing. When `Some`, a dust-balancing
-    /// intent is merged into the deploy tx **at the preimage stage**,
+    /// intent is merged into the deploy tx at the preimage stage,
     /// before [`crate::providers::ProofProvider::prove_tx`] runs.
     /// That lets `prove_tx` prove both the deploy AND the dust spend
-    /// in one pass, and keeps `balance_tx` a pure seal. Matches the
-    /// wallet facade's `build_transfer_recipe(pay_fees: true)`
-    /// pattern — `apply_fee_balancing` calls the same
-    /// `balance_dust_fee` helper. `None` skips balancing entirely —
-    /// used by offline tests where the ledger acceptance check is
-    /// lenient about fees.
+    /// in one pass, and keeps `balance_tx` a pure seal. `None` skips
+    /// balancing entirely — used by offline tests where the ledger
+    /// acceptance check is lenient about fees.
     pub fee_balancing: Option<FeeBalancingConfig>,
 }
 
@@ -109,7 +100,7 @@ pub async fn create_unproven_deploy_tx<W, R, C>(
     rng: &mut R,
     executable: &IrExecutable<W>,
     providers: &C,
-    options: UnprovenDeployTxOptions,
+    options: DeployOptions,
 ) -> Result<UnsubmittedDeployTxData>
 where
     W: Witnesses + 'static,
@@ -148,12 +139,22 @@ pub async fn create_unproven_deploy_tx_from_keys<W, R, Z: ZkConfigProvider + ?Si
     _zk_config: &Z,
     _coin_public_key: CoinPublicKey,
     _encryption_public_key: EncPublicKey,
-    options: UnprovenDeployTxOptions,
+    options: DeployOptions,
 ) -> Result<UnsubmittedDeployTxData>
 where
     W: Witnesses + 'static,
     R: Rng + CryptoRng,
 {
+    // (0) Resolve the signing key — caller-supplied or freshly
+    // sampled from `rng` when `None`. The resolved key flows back
+    // out on the returned `UnsubmittedDeployTxData` so the submit
+    // pipeline can persist it under the deployed contract address.
+    let signing_key = options.signing_key.clone().unwrap_or_else(|| {
+        let mut bytes = [0u8; 32];
+        rng.fill_bytes(&mut bytes);
+        SigningKey::from_bytes(&bytes).expect("32 random bytes parse into a SigningKey")
+    });
+
     // (1) Run the constructor. This drives the real onchain-runtime
     // VM via the executable's hand-written op sequence (or, once
     // codegen lands, a generated equivalent).
@@ -163,7 +164,7 @@ where
             _coin_public_key,
         ),
         coin_public_key: _coin_public_key,
-        signing_key: options.signing_key.clone(),
+        signing_key: signing_key.clone(),
     };
     let mut init = executable
         .initialize(ctor_ctx, options.constructor_args)
@@ -183,7 +184,7 @@ where
     // + `assembleContract` in `createUnprovenLedgerDeployTx`).
     init.initial_contract_state.maintenance_authority =
         midnight_onchain_runtime::state::ContractMaintenanceAuthority {
-            committee: vec![options.signing_key.verifying_key()],
+            committee: vec![signing_key.verifying_key()],
             threshold: 1,
             counter: 0,
         };
@@ -252,7 +253,7 @@ where
             initial_contract_state,
         },
         private: UnsubmittedDeployTxPrivateDataFull {
-            signing_key: options.signing_key,
+            signing_key,
             initial_private_state: init.initial_private_state,
             initial_zswap_local_state: init.initial_zswap_local_state,
             unproven_tx: Some(unproven_tx),
@@ -270,14 +271,15 @@ mod tests {
     use moonproof_runtime_ir::RuntimeValue as Value;
     use rand::SeedableRng;
 
-    fn fixture_options() -> UnprovenDeployTxOptions {
-        UnprovenDeployTxOptions {
+    fn fixture_options() -> DeployOptions {
+        DeployOptions {
             constructor_args: Value::Null,
             initial_private_state: Value::Null,
-            signing_key: SigningKey::from_bytes(&[0x33u8; 32]).unwrap(),
+            signing_key: Some(SigningKey::from_bytes(&[0x33u8; 32]).unwrap()),
             additional_coin_enc_public_key_mappings: None,
             current_time: Timestamp::from_secs(0),
             network_id: "local-test".to_owned(),
+            persistent_state: None,
             fee_balancing: None,
         }
     }
@@ -394,13 +396,14 @@ mod tests {
         let c = counter_ir_executable().await;
         let zk = fixture_zk_cfg_arc().await;
         let expected_sk = SigningKey::from_bytes(&[0xAAu8; 32]).unwrap();
-        let opts = UnprovenDeployTxOptions {
+        let opts = DeployOptions {
             constructor_args: Value::Null,
             initial_private_state: Value::Null,
-            signing_key: expected_sk.clone(),
+            signing_key: Some(expected_sk.clone()),
             additional_coin_enc_public_key_mappings: None,
             current_time: Timestamp::from_secs(0),
             network_id: "local-test".to_owned(),
+            persistent_state: None,
             fee_balancing: None,
         };
         let data = create_unproven_deploy_tx_from_keys(

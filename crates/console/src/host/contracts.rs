@@ -25,7 +25,7 @@ use moonproof_host::providers::{
 };
 use moonproof_host::types::{CircuitId, CoinPublicKey, EncPublicKey};
 use moonproof_runtime::witnesses::Witnesses;
-use moonproof_host::{deploy_contract, DeployContractOptions, FeeBalancingConfig};
+use moonproof_host::{deploy_contract, DeployOptions, FeeBalancingConfig};
 use moonproof_runtime::{IrExecutable, NoWitnesses};
 use moonproof_session::deployments::{
     self, DeploymentEntry, JournalEntry, JournalState,
@@ -938,7 +938,7 @@ fn deploy_handle(
     let fee_balancing =
         FeeBalancingConfig::new(synced.dust.clone(), dust_sk, block_ts, ttl);
 
-    let opts = DeployContractOptions {
+    let opts = DeployOptions {
         constructor_args,
         initial_private_state,
         signing_key: None,
@@ -1068,8 +1068,8 @@ fn persist_deployment_cache(
     Ok(())
 }
 
-fn clone_deploy_opts(o: &DeployContractOptions) -> DeployContractOptions {
-    DeployContractOptions {
+fn clone_deploy_opts(o: &DeployOptions) -> DeployOptions {
+    DeployOptions {
         constructor_args: o.constructor_args.clone(),
         initial_private_state: o.initial_private_state.clone(),
         signing_key: o.signing_key.clone(),

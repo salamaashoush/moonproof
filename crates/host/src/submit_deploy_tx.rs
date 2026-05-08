@@ -1,77 +1,64 @@
-//! Port of
-//! `@midnight-ntwrk/midnight-js-contracts/src/submit-deploy-tx.ts`.
+//! Build, submit, and finalize a contract deploy transaction.
 //!
 //! `submit_deploy_tx` = create unproven deploy tx → submit + wait for
 //! finalization → persist private state + signing key on success.
 //!
-//! # Failure behavior (matches TS contract)
+//! # Failure behaviour
 //!
 //! - **Guaranteed phase failure**: tx not included in chain, error
-//!   thrown, **no** local state persisted.
+//!   returned, **no** local state persisted.
 //! - **Fallible phase failure**: tx recorded on chain with partial
-//!   success, error thrown, **no** local state persisted.
+//!   success, error returned, **no** local state persisted.
 //! - **SucceedEntirely**: private state + signing key persisted in
 //!   this order:
 //!   1. `set_contract_address` on the private-state provider (scopes
 //!      the namespace).
-//!   2. `set(private_state_id, bytes)` if the caller supplied one.
+//!   2. `set(private_state_id, bytes)` if `options.persistent_state`
+//!      is `Some`.
 //!   3. `set_signing_key(address, key)`.
 //!
 //! # Private-state serialization
 //!
 //! `PrivateStateProvider::set` takes opaque `Vec<u8>`. The caller
 //! pre-serializes their private state into the
-//! [`SubmitDeployTxOptions::persistent_state`] tuple — keeps the
-//! runtime agnostic to serde-vs-bincode-vs-postcard choice.
+//! [`DeployOptions::persistent_state`](crate::DeployOptions::persistent_state)
+//! tuple — keeps the runtime agnostic to serde-vs-bincode-vs-postcard.
 
 use rand::{CryptoRng, Rng};
 
 use crate::error::{ContractRuntimeError, ContractsError, Result};
 use moonproof_runtime::ir::witnesses::Witnesses;
-use moonproof_runtime_ir::RuntimeValue;
 use moonproof_runtime::ir_executable::IrExecutable;
 use crate::providers::{PrivateStateProvider, Providers};
 use crate::submit_tx::{submit_tx, SubmitTxOptions};
 use crate::tx_model::{FinalizedDeployTxData, FinalizedDeployTxPublicData};
-use crate::types::PrivateStateId;
-use crate::unproven_deploy_tx::{create_unproven_deploy_tx, UnprovenDeployTxOptions};
+use crate::unproven_deploy_tx::{create_unproven_deploy_tx, DeployOptions};
 
-/// Configuration for [`submit_deploy_tx`].
-pub struct SubmitDeployTxOptions {
-    /// Unproven-side options — constructor args, signing key, etc.
-    /// Consumed (not borrowed) because [`create_unproven_deploy_tx`]
-    /// needs to move the executable's `serde_json::Value` and
-    /// `serde_json::Value` through the pipeline.
-    pub unproven: UnprovenDeployTxOptions,
-    /// If `Some((id, bytes))`, persist `bytes` under `id` in the
-    /// private-state provider on successful submission. Callers
-    /// serialize `serde_json::Value` to bytes themselves — the runtime
-    /// doesn't impose a serde-format choice.
-    pub persistent_state: Option<(PrivateStateId, Vec<u8>)>,
-}
-
-/// Build, submit, and finalize a contract deploy transaction.
-///
-/// Port of TS `submitDeployTx`. On `SucceedEntirely`, the initial
-/// private state (if supplied) and signing key are persisted to the
-/// private-state provider. On any other status, a
-/// [`ContractsError::DeployTxFailed`] is returned and **no local
-/// state is persisted**.
+/// Build, submit, and finalize a contract deploy transaction. On
+/// `SucceedEntirely`, the initial private state (if supplied via
+/// `options.persistent_state`) and signing key are persisted. On any
+/// other status, a [`ContractsError::DeployTxFailed`] is returned and
+/// **no local state is persisted**.
 pub async fn submit_deploy_tx<W, R, C>(
     rng: &mut R,
     executable: &IrExecutable<W>,
     providers: &C,
-    options: SubmitDeployTxOptions,
+    options: DeployOptions,
 ) -> Result<FinalizedDeployTxData>
 where
     W: Witnesses + 'static,
     R: Rng + CryptoRng,
     C: Providers + ?Sized,
 {
+    // Pull persistent_state aside before consuming `options` —
+    // create_unproven_deploy_tx ignores it (it's a submit-stage
+    // concern), but we need it again at the persist step.
+    let persistent_state = options.persistent_state.clone();
+
     // (1) Build the unproven deploy tx — runs the constructor, wraps
     // the resulting ContractDeploy in a Transaction, tagged-serializes
     // into bytes the proof provider can consume.
-    let unproven = create_unproven_deploy_tx(rng, executable, providers, options.unproven).await?;
+    let unproven = create_unproven_deploy_tx(rng, executable, providers, options).await?;
 
     // (2) Submit + wait for finalization via the three-stage
     // submit_tx pipeline.
@@ -98,7 +85,7 @@ where
         .private_state()
         .set_contract_address(&unproven.public.contract_address)
         .await?;
-    if let Some((psi, bytes)) = options.persistent_state {
+    if let Some((psi, bytes)) = persistent_state {
         providers.private_state().set(&psi, bytes).await?;
     }
     providers
@@ -244,14 +231,15 @@ mod tests {
         (bundle, ps)
     }
 
-    fn deploy_opts() -> UnprovenDeployTxOptions {
-        UnprovenDeployTxOptions {
+    fn deploy_opts(persistent_state: Option<(PrivateStateId, Vec<u8>)>) -> DeployOptions {
+        DeployOptions {
             constructor_args: Value::Null,
             initial_private_state: Value::Null,
-            signing_key: SigningKey::from_bytes(&[0x55u8; 32]).unwrap(),
+            signing_key: Some(SigningKey::from_bytes(&[0x55u8; 32]).unwrap()),
             additional_coin_enc_public_key_mappings: None,
             current_time: Timestamp::from_secs(0),
             network_id: "local-test".to_owned(),
+            persistent_state,
             fee_balancing: None,
         }
     }
@@ -262,10 +250,7 @@ mod tests {
         let (providers, ps) = providers_with_status(TxStatus::SucceedEntirely);
         let executable = counter_ir_executable().await;
 
-        let opts = SubmitDeployTxOptions {
-            unproven: deploy_opts(),
-            persistent_state: Some((PrivateStateId::new("counter"), b"seeded".to_vec())),
-        };
+        let opts = deploy_opts(Some((PrivateStateId::new("counter"), b"seeded".to_vec())));
 
         let mut rng = rand::rngs::StdRng::from_seed([0u8; 32]);
         let data = submit_deploy_tx(&mut rng, &executable, &providers, opts)
@@ -289,10 +274,7 @@ mod tests {
         let (providers, ps) = providers_with_status(TxStatus::SucceedEntirely);
         let executable = counter_ir_executable().await;
 
-        let opts = SubmitDeployTxOptions {
-            unproven: deploy_opts(),
-            persistent_state: None,
-        };
+        let opts = deploy_opts(None);
 
         let mut rng = rand::rngs::StdRng::from_seed([0u8; 32]);
         submit_deploy_tx(&mut rng, &executable, &providers, opts)
@@ -309,10 +291,7 @@ mod tests {
         let (providers, ps) = providers_with_status(TxStatus::FailEntirely);
         let executable = counter_ir_executable().await;
 
-        let opts = SubmitDeployTxOptions {
-            unproven: deploy_opts(),
-            persistent_state: Some((PrivateStateId::new("c"), b"never".to_vec())),
-        };
+        let opts = deploy_opts(Some((PrivateStateId::new("c"), b"never".to_vec())));
 
         let mut rng = rand::rngs::StdRng::from_seed([0u8; 32]);
         let err = submit_deploy_tx(&mut rng, &executable, &providers, opts)
@@ -332,10 +311,7 @@ mod tests {
         let (providers, ps) = providers_with_status(TxStatus::FailFallible);
         let executable = counter_ir_executable().await;
 
-        let opts = SubmitDeployTxOptions {
-            unproven: deploy_opts(),
-            persistent_state: None,
-        };
+        let opts = deploy_opts(None);
 
         let mut rng = rand::rngs::StdRng::from_seed([0u8; 32]);
         let err = submit_deploy_tx(&mut rng, &executable, &providers, opts)

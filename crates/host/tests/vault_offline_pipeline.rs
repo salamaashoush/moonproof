@@ -34,7 +34,7 @@ use moonproof_runtime::executable::{CircuitCallContext, ConstructorContext};
 use moonproof_host::providers::{FileSystemZkConfigProvider, ZkConfigProvider};
 use moonproof_runtime::types::{CircuitId, CoinPublicKey, EncPublicKey};
 use moonproof_host::unproven_call_tx::{
-    create_unproven_call_tx_from_initial_states, InitialStates, UnprovenCallTxOptions,
+    create_unproven_call_tx_from_initial_states, InitialStates, BuildCallOptions,
 };
 use moonproof_host::utils::ledger_utils::build_contract_deploy;
 use moonproof_host::utils::zswap_utils::CompactZswapLocalState;
@@ -168,13 +168,13 @@ async fn deposit_call_runs_end_to_end_and_tx_round_trips() {
         ledger_parameters_bytes: Vec::new(),
     };
 
-    let options = UnprovenCallTxOptions {
+    let options = BuildCallOptions {
         contract_address,
         circuit_id: CircuitId::new("deposit"),
         args: sample_coin_json(),
         initial_private_state: Some(Value::Null),
         network_id: "local-test".to_owned(),
-        ..UnprovenCallTxOptions::default()
+        ..BuildCallOptions::default()
     };
 
     let data = create_unproven_call_tx_from_initial_states(
@@ -264,13 +264,13 @@ async fn withdraw_with_empty_chain_state_errors_with_contract_input_context_diag
         qcoin_value, // full withdrawal — no change
     );
 
-    let options = UnprovenCallTxOptions {
+    let options = BuildCallOptions {
         contract_address,
         circuit_id: CircuitId::new("withdraw"),
         args,
         initial_private_state: Some(Value::Null),
         network_id: "local-test".to_owned(),
-        ..UnprovenCallTxOptions::default()
+        ..BuildCallOptions::default()
     };
 
     let err = create_unproven_call_tx_from_initial_states(

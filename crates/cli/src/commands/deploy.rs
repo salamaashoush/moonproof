@@ -14,7 +14,7 @@ use moonproof_host::providers::{
     IndexerPublicDataProvider, NodeClientMidnightProvider,
 };
 use moonproof_host::types::{CircuitId, CoinPublicKey, EncPublicKey};
-use moonproof_host::{deploy_contract, DeployContractOptions, FeeBalancingConfig};
+use moonproof_host::{deploy_contract, DeployOptions, FeeBalancingConfig};
 use moonproof_runtime::IrExecutable;
 use moonproof_wallet::TokenType;
 use url::Url;
@@ -344,7 +344,7 @@ async fn deploy_one(
     let ttl = chain::ttl_from(block_ts);
     let fee_balancing = FeeBalancingConfig::new(synced.dust.clone(), dust_sk, block_ts, ttl);
 
-    let deploy_opts = DeployContractOptions {
+    let deploy_opts = DeployOptions {
         constructor_args,
         initial_private_state: moonproof_runtime_ir::RuntimeValue::Null,
         signing_key: None,
@@ -363,7 +363,7 @@ async fn deploy_one(
             &mut rng,
             executable.clone(),
             providers.clone(),
-            DeployContractOptions {
+            DeployOptions {
                 constructor_args: deploy_opts.constructor_args.clone(),
                 initial_private_state: deploy_opts.initial_private_state.clone(),
                 signing_key: deploy_opts.signing_key.clone(),

@@ -25,7 +25,7 @@ use moonproof_indexer_client::{
 };
 use moonproof_node_client::{Config as NodeClientConfig, PolkadotNodeClient};
 use moonproof_prover::{EngineProvingProvider, ProverEngine};
-use moonproof_host::contract::{deploy_contract, DeployContractOptions};
+use moonproof_host::contract::{deploy_contract, DeployOptions};
 use moonproof_host::fee_balancing::FeeBalancingConfig;
 use moonproof_host::providers::{
     ErasedProviders, FacadeWalletProvider, FileSystemZkConfigProvider,
@@ -158,7 +158,7 @@ async fn contract_deploy_and_call_reaches_in_block() {
     let seed: u64 = rand::thread_rng().r#gen();
     eprintln!("[7/9] submitting deploy tx — rng seed={seed:#x}");
     let mut rng = StdRng::seed_from_u64(seed);
-    let deploy_opts = DeployContractOptions {
+    let deploy_opts = DeployOptions {
         constructor_args: Value::Null,
         initial_private_state: Value::Null,
         signing_key: None,

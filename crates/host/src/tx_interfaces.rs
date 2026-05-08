@@ -28,9 +28,7 @@ use moonproof_runtime::ir::witnesses::Witnesses;
 use moonproof_runtime_ir::RuntimeValue;
 use moonproof_runtime::ir_executable::IrExecutable;
 use crate::providers::ErasedProviders;
-use crate::submit_call_tx::{
-    submit_call_tx, PreSubmitTxHook, PrivateStateSerializer, SubmitCallTxOptions,
-};
+use crate::submit_call_tx::{submit_call_tx, PreSubmitTxHook, PrivateStateSerializer};
 use crate::submit_insert_vk_tx::{submit_insert_verifier_key_tx, SubmitInsertVerifierKeyTxOptions};
 use crate::submit_remove_vk_tx::{submit_remove_verifier_key_tx, SubmitRemoveVerifierKeyTxOptions};
 use crate::submit_replace_authority_tx::{
@@ -38,7 +36,7 @@ use crate::submit_replace_authority_tx::{
 };
 use crate::tx_model::FinalizedCallTxData;
 use crate::types::{CircuitId, FinalizedTxData, PrivateStateId, VerifierKey};
-use crate::unproven_call_tx::UnprovenCallTxOptions;
+use crate::unproven_call_tx::BuildCallOptions;
 
 // =====================================================================
 // ContractCalls — contract-specific call tx factory
@@ -278,7 +276,7 @@ impl<W: Witnesses + 'static> ContractCalls<W> {
     where
         R: Rng + CryptoRng,
     {
-        let unproven = UnprovenCallTxOptions {
+        let build_opts = BuildCallOptions {
             contract_address: self.contract_address,
             circuit_id: circuit_id.into(),
             args,
@@ -289,9 +287,6 @@ impl<W: Witnesses + 'static> ContractCalls<W> {
             fee_balancing: options.fee_balancing,
             additional_coin_enc_public_key_mappings: options
                 .additional_coin_enc_public_key_mappings,
-        };
-        let submit_opts = SubmitCallTxOptions {
-            unproven,
             serialize_next_private_state: options.serialize_next_private_state,
             pre_submit: options.pre_submit,
         };
@@ -299,7 +294,7 @@ impl<W: Witnesses + 'static> ContractCalls<W> {
             rng,
             self.executable.as_ref(),
             &self.providers,
-            submit_opts,
+            build_opts,
             tx_ctx,
         )
         .await

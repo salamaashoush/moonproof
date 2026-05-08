@@ -24,7 +24,7 @@ use moonproof_runtime::executable::ConstructorContext;
 use moonproof_host::providers::{FileSystemZkConfigProvider, ZkConfigProvider};
 use moonproof_runtime::types::{CircuitId, CoinPublicKey, EncPublicKey};
 use moonproof_host::unproven_call_tx::{
-    create_unproven_call_tx_from_initial_states, InitialStates, UnprovenCallTxOptions,
+    create_unproven_call_tx_from_initial_states, InitialStates, BuildCallOptions,
 };
 use moonproof_host::utils::ledger_utils::build_contract_deploy;
 use moonproof_host::utils::zswap_utils::CompactZswapLocalState;
@@ -116,14 +116,14 @@ fn build_mint_args(domain_sep: [u8; 32], value: u64, nonce: [u8; 32], recipient:
 
 fn mint_call_options(
     contract_address: midnight_coin_structure::contract::ContractAddress,
-) -> UnprovenCallTxOptions {
-    UnprovenCallTxOptions {
+) -> BuildCallOptions {
+    BuildCallOptions {
         contract_address,
         circuit_id: CircuitId::new("mint"),
         args: mint_args(wallet_coin_public_key()),
         initial_private_state: Some(Value::Null),
         network_id: "local-test".to_owned(),
-        ..UnprovenCallTxOptions::default()
+        ..BuildCallOptions::default()
     }
 }
 

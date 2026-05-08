@@ -3,7 +3,7 @@
 //! Brings together:
 //! - [`Contract`] — typed handle returned by either lifecycle path,
 //!   exposing the per-circuit call interface + maintenance interfaces.
-//! - [`deploy_contract`] / [`DeployContractOptions`] — submit a fresh
+//! - [`deploy_contract`] / [`DeployOptions`] — submit a fresh
 //!   deploy tx + wait for finalization, returning [`Contract::Deployed`].
 //! - [`find_deployed_contract`] / [`FindDeployedContractOptions`] —
 //!   attach to an already-deployed contract by address, verifying the
@@ -18,7 +18,6 @@
 //! and find produce the same `Contract<C>` shape on the JS side, and
 //! `verifyContractState` is shared between them.
 
-use std::collections::HashMap;
 use std::sync::Arc;
 
 use midnight_base_crypto::signatures::SigningKey;
@@ -32,16 +31,15 @@ use moonproof_runtime_ir::RuntimeValue;
 use rand::{CryptoRng, Rng};
 
 use crate::error::{ContractRuntimeError, ContractsError, Result};
-use crate::fee_balancing::FeeBalancingConfig;
 use crate::providers::ErasedProviders;
-use crate::submit_deploy_tx::{submit_deploy_tx, SubmitDeployTxOptions};
+use crate::submit_deploy_tx::submit_deploy_tx;
 use crate::tx_interfaces::{
     CallOptions, CircuitMaintenanceTx, CircuitMaintenanceTxInterfaces, ContractCalls,
     ContractMaintenanceTx,
 };
 use crate::tx_phase::UnprovenTx;
 use crate::types::{CircuitId, FinalizedTxData, PrivateStateId, VerifierKey};
-use crate::unproven_deploy_tx::UnprovenDeployTxOptions;
+pub use crate::unproven_deploy_tx::DeployOptions;
 use crate::utils::zswap_utils::CompactZswapLocalState;
 
 // =====================================================================
@@ -246,37 +244,7 @@ impl<W: Witnesses + 'static> Contract<W> {
 // deploy_contract
 // =====================================================================
 
-/// Options for [`deploy_contract`]. Port of TS
-/// `DeployContractOptions<C>`. Differences from
-/// [`UnprovenDeployTxOptions`]:
-///
-/// - `signing_key` is **optional** — when `None`, a fresh key is
-///   sampled from the provided RNG and persisted under the deployed
-///   contract's address. Matches TS
-///   `options.signingKey ?? sampleSigningKey()`.
-/// - `private_state_id` + `persist_serialized_state` let the caller
-///   opt into persisting the constructor's initial private state.
-pub struct DeployContractOptions {
-    pub constructor_args: RuntimeValue,
-    pub initial_private_state: RuntimeValue,
-    pub signing_key: Option<SigningKey>,
-    pub additional_coin_enc_public_key_mappings:
-        Option<HashMap<crate::types::CoinPublicKey, crate::types::EncPublicKey>>,
-    pub current_time: midnight_base_crypto::time::Timestamp,
-    pub network_id: String,
-    /// If `Some((id, bytes))`, persist `bytes` under `id` on
-    /// successful deploy. Caller pre-serializes.
-    pub persistent_state: Option<(PrivateStateId, Vec<u8>)>,
-    /// Optional dust-fee balancing. When `Some`, threaded through to
-    /// [`crate::unproven_deploy_tx::create_unproven_deploy_tx`] which
-    /// merges a dust-balancing intent into the unproven deploy tx
-    /// before `ProofProvider::prove_tx`. `None` skips fee balancing —
-    /// the resulting tx then needs externally-provided fee coverage
-    /// to reach InBlock on a live harness.
-    pub fee_balancing: Option<FeeBalancingConfig>,
-}
-
-/// Deploy a contract. Port of TS `deployContract`.
+/// Deploy a contract.
 ///
 /// On success, returns a [`Contract::Deployed`] with the call +
 /// maintenance interfaces pre-wired. On non-`SucceedEntirely` status,
@@ -291,40 +259,16 @@ pub async fn deploy_contract<W, R>(
     rng: &mut R,
     executable: Arc<IrExecutable<W>>,
     providers: Arc<ErasedProviders>,
-    options: DeployContractOptions,
+    options: DeployOptions,
 ) -> Result<Contract<W>>
 where
     W: Witnesses + 'static,
     R: Rng + CryptoRng,
 {
-    // Sample a fresh signing key if the caller didn't supply one —
-    // matches TS `options.signingKey ?? sampleSigningKey()`. The
-    // 32-byte raw bytes map directly to a `SigningKey` via the ledger
-    // crate's constructor; there's no additional derivation.
-    let signing_key = options.signing_key.clone().unwrap_or_else(|| {
-        let mut bytes = [0u8; 32];
-        rng.fill_bytes(&mut bytes);
-        SigningKey::from_bytes(&bytes).expect("32 random bytes parse into a SigningKey")
-    });
-
     let private_state_id = options.persistent_state.as_ref().map(|(id, _)| id.clone());
 
-    let submit_opts = SubmitDeployTxOptions {
-        unproven: UnprovenDeployTxOptions {
-            constructor_args: options.constructor_args,
-            initial_private_state: options.initial_private_state,
-            signing_key: signing_key.clone(),
-            additional_coin_enc_public_key_mappings: options
-                .additional_coin_enc_public_key_mappings,
-            current_time: options.current_time,
-            network_id: options.network_id,
-            fee_balancing: options.fee_balancing,
-        },
-        persistent_state: options.persistent_state,
-    };
-
     let deploy_tx_data =
-        submit_deploy_tx(rng, executable.as_ref(), &providers, submit_opts).await?;
+        submit_deploy_tx(rng, executable.as_ref(), &providers, options).await?;
 
     let crate::tx_model::FinalizedDeployTxData {
         public:
@@ -656,8 +600,8 @@ mod tests {
 
     // --- deploy_contract ---------------------------------------------
 
-    fn baseline_options() -> DeployContractOptions {
-        DeployContractOptions {
+    fn baseline_options() -> DeployOptions {
+        DeployOptions {
             constructor_args: Value::Null,
             initial_private_state: Value::Null,
             signing_key: None,

@@ -33,54 +33,27 @@ use crate::transaction::TransactionContextImpl;
 use crate::tx_model::{FinalizedCallTxData, SubmittedCallTx};
 use crate::tx_phase::UnprovenTx;
 use crate::types::PrivateStateId;
-use crate::unproven_call_tx::{create_unproven_call_tx, UnprovenCallTxOptions};
+use crate::unproven_call_tx::{create_unproven_call_tx, BuildCallOptions};
 
 /// Serializer closure type — takes a reference to the circuit's
 /// next-private-state (always [`RuntimeValue`] at the host layer) and
 /// produces the bytes the provider stores. Boxed so
-/// [`SubmitCallTxOptions`] is `Send` without imposing generic closure
+/// [`BuildCallOptions`] stays `Send` without imposing generic closure
 /// types on every call site.
 pub type PrivateStateSerializer =
     Box<dyn Fn(&RuntimeValue) -> Result<Vec<u8>> + Send + Sync>;
 
 /// Pre-submit hook — called with the unproven, unbalanced transaction
 /// bytes after [`create_unproven_call_tx`] returns and before the
-/// submit pipeline (`prove_tx` → `balance_tx` → `submit`).  Returns
+/// submit pipeline (`prove_tx` → `balance_tx` → `submit`). Returns
 /// the (possibly modified) unproven bytes that are passed to
 /// `prove_tx`.
 ///
 /// The canonical use case is the wallet-side shielded balancer
 /// (`moonproof_wallet::shielded::balance_contract_call_tx`), which
 /// reads the imbalance from the contract-emitted offer, picks coins,
-/// and merges a balancing offer.  Mirrors the position of
-/// `Transacting.ts::balanceTransaction` in
-/// `midnight-wallet/packages/shielded-wallet`.
+/// and merges a balancing offer.
 pub type PreSubmitTxHook = Box<dyn FnOnce(UnprovenTx) -> Result<UnprovenTx> + Send>;
-
-/// Configuration for [`submit_call_tx`] / [`submit_call_tx_async`].
-pub struct SubmitCallTxOptions {
-    /// Unproven-side options — contract address, circuit id, args,
-    /// private state, etc.
-    pub unproven: UnprovenCallTxOptions,
-    /// If `Some` AND `unproven.private_state_id.is_some()`, the
-    /// next-private-state is serialized through this closure and
-    /// persisted on success. If either is `None`, no state is
-    /// persisted — matches TS's "only persist when both id and
-    /// provider are present" behaviour.
-    pub serialize_next_private_state: Option<PrivateStateSerializer>,
-    /// Optional pre-submit hook.  See [`PreSubmitTxHook`].
-    pub pre_submit: Option<PreSubmitTxHook>,
-}
-
-impl Default for SubmitCallTxOptions {
-    fn default() -> Self {
-        Self {
-            unproven: UnprovenCallTxOptions::default(),
-            serialize_next_private_state: None,
-            pre_submit: None,
-        }
-    }
-}
 
 /// Result of [`submit_call_tx`] when the call was deferred into a
 /// scoped transaction.
@@ -123,7 +96,7 @@ pub async fn submit_call_tx<W, R, C>(
     rng: &mut R,
     executable: &IrExecutable<W>,
     providers: &C,
-    options: SubmitCallTxOptions,
+    mut options: BuildCallOptions,
     tx_ctx: Option<&Arc<TransactionContextImpl>>,
 ) -> Result<CallTxOutcome>
 where
@@ -131,10 +104,15 @@ where
     R: Rng + CryptoRng,
     C: Providers + ?Sized,
 {
-    let circuit_id = options.unproven.circuit_id.clone();
-    let private_state_id = options.unproven.private_state_id.clone();
+    // Pull the submit-stage extensions aside before consuming the
+    // build options into create_unproven_call_tx — that helper only
+    // looks at the unproven-build subset.
+    let serializer = options.serialize_next_private_state.take();
+    let pre_submit = options.pre_submit.take();
+    let circuit_id = options.circuit_id.clone();
+    let private_state_id = options.private_state_id.clone();
 
-    let unproven = create_unproven_call_tx(rng, executable, providers, options.unproven).await?;
+    let unproven = create_unproven_call_tx(rng, executable, providers, options).await?;
 
     // Scoped path — defer submission into the transaction context.
     if let Some(ctx) = tx_ctx {
@@ -146,10 +124,8 @@ where
     }
 
     // Run the pre-submit hook (e.g. wallet-side shielded balancing)
-    // before prove.  Mirrors the position of
-    // `Transacting.ts::balanceTransaction` between unproven build and
-    // prove in midnight-wallet's call pipeline.
-    let tx_for_submit = if let Some(hook) = options.pre_submit {
+    // before prove.
+    let tx_for_submit = if let Some(hook) = pre_submit {
         hook(unproven.tx.unproven_tx.clone())?
     } else {
         unproven.tx.unproven_tx.clone()
@@ -166,10 +142,7 @@ where
 
     // Persist next-private-state on success — iff the caller opted in
     // via the serializer closure AND the call targeted a specific id.
-    if let (Some(psi), Some(serializer)) = (
-        private_state_id.as_ref(),
-        options.serialize_next_private_state.as_ref(),
-    ) {
+    if let (Some(psi), Some(serializer)) = (private_state_id.as_ref(), serializer.as_ref()) {
         let bytes = serializer(&unproven.result.private.next_private_state)?;
         providers.private_state().set(psi, bytes).await?;
     }
@@ -188,20 +161,20 @@ where
 /// Like [`submit_call_tx`] but returns immediately after submission,
 /// with the chain-assigned transaction id and the unsubmitted-call-tx
 /// payload. The caller is responsible for watching for finalization
-/// and persisting private state. Port of TS `submitCallTxAsync`.
+/// and persisting private state.
 pub async fn submit_call_tx_async<W, R, C>(
     rng: &mut R,
     executable: &IrExecutable<W>,
     providers: &C,
-    options: SubmitCallTxOptions,
+    options: BuildCallOptions,
 ) -> Result<SubmittedCallTx>
 where
     W: Witnesses + 'static,
     R: Rng + CryptoRng,
     C: Providers + ?Sized,
 {
-    let circuit_id = options.unproven.circuit_id.clone();
-    let unproven = create_unproven_call_tx(rng, executable, providers, options.unproven).await?;
+    let circuit_id = options.circuit_id.clone();
+    let unproven = create_unproven_call_tx(rng, executable, providers, options).await?;
     let submit_opts = SubmitTxOptions::for_call(unproven.tx.unproven_tx.clone(), circuit_id);
     let tx_id = crate::submit_tx::submit_tx_async(providers, submit_opts).await?;
     Ok(SubmittedCallTx {
@@ -223,33 +196,26 @@ mod tests {
         counter_ir_executable, dummy_address, scripted_providers_with_zswap_bundle,
     };
     use crate::types::{CircuitId, TxStatus};
-    use crate::unproven_call_tx::UnprovenCallTxOptions;
     use moonproof_runtime_ir::RuntimeValue as Value;
     use rand::SeedableRng;
 
     #[test]
     fn options_compile_for_stateless_executable() {
-        let _opts: SubmitCallTxOptions = SubmitCallTxOptions {
-            unproven: UnprovenCallTxOptions {
-                circuit_id: CircuitId::new("increment"),
-                network_id: "local-test".into(),
-                ..UnprovenCallTxOptions::default()
-            },
-            ..SubmitCallTxOptions::default()
+        let _opts: BuildCallOptions = BuildCallOptions {
+            circuit_id: CircuitId::new("increment"),
+            network_id: "local-test".into(),
+            ..BuildCallOptions::default()
         };
     }
 
     #[test]
     fn options_compile_with_serializer_closure() {
-        let _opts: SubmitCallTxOptions = SubmitCallTxOptions {
-            unproven: UnprovenCallTxOptions {
-                circuit_id: CircuitId::new("increment"),
-                private_state_id: Some(PrivateStateId::new("counter")),
-                network_id: "local-test".into(),
-                ..UnprovenCallTxOptions::default()
-            },
+        let _opts: BuildCallOptions = BuildCallOptions {
+            circuit_id: CircuitId::new("increment"),
+            private_state_id: Some(PrivateStateId::new("counter")),
+            network_id: "local-test".into(),
             serialize_next_private_state: Some(Box::new(|_v: &Value| Ok(vec![]))),
-            pre_submit: None,
+            ..BuildCallOptions::default()
         };
     }
 
@@ -272,17 +238,13 @@ mod tests {
             .initial_contract_state
     }
 
-    fn counter_call_options() -> SubmitCallTxOptions {
-        SubmitCallTxOptions {
-            unproven: UnprovenCallTxOptions {
-                contract_address: dummy_address(),
-                circuit_id: CircuitId::new("increment"),
-                initial_private_state: Some(Value::Null),
-                network_id: "local-test".into(),
-                ..UnprovenCallTxOptions::default()
-            },
-            serialize_next_private_state: None,
-            pre_submit: None,
+    fn counter_call_options() -> BuildCallOptions {
+        BuildCallOptions {
+            contract_address: dummy_address(),
+            circuit_id: CircuitId::new("increment"),
+            initial_private_state: Some(Value::Null),
+            network_id: "local-test".into(),
+            ..BuildCallOptions::default()
         }
     }
 

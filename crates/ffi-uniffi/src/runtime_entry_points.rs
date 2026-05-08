@@ -20,7 +20,7 @@ use std::sync::Arc;
 use midnight_base_crypto::time::Timestamp;
 use midnight_coin_structure::contract::ContractAddress;
 use moonproof_host::contract::{
-    deploy_contract, find_deployed_contract, DeployContractOptions, FindDeployedContractOptions,
+    deploy_contract, find_deployed_contract, DeployOptions, FindDeployedContractOptions,
 };
 use moonproof_host::tx_interfaces::{CallOptions, ContractCalls};
 use moonproof_runtime::witnesses::WitnessResult;
@@ -384,7 +384,7 @@ pub async fn deploy_from_ir(
         Arc::new(WitnessesAdapter { inner: witnesses }),
     ));
 
-    let deploy_opts = DeployContractOptions {
+    let deploy_opts = DeployOptions {
         constructor_args,
         initial_private_state,
         signing_key,

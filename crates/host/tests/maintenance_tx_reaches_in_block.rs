@@ -27,7 +27,7 @@ use moonproof_indexer_client::{
 };
 use moonproof_node_client::{Config as NodeClientConfig, PolkadotNodeClient};
 use moonproof_prover::{EngineProvingProvider, ProverEngine};
-use moonproof_host::contract::{deploy_contract, Contract, DeployContractOptions};
+use moonproof_host::contract::{deploy_contract, Contract, DeployOptions};
 use moonproof_host::error::ContractRuntimeError;
 use moonproof_host::fee_balancing::FeeBalancingConfig;
 use moonproof_host::providers::{
@@ -254,7 +254,7 @@ impl Harness {
         const MAX_DEPLOY_ATTEMPTS: usize = 4;
         const DEPLOY_RETRY_DELAY_SECS: u64 = 30;
         for attempt in 1..=MAX_DEPLOY_ATTEMPTS {
-            let opts = DeployContractOptions {
+            let opts = DeployOptions {
                 constructor_args: Value::Null,
                 initial_private_state: Value::Null,
                 signing_key: None,

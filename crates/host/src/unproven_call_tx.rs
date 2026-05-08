@@ -45,14 +45,22 @@ use crate::utils::zswap_utils::{
     create_encryption_public_key_resolver, zswap_state_to_new_coins, zswap_state_to_offer,
 };
 
-/// Configuration for building an unproven call transaction.
-pub struct UnprovenCallTxOptions {
+/// Configuration for [`submit_call_tx`](crate::submit_call_tx) and
+/// the lower-level [`create_unproven_call_tx`] /
+/// [`create_unproven_call_tx_from_initial_states`] entry points.
+///
+/// The high-level [`Contract::call`](crate::contract::Contract::call)
+/// path takes a [`CallOptions`](crate::tx_interfaces::CallOptions)
+/// instead — it bundles the per-call subset that doesn't need to
+/// repeat `contract_address`, `circuit_id`, or `args` (those come
+/// from the bound dispatcher).
+pub struct BuildCallOptions {
     /// Contract address the call targets.
     pub contract_address: midnight_coin_structure::contract::ContractAddress,
     /// Circuit id to invoke.
     pub circuit_id: CircuitId,
-    /// Circuit arguments as a JSON [`serde_json::Value`] matching the
-    /// IR's argument signature. `Value::Null` for no-arg circuits.
+    /// Circuit arguments matching the IR's argument signature.
+    /// [`RuntimeValue::Null`] for no-arg circuits.
     pub args: RuntimeValue,
     /// If `Some`, the call is private-state-aware: the circuit runs
     /// against whatever private state is stored under this id, and
@@ -61,35 +69,48 @@ pub struct UnprovenCallTxOptions {
     pub private_state_id: Option<PrivateStateId>,
     /// Initial private state override — used when the caller wants
     /// to run the circuit against a specific state without touching
-    /// the provider store. `None` → load from
-    /// `private_state_id` via the provider (requires
-    /// `private_state_id = Some`).
+    /// the provider store. `None` → load from `private_state_id`
+    /// via the provider (requires `private_state_id = Some`).
     pub initial_private_state: Option<RuntimeValue>,
     /// Network id the transaction targets.
     pub network_id: String,
-    /// "Now" timestamp — TTL is derived as `current_time + 1h` to
-    /// match TS `ttlOneHour()`. Must be chain-derived.
+    /// Chain-tip timestamp. TTL is derived as `current_time + 1h`.
+    /// Must be chain-derived.
     pub current_time: Timestamp,
     /// Optional dust-fee balancing. Mirrors the deploy-side
-    /// [`crate::unproven_deploy_tx::UnprovenDeployTxOptions::fee_balancing`]
-    /// option — merges a dust-balancing intent into the unproven call
-    /// tx at the preimage stage so `ProofProvider::prove_tx` covers
-    /// the circuit call + the dust spend in one pass.
+    /// [`crate::DeployOptions::fee_balancing`] — merges a
+    /// dust-balancing intent into the unproven call tx at the
+    /// preimage stage so `ProofProvider::prove_tx` covers the
+    /// circuit call + the dust spend in one pass.
     pub fee_balancing: Option<FeeBalancingConfig>,
     /// Optional extra `(CoinPublicKey, EncPublicKey)` mappings — fed
     /// into the [`zswap_state_to_offer`] resolver so circuits that
     /// emit shielded outputs to recipients other than the calling
-    /// wallet can encrypt them. Mirrors TS
-    /// `additionalCoinEncPublicKeyMappings`.
+    /// wallet can encrypt them.
     ///
     /// The wallet's own `(coin_public_key, encryption_public_key)`
     /// binding always takes precedence over any mapping in this map
     /// (issue #745) — the resolver intentionally short-circuits the
     /// self-lookup before consulting `additional`.
     pub additional_coin_enc_public_key_mappings: Option<HashMap<CoinPublicKey, EncPublicKey>>,
+    /// Serializer for the circuit's next-private-state. Needed for
+    /// private-state-aware contracts so the call tx can persist the
+    /// post-call state on `SucceedEntirely`. `None` skips persistence
+    /// (matches "only persist when both id and provider are present").
+    /// Consumed by the submit pipeline; ignored at the unproven-tx
+    /// build stage.
+    pub serialize_next_private_state:
+        Option<crate::submit_call_tx::PrivateStateSerializer>,
+    /// Optional pre-submit hook — typically populated with the
+    /// wallet-side shielded balancer
+    /// (`moonproof_wallet::shielded::balance_contract_call_tx`) that
+    /// closes the imbalance left by Compact's `receiveShielded(coin)`.
+    /// Consumed by the submit pipeline; ignored at the unproven-tx
+    /// build stage.
+    pub pre_submit: Option<crate::submit_call_tx::PreSubmitTxHook>,
 }
 
-impl Default for UnprovenCallTxOptions {
+impl Default for BuildCallOptions {
     fn default() -> Self {
         Self {
             contract_address: midnight_coin_structure::contract::ContractAddress(
@@ -103,6 +124,8 @@ impl Default for UnprovenCallTxOptions {
             current_time: Timestamp::from_secs(0),
             fee_balancing: None,
             additional_coin_enc_public_key_mappings: None,
+            serialize_next_private_state: None,
+            pre_submit: None,
         }
     }
 }
@@ -136,7 +159,7 @@ pub async fn create_unproven_call_tx_from_initial_states<W, R>(
     rng: &mut R,
     executable: &IrExecutable<W>,
     initial: InitialStates,
-    options: UnprovenCallTxOptions,
+    options: BuildCallOptions,
     coin_public_key: CoinPublicKey,
     encryption_public_key: EncPublicKey,
 ) -> Result<UnsubmittedCallTxData>
@@ -296,7 +319,7 @@ where
     );
 
     // Optional dust-fee balancing — see docstring on
-    // [`UnprovenCallTxOptions::fee_balancing`] for why this happens
+    // [`BuildCallOptions::fee_balancing`] for why this happens
     // before serialization (and before `prove_tx`). `None` skips
     // balancing; live-harness callers supply a config.
     let tx = if let Some(ref config) = options.fee_balancing {
@@ -355,7 +378,7 @@ pub async fn create_unproven_call_tx<W, R, C>(
     rng: &mut R,
     executable: &IrExecutable<W>,
     providers: &C,
-    options: UnprovenCallTxOptions,
+    options: BuildCallOptions,
 ) -> Result<UnsubmittedCallTxData>
 where
     W: Witnesses + 'static,
@@ -435,7 +458,7 @@ where
     // Move options into the inner call — we already consumed
     // `initial_private_state` above, so reconstruct a fresh options
     // value with `initial_private_state: None` to avoid moving twice.
-    let inner_options = UnprovenCallTxOptions {
+    let inner_options = BuildCallOptions {
         initial_private_state: None,
         ..options
     };
@@ -497,11 +520,11 @@ mod tests {
             zswap_chain_state_bytes: Vec::new(),
             ledger_parameters_bytes: Vec::new(),
         };
-        let options = UnprovenCallTxOptions {
+        let options = BuildCallOptions {
             contract_address: dummy_address(),
             circuit_id: CircuitId::new("increment"),
             network_id: "local-test".to_owned(),
-            ..UnprovenCallTxOptions::default()
+            ..BuildCallOptions::default()
         };
         let mut rng = StdRng::seed_from_u64(0xFEED);
         let data = create_unproven_call_tx_from_initial_states(
@@ -537,11 +560,11 @@ mod tests {
             zswap_chain_state_bytes: Vec::new(),
             ledger_parameters_bytes: Vec::new(),
         };
-        let options = UnprovenCallTxOptions {
+        let options = BuildCallOptions {
             contract_address: dummy_address(),
             circuit_id: CircuitId::new("nonexistent"),
             network_id: "local-test".to_owned(),
-            ..UnprovenCallTxOptions::default()
+            ..BuildCallOptions::default()
         };
         let mut rng = StdRng::seed_from_u64(1);
         let err = create_unproven_call_tx_from_initial_states(
@@ -567,11 +590,11 @@ mod tests {
             zswap_chain_state_bytes: Vec::new(),
             ledger_parameters_bytes: Vec::new(),
         };
-        let options = UnprovenCallTxOptions {
+        let options = BuildCallOptions {
             contract_address: dummy_address(),
             circuit_id: CircuitId::new("increment"),
             network_id: "local-test".to_owned(),
-            ..UnprovenCallTxOptions::default()
+            ..BuildCallOptions::default()
         };
         let mut rng = StdRng::seed_from_u64(2);
         let data = create_unproven_call_tx_from_initial_states(

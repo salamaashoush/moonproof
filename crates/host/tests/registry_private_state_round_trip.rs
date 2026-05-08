@@ -38,7 +38,7 @@ use moonproof_indexer_client::{
 };
 use moonproof_node_client::{Config as NodeClientConfig, PolkadotNodeClient};
 use moonproof_prover::{EngineProvingProvider, ProverEngine};
-use moonproof_host::contract::{deploy_contract, DeployContractOptions};
+use moonproof_host::contract::{deploy_contract, DeployOptions};
 use moonproof_host::error::ContractRuntimeError;
 use moonproof_host::fee_balancing::FeeBalancingConfig;
 use moonproof_host::providers::{
@@ -383,7 +383,7 @@ async fn deploy_registry_with_dust_retry(
     let mut block_ts = initial_block_ts;
     let mut fee = initial_fee;
     for attempt in 1..=MAX_DEPLOY_ATTEMPTS {
-        let opts = DeployContractOptions {
+        let opts = DeployOptions {
             constructor_args: Value::Null,
             initial_private_state: Value::Int(initial_state as i128),
             signing_key: None,

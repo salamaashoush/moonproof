@@ -14,7 +14,7 @@ use moonproof_host::types::CircuitId;
 use moonproof_host::providers::{HasMidnight, HasPublicData, HasProof, HasWallet, ProveTxConfig};
 use moonproof_host::{
     create_unproven_call_tx, find_deployed_contract, FeeBalancingConfig,
-    FindDeployedContractOptions, UnprovenCallTxOptions,
+    FindDeployedContractOptions, BuildCallOptions,
 };
 use moonproof_runtime::{IrExecutable, NoWitnesses};
 use moonproof_witness_adapters::{ConstantWitnesses, ScriptWitnesses};
@@ -255,7 +255,7 @@ async fn run_async(args: ContractCallArgs) -> Result<()> {
     // single-shot path so behaviour is unchanged for normal callers.
     let target_stage = pick_stage(&args);
     if !target_stage.is_full_submit() || any_emit_set(&args) {
-        let unproven_options = UnprovenCallTxOptions {
+        let unproven_options = BuildCallOptions {
             contract_address: address,
             circuit_id: CircuitId::new(&args.circuit),
             args: args_value,
@@ -265,6 +265,8 @@ async fn run_async(args: ContractCallArgs) -> Result<()> {
             current_time: block_ts,
             fee_balancing: Some(fee_balancing),
             additional_coin_enc_public_key_mappings: None,
+            serialize_next_private_state: None,
+            pre_submit: None,
         };
         let mut staged_rng = rand::thread_rng();
         let unproven =
