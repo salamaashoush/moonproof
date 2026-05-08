@@ -4,14 +4,17 @@
 //! Generated code depends ONLY on `moonproof_runtime_ffi` (the UniFFI
 //! bindgen output of `crates/runtime-ffi`) — never `moonproof_sdk_ffi`.
 //! Lifecycle (deploy / call / find / submit) lives in the SDK module
-//! and is invoked by the user against the codegen-emitted Contract's
-//! `runtime_ir_cbor_bytes` + `witnesses_callback`.
+//! and is invoked by the user against the codegen-emitted contract
+//! class's `runtime_ir_cbor_bytes` + `witnesses_callback`.
 //!
-//! Mirrors `ts.rs` shape:
-//! - `class Contract` with `runtime_ir_cbor_bytes` + `witnesses_callback`
-//!   + `circuits` (a nested object with named methods) + `initial_state`.
-//! - free `def ledger(state)` fn.
-//! - module-level `pure_circuits = SimpleNamespace()`.
+//! The emitted module exports a single per-contract class named
+//! `<Cap>` (PascalCase of the contract name — `counter` → `Counter`,
+//! `identity_registry` → `IdentityRegistry`). All metadata
+//! (`CONTRACT_NAME`, `PROVABLE_CIRCUITS`, `VERIFIER_KEY_DIGESTS`,
+//! `RUNTIME_IR_CBOR_BASE64`) lives as class attributes on `<Cap>` so
+//! multiple contracts in the same project import without collision.
+//! `<Cap>Args` and `<Cap>Ledger` carry the contract name as a prefix
+//! for the same reason.
 
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
@@ -20,13 +23,13 @@ use base64::Engine as _;
 use moonproof_codegen_core::TypedContractIR;
 use moonproof_runtime_ir::ir::{IntLit, Storage, TypeDescriptor};
 
-use crate::{EmittedContract, RenderError};
+use crate::{pascal_case, EmittedContract, RenderError};
 
 const LANG: &str = "python";
 
 pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
     let name = &typed.contract_name;
-    let cap = capitalize(name);
+    let cap = pascal_case(name);
     let ir = typed.runtime_ir.as_ref();
 
     let mut cbor_buf = Vec::with_capacity(2048);
@@ -76,36 +79,6 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
     )
     .map_err(render_err)?;
 
-    // ----- module-level constants -----
-    let provable_names: Vec<&str> = ir
-        .circuits
-        .iter()
-        .filter(|c| c.exported && c.proof)
-        .map(|c| c.name.as_str())
-        .collect();
-    let provable_list = provable_names
-        .iter()
-        .map(|n| format!("\"{n}\""))
-        .collect::<Vec<_>>()
-        .join(", ");
-
-    writeln!(s, "CONTRACT_NAME = \"{name}\"").map_err(render_err)?;
-    writeln!(s, "PROVABLE_CIRCUITS = ({provable_list},)").map_err(render_err)?;
-
-    writeln!(s, "VERIFIER_KEY_DIGESTS = {{").map_err(render_err)?;
-    for (k, v) in &typed.manifest.verifier_keys {
-        writeln!(s, "    \"{k}\": \"{}\",", v.sha256).map_err(render_err)?;
-    }
-    writeln!(s, "}}\n").map_err(render_err)?;
-
-    writeln!(
-        s,
-        "# runtime-ir.cbor bytes, base64-encoded. Decoded once per Contract\n\
-         # construction.\n\
-         RUNTIME_IR_CBOR_BASE64 = \"{cbor_b64}\"\n"
-    )
-    .map_err(render_err)?;
-
     // ----- nominal type emit (struct/enum/alias) -----
     let mut seen: BTreeSet<String> = BTreeSet::new();
     let mut decls = String::new();
@@ -132,24 +105,18 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
         s.push('\n');
     }
 
-    // ----- Args dataclass -----
+    // ----- <Cap>Args dataclass (prefixed so multi-contract imports don't collide) -----
     if ir.constructor.arguments.is_empty() {
         writeln!(s, "@dataclass\nclass {cap}Args:\n    pass\n").map_err(render_err)?;
     } else {
         writeln!(s, "@dataclass\nclass {cap}Args:").map_err(render_err)?;
         for a in &ir.constructor.arguments {
-            writeln!(
-                s,
-                "    {}: {}",
-                a.name,
-                descriptor_py(&a.arg_type)
-            )
-            .map_err(render_err)?;
+            writeln!(s, "    {}: {}", a.name, descriptor_py(&a.arg_type)).map_err(render_err)?;
         }
         writeln!(s).map_err(render_err)?;
     }
 
-    // ----- CircuitContext / CircuitResults / ConstructorContext / ConstructorResult -----
+    // ----- generic context / result records (shared shapes) -----
     writeln!(
         s,
         "@dataclass\nclass CircuitContext:\n    \
@@ -189,8 +156,8 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
     )
     .map_err(render_err)?;
 
-    // ----- Ledger dataclass + reader -----
-    writeln!(s, "@dataclass\nclass Ledger:").map_err(render_err)?;
+    // ----- <Cap>Ledger dataclass -----
+    writeln!(s, "@dataclass\nclass {cap}Ledger:").map_err(render_err)?;
     if ir.ledger.is_empty() {
         writeln!(s, "    pass\n").map_err(render_err)?;
     } else {
@@ -201,27 +168,60 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
         writeln!(s).map_err(render_err)?;
     }
 
-    // ----- Contract class -----
+    // ----- <Cap> contract class -----
+    let provable_names: Vec<&str> = ir
+        .circuits
+        .iter()
+        .filter(|c| c.exported && c.proof)
+        .map(|c| c.name.as_str())
+        .collect();
+    let provable_list = provable_names
+        .iter()
+        .map(|n| format!("\"{n}\""))
+        .collect::<Vec<_>>()
+        .join(", ");
+
     writeln!(
         s,
-        "class Contract:\n    \
+        "class {cap}:\n    \
              \"\"\"Pure-compute contract surface emitted from runtime-ir.cbor.\n    \
              \n    \
              Construct with a host-supplied :class:`Witnesses` callback. The\n    \
-             ``runtime_ir_cbor_bytes`` + ``witnesses_callback`` fields are\n    \
+             ``runtime_ir_cbor_bytes`` + ``witnesses_callback`` attributes are\n    \
              load-bearing — host lifecycle helpers (``moonproof_sdk_ffi.compile_contract``)\n    \
              read them structurally.\n    \
-             \"\"\"\n\n    \
-             def __init__(self, witnesses: Witnesses) -> None:\n        \
-                 self.witnesses_callback: Witnesses = witnesses\n        \
-                 self.runtime_ir_cbor_bytes: bytes = base64.b64decode(RUNTIME_IR_CBOR_BASE64)\n        \
-                 self._executable: IrExecutable = IrExecutable.from_cbor_slice(\n            \
-                     self.runtime_ir_cbor_bytes, witnesses\n        \
-                 )\n        \
-                 self._ledger_schemas = self._executable.ledger_schemas()\n        \
-                 self.circuits: _Circuits = _Circuits(self._executable)\n        \
-                 self.impure_circuits: _Circuits = self.circuits\n        \
-                 self.provable_circuits: _Circuits = self.circuits\n"
+             \"\"\"\n    \
+             # ----- per-contract metadata (class statics — disambiguates when\n    \
+             # multiple contracts are imported into the same module). -----\n    \
+             CONTRACT_NAME: str = \"{name}\"\n    \
+             PROVABLE_CIRCUITS: tuple[str, ...] = ({provable_list},)"
+    )
+    .map_err(render_err)?;
+    writeln!(s, "    VERIFIER_KEY_DIGESTS: dict[str, str] = {{").map_err(render_err)?;
+    for (k, v) in &typed.manifest.verifier_keys {
+        writeln!(s, "        \"{k}\": \"{}\",", v.sha256).map_err(render_err)?;
+    }
+    writeln!(s, "    }}").map_err(render_err)?;
+    writeln!(
+        s,
+        "    # runtime-ir.cbor bytes, base64-encoded. Decoded once per\n    \
+             # construction so the host doesn't pay the parse on every call.\n    \
+             RUNTIME_IR_CBOR_BASE64: str = \"{cbor_b64}\"\n"
+    )
+    .map_err(render_err)?;
+
+    writeln!(
+        s,
+        "    def __init__(self, witnesses: Witnesses) -> None:\n        \
+             self.witnesses_callback: Witnesses = witnesses\n        \
+             self.runtime_ir_cbor_bytes: bytes = base64.b64decode(self.RUNTIME_IR_CBOR_BASE64)\n        \
+             self._executable: IrExecutable = IrExecutable.from_cbor_slice(\n            \
+                 self.runtime_ir_cbor_bytes, witnesses\n        \
+             )\n        \
+             self._ledger_schemas = self._executable.ledger_schemas()\n        \
+             self.circuits: _{cap}Circuits = _{cap}Circuits(self._executable)\n        \
+             self.impure_circuits: _{cap}Circuits = self.circuits\n        \
+             self.provable_circuits: _{cap}Circuits = self.circuits\n"
     )
     .map_err(render_err)?;
 
@@ -267,23 +267,23 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
     // every read uses the parsed-once schemas.
     writeln!(
         s,
-        "    def ledger(self, state: Union[bytes, ContractStateHandle]) -> Ledger:\n        \
+        "    def ledger(self, state: Union[bytes, ContractStateHandle]) -> {cap}Ledger:\n        \
              handle = state if isinstance(state, ContractStateHandle) else \
 ContractStateHandle.from_bytes_with_schemas(state, self._ledger_schemas)"
     )
     .map_err(render_err)?;
     if ir.ledger.is_empty() {
-        writeln!(s, "        return Ledger()\n").map_err(render_err)?;
+        writeln!(s, "        return {cap}Ledger()\n").map_err(render_err)?;
     } else {
-        writeln!(s, "        return Ledger(").map_err(render_err)?;
+        writeln!(s, "        return {cap}Ledger(").map_err(render_err)?;
         for (idx, f) in ir.ledger.iter().enumerate() {
             emit_ledger_field_reader(&mut s, idx, f)?;
         }
         writeln!(s, "        )\n").map_err(render_err)?;
     }
 
-    // ----- _Circuits dispatcher -----
-    writeln!(s, "class _Circuits:").map_err(render_err)?;
+    // ----- _<Cap>Circuits dispatcher (private — accessed via Contract.circuits) -----
+    writeln!(s, "class _{cap}Circuits:").map_err(render_err)?;
     writeln!(
         s,
         "    def __init__(self, executable: IrExecutable) -> None:\n        \
@@ -295,13 +295,6 @@ ContractStateHandle.from_bytes_with_schemas(state, self._ledger_schemas)"
         emit_circuit_dispatcher(&mut s, c)?;
     }
     writeln!(s).map_err(render_err)?;
-
-    // ----- pure_circuits + contract_reference_locations -----
-    writeln!(
-        s,
-        "from types import SimpleNamespace\npure_circuits = SimpleNamespace()\ncontract_reference_locations = {{\"tag\": \"publicLedgerArray\", \"indices\": {{}}}}\n"
-    )
-    .map_err(render_err)?;
 
     Ok(EmittedContract {
         source: s,
@@ -317,14 +310,6 @@ ContractStateHandle.from_bytes_with_schemas(state, self._ledger_schemas)"
 
 fn render_err(e: std::fmt::Error) -> RenderError {
     RenderError::new(LANG, e.to_string())
-}
-
-fn capitalize(s: &str) -> String {
-    let mut c = s.chars();
-    match c.next() {
-        Some(first) => first.to_uppercase().collect::<String>() + c.as_str(),
-        None => String::new(),
-    }
 }
 
 fn emit_circuit_dispatcher(
@@ -420,11 +405,6 @@ fn emit_ledger_field_reader(
 
 fn ledger_field_py(storage: &Storage) -> Result<(String, String), RenderError> {
     let kind = storage.kind().to_owned();
-    // Field types match what `ContractStateHandle.read_*_field` returns
-    // from `moonproof_runtime_ffi`: typed records — never plain `Any`.
-    // Cell / Set / List / Map values come back as `RuntimeValue`
-    // (foreign-typed sum); the user pattern-matches to extract the
-    // payload typed by the inner descriptor (commented inline).
     let ty = match storage {
         Storage::Counter => "int".to_owned(),
         Storage::Cell { of } => format!("RuntimeValue  # decoded shape: {}", descriptor_py(of)),

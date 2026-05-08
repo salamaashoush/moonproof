@@ -1,5 +1,4 @@
-contracts/*.go
-!contracts/*.compact
+managed/
 *.exe
 *.test
 *.out

@@ -8,11 +8,13 @@
 //   5. moonproof deploy
 //   6. dotnet run                   // executes this file
 //
-// `moonproof build` writes `src/contracts/Counter.cs`. The Contract
-// class lives in `Moonproof.Contracts` and depends on
-// `Moonproof.RuntimeFfi`.
+// `moonproof build` writes `managed/counter/contract/Counter.cs`,
+// declaring `class Counter` under
+// `<Project>.Contracts.Counter`. Metadata lives as static fields
+// on the class — `Counter.ContractName`, `Counter.ProvableCircuits`,
+// etc. — so multi-contract projects coexist without collision.
 
-using Moonproof.Contracts;
+using {{name_pascal}}.Contracts.Counter;
 
-Console.WriteLine($"hello from {{name}} — typed client for \"{CounterModule.ContractName}\"");
-Console.WriteLine($"provable circuits: {string.Join(", ", CounterModule.ProvableCircuits)}");
+Console.WriteLine($"hello from {{name}} — typed client for \"{Counter.ContractName}\"");
+Console.WriteLine($"provable circuits: {string.Join(", ", Counter.ProvableCircuits)}");

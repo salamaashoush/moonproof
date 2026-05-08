@@ -1,10 +1,9 @@
 .moonproof/
+managed/
 *.key
 *.password
 *mnemonic*
 keystores/
 target/
 node_modules/
-zk/
-src/contracts/
 dist/

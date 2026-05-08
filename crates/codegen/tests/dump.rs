@@ -59,13 +59,15 @@ fn dump_typescript_for_local_inspection() {
             out.source.len(),
             out.source.lines().count()
         );
-        // Sanity: every fixture must emit at least the upstream-shape
-        // surface.
+        // Sanity: every fixture must emit at least the per-contract
+        // class shape — class is named after the contract (PascalCase),
+        // metadata lives as static readonly fields on it.
         for marker in [
-            "export class Contract<PS",
+            "export class ",
+            "<PS, W extends Witnesses<PS>",
             "ledger(state: Uint8Array | ContractStateHandle)",
             "export const pureCircuits",
-            "RUNTIME_IR_CBOR_BASE64",
+            "static readonly RUNTIME_IR_CBOR_BASE64",
             "from \"@moonproof/runtime\"",
         ] {
             assert!(

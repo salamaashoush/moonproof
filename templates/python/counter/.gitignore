@@ -1,4 +1,4 @@
-src/contracts/
+managed/
 __pycache__/
 *.pyc
 .venv/

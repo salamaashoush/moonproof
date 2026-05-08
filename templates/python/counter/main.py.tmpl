@@ -8,19 +8,21 @@ Workflow:
   5. `moonproof deploy`                submit the deploy tx
   6. `python main.py`                  read the contract surface
 
-`moonproof build` writes `src/contracts/counter.py` — a `Contract`
-class with one `async` method per provable circuit and a `ledger()`
-method reading the current state through typed projections.
+`moonproof build` writes `managed/counter/contract/counter.py` — a
+`Counter` class with one `async` method per provable circuit and a
+`ledger()` method reading the current state through typed
+projections. Metadata lives as class statics (`Counter.CONTRACT_NAME`)
+so multiple contracts coexist without colliding on module-level
+exports.
 
 To wire end-to-end against a running harness, build a deployed
-contract handle via `moonproof_sdk_ffi` and pass its
-`runtime_ir_cbor_bytes` + witness callback into `Contract`. Kept
-minimal here so the file imports without a node running.
+contract handle via `moonproof_sdk_ffi` and pass it into `Counter`.
+Kept minimal here so the file imports without a node running.
 """
 
 from __future__ import annotations
 
-from src.contracts.counter import CONTRACT_NAME, PROVABLE_CIRCUITS
+from managed.counter.contract.counter import Counter
 
-print(f'hello from {{name}} — typed client for "{CONTRACT_NAME}"')
-print(f"provable circuits: {', '.join(PROVABLE_CIRCUITS)}")
+print(f'hello from {{name}} — typed client for "{Counter.CONTRACT_NAME}"')
+print(f"provable circuits: {', '.join(Counter.PROVABLE_CIRCUITS)}")

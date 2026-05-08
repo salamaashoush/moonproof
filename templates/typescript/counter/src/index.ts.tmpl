@@ -8,32 +8,30 @@
  *   4. `moonproof build`                — compactc + codegen ts
  *   5. `moonproof deploy`               — submits deploy tx
  *
- * `moonproof build` writes `src/contracts/<name>.ts` per entry in
- * `[contracts.*]`. The shape emitted for `counter`:
+ * `moonproof build` writes `managed/<name>/contract/<name>.ts` per
+ * entry in `[contracts.*]`. The shape emitted for `counter`:
  *
- *   class Counter {
- *     constructor(inner: DeployedFromIr);
- *     get address(): string;
- *     async increment(): Promise<unknown>;   // one per provable circuit
- *     async round(): Promise<unknown>;       // one per exported ledger field
+ *   export class Counter<PS, W extends Witnesses<PS>> {
+ *     static readonly CONTRACT_NAME: "counter";
+ *     static readonly PROVABLE_CIRCUITS: readonly ["increment", ...];
+ *     static readonly RUNTIME_IR_CBOR_BASE64: string;
+ *     readonly circuits: Circuits<PS>;
+ *     constructor(witnesses: W);
+ *     async initialState(ctx: ConstructorContext<PS>): Promise<...>;
+ *     ledger(state: Uint8Array | ContractStateHandle): Ledger;
  *   }
  *
- * Plus const tables: PROVABLE_CIRCUITS, CONTRACT_NAME,
- * VERIFIER_KEY_DIGESTS.
+ * Multi-contract projects access metadata as `Counter.CONTRACT_NAME`,
+ * `Registry.CONTRACT_NAME` etc. — no module-level collision.
  *
- * To wire end-to-end against a running harness, build a
- * `DeployedFromIr` via `@moonproof/native-runtime`'s `deployFromIr`
- * (or `findDeployedContract`) and pass it into `new Counter(...)`.
- * Kept minimal here so the file typechecks without a node running.
+ * To wire end-to-end against a running harness, build a `Counter`
+ * with a witnesses dispatcher and feed `runtimeIrCborBytes` /
+ * `witnessesCallback` into the SDK lifecycle helpers.
  */
 
-import {
-  CONTRACT_NAME,
-  Counter,
-  PROVABLE_CIRCUITS,
-} from "./contracts/counter.ts";
+import { Counter } from "../managed/counter/contract/counter.ts";
 
-console.log(`hello from {{name}} — typed client for "${CONTRACT_NAME}"`);
-console.log(`provable circuits: ${PROVABLE_CIRCUITS.join(", ")}`);
+console.log(`hello from {{name}} — typed client for "${Counter.CONTRACT_NAME}"`);
+console.log(`provable circuits: ${Counter.PROVABLE_CIRCUITS.join(", ")}`);
 
-export type { Counter };
+export { Counter };

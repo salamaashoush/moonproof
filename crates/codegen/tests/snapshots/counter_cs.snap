@@ -8,16 +8,7 @@ using System;
 using System.Collections.Generic;
 using MoonproofRuntimeFfi;
 
-namespace Moonproof.Contracts;
-
-public static class CounterModule {
-    public const string ContractName = "counter";
-    public static readonly IReadOnlyList<string> ProvableCircuits = new[] { "increment" };
-    public static readonly IReadOnlyDictionary<string, string> VerifierKeyDigests = new Dictionary<string, string>() {
-        ["increment"] = "62d768951a97c18af8cb385f8c0fe6488a4dbfbebce83ea08b21914a0ebe7789",
-    };
-RuntimeIrCborBase64 = "<scrubbed>
-}
+namespace App.Contracts.Counter;
 
 public sealed record Either(
     bool IsLeft,
@@ -55,23 +46,30 @@ public sealed record ConstructorResult(
     byte[] InitialContractStateBytes,
     object InitialPrivateState);
 
-public sealed class Ledger {
+public sealed class CounterLedger {
     public ulong Round { get; init; } = default!;
 }
 
-public sealed class Contract {
+public sealed class Counter {
+    public const string ContractName = "counter";
+    public static readonly IReadOnlyList<string> ProvableCircuits = new[] { "increment" };
+    public static readonly IReadOnlyDictionary<string, string> VerifierKeyDigests = new Dictionary<string, string>() {
+        ["increment"] = "62d768951a97c18af8cb385f8c0fe6488a4dbfbebce83ea08b21914a0ebe7789",
+    };
+RuntimeIrCborBase64 = "<scrubbed>
+
     public Witnesses WitnessesCallback { get; }
     public byte[] RuntimeIrCborBytes { get; }
     private readonly IrExecutable _executable;
     private readonly LedgerSchemasHandle _ledgerSchemas;
-    public Circuits Circuits { get; }
+    public CounterCircuits Circuits { get; }
 
-    public Contract(Witnesses witnesses) {
+    public Counter(Witnesses witnesses) {
         WitnessesCallback = witnesses;
-        RuntimeIrCborBytes = Convert.FromBase64String(CounterModule.RuntimeIrCborBase64);
+        RuntimeIrCborBytes = Convert.FromBase64String(RuntimeIrCborBase64);
         _executable = IrExecutable.FromCborSlice(RuntimeIrCborBytes, witnesses);
         _ledgerSchemas = _executable.LedgerSchemas();
-        Circuits = new Circuits(_executable);
+        Circuits = new CounterCircuits(_executable);
     }
 
     public async System.Threading.Tasks.Task<ConstructorResult> InitialState(ConstructorContext ctx) {
@@ -84,18 +82,18 @@ public sealed class Contract {
         return new ConstructorResult(res.InitialContractStateBytes, res.InitialPrivateState);
     }
 
-    public Ledger Ledger(byte[] state) {
+    public CounterLedger Ledger(byte[] state) {
         var handle = ContractStateHandle.FromBytesWithSchemas(state, _ledgerSchemas);
-        return new Ledger {
+        return new CounterLedger {
             Round = handle.ReadCounterField(0u),
         };
     }
 }
 
 
-public sealed class Circuits {
+public sealed class CounterCircuits {
     private readonly IrExecutable _executable;
-    public Circuits(IrExecutable executable) { _executable = executable; }
+    public CounterCircuits(IrExecutable executable) { _executable = executable; }
     public async System.Threading.Tasks.Task<CircuitResults> Increment(CircuitContext ctx) {
         var record = new CircuitCallContextRecord(
             ContractAddressBytes: ctx.ContractAddressBytes,

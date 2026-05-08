@@ -8,17 +8,7 @@ using System;
 using System.Collections.Generic;
 using MoonproofRuntimeFfi;
 
-namespace Moonproof.Contracts;
-
-public static class VaultModule {
-    public const string ContractName = "vault";
-    public static readonly IReadOnlyList<string> ProvableCircuits = new[] { "deposit", "withdraw" };
-    public static readonly IReadOnlyDictionary<string, string> VerifierKeyDigests = new Dictionary<string, string>() {
-        ["deposit"] = "079f937462bd68c6164b9435d70a8507144e59188cf65e95637e42b9b772daec",
-        ["withdraw"] = "d45475e1c0952fe4a0dd5c83366c72257ba65d949634f72ce6ae6420808f8734",
-    };
-RuntimeIrCborBase64 = "<scrubbed>
-}
+namespace App.Contracts.Vault;
 
 public sealed record QualifiedShieldedCoinInfo(
     byte[] Nonce,
@@ -90,22 +80,30 @@ public sealed record ConstructorResult(
     byte[] InitialContractStateBytes,
     object InitialPrivateState);
 
-public sealed class Ledger {
+public sealed class VaultLedger {
 }
 
-public sealed class Contract {
+public sealed class Vault {
+    public const string ContractName = "vault";
+    public static readonly IReadOnlyList<string> ProvableCircuits = new[] { "deposit", "withdraw" };
+    public static readonly IReadOnlyDictionary<string, string> VerifierKeyDigests = new Dictionary<string, string>() {
+        ["deposit"] = "079f937462bd68c6164b9435d70a8507144e59188cf65e95637e42b9b772daec",
+        ["withdraw"] = "d45475e1c0952fe4a0dd5c83366c72257ba65d949634f72ce6ae6420808f8734",
+    };
+RuntimeIrCborBase64 = "<scrubbed>
+
     public Witnesses WitnessesCallback { get; }
     public byte[] RuntimeIrCborBytes { get; }
     private readonly IrExecutable _executable;
     private readonly LedgerSchemasHandle _ledgerSchemas;
-    public Circuits Circuits { get; }
+    public VaultCircuits Circuits { get; }
 
-    public Contract(Witnesses witnesses) {
+    public Vault(Witnesses witnesses) {
         WitnessesCallback = witnesses;
-        RuntimeIrCborBytes = Convert.FromBase64String(VaultModule.RuntimeIrCborBase64);
+        RuntimeIrCborBytes = Convert.FromBase64String(RuntimeIrCborBase64);
         _executable = IrExecutable.FromCborSlice(RuntimeIrCborBytes, witnesses);
         _ledgerSchemas = _executable.LedgerSchemas();
-        Circuits = new Circuits(_executable);
+        Circuits = new VaultCircuits(_executable);
     }
 
     public async System.Threading.Tasks.Task<ConstructorResult> InitialState(ConstructorContext ctx) {
@@ -118,16 +116,16 @@ public sealed class Contract {
         return new ConstructorResult(res.InitialContractStateBytes, res.InitialPrivateState);
     }
 
-    public Ledger Ledger(byte[] state) {
+    public VaultLedger Ledger(byte[] state) {
         var handle = ContractStateHandle.FromBytesWithSchemas(state, _ledgerSchemas);
-        return new Ledger();
+        return new VaultLedger();
     }
 }
 
 
-public sealed class Circuits {
+public sealed class VaultCircuits {
     private readonly IrExecutable _executable;
-    public Circuits(IrExecutable executable) { _executable = executable; }
+    public VaultCircuits(IrExecutable executable) { _executable = executable; }
     public async System.Threading.Tasks.Task<CircuitResults> Deposit(CircuitContext ctx, ShieldedCoinInfo coin) {
         var record = new CircuitCallContextRecord(
             ContractAddressBytes: ctx.ContractAddressBytes,

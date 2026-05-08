@@ -11,13 +11,24 @@ use base64::Engine as _;
 use moonproof_codegen_core::TypedContractIR;
 use moonproof_runtime_ir::ir::{Storage, TypeDescriptor};
 
-use crate::{EmittedContract, RenderError};
+use crate::{pascal_case, snake_case, EmittedContract, RenderError};
 
 const LANG: &str = "kotlin";
 
 pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
     let name = &typed.contract_name;
-    let cap = capitalize(name);
+    let cap = pascal_case(name);
+    let pkg_seg = snake_case(name);
+    // Project-scoped Kotlin package: `<project>.contracts.<name>`.
+    // `[project] name` from moonproof.toml drives the prefix so two
+    // moonproof projects on the same classpath don't share a top-
+    // level package. Empty project_name falls back to `app.contracts.*`
+    // so emitted source still compiles in standalone fixtures.
+    let project_pkg = if typed.project_name.is_empty() {
+        "app".to_owned()
+    } else {
+        snake_case(&typed.project_name)
+    };
     let ir = typed.runtime_ir.as_ref();
 
     let mut cbor_buf = Vec::with_capacity(2048);
@@ -45,9 +56,13 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
     .map_err(render_err)?;
     writeln!(s).map_err(render_err)?;
 
+    // Per-contract subpackage so multiple contracts in the same
+    // project don't share a top-level namespace. Caller imports as
+    // `<project>.contracts.<name>.<Cap>`. Project prefix comes from
+    // `[project] name` in moonproof.toml.
     writeln!(
         s,
-        "package moonproof.contracts\n\n\
+        "package {project_pkg}.contracts.{pkg_seg}\n\n\
          import moonproof.runtime.ContractStateHandle\n\
          import moonproof.runtime.HistoricMerkleTreeSnapshot\n\
          import moonproof.runtime.IrExecutable\n\
@@ -70,25 +85,6 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
         .map(|n| format!("\"{n}\""))
         .collect::<Vec<_>>()
         .join(", ");
-
-    writeln!(s, "const val CONTRACT_NAME: String = \"{name}\"").map_err(render_err)?;
-    writeln!(
-        s,
-        "val PROVABLE_CIRCUITS: List<String> = listOf({provable_list})"
-    )
-    .map_err(render_err)?;
-    writeln!(s, "val VERIFIER_KEY_DIGESTS: Map<String, String> = mapOf(").map_err(render_err)?;
-    for (k, v) in &typed.manifest.verifier_keys {
-        writeln!(s, "    \"{k}\" to \"{}\",", v.sha256).map_err(render_err)?;
-    }
-    writeln!(s, ")\n").map_err(render_err)?;
-
-    writeln!(
-        s,
-        "/** runtime-ir.cbor bytes, base64-encoded. */\n\
-         const val RUNTIME_IR_CBOR_BASE64: String = \"{cbor_b64}\"\n"
-    )
-    .map_err(render_err)?;
 
     // Nominal type emit
     let mut seen: BTreeSet<String> = BTreeSet::new();
@@ -155,8 +151,9 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
     )
     .map_err(render_err)?;
 
-    // Ledger data class
-    writeln!(s, "data class Ledger(").map_err(render_err)?;
+    // <Cap>Ledger data class — prefixed so multi-contract imports
+    // don't collide on a generic `Ledger` symbol.
+    writeln!(s, "data class {cap}Ledger(").map_err(render_err)?;
     if !ir.ledger.is_empty() {
         for f in &ir.ledger {
             let ty = ledger_field_kt(&f.storage)?;
@@ -188,18 +185,38 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
         )
     };
 
-    let ledger_body = build_kt_ledger_body(ir)?;
+    let ledger_body = build_kt_ledger_body(ir, &cap)?;
+
+    // Per-contract metadata lives in the class's companion object so
+    // multi-contract projects access it as `Counter.CONTRACT_NAME`,
+    // `Registry.CONTRACT_NAME` — no top-level collision.
+    let mut vk_lines = String::new();
+    for (k, v) in &typed.manifest.verifier_keys {
+        let _ = writeln!(
+            vk_lines,
+            "            \"{k}\" to \"{}\",",
+            v.sha256
+        );
+    }
 
     writeln!(
         s,
-        "class Contract(witnesses: Witnesses) {{\n    \
+        "class {cap}(witnesses: Witnesses) {{\n    \
+             companion object {{\n        \
+                 const val CONTRACT_NAME: String = \"{name}\"\n        \
+                 val PROVABLE_CIRCUITS: List<String> = listOf({provable_list})\n        \
+                 val VERIFIER_KEY_DIGESTS: Map<String, String> = mapOf(\n{vk_lines}        \
+                 )\n        \
+                 /** runtime-ir.cbor bytes, base64-encoded. */\n        \
+                 const val RUNTIME_IR_CBOR_BASE64: String = \"{cbor_b64}\"\n    \
+             }}\n\n    \
              val witnessesCallback: Witnesses = witnesses\n    \
              val runtimeIrCborBytes: ByteArray = Base64.getDecoder().decode(RUNTIME_IR_CBOR_BASE64)\n    \
              private val executable: IrExecutable = IrExecutable.fromCborSlice(runtimeIrCborBytes, witnesses)\n    \
              private val ledgerSchemas: moonproof.runtime.LedgerSchemasHandle = executable.ledgerSchemas()\n    \
-             val circuits: Circuits = Circuits(executable)\n    \
-             val impureCircuits: Circuits = circuits\n    \
-             val provableCircuits: Circuits = circuits\n\n    \
+             val circuits: {cap}Circuits = {cap}Circuits(executable)\n    \
+             val impureCircuits: {cap}Circuits = circuits\n    \
+             val provableCircuits: {cap}Circuits = circuits\n\n    \
              suspend fun initialState(ctx: ConstructorContext{ctor_args_decl}): ConstructorResult {{\n        \
                  val record = moonproof.runtime.ConstructorContextRecord(\n            \
                      initialPrivateState = ctx.initialPrivateState as RuntimeValue,\n            \
@@ -212,25 +229,23 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
                      initialPrivateState = res.initialPrivateState,\n        \
                  )\n    \
              }}\n\n    \
-             fun ledger(state: ByteArray): Ledger {{\n        \
+             fun ledger(state: ByteArray): {cap}Ledger {{\n        \
                  val handle = ContractStateHandle.fromBytesWithSchemas(state, ledgerSchemas)\n{ledger_body}    \
              }}\n\
          }}\n"
     )
     .map_err(render_err)?;
 
-    // Circuits class with per-circuit suspend funs
+    // Circuits class with per-circuit suspend funs.
     writeln!(
         s,
-        "class Circuits(private val executable: IrExecutable) {{"
+        "class {cap}Circuits(private val executable: IrExecutable) {{"
     )
     .map_err(render_err)?;
     for c in ir.circuits.iter().filter(|c| c.exported && c.proof) {
         emit_circuit_dispatcher(&mut s, c)?;
     }
     writeln!(s, "}}\n").map_err(render_err)?;
-
-    writeln!(s, "val pureCircuits: Map<String, Any> = emptyMap()\n").map_err(render_err)?;
 
     Ok(EmittedContract {
         source: s,
@@ -295,13 +310,16 @@ fn emit_circuit_dispatcher(
     Ok(())
 }
 
-fn build_kt_ledger_body(ir: &moonproof_runtime_ir::RuntimeIr) -> Result<String, RenderError> {
+fn build_kt_ledger_body(
+    ir: &moonproof_runtime_ir::RuntimeIr,
+    cap: &str,
+) -> Result<String, RenderError> {
     let mut body = String::new();
     if ir.ledger.is_empty() {
-        writeln!(body, "        return Ledger()").map_err(render_err)?;
+        writeln!(body, "        return {cap}Ledger()").map_err(render_err)?;
         return Ok(body);
     }
-    writeln!(body, "        return Ledger(").map_err(render_err)?;
+    writeln!(body, "        return {cap}Ledger(").map_err(render_err)?;
     for (idx, f) in ir.ledger.iter().enumerate() {
         let n = &f.name;
         let line = match &f.storage {
@@ -335,14 +353,6 @@ fn build_kt_ledger_body(ir: &moonproof_runtime_ir::RuntimeIr) -> Result<String, 
 
 fn render_err(e: std::fmt::Error) -> RenderError {
     RenderError::new(LANG, e.to_string())
-}
-
-fn capitalize(s: &str) -> String {
-    let mut c = s.chars();
-    match c.next() {
-        Some(first) => first.to_uppercase().collect::<String>() + c.as_str(),
-        None => String::new(),
-    }
 }
 
 fn ledger_field_kt(storage: &Storage) -> Result<String, RenderError> {

@@ -9,13 +9,21 @@ use base64::Engine as _;
 use moonproof_codegen_core::TypedContractIR;
 use moonproof_runtime_ir::ir::{Storage, TypeDescriptor};
 
-use crate::{EmittedContract, RenderError};
+use crate::{pascal_case, EmittedContract, RenderError};
 
 const LANG: &str = "csharp";
 
 pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
     let name = &typed.contract_name;
-    let cap = capitalize(name);
+    let cap = pascal_case(name);
+    // Project-scoped C# namespace: `<Project>.Contracts.<Cap>`.
+    // `[project] name` in moonproof.toml drives the prefix so two
+    // moonproof projects in the same assembly don't collide.
+    let project_ns = if typed.project_name.is_empty() {
+        "App".to_owned()
+    } else {
+        pascal_case(&typed.project_name)
+    };
     let ir = typed.runtime_ir.as_ref();
 
     let mut cbor_buf = Vec::with_capacity(2048);
@@ -38,9 +46,13 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
     )
     .map_err(render_err)?;
 
+    // Per-contract sub-namespace: `<Project>.Contracts.<Cap>` so
+    // multiple contracts in the same project don't collide on
+    // `Counter` / `Registry` / etc. types — and so multiple
+    // moonproof projects in the same assembly stay isolated.
     writeln!(
         s,
-        "using System;\nusing System.Collections.Generic;\nusing MoonproofRuntimeFfi;\n\nnamespace Moonproof.Contracts;\n"
+        "using System;\nusing System.Collections.Generic;\nusing MoonproofRuntimeFfi;\n\nnamespace {project_ns}.Contracts.{cap};\n"
     )
     .map_err(render_err)?;
 
@@ -51,30 +63,6 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
         .map(|c| format!("\"{}\"", c.name))
         .collect::<Vec<_>>()
         .join(", ");
-
-    writeln!(
-        s,
-        "public static class {cap}Module {{\n    \
-             public const string ContractName = \"{name}\";\n    \
-             public static readonly IReadOnlyList<string> ProvableCircuits = new[] {{ {provable_list} }};"
-    )
-    .map_err(render_err)?;
-
-    writeln!(
-        s,
-        "    public static readonly IReadOnlyDictionary<string, string> VerifierKeyDigests = new Dictionary<string, string>() {{"
-    )
-    .map_err(render_err)?;
-    for (k, v) in &typed.manifest.verifier_keys {
-        writeln!(s, "        [\"{k}\"] = \"{}\",", v.sha256).map_err(render_err)?;
-    }
-    writeln!(s, "    }};").map_err(render_err)?;
-
-    writeln!(
-        s,
-        "    public const string RuntimeIrCborBase64 = \"{cbor_b64}\";\n}}\n"
-    )
-    .map_err(render_err)?;
 
     let mut seen: BTreeSet<String> = BTreeSet::new();
     let mut decls = String::new();
@@ -121,7 +109,7 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
     )
     .map_err(render_err)?;
 
-    writeln!(s, "public sealed class Ledger {{").map_err(render_err)?;
+    writeln!(s, "public sealed class {cap}Ledger {{").map_err(render_err)?;
     for f in &ir.ledger {
         let ty = ledger_field_cs(&f.storage)?;
         writeln!(s, "    public {ty} {} {{ get; init; }} = default!;", pascal(&f.name))
@@ -148,22 +136,38 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
         format!("RuntimeValue.Array(new[] {{ {} }})", names.join(", "))
     };
 
-    let ledger_body = build_cs_ledger_body(ir)?;
+    let ledger_body = build_cs_ledger_body(ir, &cap)?;
 
+    let mut vk_lines = String::new();
+    for (k, v) in &typed.manifest.verifier_keys {
+        let _ = writeln!(
+            vk_lines,
+            "        [\"{k}\"] = \"{}\",",
+            v.sha256
+        );
+    }
+
+    // Per-contract metadata as static fields on the `<Cap>` class so
+    // `Counter.ContractName` / `Registry.ContractName` disambiguate.
     writeln!(
         s,
-        "public sealed class Contract {{\n    \
+        "public sealed class {cap} {{\n    \
+             public const string ContractName = \"{name}\";\n    \
+             public static readonly IReadOnlyList<string> ProvableCircuits = new[] {{ {provable_list} }};\n    \
+             public static readonly IReadOnlyDictionary<string, string> VerifierKeyDigests = new Dictionary<string, string>() {{\n{vk_lines}    \
+             }};\n    \
+             public const string RuntimeIrCborBase64 = \"{cbor_b64}\";\n\n    \
              public Witnesses WitnessesCallback {{ get; }}\n    \
              public byte[] RuntimeIrCborBytes {{ get; }}\n    \
              private readonly IrExecutable _executable;\n    \
              private readonly LedgerSchemasHandle _ledgerSchemas;\n    \
-             public Circuits Circuits {{ get; }}\n\n    \
-             public Contract(Witnesses witnesses) {{\n        \
+             public {cap}Circuits Circuits {{ get; }}\n\n    \
+             public {cap}(Witnesses witnesses) {{\n        \
                  WitnessesCallback = witnesses;\n        \
-                 RuntimeIrCborBytes = Convert.FromBase64String({cap}Module.RuntimeIrCborBase64);\n        \
+                 RuntimeIrCborBytes = Convert.FromBase64String(RuntimeIrCborBase64);\n        \
                  _executable = IrExecutable.FromCborSlice(RuntimeIrCborBytes, witnesses);\n        \
                  _ledgerSchemas = _executable.LedgerSchemas();\n        \
-                 Circuits = new Circuits(_executable);\n    \
+                 Circuits = new {cap}Circuits(_executable);\n    \
              }}\n\n    \
              public async System.Threading.Tasks.Task<ConstructorResult> InitialState(ConstructorContext ctx{ctor_args_decl}) {{\n        \
                  var record = new ConstructorContextRecord(\n            \
@@ -174,7 +178,7 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
                  var res = await _executable.Initialize(record, {ctor_args_payload});\n        \
                  return new ConstructorResult(res.InitialContractStateBytes, res.InitialPrivateState);\n    \
              }}\n\n    \
-             public Ledger Ledger(byte[] state) {{\n        \
+             public {cap}Ledger Ledger(byte[] state) {{\n        \
                  var handle = ContractStateHandle.FromBytesWithSchemas(state, _ledgerSchemas);\n{ledger_body}    \
              }}\n\
          }}\n\n",
@@ -184,9 +188,9 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
 
     writeln!(
         s,
-        "public sealed class Circuits {{\n    \
+        "public sealed class {cap}Circuits {{\n    \
              private readonly IrExecutable _executable;\n    \
-             public Circuits(IrExecutable executable) {{ _executable = executable; }}"
+             public {cap}Circuits(IrExecutable executable) {{ _executable = executable; }}"
     )
     .map_err(render_err)?;
     for c in ir.circuits.iter().filter(|c| c.exported && c.proof) {
@@ -251,13 +255,16 @@ fn emit_circuit_dispatcher(
     Ok(())
 }
 
-fn build_cs_ledger_body(ir: &moonproof_runtime_ir::RuntimeIr) -> Result<String, RenderError> {
+fn build_cs_ledger_body(
+    ir: &moonproof_runtime_ir::RuntimeIr,
+    cap: &str,
+) -> Result<String, RenderError> {
     let mut body = String::new();
     if ir.ledger.is_empty() {
-        writeln!(body, "        return new Ledger();").map_err(render_err)?;
+        writeln!(body, "        return new {cap}Ledger();").map_err(render_err)?;
         return Ok(body);
     }
-    writeln!(body, "        return new Ledger {{").map_err(render_err)?;
+    writeln!(body, "        return new {cap}Ledger {{").map_err(render_err)?;
     for (idx, f) in ir.ledger.iter().enumerate() {
         let n_pas = pascal(&f.name);
         let line = match &f.storage {
@@ -281,14 +288,6 @@ fn build_cs_ledger_body(ir: &moonproof_runtime_ir::RuntimeIr) -> Result<String, 
 
 fn render_err(e: std::fmt::Error) -> RenderError {
     RenderError::new(LANG, e.to_string())
-}
-
-fn capitalize(s: &str) -> String {
-    let mut c = s.chars();
-    match c.next() {
-        Some(first) => first.to_uppercase().collect::<String>() + c.as_str(),
-        None => String::new(),
-    }
 }
 
 fn pascal(s: &str) -> String {

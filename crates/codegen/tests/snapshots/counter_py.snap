@@ -25,16 +25,6 @@ from moonproof_runtime_ffi import (
     Witnesses,
 )
 
-CONTRACT_NAME = "counter"
-PROVABLE_CIRCUITS = ("increment",)
-VERIFIER_KEY_DIGESTS = {
-    "increment": "62d768951a97c18af8cb385f8c0fe6488a4dbfbebce83ea08b21914a0ebe7789",
-}
-
-# runtime-ir.cbor bytes, base64-encoded. Decoded once per Contract
-# construction.
-RUNTIME_IR_CBOR_BASE64 = "<scrubbed>
-
 @dataclass
 class Either:
     is_left: bool
@@ -78,28 +68,38 @@ class ConstructorResult:
     initial_private_state: Any
 
 @dataclass
-class Ledger:
+class CounterLedger:
     round: int
 
-class Contract:
+class Counter:
     """Pure-compute contract surface emitted from runtime-ir.cbor.
     
     Construct with a host-supplied :class:`Witnesses` callback. The
-    ``runtime_ir_cbor_bytes`` + ``witnesses_callback`` fields are
+    ``runtime_ir_cbor_bytes`` + ``witnesses_callback`` attributes are
     load-bearing — host lifecycle helpers (``moonproof_sdk_ffi.compile_contract``)
     read them structurally.
     """
+    # ----- per-contract metadata (class statics — disambiguates when
+    # multiple contracts are imported into the same module). -----
+    CONTRACT_NAME: str = "counter"
+    PROVABLE_CIRCUITS: tuple[str, ...] = ("increment",)
+    VERIFIER_KEY_DIGESTS: dict[str, str] = {
+        "increment": "62d768951a97c18af8cb385f8c0fe6488a4dbfbebce83ea08b21914a0ebe7789",
+    }
+    # runtime-ir.cbor bytes, base64-encoded. Decoded once per
+    # construction so the host doesn't pay the parse on every call.
+    RUNTIME_IR_CBOR_BASE64: str = "rG5zY2hlbWEtdmVyc2lvbgFwY29tcGlsZXItdmVyc2lvbmgwLjMxLjEwMXBsYW5ndWFnZS12ZXJzaW9uaDAuMjMuMTAxb3J1bnRpbWUtdmVyc2lvbmYwLjE2LjBmbGVkZ2Vygb9kbmFtZWVyb3VuZGVpbmRleABoZXhwb3J0ZWT1Z3N0b3JhZ2VnQ291bnRlcv9pd2l0bmVzc2VzgGduYXRpdmVzgGhjaXJjdWl0c4GpZG5hbWVpaW5jcmVtZW50bWludGVybmFsLW5hbWVpaW5jcmVtZW50bWludGVybmFsLXVuaXEAaGV4cG9ydGVk9WRwdXJl9GVwcm9vZvVpYXJndW1lbnRzgGtyZXN1bHQtdHlwZaJpdHlwZS1uYW1lZVR1cGxlZXR5cGVzgGRib2R5omRzdG10Y3NlcWVpdGVtc4KiZHN0bXRjc2VxZWl0ZW1zgqNkc3RtdGVjb25zdGdiaW5kaW5nomRuYW1lY3RtcGR0eXBlo2l0eXBlLW5hbWVkVWludGZtYXh2YWwZ//9vYWxpZ25tZW50LWJ5dGVz9mV2YWx1ZaRkZXhwcmlzYWZlLWNhc3RidG+jaXR5cGUtbmFtZWRVaW50Zm1heHZhbBn//29hbGlnbm1lbnQtYnl0ZXP2ZGZyb22jaXR5cGUtbmFtZWRVaW50Zm1heHZhbAFvYWxpZ25tZW50LWJ5dGVz9mV2YWx1ZaJkZXhwcmdsaXRlcmFsZXZhbHVlAaJkc3RtdGRleHByZXZhbHVlq2RleHByZmFkdC1vcGNhZHRnQ291bnRlcmlvcGVyYXRpb25paW5jcmVtZW50aG9wLWNsYXNzZnVwZGF0ZXNvcC1jbGFzcy1jb2luLWluZGV49ngYb3AtY2xhc3MtcmVjaXBpZW50LWluZGV49mVmaWVsZGVyb3VuZGpmaWVsZC1wYXRogaJka2luZGdsaXRlcmFsZWluZGV4AGlhcmd1bWVudHOBomRleHByY3ZhcmRuYW1lY3RtcGtyZXN1bHQtdHlwZaJpdHlwZS1uYW1lZVR1cGxlZXR5cGVzgGZ2bS1vcHODpGZjYWNoZWT0Ym9wY2lkeGRwYXRogaNlYnl0ZXMBZXZhbHVlAGJ2bWVhbGlnbmhwdXNoUGF0aPWiaWltbWVkaWF0ZaJldmFsdWWjZHR5cGWiZm1heHZhbBn//2l0eXBlLW5hbWVkVWludGV2YWx1ZaJkZXhwcmN2YXJkbmFtZWN0bXBidm1jcmVmYnZtanZhbHVlLT5pbnRib3BkYWRkaaNmY2FjaGVk9WFuAWJvcGNpbnOiZHN0bXRkZXhwcmV2YWx1ZaJkZXhwcmV0dXBsZWVpdGVtc4BrZGVzY3JpcHRvcnOoYTCjaXR5cGUtbmFtZWRVaW50Zm1heHZhbBn//29hbGlnbm1lbnQtYnl0ZXP2YTGjaXR5cGUtbmFtZWRVaW50Zm1heHZhbHQxODQ0Njc0NDA3MzcwOTU1MTYxNW9hbGlnbm1lbnQtYnl0ZXP2YTKhaXR5cGUtbmFtZWdCb29sZWFuYTOiaXR5cGUtbmFtZWVCeXRlc2ZsZW5ndGgYIGE0o2l0eXBlLW5hbWVmU3RydWN0ZG5hbWVmRWl0aGVyaGVsZW1lbnRzg6JkbmFtZWdpc19sZWZ0ZHR5cGWhaXR5cGUtbmFtZWdCb29sZWFuomRuYW1lZGxlZnRkdHlwZaJpdHlwZS1uYW1lZUJ5dGVzZmxlbmd0aBggomRuYW1lZXJpZ2h0ZHR5cGWiaXR5cGUtbmFtZWVCeXRlc2ZsZW5ndGgYIGE1o2l0eXBlLW5hbWVkVWludGZtYXh2YWx4JzM0MDI4MjM2NjkyMDkzODQ2MzQ2MzM3NDYwNzQzMTc2ODIxMTQ1NW9hbGlnbm1lbnQtYnl0ZXP2YTajaXR5cGUtbmFtZWZTdHJ1Y3RkbmFtZW9Db250cmFjdEFkZHJlc3NoZWxlbWVudHOBomRuYW1lZWJ5dGVzZHR5cGWiaXR5cGUtbmFtZWVCeXRlc2ZsZW5ndGgYIGE3o2l0eXBlLW5hbWVkVWludGZtYXh2YWwY/29hbGlnbm1lbnQtYnl0ZXP2a2NvbnN0cnVjdG9ypWlhcmd1bWVudHOAbWluaXRpYWwtc3RhdGWiZGtpbmRlYXJyYXllaXRlbXOBoWRraW5kZG51bGxoaW5pdC1vcHOBq2RleHByZmFkdC1vcGNhZHRnQ291bnRlcmlvcGVyYXRpb25ucmVzZXRUb0RlZmF1bHRob3AtY2xhc3NmcmVtb3Zlc29wLWNsYXNzLWNvaW4taW5kZXj2eBhvcC1jbGFzcy1yZWNpcGllbnQtaW5kZXj2ZWZpZWxkZXJvdW5kamZpZWxkLXBhdGiBomRraW5kZ2xpdGVyYWxlaW5kZXgAaWFyZ3VtZW50c4BrcmVzdWx0LXR5cGWiaXR5cGUtbmFtZWVUdXBsZWV0eXBlc4Bmdm0tb3Bzg6Nib3BkcHVzaGdzdG9yYWdl9GV2YWx1ZaNka2luZGRjZWxsZXZhbHVlo2VieXRlcwFldmFsdWUAYnZtZWFsaWduYnZta3N0YXRlLXZhbHVlo2JvcGRwdXNoZ3N0b3JhZ2X1ZXZhbHVlo2RraW5kZGNlbGxldmFsdWWjZWJ5dGVzCGV2YWx1ZQBidm1lYWxpZ25idm1rc3RhdGUtdmFsdWWjZmNhY2hlZPRhbgFib3BjaW5zc3JlZ2lzdGVyLW9wZXJhdGlvbnOBaWluY3JlbWVudGRib2R5omRzdG10ZGV4cHJldmFsdWWiZGV4cHJldHVwbGVlaXRlbXOAcmV4dGVybmFsLWNvbnRyYWN0c4BtcHVyZS1jaXJjdWl0c4A="
 
     def __init__(self, witnesses: Witnesses) -> None:
         self.witnesses_callback: Witnesses = witnesses
-        self.runtime_ir_cbor_bytes: bytes = base64.b64decode(RUNTIME_IR_CBOR_BASE64)
+        self.runtime_ir_cbor_bytes: bytes = base64.b64decode(self.RUNTIME_IR_CBOR_BASE64)
         self._executable: IrExecutable = IrExecutable.from_cbor_slice(
             self.runtime_ir_cbor_bytes, witnesses
         )
         self._ledger_schemas = self._executable.ledger_schemas()
-        self.circuits: _Circuits = _Circuits(self._executable)
-        self.impure_circuits: _Circuits = self.circuits
-        self.provable_circuits: _Circuits = self.circuits
+        self.circuits: _CounterCircuits = _CounterCircuits(self._executable)
+        self.impure_circuits: _CounterCircuits = self.circuits
+        self.provable_circuits: _CounterCircuits = self.circuits
 
     async def initial_state(
         self, ctx: ConstructorContext
@@ -116,13 +116,13 @@ class Contract:
             initial_private_state=res.initial_private_state,
         )
 
-    def ledger(self, state: Union[bytes, ContractStateHandle]) -> Ledger:
+    def ledger(self, state: Union[bytes, ContractStateHandle]) -> CounterLedger:
         handle = state if isinstance(state, ContractStateHandle) else ContractStateHandle.from_bytes_with_schemas(state, self._ledger_schemas)
-        return Ledger(
+        return CounterLedger(
             round=int(handle.read_counter_field(0)),
         )
 
-class _Circuits:
+class _CounterCircuits:
     def __init__(self, executable: IrExecutable) -> None:
         self._executable = executable
 
@@ -151,8 +151,3 @@ class _Circuits:
             input_bytes=res.input_bytes,
             output_bytes=res.output_bytes,
         )
-
-
-from types import SimpleNamespace
-pure_circuits = SimpleNamespace()
-contract_reference_locations = {"tag": "publicLedgerArray", "indices": {}}

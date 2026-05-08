@@ -7,15 +7,6 @@ source: crates/codegen/tests/golden.rs
 import Foundation
 import MoonproofRuntimeFfi
 
-public let CONTRACT_NAME: String = "registry"
-public let PROVABLE_CIRCUITS: [String] = ["incrementBy"]
-public let VERIFIER_KEY_DIGESTS: [String: String] = [
-    "incrementBy": "eab4d89d759faeff38a0a0ab5df75c40a769f1020048a1d379bbb93970a635d1",
-]
-
-/// runtime-ir.cbor bytes, base64-encoded.
-RUNTIME_IR_CBOR_BASE64: String = "<scrubbed>
-
 public struct Either {
     public let is_left: Bool
     public let left: Data
@@ -56,26 +47,34 @@ public struct ConstructorResult {
     public var initialPrivateState: Any
 }
 
-public struct Ledger {
+public struct RegistryLedger {
     public let round: UInt64
 }
 
-public final class Contract {
+public final class Registry {
+    public static let contractName: String = "registry"
+    public static let provableCircuits: [String] = ["incrementBy"]
+    public static let verifierKeyDigests: [String: String] = [
+        "incrementBy": "eab4d89d759faeff38a0a0ab5df75c40a769f1020048a1d379bbb93970a635d1",
+    ]
+    /// runtime-ir.cbor bytes, base64-encoded.
+    public static let runtimeIrCborBase64: String = "rG5zY2hlbWEtdmVyc2lvbgFwY29tcGlsZXItdmVyc2lvbmgwLjMxLjEwMXBsYW5ndWFnZS12ZXJzaW9uaDAuMjMuMTAxb3J1bnRpbWUtdmVyc2lvbmYwLjE2LjBmbGVkZ2Vygb9kbmFtZWVyb3VuZGVpbmRleABoZXhwb3J0ZWT1Z3N0b3JhZ2VnQ291bnRlcv9pd2l0bmVzc2VzgaNkbmFtZWpsb2NhbENvdW50aWFyZ3VtZW50c4BrcmVzdWx0LXR5cGWjaXR5cGUtbmFtZWRVaW50Zm1heHZhbHQxODQ0Njc0NDA3MzcwOTU1MTYxNW9hbGlnbm1lbnQtYnl0ZXP2Z25hdGl2ZXOAaGNpcmN1aXRzgalkbmFtZWtpbmNyZW1lbnRCeW1pbnRlcm5hbC1uYW1la2luY3JlbWVudEJ5bWludGVybmFsLXVuaXEAaGV4cG9ydGVk9WRwdXJl9GVwcm9vZvVpYXJndW1lbnRzgaJkbmFtZWZhbW91bnRkdHlwZaNpdHlwZS1uYW1lZFVpbnRmbWF4dmFsGf//b2FsaWdubWVudC1ieXRlc/ZrcmVzdWx0LXR5cGWjaXR5cGUtbmFtZWRVaW50Zm1heHZhbHQxODQ0Njc0NDA3MzcwOTU1MTYxNW9hbGlnbm1lbnQtYnl0ZXP2ZGJvZHmiZHN0bXRjc2VxZWl0ZW1zgqNkc3RtdGVjb25zdGdiaW5kaW5nomRuYW1laG9ic2VydmVkZHR5cGWjaXR5cGUtbmFtZWRVaW50Zm1heHZhbHQxODQ0Njc0NDA3MzcwOTU1MTYxNW9hbGlnbm1lbnQtYnl0ZXP2ZXZhbHVlpGRleHByZGNhbGxoZnVuY3Rpb25qbG9jYWxDb3VudG1mdW5jdGlvbi11bmlxAWlhcmd1bWVudHOAomRzdG10Y3NlcWVpdGVtc4KiZHN0bXRkZXhwcmV2YWx1ZatkZXhwcmZhZHQtb3BjYWR0Z0NvdW50ZXJpb3BlcmF0aW9uaWluY3JlbWVudGhvcC1jbGFzc2Z1cGRhdGVzb3AtY2xhc3MtY29pbi1pbmRlePZ4GG9wLWNsYXNzLXJlY2lwaWVudC1pbmRlePZlZmllbGRlcm91bmRqZmllbGQtcGF0aIGiZGtpbmRnbGl0ZXJhbGVpbmRleABpYXJndW1lbnRzgaJkZXhwcmN2YXJkbmFtZWZhbW91bnRrcmVzdWx0LXR5cGWiaXR5cGUtbmFtZWVUdXBsZWV0eXBlc4Bmdm0tb3Bzg6RmY2FjaGVk9GJvcGNpZHhkcGF0aIGjZWJ5dGVzAWV2YWx1ZQBidm1lYWxpZ25ocHVzaFBhdGj1omlpbW1lZGlhdGWiZXZhbHVlo2R0eXBlomZtYXh2YWwZ//9pdHlwZS1uYW1lZFVpbnRldmFsdWWiZGV4cHJjdmFyZG5hbWVmYW1vdW50YnZtY3JlZmJ2bWp2YWx1ZS0+aW50Ym9wZGFkZGmjZmNhY2hlZPVhbgFib3BjaW5zomRzdG10ZGV4cHJldmFsdWWiZGV4cHJjdmFyZG5hbWVob2JzZXJ2ZWRrZGVzY3JpcHRvcnOoYTCjaXR5cGUtbmFtZWRVaW50Zm1heHZhbHQxODQ0Njc0NDA3MzcwOTU1MTYxNW9hbGlnbm1lbnQtYnl0ZXP2YTGjaXR5cGUtbmFtZWRVaW50Zm1heHZhbBn//29hbGlnbm1lbnQtYnl0ZXP2YTKhaXR5cGUtbmFtZWdCb29sZWFuYTOiaXR5cGUtbmFtZWVCeXRlc2ZsZW5ndGgYIGE0o2l0eXBlLW5hbWVmU3RydWN0ZG5hbWVmRWl0aGVyaGVsZW1lbnRzg6JkbmFtZWdpc19sZWZ0ZHR5cGWhaXR5cGUtbmFtZWdCb29sZWFuomRuYW1lZGxlZnRkdHlwZaJpdHlwZS1uYW1lZUJ5dGVzZmxlbmd0aBggomRuYW1lZXJpZ2h0ZHR5cGWiaXR5cGUtbmFtZWVCeXRlc2ZsZW5ndGgYIGE1o2l0eXBlLW5hbWVkVWludGZtYXh2YWx4JzM0MDI4MjM2NjkyMDkzODQ2MzQ2MzM3NDYwNzQzMTc2ODIxMTQ1NW9hbGlnbm1lbnQtYnl0ZXP2YTajaXR5cGUtbmFtZWZTdHJ1Y3RkbmFtZW9Db250cmFjdEFkZHJlc3NoZWxlbWVudHOBomRuYW1lZWJ5dGVzZHR5cGWiaXR5cGUtbmFtZWVCeXRlc2ZsZW5ndGgYIGE3o2l0eXBlLW5hbWVkVWludGZtYXh2YWwY/29hbGlnbm1lbnQtYnl0ZXP2a2NvbnN0cnVjdG9ypWlhcmd1bWVudHOAbWluaXRpYWwtc3RhdGWiZGtpbmRlYXJyYXllaXRlbXOBoWRraW5kZG51bGxoaW5pdC1vcHOBq2RleHByZmFkdC1vcGNhZHRnQ291bnRlcmlvcGVyYXRpb25ucmVzZXRUb0RlZmF1bHRob3AtY2xhc3NmcmVtb3Zlc29wLWNsYXNzLWNvaW4taW5kZXj2eBhvcC1jbGFzcy1yZWNpcGllbnQtaW5kZXj2ZWZpZWxkZXJvdW5kamZpZWxkLXBhdGiBomRraW5kZ2xpdGVyYWxlaW5kZXgAaWFyZ3VtZW50c4BrcmVzdWx0LXR5cGWiaXR5cGUtbmFtZWVUdXBsZWV0eXBlc4Bmdm0tb3Bzg6Nib3BkcHVzaGdzdG9yYWdl9GV2YWx1ZaNka2luZGRjZWxsZXZhbHVlo2VieXRlcwFldmFsdWUAYnZtZWFsaWduYnZta3N0YXRlLXZhbHVlo2JvcGRwdXNoZ3N0b3JhZ2X1ZXZhbHVlo2RraW5kZGNlbGxldmFsdWWjZWJ5dGVzCGV2YWx1ZQBidm1lYWxpZ25idm1rc3RhdGUtdmFsdWWjZmNhY2hlZPRhbgFib3BjaW5zc3JlZ2lzdGVyLW9wZXJhdGlvbnOBa2luY3JlbWVudEJ5ZGJvZHmiZHN0bXRkZXhwcmV2YWx1ZaJkZXhwcmV0dXBsZWVpdGVtc4ByZXh0ZXJuYWwtY29udHJhY3RzgG1wdXJlLWNpcmN1aXRzgA=="
+
     public let witnessesCallback: any Witnesses
     public let runtimeIrCborBytes: Data
     private let executable: IrExecutable
     private let ledgerSchemas: LedgerSchemasHandle
-    public let circuits: Circuits
+    public let circuits: RegistryCircuits
 
     public init(witnesses: any Witnesses) throws {
         self.witnessesCallback = witnesses
-        guard let bytes = Data(base64Encoded: RUNTIME_IR_CBOR_BASE64) else {
+        guard let bytes = Data(base64Encoded: Self.runtimeIrCborBase64) else {
             throw NSError(domain: "moonproof.contract", code: 1)
         }
         self.runtimeIrCborBytes = bytes
         self.executable = try IrExecutable.fromCborSlice(cbor: bytes, witnesses: witnesses)
         self.ledgerSchemas = self.executable.ledgerSchemas()
-        self.circuits = Circuits(executable: self.executable)
+        self.circuits = RegistryCircuits(executable: self.executable)
     }
 
     public func initialState(ctx: ConstructorContext) async throws -> ConstructorResult {
@@ -91,15 +90,15 @@ public final class Contract {
         )
     }
 
-    public func ledger(_ state: Data) throws -> Ledger {
+    public func ledger(_ state: Data) throws -> RegistryLedger {
         let handle = try ContractStateHandle.fromBytesWithSchemas(bytes: state, schemas: ledgerSchemas)
-        return try Ledger(
+        return try RegistryLedger(
             round: handle.readCounterField(index: UInt32(0))
         )
     }
 }
 
-public final class Circuits {
+public final class RegistryCircuits {
     let executable: IrExecutable
     init(executable: IrExecutable) { self.executable = executable }
     public func incrementBy(ctx: CircuitContext, amount: UInt64) async throws -> CircuitResults {

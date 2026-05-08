@@ -17,13 +17,20 @@ python main.py                      # read the contract surface
 ## Layout
 
 ```
-contracts/counter.compact     # the Compact source
-src/contracts/counter.py      # codegen output (gitignored)
-main.py                       # entry point
-moonproof.toml                # project + networks + contracts
-pyproject.toml                # python deps
+contracts/counter.compact                  # the Compact source
+managed/counter/                           # all artifacts (gitignored)
+  compiler/{contract-info.json,runtime-ir.cbor}
+  zkir/<circuit>.{zkir,bzkir}
+  keys/<circuit>.{prover,verifier}
+  contract/counter.py                      # codegen output
+main.py                                    # entry point
+moonproof.toml                             # project + networks + contracts
+pyproject.toml                             # python deps
 ```
 
-`moonproof build` regenerates `src/contracts/counter.py` whenever
-the `.compact` source changes. The emitted `Contract` class depends
-only on `moonproof_runtime_ffi` — no project-side bindgen step.
+`moonproof build` regenerates `managed/counter/contract/counter.py`
+whenever the `.compact` source changes. The emitted `Counter` class
+depends only on `moonproof_runtime_ffi`. Metadata lives as class
+statics — `Counter.CONTRACT_NAME`, `Counter.PROVABLE_CIRCUITS` —
+so adding a second contract (e.g. `managed/registry/contract/registry.py`
+exporting `Registry`) doesn't collide.

@@ -8,10 +8,11 @@
 //   5. moonproof deploy
 //   6. swift run                 // executes this file
 //
-// `moonproof build` writes `Sources/contracts/counter.swift`. Imports
-// below resolve once that file exists.
+// `moonproof build` writes `managed/counter/contract/counter.swift`,
+// exporting `public final class Counter` with metadata as static
+// `let`s (Counter.contractName, Counter.provableCircuits, ...).
 
 import Foundation
 
-print("hello from {{name}} — typed client for \"\(CONTRACT_NAME)\"")
-print("provable circuits: \(PROVABLE_CIRCUITS.joined(separator: \", \"))")
+print("hello from {{name}} — typed client for \"\(Counter.contractName)\"")
+print("provable circuits: \(Counter.provableCircuits.joined(separator: \", \"))")

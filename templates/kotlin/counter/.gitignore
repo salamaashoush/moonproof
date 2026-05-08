@@ -1,4 +1,4 @@
-src/contracts/
+managed/
 build/
 .gradle/
 .kotlin/

@@ -140,6 +140,75 @@ impl RenderError {
 
 pub type Result<T> = std::result::Result<T, CodegenError>;
 
+/// Convert a contract name to PascalCase for use as a class /
+/// type / namespace identifier in emitted source. Splits on `_`,
+/// `-`, and whitespace; uppercases the first character of each
+/// segment. Empty input yields the empty string. Used by every
+/// emitter so the class name disambiguates per-contract emit
+/// (e.g. `counter` → `Counter`, `identity_registry` →
+/// `IdentityRegistry`, `issuer-registry` → `IssuerRegistry`).
+#[must_use]
+pub fn pascal_case(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut up = true;
+    for ch in s.chars() {
+        if ch == '_' || ch == '-' || ch.is_whitespace() {
+            up = true;
+        } else if up {
+            out.extend(ch.to_uppercase());
+            up = false;
+        } else {
+            out.push(ch);
+        }
+    }
+    out
+}
+
+/// snake_case form of a contract name: lowercases letters, drops
+/// non-alphanumeric runs to single underscores, no leading/trailing
+/// underscore. Mainly for go-package and python-module names where
+/// ASCII-lowercase is required and the source `name` is already snake.
+#[must_use]
+pub fn snake_case(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut prev_break = true;
+    for ch in s.chars() {
+        if ch.is_ascii_alphanumeric() {
+            out.extend(ch.to_lowercase());
+            prev_break = false;
+        } else if !prev_break {
+            out.push('_');
+            prev_break = true;
+        }
+    }
+    while out.ends_with('_') {
+        out.pop();
+    }
+    out
+}
+
+#[cfg(test)]
+mod case_tests {
+    use super::*;
+
+    #[test]
+    fn pascal_case_handles_separators() {
+        assert_eq!(pascal_case("counter"), "Counter");
+        assert_eq!(pascal_case("identity_registry"), "IdentityRegistry");
+        assert_eq!(pascal_case("issuer-registry"), "IssuerRegistry");
+        assert_eq!(pascal_case("micro dao"), "MicroDao");
+        assert_eq!(pascal_case(""), "");
+    }
+
+    #[test]
+    fn snake_case_normalizes_separators() {
+        assert_eq!(snake_case("Counter"), "counter");
+        assert_eq!(snake_case("identity-registry"), "identity_registry");
+        assert_eq!(snake_case("MicroDao"), "microdao");
+        assert_eq!(snake_case("a__b"), "a_b");
+    }
+}
+
 /// Emit `typed` for `lang`. Dispatches to the matching submodule's
 /// in-process emitter.
 pub fn emit(typed: &TypedContractIR, lang: Lang) -> Result<EmittedContract> {
@@ -232,20 +301,23 @@ mod tests {
         let typed = load_typed_contract_ir("counter", &fixture_dir("counter")).unwrap();
         let out = emit(&typed, Lang::Ts).unwrap();
         assert_eq!(out.source_filename, "counter.ts");
-        // Upstream-shape Contract<PS, W> + circuits + initialState +
-        // free ledger() + pureCircuits.
-        assert!(out.source.contains("export class Contract<PS"));
+        // Per-contract class name (PascalCase of `counter`) and the
+        // standard `<Cap><PS, W>` generic surface.
+        assert!(out.source.contains("export class Counter<PS"));
         assert!(out.source.contains("readonly witnesses: W"));
         assert!(out.source.contains("readonly circuits: Circuits<PS>"));
         assert!(out.source.contains("readonly impureCircuits: ImpureCircuits<PS>"));
         assert!(out.source.contains("readonly provableCircuits: ProvableCircuits<PS>"));
         assert!(out.source.contains("async initialState"));
-        // ledger() is now a method on the Contract class (drops the
-        // free fn) so it can close over the parsed-once schemas.
+        // ledger() is a method on the Counter class so it can close
+        // over the parsed-once schemas.
         assert!(out.source.contains("ledger(state: Uint8Array | ContractStateHandle)"));
         assert!(out.source.contains("export const pureCircuits"));
-        assert!(out.source.contains("PROVABLE_CIRCUITS"));
-        assert!(out.source.contains("RUNTIME_IR_CBOR_BASE64"));
+        // Metadata lives as static readonly fields on the class —
+        // `Counter.PROVABLE_CIRCUITS` etc. — so multi-contract
+        // imports don't collide on bare module-level exports.
+        assert!(out.source.contains("static readonly PROVABLE_CIRCUITS"));
+        assert!(out.source.contains("static readonly RUNTIME_IR_CBOR_BASE64"));
         // Imports come from @moonproof/runtime ONLY — no
         // @moonproof/sdk / @moonproof/node coupling in generated code.
         // Check `from "..."` import-target strings rather than arbitrary

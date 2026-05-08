@@ -1,6 +1,10 @@
 // swift-tools-version:5.9
 import PackageDescription
 
+// Sources include both the user's `Sources/` and the codegen output
+// under `managed/<name>/contract/`. moonproof build writes the
+// generated file alongside the rest of the per-contract artifacts;
+// SwiftPM picks it up via the explicit `sources` list below.
 let package = Package(
     name: "{{name}}",
     platforms: [.macOS(.v13)],
@@ -15,7 +19,11 @@ let package = Package(
                 .product(name: "MoonproofRuntimeFfi", package: "runtime-ffi-swift"),
                 .product(name: "MoonproofSdkFfi", package: "sdk-ffi-swift"),
             ],
-            path: "Sources"
+            path: ".",
+            sources: [
+                "Sources",
+                "managed/counter/contract",
+            ]
         ),
     ]
 )

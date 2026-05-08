@@ -8,13 +8,13 @@ use base64::Engine as _;
 use moonproof_codegen_core::TypedContractIR;
 use moonproof_runtime_ir::ir::{Storage, TypeDescriptor};
 
-use crate::{EmittedContract, RenderError};
+use crate::{pascal_case, EmittedContract, RenderError};
 
 const LANG: &str = "swift";
 
 pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
     let name = &typed.contract_name;
-    let cap = capitalize(name);
+    let cap = pascal_case(name);
     let ir = typed.runtime_ir.as_ref();
 
     let mut cbor_buf = Vec::with_capacity(2048);
@@ -50,26 +50,6 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
         .map(|c| format!("\"{}\"", c.name))
         .collect::<Vec<_>>()
         .join(", ");
-
-    writeln!(
-        s,
-        "public let CONTRACT_NAME: String = \"{name}\"\n\
-         public let PROVABLE_CIRCUITS: [String] = [{provable_list}]"
-    )
-    .map_err(render_err)?;
-
-    writeln!(s, "public let VERIFIER_KEY_DIGESTS: [String: String] = [").map_err(render_err)?;
-    for (k, v) in &typed.manifest.verifier_keys {
-        writeln!(s, "    \"{k}\": \"{}\",", v.sha256).map_err(render_err)?;
-    }
-    writeln!(s, "]\n").map_err(render_err)?;
-
-    writeln!(
-        s,
-        "/// runtime-ir.cbor bytes, base64-encoded.\n\
-         public let RUNTIME_IR_CBOR_BASE64: String = \"{cbor_b64}\"\n"
-    )
-    .map_err(render_err)?;
 
     let mut seen: BTreeSet<String> = BTreeSet::new();
     let mut decls = String::new();
@@ -128,7 +108,7 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
     )
     .map_err(render_err)?;
 
-    writeln!(s, "public struct Ledger {{").map_err(render_err)?;
+    writeln!(s, "public struct {cap}Ledger {{").map_err(render_err)?;
     for f in &ir.ledger {
         let ty = ledger_field_swift(&f.storage)?;
         writeln!(s, "    public let {}: {}", f.name, ty).map_err(render_err)?;
@@ -154,25 +134,42 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
         format!("RuntimeValue.array(items: [{}])", names.join(", "))
     };
 
-    let ledger_body = build_swift_ledger_body(ir)?;
+    let ledger_body = build_swift_ledger_body(ir, &cap)?;
 
+    let mut vk_lines = String::new();
+    for (k, v) in &typed.manifest.verifier_keys {
+        let _ = writeln!(
+            vk_lines,
+            "        \"{k}\": \"{}\",",
+            v.sha256
+        );
+    }
+
+    // Per-contract metadata lives as static lets on the class so
+    // `Counter.contractName` / `Registry.contractName` disambiguate.
     writeln!(
         s,
-        "public final class Contract {{\n    \
+        "public final class {cap} {{\n    \
+             public static let contractName: String = \"{name}\"\n    \
+             public static let provableCircuits: [String] = [{provable_list}]\n    \
+             public static let verifierKeyDigests: [String: String] = [\n{vk_lines}    \
+             ]\n    \
+             /// runtime-ir.cbor bytes, base64-encoded.\n    \
+             public static let runtimeIrCborBase64: String = \"{cbor_b64}\"\n\n    \
              public let witnessesCallback: any Witnesses\n    \
              public let runtimeIrCborBytes: Data\n    \
              private let executable: IrExecutable\n    \
              private let ledgerSchemas: LedgerSchemasHandle\n    \
-             public let circuits: Circuits\n\n    \
+             public let circuits: {cap}Circuits\n\n    \
              public init(witnesses: any Witnesses) throws {{\n        \
                  self.witnessesCallback = witnesses\n        \
-                 guard let bytes = Data(base64Encoded: RUNTIME_IR_CBOR_BASE64) else {{\n            \
+                 guard let bytes = Data(base64Encoded: Self.runtimeIrCborBase64) else {{\n            \
                      throw NSError(domain: \"moonproof.contract\", code: 1)\n        \
                  }}\n        \
                  self.runtimeIrCborBytes = bytes\n        \
                  self.executable = try IrExecutable.fromCborSlice(cbor: bytes, witnesses: witnesses)\n        \
                  self.ledgerSchemas = self.executable.ledgerSchemas()\n        \
-                 self.circuits = Circuits(executable: self.executable)\n    \
+                 self.circuits = {cap}Circuits(executable: self.executable)\n    \
              }}\n\n    \
              public func initialState(ctx: ConstructorContext{ctor_args_decl}) async throws -> ConstructorResult {{\n        \
                  let record = ConstructorContextRecord(\n            \
@@ -186,7 +183,7 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
                      initialPrivateState: res.initialPrivateState\n        \
                  )\n    \
              }}\n\n    \
-             public func ledger(_ state: Data) throws -> Ledger {{\n        \
+             public func ledger(_ state: Data) throws -> {cap}Ledger {{\n        \
                  let handle = try ContractStateHandle.fromBytesWithSchemas(bytes: state, schemas: ledgerSchemas)\n{ledger_body}    \
              }}\n\
          }}\n"
@@ -195,7 +192,7 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
 
     writeln!(
         s,
-        "public final class Circuits {{\n    \
+        "public final class {cap}Circuits {{\n    \
              let executable: IrExecutable\n    \
              init(executable: IrExecutable) {{ self.executable = executable }}"
     )
@@ -264,13 +261,16 @@ fn emit_circuit_dispatcher(
     Ok(())
 }
 
-fn build_swift_ledger_body(ir: &moonproof_runtime_ir::RuntimeIr) -> Result<String, RenderError> {
+fn build_swift_ledger_body(
+    ir: &moonproof_runtime_ir::RuntimeIr,
+    cap: &str,
+) -> Result<String, RenderError> {
     let mut body = String::new();
     if ir.ledger.is_empty() {
-        writeln!(body, "        return Ledger()").map_err(render_err)?;
+        writeln!(body, "        return {cap}Ledger()").map_err(render_err)?;
         return Ok(body);
     }
-    writeln!(body, "        return try Ledger(").map_err(render_err)?;
+    writeln!(body, "        return try {cap}Ledger(").map_err(render_err)?;
     let total = ir.ledger.len();
     for (idx, f) in ir.ledger.iter().enumerate() {
         let trailing = if idx + 1 == total { "" } else { "," };
@@ -306,14 +306,6 @@ fn build_swift_ledger_body(ir: &moonproof_runtime_ir::RuntimeIr) -> Result<Strin
 
 fn render_err(e: std::fmt::Error) -> RenderError {
     RenderError::new(LANG, e.to_string())
-}
-
-fn capitalize(s: &str) -> String {
-    let mut c = s.chars();
-    match c.next() {
-        Some(first) => first.to_uppercase().collect::<String>() + c.as_str(),
-        None => String::new(),
-    }
 }
 
 fn ledger_field_swift(storage: &Storage) -> Result<String, RenderError> {

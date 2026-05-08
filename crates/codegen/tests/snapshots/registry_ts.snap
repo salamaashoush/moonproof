@@ -21,15 +21,6 @@ import {
 
 export type WitnessCallback = (args: WitnessInvokeArgs) => WitnessInvocation;
 
-export const CONTRACT_NAME = "registry" as const;
-export const PROVABLE_CIRCUITS = ["incrementBy"] as const;
-export const VERIFIER_KEY_DIGESTS = {
-  incrementBy: "eab4d89d759faeff38a0a0ab5df75c40a769f1020048a1d379bbb93970a635d1",
-} as const;
-
-/** runtime-ir.cbor bytes, base64-encoded. Decoded once per Contract construction. */
-export const RUNTIME_IR_CBOR_BASE64 = "<scrubbed>";
-
 export interface Either {
   is_left: boolean;
   left: Uint8Array;
@@ -87,7 +78,17 @@ export type ProvableCircuits<PS> = ImpureCircuits<PS>;
 export type Circuits<PS> = ImpureCircuits<PS>;
 export type PureCircuits = Record<string, never>;
 
-export class Contract<PS, W extends Witnesses<PS> = Witnesses<PS>> {
+export class Registry<PS, W extends Witnesses<PS> = Witnesses<PS>> {
+  // ----- per-contract metadata (static readonly so multi-
+  // contract projects access as `Registry.CONTRACT_NAME`). -----
+  static readonly CONTRACT_NAME = "registry" as const;
+  static readonly PROVABLE_CIRCUITS = ["incrementBy"] as const;
+  static readonly VERIFIER_KEY_DIGESTS = {
+    incrementBy: "eab4d89d759faeff38a0a0ab5df75c40a769f1020048a1d379bbb93970a635d1",
+  } as const;
+  /** runtime-ir.cbor bytes, base64-encoded. Decoded once per construction. */
+  static readonly RUNTIME_IR_CBOR_BASE64 = "rG5zY2hlbWEtdmVyc2lvbgFwY29tcGlsZXItdmVyc2lvbmgwLjMxLjEwMXBsYW5ndWFnZS12ZXJzaW9uaDAuMjMuMTAxb3J1bnRpbWUtdmVyc2lvbmYwLjE2LjBmbGVkZ2Vygb9kbmFtZWVyb3VuZGVpbmRleABoZXhwb3J0ZWT1Z3N0b3JhZ2VnQ291bnRlcv9pd2l0bmVzc2VzgaNkbmFtZWpsb2NhbENvdW50aWFyZ3VtZW50c4BrcmVzdWx0LXR5cGWjaXR5cGUtbmFtZWRVaW50Zm1heHZhbHQxODQ0Njc0NDA3MzcwOTU1MTYxNW9hbGlnbm1lbnQtYnl0ZXP2Z25hdGl2ZXOAaGNpcmN1aXRzgalkbmFtZWtpbmNyZW1lbnRCeW1pbnRlcm5hbC1uYW1la2luY3JlbWVudEJ5bWludGVybmFsLXVuaXEAaGV4cG9ydGVk9WRwdXJl9GVwcm9vZvVpYXJndW1lbnRzgaJkbmFtZWZhbW91bnRkdHlwZaNpdHlwZS1uYW1lZFVpbnRmbWF4dmFsGf//b2FsaWdubWVudC1ieXRlc/ZrcmVzdWx0LXR5cGWjaXR5cGUtbmFtZWRVaW50Zm1heHZhbHQxODQ0Njc0NDA3MzcwOTU1MTYxNW9hbGlnbm1lbnQtYnl0ZXP2ZGJvZHmiZHN0bXRjc2VxZWl0ZW1zgqNkc3RtdGVjb25zdGdiaW5kaW5nomRuYW1laG9ic2VydmVkZHR5cGWjaXR5cGUtbmFtZWRVaW50Zm1heHZhbHQxODQ0Njc0NDA3MzcwOTU1MTYxNW9hbGlnbm1lbnQtYnl0ZXP2ZXZhbHVlpGRleHByZGNhbGxoZnVuY3Rpb25qbG9jYWxDb3VudG1mdW5jdGlvbi11bmlxAWlhcmd1bWVudHOAomRzdG10Y3NlcWVpdGVtc4KiZHN0bXRkZXhwcmV2YWx1ZatkZXhwcmZhZHQtb3BjYWR0Z0NvdW50ZXJpb3BlcmF0aW9uaWluY3JlbWVudGhvcC1jbGFzc2Z1cGRhdGVzb3AtY2xhc3MtY29pbi1pbmRlePZ4GG9wLWNsYXNzLXJlY2lwaWVudC1pbmRlePZlZmllbGRlcm91bmRqZmllbGQtcGF0aIGiZGtpbmRnbGl0ZXJhbGVpbmRleABpYXJndW1lbnRzgaJkZXhwcmN2YXJkbmFtZWZhbW91bnRrcmVzdWx0LXR5cGWiaXR5cGUtbmFtZWVUdXBsZWV0eXBlc4Bmdm0tb3Bzg6RmY2FjaGVk9GJvcGNpZHhkcGF0aIGjZWJ5dGVzAWV2YWx1ZQBidm1lYWxpZ25ocHVzaFBhdGj1omlpbW1lZGlhdGWiZXZhbHVlo2R0eXBlomZtYXh2YWwZ//9pdHlwZS1uYW1lZFVpbnRldmFsdWWiZGV4cHJjdmFyZG5hbWVmYW1vdW50YnZtY3JlZmJ2bWp2YWx1ZS0+aW50Ym9wZGFkZGmjZmNhY2hlZPVhbgFib3BjaW5zomRzdG10ZGV4cHJldmFsdWWiZGV4cHJjdmFyZG5hbWVob2JzZXJ2ZWRrZGVzY3JpcHRvcnOoYTCjaXR5cGUtbmFtZWRVaW50Zm1heHZhbHQxODQ0Njc0NDA3MzcwOTU1MTYxNW9hbGlnbm1lbnQtYnl0ZXP2YTGjaXR5cGUtbmFtZWRVaW50Zm1heHZhbBn//29hbGlnbm1lbnQtYnl0ZXP2YTKhaXR5cGUtbmFtZWdCb29sZWFuYTOiaXR5cGUtbmFtZWVCeXRlc2ZsZW5ndGgYIGE0o2l0eXBlLW5hbWVmU3RydWN0ZG5hbWVmRWl0aGVyaGVsZW1lbnRzg6JkbmFtZWdpc19sZWZ0ZHR5cGWhaXR5cGUtbmFtZWdCb29sZWFuomRuYW1lZGxlZnRkdHlwZaJpdHlwZS1uYW1lZUJ5dGVzZmxlbmd0aBggomRuYW1lZXJpZ2h0ZHR5cGWiaXR5cGUtbmFtZWVCeXRlc2ZsZW5ndGgYIGE1o2l0eXBlLW5hbWVkVWludGZtYXh2YWx4JzM0MDI4MjM2NjkyMDkzODQ2MzQ2MzM3NDYwNzQzMTc2ODIxMTQ1NW9hbGlnbm1lbnQtYnl0ZXP2YTajaXR5cGUtbmFtZWZTdHJ1Y3RkbmFtZW9Db250cmFjdEFkZHJlc3NoZWxlbWVudHOBomRuYW1lZWJ5dGVzZHR5cGWiaXR5cGUtbmFtZWVCeXRlc2ZsZW5ndGgYIGE3o2l0eXBlLW5hbWVkVWludGZtYXh2YWwY/29hbGlnbm1lbnQtYnl0ZXP2a2NvbnN0cnVjdG9ypWlhcmd1bWVudHOAbWluaXRpYWwtc3RhdGWiZGtpbmRlYXJyYXllaXRlbXOBoWRraW5kZG51bGxoaW5pdC1vcHOBq2RleHByZmFkdC1vcGNhZHRnQ291bnRlcmlvcGVyYXRpb25ucmVzZXRUb0RlZmF1bHRob3AtY2xhc3NmcmVtb3Zlc29wLWNsYXNzLWNvaW4taW5kZXj2eBhvcC1jbGFzcy1yZWNpcGllbnQtaW5kZXj2ZWZpZWxkZXJvdW5kamZpZWxkLXBhdGiBomRraW5kZ2xpdGVyYWxlaW5kZXgAaWFyZ3VtZW50c4BrcmVzdWx0LXR5cGWiaXR5cGUtbmFtZWVUdXBsZWV0eXBlc4Bmdm0tb3Bzg6Nib3BkcHVzaGdzdG9yYWdl9GV2YWx1ZaNka2luZGRjZWxsZXZhbHVlo2VieXRlcwFldmFsdWUAYnZtZWFsaWduYnZta3N0YXRlLXZhbHVlo2JvcGRwdXNoZ3N0b3JhZ2X1ZXZhbHVlo2RraW5kZGNlbGxldmFsdWWjZWJ5dGVzCGV2YWx1ZQBidm1lYWxpZ25idm1rc3RhdGUtdmFsdWWjZmNhY2hlZPRhbgFib3BjaW5zc3JlZ2lzdGVyLW9wZXJhdGlvbnOBa2luY3JlbWVudEJ5ZGJvZHmiZHN0bXRkZXhwcmV2YWx1ZaJkZXhwcmV0dXBsZWVpdGVtc4ByZXh0ZXJuYWwtY29udHJhY3RzgG1wdXJlLWNpcmN1aXRzgA==";
+
   readonly witnesses: W;
   readonly circuits: Circuits<PS>;
   readonly impureCircuits: ImpureCircuits<PS>;
@@ -101,7 +102,7 @@ export class Contract<PS, W extends Witnesses<PS> = Witnesses<PS>> {
 
   constructor(witnesses: W) {
     this.witnesses = witnesses;
-    this.runtimeIrCborBytes = base64ToBytes(RUNTIME_IR_CBOR_BASE64);
+    this.runtimeIrCborBytes = base64ToBytes(Registry.RUNTIME_IR_CBOR_BASE64);
     this.witnessesCallback = ({ witnessName, args, privateState }: WitnessInvokeArgs): WitnessInvocation => {
       const fn = (witnesses as Record<string, Function | undefined>)[witnessName];
       if (typeof fn !== "function") {

@@ -8,16 +8,7 @@ using System;
 using System.Collections.Generic;
 using MoonproofRuntimeFfi;
 
-namespace Moonproof.Contracts;
-
-public static class MintModule {
-    public const string ContractName = "mint";
-    public static readonly IReadOnlyList<string> ProvableCircuits = new[] { "mint" };
-    public static readonly IReadOnlyDictionary<string, string> VerifierKeyDigests = new Dictionary<string, string>() {
-        ["mint"] = "6c77d49f22bc7479f39d46458c3de9de8c3d498d553ba01e9861e0a730c8adac",
-    };
-RuntimeIrCborBase64 = "<scrubbed>
-}
+namespace App.Contracts.Mint;
 
 public sealed record ShieldedCoinInfo(
     byte[] Nonce,
@@ -72,22 +63,29 @@ public sealed record ConstructorResult(
     byte[] InitialContractStateBytes,
     object InitialPrivateState);
 
-public sealed class Ledger {
+public sealed class MintLedger {
 }
 
-public sealed class Contract {
+public sealed class Mint {
+    public const string ContractName = "mint";
+    public static readonly IReadOnlyList<string> ProvableCircuits = new[] { "mint" };
+    public static readonly IReadOnlyDictionary<string, string> VerifierKeyDigests = new Dictionary<string, string>() {
+        ["mint"] = "6c77d49f22bc7479f39d46458c3de9de8c3d498d553ba01e9861e0a730c8adac",
+    };
+RuntimeIrCborBase64 = "<scrubbed>
+
     public Witnesses WitnessesCallback { get; }
     public byte[] RuntimeIrCborBytes { get; }
     private readonly IrExecutable _executable;
     private readonly LedgerSchemasHandle _ledgerSchemas;
-    public Circuits Circuits { get; }
+    public MintCircuits Circuits { get; }
 
-    public Contract(Witnesses witnesses) {
+    public Mint(Witnesses witnesses) {
         WitnessesCallback = witnesses;
-        RuntimeIrCborBytes = Convert.FromBase64String(MintModule.RuntimeIrCborBase64);
+        RuntimeIrCborBytes = Convert.FromBase64String(RuntimeIrCborBase64);
         _executable = IrExecutable.FromCborSlice(RuntimeIrCborBytes, witnesses);
         _ledgerSchemas = _executable.LedgerSchemas();
-        Circuits = new Circuits(_executable);
+        Circuits = new MintCircuits(_executable);
     }
 
     public async System.Threading.Tasks.Task<ConstructorResult> InitialState(ConstructorContext ctx) {
@@ -100,16 +98,16 @@ public sealed class Contract {
         return new ConstructorResult(res.InitialContractStateBytes, res.InitialPrivateState);
     }
 
-    public Ledger Ledger(byte[] state) {
+    public MintLedger Ledger(byte[] state) {
         var handle = ContractStateHandle.FromBytesWithSchemas(state, _ledgerSchemas);
-        return new Ledger();
+        return new MintLedger();
     }
 }
 
 
-public sealed class Circuits {
+public sealed class MintCircuits {
     private readonly IrExecutable _executable;
-    public Circuits(IrExecutable executable) { _executable = executable; }
+    public MintCircuits(IrExecutable executable) { _executable = executable; }
     public async System.Threading.Tasks.Task<CircuitResults> Mint(CircuitContext ctx, byte[] domainSep, ulong value, byte[] nonce, ZswapCoinPublicKey recipient) {
         var record = new CircuitCallContextRecord(
             ContractAddressBytes: ctx.ContractAddressBytes,

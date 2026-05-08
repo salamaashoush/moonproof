@@ -1111,6 +1111,7 @@ mod tests {
         };
         TypedContractIR {
             contract_name: name.to_owned(),
+            project_name: String::new(),
             runtime_ir: std::sync::Arc::new(runtime_ir),
             descriptor_bindings: Default::default(),
             manifest: ContentAddressedManifest::default(),

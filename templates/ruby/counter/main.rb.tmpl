@@ -8,12 +8,13 @@
 #   5. moonproof deploy
 #   6. ruby main.rb              # executes this file
 #
-# `moonproof build` writes `src/contracts/counter.rb`. The Contract
-# class depends on the `moonproof_runtime_ffi` gem.
+# `moonproof build` writes `managed/counter/contract/counter.rb`,
+# wrapping everything in `module Counter` so multiple contracts
+# coexist as `Counter::Contract`, `Registry::Contract`, etc.
 
-$LOAD_PATH.unshift(File.expand_path("src/contracts", __dir__))
+$LOAD_PATH.unshift(File.expand_path("managed/counter/contract", __dir__))
 
 require "counter"
 
-puts "hello from {{name}} — typed client for #{CONTRACT_NAME.inspect}"
-puts "provable circuits: #{PROVABLE_CIRCUITS.join(", ")}"
+puts "hello from {{name}} — typed client for #{Counter::CONTRACT_NAME.inspect}"
+puts "provable circuits: #{Counter::PROVABLE_CIRCUITS.join(", ")}"

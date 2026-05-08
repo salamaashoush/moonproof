@@ -3,6 +3,11 @@
 //!
 //! Generated code depends ONLY on `moonproof_runtime_ffi` (the UniFFI
 //! bindgen output of `crates/runtime-ffi`).
+//!
+//! Everything emitted lives inside a `module <Cap> ... end` namespace
+//! so multiple contracts coexist without colliding on top-level
+//! constants / class names. Caller does
+//! `<Cap>::Contract.new(witnesses)`.
 
 use std::fmt::Write as _;
 
@@ -10,13 +15,13 @@ use base64::Engine as _;
 use moonproof_codegen_core::TypedContractIR;
 use moonproof_runtime_ir::ir::Storage;
 
-use crate::{EmittedContract, RenderError};
+use crate::{pascal_case, EmittedContract, RenderError};
 
 const LANG: &str = "ruby";
 
 pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
     let name = &typed.contract_name;
-    let cap = capitalize(name);
+    let cap = pascal_case(name);
     let ir = typed.runtime_ir.as_ref();
 
     let mut cbor_buf = Vec::with_capacity(2048);
@@ -41,6 +46,9 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
 
     writeln!(s, "require 'base64'\nrequire 'moonproof_runtime_ffi'\n").map_err(render_err)?;
 
+    // ---- module <Cap> opens here; all constants + classes nest inside ----
+    writeln!(s, "module {cap}").map_err(render_err)?;
+
     let provable_list = ir
         .circuits
         .iter()
@@ -49,51 +57,51 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
         .collect::<Vec<_>>()
         .join(", ");
 
-    writeln!(s, "CONTRACT_NAME = '{name}'").map_err(render_err)?;
-    writeln!(s, "PROVABLE_CIRCUITS = [{provable_list}].freeze").map_err(render_err)?;
+    writeln!(s, "  CONTRACT_NAME = '{name}'").map_err(render_err)?;
+    writeln!(s, "  PROVABLE_CIRCUITS = [{provable_list}].freeze").map_err(render_err)?;
 
-    writeln!(s, "VERIFIER_KEY_DIGESTS = {{").map_err(render_err)?;
+    writeln!(s, "  VERIFIER_KEY_DIGESTS = {{").map_err(render_err)?;
     for (k, v) in &typed.manifest.verifier_keys {
-        writeln!(s, "  '{k}' => '{}',", v.sha256).map_err(render_err)?;
+        writeln!(s, "    '{k}' => '{}',", v.sha256).map_err(render_err)?;
     }
-    writeln!(s, "}}.freeze\n").map_err(render_err)?;
+    writeln!(s, "  }}.freeze").map_err(render_err)?;
 
     writeln!(
         s,
-        "# runtime-ir.cbor bytes, base64-encoded.\nRUNTIME_IR_CBOR_BASE64 = '{cbor_b64}'\n"
+        "  # runtime-ir.cbor bytes, base64-encoded.\n  RUNTIME_IR_CBOR_BASE64 = '{cbor_b64}'\n"
     )
     .map_err(render_err)?;
 
     if ir.constructor.arguments.is_empty() {
-        writeln!(s, "{cap}Args = Struct.new(:_unused, keyword_init: true)\n").map_err(render_err)?;
+        writeln!(s, "  Args = Struct.new(:_unused, keyword_init: true)\n").map_err(render_err)?;
     } else {
-        writeln!(s, "{cap}Args = Struct.new(").map_err(render_err)?;
+        writeln!(s, "  Args = Struct.new(").map_err(render_err)?;
         let parts: Vec<String> = ir
             .constructor
             .arguments
             .iter()
-            .map(|a| format!("  :{}", a.name))
+            .map(|a| format!("    :{}", a.name))
             .collect();
         writeln!(s, "{},", parts.join(",\n")).map_err(render_err)?;
-        writeln!(s, "  keyword_init: true\n)\n").map_err(render_err)?;
+        writeln!(s, "    keyword_init: true\n  )\n").map_err(render_err)?;
     }
 
     writeln!(
         s,
-        "CircuitContext = Struct.new(\n  :contract_address_bytes, :contract_state_bytes,\n  :private_state, :coin_public_key_bytes, :current_time_secs,\n  :ledger_parameters_bytes, keyword_init: true\n)\n\n\
-         CircuitResults = Struct.new(\n  :result, :context, :input_bytes, :output_bytes, keyword_init: true\n)\n\n\
-         ConstructorContext = Struct.new(\n  :initial_private_state, :coin_public_key_bytes, :signing_key_bytes, keyword_init: true\n)\n\n\
-         ConstructorResult = Struct.new(\n  :initial_contract_state_bytes, :initial_private_state, keyword_init: true\n)\n"
+        "  CircuitContext = Struct.new(\n    :contract_address_bytes, :contract_state_bytes,\n    :private_state, :coin_public_key_bytes, :current_time_secs,\n    :ledger_parameters_bytes, keyword_init: true\n  )\n\n  \
+         CircuitResults = Struct.new(\n    :result, :context, :input_bytes, :output_bytes, keyword_init: true\n  )\n\n  \
+         ConstructorContext = Struct.new(\n    :initial_private_state, :coin_public_key_bytes, :signing_key_bytes, keyword_init: true\n  )\n\n  \
+         ConstructorResult = Struct.new(\n    :initial_contract_state_bytes, :initial_private_state, keyword_init: true\n  )\n"
     )
     .map_err(render_err)?;
 
-    writeln!(s, "Ledger = Struct.new(").map_err(render_err)?;
+    writeln!(s, "  Ledger = Struct.new(").map_err(render_err)?;
     if ir.ledger.is_empty() {
-        writeln!(s, "  :_unused, keyword_init: true\n)\n").map_err(render_err)?;
+        writeln!(s, "    :_unused, keyword_init: true\n  )\n").map_err(render_err)?;
     } else {
-        let parts: Vec<String> = ir.ledger.iter().map(|f| format!("  :{}", f.name)).collect();
+        let parts: Vec<String> = ir.ledger.iter().map(|f| format!("    :{}", f.name)).collect();
         writeln!(s, "{},", parts.join(",\n")).map_err(render_err)?;
-        writeln!(s, "  keyword_init: true\n)\n").map_err(render_err)?;
+        writeln!(s, "    keyword_init: true\n  )\n").map_err(render_err)?;
     }
 
     let ctor_args_payload = if ir.constructor.arguments.is_empty() {
@@ -120,83 +128,86 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
 
     writeln!(
         s,
-        "class Contract\n  \
-             attr_reader :witnesses_callback, :runtime_ir_cbor_bytes, :circuits, :impure_circuits, :provable_circuits\n\n  \
-             def initialize(witnesses)\n    \
-                 @witnesses_callback = witnesses\n    \
-                 @runtime_ir_cbor_bytes = Base64.decode64(RUNTIME_IR_CBOR_BASE64)\n    \
-                 @executable = MoonproofRuntimeFfi::IrExecutable.from_cbor_slice(@runtime_ir_cbor_bytes, witnesses)\n    \
-                 @ledger_schemas = @executable.ledger_schemas\n    \
-                 @circuits = Circuits.new(@executable)\n    \
-                 @impure_circuits = @circuits\n    \
-                 @provable_circuits = @circuits\n  \
-             end\n\n  \
-             def initial_state(ctx{ctor_args_param})\n    \
-                 record = MoonproofRuntimeFfi::ConstructorContextRecord.new(\n      \
-                     initial_private_state: ctx.initial_private_state,\n      \
-                     coin_public_key_bytes: ctx.coin_public_key_bytes,\n      \
-                     signing_key_bytes: ctx.signing_key_bytes,\n    \
+        "  class Contract\n    \
+             attr_reader :witnesses_callback, :runtime_ir_cbor_bytes, :circuits, :impure_circuits, :provable_circuits\n\n    \
+             def initialize(witnesses)\n      \
+                 @witnesses_callback = witnesses\n      \
+                 @runtime_ir_cbor_bytes = Base64.decode64(RUNTIME_IR_CBOR_BASE64)\n      \
+                 @executable = MoonproofRuntimeFfi::IrExecutable.from_cbor_slice(@runtime_ir_cbor_bytes, witnesses)\n      \
+                 @ledger_schemas = @executable.ledger_schemas\n      \
+                 @circuits = Circuits.new(@executable)\n      \
+                 @impure_circuits = @circuits\n      \
+                 @provable_circuits = @circuits\n    \
+             end\n\n    \
+             def initial_state(ctx{ctor_args_param})\n      \
+                 record = MoonproofRuntimeFfi::ConstructorContextRecord.new(\n        \
+                     initial_private_state: ctx.initial_private_state,\n        \
+                     coin_public_key_bytes: ctx.coin_public_key_bytes,\n        \
+                     signing_key_bytes: ctx.signing_key_bytes,\n      \
+                 )\n      \
+                 res = @executable.initialize(record, {ctor_args_payload})\n      \
+                 ConstructorResult.new(\n        \
+                     initial_contract_state_bytes: res.initial_contract_state_bytes,\n        \
+                     initial_private_state: res.initial_private_state,\n      \
                  )\n    \
-                 res = @executable.initialize(record, {ctor_args_payload})\n    \
-                 ConstructorResult.new(\n      \
-                     initial_contract_state_bytes: res.initial_contract_state_bytes,\n      \
-                     initial_private_state: res.initial_private_state,\n    \
-                 )\n  \
-             end\n\n  \
-             def ledger(state)\n    \
+             end\n\n    \
+             def ledger(state)\n      \
                  handle = state.is_a?(MoonproofRuntimeFfi::ContractStateHandle) ? state : MoonproofRuntimeFfi::ContractStateHandle.from_bytes_with_schemas(state, @ledger_schemas)"
     )
     .map_err(render_err)?;
 
     if ir.ledger.is_empty() {
-        writeln!(s, "    Ledger.new\n  end\nend\n").map_err(render_err)?;
+        writeln!(s, "      Ledger.new\n    end\n  end\n").map_err(render_err)?;
     } else {
-        writeln!(s, "    Ledger.new(").map_err(render_err)?;
+        writeln!(s, "      Ledger.new(").map_err(render_err)?;
         for (idx, f) in ir.ledger.iter().enumerate() {
             let n = &f.name;
             let line = match &f.storage {
                 Storage::Counter => format!(
-                    "      {n}: handle.read_counter_field({idx}).to_i,"
+                    "        {n}: handle.read_counter_field({idx}).to_i,"
                 ),
                 Storage::Cell { .. } => {
-                    format!("      {n}: handle.read_cell_field({idx}),")
+                    format!("        {n}: handle.read_cell_field({idx}),")
                 }
                 Storage::Map { .. } => {
-                    format!("      {n}: handle.read_map_field({idx}),")
+                    format!("        {n}: handle.read_map_field({idx}),")
                 }
                 Storage::Set { .. } => {
-                    format!("      {n}: handle.read_set_field({idx}),")
+                    format!("        {n}: handle.read_set_field({idx}),")
                 }
                 Storage::List { .. } => {
-                    format!("      {n}: handle.read_list_field({idx}),")
+                    format!("        {n}: handle.read_list_field({idx}),")
                 }
                 Storage::MerkleTree { .. } => {
-                    format!("      {n}: handle.read_merkle_tree_field({idx}),")
+                    format!("        {n}: handle.read_merkle_tree_field({idx}),")
                 }
                 Storage::HistoricMerkleTree { .. } => {
                     format!(
-                        "      {n}: handle.read_historic_merkle_tree_field({idx}),"
+                        "        {n}: handle.read_historic_merkle_tree_field({idx}),"
                     )
                 }
             };
             writeln!(s, "{line}").map_err(render_err)?;
         }
-        writeln!(s, "    )\n  end\nend\n").map_err(render_err)?;
+        writeln!(s, "      )\n    end\n  end\n").map_err(render_err)?;
     }
 
     writeln!(
         s,
-        "\nclass Circuits\n  \
-             def initialize(executable)\n    @executable = executable\n  end"
+        "\n  class Circuits\n    \
+             def initialize(executable)\n      @executable = executable\n    end"
     )
     .map_err(render_err)?;
 
     for c in ir.circuits.iter().filter(|c| c.exported && c.proof) {
         emit_circuit_dispatcher(&mut s, c)?;
     }
-    writeln!(s, "end\n").map_err(render_err)?;
+    writeln!(s, "  end\n").map_err(render_err)?;
 
-    writeln!(s, "PURE_CIRCUITS = {{}}.freeze\n").map_err(render_err)?;
+    writeln!(s, "  PURE_CIRCUITS = {{}}.freeze").map_err(render_err)?;
+
+    // ---- close module <Cap> ----
+    writeln!(s, "end").map_err(render_err)?;
 
     Ok(EmittedContract {
         source: s,
@@ -229,29 +240,29 @@ fn emit_circuit_dispatcher(
     };
     writeln!(
         s,
-        "\n  def {n}(ctx{args_decl})\n    \
-             record = MoonproofRuntimeFfi::CircuitCallContextRecord.new(\n      \
-                 contract_address_bytes: ctx.contract_address_bytes,\n      \
-                 private_state: ctx.private_state,\n      \
-                 coin_public_key_bytes: ctx.coin_public_key_bytes,\n      \
-                 current_time_secs: ctx.current_time_secs.to_i,\n      \
-                 ledger_parameters_bytes: ctx.ledger_parameters_bytes,\n    \
+        "\n    def {n}(ctx{args_decl})\n      \
+             record = MoonproofRuntimeFfi::CircuitCallContextRecord.new(\n        \
+                 contract_address_bytes: ctx.contract_address_bytes,\n        \
+                 private_state: ctx.private_state,\n        \
+                 coin_public_key_bytes: ctx.coin_public_key_bytes,\n        \
+                 current_time_secs: ctx.current_time_secs.to_i,\n        \
+                 ledger_parameters_bytes: ctx.ledger_parameters_bytes,\n      \
+             )\n      \
+             res = @executable.execute_circuit('{n}', record, ctx.contract_state_bytes, {args_payload})\n      \
+             next_ctx = CircuitContext.new(\n        \
+                 contract_address_bytes: ctx.contract_address_bytes,\n        \
+                 contract_state_bytes: res.next_contract_state_bytes,\n        \
+                 private_state: res.next_private_state,\n        \
+                 coin_public_key_bytes: ctx.coin_public_key_bytes,\n        \
+                 current_time_secs: ctx.current_time_secs,\n        \
+                 ledger_parameters_bytes: ctx.ledger_parameters_bytes,\n      \
+             )\n      \
+             CircuitResults.new(\n        \
+                 result: res.result,\n        \
+                 context: next_ctx,\n        \
+                 input_bytes: res.input_bytes,\n        \
+                 output_bytes: res.output_bytes,\n      \
              )\n    \
-             res = @executable.execute_circuit('{n}', record, ctx.contract_state_bytes, {args_payload})\n    \
-             next_ctx = CircuitContext.new(\n      \
-                 contract_address_bytes: ctx.contract_address_bytes,\n      \
-                 contract_state_bytes: res.next_contract_state_bytes,\n      \
-                 private_state: res.next_private_state,\n      \
-                 coin_public_key_bytes: ctx.coin_public_key_bytes,\n      \
-                 current_time_secs: ctx.current_time_secs,\n      \
-                 ledger_parameters_bytes: ctx.ledger_parameters_bytes,\n    \
-             )\n    \
-             CircuitResults.new(\n      \
-                 result: res.result,\n      \
-                 context: next_ctx,\n      \
-                 input_bytes: res.input_bytes,\n      \
-                 output_bytes: res.output_bytes,\n    \
-             )\n  \
          end",
         n = c.name,
         args_decl = args_decl,
@@ -263,12 +274,4 @@ fn emit_circuit_dispatcher(
 
 fn render_err(e: std::fmt::Error) -> RenderError {
     RenderError::new(LANG, e.to_string())
-}
-
-fn capitalize(s: &str) -> String {
-    let mut c = s.chars();
-    match c.next() {
-        Some(first) => first.to_uppercase().collect::<String>() + c.as_str(),
-        None => String::new(),
-    }
 }

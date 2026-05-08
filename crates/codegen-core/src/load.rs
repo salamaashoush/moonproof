@@ -43,6 +43,7 @@ pub fn load_typed_contract_ir(contract_name: &str, contract_dir: &Path) -> Resul
     )?;
     Ok(TypedContractIR {
         contract_name: contract_name.to_owned(),
+        project_name: String::new(),
         runtime_ir: Arc::new(runtime_ir),
         descriptor_bindings,
         manifest,
@@ -67,6 +68,7 @@ pub fn load_typed_contract_ir_from_bytes(
     )?;
     Ok(TypedContractIR {
         contract_name: contract_name.to_owned(),
+        project_name: String::new(),
         runtime_ir: Arc::new(runtime_ir),
         descriptor_bindings,
         manifest,

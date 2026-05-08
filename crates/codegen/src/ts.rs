@@ -29,7 +29,7 @@ use moonproof_codegen_core::TypedContractIR;
 use moonproof_runtime_ir::ir::{IntLit, RuntimeIr, Storage, TypeDescriptor};
 use thiserror::Error;
 
-use crate::EmittedContract;
+use crate::{pascal_case, EmittedContract};
 
 #[derive(Debug, Error)]
 pub enum TsEmitError {
@@ -43,7 +43,7 @@ pub type Result<T> = std::result::Result<T, TsEmitError>;
 
 pub fn emit(typed: &TypedContractIR) -> Result<EmittedContract> {
     let name = &typed.contract_name;
-    let cap = capitalize(name);
+    let cap = pascal_case(name);
     let ir = typed.runtime_ir.as_ref();
 
     // Re-serialize the parsed IR back into CBOR. Inlined as base64 in
@@ -114,28 +114,10 @@ pub fn emit(typed: &TypedContractIR) -> Result<EmittedContract> {
         .collect::<Vec<_>>()
         .join(", ");
 
-    writeln!(s, "export const CONTRACT_NAME = \"{name}\" as const;").map_err(render_err)?;
-    writeln!(
-        s,
-        "export const PROVABLE_CIRCUITS = [{provable_list}] as const;"
-    )
-    .map_err(render_err)?;
-
-    writeln!(s, "export const VERIFIER_KEY_DIGESTS = {{").map_err(render_err)?;
-    for (k, v) in &typed.manifest.verifier_keys {
-        writeln!(s, "  {k}: \"{}\",", v.sha256).map_err(render_err)?;
-    }
-    writeln!(s, "}} as const;\n").map_err(render_err)?;
-
-    // Inlined runtime-ir CBOR (base64). Decoded once at construction
-    // time; the bytes are passed to `IrExecutable.fromCborSlice`.
-    writeln!(
-        s,
-        "/** runtime-ir.cbor bytes, base64-encoded. Decoded once per Contract construction. */"
-    )
-    .map_err(render_err)?;
-    writeln!(s, "export const RUNTIME_IR_CBOR_BASE64 = \"{cbor_b64}\";\n")
-        .map_err(render_err)?;
+    // Metadata moves onto the per-contract class as `static readonly`
+    // fields (see below) so multiple contracts coexist in the same
+    // module graph without colliding on `CONTRACT_NAME` /
+    // `PROVABLE_CIRCUITS` / etc. — caller does `Counter.CONTRACT_NAME`.
 
     // ----- nominal types (struct / enum) -----
     let mut seen: BTreeSet<String> = BTreeSet::new();
@@ -278,10 +260,22 @@ pub fn emit(typed: &TypedContractIR) -> Result<EmittedContract> {
     writeln!(s, "export type Circuits<PS> = ImpureCircuits<PS>;").map_err(render_err)?;
     writeln!(s, "export type PureCircuits = Record<string, never>;\n").map_err(render_err)?;
 
-    // ----- Contract class -----
+    // ----- per-contract class (`<Cap>`) -----
+    let mut vk_lines = String::new();
+    for (k, v) in &typed.manifest.verifier_keys {
+        let _ = writeln!(vk_lines, "    {k}: \"{}\",", v.sha256);
+    }
     writeln!(
         s,
-        "export class Contract<PS, W extends Witnesses<PS> = Witnesses<PS>> {{\n  \
+        "export class {cap}<PS, W extends Witnesses<PS> = Witnesses<PS>> {{\n  \
+           // ----- per-contract metadata (static readonly so multi-\n  \
+           // contract projects access as `{cap}.CONTRACT_NAME`). -----\n  \
+           static readonly CONTRACT_NAME = \"{name}\" as const;\n  \
+           static readonly PROVABLE_CIRCUITS = [{provable_list}] as const;\n  \
+           static readonly VERIFIER_KEY_DIGESTS = {{\n{vk_lines}  \
+           }} as const;\n  \
+           /** runtime-ir.cbor bytes, base64-encoded. Decoded once per construction. */\n  \
+           static readonly RUNTIME_IR_CBOR_BASE64 = \"{cbor_b64}\";\n\n  \
            readonly witnesses: W;\n  \
            readonly circuits: Circuits<PS>;\n  \
            readonly impureCircuits: ImpureCircuits<PS>;\n  \
@@ -299,7 +293,7 @@ pub fn emit(typed: &TypedContractIR) -> Result<EmittedContract> {
     writeln!(s, "    this.witnesses = witnesses;").map_err(render_err)?;
     writeln!(
         s,
-        "    this.runtimeIrCborBytes = base64ToBytes(RUNTIME_IR_CBOR_BASE64);"
+        "    this.runtimeIrCborBytes = base64ToBytes({cap}.RUNTIME_IR_CBOR_BASE64);"
     )
     .map_err(render_err)?;
     writeln!(
@@ -445,14 +439,6 @@ pub fn emit(typed: &TypedContractIR) -> Result<EmittedContract> {
 
 fn render_err(e: std::fmt::Error) -> TsEmitError {
     TsEmitError::Render(e.to_string())
-}
-
-fn capitalize(s: &str) -> String {
-    let mut c = s.chars();
-    match c.next() {
-        Some(first) => first.to_uppercase().collect::<String>() + c.as_str(),
-        None => String::new(),
-    }
 }
 
 fn circuit_method_params(args: &[moonproof_runtime_ir::ir::Argument]) -> String {

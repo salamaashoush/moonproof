@@ -26,6 +26,13 @@ application {
 
 sourceSets {
     main {
-        kotlin.srcDirs("src/main/kotlin", "src/contracts")
+        kotlin.srcDirs(
+            "src/main/kotlin",
+            // Codegen output lands here under
+            // `managed/<name>/contract/<name>.kt` (one subdir per
+            // contract). srcDirs is recursive so adding the root
+            // picks up every contract.
+            "managed",
+        )
     }
 }

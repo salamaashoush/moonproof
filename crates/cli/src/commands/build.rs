@@ -93,8 +93,9 @@ fn run_codegen(
             );
             continue;
         }
-        let typed = moonproof_codegen_core::load_typed_contract_ir(name, &contract_dir)
+        let mut typed = moonproof_codegen_core::load_typed_contract_ir(name, &contract_dir)
             .with_context(|| format!("loading typed IR for `{name}`"))?;
+        typed.project_name = project_name(cfg);
         let emitted = moonproof_codegen::emit(&typed, lang)
             .with_context(|| format!("emitting source for `{name}`"))?;
         std::fs::write(out_dir.join(&emitted.source_filename), &emitted.source)?;
@@ -139,6 +140,15 @@ fn which(bin: &str) -> Option<PathBuf> {
         }
     }
     None
+}
+
+/// Read `[project] name` from moonproof.toml. Empty when unset.
+fn project_name(cfg: &crate::config::resolver::ResolvedConfig) -> String {
+    cfg.merged
+        .project
+        .as_ref()
+        .and_then(|p| p.name.clone())
+        .unwrap_or_default()
 }
 
 /// Resolve the project language from `[project] language` in

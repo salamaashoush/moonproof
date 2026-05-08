@@ -9,13 +9,17 @@ use base64::Engine as _;
 use moonproof_codegen_core::TypedContractIR;
 use moonproof_runtime_ir::ir::{Storage, TypeDescriptor};
 
-use crate::{EmittedContract, RenderError};
+use crate::{pascal_case, snake_case, EmittedContract, RenderError};
 
 const LANG: &str = "go";
 
 pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
     let name = &typed.contract_name;
-    let _cap = capitalize(name);
+    let cap = pascal_case(name);
+    // Go package = directory name. Per-contract subdir matches the
+    // canonical `managed/<name>/contract/` layout: file lands at
+    // `managed/<name>/contract/<name>.go` with `package <name>`.
+    let pkg = snake_case(name);
     let ir = typed.runtime_ir.as_ref();
 
     let mut cbor_buf = Vec::with_capacity(2048);
@@ -40,7 +44,7 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
 
     writeln!(
         s,
-        "package contracts\n\n\
+        "package {pkg}\n\n\
          import (\n    \
              \"encoding/base64\"\n    \
              runtimeffi \"moonproof/runtimeffi\"\n\
@@ -82,7 +86,7 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
         s.push('\n');
     }
 
-    writeln!(s, "type {}Args struct {{", capitalize(name)).map_err(render_err)?;
+    writeln!(s, "type {cap}Args struct {{").map_err(render_err)?;
     for a in &ir.constructor.arguments {
         writeln!(
             s,
@@ -122,14 +126,13 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
     )
     .map_err(render_err)?;
 
-    writeln!(s, "type Ledger struct {{").map_err(render_err)?;
+    writeln!(s, "type {cap}Ledger struct {{").map_err(render_err)?;
     for f in &ir.ledger {
         let ty = ledger_field_go(&f.storage)?;
         writeln!(s, "    {} {}", pascal(&f.name), ty).map_err(render_err)?;
     }
     writeln!(s, "}}\n").map_err(render_err)?;
 
-    let cap = capitalize(name);
     let ctor_args_decl = if ir.constructor.arguments.is_empty() {
         String::new()
     } else {
@@ -152,32 +155,36 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
         )
     };
 
-    let ledger_body = build_go_ledger_body(ir)?;
+    let ledger_body = build_go_ledger_body(ir, &cap)?;
 
+    // Type names use PascalCase contract name so multiple Go packages
+    // (one per contract) don't collide under common patterns where
+    // they're imported with dot-aliases. Package name (per-contract)
+    // also disambiguates by directory.
     writeln!(
         s,
-        "type Contract struct {{\n    \
+        "type {cap} struct {{\n    \
              WitnessesCallback   runtimeffi.Witnesses\n    \
              RuntimeIrCborBytes  []byte\n    \
              executable          *runtimeffi.IrExecutable\n    \
              ledgerSchemas       *runtimeffi.LedgerSchemasHandle\n    \
-             Circuits            *Circuits\n\
+             Circuits            *{cap}Circuits\n\
          }}\n\n\
-         func NewContract(witnesses runtimeffi.Witnesses) (*Contract, error) {{\n    \
+         func New{cap}(witnesses runtimeffi.Witnesses) (*{cap}, error) {{\n    \
              bytes, err := base64.StdEncoding.DecodeString(RuntimeIrCborBase64)\n    \
              if err != nil {{ return nil, err }}\n    \
              exec, err := runtimeffi.IrExecutableFromCborSlice(bytes, witnesses)\n    \
              if err != nil {{ return nil, err }}\n    \
              schemas := exec.LedgerSchemas()\n    \
-             return &Contract{{\n        \
+             return &{cap}{{\n        \
                  WitnessesCallback:  witnesses,\n        \
                  RuntimeIrCborBytes: bytes,\n        \
                  executable:         exec,\n        \
                  ledgerSchemas:      schemas,\n        \
-                 Circuits:           &Circuits{{ executable: exec }},\n    \
+                 Circuits:           &{cap}Circuits{{ executable: exec }},\n    \
              }}, nil\n\
          }}\n\n\
-         func (c *Contract) InitialState(ctx ConstructorContext{ctor_args_decl}) (ConstructorResult, error) {{\n    \
+         func (c *{cap}) InitialState(ctx ConstructorContext{ctor_args_decl}) (ConstructorResult, error) {{\n    \
              record := runtimeffi.ConstructorContextRecord{{\n        \
                  InitialPrivateState: ctx.InitialPrivateState.(runtimeffi.RuntimeValue),\n        \
                  CoinPublicKeyBytes:  ctx.CoinPublicKeyBytes,\n        \
@@ -190,19 +197,19 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
                  InitialPrivateState:       res.InitialPrivateState,\n    \
              }}, nil\n\
          }}\n\n\
-         func (c *Contract) Ledger(state []byte) (Ledger, error) {{\n    \
+         func (c *{cap}) Ledger(state []byte) ({cap}Ledger, error) {{\n    \
              handle, err := runtimeffi.ContractStateHandleFromBytesWithSchemas(state, c.ledgerSchemas)\n    \
-             if err != nil {{ return Ledger{{}}, err }}\n    \
+             if err != nil {{ return {cap}Ledger{{}}, err }}\n    \
              _ = handle\n{ledger_body}\
          }}\n\n\
-         type Circuits struct {{\n    \
+         type {cap}Circuits struct {{\n    \
              executable *runtimeffi.IrExecutable\n\
          }}\n"
     )
     .map_err(render_err)?;
 
     for c in ir.circuits.iter().filter(|c| c.exported && c.proof) {
-        emit_circuit_dispatcher(&mut s, c)?;
+        emit_circuit_dispatcher(&mut s, c, &cap)?;
     }
     writeln!(s).map_err(render_err)?;
 
@@ -216,14 +223,6 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
 
 fn render_err(e: std::fmt::Error) -> RenderError {
     RenderError::new(LANG, e.to_string())
-}
-
-fn capitalize(s: &str) -> String {
-    let mut c = s.chars();
-    match c.next() {
-        Some(first) => first.to_uppercase().collect::<String>() + c.as_str(),
-        None => String::new(),
-    }
 }
 
 fn pascal(s: &str) -> String {
@@ -257,13 +256,16 @@ fn ledger_field_go(storage: &Storage) -> Result<String, RenderError> {
     })
 }
 
-fn build_go_ledger_body(ir: &moonproof_runtime_ir::RuntimeIr) -> Result<String, RenderError> {
+fn build_go_ledger_body(
+    ir: &moonproof_runtime_ir::RuntimeIr,
+    cap: &str,
+) -> Result<String, RenderError> {
     let mut body = String::new();
     if ir.ledger.is_empty() {
-        writeln!(body, "    return Ledger{{}}, nil").map_err(render_err)?;
+        writeln!(body, "    return {cap}Ledger{{}}, nil").map_err(render_err)?;
         return Ok(body);
     }
-    writeln!(body, "    out := Ledger{{}}").map_err(render_err)?;
+    writeln!(body, "    out := {cap}Ledger{{}}").map_err(render_err)?;
     for (idx, f) in ir.ledger.iter().enumerate() {
         let n_pas = pascal(&f.name);
         let line = match &f.storage {
@@ -298,6 +300,7 @@ fn build_go_ledger_body(ir: &moonproof_runtime_ir::RuntimeIr) -> Result<String, 
 fn emit_circuit_dispatcher(
     s: &mut String,
     c: &moonproof_runtime_ir::ir::CircuitBody,
+    cap: &str,
 ) -> Result<(), RenderError> {
     let n_pas = pascal(&c.name);
     let args_decl = if c.arguments.is_empty() {
@@ -323,7 +326,7 @@ fn emit_circuit_dispatcher(
     };
     writeln!(
         s,
-        "func (cs *Circuits) {n_pas}(ctx CircuitContext{args_decl}) (CircuitResults, error) {{\n    \
+        "func (cs *{cap}Circuits) {n_pas}(ctx CircuitContext{args_decl}) (CircuitResults, error) {{\n    \
              record := runtimeffi.CircuitCallContextRecord{{\n        \
                  ContractAddressBytes: ctx.ContractAddressBytes,\n        \
                  PrivateState:         ctx.PrivateState.(runtimeffi.RuntimeValue),\n        \
@@ -345,6 +348,7 @@ fn emit_circuit_dispatcher(
          }}",
         n = c.name,
         n_pas = n_pas,
+        cap = cap,
         args_decl = args_decl,
         args_payload = args_payload,
     )

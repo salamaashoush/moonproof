@@ -8,16 +8,7 @@ using System;
 using System.Collections.Generic;
 using MoonproofRuntimeFfi;
 
-namespace Moonproof.Contracts;
-
-public static class RegistryModule {
-    public const string ContractName = "registry";
-    public static readonly IReadOnlyList<string> ProvableCircuits = new[] { "incrementBy" };
-    public static readonly IReadOnlyDictionary<string, string> VerifierKeyDigests = new Dictionary<string, string>() {
-        ["incrementBy"] = "eab4d89d759faeff38a0a0ab5df75c40a769f1020048a1d379bbb93970a635d1",
-    };
-RuntimeIrCborBase64 = "<scrubbed>
-}
+namespace App.Contracts.Registry;
 
 public sealed record Either(
     bool IsLeft,
@@ -55,23 +46,30 @@ public sealed record ConstructorResult(
     byte[] InitialContractStateBytes,
     object InitialPrivateState);
 
-public sealed class Ledger {
+public sealed class RegistryLedger {
     public ulong Round { get; init; } = default!;
 }
 
-public sealed class Contract {
+public sealed class Registry {
+    public const string ContractName = "registry";
+    public static readonly IReadOnlyList<string> ProvableCircuits = new[] { "incrementBy" };
+    public static readonly IReadOnlyDictionary<string, string> VerifierKeyDigests = new Dictionary<string, string>() {
+        ["incrementBy"] = "eab4d89d759faeff38a0a0ab5df75c40a769f1020048a1d379bbb93970a635d1",
+    };
+RuntimeIrCborBase64 = "<scrubbed>
+
     public Witnesses WitnessesCallback { get; }
     public byte[] RuntimeIrCborBytes { get; }
     private readonly IrExecutable _executable;
     private readonly LedgerSchemasHandle _ledgerSchemas;
-    public Circuits Circuits { get; }
+    public RegistryCircuits Circuits { get; }
 
-    public Contract(Witnesses witnesses) {
+    public Registry(Witnesses witnesses) {
         WitnessesCallback = witnesses;
-        RuntimeIrCborBytes = Convert.FromBase64String(RegistryModule.RuntimeIrCborBase64);
+        RuntimeIrCborBytes = Convert.FromBase64String(RuntimeIrCborBase64);
         _executable = IrExecutable.FromCborSlice(RuntimeIrCborBytes, witnesses);
         _ledgerSchemas = _executable.LedgerSchemas();
-        Circuits = new Circuits(_executable);
+        Circuits = new RegistryCircuits(_executable);
     }
 
     public async System.Threading.Tasks.Task<ConstructorResult> InitialState(ConstructorContext ctx) {
@@ -84,18 +82,18 @@ public sealed class Contract {
         return new ConstructorResult(res.InitialContractStateBytes, res.InitialPrivateState);
     }
 
-    public Ledger Ledger(byte[] state) {
+    public RegistryLedger Ledger(byte[] state) {
         var handle = ContractStateHandle.FromBytesWithSchemas(state, _ledgerSchemas);
-        return new Ledger {
+        return new RegistryLedger {
             Round = handle.ReadCounterField(0u),
         };
     }
 }
 
 
-public sealed class Circuits {
+public sealed class RegistryCircuits {
     private readonly IrExecutable _executable;
-    public Circuits(IrExecutable executable) { _executable = executable; }
+    public RegistryCircuits(IrExecutable executable) { _executable = executable; }
     public async System.Threading.Tasks.Task<CircuitResults> IncrementBy(CircuitContext ctx, ulong amount) {
         var record = new CircuitCallContextRecord(
             ContractAddressBytes: ctx.ContractAddressBytes,

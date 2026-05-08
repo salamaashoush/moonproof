@@ -1,4 +1,5 @@
 .moonproof/
+managed/
 *.key
 *.password
 *mnemonic*

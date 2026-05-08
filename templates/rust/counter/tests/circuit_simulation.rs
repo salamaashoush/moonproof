@@ -15,7 +15,7 @@ use moonproof_simulator::CircuitSimulator;
 use serde_json::Value;
 
 fn counter_keys_root() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("zk/counter")
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("managed/counter")
 }
 
 fn counter_ir_path() -> PathBuf {

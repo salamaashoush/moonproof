@@ -80,6 +80,10 @@ fn strip_tmpl_suffix(path: &Path) -> PathBuf {
 fn substitute(input: &str, vars: &Vars) -> String {
     input
         .replace("{{name}}", &vars.name)
+        // `{{name_pascal}}` — PascalCase form of the project name,
+        // used by templates that surface the name as a host-language
+        // identifier (e.g. C# top-level namespace prefix).
+        .replace("{{name_pascal}}", &pascal_case(&vars.name))
         .replace("{{language}}", &vars.language)
         .replace("{{moonproof_version}}", &vars.moonproof_version)
         .replace("{{moonproof_repo}}", &vars.moonproof_repo)
@@ -89,6 +93,22 @@ fn substitute(input: &str, vars: &Vars) -> String {
         .replace("{{dep_codegen_build}}", &vars.deps.codegen_build)
         .replace("{{dep_simulator}}", &vars.deps.simulator)
         .replace("{{dep_harness}}", &vars.deps.harness)
+}
+
+fn pascal_case(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut up = true;
+    for ch in s.chars() {
+        if ch == '_' || ch == '-' || ch.is_whitespace() {
+            up = true;
+        } else if up {
+            out.extend(ch.to_uppercase());
+            up = false;
+        } else {
+            out.push(ch);
+        }
+    }
+    out
 }
 
 #[cfg(test)]

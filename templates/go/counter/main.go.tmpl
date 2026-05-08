@@ -8,11 +8,10 @@
 //   5. moonproof deploy
 //   6. go run .                  // executes this file
 //
-// `moonproof build` writes `contracts/counter.go`. The Contract type
-// depends on the `runtimeffi` package (uniffi-bindgen-go output of
-// moonproof-runtime-ffi).
-//
-//go:generate moonproof codegen --lang go --out contracts
+// `moonproof build` writes `managed/counter/contract/counter.go`,
+// declaring `package counter` with type `Counter` and the metadata
+// constants. Per-contract Go package = directory name lets multi-
+// contract projects coexist (`counter`, `registry`, etc.).
 
 package main
 
@@ -20,10 +19,10 @@ import (
 	"fmt"
 	"strings"
 
-	contracts "{{name}}/contracts"
+	counter "{{name}}/managed/counter/contract"
 )
 
 func main() {
-	fmt.Printf("hello from {{name}} — typed client for %q\n", contracts.ContractName)
-	fmt.Printf("provable circuits: %s\n", strings.Join(contracts.ProvableCircuits, ", "))
+	fmt.Printf("hello from {{name}} — typed client for %q\n", counter.ContractName)
+	fmt.Printf("provable circuits: %s\n", strings.Join(counter.ProvableCircuits, ", "))
 }

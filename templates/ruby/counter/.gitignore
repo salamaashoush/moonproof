@@ -1,4 +1,4 @@
-src/contracts/
+managed/
 .bundle/
 vendor/bundle/
 *.gem

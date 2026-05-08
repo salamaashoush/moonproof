@@ -1,16 +1,20 @@
 /**
  * {{name}} — moonproof Kotlin dapp scaffold.
  *
- * After `just build`, this entry point imports the codegen-emitted
- * Counter contract surface from `src/contracts/counter.kt` and
- * prints the provable circuit list. Lifecycle wiring happens
- * separately through `moonproof_sdk_ffi`.
+ * After `moonproof build`, this entry point imports the codegen-emitted
+ * Counter contract surface from
+ * `managed/counter/contract/counter.kt` and prints the provable
+ * circuit list. Lifecycle wiring happens separately through
+ * `moonproof_sdk_ffi`.
+ *
+ * Each contract emits into its own subpackage
+ * (`moonproof.contracts.<name>`) with the class named after the
+ * contract — so multi-contract projects coexist without colliding.
  */
 
-import moonproof.contracts.CONTRACT_NAME
-import moonproof.contracts.PROVABLE_CIRCUITS
+import moonproof.contracts.counter.Counter
 
 fun main() {
-    println("hello from {{name}} — typed client for \"$CONTRACT_NAME\"")
-    println("provable circuits: ${PROVABLE_CIRCUITS.joinToString(", ")}")
+    println("hello from {{name}} — typed client for \"${Counter.CONTRACT_NAME}\"")
+    println("provable circuits: ${Counter.PROVABLE_CIRCUITS.joinToString(", ")}")
 }

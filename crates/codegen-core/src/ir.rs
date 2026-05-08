@@ -21,6 +21,15 @@ pub struct TypedContractIR {
     /// `CounterArgs`).
     pub contract_name: String,
 
+    /// `[project] name` from the user's `moonproof.toml`. Used by
+    /// the per-language emitters that need a project-scoped namespace
+    /// (Kotlin package, C# namespace) so multiple moonproof projects
+    /// on the same classpath / assembly don't collide. Empty when
+    /// the loader couldn't read a project name (e.g. running codegen
+    /// against an ad-hoc fixture); emitters fall back to a generic
+    /// prefix in that case.
+    pub project_name: String,
+
     /// The full parsed IR.  Shared by reference so emitters can walk
     /// circuit bodies + ledger schemas + constructor metadata without
     /// extra allocation.
@@ -92,12 +101,26 @@ impl TypedContractIR {
 }
 
 #[must_use]
+/// Convert a contract name to PascalCase for use as a class /
+/// type / namespace identifier in emitted source. Splits on `_`,
+/// `-`, and whitespace; uppercases the first character of each
+/// segment. Mirrors `moonproof_codegen::pascal_case` (kept in sync
+/// for the rust emit path which depends on this crate, not on
+/// `moonproof-codegen` directly).
 fn capitalise(s: &str) -> String {
-    let mut chars = s.chars();
-    match chars.next() {
-        None => String::new(),
-        Some(c) => c.to_ascii_uppercase().to_string() + chars.as_str(),
+    let mut out = String::with_capacity(s.len());
+    let mut up = true;
+    for ch in s.chars() {
+        if ch == '_' || ch == '-' || ch.is_whitespace() {
+            up = true;
+        } else if up {
+            out.extend(ch.to_uppercase());
+            up = false;
+        } else {
+            out.push(ch);
+        }
     }
+    out
 }
 
 #[cfg(test)]
@@ -107,6 +130,7 @@ mod tests {
     fn typed(name: &str) -> TypedContractIR {
         TypedContractIR {
             contract_name: name.to_owned(),
+            project_name: String::new(),
             runtime_ir: Arc::new(RuntimeIr {
                 schema_version: 1,
                 compiler_version: "0.0.0".into(),

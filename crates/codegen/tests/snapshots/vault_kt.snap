@@ -9,7 +9,7 @@ source: crates/codegen/tests/golden.rs
 // Do not edit by hand. Re-run `moonproof codegen --lang kotlin`
 // after compactc.
 
-package moonproof.contracts
+package app.contracts.vault
 
 import moonproof.runtime.ContractStateHandle
 import moonproof.runtime.HistoricMerkleTreeSnapshot
@@ -19,16 +19,6 @@ import moonproof.runtime.MerkleTreeSnapshot
 import moonproof.runtime.RuntimeValue
 import moonproof.runtime.Witnesses
 import java.util.Base64
-
-const val CONTRACT_NAME: String = "vault"
-val PROVABLE_CIRCUITS: List<String> = listOf("deposit", "withdraw")
-val VERIFIER_KEY_DIGESTS: Map<String, String> = mapOf(
-    "deposit" to "079f937462bd68c6164b9435d70a8507144e59188cf65e95637e42b9b772daec",
-    "withdraw" to "d45475e1c0952fe4a0dd5c83366c72257ba65d949634f72ce6ae6420808f8734",
-)
-
-/** runtime-ir.cbor bytes, base64-encoded. */
-RUNTIME_IR_CBOR_BASE64: String = "<scrubbed>
 
 data class QualifiedShieldedCoinInfo(
     val nonce: ByteArray,
@@ -104,17 +94,28 @@ data class ConstructorResult(
     val initialPrivateState: Any,
 )
 
-data class Ledger(
+data class VaultLedger(
 )
 
-class Contract(witnesses: Witnesses) {
+class Vault(witnesses: Witnesses) {
+    companion object {
+        const val CONTRACT_NAME: String = "vault"
+        val PROVABLE_CIRCUITS: List<String> = listOf("deposit", "withdraw")
+        val VERIFIER_KEY_DIGESTS: Map<String, String> = mapOf(
+            "deposit" to "079f937462bd68c6164b9435d70a8507144e59188cf65e95637e42b9b772daec",
+            "withdraw" to "d45475e1c0952fe4a0dd5c83366c72257ba65d949634f72ce6ae6420808f8734",
+        )
+        /** runtime-ir.cbor bytes, base64-encoded. */
+RUNTIME_IR_CBOR_BASE64: String = "<scrubbed>
+    }
+
     val witnessesCallback: Witnesses = witnesses
     val runtimeIrCborBytes: ByteArray = Base64.getDecoder().decode(RUNTIME_IR_CBOR_BASE64)
     private val executable: IrExecutable = IrExecutable.fromCborSlice(runtimeIrCborBytes, witnesses)
     private val ledgerSchemas: moonproof.runtime.LedgerSchemasHandle = executable.ledgerSchemas()
-    val circuits: Circuits = Circuits(executable)
-    val impureCircuits: Circuits = circuits
-    val provableCircuits: Circuits = circuits
+    val circuits: VaultCircuits = VaultCircuits(executable)
+    val impureCircuits: VaultCircuits = circuits
+    val provableCircuits: VaultCircuits = circuits
 
     suspend fun initialState(ctx: ConstructorContext): ConstructorResult {
         val record = moonproof.runtime.ConstructorContextRecord(
@@ -129,13 +130,13 @@ class Contract(witnesses: Witnesses) {
         )
     }
 
-    fun ledger(state: ByteArray): Ledger {
+    fun ledger(state: ByteArray): VaultLedger {
         val handle = ContractStateHandle.fromBytesWithSchemas(state, ledgerSchemas)
-        return Ledger()
+        return VaultLedger()
     }
 }
 
-class Circuits(private val executable: IrExecutable) {
+class VaultCircuits(private val executable: IrExecutable) {
     suspend fun deposit(ctx: CircuitContext, coin: ShieldedCoinInfo): CircuitResults {
         val record = moonproof.runtime.CircuitCallContextRecord(
             contractAddressBytes = ctx.contractAddressBytes,
@@ -177,5 +178,3 @@ class Circuits(private val executable: IrExecutable) {
         )
     }
 }
-
-val pureCircuits: Map<String, Any> = emptyMap()

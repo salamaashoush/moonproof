@@ -180,8 +180,14 @@ fn emit_one(
             contract_dir.display()
         ));
     }
-    let typed = load_typed_contract_ir(name, &contract_dir)
+    let mut typed = load_typed_contract_ir(name, &contract_dir)
         .with_context(|| format!("loading typed IR for `{name}`"))?;
+    typed.project_name = _cfg
+        .merged
+        .project
+        .as_ref()
+        .and_then(|p| p.name.clone())
+        .unwrap_or_default();
 
     let new_lock = IrLock::from_typed(&typed);
     let lock_path = out_dir.join(format!("{name}.ir.lock.json"));
