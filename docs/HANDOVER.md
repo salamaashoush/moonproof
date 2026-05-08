@@ -2,9 +2,18 @@
 
 > **Read [RULES.md](RULES.md) and [VISION.md](VISION.md) first.** RULES are non-negotiable. VISION is the big picture. This file is the live "where are we right now" snapshot — updated continuously during a session, finalized at session end.
 
-**Last updated**: 2026-05-08 — `moonproof-host` crate audit + refactor complete. Nine commits land the audit's top + mid + low-tier findings: `Contract<W>` enum collapse, `<PS,R>` generic drop, `DeployOptions` + `BuildCallOptions`, deploy-tx shape trim, `ContractCalls` staged builder methods, `MaintenanceDefaults` removal, `query_full` (one async fetch + sync walker projection), `chain_state` module rename, `IndexMap` maintenance interfaces. Workspace tests stay at 1078–1081 across the stack (3 deleted defaults-resolver tests; flaky witness-adapters script test under parallel exec is unrelated). Next: napi bindings in `packages/node`, codegen-ts surface tweak, end-to-end verify, then crate/package rename.
+**Last updated**: 2026-05-08 — Phases C → G complete. Four commits land the napi lifecycle bindings + TS codegen surface + crate rename:
 
-**Pending — next session**: Phase C (napi) → D (codegen TS) → E (codegen Rust) → F (verify) → G (rename). See **"Pending — napi bindings + codegen + rename"** below.
+- `246315e feat(node): napi lifecycle bindings — CompiledContract, DeployedContract, ContractCalls staged methods, chain-state query helpers`
+- `94b1361 feat(codegen/ts): expose runtimeIrCborBytes + witnessesCallback as readonly fields on emitted Contract`
+- `f2e2cfd test(node): live-gated lifecycle smoke for CompiledContract → deploy → call → read`
+- `315d87c chore: rename crates/host → crates/contracts; packages/node → packages/node-contracts`
+
+`@moonproof/node-contracts` now exposes `CompiledContract` (sync ctor) + `DeployedContract` (single class with `isDeployed` / `isJoined` discriminants + Optional getters for deploy-only fields) + `ContractCalls` staged pipeline. The two-step API (sync construction + async lifecycle) was forced by napi-rs: `Function<'_>` is `!Send` so it can't ride into an async future, but a class wrapping the already-converted threadsafe-fn adapter is Send-friendly. Codegen-emitted `Contract<PS, W>` exposes `runtimeIrCborBytes` + `witnessesCallback` as readonly fields the lifecycle helpers consume structurally. Crate rename: `moonproof-host` → `moonproof-contracts`, `@moonproof/node` → `@moonproof/node-contracts`.
+
+Workspace tests: 1078 passing (matches the floor across all four phases).
+
+**Pending — next session**: split `crates/ffi-uniffi` into `runtime-ffi` + `sdk-ffi` cdylibs (mirrors the napi runtime/contracts split), add codegen emitters for Python / Kotlin / Swift / C#. See **"Pending — UniFFI runtime/sdk split + multi-language codegen"** below.
 
 ## Recent committed history (this session)
 
@@ -693,12 +702,145 @@ refactor decisions unless the napi binding shape forces a real
 constraint that the audit didn't surface.
 ```
 
+## Pending — UniFFI runtime/sdk split + multi-language codegen
+
+Mirror the napi runtime/contracts split on the UniFFI side so the same architectural rule applies across every host language: **codegen-emitted host code depends on the runtime crate ONLY** — never the lifecycle SDK. Adds **Python / Kotlin / Swift / C# / Go / Ruby** to the codegen target list (Rust + TS already shipped). Every UniFFI-supported language is first-class — none are "deferred" or "phase 2".
+
+### Goal
+
+`crates/ffi-uniffi` (12,177 LoC, single cdylib) bundles four concerns:
+
+| Concern | Files | LoC | Mirrors Rust crate |
+|---|---|---|---|
+| Runtime (IR exec, value marshaling, ledger reads) | `runtime.rs`, `runtime_value.rs`, `runtime_state.rs`, `runtime_ir_introspection.rs` | ~1,000 | `moonproof-runtime` |
+| Lifecycle / providers / maintenance | `runtime_providers.rs`, `runtime_entry_points.rs`, `runtime_builtin_providers.rs`, `runtime_maintenance.rs` | ~3,000 | `moonproof-contracts` |
+| Wallet | `wallet/*` (24 files) | ~4,000 | `moonproof-wallet` |
+| Prover / Keystore / Node / Indexer | `prover.rs`, `keystore.rs`, `node.rs`, `indexer*.rs` | ~2,000 | corresponding crates |
+
+Split into two crates:
+
+1. **`crates/runtime-ffi` (NEW)** — wraps `moonproof-runtime` 1:1 via UniFFI. Codegen-emitted Python / Kotlin / Swift / C# host code depends on this only.
+2. **`crates/sdk-ffi` (rename of `crates/ffi-uniffi`)** — wraps `moonproof-contracts` + `moonproof-wallet` + `moonproof-prover` + `moonproof-keystore` + node-client + indexer-client. Lifecycle SDK for non-JS hosts.
+
+### Why two cdylibs (not three+, not one)
+
+UniFFI types have **class identity per cdylib** — a `RuntimeValue` defined in `runtime-ffi`'s cdylib is a different Python/Kotlin class from one in `sdk-ffi`'s cdylib. Cross-cdylib value passing requires bytes-round-trip at the boundary OR UniFFI's external-types feature (still bytes-marshaling at runtime + extra build complexity).
+
+The napi side dodges this because `RuntimeValue` rides as native JS values (`null` / `boolean` / `bigint` / `Uint8Array` / `string` / `Array` / object), no class identity. UniFFI has no equivalent — every Rust type maps to a host-language class.
+
+The 2-crate split works in UniFFI **only with the bytes-and-callback pattern** (same as napi's `CompiledContract`):
+
+```python
+# Codegen-emitted Python imports runtime-ffi only:
+from moonproof_runtime_ffi import IrExecutable, RuntimeValue, ...
+
+class Contract(...):
+    runtime_ir_cbor_bytes: bytes
+    witnesses_callback: WitnessesCallback  # callback interface from runtime-ffi
+    ...
+
+# User code separately imports sdk-ffi:
+from moonproof_sdk_ffi import compile_contract, deploy_contract
+
+compiled = compile_contract(contract.runtime_ir_cbor_bytes, contract.witnesses_callback)
+deployed = await deploy_contract(compiled, providers, options)
+```
+
+`sdk-ffi.compile_contract(bytes, callback)` constructs its OWN `IrExecutable` internally. No cross-cdylib type sharing.
+
+**Rejected: 3+ crates** (split wallet / prover separately) — every additional cdylib multiplies per-platform release artefacts (5 platforms × N cdylibs = exponential build/release work) and forces more bytes-round-trips. Marginal codegen-size benefit isn't worth it.
+
+**Rejected: single cdylib** (no split) — codegen output for Python / etc. would import the whole SDK, violating the "codegen depends on runtime ONLY" rule and bloating user projects. Same reason TS codegen depends on `@moonproof/runtime` not `@moonproof/node-contracts`.
+
+### Sequencing for next session(s)
+
+#### Phase A — extract `runtime-ffi`
+
+```
+crates/runtime-ffi/
+  Cargo.toml                       # cdylib + staticlib + rlib
+  src/
+    lib.rs                         # uniffi::setup_scaffolding!() + crate-root version fn
+    runtime_value.rs               # moved from ffi-uniffi
+    runtime_state.rs               # moved
+    runtime_ir_introspection.rs    # moved
+    runtime.rs                     # moved (IrExecutable, witnesses callback iface)
+  tests/round_trip.rs
+```
+
+Cargo.toml: `crate-type = ["cdylib", "staticlib", "rlib"]`. Depends on `moonproof-runtime`, `moonproof-runtime-ir`, `uniffi`.
+
+Surface mirrors `packages/runtime` 1:1: `IrExecutable` / `RuntimeIrHandle` / `Witnesses` callback interface / `RuntimeValue` enum / `ContractStateHandle` / walker free fns / `CompactZswapLocalState` / etc.
+
+#### Phase B — rename `ffi-uniffi` → `sdk-ffi`, drop runtime modules
+
+Drop the `runtime_*.rs` modules (now in runtime-ffi). Add new modules mirroring napi's `packages/node-contracts`:
+
+- `contract.rs` — `CompiledContract` (bytes-and-callback ctor) + `DeployedContract` + `ContractCalls` staged pipeline + lifecycle entry points (`compile_contract`, `deploy_contract`, `find_deployed_contract`).
+- `chain_state.rs` — `query_full` / `query_public` / `query_with_private_state` free fns.
+
+Keep unchanged: `error.rs`, `keystore.rs`, `prover.rs`, `node.rs`, `indexer*.rs`, `wallet/*`.
+
+Rename storm: ~70 files (consumer `use` lines + Cargo.toml deps + `crates/ffi-uniffi` → `crates/sdk-ffi` workspace member entry + dist artefact names).
+
+#### Phase C — codegen emitters per language
+
+For each of Python / Kotlin / Swift / C# / Go / Ruby, write `crates/codegen/src/{python,kotlin,swift,csharp,go,ruby}.rs` emitting one `<name>.{py,kt,swift,cs,go,rb}` source file per contract. Surface mirrors the TS emit:
+
+- `Contract` class (or equivalent — Go uses a struct + methods; otherwise a class) with `runtime_ir_cbor_bytes` + `witnesses_callback` + `circuits.*` + `initial_state(ctx)` fields/methods
+- Free `ledger(state)` fn
+- `pure_circuits` const equivalent
+- Imports from `runtime-ffi`'s host bindings only — never `sdk-ffi`
+
+Tests:
+
+- Golden snapshot per (language, fixture) → `crates/codegen/tests/snapshots/{counter,mint,vault,registry}_{py,kt,swift,cs,go,rb}.snap` (24 new snapshots).
+- Emit-and-compile gate per language tooling:
+  - Python: `python -m py_compile <file.py>` (or `ruff check`)
+  - Kotlin: `kotlinc -include-runtime -d /tmp <file.kt>`
+  - Swift: `swiftc -typecheck <file.swift>`
+  - C#: `dotnet build` against a minimal `.csproj`
+  - Go: `go vet` + `go build` against a minimal `go.mod`
+  - Ruby: `ruby -c <file.rb>` (syntax-check; runtime exec gated on the bindgen install)
+
+  Each gate `--ignored` so CI can opt in once toolchains are pinned.
+
+Each language emitter ≈ 300–600 LoC + ~300 LoC of golden snapshots. Go uses [uniffi-bindgen-go](https://github.com/NordSecurity/uniffi-bindgen-go) (third-party but stable + mirrors the upstream metadata reader); Ruby uses [uniffi-bindgen-ruby](https://github.com/cargo-zigbuild/uniffi-bindgen-ruby) or the official UniFFI Ruby backend. Toolchain pins go in `Cargo.toml` `[workspace.metadata.uniffi-bindgens]`.
+
+#### Phase D — verify end-to-end
+
+- `cargo test --workspace --lib` (must stay ≥ 1078)
+- `cargo test -p moonproof-codegen --test emit_compiles_{py,kt,swift,cs,go,rb} -- --ignored` (4 fixtures × 6 languages = 24/24)
+- UniFFI bindgen sanity per language: `uniffi-bindgen generate --library target/debug/libmoonproof_runtime_ffi.so --language python -o /tmp/py-runtime` → `python -c "import moonproof_runtime_ffi"` succeeds. Same for Kotlin / Swift / C# / Go / Ruby.
+
+#### Phase E — example dapps per language
+
+`examples/{python,kotlin,swift,csharp,go,ruby}-counter/` driving deploy → call → read against `moonproof dev`. Each gated on a live env var (mirrors `MOONPROOF_LIVE` from `packages/node-contracts/__test__/lifecycle.test.ts`).
+
+### Open architectural questions
+
+- **Witnesses callback shape across UniFFI** — `interface Witnesses { fn invoke(args: WitnessInvokeArgs) -> WitnessInvocation }`. UniFFI callback interfaces are first-class typed objects (unlike napi's raw `Function<'_>`). Codegen-emitted host code provides an implementation. No `Send`/async issues that forced the napi two-step ctor.
+- **Async lifecycle entry points** — UniFFI 0.28+ supports async. `compile_contract(...)` stays sync (ctor); `deploy_contract(...)` etc. are async. Closer to "single-step" than napi's `CompiledContract` + `await deployContract(...)` split.
+- **Cross-cdylib callback types** — `WitnessesCallback` is defined in `runtime-ffi` but consumed by `sdk-ffi`'s `compile_contract`. UniFFI's external-types feature lets sdk-ffi import the type's metadata; runtime-side glue still happens via the cdylib that defines it. Confirm this works with a 3-line UniFFI prototype before committing the architecture.
+- **CLI codegen wiring** — `moonproof codegen --lang python|kotlin|swift|csharp` is currently a stub (`Possible values` lists them but no emitter). Wire each new emitter in-process (no subprocess), like Rust + TS.
+
+### Hard constraints (carry forward)
+
+- Codegen-emitted host code depends on `runtime-ffi` ONLY — never `sdk-ffi`. Same rule that gates `@moonproof/runtime` vs. `@moonproof/node-contracts` on the napi side.
+- Generated host code matches the napi pattern: `Contract<PS, W>` analog with `runtime_ir_cbor_bytes` + `witnesses_callback` + `circuits.*` + `initial_state(ctx)` + free `ledger(state)`. **No lifecycle wrappers in emitted code.**
+- Use bytes-and-callback for cross-cdylib lifecycle wiring; never expose `runtime-ffi` class instances as parameters to `sdk-ffi` functions.
+- Workspace tests stay ≥ 1078 at every commit boundary.
+
+### Notes
+
+- WASM is **not** a UniFFI target. The browser path is already covered end-to-end by `@moonproof/runtime`'s `wasm-bindgen` build (see `packages/runtime/src/wasm/`); host languages that target the browser route through that, not through UniFFI.
+
 ## Open follow-ups (deferred — out of "host audit + node bindings" scope)
 
 - **TS template scaffold** — `templates/typescript/counter/` for `moonproof init --language typescript`. Mirrors `templates/rust/counter`; package.json with `@moonproof/runtime` dep + `@moonproof/sdk` / `@moonproof/node-contracts` dev-deps.
-- **Cross-binary `Witnesses` class identity** — if Q1 above resolves to "(b) accept @moonproof/runtime's `Witnesses` class via napi", implement the `WitnessesIn` extractor (pattern in `packages/node/src/callbacks.rs::ProvenTxIn`).
-- **`@moonproof/sdk` integration** — single ergonomic API that bridges generated `Contract<W>` (from @moonproof/runtime) to lifecycle helpers (from @moonproof/node-contracts). Lands AFTER the node bindings.
-- **Sync watcher + state fold** in `@moonproof/node-contracts` — `Watcher` class wrapping `moonproof_host::sync::Watcher`, `fold_contract_actions` napi free fn. Useful for indexer-driven dapps; ship after deploy/call/find core.
+- **Cross-binary `Witnesses` class identity** — if napi Q1 ever flips to "(b) accept @moonproof/runtime's `Witnesses` class via napi", implement the `WitnessesIn` extractor (pattern in `packages/node-contracts/src/callbacks.rs::ProvenTxIn`). Today's Q1=(a) bytes-and-callback path makes this unnecessary.
+- **`@moonproof/sdk` integration** — single ergonomic API that bridges generated `Contract<W>` (from `@moonproof/runtime`) to lifecycle helpers (from `@moonproof/node-contracts`). Lands AFTER the node bindings.
+- **Sync watcher + state fold** in `@moonproof/node-contracts` — `Watcher` class wrapping `moonproof_contracts::sync::Watcher`, `fold_contract_actions` napi free fn. Useful for indexer-driven dapps; ship after deploy/call/find core.
 
 ## Cross-references
 
