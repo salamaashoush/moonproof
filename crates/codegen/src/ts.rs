@@ -85,8 +85,18 @@ pub fn emit(typed: &TypedContractIR) -> Result<EmittedContract> {
          IrExecutable,\n  \
          Witnesses as WitnessesBridge,\n  \
          ContractStateHandle,\n  \
-         type RuntimeValue,\n\
+         type RuntimeValue,\n  \
+         type WitnessInvokeArgs,\n  \
+         type WitnessInvocation,\n\
          }} from \"@moonproof/runtime\";\n"
+    )
+    .map_err(render_err)?;
+
+    // Witness callback shape — same function the runtime's
+    // `WitnessesBridge` constructor accepts.
+    writeln!(
+        s,
+        "export type WitnessCallback = (args: WitnessInvokeArgs) => WitnessInvocation;\n"
     )
     .map_err(render_err)?;
 
@@ -275,6 +285,10 @@ pub fn emit(typed: &TypedContractIR) -> Result<EmittedContract> {
            readonly circuits: Circuits<PS>;\n  \
            readonly impureCircuits: ImpureCircuits<PS>;\n  \
            readonly provableCircuits: ProvableCircuits<PS>;\n  \
+           /** runtime-ir.cbor bytes, decoded once at construction. */\n  \
+           readonly runtimeIrCborBytes: Uint8Array;\n  \
+           /** Dispatcher built from the user's `witnesses` map. */\n  \
+           readonly witnessesCallback: WitnessCallback;\n  \
            private readonly executable: IrExecutable;\n"
     )
     .map_err(render_err)?;
@@ -283,12 +297,12 @@ pub fn emit(typed: &TypedContractIR) -> Result<EmittedContract> {
     writeln!(s, "    this.witnesses = witnesses;").map_err(render_err)?;
     writeln!(
         s,
-        "    const cborBytes = base64ToBytes(RUNTIME_IR_CBOR_BASE64);"
+        "    this.runtimeIrCborBytes = base64ToBytes(RUNTIME_IR_CBOR_BASE64);"
     )
     .map_err(render_err)?;
     writeln!(
         s,
-        "    const witnessBridge = new WitnessesBridge(({{ witnessName, args, privateState }}) => {{\n      \
+        "    this.witnessesCallback = ({{ witnessName, args, privateState }}: WitnessInvokeArgs): WitnessInvocation => {{\n      \
            const fn = (witnesses as Record<string, Function | undefined>)[witnessName];\n      \
            if (typeof fn !== \"function\") {{\n        \
              throw new Error(`unknown witness: ${{witnessName}}`);\n      \
@@ -300,12 +314,17 @@ pub fn emit(typed: &TypedContractIR) -> Result<EmittedContract> {
            }}\n      \
            const [nextPrivateState, observed] = result;\n      \
            return {{ observed, nextPrivateState }};\n    \
-         }});"
+         }};"
     )
     .map_err(render_err)?;
     writeln!(
         s,
-        "    this.executable = IrExecutable.fromCborSlice(cborBytes, witnessBridge);"
+        "    const witnessBridge = new WitnessesBridge(this.witnessesCallback);"
+    )
+    .map_err(render_err)?;
+    writeln!(
+        s,
+        "    this.executable = IrExecutable.fromCborSlice(this.runtimeIrCborBytes, witnessBridge);"
     )
     .map_err(render_err)?;
 

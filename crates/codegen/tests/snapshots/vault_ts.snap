@@ -14,7 +14,11 @@ import {
   Witnesses as WitnessesBridge,
   ContractStateHandle,
   type RuntimeValue,
+  type WitnessInvokeArgs,
+  type WitnessInvocation,
 } from "@moonproof/runtime";
+
+export type WitnessCallback = (args: WitnessInvokeArgs) => WitnessInvocation;
 
 export const CONTRACT_NAME = "vault" as const;
 export const PROVABLE_CIRCUITS = ["deposit", "withdraw"] as const;
@@ -120,12 +124,16 @@ export class Contract<PS, W extends Witnesses<PS> = Witnesses<PS>> {
   readonly circuits: Circuits<PS>;
   readonly impureCircuits: ImpureCircuits<PS>;
   readonly provableCircuits: ProvableCircuits<PS>;
+  /** runtime-ir.cbor bytes, decoded once at construction. */
+  readonly runtimeIrCborBytes: Uint8Array;
+  /** Dispatcher built from the user's `witnesses` map. */
+  readonly witnessesCallback: WitnessCallback;
   private readonly executable: IrExecutable;
 
   constructor(witnesses: W) {
     this.witnesses = witnesses;
-    const cborBytes = base64ToBytes(RUNTIME_IR_CBOR_BASE64);
-    const witnessBridge = new WitnessesBridge(({ witnessName, args, privateState }) => {
+    this.runtimeIrCborBytes = base64ToBytes(RUNTIME_IR_CBOR_BASE64);
+    this.witnessesCallback = ({ witnessName, args, privateState }: WitnessInvokeArgs): WitnessInvocation => {
       const fn = (witnesses as Record<string, Function | undefined>)[witnessName];
       if (typeof fn !== "function") {
         throw new Error(`unknown witness: ${witnessName}`);
@@ -137,8 +145,9 @@ export class Contract<PS, W extends Witnesses<PS> = Witnesses<PS>> {
       }
       const [nextPrivateState, observed] = result;
       return { observed, nextPrivateState };
-    });
-    this.executable = IrExecutable.fromCborSlice(cborBytes, witnessBridge);
+    };
+    const witnessBridge = new WitnessesBridge(this.witnessesCallback);
+    this.executable = IrExecutable.fromCborSlice(this.runtimeIrCborBytes, witnessBridge);
     this.circuits = {
       deposit: async (context: CircuitContext<PS>, coin: ShieldedCoinInfo): Promise<CircuitResults<PS, []>> => {
         const res = await this.executable.executeCircuit("deposit", {
