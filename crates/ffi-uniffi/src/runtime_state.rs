@@ -14,7 +14,7 @@ use std::sync::Arc;
 
 use midnight_serialize::{tagged_deserialize, tagged_serialize};
 use moonproof_indexer_client::ContractActionTickRaw as RustTick;
-use moonproof_host::fold_contract_actions as rust_fold;
+use moonproof_contracts::fold_contract_actions as rust_fold;
 use moonproof_runtime::state::{
     contract_address_to_hex as rust_contract_address_to_hex,
     ContractRuntimeState as RustContractRuntimeState,
@@ -65,7 +65,7 @@ impl ContractRuntimeState {
     ) -> Result<Arc<Self>, RuntimeError> {
         let expected = expected_address.into_rust().map_err(RuntimeError::from)?;
         let rust_tick = ffi_tick_to_rust(tick);
-        let inner = moonproof_host::state_fold::from_observed(expected, &rust_tick)
+        let inner = moonproof_contracts::state_fold::from_observed(expected, &rust_tick)
             .map_err(RuntimeError::from)?;
         Ok(Arc::new(Self { inner }))
     }

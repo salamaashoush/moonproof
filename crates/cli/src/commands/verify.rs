@@ -8,9 +8,9 @@ use anyhow::{anyhow, bail, Context, Result};
 use hex::FromHex;
 use midnight_base_crypto::hash::HashOutput;
 use midnight_coin_structure::contract::ContractAddress;
-use moonproof_host::verify_contract_state;
-use moonproof_host::providers::{FileSystemZkConfigProvider, IndexerPublicDataProvider, ZkConfigProvider};
-use moonproof_host::types::{CircuitId, VerifierKey};
+use moonproof_contracts::verify_contract_state;
+use moonproof_contracts::providers::{FileSystemZkConfigProvider, IndexerPublicDataProvider, ZkConfigProvider};
+use moonproof_contracts::types::{CircuitId, VerifierKey};
 
 use crate::cli::VerifyArgs;
 use crate::commands::deploy;
@@ -143,7 +143,7 @@ async fn verify_one(
         local_keys.push((id, vk));
     }
 
-    use moonproof_host::providers::PublicDataProvider;
+    use moonproof_contracts::providers::PublicDataProvider;
     let on_chain = public_data
         .query_contract_state(&address, None)
         .await

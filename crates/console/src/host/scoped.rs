@@ -13,9 +13,9 @@ use std::cell::RefCell;
 use std::sync::Arc;
 
 use anyhow::{anyhow, Context as _, Result};
-use moonproof_host::providers::ErasedProviders;
-use moonproof_host::tx_model::FinalizedCallTxData;
-use moonproof_host::transaction::{
+use moonproof_contracts::providers::ErasedProviders;
+use moonproof_contracts::tx_model::FinalizedCallTxData;
+use moonproof_contracts::transaction::{
     with_contract_scoped_transaction, ScopedTransactionOptions, TransactionContextImpl,
 };
 use moonproof_runtime_ir::RuntimeValue as JsonValue;
@@ -101,7 +101,7 @@ pub fn install<'js>(ctx: &Ctx<'js>, session: ReplSession) -> Result<()> {
                     let _scope_guard = ScopeGuard::install(scope_ctx);
                     let _ctx_guard = ctx_tls::install(&ctx_inner);
                     invoke_user_fn_to_completion(&ctx_inner, callback)
-                        .map_err(|e| moonproof_host::error::ContractRuntimeError::Provider {
+                        .map_err(|e| moonproof_contracts::error::ContractRuntimeError::Provider {
                             provider: "scopedTx",
                             message: format!("user fn raised: {e:#}"),
                         })?;

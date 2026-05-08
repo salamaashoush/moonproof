@@ -38,7 +38,7 @@ export declare class CompiledContract {
 
 /**
  * Per-contract call dispatcher. Each method maps to a stage of the
- * host's [`moonproof_host::ContractCalls`] pipeline.
+ * host's [`moonproof_contracts::ContractCalls`] pipeline.
  */
 export declare class ContractCalls {
   /**
@@ -659,8 +659,8 @@ export declare function queryContractStateVia(publicData: PublicDataProvider, ad
  * `ContractStateHandle.fromBytes(bytes)` (`@moonproof/runtime`) to
  * read individual ledger fields synchronously.
  *
- * Mirrors the host crate's [`moonproof_host::query_full`]; that fn
- * takes a [`HasPublicData`](moonproof_host::providers::HasPublicData)
+ * Mirrors the host crate's [`moonproof_contracts::query_full`]; that fn
+ * takes a [`HasPublicData`](moonproof_contracts::providers::HasPublicData)
  * capability bundle but the napi seam holds a raw
  * [`PublicDataProvider`], so we call through to
  * `query_contract_state` and apply the same `NotFound` mapping.

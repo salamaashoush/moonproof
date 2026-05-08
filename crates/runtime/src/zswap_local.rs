@@ -11,7 +11,7 @@
 //! execution.
 //!
 //! Lives in the runtime crate because the IR executor consumes it; the
-//! lifecycle layer (`moonproof_host`) owns the translator that turns
+//! lifecycle layer (`moonproof_contracts`) owns the translator that turns
 //! it into a ledger-typed `UnprovenOffer`.
 
 use midnight_coin_structure::coin::{Info as CoinInfo, QualifiedInfo as QualifiedCoinInfo};

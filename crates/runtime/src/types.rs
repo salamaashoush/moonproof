@@ -2,7 +2,7 @@
 //!
 //! Lifecycle types (`TxStatus`, `SegmentStatus`, `Fees`, `UnshieldedUtxo*`,
 //! `FinalizedTxData`, `ContractStateStreamStart`, `ContractStateQueryAt`,
-//! `CallResult*`, `PartitionedTranscript*`) live in [`moonproof_host::types`]
+//! `CallResult*`, `PartitionedTranscript*`) live in [`moonproof_contracts::types`]
 //! to keep the host-only `moonproof_wallet::ProtocolVersion` dep out of
 //! the wasm-friendly runtime crate.
 

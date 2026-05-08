@@ -26,8 +26,8 @@
 
 use proptest::prelude::*;
 
-use moonproof_host::types::UnshieldedBalance;
-use moonproof_host::types::{CoinPublicKey, EncPublicKey};
+use moonproof_contracts::types::UnshieldedBalance;
+use moonproof_contracts::types::{CoinPublicKey, EncPublicKey};
 
 proptest! {
     #![proptest_config(ProptestConfig {

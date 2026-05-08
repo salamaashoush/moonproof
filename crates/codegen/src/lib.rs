@@ -139,13 +139,13 @@ mod tests {
         assert!(out.source.contains("pub async fn increment"));
         assert!(out.source.contains("pub fn round"));
         assert!(out.source.contains("PROVABLE_CIRCUITS"));
-        // Generated code must NOT pull in moonproof_host as a dep —
+        // Generated code must NOT pull in moonproof_contracts as a dep —
         // pure compute only, mirrors upstream compactc TS emit. Doc
         // comments may mention host (as guidance for the caller); the
-        // load-bearing check is that no `use ::moonproof_host` import
-        // and no `::moonproof_host::` path expression appears.
-        assert!(!out.source.contains("use ::moonproof_host"));
-        assert!(!out.source.contains("::moonproof_host::"));
+        // load-bearing check is that no `use ::moonproof_contracts` import
+        // and no `::moonproof_contracts::` path expression appears.
+        assert!(!out.source.contains("use ::moonproof_contracts"));
+        assert!(!out.source.contains("::moonproof_contracts::"));
     }
 
     #[test]

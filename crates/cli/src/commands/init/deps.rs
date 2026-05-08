@@ -30,7 +30,7 @@ use crate::cli::DepMode;
 /// in. Indexed in the same order as [`ScaffoldDeps`]'s fields.
 const SCAFFOLD_CRATES: &[CrateInfo] = &[
     CrateInfo { directory: "runtime" },
-    CrateInfo { directory: "host" },
+    CrateInfo { directory: "contracts" },
     CrateInfo { directory: "codegen-build" },
     CrateInfo { directory: "simulator" },
     CrateInfo { directory: "harness" },
@@ -45,7 +45,7 @@ struct CrateInfo {
 #[derive(Debug, Clone)]
 pub struct ScaffoldDeps {
     pub runtime: String,
-    pub host: String,
+    pub contracts: String,
     pub codegen_build: String,
     pub simulator: String,
     pub harness: String,
@@ -89,7 +89,7 @@ pub fn compute(
     }
     Ok(ScaffoldDeps {
         runtime: emitted[0].clone(),
-        host: emitted[1].clone(),
+        contracts: emitted[1].clone(),
         codegen_build: emitted[2].clone(),
         simulator: emitted[3].clone(),
         harness: emitted[4].clone(),

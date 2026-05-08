@@ -1,9 +1,9 @@
 //! Lifecycle entry points + `Contract` handle + `ContractCalls`
 //! dispatcher + per-circuit / per-contract maintenance interfaces.
 //!
-//! Wraps [`moonproof_host::deploy_contract`] /
-//! [`moonproof_host::find_deployed_contract`] and the
-//! [`moonproof_host::Contract<W>`] enum. The host's enum has two
+//! Wraps [`moonproof_contracts::deploy_contract`] /
+//! [`moonproof_contracts::find_deployed_contract`] and the
+//! [`moonproof_contracts::Contract<W>`] enum. The host's enum has two
 //! variants (`Deployed` / `Found`); on the napi seam we collapse them
 //! into a single [`Contract`] class with `is_deployed()` /
 //! `is_joined()` discriminants and `Option<...>` getters for the
@@ -22,8 +22,8 @@ use std::sync::Arc;
 use midnight_base_crypto::signatures::SigningKey;
 use midnight_base_crypto::time::Timestamp;
 use midnight_serialize::{tagged_deserialize, tagged_serialize};
-use moonproof_host as host;
-use moonproof_host::Contract as RtContract;
+use moonproof_contracts as host;
+use moonproof_contracts::Contract as RtContract;
 use moonproof_runtime::ir_executable::IrExecutable;
 use napi::bindgen_prelude::*;
 use napi_derive::napi;
@@ -422,7 +422,7 @@ impl DeployedContract {
 // =====================================================================
 
 /// Per-contract call dispatcher. Each method maps to a stage of the
-/// host's [`moonproof_host::ContractCalls`] pipeline.
+/// host's [`moonproof_contracts::ContractCalls`] pipeline.
 #[napi]
 pub struct ContractCalls {
     inner: Arc<host::ContractCalls<WitnessAdapter>>,

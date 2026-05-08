@@ -2,7 +2,7 @@
 //! helpers.
 //!
 //! This module mirrors the runtime crate's
-//! [`moonproof_host::types`] surface as UniFFI Records and Enums.
+//! [`moonproof_contracts::types`] surface as UniFFI Records and Enums.
 //! Hosts use these to inspect chain-observed transactions
 //! ([`FinalizedTxData`]), describe contract-state subscription
 //! starts ([`ContractStateStreamStart`]), and pass ZK artifacts
@@ -27,7 +27,7 @@
 
 use std::collections::HashMap;
 
-use moonproof_host::{
+use moonproof_contracts::{
     ContractStateQueryAt as RustContractStateQueryAt,
     ContractStateStreamStart as RustContractStateStreamStart, Fees as RustFees,
     FinalizedTxData as RustFinalizedTxData, SegmentStatus as RustSegmentStatus,
@@ -466,9 +466,9 @@ pub enum LogLevel {
     Error,
 }
 
-impl From<moonproof_host::providers::logger::LogLevel> for LogLevel {
-    fn from(v: moonproof_host::providers::logger::LogLevel) -> Self {
-        use moonproof_host::providers::logger::LogLevel as R;
+impl From<moonproof_contracts::providers::logger::LogLevel> for LogLevel {
+    fn from(v: moonproof_contracts::providers::logger::LogLevel) -> Self {
+        use moonproof_contracts::providers::logger::LogLevel as R;
         match v {
             R::Trace => Self::Trace,
             R::Debug => Self::Debug,
@@ -479,9 +479,9 @@ impl From<moonproof_host::providers::logger::LogLevel> for LogLevel {
     }
 }
 
-impl From<LogLevel> for moonproof_host::providers::logger::LogLevel {
+impl From<LogLevel> for moonproof_contracts::providers::logger::LogLevel {
     fn from(v: LogLevel) -> Self {
-        use moonproof_host::providers::logger::LogLevel as R;
+        use moonproof_contracts::providers::logger::LogLevel as R;
         match v {
             LogLevel::Trace => R::Trace,
             LogLevel::Debug => R::Debug,
@@ -516,8 +516,8 @@ impl std::fmt::Debug for LoggerProviderAdapter {
     }
 }
 
-impl moonproof_host::providers::logger::LoggerProvider for LoggerProviderAdapter {
-    fn log(&self, level: moonproof_host::providers::logger::LogLevel, message: &str) {
+impl moonproof_contracts::providers::logger::LoggerProvider for LoggerProviderAdapter {
+    fn log(&self, level: moonproof_contracts::providers::logger::LogLevel, message: &str) {
         self.inner.log(level.into(), message.to_owned());
     }
 }

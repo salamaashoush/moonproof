@@ -31,9 +31,9 @@ use rand::SeedableRng;
 use moonproof_runtime_ir::RuntimeValue as Value;
 
 use moonproof_runtime::executable::ConstructorContext;
-use moonproof_host::providers::{FileSystemZkConfigProvider, ZkConfigProvider};
+use moonproof_contracts::providers::{FileSystemZkConfigProvider, ZkConfigProvider};
 use moonproof_runtime::types::{CircuitId, CoinPublicKey};
-use moonproof_host::utils::ledger_utils::build_contract_deploy;
+use moonproof_contracts::utils::ledger_utils::build_contract_deploy;
 use moonproof_runtime::{IrExecutable, NoWitnesses};
 
 fn counter_fixture_root() -> PathBuf {
@@ -74,7 +74,7 @@ fn dummy_ctor_ctx() -> ConstructorContext {
     ConstructorContext {
         initial_private_state: Value::Null,
         initial_zswap_local_state:
-            moonproof_host::utils::zswap_utils::CompactZswapLocalState::empty(CoinPublicKey(
+            moonproof_contracts::utils::zswap_utils::CompactZswapLocalState::empty(CoinPublicKey(
                 [0u8; 32],
             )),
         coin_public_key: CoinPublicKey([0u8; 32]),

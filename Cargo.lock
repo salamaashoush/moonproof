@@ -5215,8 +5215,8 @@ dependencies = [
  "moonproof-codegen-core",
  "moonproof-config",
  "moonproof-console",
+ "moonproof-contracts",
  "moonproof-harness",
- "moonproof-host",
  "moonproof-indexer-client",
  "moonproof-keystore",
  "moonproof-node-client",
@@ -5341,7 +5341,7 @@ dependencies = [
  "midnight-serialize",
  "moonproof-codegen-core",
  "moonproof-config",
- "moonproof-host",
+ "moonproof-contracts",
  "moonproof-indexer-client",
  "moonproof-node-client",
  "moonproof-prover",
@@ -5364,77 +5364,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "moonproof-dapp-bridge"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "async-trait",
- "axum",
- "chrono",
- "moonproof-utils",
- "reqwest 0.12.28",
- "serde",
- "serde_json",
- "thiserror 2.0.18",
- "tokio",
- "tower",
- "tower-http",
- "tracing",
- "uuid",
-]
-
-[[package]]
-name = "moonproof-ffi-uniffi"
-version = "0.1.0"
-dependencies = [
- "async-trait",
- "futures",
- "hex",
- "midnight-base-crypto",
- "midnight-coin-structure",
- "midnight-ledger",
- "midnight-onchain-runtime",
- "midnight-serialize",
- "midnight-storage",
- "midnight-transient-crypto",
- "midnight-zswap",
- "moonproof-host",
- "moonproof-indexer-client",
- "moonproof-keystore",
- "moonproof-node-client",
- "moonproof-prover",
- "moonproof-runtime",
- "moonproof-runtime-ir",
- "moonproof-wallet",
- "num-bigint",
- "num-traits",
- "proptest",
- "rand 0.8.6",
- "serde",
- "serde_json",
- "thiserror 2.0.18",
- "tokio",
- "uniffi",
- "url",
-]
-
-[[package]]
-name = "moonproof-harness"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "bollard",
- "futures",
- "regex",
- "reqwest 0.12.28",
- "thiserror 2.0.18",
- "tokio",
- "tracing",
- "uuid",
-]
-
-[[package]]
-name = "moonproof-host"
+name = "moonproof-contracts"
 version = "0.1.0"
 dependencies = [
  "aes-gcm",
@@ -5476,6 +5406,76 @@ dependencies = [
  "tokio",
  "tracing",
  "url",
+]
+
+[[package]]
+name = "moonproof-dapp-bridge"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "axum",
+ "chrono",
+ "moonproof-utils",
+ "reqwest 0.12.28",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.18",
+ "tokio",
+ "tower",
+ "tower-http",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "moonproof-ffi-uniffi"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "futures",
+ "hex",
+ "midnight-base-crypto",
+ "midnight-coin-structure",
+ "midnight-ledger",
+ "midnight-onchain-runtime",
+ "midnight-serialize",
+ "midnight-storage",
+ "midnight-transient-crypto",
+ "midnight-zswap",
+ "moonproof-contracts",
+ "moonproof-indexer-client",
+ "moonproof-keystore",
+ "moonproof-node-client",
+ "moonproof-prover",
+ "moonproof-runtime",
+ "moonproof-runtime-ir",
+ "moonproof-wallet",
+ "num-bigint",
+ "num-traits",
+ "proptest",
+ "rand 0.8.6",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.18",
+ "tokio",
+ "uniffi",
+ "url",
+]
+
+[[package]]
+name = "moonproof-harness"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "bollard",
+ "futures",
+ "regex",
+ "reqwest 0.12.28",
+ "thiserror 2.0.18",
+ "tokio",
+ "tracing",
+ "uuid",
 ]
 
 [[package]]
@@ -5521,7 +5521,22 @@ dependencies = [
 ]
 
 [[package]]
-name = "moonproof-node-bindings"
+name = "moonproof-node-client"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "futures",
+ "hex",
+ "moonproof-test-fixtures",
+ "subxt",
+ "thiserror 2.0.18",
+ "tokio",
+ "tracing",
+ "url",
+]
+
+[[package]]
+name = "moonproof-node-contracts-bindings"
 version = "0.1.0"
 dependencies = [
  "async-trait",
@@ -5532,7 +5547,7 @@ dependencies = [
  "midnight-onchain-runtime",
  "midnight-serialize",
  "midnight-storage",
- "moonproof-host",
+ "moonproof-contracts",
  "moonproof-node-client",
  "moonproof-prover",
  "moonproof-runtime",
@@ -5545,21 +5560,6 @@ dependencies = [
  "serde",
  "serde_json",
  "tokio",
- "url",
-]
-
-[[package]]
-name = "moonproof-node-client"
-version = "0.1.0"
-dependencies = [
- "async-trait",
- "futures",
- "hex",
- "moonproof-test-fixtures",
- "subxt",
- "thiserror 2.0.18",
- "tokio",
- "tracing",
  "url",
 ]
 
@@ -5760,7 +5760,7 @@ dependencies = [
  "midnight-transient-crypto",
  "midnight-zswap",
  "moonproof-config",
- "moonproof-host",
+ "moonproof-contracts",
  "moonproof-keystore",
  "moonproof-node-client",
  "moonproof-runtime",
@@ -5794,7 +5794,7 @@ dependencies = [
  "midnight-storage",
  "midnight-transient-crypto",
  "midnight-zswap",
- "moonproof-host",
+ "moonproof-contracts",
  "moonproof-runtime",
  "moonproof-runtime-ir",
  "rand 0.8.6",
@@ -5901,8 +5901,8 @@ dependencies = [
  "midnight-serialize",
  "midnight-transient-crypto",
  "midnight-zswap",
+ "moonproof-contracts",
  "moonproof-dapp-bridge",
- "moonproof-host",
  "moonproof-indexer-client",
  "moonproof-keystore",
  "moonproof-node-client",

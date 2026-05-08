@@ -1,9 +1,9 @@
 [package]
-name = "moonproof-node-bindings"
+name = "moonproof-node-contracts-bindings"
 version = "0.1.0"
 authors = ["sashoush"]
 edition = "2024"
-description = "NAPI bindings for moonproof's Node-side host orchestration — providers, callbacks, deploy/call/maintenance lifecycle, submission. Browser path lives in @moonproof/runtime."
+description = "NAPI bindings for moonproof's contract orchestration — providers, callbacks, deploy/call/maintenance lifecycle, submission. Browser path lives in @moonproof/runtime."
 license = "MIT"
 
 [lib]
@@ -17,7 +17,7 @@ napi-derive = { version = "3.0.0", default-features = false, features = ["type-d
 # maintenance) + provider adapters. Runtime concepts (IR exec, value
 # marshaling, ledger reads) live in `@moonproof/runtime` /
 # `moonproof-runtime-bindings` and are NOT pulled in here.
-moonproof-host = { workspace = true }
+moonproof-contracts = { workspace = true }
 moonproof-prover = { workspace = true }
 moonproof-runtime = { workspace = true }
 moonproof-runtime-ir = { workspace = true }

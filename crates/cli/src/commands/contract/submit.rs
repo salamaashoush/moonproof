@@ -20,8 +20,8 @@ use std::io::Read;
 use std::path::Path;
 
 use anyhow::{anyhow, Context, Result};
-use moonproof_host::providers::{HasMidnight, HasPublicData, HasWallet};
-use moonproof_host::tx_phase::{FinalizedTx, ProvenTx};
+use moonproof_contracts::providers::{HasMidnight, HasPublicData, HasWallet};
+use moonproof_contracts::tx_phase::{FinalizedTx, ProvenTx};
 
 use crate::cli::{ContractSubmitArgs, SubmitStage};
 use crate::commands::deploy;

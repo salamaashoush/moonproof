@@ -7,9 +7,9 @@ use anyhow::{anyhow, bail, Context, Result};
 use midnight_base_crypto::hash::HashOutput;
 use midnight_coin_structure::contract::ContractAddress;
 use moonproof_codegen_core::load_typed_contract_ir;
-use moonproof_host::query_full;
+use moonproof_contracts::query_full;
 use moonproof_runtime::ledger;
-use moonproof_host::providers::{
+use moonproof_contracts::providers::{
     ErasedProviders, FileSystemZkConfigProvider, InMemoryPrivateStateProvider,
     IndexerPublicDataProvider,
 };
@@ -262,9 +262,9 @@ fn parse_address(s: &str) -> Result<ContractAddress> {
 // The read path doesn't sign / submit — we satisfy the
 // ContractProviders trait bounds with bail-on-call stubs.
 
-fn unused_proof_provider() -> Arc<dyn moonproof_host::providers::ProofProvider> {
-    use moonproof_host::providers::{ProofProvider, ProveTxConfig};
-    use moonproof_host::tx_phase::{ProvenTx, UnprovenTx};
+fn unused_proof_provider() -> Arc<dyn moonproof_contracts::providers::ProofProvider> {
+    use moonproof_contracts::providers::{ProofProvider, ProveTxConfig};
+    use moonproof_contracts::tx_phase::{ProvenTx, UnprovenTx};
     #[derive(Debug)]
     struct Stub;
     #[async_trait::async_trait]
@@ -273,8 +273,8 @@ fn unused_proof_provider() -> Arc<dyn moonproof_host::providers::ProofProvider> 
             &self,
             _: UnprovenTx,
             _: &ProveTxConfig,
-        ) -> moonproof_host::Result<ProvenTx> {
-            Err(moonproof_host::ContractRuntimeError::Provider {
+        ) -> moonproof_contracts::Result<ProvenTx> {
+            Err(moonproof_contracts::ContractRuntimeError::Provider {
                 provider: "read",
                 message: "proof provider unused on the read path".into(),
             })
@@ -283,10 +283,10 @@ fn unused_proof_provider() -> Arc<dyn moonproof_host::providers::ProofProvider> 
     Arc::new(Stub)
 }
 
-fn unused_wallet_provider() -> Arc<dyn moonproof_host::providers::WalletProvider> {
-    use moonproof_host::providers::WalletProvider;
-    use moonproof_host::tx_phase::{FinalizedTx, ProvenTx};
-    use moonproof_host::types::{CoinPublicKey, EncPublicKey};
+fn unused_wallet_provider() -> Arc<dyn moonproof_contracts::providers::WalletProvider> {
+    use moonproof_contracts::providers::WalletProvider;
+    use moonproof_contracts::tx_phase::{FinalizedTx, ProvenTx};
+    use moonproof_contracts::types::{CoinPublicKey, EncPublicKey};
     #[derive(Debug)]
     struct Stub;
     #[async_trait::async_trait]
@@ -295,8 +295,8 @@ fn unused_wallet_provider() -> Arc<dyn moonproof_host::providers::WalletProvider
             &self,
             _: ProvenTx,
             _: Option<i64>,
-        ) -> moonproof_host::Result<FinalizedTx> {
-            Err(moonproof_host::ContractRuntimeError::Provider {
+        ) -> moonproof_contracts::Result<FinalizedTx> {
+            Err(moonproof_contracts::ContractRuntimeError::Provider {
                 provider: "read",
                 message: "wallet provider unused on the read path".into(),
             })
@@ -311,16 +311,16 @@ fn unused_wallet_provider() -> Arc<dyn moonproof_host::providers::WalletProvider
     Arc::new(Stub)
 }
 
-fn unused_midnight_provider() -> Arc<dyn moonproof_host::providers::MidnightProvider> {
-    use moonproof_host::providers::MidnightProvider;
-    use moonproof_host::tx_phase::FinalizedTx;
-    use moonproof_host::types::TransactionId;
+fn unused_midnight_provider() -> Arc<dyn moonproof_contracts::providers::MidnightProvider> {
+    use moonproof_contracts::providers::MidnightProvider;
+    use moonproof_contracts::tx_phase::FinalizedTx;
+    use moonproof_contracts::types::TransactionId;
     #[derive(Debug)]
     struct Stub;
     #[async_trait::async_trait]
     impl MidnightProvider for Stub {
-        async fn submit_tx(&self, _: FinalizedTx) -> moonproof_host::Result<TransactionId> {
-            Err(moonproof_host::ContractRuntimeError::Provider {
+        async fn submit_tx(&self, _: FinalizedTx) -> moonproof_contracts::Result<TransactionId> {
+            Err(moonproof_contracts::ContractRuntimeError::Provider {
                 provider: "read",
                 message: "midnight provider unused on the read path".into(),
             })

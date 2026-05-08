@@ -19,10 +19,10 @@ use std::sync::Arc;
 
 use midnight_base_crypto::time::Timestamp;
 use midnight_coin_structure::contract::ContractAddress;
-use moonproof_host::contract::{
+use moonproof_contracts::contract::{
     deploy_contract, find_deployed_contract, DeployOptions, FindDeployedContractOptions,
 };
-use moonproof_host::tx_interfaces::{CallOptions, ContractCalls};
+use moonproof_contracts::tx_interfaces::{CallOptions, ContractCalls};
 use moonproof_runtime::witnesses::WitnessResult;
 use moonproof_runtime::{IrExecutable, Witnesses as DriverWitnesses};
 use moonproof_runtime_ir::{RuntimeIr, RuntimeValue};
@@ -240,7 +240,7 @@ pub struct CallFromIrOptions {
 /// path. Use [`Self::call`] to invoke a circuit.
 ///
 /// Holds the contract address + an `Arc<ContractCalls<...>>` rather
-/// than the full [`Contract`](moonproof_host::Contract) so the handle's
+/// than the full [`Contract`](moonproof_contracts::Contract) so the handle's
 /// async methods don't need to lock the underlying state across an
 /// `.await` (avoiding the `MutexGuard: !Send` constraint UniFFI's
 /// async runtime imposes).
@@ -329,7 +329,7 @@ pub struct CallFromIrResult {
 }
 
 impl CallFromIrResult {
-    fn from_rust(v: moonproof_host::FinalizedCallTxData) -> Self {
+    fn from_rust(v: moonproof_contracts::FinalizedCallTxData) -> Self {
         let finalized = FinalizedTxData::from(v.finalized);
         let result_jv: JsonValue = v.result.private.result.clone().into();
         let circuit_return_value_json =
@@ -404,8 +404,8 @@ pub async fn deploy_from_ir(
 
     let contract_address = *deployed.contract_address();
     let calls = match deployed {
-        moonproof_host::Contract::Deployed { calls, .. }
-        | moonproof_host::Contract::Found { calls, .. } => calls,
+        moonproof_contracts::Contract::Deployed { calls, .. }
+        | moonproof_contracts::Contract::Found { calls, .. } => calls,
     };
     Ok(Arc::new(DeployedFromIr {
         contract_address,
@@ -461,8 +461,8 @@ pub async fn find_deployed_from_ir(
 
     let contract_address = *found.contract_address();
     let calls = match found {
-        moonproof_host::Contract::Deployed { calls, .. }
-        | moonproof_host::Contract::Found { calls, .. } => calls,
+        moonproof_contracts::Contract::Deployed { calls, .. }
+        | moonproof_contracts::Contract::Found { calls, .. } => calls,
     };
     Ok(Arc::new(DeployedFromIr {
         contract_address,

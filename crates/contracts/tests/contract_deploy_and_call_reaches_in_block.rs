@@ -25,16 +25,16 @@ use moonproof_indexer_client::{
 };
 use moonproof_node_client::{Config as NodeClientConfig, PolkadotNodeClient};
 use moonproof_prover::{EngineProvingProvider, ProverEngine};
-use moonproof_host::contract::{deploy_contract, DeployOptions};
-use moonproof_host::fee_balancing::FeeBalancingConfig;
-use moonproof_host::providers::{
+use moonproof_contracts::contract::{deploy_contract, DeployOptions};
+use moonproof_contracts::fee_balancing::FeeBalancingConfig;
+use moonproof_contracts::providers::{
     ErasedProviders, FacadeWalletProvider, FileSystemZkConfigProvider,
     InMemoryPrivateStateProvider, InProcessProofProvider, IndexerPublicDataProvider,
     NodeClientMidnightProvider,
 };
-use moonproof_host::tx_interfaces::CallOptions;
+use moonproof_contracts::tx_interfaces::CallOptions;
 use moonproof_runtime::types::{CircuitId, CoinPublicKey, EncPublicKey};
-use moonproof_host::TxStatus;
+use moonproof_contracts::TxStatus;
 use moonproof_runtime::{IrExecutable, NoWitnesses};
 use moonproof_test_fixtures::require_local_dev;
 use moonproof_wallet::shielded::ShieldedState;
@@ -141,7 +141,7 @@ async fn contract_deploy_and_call_reaches_in_block() {
             .build(),
     );
 
-    use moonproof_host::providers::ZkConfigProvider;
+    use moonproof_contracts::providers::ZkConfigProvider;
     let counter_vk = zk_config
         .get_verifier_key(&CircuitId::new("increment"))
         .await
@@ -236,7 +236,7 @@ async fn contract_deploy_and_call_reaches_in_block() {
         call_result.finalized.block_height,
     );
 
-    use moonproof_host::providers::PublicDataProvider;
+    use moonproof_contracts::providers::PublicDataProvider;
     let post_call_state = public_data
         .query_contract_state(&deployed.contract_address(), None)
         .await

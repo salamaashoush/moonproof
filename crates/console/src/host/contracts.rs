@@ -19,13 +19,13 @@ use std::time::Duration;
 use anyhow::{anyhow, bail, Context as _, Result};
 use moonproof_codegen_core::load_typed_contract_ir;
 use moonproof_prover::{EngineProvingProvider, ProverEngine};
-use moonproof_host::providers::{
+use moonproof_contracts::providers::{
     ErasedProviders, FacadeWalletProvider, FileSystemZkConfigProvider, InProcessProofProvider,
     IndexerPublicDataProvider, NodeClientMidnightProvider, ZkConfigProvider,
 };
-use moonproof_host::types::{CircuitId, CoinPublicKey, EncPublicKey};
+use moonproof_contracts::types::{CircuitId, CoinPublicKey, EncPublicKey};
 use moonproof_runtime::witnesses::Witnesses;
-use moonproof_host::{deploy_contract, DeployOptions, FeeBalancingConfig};
+use moonproof_contracts::{deploy_contract, DeployOptions, FeeBalancingConfig};
 use moonproof_runtime::{IrExecutable, NoWitnesses};
 use moonproof_session::deployments::{
     self, DeploymentEntry, JournalEntry, JournalState,
@@ -477,9 +477,9 @@ fn build_inspect<'js>(ctx: &Ctx<'js>) -> Result<Function<'js>> {
 fn build_verify<'js>(ctx: &Ctx<'js>, session: ReplSession) -> Result<Function<'js>> {
     use midnight_base_crypto::hash::HashOutput;
     use midnight_coin_structure::contract::ContractAddress;
-    use moonproof_host::verify_contract_state;
-    use moonproof_host::providers::{PublicDataProvider, ZkConfigProvider};
-    use moonproof_host::types::{CircuitId, VerifierKey};
+    use moonproof_contracts::verify_contract_state;
+    use moonproof_contracts::providers::{PublicDataProvider, ZkConfigProvider};
+    use moonproof_contracts::types::{CircuitId, VerifierKey};
 
     Ok(Function::new(
         ctx.clone(),
@@ -1013,7 +1013,7 @@ fn deploy_handle(
 fn persist_deployment_cache(
     session: &crate::session::ReplSession,
     ir_entry: &crate::session::IrEntry,
-    deployed: &moonproof_host::Contract<DynamicWitnesses>,
+    deployed: &moonproof_contracts::Contract<DynamicWitnesses>,
 ) -> Result<()> {
     let net = session.ensure_network()?;
     let cfg = moonproof_config::resolver::resolve()
@@ -1120,7 +1120,7 @@ fn build_providers_for_ir(
 
     let session_handle = session.ensure_wallet()?;
     let private_state = Arc::new(
-        moonproof_host::providers::InMemoryPrivateStateProvider::new(),
+        moonproof_contracts::providers::InMemoryPrivateStateProvider::new(),
     );
     let public_data = Arc::new(
         IndexerPublicDataProvider::new(&session_handle.network.indexer_http)

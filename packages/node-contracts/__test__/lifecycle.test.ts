@@ -39,7 +39,7 @@ const RUNTIME_IR = new Uint8Array(
   readFileSync(join(FIXTURE_DIR, "runtime-ir.cbor")),
 );
 
-describe("@moonproof/node lifecycle", () => {
+describe("@moonproof/node-contracts lifecycle", () => {
   test("deploy → call → read against `moonproof dev`", async () => {
     if (!process.env.MOONPROOF_LIVE) {
       // Live-only test. Skip when the dev stack isn't running.

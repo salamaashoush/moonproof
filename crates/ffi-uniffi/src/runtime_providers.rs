@@ -26,9 +26,9 @@ use midnight_coin_structure::contract::ContractAddress;
 use midnight_onchain_runtime::state::ContractState;
 use midnight_serialize::{tagged_deserialize, tagged_serialize};
 use midnight_storage::db::InMemoryDB;
-use moonproof_host::error::{ContractRuntimeError, Result as RuntimeResult};
-use moonproof_host::providers as rt;
-use moonproof_host::providers::{
+use moonproof_contracts::error::{ContractRuntimeError, Result as RuntimeResult};
+use moonproof_contracts::providers as rt;
+use moonproof_contracts::providers::{
     public_data::ZSwapAndContractState as RustZSwapAndContractState,
     ErasedProviders as RustContractProviders,
     ExportPrivateStatesOptions as RustExportPrivateStatesOptions,
@@ -38,7 +38,7 @@ use moonproof_host::providers::{
     PrivateStateExport as RustPrivateStateExport, ProveTxConfig as RustProveTxConfig,
     SigningKeyExport as RustSigningKeyExport,
 };
-use moonproof_host::types::{
+use moonproof_contracts::types::{
     CoinPublicKey as RustCoinPublicKey, EncPublicKey as RustEncPublicKey,
 };
 
@@ -66,7 +66,7 @@ use crate::runtime::{
 /// [`ProofProviderDelegate::prove_tx`]'s input.
 #[derive(uniffi::Object)]
 pub struct UnprovenTx {
-    pub(crate) inner: moonproof_host::tx_phase::UnprovenTx,
+    pub(crate) inner: moonproof_contracts::tx_phase::UnprovenTx,
 }
 
 #[uniffi::export]
@@ -75,7 +75,7 @@ impl UnprovenTx {
     /// shape compactc / proof-server already speak.
     #[uniffi::constructor]
     pub fn from_bytes(bytes: Vec<u8>) -> Result<Arc<Self>, RuntimeError> {
-        let inner = moonproof_host::tx_phase::UnprovenTx::from_tagged_bytes(&bytes)
+        let inner = moonproof_contracts::tx_phase::UnprovenTx::from_tagged_bytes(&bytes)
             .map_err(RuntimeError::from)?;
         Ok(Arc::new(Self { inner }))
     }
@@ -88,11 +88,11 @@ impl UnprovenTx {
 }
 
 impl UnprovenTx {
-    pub(crate) fn from_runtime(tx: moonproof_host::tx_phase::UnprovenTx) -> Arc<Self> {
+    pub(crate) fn from_runtime(tx: moonproof_contracts::tx_phase::UnprovenTx) -> Arc<Self> {
         Arc::new(Self { inner: tx })
     }
 
-    pub(crate) fn into_runtime(self: Arc<Self>) -> moonproof_host::tx_phase::UnprovenTx {
+    pub(crate) fn into_runtime(self: Arc<Self>) -> moonproof_contracts::tx_phase::UnprovenTx {
         match Arc::try_unwrap(self) {
             Ok(h) => h.inner,
             Err(arc) => arc.inner.clone(),
@@ -105,7 +105,7 @@ impl UnprovenTx {
 /// output.
 #[derive(uniffi::Object)]
 pub struct ProvenTx {
-    pub(crate) inner: moonproof_host::tx_phase::ProvenTx,
+    pub(crate) inner: moonproof_contracts::tx_phase::ProvenTx,
 }
 
 #[uniffi::export]
@@ -113,7 +113,7 @@ impl ProvenTx {
     /// Reconstruct from tagged-serialised bytes.
     #[uniffi::constructor]
     pub fn from_bytes(bytes: Vec<u8>) -> Result<Arc<Self>, RuntimeError> {
-        let inner = moonproof_host::tx_phase::ProvenTx::from_tagged_bytes(&bytes)
+        let inner = moonproof_contracts::tx_phase::ProvenTx::from_tagged_bytes(&bytes)
             .map_err(RuntimeError::from)?;
         Ok(Arc::new(Self { inner }))
     }
@@ -125,11 +125,11 @@ impl ProvenTx {
 }
 
 impl ProvenTx {
-    pub(crate) fn from_runtime(tx: moonproof_host::tx_phase::ProvenTx) -> Arc<Self> {
+    pub(crate) fn from_runtime(tx: moonproof_contracts::tx_phase::ProvenTx) -> Arc<Self> {
         Arc::new(Self { inner: tx })
     }
 
-    pub(crate) fn into_runtime(self: Arc<Self>) -> moonproof_host::tx_phase::ProvenTx {
+    pub(crate) fn into_runtime(self: Arc<Self>) -> moonproof_contracts::tx_phase::ProvenTx {
         match Arc::try_unwrap(self) {
             Ok(h) => h.inner,
             Err(arc) => arc.inner.clone(),
@@ -142,7 +142,7 @@ impl ProvenTx {
 /// output.
 #[derive(uniffi::Object)]
 pub struct FinalizedTx {
-    pub(crate) inner: moonproof_host::tx_phase::FinalizedTx,
+    pub(crate) inner: moonproof_contracts::tx_phase::FinalizedTx,
 }
 
 #[uniffi::export]
@@ -150,7 +150,7 @@ impl FinalizedTx {
     /// Reconstruct from tagged-serialised bytes.
     #[uniffi::constructor]
     pub fn from_bytes(bytes: Vec<u8>) -> Result<Arc<Self>, RuntimeError> {
-        let inner = moonproof_host::tx_phase::FinalizedTx::from_tagged_bytes(&bytes)
+        let inner = moonproof_contracts::tx_phase::FinalizedTx::from_tagged_bytes(&bytes)
             .map_err(RuntimeError::from)?;
         Ok(Arc::new(Self { inner }))
     }
@@ -162,11 +162,11 @@ impl FinalizedTx {
 }
 
 impl FinalizedTx {
-    pub(crate) fn from_runtime(tx: moonproof_host::tx_phase::FinalizedTx) -> Arc<Self> {
+    pub(crate) fn from_runtime(tx: moonproof_contracts::tx_phase::FinalizedTx) -> Arc<Self> {
         Arc::new(Self { inner: tx })
     }
 
-    pub(crate) fn into_runtime(self: Arc<Self>) -> moonproof_host::tx_phase::FinalizedTx {
+    pub(crate) fn into_runtime(self: Arc<Self>) -> moonproof_contracts::tx_phase::FinalizedTx {
         match Arc::try_unwrap(self) {
             Ok(h) => h.inner,
             Err(arc) => arc.inner.clone(),
@@ -555,7 +555,7 @@ impl std::fmt::Debug for ZkConfigProviderAdapter {
 }
 
 #[async_trait]
-impl moonproof_host::providers::ZkConfigProvider for ZkConfigProviderAdapter {
+impl moonproof_contracts::providers::ZkConfigProvider for ZkConfigProviderAdapter {
     async fn get_zkir(
         &self,
         circuit_id: &moonproof_runtime::CircuitId,
@@ -620,12 +620,12 @@ impl std::fmt::Debug for ProofProviderAdapter {
 }
 
 #[async_trait]
-impl moonproof_host::providers::ProofProvider for ProofProviderAdapter {
+impl moonproof_contracts::providers::ProofProvider for ProofProviderAdapter {
     async fn prove_tx(
         &self,
-        tx: moonproof_host::tx_phase::UnprovenTx,
+        tx: moonproof_contracts::tx_phase::UnprovenTx,
         config: &RustProveTxConfig,
-    ) -> RuntimeResult<moonproof_host::tx_phase::ProvenTx> {
+    ) -> RuntimeResult<moonproof_contracts::tx_phase::ProvenTx> {
         let cfg = ProveTxConfig::from(config);
         let handle = UnprovenTx::from_runtime(tx);
         let proven = into_runtime(self.inner.prove_tx(handle, cfg).await)?;
@@ -664,10 +664,10 @@ impl std::fmt::Debug for MidnightProviderAdapter {
 }
 
 #[async_trait]
-impl moonproof_host::providers::MidnightProvider for MidnightProviderAdapter {
+impl moonproof_contracts::providers::MidnightProvider for MidnightProviderAdapter {
     async fn submit_tx(
         &self,
-        tx: moonproof_host::tx_phase::FinalizedTx,
+        tx: moonproof_contracts::tx_phase::FinalizedTx,
     ) -> RuntimeResult<moonproof_runtime::TransactionId> {
         let handle = FinalizedTx::from_runtime(tx);
         let id = into_runtime(self.inner.submit_tx(handle).await)?;
@@ -725,12 +725,12 @@ impl std::fmt::Debug for WalletProviderAdapter {
 }
 
 #[async_trait]
-impl moonproof_host::providers::WalletProvider for WalletProviderAdapter {
+impl moonproof_contracts::providers::WalletProvider for WalletProviderAdapter {
     async fn balance_tx(
         &self,
-        tx: moonproof_host::tx_phase::ProvenTx,
+        tx: moonproof_contracts::tx_phase::ProvenTx,
         ttl_ms: Option<i64>,
-    ) -> RuntimeResult<moonproof_host::tx_phase::FinalizedTx> {
+    ) -> RuntimeResult<moonproof_contracts::tx_phase::FinalizedTx> {
         let handle = ProvenTx::from_runtime(tx);
         let finalized = into_runtime(self.inner.balance_tx(handle, ttl_ms).await)?;
         Ok(finalized.into_runtime())
@@ -808,7 +808,7 @@ impl std::fmt::Debug for PrivateStateProviderAdapter {
 }
 
 #[async_trait]
-impl moonproof_host::providers::PrivateStateProvider for PrivateStateProviderAdapter {
+impl moonproof_contracts::providers::PrivateStateProvider for PrivateStateProviderAdapter {
     async fn set_contract_address(&self, address: &ContractAddress) -> RuntimeResult<()> {
         let bytes = ContractAddressBytes::from_rust(address)?;
         into_runtime(self.inner.set_contract_address(bytes).await)
@@ -904,7 +904,7 @@ impl moonproof_host::providers::PrivateStateProvider for PrivateStateProviderAda
 
     async fn export_signing_keys(
         &self,
-        options: &moonproof_host::providers::private_state::ExportSigningKeysOptions,
+        options: &moonproof_contracts::providers::private_state::ExportSigningKeysOptions,
     ) -> RuntimeResult<RustSigningKeyExport> {
         let opts = ExportPrivateStatesOptions {
             password: options.password.clone(),
@@ -917,8 +917,8 @@ impl moonproof_host::providers::PrivateStateProvider for PrivateStateProviderAda
     async fn import_signing_keys(
         &self,
         export: &RustSigningKeyExport,
-        options: &moonproof_host::providers::private_state::ImportSigningKeysOptions,
-    ) -> RuntimeResult<moonproof_host::providers::private_state::ImportSigningKeysResult> {
+        options: &moonproof_contracts::providers::private_state::ImportSigningKeysOptions,
+    ) -> RuntimeResult<moonproof_contracts::providers::private_state::ImportSigningKeysResult> {
         let exp = SigningKeyExport::from(export.clone());
         let opts = ImportPrivateStatesOptions {
             password: options.password.clone(),
@@ -927,7 +927,7 @@ impl moonproof_host::providers::PrivateStateProvider for PrivateStateProviderAda
         };
         let res = into_runtime(self.inner.import_signing_keys(exp, opts).await)?;
         Ok(
-            moonproof_host::providers::private_state::ImportSigningKeysResult {
+            moonproof_contracts::providers::private_state::ImportSigningKeysResult {
                 imported: res.imported as usize,
                 skipped: res.skipped as usize,
                 overwritten: res.overwritten as usize,
@@ -1005,25 +1005,25 @@ impl std::fmt::Debug for PublicDataProviderAdapter {
 }
 
 fn map_query_at(
-    at: Option<&moonproof_host::ContractStateQueryAt>,
+    at: Option<&moonproof_contracts::ContractStateQueryAt>,
 ) -> Option<ContractStateQueryAt> {
     at.cloned().map(|v| match v {
-        moonproof_host::ContractStateQueryAt::BlockHeight(h) => {
+        moonproof_contracts::ContractStateQueryAt::BlockHeight(h) => {
             ContractStateQueryAt::BlockHeight { height: h }
         }
-        moonproof_host::ContractStateQueryAt::BlockHash(h) => {
+        moonproof_contracts::ContractStateQueryAt::BlockHash(h) => {
             ContractStateQueryAt::BlockHashAt { hash: h.into() }
         }
     })
 }
 
-fn unshielded_balances_to_ffi(v: moonproof_host::UnshieldedBalances) -> Vec<UnshieldedBalance> {
+fn unshielded_balances_to_ffi(v: moonproof_contracts::UnshieldedBalances) -> Vec<UnshieldedBalance> {
     v.into_iter().map(|b| UnshieldedBalance::from(b)).collect()
 }
 
 fn unshielded_balances_from_ffi(
     v: Vec<UnshieldedBalance>,
-) -> RuntimeResult<moonproof_host::UnshieldedBalances> {
+) -> RuntimeResult<moonproof_contracts::UnshieldedBalances> {
     v.into_iter()
         .map(|b| {
             let bal = b
@@ -1047,7 +1047,7 @@ fn unshielded_balances_from_ffi(
                     ),
                 }
             })?;
-            Ok(moonproof_host::UnshieldedBalance {
+            Ok(moonproof_contracts::UnshieldedBalance {
                 balance: bal,
                 token_type: token_arr,
             })
@@ -1055,7 +1055,7 @@ fn unshielded_balances_from_ffi(
         .collect()
 }
 
-fn finalized_to_rust(v: FinalizedTxData) -> RuntimeResult<moonproof_host::FinalizedTxData> {
+fn finalized_to_rust(v: FinalizedTxData) -> RuntimeResult<moonproof_contracts::FinalizedTxData> {
     use std::collections::BTreeMap;
     let segment_status_map = match v.segment_status_map {
         None => None,
@@ -1072,9 +1072,9 @@ fn finalized_to_rust(v: FinalizedTxData) -> RuntimeResult<moonproof_host::Finali
                     })?;
                 let status = match v {
                     crate::runtime::SegmentStatus::Success => {
-                        moonproof_host::SegmentStatus::Success
+                        moonproof_contracts::SegmentStatus::Success
                     }
-                    crate::runtime::SegmentStatus::Fail => moonproof_host::SegmentStatus::Fail,
+                    crate::runtime::SegmentStatus::Fail => moonproof_contracts::SegmentStatus::Fail,
                 };
                 out.insert(id, status);
             }
@@ -1082,11 +1082,11 @@ fn finalized_to_rust(v: FinalizedTxData) -> RuntimeResult<moonproof_host::Finali
         }
     };
     let status = match v.status {
-        crate::runtime::TxStatus::FailEntirely => moonproof_host::TxStatus::FailEntirely,
-        crate::runtime::TxStatus::FailFallible => moonproof_host::TxStatus::FailFallible,
-        crate::runtime::TxStatus::SucceedEntirely => moonproof_host::TxStatus::SucceedEntirely,
+        crate::runtime::TxStatus::FailEntirely => moonproof_contracts::TxStatus::FailEntirely,
+        crate::runtime::TxStatus::FailFallible => moonproof_contracts::TxStatus::FailFallible,
+        crate::runtime::TxStatus::SucceedEntirely => moonproof_contracts::TxStatus::SucceedEntirely,
     };
-    Ok(moonproof_host::FinalizedTxData {
+    Ok(moonproof_contracts::FinalizedTxData {
         tx_id: v.tx_id.into(),
         identifiers: v.identifiers.into_iter().map(Into::into).collect(),
         tx_hash: v.tx_hash.into(),
@@ -1098,21 +1098,21 @@ fn finalized_to_rust(v: FinalizedTxData) -> RuntimeResult<moonproof_host::Finali
         protocol_version: moonproof_wallet::ProtocolVersion(v.protocol_version),
         status,
         segment_status_map,
-        fees: moonproof_host::Fees {
+        fees: moonproof_contracts::Fees {
             paid_fees: v.fees.paid_fees,
             estimated_fees: v.fees.estimated_fees,
         },
-        unshielded: moonproof_host::UnshieldedUtxos::default(),
+        unshielded: moonproof_contracts::UnshieldedUtxos::default(),
         tx_bytes: v.tx_bytes,
     })
 }
 
 #[async_trait]
-impl moonproof_host::providers::PublicDataProvider for PublicDataProviderAdapter {
+impl moonproof_contracts::providers::PublicDataProvider for PublicDataProviderAdapter {
     async fn query_contract_state(
         &self,
         address: &ContractAddress,
-        at: Option<moonproof_host::ContractStateQueryAt>,
+        at: Option<moonproof_contracts::ContractStateQueryAt>,
     ) -> RuntimeResult<Option<ContractState<InMemoryDB>>> {
         let addr = ContractAddressBytes::from_rust(address)?;
         let res = into_runtime(
@@ -1129,7 +1129,7 @@ impl moonproof_host::providers::PublicDataProvider for PublicDataProviderAdapter
     async fn query_zswap_and_contract_state(
         &self,
         address: &ContractAddress,
-        at: Option<moonproof_host::ContractStateQueryAt>,
+        at: Option<moonproof_contracts::ContractStateQueryAt>,
     ) -> RuntimeResult<Option<RustZSwapAndContractState>> {
         let addr = ContractAddressBytes::from_rust(address)?;
         let res = into_runtime(
@@ -1162,8 +1162,8 @@ impl moonproof_host::providers::PublicDataProvider for PublicDataProviderAdapter
     async fn query_unshielded_balances(
         &self,
         address: &ContractAddress,
-        at: Option<moonproof_host::ContractStateQueryAt>,
-    ) -> RuntimeResult<Option<moonproof_host::UnshieldedBalances>> {
+        at: Option<moonproof_contracts::ContractStateQueryAt>,
+    ) -> RuntimeResult<Option<moonproof_contracts::UnshieldedBalances>> {
         let addr = ContractAddressBytes::from_rust(address)?;
         let res = into_runtime(
             self.inner
@@ -1179,7 +1179,7 @@ impl moonproof_host::providers::PublicDataProvider for PublicDataProviderAdapter
     async fn watch_for_deploy_tx_data(
         &self,
         address: &ContractAddress,
-    ) -> RuntimeResult<moonproof_host::FinalizedTxData> {
+    ) -> RuntimeResult<moonproof_contracts::FinalizedTxData> {
         let addr = ContractAddressBytes::from_rust(address)?;
         let res = into_runtime(self.inner.watch_for_deploy_tx_data(addr).await)?;
         finalized_to_rust(res)
@@ -1188,7 +1188,7 @@ impl moonproof_host::providers::PublicDataProvider for PublicDataProviderAdapter
     async fn watch_for_tx_data(
         &self,
         tx_id: &moonproof_runtime::TransactionId,
-    ) -> RuntimeResult<moonproof_host::FinalizedTxData> {
+    ) -> RuntimeResult<moonproof_contracts::FinalizedTxData> {
         let res = into_runtime(self.inner.watch_for_tx_data(tx_id.clone().into()).await)?;
         finalized_to_rust(res)
     }
@@ -1205,7 +1205,7 @@ impl moonproof_host::providers::PublicDataProvider for PublicDataProviderAdapter
     async fn watch_for_unshielded_balances(
         &self,
         address: &ContractAddress,
-    ) -> RuntimeResult<moonproof_host::UnshieldedBalances> {
+    ) -> RuntimeResult<moonproof_contracts::UnshieldedBalances> {
         let addr = ContractAddressBytes::from_rust(address)?;
         let res = into_runtime(self.inner.watch_for_unshielded_balances(addr).await)?;
         unshielded_balances_from_ffi(res)
@@ -1214,9 +1214,9 @@ impl moonproof_host::providers::PublicDataProvider for PublicDataProviderAdapter
     async fn contract_state_stream(
         &self,
         _address: &ContractAddress,
-        _start: moonproof_host::ContractStateStreamStart,
+        _start: moonproof_contracts::ContractStateStreamStart,
     ) -> RuntimeResult<
-        moonproof_host::providers::public_data::PublicDataStream<ContractState<InMemoryDB>>,
+        moonproof_contracts::providers::public_data::PublicDataStream<ContractState<InMemoryDB>>,
     > {
         Err(ContractRuntimeError::Provider {
             provider: "PublicDataProviderDelegate",
@@ -1230,10 +1230,10 @@ impl moonproof_host::providers::PublicDataProvider for PublicDataProviderAdapter
     async fn unshielded_balances_stream(
         &self,
         _address: &ContractAddress,
-        _start: moonproof_host::ContractStateStreamStart,
+        _start: moonproof_contracts::ContractStateStreamStart,
     ) -> RuntimeResult<
-        moonproof_host::providers::public_data::PublicDataStream<
-            moonproof_host::UnshieldedBalances,
+        moonproof_contracts::providers::public_data::PublicDataStream<
+            moonproof_contracts::UnshieldedBalances,
         >,
     > {
         Err(ContractRuntimeError::Provider {
@@ -1269,7 +1269,7 @@ use crate::prover::Prover;
 /// connector).
 #[derive(uniffi::Object)]
 pub struct ProofProvider {
-    pub(crate) inner: Arc<dyn moonproof_host::providers::ProofProvider>,
+    pub(crate) inner: Arc<dyn moonproof_contracts::providers::ProofProvider>,
 }
 
 #[uniffi::export]
@@ -1315,7 +1315,7 @@ impl ProofProvider {
 /// Wallet provider — balances proven txs + exposes Zswap public keys.
 #[derive(uniffi::Object)]
 pub struct WalletProvider {
-    pub(crate) inner: Arc<dyn moonproof_host::providers::WalletProvider>,
+    pub(crate) inner: Arc<dyn moonproof_contracts::providers::WalletProvider>,
 }
 
 #[uniffi::export]
@@ -1362,13 +1362,13 @@ impl WalletProvider {
 
     /// Caller's Zswap coin public key (32 bytes).
     pub fn coin_public_key(&self) -> CoinPublicKey {
-        use moonproof_host::providers::WalletProvider;
+        use moonproof_contracts::providers::WalletProvider;
         self.inner.coin_public_key().into()
     }
 
     /// Caller's Zswap encryption public key (32 bytes).
     pub fn encryption_public_key(&self) -> EncPublicKey {
-        use moonproof_host::providers::WalletProvider;
+        use moonproof_contracts::providers::WalletProvider;
         self.inner.encryption_public_key().into()
     }
 }
@@ -1376,7 +1376,7 @@ impl WalletProvider {
 /// Midnight node tx-submission provider.
 #[derive(uniffi::Object)]
 pub struct MidnightProvider {
-    pub(crate) inner: Arc<dyn moonproof_host::providers::MidnightProvider>,
+    pub(crate) inner: Arc<dyn moonproof_contracts::providers::MidnightProvider>,
 }
 
 #[uniffi::export]
@@ -1420,7 +1420,7 @@ impl MidnightProvider {
 /// Public-data provider — read-only chain queries + watch helpers.
 #[derive(uniffi::Object)]
 pub struct PublicDataProvider {
-    pub(crate) inner: Arc<dyn moonproof_host::providers::PublicDataProvider>,
+    pub(crate) inner: Arc<dyn moonproof_contracts::providers::PublicDataProvider>,
 }
 
 #[uniffi::export]
@@ -1469,7 +1469,7 @@ impl PublicDataProvider {
 /// Per-`PrivateStateId` state + per-contract-address signing-key store.
 #[derive(uniffi::Object)]
 pub struct PrivateStateProvider {
-    pub(crate) inner: Arc<dyn moonproof_host::providers::PrivateStateProvider>,
+    pub(crate) inner: Arc<dyn moonproof_contracts::providers::PrivateStateProvider>,
 }
 
 #[uniffi::export]
@@ -1497,7 +1497,7 @@ impl PrivateStateProvider {
 /// verifier key) per circuit id.
 #[derive(uniffi::Object)]
 pub struct ZkConfigProvider {
-    pub(crate) inner: Arc<dyn moonproof_host::providers::ZkConfigProvider>,
+    pub(crate) inner: Arc<dyn moonproof_contracts::providers::ZkConfigProvider>,
 }
 
 #[uniffi::export]
@@ -1526,7 +1526,7 @@ impl ZkConfigProvider {
 /// Optional logger — host-attachable observability sink.
 #[derive(uniffi::Object)]
 pub struct LoggerProvider {
-    pub(crate) inner: Arc<dyn moonproof_host::providers::LoggerProvider>,
+    pub(crate) inner: Arc<dyn moonproof_contracts::providers::LoggerProvider>,
 }
 
 #[uniffi::export]

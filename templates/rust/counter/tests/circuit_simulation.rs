@@ -8,8 +8,8 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use moonproof_host::providers::{FileSystemZkConfigProvider, ZkConfigProvider};
-use moonproof_host::types::CircuitId;
+use moonproof_contracts::providers::{FileSystemZkConfigProvider, ZkConfigProvider};
+use moonproof_contracts::types::CircuitId;
 use moonproof_runtime::{IrExecutable, NoWitnesses};
 use moonproof_simulator::CircuitSimulator;
 use serde_json::Value;

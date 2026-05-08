@@ -14,10 +14,10 @@ use std::sync::Arc;
 
 use anyhow::{anyhow, Context as _, Result};
 use midnight_base_crypto::signatures::SigningKey;
-use moonproof_host::tx_interfaces::{
+use moonproof_contracts::tx_interfaces::{
     CircuitMaintenanceTx, ContractMaintenanceTx, MaintenanceOptions,
 };
-use moonproof_host::types::{CircuitId, FinalizedTxData, VerifierKey};
+use moonproof_contracts::types::{CircuitId, FinalizedTxData, VerifierKey};
 use rquickjs::{Ctx, Function, Object};
 
 use crate::session::{ReplSession, SubmitContext};

@@ -27,25 +27,25 @@ use moonproof_indexer_client::{
 };
 use moonproof_node_client::{Config as NodeClientConfig, PolkadotNodeClient};
 use moonproof_prover::{EngineProvingProvider, ProverEngine};
-use moonproof_host::contract::{deploy_contract, Contract, DeployOptions};
-use moonproof_host::error::ContractRuntimeError;
-use moonproof_host::fee_balancing::FeeBalancingConfig;
-use moonproof_host::providers::{
+use moonproof_contracts::contract::{deploy_contract, Contract, DeployOptions};
+use moonproof_contracts::error::ContractRuntimeError;
+use moonproof_contracts::fee_balancing::FeeBalancingConfig;
+use moonproof_contracts::providers::{
     ErasedProviders, FacadeWalletProvider, FileSystemZkConfigProvider,
     InMemoryPrivateStateProvider, InProcessProofProvider, IndexerPublicDataProvider,
     NodeClientMidnightProvider, ZkConfigProvider,
 };
-use moonproof_host::submit_insert_vk_tx::{
+use moonproof_contracts::submit_insert_vk_tx::{
     submit_insert_verifier_key_tx, SubmitInsertVerifierKeyTxOptions,
 };
-use moonproof_host::submit_remove_vk_tx::{
+use moonproof_contracts::submit_remove_vk_tx::{
     submit_remove_verifier_key_tx, SubmitRemoveVerifierKeyTxOptions,
 };
-use moonproof_host::submit_replace_authority_tx::{
+use moonproof_contracts::submit_replace_authority_tx::{
     submit_replace_authority_tx, SubmitReplaceAuthorityTxOptions,
 };
 use moonproof_runtime::types::{CircuitId, CoinPublicKey, EncPublicKey};
-use moonproof_host::TxStatus;
+use moonproof_contracts::TxStatus;
 use moonproof_runtime::{IrExecutable, NoWitnesses};
 use moonproof_test_fixtures::{require_local_dev, LocalDevEndpoints};
 use moonproof_wallet::shielded::ShieldedState;

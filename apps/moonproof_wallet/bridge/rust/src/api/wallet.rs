@@ -17,8 +17,8 @@ use moonproof_keystore::format as ks_format;
 use moonproof_keystore::format::KeystoreAddresses;
 use moonproof_node_client::PolkadotNodeClient;
 use moonproof_node_client::SubmissionStage;
-use moonproof_host::providers::wallet_disk;
-use moonproof_host::providers::{
+use moonproof_contracts::providers::wallet_disk;
+use moonproof_contracts::providers::{
     DiskPendingTransactionsConfig, DiskPendingTransactionsStorage, DiskTransactionHistoryConfig,
     DiskTransactionHistoryStorage, PrivateStoragePassword,
 };

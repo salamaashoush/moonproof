@@ -17,7 +17,7 @@ use std::sync::{Arc, Mutex};
 
 use anyhow::{anyhow, Context as _, Result};
 use midnight_coin_structure::contract::ContractAddress;
-use moonproof_host::providers::ErasedProviders;
+use moonproof_contracts::providers::ErasedProviders;
 use moonproof_runtime::IrExecutable;
 use rand::rngs::{OsRng, StdRng};
 use rand::{RngCore, SeedableRng};
@@ -58,7 +58,7 @@ struct Inner {
 pub struct SubmitContext {
     pub current_time: midnight_base_crypto::time::Timestamp,
     pub network_id: String,
-    pub fee_balancing: moonproof_host::FeeBalancingConfig,
+    pub fee_balancing: moonproof_contracts::FeeBalancingConfig,
 }
 
 /// Session-level RNG strategy. Switched at runtime via
@@ -183,7 +183,7 @@ impl ReplSession {
         let dust_sk = session.wallet.dust_secret_key();
         let block_ts = synced.chain_tip_ts();
         let ttl = chain::ttl_from(block_ts);
-        let fee_balancing = moonproof_host::FeeBalancingConfig::new(
+        let fee_balancing = moonproof_contracts::FeeBalancingConfig::new(
             synced.dust.clone(),
             dust_sk,
             block_ts,

@@ -1,6 +1,6 @@
 //! Chain-state query helpers — thin wrappers over the host crate's
-//! [`moonproof_host::query_full`], [`moonproof_host::query_public`],
-//! and [`moonproof_host::query_with_private_state`].
+//! [`moonproof_contracts::query_full`], [`moonproof_contracts::query_public`],
+//! and [`moonproof_contracts::query_with_private_state`].
 //!
 //! `query_full` is the canonical "fetch the contract state once, decode
 //! many fields off it" entry point. The returned bytes are tagged-
@@ -11,7 +11,7 @@
 use std::sync::Arc;
 
 use midnight_serialize::{tagged_deserialize, tagged_serialize};
-use moonproof_host::{
+use moonproof_contracts::{
     query_public as rt_query_public, query_with_private_state as rt_query_with_private_state,
     ContractRuntimeError,
 };
@@ -62,8 +62,8 @@ pub struct ContractStates {
 /// `ContractStateHandle.fromBytes(bytes)` (`@moonproof/runtime`) to
 /// read individual ledger fields synchronously.
 ///
-/// Mirrors the host crate's [`moonproof_host::query_full`]; that fn
-/// takes a [`HasPublicData`](moonproof_host::providers::HasPublicData)
+/// Mirrors the host crate's [`moonproof_contracts::query_full`]; that fn
+/// takes a [`HasPublicData`](moonproof_contracts::providers::HasPublicData)
 /// capability bundle but the napi seam holds a raw
 /// [`PublicDataProvider`], so we call through to
 /// `query_contract_state` and apply the same `NotFound` mapping.
@@ -72,7 +72,7 @@ pub async fn query_full(
     public_data: &PublicDataProvider,
     address_bytes: Buffer,
 ) -> Result<Buffer> {
-    let inner: Arc<dyn moonproof_host::providers::PublicDataProvider> =
+    let inner: Arc<dyn moonproof_contracts::providers::PublicDataProvider> =
         public_data.inner.clone();
     let address = de_address(&address_bytes)?;
     let state = inner
@@ -99,7 +99,7 @@ pub async fn query_public(
     public_data: &PublicDataProvider,
     address_bytes: Buffer,
 ) -> Result<PublicContractStates> {
-    let inner: Arc<dyn moonproof_host::providers::PublicDataProvider> =
+    let inner: Arc<dyn moonproof_contracts::providers::PublicDataProvider> =
         public_data.inner.clone();
     let address = de_address(&address_bytes)?;
     let bundle = rt_query_public(&inner, &address)
@@ -122,12 +122,12 @@ pub async fn query_with_private_state(
     address_bytes: Buffer,
     private_state_id: String,
 ) -> Result<ContractStates> {
-    let pd: Arc<dyn moonproof_host::providers::PublicDataProvider> =
+    let pd: Arc<dyn moonproof_contracts::providers::PublicDataProvider> =
         public_data.inner.clone();
-    let ps: Arc<dyn moonproof_host::providers::PrivateStateProvider> =
+    let ps: Arc<dyn moonproof_contracts::providers::PrivateStateProvider> =
         private_state.inner.clone();
     let address = de_address(&address_bytes)?;
-    let psi = moonproof_host::types::PrivateStateId::new(private_state_id);
+    let psi = moonproof_contracts::types::PrivateStateId::new(private_state_id);
     let bundle = rt_query_with_private_state(&pd, &ps, &address, &psi)
         .await
         .map_err(|e| Error::from_reason(e.to_string()))?;

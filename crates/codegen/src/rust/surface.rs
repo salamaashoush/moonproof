@@ -409,7 +409,7 @@ pub fn emit_private_state_alias(typed: &TypedContractIR) -> TokenStream {
 // witnesses + the IR-driven executor, exposes per-circuit dispatch
 // (off-chain) and constructor execution. Lifecycle (deploy / join /
 // submit / find / call-tx) is NOT emitted here — users invoke
-// `moonproof_host::deploy_contract(contract.executable(), ...)` etc.
+// `moonproof_contracts::deploy_contract(contract.executable(), ...)` etc.
 // directly. Keeps generated code wasm-friendly with zero host imports.
 // ---------------------------------------------------------------------------
 
@@ -423,7 +423,7 @@ pub fn emit_contract_struct_and_methods(
     let zst_doc = format!(
         "Typed front-end for the `{}` contract — wraps an `IrExecutable<W>` \
          that runs circuits off-chain. Lifecycle (deploy / call / submit) \
-         lives in `moonproof_host`; pass `contract.executable()` into \
+         lives in `moonproof_contracts`; pass `contract.executable()` into \
          those host fns when you need to push state on-chain.",
         typed.contract_name,
     );
@@ -469,7 +469,7 @@ pub fn emit_contract_struct_and_methods(
                 &self.witnesses
             }
 
-            #[doc = "Underlying IR executable. Pass into `moonproof_host::deploy_contract` / `find_deployed_contract` to drive on-chain lifecycle."]
+            #[doc = "Underlying IR executable. Pass into `moonproof_contracts::deploy_contract` / `find_deployed_contract` to drive on-chain lifecycle."]
             #[must_use]
             pub fn executable(&self) -> &::std::sync::Arc<IrExecutable<W>> {
                 &self.executable
@@ -538,7 +538,7 @@ pub fn emit_const_block(typed: &TypedContractIR) -> TokenStream {
 // runs the named circuit OFF-CHAIN via `IrExecutable::execute_circuit`
 // and returns the runtime's `ExecuteCircuitResult` (transcripts +
 // next state). Lifecycle wrappers (deploy / call-tx / submit) live in
-// `moonproof_host` — users call those directly with
+// `moonproof_contracts` — users call those directly with
 // `contract.executable()` when they want on-chain effects.
 // ---------------------------------------------------------------------------
 

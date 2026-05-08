@@ -14,9 +14,9 @@
 use std::sync::Arc;
 
 use anyhow::{anyhow, Context as _, Result};
-use moonproof_host::tx_interfaces::CallOptions;
-use moonproof_host::types::CircuitId;
-use moonproof_host::{find_deployed_contract, FindDeployedContractOptions};
+use moonproof_contracts::tx_interfaces::CallOptions;
+use moonproof_contracts::types::CircuitId;
+use moonproof_contracts::{find_deployed_contract, FindDeployedContractOptions};
 use moonproof_session::contract_args::{encode_arguments, EncodeOptions, NoSentinels};
 use rquickjs::{Ctx, Function, Object};
 
@@ -67,7 +67,7 @@ pub fn install<'js>(ctx: &Ctx<'js>, session: ReplSession) -> Result<()> {
 
 fn read_ledger_field(session: &ReplSession, deployed_id: &str, field: &str) -> Result<String> {
     use moonproof_codegen_core::load_typed_contract_ir;
-    use moonproof_host::query_full;
+    use moonproof_contracts::query_full;
     use moonproof_runtime::ledger;
 
     let deployed = session

@@ -4,7 +4,7 @@
 //! `read_cell_atoms`, `read_map_atoms`, `read_set_atoms`,
 //! `read_list_atoms`, `read_merkle_tree_atoms`,
 //! `read_historic_merkle_tree_atoms`) live in
-//! [`moonproof_host::ledger_readers`] — they require a
+//! [`moonproof_contracts::ledger_readers`] — they require a
 //! `PublicDataProvider` which would pull a heavy network dep into
 //! this wasm-friendly crate.
 //!
@@ -100,7 +100,7 @@ pub struct HistoricMerkleTreeSnapshot {
     pub history: Vec<MerkleTreeSnapshot>,
 }
 
-/// Internal helper used by ledger readers (in `moonproof_host`) to
+/// Internal helper used by ledger readers (in `moonproof_contracts`) to
 /// extract a `MerkleTreeSnapshot` from a midnight-storage tree.
 #[doc(hidden)]
 pub fn merkle_root_bytes<A: Storable<InMemoryDB>>(

@@ -9,12 +9,12 @@ use std::time::Duration;
 use anyhow::{anyhow, bail, Context, Result};
 use moonproof_codegen_core::{load_typed_contract_ir, TypedContractIR};
 use moonproof_prover::{EngineProvingProvider, ProverEngine};
-use moonproof_host::providers::{
+use moonproof_contracts::providers::{
     ErasedProviders, FacadeWalletProvider, FileSystemZkConfigProvider, InProcessProofProvider,
     IndexerPublicDataProvider, NodeClientMidnightProvider,
 };
-use moonproof_host::types::{CircuitId, CoinPublicKey, EncPublicKey};
-use moonproof_host::{deploy_contract, DeployOptions, FeeBalancingConfig};
+use moonproof_contracts::types::{CircuitId, CoinPublicKey, EncPublicKey};
+use moonproof_contracts::{deploy_contract, DeployOptions, FeeBalancingConfig};
 use moonproof_runtime::IrExecutable;
 use moonproof_wallet::TokenType;
 use url::Url;
@@ -524,7 +524,7 @@ async fn attach_verifier_keys(
     typed: &TypedContractIR,
     providers: &ErasedProviders,
 ) -> Result<Arc<IrExecutable<moonproof_runtime::NoWitnesses>>> {
-    use moonproof_host::providers::ZkConfigProvider;
+    use moonproof_contracts::providers::ZkConfigProvider;
     let mut keys = std::collections::HashMap::new();
     for circuit in &typed.runtime_ir.constructor.register_operations {
         let id = CircuitId::new(circuit.clone());
@@ -988,14 +988,14 @@ impl StdRngExt for rand::rngs::StdRng {
 trait IrExecutableExt {
     fn clone_with_verifier_keys(
         &self,
-        keys: std::collections::HashMap<String, moonproof_host::types::VerifierKey>,
+        keys: std::collections::HashMap<String, moonproof_contracts::types::VerifierKey>,
     ) -> Self;
 }
 
 impl IrExecutableExt for IrExecutable<moonproof_runtime::NoWitnesses> {
     fn clone_with_verifier_keys(
         &self,
-        keys: std::collections::HashMap<String, moonproof_host::types::VerifierKey>,
+        keys: std::collections::HashMap<String, moonproof_contracts::types::VerifierKey>,
     ) -> Self {
         // IrExecutable doesn't expose a clone — re-build from the
         // already-loaded IR by serialising and reloading is too

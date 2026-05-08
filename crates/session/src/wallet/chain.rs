@@ -101,7 +101,7 @@ pub async fn sync_wallet_persisted(
     project_root: &std::path::Path,
     private_state_cfg: Option<&moonproof_config::schema::PrivateStateSection>,
 ) -> Result<FacadeState> {
-    use moonproof_host::providers::{WalletStore, WalletStoreConfig};
+    use moonproof_contracts::providers::{WalletStore, WalletStoreConfig};
     use moonproof_wallet::WalletSnapshot;
 
     if private_state_cfg.map(|c| c.disabled).unwrap_or(None) == Some(true) {
@@ -241,7 +241,7 @@ async fn record_submission(
     event: &SubmissionEvent,
     tx_bytes: &[u8],
 ) -> Result<()> {
-    use moonproof_host::providers::{
+    use moonproof_contracts::providers::{
         DiskPendingTransactionsConfig, DiskPendingTransactionsStorage,
         DiskTransactionHistoryConfig, DiskTransactionHistoryStorage,
     };

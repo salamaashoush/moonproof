@@ -20,19 +20,19 @@
 use std::sync::Arc;
 
 use midnight_base_crypto::time::{Duration, Timestamp};
-use moonproof_host::submit_insert_vk_tx::{
+use moonproof_contracts::submit_insert_vk_tx::{
     submit_insert_verifier_key_tx as rust_submit_insert_vk,
     SubmitInsertVerifierKeyTxOptions as RustInsertOpts,
 };
-use moonproof_host::submit_remove_vk_tx::{
+use moonproof_contracts::submit_remove_vk_tx::{
     submit_remove_verifier_key_tx as rust_submit_remove_vk,
     SubmitRemoveVerifierKeyTxOptions as RustRemoveOpts,
 };
-use moonproof_host::submit_replace_authority_tx::{
+use moonproof_contracts::submit_replace_authority_tx::{
     submit_replace_authority_tx as rust_submit_replace_authority,
     SubmitReplaceAuthorityTxOptions as RustReplaceOpts,
 };
-use moonproof_host::FeeBalancingConfig;
+use moonproof_contracts::FeeBalancingConfig;
 use rand::rngs::OsRng;
 
 use crate::runtime::{CircuitId, FinalizedTxData, VerifierKey};
@@ -214,11 +214,11 @@ pub async fn submit_replace_authority_tx(
 
 /// Default TTL stamped on deploy / call / maintenance intents — one
 /// hour past `current_time_secs`. Mirrors
-/// [`moonproof_host::ttl_one_hour`].
+/// [`moonproof_contracts::ttl_one_hour`].
 #[uniffi::export]
 #[must_use]
 pub fn ttl_one_hour_secs(current_time_secs: u64) -> u64 {
-    moonproof_host::ttl_one_hour(Timestamp::from_secs(current_time_secs)).to_secs()
+    moonproof_contracts::ttl_one_hour(Timestamp::from_secs(current_time_secs)).to_secs()
 }
 
 /// Lower-case hex (no `0x` prefix, 64 chars) of a 32-byte tagged-

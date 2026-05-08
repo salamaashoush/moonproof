@@ -26,8 +26,8 @@
 
 use std::sync::{Arc, Mutex};
 
-use moonproof_host::providers as rt;
-use moonproof_host::providers::ErasedProviders as RustContractProviders;
+use moonproof_contracts::providers as rt;
+use moonproof_contracts::providers::ErasedProviders as RustContractProviders;
 
 use crate::error::BuildError;
 use crate::runtime_providers::{

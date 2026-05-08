@@ -30,10 +30,10 @@ use rand::SeedableRng;
 use moonproof_runtime_ir::RuntimeValue as Value;
 
 use moonproof_runtime::executable::ConstructorContext;
-use moonproof_host::providers::{FileSystemZkConfigProvider, ZkConfigProvider};
+use moonproof_contracts::providers::{FileSystemZkConfigProvider, ZkConfigProvider};
 use moonproof_runtime::types::{CircuitId, CoinPublicKey, VerifierKey};
-use moonproof_host::utils::ledger_utils::build_contract_deploy;
-use moonproof_host::utils::zswap_utils::CompactZswapLocalState;
+use moonproof_contracts::utils::ledger_utils::build_contract_deploy;
+use moonproof_contracts::utils::zswap_utils::CompactZswapLocalState;
 use moonproof_runtime::{IrDriverError, IrExecutable, Witnesses};
 
 #[derive(Debug, Default)]

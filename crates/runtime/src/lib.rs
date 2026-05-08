@@ -4,7 +4,7 @@
 //!
 //! Pure compute. No network, no disk, no proving. The lifecycle layer
 //! (deploy / call / maintenance / submission / providers) lives in
-//! the [`moonproof_host`] crate, which depends on this one.
+//! the [`moonproof_contracts`] crate, which depends on this one.
 //!
 //! # What lives here
 //!
@@ -15,10 +15,10 @@
 //! - [`executable`] — executor inputs/outputs (`CircuitCallContext`,
 //!   `ConstructorContext`, `ExecuteCircuitResult`, `InitializeResult`).
 //! - [`state`] — [`state::ContractRuntimeState`] struct + accessors.
-//!   Indexer-driven fold lives in [`moonproof_host::state_fold`].
+//!   Indexer-driven fold lives in [`moonproof_contracts::state_fold`].
 //! - [`ledger`] — [`ledger::AtomBuffer`] + Merkle snapshot types +
 //!   the descriptor-aware projector. Async readers live in
-//!   [`moonproof_host::ledger_readers`].
+//!   [`moonproof_contracts::ledger_readers`].
 //! - [`zswap_local`] — `CompactZswapLocalState` + `CompactZswapOutput`,
 //!   the per-circuit-execution zswap view consumed by the executor.
 //! - [`compact_types`] — typed wrappers (`CompactMap`, `CompactSet`,

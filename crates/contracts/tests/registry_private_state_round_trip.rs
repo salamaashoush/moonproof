@@ -38,17 +38,17 @@ use moonproof_indexer_client::{
 };
 use moonproof_node_client::{Config as NodeClientConfig, PolkadotNodeClient};
 use moonproof_prover::{EngineProvingProvider, ProverEngine};
-use moonproof_host::contract::{deploy_contract, DeployOptions};
-use moonproof_host::error::ContractRuntimeError;
-use moonproof_host::fee_balancing::FeeBalancingConfig;
-use moonproof_host::providers::{
+use moonproof_contracts::contract::{deploy_contract, DeployOptions};
+use moonproof_contracts::error::ContractRuntimeError;
+use moonproof_contracts::fee_balancing::FeeBalancingConfig;
+use moonproof_contracts::providers::{
     ErasedProviders, FacadeWalletProvider, FileSystemZkConfigProvider,
     InMemoryPrivateStateProvider, InProcessProofProvider, IndexerPublicDataProvider,
     NodeClientMidnightProvider, PrivateStateProvider, ZkConfigProvider,
 };
-use moonproof_host::tx_interfaces::CallOptions;
+use moonproof_contracts::tx_interfaces::CallOptions;
 use moonproof_runtime::types::{CircuitId, CoinPublicKey, EncPublicKey, PrivateStateId};
-use moonproof_host::TxStatus;
+use moonproof_contracts::TxStatus;
 use moonproof_runtime::{IrDriverError, IrExecutable, Witnesses};
 use moonproof_test_fixtures::require_local_dev;
 use moonproof_wallet::shielded::ShieldedState;
@@ -109,7 +109,7 @@ fn decode_state(bytes: &[u8]) -> u64 {
 }
 
 type RegistrySerializer =
-    Box<dyn Fn(&Value) -> moonproof_host::error::Result<Vec<u8>> + Send + Sync>;
+    Box<dyn Fn(&Value) -> moonproof_contracts::error::Result<Vec<u8>> + Send + Sync>;
 
 fn registry_serializer() -> RegistrySerializer {
     Box::new(|state: &Value| Ok(encode_state(state.as_u64().unwrap_or(0))))
@@ -376,7 +376,7 @@ async fn deploy_registry_with_dust_retry(
     dust_sk: &midnight_ledger::dust::DustSecretKey,
     zswap_keys: &midnight_zswap::keys::SecretKeys,
     dust_params: midnight_ledger::dust::DustParameters,
-) -> moonproof_host::Contract<LocalCountWitnesses> {
+) -> moonproof_contracts::Contract<LocalCountWitnesses> {
     const MAX_DEPLOY_ATTEMPTS: usize = 4;
     const DEPLOY_RETRY_DELAY_SECS: u64 = 30;
 

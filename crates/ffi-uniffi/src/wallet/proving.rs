@@ -21,7 +21,7 @@
 
 use std::sync::Arc;
 
-use moonproof_host::providers::in_process_proof::InProcessProofProvider;
+use moonproof_contracts::providers::in_process_proof::InProcessProofProvider;
 
 use crate::error::WalletError;
 use crate::prover::Prover;

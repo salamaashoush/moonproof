@@ -39,16 +39,16 @@ use moonproof_indexer_client::{
 use moonproof_node_client::SubmissionStage;
 use moonproof_node_client::{Config as NodeClientConfig, PolkadotNodeClient};
 use moonproof_prover::{EngineProvingProvider, ProverEngine};
-use moonproof_host::contract::{deploy_contract, DeployOptions};
-use moonproof_host::fee_balancing::FeeBalancingConfig;
-use moonproof_host::providers::{
+use moonproof_contracts::contract::{deploy_contract, DeployOptions};
+use moonproof_contracts::fee_balancing::FeeBalancingConfig;
+use moonproof_contracts::providers::{
     ErasedProviders, FacadeWalletProvider, FileSystemZkConfigProvider,
     InMemoryPrivateStateProvider, InProcessProofProvider, IndexerPublicDataProvider,
     NodeClientMidnightProvider,
 };
-use moonproof_host::tx_interfaces::CallOptions;
+use moonproof_contracts::tx_interfaces::CallOptions;
 use moonproof_runtime::types::{CircuitId, CoinPublicKey, EncPublicKey};
-use moonproof_host::TxStatus;
+use moonproof_contracts::TxStatus;
 use moonproof_runtime::{IrDriverError, IrExecutable, Witnesses};
 use moonproof_test_fixtures::require_local_dev;
 use moonproof_wallet::abstractions::NetworkId;
@@ -211,7 +211,7 @@ async fn mint_then_genesis_wallet_observes_shielded_coin() {
             .build(),
     );
 
-    use moonproof_host::providers::ZkConfigProvider;
+    use moonproof_contracts::providers::ZkConfigProvider;
     let mint_vk = zk_config
         .get_verifier_key(&CircuitId::new("mint"))
         .await

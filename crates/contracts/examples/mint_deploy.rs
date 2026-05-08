@@ -77,17 +77,17 @@ use moonproof_indexer_client::{
 };
 use moonproof_node_client::{Config as NodeClientConfig, PolkadotNodeClient};
 use moonproof_prover::{EngineProvingProvider, ProverEngine};
-use moonproof_host::contract::{deploy_contract, DeployOptions};
-use moonproof_host::fee_balancing::FeeBalancingConfig;
-use moonproof_host::providers::{
+use moonproof_contracts::contract::{deploy_contract, DeployOptions};
+use moonproof_contracts::fee_balancing::FeeBalancingConfig;
+use moonproof_contracts::providers::{
     ErasedProviders, FacadeWalletProvider, FileSystemZkConfigProvider,
     InMemoryPrivateStateProvider, InProcessProofProvider, IndexerPublicDataProvider,
     NodeClientMidnightProvider, ZkConfigProvider,
 };
 use moonproof_runtime::state::contract_address_to_hex;
-use moonproof_host::tx_interfaces::CallOptions;
+use moonproof_contracts::tx_interfaces::CallOptions;
 use moonproof_runtime::types::{CircuitId, CoinPublicKey, EncPublicKey};
-use moonproof_host::TxStatus;
+use moonproof_contracts::TxStatus;
 use moonproof_runtime::{IrDriverError, IrExecutable, Witnesses};
 use moonproof_wallet::abstractions::NetworkId;
 use moonproof_wallet::shielded::ShieldedState;

@@ -1,7 +1,7 @@
 {
-  "name": "@moonproof/node",
+  "name": "@moonproof/node-contracts",
   "version": "0.1.0",
-  "description": "NAPI bindings for moonproof's Node-side host orchestration — providers, callbacks, deploy/call/maintenance lifecycle, submission. Browser path lives in @moonproof/runtime.",
+  "description": "NAPI bindings for moonproof's contract orchestration — providers, callbacks, deploy/call/maintenance lifecycle, submission. Browser path lives in @moonproof/runtime.",
   "main": "index.js",
   "module": "index.mjs",
   "types": "index.d.ts",
@@ -17,7 +17,7 @@
     "napi-rs",
     "midnight",
     "moonproof",
-    "node",
+    "contracts",
     "compact",
     "compactc",
     "smart-contract"
@@ -28,7 +28,7 @@
     "index.mjs"
   ],
   "napi": {
-    "binaryName": "moonproof-node",
+    "binaryName": "moonproof-node-contracts",
     "targets": [
       "x86_64-unknown-linux-gnu",
       "aarch64-unknown-linux-gnu",
@@ -54,10 +54,10 @@
     "typescript": "^5.9.3"
   },
   "optionalDependencies": {
-    "@moonproof/node-linux-x64-gnu": "0.1.0",
-    "@moonproof/node-linux-arm64-gnu": "0.1.0",
-    "@moonproof/node-darwin-arm64": "0.1.0",
-    "@moonproof/node-win32-x64-msvc": "0.1.0",
-    "@moonproof/node-win32-arm64-msvc": "0.1.0"
+    "@moonproof/node-contracts-linux-x64-gnu": "0.1.0",
+    "@moonproof/node-contracts-linux-arm64-gnu": "0.1.0",
+    "@moonproof/node-contracts-darwin-arm64": "0.1.0",
+    "@moonproof/node-contracts-win32-x64-msvc": "0.1.0",
+    "@moonproof/node-contracts-win32-arm64-msvc": "0.1.0"
   }
 }

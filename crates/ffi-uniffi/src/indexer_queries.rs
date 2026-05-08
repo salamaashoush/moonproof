@@ -20,7 +20,7 @@
 //! (`query_dust_generation_status`, `query_dust_generations`,
 //! `query_pool_metadata`) — matching the existing
 //! `query_contract_state` / `query_unshielded_balances` convention on
-//! [`moonproof_host::providers::PublicDataProvider`]. Functions
+//! [`moonproof_contracts::providers::PublicDataProvider`]. Functions
 //! whose snake_case names already differ from their record names keep
 //! the bare name.
 

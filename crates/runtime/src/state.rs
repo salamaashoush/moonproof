@@ -15,7 +15,7 @@
 //!   pure-compute hex codecs the indexer-driven fold uses.
 //!
 //! The indexer-driven fold helper (`fold_contract_actions`) lives in
-//! [`moonproof_host::state_fold`] — it consumes
+//! [`moonproof_contracts::state_fold`] — it consumes
 //! [`moonproof_indexer_client::ContractActionTickRaw`] which would pull
 //! a heavy network dep into this wasm-friendly crate.
 
@@ -49,7 +49,7 @@ impl ContractRuntimeState {
     }
 
     /// Construct a state pre-populated with observation markers, used
-    /// by the indexer-driven fold helper in `moonproof_host::state_fold`.
+    /// by the indexer-driven fold helper in `moonproof_contracts::state_fold`.
     #[must_use]
     pub fn with_observed(
         address: ContractAddress,

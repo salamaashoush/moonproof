@@ -21,13 +21,13 @@ use rand::SeedableRng;
 use moonproof_runtime_ir::RuntimeValue as Value;
 
 use moonproof_runtime::executable::ConstructorContext;
-use moonproof_host::providers::{FileSystemZkConfigProvider, ZkConfigProvider};
+use moonproof_contracts::providers::{FileSystemZkConfigProvider, ZkConfigProvider};
 use moonproof_runtime::types::{CircuitId, CoinPublicKey, EncPublicKey};
-use moonproof_host::unproven_call_tx::{
+use moonproof_contracts::unproven_call_tx::{
     create_unproven_call_tx_from_initial_states, InitialStates, BuildCallOptions,
 };
-use moonproof_host::utils::ledger_utils::build_contract_deploy;
-use moonproof_host::utils::zswap_utils::CompactZswapLocalState;
+use moonproof_contracts::utils::ledger_utils::build_contract_deploy;
+use moonproof_contracts::utils::zswap_utils::CompactZswapLocalState;
 use moonproof_runtime::{IrDriverError, IrExecutable, Witnesses};
 
 #[derive(Debug, Default)]
@@ -96,7 +96,7 @@ fn wallet_coin_public_key() -> CoinPublicKey {
 }
 
 fn wallet_encryption_public_key() -> EncPublicKey {
-    moonproof_host::utils::zswap_utils::BURN_ENCRYPTION_PUBLIC_KEY
+    moonproof_contracts::utils::zswap_utils::BURN_ENCRYPTION_PUBLIC_KEY
 }
 
 fn mint_args(recipient: CoinPublicKey) -> Value {

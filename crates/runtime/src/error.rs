@@ -1,7 +1,7 @@
 //! Runtime error type — pure-compute side.
 //!
 //! Heavy variants (wallet/proving/indexer wraps + the lifecycle
-//! `ContractsError` enum) live in [`moonproof_host::error`]. Runtime
+//! `ContractsError` enum) live in [`moonproof_contracts::error`]. Runtime
 //! code never returns those variants because it never touches
 //! network / proving / heavy lifecycle paths.
 //!

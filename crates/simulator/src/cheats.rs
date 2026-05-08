@@ -41,8 +41,8 @@ use midnight_onchain_runtime::state::ContractState;
 use midnight_storage::db::InMemoryDB;
 use moonproof_runtime_ir::RuntimeValue as Value;
 
-use moonproof_host::types::CoinPublicKey;
-use moonproof_host::utils::zswap_utils::CompactZswapLocalState;
+use moonproof_contracts::types::CoinPublicKey;
+use moonproof_contracts::utils::zswap_utils::CompactZswapLocalState;
 
 /// Captured simulator state. Cheap to clone, opaque to callers —
 /// produced by [`crate::CircuitSimulator::snapshot`] and consumed by

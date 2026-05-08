@@ -5,7 +5,7 @@
 //! values are simple newtype wrappers around primitives — they
 //! surface here as `#[napi(object)]` records.
 
-use moonproof_host::types::{
+use moonproof_contracts::types::{
     BlockHash as RustBlockHash, CircuitId as RustCircuitId, PrivateStateId as RustPrivateStateId,
     ProverKey as RustProverKey, SegmentStatus as RustSegmentStatus,
     TransactionHash as RustTransactionHash, TransactionId as RustTransactionId,

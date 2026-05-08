@@ -17,20 +17,20 @@ use midnight_base_crypto::time::{Duration as RustDuration, Timestamp};
 use midnight_ledger::dust::{DustLocalState, DustSecretKey};
 use midnight_serialize::tagged_deserialize;
 use midnight_storage::db::InMemoryDB;
-use moonproof_host::providers::ErasedProviders as RustContractProviders;
-use moonproof_host::submit_insert_vk_tx::{
+use moonproof_contracts::providers::ErasedProviders as RustContractProviders;
+use moonproof_contracts::submit_insert_vk_tx::{
     submit_insert_verifier_key_tx as rust_submit_insert_vk,
     SubmitInsertVerifierKeyTxOptions as RustInsertOpts,
 };
-use moonproof_host::submit_remove_vk_tx::{
+use moonproof_contracts::submit_remove_vk_tx::{
     submit_remove_verifier_key_tx as rust_submit_remove_vk,
     SubmitRemoveVerifierKeyTxOptions as RustRemoveOpts,
 };
-use moonproof_host::submit_replace_authority_tx::{
+use moonproof_contracts::submit_replace_authority_tx::{
     submit_replace_authority_tx as rust_submit_replace_authority,
     SubmitReplaceAuthorityTxOptions as RustReplaceOpts,
 };
-use moonproof_host::FeeBalancingConfig;
+use moonproof_contracts::FeeBalancingConfig;
 use moonproof_wallet::DustState as RustDustState;
 use napi::bindgen_prelude::*;
 use napi_derive::napi;
@@ -115,9 +115,9 @@ pub struct FinalizedTxData {
     pub status: String,
 }
 
-impl From<moonproof_host::types::FinalizedTxData> for FinalizedTxData {
-    fn from(v: moonproof_host::types::FinalizedTxData) -> Self {
-        use moonproof_host::types::TxStatus;
+impl From<moonproof_contracts::types::FinalizedTxData> for FinalizedTxData {
+    fn from(v: moonproof_contracts::types::FinalizedTxData) -> Self {
+        use moonproof_contracts::types::TxStatus;
         Self {
             block_hash: Some(v.block_hash.0),
             block_height: Some(i64::try_from(v.block_height).unwrap_or(i64::MAX)),
@@ -158,8 +158,8 @@ pub async fn submit_insert_verifier_key_tx(
     let bundle: Arc<RustContractProviders> = providers.inner.clone();
     let opts = RustInsertOpts {
         contract_address: de_address(&options.contract_address_bytes)?,
-        circuit_id: moonproof_host::types::CircuitId::new(options.circuit_id),
-        new_vk: moonproof_host::types::VerifierKey(options.new_vk_bytes.to_vec()),
+        circuit_id: moonproof_contracts::types::CircuitId::new(options.circuit_id),
+        new_vk: moonproof_contracts::types::VerifierKey(options.new_vk_bytes.to_vec()),
         current_time: Timestamp::from_secs(u64::try_from(options.current_time_secs).unwrap_or(0)),
         network_id: options.network_id_label,
         fee_balancing: fee_balancing.map(|c| c.inner.clone()),
@@ -192,7 +192,7 @@ pub async fn submit_remove_verifier_key_tx(
     let bundle: Arc<RustContractProviders> = providers.inner.clone();
     let opts = RustRemoveOpts {
         contract_address: de_address(&options.contract_address_bytes)?,
-        circuit_id: moonproof_host::types::CircuitId::new(options.circuit_id),
+        circuit_id: moonproof_contracts::types::CircuitId::new(options.circuit_id),
         current_time: Timestamp::from_secs(u64::try_from(options.current_time_secs).unwrap_or(0)),
         network_id: options.network_id_label,
         fee_balancing: fee_balancing.map(|c| c.inner.clone()),
@@ -248,7 +248,7 @@ pub async fn submit_replace_authority_tx(
 #[must_use]
 pub fn ttl_one_hour_secs(current_time_secs: i64) -> i64 {
     let secs = u64::try_from(current_time_secs.max(0)).unwrap_or(0);
-    let result = moonproof_host::ttl_one_hour(Timestamp::from_secs(secs)).to_secs();
+    let result = moonproof_contracts::ttl_one_hour(Timestamp::from_secs(secs)).to_secs();
     i64::try_from(result).unwrap_or(i64::MAX)
 }
 

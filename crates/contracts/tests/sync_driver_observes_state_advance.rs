@@ -1,4 +1,4 @@
-//! Live-harness integration test for [`moonproof_host::sync::spawn`].
+//! Live-harness integration test for [`moonproof_contracts::sync::spawn`].
 //!
 //! Deploy the counter contract, spawn the long-lived sync driver
 //! against the real indexer, observe the initial state, submit an
@@ -23,18 +23,18 @@ use moonproof_indexer_client::{
 };
 use moonproof_node_client::{Config as NodeClientConfig, PolkadotNodeClient};
 use moonproof_prover::{EngineProvingProvider, ProverEngine};
-use moonproof_host::contract::{deploy_contract, DeployOptions};
-use moonproof_host::fee_balancing::FeeBalancingConfig;
-use moonproof_host::providers::{
+use moonproof_contracts::contract::{deploy_contract, DeployOptions};
+use moonproof_contracts::fee_balancing::FeeBalancingConfig;
+use moonproof_contracts::providers::{
     ErasedProviders, FacadeWalletProvider, FileSystemZkConfigProvider,
     InMemoryPrivateStateProvider, InProcessProofProvider, IndexerPublicDataProvider,
     NodeClientMidnightProvider,
 };
 use moonproof_runtime::state::ContractRuntimeState;
-use moonproof_host::sync::spawn;
-use moonproof_host::tx_interfaces::CallOptions;
+use moonproof_contracts::sync::spawn;
+use moonproof_contracts::tx_interfaces::CallOptions;
 use moonproof_runtime::types::{CircuitId, CoinPublicKey, EncPublicKey};
-use moonproof_host::TxStatus;
+use moonproof_contracts::TxStatus;
 use moonproof_runtime::{IrExecutable, NoWitnesses};
 use moonproof_test_fixtures::require_local_dev;
 use moonproof_wallet::shielded::ShieldedState;
@@ -132,7 +132,7 @@ async fn sync_driver_observes_state_advance() {
             .build(),
     );
 
-    use moonproof_host::providers::ZkConfigProvider;
+    use moonproof_contracts::providers::ZkConfigProvider;
     let counter_vk = zk_config
         .get_verifier_key(&CircuitId::new("increment"))
         .await

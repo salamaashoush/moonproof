@@ -1,5 +1,5 @@
 [package]
-name = "moonproof-host"
+name = "moonproof-contracts"
 version.workspace = true
 authors.workspace = true
 edition.workspace = true

@@ -108,7 +108,7 @@ Phase B touched `Contract<W>` (the host enum), `DeployOptions`, `BuildCallOption
 After Phases C–F land and stabilize:
 
 - **Rust**: `crates/host/` → `crates/contracts/`. Cargo package `moonproof-host` → `moonproof-contracts`. Module path `moonproof_host::*` → `moonproof_contracts::*`. ~63 files touch (Cargo.toml workspace member, every consumer's `use` line + Cargo.toml dep, doc comments).
-- **JS**: `packages/node/` → `packages/node-contracts/`. Workspace name `@moonproof/node` → `@moonproof/node-contracts`. The napi cdylib crate name `moonproof-node-bindings` could rename to `moonproof-node-contracts-bindings` for consistency or stay (it's an implementation detail; the JS package name is the surface). Workspace `package.json` `workspaces` array + every reference in READMEs / `packages/sdk/src/local-provider.ts` / `CLAUDE.md` / per-package READMEs.
+- **JS**: `packages/node/` → `packages/node-contracts/`. Workspace name `@moonproof/node-contracts` → `@moonproof/node-contracts`. The napi cdylib crate name `moonproof-node-bindings` could rename to `moonproof-node-contracts-bindings` for consistency or stay (it's an implementation detail; the JS package name is the surface). Workspace `package.json` `workspaces` array + every reference in READMEs / `packages/sdk/src/local-provider.ts` / `CLAUDE.md` / per-package READMEs.
 
 Naming rationale: the host crate doesn't host much beyond the contract pipeline these days (providers + lifecycle + tx phases + sync). "Contracts" reflects what the crate is actually for — driving deploy / call / maintenance against a deployed contract. The "host" name was always vague.
 
@@ -162,7 +162,7 @@ See `docs/BINARY_SIZE.md` for the full breakdown, the workspace `[profile.releas
 - type aliases `Witnesses<PS>` / `Circuits<PS>` / `ImpureCircuits<PS>` / `ProvableCircuits<PS>` / `PureCircuits` / `Ledger` / `CircuitContext<PS>` / `CircuitResults<PS, R>` / `ConstructorContext<PS>` / `ConstructorResult<PS>`
 - inlined runtime-ir CBOR (base64) so generated source is self-contained — no sibling files, no bundler config needed
 
-Generated source imports ONLY from `@moonproof/runtime`. Lifecycle (deploy / find / call / submit) lives in `@moonproof/sdk` + `@moonproof/node` and is invoked separately against `contract.rawExecutable`.
+Generated source imports ONLY from `@moonproof/runtime`. Lifecycle (deploy / find / call / submit) lives in `@moonproof/sdk` + `@moonproof/node-contracts` and is invoked separately against `contract.rawExecutable`.
 
 Divergence from upstream: `circuits.<name>(ctx)` returns `Promise<CircuitResults<PS, R>>` (async). Upstream is sync because its bodies inline VM instructions; ours dispatch through `IrExecutable.executeCircuit` which awaits the witness callback so the JS contract is identical between napi (tokio thread-hop) and wasm (single-threaded sync).
 
@@ -195,7 +195,7 @@ See `packages/runtime/README.md` for the full dual-backend rundown.
 - `crates/codegen/src/ts_atom_walker.rs` deleted — atom walking happens native-side now
 - `packages/runtime` napi types renamed `NapiRuntimeValue` → `RuntimeValue` for cleaner JS API
 - All napi `Buffer` types switched to `Uint8Array` so generated TS works on both Node and browsers without per-platform casts
-- All `@moonproof/node` / `@moonproof/codegen-ts-rt` references purged from doc comments
+- All `@moonproof/node-contracts` / `@moonproof/codegen-ts-rt` references purged from doc comments
 - Workspace `package.json` `workspaces` updated (`packages/runtime`, `packages/node` added; stale entries removed)
 
 ### Recent committed history
@@ -243,7 +243,7 @@ The TS codegen rewrite + dual-backend wiring + size optimizations + cleanup desc
                                           exposed via napi as
                                                        ▼
                                           ┌──────────────────────┐
-                                          │ @moonproof/node      │
+                                          │ @moonproof/node-contracts      │
                                           │ (packages/node)      │
                                           └──────────────────────┘
 ```
@@ -300,12 +300,12 @@ Now that the Rust API is clean, the napi wrappers are mechanical. For each pub h
 
 Three architectural decisions worth deciding upfront:
 
-- **Q1**: How does `@moonproof/node` accept witnesses?
+- **Q1**: How does `@moonproof/node-contracts` accept witnesses?
   - **(a)** A JS callback `(args: { witnessName, args, privateState }) => { observed, nextPrivateState }` — same shape as `@moonproof/runtime`'s `Witnesses`. Zero class-identity issues. Codegen-emitted TS provides the dispatcher.
   - **(b)** Cross-binary `Witnesses` class instance from `@moonproof/runtime`. Needs an `WitnessesIn`-style extractor (pattern in existing `packages/node/src/callbacks.rs::ProvenTxIn`). Tighter ergonomics but more napi-rs internals.
   - **Lean**: (a). Generated TS already has the dispatcher logic and exposes it cleanly.
 
-- **Q2**: How does `@moonproof/node` accept the IR / contract identity?
+- **Q2**: How does `@moonproof/node-contracts` accept the IR / contract identity?
   - **(a)** Take `Uint8Array` of runtime-ir.cbor + the witness callback. Construct executable internally. Loses ergonomic pass-through if user already has a `Contract` instance.
   - **(b)** Take a structurally-typed `{ runtimeIrCborBytes, witnessesCallback }` shape. Generated `Contract<PS, W>` exposes both as readonly fields. TS structural typing makes the call site `await deployContract(contract, providers, options)`.
   - **Lean**: (b). Update codegen-emitted Contract<W> to expose `runtimeIrCborBytes` (already encoded as base64 — just decode once) + `witnessesCallback` (the dispatcher from current `Contract` constructor).
@@ -314,7 +314,7 @@ Three architectural decisions worth deciding upfront:
 
 #### Phase D — codegen-ts updates
 
-Once the napi shape is set, update `crates/codegen/src/ts.rs` to expose the fields `@moonproof/node`'s lifecycle helpers structurally consume:
+Once the napi shape is set, update `crates/codegen/src/ts.rs` to expose the fields `@moonproof/node-contracts`'s lifecycle helpers structurally consume:
 
 ```ts
 export class Contract<PS, W extends Witnesses<PS>> {
@@ -323,7 +323,7 @@ export class Contract<PS, W extends Witnesses<PS>> {
   readonly circuits: Circuits<PS>;
   readonly impureCircuits: ImpureCircuits<PS>;
   readonly provableCircuits: ProvableCircuits<PS>;
-  // NEW (for deployContract / findDeployedContract from @moonproof/node)
+  // NEW (for deployContract / findDeployedContract from @moonproof/node-contracts)
   readonly runtimeIrCborBytes: Uint8Array;     // decoded once from RUNTIME_IR_CBOR_BASE64
   readonly witnessesCallback: WitnessCallback; // dispatcher fn already built in constructor
 }
@@ -581,9 +581,9 @@ docs/rfcs/0006-cross-ecosystem-ffi-ergonomics.md  # context for FFI seam (typed 
 - **Logical commits, only the tip needs to build**: split into chunks like `refactor(host): collapse DeployedContract + FoundContract` → `refactor(host): consolidate options structs` → `feat(packages/node): lifecycle wrappers (deploy/find/call)` → `feat(codegen/ts): expose runtimeIrCborBytes + witnessesCallback on Contract`.
 - **No silent scope cuts**: if the audit reveals the refactor is bigger than expected, say so and ask before trimming.
 - **Use bun, not npm**.
-- **Codegen depends on runtime ONLY** — never `@moonproof/node` or `@moonproof/sdk`.
+- **Codegen depends on runtime ONLY** — never `@moonproof/node-contracts` or `@moonproof/sdk`.
 - **Generated code matches upstream compactc shape** — `Contract<PS, W>` + `circuits` + `initialState` + free `ledger()` only; lifecycle wrappers (`deploy` / `find` / `call` / `submit`) must NOT be emitted into the contract module.
-- **`moonproof_host` is the canonical Rust orchestrator** — `@moonproof/node` is a thin wrapper. Don't add JS-only logic that should live in the host crate.
+- **`moonproof_host` is the canonical Rust orchestrator** — `@moonproof/node-contracts` is a thin wrapper. Don't add JS-only logic that should live in the host crate.
 
 ### Use-this-prompt-verbatim to start the next session
 
@@ -640,11 +640,11 @@ Workflow:
      `moonproof-host` → `moonproof-contracts`, module path
      `moonproof_host::*` → `moonproof_contracts::*`. ~63 files.
    - JS: packages/node/ → packages/node-contracts/, workspace
-     `@moonproof/node` → `@moonproof/node-contracts`. The napi
+     `@moonproof/node-contracts` → `@moonproof/node-contracts`. The napi
      cdylib crate name `moonproof-node-bindings` is internal —
      leave or rename to match.
    - Update workspace package.json `workspaces` array, root README,
-     CLAUDE.md, every package README that mentions `@moonproof/node`.
+     CLAUDE.md, every package README that mentions `@moonproof/node-contracts`.
    - One commit. Mechanical width doesn't compose with logical
      refactor commits, so isolate.
 
@@ -695,10 +695,10 @@ constraint that the audit didn't surface.
 
 ## Open follow-ups (deferred — out of "host audit + node bindings" scope)
 
-- **TS template scaffold** — `templates/typescript/counter/` for `moonproof init --language typescript`. Mirrors `templates/rust/counter`; package.json with `@moonproof/runtime` dep + `@moonproof/sdk` / `@moonproof/node` dev-deps.
+- **TS template scaffold** — `templates/typescript/counter/` for `moonproof init --language typescript`. Mirrors `templates/rust/counter`; package.json with `@moonproof/runtime` dep + `@moonproof/sdk` / `@moonproof/node-contracts` dev-deps.
 - **Cross-binary `Witnesses` class identity** — if Q1 above resolves to "(b) accept @moonproof/runtime's `Witnesses` class via napi", implement the `WitnessesIn` extractor (pattern in `packages/node/src/callbacks.rs::ProvenTxIn`).
-- **`@moonproof/sdk` integration** — single ergonomic API that bridges generated `Contract<W>` (from @moonproof/runtime) to lifecycle helpers (from @moonproof/node). Lands AFTER the node bindings.
-- **Sync watcher + state fold** in `@moonproof/node` — `Watcher` class wrapping `moonproof_host::sync::Watcher`, `fold_contract_actions` napi free fn. Useful for indexer-driven dapps; ship after deploy/call/find core.
+- **`@moonproof/sdk` integration** — single ergonomic API that bridges generated `Contract<W>` (from @moonproof/runtime) to lifecycle helpers (from @moonproof/node-contracts). Lands AFTER the node bindings.
+- **Sync watcher + state fold** in `@moonproof/node-contracts` — `Watcher` class wrapping `moonproof_host::sync::Watcher`, `fold_contract_actions` napi free fn. Useful for indexer-driven dapps; ship after deploy/call/find core.
 
 ## Cross-references
 

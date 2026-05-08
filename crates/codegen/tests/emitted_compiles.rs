@@ -45,7 +45,7 @@ fn check_one(name: &str) {
     // ONLY — no host dep. That's the load-bearing invariant: emit
     // mirrors upstream compactc TS (pure compute Contract + circuits +
     // initial_state + ledger). Lifecycle (deploy/call/submit) lives in
-    // moonproof-host and is invoked by the user with `contract.executable()`.
+    // moonproof-contracts and is invoked by the user with `contract.executable()`.
     let cargo_toml = format!(
         r#"[package]
 name = "emit_{name}"

@@ -6,7 +6,7 @@
   "type": "module",
   "workspaces": [
     "packages/runtime",
-    "packages/node",
+    "packages/node-contracts",
     "packages/node-proof",
     "packages/node-indexer",
     "packages/node-wallet",
@@ -19,7 +19,7 @@
   "scripts": {
     "build:runtime": "cd packages/runtime && bun run build",
     "build:runtime:wasm": "cd packages/runtime && bun run build:wasm",
-    "build:node": "cd packages/node && bun run build",
+    "build:node": "cd packages/node-contracts && bun run build",
     "build:native": "cd packages/node-proof && bun run build:native",
     "build:wasm": "cd packages/node-proof && bun run build:wasm",
     "build:sdk": "cd packages/sdk && bun run build",
