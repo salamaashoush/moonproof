@@ -4,7 +4,7 @@
 //! bridge. Surface mirrors `@moonproof/runtime` (the napi/wasm bridge
 //! at `packages/runtime`) for non-JS hosts:
 //!
-//! - [`runtime_value`] — `FfiRuntimeValue` enum + reverse converter.
+//! - [`runtime_value`] — `RuntimeValue` enum + reverse converter.
 //! - [`types`]         — `PrivateStateId` / `BlockHash` / etc. records.
 //! - [`witnesses`]     — `Witnesses` callback interface (host-supplied
 //!   witness dispatcher).
@@ -47,6 +47,15 @@ pub mod types;
 pub mod walker;
 pub mod witnesses;
 pub mod zswap_local;
+
+// Crate-root re-exports — sibling cdylibs (e.g. `moonproof-sdk-ffi`)
+// reach for these via `uniffi::use_remote_type!(moonproof_runtime_ffi::T)`,
+// which expects the top-level path `moonproof_runtime_ffi::T`.
+pub use error::RuntimeError;
+pub use ir_executable::IrExecutable;
+pub use runtime_ir::RuntimeIrHandle;
+pub use runtime_value::{RuntimeValue, RuntimeValueEntry};
+pub use witnesses::{WitnessInvocation, Witnesses};
 
 /// Cargo `CARGO_PKG_VERSION` of `moonproof-runtime-ffi`.
 #[uniffi::export]

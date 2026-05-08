@@ -2,7 +2,7 @@
 //! Merkle tree projections + named scalar/tuple shapes).
 //!
 //! Generic types (`CompactMap<K, V>`, `CompactSet<T>`, `CompactList<T>`,
-//! `MerkleTreePath<A>`) bind as [`FfiRuntimeValue`]-carrying records —
+//! `MerkleTreePath<A>`) bind as [`RuntimeValue`]-carrying records —
 //! the generic parameter is erased through the runtime value enum so a
 //! single record type covers every monomorphization. Same trick the
 //! napi side uses (see `packages/runtime/src/napi/compact_types.rs`).
@@ -10,7 +10,7 @@
 use moonproof_runtime::compact_types as rt_ct;
 
 use crate::contract_state::MapEntry;
-use crate::runtime_value::FfiRuntimeValue;
+use crate::runtime_value::RuntimeValue;
 
 // =====================================================================
 // Multi-element storage views
@@ -25,13 +25,13 @@ pub struct CompactMap {
 /// Typed wrapper over a `Set<T>` snapshot.
 #[derive(Clone, uniffi::Record)]
 pub struct CompactSet {
-    pub elements: Vec<FfiRuntimeValue>,
+    pub elements: Vec<RuntimeValue>,
 }
 
 /// Typed wrapper over a `List<T>` snapshot.
 #[derive(Clone, uniffi::Record)]
 pub struct CompactList {
-    pub elements: Vec<FfiRuntimeValue>,
+    pub elements: Vec<RuntimeValue>,
 }
 
 // =====================================================================
@@ -124,11 +124,11 @@ impl From<rt_ct::MerkleTreePathEntry> for MerkleTreePathEntry {
 }
 
 /// Path demonstrating inclusion in a Merkle tree. The `leaf` is the
-/// generic parameter erased through [`FfiRuntimeValue`] so a single
+/// generic parameter erased through [`RuntimeValue`] so a single
 /// record type covers every monomorphization.
 #[derive(Clone, uniffi::Record)]
 pub struct MerkleTreePath {
-    pub leaf: FfiRuntimeValue,
+    pub leaf: RuntimeValue,
     pub path: Vec<MerkleTreePathEntry>,
 }
 

@@ -19,7 +19,7 @@ use moonproof_runtime_ir::{
     TypeDescriptor as RustTypeDescriptor, Witness as RustWitness,
 };
 
-use crate::error::RuntimeFfiError;
+use crate::error::RuntimeError;
 use crate::types::CircuitId;
 
 // =============================================================================
@@ -112,9 +112,9 @@ pub struct RuntimeIrHandle {
 impl RuntimeIrHandle {
     /// Parse a runtime-ir CBOR byte buffer.
     #[uniffi::constructor]
-    pub fn from_cbor(bytes: Vec<u8>) -> Result<Arc<Self>, RuntimeFfiError> {
+    pub fn from_cbor(bytes: Vec<u8>) -> Result<Arc<Self>, RuntimeError> {
         let ir = from_cbor_slice(&bytes).map_err(|e| {
-            RuntimeFfiError::runtime(format!("RuntimeIrHandle.from_cbor: {e:?}"))
+            RuntimeError::runtime(format!("RuntimeIrHandle.from_cbor: {e:?}"))
         })?;
         Ok(Arc::new(Self {
             inner: Arc::new(ir),
@@ -123,9 +123,9 @@ impl RuntimeIrHandle {
 
     /// Parse a runtime-ir.cbor file from disk.
     #[uniffi::constructor]
-    pub fn from_path(path: String) -> Result<Arc<Self>, RuntimeFfiError> {
+    pub fn from_path(path: String) -> Result<Arc<Self>, RuntimeError> {
         let ir = from_path(&path).map_err(|e| {
-            RuntimeFfiError::runtime(format!("RuntimeIrHandle.from_path({path}): {e:?}"))
+            RuntimeError::runtime(format!("RuntimeIrHandle.from_path({path}): {e:?}"))
         })?;
         Ok(Arc::new(Self {
             inner: Arc::new(ir),
@@ -205,28 +205,28 @@ impl RuntimeIrHandle {
 
     /// Typed signatures of every circuit (provable + pure). Filter on
     /// `proof` / `pure` / `exported` to narrow.
-    pub fn circuit_signatures(&self) -> Result<Vec<CircuitSignature>, RuntimeFfiError> {
+    pub fn circuit_signatures(&self) -> Result<Vec<CircuitSignature>, RuntimeError> {
         self.inner.circuits.iter().map(circuit_to_ffi).collect()
     }
 
     /// Typed signatures of every witness.
-    pub fn witness_signatures(&self) -> Result<Vec<WitnessSignature>, RuntimeFfiError> {
+    pub fn witness_signatures(&self) -> Result<Vec<WitnessSignature>, RuntimeError> {
         self.inner.witnesses.iter().map(witness_to_ffi).collect()
     }
 
     /// Signatures of every host-symbol-bound native function.
-    pub fn native_signatures(&self) -> Result<Vec<NativeSignature>, RuntimeFfiError> {
+    pub fn native_signatures(&self) -> Result<Vec<NativeSignature>, RuntimeError> {
         self.inner.natives.iter().map(native_to_ffi).collect()
     }
 
     /// Ledger schema fields, one entry per top-level ledger declaration.
-    pub fn ledger_fields(&self) -> Result<Vec<LedgerFieldInfo>, RuntimeFfiError> {
+    pub fn ledger_fields(&self) -> Result<Vec<LedgerFieldInfo>, RuntimeError> {
         self.inner.ledger.iter().map(ledger_field_to_ffi).collect()
     }
 
     /// Named type descriptors from the IR's `descriptors` map. Order
     /// matches the IR's `IndexMap` insertion order.
-    pub fn descriptor_entries(&self) -> Result<Vec<DescriptorEntry>, RuntimeFfiError> {
+    pub fn descriptor_entries(&self) -> Result<Vec<DescriptorEntry>, RuntimeError> {
         self.inner
             .descriptors
             .iter()
@@ -243,7 +243,7 @@ impl RuntimeIrHandle {
     pub fn descriptor_by_name(
         &self,
         name: String,
-    ) -> Result<Option<String>, RuntimeFfiError> {
+    ) -> Result<Option<String>, RuntimeError> {
         match self.inner.descriptors.get(&name) {
             None => Ok(None),
             Some(d) => Ok(Some(json(d, "descriptor_by_name")?)),
@@ -251,12 +251,12 @@ impl RuntimeIrHandle {
     }
 
     /// JSON-encoded constructor block (arguments, initial-state, body).
-    pub fn constructor_json(&self) -> Result<String, RuntimeFfiError> {
+    pub fn constructor_json(&self) -> Result<String, RuntimeError> {
         json(&self.inner.constructor, "constructor_json")
     }
 
     /// Argument signatures for the contract's constructor.
-    pub fn constructor_arguments(&self) -> Result<Vec<ArgumentSignature>, RuntimeFfiError> {
+    pub fn constructor_arguments(&self) -> Result<Vec<ArgumentSignature>, RuntimeError> {
         self.inner
             .constructor
             .arguments
@@ -266,9 +266,9 @@ impl RuntimeIrHandle {
     }
 
     /// Re-emit the parsed IR back to a JSON string.
-    pub fn to_json(&self) -> Result<String, RuntimeFfiError> {
+    pub fn to_json(&self) -> Result<String, RuntimeError> {
         serde_json::to_string(&*self.inner)
-            .map_err(|e| RuntimeFfiError::runtime(format!("RuntimeIrHandle.to_json: {e}")))
+            .map_err(|e| RuntimeError::runtime(format!("RuntimeIrHandle.to_json: {e}")))
     }
 }
 
@@ -282,9 +282,9 @@ impl RuntimeIrHandle {
 /// `"Counter"`, `"Map"`, `"Set"`, `"List"`, `"MerkleTree"`,
 /// `"HistoricMerkleTree"`.
 #[uniffi::export]
-pub fn type_descriptor_kind(type_json: String) -> Result<String, RuntimeFfiError> {
+pub fn type_descriptor_kind(type_json: String) -> Result<String, RuntimeError> {
     let descriptor: RustTypeDescriptor = serde_json::from_str(&type_json)
-        .map_err(|e| RuntimeFfiError::runtime(format!("type_descriptor_kind parse: {e}")))?;
+        .map_err(|e| RuntimeError::runtime(format!("type_descriptor_kind parse: {e}")))?;
     Ok(match descriptor {
         RustTypeDescriptor::Boolean => "Boolean",
         RustTypeDescriptor::Field => "Field",
@@ -312,9 +312,9 @@ pub fn type_descriptor_kind(type_json: String) -> Result<String, RuntimeFfiError
 /// `Alias`, `Contract`, `Opaque`'s `tsType`). `None` for unnamed
 /// kinds.
 #[uniffi::export]
-pub fn type_descriptor_name(type_json: String) -> Result<Option<String>, RuntimeFfiError> {
+pub fn type_descriptor_name(type_json: String) -> Result<Option<String>, RuntimeError> {
     let descriptor: RustTypeDescriptor = serde_json::from_str(&type_json)
-        .map_err(|e| RuntimeFfiError::runtime(format!("type_descriptor_name parse: {e}")))?;
+        .map_err(|e| RuntimeError::runtime(format!("type_descriptor_name parse: {e}")))?;
     Ok(match descriptor {
         RustTypeDescriptor::Struct { name, .. }
         | RustTypeDescriptor::Enum { name, .. }
@@ -332,19 +332,19 @@ pub fn type_descriptor_name(type_json: String) -> Result<Option<String>, Runtime
 fn json<T: serde::Serialize + ?Sized>(
     value: &T,
     context: &'static str,
-) -> Result<String, RuntimeFfiError> {
+) -> Result<String, RuntimeError> {
     serde_json::to_string(value)
-        .map_err(|e| RuntimeFfiError::runtime(format!("{context}: {e}")))
+        .map_err(|e| RuntimeError::runtime(format!("{context}: {e}")))
 }
 
-fn argument_to_ffi(arg: &RustArgument) -> Result<ArgumentSignature, RuntimeFfiError> {
+fn argument_to_ffi(arg: &RustArgument) -> Result<ArgumentSignature, RuntimeError> {
     Ok(ArgumentSignature {
         name: arg.name.clone(),
         type_json: json(&arg.arg_type, "ArgumentSignature.type_json")?,
     })
 }
 
-fn circuit_to_ffi(c: &RustCircuitBody) -> Result<CircuitSignature, RuntimeFfiError> {
+fn circuit_to_ffi(c: &RustCircuitBody) -> Result<CircuitSignature, RuntimeError> {
     let arguments: Vec<_> = c
         .arguments
         .iter()
@@ -361,7 +361,7 @@ fn circuit_to_ffi(c: &RustCircuitBody) -> Result<CircuitSignature, RuntimeFfiErr
     })
 }
 
-fn witness_to_ffi(w: &RustWitness) -> Result<WitnessSignature, RuntimeFfiError> {
+fn witness_to_ffi(w: &RustWitness) -> Result<WitnessSignature, RuntimeError> {
     let arguments: Vec<_> = w
         .arguments
         .iter()
@@ -374,7 +374,7 @@ fn witness_to_ffi(w: &RustWitness) -> Result<WitnessSignature, RuntimeFfiError> 
     })
 }
 
-fn native_to_ffi(n: &RustNative) -> Result<NativeSignature, RuntimeFfiError> {
+fn native_to_ffi(n: &RustNative) -> Result<NativeSignature, RuntimeError> {
     let arguments: Vec<_> = n
         .arguments
         .iter()
@@ -389,7 +389,7 @@ fn native_to_ffi(n: &RustNative) -> Result<NativeSignature, RuntimeFfiError> {
     })
 }
 
-fn ledger_field_to_ffi(f: &RustLedgerField) -> Result<LedgerFieldInfo, RuntimeFfiError> {
+fn ledger_field_to_ffi(f: &RustLedgerField) -> Result<LedgerFieldInfo, RuntimeError> {
     Ok(LedgerFieldInfo {
         name: f.name.clone(),
         exported: f.exported,

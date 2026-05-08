@@ -14,7 +14,7 @@ use moonproof_runtime::types::{
     VerifierKey as RustVerifierKey, ZkConfig as RustZkConfig, Zkir as RustZkir,
 };
 
-use crate::error::RuntimeFfiError;
+use crate::error::RuntimeError;
 
 // =============================================================================
 // String newtypes.
@@ -125,10 +125,10 @@ impl From<RustCoinPublicKey> for CoinPublicKey {
 }
 
 impl TryFrom<CoinPublicKey> for RustCoinPublicKey {
-    type Error = RuntimeFfiError;
+    type Error = RuntimeError;
     fn try_from(v: CoinPublicKey) -> Result<Self, Self::Error> {
         if v.bytes.len() != 32 {
-            return Err(RuntimeFfiError::runtime(format!(
+            return Err(RuntimeError::runtime(format!(
                 "CoinPublicKey: expected 32 bytes, got {}",
                 v.bytes.len()
             )));
@@ -153,10 +153,10 @@ impl From<RustEncPublicKey> for EncPublicKey {
 }
 
 impl TryFrom<EncPublicKey> for RustEncPublicKey {
-    type Error = RuntimeFfiError;
+    type Error = RuntimeError;
     fn try_from(v: EncPublicKey) -> Result<Self, Self::Error> {
         if v.bytes.len() != 32 {
-            return Err(RuntimeFfiError::runtime(format!(
+            return Err(RuntimeError::runtime(format!(
                 "EncPublicKey: expected 32 bytes, got {}",
                 v.bytes.len()
             )));

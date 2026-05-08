@@ -8,7 +8,7 @@
 //!
 //! Mapping per variant:
 //!
-//! | RuntimeValue (Rust)  | FfiRuntimeValue (UniFFI)              |
+//! | RuntimeValue (Rust)  | RuntimeValue (UniFFI)                 |
 //! |----------------------|---------------------------------------|
 //! | `Null`               | `.Null`                               |
 //! | `Bool(b)`            | `.Bool { value }`                     |
@@ -20,14 +20,14 @@
 //!
 //! `i128` rides as a decimal `String` because UniFFI bindings (Swift /
 //! Kotlin / Python) lack a native 128-bit integer; this preserves
-//! every bit. `ffi_to_runtime_value` rejects malformed strings loudly.
+//! every bit. `into_ir_value` rejects malformed strings loudly.
 
 use std::collections::BTreeMap;
 
-use moonproof_runtime_ir::RuntimeValue;
+use moonproof_runtime_ir::RuntimeValue as IrValue;
 
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Enum)]
-pub enum FfiRuntimeValue {
+pub enum RuntimeValue {
     Null,
     Bool { value: bool },
     /// `i128` carried as decimal string — no native 128-bit type
@@ -35,33 +35,33 @@ pub enum FfiRuntimeValue {
     Int { value: String },
     Bytes { value: Vec<u8> },
     Str { value: String },
-    Array { items: Vec<FfiRuntimeValue> },
-    Object { entries: Vec<FfiRuntimeValueEntry> },
+    Array { items: Vec<RuntimeValue> },
+    Object { entries: Vec<RuntimeValueEntry> },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
-pub struct FfiRuntimeValueEntry {
+pub struct RuntimeValueEntry {
     pub key: String,
-    pub value: FfiRuntimeValue,
+    pub value: RuntimeValue,
 }
 
-impl From<RuntimeValue> for FfiRuntimeValue {
-    fn from(v: RuntimeValue) -> Self {
+impl From<IrValue> for RuntimeValue {
+    fn from(v: IrValue) -> Self {
         match v {
-            RuntimeValue::Null => FfiRuntimeValue::Null,
-            RuntimeValue::Bool(b) => FfiRuntimeValue::Bool { value: b },
-            RuntimeValue::Int(i) => FfiRuntimeValue::Int {
+            IrValue::Null => RuntimeValue::Null,
+            IrValue::Bool(b) => RuntimeValue::Bool { value: b },
+            IrValue::Int(i) => RuntimeValue::Int {
                 value: i.to_string(),
             },
-            RuntimeValue::Bytes(b) => FfiRuntimeValue::Bytes { value: b },
-            RuntimeValue::String(s) => FfiRuntimeValue::Str { value: s },
-            RuntimeValue::Array(a) => FfiRuntimeValue::Array {
+            IrValue::Bytes(b) => RuntimeValue::Bytes { value: b },
+            IrValue::String(s) => RuntimeValue::Str { value: s },
+            IrValue::Array(a) => RuntimeValue::Array {
                 items: a.into_iter().map(Into::into).collect(),
             },
-            RuntimeValue::Object(o) => FfiRuntimeValue::Object {
+            IrValue::Object(o) => RuntimeValue::Object {
                 entries: o
                     .into_iter()
-                    .map(|(k, v)| FfiRuntimeValueEntry {
+                    .map(|(k, v)| RuntimeValueEntry {
                         key: k,
                         value: v.into(),
                     })
@@ -71,42 +71,42 @@ impl From<RuntimeValue> for FfiRuntimeValue {
     }
 }
 
-/// Decode a foreign-supplied [`FfiRuntimeValue`] back into a Rust
-/// [`RuntimeValue`]. Rejects out-of-range integer strings.
-pub fn ffi_to_runtime_value(v: FfiRuntimeValue) -> Result<RuntimeValue, FfiRuntimeValueError> {
+/// Decode a foreign-supplied [`RuntimeValue`] back into the canonical
+/// IR enum. Rejects out-of-range integer strings.
+pub fn into_ir_value(v: RuntimeValue) -> Result<IrValue, RuntimeValueError> {
     Ok(match v {
-        FfiRuntimeValue::Null => RuntimeValue::Null,
-        FfiRuntimeValue::Bool { value } => RuntimeValue::Bool(value),
-        FfiRuntimeValue::Int { value } => {
+        RuntimeValue::Null => IrValue::Null,
+        RuntimeValue::Bool { value } => IrValue::Bool(value),
+        RuntimeValue::Int { value } => {
             let n = value
                 .parse::<i128>()
-                .map_err(|e| FfiRuntimeValueError::IntParse {
+                .map_err(|e| RuntimeValueError::IntParse {
                     raw: value,
                     error: e.to_string(),
                 })?;
-            RuntimeValue::Int(n)
+            IrValue::Int(n)
         }
-        FfiRuntimeValue::Bytes { value } => RuntimeValue::Bytes(value),
-        FfiRuntimeValue::Str { value } => RuntimeValue::String(value),
-        FfiRuntimeValue::Array { items } => {
+        RuntimeValue::Bytes { value } => IrValue::Bytes(value),
+        RuntimeValue::Str { value } => IrValue::String(value),
+        RuntimeValue::Array { items } => {
             let mut out = Vec::with_capacity(items.len());
             for item in items {
-                out.push(ffi_to_runtime_value(item)?);
+                out.push(into_ir_value(item)?);
             }
-            RuntimeValue::Array(out)
+            IrValue::Array(out)
         }
-        FfiRuntimeValue::Object { entries } => {
+        RuntimeValue::Object { entries } => {
             let mut out = BTreeMap::new();
             for entry in entries {
-                out.insert(entry.key, ffi_to_runtime_value(entry.value)?);
+                out.insert(entry.key, into_ir_value(entry.value)?);
             }
-            RuntimeValue::Object(out)
+            IrValue::Object(out)
         }
     })
 }
 
 #[derive(Debug, thiserror::Error)]
-pub enum FfiRuntimeValueError {
-    #[error("FfiRuntimeValue::Int payload `{raw}` is not a valid i128: {error}")]
+pub enum RuntimeValueError {
+    #[error("RuntimeValue::Int payload `{raw}` is not a valid i128: {error}")]
     IntParse { raw: String, error: String },
 }

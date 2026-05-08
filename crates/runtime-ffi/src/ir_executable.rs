@@ -24,8 +24,8 @@ use moonproof_runtime::zswap_local::CompactZswapLocalState;
 use moonproof_runtime::IrExecutable as RtIrExecutable;
 use rand::rngs::OsRng;
 
-use crate::error::RuntimeFfiError;
-use crate::runtime_value::FfiRuntimeValue;
+use crate::error::RuntimeError;
+use crate::runtime_value::RuntimeValue;
 use crate::witnesses::{Witnesses, WitnessesAdapter};
 
 // =====================================================================
@@ -37,7 +37,7 @@ use crate::witnesses::{Witnesses, WitnessesAdapter};
 /// key.
 #[derive(Clone, uniffi::Record)]
 pub struct ConstructorContextRecord {
-    pub initial_private_state: FfiRuntimeValue,
+    pub initial_private_state: RuntimeValue,
     pub coin_public_key_bytes: Vec<u8>,
     pub signing_key_bytes: Option<Vec<u8>>,
 }
@@ -46,7 +46,7 @@ pub struct ConstructorContextRecord {
 #[derive(Clone, uniffi::Record)]
 pub struct CircuitCallContextRecord {
     pub contract_address_bytes: Vec<u8>,
-    pub private_state: FfiRuntimeValue,
+    pub private_state: RuntimeValue,
     pub coin_public_key_bytes: Vec<u8>,
     pub current_time_secs: i64,
     /// Optional tagged-serialized `LedgerParameters`. `None` selects
@@ -61,14 +61,14 @@ pub struct CircuitCallContextRecord {
 #[derive(Clone, uniffi::Record)]
 pub struct InitializeResultRecord {
     pub initial_contract_state_bytes: Vec<u8>,
-    pub initial_private_state: FfiRuntimeValue,
+    pub initial_private_state: RuntimeValue,
 }
 
 #[derive(Clone, uniffi::Record)]
 pub struct ExecuteCircuitResultRecord {
     pub next_contract_state_bytes: Vec<u8>,
-    pub next_private_state: FfiRuntimeValue,
-    pub result: FfiRuntimeValue,
+    pub next_private_state: RuntimeValue,
+    pub result: RuntimeValue,
     pub input_bytes: Vec<u8>,
     pub output_bytes: Vec<u8>,
 }
@@ -90,7 +90,7 @@ impl IrExecutable {
     pub fn from_cbor_slice(
         cbor: Vec<u8>,
         witnesses: Box<dyn Witnesses>,
-    ) -> Result<Arc<Self>, RuntimeFfiError> {
+    ) -> Result<Arc<Self>, RuntimeError> {
         let adapter = Arc::new(WitnessesAdapter::from_box(witnesses));
         let exec = RtIrExecutable::from_cbor_slice(cbor.as_slice(), adapter)?;
         Ok(Arc::new(Self {
@@ -105,7 +105,7 @@ impl IrExecutable {
     pub fn from_path(
         path: String,
         witnesses: Box<dyn Witnesses>,
-    ) -> Result<Arc<Self>, RuntimeFfiError> {
+    ) -> Result<Arc<Self>, RuntimeError> {
         let adapter = Arc::new(WitnessesAdapter::from_box(witnesses));
         let exec = RtIrExecutable::from_path(&path, adapter)?;
         Ok(Arc::new(Self {
@@ -156,19 +156,19 @@ impl IrExecutable {
     pub async fn initialize(
         &self,
         ctx: ConstructorContextRecord,
-        args: FfiRuntimeValue,
-    ) -> Result<InitializeResultRecord, RuntimeFfiError> {
+        args: RuntimeValue,
+    ) -> Result<InitializeResultRecord, RuntimeError> {
         let coin_pk = de_coin_pk(&ctx.coin_public_key_bytes)?;
         let signing_key = match &ctx.signing_key_bytes {
             Some(b) => de_signing_key(b)?,
             None => SigningKey::sample(&mut OsRng),
         };
         let initial_private_state =
-            crate::runtime_value::ffi_to_runtime_value(ctx.initial_private_state).map_err(
-                |e| RuntimeFfiError::runtime(format!("initialize.initial_private_state: {e}")),
+            crate::runtime_value::into_ir_value(ctx.initial_private_state).map_err(
+                |e| RuntimeError::runtime(format!("initialize.initial_private_state: {e}")),
             )?;
-        let args_value = crate::runtime_value::ffi_to_runtime_value(args)
-            .map_err(|e| RuntimeFfiError::runtime(format!("initialize.args: {e}")))?;
+        let args_value = crate::runtime_value::into_ir_value(args)
+            .map_err(|e| RuntimeError::runtime(format!("initialize.args: {e}")))?;
         let rt_ctx = RtConstructorContext {
             initial_private_state,
             initial_zswap_local_state: CompactZswapLocalState::empty(coin_pk),
@@ -186,25 +186,25 @@ impl IrExecutable {
         circuit_name: String,
         ctx: CircuitCallContextRecord,
         contract_state_bytes: Vec<u8>,
-        args: FfiRuntimeValue,
-    ) -> Result<ExecuteCircuitResultRecord, RuntimeFfiError> {
+        args: RuntimeValue,
+    ) -> Result<ExecuteCircuitResultRecord, RuntimeError> {
         let contract_address = de_address(&ctx.contract_address_bytes)?;
         let coin_pk = de_coin_pk(&ctx.coin_public_key_bytes)?;
         let contract_state = de_contract_state(&contract_state_bytes)?;
         let ledger_parameters = match &ctx.ledger_parameters_bytes {
             Some(b) => tagged_deserialize::<LedgerParameters>(&mut b.as_slice()).map_err(|e| {
-                RuntimeFfiError::runtime(format!(
+                RuntimeError::runtime(format!(
                     "IrExecutable.execute_circuit: parse ledger_parameters_bytes: {e}"
                 ))
             })?,
             None => INITIAL_PARAMETERS.clone(),
         };
-        let private_state = crate::runtime_value::ffi_to_runtime_value(ctx.private_state)
+        let private_state = crate::runtime_value::into_ir_value(ctx.private_state)
             .map_err(|e| {
-                RuntimeFfiError::runtime(format!("execute_circuit.private_state: {e}"))
+                RuntimeError::runtime(format!("execute_circuit.private_state: {e}"))
             })?;
-        let args_value = crate::runtime_value::ffi_to_runtime_value(args)
-            .map_err(|e| RuntimeFfiError::runtime(format!("execute_circuit.args: {e}")))?;
+        let args_value = crate::runtime_value::into_ir_value(args)
+            .map_err(|e| RuntimeError::runtime(format!("execute_circuit.args: {e}")))?;
         let rt_ctx = CircuitCallContext {
             contract_address,
             contract_state,
@@ -227,7 +227,7 @@ impl IrExecutable {
 pub fn ir_executable_with_verifier_keys(
     executable: Arc<IrExecutable>,
     keys: HashMap<String, Vec<u8>>,
-) -> Result<Arc<IrExecutable>, RuntimeFfiError> {
+) -> Result<Arc<IrExecutable>, RuntimeError> {
     let mut exec = (*executable.inner).clone();
     let rust_keys: HashMap<String, RtVerifierKey> = keys
         .into_iter()
@@ -243,19 +243,19 @@ pub fn ir_executable_with_verifier_keys(
 // Helpers
 // =====================================================================
 
-fn de_address(bytes: &[u8]) -> Result<ContractAddress, RuntimeFfiError> {
+fn de_address(bytes: &[u8]) -> Result<ContractAddress, RuntimeError> {
     if bytes.len() == 32 {
         let mut arr = [0u8; 32];
         arr.copy_from_slice(bytes);
         return Ok(ContractAddress(HashOutput(arr)));
     }
     tagged_deserialize(&mut std::io::Cursor::new(bytes))
-        .map_err(|e| RuntimeFfiError::runtime(format!("ContractAddress deserialize: {e}")))
+        .map_err(|e| RuntimeError::runtime(format!("ContractAddress deserialize: {e}")))
 }
 
-fn de_coin_pk(bytes: &[u8]) -> Result<RtCoinPublicKey, RuntimeFfiError> {
+fn de_coin_pk(bytes: &[u8]) -> Result<RtCoinPublicKey, RuntimeError> {
     if bytes.len() != 32 {
-        return Err(RuntimeFfiError::runtime(format!(
+        return Err(RuntimeError::runtime(format!(
             "CoinPublicKey: expected 32 bytes, got {}",
             bytes.len()
         )));
@@ -265,38 +265,38 @@ fn de_coin_pk(bytes: &[u8]) -> Result<RtCoinPublicKey, RuntimeFfiError> {
     Ok(RtCoinPublicKey(arr))
 }
 
-fn de_signing_key(bytes: &[u8]) -> Result<SigningKey, RuntimeFfiError> {
+fn de_signing_key(bytes: &[u8]) -> Result<SigningKey, RuntimeError> {
     tagged_deserialize(&mut std::io::Cursor::new(bytes))
-        .map_err(|e| RuntimeFfiError::runtime(format!("SigningKey deserialize: {e}")))
+        .map_err(|e| RuntimeError::runtime(format!("SigningKey deserialize: {e}")))
 }
 
 fn de_contract_state(
     bytes: &[u8],
-) -> Result<midnight_onchain_runtime::state::ContractState<midnight_storage::db::InMemoryDB>, RuntimeFfiError>
+) -> Result<midnight_onchain_runtime::state::ContractState<midnight_storage::db::InMemoryDB>, RuntimeError>
 {
     tagged_deserialize(&mut std::io::Cursor::new(bytes))
-        .map_err(|e| RuntimeFfiError::runtime(format!("ContractState deserialize: {e}")))
+        .map_err(|e| RuntimeError::runtime(format!("ContractState deserialize: {e}")))
 }
 
 fn ser_state(
     state: &midnight_onchain_runtime::state::ContractState<midnight_storage::db::InMemoryDB>,
-) -> Result<Vec<u8>, RuntimeFfiError> {
+) -> Result<Vec<u8>, RuntimeError> {
     let mut out = Vec::new();
     tagged_serialize(state, &mut out)
-        .map_err(|e| RuntimeFfiError::runtime(format!("ContractState serialize: {e}")))?;
+        .map_err(|e| RuntimeError::runtime(format!("ContractState serialize: {e}")))?;
     Ok(out)
 }
 
 fn ser_aligned_value(
     av: &midnight_base_crypto::fab::AlignedValue,
-) -> Result<Vec<u8>, RuntimeFfiError> {
+) -> Result<Vec<u8>, RuntimeError> {
     let mut out = Vec::new();
     tagged_serialize(av, &mut out)
-        .map_err(|e| RuntimeFfiError::runtime(format!("AlignedValue serialize: {e}")))?;
+        .map_err(|e| RuntimeError::runtime(format!("AlignedValue serialize: {e}")))?;
     Ok(out)
 }
 
-fn ser_initialize_result(res: InitializeResult) -> Result<InitializeResultRecord, RuntimeFfiError> {
+fn ser_initialize_result(res: InitializeResult) -> Result<InitializeResultRecord, RuntimeError> {
     Ok(InitializeResultRecord {
         initial_contract_state_bytes: ser_state(&res.initial_contract_state)?,
         initial_private_state: res.initial_private_state.into(),
@@ -305,7 +305,7 @@ fn ser_initialize_result(res: InitializeResult) -> Result<InitializeResultRecord
 
 fn ser_execute_circuit_result(
     res: ExecuteCircuitResult,
-) -> Result<ExecuteCircuitResultRecord, RuntimeFfiError> {
+) -> Result<ExecuteCircuitResultRecord, RuntimeError> {
     Ok(ExecuteCircuitResultRecord {
         next_contract_state_bytes: ser_state(&res.next_contract_state)?,
         next_private_state: res.next_private_state.into(),

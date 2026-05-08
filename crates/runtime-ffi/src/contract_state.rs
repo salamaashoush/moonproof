@@ -10,7 +10,7 @@
 //!
 //! `Counter` cells project as decimal strings (UniFFI bindings have no
 //! native u128). Map / Set / List entries project through the walker
-//! as `FfiRuntimeValue`.
+//! as `RuntimeValue`.
 
 use std::sync::Arc;
 
@@ -20,9 +20,10 @@ use midnight_storage::db::InMemoryDB;
 use moonproof_runtime::ledger as rt_ledger;
 use moonproof_runtime::walker as rt_walker;
 use moonproof_runtime_ir::ir::TypeDescriptor;
+use moonproof_runtime_ir::RuntimeValue as IrValue;
 
-use crate::error::RuntimeFfiError;
-use crate::runtime_value::FfiRuntimeValue;
+use crate::error::RuntimeError;
+use crate::runtime_value::RuntimeValue;
 
 // =====================================================================
 // Records returned by the readers
@@ -42,8 +43,8 @@ pub struct HistoricMerkleTreeSnapshot {
 
 #[derive(Clone, uniffi::Record)]
 pub struct MapEntry {
-    pub key: FfiRuntimeValue,
-    pub value: FfiRuntimeValue,
+    pub key: RuntimeValue,
+    pub value: RuntimeValue,
 }
 
 // =====================================================================
@@ -71,40 +72,40 @@ impl ContractStateHandle {
 impl ContractStateHandle {
     /// Construct from a hex-encoded tagged-serialized `ContractState`.
     #[uniffi::constructor]
-    pub fn from_hex(hex_str: String) -> Result<Arc<Self>, RuntimeFfiError> {
+    pub fn from_hex(hex_str: String) -> Result<Arc<Self>, RuntimeError> {
         let bytes = hex::decode(&hex_str)
-            .map_err(|e| RuntimeFfiError::runtime(format!("ContractStateHandle.from_hex: {e}")))?;
+            .map_err(|e| RuntimeError::runtime(format!("ContractStateHandle.from_hex: {e}")))?;
         Self::from_bytes(bytes)
     }
 
     /// Construct from tagged-serialized bytes.
     #[uniffi::constructor]
-    pub fn from_bytes(bytes: Vec<u8>) -> Result<Arc<Self>, RuntimeFfiError> {
+    pub fn from_bytes(bytes: Vec<u8>) -> Result<Arc<Self>, RuntimeError> {
         let state: ContractState<InMemoryDB> = tagged_deserialize(&mut bytes.as_slice())
-            .map_err(|e| RuntimeFfiError::runtime(format!("ContractStateHandle.from_bytes: {e}")))?;
+            .map_err(|e| RuntimeError::runtime(format!("ContractStateHandle.from_bytes: {e}")))?;
         Ok(Arc::new(Self {
             inner: Arc::new(state),
         }))
     }
 
-    pub fn to_hex(&self) -> Result<String, RuntimeFfiError> {
+    pub fn to_hex(&self) -> Result<String, RuntimeError> {
         let mut out = Vec::new();
         tagged_serialize(self.inner.as_ref(), &mut out)
-            .map_err(|e| RuntimeFfiError::runtime(format!("ContractStateHandle.to_hex: {e}")))?;
+            .map_err(|e| RuntimeError::runtime(format!("ContractStateHandle.to_hex: {e}")))?;
         Ok(hex::encode(out))
     }
 
-    pub fn to_bytes(&self) -> Result<Vec<u8>, RuntimeFfiError> {
+    pub fn to_bytes(&self) -> Result<Vec<u8>, RuntimeError> {
         let mut out = Vec::new();
         tagged_serialize(self.inner.as_ref(), &mut out)
-            .map_err(|e| RuntimeFfiError::runtime(format!("ContractStateHandle.to_bytes: {e}")))?;
+            .map_err(|e| RuntimeError::runtime(format!("ContractStateHandle.to_bytes: {e}")))?;
         Ok(out)
     }
 
     /// Read a `Counter`-storage ledger field at `index`. Returns the
     /// counter value as a decimal string (UniFFI bindings have no
     /// native u128).
-    pub fn read_counter_field(&self, index: u32) -> Result<String, RuntimeFfiError> {
+    pub fn read_counter_field(&self, index: u32) -> Result<String, RuntimeError> {
         let cell = rt_ledger::field_at(self.inner.as_ref(), index as usize)?;
         let buf = rt_ledger::counter_atoms(&cell)?;
         let v = rt_walker::walk_counter(&buf)?;
@@ -116,7 +117,7 @@ impl ContractStateHandle {
         &self,
         index: u32,
         descriptor_json: String,
-    ) -> Result<FfiRuntimeValue, RuntimeFfiError> {
+    ) -> Result<RuntimeValue, RuntimeError> {
         let descriptor = parse_descriptor(&descriptor_json, "cell")?;
         let cell = rt_ledger::field_at(self.inner.as_ref(), index as usize)?;
         let buf = rt_ledger::cell_atoms(&cell)?;
@@ -132,7 +133,7 @@ impl ContractStateHandle {
         index: u32,
         key_descriptor_json: String,
         value_descriptor_json: String,
-    ) -> Result<Vec<MapEntry>, RuntimeFfiError> {
+    ) -> Result<Vec<MapEntry>, RuntimeError> {
         let key_d = parse_descriptor(&key_descriptor_json, "map key")?;
         let value_d = parse_descriptor(&value_descriptor_json, "map value")?;
         let cell = rt_ledger::field_at(self.inner.as_ref(), index as usize)?;
@@ -141,7 +142,7 @@ impl ContractStateHandle {
         for (k_buf, v_buf) in &entries {
             let k_v = rt_walker::walk_cell(&key_d, k_buf)?;
             let v_v = if v_buf.atoms.is_empty() {
-                moonproof_runtime_ir::RuntimeValue::Null
+                IrValue::Null
             } else {
                 rt_walker::walk_cell(&value_d, v_buf)?
             };
@@ -158,7 +159,7 @@ impl ContractStateHandle {
         &self,
         index: u32,
         descriptor_json: String,
-    ) -> Result<Vec<FfiRuntimeValue>, RuntimeFfiError> {
+    ) -> Result<Vec<RuntimeValue>, RuntimeError> {
         let descriptor = parse_descriptor(&descriptor_json, "set")?;
         let cell = rt_ledger::field_at(self.inner.as_ref(), index as usize)?;
         let entries = rt_ledger::set_entries(&cell)?;
@@ -175,14 +176,14 @@ impl ContractStateHandle {
         &self,
         index: u32,
         descriptor_json: String,
-    ) -> Result<Vec<FfiRuntimeValue>, RuntimeFfiError> {
+    ) -> Result<Vec<RuntimeValue>, RuntimeError> {
         let descriptor = parse_descriptor(&descriptor_json, "list")?;
         let cell = rt_ledger::field_at(self.inner.as_ref(), index as usize)?;
         let entries = rt_ledger::list_entries(&cell)?;
         let mut out = Vec::with_capacity(entries.len());
         for buf in &entries {
             let v = if buf.atoms.is_empty() {
-                moonproof_runtime_ir::RuntimeValue::Null
+                IrValue::Null
             } else {
                 rt_walker::walk_cell(&descriptor, buf)?
             };
@@ -195,7 +196,7 @@ impl ContractStateHandle {
     pub fn read_merkle_tree_field(
         &self,
         index: u32,
-    ) -> Result<MerkleTreeSnapshot, RuntimeFfiError> {
+    ) -> Result<MerkleTreeSnapshot, RuntimeError> {
         let cell = rt_ledger::field_at(self.inner.as_ref(), index as usize)?;
         let snap = rt_ledger::merkle_tree_snapshot(&cell)?;
         Ok(MerkleTreeSnapshot {
@@ -209,7 +210,7 @@ impl ContractStateHandle {
     pub fn read_historic_merkle_tree_field(
         &self,
         index: u32,
-    ) -> Result<HistoricMerkleTreeSnapshot, RuntimeFfiError> {
+    ) -> Result<HistoricMerkleTreeSnapshot, RuntimeError> {
         let cell = rt_ledger::field_at(self.inner.as_ref(), index as usize)?;
         let snap = rt_ledger::historic_merkle_tree_snapshot(&cell)?;
         Ok(HistoricMerkleTreeSnapshot {
@@ -234,7 +235,7 @@ impl ContractStateHandle {
         &self,
         index: u32,
         descriptor_json: String,
-    ) -> Result<FfiRuntimeValue, RuntimeFfiError> {
+    ) -> Result<RuntimeValue, RuntimeError> {
         self.read_cell_field(index, descriptor_json)
     }
 }
@@ -246,18 +247,18 @@ impl ContractStateHandle {
 fn parse_descriptor(
     json: &str,
     what: &'static str,
-) -> Result<TypeDescriptor, RuntimeFfiError> {
+) -> Result<TypeDescriptor, RuntimeError> {
     serde_json::from_str(json)
-        .map_err(|e| RuntimeFfiError::runtime(format!("parse {what} descriptor JSON: {e}")))
+        .map_err(|e| RuntimeError::runtime(format!("parse {what} descriptor JSON: {e}")))
 }
 
 fn runtime_int_to_decimal(
-    v: &moonproof_runtime_ir::RuntimeValue,
+    v: &IrValue,
     what: &'static str,
-) -> Result<String, RuntimeFfiError> {
+) -> Result<String, RuntimeError> {
     match v {
-        moonproof_runtime_ir::RuntimeValue::Int(i) => Ok(i.to_string()),
-        other => Err(RuntimeFfiError::runtime(format!(
+        IrValue::Int(i) => Ok(i.to_string()),
+        other => Err(RuntimeError::runtime(format!(
             "expected {what} to project as Int, got {other:?}"
         ))),
     }

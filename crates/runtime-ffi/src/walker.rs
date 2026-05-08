@@ -18,10 +18,11 @@ use midnight_serialize::{tagged_deserialize, tagged_serialize};
 use moonproof_runtime::ledger as rt_ledger;
 use moonproof_runtime::walker as rt_walker;
 use moonproof_runtime_ir::ir::TypeDescriptor;
+use moonproof_runtime_ir::RuntimeValue as IrValue;
 
 use crate::contract_state::{HistoricMerkleTreeSnapshot, MapEntry, MerkleTreeSnapshot};
-use crate::error::RuntimeFfiError;
-use crate::runtime_value::FfiRuntimeValue;
+use crate::error::RuntimeError;
+use crate::runtime_value::RuntimeValue;
 
 // =====================================================================
 // AtomBuffer wire shape
@@ -63,7 +64,7 @@ pub struct MapEntryAtoms {
 
 /// Walk a `Counter` snapshot — always 8-byte unsigned.
 #[uniffi::export]
-pub fn walk_counter(buf: AtomBuffer) -> Result<FfiRuntimeValue, RuntimeFfiError> {
+pub fn walk_counter(buf: AtomBuffer) -> Result<RuntimeValue, RuntimeError> {
     let v = rt_walker::walk_counter(&buf.into_rust())?;
     Ok(v.into())
 }
@@ -73,7 +74,7 @@ pub fn walk_counter(buf: AtomBuffer) -> Result<FfiRuntimeValue, RuntimeFfiError>
 pub fn walk_cell(
     descriptor_json: String,
     buf: AtomBuffer,
-) -> Result<FfiRuntimeValue, RuntimeFfiError> {
+) -> Result<RuntimeValue, RuntimeError> {
     let d = parse_descriptor(&descriptor_json, "cell")?;
     let v = rt_walker::walk_cell(&d, &buf.into_rust())?;
     Ok(v.into())
@@ -86,7 +87,7 @@ pub fn walk_map(
     key_descriptor_json: String,
     value_descriptor_json: String,
     entries: Vec<MapEntryAtoms>,
-) -> Result<Vec<MapEntry>, RuntimeFfiError> {
+) -> Result<Vec<MapEntry>, RuntimeError> {
     let key_d = parse_descriptor(&key_descriptor_json, "map key")?;
     let val_d = parse_descriptor(&value_descriptor_json, "map value")?;
     let mut out = Vec::with_capacity(entries.len());
@@ -94,7 +95,7 @@ pub fn walk_map(
         let k = rt_walker::walk_cell(&key_d, &entry.key.into_rust())?;
         let v_buf = entry.value.into_rust();
         let v = if v_buf.atoms.is_empty() {
-            moonproof_runtime_ir::RuntimeValue::Null
+            IrValue::Null
         } else {
             rt_walker::walk_cell(&val_d, &v_buf)?
         };
@@ -111,7 +112,7 @@ pub fn walk_map(
 pub fn walk_set(
     descriptor_json: String,
     entries: Vec<AtomBuffer>,
-) -> Result<Vec<FfiRuntimeValue>, RuntimeFfiError> {
+) -> Result<Vec<RuntimeValue>, RuntimeError> {
     let d = parse_descriptor(&descriptor_json, "set")?;
     let mut out = Vec::with_capacity(entries.len());
     for buf in entries {
@@ -126,12 +127,12 @@ pub fn walk_set(
 pub fn walk_list(
     descriptor_json: String,
     entries: Vec<AtomBuffer>,
-) -> Result<Vec<FfiRuntimeValue>, RuntimeFfiError> {
+) -> Result<Vec<RuntimeValue>, RuntimeError> {
     let d = parse_descriptor(&descriptor_json, "list")?;
     let mut out = Vec::with_capacity(entries.len());
     for buf in entries {
         let v = if buf.atoms.is_empty() {
-            moonproof_runtime_ir::RuntimeValue::Null
+            IrValue::Null
         } else {
             rt_walker::walk_cell(&d, &buf.into_rust())?
         };
@@ -142,14 +143,14 @@ pub fn walk_list(
 
 /// Walk a `MerkleTree<depth, T>` snapshot.
 #[uniffi::export]
-pub fn walk_merkle_tree(snap: MerkleTreeSnapshot) -> FfiRuntimeValue {
+pub fn walk_merkle_tree(snap: MerkleTreeSnapshot) -> RuntimeValue {
     let rs = ffi_merkle_to_rust(snap);
     rt_walker::walk_merkle_tree(&rs).into()
 }
 
 /// Walk a `HistoricMerkleTree<depth, T>` snapshot.
 #[uniffi::export]
-pub fn walk_historic_merkle_tree(snap: HistoricMerkleTreeSnapshot) -> FfiRuntimeValue {
+pub fn walk_historic_merkle_tree(snap: HistoricMerkleTreeSnapshot) -> RuntimeValue {
     let rs = ffi_historic_to_rust(snap);
     rt_walker::walk_historic_merkle_tree(&rs).into()
 }
@@ -158,17 +159,17 @@ pub fn walk_historic_merkle_tree(snap: HistoricMerkleTreeSnapshot) -> FfiRuntime
 // Atom-flat encoders / decoders
 // =====================================================================
 
-/// Encode a [`FfiRuntimeValue`] under the typed descriptor into the
+/// Encode a [`RuntimeValue`] under the typed descriptor into the
 /// canonical `AlignedValue` shape. Result is the tagged-serialize
 /// bytes.
 #[uniffi::export]
 pub fn encode_literal(
     descriptor_json: String,
-    value: FfiRuntimeValue,
-) -> Result<Vec<u8>, RuntimeFfiError> {
+    value: RuntimeValue,
+) -> Result<Vec<u8>, RuntimeError> {
     let d = parse_descriptor(&descriptor_json, "literal")?;
-    let v = crate::runtime_value::ffi_to_runtime_value(value).map_err(|e| {
-        RuntimeFfiError::runtime(format!("encode_literal: parse FfiRuntimeValue: {e}"))
+    let v = crate::runtime_value::into_ir_value(value).map_err(|e| {
+        RuntimeError::runtime(format!("encode_literal: parse RuntimeValue: {e}"))
     })?;
     let av = rt_walker::encode_literal(&d, &v)?;
     ser_aligned(&av)
@@ -176,7 +177,7 @@ pub fn encode_literal(
 
 /// Encode the IR's "default value" for the descriptor.
 #[uniffi::export]
-pub fn encode_default(descriptor_json: String) -> Result<Vec<u8>, RuntimeFfiError> {
+pub fn encode_default(descriptor_json: String) -> Result<Vec<u8>, RuntimeError> {
     let d = parse_descriptor(&descriptor_json, "default")?;
     let av = rt_walker::encode_default(&d)?;
     ser_aligned(&av)
@@ -188,14 +189,14 @@ pub fn encode_default(descriptor_json: String) -> Result<Vec<u8>, RuntimeFfiErro
 #[uniffi::export]
 pub fn encode_uint(
     maxval_decimal: String,
-    value: FfiRuntimeValue,
-) -> Result<Vec<u8>, RuntimeFfiError> {
+    value: RuntimeValue,
+) -> Result<Vec<u8>, RuntimeError> {
     let n: ethnum::I256 = maxval_decimal.parse().map_err(|e| {
-        RuntimeFfiError::runtime(format!("encode_uint maxval_decimal: {e}"))
+        RuntimeError::runtime(format!("encode_uint maxval_decimal: {e}"))
     })?;
     let maxval = moonproof_runtime_ir::ir::IntLit(n);
-    let v = crate::runtime_value::ffi_to_runtime_value(value).map_err(|e| {
-        RuntimeFfiError::runtime(format!("encode_uint: parse FfiRuntimeValue: {e}"))
+    let v = crate::runtime_value::into_ir_value(value).map_err(|e| {
+        RuntimeError::runtime(format!("encode_uint: parse RuntimeValue: {e}"))
     })?;
     let av = rt_walker::encode_uint(&maxval, &v)?;
     ser_aligned(&av)
@@ -203,9 +204,9 @@ pub fn encode_uint(
 
 /// Encode a `Field` (32-byte BLS scalar).
 #[uniffi::export]
-pub fn encode_field(value: FfiRuntimeValue) -> Result<Vec<u8>, RuntimeFfiError> {
-    let v = crate::runtime_value::ffi_to_runtime_value(value).map_err(|e| {
-        RuntimeFfiError::runtime(format!("encode_field: parse FfiRuntimeValue: {e}"))
+pub fn encode_field(value: RuntimeValue) -> Result<Vec<u8>, RuntimeError> {
+    let v = crate::runtime_value::into_ir_value(value).map_err(|e| {
+        RuntimeError::runtime(format!("encode_field: parse RuntimeValue: {e}"))
     })?;
     let av = rt_walker::encode_field(&v)?;
     ser_aligned(&av)
@@ -213,9 +214,9 @@ pub fn encode_field(value: FfiRuntimeValue) -> Result<Vec<u8>, RuntimeFfiError> 
 
 /// Encode a fixed-length `Bytes<N>` value.
 #[uniffi::export]
-pub fn encode_bytes(length: u32, value: FfiRuntimeValue) -> Result<Vec<u8>, RuntimeFfiError> {
-    let v = crate::runtime_value::ffi_to_runtime_value(value).map_err(|e| {
-        RuntimeFfiError::runtime(format!("encode_bytes: parse FfiRuntimeValue: {e}"))
+pub fn encode_bytes(length: u32, value: RuntimeValue) -> Result<Vec<u8>, RuntimeError> {
+    let v = crate::runtime_value::into_ir_value(value).map_err(|e| {
+        RuntimeError::runtime(format!("encode_bytes: parse RuntimeValue: {e}"))
     })?;
     let av = rt_walker::encode_bytes(length, &v)?;
     ser_aligned(&av)
@@ -223,24 +224,24 @@ pub fn encode_bytes(length: u32, value: FfiRuntimeValue) -> Result<Vec<u8>, Runt
 
 /// Encode a boolean.
 #[uniffi::export]
-pub fn encode_bool(value: FfiRuntimeValue) -> Result<Vec<u8>, RuntimeFfiError> {
-    let v = crate::runtime_value::ffi_to_runtime_value(value).map_err(|e| {
-        RuntimeFfiError::runtime(format!("encode_bool: parse FfiRuntimeValue: {e}"))
+pub fn encode_bool(value: RuntimeValue) -> Result<Vec<u8>, RuntimeError> {
+    let v = crate::runtime_value::into_ir_value(value).map_err(|e| {
+        RuntimeError::runtime(format!("encode_bool: parse RuntimeValue: {e}"))
     })?;
     let av = rt_walker::encode_bool(&v)?;
     ser_aligned(&av)
 }
 
 /// Decode a tagged-serialized `AlignedValue` back into a
-/// [`FfiRuntimeValue`] under the typed descriptor.
+/// [`RuntimeValue`] under the typed descriptor.
 #[uniffi::export]
 pub fn decode_aligned_value_full(
     descriptor_json: String,
     aligned_value_bytes: Vec<u8>,
-) -> Result<FfiRuntimeValue, RuntimeFfiError> {
+) -> Result<RuntimeValue, RuntimeError> {
     let d = parse_descriptor(&descriptor_json, "decode_aligned_value_full")?;
     let av: AlignedValue = tagged_deserialize(&mut aligned_value_bytes.as_slice())
-        .map_err(|e| RuntimeFfiError::runtime(format!("AlignedValue deserialize: {e}")))?;
+        .map_err(|e| RuntimeError::runtime(format!("AlignedValue deserialize: {e}")))?;
     let v = rt_walker::decode_aligned_value_full(&d, &av)?;
     Ok(v.into())
 }
@@ -251,7 +252,7 @@ pub fn decode_aligned_value_full(
 pub fn atom_buffer_to_aligned(
     descriptor_json: String,
     buf: AtomBuffer,
-) -> Result<Vec<u8>, RuntimeFfiError> {
+) -> Result<Vec<u8>, RuntimeError> {
     let d = parse_descriptor(&descriptor_json, "atom_buffer_to_aligned")?;
     let av = rt_walker::atom_buffer_to_aligned(&d, &buf.into_rust())?;
     ser_aligned(&av)
@@ -260,9 +261,9 @@ pub fn atom_buffer_to_aligned(
 /// Project a `RuntimeValue::Int` (or numeric string) into a `u128`
 /// rendered as a decimal string.
 #[uniffi::export]
-pub fn json_as_u128(value: FfiRuntimeValue) -> Result<String, RuntimeFfiError> {
-    let v = crate::runtime_value::ffi_to_runtime_value(value).map_err(|e| {
-        RuntimeFfiError::runtime(format!("json_as_u128: parse FfiRuntimeValue: {e}"))
+pub fn json_as_u128(value: RuntimeValue) -> Result<String, RuntimeError> {
+    let v = crate::runtime_value::into_ir_value(value).map_err(|e| {
+        RuntimeError::runtime(format!("json_as_u128: parse RuntimeValue: {e}"))
     })?;
     let n = rt_walker::json_as_u128(&v)?;
     Ok(n.to_string())
@@ -275,16 +276,16 @@ pub fn json_as_u128(value: FfiRuntimeValue) -> Result<String, RuntimeFfiError> {
 fn parse_descriptor(
     json: &str,
     what: &'static str,
-) -> Result<TypeDescriptor, RuntimeFfiError> {
+) -> Result<TypeDescriptor, RuntimeError> {
     serde_json::from_str(json).map_err(|e| {
-        RuntimeFfiError::runtime(format!("parse {what} descriptor JSON: {e}"))
+        RuntimeError::runtime(format!("parse {what} descriptor JSON: {e}"))
     })
 }
 
-fn ser_aligned(av: &AlignedValue) -> Result<Vec<u8>, RuntimeFfiError> {
+fn ser_aligned(av: &AlignedValue) -> Result<Vec<u8>, RuntimeError> {
     let mut out = Vec::new();
     tagged_serialize(av, &mut out)
-        .map_err(|e| RuntimeFfiError::runtime(format!("AlignedValue serialize: {e}")))?;
+        .map_err(|e| RuntimeError::runtime(format!("AlignedValue serialize: {e}")))?;
     Ok(out)
 }
 

@@ -18,7 +18,7 @@ use midnight_serialize::tagged_deserialize;
 use moonproof_runtime::ContractRuntimeState as RtState;
 
 use crate::contract_state::ContractStateHandle;
-use crate::error::RuntimeFfiError;
+use crate::error::RuntimeError;
 
 #[derive(uniffi::Object)]
 pub struct ContractRuntimeState {
@@ -33,7 +33,7 @@ impl ContractRuntimeState {
     pub fn new(
         address_bytes: Vec<u8>,
         initial_state: Arc<ContractStateHandle>,
-    ) -> Result<Arc<Self>, RuntimeFfiError> {
+    ) -> Result<Arc<Self>, RuntimeError> {
         let address = de_address(&address_bytes)?;
         let state = (*initial_state.inner).clone();
         Ok(Arc::new(Self {
@@ -93,12 +93,12 @@ impl ContractRuntimeState {
 // Helpers
 // =====================================================================
 
-fn de_address(bytes: &[u8]) -> Result<ContractAddress, RuntimeFfiError> {
+fn de_address(bytes: &[u8]) -> Result<ContractAddress, RuntimeError> {
     if bytes.len() == 32 {
         let mut arr = [0u8; 32];
         arr.copy_from_slice(bytes);
         return Ok(ContractAddress(HashOutput(arr)));
     }
     tagged_deserialize(&mut std::io::Cursor::new(bytes))
-        .map_err(|e| RuntimeFfiError::runtime(format!("ContractAddress deserialize: {e}")))
+        .map_err(|e| RuntimeError::runtime(format!("ContractAddress deserialize: {e}")))
 }

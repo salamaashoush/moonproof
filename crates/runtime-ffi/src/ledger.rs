@@ -13,10 +13,11 @@ use midnight_onchain_runtime::state::StateValue;
 use midnight_storage::db::InMemoryDB;
 use moonproof_runtime::ledger as rt_ledger;
 use moonproof_runtime_ir::ir::TypeDescriptor;
+use moonproof_runtime_ir::RuntimeValue as IrValue;
 
 use crate::contract_state::{ContractStateHandle, HistoricMerkleTreeSnapshot, MerkleTreeSnapshot};
-use crate::error::RuntimeFfiError;
-use crate::runtime_value::FfiRuntimeValue;
+use crate::error::RuntimeError;
+use crate::runtime_value::RuntimeValue;
 use crate::walker::{AtomBuffer, MapEntryAtoms};
 
 // =====================================================================
@@ -47,17 +48,17 @@ impl StateValueHandle {
         .to_owned()
     }
 
-    pub fn as_counter_atoms(&self) -> Result<AtomBuffer, RuntimeFfiError> {
+    pub fn as_counter_atoms(&self) -> Result<AtomBuffer, RuntimeError> {
         let buf = rt_ledger::counter_atoms(self.inner.as_ref())?;
         Ok(AtomBuffer::from_rust(buf))
     }
 
-    pub fn as_cell_atoms(&self) -> Result<AtomBuffer, RuntimeFfiError> {
+    pub fn as_cell_atoms(&self) -> Result<AtomBuffer, RuntimeError> {
         let buf = rt_ledger::cell_atoms(self.inner.as_ref())?;
         Ok(AtomBuffer::from_rust(buf))
     }
 
-    pub fn as_map_entries(&self) -> Result<Vec<MapEntryAtoms>, RuntimeFfiError> {
+    pub fn as_map_entries(&self) -> Result<Vec<MapEntryAtoms>, RuntimeError> {
         let entries = rt_ledger::map_entries(self.inner.as_ref())?;
         Ok(entries
             .into_iter()
@@ -68,17 +69,17 @@ impl StateValueHandle {
             .collect())
     }
 
-    pub fn as_set_entries(&self) -> Result<Vec<AtomBuffer>, RuntimeFfiError> {
+    pub fn as_set_entries(&self) -> Result<Vec<AtomBuffer>, RuntimeError> {
         let entries = rt_ledger::set_entries(self.inner.as_ref())?;
         Ok(entries.into_iter().map(AtomBuffer::from_rust).collect())
     }
 
-    pub fn as_list_entries(&self) -> Result<Vec<AtomBuffer>, RuntimeFfiError> {
+    pub fn as_list_entries(&self) -> Result<Vec<AtomBuffer>, RuntimeError> {
         let entries = rt_ledger::list_entries(self.inner.as_ref())?;
         Ok(entries.into_iter().map(AtomBuffer::from_rust).collect())
     }
 
-    pub fn as_merkle_tree_snapshot(&self) -> Result<MerkleTreeSnapshot, RuntimeFfiError> {
+    pub fn as_merkle_tree_snapshot(&self) -> Result<MerkleTreeSnapshot, RuntimeError> {
         let snap = rt_ledger::merkle_tree_snapshot(self.inner.as_ref())?;
         Ok(MerkleTreeSnapshot {
             root: snap.root,
@@ -88,7 +89,7 @@ impl StateValueHandle {
 
     pub fn as_historic_merkle_tree_snapshot(
         &self,
-    ) -> Result<HistoricMerkleTreeSnapshot, RuntimeFfiError> {
+    ) -> Result<HistoricMerkleTreeSnapshot, RuntimeError> {
         let snap = rt_ledger::historic_merkle_tree_snapshot(self.inner.as_ref())?;
         Ok(HistoricMerkleTreeSnapshot {
             live: MerkleTreeSnapshot {
@@ -117,7 +118,7 @@ impl StateValueHandle {
 pub fn field_at(
     state: Arc<ContractStateHandle>,
     index: u32,
-) -> Result<Arc<StateValueHandle>, RuntimeFfiError> {
+) -> Result<Arc<StateValueHandle>, RuntimeError> {
     let sv = rt_ledger::field_at(state.as_inner(), index as usize)?;
     Ok(Arc::new(StateValueHandle {
         inner: Arc::new(sv),
@@ -130,11 +131,11 @@ pub fn field_at(
 pub fn project_atoms_as_json(
     descriptor_json: String,
     buf: AtomBuffer,
-) -> Result<FfiRuntimeValue, RuntimeFfiError> {
+) -> Result<RuntimeValue, RuntimeError> {
     let d: TypeDescriptor = serde_json::from_str(&descriptor_json).map_err(|e| {
-        RuntimeFfiError::runtime(format!("project_atoms_as_json: parse descriptor JSON: {e}"))
+        RuntimeError::runtime(format!("project_atoms_as_json: parse descriptor JSON: {e}"))
     })?;
     let v = rt_ledger::project_atoms_as_json(&buf.into_rust(), &d)?;
-    let rv = moonproof_runtime_ir::RuntimeValue::from(v);
+    let rv = IrValue::from(v);
     Ok(rv.into())
 }

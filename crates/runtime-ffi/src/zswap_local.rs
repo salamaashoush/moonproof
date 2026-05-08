@@ -14,7 +14,7 @@ use midnight_serialize::{tagged_deserialize, tagged_serialize};
 use moonproof_runtime::types::CoinPublicKey as RtCoinPublicKey;
 use moonproof_runtime::zswap_local as rt_zswap;
 
-use crate::error::RuntimeFfiError;
+use crate::error::RuntimeError;
 
 // =====================================================================
 // Wire records
@@ -29,14 +29,14 @@ pub struct CompactZswapOutput {
 }
 
 impl CompactZswapOutput {
-    pub fn from_rust(o: rt_zswap::CompactZswapOutput) -> Result<Self, RuntimeFfiError> {
+    pub fn from_rust(o: rt_zswap::CompactZswapOutput) -> Result<Self, RuntimeError> {
         Ok(Self {
             coin_info_bytes: ser(&o.coin_info, "CoinInfo")?,
             recipient_bytes: ser(&o.recipient, "Recipient")?,
         })
     }
 
-    pub fn into_rust(self) -> Result<rt_zswap::CompactZswapOutput, RuntimeFfiError> {
+    pub fn into_rust(self) -> Result<rt_zswap::CompactZswapOutput, RuntimeError> {
         let coin_info: CoinInfo = de(&self.coin_info_bytes, "CoinInfo")?;
         let recipient: Recipient = de(&self.recipient_bytes, "Recipient")?;
         Ok(rt_zswap::CompactZswapOutput {
@@ -56,7 +56,7 @@ pub struct CompactZswapLocalState {
 }
 
 impl CompactZswapLocalState {
-    pub fn from_rust(s: rt_zswap::CompactZswapLocalState) -> Result<Self, RuntimeFfiError> {
+    pub fn from_rust(s: rt_zswap::CompactZswapLocalState) -> Result<Self, RuntimeError> {
         let mut inputs_bytes = Vec::with_capacity(s.inputs.len());
         for input in &s.inputs {
             inputs_bytes.push(ser(input, "QualifiedCoinInfo")?);
@@ -73,9 +73,9 @@ impl CompactZswapLocalState {
         })
     }
 
-    pub fn into_rust(self) -> Result<rt_zswap::CompactZswapLocalState, RuntimeFfiError> {
+    pub fn into_rust(self) -> Result<rt_zswap::CompactZswapLocalState, RuntimeError> {
         if self.coin_public_key_bytes.len() != 32 {
-            return Err(RuntimeFfiError::runtime(format!(
+            return Err(RuntimeError::runtime(format!(
                 "CompactZswapLocalState.coin_public_key_bytes: expected 32 bytes, got {}",
                 self.coin_public_key_bytes.len()
             )));
@@ -109,9 +109,9 @@ impl CompactZswapLocalState {
 #[uniffi::export]
 pub fn empty_compact_zswap_local_state(
     coin_public_key_bytes: Vec<u8>,
-) -> Result<CompactZswapLocalState, RuntimeFfiError> {
+) -> Result<CompactZswapLocalState, RuntimeError> {
     if coin_public_key_bytes.len() != 32 {
-        return Err(RuntimeFfiError::runtime(format!(
+        return Err(RuntimeError::runtime(format!(
             "coin_public_key_bytes: expected 32 bytes, got {}",
             coin_public_key_bytes.len()
         )));
@@ -126,20 +126,20 @@ pub fn empty_compact_zswap_local_state(
 // Helpers
 // =====================================================================
 
-fn ser<T>(v: &T, what: &'static str) -> Result<Vec<u8>, RuntimeFfiError>
+fn ser<T>(v: &T, what: &'static str) -> Result<Vec<u8>, RuntimeError>
 where
     T: midnight_serialize::Serializable + midnight_serialize::Tagged,
 {
     let mut out = Vec::new();
     tagged_serialize(v, &mut out)
-        .map_err(|e| RuntimeFfiError::runtime(format!("{what} serialize: {e}")))?;
+        .map_err(|e| RuntimeError::runtime(format!("{what} serialize: {e}")))?;
     Ok(out)
 }
 
-fn de<T>(bytes: &[u8], what: &'static str) -> Result<T, RuntimeFfiError>
+fn de<T>(bytes: &[u8], what: &'static str) -> Result<T, RuntimeError>
 where
     T: midnight_serialize::Deserializable + midnight_serialize::Tagged,
 {
     tagged_deserialize(&mut std::io::Cursor::new(bytes))
-        .map_err(|e| RuntimeFfiError::runtime(format!("{what} deserialize: {e}")))
+        .map_err(|e| RuntimeError::runtime(format!("{what} deserialize: {e}")))
 }
