@@ -200,7 +200,7 @@ async fn shielded_transfer_reaches_in_block() {
     // still safe to call (it's idempotent for signature-less intents),
     // but we skip it here since there's nothing to sign.
     let engine = build_engine_provider().await;
-    let finalized = finalize_recipe(&recipe, engine).expect("finalize shielded tx via real prover");
+    let finalized = finalize_recipe(&recipe, engine).await.expect("finalize shielded tx via real prover");
     let bytes = serialize_finalized(&finalized).expect("serialize finalized shielded tx");
     eprintln!(
         "  facade shielded+dust tx serialized to {} bytes — submitting",

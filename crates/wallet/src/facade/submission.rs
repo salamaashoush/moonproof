@@ -82,19 +82,36 @@ impl Default for SubmissionOptions {
 /// Drive the prover against `recipe.transaction` and seal the result.
 /// Analogous to TS `finalizeTransaction` / `finalizeRecipe`.
 ///
+/// `async` rather than sync — `ProvingProvider::prove` is itself
+/// `async` (reqwest-backed SRS / proving-key fetch on a cache miss).
+/// An earlier shape called `futures::executor::block_on(...)` here
+/// which deadlocked when called from inside a tokio current-thread
+/// runtime: the futures-rs executor doesn't drive tokio's IO
+/// reactor, and the outer runtime can't make IO progress while a
+/// task on it is spinning synchronously, so reqwest's HTTP requests
+/// hung forever. Letting the caller's runtime drive the prove
+/// future via `.await` fixes the deadlock.
+///
+/// `ProvingProvider::prove` is `?Send` (per upstream's deliberate
+/// `#[allow(async_fn_in_trait)]`); this fn inherits the same
+/// non-Send-ness. Callers needing to send the future across threads
+/// should put it on a `LocalSet` or wrap in `spawn_blocking`.
+///
 /// # Errors
 ///
 /// - [`WalletError::Serialization`] wrapping the underlying
 ///   [`TransactionProvingError`] when the prover rejects the recipe.
-pub fn finalize_recipe<P: ProvingProvider>(
+pub async fn finalize_recipe<P: ProvingProvider>(
     recipe: &UnprovenTransactionRecipe,
     prover: P,
 ) -> Result<FinalizedTransactionRecipe> {
-    let post_prove =
-        futures::executor::block_on(recipe.transaction.prove(prover, &INITIAL_COST_MODEL))
-            .map_err(|e: TransactionProvingError<InMemoryDB>| {
-                WalletError::Serialization(format!("finalize_recipe: prove step failed: {e:?}"))
-            })?;
+    let post_prove = recipe
+        .transaction
+        .prove(prover, &INITIAL_COST_MODEL)
+        .await
+        .map_err(|e: TransactionProvingError<InMemoryDB>| {
+            WalletError::Serialization(format!("finalize_recipe: prove step failed: {e:?}"))
+        })?;
     let finalized = post_prove.seal(OsRng);
     Ok(FinalizedTransactionRecipe {
         transaction: finalized,

@@ -67,7 +67,7 @@ pub fn build_engine_provider() -> Result<EngineProvingProvider> {
 }
 
 /// Finalize a signed recipe through the chosen proving backend.
-fn finalize_with_backend(
+async fn finalize_with_backend(
     signed_recipe: UnprovenTransactionRecipe,
     backend: &ProvingBackend,
 ) -> Result<crate::FinalizedTransactionRecipe> {
@@ -75,11 +75,13 @@ fn finalize_with_backend(
         ProvingBackend::InProcess => {
             let engine = build_engine_provider()?;
             finalize_facade_recipe(&signed_recipe, engine)
+                .await
                 .map_err(|e| anyhow!("finalize_recipe (in-process): {e}"))
         }
         ProvingBackend::HttpServer { base_url } => {
             let engine = HttpProvingProvider::new(base_url.clone());
             finalize_facade_recipe(&signed_recipe, engine)
+                .await
                 .map_err(|e| anyhow!("finalize_recipe (remote {base_url}): {e}"))
         }
     }
@@ -125,7 +127,7 @@ pub async fn submit_signed_recipe_with_backend(
         sign_recipe(recipe, &session.wallet.signing_key, &mut rng)
             .map_err(|e| anyhow!("sign_recipe: {e}"))?
     };
-    let finalized = finalize_with_backend(signed_recipe, backend)?;
+    let finalized = finalize_with_backend(signed_recipe, backend).await?;
     let bytes = serialize_finalized(&finalized).map_err(|e| anyhow!("serialize_finalized: {e}"))?;
     let bytes_for_record = bytes.clone();
 

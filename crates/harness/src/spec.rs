@@ -71,7 +71,11 @@ pub fn default_indexer() -> ImagePin {
     ImagePin {
         container_name: "midnight-indexer".to_owned(),
         image: "midnightntwrk/indexer-standalone".to_owned(),
-        tag: "4.2.0".to_owned(),
+        // 4.3.x added a mandatory SPO indexer requiring a real
+        // Blockfrost project_id; not suitable for local-dev without a
+        // real key. Stay on 4.2.x until upstream gates the SPO
+        // indexer behind a feature flag for dev usage.
+        tag: "4.2.1".to_owned(),
         digest: None,
     }
 }
@@ -80,7 +84,7 @@ pub fn default_node() -> ImagePin {
     ImagePin {
         container_name: "midnight-node".to_owned(),
         image: "midnightntwrk/midnight-node".to_owned(),
-        tag: "1.0.0-rc.3".to_owned(),
+        tag: "1.0.0-rc.5".to_owned(),
         digest: None,
     }
 }
@@ -386,6 +390,6 @@ mod tests {
             .service("indexer")
             .unwrap()
             .image_ref
-            .contains(":4.2.0"));
+            .contains(":4.2.1"));
     }
 }

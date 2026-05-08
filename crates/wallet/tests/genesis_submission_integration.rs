@@ -263,7 +263,7 @@ async fn build_and_serialize(
     let signed = sign_recipe(recipe, &sender.signing_key, &mut rng).expect("sign_recipe");
 
     let engine = build_engine_provider().await;
-    let finalized = finalize_recipe(&signed, engine).expect("finalize via real prover");
+    let finalized = finalize_recipe(&signed, engine).await.expect("finalize via real prover");
     serialize_finalized(&finalized).expect("serialize finalized tx")
 }
 

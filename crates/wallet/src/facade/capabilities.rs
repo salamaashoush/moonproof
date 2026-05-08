@@ -50,7 +50,14 @@ use crate::facade::transfer::UnprovenTransactionRecipe;
 /// `ProvingProvider`; see [`LedgerProvingCapability`] for the
 /// canonical adapter. Mock implementations in tests can return
 /// pre-baked sealed recipes without invoking the real prover.
-#[async_trait]
+///
+/// `?Send` returned future: upstream's `ProvingProvider::prove`
+/// is itself `?Send` (per its `#[allow(async_fn_in_trait)]`), and
+/// we forward that future verbatim through the canonical adapter.
+/// Single-thread tokio runtimes (the CLI default) handle this
+/// fine; multi-thread callers that need to send the future across
+/// threads should wrap it via `LocalSet` or similar.
+#[async_trait(?Send)]
 pub trait ProvingCapability: Send + Sync {
     async fn prove(
         &self,
@@ -79,7 +86,7 @@ where
     }
 }
 
-#[async_trait]
+#[async_trait(?Send)]
 impl<P> ProvingCapability for LedgerProvingCapability<P>
 where
     P: ProvingProvider + Clone + Send + Sync + 'static,
@@ -88,7 +95,7 @@ where
         &self,
         recipe: &UnprovenTransactionRecipe,
     ) -> Result<FinalizedTransactionRecipe> {
-        finalize_recipe(recipe, self.provider.clone())
+        finalize_recipe(recipe, self.provider.clone()).await
     }
 }
 
@@ -165,7 +172,7 @@ impl MockProvingCapability {
     }
 }
 
-#[async_trait]
+#[async_trait(?Send)]
 impl ProvingCapability for MockProvingCapability {
     async fn prove(
         &self,
@@ -212,11 +219,13 @@ where
 {
     let recipes: Vec<UnprovenTransactionRecipe> = recipes.into_iter().collect();
     async_stream::stream! {
+        // `?Send` boxed future: `ProvingCapability::prove` returns a
+        // `?Send` future (it forwards upstream's `ProvingProvider`
+        // future verbatim). Single-thread tokio runtimes drive this
+        // fine; multi-thread runtimes need a `LocalSet` around the
+        // returned stream.
         type ProveFuture = std::pin::Pin<
-            Box<
-                dyn std::future::Future<Output = Result<FinalizedTransactionRecipe>>
-                    + Send,
-            >,
+            Box<dyn std::future::Future<Output = Result<FinalizedTransactionRecipe>>>,
         >;
         let mut iter = recipes.into_iter();
         let mut in_flight: FuturesUnordered<ProveFuture> = FuturesUnordered::new();
@@ -277,7 +286,7 @@ impl QueueProvingCapability {
     }
 }
 
-#[async_trait]
+#[async_trait(?Send)]
 impl ProvingCapability for QueueProvingCapability {
     async fn prove(
         &self,

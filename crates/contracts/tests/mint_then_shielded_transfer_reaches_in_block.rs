@@ -422,6 +422,7 @@ async fn mint_then_genesis_wallet_observes_shielded_coin() {
             Arc::new(ProverEngine::from_env().expect("init ProverEngine for spend leg"));
         let engine_for_spend = EngineProvingProvider::new(prover_engine_2);
         let finalized = finalize_recipe(&recipe, engine_for_spend)
+            .await
             .expect("finalize shielded transfer via prover");
         let spend_bytes = serialize_finalized(&finalized).expect("serialize finalized shielded tx");
 

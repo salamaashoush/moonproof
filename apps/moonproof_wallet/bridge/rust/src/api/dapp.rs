@@ -1318,6 +1318,7 @@ async fn build_init_swap_bytes(
         .map_err(|e| anyhow::anyhow!("sign_recipe: {e}"))?;
     let prover = build_engine_provider().map_err(|e| anyhow::anyhow!("build_engine_provider: {e}"))?;
     let finalized = finalize_recipe(&signed, prover)
+        .await
         .map_err(|e| anyhow::anyhow!("finalize_recipe: {e}"))?;
     let bytes = serialize_finalized(&finalized)
         .map_err(|e| anyhow::anyhow!("serialize_finalized: {e}"))?;
@@ -1424,6 +1425,7 @@ async fn build_combined_transfer_bytes(
         .map_err(|e| anyhow::anyhow!("sign_recipe: {e}"))?;
     let prover = build_engine_provider().map_err(|e| anyhow::anyhow!("build_engine_provider: {e}"))?;
     let finalized = finalize_recipe(&signed, prover)
+        .await
         .map_err(|e| anyhow::anyhow!("finalize_recipe: {e}"))?;
     let bytes = serialize_finalized(&finalized)
         .map_err(|e| anyhow::anyhow!("serialize_finalized: {e}"))?;
