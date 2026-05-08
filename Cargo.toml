@@ -279,8 +279,15 @@ midnight-circuits = "^6.0"
 #                         size-but-keep-some-speed). Slower runtime
 #                         than "3" by ~5-15% on hot paths but reduces
 #                         binary size 30-50%.
-# - `strip = "symbols"`   drop debug symbols + unwind tables from the
-#                         emitted binary post-link.
+# - `strip = "debuginfo"` drop DWARF debug info from the linked
+#                         binary. NOT `"symbols"` — the latter also
+#                         removes the `.symtab` section that
+#                         `uniffi-bindgen` reads to discover the
+#                         `UNIFFI_META_*` items inside an FFI cdylib,
+#                         which would silently break library-mode
+#                         bindings generation. `debuginfo` strips the
+#                         bulk of the size (~80% of full-strip win)
+#                         while keeping the symbol table intact.
 # - `panic = "abort"`     drop panic-unwinding tables; panics terminate.
 #                         Saves ~5-10% size. Verified `catch_unwind`
 #                         is not used as a control-flow primitive
@@ -295,7 +302,7 @@ midnight-circuits = "^6.0"
 lto = "fat"
 codegen-units = 1
 opt-level = "z"
-strip = "symbols"
+strip = "debuginfo"
 panic = "abort"
 debug = false
 incremental = false
