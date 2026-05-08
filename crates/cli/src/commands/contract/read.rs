@@ -7,7 +7,7 @@ use anyhow::{anyhow, bail, Context, Result};
 use midnight_base_crypto::hash::HashOutput;
 use midnight_coin_structure::contract::ContractAddress;
 use moonproof_codegen_core::load_typed_contract_ir;
-use moonproof_host::ledger_readers as ledger_r;
+use moonproof_host::query_contract_state_full;
 use moonproof_runtime::ledger;
 use moonproof_host::providers::{
     ErasedProviders, FileSystemZkConfigProvider, InMemoryPrivateStateProvider,
@@ -118,25 +118,26 @@ async fn run_async(args: ContractReadArgs) -> Result<()> {
         .midnight(midnight)
         .build();
 
-    // Dynamic CLI path: fetch raw atoms via runtime::ledger, then
-    // project against the IR descriptor for display.  Per-contract
-    // typed bindings (codegen-rust) walk atoms directly via
-    // AtomCursor; CLI doesn't have those at hand, so it goes through
-    // the descriptor-driven projector.
+    // Dynamic CLI path: one async fetch of the contract state, then
+    // project the requested field synchronously via the runtime's
+    // descriptor-driven walker.
+    let state = query_contract_state_full(&providers, &address).await?;
+    let cell = ledger::field_at(&state, field_index)?;
+
     let value: serde_json::Value = match storage_kind.as_str() {
         "Counter" => {
-            let buf = ledger_r::read_counter_atoms(&providers, &address, field_index).await?;
+            let buf = ledger::counter_atoms(&cell)?;
             ledger::project_atoms_as_json(&buf, &counter_descriptor())?
         }
         "Cell" => {
             let descriptor = parse_descriptor(&storage_json, "type")?;
-            let buf = ledger_r::read_cell_atoms(&providers, &address, field_index).await?;
+            let buf = ledger::cell_atoms(&cell)?;
             ledger::project_atoms_as_json(&buf, &descriptor)?
         }
         "Map" => {
             let key = parse_descriptor(&storage_json, "key")?;
             let val = parse_descriptor(&storage_json, "value")?;
-            let entries = ledger_r::read_map_atoms(&providers, &address, field_index).await?;
+            let entries = ledger::map_entries(&cell)?;
             let mut obj = serde_json::Map::with_capacity(entries.len());
             for (k_buf, v_buf) in &entries {
                 let k_json = ledger::project_atoms_as_json(k_buf, &key)?;
@@ -155,7 +156,7 @@ async fn run_async(args: ContractReadArgs) -> Result<()> {
         }
         "Set" => {
             let descriptor = parse_descriptor(&storage_json, "type")?;
-            let entries = ledger_r::read_set_atoms(&providers, &address, field_index).await?;
+            let entries = ledger::set_entries(&cell)?;
             let mut arr = Vec::with_capacity(entries.len());
             for buf in &entries {
                 arr.push(ledger::project_atoms_as_json(buf, &descriptor)?);
@@ -164,7 +165,7 @@ async fn run_async(args: ContractReadArgs) -> Result<()> {
         }
         "List" => {
             let descriptor = parse_descriptor(&storage_json, "type")?;
-            let entries = ledger_r::read_list_atoms(&providers, &address, field_index).await?;
+            let entries = ledger::list_entries(&cell)?;
             let mut arr = Vec::with_capacity(entries.len());
             for buf in &entries {
                 if buf.atoms.is_empty() {
@@ -176,15 +177,14 @@ async fn run_async(args: ContractReadArgs) -> Result<()> {
             serde_json::Value::Array(arr)
         }
         "MerkleTree" => {
-            let snap = ledger_r::read_merkle_tree_atoms(&providers, &address, field_index).await?;
+            let snap = ledger::merkle_tree_snapshot(&cell)?;
             serde_json::json!({
                 "root": hex::encode(&snap.root),
                 "height": snap.height,
             })
         }
         "HistoricMerkleTree" => {
-            let snap =
-                ledger_r::read_historic_merkle_tree_atoms(&providers, &address, field_index).await?;
+            let snap = ledger::historic_merkle_tree_snapshot(&cell)?;
             serde_json::json!({
                 "live": {
                     "root": hex::encode(&snap.live.root),

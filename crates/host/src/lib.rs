@@ -110,7 +110,4 @@ pub use utils::zswap_utils::{
     DEFAULT_SEGMENT_NUMBER, SHIELDED_BURN_COIN_PUBLIC_KEY,
 };
 
-pub use ledger_readers::{
-    read_cell_atoms, read_counter_atoms, read_historic_merkle_tree_atoms, read_list_atoms,
-    read_map_atoms, read_merkle_tree_atoms, read_set_atoms,
-};
+pub use ledger_readers::query_contract_state_full;

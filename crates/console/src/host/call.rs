@@ -67,7 +67,7 @@ pub fn install<'js>(ctx: &Ctx<'js>, session: ReplSession) -> Result<()> {
 
 fn read_ledger_field(session: &ReplSession, deployed_id: &str, field: &str) -> Result<String> {
     use moonproof_codegen_core::load_typed_contract_ir;
-    use moonproof_host::ledger_readers;
+    use moonproof_host::query_contract_state_full;
     use moonproof_runtime::ledger;
 
     let deployed = session
@@ -111,18 +111,22 @@ fn read_ledger_field(session: &ReplSession, deployed_id: &str, field: &str) -> R
     let address = deployed.address;
 
     let value: serde_json::Value = session.runtime().block_on(async move {
+        let state = query_contract_state_full(&*providers, &address)
+            .await
+            .map_err(|e| anyhow!("fetch contract state for `{field}`: {e}"))?;
+        let cell = ledger::field_at(&state, field_index)
+            .map_err(|e| anyhow!("read field `{field}` at index {field_index}: {e}"))?;
+
         let result: Result<serde_json::Value> = match storage_kind.as_str() {
             "Counter" => {
-                let buf = ledger_readers::read_counter_atoms(&providers, &address, field_index)
-                    .await
+                let buf = ledger::counter_atoms(&cell)
                     .map_err(|e| anyhow!("read Counter `{field}`: {e}"))?;
                 ledger::project_atoms_as_json(&buf, &counter_descriptor())
                     .map_err(|e| anyhow!("project Counter `{field}`: {e}"))
             }
             "Cell" => {
                 let descriptor = parse_descriptor(&storage_json, "type")?;
-                let buf = ledger_readers::read_cell_atoms(&providers, &address, field_index)
-                    .await
+                let buf = ledger::cell_atoms(&cell)
                     .map_err(|e| anyhow!("read Cell `{field}`: {e}"))?;
                 ledger::project_atoms_as_json(&buf, &descriptor)
                     .map_err(|e| anyhow!("project Cell `{field}`: {e}"))
@@ -130,8 +134,7 @@ fn read_ledger_field(session: &ReplSession, deployed_id: &str, field: &str) -> R
             "Map" => {
                 let key = parse_descriptor(&storage_json, "key")?;
                 let val = parse_descriptor(&storage_json, "value")?;
-                let entries = ledger_readers::read_map_atoms(&providers, &address, field_index)
-                    .await
+                let entries = ledger::map_entries(&cell)
                     .map_err(|e| anyhow!("read Map `{field}`: {e}"))?;
                 let mut obj = serde_json::Map::with_capacity(entries.len());
                 for (k_buf, v_buf) in &entries {
@@ -153,8 +156,7 @@ fn read_ledger_field(session: &ReplSession, deployed_id: &str, field: &str) -> R
             }
             "Set" => {
                 let descriptor = parse_descriptor(&storage_json, "type")?;
-                let entries = ledger_readers::read_set_atoms(&providers, &address, field_index)
-                    .await
+                let entries = ledger::set_entries(&cell)
                     .map_err(|e| anyhow!("read Set `{field}`: {e}"))?;
                 let mut arr = Vec::with_capacity(entries.len());
                 for buf in &entries {
@@ -167,8 +169,7 @@ fn read_ledger_field(session: &ReplSession, deployed_id: &str, field: &str) -> R
             }
             "List" => {
                 let descriptor = parse_descriptor(&storage_json, "type")?;
-                let entries = ledger_readers::read_list_atoms(&providers, &address, field_index)
-                    .await
+                let entries = ledger::list_entries(&cell)
                     .map_err(|e| anyhow!("read List `{field}`: {e}"))?;
                 let mut arr = Vec::with_capacity(entries.len());
                 for buf in &entries {
@@ -184,23 +185,16 @@ fn read_ledger_field(session: &ReplSession, deployed_id: &str, field: &str) -> R
                 Ok(serde_json::Value::Array(arr))
             }
             "MerkleTree" => {
-                let snap =
-                    ledger_readers::read_merkle_tree_atoms(&providers, &address, field_index)
-                        .await
-                        .map_err(|e| anyhow!("read MerkleTree `{field}`: {e}"))?;
+                let snap = ledger::merkle_tree_snapshot(&cell)
+                    .map_err(|e| anyhow!("read MerkleTree `{field}`: {e}"))?;
                 Ok(serde_json::json!({
                     "root": hex::encode(&snap.root),
                     "height": snap.height,
                 }))
             }
             "HistoricMerkleTree" => {
-                let snap = ledger_readers::read_historic_merkle_tree_atoms(
-                    &providers,
-                    &address,
-                    field_index,
-                )
-                .await
-                .map_err(|e| anyhow!("read HistoricMerkleTree `{field}`: {e}"))?;
+                let snap = ledger::historic_merkle_tree_snapshot(&cell)
+                    .map_err(|e| anyhow!("read HistoricMerkleTree `{field}`: {e}"))?;
                 Ok(serde_json::json!({
                     "live": {
                         "root": hex::encode(&snap.live.root),
