@@ -2,7 +2,7 @@
 //!
 //! Every slot of a [`ContractProviders`] bundle is filled by passing
 //! the unified Provider class for that slot — see
-//! [`crate::runtime_providers::{ProofProvider, WalletProvider, MidnightProvider,
+//! [`crate::providers::{ProofProvider, WalletProvider, MidnightProvider,
 //! PublicDataProvider, PrivateStateProvider, ZkConfigProvider, LoggerProvider}`].
 //!
 //! Each unified class exposes static factory constructors for every
@@ -30,7 +30,7 @@ use moonproof_contracts::providers as rt;
 use moonproof_contracts::providers::ErasedProviders as RustContractProviders;
 
 use crate::error::BuildError;
-use crate::runtime_providers::{
+use crate::providers::{
     ContractProviders, LoggerProvider, MidnightProvider, PrivateStateProvider, ProofProvider,
     PublicDataProvider, WalletProvider, ZkConfigProvider,
 };

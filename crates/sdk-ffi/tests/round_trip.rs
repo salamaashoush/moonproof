@@ -110,7 +110,7 @@ proptest! {
 // the failure context.
 // =============================================================================
 
-use moonproof_sdk_ffi::runtime_providers::{
+use moonproof_sdk_ffi::providers::{
     FinalizedTx as FfiFinalizedTx, ProvenTx as FfiProvenTx, UnprovenTx as FfiUnprovenTx,
 };
 
@@ -144,7 +144,7 @@ fn finalized_tx_from_bytes_rejects_malformed_input() {
 // =============================================================================
 
 use moonproof_sdk_ffi::error::BuildError;
-use moonproof_sdk_ffi::runtime_builtin_providers::ContractProvidersBuilder;
+use moonproof_sdk_ffi::builtin_providers::ContractProvidersBuilder;
 
 #[test]
 fn build_with_empty_slots_returns_missing_slot_error() {

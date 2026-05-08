@@ -5729,6 +5729,7 @@ dependencies = [
  "moonproof-node-client",
  "moonproof-prover",
  "moonproof-runtime",
+ "moonproof-runtime-ffi",
  "moonproof-runtime-ir",
  "moonproof-wallet",
  "num-bigint",

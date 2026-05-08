@@ -17,6 +17,7 @@ moonproof-keystore.workspace = true
 moonproof-prover.workspace = true
 moonproof-wallet.workspace = true
 moonproof-runtime.workspace = true
+moonproof-runtime-ffi.workspace = true
 moonproof-contracts = { workspace = true }
 moonproof-runtime-ir.workspace = true
 moonproof-indexer-client.workspace = true

@@ -12,7 +12,7 @@
 //! itself. Each call is a self-contained submit pipeline — build the
 //! unproven tx, prove, balance, seal, submit, await confirmation —
 //! that the host drives by passing in a fully-populated
-//! [`crate::runtime_providers::ContractProviders`] bundle.
+//! [`crate::providers::ContractProviders`] bundle.
 //!
 //! The RNG comes from `OsRng` internally; UniFFI doesn't pass a
 //! host-controlled RNG across the FFI boundary.
@@ -35,8 +35,8 @@ use moonproof_contracts::submit_replace_authority_tx::{
 use moonproof_contracts::FeeBalancingConfig;
 use rand::rngs::OsRng;
 
-use crate::runtime::{CircuitId, FinalizedTxData, VerifierKey};
-use crate::runtime_providers::{
+use crate::types::{CircuitId, FinalizedTxData, VerifierKey};
+use crate::providers::{
     ContractAddressBytes, ContractProviders, RuntimeError, SigningKeyBytes,
 };
 use crate::wallet::dust::DustState;

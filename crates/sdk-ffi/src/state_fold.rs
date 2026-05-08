@@ -21,7 +21,7 @@ use moonproof_runtime::state::{
 };
 
 use crate::indexer_subscriptions::ContractActionTickRaw;
-use crate::runtime_providers::{ContractAddressBytes, ContractStateBytes, RuntimeError};
+use crate::providers::{ContractAddressBytes, ContractStateBytes, RuntimeError};
 
 // =============================================================================
 // ContractRuntimeState — opaque Object wrapping the runtime crate's struct.
@@ -190,7 +190,7 @@ pub fn encode_contract_state_hex(state: ContractStateBytes) -> String {
 }
 
 /// Lower-case 64-char hex of a tagged `ContractAddress`. Mirrors the
-/// free helper in [`crate::runtime_maintenance::contract_address_to_hex`]
+/// free helper in [`crate::maintenance::contract_address_to_hex`]
 /// but lives here too since the runtime crate exports it as
 /// `state::contract_address_to_hex`.
 #[uniffi::export]

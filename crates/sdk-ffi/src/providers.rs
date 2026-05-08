@@ -42,7 +42,7 @@ use moonproof_contracts::types::{
     CoinPublicKey as RustCoinPublicKey, EncPublicKey as RustEncPublicKey,
 };
 
-use crate::runtime::{
+use crate::types::{
     CircuitId, ContractStateQueryAt, FinalizedTxData, LoggerProviderDelegate, LoggerProviderAdapter,
     ProverKey, TransactionId, UnshieldedBalance, VerifierKey, ZkConfig, Zkir,
 };
@@ -1071,10 +1071,10 @@ fn finalized_to_rust(v: FinalizedTxData) -> RuntimeResult<moonproof_contracts::F
                         ),
                     })?;
                 let status = match v {
-                    crate::runtime::SegmentStatus::Success => {
+                    crate::types::SegmentStatus::Success => {
                         moonproof_contracts::SegmentStatus::Success
                     }
-                    crate::runtime::SegmentStatus::Fail => moonproof_contracts::SegmentStatus::Fail,
+                    crate::types::SegmentStatus::Fail => moonproof_contracts::SegmentStatus::Fail,
                 };
                 out.insert(id, status);
             }
@@ -1082,9 +1082,9 @@ fn finalized_to_rust(v: FinalizedTxData) -> RuntimeResult<moonproof_contracts::F
         }
     };
     let status = match v.status {
-        crate::runtime::TxStatus::FailEntirely => moonproof_contracts::TxStatus::FailEntirely,
-        crate::runtime::TxStatus::FailFallible => moonproof_contracts::TxStatus::FailFallible,
-        crate::runtime::TxStatus::SucceedEntirely => moonproof_contracts::TxStatus::SucceedEntirely,
+        crate::types::TxStatus::FailEntirely => moonproof_contracts::TxStatus::FailEntirely,
+        crate::types::TxStatus::FailFallible => moonproof_contracts::TxStatus::FailFallible,
+        crate::types::TxStatus::SucceedEntirely => moonproof_contracts::TxStatus::SucceedEntirely,
     };
     Ok(moonproof_contracts::FinalizedTxData {
         tx_id: v.tx_id.into(),
@@ -1276,7 +1276,7 @@ pub struct ProofProvider {
 impl ProofProvider {
     /// Wrap a host-implemented [`ProofProviderDelegate`] (remote proof
     /// server, dApp connector, custom). Builder accepts the result via
-    /// [`crate::runtime_builtin_providers::ContractProvidersBuilder::with_proof`].
+    /// [`crate::builtin_providers::ContractProvidersBuilder::with_proof`].
     #[uniffi::constructor]
     pub fn from_delegate(delegate: Box<dyn ProofProviderDelegate>) -> Arc<Self> {
         Arc::new(Self {
@@ -1531,13 +1531,13 @@ pub struct LoggerProvider {
 
 #[uniffi::export]
 impl LoggerProvider {
-    /// Wrap a host-implemented [`crate::runtime::LoggerProviderDelegate`].
+    /// Wrap a host-implemented [`crate::types::LoggerProviderDelegate`].
     #[uniffi::constructor]
     pub fn from_delegate(
-        delegate: Box<dyn crate::runtime::LoggerProviderDelegate>,
+        delegate: Box<dyn crate::types::LoggerProviderDelegate>,
     ) -> Arc<Self> {
         Arc::new(Self {
-            inner: Arc::new(crate::runtime::LoggerProviderAdapter::new(delegate)),
+            inner: Arc::new(crate::types::LoggerProviderAdapter::new(delegate)),
         })
     }
 }
@@ -1557,7 +1557,7 @@ pub struct ContractProviders {
 
 impl ContractProviders {
     /// Wrap an already-constructed runtime bundle. Used by
-    /// [`crate::runtime_builtin_providers::ContractProvidersBuilder`]
+    /// [`crate::builtin_providers::ContractProvidersBuilder`]
     /// to materialize the FFI Object once every slot is filled.
     pub(crate) fn from_runtime(bundle: RustContractProviders) -> Self {
         Self {

@@ -32,21 +32,29 @@
 
 uniffi::setup_scaffolding!();
 
+// SDK lifecycle entry points reach for runtime-side types through
+// `moonproof_runtime_ffi`'s public path. UniFFI 0.31 emits generic
+// `impl<UT> FfiConverter<UT>` impls for `#[derive(uniffi::Record)]` /
+// `#[derive(uniffi::Enum)]` / `#[derive(uniffi::Object)]` types, so
+// the same type binds against both cdylibs without an explicit
+// `use_remote_type!` — host-language bindings get a single class
+// shared across modules. Callback-interface traits ride the same way:
+// the driver-side scaffolding generated in `runtime-ffi` is visible to
+// any consumer crate that names the trait in its public signatures.
+
+pub mod builtin_providers;
+pub mod contract;
 pub mod error;
 pub mod indexer;
 pub mod indexer_queries;
 pub mod indexer_subscriptions;
 pub mod keystore;
+pub mod maintenance;
 pub mod node;
 pub mod prover;
-pub mod runtime;
-pub mod runtime_builtin_providers;
-pub mod runtime_entry_points;
-pub mod runtime_ir_introspection;
-pub mod runtime_maintenance;
-pub mod runtime_providers;
-pub mod runtime_state;
-pub mod runtime_value;
+pub mod providers;
+pub mod state_fold;
+pub mod types;
 pub mod wallet;
 
 // ---------------------------------------------------------------------------

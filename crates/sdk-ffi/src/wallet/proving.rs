@@ -11,7 +11,7 @@
 //!
 //! [`finalize_unproven_transaction`] does both in one step. The host
 //! supplies the in-process [`crate::prover::Prover`] engine — same
-//! one passed to [`crate::runtime_providers::ProofProvider::in_process`]
+//! one passed to [`crate::providers::ProofProvider::in_process`]
 //! for the contract pipeline, so contract-call key resolution stays
 //! identical.
 //!
@@ -25,7 +25,7 @@ use moonproof_contracts::providers::in_process_proof::InProcessProofProvider;
 
 use crate::error::WalletError;
 use crate::prover::Prover;
-use crate::runtime_providers::ZkConfigProvider;
+use crate::providers::ZkConfigProvider;
 
 /// Prove **and seal** a pre-prove transaction. Single-step replacement
 /// for the wallet's `finalize_recipe` / `finalize_with_proving_provider`
