@@ -406,13 +406,11 @@ where
                 psi,
             )
             .await?;
-            // The provider stores opaque bytes; the runtime can't
-            // decode them into `serde_json::Value` without a
-            // caller-supplied deserializer. For this slice, if the
-            // caller passed `initial_private_state: Some(ps)`, use
-            // that directly; otherwise error with a clear message —
-            // matches the TS contract that a private-state-aware
-            // call must have a loadable state.
+            // The provider stores opaque bytes; deserialization back
+            // into [`RuntimeValue`] is a caller-side concern. Use the
+            // explicitly-supplied `initial_private_state` when set;
+            // otherwise raise a clear error so the call doesn't
+            // silently run against a stale or empty state.
             let ps =
                 options
                     .initial_private_state
@@ -420,8 +418,8 @@ where
                         provider: "unproven_call_tx",
                         message: "private_state_id was set but initial_private_state was None — \
                               callers must supply the typed initial private state alongside \
-                              the id; opaque-bytes→typed-state deserialization is a TS-side \
-                              concern"
+                              the id; opaque-bytes → typed-state deserialization is a \
+                              caller-side concern"
                             .to_owned(),
                     })?;
             let _ = states.private_state; // bytes form, not used here
@@ -436,11 +434,10 @@ where
             // Public-only path.
             let pub_states =
                 query_public(providers.public_data(), &options.contract_address).await?;
-            // Private state slot is the caller's supplied value, or
-            // — if they didn't supply one — we require `serde_json::Value = ()`
-            // by construction (stateless contracts). For non-stateless
-            // contracts without a private-state-id AND without an
-            // explicit initial state, we can't proceed.
+            // Stateless contracts pass `RuntimeValue::Null`; stateful
+            // contracts without a `private_state_id` must still
+            // supply an explicit `initial_private_state`. Anything
+            // else is ambiguous — fail fast.
             let ps = options
                 .initial_private_state
                 .ok_or(ContractRuntimeError::Contracts(

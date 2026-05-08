@@ -51,7 +51,7 @@ use crate::error::{ContractRuntimeError, ContractsError, Result, ScopedTxIdentit
 use crate::providers::ErasedProviders;
 use crate::submit_tx::{submit_tx, SubmitTxOptions};
 use crate::tx_model::{FinalizedCallTxData, UnsubmittedCallTxData};
-use crate::types::{CircuitId, CoinPublicKey, EncPublicKey, FinalizedTxData, PrivateStateId};
+use crate::types::{CircuitId, CoinPublicKey, EncPublicKey, PrivateStateId};
 
 // =====================================================================
 // Public configuration
@@ -431,12 +431,6 @@ fn merge_unproven_tx_chunks(
             })?;
     }
     Ok(crate::tx_phase::UnprovenTx::new(merged))
-}
-
-#[allow(dead_code)]
-#[doc(hidden)]
-fn _unused_finalized_tx_data_anchor() -> std::marker::PhantomData<FinalizedTxData> {
-    std::marker::PhantomData
 }
 
 #[cfg(test)]

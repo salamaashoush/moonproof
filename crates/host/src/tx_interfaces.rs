@@ -464,28 +464,32 @@ impl CircuitMaintenanceTx {
 /// maintenance UI flows (first-declared-first-shown).
 #[derive(Debug, Clone)]
 pub struct CircuitMaintenanceTxInterfaces {
-    entries: Vec<(CircuitId, CircuitMaintenanceTx)>,
+    entries: indexmap::IndexMap<CircuitId, CircuitMaintenanceTx>,
 }
 
 impl CircuitMaintenanceTxInterfaces {
+    /// Construct from any iterator of `(circuit_id, interface)`.
+    /// Insertion order is preserved by the underlying `IndexMap`.
     #[must_use]
-    pub fn new(entries: Vec<(CircuitId, CircuitMaintenanceTx)>) -> Self {
-        Self { entries }
+    pub fn new<I>(entries: I) -> Self
+    where
+        I: IntoIterator<Item = (CircuitId, CircuitMaintenanceTx)>,
+    {
+        Self {
+            entries: entries.into_iter().collect(),
+        }
     }
 
     /// Find the maintenance-tx interface for a circuit. Returns `None`
     /// if the circuit wasn't declared on the contract.
     #[must_use]
     pub fn get(&self, circuit_id: &CircuitId) -> Option<&CircuitMaintenanceTx> {
-        self.entries
-            .iter()
-            .find(|(id, _)| id == circuit_id)
-            .map(|(_, v)| v)
+        self.entries.get(circuit_id)
     }
 
     /// Iterate in contract-declared order.
     pub fn iter(&self) -> impl Iterator<Item = (&CircuitId, &CircuitMaintenanceTx)> {
-        self.entries.iter().map(|(id, v)| (id, v))
+        self.entries.iter()
     }
 
     #[inline]

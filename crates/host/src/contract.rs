@@ -297,19 +297,16 @@ where
         contract_address,
         private_state_id,
     );
-    let maintenance_entries = executable
-        .provable_circuit_ids()
-        .into_iter()
-        .map(|id| {
+    let circuit_maintenance_tx = CircuitMaintenanceTxInterfaces::new(
+        executable.provable_circuit_ids().into_iter().map(|id| {
             let iface = CircuitMaintenanceTx::new(
                 providers_for_ifaces.clone(),
                 contract_address,
                 id.clone(),
             );
             (id, iface)
-        })
-        .collect();
-    let circuit_maintenance_tx = CircuitMaintenanceTxInterfaces::new(maintenance_entries);
+        }),
+    );
     let contract_maintenance_tx =
         ContractMaintenanceTx::new(providers_for_ifaces, contract_address);
 
@@ -557,17 +554,14 @@ where
         options.contract_address,
         options.private_state_id.clone(),
     );
-    let maintenance_entries = executable
-        .provable_circuit_ids()
-        .into_iter()
-        .map(|id| {
+    let circuit_maintenance_tx = CircuitMaintenanceTxInterfaces::new(
+        executable.provable_circuit_ids().into_iter().map(|id| {
             (
                 id.clone(),
                 CircuitMaintenanceTx::new(providers.clone(), options.contract_address, id),
             )
-        })
-        .collect();
-    let circuit_maintenance_tx = CircuitMaintenanceTxInterfaces::new(maintenance_entries);
+        }),
+    );
     let contract_maintenance_tx =
         ContractMaintenanceTx::new(providers.clone(), options.contract_address);
 

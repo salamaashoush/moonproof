@@ -5445,6 +5445,7 @@ dependencies = [
  "futures",
  "hex",
  "hmac 0.12.1",
+ "indexmap",
  "midnight-base-crypto",
  "midnight-coin-structure",
  "midnight-ledger",

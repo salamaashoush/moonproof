@@ -17,6 +17,7 @@ thiserror.workspace = true
 anyhow.workspace = true
 futures.workspace = true
 bon.workspace = true
+indexmap.workspace = true
 
 # Serialization / hashing / encoding
 serde.workspace = true
