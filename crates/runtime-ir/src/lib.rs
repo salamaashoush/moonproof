@@ -15,7 +15,6 @@
 
 pub mod error;
 pub mod ir;
-pub mod literal;
 pub mod loader;
 pub mod value;
 

@@ -9,6 +9,8 @@ use indexmap::IndexMap;
 use serde::de::{self, Visitor};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
+use crate::RuntimeValue;
+
 /// An integer literal as it appears anywhere in the runtime IR.
 ///
 /// Newtype over [`ethnum::I256`], following the same precedent as
@@ -158,9 +160,9 @@ pub struct RuntimeIr {
     pub descriptors: IndexMap<String, TypeDescriptor>,
     pub constructor: Constructor,
     #[serde(rename = "external-contracts", default)]
-    pub external_contracts: Vec<serde_json::Value>,
+    pub external_contracts: Vec<RuntimeValue>,
     #[serde(rename = "pure-circuits", default)]
-    pub pure_circuits: Vec<serde_json::Value>,
+    pub pure_circuits: Vec<RuntimeValue>,
 }
 
 // ===========================================================================
@@ -262,7 +264,7 @@ pub struct ContractCircuitSig {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LedgerField {
     pub name: String,
-    pub index: serde_json::Value,
+    pub index: u32,
     pub exported: bool,
     #[serde(flatten)]
     pub storage: Storage,
