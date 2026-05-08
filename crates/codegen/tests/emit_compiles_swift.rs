@@ -1,0 +1,170 @@
+//! Per-fixture Swift emit gate. Drops the emitted `<name>.swift`
+//! into a fake `MoonproofRuntimeFfi` module (a single Swift file
+//! declaring the surface) and runs `swiftc -typecheck`.
+//!
+//! Gated `#[ignore]`. Skips gracefully when `swiftc` is missing.
+
+use std::path::PathBuf;
+use std::process::Command;
+
+use moonproof_codegen::{emit, Lang};
+use moonproof_codegen_core::load_typed_contract_ir;
+
+fn workspace_root() -> PathBuf {
+    let mut p = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    p.pop();
+    p.pop();
+    p
+}
+
+fn fixture_dir(name: &str) -> PathBuf {
+    let mut p = workspace_root();
+    p.push("crates/test-fixtures/contracts");
+    p.push(name);
+    p
+}
+
+const STUBS: &str = r#"import Foundation
+
+public protocol Witnesses: AnyObject {}
+
+public enum RuntimeValue {
+    case null
+    case bool(Bool)
+    case int(String)
+    case bytes(Data)
+    case str(String)
+    case array(items: [RuntimeValue])
+    case object(entries: [(String, RuntimeValue)])
+}
+
+public struct MapEntry { public let key: RuntimeValue; public let value: RuntimeValue }
+public struct MerkleTreeSnapshot { public let root: Data; public let height: UInt32 }
+public struct HistoricMerkleTreeSnapshot {
+    public let live: MerkleTreeSnapshot
+    public let history: [MerkleTreeSnapshot]
+}
+
+public final class LedgerSchemasHandle {}
+
+public struct ConstructorContextRecord {
+    public let initialPrivateState: RuntimeValue
+    public let coinPublicKeyBytes: Data
+    public let signingKeyBytes: Data?
+    public init(initialPrivateState: RuntimeValue, coinPublicKeyBytes: Data, signingKeyBytes: Data?) {
+        self.initialPrivateState = initialPrivateState
+        self.coinPublicKeyBytes = coinPublicKeyBytes
+        self.signingKeyBytes = signingKeyBytes
+    }
+}
+
+public struct CircuitCallContextRecord {
+    public let contractAddressBytes: Data
+    public let privateState: RuntimeValue
+    public let coinPublicKeyBytes: Data
+    public let currentTimeSecs: Int64
+    public let ledgerParametersBytes: Data?
+    public init(contractAddressBytes: Data, privateState: RuntimeValue, coinPublicKeyBytes: Data, currentTimeSecs: Int64, ledgerParametersBytes: Data?) {
+        self.contractAddressBytes = contractAddressBytes
+        self.privateState = privateState
+        self.coinPublicKeyBytes = coinPublicKeyBytes
+        self.currentTimeSecs = currentTimeSecs
+        self.ledgerParametersBytes = ledgerParametersBytes
+    }
+}
+
+public struct InitializeResultRecord {
+    public let initialContractStateBytes: Data
+    public let initialPrivateState: RuntimeValue
+}
+
+public struct ExecuteCircuitResultRecord {
+    public let nextContractStateBytes: Data
+    public let nextPrivateState: RuntimeValue
+    public let result: RuntimeValue
+    public let inputBytes: Data
+    public let outputBytes: Data
+}
+
+public final class IrExecutable {
+    public static func fromCborSlice(cbor: Data, witnesses: any Witnesses) throws -> IrExecutable { IrExecutable() }
+    public func ledgerSchemas() -> LedgerSchemasHandle { LedgerSchemasHandle() }
+    public func initialize(ctx: ConstructorContextRecord, args: RuntimeValue) async throws -> InitializeResultRecord {
+        InitializeResultRecord(initialContractStateBytes: Data(), initialPrivateState: .null)
+    }
+    public func executeCircuit(circuitName: String, ctx: CircuitCallContextRecord, contractStateBytes: Data, args: RuntimeValue) async throws -> ExecuteCircuitResultRecord {
+        ExecuteCircuitResultRecord(nextContractStateBytes: Data(), nextPrivateState: .null, result: .null, inputBytes: Data(), outputBytes: Data())
+    }
+}
+
+public final class ContractStateHandle {
+    public static func fromBytes(bytes: Data) throws -> ContractStateHandle { ContractStateHandle() }
+    public static func fromBytesWithSchemas(bytes: Data, schemas: LedgerSchemasHandle) throws -> ContractStateHandle { ContractStateHandle() }
+    public func readCounterField(index: UInt32) throws -> UInt64 { 0 }
+    public func readCellField(index: UInt32) throws -> RuntimeValue { .null }
+    public func readMapField(index: UInt32) throws -> [MapEntry] { [] }
+    public func readSetField(index: UInt32) throws -> [RuntimeValue] { [] }
+    public func readListField(index: UInt32) throws -> [RuntimeValue] { [] }
+    public func readMerkleTreeField(index: UInt32) throws -> MerkleTreeSnapshot { MerkleTreeSnapshot(root: Data(), height: 0) }
+    public func readHistoricMerkleTreeField(index: UInt32) throws -> HistoricMerkleTreeSnapshot {
+        HistoricMerkleTreeSnapshot(live: MerkleTreeSnapshot(root: Data(), height: 0), history: [])
+    }
+}
+"#;
+
+fn check_one(name: &str) {
+    if Command::new("swiftc").arg("--version").output().is_err() {
+        eprintln!("swiftc not on PATH; skipping");
+        return;
+    }
+
+    let typed = load_typed_contract_ir(name, &fixture_dir(name)).unwrap();
+    let out = emit(&typed, Lang::Swift).unwrap();
+
+    let scratch = tempfile::tempdir().expect("tempdir");
+    let root = scratch.path();
+    // Drop the `import MoonproofRuntimeFfi` line — the stubs live in
+    // the same compile unit so the import would fail to resolve.
+    let rewritten = out
+        .source
+        .replace("import MoonproofRuntimeFfi\n", "")
+        .replace("import MoonproofRuntimeFfi", "");
+    std::fs::write(root.join("Stubs.swift"), STUBS).unwrap();
+    std::fs::write(root.join(out.source_filename), rewritten).unwrap();
+
+    let status = Command::new("swiftc")
+        .args(["-typecheck"])
+        .arg(root.join("Stubs.swift"))
+        .arg(root.join(format!("{name}.swift")))
+        .status()
+        .expect("swiftc -typecheck");
+    assert!(
+        status.success(),
+        "emitted Swift source for `{name}` failed `swiftc -typecheck` (scratch dir: {})",
+        root.display()
+    );
+}
+
+#[test]
+#[ignore = "shells out to swiftc; opt in with --ignored"]
+fn counter_swift_compiles() {
+    check_one("counter");
+}
+
+#[test]
+#[ignore = "shells out to swiftc; opt in with --ignored"]
+fn registry_swift_compiles() {
+    check_one("registry");
+}
+
+#[test]
+#[ignore = "shells out to swiftc; opt in with --ignored"]
+fn mint_swift_compiles() {
+    check_one("mint");
+}
+
+#[test]
+#[ignore = "shells out to swiftc; opt in with --ignored"]
+fn vault_swift_compiles() {
+    check_one("vault");
+}

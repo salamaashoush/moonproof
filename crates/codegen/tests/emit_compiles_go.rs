@@ -1,0 +1,187 @@
+//! Per-fixture Go emit gate. Drops the emitted `<name>.go` into a
+//! scratch module alongside a hand-written `runtimeffi/` stub package
+//! that declares the FFI surface (just the type names + method
+//! signatures the emitter references). Then runs `go vet ./...` —
+//! type-checks the emit against the stubs.
+//!
+//! Gated `#[ignore]`. Skips gracefully when `go` is not on PATH.
+
+use std::path::PathBuf;
+use std::process::Command;
+
+use moonproof_codegen::{emit, Lang};
+use moonproof_codegen_core::load_typed_contract_ir;
+
+fn workspace_root() -> PathBuf {
+    let mut p = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    p.pop();
+    p.pop();
+    p
+}
+
+fn fixture_dir(name: &str) -> PathBuf {
+    let mut p = workspace_root();
+    p.push("crates/test-fixtures/contracts");
+    p.push(name);
+    p
+}
+
+const GO_MOD: &str = r#"module emit_check
+
+go 1.21
+"#;
+
+// Hand-rolled stub of moonproof-runtime-ffi's Go binding surface. The
+// real binding is produced by uniffi-bindgen-go from the cdylib; for
+// this gate we just need the type names + method signatures the
+// emitter references so `go vet` can type-check the emit.
+const RUNTIMEFFI_STUB: &str = r#"package runtimeffi
+
+type Witnesses interface{}
+type RuntimeValue interface{}
+type RuntimeValueNull struct{}
+type RuntimeValueArray struct{ Items []RuntimeValue }
+
+func (RuntimeValueNull) isRuntimeValue()  {}
+func (RuntimeValueArray) isRuntimeValue() {}
+
+type MapEntry struct {
+    Key   RuntimeValue
+    Value RuntimeValue
+}
+
+type MerkleTreeSnapshot struct {
+    Root   []byte
+    Height uint32
+}
+
+type HistoricMerkleTreeSnapshot struct {
+    Live    MerkleTreeSnapshot
+    History []MerkleTreeSnapshot
+}
+
+type LedgerSchemasHandle struct{}
+
+type ConstructorContextRecord struct {
+    InitialPrivateState RuntimeValue
+    CoinPublicKeyBytes  []byte
+    SigningKeyBytes     []byte
+}
+
+type CircuitCallContextRecord struct {
+    ContractAddressBytes  []byte
+    PrivateState          RuntimeValue
+    CoinPublicKeyBytes    []byte
+    CurrentTimeSecs       int64
+    LedgerParametersBytes []byte
+}
+
+type InitializeResultRecord struct {
+    InitialContractStateBytes []byte
+    InitialPrivateState       RuntimeValue
+}
+
+type ExecuteCircuitResultRecord struct {
+    NextContractStateBytes []byte
+    NextPrivateState       RuntimeValue
+    Result                 RuntimeValue
+    InputBytes             []byte
+    OutputBytes            []byte
+}
+
+type IrExecutable struct{}
+
+func IrExecutableFromCborSlice(_ []byte, _ Witnesses) (*IrExecutable, error) {
+    return &IrExecutable{}, nil
+}
+func (e *IrExecutable) LedgerSchemas() *LedgerSchemasHandle { return &LedgerSchemasHandle{} }
+func (e *IrExecutable) Initialize(_ ConstructorContextRecord, _ RuntimeValue) (InitializeResultRecord, error) {
+    return InitializeResultRecord{}, nil
+}
+func (e *IrExecutable) ExecuteCircuit(_ string, _ CircuitCallContextRecord, _ []byte, _ RuntimeValue) (ExecuteCircuitResultRecord, error) {
+    return ExecuteCircuitResultRecord{}, nil
+}
+
+type ContractStateHandle struct{}
+
+func ContractStateHandleFromBytes(_ []byte) (*ContractStateHandle, error) {
+    return &ContractStateHandle{}, nil
+}
+func ContractStateHandleFromBytesWithSchemas(_ []byte, _ *LedgerSchemasHandle) (*ContractStateHandle, error) {
+    return &ContractStateHandle{}, nil
+}
+func (h *ContractStateHandle) ReadCounterField(_ uint32) uint64       { return 0 }
+func (h *ContractStateHandle) ReadCellField(_ uint32) RuntimeValue    { return RuntimeValueNull{} }
+func (h *ContractStateHandle) ReadMapField(_ uint32) []MapEntry       { return nil }
+func (h *ContractStateHandle) ReadSetField(_ uint32) []RuntimeValue   { return nil }
+func (h *ContractStateHandle) ReadListField(_ uint32) []RuntimeValue  { return nil }
+func (h *ContractStateHandle) ReadMerkleTreeField(_ uint32) MerkleTreeSnapshot {
+    return MerkleTreeSnapshot{}
+}
+func (h *ContractStateHandle) ReadHistoricMerkleTreeField(_ uint32) HistoricMerkleTreeSnapshot {
+    return HistoricMerkleTreeSnapshot{}
+}
+"#;
+
+fn check_one(name: &str) {
+    if Command::new("go").arg("version").output().is_err() {
+        eprintln!("go not on PATH; skipping");
+        return;
+    }
+
+    let typed = load_typed_contract_ir(name, &fixture_dir(name)).unwrap();
+    let out = emit(&typed, Lang::Go).unwrap();
+
+    let scratch = tempfile::tempdir().expect("tempdir");
+    let root = scratch.path();
+    std::fs::write(root.join("go.mod"), GO_MOD).unwrap();
+    std::fs::create_dir_all(root.join("runtimeffi")).unwrap();
+    std::fs::write(root.join("runtimeffi/runtimeffi.go"), RUNTIMEFFI_STUB).unwrap();
+
+    // The emit imports `runtimeffi` from a fresh package path. Rewrite
+    // its import to point at the local stub.
+    let rewritten = out
+        .source
+        .replace(
+            "moonproof_runtime_ffi/runtimeffi",
+            "emit_check/runtimeffi",
+        )
+        .replace("\"runtimeffi\"", "\"emit_check/runtimeffi\"");
+    let src = root.join(out.source_filename);
+    std::fs::write(&src, rewritten).unwrap();
+
+    let status = Command::new("go")
+        .args(["vet", "./..."])
+        .current_dir(root)
+        .status()
+        .expect("go vet");
+    assert!(
+        status.success(),
+        "emitted Go source for `{name}` failed `go vet` (scratch dir: {})",
+        root.display()
+    );
+}
+
+#[test]
+#[ignore = "shells out to go; opt in with --ignored"]
+fn counter_go_compiles() {
+    check_one("counter");
+}
+
+#[test]
+#[ignore = "shells out to go; opt in with --ignored"]
+fn registry_go_compiles() {
+    check_one("registry");
+}
+
+#[test]
+#[ignore = "shells out to go; opt in with --ignored"]
+fn mint_go_compiles() {
+    check_one("mint");
+}
+
+#[test]
+#[ignore = "shells out to go; opt in with --ignored"]
+fn vault_go_compiles() {
+    check_one("vault");
+}
