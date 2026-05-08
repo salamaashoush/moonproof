@@ -2,11 +2,15 @@
 
 > **Read [RULES.md](RULES.md) and [VISION.md](VISION.md) first.** RULES are non-negotiable. VISION is the big picture. This file is the live "where are we right now" snapshot — updated continuously during a session, finalized at session end.
 
-**Last updated**: 2026-05-08 — Phases C → G complete on the napi side; UniFFI Phase A (runtime-ffi extract) landed.
+**Last updated**: 2026-05-08 — Phases C → G complete on the napi side; UniFFI runtime-ffi extract + crate rename landed (Phase A + B.1).
 
-UniFFI runtime/sdk split — Phase A:
-- New crate `crates/runtime-ffi` (cdylib + staticlib + rlib, lib name `moonproof_runtime_ffi`). Mirrors `@moonproof/runtime` 1:1 for non-JS hosts: `IrExecutable` (sync ctor + async `initialize` / `execute_circuit`), `RuntimeIrHandle` (introspection), `ContractStateHandle` (per-field readers — Counter / Cell / Map / Set / List / MerkleTree / HistoricMerkleTree), `FfiRuntimeValue` enum, `Witnesses` callback iface, walker / ledger / compact_types / zswap_local / state hex codecs, `ContractRuntimeState` indexer-driven holder.
-- Phase A is purely additive: `crates/sdk-ffi` is unchanged. Cross-cdylib integration (sdk-ffi consuming runtime-ffi.Witnesses via `uniffi::use_remote_type!`) lands in Phase B.
+UniFFI runtime/sdk split — landed so far:
+- `83318b4 feat(runtime-ffi): new UniFFI cdylib mirroring @moonproof/runtime` — new crate `crates/runtime-ffi` (cdylib + staticlib + rlib, lib name `moonproof_runtime_ffi`) mirrors `@moonproof/runtime` 1:1 for non-JS hosts: `IrExecutable` (sync ctor + async `initialize` / `execute_circuit`), `RuntimeIrHandle` (introspection), `ContractStateHandle` (per-field readers — Counter / Cell / Map / Set / List / MerkleTree / HistoricMerkleTree), `FfiRuntimeValue` enum, `Witnesses` callback iface, walker / ledger / compact_types / zswap_local / state hex codecs, `ContractRuntimeState` indexer-driven holder. Round-trip property tests for `FfiRuntimeValue` (4 tests). Additive only — sdk-ffi continues as-is in this commit.
+- `4b55cc8 rename crate: ffi-uniffi → sdk-ffi, lib name moonproof_ffi → moonproof_sdk_ffi` — rename storm across workspace member, package name, lib name, scripts, bindings/, docs, inline doc-comments. 102 files touched.
+
+Phase B.2 (next): drop the runtime modules from `crates/sdk-ffi` (now duplicated in `runtime-ffi`) and add the lifecycle modules `contract.rs` + `chain_state.rs` mirroring `packages/node-contracts`. The cross-cdylib Q2 (`Witnesses` callback identity across two cdylibs) is the riskiest design point — try `uniffi::use_remote_type!(moonproof_runtime_ffi::Witnesses)` first; fall back to redeclare-in-both if UniFFI 0.31's bindgen doesn't carry the callback iface across.
+
+Phases C → G remain queued (six language emitters, golden snapshots + emit-and-compile gates per language, end-to-end verification, example dapps per language, CLI wiring).
 
 Napi side commits (already shipped):
 - `246315e feat(node): napi lifecycle bindings — CompiledContract, DeployedContract, ContractCalls staged methods, chain-state query helpers`
@@ -18,7 +22,7 @@ Napi side commits (already shipped):
 
 Workspace tests: 1078 passing (matches the floor — runtime-ffi adds 4 round-trip tests on top of the existing 1078).
 
-**Pending — next**: Phase B (rename `crates/sdk-ffi` → `crates/sdk-ffi`, drop the now-redundant runtime modules, add `contract.rs` + `chain_state.rs` lifecycle modules wiring through `runtime-ffi.Witnesses` via `use_remote_type!`). Then Phase C — emitters for Python / Kotlin / Swift / C# / Go / Ruby. See **"Pending — UniFFI runtime/sdk split + multi-language codegen"** below.
+**Pending — next**: Phase B.2 (drop the now-redundant runtime modules from `crates/sdk-ffi`, add `contract.rs` + `chain_state.rs` lifecycle modules wiring through `runtime-ffi.Witnesses` via `use_remote_type!`). Then Phase C — emitters for Python / Kotlin / Swift / C# / Go / Ruby. See **"Pending — UniFFI runtime/sdk split + multi-language codegen"** below.
 
 ## Recent committed history (this session)
 
@@ -725,7 +729,7 @@ Mirror the napi runtime/contracts split on the UniFFI side so the same architect
 Split into two crates:
 
 1. **`crates/runtime-ffi` (NEW)** — wraps `moonproof-runtime` 1:1 via UniFFI. Codegen-emitted Python / Kotlin / Swift / C# host code depends on this only.
-2. **`crates/sdk-ffi` (rename of `crates/sdk-ffi`)** — wraps `moonproof-contracts` + `moonproof-wallet` + `moonproof-prover` + `moonproof-keystore` + node-client + indexer-client. Lifecycle SDK for non-JS hosts.
+2. **`crates/sdk-ffi` (renamed from `crates/ffi-uniffi`)** — wraps `moonproof-contracts` + `moonproof-wallet` + `moonproof-prover` + `moonproof-keystore` + node-client + indexer-client. Lifecycle SDK for non-JS hosts.
 
 ### Why two cdylibs (not three+, not one)
 
