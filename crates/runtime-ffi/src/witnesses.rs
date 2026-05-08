@@ -33,7 +33,7 @@ pub struct WitnessInvocation {
 /// `Send + Sync` is load-bearing: the IR driver may invoke witnesses
 /// from worker threads. Implementations holding mutable host state
 /// must internally synchronise.
-#[uniffi::export(callback_interface)]
+#[uniffi::export(with_foreign)]
 pub trait Witnesses: Send + Sync {
     /// Invoke `witness_name` with the current `private_state` +
     /// circuit-supplied `args`. Both arrive as typed

@@ -429,38 +429,7 @@ class _UniffiConverterRustBuffer:
     def lower(cls, value):
         with _UniffiRustBuffer.alloc_with_builder() as builder:
             cls.write(value, builder)
-            return builder.finalize()# Magic number for the Rust proxy to call using the same mechanism as every other method,
-# to free the callback once it's dropped by Rust.
-_UNIFFI_IDX_CALLBACK_FREE = 0
-# Return codes for callback calls
-_UNIFFI_CALLBACK_SUCCESS = 0
-_UNIFFI_CALLBACK_ERROR = 1
-_UNIFFI_CALLBACK_UNEXPECTED_ERROR = 2
-
-class _UniffiCallbackInterfaceFfiConverter:
-    _handle_map = _UniffiHandleMap()
-
-    @classmethod
-    def lift(cls, handle):
-        return cls._handle_map.get(handle)
-
-    @classmethod
-    def read(cls, buf):
-        handle = buf.read_u64()
-        cls.lift(handle)
-
-    @classmethod
-    def check_lower(cls, cb):
-        pass
-
-    @classmethod
-    def lower(cls, cb):
-        handle = cls._handle_map.insert(cb)
-        return handle
-
-    @classmethod
-    def write(cls, cb, buf):
-        buf.write_u64(cls.lower(cb))
+            return builder.finalize()
 
 # Contains loading, initialization code, and the FFI Function declarations.
 # Define some ctypes FFI types that we use in the library
@@ -608,9 +577,9 @@ def _uniffi_check_api_checksums(lib):
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_moonproof_runtime_ffi_checksum_method_contractstatehandle_to_hex() != 28176:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    if lib.uniffi_moonproof_runtime_ffi_checksum_constructor_irexecutable_from_cbor_slice() != 54816:
+    if lib.uniffi_moonproof_runtime_ffi_checksum_constructor_irexecutable_from_cbor_slice() != 65128:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    if lib.uniffi_moonproof_runtime_ffi_checksum_constructor_irexecutable_from_path() != 45237:
+    if lib.uniffi_moonproof_runtime_ffi_checksum_constructor_irexecutable_from_path() != 38451:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_moonproof_runtime_ffi_checksum_method_irexecutable_circuit_names() != 23735:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
@@ -683,6 +652,8 @@ def _uniffi_check_api_checksums(lib):
     if lib.uniffi_moonproof_runtime_ffi_checksum_method_statevaluehandle_as_set_entries() != 45432:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_moonproof_runtime_ffi_checksum_method_statevaluehandle_kind() != 25532:
+        raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    if lib.uniffi_moonproof_runtime_ffi_checksum_method_witnesses_invoke() != 42180:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
 
 # A ctypes library to expose the extern-C FFI definitions.
@@ -1007,6 +978,16 @@ _UniffiLib.uniffi_moonproof_runtime_ffi_fn_free_statevaluehandle.argtypes = (
     ctypes.POINTER(_UniffiRustCallStatus),
 )
 _UniffiLib.uniffi_moonproof_runtime_ffi_fn_free_statevaluehandle.restype = None
+_UniffiLib.uniffi_moonproof_runtime_ffi_fn_clone_witnesses.argtypes = (
+    ctypes.c_uint64,
+    ctypes.POINTER(_UniffiRustCallStatus),
+)
+_UniffiLib.uniffi_moonproof_runtime_ffi_fn_clone_witnesses.restype = ctypes.c_uint64
+_UniffiLib.uniffi_moonproof_runtime_ffi_fn_free_witnesses.argtypes = (
+    ctypes.c_uint64,
+    ctypes.POINTER(_UniffiRustCallStatus),
+)
+_UniffiLib.uniffi_moonproof_runtime_ffi_fn_free_witnesses.restype = None
 _UNIFFI_CALLBACK_INTERFACE_MOONPROOF_RUNTIME_FFI_WITNESSES_METHOD0 = ctypes.CFUNCTYPE(None,ctypes.c_uint64,_UniffiRustBuffer,_UniffiRustBuffer,_UniffiRustBuffer,ctypes.POINTER(_UniffiRustBuffer),
     ctypes.POINTER(_UniffiRustCallStatus),
 )
@@ -1493,6 +1474,14 @@ _UniffiLib.uniffi_moonproof_runtime_ffi_fn_method_statevaluehandle_kind.argtypes
     ctypes.POINTER(_UniffiRustCallStatus),
 )
 _UniffiLib.uniffi_moonproof_runtime_ffi_fn_method_statevaluehandle_kind.restype = _UniffiRustBuffer
+_UniffiLib.uniffi_moonproof_runtime_ffi_fn_method_witnesses_invoke.argtypes = (
+    ctypes.c_uint64,
+    _UniffiRustBuffer,
+    _UniffiRustBuffer,
+    _UniffiRustBuffer,
+    ctypes.POINTER(_UniffiRustCallStatus),
+)
+_UniffiLib.uniffi_moonproof_runtime_ffi_fn_method_witnesses_invoke.restype = _UniffiRustBuffer
 _UniffiLib.ffi_moonproof_runtime_ffi_uniffi_contract_version.argtypes = (
 )
 _UniffiLib.ffi_moonproof_runtime_ffi_uniffi_contract_version.restype = ctypes.c_uint32
@@ -1757,6 +1746,9 @@ _UniffiLib.uniffi_moonproof_runtime_ffi_checksum_method_statevaluehandle_as_set_
 _UniffiLib.uniffi_moonproof_runtime_ffi_checksum_method_statevaluehandle_kind.argtypes = (
 )
 _UniffiLib.uniffi_moonproof_runtime_ffi_checksum_method_statevaluehandle_kind.restype = ctypes.c_uint16
+_UniffiLib.uniffi_moonproof_runtime_ffi_checksum_method_witnesses_invoke.argtypes = (
+)
+_UniffiLib.uniffi_moonproof_runtime_ffi_checksum_method_witnesses_invoke.restype = ctypes.c_uint16
 
 _uniffi_check_contract_api_version(_UniffiLib)
 # _uniffi_check_api_checksums(_UniffiLib)
@@ -6012,9 +6004,7 @@ class _UniffiFfiConverterTypeStateValueHandle:
         buf.write_u64(cls.lower(value))
 
 
-
-
-class Witnesses(typing.Protocol):
+class Witnesses():
     """
     Host-side witness dispatcher.
 
@@ -6031,6 +6021,69 @@ class Witnesses(typing.Protocol):
         the rotated private state in the same shape.
 """
         raise NotImplementedError
+
+class WitnessesImpl(Witnesses):
+    """
+    Host-side witness dispatcher.
+
+    `Send + Sync` is load-bearing: the IR driver may invoke witnesses
+    from worker threads. Implementations holding mutable host state
+    must internally synchronise.
+"""
+    
+    _handle: ctypes.c_uint64
+    
+    def __init__(self, *args, **kwargs):
+        raise ValueError("This class has no default constructor")
+
+    def __del__(self):
+        # In case of partial initialization of instances.
+        handle = getattr(self, "_handle", None)
+        if handle is not None:
+            _uniffi_rust_call(_UniffiLib.uniffi_moonproof_runtime_ffi_fn_free_witnesses, handle)
+
+    def _uniffi_clone_handle(self):
+        return _uniffi_rust_call(_UniffiLib.uniffi_moonproof_runtime_ffi_fn_clone_witnesses, self._handle)
+
+    # Used by alternative constructors or any methods which return this type.
+    @classmethod
+    def _uniffi_make_instance(cls, handle):
+        # Lightly yucky way to bypass the usual __init__ logic
+        # and just create a new instance with the required handle.
+        inst = cls.__new__(cls)
+        inst._handle = handle
+        return inst
+    def invoke(self, witness_name: str,args: RuntimeValue,private_state: RuntimeValue) -> WitnessInvocation:
+        """
+        Invoke `witness_name` with the current `private_state` +
+        circuit-supplied `args`. Both arrive as typed
+        [`RuntimeValue`]; the host returns the observed value plus
+        the rotated private state in the same shape.
+"""
+        
+        _UniffiFfiConverterString.check_lower(witness_name)
+
+        _UniffiFfiConverterTypeRuntimeValue.check_lower(args)
+
+        _UniffiFfiConverterTypeRuntimeValue.check_lower(private_state)
+        _uniffi_lowered_args = (
+            self._uniffi_clone_handle(),
+            _UniffiFfiConverterString.lower(witness_name),
+            _UniffiFfiConverterTypeRuntimeValue.lower(args),
+            _UniffiFfiConverterTypeRuntimeValue.lower(private_state),
+        )
+        _uniffi_lift_return = _UniffiFfiConverterTypeWitnessInvocation.lift
+        _uniffi_error_converter = _UniffiFfiConverterTypeRuntimeError
+        _uniffi_ffi_result = _uniffi_rust_call_with_error(
+            _uniffi_error_converter,
+            _UniffiLib.uniffi_moonproof_runtime_ffi_fn_method_witnesses_invoke,
+            *_uniffi_lowered_args,
+        )
+        return _uniffi_lift_return(_uniffi_ffi_result)
+
+
+
+
 # Put all the bits inside a class to keep the top-level namespace clean
 class _UniffiTraitImplWitnessesImpl:
     # For each method, generate a callback function to pass to Rust
@@ -6077,8 +6130,43 @@ class _UniffiTraitImplWitnessesImpl:
     # or else bad things will happen when Rust tries to access it.
     _UniffiLib.uniffi_moonproof_runtime_ffi_fn_init_callback_vtable_witnesses(ctypes.byref(_uniffi_vtable))
 
-# The _UniffiConverter which transforms the Callbacks in to Handles to pass to Rust.
-_UniffiFfiConverterTypeWitnesses = _UniffiCallbackInterfaceFfiConverter()
+class _UniffiFfiConverterTypeWitnesses:
+    _handle_map = _UniffiHandleMap()
+
+    @staticmethod
+    def lift(value: int):
+        if (value & 1) == 0:
+            # Rust-generated handle, construct a new class that uses the handle to implement the
+            # interface
+            return WitnessesImpl._uniffi_make_instance(value)
+        else:
+            # Python-generated handle, get the object from the handle map
+            return _UniffiFfiConverterTypeWitnesses._handle_map.remove(value)
+
+    @staticmethod
+    def check_lower(value: Witnesses):
+        if not isinstance(value, Witnesses):
+            raise TypeError("Expected Witnesses subclass, {} found".format(type(value).__name__))
+
+    @staticmethod
+    def lower(value: Witnesses):
+         if isinstance(value, WitnessesImpl):
+            # Rust-implementated object.  Clone the handle and return it
+            return value._uniffi_clone_handle()
+         else:
+            # Python-implementated object, generate a new vtable handle and return that.
+            return _UniffiFfiConverterTypeWitnesses._handle_map.insert(value)
+
+    @classmethod
+    def read(cls, buf: _UniffiRustBuffer):
+        ptr = buf.read_u64()
+        if ptr == 0:
+            raise InternalError("Raw handle value was null")
+        return cls.lift(ptr)
+
+    @classmethod
+    def write(cls, value: Witnesses, buf: _UniffiRustBuffer):
+        buf.write_u64(cls.lower(value))
 
 class _UniffiFfiConverterMapStringBytes(_UniffiConverterRustBuffer):
     @classmethod
@@ -6744,5 +6832,6 @@ __all__ = [
     "RuntimeIrHandleProtocol",
     "StateValueHandle",
     "StateValueHandleProtocol",
+    "WitnessesImpl",
     "Witnesses",
 ]

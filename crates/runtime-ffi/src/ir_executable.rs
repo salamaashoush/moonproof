@@ -90,9 +90,9 @@ impl IrExecutable {
     #[uniffi::constructor]
     pub fn from_cbor_slice(
         cbor: Vec<u8>,
-        witnesses: Box<dyn Witnesses>,
+        witnesses: Arc<dyn Witnesses>,
     ) -> Result<Arc<Self>, RuntimeError> {
-        let adapter = Arc::new(WitnessesAdapter::from_box(witnesses));
+        let adapter = Arc::new(WitnessesAdapter::new(witnesses));
         let exec = RtIrExecutable::from_cbor_slice(cbor.as_slice(), adapter)?;
         Ok(Arc::new(Self {
             inner: Arc::new(exec),
@@ -105,9 +105,9 @@ impl IrExecutable {
     #[uniffi::constructor]
     pub fn from_path(
         path: String,
-        witnesses: Box<dyn Witnesses>,
+        witnesses: Arc<dyn Witnesses>,
     ) -> Result<Arc<Self>, RuntimeError> {
-        let adapter = Arc::new(WitnessesAdapter::from_box(witnesses));
+        let adapter = Arc::new(WitnessesAdapter::new(witnesses));
         let exec = RtIrExecutable::from_path(&path, adapter)?;
         Ok(Arc::new(Self {
             inner: Arc::new(exec),

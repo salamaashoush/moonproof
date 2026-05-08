@@ -188,9 +188,9 @@ impl CompiledContract {
     #[uniffi::constructor]
     pub fn new(
         runtime_ir_cbor_bytes: Vec<u8>,
-        witnesses: Box<dyn Witnesses>,
+        witnesses: Arc<dyn Witnesses>,
     ) -> Result<Arc<Self>, RuntimeError> {
-        let adapter = Arc::new(WitnessesAdapter::from_box(witnesses));
+        let adapter = Arc::new(WitnessesAdapter::new(witnesses));
         let exec = IrExecutable::from_cbor_slice(&runtime_ir_cbor_bytes, adapter)
             .map_err(|e| RuntimeError::Runtime {
                 details: format!("IrExecutable::from_cbor_slice: {e}"),
@@ -438,7 +438,7 @@ impl ContractCalls {
 #[uniffi::export]
 pub fn compile_contract(
     runtime_ir_cbor_bytes: Vec<u8>,
-    witnesses: Box<dyn Witnesses>,
+    witnesses: Arc<dyn Witnesses>,
 ) -> Result<Arc<CompiledContract>, RuntimeError> {
     CompiledContract::new(runtime_ir_cbor_bytes, witnesses)
 }

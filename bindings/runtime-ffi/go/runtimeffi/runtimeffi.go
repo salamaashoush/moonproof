@@ -368,7 +368,7 @@ func readFloat64(reader io.Reader) float64 {
 
 func init() {
         
-        FfiConverterCallbackInterfaceWitnessesINSTANCE.register();
+        FfiConverterWitnessesINSTANCE.register();
         uniffiCheckChecksums()
 }
 
@@ -1088,6 +1088,15 @@ func uniffiCheckChecksums() {
 	}
 	{
 	checksum := rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint16_t {
+		return C.uniffi_moonproof_runtime_ffi_checksum_method_witnesses_invoke()
+	})
+	if checksum != 42180 {
+		// If this happens try cleaning and rebuilding your project
+		panic("moonproof_runtime_ffi: uniffi_moonproof_runtime_ffi_checksum_method_witnesses_invoke: UniFFI API checksum mismatch")
+	}
+	}
+	{
+	checksum := rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint16_t {
 		return C.uniffi_moonproof_runtime_ffi_checksum_constructor_contractstatehandle_from_bytes()
 	})
 	if checksum != 54482 {
@@ -1126,7 +1135,7 @@ func uniffiCheckChecksums() {
 	checksum := rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint16_t {
 		return C.uniffi_moonproof_runtime_ffi_checksum_constructor_irexecutable_from_cbor_slice()
 	})
-	if checksum != 54816 {
+	if checksum != 65128 {
 		// If this happens try cleaning and rebuilding your project
 		panic("moonproof_runtime_ffi: uniffi_moonproof_runtime_ffi_checksum_constructor_irexecutable_from_cbor_slice: UniFFI API checksum mismatch")
 	}
@@ -1135,7 +1144,7 @@ func uniffiCheckChecksums() {
 	checksum := rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint16_t {
 		return C.uniffi_moonproof_runtime_ffi_checksum_constructor_irexecutable_from_path()
 	})
-	if checksum != 45237 {
+	if checksum != 38451 {
 		// If this happens try cleaning and rebuilding your project
 		panic("moonproof_runtime_ffi: uniffi_moonproof_runtime_ffi_checksum_constructor_irexecutable_from_path: UniFFI API checksum mismatch")
 	}
@@ -1165,15 +1174,6 @@ func uniffiCheckChecksums() {
 	if checksum != 63802 {
 		// If this happens try cleaning and rebuilding your project
 		panic("moonproof_runtime_ffi: uniffi_moonproof_runtime_ffi_checksum_constructor_contractruntimestate_new: UniFFI API checksum mismatch")
-	}
-	}
-	{
-	checksum := rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint16_t {
-		return C.uniffi_moonproof_runtime_ffi_checksum_method_witnesses_invoke()
-	})
-	if checksum != 42180 {
-		// If this happens try cleaning and rebuilding your project
-		panic("moonproof_runtime_ffi: uniffi_moonproof_runtime_ffi_checksum_method_witnesses_invoke: UniFFI API checksum mismatch")
 	}
 	}
 }
@@ -1993,7 +1993,7 @@ type IrExecutable struct {
 // witnesses dispatcher.
 func IrExecutableFromCborSlice(cbor []byte, witnesses Witnesses) (*IrExecutable, error) {
 	_uniffiRV, _uniffiErr := rustCallWithError[*RuntimeError](FfiConverterRuntimeError{},func(_uniffiStatus *C.RustCallStatus) C.uint64_t {
-		return C.uniffi_moonproof_runtime_ffi_fn_constructor_irexecutable_from_cbor_slice(FfiConverterBytesINSTANCE.Lower(cbor), FfiConverterCallbackInterfaceWitnessesINSTANCE.Lower(witnesses),_uniffiStatus)
+		return C.uniffi_moonproof_runtime_ffi_fn_constructor_irexecutable_from_cbor_slice(FfiConverterBytesINSTANCE.Lower(cbor), FfiConverterWitnessesINSTANCE.Lower(witnesses),_uniffiStatus)
 	})
 		if _uniffiErr != nil {
 			var _uniffiDefaultValue *IrExecutable
@@ -2008,7 +2008,7 @@ func IrExecutableFromCborSlice(cbor []byte, witnesses Witnesses) (*IrExecutable,
 // fetched buffer.)
 func IrExecutableFromPath(path string, witnesses Witnesses) (*IrExecutable, error) {
 	_uniffiRV, _uniffiErr := rustCallWithError[*RuntimeError](FfiConverterRuntimeError{},func(_uniffiStatus *C.RustCallStatus) C.uint64_t {
-		return C.uniffi_moonproof_runtime_ffi_fn_constructor_irexecutable_from_path(FfiConverterStringINSTANCE.Lower(path), FfiConverterCallbackInterfaceWitnessesINSTANCE.Lower(witnesses),_uniffiStatus)
+		return C.uniffi_moonproof_runtime_ffi_fn_constructor_irexecutable_from_path(FfiConverterStringINSTANCE.Lower(path), FfiConverterWitnessesINSTANCE.Lower(witnesses),_uniffiStatus)
 	})
 		if _uniffiErr != nil {
 			var _uniffiDefaultValue *IrExecutable
@@ -2910,6 +2910,247 @@ func (_ FfiDestroyerStateValueHandle) Destroy(value *StateValueHandle) {
 		value.Destroy()
 }
 
+
+
+// Host-side witness dispatcher.
+//
+// `Send + Sync` is load-bearing: the IR driver may invoke witnesses
+// from worker threads. Implementations holding mutable host state
+// must internally synchronise.
+type Witnesses interface {
+	// Invoke `witness_name` with the current `private_state` +
+	// circuit-supplied `args`. Both arrive as typed
+	// [`RuntimeValue`]; the host returns the observed value plus
+	// the rotated private state in the same shape.
+	Invoke(witnessName string, args RuntimeValue, privateState RuntimeValue) (WitnessInvocation, error)
+}
+// Host-side witness dispatcher.
+//
+// `Send + Sync` is load-bearing: the IR driver may invoke witnesses
+// from worker threads. Implementations holding mutable host state
+// must internally synchronise.
+type WitnessesImpl struct {
+	ffiObject FfiObject
+}
+
+
+
+
+// Invoke `witness_name` with the current `private_state` +
+// circuit-supplied `args`. Both arrive as typed
+// [`RuntimeValue`]; the host returns the observed value plus
+// the rotated private state in the same shape.
+func (_self *WitnessesImpl) Invoke(witnessName string, args RuntimeValue, privateState RuntimeValue) (WitnessInvocation, error) {
+	_pointer := _self.ffiObject.incrementPointer("Witnesses")
+	defer _self.ffiObject.decrementPointer()
+	_uniffiRV, _uniffiErr := rustCallWithError[*RuntimeError](FfiConverterRuntimeError{},func(_uniffiStatus *C.RustCallStatus) RustBufferI {
+		return GoRustBuffer {
+		inner: C.uniffi_moonproof_runtime_ffi_fn_method_witnesses_invoke(
+		_pointer,FfiConverterStringINSTANCE.Lower(witnessName), FfiConverterRuntimeValueINSTANCE.Lower(args), FfiConverterRuntimeValueINSTANCE.Lower(privateState),_uniffiStatus),
+	}
+	})
+		if _uniffiErr != nil {
+			var _uniffiDefaultValue WitnessInvocation
+			return _uniffiDefaultValue, _uniffiErr
+		} else {
+			return FfiConverterWitnessInvocationINSTANCE.Lift(_uniffiRV), nil
+		}
+}
+func (object *WitnessesImpl) Destroy() {
+	runtime.SetFinalizer(object, nil)
+	object.ffiObject.destroy()
+}
+
+type FfiConverterWitnesses struct {
+	handleMap *concurrentHandleMap[Witnesses]
+	}
+
+var FfiConverterWitnessesINSTANCE = FfiConverterWitnesses{
+	handleMap: newConcurrentHandleMap[Witnesses](),
+	}
+
+
+func (c FfiConverterWitnesses) Lift(handle C.uint64_t) Witnesses {
+	if uint64(handle) & 1 == 0 {
+		// Rust-generated handle (even), construct a new object wrapping the handle
+		result := &WitnessesImpl {
+			newFfiObject(
+				handle,
+				func(handle C.uint64_t, status *C.RustCallStatus) C.uint64_t {
+					return C.uniffi_moonproof_runtime_ffi_fn_clone_witnesses(handle, status)
+				},
+				func(handle C.uint64_t, status *C.RustCallStatus) {
+					C.uniffi_moonproof_runtime_ffi_fn_free_witnesses(handle, status)
+				},
+			),
+		}
+		runtime.SetFinalizer(result, (*WitnessesImpl).Destroy)
+		return result
+	} else {
+		// Go-generated handle (odd), retrieve from the handle map
+		val, ok := c.handleMap.tryGet(uint64(handle))
+		if !ok {
+			panic(fmt.Errorf("no callback in handle map: %d", handle))
+		}
+		c.handleMap.remove(uint64(handle))
+		return val
+	}
+}
+
+func (c FfiConverterWitnesses) Read(reader io.Reader) Witnesses {
+	return c.Lift(C.uint64_t(readUint64(reader)))
+}
+
+func (c FfiConverterWitnesses) Lower(value Witnesses) C.uint64_t {
+	// TODO: this is bad - all synchronization from ObjectRuntime.go is discarded here,
+	// because the handle will be decremented immediately after this function returns,
+	// and someone will be left holding onto a non-locked handle.
+	if val, ok := value.(*WitnessesImpl); ok {
+		// Rust-backed object, clone the handle
+		handle := val.ffiObject.incrementPointer("Witnesses")
+		defer val.ffiObject.decrementPointer()
+		return handle
+	} else {
+		// Go-backed object, insert into handle map
+		return C.uint64_t(c.handleMap.insert(value))
+	}
+}
+
+func (c FfiConverterWitnesses) Write(writer io.Writer, value Witnesses) {
+	writeUint64(writer, uint64(c.Lower(value)))
+}
+
+func LiftFromExternalWitnesses(handle uint64) Witnesses {
+	return FfiConverterWitnessesINSTANCE.Lift(C.uint64_t(handle))
+}
+
+func LowerToExternalWitnesses(value Witnesses) uint64 {
+	return uint64(FfiConverterWitnessesINSTANCE.Lower(value))
+}
+
+type FfiDestroyerWitnesses struct {}
+
+func (_ FfiDestroyerWitnesses) Destroy(value Witnesses) {
+	if val, ok := value.(*WitnessesImpl); ok {
+		val.Destroy()
+	}
+}
+
+type uniffiCallbackResult C.int8_t
+
+const (
+	uniffiIdxCallbackFree               uniffiCallbackResult = 0
+	uniffiCallbackResultSuccess         uniffiCallbackResult = 0
+	uniffiCallbackResultError           uniffiCallbackResult = 1
+	uniffiCallbackUnexpectedResultError uniffiCallbackResult = 2
+	uniffiCallbackCancelled             uniffiCallbackResult = 3
+)
+
+
+type concurrentHandleMap[T any] struct {
+	handles       map[uint64]T
+	currentHandle uint64
+	lock          sync.RWMutex
+}
+
+func newConcurrentHandleMap[T any]() *concurrentHandleMap[T] {
+	return &concurrentHandleMap[T]{
+		handles:  map[uint64]T{},
+		currentHandle: 1,
+	}
+}
+
+func (cm *concurrentHandleMap[T]) insert(obj T) uint64 {
+	cm.lock.Lock()
+	defer cm.lock.Unlock()
+
+	handle := cm.currentHandle
+	cm.currentHandle = cm.currentHandle + 2
+	cm.handles[handle] = obj
+	return handle
+}
+
+func (cm *concurrentHandleMap[T]) remove(handle uint64) {
+	cm.lock.Lock()
+	defer cm.lock.Unlock()
+
+	delete(cm.handles, handle)
+}
+
+func (cm *concurrentHandleMap[T]) tryGet(handle uint64) (T, bool) {
+	cm.lock.RLock()
+	defer cm.lock.RUnlock()
+
+	val, ok := cm.handles[handle]
+	return val, ok
+}
+
+//export moonproof_runtime_ffi_witnesses_cgo_dispatchCallbackInterfaceWitnessesMethod0
+func moonproof_runtime_ffi_witnesses_cgo_dispatchCallbackInterfaceWitnessesMethod0(uniffiHandle C.uint64_t,witnessName C.RustBuffer,args C.RustBuffer,privateState C.RustBuffer,uniffiOutReturn *C.RustBuffer,callStatus *C.RustCallStatus,) {
+	handle := uint64(uniffiHandle)
+	uniffiObj, ok := FfiConverterWitnessesINSTANCE.handleMap.tryGet(handle)
+	if !ok {
+		panic(fmt.Errorf("no callback in handle map: %d", handle))
+	}
+	
+	
+
+	 res, err :=
+    uniffiObj.Invoke(
+        FfiConverterStringINSTANCE.Lift(GoRustBuffer {
+		inner: witnessName,
+	}),
+        FfiConverterRuntimeValueINSTANCE.Lift(GoRustBuffer {
+		inner: args,
+	}),
+        FfiConverterRuntimeValueINSTANCE.Lift(GoRustBuffer {
+		inner: privateState,
+	}),
+    )
+	
+    
+	if err != nil {
+		var actualError *RuntimeError
+		if errors.As(err, &actualError) {
+			*callStatus = C.RustCallStatus {
+				code: C.int8_t(uniffiCallbackResultError),
+				errorBuf: FfiConverterRuntimeErrorINSTANCE.Lower(actualError),
+			}
+		} else {
+			*callStatus = C.RustCallStatus {
+				code: C.int8_t(uniffiCallbackUnexpectedResultError),
+			}
+		}
+		return
+	}
+
+
+	*uniffiOutReturn = FfiConverterWitnessInvocationINSTANCE.Lower(res)
+}
+
+var UniffiVTableCallbackInterfaceWitnessesINSTANCE = C.UniffiVTableCallbackInterfaceWitnesses {
+	uniffiFree: (C.UniffiCallbackInterfaceFree)(C.moonproof_runtime_ffi_witnesses_cgo_dispatchCallbackInterfaceWitnessesFree),
+	uniffiClone: (C.UniffiCallbackInterfaceClone)(C.moonproof_runtime_ffi_witnesses_cgo_dispatchCallbackInterfaceWitnessesClone),
+	invoke: (C.UniffiCallbackInterfaceWitnessesMethod0)(C.moonproof_runtime_ffi_witnesses_cgo_dispatchCallbackInterfaceWitnessesMethod0),
+}
+
+//export moonproof_runtime_ffi_witnesses_cgo_dispatchCallbackInterfaceWitnessesFree
+func moonproof_runtime_ffi_witnesses_cgo_dispatchCallbackInterfaceWitnessesFree(handle C.uint64_t) {
+	FfiConverterWitnessesINSTANCE.handleMap.remove(uint64(handle))
+}
+
+//export moonproof_runtime_ffi_witnesses_cgo_dispatchCallbackInterfaceWitnessesClone
+func moonproof_runtime_ffi_witnesses_cgo_dispatchCallbackInterfaceWitnessesClone(handle C.uint64_t) C.uint64_t {
+	val, ok := FfiConverterWitnessesINSTANCE.handleMap.tryGet(uint64(handle))
+	if !ok {
+		panic(fmt.Errorf("no callback in handle map: %d", handle))
+	}
+	return C.uint64_t(FfiConverterWitnessesINSTANCE.handleMap.insert(val))
+}
+
+func (c FfiConverterWitnesses) register() {
+	C.uniffi_moonproof_runtime_ffi_fn_init_callback_vtable_witnesses(&UniffiVTableCallbackInterfaceWitnessesINSTANCE)
+}
 
 
 // One typed argument — name + JSON-encoded type descriptor.
@@ -5040,179 +5281,6 @@ type FfiDestroyerRuntimeValue struct {}
 
 func (_ FfiDestroyerRuntimeValue) Destroy(value RuntimeValue) {
 	value.Destroy()
-}
-
-
-// Host-side witness dispatcher.
-//
-// `Send + Sync` is load-bearing: the IR driver may invoke witnesses
-// from worker threads. Implementations holding mutable host state
-// must internally synchronise.
-type Witnesses interface {
-	
-	// Invoke `witness_name` with the current `private_state` +
-	// circuit-supplied `args`. Both arrive as typed
-	// [`RuntimeValue`]; the host returns the observed value plus
-	// the rotated private state in the same shape.
-	Invoke(witnessName string, args RuntimeValue, privateState RuntimeValue) (WitnessInvocation, error)
-	
-}
-
-
-type FfiConverterCallbackInterfaceWitnesses struct {
-	handleMap *concurrentHandleMap[Witnesses]
-}
-
-var FfiConverterCallbackInterfaceWitnessesINSTANCE = FfiConverterCallbackInterfaceWitnesses {
-	handleMap: newConcurrentHandleMap[Witnesses](),
-}
-
-func (c FfiConverterCallbackInterfaceWitnesses) Lift(handle uint64) Witnesses {
-	val, ok := c.handleMap.tryGet(handle)
-	if !ok {
-		panic(fmt.Errorf("no callback in handle map: %d", handle))
-	}
-	return val
-}
-
-func (c FfiConverterCallbackInterfaceWitnesses) Read(reader io.Reader) Witnesses {
-	return c.Lift(readUint64(reader))
-}
-
-func (c FfiConverterCallbackInterfaceWitnesses) Lower(value Witnesses) C.uint64_t {
-	return C.uint64_t(c.handleMap.insert(value))
-}
-
-func (c FfiConverterCallbackInterfaceWitnesses) Write(writer io.Writer, value Witnesses) {
-	writeUint64(writer, uint64(c.Lower(value)))
-}
-
-func LiftFromExternalCallbackInterfaceWitnesses(handle uint64) Witnesses {
-	return FfiConverterCallbackInterfaceWitnessesINSTANCE.Lift(handle)
-}
-
-func LowerToExternalCallbackInterfaceWitnesses(value Witnesses) uint64 {
-	return uint64(FfiConverterCallbackInterfaceWitnessesINSTANCE.Lower(value))
-}
-
-type FfiDestroyerCallbackInterfaceWitnesses struct {}
-
-func (FfiDestroyerCallbackInterfaceWitnesses) Destroy(value Witnesses) {}
-
-type uniffiCallbackResult C.int8_t
-
-const (
-	uniffiIdxCallbackFree               uniffiCallbackResult = 0
-	uniffiCallbackResultSuccess         uniffiCallbackResult = 0
-	uniffiCallbackResultError           uniffiCallbackResult = 1
-	uniffiCallbackUnexpectedResultError uniffiCallbackResult = 2
-	uniffiCallbackCancelled             uniffiCallbackResult = 3
-)
-
-
-type concurrentHandleMap[T any] struct {
-	handles       map[uint64]T
-	currentHandle uint64
-	lock          sync.RWMutex
-}
-
-func newConcurrentHandleMap[T any]() *concurrentHandleMap[T] {
-	return &concurrentHandleMap[T]{
-		handles:  map[uint64]T{},
-		currentHandle: 1,
-	}
-}
-
-func (cm *concurrentHandleMap[T]) insert(obj T) uint64 {
-	cm.lock.Lock()
-	defer cm.lock.Unlock()
-
-	handle := cm.currentHandle
-	cm.currentHandle = cm.currentHandle + 2
-	cm.handles[handle] = obj
-	return handle
-}
-
-func (cm *concurrentHandleMap[T]) remove(handle uint64) {
-	cm.lock.Lock()
-	defer cm.lock.Unlock()
-
-	delete(cm.handles, handle)
-}
-
-func (cm *concurrentHandleMap[T]) tryGet(handle uint64) (T, bool) {
-	cm.lock.RLock()
-	defer cm.lock.RUnlock()
-
-	val, ok := cm.handles[handle]
-	return val, ok
-}
-
-//export moonproof_runtime_ffi_witnesses_cgo_dispatchCallbackInterfaceWitnessesMethod0
-func moonproof_runtime_ffi_witnesses_cgo_dispatchCallbackInterfaceWitnessesMethod0(uniffiHandle C.uint64_t,witnessName C.RustBuffer,args C.RustBuffer,privateState C.RustBuffer,uniffiOutReturn *C.RustBuffer,callStatus *C.RustCallStatus,) {
-	handle := uint64(uniffiHandle)
-	uniffiObj, ok := FfiConverterCallbackInterfaceWitnessesINSTANCE.handleMap.tryGet(handle)
-	if !ok {
-		panic(fmt.Errorf("no callback in handle map: %d", handle))
-	}
-	
-	
-
-	 res, err :=
-    uniffiObj.Invoke(
-        FfiConverterStringINSTANCE.Lift(GoRustBuffer {
-		inner: witnessName,
-	}),
-        FfiConverterRuntimeValueINSTANCE.Lift(GoRustBuffer {
-		inner: args,
-	}),
-        FfiConverterRuntimeValueINSTANCE.Lift(GoRustBuffer {
-		inner: privateState,
-	}),
-    )
-	
-    
-	if err != nil {
-		var actualError *RuntimeError
-		if errors.As(err, &actualError) {
-			*callStatus = C.RustCallStatus {
-				code: C.int8_t(uniffiCallbackResultError),
-				errorBuf: FfiConverterRuntimeErrorINSTANCE.Lower(actualError),
-			}
-		} else {
-			*callStatus = C.RustCallStatus {
-				code: C.int8_t(uniffiCallbackUnexpectedResultError),
-			}
-		}
-		return
-	}
-
-
-	*uniffiOutReturn = FfiConverterWitnessInvocationINSTANCE.Lower(res)
-}
-
-var UniffiVTableCallbackInterfaceWitnessesINSTANCE = C.UniffiVTableCallbackInterfaceWitnesses {
-	uniffiFree: (C.UniffiCallbackInterfaceFree)(C.moonproof_runtime_ffi_witnesses_cgo_dispatchCallbackInterfaceWitnessesFree),
-	uniffiClone: (C.UniffiCallbackInterfaceClone)(C.moonproof_runtime_ffi_witnesses_cgo_dispatchCallbackInterfaceWitnessesClone),
-	invoke: (C.UniffiCallbackInterfaceWitnessesMethod0)(C.moonproof_runtime_ffi_witnesses_cgo_dispatchCallbackInterfaceWitnessesMethod0),
-}
-
-//export moonproof_runtime_ffi_witnesses_cgo_dispatchCallbackInterfaceWitnessesFree
-func moonproof_runtime_ffi_witnesses_cgo_dispatchCallbackInterfaceWitnessesFree(handle C.uint64_t) {
-	FfiConverterCallbackInterfaceWitnessesINSTANCE.handleMap.remove(uint64(handle))
-}
-
-//export moonproof_runtime_ffi_witnesses_cgo_dispatchCallbackInterfaceWitnessesClone
-func moonproof_runtime_ffi_witnesses_cgo_dispatchCallbackInterfaceWitnessesClone(handle C.uint64_t) C.uint64_t {
-	val, ok := FfiConverterCallbackInterfaceWitnessesINSTANCE.handleMap.tryGet(uint64(handle))
-	if !ok {
-		panic(fmt.Errorf("no callback in handle map: %d", handle))
-	}
-	return C.uint64_t(FfiConverterCallbackInterfaceWitnessesINSTANCE.handleMap.insert(val))
-}
-
-func (c FfiConverterCallbackInterfaceWitnesses) register() {
-	C.uniffi_moonproof_runtime_ffi_fn_init_callback_vtable_witnesses(&UniffiVTableCallbackInterfaceWitnessesINSTANCE)
 }
 
 

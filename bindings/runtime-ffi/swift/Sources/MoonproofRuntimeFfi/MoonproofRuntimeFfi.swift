@@ -1219,7 +1219,7 @@ public static func fromCborSlice(cbor: Data, witnesses: Witnesses)throws  -> IrE
     return try  FfiConverterTypeIrExecutable_lift(try rustCallWithError(FfiConverterTypeRuntimeError_lift) {
     uniffi_moonproof_runtime_ffi_fn_constructor_irexecutable_from_cbor_slice(
         FfiConverterData.lower(cbor),
-        FfiConverterCallbackInterfaceWitnesses_lower(witnesses),$0
+        FfiConverterTypeWitnesses_lower(witnesses),$0
     )
 })
 }
@@ -1233,7 +1233,7 @@ public static func fromPath(path: String, witnesses: Witnesses)throws  -> IrExec
     return try  FfiConverterTypeIrExecutable_lift(try rustCallWithError(FfiConverterTypeRuntimeError_lift) {
     uniffi_moonproof_runtime_ffi_fn_constructor_irexecutable_from_path(
         FfiConverterString.lower(path),
-        FfiConverterCallbackInterfaceWitnesses_lower(witnesses),$0
+        FfiConverterTypeWitnesses_lower(witnesses),$0
     )
 })
 }
@@ -2124,6 +2124,233 @@ public func FfiConverterTypeStateValueHandle_lift(_ handle: UInt64) throws -> St
 #endif
 public func FfiConverterTypeStateValueHandle_lower(_ value: StateValueHandle) -> UInt64 {
     return FfiConverterTypeStateValueHandle.lower(value)
+}
+
+
+
+
+
+
+/**
+ * Host-side witness dispatcher.
+ *
+ * `Send + Sync` is load-bearing: the IR driver may invoke witnesses
+ * from worker threads. Implementations holding mutable host state
+ * must internally synchronise.
+ */
+public protocol Witnesses: AnyObject, Sendable {
+    
+    /**
+     * Invoke `witness_name` with the current `private_state` +
+     * circuit-supplied `args`. Both arrive as typed
+     * [`RuntimeValue`]; the host returns the observed value plus
+     * the rotated private state in the same shape.
+     */
+    func invoke(witnessName: String, args: RuntimeValue, privateState: RuntimeValue) throws  -> WitnessInvocation
+    
+}
+/**
+ * Host-side witness dispatcher.
+ *
+ * `Send + Sync` is load-bearing: the IR driver may invoke witnesses
+ * from worker threads. Implementations holding mutable host state
+ * must internally synchronise.
+ */
+open class WitnessesImpl: Witnesses, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_moonproof_runtime_ffi_fn_clone_witnesses(self.handle, $0) }
+    }
+    // No primary constructor declared for this class.
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_moonproof_runtime_ffi_fn_free_witnesses(handle, $0) }
+    }
+
+    
+
+    
+    /**
+     * Invoke `witness_name` with the current `private_state` +
+     * circuit-supplied `args`. Both arrive as typed
+     * [`RuntimeValue`]; the host returns the observed value plus
+     * the rotated private state in the same shape.
+     */
+open func invoke(witnessName: String, args: RuntimeValue, privateState: RuntimeValue)throws  -> WitnessInvocation  {
+    return try  FfiConverterTypeWitnessInvocation_lift(try rustCallWithError(FfiConverterTypeRuntimeError_lift) {
+    uniffi_moonproof_runtime_ffi_fn_method_witnesses_invoke(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(witnessName),
+        FfiConverterTypeRuntimeValue_lower(args),
+        FfiConverterTypeRuntimeValue_lower(privateState),$0
+    )
+})
+}
+    
+
+    
+}
+
+
+
+// Put the implementation in a struct so we don't pollute the top-level namespace
+fileprivate struct UniffiCallbackInterfaceWitnesses {
+
+    // Create the VTable using a series of closures.
+    // Swift automatically converts these into C callback functions.
+    //
+    // Store the vtable directly.
+    static let vtable: UniffiVTableCallbackInterfaceWitnesses = UniffiVTableCallbackInterfaceWitnesses(
+        uniffiFree: { (uniffiHandle: UInt64) -> () in
+            do {
+                try FfiConverterTypeWitnesses.handleMap.remove(handle: uniffiHandle)
+            } catch {
+                print("Uniffi callback interface Witnesses: handle missing in uniffiFree")
+            }
+        },
+        uniffiClone: { (uniffiHandle: UInt64) -> UInt64 in
+            do {
+                return try FfiConverterTypeWitnesses.handleMap.clone(handle: uniffiHandle)
+            } catch {
+                fatalError("Uniffi callback interface Witnesses: handle missing in uniffiClone")
+            }
+        },
+        invoke: { (
+            uniffiHandle: UInt64,
+            witnessName: RustBuffer,
+            args: RustBuffer,
+            privateState: RustBuffer,
+            uniffiOutReturn: UnsafeMutablePointer<RustBuffer>,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+            let makeCall = {
+                () throws -> WitnessInvocation in
+                guard let uniffiObj = try? FfiConverterTypeWitnesses.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return try uniffiObj.invoke(
+                     witnessName: try FfiConverterString.lift(witnessName),
+                     args: try FfiConverterTypeRuntimeValue_lift(args),
+                     privateState: try FfiConverterTypeRuntimeValue_lift(privateState)
+                )
+            }
+
+            
+            let writeReturn = { uniffiOutReturn.pointee = FfiConverterTypeWitnessInvocation_lower($0) }
+            uniffiTraitInterfaceCallWithError(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn,
+                lowerError: FfiConverterTypeRuntimeError_lower
+            )
+        }
+    )
+
+    // Rust stores this pointer for future callback invocations, so it must live
+    // for the process lifetime (not just for the init function call).
+    static let vtablePtr: UnsafePointer<UniffiVTableCallbackInterfaceWitnesses> = {
+        let ptr = UnsafeMutablePointer<UniffiVTableCallbackInterfaceWitnesses>.allocate(capacity: 1)
+        ptr.initialize(to: vtable)
+        return UnsafePointer(ptr)
+    }()
+}
+
+private func uniffiCallbackInitWitnesses() {
+    uniffi_moonproof_runtime_ffi_fn_init_callback_vtable_witnesses(UniffiCallbackInterfaceWitnesses.vtablePtr)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeWitnesses: FfiConverter {
+    fileprivate static let handleMap = UniffiHandleMap<Witnesses>()
+
+    typealias FfiType = UInt64
+    typealias SwiftType = Witnesses
+
+    public static func lift(_ handle: UInt64) throws -> Witnesses {
+        if ((handle & 1) == 0) {
+            // Rust-generated handle, construct a new class that uses the handle to implement the
+            // interface
+            return WitnessesImpl(unsafeFromHandle: handle)
+        } else {
+            // Swift-generated handle, get the object from the handle map
+            return try handleMap.remove(handle: handle)
+        }
+    }
+
+    public static func lower(_ value: Witnesses) -> UInt64 {
+         if let rustImpl = value as? WitnessesImpl {
+             // Rust-implemented object.  Clone the handle and return it
+            return rustImpl.uniffiCloneHandle()
+         } else {
+            // Swift object, generate a new vtable handle and return that.
+            return handleMap.insert(obj: value)
+         }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Witnesses {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: Witnesses, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeWitnesses_lift(_ handle: UInt64) throws -> Witnesses {
+    return try FfiConverterTypeWitnesses.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeWitnesses_lower(_ value: Witnesses) -> UInt64 {
+    return FfiConverterTypeWitnesses.lower(value)
 }
 
 
@@ -4667,155 +4894,6 @@ public func FfiConverterTypeRuntimeValue_lower(_ value: RuntimeValue) -> RustBuf
 }
 
 
-
-
-
-/**
- * Host-side witness dispatcher.
- *
- * `Send + Sync` is load-bearing: the IR driver may invoke witnesses
- * from worker threads. Implementations holding mutable host state
- * must internally synchronise.
- */
-public protocol Witnesses: AnyObject, Sendable {
-    
-    /**
-     * Invoke `witness_name` with the current `private_state` +
-     * circuit-supplied `args`. Both arrive as typed
-     * [`RuntimeValue`]; the host returns the observed value plus
-     * the rotated private state in the same shape.
-     */
-    func invoke(witnessName: String, args: RuntimeValue, privateState: RuntimeValue) throws  -> WitnessInvocation
-    
-}
-
-
-// Put the implementation in a struct so we don't pollute the top-level namespace
-fileprivate struct UniffiCallbackInterfaceWitnesses {
-
-    // Create the VTable using a series of closures.
-    // Swift automatically converts these into C callback functions.
-    //
-    // Store the vtable directly.
-    static let vtable: UniffiVTableCallbackInterfaceWitnesses = UniffiVTableCallbackInterfaceWitnesses(
-        uniffiFree: { (uniffiHandle: UInt64) -> () in
-            do {
-                try FfiConverterCallbackInterfaceWitnesses.handleMap.remove(handle: uniffiHandle)
-            } catch {
-                print("Uniffi callback interface Witnesses: handle missing in uniffiFree")
-            }
-        },
-        uniffiClone: { (uniffiHandle: UInt64) -> UInt64 in
-            do {
-                return try FfiConverterCallbackInterfaceWitnesses.handleMap.clone(handle: uniffiHandle)
-            } catch {
-                fatalError("Uniffi callback interface Witnesses: handle missing in uniffiClone")
-            }
-        },
-        invoke: { (
-            uniffiHandle: UInt64,
-            witnessName: RustBuffer,
-            args: RustBuffer,
-            privateState: RustBuffer,
-            uniffiOutReturn: UnsafeMutablePointer<RustBuffer>,
-            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
-        ) in
-            let makeCall = {
-                () throws -> WitnessInvocation in
-                guard let uniffiObj = try? FfiConverterCallbackInterfaceWitnesses.handleMap.get(handle: uniffiHandle) else {
-                    throw UniffiInternalError.unexpectedStaleHandle
-                }
-                return try uniffiObj.invoke(
-                     witnessName: try FfiConverterString.lift(witnessName),
-                     args: try FfiConverterTypeRuntimeValue_lift(args),
-                     privateState: try FfiConverterTypeRuntimeValue_lift(privateState)
-                )
-            }
-
-            
-            let writeReturn = { uniffiOutReturn.pointee = FfiConverterTypeWitnessInvocation_lower($0) }
-            uniffiTraitInterfaceCallWithError(
-                callStatus: uniffiCallStatus,
-                makeCall: makeCall,
-                writeReturn: writeReturn,
-                lowerError: FfiConverterTypeRuntimeError_lower
-            )
-        }
-    )
-
-    // Rust stores this pointer for future callback invocations, so it must live
-    // for the process lifetime (not just for the init function call).
-    static let vtablePtr: UnsafePointer<UniffiVTableCallbackInterfaceWitnesses> = {
-        let ptr = UnsafeMutablePointer<UniffiVTableCallbackInterfaceWitnesses>.allocate(capacity: 1)
-        ptr.initialize(to: vtable)
-        return UnsafePointer(ptr)
-    }()
-}
-
-private func uniffiCallbackInitWitnesses() {
-    uniffi_moonproof_runtime_ffi_fn_init_callback_vtable_witnesses(UniffiCallbackInterfaceWitnesses.vtablePtr)
-}
-
-// FfiConverter protocol for callback interfaces
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-fileprivate struct FfiConverterCallbackInterfaceWitnesses {
-    fileprivate static let handleMap = UniffiHandleMap<Witnesses>()
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-extension FfiConverterCallbackInterfaceWitnesses : FfiConverter {
-    typealias SwiftType = Witnesses
-    typealias FfiType = UInt64
-
-#if swift(>=5.8)
-    @_documentation(visibility: private)
-#endif
-    public static func lift(_ handle: UInt64) throws -> SwiftType {
-        try handleMap.get(handle: handle)
-    }
-
-#if swift(>=5.8)
-    @_documentation(visibility: private)
-#endif
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
-        let handle: UInt64 = try readInt(&buf)
-        return try lift(handle)
-    }
-
-#if swift(>=5.8)
-    @_documentation(visibility: private)
-#endif
-    public static func lower(_ v: SwiftType) -> UInt64 {
-        return handleMap.insert(obj: v)
-    }
-
-#if swift(>=5.8)
-    @_documentation(visibility: private)
-#endif
-    public static func write(_ v: SwiftType, into buf: inout [UInt8]) {
-        writeInt(&buf, lower(v))
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterCallbackInterfaceWitnesses_lift(_ handle: UInt64) throws -> Witnesses {
-    return try FfiConverterCallbackInterfaceWitnesses.lift(handle)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterCallbackInterfaceWitnesses_lower(_ v: Witnesses) -> UInt64 {
-    return FfiConverterCallbackInterfaceWitnesses.lower(v)
-}
-
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
@@ -5952,6 +6030,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_moonproof_runtime_ffi_checksum_method_contractruntimestate_last_observed_tx_id() != 11976) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_moonproof_runtime_ffi_checksum_method_witnesses_invoke() != 42180) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_moonproof_runtime_ffi_checksum_constructor_contractstatehandle_from_bytes() != 54482) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -5964,10 +6045,10 @@ private let initializationResult: InitializationResult = {
     if (uniffi_moonproof_runtime_ffi_checksum_constructor_contractstatehandle_from_hex_with_schemas() != 20870) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_moonproof_runtime_ffi_checksum_constructor_irexecutable_from_cbor_slice() != 54816) {
+    if (uniffi_moonproof_runtime_ffi_checksum_constructor_irexecutable_from_cbor_slice() != 65128) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_moonproof_runtime_ffi_checksum_constructor_irexecutable_from_path() != 45237) {
+    if (uniffi_moonproof_runtime_ffi_checksum_constructor_irexecutable_from_path() != 38451) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_moonproof_runtime_ffi_checksum_constructor_runtimeirhandle_from_cbor() != 6793) {
@@ -5977,9 +6058,6 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_moonproof_runtime_ffi_checksum_constructor_contractruntimestate_new() != 63802) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_moonproof_runtime_ffi_checksum_method_witnesses_invoke() != 42180) {
         return InitializationResult.apiChecksumMismatch
     }
 
