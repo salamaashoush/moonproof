@@ -120,63 +120,11 @@ impl<T> CompactList<T> {
     }
 }
 
-/// Summary view of a `MerkleTree<depth, T>` field — root + height.
-/// `root` is byte-honest: an empty `Vec` when the tree has no leaves
-/// (matches the `MerkleTreeSnapshot.root` shape), otherwise the
-/// 32-byte digest.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct CompactMerkleTreeView {
-    pub root: Vec<u8>,
-    pub height: u8,
-}
-
-impl CompactMerkleTreeView {
-    #[must_use]
-    pub fn root(&self) -> &[u8] {
-        &self.root
-    }
-    /// Hex-encoded form of `root` for human-readable display. Builds a
-    /// fresh `String`; consumers that just compare digests should use
-    /// [`Self::root`] directly to avoid the encode round-trip.
-    #[must_use]
-    pub fn root_hex(&self) -> String {
-        hex::encode(&self.root)
-    }
-    #[must_use]
-    pub fn height(&self) -> u8 {
-        self.height
-    }
-    #[must_use]
-    pub fn is_full(&self) -> bool {
-        false
-    }
-}
-
-/// Summary view of a `HistoricMerkleTree<depth, T>` field.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct CompactHistoricMerkleTreeView {
-    pub live: CompactMerkleTreeView,
-    pub history: Vec<CompactMerkleTreeView>,
-}
-
-impl CompactHistoricMerkleTreeView {
-    #[must_use]
-    pub fn live(&self) -> &CompactMerkleTreeView {
-        &self.live
-    }
-    #[must_use]
-    pub fn history(&self) -> &[CompactMerkleTreeView] {
-        &self.history
-    }
-    /// Byte-wise `root` membership check — live + every entry in the
-    /// rolling history window.
-    pub fn check_root(&self, root: &[u8]) -> bool {
-        if self.live.root.as_slice() == root {
-            return true;
-        }
-        self.history.iter().any(|h| h.root.as_slice() == root)
-    }
-}
+// Merkle tree snapshot views live in `crate::ledger` —
+// [`MerkleTreeSnapshot`](crate::ledger::MerkleTreeSnapshot) and
+// [`HistoricMerkleTreeSnapshot`](crate::ledger::HistoricMerkleTreeSnapshot)
+// are the single canonical types; FFI bindings (uniffi / napi / wasm)
+// re-expose them under the same names.
 
 // ---------------------------------------------------------------------------
 // Named scalar / tuple shapes (descriptor projections)
@@ -269,26 +217,4 @@ mod tests {
         assert!(!l.is_empty());
     }
 
-    #[test]
-    fn historic_check_root_walks_window() {
-        let h = CompactHistoricMerkleTreeView {
-            live: CompactMerkleTreeView {
-                root: vec![0xaa],
-                height: 2,
-            },
-            history: vec![
-                CompactMerkleTreeView {
-                    root: vec![0xbb],
-                    height: 2,
-                },
-                CompactMerkleTreeView {
-                    root: vec![0xcc],
-                    height: 2,
-                },
-            ],
-        };
-        assert!(h.check_root(&[0xaa]));
-        assert!(h.check_root(&[0xcc]));
-        assert!(!h.check_root(&[0xde]));
-    }
 }

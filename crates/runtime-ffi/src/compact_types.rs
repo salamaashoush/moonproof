@@ -1,76 +1,17 @@
-//! UniFFI Records for the Compact storage views (Map / Set / List /
-//! Merkle tree projections + named scalar/tuple shapes).
-//!
-//! Generic types (`CompactMap<K, V>`, `CompactSet<T>`, `CompactList<T>`,
-//! `MerkleTreePath<A>`) bind as [`RuntimeValue`]-carrying records —
-//! the generic parameter is erased through the runtime value enum so a
-//! single record type covers every monomorphization. Same trick the
-//! napi side uses (see `packages/runtime/src/napi/compact_types.rs`).
+//! UniFFI Records for the named scalar/tuple shapes that descriptor
+//! walking can return (JubjubPoint / MerkleTreeDigest / Recipient /
+//! ShieldedCoinInfo / etc.). Generic-erased Compact storage views
+//! (`Map<K,V>` / `Set<T>` / `List<T>`) come back as
+//! `Vec<MapEntry>` / `Vec<RuntimeValue>` from `ContractStateHandle`
+//! readers — no separate erased Record needed. Merkle tree views ride
+//! through `MerkleTreeSnapshot` / `HistoricMerkleTreeSnapshot`
+//! (defined in [`crate::contract_state`]) which mirror
+//! [`moonproof_runtime::ledger::MerkleTreeSnapshot`] /
+//! [`moonproof_runtime::ledger::HistoricMerkleTreeSnapshot`] one-to-one.
 
 use moonproof_runtime::compact_types as rt_ct;
 
-use crate::contract_state::MapEntry;
 use crate::runtime_value::RuntimeValue;
-
-// =====================================================================
-// Multi-element storage views
-// =====================================================================
-
-/// Typed wrapper over a `Map<K, V>` ledger snapshot.
-#[derive(Clone, uniffi::Record)]
-pub struct CompactMap {
-    pub entries: Vec<MapEntry>,
-}
-
-/// Typed wrapper over a `Set<T>` snapshot.
-#[derive(Clone, uniffi::Record)]
-pub struct CompactSet {
-    pub elements: Vec<RuntimeValue>,
-}
-
-/// Typed wrapper over a `List<T>` snapshot.
-#[derive(Clone, uniffi::Record)]
-pub struct CompactList {
-    pub elements: Vec<RuntimeValue>,
-}
-
-// =====================================================================
-// Merkle tree views (live + history)
-// =====================================================================
-
-/// Summary view of a `MerkleTree<depth, T>` field.
-#[derive(Clone, uniffi::Record)]
-pub struct CompactMerkleTreeView {
-    /// 32 bytes when populated; empty buffer when the tree has no
-    /// leaves.
-    pub root: Vec<u8>,
-    pub height: u32,
-}
-
-impl From<rt_ct::CompactMerkleTreeView> for CompactMerkleTreeView {
-    fn from(v: rt_ct::CompactMerkleTreeView) -> Self {
-        Self {
-            root: v.root,
-            height: u32::from(v.height),
-        }
-    }
-}
-
-/// Summary view of a `HistoricMerkleTree<depth, T>` field.
-#[derive(Clone, uniffi::Record)]
-pub struct CompactHistoricMerkleTreeView {
-    pub live: CompactMerkleTreeView,
-    pub history: Vec<CompactMerkleTreeView>,
-}
-
-impl From<rt_ct::CompactHistoricMerkleTreeView> for CompactHistoricMerkleTreeView {
-    fn from(v: rt_ct::CompactHistoricMerkleTreeView) -> Self {
-        Self {
-            live: v.live.into(),
-            history: v.history.into_iter().map(Into::into).collect(),
-        }
-    }
-}
 
 // =====================================================================
 // Named scalar / tuple shapes (descriptor projections)

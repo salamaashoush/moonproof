@@ -1,90 +1,19 @@
-//! Bindings for [`moonproof_runtime::compact_types`] — typed
-//! wrappers + named shapes returned by codegen-emitted contract
-//! bindings (Compact{Map,Set,List,MerkleTreeView,HistoricMerkleTreeView}
-//! plus the named scalar / tuple shapes).
-//!
-//! Generic types (`CompactMap<K, V>`, `CompactSet<T>`, `CompactList<T>`,
-//! `MerkleTreePath<A>`) bind as `RuntimeValue`-carrying records — the
-//! generic parameter is erased through the runtime value enum so a
-//! single record type covers every monomorphization.
+//! napi bindings for the named scalar/tuple shapes that descriptor
+//! walking can return (`JubjubPoint` / `MerkleTreeDigest` /
+//! `Recipient` / `ShieldedCoinInfo` / etc.). Generic-erased Compact
+//! storage views (`Map<K,V>` / `Set<T>` / `List<T>`) come back as
+//! `Array<MapEntry>` / `Array<RuntimeValue>` from
+//! `ContractStateHandle` readers — no separate erased Record needed.
+//! Merkle tree views ride through `MerkleTreeSnapshot` /
+//! `HistoricMerkleTreeSnapshot` (defined in `super::contract_state`)
+//! which mirror [`moonproof_runtime::ledger::MerkleTreeSnapshot`] /
+//! [`moonproof_runtime::ledger::HistoricMerkleTreeSnapshot`] one-to-one.
 
 use moonproof_runtime::compact_types as rt_ct;
 use napi::bindgen_prelude::*;
 use napi_derive::napi;
 
-use crate::napi::contract_state::MapEntry;
 use crate::napi::runtime_value::RuntimeValue;
-
-// =====================================================================
-// Multi-element storage views
-// =====================================================================
-
-/// Typed wrapper over a `Map<K, V>` ledger snapshot. Entries carry
-/// `RuntimeValue`-typed keys and values.
-#[napi(object)]
-pub struct CompactMap {
-    pub entries: Vec<MapEntry>,
-}
-
-impl CompactMap {
-    pub(crate) fn from_entries(entries: Vec<MapEntry>) -> Self {
-        Self { entries }
-    }
-}
-
-/// Typed wrapper over a `Set<T>` snapshot.
-#[napi(object)]
-pub struct CompactSet {
-    pub elements: Vec<RuntimeValue>,
-}
-
-/// Typed wrapper over a `List<T>` snapshot.
-#[napi(object)]
-pub struct CompactList {
-    pub elements: Vec<RuntimeValue>,
-}
-
-// =====================================================================
-// Merkle tree views (live + history)
-// =====================================================================
-
-/// Summary view of a `MerkleTree<depth, T>` field.
-#[napi(object)]
-pub struct CompactMerkleTreeView {
-    /// 32 bytes when populated; empty buffer when the tree has no
-    /// leaves (matches the Rust source's `Vec<u8>` byte-honest shape).
-    pub root: Uint8Array,
-    pub height: u32,
-}
-
-impl CompactMerkleTreeView {
-    pub(crate) fn from_rust(v: rt_ct::CompactMerkleTreeView) -> Self {
-        Self {
-            root: Uint8Array::from(v.root),
-            height: u32::from(v.height),
-        }
-    }
-}
-
-/// Summary view of a `HistoricMerkleTree<depth, T>` field.
-#[napi(object)]
-pub struct CompactHistoricMerkleTreeView {
-    pub live: CompactMerkleTreeView,
-    pub history: Vec<CompactMerkleTreeView>,
-}
-
-impl CompactHistoricMerkleTreeView {
-    pub(crate) fn from_rust(v: rt_ct::CompactHistoricMerkleTreeView) -> Self {
-        Self {
-            live: CompactMerkleTreeView::from_rust(v.live),
-            history: v
-                .history
-                .into_iter()
-                .map(CompactMerkleTreeView::from_rust)
-                .collect(),
-        }
-    }
-}
 
 // =====================================================================
 // Named scalar / tuple shapes (descriptor projections)

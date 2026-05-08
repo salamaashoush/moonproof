@@ -839,15 +839,11 @@ fn emit_one_ledger_field(
             pub fn #name(
                 &self,
             ) -> ::std::result::Result<
-                compact_rt::CompactMerkleTreeView,
+                ledger::MerkleTreeSnapshot,
                 ContractRuntimeError,
             > {
                 let cell = ledger::field_at(self.state, #idx_lit).map_err(#wrap_field_err)?;
-                let snap = ledger::merkle_tree_snapshot(&cell).map_err(#wrap_field_err)?;
-                Ok(compact_rt::CompactMerkleTreeView {
-                    root: snap.root,
-                    height: snap.height,
-                })
+                ledger::merkle_tree_snapshot(&cell).map_err(#wrap_field_err)
             }
         }),
         Storage::HistoricMerkleTree { .. } => Ok(quote! {
@@ -855,22 +851,11 @@ fn emit_one_ledger_field(
             pub fn #name(
                 &self,
             ) -> ::std::result::Result<
-                compact_rt::CompactHistoricMerkleTreeView,
+                ledger::HistoricMerkleTreeSnapshot,
                 ContractRuntimeError,
             > {
                 let cell = ledger::field_at(self.state, #idx_lit).map_err(#wrap_field_err)?;
-                let snap = ledger::historic_merkle_tree_snapshot(&cell).map_err(#wrap_field_err)?;
-                let history = snap.history.into_iter().map(|s| compact_rt::CompactMerkleTreeView {
-                    root: s.root,
-                    height: s.height,
-                }).collect();
-                Ok(compact_rt::CompactHistoricMerkleTreeView {
-                    live: compact_rt::CompactMerkleTreeView {
-                        root: snap.live.root,
-                        height: snap.live.height,
-                    },
-                    history,
-                })
+                ledger::historic_merkle_tree_snapshot(&cell).map_err(#wrap_field_err)
             }
         }),
     }

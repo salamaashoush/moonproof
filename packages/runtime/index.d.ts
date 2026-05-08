@@ -307,45 +307,11 @@ export interface CompactContractAddress {
   bytes: Uint8Array
 }
 
-/** Summary view of a `HistoricMerkleTree<depth, T>` field. */
-export interface CompactHistoricMerkleTreeView {
-  live: CompactMerkleTreeView
-  history: Array<CompactMerkleTreeView>
-}
-
-/** Typed wrapper over a `List<T>` snapshot. */
-export interface CompactList {
-  elements: Array<RuntimeValue>
-}
-
-/**
- * Typed wrapper over a `Map<K, V>` ledger snapshot. Entries carry
- * `RuntimeValue`-typed keys and values.
- */
-export interface CompactMap {
-  entries: Array<MapEntry>
-}
-
-/** Summary view of a `MerkleTree<depth, T>` field. */
-export interface CompactMerkleTreeView {
-  /**
-   * 32 bytes when populated; empty buffer when the tree has no
-   * leaves (matches the Rust source's `Vec<u8>` byte-honest shape).
-   */
-  root: Uint8Array
-  height: number
-}
-
 /** Recipient of a coin produced by a circuit. */
 export interface CompactRecipient {
   isLeft: boolean
   left: CompactZswapCoinPublicKey
   right: CompactContractAddress
-}
-
-/** Typed wrapper over a `Set<T>` snapshot. */
-export interface CompactSet {
-  elements: Array<RuntimeValue>
 }
 
 /** Shielded coin descriptor. */

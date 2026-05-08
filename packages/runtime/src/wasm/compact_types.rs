@@ -5,22 +5,13 @@
 //! large numbers → BigInt, byte arrays → Uint8Array via
 //! `serde_bytes`). Generic parameters are erased through
 //! `RuntimeValue` so a single record covers every monomorphization.
+//!
+//! Merkle tree views ride through `MerkleTreeSnapshot` /
+//! `HistoricMerkleTreeSnapshot` (defined in `super::contract_state`)
+//! which mirror the runtime crate's snapshot types.
 
 use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
-
-#[derive(Serialize, Deserialize)]
-pub struct CompactMerkleTreeView {
-    #[serde(with = "serde_bytes")]
-    pub root: Vec<u8>,
-    pub height: u32,
-}
-
-#[derive(Serialize, Deserialize)]
-pub struct CompactHistoricMerkleTreeView {
-    pub live: CompactMerkleTreeView,
-    pub history: Vec<CompactMerkleTreeView>,
-}
 
 #[derive(Serialize, Deserialize)]
 pub struct JubjubPoint {
