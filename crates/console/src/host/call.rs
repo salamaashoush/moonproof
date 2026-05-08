@@ -78,7 +78,7 @@ fn read_ledger_field(session: &ReplSession, deployed_id: &str, field: &str) -> R
         .ok_or_else(|| anyhow!("deployed contract refers to missing IR `{}`", deployed.ir_id))?;
     let typed = load_typed_contract_ir(&ir_entry.name, &ir_entry.contract_dir)
         .with_context(|| format!("loading typed IR for `{}`", ir_entry.name))?;
-    let (field_index, storage_json) = typed
+    let (field_index, storage) = typed
         .runtime_ir
         .ledger
         .iter()
@@ -97,16 +97,6 @@ fn read_ledger_field(session: &ReplSession, deployed_id: &str, field: &str) -> R
                     .join(", "),
             )
         })?;
-    let storage_kind = match &storage_json {
-        serde_json::Value::Object(o) => o
-            .get("storage")
-            .and_then(|v| v.as_str())
-            .map(str::to_owned)
-            .unwrap_or_default(),
-        serde_json::Value::String(s) => s.clone(),
-        _ => String::new(),
-    };
-
     let providers = deployed.providers.clone();
     let address = deployed.address;
 
@@ -117,33 +107,30 @@ fn read_ledger_field(session: &ReplSession, deployed_id: &str, field: &str) -> R
         let cell = ledger::field_at(&state, field_index)
             .map_err(|e| anyhow!("read field `{field}` at index {field_index}: {e}"))?;
 
-        let result: Result<serde_json::Value> = match storage_kind.as_str() {
-            "Counter" => {
+        let result: Result<serde_json::Value> = match &storage {
+            moonproof_runtime_ir::ir::Storage::Counter => {
                 let buf = ledger::counter_atoms(&cell)
                     .map_err(|e| anyhow!("read Counter `{field}`: {e}"))?;
                 ledger::project_atoms_as_json(&buf, &counter_descriptor())
                     .map_err(|e| anyhow!("project Counter `{field}`: {e}"))
             }
-            "Cell" => {
-                let descriptor = parse_descriptor(&storage_json, "type")?;
+            moonproof_runtime_ir::ir::Storage::Cell { of } => {
                 let buf = ledger::cell_atoms(&cell)
                     .map_err(|e| anyhow!("read Cell `{field}`: {e}"))?;
-                ledger::project_atoms_as_json(&buf, &descriptor)
+                ledger::project_atoms_as_json(&buf, of)
                     .map_err(|e| anyhow!("project Cell `{field}`: {e}"))
             }
-            "Map" => {
-                let key = parse_descriptor(&storage_json, "key")?;
-                let val = parse_descriptor(&storage_json, "value")?;
+            moonproof_runtime_ir::ir::Storage::Map { key, value } => {
                 let entries = ledger::map_entries(&cell)
                     .map_err(|e| anyhow!("read Map `{field}`: {e}"))?;
                 let mut obj = serde_json::Map::with_capacity(entries.len());
                 for (k_buf, v_buf) in &entries {
-                    let k_json = ledger::project_atoms_as_json(k_buf, &key)
+                    let k_json = ledger::project_atoms_as_json(k_buf, key)
                         .map_err(|e| anyhow!("project Map key `{field}`: {e}"))?;
                     let v_json = if v_buf.atoms.is_empty() {
                         serde_json::Value::Null
                     } else {
-                        ledger::project_atoms_as_json(v_buf, &val)
+                        ledger::project_atoms_as_json(v_buf, value)
                             .map_err(|e| anyhow!("project Map value `{field}`: {e}"))?
                     };
                     let key_str = match k_json {
@@ -154,21 +141,19 @@ fn read_ledger_field(session: &ReplSession, deployed_id: &str, field: &str) -> R
                 }
                 Ok(serde_json::Value::Object(obj))
             }
-            "Set" => {
-                let descriptor = parse_descriptor(&storage_json, "type")?;
+            moonproof_runtime_ir::ir::Storage::Set { of } => {
                 let entries = ledger::set_entries(&cell)
                     .map_err(|e| anyhow!("read Set `{field}`: {e}"))?;
                 let mut arr = Vec::with_capacity(entries.len());
                 for buf in &entries {
                     arr.push(
-                        ledger::project_atoms_as_json(buf, &descriptor)
+                        ledger::project_atoms_as_json(buf, of)
                             .map_err(|e| anyhow!("project Set entry `{field}`: {e}"))?,
                     );
                 }
                 Ok(serde_json::Value::Array(arr))
             }
-            "List" => {
-                let descriptor = parse_descriptor(&storage_json, "type")?;
+            moonproof_runtime_ir::ir::Storage::List { of } => {
                 let entries = ledger::list_entries(&cell)
                     .map_err(|e| anyhow!("read List `{field}`: {e}"))?;
                 let mut arr = Vec::with_capacity(entries.len());
@@ -177,14 +162,14 @@ fn read_ledger_field(session: &ReplSession, deployed_id: &str, field: &str) -> R
                         arr.push(serde_json::Value::Null);
                     } else {
                         arr.push(
-                            ledger::project_atoms_as_json(buf, &descriptor)
+                            ledger::project_atoms_as_json(buf, of)
                                 .map_err(|e| anyhow!("project List entry `{field}`: {e}"))?,
                         );
                     }
                 }
                 Ok(serde_json::Value::Array(arr))
             }
-            "MerkleTree" => {
+            moonproof_runtime_ir::ir::Storage::MerkleTree { .. } => {
                 let snap = ledger::merkle_tree_snapshot(&cell)
                     .map_err(|e| anyhow!("read MerkleTree `{field}`: {e}"))?;
                 Ok(serde_json::json!({
@@ -192,7 +177,7 @@ fn read_ledger_field(session: &ReplSession, deployed_id: &str, field: &str) -> R
                     "height": snap.height,
                 }))
             }
-            "HistoricMerkleTree" => {
+            moonproof_runtime_ir::ir::Storage::HistoricMerkleTree { .. } => {
                 let snap = ledger::historic_merkle_tree_snapshot(&cell)
                     .map_err(|e| anyhow!("read HistoricMerkleTree `{field}`: {e}"))?;
                 Ok(serde_json::json!({
@@ -206,10 +191,6 @@ fn read_ledger_field(session: &ReplSession, deployed_id: &str, field: &str) -> R
                     })).collect::<Vec<_>>(),
                 }))
             }
-            other => Err(anyhow!(
-                "ledger storage `{other}` is not recognised (expected Counter / Cell / \
-                 Map / Set / List / MerkleTree / HistoricMerkleTree)"
-            )),
         };
         result
     })?;
@@ -221,20 +202,6 @@ fn counter_descriptor() -> moonproof_runtime_ir::ir::TypeDescriptor {
         maxval: moonproof_runtime_ir::ir::IntLit::from_u128(u128::from(u64::MAX)),
         alignment_bytes: None,
     }
-}
-
-fn parse_descriptor(
-    storage: &serde_json::Value,
-    field: &str,
-) -> Result<moonproof_runtime_ir::ir::TypeDescriptor> {
-    let raw = storage.get(field).ok_or_else(|| {
-        anyhow!(
-            "ledger storage shape missing `{field}` descriptor: {}",
-            storage
-        )
-    })?;
-    serde_json::from_value(raw.clone())
-        .with_context(|| format!("parsing `{field}` descriptor from ledger storage shape"))
 }
 
 struct CircuitOutcome {

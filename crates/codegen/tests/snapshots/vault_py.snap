@@ -17,7 +17,10 @@ from typing import Any, Awaitable, List, Optional, Union
 
 from moonproof_runtime_ffi import (
     ContractStateHandle,
+    HistoricMerkleTreeSnapshot,
     IrExecutable,
+    MapEntry,
+    MerkleTreeSnapshot,
     RuntimeValue,
     Witnesses,
 )

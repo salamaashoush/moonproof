@@ -6,7 +6,7 @@ use proc_macro2::{Literal, TokenStream};
 use quote::quote;
 
 use moonproof_codegen_core::{BindingKind, RustBinding, TypedContractIR};
-use moonproof_runtime_ir::ir::{CircuitBody, LedgerField, TypeDescriptor};
+use moonproof_runtime_ir::ir::{CircuitBody, LedgerField, Storage, TypeDescriptor};
 
 use crate::rust::error::{Result, RustEmitError};
 use crate::rust::naming::{ident, to_snake_case, ty_from_str};
@@ -663,13 +663,13 @@ fn emit_one_ledger_field(
     _typed: &TypedContractIR,
 ) -> Result<TokenStream> {
     let name = ident(&to_snake_case(&f.name));
-    let storage = parse_storage_kind(&f.storage);
+    let storage_kind = f.storage.kind();
     let idx_lit = Literal::usize_unsuffixed(index);
     let field_lit = Literal::string(&f.name);
-    let storage_lit = Literal::string(&storage);
+    let storage_lit = Literal::string(storage_kind);
     let doc = format!(
         "Read the `{}` ledger field. Storage shape: `{}`.",
-        f.name, storage,
+        f.name, storage_kind,
     );
 
     let wrap_decode_err = quote! {
@@ -691,8 +691,8 @@ fn emit_one_ledger_field(
         }
     };
 
-    match storage.as_str() {
-        "Counter" => Ok(quote! {
+    match &f.storage {
+        Storage::Counter => Ok(quote! {
             #[doc = #doc]
             pub fn #name(&self) -> ::std::result::Result<u64, ContractRuntimeError> {
                 let cell = ledger::field_at(self.state, #idx_lit).map_err(#wrap_field_err)?;
@@ -701,10 +701,9 @@ fn emit_one_ledger_field(
                 <u64 as ::std::convert::TryFrom<RuntimeValue>>::try_from(v).map_err(#wrap_proj_err)
             }
         }),
-        "Cell" => {
-            let descriptor = parse_inner_descriptor(&f.storage, "type", &f.name)?;
-            let ty = render_rust_type(&descriptor)?;
-            let proj = project_call(&descriptor)?;
+        Storage::Cell { of: descriptor } => {
+            let ty = render_rust_type(descriptor)?;
+            let proj = project_call(descriptor)?;
             Ok(quote! {
                 #[doc = #doc]
                 pub fn #name(&self) -> ::std::result::Result<#ty, ContractRuntimeError> {
@@ -726,13 +725,11 @@ fn emit_one_ledger_field(
                 }
             })
         }
-        "Map" => {
-            let key_desc = parse_inner_descriptor(&f.storage, "key", &f.name)?;
-            let val_desc = parse_inner_descriptor(&f.storage, "value", &f.name)?;
-            let key_ty = render_rust_type(&key_desc)?;
-            let key_proj = project_call(&key_desc)?;
-            let val_ty = render_rust_type(&val_desc)?;
-            let val_proj = project_call(&val_desc)?;
+        Storage::Map { key: key_desc, value: val_desc } => {
+            let key_ty = render_rust_type(key_desc)?;
+            let key_proj = project_call(key_desc)?;
+            let val_ty = render_rust_type(val_desc)?;
+            let val_proj = project_call(val_desc)?;
             Ok(quote! {
                 #[doc = #doc]
                 pub fn #name(
@@ -771,10 +768,9 @@ fn emit_one_ledger_field(
                 }
             })
         }
-        "Set" => {
-            let descriptor = parse_inner_descriptor(&f.storage, "type", &f.name)?;
-            let ty = render_rust_type(&descriptor)?;
-            let proj = project_call(&descriptor)?;
+        Storage::Set { of: descriptor } => {
+            let ty = render_rust_type(descriptor)?;
+            let proj = project_call(descriptor)?;
             Ok(quote! {
                 #[doc = #doc]
                 pub fn #name(
@@ -805,10 +801,9 @@ fn emit_one_ledger_field(
                 }
             })
         }
-        "List" => {
-            let descriptor = parse_inner_descriptor(&f.storage, "type", &f.name)?;
-            let ty = render_rust_type(&descriptor)?;
-            let proj = project_call(&descriptor)?;
+        Storage::List { of: descriptor } => {
+            let ty = render_rust_type(descriptor)?;
+            let proj = project_call(descriptor)?;
             Ok(quote! {
                 #[doc = #doc]
                 pub fn #name(
@@ -839,7 +834,7 @@ fn emit_one_ledger_field(
                 }
             })
         }
-        "MerkleTree" => Ok(quote! {
+        Storage::MerkleTree { .. } => Ok(quote! {
             #[doc = #doc]
             pub fn #name(
                 &self,
@@ -855,7 +850,7 @@ fn emit_one_ledger_field(
                 })
             }
         }),
-        "HistoricMerkleTree" => Ok(quote! {
+        Storage::HistoricMerkleTree { .. } => Ok(quote! {
             #[doc = #doc]
             pub fn #name(
                 &self,
@@ -878,40 +873,7 @@ fn emit_one_ledger_field(
                 })
             }
         }),
-        other => Err(RustEmitError::UnsupportedLedgerStorage {
-            field: f.name.clone(),
-            storage: other.to_owned(),
-        }),
     }
-}
-
-fn parse_storage_kind(storage: &::serde_json::Value) -> String {
-    match storage {
-        ::serde_json::Value::Object(o) => o
-            .get("storage")
-            .and_then(|v| v.as_str())
-            .map(str::to_owned)
-            .unwrap_or_else(|| "Unknown".to_owned()),
-        ::serde_json::Value::String(s) => s.clone(),
-        other => other.to_string(),
-    }
-}
-
-fn parse_inner_descriptor(
-    storage: &::serde_json::Value,
-    key: &str,
-    field: &str,
-) -> Result<TypeDescriptor> {
-    let raw = storage.get(key).ok_or_else(|| {
-        RustEmitError::Core(moonproof_codegen_core::CodegenError::Other(format!(
-            "ledger field `{field}` storage shape missing `{key}` descriptor"
-        )))
-    })?;
-    serde_json::from_value(raw.clone()).map_err(|e| {
-        RustEmitError::Core(moonproof_codegen_core::CodegenError::Other(format!(
-            "parsing `{key}` descriptor for ledger field `{field}`: {e}"
-        )))
-    })
 }
 
 // ---------------------------------------------------------------------------

@@ -167,7 +167,7 @@ pub struct RuntimeIr {
 // Type descriptors
 // ===========================================================================
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type-name")]
 pub enum TypeDescriptor {
     Boolean,
@@ -238,14 +238,14 @@ pub enum TypeDescriptor {
     },
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct StructField {
     pub name: String,
     #[serde(rename = "type")]
     pub field_type: TypeDescriptor,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ContractCircuitSig {
     pub name: String,
     pub pure: bool,
@@ -265,7 +265,72 @@ pub struct LedgerField {
     pub index: serde_json::Value,
     pub exported: bool,
     #[serde(flatten)]
-    pub storage: serde_json::Value,
+    pub storage: Storage,
+}
+
+/// Storage shape of a ledger field. Discriminated on a `"storage"`
+/// JSON tag — the wire format compactc emits is:
+///
+/// ```text
+/// { "storage": "Counter" }
+/// { "storage": "Cell",  "type":  <TypeDescriptor> }
+/// { "storage": "Map",   "key":   <TypeDescriptor>, "value": <TypeDescriptor> }
+/// { "storage": "Set",   "type":  <TypeDescriptor> }
+/// { "storage": "List",  "type":  <TypeDescriptor> }
+/// { "storage": "MerkleTree",         "type": <TypeDescriptor> }
+/// { "storage": "HistoricMerkleTree", "type": <TypeDescriptor> }
+/// ```
+///
+/// Typed here so codegen + runtime can `match` on the enum directly
+/// instead of reaching into `serde_json::Value` to sniff a
+/// discriminant. Mirrors the pattern `RuntimeValue` introduced for
+/// values: anywhere we used to carry raw `serde_json::Value`, we
+/// carry a typed moonproof enum instead.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "storage")]
+pub enum Storage {
+    Counter,
+    Cell {
+        #[serde(rename = "type")]
+        of: TypeDescriptor,
+    },
+    Map {
+        key: TypeDescriptor,
+        value: TypeDescriptor,
+    },
+    Set {
+        #[serde(rename = "type")]
+        of: TypeDescriptor,
+    },
+    List {
+        #[serde(rename = "type")]
+        of: TypeDescriptor,
+    },
+    MerkleTree {
+        #[serde(rename = "type")]
+        of: TypeDescriptor,
+    },
+    HistoricMerkleTree {
+        #[serde(rename = "type")]
+        of: TypeDescriptor,
+    },
+}
+
+impl Storage {
+    /// Stable string id for the discriminant — useful for error
+    /// messages and existing emit paths that key on the variant name.
+    #[must_use]
+    pub fn kind(&self) -> &'static str {
+        match self {
+            Self::Counter => "Counter",
+            Self::Cell { .. } => "Cell",
+            Self::Map { .. } => "Map",
+            Self::Set { .. } => "Set",
+            Self::List { .. } => "List",
+            Self::MerkleTree { .. } => "MerkleTree",
+            Self::HistoricMerkleTree { .. } => "HistoricMerkleTree",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

@@ -26,7 +26,7 @@ use std::fmt::Write as _;
 
 use base64::Engine as _;
 use moonproof_codegen_core::TypedContractIR;
-use moonproof_runtime_ir::ir::{IntLit, RuntimeIr, TypeDescriptor};
+use moonproof_runtime_ir::ir::{IntLit, RuntimeIr, Storage, TypeDescriptor};
 use thiserror::Error;
 
 use crate::EmittedContract;
@@ -510,133 +510,67 @@ fn emit_ledger_field_getter(
     idx: usize,
     f: &moonproof_runtime_ir::ir::LedgerField,
 ) -> Result<()> {
-    let storage = parse_storage_kind(&f.storage);
-    let getter = match storage.as_str() {
-        "Counter" => format!(
-            "    get {n}() {{ return handle.readCounterField({idx}); }},",
-            n = f.name
+    let n = &f.name;
+    let json_of = |d: &TypeDescriptor| -> Result<String> {
+        serde_json::to_string(d)
+            .map_err(|e| TsEmitError::Render(format!("descriptor json: {e}")))
+    };
+    let getter = match &f.storage {
+        Storage::Counter => format!(
+            "    get {n}() {{ return handle.readCounterField({idx}); }},"
         ),
-        "Cell" => {
-            let inner = parse_inner_descriptor(&f.storage, "type", &f.name)?;
-            let json = serde_json::to_string(&inner)
-                .map_err(|e| TsEmitError::Render(format!("descriptor json: {e}")))?;
+        Storage::Cell { of } => {
+            let json = json_of(of)?;
             format!(
-                "    get {n}() {{ return handle.readCellField({idx}, {json:?}); }},",
-                n = f.name
+                "    get {n}() {{ return handle.readCellField({idx}, {json:?}); }},"
             )
         }
-        "Map" => {
-            let key_d = parse_inner_descriptor(&f.storage, "key", &f.name)?;
-            let val_d = parse_inner_descriptor(&f.storage, "value", &f.name)?;
-            let key_json = serde_json::to_string(&key_d)
-                .map_err(|e| TsEmitError::Render(format!("descriptor json: {e}")))?;
-            let val_json = serde_json::to_string(&val_d)
-                .map_err(|e| TsEmitError::Render(format!("descriptor json: {e}")))?;
+        Storage::Map { key, value } => {
+            let key_json = json_of(key)?;
+            let val_json = json_of(value)?;
             format!(
-                "    get {n}() {{ return handle.readMapField({idx}, {key_json:?}, {val_json:?}); }},",
-                n = f.name
+                "    get {n}() {{ return handle.readMapField({idx}, {key_json:?}, {val_json:?}); }},"
             )
         }
-        "Set" => {
-            let inner = parse_inner_descriptor(&f.storage, "type", &f.name)?;
-            let json = serde_json::to_string(&inner)
-                .map_err(|e| TsEmitError::Render(format!("descriptor json: {e}")))?;
+        Storage::Set { of } => {
+            let json = json_of(of)?;
             format!(
-                "    get {n}() {{ return handle.readSetField({idx}, {json:?}); }},",
-                n = f.name
+                "    get {n}() {{ return handle.readSetField({idx}, {json:?}); }},"
             )
         }
-        "List" => {
-            let inner = parse_inner_descriptor(&f.storage, "type", &f.name)?;
-            let json = serde_json::to_string(&inner)
-                .map_err(|e| TsEmitError::Render(format!("descriptor json: {e}")))?;
+        Storage::List { of } => {
+            let json = json_of(of)?;
             format!(
-                "    get {n}() {{ return handle.readListField({idx}, {json:?}); }},",
-                n = f.name
+                "    get {n}() {{ return handle.readListField({idx}, {json:?}); }},"
             )
         }
-        "MerkleTree" => format!(
-            "    get {n}() {{ return handle.readMerkleTreeField({idx}); }},",
-            n = f.name
+        Storage::MerkleTree { .. } => format!(
+            "    get {n}() {{ return handle.readMerkleTreeField({idx}); }},"
         ),
-        "HistoricMerkleTree" => format!(
-            "    get {n}() {{ return handle.readHistoricMerkleTreeField({idx}); }},",
-            n = f.name
+        Storage::HistoricMerkleTree { .. } => format!(
+            "    get {n}() {{ return handle.readHistoricMerkleTreeField({idx}); }},"
         ),
-        other => {
-            return Err(TsEmitError::Render(format!(
-                "ledger field `{}` has unsupported storage shape `{other}`",
-                f.name
-            )));
-        }
     };
     writeln!(s, "{getter}").map_err(render_err)?;
     Ok(())
 }
 
-fn ledger_field_ts(storage: &serde_json::Value) -> Result<(String, String)> {
-    let kind = parse_storage_kind(storage);
-    let ty = match kind.as_str() {
-        "Counter" => "bigint".to_owned(),
-        "Cell" => {
-            let inner = parse_inner_descriptor(storage, "type", "<cell>")?;
-            descriptor_ts(&inner)
-        }
-        "Map" => {
-            let key = parse_inner_descriptor(storage, "key", "<map>")?;
-            let value = parse_inner_descriptor(storage, "value", "<map>")?;
-            format!(
-                "Array<{{ key: {}; value: {} }}>",
-                descriptor_ts(&key),
-                descriptor_ts(&value)
-            )
-        }
-        "Set" => {
-            let inner = parse_inner_descriptor(storage, "type", "<set>")?;
-            format!("Array<{}>", descriptor_ts(&inner))
-        }
-        "List" => {
-            let inner = parse_inner_descriptor(storage, "type", "<list>")?;
-            format!("Array<{}>", descriptor_ts(&inner))
-        }
-        "MerkleTree" => "{ root: Uint8Array; height: number }".to_owned(),
-        "HistoricMerkleTree" => "{ live: { root: Uint8Array; height: number }; history: Array<{ root: Uint8Array; height: number }> }".to_owned(),
-        other => {
-            return Err(TsEmitError::Render(format!(
-                "unsupported ledger storage shape `{other}`"
-            )));
-        }
+fn ledger_field_ts(storage: &Storage) -> Result<(String, String)> {
+    let kind = storage.kind().to_owned();
+    let ty = match storage {
+        Storage::Counter => "bigint".to_owned(),
+        Storage::Cell { of } => descriptor_ts(of),
+        Storage::Map { key, value } => format!(
+            "Array<{{ key: {}; value: {} }}>",
+            descriptor_ts(key),
+            descriptor_ts(value)
+        ),
+        Storage::Set { of } => format!("Array<{}>", descriptor_ts(of)),
+        Storage::List { of } => format!("Array<{}>", descriptor_ts(of)),
+        Storage::MerkleTree { .. } => "{ root: Uint8Array; height: number }".to_owned(),
+        Storage::HistoricMerkleTree { .. } => "{ live: { root: Uint8Array; height: number }; history: Array<{ root: Uint8Array; height: number }> }".to_owned(),
     };
     Ok((ty, kind))
-}
-
-fn parse_storage_kind(storage: &serde_json::Value) -> String {
-    match storage {
-        serde_json::Value::Object(o) => o
-            .get("storage")
-            .and_then(|v| v.as_str())
-            .map(str::to_owned)
-            .unwrap_or_else(|| "Unknown".to_owned()),
-        serde_json::Value::String(s) => s.clone(),
-        other => other.to_string(),
-    }
-}
-
-fn parse_inner_descriptor(
-    storage: &serde_json::Value,
-    key: &str,
-    field: &str,
-) -> Result<TypeDescriptor> {
-    let raw = storage.get(key).ok_or_else(|| {
-        TsEmitError::Render(format!(
-            "ledger field `{field}` storage shape missing `{key}` descriptor"
-        ))
-    })?;
-    serde_json::from_value(raw.clone()).map_err(|e| {
-        TsEmitError::Render(format!(
-            "parsing `{key}` descriptor for ledger field `{field}`: {e}"
-        ))
-    })
 }
 
 pub(crate) fn descriptor_ts(d: &TypeDescriptor) -> String {

@@ -6,7 +6,7 @@ use std::fmt::Write as _;
 
 use base64::Engine as _;
 use moonproof_codegen_core::TypedContractIR;
-use moonproof_runtime_ir::ir::TypeDescriptor;
+use moonproof_runtime_ir::ir::{Storage, TypeDescriptor};
 
 use crate::{EmittedContract, RenderError};
 
@@ -135,6 +135,25 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
     }
     writeln!(s, "}}\n").map_err(render_err)?;
 
+    let ctor_args_decl = if ir.constructor.arguments.is_empty() {
+        String::new()
+    } else {
+        format!(", args: {cap}Args")
+    };
+    let ctor_args_payload = if ir.constructor.arguments.is_empty() {
+        "RuntimeValue.null".to_owned()
+    } else if ir.constructor.arguments.len() == 1 {
+        format!("args.{}", ir.constructor.arguments[0].name)
+    } else {
+        let names: Vec<String> = ir
+            .constructor
+            .arguments
+            .iter()
+            .map(|a| format!("args.{}", a.name))
+            .collect();
+        format!("RuntimeValue.array(items: [{}])", names.join(", "))
+    };
+
     writeln!(
         s,
         "public final class Contract {{\n    \
@@ -150,6 +169,18 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
                  self.runtimeIrCborBytes = bytes\n        \
                  self.executable = try IrExecutable.fromCborSlice(cbor: bytes, witnesses: witnesses)\n        \
                  self.circuits = Circuits(executable: self.executable)\n    \
+             }}\n\n    \
+             public func initialState(ctx: ConstructorContext{ctor_args_decl}) async throws -> ConstructorResult {{\n        \
+                 let record = ConstructorContextRecord(\n            \
+                     initialPrivateState: ctx.initialPrivateState as! RuntimeValue,\n            \
+                     coinPublicKeyBytes: ctx.coinPublicKeyBytes,\n            \
+                     signingKeyBytes: ctx.signingKeyBytes\n        \
+                 )\n        \
+                 let res = try await executable.initialize(ctx: record, args: {ctor_args_payload})\n        \
+                 return ConstructorResult(\n            \
+                     initialContractStateBytes: res.initialContractStateBytes,\n            \
+                     initialPrivateState: res.initialPrivateState\n        \
+                 )\n    \
              }}\n\
          }}\n"
     )
@@ -159,13 +190,31 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
         s,
         "public final class Circuits {{\n    \
              let executable: IrExecutable\n    \
-             init(executable: IrExecutable) {{ self.executable = executable }}\n\
-         }}\n\n\
-         public func ledger(_ state: Data) -> Ledger {{\n    \
-             fatalError(\"ledger() body — see Python emitter for the field-by-field shape\")\n\
-         }}\n"
+             init(executable: IrExecutable) {{ self.executable = executable }}"
     )
     .map_err(render_err)?;
+    for c in ir.circuits.iter().filter(|c| c.exported && c.proof) {
+        emit_circuit_dispatcher(&mut s, c)?;
+    }
+    writeln!(s, "}}\n").map_err(render_err)?;
+
+    writeln!(
+        s,
+        "public func ledger(_ state: Data) -> Ledger {{\n    \
+             let handle = ContractStateHandle.fromBytes(bytes: state)"
+    )
+    .map_err(render_err)?;
+    if ir.ledger.is_empty() {
+        writeln!(s, "    return Ledger()\n}}\n").map_err(render_err)?;
+    } else {
+        writeln!(s, "    return Ledger(").map_err(render_err)?;
+        let total = ir.ledger.len();
+        for (idx, f) in ir.ledger.iter().enumerate() {
+            let trailing = if idx + 1 == total { "" } else { "," };
+            emit_ledger_field_reader(&mut s, idx, f, trailing)?;
+        }
+        writeln!(s, "    )\n}}\n").map_err(render_err)?;
+    }
 
     Ok(EmittedContract {
         source: s,
@@ -173,6 +222,107 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
         runtime_ir_cbor: Vec::new(),
         runtime_ir_filename: format!("{name}.runtime-ir.cbor"),
     })
+}
+
+fn emit_circuit_dispatcher(
+    s: &mut String,
+    c: &moonproof_runtime_ir::ir::CircuitBody,
+) -> Result<(), RenderError> {
+    let args_decl = if c.arguments.is_empty() {
+        String::new()
+    } else {
+        let parts: Vec<String> = c
+            .arguments
+            .iter()
+            .map(|a| format!("{}: {}", a.name, descriptor_swift(&a.arg_type)))
+            .collect();
+        format!(", {}", parts.join(", "))
+    };
+    let args_payload = if c.arguments.is_empty() {
+        "RuntimeValue.null".to_owned()
+    } else if c.arguments.len() == 1 {
+        c.arguments[0].name.clone()
+    } else {
+        let names: Vec<String> = c.arguments.iter().map(|a| a.name.clone()).collect();
+        format!("RuntimeValue.array(items: [{}])", names.join(", "))
+    };
+    writeln!(
+        s,
+        "    public func {n}(ctx: CircuitContext{args_decl}) async throws -> CircuitResults {{\n        \
+             let record = CircuitCallContextRecord(\n            \
+                 contractAddressBytes: ctx.contractAddressBytes,\n            \
+                 privateState: ctx.privateState as! RuntimeValue,\n            \
+                 coinPublicKeyBytes: ctx.coinPublicKeyBytes,\n            \
+                 currentTimeSecs: ctx.currentTimeSecs,\n            \
+                 ledgerParametersBytes: ctx.ledgerParametersBytes\n        \
+             )\n        \
+             let res = try await executable.executeCircuit(circuitName: \"{n}\", ctx: record, contractStateBytes: ctx.contractStateBytes, args: {args_payload})\n        \
+             var nextCtx = ctx\n        \
+             nextCtx.contractStateBytes = res.nextContractStateBytes\n        \
+             nextCtx.privateState = res.nextPrivateState\n        \
+             return CircuitResults(\n            \
+                 result: res.result,\n            \
+                 context: nextCtx,\n            \
+                 inputBytes: res.inputBytes,\n            \
+                 outputBytes: res.outputBytes\n        \
+             )\n    \
+         }}",
+        n = c.name,
+        args_decl = args_decl,
+        args_payload = args_payload,
+    )
+    .map_err(render_err)?;
+    Ok(())
+}
+
+fn emit_ledger_field_reader(
+    s: &mut String,
+    idx: usize,
+    f: &moonproof_runtime_ir::ir::LedgerField,
+    trailing: &str,
+) -> Result<(), RenderError> {
+    let n = &f.name;
+    let line = match &f.storage {
+        Storage::Counter => format!(
+            "        {n}: handle.readCounterField(index: UInt32({idx})){trailing}"
+        ),
+        Storage::Cell { of } => {
+            let json = descriptor_json(of)?;
+            format!(
+                "        {n}: handle.readCellField(index: UInt32({idx}), descriptorJson: {json:?}){trailing}"
+            )
+        }
+        Storage::Map { key, value } => {
+            let key_json = descriptor_json(key)?;
+            let val_json = descriptor_json(value)?;
+            format!(
+                "        {n}: handle.readMapField(index: UInt32({idx}), keyDescriptorJson: {key_json:?}, valueDescriptorJson: {val_json:?}){trailing}"
+            )
+        }
+        Storage::Set { of } => {
+            let json = descriptor_json(of)?;
+            format!(
+                "        {n}: handle.readSetField(index: UInt32({idx}), descriptorJson: {json:?}){trailing}"
+            )
+        }
+        Storage::List { of } => {
+            let json = descriptor_json(of)?;
+            format!(
+                "        {n}: handle.readListField(index: UInt32({idx}), descriptorJson: {json:?}){trailing}"
+            )
+        }
+        Storage::MerkleTree { .. } => format!(
+            "        {n}: handle.readMerkleTreeField(index: UInt32({idx})){trailing}"
+        ),
+        Storage::HistoricMerkleTree { .. } => format!(
+            "        {n}: handle.readHistoricMerkleTreeField(index: UInt32({idx})){trailing}"
+        ),
+    };
+    writeln!(s, "{line}").map_err(render_err)
+}
+
+fn descriptor_json(d: &TypeDescriptor) -> Result<String, RenderError> {
+    serde_json::to_string(d).map_err(|e| RenderError::new(LANG, format!("descriptor json: {e}")))
 }
 
 fn render_err(e: std::fmt::Error) -> RenderError {
@@ -187,32 +337,17 @@ fn capitalize(s: &str) -> String {
     }
 }
 
-fn ledger_field_swift(storage: &serde_json::Value) -> Result<String, RenderError> {
-    let kind = parse_storage_kind(storage);
-    Ok(match kind.as_str() {
-        "Counter" => "UInt64".into(),
-        "Cell" => "Any".into(),
-        "Map" | "Set" | "List" => "[Any]".into(),
-        "MerkleTree" | "HistoricMerkleTree" => "Any".into(),
-        other => {
-            return Err(RenderError::new(
-                LANG,
-                format!("unsupported ledger storage shape `{other}`"),
-            ));
-        }
+fn ledger_field_swift(storage: &Storage) -> Result<String, RenderError> {
+    // Map ledger field types to the runtime-ffi typed records exposed
+    // through the UniFFI Swift bindgen output.
+    Ok(match storage {
+        Storage::Counter => "UInt64".into(),
+        Storage::Cell { .. } => "RuntimeValue".into(),
+        Storage::Map { .. } => "[MapEntry]".into(),
+        Storage::Set { .. } | Storage::List { .. } => "[RuntimeValue]".into(),
+        Storage::MerkleTree { .. } => "MerkleTreeSnapshot".into(),
+        Storage::HistoricMerkleTree { .. } => "HistoricMerkleTreeSnapshot".into(),
     })
-}
-
-fn parse_storage_kind(storage: &serde_json::Value) -> String {
-    match storage {
-        serde_json::Value::Object(o) => o
-            .get("storage")
-            .and_then(|v| v.as_str())
-            .map(str::to_owned)
-            .unwrap_or_else(|| "Unknown".to_owned()),
-        serde_json::Value::String(s) => s.clone(),
-        other => other.to_string(),
-    }
 }
 
 pub(crate) fn descriptor_swift(d: &TypeDescriptor) -> String {

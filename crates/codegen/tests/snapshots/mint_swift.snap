@@ -91,13 +91,46 @@ public final class Contract {
         self.executable = try IrExecutable.fromCborSlice(cbor: bytes, witnesses: witnesses)
         self.circuits = Circuits(executable: self.executable)
     }
+
+    public func initialState(ctx: ConstructorContext) async throws -> ConstructorResult {
+        let record = ConstructorContextRecord(
+            initialPrivateState: ctx.initialPrivateState as! RuntimeValue,
+            coinPublicKeyBytes: ctx.coinPublicKeyBytes,
+            signingKeyBytes: ctx.signingKeyBytes
+        )
+        let res = try await executable.initialize(ctx: record, args: RuntimeValue.null)
+        return ConstructorResult(
+            initialContractStateBytes: res.initialContractStateBytes,
+            initialPrivateState: res.initialPrivateState
+        )
+    }
 }
 
 public final class Circuits {
     let executable: IrExecutable
     init(executable: IrExecutable) { self.executable = executable }
+    public func mint(ctx: CircuitContext, domainSep: Data, value: UInt64, nonce: Data, recipient: ZswapCoinPublicKey) async throws -> CircuitResults {
+        let record = CircuitCallContextRecord(
+            contractAddressBytes: ctx.contractAddressBytes,
+            privateState: ctx.privateState as! RuntimeValue,
+            coinPublicKeyBytes: ctx.coinPublicKeyBytes,
+            currentTimeSecs: ctx.currentTimeSecs,
+            ledgerParametersBytes: ctx.ledgerParametersBytes
+        )
+        let res = try await executable.executeCircuit(circuitName: "mint", ctx: record, contractStateBytes: ctx.contractStateBytes, args: RuntimeValue.array(items: [domainSep, value, nonce, recipient]))
+        var nextCtx = ctx
+        nextCtx.contractStateBytes = res.nextContractStateBytes
+        nextCtx.privateState = res.nextPrivateState
+        return CircuitResults(
+            result: res.result,
+            context: nextCtx,
+            inputBytes: res.inputBytes,
+            outputBytes: res.outputBytes
+        )
+    }
 }
 
 public func ledger(_ state: Data) -> Ledger {
-    fatalError("ledger() body — see Python emitter for the field-by-field shape")
+    let handle = ContractStateHandle.fromBytes(bytes: state)
+    return Ledger()
 }

@@ -13,8 +13,6 @@
 
 use std::sync::Arc;
 
-use moonproof_runtime_ir::ir::TypeDescriptor;
-
 use midnight_base_crypto::hash::HashOutput;
 use midnight_coin_structure::contract::ContractAddress;
 use midnight_onchain_runtime::context::QueryContext;
@@ -40,78 +38,13 @@ use crate::ir::vm_decode::{decode_op, EvalScope};
 use crate::ir::witnesses::Witnesses;
 use crate::zswap_local::CompactZswapLocalState;
 
-/// Parsed-once schema for one ledger field. Eliminates the per-call
-/// `serde_json::from_value(field.storage["..."].clone())` reparse on
-/// every ledger read — the descriptors in here are typed
-/// [`TypeDescriptor`] values, ready to hand straight to the walker.
-#[derive(Debug, Clone)]
-pub enum LedgerFieldSchema {
-    Counter,
-    Cell {
-        of: TypeDescriptor,
-    },
-    Map {
-        key: TypeDescriptor,
-        value: TypeDescriptor,
-    },
-    Set {
-        of: TypeDescriptor,
-    },
-    List {
-        of: TypeDescriptor,
-    },
-    MerkleTree {
-        of: TypeDescriptor,
-    },
-    HistoricMerkleTree {
-        of: TypeDescriptor,
-    },
-    /// Storage shape we don't yet specialise (forward-compat).
-    Unknown(String),
-}
-
-impl LedgerFieldSchema {
-    fn from_storage(storage: &serde_json::Value) -> Self {
-        let kind = match storage {
-            serde_json::Value::Object(o) => o
-                .get("storage")
-                .and_then(|v| v.as_str())
-                .map(str::to_owned)
-                .unwrap_or_else(|| "Unknown".to_owned()),
-            serde_json::Value::String(s) => s.clone(),
-            other => other.to_string(),
-        };
-        let parse =
-            |k: &str| -> Option<TypeDescriptor> {
-                storage.get(k).and_then(|raw| {
-                    serde_json::from_value::<TypeDescriptor>(raw.clone()).ok()
-                })
-            };
-        match kind.as_str() {
-            "Counter" => Self::Counter,
-            "Cell" => parse("type")
-                .map(|of| Self::Cell { of })
-                .unwrap_or_else(|| Self::Unknown(kind)),
-            "Map" => match (parse("key"), parse("value")) {
-                (Some(key), Some(value)) => Self::Map { key, value },
-                _ => Self::Unknown(kind),
-            },
-            "Set" => parse("type")
-                .map(|of| Self::Set { of })
-                .unwrap_or_else(|| Self::Unknown(kind)),
-            "List" => parse("type")
-                .map(|of| Self::List { of })
-                .unwrap_or_else(|| Self::Unknown(kind)),
-            "MerkleTree" => parse("type")
-                .map(|of| Self::MerkleTree { of })
-                .unwrap_or_else(|| Self::Unknown(kind)),
-            "HistoricMerkleTree" => parse("type")
-                .map(|of| Self::HistoricMerkleTree { of })
-                .unwrap_or_else(|| Self::Unknown(kind)),
-            other => Self::Unknown(other.to_owned()),
-        }
-    }
-}
+/// Parsed-once schema for one ledger field. Re-export of the IR's
+/// typed [`Storage`](moonproof_runtime_ir::ir::Storage) — kept as a
+/// public alias under the historical `LedgerFieldSchema` name so
+/// generated code referring to
+/// `moonproof_runtime::ir_executable::LedgerFieldSchema` keeps
+/// resolving without an emitter rebuild.
+pub use moonproof_runtime_ir::ir::Storage as LedgerFieldSchema;
 
 /// Off-chain executor backed by a parsed runtime-ir.cbor.
 pub struct IrExecutable<W: Witnesses + 'static> {
@@ -162,11 +95,8 @@ impl<W: Witnesses + 'static> IrExecutable<W> {
     /// Build an executable from a parsed IR + witnesses callback.
     #[must_use]
     pub fn new(ir: Arc<RuntimeIr>, witnesses: Arc<W>) -> Self {
-        let ledger_schemas: Vec<LedgerFieldSchema> = ir
-            .ledger
-            .iter()
-            .map(|f| LedgerFieldSchema::from_storage(&f.storage))
-            .collect();
+        let ledger_schemas: Vec<LedgerFieldSchema> =
+            ir.ledger.iter().map(|f| f.storage.clone()).collect();
         Self {
             ir,
             witnesses,

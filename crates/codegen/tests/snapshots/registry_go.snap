@@ -87,11 +87,51 @@ func NewContract(witnesses runtimeffi.Witnesses) (*Contract, error) {
     }, nil
 }
 
+func (c *Contract) InitialState(ctx ConstructorContext) (ConstructorResult, error) {
+    record := runtimeffi.ConstructorContextRecord{
+        InitialPrivateState: ctx.InitialPrivateState.(runtimeffi.RuntimeValue),
+        CoinPublicKeyBytes:  ctx.CoinPublicKeyBytes,
+        SigningKeyBytes:     ctx.SigningKeyBytes,
+    }
+    res, err := c.executable.Initialize(record, runtimeffi.RuntimeValueNull{})
+    if err != nil { return ConstructorResult{}, err }
+    return ConstructorResult{
+        InitialContractStateBytes: res.InitialContractStateBytes,
+        InitialPrivateState:       res.InitialPrivateState,
+    }, nil
+}
+
 type Circuits struct {
     executable *runtimeffi.IrExecutable
 }
 
+func (cs *Circuits) IncrementBy(ctx CircuitContext, Amount uint64) (CircuitResults, error) {
+    record := runtimeffi.CircuitCallContextRecord{
+        ContractAddressBytes: ctx.ContractAddressBytes,
+        PrivateState:         ctx.PrivateState.(runtimeffi.RuntimeValue),
+        CoinPublicKeyBytes:   ctx.CoinPublicKeyBytes,
+        CurrentTimeSecs:      ctx.CurrentTimeSecs,
+        LedgerParametersBytes: ctx.LedgerParametersBytes,
+    }
+    res, err := cs.executable.ExecuteCircuit("incrementBy", record, ctx.ContractStateBytes, Amount)
+    if err != nil { return CircuitResults{}, err }
+    nextCtx := ctx
+    nextCtx.ContractStateBytes = res.NextContractStateBytes
+    nextCtx.PrivateState = res.NextPrivateState
+    return CircuitResults{
+        Result:      res.Result,
+        Context:     nextCtx,
+        InputBytes:  res.InputBytes,
+        OutputBytes: res.OutputBytes,
+    }, nil
+}
+
 // LedgerOf reads contract state into the typed Ledger view.
-func LedgerOf(state []byte) Ledger {
-    panic("LedgerOf body — see Python emitter for the field-by-field shape")
+func LedgerOf(state []byte) (Ledger, error) {
+    handle, err := runtimeffi.ContractStateHandleFromBytes(state)
+    if err != nil { return Ledger{}, err }
+    _ = handle
+    out := Ledger{}
+    out.Round = handle.ReadCounterField(uint32(0))
+    return out, nil
 }

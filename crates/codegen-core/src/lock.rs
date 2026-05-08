@@ -101,7 +101,7 @@ impl IrLock {
             .iter()
             .map(|f| LedgerLock {
                 name: f.name.clone(),
-                storage: extract_storage_name(&f.storage),
+                storage: f.storage.kind().to_owned(),
             })
             .collect();
         let witnesses = typed
@@ -368,18 +368,6 @@ fn render_arg_binding(
             _ => b.rendered,
         },
         Err(e) => format!("<unresolved: {e}>"),
-    }
-}
-
-fn extract_storage_name(value: &serde_json::Value) -> String {
-    match value {
-        serde_json::Value::Object(o) => o
-            .get("storage")
-            .and_then(|v| v.as_str())
-            .map(|s| s.to_owned())
-            .unwrap_or_else(|| "Unknown".to_owned()),
-        serde_json::Value::String(s) => s.clone(),
-        other => other.to_string(),
     }
 }
 

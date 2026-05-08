@@ -71,13 +71,44 @@ public sealed class Contract {
         _executable = IrExecutable.FromCborSlice(RuntimeIrCborBytes, witnesses);
         Circuits = new Circuits(_executable);
     }
+
+    public async System.Threading.Tasks.Task<ConstructorResult> InitialState(ConstructorContext ctx) {
+        var record = new ConstructorContextRecord(
+            InitialPrivateState: (RuntimeValue)ctx.InitialPrivateState,
+            CoinPublicKeyBytes: ctx.CoinPublicKeyBytes,
+            SigningKeyBytes: ctx.SigningKeyBytes
+        );
+        var res = await _executable.Initialize(record, RuntimeValue.Null);
+        return new ConstructorResult(res.InitialContractStateBytes, res.InitialPrivateState);
+    }
 }
+
 
 public sealed class Circuits {
     private readonly IrExecutable _executable;
     public Circuits(IrExecutable executable) { _executable = executable; }
+    public async System.Threading.Tasks.Task<CircuitResults> Increment(CircuitContext ctx) {
+        var record = new CircuitCallContextRecord(
+            ContractAddressBytes: ctx.ContractAddressBytes,
+            PrivateState: (RuntimeValue)ctx.PrivateState,
+            CoinPublicKeyBytes: ctx.CoinPublicKeyBytes,
+            CurrentTimeSecs: ctx.CurrentTimeSecs,
+            LedgerParametersBytes: ctx.LedgerParametersBytes
+        );
+        var res = await _executable.ExecuteCircuit("increment", record, ctx.ContractStateBytes, RuntimeValue.Null);
+        var nextCtx = ctx with {
+            ContractStateBytes = res.NextContractStateBytes,
+            PrivateState = res.NextPrivateState
+        };
+        return new CircuitResults(res.Result, nextCtx, res.InputBytes, res.OutputBytes);
+    }
 }
 
 public static class LedgerModule {
-    public static Ledger Ledger(byte[] state) => throw new NotImplementedException("see Python emitter for the field-by-field shape");
+    public static Ledger Ledger(byte[] state) {
+        var handle = ContractStateHandle.FromBytes(state);
+        return new Ledger {
+            Round = handle.ReadCounterField(0u),
+        };
+    }
 }

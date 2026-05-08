@@ -12,7 +12,10 @@ source: crates/codegen/tests/golden.rs
 package moonproof.contracts
 
 import moonproof.runtime.ContractStateHandle
+import moonproof.runtime.HistoricMerkleTreeSnapshot
 import moonproof.runtime.IrExecutable
+import moonproof.runtime.MapEntry
+import moonproof.runtime.MerkleTreeSnapshot
 import moonproof.runtime.RuntimeValue
 import moonproof.runtime.Witnesses
 import java.util.Base64
@@ -78,14 +81,48 @@ class Contract(witnesses: Witnesses) {
     val impureCircuits: Circuits = circuits
     val provableCircuits: Circuits = circuits
 
-    // initial_state / executeCircuit dispatchers omitted here for brevity in
-    // this skeleton; see Python emitter for the full body shape — Kotlin
-    // mirrors call-by-call.
+    suspend fun initialState(ctx: ConstructorContext): ConstructorResult {
+        val record = moonproof.runtime.ConstructorContextRecord(
+            initialPrivateState = ctx.initialPrivateState as RuntimeValue,
+            coinPublicKeyBytes = ctx.coinPublicKeyBytes,
+            signingKeyBytes = ctx.signingKeyBytes,
+        )
+        val res = executable.initialize(record, RuntimeValue.Null)
+        return ConstructorResult(
+            initialContractStateBytes = res.initialContractStateBytes,
+            initialPrivateState = res.initialPrivateState,
+        )
+    }
 }
 
 class Circuits(private val executable: IrExecutable) {
-    // per-circuit suspend funs emitted in the full version
+    suspend fun incrementBy(ctx: CircuitContext, amount: ULong): CircuitResults {
+        val record = moonproof.runtime.CircuitCallContextRecord(
+            contractAddressBytes = ctx.contractAddressBytes,
+            privateState = ctx.privateState as RuntimeValue,
+            coinPublicKeyBytes = ctx.coinPublicKeyBytes,
+            currentTimeSecs = ctx.currentTimeSecs,
+            ledgerParametersBytes = ctx.ledgerParametersBytes,
+        )
+        val res = executable.executeCircuit("incrementBy", record, ctx.contractStateBytes, amount)
+        val nextCtx = ctx.copy(
+            contractStateBytes = res.nextContractStateBytes,
+            privateState = res.nextPrivateState,
+        )
+        return CircuitResults(
+            result = res.result,
+            context = nextCtx,
+            inputBytes = res.inputBytes,
+            outputBytes = res.outputBytes,
+        )
+    }
 }
 
-fun ledger(state: ByteArray): Ledger = TODO("ledger() body")
+fun ledger(state: ByteArray): Ledger {
+    val handle = ContractStateHandle.fromBytes(state)
+    return Ledger(
+        round = handle.readCounterField(0u).toLong(),
+    )
+}
+
 val pureCircuits: Map<String, Any> = emptyMap()

@@ -18,7 +18,7 @@ use std::fmt::Write as _;
 
 use base64::Engine as _;
 use moonproof_codegen_core::TypedContractIR;
-use moonproof_runtime_ir::ir::{IntLit, TypeDescriptor};
+use moonproof_runtime_ir::ir::{IntLit, Storage, TypeDescriptor};
 
 use crate::{EmittedContract, RenderError};
 
@@ -66,7 +66,10 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
          \n\
          from moonproof_runtime_ffi import (\n    \
              ContractStateHandle,\n    \
+             HistoricMerkleTreeSnapshot,\n    \
              IrExecutable,\n    \
+             MapEntry,\n    \
+             MerkleTreeSnapshot,\n    \
              RuntimeValue,\n    \
              Witnesses,\n\
          )\n"
@@ -385,133 +388,57 @@ fn emit_ledger_field_reader(
     idx: usize,
     f: &moonproof_runtime_ir::ir::LedgerField,
 ) -> Result<(), RenderError> {
-    let storage = parse_storage_kind(&f.storage);
-    let line = match storage.as_str() {
-        "Counter" => format!(
-            "        {n}=int(handle.read_counter_field({idx})),",
-            n = f.name
-        ),
-        "Cell" => {
-            let inner = parse_inner_descriptor(&f.storage, "type", &f.name)?;
-            let json = descriptor_json(&inner)?;
-            format!(
-                "        {n}=handle.read_cell_field({idx}, {json:?}),",
-                n = f.name
-            )
+    let n = &f.name;
+    let line = match &f.storage {
+        Storage::Counter => format!("        {n}=int(handle.read_counter_field({idx})),"),
+        Storage::Cell { of } => {
+            let json = descriptor_json(of)?;
+            format!("        {n}=handle.read_cell_field({idx}, {json:?}),")
         }
-        "Map" => {
-            let key_d = parse_inner_descriptor(&f.storage, "key", &f.name)?;
-            let val_d = parse_inner_descriptor(&f.storage, "value", &f.name)?;
-            let key_json = descriptor_json(&key_d)?;
-            let val_json = descriptor_json(&val_d)?;
-            format!(
-                "        {n}=handle.read_map_field({idx}, {key_json:?}, {val_json:?}),",
-                n = f.name
-            )
+        Storage::Map { key, value } => {
+            let key_json = descriptor_json(key)?;
+            let val_json = descriptor_json(value)?;
+            format!("        {n}=handle.read_map_field({idx}, {key_json:?}, {val_json:?}),")
         }
-        "Set" => {
-            let inner = parse_inner_descriptor(&f.storage, "type", &f.name)?;
-            let json = descriptor_json(&inner)?;
-            format!(
-                "        {n}=handle.read_set_field({idx}, {json:?}),",
-                n = f.name
-            )
+        Storage::Set { of } => {
+            let json = descriptor_json(of)?;
+            format!("        {n}=handle.read_set_field({idx}, {json:?}),")
         }
-        "List" => {
-            let inner = parse_inner_descriptor(&f.storage, "type", &f.name)?;
-            let json = descriptor_json(&inner)?;
-            format!(
-                "        {n}=handle.read_list_field({idx}, {json:?}),",
-                n = f.name
-            )
+        Storage::List { of } => {
+            let json = descriptor_json(of)?;
+            format!("        {n}=handle.read_list_field({idx}, {json:?}),")
         }
-        "MerkleTree" => format!(
-            "        {n}=handle.read_merkle_tree_field({idx}),",
-            n = f.name
-        ),
-        "HistoricMerkleTree" => format!(
-            "        {n}=handle.read_historic_merkle_tree_field({idx}),",
-            n = f.name
-        ),
-        other => {
-            return Err(RenderError::new(
-                LANG,
-                format!(
-                    "ledger field `{}` has unsupported storage shape `{other}`",
-                    f.name
-                ),
-            ));
+        Storage::MerkleTree { .. } => {
+            format!("        {n}=handle.read_merkle_tree_field({idx}),")
+        }
+        Storage::HistoricMerkleTree { .. } => {
+            format!("        {n}=handle.read_historic_merkle_tree_field({idx}),")
         }
     };
     writeln!(s, "{line}").map_err(render_err)
 }
 
-fn ledger_field_py(storage: &serde_json::Value) -> Result<(String, String), RenderError> {
-    let kind = parse_storage_kind(storage);
-    let ty = match kind.as_str() {
-        "Counter" => "int".to_owned(),
-        "Cell" => {
-            let inner = parse_inner_descriptor(storage, "type", "<cell>")?;
-            descriptor_py(&inner)
-        }
-        "Map" => {
-            let key = parse_inner_descriptor(storage, "key", "<map>")?;
-            let value = parse_inner_descriptor(storage, "value", "<map>")?;
-            format!(
-                "List[Any]  # entries of {{ key: {}; value: {} }}",
-                descriptor_py(&key),
-                descriptor_py(&value)
-            )
-        }
-        "Set" => {
-            let inner = parse_inner_descriptor(storage, "type", "<set>")?;
-            format!("List[{}]", descriptor_py(&inner))
-        }
-        "List" => {
-            let inner = parse_inner_descriptor(storage, "type", "<list>")?;
-            format!("List[{}]", descriptor_py(&inner))
-        }
-        "MerkleTree" => "Any  # MerkleTreeSnapshot".to_owned(),
-        "HistoricMerkleTree" => "Any  # HistoricMerkleTreeSnapshot".to_owned(),
-        other => {
-            return Err(RenderError::new(
-                LANG,
-                format!("unsupported ledger storage shape `{other}`"),
-            ));
-        }
+fn ledger_field_py(storage: &Storage) -> Result<(String, String), RenderError> {
+    let kind = storage.kind().to_owned();
+    // Field types match what `ContractStateHandle.read_*_field` returns
+    // from `moonproof_runtime_ffi`: typed records — never plain `Any`.
+    // Cell / Set / List / Map values come back as `RuntimeValue`
+    // (foreign-typed sum); the user pattern-matches to extract the
+    // payload typed by the inner descriptor (commented inline).
+    let ty = match storage {
+        Storage::Counter => "int".to_owned(),
+        Storage::Cell { of } => format!("RuntimeValue  # decoded shape: {}", descriptor_py(of)),
+        Storage::Map { key, value } => format!(
+            "List[MapEntry]  # decoded shape: {{ key: {}, value: {} }}",
+            descriptor_py(key),
+            descriptor_py(value)
+        ),
+        Storage::Set { of } => format!("List[RuntimeValue]  # decoded shape: {}", descriptor_py(of)),
+        Storage::List { of } => format!("List[RuntimeValue]  # decoded shape: {}", descriptor_py(of)),
+        Storage::MerkleTree { .. } => "MerkleTreeSnapshot".to_owned(),
+        Storage::HistoricMerkleTree { .. } => "HistoricMerkleTreeSnapshot".to_owned(),
     };
     Ok((ty, kind))
-}
-
-fn parse_storage_kind(storage: &serde_json::Value) -> String {
-    match storage {
-        serde_json::Value::Object(o) => o
-            .get("storage")
-            .and_then(|v| v.as_str())
-            .map(str::to_owned)
-            .unwrap_or_else(|| "Unknown".to_owned()),
-        serde_json::Value::String(s) => s.clone(),
-        other => other.to_string(),
-    }
-}
-
-fn parse_inner_descriptor(
-    storage: &serde_json::Value,
-    key: &str,
-    field: &str,
-) -> Result<TypeDescriptor, RenderError> {
-    let raw = storage.get(key).ok_or_else(|| {
-        RenderError::new(
-            LANG,
-            format!("ledger field `{field}` storage shape missing `{key}` descriptor"),
-        )
-    })?;
-    serde_json::from_value(raw.clone()).map_err(|e| {
-        RenderError::new(
-            LANG,
-            format!("parsing `{key}` descriptor for ledger field `{field}`: {e}"),
-        )
-    })
 }
 
 fn descriptor_json(d: &TypeDescriptor) -> Result<String, RenderError> {

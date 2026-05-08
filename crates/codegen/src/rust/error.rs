@@ -16,12 +16,6 @@ pub enum RustEmitError {
     },
 
     #[error(
-        "ledger field '{field}' has unsupported storage shape '{storage}' — \
-         expected Counter / Cell / Map / Set / List / MerkleTree / HistoricMerkleTree"
-    )]
-    UnsupportedLedgerStorage { field: String, storage: String },
-
-    #[error(
         "atom-walker hit a descriptor variant `{variant}` it does not handle — \
          storage shapes (Map, Set, List, MerkleTree, …) only legal at the top \
          of a ledger field, not nested inside a Cell descriptor"
