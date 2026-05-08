@@ -11,13 +11,13 @@ source: crates/codegen/tests/golden.rs
 
 package app.contracts.vault
 
-import moonproof.runtime.ContractStateHandle
-import moonproof.runtime.HistoricMerkleTreeSnapshot
-import moonproof.runtime.IrExecutable
-import moonproof.runtime.MapEntry
-import moonproof.runtime.MerkleTreeSnapshot
-import moonproof.runtime.RuntimeValue
-import moonproof.runtime.Witnesses
+import uniffi.moonproof_runtime_ffi.ContractStateHandle
+import uniffi.moonproof_runtime_ffi.HistoricMerkleTreeSnapshot
+import uniffi.moonproof_runtime_ffi.IrExecutable
+import uniffi.moonproof_runtime_ffi.MapEntry
+import uniffi.moonproof_runtime_ffi.MerkleTreeSnapshot
+import uniffi.moonproof_runtime_ffi.RuntimeValue
+import uniffi.moonproof_runtime_ffi.Witnesses
 import java.util.Base64
 
 data class QualifiedShieldedCoinInfo(

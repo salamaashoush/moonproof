@@ -47,7 +47,7 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
         "package {pkg}\n\n\
          import (\n    \
              \"encoding/base64\"\n    \
-             runtimeffi \"moonproof/runtimeffi\"\n\
+             runtimeffi \"github.com/salamaashoush/moonproof/bindings/runtime-ffi/go/runtimeffi\"\n\
          )\n"
     )
     .map_err(render_err)?;
@@ -88,13 +88,8 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
 
     writeln!(s, "type {cap}Args struct {{").map_err(render_err)?;
     for a in &ir.constructor.arguments {
-        writeln!(
-            s,
-            "    {} {}",
-            pascal(&a.name),
-            descriptor_go(&a.arg_type)
-        )
-        .map_err(render_err)?;
+        writeln!(s, "    {} {}", pascal(&a.name), descriptor_go(&a.arg_type))
+            .map_err(render_err)?;
     }
     writeln!(s, "}}\n").map_err(render_err)?;
 

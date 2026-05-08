@@ -63,13 +63,13 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
     writeln!(
         s,
         "package {project_pkg}.contracts.{pkg_seg}\n\n\
-         import moonproof.runtime.ContractStateHandle\n\
-         import moonproof.runtime.HistoricMerkleTreeSnapshot\n\
-         import moonproof.runtime.IrExecutable\n\
-         import moonproof.runtime.MapEntry\n\
-         import moonproof.runtime.MerkleTreeSnapshot\n\
-         import moonproof.runtime.RuntimeValue\n\
-         import moonproof.runtime.Witnesses\n\
+         import uniffi.moonproof_runtime_ffi.ContractStateHandle\n\
+         import uniffi.moonproof_runtime_ffi.HistoricMerkleTreeSnapshot\n\
+         import uniffi.moonproof_runtime_ffi.IrExecutable\n\
+         import uniffi.moonproof_runtime_ffi.MapEntry\n\
+         import uniffi.moonproof_runtime_ffi.MerkleTreeSnapshot\n\
+         import uniffi.moonproof_runtime_ffi.RuntimeValue\n\
+         import uniffi.moonproof_runtime_ffi.Witnesses\n\
          import java.util.Base64\n"
     )
     .map_err(render_err)?;
@@ -179,10 +179,7 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
             .iter()
             .map(|a| format!("args.{}", a.name))
             .collect();
-        format!(
-            "RuntimeValue.Array(items = listOf({}))",
-            names.join(", ")
-        )
+        format!("RuntimeValue.Array(items = listOf({}))", names.join(", "))
     };
 
     let ledger_body = build_kt_ledger_body(ir, &cap)?;
@@ -192,11 +189,7 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
     // `Registry.CONTRACT_NAME` — no top-level collision.
     let mut vk_lines = String::new();
     for (k, v) in &typed.manifest.verifier_keys {
-        let _ = writeln!(
-            vk_lines,
-            "            \"{k}\" to \"{}\",",
-            v.sha256
-        );
+        let _ = writeln!(vk_lines, "            \"{k}\" to \"{}\",", v.sha256);
     }
 
     writeln!(
@@ -275,10 +268,7 @@ fn emit_circuit_dispatcher(
         c.arguments[0].name.clone()
     } else {
         let names: Vec<String> = c.arguments.iter().map(|a| a.name.clone()).collect();
-        format!(
-            "RuntimeValue.Array(items = listOf({}))",
-            names.join(", ")
-        )
+        format!("RuntimeValue.Array(items = listOf({}))", names.join(", "))
     };
     writeln!(
         s,

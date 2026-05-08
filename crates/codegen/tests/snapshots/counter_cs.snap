@@ -6,7 +6,7 @@ source: crates/codegen/tests/golden.rs
 // Do not edit by hand. Re-run `moonproof codegen --lang csharp`.
 using System;
 using System.Collections.Generic;
-using MoonproofRuntimeFfi;
+using uniffi.moonproof_runtime_ffi;
 
 namespace App.Contracts.Counter;
 

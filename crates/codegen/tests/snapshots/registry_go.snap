@@ -8,7 +8,7 @@ package registry
 
 import (
     "encoding/base64"
-    runtimeffi "moonproof/runtimeffi"
+    runtimeffi "github.com/salamaashoush/moonproof/bindings/runtime-ffi/go/runtimeffi"
 )
 
 const ContractName = "registry"

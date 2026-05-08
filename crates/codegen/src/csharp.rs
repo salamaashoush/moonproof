@@ -52,7 +52,7 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
     // moonproof projects in the same assembly stay isolated.
     writeln!(
         s,
-        "using System;\nusing System.Collections.Generic;\nusing MoonproofRuntimeFfi;\n\nnamespace {project_ns}.Contracts.{cap};\n"
+        "using System;\nusing System.Collections.Generic;\nusing uniffi.moonproof_runtime_ffi;\n\nnamespace {project_ns}.Contracts.{cap};\n"
     )
     .map_err(render_err)?;
 
@@ -112,8 +112,12 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
     writeln!(s, "public sealed class {cap}Ledger {{").map_err(render_err)?;
     for f in &ir.ledger {
         let ty = ledger_field_cs(&f.storage)?;
-        writeln!(s, "    public {ty} {} {{ get; init; }} = default!;", pascal(&f.name))
-            .map_err(render_err)?;
+        writeln!(
+            s,
+            "    public {ty} {} {{ get; init; }} = default!;",
+            pascal(&f.name)
+        )
+        .map_err(render_err)?;
     }
     writeln!(s, "}}\n").map_err(render_err)?;
 
@@ -140,11 +144,7 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
 
     let mut vk_lines = String::new();
     for (k, v) in &typed.manifest.verifier_keys {
-        let _ = writeln!(
-            vk_lines,
-            "        [\"{k}\"] = \"{}\",",
-            v.sha256
-        );
+        let _ = writeln!(vk_lines, "        [\"{k}\"] = \"{}\",", v.sha256);
     }
 
     // Per-contract metadata as static fields on the `<Cap>` class so
@@ -352,7 +352,11 @@ pub(crate) fn descriptor_cs(d: &TypeDescriptor) -> String {
         TypeDescriptor::Cell { of } => descriptor_cs(of),
         TypeDescriptor::Counter => "ulong".into(),
         TypeDescriptor::Map { key, value } => {
-            format!("Dictionary<{}, {}>", descriptor_cs(key), descriptor_cs(value))
+            format!(
+                "Dictionary<{}, {}>",
+                descriptor_cs(key),
+                descriptor_cs(value)
+            )
         }
         TypeDescriptor::Set { of } => format!("HashSet<{}>", descriptor_cs(of)),
         TypeDescriptor::List { of } => format!("List<{}>", descriptor_cs(of)),
