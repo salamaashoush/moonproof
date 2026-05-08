@@ -182,11 +182,12 @@ fn emit_one(
     let lang = match args.lang {
         CodegenLang::Rust => moonproof_codegen::Lang::Rust,
         CodegenLang::Ts => moonproof_codegen::Lang::Ts,
-        other => bail!(
-            "language `{}` is not yet implemented; add a submodule under \
-             crates/codegen/src/<lang>/ and a Lang variant to wire it",
-            other.as_id()
-        ),
+        CodegenLang::Python => moonproof_codegen::Lang::Python,
+        CodegenLang::Kotlin => moonproof_codegen::Lang::Kotlin,
+        CodegenLang::Swift => moonproof_codegen::Lang::Swift,
+        CodegenLang::Csharp => moonproof_codegen::Lang::Csharp,
+        CodegenLang::Go => moonproof_codegen::Lang::Go,
+        CodegenLang::Ruby => moonproof_codegen::Lang::Ruby,
     };
     let emitted = moonproof_codegen::emit(&typed, lang)
         .with_context(|| format!("emitting `{}` source for `{name}`", args.lang.as_id()))?;

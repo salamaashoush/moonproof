@@ -220,27 +220,25 @@ pub enum ConfigPathScope {
 #[derive(Copy, Clone, Debug, PartialEq, Eq, ValueEnum)]
 #[value(rename_all = "lowercase")]
 pub enum CodegenLang {
-    /// In-process Rust emitter (`moonproof-codegen-rust`).
+    /// In-process Rust emitter targeting `moonproof_runtime` directly.
     Rust,
-    /// TypeScript emitter via subprocess plugin. Configured in
-    /// `[codegen.plugins.ts]`; bundled fallback at
-    /// `<repo>/packages/codegen-ts`.
+    /// TypeScript emitter targeting `@moonproof/runtime`.
     Ts,
-    /// Python emitter via subprocess plugin. Configured in
-    /// `[codegen.plugins.python]`.
+    /// Python emitter targeting the UniFFI bindgen output of
+    /// `moonproof_runtime_ffi`.
     Python,
-    /// Kotlin emitter via subprocess plugin. Configured in
-    /// `[codegen.plugins.kotlin]`.
+    /// Kotlin emitter targeting `moonproof_runtime_ffi`.
     Kotlin,
-    /// Swift emitter via subprocess plugin. Configured in
-    /// `[codegen.plugins.swift]`.
+    /// Swift emitter targeting `moonproof_runtime_ffi`.
     Swift,
-    /// Go emitter via subprocess plugin. Configured in
-    /// `[codegen.plugins.go]`.
+    /// Go emitter targeting `moonproof_runtime_ffi` via NordSecurity's
+    /// `uniffi-bindgen-go`.
     Go,
-    /// .NET / C# emitter via subprocess plugin. Configured in
-    /// `[codegen.plugins.csharp]`.
+    /// .NET / C# emitter targeting `moonproof_runtime_ffi` via
+    /// NordSecurity's `uniffi-bindgen-cs`.
     Csharp,
+    /// Ruby emitter targeting `moonproof_runtime_ffi`.
+    Ruby,
 }
 
 impl CodegenLang {
@@ -256,6 +254,7 @@ impl CodegenLang {
             Self::Swift => "swift",
             Self::Go => "go",
             Self::Csharp => "csharp",
+            Self::Ruby => "ruby",
         }
     }
 }
