@@ -61,7 +61,7 @@ data class ConstructorResult(
 )
 
 data class RegistryLedger(
-    val round: Long,
+    val round: java.math.BigInteger,
 )
 
 class Registry(witnesses: Witnesses) {
@@ -78,13 +78,13 @@ RUNTIME_IR_CBOR_BASE64: String = "<scrubbed>
     val witnessesCallback: Witnesses = witnesses
     val runtimeIrCborBytes: ByteArray = Base64.getDecoder().decode(RUNTIME_IR_CBOR_BASE64)
     private val executable: IrExecutable = IrExecutable.fromCborSlice(runtimeIrCborBytes, witnesses)
-    private val ledgerSchemas: moonproof.runtime.LedgerSchemasHandle = executable.ledgerSchemas()
+    private val ledgerSchemas: uniffi.moonproof_runtime_ffi.LedgerSchemasHandle = executable.ledgerSchemas()
     val circuits: RegistryCircuits = RegistryCircuits(executable)
     val impureCircuits: RegistryCircuits = circuits
     val provableCircuits: RegistryCircuits = circuits
 
     suspend fun initialState(ctx: ConstructorContext): ConstructorResult {
-        val record = moonproof.runtime.ConstructorContextRecord(
+        val record = uniffi.moonproof_runtime_ffi.ConstructorContextRecord(
             initialPrivateState = ctx.initialPrivateState as RuntimeValue,
             coinPublicKeyBytes = ctx.coinPublicKeyBytes,
             signingKeyBytes = ctx.signingKeyBytes,
@@ -99,14 +99,14 @@ RUNTIME_IR_CBOR_BASE64: String = "<scrubbed>
     fun ledger(state: ByteArray): RegistryLedger {
         val handle = ContractStateHandle.fromBytesWithSchemas(state, ledgerSchemas)
         return RegistryLedger(
-            round = handle.readCounterField(0u).toLong(),
+            round = java.math.BigInteger(handle.readCounterField(0u)),
         )
     }
 }
 
 class RegistryCircuits(private val executable: IrExecutable) {
     suspend fun incrementBy(ctx: CircuitContext, amount: ULong): CircuitResults {
-        val record = moonproof.runtime.CircuitCallContextRecord(
+        val record = uniffi.moonproof_runtime_ffi.CircuitCallContextRecord(
             contractAddressBytes = ctx.contractAddressBytes,
             privateState = ctx.privateState as RuntimeValue,
             coinPublicKeyBytes = ctx.coinPublicKeyBytes,

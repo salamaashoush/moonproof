@@ -47,7 +47,7 @@ public sealed record ConstructorResult(
     object InitialPrivateState);
 
 public sealed class RegistryLedger {
-    public ulong Round { get; init; } = default!;
+    public System.Numerics.BigInteger Round { get; init; } = default!;
 }
 
 public sealed class Registry {
@@ -85,7 +85,7 @@ RuntimeIrCborBase64 = "<scrubbed>
     public RegistryLedger Ledger(byte[] state) {
         var handle = ContractStateHandle.FromBytesWithSchemas(state, _ledgerSchemas);
         return new RegistryLedger {
-            Round = ulong.Parse(handle.ReadCounterField(0u)),
+            Round = System.Numerics.BigInteger.Parse(handle.ReadCounterField(0u)),
         };
     }
 }

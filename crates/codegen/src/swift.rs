@@ -276,8 +276,12 @@ fn build_swift_ledger_body(
         let trailing = if idx + 1 == total { "" } else { "," };
         let n = &f.name;
         let line = match &f.storage {
+            // The runtime-ffi Counter reader returns a decimal string
+            // Counter is u128 on the Rust side; the FFI marshals it
+            // as a decimal string. Swift 6 stdlib has UInt128, which
+            // matches the source semantics — full range, fixed width.
             Storage::Counter => format!(
-                "            {n}: handle.readCounterField(index: UInt32({idx})){trailing}"
+                "            {n}: UInt128(handle.readCounterField(index: UInt32({idx})))!{trailing}"
             ),
             Storage::Cell { .. } => format!(
                 "            {n}: handle.readCellField(index: UInt32({idx})){trailing}"
@@ -312,7 +316,7 @@ fn ledger_field_swift(storage: &Storage) -> Result<String, RenderError> {
     // Map ledger field types to the runtime-ffi typed records exposed
     // through the UniFFI Swift bindgen output.
     Ok(match storage {
-        Storage::Counter => "UInt64".into(),
+        Storage::Counter => "UInt128".into(),
         Storage::Cell { .. } => "RuntimeValue".into(),
         Storage::Map { .. } => "[MapEntry]".into(),
         Storage::Set { .. } | Storage::List { .. } => "[RuntimeValue]".into(),
@@ -352,7 +356,7 @@ pub(crate) fn descriptor_swift(d: &TypeDescriptor) -> String {
         | TypeDescriptor::Alias { name, .. } => name.clone(),
         TypeDescriptor::Contract { .. } => "Data".into(),
         TypeDescriptor::Cell { of } => descriptor_swift(of),
-        TypeDescriptor::Counter => "UInt64".into(),
+        TypeDescriptor::Counter => "UInt128".into(),
         TypeDescriptor::Map { key, value } => {
             format!("[{}: {}]", descriptor_swift(key), descriptor_swift(value))
         }

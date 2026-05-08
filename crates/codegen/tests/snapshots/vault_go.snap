@@ -8,6 +8,8 @@ package vault
 
 import (
     "encoding/base64"
+    "fmt"
+    "math/big"
     runtimeffi "github.com/salamaashoush/moonproof/bindings/runtime-ffi/go/runtimeffi"
 )
 
@@ -128,7 +130,7 @@ func (c *Vault) InitialState(ctx ConstructorContext) (ConstructorResult, error) 
     record := runtimeffi.ConstructorContextRecord{
         InitialPrivateState: ctx.InitialPrivateState.(runtimeffi.RuntimeValue),
         CoinPublicKeyBytes:  ctx.CoinPublicKeyBytes,
-        SigningKeyBytes:     ctx.SigningKeyBytes,
+        SigningKeyBytes:     &ctx.SigningKeyBytes,
     }
     res, err := c.executable.Initialize(record, runtimeffi.RuntimeValueNull{})
     if err != nil { return ConstructorResult{}, err }
@@ -155,7 +157,7 @@ func (cs *VaultCircuits) Deposit(ctx CircuitContext, Coin ShieldedCoinInfo) (Cir
         PrivateState:         ctx.PrivateState.(runtimeffi.RuntimeValue),
         CoinPublicKeyBytes:   ctx.CoinPublicKeyBytes,
         CurrentTimeSecs:      ctx.CurrentTimeSecs,
-        LedgerParametersBytes: ctx.LedgerParametersBytes,
+        LedgerParametersBytes: &ctx.LedgerParametersBytes,
     }
     res, err := cs.executable.ExecuteCircuit("deposit", record, ctx.ContractStateBytes, Coin)
     if err != nil { return CircuitResults{}, err }
@@ -175,7 +177,7 @@ func (cs *VaultCircuits) Withdraw(ctx CircuitContext, Qcoin QualifiedShieldedCoi
         PrivateState:         ctx.PrivateState.(runtimeffi.RuntimeValue),
         CoinPublicKeyBytes:   ctx.CoinPublicKeyBytes,
         CurrentTimeSecs:      ctx.CurrentTimeSecs,
-        LedgerParametersBytes: ctx.LedgerParametersBytes,
+        LedgerParametersBytes: &ctx.LedgerParametersBytes,
     }
     res, err := cs.executable.ExecuteCircuit("withdraw", record, ctx.ContractStateBytes, runtimeffi.RuntimeValueArray{ Items: []runtimeffi.RuntimeValue{ Qcoin, Recipient, Value } })
     if err != nil { return CircuitResults{}, err }

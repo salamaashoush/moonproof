@@ -206,12 +206,12 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
              val witnessesCallback: Witnesses = witnesses\n    \
              val runtimeIrCborBytes: ByteArray = Base64.getDecoder().decode(RUNTIME_IR_CBOR_BASE64)\n    \
              private val executable: IrExecutable = IrExecutable.fromCborSlice(runtimeIrCborBytes, witnesses)\n    \
-             private val ledgerSchemas: moonproof.runtime.LedgerSchemasHandle = executable.ledgerSchemas()\n    \
+             private val ledgerSchemas: uniffi.moonproof_runtime_ffi.LedgerSchemasHandle = executable.ledgerSchemas()\n    \
              val circuits: {cap}Circuits = {cap}Circuits(executable)\n    \
              val impureCircuits: {cap}Circuits = circuits\n    \
              val provableCircuits: {cap}Circuits = circuits\n\n    \
              suspend fun initialState(ctx: ConstructorContext{ctor_args_decl}): ConstructorResult {{\n        \
-                 val record = moonproof.runtime.ConstructorContextRecord(\n            \
+                 val record = uniffi.moonproof_runtime_ffi.ConstructorContextRecord(\n            \
                      initialPrivateState = ctx.initialPrivateState as RuntimeValue,\n            \
                      coinPublicKeyBytes = ctx.coinPublicKeyBytes,\n            \
                      signingKeyBytes = ctx.signingKeyBytes,\n        \
@@ -273,7 +273,7 @@ fn emit_circuit_dispatcher(
     writeln!(
         s,
         "    suspend fun {n}(ctx: CircuitContext{args_decl}): CircuitResults {{\n        \
-             val record = moonproof.runtime.CircuitCallContextRecord(\n            \
+             val record = uniffi.moonproof_runtime_ffi.CircuitCallContextRecord(\n            \
                  contractAddressBytes = ctx.contractAddressBytes,\n            \
                  privateState = ctx.privateState as RuntimeValue,\n            \
                  coinPublicKeyBytes = ctx.coinPublicKeyBytes,\n            \
@@ -313,9 +313,13 @@ fn build_kt_ledger_body(
     for (idx, f) in ir.ledger.iter().enumerate() {
         let n = &f.name;
         let line = match &f.storage {
-            Storage::Counter => {
-                format!("            {n} = handle.readCounterField({idx}u).toLong(),")
-            }
+            // Counter is u128 on the Rust side; the FFI marshals it
+            // as a decimal string (UniFFI 0.31's FFI tops at u64).
+            // Wrap in java.math.BigInteger so the typed surface is
+            // arbitrary-precision and matches the source semantics.
+            Storage::Counter => format!(
+                "            {n} = java.math.BigInteger(handle.readCounterField({idx}u)),"
+            ),
             Storage::Cell { .. } => {
                 format!("            {n} = handle.readCellField({idx}u),")
             }
@@ -351,7 +355,7 @@ fn ledger_field_kt(storage: &Storage) -> Result<String, RenderError> {
     // typed sum from runtime-ffi); the inner descriptor tells the
     // user which variant to expect.
     Ok(match storage {
-        Storage::Counter => "Long".into(),
+        Storage::Counter => "java.math.BigInteger".into(),
         Storage::Cell { .. } => "RuntimeValue".into(),
         Storage::Map { .. } => "List<MapEntry>".into(),
         Storage::Set { .. } | Storage::List { .. } => "List<RuntimeValue>".into(),

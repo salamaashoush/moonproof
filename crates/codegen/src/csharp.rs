@@ -268,14 +268,12 @@ fn build_cs_ledger_body(
     for (idx, f) in ir.ledger.iter().enumerate() {
         let n_pas = pascal(&f.name);
         let line = match &f.storage {
-            // ReadCounterField returns the u128 counter as a decimal
-            // string (C# has no native u128); parse to ulong here so
-            // the typed CounterLedger.<field> stays numeric. Counters
-            // that overflow ulong won't fit; surface that as a runtime
-            // overflow rather than silently truncating.
-            Storage::Counter => {
-                format!("            {n_pas} = ulong.Parse(handle.ReadCounterField({idx}u)),")
-            }
+            // Counter is u128 on the Rust side; the FFI marshals it
+            // as a decimal string. Parse into BigInteger so the typed
+            // surface is full-range.
+            Storage::Counter => format!(
+                "            {n_pas} = System.Numerics.BigInteger.Parse(handle.ReadCounterField({idx}u)),"
+            ),
             Storage::Cell { .. } => format!("            {n_pas} = handle.ReadCellField({idx}u),"),
             Storage::Map { .. } => format!("            {n_pas} = handle.ReadMapField({idx}u),"),
             Storage::Set { .. } => format!("            {n_pas} = handle.ReadSetField({idx}u),"),
@@ -317,7 +315,7 @@ fn ledger_field_cs(storage: &Storage) -> Result<String, RenderError> {
     // Map ledger field types to the runtime-ffi typed records exposed
     // through the NordSecurity uniffi-bindgen-cs output.
     Ok(match storage {
-        Storage::Counter => "ulong".into(),
+        Storage::Counter => "System.Numerics.BigInteger".into(),
         Storage::Cell { .. } => "RuntimeValue".into(),
         Storage::Map { .. } => "List<MapEntry>".into(),
         Storage::Set { .. } | Storage::List { .. } => "List<RuntimeValue>".into(),
@@ -357,7 +355,7 @@ pub(crate) fn descriptor_cs(d: &TypeDescriptor) -> String {
         | TypeDescriptor::Alias { name, .. } => name.clone(),
         TypeDescriptor::Contract { .. } => "byte[]".into(),
         TypeDescriptor::Cell { of } => descriptor_cs(of),
-        TypeDescriptor::Counter => "ulong".into(),
+        TypeDescriptor::Counter => "System.Numerics.BigInteger".into(),
         TypeDescriptor::Map { key, value } => {
             format!(
                 "Dictionary<{}, {}>",

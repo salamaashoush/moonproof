@@ -47,6 +47,8 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
         "package {pkg}\n\n\
          import (\n    \
              \"encoding/base64\"\n    \
+             \"fmt\"\n    \
+             \"math/big\"\n    \
              runtimeffi \"github.com/salamaashoush/moonproof/bindings/runtime-ffi/go/runtimeffi\"\n\
          )\n"
     )
@@ -183,7 +185,7 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
              record := runtimeffi.ConstructorContextRecord{{\n        \
                  InitialPrivateState: ctx.InitialPrivateState.(runtimeffi.RuntimeValue),\n        \
                  CoinPublicKeyBytes:  ctx.CoinPublicKeyBytes,\n        \
-                 SigningKeyBytes:     ctx.SigningKeyBytes,\n    \
+                 SigningKeyBytes:     &ctx.SigningKeyBytes,\n    \
              }}\n    \
              res, err := c.executable.Initialize(record, {ctor_args_payload})\n    \
              if err != nil {{ return ConstructorResult{{}}, err }}\n    \
@@ -242,7 +244,9 @@ fn ledger_field_go(storage: &Storage) -> Result<String, RenderError> {
     // List values come back as `runtimeffi.RuntimeValue`; the inner
     // descriptor tells the user which variant to expect.
     Ok(match storage {
-        Storage::Counter => "uint64".into(),
+        // Counter is u128; map to *math/big.Int so the typed surface
+        // is full-range.
+        Storage::Counter => "*big.Int".into(),
         Storage::Cell { .. } => "runtimeffi.RuntimeValue".into(),
         Storage::Map { .. } => "[]runtimeffi.MapEntry".into(),
         Storage::Set { .. } | Storage::List { .. } => "[]runtimeffi.RuntimeValue".into(),
@@ -261,30 +265,39 @@ fn build_go_ledger_body(
         return Ok(body);
     }
     writeln!(body, "    out := {cap}Ledger{{}}").map_err(render_err)?;
+    writeln!(body, "    var raw string").map_err(render_err)?;
+    writeln!(body, "    var rawErr error").map_err(render_err)?;
+    writeln!(body, "    _ = raw").map_err(render_err)?;
+    writeln!(body, "    _ = rawErr").map_err(render_err)?;
     for (idx, f) in ir.ledger.iter().enumerate() {
         let n_pas = pascal(&f.name);
         let line = match &f.storage {
-            Storage::Counter => {
-                format!("    out.{n_pas} = handle.ReadCounterField(uint32({idx}))")
-            }
-            Storage::Cell { .. } => {
-                format!("    out.{n_pas} = handle.ReadCellField(uint32({idx}))")
-            }
-            Storage::Map { .. } => {
-                format!("    out.{n_pas} = handle.ReadMapField(uint32({idx}))")
-            }
-            Storage::Set { .. } => {
-                format!("    out.{n_pas} = handle.ReadSetField(uint32({idx}))")
-            }
-            Storage::List { .. } => {
-                format!("    out.{n_pas} = handle.ReadListField(uint32({idx}))")
-            }
+            // Counter is u128 on the Rust side; the FFI marshals it
+            // as a decimal string. Parse into *math/big.Int so the
+            // typed surface is full-range.
+            Storage::Counter => format!(
+                "    raw, rawErr = handle.ReadCounterField(uint32({idx}))\n    if rawErr != nil {{ return {cap}Ledger{{}}, rawErr }}\n    {{ var ok bool; out.{n_pas}, ok = new(big.Int).SetString(raw, 10); if !ok {{ return {cap}Ledger{{}}, fmt.Errorf(\"counter field {idx}: invalid decimal: %q\", raw) }} }}"
+            ),
+            Storage::Cell { .. } => format!(
+                "    out.{n_pas}, rawErr = handle.ReadCellField(uint32({idx}))\n    if rawErr != nil {{ return {cap}Ledger{{}}, rawErr }}"
+            ),
+            Storage::Map { .. } => format!(
+                "    out.{n_pas}, rawErr = handle.ReadMapField(uint32({idx}))\n    if rawErr != nil {{ return {cap}Ledger{{}}, rawErr }}"
+            ),
+            Storage::Set { .. } => format!(
+                "    out.{n_pas}, rawErr = handle.ReadSetField(uint32({idx}))\n    if rawErr != nil {{ return {cap}Ledger{{}}, rawErr }}"
+            ),
+            Storage::List { .. } => format!(
+                "    out.{n_pas}, rawErr = handle.ReadListField(uint32({idx}))\n    if rawErr != nil {{ return {cap}Ledger{{}}, rawErr }}"
+            ),
             Storage::MerkleTree { .. } => {
-                format!("    out.{n_pas} = handle.ReadMerkleTreeField(uint32({idx}))")
+                format!(
+                    "    out.{n_pas}, rawErr = handle.ReadMerkleTreeField(uint32({idx}))\n    if rawErr != nil {{ return {cap}Ledger{{}}, rawErr }}"
+                )
             }
-            Storage::HistoricMerkleTree { .. } => {
-                format!("    out.{n_pas} = handle.ReadHistoricMerkleTreeField(uint32({idx}))")
-            }
+            Storage::HistoricMerkleTree { .. } => format!(
+                "    out.{n_pas}, rawErr = handle.ReadHistoricMerkleTreeField(uint32({idx}))\n    if rawErr != nil {{ return {cap}Ledger{{}}, rawErr }}"
+            ),
         };
         writeln!(body, "{line}").map_err(render_err)?;
     }
@@ -327,7 +340,7 @@ fn emit_circuit_dispatcher(
                  PrivateState:         ctx.PrivateState.(runtimeffi.RuntimeValue),\n        \
                  CoinPublicKeyBytes:   ctx.CoinPublicKeyBytes,\n        \
                  CurrentTimeSecs:      ctx.CurrentTimeSecs,\n        \
-                 LedgerParametersBytes: ctx.LedgerParametersBytes,\n    \
+                 LedgerParametersBytes: &ctx.LedgerParametersBytes,\n    \
              }}\n    \
              res, err := cs.executable.ExecuteCircuit(\"{n}\", record, ctx.ContractStateBytes, {args_payload})\n    \
              if err != nil {{ return CircuitResults{{}}, err }}\n    \
@@ -369,7 +382,7 @@ pub(crate) fn descriptor_go(d: &TypeDescriptor) -> String {
         | TypeDescriptor::Alias { name, .. } => name.clone(),
         TypeDescriptor::Contract { .. } => "[]byte".into(),
         TypeDescriptor::Cell { of } => descriptor_go(of),
-        TypeDescriptor::Counter => "uint64".into(),
+        TypeDescriptor::Counter => "*big.Int".into(),
         TypeDescriptor::Map { key, value } => {
             format!("map[{}]{}", descriptor_go(key), descriptor_go(value))
         }

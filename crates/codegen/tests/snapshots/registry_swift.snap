@@ -48,7 +48,7 @@ public struct ConstructorResult {
 }
 
 public struct RegistryLedger {
-    public let round: UInt64
+    public let round: UInt128
 }
 
 public final class Registry {
@@ -93,7 +93,7 @@ public final class Registry {
     public func ledger(_ state: Data) throws -> RegistryLedger {
         let handle = try ContractStateHandle.fromBytesWithSchemas(bytes: state, schemas: ledgerSchemas)
         return try RegistryLedger(
-            round: handle.readCounterField(index: UInt32(0))
+            round: UInt128(handle.readCounterField(index: UInt32(0)))!
         )
     }
 }

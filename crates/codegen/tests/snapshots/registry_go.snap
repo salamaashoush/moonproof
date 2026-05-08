@@ -8,6 +8,8 @@ package registry
 
 import (
     "encoding/base64"
+    "fmt"
+    "math/big"
     runtimeffi "github.com/salamaashoush/moonproof/bindings/runtime-ffi/go/runtimeffi"
 )
 
@@ -64,7 +66,7 @@ type ConstructorResult struct {
 }
 
 type RegistryLedger struct {
-    Round uint64
+    Round *big.Int
 }
 
 type Registry struct {
@@ -94,7 +96,7 @@ func (c *Registry) InitialState(ctx ConstructorContext) (ConstructorResult, erro
     record := runtimeffi.ConstructorContextRecord{
         InitialPrivateState: ctx.InitialPrivateState.(runtimeffi.RuntimeValue),
         CoinPublicKeyBytes:  ctx.CoinPublicKeyBytes,
-        SigningKeyBytes:     ctx.SigningKeyBytes,
+        SigningKeyBytes:     &ctx.SigningKeyBytes,
     }
     res, err := c.executable.Initialize(record, runtimeffi.RuntimeValueNull{})
     if err != nil { return ConstructorResult{}, err }
@@ -109,7 +111,13 @@ func (c *Registry) Ledger(state []byte) (RegistryLedger, error) {
     if err != nil { return RegistryLedger{}, err }
     _ = handle
     out := RegistryLedger{}
-    out.Round = handle.ReadCounterField(uint32(0))
+    var raw string
+    var rawErr error
+    _ = raw
+    _ = rawErr
+    raw, rawErr = handle.ReadCounterField(uint32(0))
+    if rawErr != nil { return RegistryLedger{}, rawErr }
+    { var ok bool; out.Round, ok = new(big.Int).SetString(raw, 10); if !ok { return RegistryLedger{}, fmt.Errorf("counter field 0: invalid decimal: %q", raw) } }
     return out, nil
 }
 
@@ -123,7 +131,7 @@ func (cs *RegistryCircuits) IncrementBy(ctx CircuitContext, Amount uint64) (Circ
         PrivateState:         ctx.PrivateState.(runtimeffi.RuntimeValue),
         CoinPublicKeyBytes:   ctx.CoinPublicKeyBytes,
         CurrentTimeSecs:      ctx.CurrentTimeSecs,
-        LedgerParametersBytes: ctx.LedgerParametersBytes,
+        LedgerParametersBytes: &ctx.LedgerParametersBytes,
     }
     res, err := cs.executable.ExecuteCircuit("incrementBy", record, ctx.ContractStateBytes, Amount)
     if err != nil { return CircuitResults{}, err }

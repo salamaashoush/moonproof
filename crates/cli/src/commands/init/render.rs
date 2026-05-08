@@ -84,6 +84,10 @@ fn substitute(input: &str, vars: &Vars) -> String {
         // used by templates that surface the name as a host-language
         // identifier (e.g. C# top-level namespace prefix).
         .replace("{{name_pascal}}", &pascal_case(&vars.name))
+        // `{{name_snake}}` — snake_case form (kebabs -> underscores).
+        // Kotlin / Go templates need this for the package prefix
+        // emitters derive the same way (snake_case of project name).
+        .replace("{{name_snake}}", &snake_case(&vars.name))
         .replace("{{language}}", &vars.language)
         .replace("{{moonproof_version}}", &vars.moonproof_version)
         .replace("{{moonproof_repo}}", &vars.moonproof_repo)
@@ -93,6 +97,18 @@ fn substitute(input: &str, vars: &Vars) -> String {
         .replace("{{dep_codegen_build}}", &vars.deps.codegen_build)
         .replace("{{dep_simulator}}", &vars.deps.simulator)
         .replace("{{dep_harness}}", &vars.deps.harness)
+}
+
+fn snake_case(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for ch in s.chars() {
+        if ch == '-' || ch.is_whitespace() {
+            out.push('_');
+        } else {
+            out.extend(ch.to_lowercase());
+        }
+    }
+    out
 }
 
 fn pascal_case(s: &str) -> String {

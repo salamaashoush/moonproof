@@ -12,4 +12,7 @@
 // Gradle resolves the implementation coordinate by matching `group`
 // + `artifactId` against the included build's project metadata.
 
-rootProject.name = "moonproof-runtime-ffi"
+// Project name = published artifactId, so the consumer's
+// `implementation("io.moonproof:runtime-ffi")` matches `group:name`
+// during composite-build dependency substitution.
+rootProject.name = "runtime-ffi"

@@ -8,6 +8,8 @@ package mint
 
 import (
     "encoding/base64"
+    "fmt"
+    "math/big"
     runtimeffi "github.com/salamaashoush/moonproof/bindings/runtime-ffi/go/runtimeffi"
 )
 
@@ -110,7 +112,7 @@ func (c *Mint) InitialState(ctx ConstructorContext) (ConstructorResult, error) {
     record := runtimeffi.ConstructorContextRecord{
         InitialPrivateState: ctx.InitialPrivateState.(runtimeffi.RuntimeValue),
         CoinPublicKeyBytes:  ctx.CoinPublicKeyBytes,
-        SigningKeyBytes:     ctx.SigningKeyBytes,
+        SigningKeyBytes:     &ctx.SigningKeyBytes,
     }
     res, err := c.executable.Initialize(record, runtimeffi.RuntimeValueNull{})
     if err != nil { return ConstructorResult{}, err }
@@ -137,7 +139,7 @@ func (cs *MintCircuits) Mint(ctx CircuitContext, DomainSep []byte, Value uint64,
         PrivateState:         ctx.PrivateState.(runtimeffi.RuntimeValue),
         CoinPublicKeyBytes:   ctx.CoinPublicKeyBytes,
         CurrentTimeSecs:      ctx.CurrentTimeSecs,
-        LedgerParametersBytes: ctx.LedgerParametersBytes,
+        LedgerParametersBytes: &ctx.LedgerParametersBytes,
     }
     res, err := cs.executable.ExecuteCircuit("mint", record, ctx.ContractStateBytes, runtimeffi.RuntimeValueArray{ Items: []runtimeffi.RuntimeValue{ DomainSep, Value, Nonce, Recipient } })
     if err != nil { return CircuitResults{}, err }
