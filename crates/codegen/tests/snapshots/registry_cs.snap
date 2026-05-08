@@ -78,14 +78,14 @@ RuntimeIrCborBase64 = "<scrubbed>
             CoinPublicKeyBytes: ctx.CoinPublicKeyBytes,
             SigningKeyBytes: ctx.SigningKeyBytes
         );
-        var res = await _executable.Initialize(record, RuntimeValue.Null);
+        var res = await _executable.Initialize(record, new RuntimeValue.Null());
         return new ConstructorResult(res.InitialContractStateBytes, res.InitialPrivateState);
     }
 
     public RegistryLedger Ledger(byte[] state) {
         var handle = ContractStateHandle.FromBytesWithSchemas(state, _ledgerSchemas);
         return new RegistryLedger {
-            Round = handle.ReadCounterField(0u),
+            Round = ulong.Parse(handle.ReadCounterField(0u)),
         };
     }
 }

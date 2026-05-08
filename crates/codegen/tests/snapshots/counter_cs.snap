@@ -78,14 +78,14 @@ RuntimeIrCborBase64 = "<scrubbed>
             CoinPublicKeyBytes: ctx.CoinPublicKeyBytes,
             SigningKeyBytes: ctx.SigningKeyBytes
         );
-        var res = await _executable.Initialize(record, RuntimeValue.Null);
+        var res = await _executable.Initialize(record, new RuntimeValue.Null());
         return new ConstructorResult(res.InitialContractStateBytes, res.InitialPrivateState);
     }
 
     public CounterLedger Ledger(byte[] state) {
         var handle = ContractStateHandle.FromBytesWithSchemas(state, _ledgerSchemas);
         return new CounterLedger {
-            Round = handle.ReadCounterField(0u),
+            Round = ulong.Parse(handle.ReadCounterField(0u)),
         };
     }
 }
@@ -102,7 +102,7 @@ public sealed class CounterCircuits {
             CurrentTimeSecs: ctx.CurrentTimeSecs,
             LedgerParametersBytes: ctx.LedgerParametersBytes
         );
-        var res = await _executable.ExecuteCircuit("increment", record, ctx.ContractStateBytes, RuntimeValue.Null);
+        var res = await _executable.ExecuteCircuit("increment", record, ctx.ContractStateBytes, new RuntimeValue.Null());
         var nextCtx = ctx with {
             ContractStateBytes = res.NextContractStateBytes,
             PrivateState = res.NextPrivateState

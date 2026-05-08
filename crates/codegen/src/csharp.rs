@@ -127,7 +127,7 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
         format!(", {cap}Args args")
     };
     let ctor_args_payload = if ir.constructor.arguments.is_empty() {
-        "RuntimeValue.Null".to_owned()
+        "new RuntimeValue.Null()".to_owned()
     } else if ir.constructor.arguments.len() == 1 {
         format!("args.{}", pascal(&ir.constructor.arguments[0].name))
     } else {
@@ -221,7 +221,7 @@ fn emit_circuit_dispatcher(
         format!(", {}", parts.join(", "))
     };
     let args_payload = if c.arguments.is_empty() {
-        "RuntimeValue.Null".to_owned()
+        "new RuntimeValue.Null()".to_owned()
     } else if c.arguments.len() == 1 {
         c.arguments[0].name.clone()
     } else {
@@ -268,7 +268,14 @@ fn build_cs_ledger_body(
     for (idx, f) in ir.ledger.iter().enumerate() {
         let n_pas = pascal(&f.name);
         let line = match &f.storage {
-            Storage::Counter => format!("            {n_pas} = handle.ReadCounterField({idx}u),"),
+            // ReadCounterField returns the u128 counter as a decimal
+            // string (C# has no native u128); parse to ulong here so
+            // the typed CounterLedger.<field> stays numeric. Counters
+            // that overflow ulong won't fit; surface that as a runtime
+            // overflow rather than silently truncating.
+            Storage::Counter => {
+                format!("            {n_pas} = ulong.Parse(handle.ReadCounterField({idx}u)),")
+            }
             Storage::Cell { .. } => format!("            {n_pas} = handle.ReadCellField({idx}u),"),
             Storage::Map { .. } => format!("            {n_pas} = handle.ReadMapField({idx}u),"),
             Storage::Set { .. } => format!("            {n_pas} = handle.ReadSetField({idx}u),"),

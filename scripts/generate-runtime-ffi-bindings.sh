@@ -20,17 +20,17 @@
 #                                                     not-stripped)
 #          target/release/uniffi-bindgen (companion bindgen helper)
 #
-# Skipped languages:
-#   - C# — uniffi-bindgen-cs caps at UniFFI 0.29.4; runtime-ffi
-#     compiles against 0.31. The bindgen runs but the generated
-#     binding errors at first call ("expected version 29, library
-#     returned 30"). Re-enable once NordSecurity/uniffi-bindgen-cs
-#     catches up (or use the in-repo patch under tools/uniffi-bindgen-cs/).
-#
-# Ruby works iff every callback interface uses the
-# `#[uniffi::export(with_foreign)]` form (not `callback_interface`)
-# — the bindgen panics on `callback_interface` metadata. runtime-ffi's
-# `Witnesses` is the only foreign-impl trait and uses `with_foreign`.
+# Notes:
+#   - C# uses our fork at salamaashoush/uniffi-bindgen-cs (branch
+#     `uniffi-0.31`) — upstream NordSecurity caps at UniFFI 0.29.4
+#     and we need 0.31. The fork tracks jmbryan4's PR #163 against
+#     NordSecurity/uniffi-bindgen-cs#main. Install via `mise run
+#     setup-bindgens`.
+#   - Ruby works iff every foreign-impl trait uses the
+#     `#[uniffi::export(with_foreign)]` form (not
+#     `callback_interface`) — the bindgen panics on
+#     `callback_interface` metadata. runtime-ffi's `Witnesses` is the
+#     only foreign-impl trait and uses `with_foreign`.
 #
 # Idempotent — safe to run repeatedly.
 
@@ -204,14 +204,40 @@ require_relative 'moonproof_runtime_ffi/native'
 EOF
 }
 
+# ---------------------------------------------------------------------------
+# C# — uses our fork at salamaashoush/uniffi-bindgen-cs (branch
+# `uniffi-0.31`). Output is a .cs source + the cdylib alongside
+# under `runtimes/linux-x64/native/` (per .NET RID convention).
+# ---------------------------------------------------------------------------
+gen_csharp() {
+  if ! command -v uniffi-bindgen-cs >/dev/null 2>&1; then
+    echo "==> [csharp] skip: uniffi-bindgen-cs not on PATH (run \`mise run setup-bindgens\`)"
+    return 0
+  fi
+  local installed_version
+  installed_version=$(uniffi-bindgen-cs --version | awk '{print $2}')
+  if [[ "$installed_version" != *"v0.31"* ]]; then
+    echo "==> [csharp] skip: uniffi-bindgen-cs is $installed_version; need v0.31+ (run \`mise run setup-bindgens\`)"
+    return 0
+  fi
+  local out="$REPO_ROOT/bindings/runtime-ffi/csharp"
+  local src_dst="$out/src"
+  local rid_dst="$out/runtimes/linux-x64/native"
+  echo "==> [csharp] generating bindings"
+  rm -rf "$src_dst" "$rid_dst"
+  mkdir -p "$src_dst" "$rid_dst"
+  uniffi-bindgen-cs --library "$CDYLIB_PATH" --out-dir "$src_dst" >/dev/null
+  cp "$CDYLIB_PATH" "$rid_dst/$CDYLIB"
+}
+
 gen_python
 gen_kotlin
 gen_swift
 gen_go
 gen_ruby
+gen_csharp
 
 echo
-echo "==> Skipped: csharp (uniffi-bindgen-cs pinned to UniFFI 0.29; we are on 0.31)"
 echo
 echo "==> Done. Generated bindings:"
 ls -1 "$REPO_ROOT/bindings/runtime-ffi/"

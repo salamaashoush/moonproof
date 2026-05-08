@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <PackageId>Moonproof.RuntimeFfi</PackageId>
+    <Version>0.1.0</Version>
+    <Authors>Salama Ashoush</Authors>
+    <Description>UniFFI bindings for moonproof-runtime — IR-driven contract executor, RuntimeValue marshaling, ContractStateHandle ledger readers.</Description>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>uniffi.moonproof_runtime_ffi</RootNamespace>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591;CS8981</NoWarn>
+  </PropertyGroup>
+
+  <!--
+    Bundled cdylib lives under runtimes/linux-x64/native/. .NET copies
+    it next to the published DLL via the standard NuGet RID layout, so
+    the P/Invoke `[DllImport("moonproof_runtime_ffi")]` resolves
+    without LD_LIBRARY_PATH.
+  -->
+  <ItemGroup>
+    <None Include="runtimes/**/*.so" Pack="true" PackagePath="runtimes/" CopyToOutputDirectory="PreserveNewest">
+      <Link>%(RecursiveDir)%(Filename)%(Extension)</Link>
+    </None>
+  </ItemGroup>
+
+</Project>

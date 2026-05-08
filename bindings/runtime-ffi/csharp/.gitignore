@@ -1,0 +1,3 @@
+# dotnet build artifacts (regenerated each build)
+bin/
+obj/

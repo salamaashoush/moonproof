@@ -57,12 +57,14 @@ set -euo pipefail
 echo "Installing uniffi-bindgen-go (NordSecurity)..."
 cargo install --quiet --locked --git https://github.com/NordSecurity/uniffi-bindgen-go --tag v0.7.1+v0.31.0 uniffi-bindgen-go
 
-# uniffi-bindgen-cs's latest tag tops out at UniFFI 0.29.4 (NordSecurity
-# hasn't shipped a 0.30+ release yet). We try it against our 0.31 cdylib
-# anyway — the wire format mostly survives — and the binding pipeline
-# documents the C# output as "experimental" until upstream catches up.
-echo "Installing uniffi-bindgen-cs (NordSecurity)..."
-cargo install --quiet --locked --git https://github.com/NordSecurity/uniffi-bindgen-cs --tag v0.10.0+v0.29.4 uniffi-bindgen-cs
+# uniffi-bindgen-cs upstream NordSecurity tags top out at UniFFI 0.29.4 —
+# too old for our 0.31 cdylib (the runtime version check rejects it).
+# Use our fork that carries jmbryan4's PR #163 bumping uniffi-rs to
+# 0.31. Switch back to upstream once NordSecurity merges a 0.31 release.
+echo "Installing uniffi-bindgen-cs (salamaashoush fork, branch uniffi-0.31)..."
+CARGO_NET_GIT_FETCH_WITH_CLI=true cargo install --quiet --locked \\
+  --git ssh://git@github.com/salamaashoush/uniffi-bindgen-cs \\
+  --branch uniffi-0.31 uniffi-bindgen-cs
 
 echo "Done. Verify:"
 uniffi-bindgen-go --version

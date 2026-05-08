@@ -112,7 +112,7 @@ RuntimeIrCborBase64 = "<scrubbed>
             CoinPublicKeyBytes: ctx.CoinPublicKeyBytes,
             SigningKeyBytes: ctx.SigningKeyBytes
         );
-        var res = await _executable.Initialize(record, RuntimeValue.Null);
+        var res = await _executable.Initialize(record, new RuntimeValue.Null());
         return new ConstructorResult(res.InitialContractStateBytes, res.InitialPrivateState);
     }
 

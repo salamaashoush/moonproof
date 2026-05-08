@@ -2,25 +2,26 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net8.0</TargetFramework>
-    <Nullable>disable</Nullable>
+    <Nullable>enable</Nullable>
     <LangVersion>latest</LangVersion>
-    <RootNamespace>Moonproof.Contracts</RootNamespace>
+    <RootNamespace>{{name_pascal}}</RootNamespace>
     <AssemblyName>{{name}}</AssemblyName>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <!--
-    moonproof_runtime_ffi is upstream-blocked: uniffi-bindgen-cs is
-    pinned to UniFFI 0.29.4 while crates/runtime-ffi compiles
-    against UniFFI 0.31. The bindgen runs but the runtime version
-    check fails on first FFI call. Re-enable this <PackageReference>
-    once NordSecurity/uniffi-bindgen-cs catches up.
-
-    <ItemGroup>
-      <PackageReference Include="Moonproof.RuntimeFfi" Version="0.1.0" />
-    </ItemGroup>
+    Resolved from the local moonproof checkout via $(MOONPROOF_HOME).
+    The moonproof repo is private — NuGet doesn't apply yet — so we
+    use a project reference. Override MOONPROOF_HOME if your moonproof
+    checkout lives somewhere other than ../moonproof relative to this
+    dapp.
   -->
+  <PropertyGroup>
+    <MoonproofHome Condition="'$(MOONPROOF_HOME)' != ''">$(MOONPROOF_HOME)</MoonproofHome>
+    <MoonproofHome Condition="'$(MOONPROOF_HOME)' == ''">$(MSBuildThisFileDirectory)../moonproof</MoonproofHome>
+  </PropertyGroup>
 
   <ItemGroup>
-    <Compile Include="managed/counter/contract/*.cs" />
+    <ProjectReference Include="$(MoonproofHome)/bindings/runtime-ffi/csharp/MoonproofRuntimeFfi.csproj" />
   </ItemGroup>
 </Project>
