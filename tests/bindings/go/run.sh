@@ -43,5 +43,5 @@ EOF
 echo "==> Running Go smoke tests"
 cd "$WORK_DIR"
 CGO_CFLAGS="-I$BINDINGS_GO/moonproof" \
-CGO_LDFLAGS="-L$BINDINGS_GO -lmoonproof_ffi -Wl,-rpath,$BINDINGS_GO" \
+CGO_LDFLAGS="-L$BINDINGS_GO -lmoonproof_sdk_ffi -Wl,-rpath,$BINDINGS_GO" \
 mise exec -- go test -v ./...

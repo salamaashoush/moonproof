@@ -46,7 +46,7 @@ What ships **today** (verified against the working tree, 2026-05-03):
 - `crates/dapp-bridge` — loopback JSON-RPC bridge implementing `WalletConnectedAPI`. Refuses non-127.0.0.1/[::1]. Per-origin allow-list.
 - `crates/indexer-client`, `crates/node-client` — GraphQL + Substrate-RPC clients.
 - `crates/proof-server`, `crates/proof-backend`, `crates/prover` — proof-server library + protocol-compatible HTTP impl + ZKIR prover engine.
-- `crates/ffi-uniffi` — UniFFI proc-macro multi-language binding (cdylib + staticlib). Six host smoke tests passing (Python, Kotlin, Swift, Go, .NET, TypeScript via napi-rs). Ruby blocked upstream.
+- `crates/sdk-ffi` — UniFFI proc-macro multi-language binding (cdylib + staticlib). Six host smoke tests passing (Python, Kotlin, Swift, Go, .NET, TypeScript via napi-rs). Ruby blocked upstream.
 - `crates/witness-adapters`, `crates/config`, `crates/utils`, `crates/test-fixtures` — supporting crates.
 
 ### Packages

@@ -3,7 +3,7 @@
 
 //! Moonproof node-wallet — NAPI-RS bindings for [`moonproof_wallet`].
 //!
-//! Mirrors the FFI surface declared in `crates/ffi-uniffi/src/wallet/*`
+//! Mirrors the FFI surface declared in `crates/sdk-ffi/src/wallet/*`
 //! across the Node-side API. Module layout matches the wallet crate:
 //!
 //! - [`abstractions`] — NetworkId, ProtocolVersion, SyncProgress.

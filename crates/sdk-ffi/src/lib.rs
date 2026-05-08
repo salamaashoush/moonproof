@@ -54,7 +54,7 @@ pub mod wallet;
 // functions on the host (e.g. `moonproof.moonproof_version()` in Python).
 // ---------------------------------------------------------------------------
 
-/// Cargo `CARGO_PKG_VERSION` of `moonproof-ffi-uniffi`.
+/// Cargo `CARGO_PKG_VERSION` of `moonproof-sdk-ffi`.
 #[uniffi::export]
 #[must_use]
 pub fn moonproof_version() -> String {

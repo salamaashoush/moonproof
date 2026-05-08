@@ -70,7 +70,7 @@ uniffi-bindgen-cs --version
 """
 
 [tasks.bindings]
-description = "Regenerate every UniFFI host-language binding from the proc-macro-declared FFI surface in crates/ffi-uniffi."
+description = "Regenerate every UniFFI host-language binding from the proc-macro-declared FFI surface in crates/sdk-ffi."
 run = "cargo xtask gen-bindings"
 
 [tasks."bindings:test"]

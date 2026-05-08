@@ -2,7 +2,7 @@
 //! `fold_contract_actions` + `decode_contract_state_hex` /
 //! `encode_contract_state_hex` / `address_to_hex`.
 //!
-//! Mirrors `crates/ffi-uniffi/src/runtime_state.rs`. The lifecycle:
+//! Mirrors `crates/sdk-ffi/src/runtime_state.rs`. The lifecycle:
 //!
 //! 1. Construct a `ContractRuntimeState` from an indexer
 //!    `contractAction(...)` first-tick (or its `address` + parsed

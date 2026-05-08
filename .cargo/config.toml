@@ -4,6 +4,6 @@
 # through it.
 #
 # See `xtask --help` for the full subcommand list, or the per-binding
-# notes in `crates/ffi-uniffi/README.md`.
+# notes in `crates/sdk-ffi/README.md`.
 [alias]
 xtask = "run --quiet --package xtask --"

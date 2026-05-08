@@ -1,7 +1,7 @@
 # Kotlin bindings for Moonproof
 
 Generated artifacts for the Kotlin / JVM host language. Source of truth
-lives in [`crates/ffi-uniffi`](../../crates/ffi-uniffi); this directory
+lives in [`crates/sdk-ffi`](../../crates/sdk-ffi); this directory
 only holds generated output and host-language-only scaffolding.
 
 Produced from [RFC 0001 — Multi-language FFI
@@ -14,7 +14,7 @@ by a cross-binding contract suite.
 
 ```
 bindings/kotlin/
-├── libmoonproof_ffi.so       (cdylib copied next to the module)
+├── libmoonproof_sdk_ffi.so       (cdylib copied next to the module)
 └── uniffi/
     └── moonproof/
         └── moonproof.kt      (generated bindings — `package uniffi.moonproof`)
@@ -28,7 +28,7 @@ renames Rust `*Error` to `*Exception` in Kotlin to stay clear of
 ## Surface
 
 The full FFI surface is enumerated in
-[`crates/ffi-uniffi/README.md`](../../crates/ffi-uniffi/README.md).
+[`crates/sdk-ffi/README.md`](../../crates/sdk-ffi/README.md).
 A few key Kotlin-specific notes:
 
 - Async functions are `suspend` — call from `runBlocking { … }` or any
@@ -75,7 +75,7 @@ fun main() = runBlocking {
 ```
 
 That runs the workspace's pinned `uniffi-bindgen` companion binary in
-`--library` mode against `target/debug/libmoonproof_ffi.so`, emits the
+`--library` mode against `target/debug/libmoonproof_sdk_ffi.so`, emits the
 Kotlin module, and copies the cdylib alongside.
 
 ## Tests

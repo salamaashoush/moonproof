@@ -8,7 +8,7 @@
 //! formatter, defeating the redaction.
 //!
 //! This check walks every `*.rs` file under the binding-facing
-//! crates (currently `crates/ffi-uniffi`, `crates/keystore`) and
+//! crates (currently `crates/sdk-ffi`, `crates/keystore`) and
 //! flags any type whose source carries `#[derive(... Debug ...)]`
 //! while also containing a field of type `Secret<…>`. The match is
 //! a pragmatic textual scan — `syn`-driven AST analysis is more
@@ -23,7 +23,7 @@ use std::path::Path;
 
 use anyhow::{Context, Result};
 
-const CRATES_TO_CHECK: &[&str] = &["crates/ffi-uniffi/src", "crates/keystore/src"];
+const CRATES_TO_CHECK: &[&str] = &["crates/sdk-ffi/src", "crates/keystore/src"];
 
 const ALLOW_MARKER: &str = "xtask:check-debug-secrets-allow";
 

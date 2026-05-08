@@ -4,7 +4,7 @@
 //! callers can fold further `contractAction` ticks safely.
 //!
 //! Indexer-driven advance helpers (`fold_contract_actions` over a
-//! `ContractActionTickRaw`) live SDK-side in `crates/ffi-uniffi` —
+//! `ContractActionTickRaw`) live SDK-side in `crates/sdk-ffi` —
 //! that crate owns the indexer-client wire types. Here we expose the
 //! raw `apply_observed` advance method so any host that's already
 //! parsed the indexer wire payload can drive forward.

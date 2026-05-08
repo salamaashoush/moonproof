@@ -34,7 +34,7 @@ mise exec -- swiftc \
   -L "$SMOKE_WORK" \
   -L "$BINDINGS" \
   -lmoonproof \
-  -lmoonproof_ffi \
+  -lmoonproof_sdk_ffi \
   -Xcc -fmodule-map-file="$MODULES_DIR/moonproofFFI/module.modulemap" \
   "$TEST_DIR/ConcurrentSigningTest.swift"
 

@@ -5,7 +5,7 @@
 | Author | (pending) |
 | Created | 2026-05-01 |
 | Implemented | 2026-05-01 (commits `0fc408e`, `20720b2`, `94c9b0b`) |
-| Phase | Cross-cutting; touches `crates/runtime/src/providers/*`, every provider impl + caller, FFI surfaces (`crates/ffi-uniffi`, `packages/native-runtime`) |
+| Phase | Cross-cutting; touches `crates/runtime/src/providers/*`, every provider impl + caller, FFI surfaces (`crates/sdk-ffi`, `packages/native-runtime`) |
 | Supersedes | — |
 
 ## Summary

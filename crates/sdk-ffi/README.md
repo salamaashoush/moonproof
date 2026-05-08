@@ -1,7 +1,7 @@
-# `moonproof-ffi-uniffi`
+# `moonproof-sdk-ffi`
 
 Multi-language host bindings for Moonproof, generated via UniFFI. The
-crate compiles to a `cdylib` (`libmoonproof_ffi.so` / `.dylib` /
+crate compiles to a `cdylib` (`libmoonproof_sdk_ffi.so` / `.dylib` /
 `.dll`) plus a hand-rolled `staticlib` for `xcframework`-style packing,
 and ships a companion `uniffi-bindgen` binary so the binding-generator
 version is pinned in lockstep with the crate's UniFFI version.

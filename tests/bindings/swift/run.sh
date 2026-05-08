@@ -58,7 +58,7 @@ mise exec -- swiftc \
   -o "$WORK_DIR/libmoonproof.so" \
   -I "$MODULES_DIR/moonproofFFI" \
   -L "$BINDINGS" \
-  -lmoonproof_ffi \
+  -lmoonproof_sdk_ffi \
   -Xcc -fmodule-map-file="$MODULES_DIR/moonproofFFI/module.modulemap" \
   "$BINDINGS/moonproof.swift"
 
@@ -71,7 +71,7 @@ mise exec -- swiftc \
   -L "$WORK_DIR" \
   -L "$BINDINGS" \
   -lmoonproof \
-  -lmoonproof_ffi \
+  -lmoonproof_sdk_ffi \
   -Xcc -fmodule-map-file="$MODULES_DIR/moonproofFFI/module.modulemap" \
   "$TEST_DIR/SmokeTest.swift"
 

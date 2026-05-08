@@ -5,7 +5,7 @@
 | Author | (pending) |
 | Created | 2026-05-01 |
 | Implemented | 2026-05-01 |
-| Phase | Cross-cutting; touches `crates/ffi-uniffi/src/`, `packages/native-runtime/src/`, plus CI for multi-language binding publish |
+| Phase | Cross-cutting; touches `crates/sdk-ffi/src/`, `packages/native-runtime/src/`, plus CI for multi-language binding publish |
 | Supersedes | — |
 | Builds on | RFC 0005 (providers ergonomics refactor) — exports its compile-time guarantees across the FFI seam **without** per-language facade packages |
 
@@ -13,7 +13,7 @@
 
 RFC 0005 landed compile-time-enforced typed-phase + typestate providers in the Rust core. The FFI / napi surface is unchanged: foreign callers still see runtime-checked builders + bytes-form transactions, plus the per-call `tagged_serialize` regression Phase 3 of RFC 0005 introduced.
 
-This RFC fixes that **at the FFI seam itself**, not via hand-written per-language facade packages. Six concrete improvements to `crates/ffi-uniffi/src/` and `packages/native-runtime/src/` cause the auto-generated bindings in **every** UniFFI-supported language (Swift, Kotlin, Python, Ruby, C#, Go) plus the napi-rs TS surface to ship native-feeling ergonomics with phase safety, fluent builders, structured errors, and capability slicing — **without writing per-language Swift / Kotlin / TS / Python / Ruby / C# / Go facade packages**.
+This RFC fixes that **at the FFI seam itself**, not via hand-written per-language facade packages. Six concrete improvements to `crates/sdk-ffi/src/` and `packages/native-runtime/src/` cause the auto-generated bindings in **every** UniFFI-supported language (Swift, Kotlin, Python, Ruby, C#, Go) plus the napi-rs TS surface to ship native-feeling ergonomics with phase safety, fluent builders, structured errors, and capability slicing — **without writing per-language Swift / Kotlin / TS / Python / Ruby / C# / Go facade packages**.
 
 The deliberate sacrifice: no compile-time required-slot enforcement on the host side. `.build()` errors are runtime-checked with a structured `BuildError` enum that maps to native exception types. In return: zero hand-rolled per-language code, zero per-language drift surface, every UniFFI-supported language ships with the same ergonomic baseline.
 
@@ -25,7 +25,7 @@ Concrete asymmetries after RFC 0005:
 
 2. **Phase mismatch is a runtime error in every host.** A TS / Swift / Kotlin / Python / Ruby / C# / Go caller that hands `UnprovenTx`-shaped bytes where `FinalizedTx` bytes were expected gets a downstream "BAD_REQUEST" from the Midnight node. Rust callers get a compile error.
 
-3. **Builder errors are runtime, not compile-time.** Hand-rolled `ContractProvidersBuilder` in `ffi-uniffi/src/runtime_builtin_providers.rs` errors at `.build()` time with stringly-typed error messages. No structured info to pattern-match on.
+3. **Builder errors are runtime, not compile-time.** Hand-rolled `ContractProvidersBuilder` in `sdk-ffi/src/runtime_builtin_providers.rs` errors at `.build()` time with stringly-typed error messages. No structured info to pattern-match on.
 
 4. **No capability slicing across the seam.** Foreign callers always pass the full `ContractProviders` bag; functions cannot declare "I only need proof + wallet" the way Rust functions can via `<C: HasProof + HasWallet>`.
 
@@ -64,7 +64,7 @@ Concrete asymmetries after RFC 0005:
 
 ### Six FFI seam improvements
 
-All edits land in `crates/ffi-uniffi/src/` (UDL/proc-macro side) and `packages/native-runtime/src/` (napi-rs side). No new packages, no per-language facades.
+All edits land in `crates/sdk-ffi/src/` (UDL/proc-macro side) and `packages/native-runtime/src/` (napi-rs side). No new packages, no per-language facades.
 
 #### 1. Typed transaction phases as opaque handles
 
@@ -218,8 +218,8 @@ These are accepted gaps. Re-evaluate per-host facades if a specific consumer mea
 
 | # | Phase | Days | Touches |
 |---|---|---|---|
-| 1 | Typed-handle FFI seam (Object types for `UnprovenTx` / `ProvenTx` / `FinalizedTx`; provider trait sigs switch to handles) | 3 | `crates/ffi-uniffi/src/runtime_providers.rs`, `packages/native-runtime/src/callbacks.rs` |
-| 2 | Fluent `Arc<Self>` builder + structured `BuildError` enum | 2 | Same files + `crates/ffi-uniffi/src/runtime_builtin_providers.rs` |
+| 1 | Typed-handle FFI seam (Object types for `UnprovenTx` / `ProvenTx` / `FinalizedTx`; provider trait sigs switch to handles) | 3 | `crates/sdk-ffi/src/runtime_providers.rs`, `packages/native-runtime/src/callbacks.rs` |
+| 2 | Fluent `Arc<Self>` builder + structured `BuildError` enum | 2 | Same files + `crates/sdk-ffi/src/runtime_builtin_providers.rs` |
 | 3 | Capability accessor methods on `ContractProviders` | 1 | Same files |
 | 4 | Doc-comment + naming polish pass | 1 | Same files |
 | 5 | Multi-language CI publish: Python, Ruby, C#, Go via UniFFI generators (Swift + Kotlin + TS already ship) | 3 | New: `xtask/src/ffi_publish.rs`, GitHub Actions workflow, `packages/moonproof-{py,rb,cs,go}/` skeletons |

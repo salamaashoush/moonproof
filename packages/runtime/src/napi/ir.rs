@@ -1,6 +1,6 @@
 //! Typed introspection over a parsed `runtime-ir.cbor`.
 //!
-//! Mirrors `crates/ffi-uniffi/src/runtime_ir_introspection.rs`. Every
+//! Mirrors `crates/sdk-ffi/src/runtime_ir_introspection.rs`. Every
 //! named entity in the IR (circuits, witnesses, natives, ledger
 //! fields, descriptors) is surfaced typed; the deeply-recursive tail
 //! (TypeDescriptor / Expression / Statement / VmInstr) rides as JSON

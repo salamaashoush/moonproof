@@ -1,7 +1,7 @@
 //! Host-callback adapters — JS delegate that implement the runtime's
 //! provider traits.
 //!
-//! Mirrors `crates/ffi-uniffi/src/runtime_providers.rs`'s callback
+//! Mirrors `crates/sdk-ffi/src/runtime_providers.rs`'s callback
 //! interfaces, adapted for NAPI-RS via `ThreadsafeFunction`. Hosts
 //! construct JS-side classes that implement the per-provider method
 //! delegate; this module wraps them as `Arc<dyn TraitName>`-shaped

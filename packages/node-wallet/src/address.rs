@@ -3,7 +3,7 @@
 //! `ShieldedEncryptionSecretKey`, `UnshieldedAddress`, `DustAddress`.
 //!
 //! Mirrors `moonproof_wallet::address` and
-//! `crates/ffi-uniffi/src/wallet/address.rs`.
+//! `crates/sdk-ffi/src/wallet/address.rs`.
 
 use moonproof_wallet::address::{
     DustAddress as RustDustAddress, MidnightBech32m as RustMidnightBech32m,

@@ -1,7 +1,7 @@
 //! Runtime value types.
 //!
 //! Mirrors the records + enums in
-//! `crates/ffi-uniffi/src/runtime.rs`. Most of the runtime's typed
+//! `crates/sdk-ffi/src/runtime.rs`. Most of the runtime's typed
 //! values are simple newtype wrappers around primitives — they
 //! surface here as `#[napi(object)]` records.
 

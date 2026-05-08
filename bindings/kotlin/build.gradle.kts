@@ -72,7 +72,7 @@ kotlin {
 // ---------------------------------------------------------------------------
 // Patch the UniFFI-generated findLibraryName to call NativeLibraryLoader.
 // ---------------------------------------------------------------------------
-// The default body returns the bare library name `"moonproof_ffi"`,
+// The default body returns the bare library name `"moonproof_sdk_ffi"`,
 // which works for the in-tree test harness (java.library.path
 // points at bindings/kotlin/) but won't work for a Maven-Central JAR
 // where the cdylib lives under JAR resources. We rewrite that single
@@ -89,7 +89,7 @@ val patchUniffiFindLibraryName = tasks.register<Copy>("patchUniffiFindLibraryNam
     from(layout.projectDirectory.dir("uniffi"))
     into(layout.buildDirectory.dir("patched-kotlin/uniffi"))
     filter { line ->
-        if (line.trim() == "return \"moonproof_ffi\"") {
+        if (line.trim() == "return \"moonproof_sdk_ffi\"") {
             "    return com.moonproof.NativeLibraryLoader.extractAndReturnPath(componentName)"
         } else {
             line
@@ -141,7 +141,7 @@ java {
     withSourcesJar()
     // No real Javadoc; ship an empty doc jar to satisfy Maven Central's
     // requirement. The actual API surface is enumerated in the
-    // crates/ffi-uniffi/README.md audit-surface document.
+    // crates/sdk-ffi/README.md audit-surface document.
     withJavadocJar()
 }
 

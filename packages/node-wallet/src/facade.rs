@@ -1,6 +1,6 @@
 //! Facade composition — production transaction flow.
 //!
-//! Mirrors `crates/ffi-uniffi/src/wallet/facade_transfer.rs` +
+//! Mirrors `crates/sdk-ffi/src/wallet/facade_transfer.rs` +
 //! `facade_submission.rs` + `facade_swap.rs` + `facade_registration.rs`.
 //! Storage-bound transaction shapes ride as `Buffer` (tagged-serialize
 //! bytes) per the established orphan-rule pattern.

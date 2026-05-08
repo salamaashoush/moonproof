@@ -226,7 +226,7 @@ The SDK is the supported integration point for any third-party Flutter dApp on M
 
 #### Anti-patterns we explicitly reject
 
-The existing UniFFI (`crates/ffi-uniffi/src/`) and napi-rs (`packages/native-*/src/`) bindings — frozen by their generators' constraints — settled on patterns that don't translate to a high-quality Dart developer experience:
+The existing UniFFI (`crates/sdk-ffi/src/`) and napi-rs (`packages/native-*/src/`) bindings — frozen by their generators' constraints — settled on patterns that don't translate to a high-quality Dart developer experience:
 
 - **Bytes-shaped storage-bound types** (`Buffer` in napi, `Vec<u8>` in UniFFI). Hosts call `tagged_serialize` / `tagged_deserialize` themselves on every interaction. Dart users would never accept this.
 - **One file per Rust module** (`facade_transfer.rs`, `facade_swap.rs`, `dust_recipes.rs`, ...). Mirrors the Rust crate layout 1:1, hostile to host-language navigation.

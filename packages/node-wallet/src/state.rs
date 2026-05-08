@@ -1,7 +1,7 @@
 //! Wallet sub-state machines — ShieldedState, UnshieldedState,
 //! DustState, FacadeState.
 //!
-//! Mirrors `crates/ffi-uniffi/src/wallet/{shielded,unshielded,dust,facade}.rs`
+//! Mirrors `crates/sdk-ffi/src/wallet/{shielded,unshielded,dust,facade}.rs`
 //! across the Node-side surface. Each state machine is wrapped in a
 //! `Mutex<RustState>` and exposes its core read/mutate methods plus
 //! the chain-event applicators that drive sync.

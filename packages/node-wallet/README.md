@@ -19,7 +19,7 @@ material handling for the Midnight blockchain.
 
 The full `moonproof-wallet` surface (sub-wallet state machines, facade
 composition, balancer, etc.) is exposed through the UniFFI binding in
-[`crates/ffi-uniffi`](../../crates/ffi-uniffi). This NAPI-RS package
+[`crates/sdk-ffi`](../../crates/sdk-ffi). This NAPI-RS package
 intentionally targets the read-only / key-material-only flows that
 don't need a live chain or proving provider.
 

@@ -90,7 +90,7 @@ not re-port these crates — uses them as-is.
 | `crates/dapp-bridge` | JSON-RPC dApp ↔ wallet bridge with approval flow |
 | `crates/proof-backend` | `ProverBackend` trait + Local/Remote impls |
 | `crates/proof-server` | Axum HTTP proof server (Midnight wire-compatible) |
-| `crates/ffi-uniffi` | UniFFI bindings for the Flutter SDK |
+| `crates/sdk-ffi` | UniFFI bindings for the Flutter SDK |
 | `packages/node-proof`, `native-wallet`, `native-runtime`, `native-indexer` | NAPI-RS bindings for Node.js |
 
 ## Streaming/broadcasting topology

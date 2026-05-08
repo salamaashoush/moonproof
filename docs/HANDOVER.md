@@ -6,7 +6,7 @@
 
 UniFFI runtime/sdk split — Phase A:
 - New crate `crates/runtime-ffi` (cdylib + staticlib + rlib, lib name `moonproof_runtime_ffi`). Mirrors `@moonproof/runtime` 1:1 for non-JS hosts: `IrExecutable` (sync ctor + async `initialize` / `execute_circuit`), `RuntimeIrHandle` (introspection), `ContractStateHandle` (per-field readers — Counter / Cell / Map / Set / List / MerkleTree / HistoricMerkleTree), `FfiRuntimeValue` enum, `Witnesses` callback iface, walker / ledger / compact_types / zswap_local / state hex codecs, `ContractRuntimeState` indexer-driven holder.
-- Phase A is purely additive: `crates/ffi-uniffi` is unchanged. Cross-cdylib integration (sdk-ffi consuming runtime-ffi.Witnesses via `uniffi::use_remote_type!`) lands in Phase B.
+- Phase A is purely additive: `crates/sdk-ffi` is unchanged. Cross-cdylib integration (sdk-ffi consuming runtime-ffi.Witnesses via `uniffi::use_remote_type!`) lands in Phase B.
 
 Napi side commits (already shipped):
 - `246315e feat(node): napi lifecycle bindings — CompiledContract, DeployedContract, ContractCalls staged methods, chain-state query helpers`
@@ -18,7 +18,7 @@ Napi side commits (already shipped):
 
 Workspace tests: 1078 passing (matches the floor — runtime-ffi adds 4 round-trip tests on top of the existing 1078).
 
-**Pending — next**: Phase B (rename `crates/ffi-uniffi` → `crates/sdk-ffi`, drop the now-redundant runtime modules, add `contract.rs` + `chain_state.rs` lifecycle modules wiring through `runtime-ffi.Witnesses` via `use_remote_type!`). Then Phase C — emitters for Python / Kotlin / Swift / C# / Go / Ruby. See **"Pending — UniFFI runtime/sdk split + multi-language codegen"** below.
+**Pending — next**: Phase B (rename `crates/sdk-ffi` → `crates/sdk-ffi`, drop the now-redundant runtime modules, add `contract.rs` + `chain_state.rs` lifecycle modules wiring through `runtime-ffi.Witnesses` via `use_remote_type!`). Then Phase C — emitters for Python / Kotlin / Swift / C# / Go / Ruby. See **"Pending — UniFFI runtime/sdk split + multi-language codegen"** below.
 
 ## Recent committed history (this session)
 
@@ -713,7 +713,7 @@ Mirror the napi runtime/contracts split on the UniFFI side so the same architect
 
 ### Goal
 
-`crates/ffi-uniffi` (12,177 LoC, single cdylib) bundles four concerns:
+`crates/sdk-ffi` (12,177 LoC, single cdylib) bundles four concerns:
 
 | Concern | Files | LoC | Mirrors Rust crate |
 |---|---|---|---|
@@ -725,7 +725,7 @@ Mirror the napi runtime/contracts split on the UniFFI side so the same architect
 Split into two crates:
 
 1. **`crates/runtime-ffi` (NEW)** — wraps `moonproof-runtime` 1:1 via UniFFI. Codegen-emitted Python / Kotlin / Swift / C# host code depends on this only.
-2. **`crates/sdk-ffi` (rename of `crates/ffi-uniffi`)** — wraps `moonproof-contracts` + `moonproof-wallet` + `moonproof-prover` + `moonproof-keystore` + node-client + indexer-client. Lifecycle SDK for non-JS hosts.
+2. **`crates/sdk-ffi` (rename of `crates/sdk-ffi`)** — wraps `moonproof-contracts` + `moonproof-wallet` + `moonproof-prover` + `moonproof-keystore` + node-client + indexer-client. Lifecycle SDK for non-JS hosts.
 
 ### Why two cdylibs (not three+, not one)
 
@@ -777,7 +777,7 @@ Cargo.toml: `crate-type = ["cdylib", "staticlib", "rlib"]`. Depends on `moonproo
 
 Surface mirrors `packages/runtime` 1:1: `IrExecutable` / `RuntimeIrHandle` / `Witnesses` callback interface / `RuntimeValue` enum / `ContractStateHandle` / walker free fns / `CompactZswapLocalState` / etc.
 
-#### Phase B — rename `ffi-uniffi` → `sdk-ffi`, drop runtime modules
+#### Phase B — rename `sdk-ffi` → `sdk-ffi`, drop runtime modules
 
 Drop the `runtime_*.rs` modules (now in runtime-ffi). Add new modules mirroring napi's `packages/node-contracts`:
 
@@ -786,7 +786,7 @@ Drop the `runtime_*.rs` modules (now in runtime-ffi). Add new modules mirroring 
 
 Keep unchanged: `error.rs`, `keystore.rs`, `prover.rs`, `node.rs`, `indexer*.rs`, `wallet/*`.
 
-Rename storm: ~70 files (consumer `use` lines + Cargo.toml deps + `crates/ffi-uniffi` → `crates/sdk-ffi` workspace member entry + dist artefact names).
+Rename storm: ~70 files (consumer `use` lines + Cargo.toml deps + `crates/sdk-ffi` → `crates/sdk-ffi` workspace member entry + dist artefact names).
 
 #### Phase C — codegen emitters per language
 

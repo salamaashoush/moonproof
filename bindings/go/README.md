@@ -1,7 +1,7 @@
 # Go bindings for Moonproof
 
 Generated artifacts for the Go host language. Source of truth lives in
-[`crates/ffi-uniffi`](../../crates/ffi-uniffi); this directory only
+[`crates/sdk-ffi`](../../crates/sdk-ffi); this directory only
 holds generated output and host-language-only scaffolding.
 
 Produced from [RFC 0001 — Multi-language FFI
@@ -17,7 +17,7 @@ NordSecurity's third-party bindgen.
 ```
 bindings/go/
 ├── go.mod                    (`module moonproof`)
-├── libmoonproof_ffi.so       (cdylib next to the import root)
+├── libmoonproof_sdk_ffi.so       (cdylib next to the import root)
 └── moonproof/
     ├── moonproof.go          (generated bindings — `package moonproof`)
     └── moonproof.h           (C header for the cgo bridge)
@@ -42,12 +42,12 @@ into the same identifier. To stay portable across every binding:
   `ShieldedCoinTotals` for the same reason.
 
 Both renames are documented in their respective module headers in
-`crates/ffi-uniffi`.
+`crates/sdk-ffi`.
 
 ## Surface
 
 The full FFI surface is enumerated in
-[`crates/ffi-uniffi/README.md`](../../crates/ffi-uniffi/README.md).
+[`crates/sdk-ffi/README.md`](../../crates/sdk-ffi/README.md).
 A few Go-specific notes:
 
 - Async functions block — `uniffi-bindgen-go` runs the future on
@@ -132,7 +132,7 @@ func main() {
 ```
 
 That builds the cdylib, runs `uniffi-bindgen-go --library` against it,
-renames the emitted `moonproof_ffi/` subpackage to `moonproof/` (with
+renames the emitted `moonproof_sdk_ffi/` subpackage to `moonproof/` (with
 matching `package moonproof` rewrite), and copies the cdylib alongside.
 
 ## Tests

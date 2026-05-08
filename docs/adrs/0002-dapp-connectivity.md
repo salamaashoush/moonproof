@@ -96,7 +96,7 @@ For dApps that **embed** the moonproof core directly:
 - TS / Bun via `@moonproof/sdk` calling NAPI bindings
   (`packages/node-wallet`).
 - Swift / Kotlin / Python / Ruby / C# / Go via UniFFI
-  (`crates/ffi-uniffi`).
+  (`crates/sdk-ffi`).
 - Same-process Rust apps via `moonproof-wallet` crate.
 
 The "wallet" is a library inside the dApp binary; there is no

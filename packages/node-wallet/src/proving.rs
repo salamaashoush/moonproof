@@ -1,7 +1,7 @@
 //! Wallet proving bridge — single-step prove + seal for the wallet
 //! sub-wallet path.
 //!
-//! Mirrors `crates/ffi-uniffi/src/wallet/proving.rs`. Takes a
+//! Mirrors `crates/sdk-ffi/src/wallet/proving.rs`. Takes a
 //! pre-prove signed transaction (the shape `build_transfer_recipe` /
 //! `build_init_swap_recipe` / `build_*registration_recipe` emit) and
 //! returns the wire-format bytes the Midnight node accepts.
@@ -65,7 +65,7 @@ fn de<T: midnight_serialize::Deserializable + Tagged>(
 /// resulting `EngineProvingProvider` does NOT carry contract-circuit
 /// keys — for transactions containing contract calls, use the
 /// uniffi binding's `InProcessProofProvider.with_zk_config(...)` flow
-/// (which lives in `crates/ffi-uniffi`).
+/// (which lives in `crates/sdk-ffi`).
 #[napi]
 pub async fn finalize_unproven_transaction(tx_bytes: Buffer) -> Result<Buffer> {
     let bytes_vec = tx_bytes.to_vec();

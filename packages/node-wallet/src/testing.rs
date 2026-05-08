@@ -1,7 +1,7 @@
 //! Test-only wallet derivation — `FundedTestWallet` +
 //! `GENESIS_MINT_WALLET_SEED_HEX`.
 //!
-//! Mirrors `crates/ffi-uniffi/src/wallet/testing.rs`. The genesis
+//! Mirrors `crates/sdk-ffi/src/wallet/testing.rs`. The genesis
 //! seed constant matches the protocol-level value `midnight-node`
 //! mints NIGHT to at genesis on the `undeployed` harness.
 

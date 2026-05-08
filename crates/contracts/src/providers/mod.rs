@@ -134,7 +134,7 @@ where
     M: MidnightProvider + 'static,
 {
     /// Erase the typed bundle into [`ErasedProviders`] — the concrete
-    /// `Arc<dyn FooProvider>` shape FFI surfaces (`ffi-uniffi`,
+    /// `Arc<dyn FooProvider>` shape FFI surfaces (`sdk-ffi`,
     /// `native-runtime`) consume. One vtable hop per call after this
     /// point, but the FFI boundary already pays a process-call cost
     /// that dwarfs it.

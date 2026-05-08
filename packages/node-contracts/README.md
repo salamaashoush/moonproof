@@ -17,7 +17,7 @@ over Compact compiler `runtime-ir.cbor` artefacts.
 The dynamic-loading primitive (`deploy_from_ir` /
 `find_deployed_from_ir`) and the full contract-pipeline runtime
 (proof / wallet / midnight / public-data providers) live in
-[`crates/ffi-uniffi`](../../crates/ffi-uniffi). That surface
+[`crates/sdk-ffi`](../../crates/sdk-ffi). That surface
 requires too many cross-concerns (callback interfaces for every
 provider, a full Tokio runtime) to expose cleanly through a
 node-only NAPI binding right now.

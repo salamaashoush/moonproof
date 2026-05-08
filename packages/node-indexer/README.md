@@ -17,7 +17,7 @@ Native NAPI-RS bindings for [`moonproof-indexer-client`](../../crates/indexer-cl
 
 Subscriptions (websocket-based GraphQL streams) are out of scope for
 this initial cut. Hosts that need them should use the UniFFI surface
-in [`crates/ffi-uniffi`](../../crates/ffi-uniffi), which exposes nine
+in [`crates/sdk-ffi`](../../crates/sdk-ffi), which exposes nine
 typed subscription Objects with polling-style `next()` methods.
 
 ## Install

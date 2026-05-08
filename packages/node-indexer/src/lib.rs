@@ -3,7 +3,7 @@
 //! Moonproof node-indexer — NAPI-RS bindings for the
 //! [`moonproof_indexer_client`] HTTP + subscription surface.
 //!
-//! Mirrors `crates/ffi-uniffi/src/{indexer,indexer_queries,
+//! Mirrors `crates/sdk-ffi/src/{indexer,indexer_queries,
 //! indexer_subscriptions}.rs`. Complex record types (Block,
 //! Transaction, ContractAction, subscription ticks) ride as JSON
 //! strings — hosts `JSON.parse` for typed access. The UniFFI

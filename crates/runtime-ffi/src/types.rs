@@ -2,7 +2,7 @@
 //! wasm-friendly subset of [`moonproof_runtime::types`].
 //!
 //! Lifecycle types (`TxStatus`, `SegmentStatus`, `FinalizedTxData`,
-//! ...) live in the SDK-side cdylib (`crates/ffi-uniffi`). These
+//! ...) live in the SDK-side cdylib (`crates/sdk-ffi`). These
 //! records cover the runtime-only surface — id newtypes plus the ZK
 //! artefact bundle.
 

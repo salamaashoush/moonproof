@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Download the platform-matching `moonproof_ffi` cdylib + header for
+# Download the platform-matching `moonproof_sdk_ffi` cdylib + header for
 # the current Go module's tagged version and stage them inside this
 # directory so cgo's CGO_LDFLAGS can find them.
 #
@@ -9,7 +9,7 @@
 #   cd moonproof/bindings/go
 #   ./install.sh                          # auto-detects host platform
 #   export CGO_CFLAGS="-I$(pwd)/moonproof"
-#   export CGO_LDFLAGS="-L$(pwd) -lmoonproof_ffi -Wl,-rpath,$(pwd)"
+#   export CGO_LDFLAGS="-L$(pwd) -lmoonproof_sdk_ffi -Wl,-rpath,$(pwd)"
 #   go build ./...
 #
 # Or via go-get-and-go:
@@ -61,9 +61,9 @@ if [[ -z "$PLATFORM" ]]; then
 fi
 
 case "$PLATFORM" in
-  linux-x64|linux-aarch64) CDYLIB="libmoonproof_ffi.so" ;;
-  darwin-x64|darwin-aarch64) CDYLIB="libmoonproof_ffi.dylib" ;;
-  win32-x64|win32-aarch64) CDYLIB="moonproof_ffi.dll" ;;
+  linux-x64|linux-aarch64) CDYLIB="libmoonproof_sdk_ffi.so" ;;
+  darwin-x64|darwin-aarch64) CDYLIB="libmoonproof_sdk_ffi.dylib" ;;
+  win32-x64|win32-aarch64) CDYLIB="moonproof_sdk_ffi.dll" ;;
   *) echo "install.sh: unrecognized platform: $PLATFORM" >&2; exit 1 ;;
 esac
 
@@ -89,4 +89,4 @@ echo "    header: $BINDINGS_DIR/moonproof/moonproof.h"
 echo
 echo "Set the following before \`go build\`:"
 echo "  export CGO_CFLAGS=\"-I$BINDINGS_DIR/moonproof\""
-echo "  export CGO_LDFLAGS=\"-L$BINDINGS_DIR -lmoonproof_ffi -Wl,-rpath,$BINDINGS_DIR\""
+echo "  export CGO_LDFLAGS=\"-L$BINDINGS_DIR -lmoonproof_sdk_ffi -Wl,-rpath,$BINDINGS_DIR\""

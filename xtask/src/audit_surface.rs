@@ -1,5 +1,5 @@
 //! `xtask audit-surface-list` — pragmatic textual scan over
-//! `crates/ffi-uniffi/src/` that enumerates every UniFFI-exported
+//! `crates/sdk-ffi/src/` that enumerates every UniFFI-exported
 //! entity (Records, Enums, Objects, Errors, callback-interface
 //! traits, free functions). Output is grouped by source module and
 //! sorted alphabetically, matching the README's per-module ordering
@@ -29,7 +29,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 
-const SCAN_ROOT: &str = "crates/ffi-uniffi/src";
+const SCAN_ROOT: &str = "crates/sdk-ffi/src";
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 enum Kind {

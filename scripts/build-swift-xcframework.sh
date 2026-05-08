@@ -9,7 +9,7 @@
 #   ios-arm64_x86_64-simulator/ iOS simulator universal (optional)
 #
 # Each variant is a `.framework` directory containing the static
-# moonproof_ffi library + the C headers UniFFI's Swift bindings
+# moonproof_sdk_ffi library + the C headers UniFFI's Swift bindings
 # generate. The Swift sources at `bindings/swift/moonproof.swift`
 # `import moonproofFFI`, which Xcode resolves via the framework's
 # modulemap.
@@ -69,8 +69,8 @@ MODULEMAP="$REPO_ROOT/bindings/swift/moonproofFFI.modulemap"
 build_static() {
   local target="$1"
   echo "==> Building staticlib for $target"
-  cargo build -p moonproof-ffi-uniffi "${CARGO_FLAGS[@]}" --target "$target"
-  echo "$REPO_ROOT/target/$target/$PROFILE/libmoonproof_ffi.a"
+  cargo build -p moonproof-sdk-ffi "${CARGO_FLAGS[@]}" --target "$target"
+  echo "$REPO_ROOT/target/$target/$PROFILE/libmoonproof_sdk_ffi.a"
 }
 
 LIB_X86_64=$(build_static x86_64-apple-darwin)
@@ -81,7 +81,7 @@ LIB_ARM64=$(build_static aarch64-apple-darwin)
 # ---------------------------------------------------------------------------
 echo "==> lipo -create macos-arm64_x86_64"
 mkdir -p "$STAGING/macos-arm64_x86_64"
-lipo -create -output "$STAGING/macos-arm64_x86_64/libmoonproof_ffi.a" "$LIB_X86_64" "$LIB_ARM64"
+lipo -create -output "$STAGING/macos-arm64_x86_64/libmoonproof_sdk_ffi.a" "$LIB_X86_64" "$LIB_ARM64"
 
 # ---------------------------------------------------------------------------
 # Headers directory — xcodebuild needs the modulemap renamed to
@@ -98,20 +98,20 @@ cp "$MODULEMAP" "$HEADERS_DIR/module.modulemap"
 IOS_ARGS=()
 if [[ "$SKIP_IOS" != "1" ]]; then
   echo "==> Building staticlib for aarch64-apple-ios (iOS device)"
-  cargo build -p moonproof-ffi-uniffi "${CARGO_FLAGS[@]}" --target aarch64-apple-ios
-  cargo build -p moonproof-ffi-uniffi "${CARGO_FLAGS[@]}" --target x86_64-apple-ios
-  cargo build -p moonproof-ffi-uniffi "${CARGO_FLAGS[@]}" --target aarch64-apple-ios-sim
+  cargo build -p moonproof-sdk-ffi "${CARGO_FLAGS[@]}" --target aarch64-apple-ios
+  cargo build -p moonproof-sdk-ffi "${CARGO_FLAGS[@]}" --target x86_64-apple-ios
+  cargo build -p moonproof-sdk-ffi "${CARGO_FLAGS[@]}" --target aarch64-apple-ios-sim
 
   mkdir -p "$STAGING/ios-arm64" "$STAGING/ios-arm64_x86_64-simulator"
-  cp "$REPO_ROOT/target/aarch64-apple-ios/$PROFILE/libmoonproof_ffi.a" \
-     "$STAGING/ios-arm64/libmoonproof_ffi.a"
-  lipo -create -output "$STAGING/ios-arm64_x86_64-simulator/libmoonproof_ffi.a" \
-       "$REPO_ROOT/target/aarch64-apple-ios-sim/$PROFILE/libmoonproof_ffi.a" \
-       "$REPO_ROOT/target/x86_64-apple-ios/$PROFILE/libmoonproof_ffi.a"
+  cp "$REPO_ROOT/target/aarch64-apple-ios/$PROFILE/libmoonproof_sdk_ffi.a" \
+     "$STAGING/ios-arm64/libmoonproof_sdk_ffi.a"
+  lipo -create -output "$STAGING/ios-arm64_x86_64-simulator/libmoonproof_sdk_ffi.a" \
+       "$REPO_ROOT/target/aarch64-apple-ios-sim/$PROFILE/libmoonproof_sdk_ffi.a" \
+       "$REPO_ROOT/target/x86_64-apple-ios/$PROFILE/libmoonproof_sdk_ffi.a"
 
   IOS_ARGS+=(
-    -library "$STAGING/ios-arm64/libmoonproof_ffi.a" -headers "$HEADERS_DIR"
-    -library "$STAGING/ios-arm64_x86_64-simulator/libmoonproof_ffi.a" -headers "$HEADERS_DIR"
+    -library "$STAGING/ios-arm64/libmoonproof_sdk_ffi.a" -headers "$HEADERS_DIR"
+    -library "$STAGING/ios-arm64_x86_64-simulator/libmoonproof_sdk_ffi.a" -headers "$HEADERS_DIR"
   )
 fi
 
@@ -120,7 +120,7 @@ fi
 # ---------------------------------------------------------------------------
 echo "==> xcodebuild -create-xcframework"
 xcodebuild -create-xcframework \
-  -library "$STAGING/macos-arm64_x86_64/libmoonproof_ffi.a" -headers "$HEADERS_DIR" \
+  -library "$STAGING/macos-arm64_x86_64/libmoonproof_sdk_ffi.a" -headers "$HEADERS_DIR" \
   "${IOS_ARGS[@]}" \
   -output "$OUTPUT_DIR/moonproof.xcframework"
 

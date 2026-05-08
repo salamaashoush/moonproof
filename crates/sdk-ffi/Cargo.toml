@@ -1,16 +1,16 @@
 [package]
-name = "moonproof-ffi-uniffi"
+name = "moonproof-sdk-ffi"
 version.workspace = true
 authors.workspace = true
 edition.workspace = true
-description = "UniFFI-driven multi-language bindings for Moonproof (Python, Kotlin, Swift, Ruby; Go and C# via third-party bindgen). Surface declared via UniFFI proc-macros — no .udl file."
+description = "UniFFI lifecycle SDK for non-JS hosts (Python, Kotlin, Swift, Ruby, Go, C#) — providers, wallet, prover, keystore, node + indexer clients, contract lifecycle (compile / deploy / find / call). Runtime-side primitives (IrExecutable, ContractStateHandle, walker / ledger / compact_types) live in moonproof-runtime-ffi."
 
 [lib]
 # `cdylib` for the runtime-loaded shared library that host languages dlopen.
 # `staticlib` so a future xcframework / NuGet runtime package can statically
 # link the same crate without a second build.
 crate-type = ["cdylib", "staticlib", "rlib"]
-name = "moonproof_ffi"
+name = "moonproof_sdk_ffi"
 
 [dependencies]
 moonproof-keystore.workspace = true

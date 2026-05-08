@@ -48,7 +48,7 @@ const account = hd.account(0);
 
 ### Swift / Kotlin / Python / Ruby / C# / Go
 
-UniFFI bindings live under `crates/ffi-uniffi`. Each language gets
+UniFFI bindings live under `crates/sdk-ffi`. Each language gets
 the same surface generated from the Rust trait. See
 `tests/bindings/<lang>/` for working examples.
 

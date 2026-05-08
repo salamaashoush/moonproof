@@ -5,10 +5,10 @@
 //! instance of this trait and pass it to [`crate::ir_executable::IrExecutable`]
 //! and to the SDK-side lifecycle entry points (`compile_contract`).
 //!
-//! Cross-cdylib re-export: the SDK-side cdylib (`crates/ffi-uniffi`)
+//! Cross-cdylib re-export: the SDK-side cdylib (`crates/sdk-ffi`)
 //! re-uses the same trait via [`uniffi::use_remote_type!`] so a single
 //! host-language `Witnesses` class binds against both modules. See
-//! `crates/ffi-uniffi/src/witnesses.rs` for the consumer side.
+//! `crates/sdk-ffi/src/witnesses.rs` for the consumer side.
 
 use std::sync::Arc;
 

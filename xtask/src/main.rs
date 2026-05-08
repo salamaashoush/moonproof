@@ -14,7 +14,7 @@
 //!                           `Secret<T>`'s redaction semantics depend
 //!                           on a hand-written `Debug` impl.
 //! - `audit-surface`  — print the FFI audit-surface enumeration from
-//!                      `crates/ffi-uniffi/README.md`
+//!                      `crates/sdk-ffi/README.md`
 
 mod audit_surface;
 mod check_debug_secrets;
@@ -57,7 +57,7 @@ enum Cmd {
 
     /// RFC 0001 §"Send + Sync is load-bearing" gate. Walks every
     /// public `pub struct` / `pub enum` in the binding-facing crates
-    /// (`ffi-uniffi`, `keystore`) and refuses `#[derive(Debug)]` if
+    /// (`sdk-ffi`, `keystore`) and refuses `#[derive(Debug)]` if
     /// the type holds a `Secret<T>` field. The check runs over Rust
     /// source, not `cargo expand`'s output, since the source-level
     /// rule is what matters: `Secret<T>` redacts via a hand-written
@@ -72,7 +72,7 @@ enum Cmd {
     AuditSurface,
 
     /// List every UniFFI-exported entity discovered by a textual scan
-    /// over `crates/ffi-uniffi/src/`. Pair with `audit-surface` to
+    /// over `crates/sdk-ffi/src/`. Pair with `audit-surface` to
     /// verify the README enumeration is complete — anything in this
     /// list but not in the README is undocumented; anything in the
     /// README but not in this list is stale.
@@ -218,7 +218,7 @@ fn require_success(status: &ExitStatus, what: &str) -> Result<()> {
 
 fn print_audit_surface() -> Result<()> {
     let root = workspace_root()?;
-    let readme = root.join("crates/ffi-uniffi/README.md");
+    let readme = root.join("crates/sdk-ffi/README.md");
     let contents =
         std::fs::read_to_string(&readme).with_context(|| format!("read {}", readme.display()))?;
     print!("{contents}");

@@ -1,7 +1,7 @@
 //! Indexer subscription streams — 9 typed websocket-based GraphQL
 //! streams, polling-style.
 //!
-//! Mirrors `crates/ffi-uniffi/src/indexer_subscriptions.rs`. Each
+//! Mirrors `crates/sdk-ffi/src/indexer_subscriptions.rs`. Each
 //! stream is wrapped as a NAPI Object with an async `next()` that
 //! resolves to `Some(JSON_string)` for the next tick or `null` when
 //! the server sends `complete`.

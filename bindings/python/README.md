@@ -1,13 +1,13 @@
 # Python bindings for Moonproof
 
 Generated artifacts for the Python host language. Source of truth lives in
-[`crates/ffi-uniffi`](../../crates/ffi-uniffi); this directory only holds
+[`crates/sdk-ffi`](../../crates/sdk-ffi); this directory only holds
 generated output and host-language-only scaffolding (examples, packaging
 metadata, README).
 
 Produced from [RFC 0001 — Multi-language FFI
 bridges](../../docs/rfcs/0001-multi-language-ffi-bridges.md). The same
-proc-macro-declared FFI surface in `crates/ffi-uniffi` drives every
+proc-macro-declared FFI surface in `crates/sdk-ffi` drives every
 other binding (Kotlin, Swift, Go, .NET, …); behavior is identical
 across hosts and verified by a cross-binding contract suite.
 
@@ -23,7 +23,7 @@ bindings/python && python3 -m build --wheel`.)
 ## Surface
 
 The full FFI surface is enumerated in
-[`crates/ffi-uniffi/README.md`](../../crates/ffi-uniffi/README.md).
+[`crates/sdk-ffi/README.md`](../../crates/sdk-ffi/README.md).
 At a glance:
 
 - `moonproof.Prover` / `moonproof.IrSource` — proof generation, SRS
@@ -119,7 +119,7 @@ print([sig.name for sig in ir.circuit_signatures()])
 
 That script:
 
-1. Builds `crates/ffi-uniffi` as a `cdylib` (produces `libmoonproof_ffi.so`
+1. Builds `crates/sdk-ffi` as a `cdylib` (produces `libmoonproof_sdk_ffi.so`
    under `target/debug/`).
 2. Builds the workspace's pinned `uniffi-bindgen` companion binary.
 3. Runs the bindgen against the cdylib in `--library` mode and writes

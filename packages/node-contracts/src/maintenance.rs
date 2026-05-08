@@ -1,6 +1,6 @@
 //! Maintenance transactions and runtime utility helpers.
 //!
-//! Mirrors `crates/ffi-uniffi/src/runtime_maintenance.rs`. The three
+//! Mirrors `crates/sdk-ffi/src/runtime_maintenance.rs`. The three
 //! `submit_*_vk_tx` flows install / remove / replace verifier keys
 //! and authorities on a deployed contract; each call drives a full
 //! prove + balance + seal + submit pipeline.

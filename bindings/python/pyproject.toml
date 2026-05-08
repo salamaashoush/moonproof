@@ -4,7 +4,7 @@
 # integration in 1.7 ships a .so under one name (`libuniffi_<crate>`)
 # while invoking uniffi-bindgen with library-mode discovery — the
 # generated Python module looks for `libuniffi_<crate>` but our cdylib
-# is `libmoonproof_ffi`. The mismatch causes ImportError at wheel
+# is `libmoonproof_sdk_ffi`. The mismatch causes ImportError at wheel
 # install. setuptools, by contrast, has no opinions about the .so
 # name — we generate the `.py` + cdylib via our existing
 # `scripts/generate-bindings.sh` and let setuptools pack them straight.
@@ -63,9 +63,9 @@ exclude = ["__pycache__"]
 
 [tool.setuptools.package-data]
 moonproof = [
-    "libmoonproof_ffi.so",
-    "libmoonproof_ffi.dylib",
-    "moonproof_ffi.dll",
+    "libmoonproof_sdk_ffi.so",
+    "libmoonproof_sdk_ffi.dylib",
+    "moonproof_sdk_ffi.dll",
 ]
 
 # ---------------------------------------------------------------------------

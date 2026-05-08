@@ -1,7 +1,7 @@
 //! Midnight ledger secret/public-key wrappers — ZswapSecretKeys,
 //! DustSecretKey, DustPublicKey, DustParameters.
 //!
-//! Mirrors `crates/ffi-uniffi/src/wallet/midnight_keys.rs`. Storage-
+//! Mirrors `crates/sdk-ffi/src/wallet/midnight_keys.rs`. Storage-
 //! bound types ride as tagged-serialize bytes via NAPI `Buffer`s.
 
 use midnight_base_crypto::time::Duration as RustDuration;

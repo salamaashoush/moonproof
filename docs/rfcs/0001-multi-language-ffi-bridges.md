@@ -126,7 +126,7 @@ moonproof/
 │   ├── indexer-client/    ← existing
 │   ├── node-client/       ← existing
 │   │
-│   └── ffi-uniffi/        ← NEW: UniFFI proc-macro annotations + scaffolding.
+│   └── sdk-ffi/        ← NEW: UniFFI proc-macro annotations + scaffolding.
 │                                 ONE crate covers Python / Kotlin / Swift / Ruby
 │                                 / Go / C# (and optionally Java, Dart, Kotlin
 │                                 Multiplatform). No separate ffi-python /
@@ -356,7 +356,7 @@ Existing `moonproof dev start` brings up the docker-compose stack. Each binding 
 
 ## Coverage
 
-**Every public type and function from every Moonproof crate is exposed through every binding** — `moonproof-prover`, `moonproof-wallet`, `moonproof-runtime`, `moonproof-runtime-ir`, `moonproof-indexer-client`, `moonproof-node-client`, `moonproof-keystore`. The proc-macro-annotated `crates/ffi-uniffi` covers the full surface and every binding is generated from the same crate's cdylib metadata; there is no Python-first slice or staged-rollout carve-out.
+**Every public type and function from every Moonproof crate is exposed through every binding** — `moonproof-prover`, `moonproof-wallet`, `moonproof-runtime`, `moonproof-runtime-ir`, `moonproof-indexer-client`, `moonproof-node-client`, `moonproof-keystore`. The proc-macro-annotated `crates/sdk-ffi` covers the full surface and every binding is generated from the same crate's cdylib metadata; there is no Python-first slice or staged-rollout carve-out.
 
 The `moonproof-runtime-ir` crate's surface includes the `RuntimeIr` typed structures (so hosts can introspect a contract's signatures, ledger schema, witness signatures programmatically without re-parsing the JSON) plus the `deploy_from_ir` entry point on `MoonproofClient`. Both surfaces apply uniformly across every host language.
 
