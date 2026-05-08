@@ -2,11 +2,40 @@
 
 > **Read [RULES.md](RULES.md) and [VISION.md](VISION.md) first.** RULES are non-negotiable. VISION is the big picture. This file is the live "where are we right now" snapshot — updated continuously during a session, finalized at session end.
 
-**Last updated**: 2026-05-08 — runtime/sdk split + multi-language codegen landed. Three follow-up cleanups landed this session: (1) drop runtime-side JSON roundtrip in FFI/napi/wasm ledger reads, (2) unify type names (drop CompactMerkleTreeView/HistoricMerkleTreeView duplicates + dead Compact{Map,Set,List} FFI records), (3) add per-language emit compile gates.
+**Last updated**: 2026-05-08 — runtime-ffi binding distribution wired for python/kotlin/swift/go (linux-x86_64); python end-to-end verified via `git+ssh://...#subdirectory=...` install.
 
-## Latest session — three load-bearing cleanups
+## Latest session — runtime-ffi binding distribution
 
-`332792a..HEAD` on `main`:
+`0c7734a..HEAD` on `main`:
+
+- `d2ce9c9 fix host-lang codegen imports to match uniffi-bindgen package paths` — Kotlin imports now point at `uniffi.moonproof_runtime_ffi.X` (was the placeholder `moonproof.runtime.X`); Go uses `runtimeffi "github.com/salamaashoush/moonproof/bindings/runtime-ffi/go/runtimeffi"`; C# uses `using uniffi.moonproof_runtime_ffi;`. Snapshots regenerated for the 12 affected fixtures × langs.
+- `eaf5c27 add committed runtime-ffi bindings for python/kotlin/swift/go (linux-x86_64)` — full bindgen output checked in under `bindings/runtime-ffi/<lang>/` with the linux-x86_64 cdylib alongside. Python: `pyproject.toml` + `moonproof_runtime_ffi/{__init__.py,_native.py,libmoonproof_runtime_ffi.so}`; Kotlin: standalone Gradle library project + `NativeLibraryLoader.kt` + JAR resource cdylib + patched `findLibraryName`; Swift: `Package.swift` with two-target layout (C target carries modulemap+header+.so via `linkerSettings.unsafeFlags(["-L<path>", "-Wl,-rpath,<path>"])`; Swift target wraps it); Go: `go.mod` + `runtimeffi/{runtimeffi.go,runtimeffi.h,cgo.go,libmoonproof_runtime_ffi.so}` where `cgo.go` carries `#cgo LDFLAGS: -L${SRCDIR} -lmoonproof_runtime_ffi -Wl,-rpath,${SRCDIR}` so the binding is self-contained without LD_LIBRARY_PATH or post-clone shell steps. Ruby + C# are intentionally empty (READMEs document the upstream bindgen gaps that block them; skipped by `scripts/generate-runtime-ffi-bindings.sh`).
+- `42f3dc1 wire scaffold templates to consume runtime-ffi binding packages` — Python pyproject.toml.tmpl pulls via `git+{{moonproof_repo}}@{{moonproof_ref}}#subdirectory=bindings/runtime-ffi/python` and declares `[tool.setuptools] py-modules = []` so `pip install -e .` accepts the multi-top-level dapp dir. Kotlin settings.gradle.kts.tmpl declares a composite build keyed on `MOONPROOF_HOME` env var (default `../moonproof`); build.gradle.kts.tmpl `implementation("io.moonproof:runtime-ffi")` resolves through the composite. Swift `.package(path: "$MOONPROOF_HOME/bindings/runtime-ffi/swift")` with the same env-var convention. Go `require github.com/salamaashoush/moonproof/bindings/runtime-ffi/go v0.1.0` + commented `replace` directive for local-mode. Ruby + C# manifests carry inline TODO blocks pointing at the bindgen gaps.
+
+### End-to-end verification
+
+```
+$ moonproof init counter-python --language python --offline
+$ cd counter-python
+$ moonproof codegen --lang python
+$ python -m venv .venv && source .venv/bin/activate
+$ pip install -e .
+$ python main.py
+hello from counter-python — typed client for "counter"
+provable circuits: increment
+```
+
+Pip resolves `moonproof_runtime_ffi @ git+ssh://git@github.com/salamaashoush/moonproof.git@main#subdirectory=bindings/runtime-ffi/python` against the user's ssh agent (the repo is private). Bundled cdylib loads via the UniFFI-emitted loader's `os.path.join(os.path.dirname(__file__), libname)` — no LD_LIBRARY_PATH needed.
+
+### Pending / toolchain-gated
+
+- **Kotlin / Swift / Go end-to-end smoke**: deferred. `kotlinc`, `swiftc`, and `go` are not on this dev machine's PATH; the bindgen output is structurally correct (snapshot tests cover the emit shape, the binding directories follow each language's package-manager conventions verbatim) but the `moonproof init counter-<lang> + build + run` round-trip needs a runtime to confirm. Install kotlinc / swiftc / go and run the same flow as the python verification above.
+- **Ruby + C#**: blocked upstream. Ruby — UniFFI 0.31's bindgen rejects callback interfaces and `runtime-ffi` has `Witnesses` (mozilla/uniffi-rs#3010). C# — `uniffi-bindgen-cs` is pinned to UniFFI 0.29.4 while `runtime-ffi` compiles against 0.31. Both trackable in `bindings/runtime-ffi/{ruby,csharp}/README.md`.
+- **Cross-platform cdylibs**: `scripts/generate-runtime-ffi-bindings.sh` only emits linux-x86_64. Other targets need a cross-build matrix that drops one .so/.dylib/.dll per platform under each binding's bundle path (Python `package_data`, Kotlin `src/main/resources/<os-arch>/`, Swift `Sources/moonproof_runtime_ffiFFI/lib/`, Go `runtimeffi/`).
+
+## Earlier work — three load-bearing cleanups
+
+`332792a..0c7734a` on `main`:
 
 - **Eliminated runtime JSON roundtrip on the FFI seam.** Every emitted ledger reader on Python / Kotlin / Swift / C# / Go / Ruby / TS used to inline a `descriptor_json` literal that `ContractStateHandle.read_*_field` parsed back into `TypeDescriptor` per call. Now the executable's parsed-once `Vec<Storage>` rides through an opaque `LedgerSchemasHandle` Object exposed by `IrExecutable.ledger_schemas()`. New constructor `ContractStateHandle::from_bytes_with_schemas(bytes, schemas)` (UniFFI + napi + wasm) stashes the schemas; `read_cell_field(idx)` / `read_map_field(idx)` / `read_set_field(idx)` / `read_list_field(idx)` drop the descriptor-JSON arg and dispatch via the bound schemas. Counter / merkle reads stay schema-independent. `ledger()` is now a method on the codegen-emitted `Contract` class (was a free fn) so it closes over `self._executable.ledger_schemas()`. Rust emit unchanged — it already did this via `executable.ledger_schema(idx)`.
 - **Unified type names.** `MerkleTreeSnapshot` / `HistoricMerkleTreeSnapshot` (in `moonproof_runtime::ledger`) are now the single canonical names. Dropped the structurally-identical `CompactMerkleTreeView` / `CompactHistoricMerkleTreeView` from `runtime/compact_types.rs` + `runtime-ffi/compact_types.rs` + `packages/runtime/src/{napi,wasm}/compact_types.rs`. Rust codegen emits `ledger::MerkleTreeSnapshot` directly. Also dropped the dead `CompactMap` / `CompactSet` / `CompactList` records from runtime-ffi + napi (`read_map/set/list_field` returned `Vec<MapEntry>` / `Vec<RuntimeValue>` directly, never the erased records). Generic Rust `CompactMap<K,V>` / `CompactSet<T>` / `CompactList<T>` in `runtime/compact_types.rs` stay (rust codegen target).
