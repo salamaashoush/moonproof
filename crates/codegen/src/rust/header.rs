@@ -62,7 +62,7 @@ pub fn emit_use_block() -> TokenStream {
         use ::moonproof_runtime::compact_types as compact_rt;
         use ::moonproof_runtime::walker;
         use ::moonproof_runtime::{ContractRuntimeError, ContractState, InMemoryDB, IrResult};
-        use ::moonproof_runtime_ir::value::RuntimeValue;
+        use ::moonproof_runtime::runtime_ir::value::RuntimeValue;
     }
 }
 

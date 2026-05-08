@@ -16,7 +16,7 @@ mod vault_impl {
     use ::moonproof_runtime::compact_types as compact_rt;
     use ::moonproof_runtime::walker;
     use ::moonproof_runtime::{ContractRuntimeError, ContractState, InMemoryDB, IrResult};
-    use ::moonproof_runtime_ir::value::RuntimeValue;
+    use ::moonproof_runtime::runtime_ir::value::RuntimeValue;
     ///Embedded runtime-ir CBOR for the `vault` contract — loaded by every deploy / join call so generated code is self-contained at runtime.
     const RUNTIME_IR_CBOR: &[u8] = include_bytes!("vault.runtime-ir.cbor");
     ///Provable circuit names (the `register-operations` list from runtime-ir.cbor).
@@ -92,18 +92,18 @@ mod vault_impl {
         }
     }
     impl ::std::convert::From<types::QualifiedShieldedCoinInfo>
-    for ::moonproof_runtime_ir::RuntimeValue {
+    for ::moonproof_runtime::runtime_ir::RuntimeValue {
         fn from(src: types::QualifiedShieldedCoinInfo) -> Self {
             let mut __obj: ::std::collections::BTreeMap<
                 ::std::string::String,
-                ::moonproof_runtime_ir::RuntimeValue,
+                ::moonproof_runtime::runtime_ir::RuntimeValue,
             > = ::std::collections::BTreeMap::new();
             {
                 let x: [u8; 32] = src.nonce;
                 __obj
                     .insert(
                         "nonce".to_owned(),
-                        <::moonproof_runtime_ir::RuntimeValue as ::std::convert::From<
+                        <::moonproof_runtime::runtime_ir::RuntimeValue as ::std::convert::From<
                             [u8; 32],
                         >>::from(x),
                     );
@@ -113,7 +113,7 @@ mod vault_impl {
                 __obj
                     .insert(
                         "color".to_owned(),
-                        <::moonproof_runtime_ir::RuntimeValue as ::std::convert::From<
+                        <::moonproof_runtime::runtime_ir::RuntimeValue as ::std::convert::From<
                             [u8; 32],
                         >>::from(x),
                     );
@@ -123,7 +123,7 @@ mod vault_impl {
                 __obj
                     .insert(
                         "value".to_owned(),
-                        <::moonproof_runtime_ir::RuntimeValue as ::std::convert::From<
+                        <::moonproof_runtime::runtime_ir::RuntimeValue as ::std::convert::From<
                             u128,
                         >>::from(x),
                     );
@@ -133,25 +133,25 @@ mod vault_impl {
                 __obj
                     .insert(
                         "mt_index".to_owned(),
-                        <::moonproof_runtime_ir::RuntimeValue as ::std::convert::From<
+                        <::moonproof_runtime::runtime_ir::RuntimeValue as ::std::convert::From<
                             u64,
                         >>::from(x),
                     );
             }
-            ::moonproof_runtime_ir::RuntimeValue::Object(__obj)
+            ::moonproof_runtime::runtime_ir::RuntimeValue::Object(__obj)
         }
     }
-    impl ::std::convert::TryFrom<::moonproof_runtime_ir::RuntimeValue>
+    impl ::std::convert::TryFrom<::moonproof_runtime::runtime_ir::RuntimeValue>
     for types::QualifiedShieldedCoinInfo {
-        type Error = ::moonproof_runtime_ir::value::ValueProjectionError;
+        type Error = ::moonproof_runtime::runtime_ir::value::ValueProjectionError;
         fn try_from(
-            value: ::moonproof_runtime_ir::RuntimeValue,
+            value: ::moonproof_runtime::runtime_ir::RuntimeValue,
         ) -> ::std::result::Result<Self, Self::Error> {
             let mut __obj = match value {
-                ::moonproof_runtime_ir::RuntimeValue::Object(o) => o,
+                ::moonproof_runtime::runtime_ir::RuntimeValue::Object(o) => o,
                 other => {
                     return ::std::result::Result::Err(
-                        ::moonproof_runtime_ir::value::ValueProjectionError::new(
+                        ::moonproof_runtime::runtime_ir::value::ValueProjectionError::new(
                             format!(
                                 "expected Object for `{}`, got {}",
                                 stringify!(types::QualifiedShieldedCoinInfo), other
@@ -163,91 +163,91 @@ mod vault_impl {
             };
             ::std::result::Result::Ok(types::QualifiedShieldedCoinInfo {
                 nonce: {
-                    let v: ::moonproof_runtime_ir::RuntimeValue = __obj
+                    let v: ::moonproof_runtime::runtime_ir::RuntimeValue = __obj
                         .remove("nonce")
-                        .ok_or_else(|| ::moonproof_runtime_ir::value::ValueProjectionError::new(
+                        .ok_or_else(|| ::moonproof_runtime::runtime_ir::value::ValueProjectionError::new(
                             format!(
                                 "missing struct field `{}` for `{}`", "nonce",
                                 stringify!(types::QualifiedShieldedCoinInfo)
                             ),
                         ))?;
                     <[u8; 32] as ::std::convert::TryFrom<
-                        ::moonproof_runtime_ir::RuntimeValue,
+                        ::moonproof_runtime::runtime_ir::RuntimeValue,
                     >>::try_from(v)?
                 },
                 color: {
-                    let v: ::moonproof_runtime_ir::RuntimeValue = __obj
+                    let v: ::moonproof_runtime::runtime_ir::RuntimeValue = __obj
                         .remove("color")
-                        .ok_or_else(|| ::moonproof_runtime_ir::value::ValueProjectionError::new(
+                        .ok_or_else(|| ::moonproof_runtime::runtime_ir::value::ValueProjectionError::new(
                             format!(
                                 "missing struct field `{}` for `{}`", "color",
                                 stringify!(types::QualifiedShieldedCoinInfo)
                             ),
                         ))?;
                     <[u8; 32] as ::std::convert::TryFrom<
-                        ::moonproof_runtime_ir::RuntimeValue,
+                        ::moonproof_runtime::runtime_ir::RuntimeValue,
                     >>::try_from(v)?
                 },
                 value: {
-                    let v: ::moonproof_runtime_ir::RuntimeValue = __obj
+                    let v: ::moonproof_runtime::runtime_ir::RuntimeValue = __obj
                         .remove("value")
-                        .ok_or_else(|| ::moonproof_runtime_ir::value::ValueProjectionError::new(
+                        .ok_or_else(|| ::moonproof_runtime::runtime_ir::value::ValueProjectionError::new(
                             format!(
                                 "missing struct field `{}` for `{}`", "value",
                                 stringify!(types::QualifiedShieldedCoinInfo)
                             ),
                         ))?;
                     <u128 as ::std::convert::TryFrom<
-                        ::moonproof_runtime_ir::RuntimeValue,
+                        ::moonproof_runtime::runtime_ir::RuntimeValue,
                     >>::try_from(v)?
                 },
                 mt_index: {
-                    let v: ::moonproof_runtime_ir::RuntimeValue = __obj
+                    let v: ::moonproof_runtime::runtime_ir::RuntimeValue = __obj
                         .remove("mt_index")
-                        .ok_or_else(|| ::moonproof_runtime_ir::value::ValueProjectionError::new(
+                        .ok_or_else(|| ::moonproof_runtime::runtime_ir::value::ValueProjectionError::new(
                             format!(
                                 "missing struct field `{}` for `{}`", "mt_index",
                                 stringify!(types::QualifiedShieldedCoinInfo)
                             ),
                         ))?;
                     <u64 as ::std::convert::TryFrom<
-                        ::moonproof_runtime_ir::RuntimeValue,
+                        ::moonproof_runtime::runtime_ir::RuntimeValue,
                     >>::try_from(v)?
                 },
             })
         }
     }
     impl ::std::convert::From<types::ZswapCoinPublicKey>
-    for ::moonproof_runtime_ir::RuntimeValue {
+    for ::moonproof_runtime::runtime_ir::RuntimeValue {
         fn from(src: types::ZswapCoinPublicKey) -> Self {
             let mut __obj: ::std::collections::BTreeMap<
                 ::std::string::String,
-                ::moonproof_runtime_ir::RuntimeValue,
+                ::moonproof_runtime::runtime_ir::RuntimeValue,
             > = ::std::collections::BTreeMap::new();
             {
                 let x: [u8; 32] = src.bytes;
                 __obj
                     .insert(
                         "bytes".to_owned(),
-                        <::moonproof_runtime_ir::RuntimeValue as ::std::convert::From<
+                        <::moonproof_runtime::runtime_ir::RuntimeValue as ::std::convert::From<
                             [u8; 32],
                         >>::from(x),
                     );
             }
-            ::moonproof_runtime_ir::RuntimeValue::Object(__obj)
+            ::moonproof_runtime::runtime_ir::RuntimeValue::Object(__obj)
         }
     }
-    impl ::std::convert::TryFrom<::moonproof_runtime_ir::RuntimeValue>
+    impl ::std::convert::TryFrom<::moonproof_runtime::runtime_ir::RuntimeValue>
     for types::ZswapCoinPublicKey {
-        type Error = ::moonproof_runtime_ir::value::ValueProjectionError;
+        type Error = ::moonproof_runtime::runtime_ir::value::ValueProjectionError;
         fn try_from(
-            value: ::moonproof_runtime_ir::RuntimeValue,
+            value: ::moonproof_runtime::runtime_ir::RuntimeValue,
         ) -> ::std::result::Result<Self, Self::Error> {
             let mut __obj = match value {
-                ::moonproof_runtime_ir::RuntimeValue::Object(o) => o,
+                ::moonproof_runtime::runtime_ir::RuntimeValue::Object(o) => o,
                 other => {
                     return ::std::result::Result::Err(
-                        ::moonproof_runtime_ir::value::ValueProjectionError::new(
+                        ::moonproof_runtime::runtime_ir::value::ValueProjectionError::new(
                             format!(
                                 "expected Object for `{}`, got {}",
                                 stringify!(types::ZswapCoinPublicKey), other.type_label()
@@ -258,34 +258,34 @@ mod vault_impl {
             };
             ::std::result::Result::Ok(types::ZswapCoinPublicKey {
                 bytes: {
-                    let v: ::moonproof_runtime_ir::RuntimeValue = __obj
+                    let v: ::moonproof_runtime::runtime_ir::RuntimeValue = __obj
                         .remove("bytes")
-                        .ok_or_else(|| ::moonproof_runtime_ir::value::ValueProjectionError::new(
+                        .ok_or_else(|| ::moonproof_runtime::runtime_ir::value::ValueProjectionError::new(
                             format!(
                                 "missing struct field `{}` for `{}`", "bytes",
                                 stringify!(types::ZswapCoinPublicKey)
                             ),
                         ))?;
                     <[u8; 32] as ::std::convert::TryFrom<
-                        ::moonproof_runtime_ir::RuntimeValue,
+                        ::moonproof_runtime::runtime_ir::RuntimeValue,
                     >>::try_from(v)?
                 },
             })
         }
     }
     impl ::std::convert::From<types::ShieldedCoinInfo>
-    for ::moonproof_runtime_ir::RuntimeValue {
+    for ::moonproof_runtime::runtime_ir::RuntimeValue {
         fn from(src: types::ShieldedCoinInfo) -> Self {
             let mut __obj: ::std::collections::BTreeMap<
                 ::std::string::String,
-                ::moonproof_runtime_ir::RuntimeValue,
+                ::moonproof_runtime::runtime_ir::RuntimeValue,
             > = ::std::collections::BTreeMap::new();
             {
                 let x: [u8; 32] = src.nonce;
                 __obj
                     .insert(
                         "nonce".to_owned(),
-                        <::moonproof_runtime_ir::RuntimeValue as ::std::convert::From<
+                        <::moonproof_runtime::runtime_ir::RuntimeValue as ::std::convert::From<
                             [u8; 32],
                         >>::from(x),
                     );
@@ -295,7 +295,7 @@ mod vault_impl {
                 __obj
                     .insert(
                         "color".to_owned(),
-                        <::moonproof_runtime_ir::RuntimeValue as ::std::convert::From<
+                        <::moonproof_runtime::runtime_ir::RuntimeValue as ::std::convert::From<
                             [u8; 32],
                         >>::from(x),
                     );
@@ -305,25 +305,25 @@ mod vault_impl {
                 __obj
                     .insert(
                         "value".to_owned(),
-                        <::moonproof_runtime_ir::RuntimeValue as ::std::convert::From<
+                        <::moonproof_runtime::runtime_ir::RuntimeValue as ::std::convert::From<
                             u128,
                         >>::from(x),
                     );
             }
-            ::moonproof_runtime_ir::RuntimeValue::Object(__obj)
+            ::moonproof_runtime::runtime_ir::RuntimeValue::Object(__obj)
         }
     }
-    impl ::std::convert::TryFrom<::moonproof_runtime_ir::RuntimeValue>
+    impl ::std::convert::TryFrom<::moonproof_runtime::runtime_ir::RuntimeValue>
     for types::ShieldedCoinInfo {
-        type Error = ::moonproof_runtime_ir::value::ValueProjectionError;
+        type Error = ::moonproof_runtime::runtime_ir::value::ValueProjectionError;
         fn try_from(
-            value: ::moonproof_runtime_ir::RuntimeValue,
+            value: ::moonproof_runtime::runtime_ir::RuntimeValue,
         ) -> ::std::result::Result<Self, Self::Error> {
             let mut __obj = match value {
-                ::moonproof_runtime_ir::RuntimeValue::Object(o) => o,
+                ::moonproof_runtime::runtime_ir::RuntimeValue::Object(o) => o,
                 other => {
                     return ::std::result::Result::Err(
-                        ::moonproof_runtime_ir::value::ValueProjectionError::new(
+                        ::moonproof_runtime::runtime_ir::value::ValueProjectionError::new(
                             format!(
                                 "expected Object for `{}`, got {}",
                                 stringify!(types::ShieldedCoinInfo), other.type_label()
@@ -334,59 +334,60 @@ mod vault_impl {
             };
             ::std::result::Result::Ok(types::ShieldedCoinInfo {
                 nonce: {
-                    let v: ::moonproof_runtime_ir::RuntimeValue = __obj
+                    let v: ::moonproof_runtime::runtime_ir::RuntimeValue = __obj
                         .remove("nonce")
-                        .ok_or_else(|| ::moonproof_runtime_ir::value::ValueProjectionError::new(
+                        .ok_or_else(|| ::moonproof_runtime::runtime_ir::value::ValueProjectionError::new(
                             format!(
                                 "missing struct field `{}` for `{}`", "nonce",
                                 stringify!(types::ShieldedCoinInfo)
                             ),
                         ))?;
                     <[u8; 32] as ::std::convert::TryFrom<
-                        ::moonproof_runtime_ir::RuntimeValue,
+                        ::moonproof_runtime::runtime_ir::RuntimeValue,
                     >>::try_from(v)?
                 },
                 color: {
-                    let v: ::moonproof_runtime_ir::RuntimeValue = __obj
+                    let v: ::moonproof_runtime::runtime_ir::RuntimeValue = __obj
                         .remove("color")
-                        .ok_or_else(|| ::moonproof_runtime_ir::value::ValueProjectionError::new(
+                        .ok_or_else(|| ::moonproof_runtime::runtime_ir::value::ValueProjectionError::new(
                             format!(
                                 "missing struct field `{}` for `{}`", "color",
                                 stringify!(types::ShieldedCoinInfo)
                             ),
                         ))?;
                     <[u8; 32] as ::std::convert::TryFrom<
-                        ::moonproof_runtime_ir::RuntimeValue,
+                        ::moonproof_runtime::runtime_ir::RuntimeValue,
                     >>::try_from(v)?
                 },
                 value: {
-                    let v: ::moonproof_runtime_ir::RuntimeValue = __obj
+                    let v: ::moonproof_runtime::runtime_ir::RuntimeValue = __obj
                         .remove("value")
-                        .ok_or_else(|| ::moonproof_runtime_ir::value::ValueProjectionError::new(
+                        .ok_or_else(|| ::moonproof_runtime::runtime_ir::value::ValueProjectionError::new(
                             format!(
                                 "missing struct field `{}` for `{}`", "value",
                                 stringify!(types::ShieldedCoinInfo)
                             ),
                         ))?;
                     <u128 as ::std::convert::TryFrom<
-                        ::moonproof_runtime_ir::RuntimeValue,
+                        ::moonproof_runtime::runtime_ir::RuntimeValue,
                     >>::try_from(v)?
                 },
             })
         }
     }
-    impl ::std::convert::From<types::Maybe> for ::moonproof_runtime_ir::RuntimeValue {
+    impl ::std::convert::From<types::Maybe>
+    for ::moonproof_runtime::runtime_ir::RuntimeValue {
         fn from(src: types::Maybe) -> Self {
             let mut __obj: ::std::collections::BTreeMap<
                 ::std::string::String,
-                ::moonproof_runtime_ir::RuntimeValue,
+                ::moonproof_runtime::runtime_ir::RuntimeValue,
             > = ::std::collections::BTreeMap::new();
             {
                 let x: bool = src.is_some;
                 __obj
                     .insert(
                         "is_some".to_owned(),
-                        <::moonproof_runtime_ir::RuntimeValue as ::std::convert::From<
+                        <::moonproof_runtime::runtime_ir::RuntimeValue as ::std::convert::From<
                             bool,
                         >>::from(x),
                     );
@@ -396,24 +397,25 @@ mod vault_impl {
                 __obj
                     .insert(
                         "value".to_owned(),
-                        <::moonproof_runtime_ir::RuntimeValue as ::std::convert::From<
+                        <::moonproof_runtime::runtime_ir::RuntimeValue as ::std::convert::From<
                             types::ShieldedCoinInfo,
                         >>::from(x),
                     );
             }
-            ::moonproof_runtime_ir::RuntimeValue::Object(__obj)
+            ::moonproof_runtime::runtime_ir::RuntimeValue::Object(__obj)
         }
     }
-    impl ::std::convert::TryFrom<::moonproof_runtime_ir::RuntimeValue> for types::Maybe {
-        type Error = ::moonproof_runtime_ir::value::ValueProjectionError;
+    impl ::std::convert::TryFrom<::moonproof_runtime::runtime_ir::RuntimeValue>
+    for types::Maybe {
+        type Error = ::moonproof_runtime::runtime_ir::value::ValueProjectionError;
         fn try_from(
-            value: ::moonproof_runtime_ir::RuntimeValue,
+            value: ::moonproof_runtime::runtime_ir::RuntimeValue,
         ) -> ::std::result::Result<Self, Self::Error> {
             let mut __obj = match value {
-                ::moonproof_runtime_ir::RuntimeValue::Object(o) => o,
+                ::moonproof_runtime::runtime_ir::RuntimeValue::Object(o) => o,
                 other => {
                     return ::std::result::Result::Err(
-                        ::moonproof_runtime_ir::value::ValueProjectionError::new(
+                        ::moonproof_runtime::runtime_ir::value::ValueProjectionError::new(
                             format!(
                                 "expected Object for `{}`, got {}",
                                 stringify!(types::Maybe), other.type_label()
@@ -424,47 +426,47 @@ mod vault_impl {
             };
             ::std::result::Result::Ok(types::Maybe {
                 is_some: {
-                    let v: ::moonproof_runtime_ir::RuntimeValue = __obj
+                    let v: ::moonproof_runtime::runtime_ir::RuntimeValue = __obj
                         .remove("is_some")
-                        .ok_or_else(|| ::moonproof_runtime_ir::value::ValueProjectionError::new(
+                        .ok_or_else(|| ::moonproof_runtime::runtime_ir::value::ValueProjectionError::new(
                             format!(
                                 "missing struct field `{}` for `{}`", "is_some",
                                 stringify!(types::Maybe)
                             ),
                         ))?;
                     <bool as ::std::convert::TryFrom<
-                        ::moonproof_runtime_ir::RuntimeValue,
+                        ::moonproof_runtime::runtime_ir::RuntimeValue,
                     >>::try_from(v)?
                 },
                 value: {
-                    let v: ::moonproof_runtime_ir::RuntimeValue = __obj
+                    let v: ::moonproof_runtime::runtime_ir::RuntimeValue = __obj
                         .remove("value")
-                        .ok_or_else(|| ::moonproof_runtime_ir::value::ValueProjectionError::new(
+                        .ok_or_else(|| ::moonproof_runtime::runtime_ir::value::ValueProjectionError::new(
                             format!(
                                 "missing struct field `{}` for `{}`", "value",
                                 stringify!(types::Maybe)
                             ),
                         ))?;
                     <types::ShieldedCoinInfo as ::std::convert::TryFrom<
-                        ::moonproof_runtime_ir::RuntimeValue,
+                        ::moonproof_runtime::runtime_ir::RuntimeValue,
                     >>::try_from(v)?
                 },
             })
         }
     }
     impl ::std::convert::From<types::ShieldedSendResult>
-    for ::moonproof_runtime_ir::RuntimeValue {
+    for ::moonproof_runtime::runtime_ir::RuntimeValue {
         fn from(src: types::ShieldedSendResult) -> Self {
             let mut __obj: ::std::collections::BTreeMap<
                 ::std::string::String,
-                ::moonproof_runtime_ir::RuntimeValue,
+                ::moonproof_runtime::runtime_ir::RuntimeValue,
             > = ::std::collections::BTreeMap::new();
             {
                 let x: types::Maybe = src.change;
                 __obj
                     .insert(
                         "change".to_owned(),
-                        <::moonproof_runtime_ir::RuntimeValue as ::std::convert::From<
+                        <::moonproof_runtime::runtime_ir::RuntimeValue as ::std::convert::From<
                             types::Maybe,
                         >>::from(x),
                     );
@@ -474,25 +476,25 @@ mod vault_impl {
                 __obj
                     .insert(
                         "sent".to_owned(),
-                        <::moonproof_runtime_ir::RuntimeValue as ::std::convert::From<
+                        <::moonproof_runtime::runtime_ir::RuntimeValue as ::std::convert::From<
                             types::ShieldedCoinInfo,
                         >>::from(x),
                     );
             }
-            ::moonproof_runtime_ir::RuntimeValue::Object(__obj)
+            ::moonproof_runtime::runtime_ir::RuntimeValue::Object(__obj)
         }
     }
-    impl ::std::convert::TryFrom<::moonproof_runtime_ir::RuntimeValue>
+    impl ::std::convert::TryFrom<::moonproof_runtime::runtime_ir::RuntimeValue>
     for types::ShieldedSendResult {
-        type Error = ::moonproof_runtime_ir::value::ValueProjectionError;
+        type Error = ::moonproof_runtime::runtime_ir::value::ValueProjectionError;
         fn try_from(
-            value: ::moonproof_runtime_ir::RuntimeValue,
+            value: ::moonproof_runtime::runtime_ir::RuntimeValue,
         ) -> ::std::result::Result<Self, Self::Error> {
             let mut __obj = match value {
-                ::moonproof_runtime_ir::RuntimeValue::Object(o) => o,
+                ::moonproof_runtime::runtime_ir::RuntimeValue::Object(o) => o,
                 other => {
                     return ::std::result::Result::Err(
-                        ::moonproof_runtime_ir::value::ValueProjectionError::new(
+                        ::moonproof_runtime::runtime_ir::value::ValueProjectionError::new(
                             format!(
                                 "expected Object for `{}`, got {}",
                                 stringify!(types::ShieldedSendResult), other.type_label()
@@ -503,65 +505,65 @@ mod vault_impl {
             };
             ::std::result::Result::Ok(types::ShieldedSendResult {
                 change: {
-                    let v: ::moonproof_runtime_ir::RuntimeValue = __obj
+                    let v: ::moonproof_runtime::runtime_ir::RuntimeValue = __obj
                         .remove("change")
-                        .ok_or_else(|| ::moonproof_runtime_ir::value::ValueProjectionError::new(
+                        .ok_or_else(|| ::moonproof_runtime::runtime_ir::value::ValueProjectionError::new(
                             format!(
                                 "missing struct field `{}` for `{}`", "change",
                                 stringify!(types::ShieldedSendResult)
                             ),
                         ))?;
                     <types::Maybe as ::std::convert::TryFrom<
-                        ::moonproof_runtime_ir::RuntimeValue,
+                        ::moonproof_runtime::runtime_ir::RuntimeValue,
                     >>::try_from(v)?
                 },
                 sent: {
-                    let v: ::moonproof_runtime_ir::RuntimeValue = __obj
+                    let v: ::moonproof_runtime::runtime_ir::RuntimeValue = __obj
                         .remove("sent")
-                        .ok_or_else(|| ::moonproof_runtime_ir::value::ValueProjectionError::new(
+                        .ok_or_else(|| ::moonproof_runtime::runtime_ir::value::ValueProjectionError::new(
                             format!(
                                 "missing struct field `{}` for `{}`", "sent",
                                 stringify!(types::ShieldedSendResult)
                             ),
                         ))?;
                     <types::ShieldedCoinInfo as ::std::convert::TryFrom<
-                        ::moonproof_runtime_ir::RuntimeValue,
+                        ::moonproof_runtime::runtime_ir::RuntimeValue,
                     >>::try_from(v)?
                 },
             })
         }
     }
     impl ::std::convert::From<types::ContractAddress>
-    for ::moonproof_runtime_ir::RuntimeValue {
+    for ::moonproof_runtime::runtime_ir::RuntimeValue {
         fn from(src: types::ContractAddress) -> Self {
             let mut __obj: ::std::collections::BTreeMap<
                 ::std::string::String,
-                ::moonproof_runtime_ir::RuntimeValue,
+                ::moonproof_runtime::runtime_ir::RuntimeValue,
             > = ::std::collections::BTreeMap::new();
             {
                 let x: [u8; 32] = src.bytes;
                 __obj
                     .insert(
                         "bytes".to_owned(),
-                        <::moonproof_runtime_ir::RuntimeValue as ::std::convert::From<
+                        <::moonproof_runtime::runtime_ir::RuntimeValue as ::std::convert::From<
                             [u8; 32],
                         >>::from(x),
                     );
             }
-            ::moonproof_runtime_ir::RuntimeValue::Object(__obj)
+            ::moonproof_runtime::runtime_ir::RuntimeValue::Object(__obj)
         }
     }
-    impl ::std::convert::TryFrom<::moonproof_runtime_ir::RuntimeValue>
+    impl ::std::convert::TryFrom<::moonproof_runtime::runtime_ir::RuntimeValue>
     for types::ContractAddress {
-        type Error = ::moonproof_runtime_ir::value::ValueProjectionError;
+        type Error = ::moonproof_runtime::runtime_ir::value::ValueProjectionError;
         fn try_from(
-            value: ::moonproof_runtime_ir::RuntimeValue,
+            value: ::moonproof_runtime::runtime_ir::RuntimeValue,
         ) -> ::std::result::Result<Self, Self::Error> {
             let mut __obj = match value {
-                ::moonproof_runtime_ir::RuntimeValue::Object(o) => o,
+                ::moonproof_runtime::runtime_ir::RuntimeValue::Object(o) => o,
                 other => {
                     return ::std::result::Result::Err(
-                        ::moonproof_runtime_ir::value::ValueProjectionError::new(
+                        ::moonproof_runtime::runtime_ir::value::ValueProjectionError::new(
                             format!(
                                 "expected Object for `{}`, got {}",
                                 stringify!(types::ContractAddress), other.type_label()
@@ -572,33 +574,34 @@ mod vault_impl {
             };
             ::std::result::Result::Ok(types::ContractAddress {
                 bytes: {
-                    let v: ::moonproof_runtime_ir::RuntimeValue = __obj
+                    let v: ::moonproof_runtime::runtime_ir::RuntimeValue = __obj
                         .remove("bytes")
-                        .ok_or_else(|| ::moonproof_runtime_ir::value::ValueProjectionError::new(
+                        .ok_or_else(|| ::moonproof_runtime::runtime_ir::value::ValueProjectionError::new(
                             format!(
                                 "missing struct field `{}` for `{}`", "bytes",
                                 stringify!(types::ContractAddress)
                             ),
                         ))?;
                     <[u8; 32] as ::std::convert::TryFrom<
-                        ::moonproof_runtime_ir::RuntimeValue,
+                        ::moonproof_runtime::runtime_ir::RuntimeValue,
                     >>::try_from(v)?
                 },
             })
         }
     }
-    impl ::std::convert::From<types::Either> for ::moonproof_runtime_ir::RuntimeValue {
+    impl ::std::convert::From<types::Either>
+    for ::moonproof_runtime::runtime_ir::RuntimeValue {
         fn from(src: types::Either) -> Self {
             let mut __obj: ::std::collections::BTreeMap<
                 ::std::string::String,
-                ::moonproof_runtime_ir::RuntimeValue,
+                ::moonproof_runtime::runtime_ir::RuntimeValue,
             > = ::std::collections::BTreeMap::new();
             {
                 let x: bool = src.is_left;
                 __obj
                     .insert(
                         "is_left".to_owned(),
-                        <::moonproof_runtime_ir::RuntimeValue as ::std::convert::From<
+                        <::moonproof_runtime::runtime_ir::RuntimeValue as ::std::convert::From<
                             bool,
                         >>::from(x),
                     );
@@ -608,7 +611,7 @@ mod vault_impl {
                 __obj
                     .insert(
                         "left".to_owned(),
-                        <::moonproof_runtime_ir::RuntimeValue as ::std::convert::From<
+                        <::moonproof_runtime::runtime_ir::RuntimeValue as ::std::convert::From<
                             types::ZswapCoinPublicKey,
                         >>::from(x),
                     );
@@ -618,25 +621,25 @@ mod vault_impl {
                 __obj
                     .insert(
                         "right".to_owned(),
-                        <::moonproof_runtime_ir::RuntimeValue as ::std::convert::From<
+                        <::moonproof_runtime::runtime_ir::RuntimeValue as ::std::convert::From<
                             types::ContractAddress,
                         >>::from(x),
                     );
             }
-            ::moonproof_runtime_ir::RuntimeValue::Object(__obj)
+            ::moonproof_runtime::runtime_ir::RuntimeValue::Object(__obj)
         }
     }
-    impl ::std::convert::TryFrom<::moonproof_runtime_ir::RuntimeValue>
+    impl ::std::convert::TryFrom<::moonproof_runtime::runtime_ir::RuntimeValue>
     for types::Either {
-        type Error = ::moonproof_runtime_ir::value::ValueProjectionError;
+        type Error = ::moonproof_runtime::runtime_ir::value::ValueProjectionError;
         fn try_from(
-            value: ::moonproof_runtime_ir::RuntimeValue,
+            value: ::moonproof_runtime::runtime_ir::RuntimeValue,
         ) -> ::std::result::Result<Self, Self::Error> {
             let mut __obj = match value {
-                ::moonproof_runtime_ir::RuntimeValue::Object(o) => o,
+                ::moonproof_runtime::runtime_ir::RuntimeValue::Object(o) => o,
                 other => {
                     return ::std::result::Result::Err(
-                        ::moonproof_runtime_ir::value::ValueProjectionError::new(
+                        ::moonproof_runtime::runtime_ir::value::ValueProjectionError::new(
                             format!(
                                 "expected Object for `{}`, got {}",
                                 stringify!(types::Either), other.type_label()
@@ -647,60 +650,60 @@ mod vault_impl {
             };
             ::std::result::Result::Ok(types::Either {
                 is_left: {
-                    let v: ::moonproof_runtime_ir::RuntimeValue = __obj
+                    let v: ::moonproof_runtime::runtime_ir::RuntimeValue = __obj
                         .remove("is_left")
-                        .ok_or_else(|| ::moonproof_runtime_ir::value::ValueProjectionError::new(
+                        .ok_or_else(|| ::moonproof_runtime::runtime_ir::value::ValueProjectionError::new(
                             format!(
                                 "missing struct field `{}` for `{}`", "is_left",
                                 stringify!(types::Either)
                             ),
                         ))?;
                     <bool as ::std::convert::TryFrom<
-                        ::moonproof_runtime_ir::RuntimeValue,
+                        ::moonproof_runtime::runtime_ir::RuntimeValue,
                     >>::try_from(v)?
                 },
                 left: {
-                    let v: ::moonproof_runtime_ir::RuntimeValue = __obj
+                    let v: ::moonproof_runtime::runtime_ir::RuntimeValue = __obj
                         .remove("left")
-                        .ok_or_else(|| ::moonproof_runtime_ir::value::ValueProjectionError::new(
+                        .ok_or_else(|| ::moonproof_runtime::runtime_ir::value::ValueProjectionError::new(
                             format!(
                                 "missing struct field `{}` for `{}`", "left",
                                 stringify!(types::Either)
                             ),
                         ))?;
                     <types::ZswapCoinPublicKey as ::std::convert::TryFrom<
-                        ::moonproof_runtime_ir::RuntimeValue,
+                        ::moonproof_runtime::runtime_ir::RuntimeValue,
                     >>::try_from(v)?
                 },
                 right: {
-                    let v: ::moonproof_runtime_ir::RuntimeValue = __obj
+                    let v: ::moonproof_runtime::runtime_ir::RuntimeValue = __obj
                         .remove("right")
-                        .ok_or_else(|| ::moonproof_runtime_ir::value::ValueProjectionError::new(
+                        .ok_or_else(|| ::moonproof_runtime::runtime_ir::value::ValueProjectionError::new(
                             format!(
                                 "missing struct field `{}` for `{}`", "right",
                                 stringify!(types::Either)
                             ),
                         ))?;
                     <types::ContractAddress as ::std::convert::TryFrom<
-                        ::moonproof_runtime_ir::RuntimeValue,
+                        ::moonproof_runtime::runtime_ir::RuntimeValue,
                     >>::try_from(v)?
                 },
             })
         }
     }
     impl ::std::convert::From<types::CoinPreimage>
-    for ::moonproof_runtime_ir::RuntimeValue {
+    for ::moonproof_runtime::runtime_ir::RuntimeValue {
         fn from(src: types::CoinPreimage) -> Self {
             let mut __obj: ::std::collections::BTreeMap<
                 ::std::string::String,
-                ::moonproof_runtime_ir::RuntimeValue,
+                ::moonproof_runtime::runtime_ir::RuntimeValue,
             > = ::std::collections::BTreeMap::new();
             {
                 let x: [u8; 21] = src.domain_sep;
                 __obj
                     .insert(
                         "domain_sep".to_owned(),
-                        <::moonproof_runtime_ir::RuntimeValue as ::std::convert::From<
+                        <::moonproof_runtime::runtime_ir::RuntimeValue as ::std::convert::From<
                             [u8; 21],
                         >>::from(x),
                     );
@@ -710,7 +713,7 @@ mod vault_impl {
                 __obj
                     .insert(
                         "info".to_owned(),
-                        <::moonproof_runtime_ir::RuntimeValue as ::std::convert::From<
+                        <::moonproof_runtime::runtime_ir::RuntimeValue as ::std::convert::From<
                             types::ShieldedCoinInfo,
                         >>::from(x),
                     );
@@ -720,7 +723,7 @@ mod vault_impl {
                 __obj
                     .insert(
                         "dataType".to_owned(),
-                        <::moonproof_runtime_ir::RuntimeValue as ::std::convert::From<
+                        <::moonproof_runtime::runtime_ir::RuntimeValue as ::std::convert::From<
                             bool,
                         >>::from(x),
                     );
@@ -730,25 +733,25 @@ mod vault_impl {
                 __obj
                     .insert(
                         "data".to_owned(),
-                        <::moonproof_runtime_ir::RuntimeValue as ::std::convert::From<
+                        <::moonproof_runtime::runtime_ir::RuntimeValue as ::std::convert::From<
                             [u8; 32],
                         >>::from(x),
                     );
             }
-            ::moonproof_runtime_ir::RuntimeValue::Object(__obj)
+            ::moonproof_runtime::runtime_ir::RuntimeValue::Object(__obj)
         }
     }
-    impl ::std::convert::TryFrom<::moonproof_runtime_ir::RuntimeValue>
+    impl ::std::convert::TryFrom<::moonproof_runtime::runtime_ir::RuntimeValue>
     for types::CoinPreimage {
-        type Error = ::moonproof_runtime_ir::value::ValueProjectionError;
+        type Error = ::moonproof_runtime::runtime_ir::value::ValueProjectionError;
         fn try_from(
-            value: ::moonproof_runtime_ir::RuntimeValue,
+            value: ::moonproof_runtime::runtime_ir::RuntimeValue,
         ) -> ::std::result::Result<Self, Self::Error> {
             let mut __obj = match value {
-                ::moonproof_runtime_ir::RuntimeValue::Object(o) => o,
+                ::moonproof_runtime::runtime_ir::RuntimeValue::Object(o) => o,
                 other => {
                     return ::std::result::Result::Err(
-                        ::moonproof_runtime_ir::value::ValueProjectionError::new(
+                        ::moonproof_runtime::runtime_ir::value::ValueProjectionError::new(
                             format!(
                                 "expected Object for `{}`, got {}",
                                 stringify!(types::CoinPreimage), other.type_label()
@@ -759,73 +762,73 @@ mod vault_impl {
             };
             ::std::result::Result::Ok(types::CoinPreimage {
                 domain_sep: {
-                    let v: ::moonproof_runtime_ir::RuntimeValue = __obj
+                    let v: ::moonproof_runtime::runtime_ir::RuntimeValue = __obj
                         .remove("domain_sep")
-                        .ok_or_else(|| ::moonproof_runtime_ir::value::ValueProjectionError::new(
+                        .ok_or_else(|| ::moonproof_runtime::runtime_ir::value::ValueProjectionError::new(
                             format!(
                                 "missing struct field `{}` for `{}`", "domain_sep",
                                 stringify!(types::CoinPreimage)
                             ),
                         ))?;
                     <[u8; 21] as ::std::convert::TryFrom<
-                        ::moonproof_runtime_ir::RuntimeValue,
+                        ::moonproof_runtime::runtime_ir::RuntimeValue,
                     >>::try_from(v)?
                 },
                 info: {
-                    let v: ::moonproof_runtime_ir::RuntimeValue = __obj
+                    let v: ::moonproof_runtime::runtime_ir::RuntimeValue = __obj
                         .remove("info")
-                        .ok_or_else(|| ::moonproof_runtime_ir::value::ValueProjectionError::new(
+                        .ok_or_else(|| ::moonproof_runtime::runtime_ir::value::ValueProjectionError::new(
                             format!(
                                 "missing struct field `{}` for `{}`", "info",
                                 stringify!(types::CoinPreimage)
                             ),
                         ))?;
                     <types::ShieldedCoinInfo as ::std::convert::TryFrom<
-                        ::moonproof_runtime_ir::RuntimeValue,
+                        ::moonproof_runtime::runtime_ir::RuntimeValue,
                     >>::try_from(v)?
                 },
                 dataType: {
-                    let v: ::moonproof_runtime_ir::RuntimeValue = __obj
+                    let v: ::moonproof_runtime::runtime_ir::RuntimeValue = __obj
                         .remove("dataType")
-                        .ok_or_else(|| ::moonproof_runtime_ir::value::ValueProjectionError::new(
+                        .ok_or_else(|| ::moonproof_runtime::runtime_ir::value::ValueProjectionError::new(
                             format!(
                                 "missing struct field `{}` for `{}`", "dataType",
                                 stringify!(types::CoinPreimage)
                             ),
                         ))?;
                     <bool as ::std::convert::TryFrom<
-                        ::moonproof_runtime_ir::RuntimeValue,
+                        ::moonproof_runtime::runtime_ir::RuntimeValue,
                     >>::try_from(v)?
                 },
                 data: {
-                    let v: ::moonproof_runtime_ir::RuntimeValue = __obj
+                    let v: ::moonproof_runtime::runtime_ir::RuntimeValue = __obj
                         .remove("data")
-                        .ok_or_else(|| ::moonproof_runtime_ir::value::ValueProjectionError::new(
+                        .ok_or_else(|| ::moonproof_runtime::runtime_ir::value::ValueProjectionError::new(
                             format!(
                                 "missing struct field `{}` for `{}`", "data",
                                 stringify!(types::CoinPreimage)
                             ),
                         ))?;
                     <[u8; 32] as ::std::convert::TryFrom<
-                        ::moonproof_runtime_ir::RuntimeValue,
+                        ::moonproof_runtime::runtime_ir::RuntimeValue,
                     >>::try_from(v)?
                 },
             })
         }
     }
     impl ::std::convert::From<types::Either_d15>
-    for ::moonproof_runtime_ir::RuntimeValue {
+    for ::moonproof_runtime::runtime_ir::RuntimeValue {
         fn from(src: types::Either_d15) -> Self {
             let mut __obj: ::std::collections::BTreeMap<
                 ::std::string::String,
-                ::moonproof_runtime_ir::RuntimeValue,
+                ::moonproof_runtime::runtime_ir::RuntimeValue,
             > = ::std::collections::BTreeMap::new();
             {
                 let x: bool = src.is_left;
                 __obj
                     .insert(
                         "is_left".to_owned(),
-                        <::moonproof_runtime_ir::RuntimeValue as ::std::convert::From<
+                        <::moonproof_runtime::runtime_ir::RuntimeValue as ::std::convert::From<
                             bool,
                         >>::from(x),
                     );
@@ -835,7 +838,7 @@ mod vault_impl {
                 __obj
                     .insert(
                         "left".to_owned(),
-                        <::moonproof_runtime_ir::RuntimeValue as ::std::convert::From<
+                        <::moonproof_runtime::runtime_ir::RuntimeValue as ::std::convert::From<
                             [u8; 32],
                         >>::from(x),
                     );
@@ -845,25 +848,25 @@ mod vault_impl {
                 __obj
                     .insert(
                         "right".to_owned(),
-                        <::moonproof_runtime_ir::RuntimeValue as ::std::convert::From<
+                        <::moonproof_runtime::runtime_ir::RuntimeValue as ::std::convert::From<
                             [u8; 32],
                         >>::from(x),
                     );
             }
-            ::moonproof_runtime_ir::RuntimeValue::Object(__obj)
+            ::moonproof_runtime::runtime_ir::RuntimeValue::Object(__obj)
         }
     }
-    impl ::std::convert::TryFrom<::moonproof_runtime_ir::RuntimeValue>
+    impl ::std::convert::TryFrom<::moonproof_runtime::runtime_ir::RuntimeValue>
     for types::Either_d15 {
-        type Error = ::moonproof_runtime_ir::value::ValueProjectionError;
+        type Error = ::moonproof_runtime::runtime_ir::value::ValueProjectionError;
         fn try_from(
-            value: ::moonproof_runtime_ir::RuntimeValue,
+            value: ::moonproof_runtime::runtime_ir::RuntimeValue,
         ) -> ::std::result::Result<Self, Self::Error> {
             let mut __obj = match value {
-                ::moonproof_runtime_ir::RuntimeValue::Object(o) => o,
+                ::moonproof_runtime::runtime_ir::RuntimeValue::Object(o) => o,
                 other => {
                     return ::std::result::Result::Err(
-                        ::moonproof_runtime_ir::value::ValueProjectionError::new(
+                        ::moonproof_runtime::runtime_ir::value::ValueProjectionError::new(
                             format!(
                                 "expected Object for `{}`, got {}",
                                 stringify!(types::Either_d15), other.type_label()
@@ -874,42 +877,42 @@ mod vault_impl {
             };
             ::std::result::Result::Ok(types::Either_d15 {
                 is_left: {
-                    let v: ::moonproof_runtime_ir::RuntimeValue = __obj
+                    let v: ::moonproof_runtime::runtime_ir::RuntimeValue = __obj
                         .remove("is_left")
-                        .ok_or_else(|| ::moonproof_runtime_ir::value::ValueProjectionError::new(
+                        .ok_or_else(|| ::moonproof_runtime::runtime_ir::value::ValueProjectionError::new(
                             format!(
                                 "missing struct field `{}` for `{}`", "is_left",
                                 stringify!(types::Either_d15)
                             ),
                         ))?;
                     <bool as ::std::convert::TryFrom<
-                        ::moonproof_runtime_ir::RuntimeValue,
+                        ::moonproof_runtime::runtime_ir::RuntimeValue,
                     >>::try_from(v)?
                 },
                 left: {
-                    let v: ::moonproof_runtime_ir::RuntimeValue = __obj
+                    let v: ::moonproof_runtime::runtime_ir::RuntimeValue = __obj
                         .remove("left")
-                        .ok_or_else(|| ::moonproof_runtime_ir::value::ValueProjectionError::new(
+                        .ok_or_else(|| ::moonproof_runtime::runtime_ir::value::ValueProjectionError::new(
                             format!(
                                 "missing struct field `{}` for `{}`", "left",
                                 stringify!(types::Either_d15)
                             ),
                         ))?;
                     <[u8; 32] as ::std::convert::TryFrom<
-                        ::moonproof_runtime_ir::RuntimeValue,
+                        ::moonproof_runtime::runtime_ir::RuntimeValue,
                     >>::try_from(v)?
                 },
                 right: {
-                    let v: ::moonproof_runtime_ir::RuntimeValue = __obj
+                    let v: ::moonproof_runtime::runtime_ir::RuntimeValue = __obj
                         .remove("right")
-                        .ok_or_else(|| ::moonproof_runtime_ir::value::ValueProjectionError::new(
+                        .ok_or_else(|| ::moonproof_runtime::runtime_ir::value::ValueProjectionError::new(
                             format!(
                                 "missing struct field `{}` for `{}`", "right",
                                 stringify!(types::Either_d15)
                             ),
                         ))?;
                     <[u8; 32] as ::std::convert::TryFrom<
-                        ::moonproof_runtime_ir::RuntimeValue,
+                        ::moonproof_runtime::runtime_ir::RuntimeValue,
                     >>::try_from(v)?
                 },
             })
@@ -930,8 +933,8 @@ mod vault_impl {
         fn invoke(
             &self,
             witness_name: &str,
-            _args: &::moonproof_runtime_ir::RuntimeValue,
-            _private_state: &::moonproof_runtime_ir::RuntimeValue,
+            _args: &::moonproof_runtime::runtime_ir::RuntimeValue,
+            _private_state: &::moonproof_runtime::runtime_ir::RuntimeValue,
         ) -> ::moonproof_runtime::IrResult<
             ::moonproof_runtime::witnesses::WitnessResult,
         > {
@@ -951,8 +954,8 @@ mod vault_impl {
             ::std::string::String,
             ::std::sync::Arc<
                 dyn ::std::ops::Fn(
-                    &::moonproof_runtime_ir::RuntimeValue,
-                    &::moonproof_runtime_ir::RuntimeValue,
+                    &::moonproof_runtime::runtime_ir::RuntimeValue,
+                    &::moonproof_runtime::runtime_ir::RuntimeValue,
                 ) -> ::moonproof_runtime::IrResult<
                         ::moonproof_runtime::witnesses::WitnessResult,
                     > + ::std::marker::Send + ::std::marker::Sync,
@@ -962,8 +965,8 @@ mod vault_impl {
             ::std::sync::Arc<
                 dyn ::std::ops::Fn(
                     &str,
-                    &::moonproof_runtime_ir::RuntimeValue,
-                    &::moonproof_runtime_ir::RuntimeValue,
+                    &::moonproof_runtime::runtime_ir::RuntimeValue,
+                    &::moonproof_runtime::runtime_ir::RuntimeValue,
                 ) -> ::moonproof_runtime::IrResult<
                         ::moonproof_runtime::witnesses::WitnessResult,
                     > + ::std::marker::Send + ::std::marker::Sync,
@@ -1001,8 +1004,8 @@ mod vault_impl {
         ) -> Self
         where
             F: ::std::ops::Fn(
-                    &::moonproof_runtime_ir::RuntimeValue,
-                    &::moonproof_runtime_ir::RuntimeValue,
+                    &::moonproof_runtime::runtime_ir::RuntimeValue,
+                    &::moonproof_runtime::runtime_ir::RuntimeValue,
                 ) -> ::moonproof_runtime::IrResult<
                         ::moonproof_runtime::witnesses::WitnessResult,
                     > + ::std::marker::Send + ::std::marker::Sync + 'static,
@@ -1015,8 +1018,8 @@ mod vault_impl {
         pub fn with_const(
             self,
             witness_name: impl Into<::std::string::String>,
-            observed: ::moonproof_runtime_ir::RuntimeValue,
-            next_private_state: ::moonproof_runtime_ir::RuntimeValue,
+            observed: ::moonproof_runtime::runtime_ir::RuntimeValue,
+            next_private_state: ::moonproof_runtime::runtime_ir::RuntimeValue,
         ) -> Self {
             self.with(
                 witness_name,
@@ -1034,8 +1037,8 @@ mod vault_impl {
         where
             F: ::std::ops::Fn(
                     &str,
-                    &::moonproof_runtime_ir::RuntimeValue,
-                    &::moonproof_runtime_ir::RuntimeValue,
+                    &::moonproof_runtime::runtime_ir::RuntimeValue,
+                    &::moonproof_runtime::runtime_ir::RuntimeValue,
                 ) -> ::moonproof_runtime::IrResult<
                         ::moonproof_runtime::witnesses::WitnessResult,
                     > + ::std::marker::Send + ::std::marker::Sync + 'static,
@@ -1048,8 +1051,8 @@ mod vault_impl {
         fn invoke(
             &self,
             witness_name: &str,
-            args: &::moonproof_runtime_ir::RuntimeValue,
-            private_state: &::moonproof_runtime_ir::RuntimeValue,
+            args: &::moonproof_runtime::runtime_ir::RuntimeValue,
+            private_state: &::moonproof_runtime::runtime_ir::RuntimeValue,
         ) -> ::moonproof_runtime::IrResult<
             ::moonproof_runtime::witnesses::WitnessResult,
         > {
@@ -1131,7 +1134,7 @@ mod vault_impl {
         > {
             let args_value = {
                 let x: types::ShieldedCoinInfo = coin;
-                <::moonproof_runtime_ir::RuntimeValue as ::std::convert::From<
+                <::moonproof_runtime::runtime_ir::RuntimeValue as ::std::convert::From<
                     _,
                 >>::from(x)
             };
@@ -1148,15 +1151,15 @@ mod vault_impl {
             ::moonproof_runtime::executable::ExecuteCircuitResult,
             ContractRuntimeError,
         > {
-            let args_value = ::moonproof_runtime_ir::RuntimeValue::Array(
+            let args_value = ::moonproof_runtime::runtime_ir::RuntimeValue::Array(
                 ::std::vec![
                     { let x : types::QualifiedShieldedCoinInfo = qcoin; <
-                    ::moonproof_runtime_ir::RuntimeValue as ::std::convert::From < _ >>
-                    ::from(x) }, { let x : types::ZswapCoinPublicKey = recipient; <
-                    ::moonproof_runtime_ir::RuntimeValue as ::std::convert::From < _ >>
-                    ::from(x) }, { let x : u128 = value; <
-                    ::moonproof_runtime_ir::RuntimeValue as ::std::convert::From < _ >>
-                    ::from(x) }
+                    ::moonproof_runtime::runtime_ir::RuntimeValue as ::std::convert::From
+                    < _ >> ::from(x) }, { let x : types::ZswapCoinPublicKey = recipient;
+                    < ::moonproof_runtime::runtime_ir::RuntimeValue as
+                    ::std::convert::From < _ >> ::from(x) }, { let x : u128 = value; <
+                    ::moonproof_runtime::runtime_ir::RuntimeValue as ::std::convert::From
+                    < _ >> ::from(x) }
                 ],
             );
             self.executable.execute_circuit("withdraw", ctx, args_value).await

@@ -57,12 +57,12 @@ fn encode_call(d: &TypeDescriptor) -> Result<TokenStream> {
             let inner_enc = encode_call(elt_type)?;
             let n_lit = Literal::usize_unsuffixed(*length as usize);
             Ok(quote! {{
-                let mut __out: ::std::vec::Vec<::moonproof_runtime_ir::RuntimeValue> =
+                let mut __out: ::std::vec::Vec<::moonproof_runtime::runtime_ir::RuntimeValue> =
                     ::std::vec::Vec::with_capacity(#n_lit);
                 for x in <[#inner_ty; #n_lit] as ::std::iter::IntoIterator>::into_iter(x) {
                     __out.push(#inner_enc);
                 }
-                ::moonproof_runtime_ir::RuntimeValue::Array(__out)
+                ::moonproof_runtime::runtime_ir::RuntimeValue::Array(__out)
             }})
         }
         TypeDescriptor::Cell { of } | TypeDescriptor::Alias { of, .. } => encode_call(of),
@@ -71,7 +71,7 @@ fn encode_call(d: &TypeDescriptor) -> Result<TokenStream> {
         // (primitive From in `runtime-ir`, tuple From up to arity 12,
         // nominal From emitted by `decls.rs`).
         _ => Ok(quote! {
-            <::moonproof_runtime_ir::RuntimeValue as ::std::convert::From<_>>::from(x)
+            <::moonproof_runtime::runtime_ir::RuntimeValue as ::std::convert::From<_>>::from(x)
         }),
     }
 }
@@ -86,27 +86,27 @@ fn project_call(d: &TypeDescriptor) -> Result<TokenStream> {
             let n_lit = Literal::usize_unsuffixed(*length as usize);
             Ok(quote! {{
                 let mut __arr_v = match v {
-                    ::moonproof_runtime_ir::RuntimeValue::Array(a) => a,
+                    ::moonproof_runtime::runtime_ir::RuntimeValue::Array(a) => a,
                     other => return ::std::result::Result::Err(
-                        ::moonproof_runtime_ir::value::ValueProjectionError::new(
+                        ::moonproof_runtime::runtime_ir::value::ValueProjectionError::new(
                             format!("expected Vector array, got {}", other.type_label())
                         )
                     ),
                 };
                 if __arr_v.len() != #n_lit {
                     return ::std::result::Result::Err(
-                        ::moonproof_runtime_ir::value::ValueProjectionError::new(
+                        ::moonproof_runtime::runtime_ir::value::ValueProjectionError::new(
                             format!("Vector expected {} elements, got {}", #n_lit, __arr_v.len())
                         )
                     );
                 }
                 let mut __vec: ::std::vec::Vec<#inner_ty> = ::std::vec::Vec::with_capacity(#n_lit);
                 for __child in __arr_v.drain(..) {
-                    let v: ::moonproof_runtime_ir::RuntimeValue = __child;
+                    let v: ::moonproof_runtime::runtime_ir::RuntimeValue = __child;
                     __vec.push(#inner_proj);
                 }
                 let __arr: [#inner_ty; #n_lit] = __vec.try_into().map_err(|_| {
-                    ::moonproof_runtime_ir::value::ValueProjectionError::new(
+                    ::moonproof_runtime::runtime_ir::value::ValueProjectionError::new(
                         "Vector length mismatch after projection".to_owned()
                     )
                 })?;
@@ -115,7 +115,7 @@ fn project_call(d: &TypeDescriptor) -> Result<TokenStream> {
         }
         TypeDescriptor::Cell { of } | TypeDescriptor::Alias { of, .. } => project_call(of),
         _ => Ok(quote! {
-            <#rust_ty as ::std::convert::TryFrom<::moonproof_runtime_ir::RuntimeValue>>::try_from(v)?
+            <#rust_ty as ::std::convert::TryFrom<::moonproof_runtime::runtime_ir::RuntimeValue>>::try_from(v)?
         }),
     }
 }
@@ -198,8 +198,8 @@ pub fn emit_mock_witnesses(typed: &TypedContractIR) -> TokenStream {
                 ::std::string::String,
                 ::std::sync::Arc<
                     dyn ::std::ops::Fn(
-                            &::moonproof_runtime_ir::RuntimeValue,
-                            &::moonproof_runtime_ir::RuntimeValue,
+                            &::moonproof_runtime::runtime_ir::RuntimeValue,
+                            &::moonproof_runtime::runtime_ir::RuntimeValue,
                         )
                             -> ::moonproof_runtime::IrResult<
                                 ::moonproof_runtime::witnesses::WitnessResult,
@@ -212,8 +212,8 @@ pub fn emit_mock_witnesses(typed: &TypedContractIR) -> TokenStream {
                 ::std::sync::Arc<
                     dyn ::std::ops::Fn(
                             &str,
-                            &::moonproof_runtime_ir::RuntimeValue,
-                            &::moonproof_runtime_ir::RuntimeValue,
+                            &::moonproof_runtime::runtime_ir::RuntimeValue,
+                            &::moonproof_runtime::runtime_ir::RuntimeValue,
                         )
                             -> ::moonproof_runtime::IrResult<
                                 ::moonproof_runtime::witnesses::WitnessResult,
@@ -256,8 +256,8 @@ pub fn emit_mock_witnesses(typed: &TypedContractIR) -> TokenStream {
             pub fn with<F>(mut self, witness_name: impl Into<::std::string::String>, f: F) -> Self
             where
                 F: ::std::ops::Fn(
-                        &::moonproof_runtime_ir::RuntimeValue,
-                        &::moonproof_runtime_ir::RuntimeValue,
+                        &::moonproof_runtime::runtime_ir::RuntimeValue,
+                        &::moonproof_runtime::runtime_ir::RuntimeValue,
                     )
                         -> ::moonproof_runtime::IrResult<
                             ::moonproof_runtime::witnesses::WitnessResult,
@@ -276,8 +276,8 @@ pub fn emit_mock_witnesses(typed: &TypedContractIR) -> TokenStream {
             pub fn with_const(
                 self,
                 witness_name: impl Into<::std::string::String>,
-                observed: ::moonproof_runtime_ir::RuntimeValue,
-                next_private_state: ::moonproof_runtime_ir::RuntimeValue,
+                observed: ::moonproof_runtime::runtime_ir::RuntimeValue,
+                next_private_state: ::moonproof_runtime::runtime_ir::RuntimeValue,
             ) -> Self {
                 self.with(witness_name, move |_args, _ps| {
                     ::std::result::Result::Ok(::moonproof_runtime::witnesses::WitnessResult {
@@ -293,8 +293,8 @@ pub fn emit_mock_witnesses(typed: &TypedContractIR) -> TokenStream {
             where
                 F: ::std::ops::Fn(
                         &str,
-                        &::moonproof_runtime_ir::RuntimeValue,
-                        &::moonproof_runtime_ir::RuntimeValue,
+                        &::moonproof_runtime::runtime_ir::RuntimeValue,
+                        &::moonproof_runtime::runtime_ir::RuntimeValue,
                     )
                         -> ::moonproof_runtime::IrResult<
                             ::moonproof_runtime::witnesses::WitnessResult,
@@ -312,8 +312,8 @@ pub fn emit_mock_witnesses(typed: &TypedContractIR) -> TokenStream {
             fn invoke(
                 &self,
                 witness_name: &str,
-                args: &::moonproof_runtime_ir::RuntimeValue,
-                private_state: &::moonproof_runtime_ir::RuntimeValue,
+                args: &::moonproof_runtime::runtime_ir::RuntimeValue,
+                private_state: &::moonproof_runtime::runtime_ir::RuntimeValue,
             ) -> ::moonproof_runtime::IrResult<::moonproof_runtime::witnesses::WitnessResult> {
                 if let ::std::option::Option::Some(f) = self.scripts.get(witness_name) {
                     return f(args, private_state);
@@ -361,8 +361,8 @@ pub fn emit_default_witnesses(typed: &TypedContractIR) -> TokenStream {
             fn invoke(
                 &self,
                 witness_name: &str,
-                _args: &::moonproof_runtime_ir::RuntimeValue,
-                _private_state: &::moonproof_runtime_ir::RuntimeValue,
+                _args: &::moonproof_runtime::runtime_ir::RuntimeValue,
+                _private_state: &::moonproof_runtime::runtime_ir::RuntimeValue,
             ) -> ::moonproof_runtime::IrResult<::moonproof_runtime::witnesses::WitnessResult> {
                 Err(::moonproof_runtime::IrDriverError::Witness(format!(
                     "default witnesses provider received invocation for '{witness_name}'; \
@@ -398,7 +398,7 @@ pub fn emit_private_state_alias(typed: &TypedContractIR) -> TokenStream {
         );
         quote! {
             #[doc = #doc]
-            pub type #alias = ::moonproof_runtime_ir::RuntimeValue;
+            pub type #alias = ::moonproof_runtime::runtime_ir::RuntimeValue;
         }
     }
 }
@@ -572,13 +572,13 @@ fn emit_one_circuit_method(c: &CircuitBody, typed: &TypedContractIR) -> Result<T
     let _ = typed;
 
     let args_expr: TokenStream = match c.arguments.len() {
-        0 => quote! { ::moonproof_runtime_ir::RuntimeValue::Null },
+        0 => quote! { ::moonproof_runtime::runtime_ir::RuntimeValue::Null },
         1 => {
             let only = &arg_encodes[0];
             quote! { #only }
         }
         _ => quote! {
-            ::moonproof_runtime_ir::RuntimeValue::Array(::std::vec![ #( #arg_encodes ),* ])
+            ::moonproof_runtime::runtime_ir::RuntimeValue::Array(::std::vec![ #( #arg_encodes ),* ])
         },
     };
 
@@ -679,7 +679,7 @@ fn emit_one_ledger_field(
         }
     };
     let wrap_proj_err = quote! {
-        |e: ::moonproof_runtime_ir::value::ValueProjectionError| ContractRuntimeError::Provider {
+        |e: ::moonproof_runtime::runtime_ir::value::ValueProjectionError| ContractRuntimeError::Provider {
             provider: "codegen-rust",
             message: format!("projecting ledger field `{}`: {e}", #field_lit),
         }
@@ -709,7 +709,7 @@ fn emit_one_ledger_field(
                 pub fn #name(&self) -> ::std::result::Result<#ty, ContractRuntimeError> {
                     let cell = ledger::field_at(self.state, #idx_lit).map_err(#wrap_field_err)?;
                     let buf = ledger::cell_atoms(&cell).map_err(#wrap_field_err)?;
-                    let __desc: &::moonproof_runtime_ir::ir::TypeDescriptor =
+                    let __desc: &::moonproof_runtime::runtime_ir::ir::TypeDescriptor =
                         match self.executable.ledger_schema(#idx_lit) {
                             Some(::moonproof_runtime::ir_executable::LedgerFieldSchema::Cell { of }) => of,
                             other => return Err(ContractRuntimeError::Provider {
@@ -718,7 +718,7 @@ fn emit_one_ledger_field(
                             }),
                         };
                     let v: RuntimeValue = walker::walk_cell(__desc, &buf).map_err(#wrap_decode_err)?;
-                    let __out: #ty = (|v: RuntimeValue| -> ::std::result::Result<#ty, ::moonproof_runtime_ir::value::ValueProjectionError> {
+                    let __out: #ty = (|v: RuntimeValue| -> ::std::result::Result<#ty, ::moonproof_runtime::runtime_ir::value::ValueProjectionError> {
                         ::std::result::Result::Ok(#proj)
                     })(v).map_err(#wrap_proj_err)?;
                     Ok(__out)
@@ -740,7 +740,7 @@ fn emit_one_ledger_field(
                 > {
                     let cell = ledger::field_at(self.state, #idx_lit).map_err(#wrap_field_err)?;
                     let entries = ledger::map_entries(&cell).map_err(#wrap_field_err)?;
-                    let (__key_desc, __val_desc): (&::moonproof_runtime_ir::ir::TypeDescriptor, &::moonproof_runtime_ir::ir::TypeDescriptor) =
+                    let (__key_desc, __val_desc): (&::moonproof_runtime::runtime_ir::ir::TypeDescriptor, &::moonproof_runtime::runtime_ir::ir::TypeDescriptor) =
                         match self.executable.ledger_schema(#idx_lit) {
                             Some(::moonproof_runtime::ir_executable::LedgerFieldSchema::Map { key, value }) => (key, value),
                             other => return Err(ContractRuntimeError::Provider {
@@ -751,7 +751,7 @@ fn emit_one_ledger_field(
                     let mut __map = ::std::collections::BTreeMap::new();
                     for (k_buf, v_buf) in &entries {
                         let v: RuntimeValue = walker::walk_cell(__key_desc, k_buf).map_err(#wrap_decode_err)?;
-                        let __key: #key_ty = (|v: RuntimeValue| -> ::std::result::Result<#key_ty, ::moonproof_runtime_ir::value::ValueProjectionError> {
+                        let __key: #key_ty = (|v: RuntimeValue| -> ::std::result::Result<#key_ty, ::moonproof_runtime::runtime_ir::value::ValueProjectionError> {
                             ::std::result::Result::Ok(#key_proj)
                         })(v).map_err(#wrap_proj_err)?;
                         let v: RuntimeValue = if v_buf.atoms.is_empty() {
@@ -759,7 +759,7 @@ fn emit_one_ledger_field(
                         } else {
                             walker::walk_cell(__val_desc, v_buf).map_err(#wrap_decode_err)?
                         };
-                        let __value: #val_ty = (|v: RuntimeValue| -> ::std::result::Result<#val_ty, ::moonproof_runtime_ir::value::ValueProjectionError> {
+                        let __value: #val_ty = (|v: RuntimeValue| -> ::std::result::Result<#val_ty, ::moonproof_runtime::runtime_ir::value::ValueProjectionError> {
                             ::std::result::Result::Ok(#val_proj)
                         })(v).map_err(#wrap_proj_err)?;
                         __map.insert(__key, __value);
@@ -781,7 +781,7 @@ fn emit_one_ledger_field(
                 > {
                     let cell = ledger::field_at(self.state, #idx_lit).map_err(#wrap_field_err)?;
                     let entries = ledger::set_entries(&cell).map_err(#wrap_field_err)?;
-                    let __desc: &::moonproof_runtime_ir::ir::TypeDescriptor =
+                    let __desc: &::moonproof_runtime::runtime_ir::ir::TypeDescriptor =
                         match self.executable.ledger_schema(#idx_lit) {
                             Some(::moonproof_runtime::ir_executable::LedgerFieldSchema::Set { of }) => of,
                             other => return Err(ContractRuntimeError::Provider {
@@ -792,7 +792,7 @@ fn emit_one_ledger_field(
                     let mut __vec: ::std::vec::Vec<#ty> = ::std::vec::Vec::with_capacity(entries.len());
                     for buf in &entries {
                         let v: RuntimeValue = walker::walk_cell(__desc, buf).map_err(#wrap_decode_err)?;
-                        let __item: #ty = (|v: RuntimeValue| -> ::std::result::Result<#ty, ::moonproof_runtime_ir::value::ValueProjectionError> {
+                        let __item: #ty = (|v: RuntimeValue| -> ::std::result::Result<#ty, ::moonproof_runtime::runtime_ir::value::ValueProjectionError> {
                             ::std::result::Result::Ok(#proj)
                         })(v).map_err(#wrap_proj_err)?;
                         __vec.push(__item);
@@ -814,7 +814,7 @@ fn emit_one_ledger_field(
                 > {
                     let cell = ledger::field_at(self.state, #idx_lit).map_err(#wrap_field_err)?;
                     let entries = ledger::list_entries(&cell).map_err(#wrap_field_err)?;
-                    let __desc: &::moonproof_runtime_ir::ir::TypeDescriptor =
+                    let __desc: &::moonproof_runtime::runtime_ir::ir::TypeDescriptor =
                         match self.executable.ledger_schema(#idx_lit) {
                             Some(::moonproof_runtime::ir_executable::LedgerFieldSchema::List { of }) => of,
                             other => return Err(ContractRuntimeError::Provider {
@@ -825,7 +825,7 @@ fn emit_one_ledger_field(
                     let mut __vec: ::std::vec::Vec<#ty> = ::std::vec::Vec::with_capacity(entries.len());
                     for buf in &entries {
                         let v: RuntimeValue = walker::walk_cell(__desc, buf).map_err(#wrap_decode_err)?;
-                        let __item: #ty = (|v: RuntimeValue| -> ::std::result::Result<#ty, ::moonproof_runtime_ir::value::ValueProjectionError> {
+                        let __item: #ty = (|v: RuntimeValue| -> ::std::result::Result<#ty, ::moonproof_runtime::runtime_ir::value::ValueProjectionError> {
                             ::std::result::Result::Ok(#proj)
                         })(v).map_err(#wrap_proj_err)?;
                         __vec.push(__item);
