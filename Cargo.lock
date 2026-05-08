@@ -5708,6 +5708,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "moonproof-runtime-ffi"
+version = "0.1.0"
+dependencies = [
+ "ethnum",
+ "hex",
+ "midnight-base-crypto",
+ "midnight-coin-structure",
+ "midnight-ledger",
+ "midnight-onchain-runtime",
+ "midnight-serialize",
+ "midnight-storage",
+ "moonproof-runtime",
+ "moonproof-runtime-ir",
+ "proptest",
+ "rand 0.8.6",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.18",
+ "tokio",
+ "uniffi",
+]
+
+[[package]]
 name = "moonproof-runtime-ir"
 version = "0.1.0"
 dependencies = [

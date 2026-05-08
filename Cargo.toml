@@ -20,6 +20,7 @@ members = [
     "crates/keystore",
     "crates/cli",
     "crates/ffi-uniffi",
+    "crates/runtime-ffi",
     "apps/moonproof_wallet/bridge/rust",
     "crates/witness-adapters",
     "crates/simulator",
@@ -53,6 +54,7 @@ moonproof-wallet = { path = "crates/wallet" }
 moonproof-runtime = { path = "crates/runtime" }
 moonproof-runtime-ir = { path = "crates/runtime-ir" }
 moonproof-contracts = { path = "crates/contracts" }
+moonproof-runtime-ffi = { path = "crates/runtime-ffi" }
 moonproof-codegen-core = { path = "crates/codegen-core" }
 moonproof-codegen = { path = "crates/codegen" }
 moonproof-codegen-build = { path = "crates/codegen-build" }

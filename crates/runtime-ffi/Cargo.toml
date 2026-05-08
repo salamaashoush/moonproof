@@ -1,0 +1,47 @@
+[package]
+name = "moonproof-runtime-ffi"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+description = "UniFFI bindings for moonproof-runtime — IR-driven contract executor, RuntimeValue marshaling, ContractStateHandle ledger readers, walker / ledger / compact_types primitives. Mirrors @moonproof/runtime (the napi/wasm bridge) for non-JS hosts (Python, Kotlin, Swift, C#, Go, Ruby)."
+
+[lib]
+crate-type = ["cdylib", "staticlib", "rlib"]
+name = "moonproof_runtime_ffi"
+
+[dependencies]
+moonproof-runtime.workspace = true
+moonproof-runtime-ir.workspace = true
+midnight-base-crypto.workspace = true
+midnight-coin-structure.workspace = true
+midnight-onchain-runtime.workspace = true
+midnight-storage.workspace = true
+midnight-ledger.workspace = true
+midnight-serialize.workspace = true
+uniffi = { version = "0.31", features = ["tokio", "cli"] }
+ethnum.workspace = true
+hex.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["sync"] }
+rand.workspace = true
+
+[dev-dependencies]
+proptest = "1"
+
+[[bin]]
+name = "uniffi-bindgen"
+path = "src/bin/uniffi-bindgen.rs"
+
+[lints.rust]
+unsafe_code = "allow"
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }
+correctness = { level = "deny", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+module_name_repetitions = "allow"
+must_use_candidate = "allow"
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"

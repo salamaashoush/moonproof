@@ -2,18 +2,23 @@
 
 > **Read [RULES.md](RULES.md) and [VISION.md](VISION.md) first.** RULES are non-negotiable. VISION is the big picture. This file is the live "where are we right now" snapshot — updated continuously during a session, finalized at session end.
 
-**Last updated**: 2026-05-08 — Phases C → G complete. Four commits land the napi lifecycle bindings + TS codegen surface + crate rename:
+**Last updated**: 2026-05-08 — Phases C → G complete on the napi side; UniFFI Phase A (runtime-ffi extract) landed.
 
+UniFFI runtime/sdk split — Phase A:
+- New crate `crates/runtime-ffi` (cdylib + staticlib + rlib, lib name `moonproof_runtime_ffi`). Mirrors `@moonproof/runtime` 1:1 for non-JS hosts: `IrExecutable` (sync ctor + async `initialize` / `execute_circuit`), `RuntimeIrHandle` (introspection), `ContractStateHandle` (per-field readers — Counter / Cell / Map / Set / List / MerkleTree / HistoricMerkleTree), `FfiRuntimeValue` enum, `Witnesses` callback iface, walker / ledger / compact_types / zswap_local / state hex codecs, `ContractRuntimeState` indexer-driven holder.
+- Phase A is purely additive: `crates/ffi-uniffi` is unchanged. Cross-cdylib integration (sdk-ffi consuming runtime-ffi.Witnesses via `uniffi::use_remote_type!`) lands in Phase B.
+
+Napi side commits (already shipped):
 - `246315e feat(node): napi lifecycle bindings — CompiledContract, DeployedContract, ContractCalls staged methods, chain-state query helpers`
 - `94b1361 feat(codegen/ts): expose runtimeIrCborBytes + witnessesCallback as readonly fields on emitted Contract`
 - `f2e2cfd test(node): live-gated lifecycle smoke for CompiledContract → deploy → call → read`
 - `315d87c chore: rename crates/host → crates/contracts; packages/node → packages/node-contracts`
 
-`@moonproof/node-contracts` now exposes `CompiledContract` (sync ctor) + `DeployedContract` (single class with `isDeployed` / `isJoined` discriminants + Optional getters for deploy-only fields) + `ContractCalls` staged pipeline. The two-step API (sync construction + async lifecycle) was forced by napi-rs: `Function<'_>` is `!Send` so it can't ride into an async future, but a class wrapping the already-converted threadsafe-fn adapter is Send-friendly. Codegen-emitted `Contract<PS, W>` exposes `runtimeIrCborBytes` + `witnessesCallback` as readonly fields the lifecycle helpers consume structurally. Crate rename: `moonproof-host` → `moonproof-contracts`, `@moonproof/node` → `@moonproof/node-contracts`.
+`@moonproof/node-contracts` exposes `CompiledContract` (sync ctor) + `DeployedContract` (single class with `isDeployed` / `isJoined` discriminants + Optional getters for deploy-only fields) + `ContractCalls` staged pipeline. The two-step API (sync construction + async lifecycle) was forced by napi-rs: `Function<'_>` is `!Send` so it can't ride into an async future, but a class wrapping the already-converted threadsafe-fn adapter is Send-friendly. UniFFI doesn't have the same constraint — `Box<dyn Witnesses>` is Send + Sync — but the same two-step shape is mirrored in runtime-ffi for consistency across host families. Codegen-emitted `Contract<PS, W>` exposes `runtimeIrCborBytes` + `witnessesCallback` as readonly fields the lifecycle helpers consume structurally.
 
-Workspace tests: 1078 passing (matches the floor across all four phases).
+Workspace tests: 1078 passing (matches the floor — runtime-ffi adds 4 round-trip tests on top of the existing 1078).
 
-**Pending — next session**: split `crates/ffi-uniffi` into `runtime-ffi` + `sdk-ffi` cdylibs (mirrors the napi runtime/contracts split), add codegen emitters for Python / Kotlin / Swift / C#. See **"Pending — UniFFI runtime/sdk split + multi-language codegen"** below.
+**Pending — next**: Phase B (rename `crates/ffi-uniffi` → `crates/sdk-ffi`, drop the now-redundant runtime modules, add `contract.rs` + `chain_state.rs` lifecycle modules wiring through `runtime-ffi.Witnesses` via `use_remote_type!`). Then Phase C — emitters for Python / Kotlin / Swift / C# / Go / Ruby. See **"Pending — UniFFI runtime/sdk split + multi-language codegen"** below.
 
 ## Recent committed history (this session)
 
