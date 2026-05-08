@@ -7,7 +7,7 @@ use anyhow::{anyhow, bail, Context, Result};
 use midnight_base_crypto::hash::HashOutput;
 use midnight_coin_structure::contract::ContractAddress;
 use moonproof_codegen_core::load_typed_contract_ir;
-use moonproof_host::query_contract_state_full;
+use moonproof_host::query_full;
 use moonproof_runtime::ledger;
 use moonproof_host::providers::{
     ErasedProviders, FileSystemZkConfigProvider, InMemoryPrivateStateProvider,
@@ -121,7 +121,7 @@ async fn run_async(args: ContractReadArgs) -> Result<()> {
     // Dynamic CLI path: one async fetch of the contract state, then
     // project the requested field synchronously via the runtime's
     // descriptor-driven walker.
-    let state = query_contract_state_full(&providers, &address).await?;
+    let state = query_full(&providers, &address).await?;
     let cell = ledger::field_at(&state, field_index)?;
 
     let value: serde_json::Value = match storage_kind.as_str() {

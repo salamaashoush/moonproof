@@ -67,7 +67,7 @@ pub fn install<'js>(ctx: &Ctx<'js>, session: ReplSession) -> Result<()> {
 
 fn read_ledger_field(session: &ReplSession, deployed_id: &str, field: &str) -> Result<String> {
     use moonproof_codegen_core::load_typed_contract_ir;
-    use moonproof_host::query_contract_state_full;
+    use moonproof_host::query_full;
     use moonproof_runtime::ledger;
 
     let deployed = session
@@ -111,7 +111,7 @@ fn read_ledger_field(session: &ReplSession, deployed_id: &str, field: &str) -> R
     let address = deployed.address;
 
     let value: serde_json::Value = session.runtime().block_on(async move {
-        let state = query_contract_state_full(&*providers, &address)
+        let state = query_full(&*providers, &address)
             .await
             .map_err(|e| anyhow!("fetch contract state for `{field}`: {e}"))?;
         let cell = ledger::field_at(&state, field_index)

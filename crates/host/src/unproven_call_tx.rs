@@ -29,7 +29,7 @@ use crate::error::{ContractRuntimeError, ContractsError, Result};
 use moonproof_runtime::executable::CircuitCallContext;
 use moonproof_runtime_ir::RuntimeValue;
 use crate::fee_balancing::{apply_fee_balancing, FeeBalancingConfig};
-use crate::get_states::{get_public_states, get_states};
+use crate::chain_state::{query_public, query_with_private_state};
 use moonproof_runtime::ir::witnesses::Witnesses;
 use moonproof_runtime::ir_executable::IrExecutable;
 use crate::providers::{
@@ -255,7 +255,7 @@ where
     // contract-owned shielded coin), `zswap_state_to_offer` needs
     // to look those inputs up in the on-chain `ZswapChainState`'s
     // commitment tree to build their merkle proofs. The chain
-    // state bytes already flow through `get_public_states` →
+    // state bytes already flow through `query_public` →
     // `InitialStates::zswap_chain_state_bytes`; deserialize them
     // and construct a `ContractInputContext` only when there's at
     // least one input to anchor (avoids spending CPU on contracts
@@ -399,7 +399,7 @@ where
     let fetched_initial: InitialStates = match &options.private_state_id {
         Some(psi) => {
             // Public + private path.
-            let states = get_states(
+            let states = query_with_private_state(
                 providers.public_data(),
                 providers.private_state(),
                 &options.contract_address,
@@ -435,7 +435,7 @@ where
         None => {
             // Public-only path.
             let pub_states =
-                get_public_states(providers.public_data(), &options.contract_address).await?;
+                query_public(providers.public_data(), &options.contract_address).await?;
             // Private state slot is the caller's supplied value, or
             // — if they didn't supply one — we require `serde_json::Value = ()`
             // by construction (stateless contracts). For non-stateless

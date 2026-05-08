@@ -11,13 +11,11 @@ pub mod call;
 pub mod contract;
 pub mod deploy;
 pub mod error;
+pub mod chain_state;
 pub mod fee_balancing;
-pub mod get_states;
 pub mod get_unshielded_balances;
-pub mod ledger_readers;
 pub mod maintenance;
 pub mod providers;
-pub mod query;
 pub mod state_fold;
 pub mod submit_call_tx;
 pub mod submit_deploy_tx;
@@ -110,4 +108,4 @@ pub use utils::zswap_utils::{
     DEFAULT_SEGMENT_NUMBER, SHIELDED_BURN_COIN_PUBLIC_KEY,
 };
 
-pub use ledger_readers::query_contract_state_full;
+pub use chain_state::{query_full, query_public, query_with_private_state};

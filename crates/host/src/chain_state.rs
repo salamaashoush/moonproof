@@ -13,8 +13,40 @@ use midnight_onchain_runtime::state::ContractState;
 use midnight_storage::db::InMemoryDB;
 
 use crate::error::{ContractRuntimeError, Result};
-use crate::providers::{PrivateStateProvider, PublicDataProvider};
+use crate::providers::{HasPublicData, PrivateStateProvider, PublicDataProvider};
 use crate::types::PrivateStateId;
+
+/// Fetch the contract's current on-chain `ContractState` in one
+/// async round-trip. Use the runtime's sync `walker::*` +
+/// `ledger::field_at` to project individual fields without further
+/// network calls.
+///
+/// ```ignore
+/// let state = query_full(&providers, &address).await?;
+/// let cell = moonproof_runtime::ledger::field_at(&state, 0)?;
+/// let buf  = moonproof_runtime::ledger::counter_atoms(&cell)?;
+/// ```
+///
+/// # Errors
+///
+/// - [`ContractRuntimeError::NotFound`] if no contract is deployed
+///   at `address`.
+/// - Any error the public-data provider raises.
+pub async fn query_full<C: HasPublicData + ?Sized>(
+    providers: &C,
+    address: &ContractAddress,
+) -> Result<ContractState<InMemoryDB>> {
+    providers
+        .public_data()
+        .query_contract_state(address, None)
+        .await?
+        .ok_or_else(|| {
+            ContractRuntimeError::NotFound(format!(
+                "no contract deployed at {}",
+                moonproof_runtime::contract_address_to_hex(address),
+            ))
+        })
+}
 
 /// Publicly visible states of a contract. Port of TS
 /// `PublicContractStates`.
@@ -52,7 +84,7 @@ pub struct ContractStates<PS> {
 ///   `assertDefined(... 'No public state found at contract address')`
 ///   behaviour.
 /// - Any provider error propagates unchanged.
-pub async fn get_public_states<D: PublicDataProvider + ?Sized>(
+pub async fn query_public<D: PublicDataProvider + ?Sized>(
     public_data: &D,
     contract_address: &ContractAddress,
 ) -> Result<PublicContractStates> {
@@ -84,7 +116,7 @@ pub async fn get_public_states<D: PublicDataProvider + ?Sized>(
 ///
 /// - [`ContractRuntimeError::NotFound`] for missing public state OR
 ///   missing private state. The error message distinguishes the two.
-pub async fn get_states<D, P>(
+pub async fn query_with_private_state<D, P>(
     public_data: &D,
     private_state: &P,
     contract_address: &ContractAddress,
@@ -94,7 +126,7 @@ where
     D: PublicDataProvider + ?Sized,
     P: PrivateStateProvider + ?Sized,
 {
-    let public = get_public_states(public_data, contract_address).await?;
+    let public = query_public(public_data, contract_address).await?;
     let ps_bytes = private_state.get(private_state_id).await?.ok_or_else(|| {
         ContractRuntimeError::NotFound(format!(
             "No private state found at private state ID '{private_state_id}'"
@@ -287,7 +319,7 @@ mod tests {
             ledger_parameters_bytes: vec![0xCC, 0xDD],
         };
         let pd = arc_pd(Some(bundle));
-        let got = get_public_states(&pd, &dummy_address()).await.unwrap();
+        let got = query_public(&pd, &dummy_address()).await.unwrap();
         assert_eq!(got.zswap_chain_state_bytes, vec![0xAA, 0xBB]);
         assert_eq!(got.ledger_parameters_bytes, vec![0xCC, 0xDD]);
     }
@@ -295,7 +327,7 @@ mod tests {
     #[tokio::test]
     async fn get_public_states_errors_when_provider_returns_none() {
         let pd = arc_pd(None);
-        let err = get_public_states(&pd, &dummy_address()).await.unwrap_err();
+        let err = query_public(&pd, &dummy_address()).await.unwrap_err();
         matches!(err, ContractRuntimeError::NotFound(_));
         let msg = format!("{err}");
         assert!(
@@ -314,7 +346,7 @@ mod tests {
         };
         let pd = arc_pd(Some(bundle));
         let ps = arc_ps(Some(b"private!".to_vec()));
-        let got = get_states(&pd, &ps, &dummy_address(), &PrivateStateId::new("x"))
+        let got = query_with_private_state(&pd, &ps, &dummy_address(), &PrivateStateId::new("x"))
             .await
             .unwrap();
         assert_eq!(got.private_state, b"private!".to_vec());
@@ -330,7 +362,7 @@ mod tests {
         };
         let pd = arc_pd(Some(bundle));
         let ps = arc_ps(None); // provider returns None for the id
-        let err = get_states(&pd, &ps, &dummy_address(), &PrivateStateId::new("missing"))
+        let err = query_with_private_state(&pd, &ps, &dummy_address(), &PrivateStateId::new("missing"))
             .await
             .unwrap_err();
         matches!(err, ContractRuntimeError::NotFound(_));
@@ -345,7 +377,7 @@ mod tests {
     async fn get_states_propagates_public_state_missing_error_without_hitting_private_provider() {
         let pd = arc_pd(None);
         let ps = arc_ps(Some(b"ignored".to_vec()));
-        let err = get_states(&pd, &ps, &dummy_address(), &PrivateStateId::new("x"))
+        let err = query_with_private_state(&pd, &ps, &dummy_address(), &PrivateStateId::new("x"))
             .await
             .unwrap_err();
         let msg = format!("{err}");
