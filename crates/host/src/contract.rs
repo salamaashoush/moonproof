@@ -178,8 +178,8 @@ impl<W: Witnesses + 'static> Contract<W> {
         rng: &mut R,
         circuit_id: impl Into<CircuitId>,
         args: RuntimeValue,
-        options: CallOptions<RuntimeValue>,
-    ) -> Result<crate::tx_model::FinalizedCallTxData<RuntimeValue, RuntimeValue>>
+        options: CallOptions,
+    ) -> Result<crate::tx_model::FinalizedCallTxData>
     where
         R: Rng + CryptoRng,
     {

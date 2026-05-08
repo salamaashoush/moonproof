@@ -30,7 +30,7 @@ use super::throw;
 /// console-side scoped tx — `serde_json::Value` for both private
 /// state and circuit return type, matching what the IR-driven call
 /// path uses.
-pub(crate) type ConsoleScopedCtx = Arc<TransactionContextImpl<JsonValue, JsonValue>>;
+pub(crate) type ConsoleScopedCtx = Arc<TransactionContextImpl>;
 
 thread_local! {
     /// The scope active on the current eval thread, if any. Set by
@@ -95,12 +95,7 @@ pub fn install<'js>(ctx: &Ctx<'js>, session: ReplSession) -> Result<()> {
             // result object.
             let ctx_inner = ctx.clone();
             let runtime = session.runtime().clone();
-            let result = runtime.block_on(with_contract_scoped_transaction::<
-                JsonValue,
-                JsonValue,
-                _,
-                _,
-            >(
+            let result = runtime.block_on(with_contract_scoped_transaction(
                 providers,
                 move |scope_ctx| async move {
                     let _scope_guard = ScopeGuard::install(scope_ctx);
@@ -175,7 +170,7 @@ fn invoke_user_fn_to_completion<'js>(
 
 fn finalized_to_js<'js>(
     ctx: Ctx<'js>,
-    data: &FinalizedCallTxData<JsonValue, JsonValue>,
+    data: &FinalizedCallTxData,
 ) -> rquickjs::Result<Object<'js>> {
     let obj = Object::new(ctx.clone())?;
     obj.set("txHash", data.finalized.tx_hash.as_str().to_owned())?;

@@ -87,16 +87,16 @@ pub struct CachedStateIdentity {
 /// Generic on the private-state payload — `PS = ()` for stateless
 /// contracts (in which case `private_state` is `Some(())`); `PS =
 /// MyState` for stateful contracts that need to thread typed state.
-/// `private_state` is `Option<PS>` to capture the TS distinction
-/// between "public-only states" (no private state) and "full
-/// states" (private state included).
+/// `private_state` is `Option<RuntimeValue>` to capture the
+/// distinction between "public-only states" (no private state) and
+/// "full states" (private state included).
 #[derive(Debug, Clone)]
-pub struct CachedStates<PS> {
+pub struct CachedStates {
     pub contract_state:
         midnight_onchain_runtime::state::ContractState<midnight_storage::db::InMemoryDB>,
     pub zswap_chain_state_bytes: Vec<u8>,
     pub ledger_parameters_bytes: Vec<u8>,
-    pub private_state: Option<PS>,
+    pub private_state: Option<moonproof_runtime_ir::RuntimeValue>,
 }
 
 // =====================================================================
@@ -104,25 +104,21 @@ pub struct CachedStates<PS> {
 // =====================================================================
 
 /// Cached call-tx slot inside a scope: the most-recent merged call
-/// plus its optional private-state id. Mirrors TS
-/// `[callTxData: UnsubmittedCallTxData, privateStateId?]`.
-type LastUnsubmittedCallSlot<PS, R> =
-    Option<(UnsubmittedCallTxData<PS, R>, Option<PrivateStateId>)>;
+/// plus its optional private-state id.
+type LastUnsubmittedCallSlot =
+    Option<(UnsubmittedCallTxData, Option<PrivateStateId>)>;
 
 /// In-scope state for a single
-/// [`with_contract_scoped_transaction`] invocation. Port of TS
-/// `TransactionContextImpl<C, PCK>`.
+/// [`with_contract_scoped_transaction`] invocation.
 ///
-/// Generic on `PS` (the contract's private-state type) and `R` (the
-/// circuit return type). All mutable state is behind a `Mutex` so
-/// callbacks can call methods through a shared `&Self` reference,
-/// matching the TS pattern of passing `txCtx` to closures that update
-/// it.
-pub struct TransactionContextImpl<PS, R> {
+/// All mutable state is behind a `Mutex` so callbacks can call methods
+/// through a shared `&Self` reference, matching the TS pattern of
+/// passing `txCtx` to closures that update it.
+pub struct TransactionContextImpl {
     providers: Arc<ErasedProviders>,
     options: ScopedTransactionOptions,
-    cached_states: Mutex<Option<(CachedStateIdentity, CachedStates<PS>)>>,
-    current_unsubmitted_call: Mutex<LastUnsubmittedCallSlot<PS, R>>,
+    cached_states: Mutex<Option<(CachedStateIdentity, CachedStates)>>,
+    current_unsubmitted_call: Mutex<LastUnsubmittedCallSlot>,
     /// Each merged call's typed unproven transaction is pushed onto
     /// this queue. On submit, they are merged via
     /// `Transaction::merge` and the result is fed into [`submit_tx`].
@@ -132,7 +128,7 @@ pub struct TransactionContextImpl<PS, R> {
     accumulated_circuit_ids: Mutex<Vec<CircuitId>>,
 }
 
-impl<PS: Clone, R: Clone> TransactionContextImpl<PS, R> {
+impl TransactionContextImpl {
     /// Construct a new transaction context bound to `providers`.
     /// Port of TS `new TransactionContextImpl(providers, options?)`.
     #[must_use]
@@ -166,7 +162,7 @@ impl<PS: Clone, R: Clone> TransactionContextImpl<PS, R> {
     /// Cache the contract / private states under `identity` for the
     /// rest of the scope. Port of TS `[CacheStates]`. Overwrites any
     /// previously cached states.
-    pub fn cache_states(&self, states: CachedStates<PS>, identity: CachedStateIdentity) {
+    pub fn cache_states(&self, states: CachedStates, identity: CachedStateIdentity) {
         *self.cached_states.lock().unwrap() = Some((identity, states));
     }
 
@@ -178,7 +174,7 @@ impl<PS: Clone, R: Clone> TransactionContextImpl<PS, R> {
     pub fn get_current_states_for_identity(
         &self,
         identity: &CachedStateIdentity,
-    ) -> Result<Option<CachedStates<PS>>> {
+    ) -> Result<Option<CachedStates>> {
         let guard = self.cached_states.lock().unwrap();
         let Some((cached_identity, states)) = guard.as_ref() else {
             return Ok(None);
@@ -208,7 +204,7 @@ impl<PS: Clone, R: Clone> TransactionContextImpl<PS, R> {
     /// TS `getCurrentStates()`. Marked deprecated in TS because it
     /// can return states from a different contract; preserved here
     /// for parity. Prefer [`Self::get_current_states_for_identity`].
-    pub fn get_current_states(&self) -> Option<CachedStates<PS>> {
+    pub fn get_current_states(&self) -> Option<CachedStates> {
         self.cached_states
             .lock()
             .unwrap()
@@ -221,7 +217,7 @@ impl<PS: Clone, R: Clone> TransactionContextImpl<PS, R> {
     /// `getLastUnsubmittedCallTxDataToTransact()`.
     pub fn get_last_unsubmitted_call_tx_data_to_transact(
         &self,
-    ) -> Option<(UnsubmittedCallTxData<PS, R>, Option<PrivateStateId>)> {
+    ) -> Option<(UnsubmittedCallTxData, Option<PrivateStateId>)> {
         self.current_unsubmitted_call.lock().unwrap().clone()
     }
 
@@ -240,7 +236,7 @@ impl<PS: Clone, R: Clone> TransactionContextImpl<PS, R> {
     pub fn merge_unsubmitted_call_tx_data(
         &self,
         circuit_id: CircuitId,
-        call_data: UnsubmittedCallTxData<PS, R>,
+        call_data: UnsubmittedCallTxData,
         private_state_id: Option<PrivateStateId>,
     ) {
         // Update the cached state's private slot in place — preserve
@@ -275,11 +271,7 @@ impl<PS: Clone, R: Clone> TransactionContextImpl<PS, R> {
     ///   [`ContractsError::CallTxFailed`] carrying every merged
     ///   circuit id (matches TS's `new CallTxFailedError(...,
     ///   submitTxOptions.circuitId!)`).
-    pub async fn submit(&self) -> Result<FinalizedCallTxData<PS, R>>
-    where
-        PS: Send + Sync + 'static,
-        R: Send + Sync + 'static,
-    {
+    pub async fn submit(&self) -> Result<FinalizedCallTxData> {
         let (last_call, last_psi) = self
             .current_unsubmitted_call
             .lock()
@@ -368,19 +360,17 @@ impl<PS: Clone, R: Clone> TransactionContextImpl<PS, R> {
 ///   — exception: a [`ContractsError::CallTxFailed`] propagates
 ///   verbatim because callers typically want to pattern-match on it
 ///   rather than the wrapped variant.
-pub async fn with_contract_scoped_transaction<PS, R, F, Fut>(
+pub async fn with_contract_scoped_transaction<F, Fut>(
     providers: Arc<ErasedProviders>,
     f: F,
     options: ScopedTransactionOptions,
-) -> Result<FinalizedCallTxData<PS, R>>
+) -> Result<FinalizedCallTxData>
 where
-    F: FnOnce(Arc<TransactionContextImpl<PS, R>>) -> Fut,
+    F: FnOnce(Arc<TransactionContextImpl>) -> Fut,
     Fut: Future<Output = Result<()>>,
-    PS: Clone + Send + Sync + 'static,
-    R: Clone + Send + Sync + 'static,
 {
     let scope_name = options.scope_name.clone();
-    let ctx = Arc::new(TransactionContextImpl::<PS, R>::new(providers, options));
+    let ctx = Arc::new(TransactionContextImpl::new(providers, options));
 
     if let Err(err) = f(ctx.clone()).await {
         return Err(wrap_with_scope_name(err, &scope_name, "executing"));
@@ -463,7 +453,7 @@ mod tests {
     use midnight_base_crypto::fab::AlignedValue;
     use midnight_onchain_runtime::state::ContractState;
     use midnight_storage::db::InMemoryDB;
-    use serde_json::Value;
+    use moonproof_runtime_ir::RuntimeValue;
 
     fn dummy_address_with_nonce(nonce: u8) -> midnight_coin_structure::contract::ContractAddress {
         midnight_coin_structure::contract::ContractAddress(midnight_base_crypto::hash::HashOutput(
@@ -489,16 +479,16 @@ mod tests {
             .initial_contract_state
     }
 
-    fn fixture_states(state: ContractState<InMemoryDB>) -> CachedStates<Value> {
-        CachedStates::<Value> {
+    fn fixture_states(state: ContractState<InMemoryDB>) -> CachedStates {
+        CachedStates {
             contract_state: state,
             zswap_chain_state_bytes: vec![0xAA, 0xBB],
             ledger_parameters_bytes: vec![0xCC, 0xDD],
-            private_state: Some(Value::Number(0u64.into())),
+            private_state: Some(RuntimeValue::Int(0)),
         }
     }
 
-    fn fixture_call_data(next_private_state: u64) -> UnsubmittedCallTxData<Value, Value> {
+    fn fixture_call_data(next_private_state: u64) -> UnsubmittedCallTxData {
         UnsubmittedCallTxData {
             result: CallResult {
                 public: CallResultPublic {
@@ -514,8 +504,8 @@ mod tests {
                     input: AlignedValue::concat(std::iter::empty::<&AlignedValue>()),
                     output: AlignedValue::concat(std::iter::empty::<&AlignedValue>()),
                     private_transcript_outputs: Vec::new(),
-                    result: Value::Null,
-                    next_private_state: Value::Number(next_private_state.into()),
+                    result: RuntimeValue::Null,
+                    next_private_state: RuntimeValue::Int(i128::from(next_private_state)),
                     next_zswap_local_state:
                         crate::utils::zswap_utils::CompactZswapLocalState::empty(
                             crate::types::CoinPublicKey([0u8; 32]),
@@ -543,9 +533,9 @@ mod tests {
         crate::tx_phase::UnprovenTx::new(tx)
     }
 
-    fn make_ctx() -> Arc<TransactionContextImpl<Value, Value>> {
+    fn make_ctx() -> Arc<TransactionContextImpl> {
         let (providers, _) = scripted_providers(None, None, TxStatus::SucceedEntirely);
-        Arc::new(TransactionContextImpl::<Value, Value>::new(
+        Arc::new(TransactionContextImpl::new(
             Arc::new(providers),
             ScopedTransactionOptions::default(),
         ))
@@ -555,7 +545,7 @@ mod tests {
     #[tokio::test]
     async fn fn_error_is_wrapped_with_scope_name() {
         let (providers, _) = scripted_providers(None, None, TxStatus::SucceedEntirely);
-        let result: Result<FinalizedCallTxData<Value, Value>> = with_contract_scoped_transaction(
+        let result: Result<FinalizedCallTxData> = with_contract_scoped_transaction(
             Arc::new(providers),
             |_ctx| async {
                 Err(ContractRuntimeError::Provider {
@@ -579,7 +569,7 @@ mod tests {
     #[tokio::test]
     async fn fn_error_falls_back_to_unnamed_when_scope_name_absent() {
         let (providers, _) = scripted_providers(None, None, TxStatus::SucceedEntirely);
-        let result: Result<FinalizedCallTxData<Value, Value>> = with_contract_scoped_transaction(
+        let result: Result<FinalizedCallTxData> = with_contract_scoped_transaction(
             Arc::new(providers),
             |_ctx| async {
                 Err(ContractRuntimeError::Provider {

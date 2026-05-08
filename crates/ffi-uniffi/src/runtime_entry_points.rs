@@ -301,7 +301,7 @@ impl DeployedFromIr {
             }
         };
 
-        let call_options = CallOptions::<RuntimeValue> {
+        let call_options = CallOptions {
             current_time: Timestamp::from_secs(options.current_time_secs),
             network_id: options.network_id,
             initial_private_state,
@@ -329,7 +329,7 @@ pub struct CallFromIrResult {
 }
 
 impl CallFromIrResult {
-    fn from_rust(v: moonproof_host::FinalizedCallTxData<RuntimeValue, RuntimeValue>) -> Self {
+    fn from_rust(v: moonproof_host::FinalizedCallTxData) -> Self {
         let finalized = FinalizedTxData::from(v.finalized);
         let result_jv: JsonValue = v.result.private.result.clone().into();
         let circuit_return_value_json =

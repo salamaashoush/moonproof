@@ -161,7 +161,7 @@ async fn deposit_call_runs_end_to_end_and_tx_round_trips() {
         build_contract_deploy(&mut rng, init.initial_contract_state.clone())
             .expect("deploy build must succeed");
 
-    let initial = InitialStates::<Value> {
+    let initial = InitialStates {
         contract_state: initial_contract_state,
         initial_private_state: Value::Null,
         zswap_chain_state_bytes: Vec::new(),
@@ -247,7 +247,7 @@ async fn withdraw_with_empty_chain_state_errors_with_contract_input_context_diag
         build_contract_deploy(&mut rng, init.initial_contract_state.clone())
             .expect("deploy build must succeed");
 
-    let initial = InitialStates::<Value> {
+    let initial = InitialStates {
         contract_state: initial_contract_state,
         initial_private_state: Value::Null,
         zswap_chain_state_bytes: Vec::new(),

@@ -169,19 +169,19 @@ pub struct CallResultPublic {
 }
 
 #[derive(Debug, Clone)]
-pub struct CallResultPrivate<PS, R> {
+pub struct CallResultPrivate {
     pub input: AlignedValue,
     pub output: AlignedValue,
     pub private_transcript_outputs: Vec<AlignedValue>,
-    pub result: R,
-    pub next_private_state: PS,
+    pub result: moonproof_runtime_ir::RuntimeValue,
+    pub next_private_state: moonproof_runtime_ir::RuntimeValue,
     pub next_zswap_local_state: CompactZswapLocalState,
 }
 
 #[derive(Debug, Clone)]
-pub struct CallResult<PS, R> {
+pub struct CallResult {
     pub public: CallResultPublic,
-    pub private: CallResultPrivate<PS, R>,
+    pub private: CallResultPrivate,
 }
 
 pub type PartitionedTranscript = (

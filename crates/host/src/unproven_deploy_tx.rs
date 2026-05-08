@@ -110,7 +110,7 @@ pub async fn create_unproven_deploy_tx<W, R, C>(
     executable: &IrExecutable<W>,
     providers: &C,
     options: UnprovenDeployTxOptions,
-) -> Result<UnsubmittedDeployTxData<RuntimeValue>>
+) -> Result<UnsubmittedDeployTxData>
 where
     W: Witnesses + 'static,
     R: Rng + CryptoRng,
@@ -149,7 +149,7 @@ pub async fn create_unproven_deploy_tx_from_keys<W, R, Z: ZkConfigProvider + ?Si
     _coin_public_key: CoinPublicKey,
     _encryption_public_key: EncPublicKey,
     options: UnprovenDeployTxOptions,
-) -> Result<UnsubmittedDeployTxData<RuntimeValue>>
+) -> Result<UnsubmittedDeployTxData>
 where
     W: Witnesses + 'static,
     R: Rng + CryptoRng,

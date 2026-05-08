@@ -62,7 +62,7 @@ pub async fn submit_deploy_tx<W, R, C>(
     executable: &IrExecutable<W>,
     providers: &C,
     options: SubmitDeployTxOptions,
-) -> Result<FinalizedDeployTxData<RuntimeValue>>
+) -> Result<FinalizedDeployTxData>
 where
     W: Witnesses + 'static,
     R: Rng + CryptoRng,

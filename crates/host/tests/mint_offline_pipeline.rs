@@ -142,7 +142,7 @@ async fn mint_call_composes_into_round_trippable_tx() {
 
     let options = mint_call_options(contract_address);
 
-    let initial = InitialStates::<Value> {
+    let initial = InitialStates {
         contract_state: initial_contract_state,
         initial_private_state: Value::Null,
         zswap_chain_state_bytes: Vec::new(),
@@ -253,7 +253,7 @@ async fn mint_call_output_ciphertext_decrypts_with_wallet_keys() {
     let mut options = mint_call_options(contract_address);
     options.args = build_mint_args([0xa1u8; 32], 1_000_000, [0x77u8; 32], real_wallet_cpk.0);
 
-    let initial = InitialStates::<Value> {
+    let initial = InitialStates {
         contract_state: initial_state,
         initial_private_state: Value::Null,
         zswap_chain_state_bytes: Vec::new(),
@@ -326,7 +326,7 @@ async fn mint_to_unknown_recipient_errors_with_resolver_diagnostic() {
     let mut opts = mint_call_options(contract_address);
     opts.args = build_mint_args([0x01u8; 32], 1, [0x02u8; 32], unknown_recipient.0);
 
-    let initial = InitialStates::<Value> {
+    let initial = InitialStates {
         contract_state: initial_state,
         initial_private_state: Value::Null,
         zswap_chain_state_bytes: Vec::new(),
@@ -365,7 +365,7 @@ async fn two_independent_mint_calls_produce_distinct_tx_bytes() {
     )
     .unwrap();
 
-    let make_initial = || InitialStates::<Value> {
+    let make_initial = || InitialStates {
         contract_state: initial_state.clone(),
         initial_private_state: Value::Null,
         zswap_chain_state_bytes: Vec::new(),

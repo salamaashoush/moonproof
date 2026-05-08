@@ -36,10 +36,12 @@ use crate::types::PrivateStateId;
 use crate::unproven_call_tx::{create_unproven_call_tx, UnprovenCallTxOptions};
 
 /// Serializer closure type — takes a reference to the circuit's
-/// next-private-state and produces the bytes the provider stores.
-/// Boxed so [`SubmitCallTxOptions`] is `Send` without imposing
-/// generic closure types on every call site.
-pub type PrivateStateSerializer<PS> = Box<dyn Fn(&PS) -> Result<Vec<u8>> + Send + Sync>;
+/// next-private-state (always [`RuntimeValue`] at the host layer) and
+/// produces the bytes the provider stores. Boxed so
+/// [`SubmitCallTxOptions`] is `Send` without imposing generic closure
+/// types on every call site.
+pub type PrivateStateSerializer =
+    Box<dyn Fn(&RuntimeValue) -> Result<Vec<u8>> + Send + Sync>;
 
 /// Pre-submit hook — called with the unproven, unbalanced transaction
 /// bytes after [`create_unproven_call_tx`] returns and before the
@@ -65,7 +67,7 @@ pub struct SubmitCallTxOptions {
     /// persisted on success. If either is `None`, no state is
     /// persisted — matches TS's "only persist when both id and
     /// provider are present" behaviour.
-    pub serialize_next_private_state: Option<PrivateStateSerializer<RuntimeValue>>,
+    pub serialize_next_private_state: Option<PrivateStateSerializer>,
     /// Optional pre-submit hook.  See [`PreSubmitTxHook`].
     pub pre_submit: Option<PreSubmitTxHook>,
 }
@@ -90,17 +92,17 @@ impl Default for SubmitCallTxOptions {
 /// circuit-execution result without `FinalizedTxData` (since no tx
 /// was submitted yet).
 #[derive(Debug, Clone)]
-pub struct CallTxOutcome<PS, R> {
+pub struct CallTxOutcome {
     /// Finalized call data. `Some` for unscoped calls (the call hit
     /// the chain and we have the finalized record); `None` for
     /// scoped calls (the call was merged into the scope's queue and
     /// the caller will get the finalized record from
     /// [`crate::with_contract_scoped_transaction`]'s outer return).
-    pub finalized: Option<FinalizedCallTxData<PS, R>>,
+    pub finalized: Option<FinalizedCallTxData>,
     /// The unsubmitted call data — populated for both code paths so
     /// callers in the scoped-call path can read the typed `result`
     /// before the scope's outer submit fires.
-    pub unsubmitted: crate::tx_model::UnsubmittedCallTxData<PS, R>,
+    pub unsubmitted: crate::tx_model::UnsubmittedCallTxData,
 }
 
 /// Build, submit, and finalize a contract call transaction. Returns
@@ -122,8 +124,8 @@ pub async fn submit_call_tx<W, R, C>(
     executable: &IrExecutable<W>,
     providers: &C,
     options: SubmitCallTxOptions,
-    tx_ctx: Option<&Arc<TransactionContextImpl<RuntimeValue, RuntimeValue>>>,
-) -> Result<CallTxOutcome<RuntimeValue, RuntimeValue>>
+    tx_ctx: Option<&Arc<TransactionContextImpl>>,
+) -> Result<CallTxOutcome>
 where
     W: Witnesses + 'static,
     R: Rng + CryptoRng,
@@ -192,7 +194,7 @@ pub async fn submit_call_tx_async<W, R, C>(
     executable: &IrExecutable<W>,
     providers: &C,
     options: SubmitCallTxOptions,
-) -> Result<SubmittedCallTx<RuntimeValue, RuntimeValue>>
+) -> Result<SubmittedCallTx>
 where
     W: Witnesses + 'static,
     R: Rng + CryptoRng,
@@ -211,7 +213,7 @@ where
 /// Convenience alias so [`SubmitCallTxOptions`] fields that hold a
 /// [`PrivateStateId`] + serializer can be named in call-site
 /// constructors without pulling the whole type signature.
-pub type CallPersistence<PS> = (PrivateStateId, PrivateStateSerializer<PS>);
+pub type CallPersistence = (PrivateStateId, PrivateStateSerializer);
 
 #[cfg(test)]
 mod tests {
@@ -417,7 +419,7 @@ mod tests {
             TxStatus::FailEntirely,
         );
         let providers_arc = StdArc::new(providers);
-        let ctx = StdArc::new(TransactionContextImpl::<Value, Value>::new(
+        let ctx = StdArc::new(TransactionContextImpl::new(
             providers_arc.clone(),
             ScopedTransactionOptions::default(),
         ));

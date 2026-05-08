@@ -87,7 +87,7 @@ fn resolve_maintenance_options(
 /// chain-derived time + network id + optional dust-fee balancing +
 /// optional private-state plumbing into a single struct so the
 /// method signature stays readable.
-pub struct CallOptions<PS> {
+pub struct CallOptions {
     /// Chain-tip timestamp — used to derive the intent's TTL and
     /// passed to the circuit's `tblock` context value. Must be
     /// chain-derived (indexer's latest block time).
@@ -100,13 +100,13 @@ pub struct CallOptions<PS> {
     /// Override the circuit's initial private state. `None` means
     /// "load from the provider using
     /// [`ContractCalls::private_state_id`]".
-    pub initial_private_state: Option<PS>,
+    pub initial_private_state: Option<RuntimeValue>,
     /// Serializer for the circuit's next-private-state. Needed for
     /// private-state-aware contracts so the call tx can persist the
     /// post-call state on `SucceedEntirely`. `None` skips
     /// persistence — matches TS's "only persist when both id and
     /// provider are present" semantics.
-    pub serialize_next_private_state: Option<PrivateStateSerializer<PS>>,
+    pub serialize_next_private_state: Option<PrivateStateSerializer>,
     /// Optional extra `(CoinPublicKey, EncPublicKey)` mappings for
     /// circuits that emit shielded outputs to recipients other than
     /// the calling wallet. Threaded into the
@@ -122,7 +122,7 @@ pub struct CallOptions<PS> {
     pub pre_submit: Option<PreSubmitTxHook>,
 }
 
-impl<PS> Default for CallOptions<PS> {
+impl Default for CallOptions {
     fn default() -> Self {
         Self {
             current_time: Timestamp::from_secs(0),
@@ -136,7 +136,7 @@ impl<PS> Default for CallOptions<PS> {
     }
 }
 
-impl<PS> std::fmt::Debug for CallOptions<PS> {
+impl std::fmt::Debug for CallOptions {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("CallOptions")
             .field("current_time", &self.current_time)
@@ -243,8 +243,8 @@ impl<W: Witnesses + 'static> ContractCalls<W> {
         rng: &mut R,
         circuit_id: impl Into<CircuitId>,
         args: RuntimeValue,
-        options: CallOptions<RuntimeValue>,
-    ) -> Result<FinalizedCallTxData<RuntimeValue, RuntimeValue>>
+        options: CallOptions,
+    ) -> Result<FinalizedCallTxData>
     where
         R: Rng + CryptoRng,
     {
@@ -270,11 +270,11 @@ impl<W: Witnesses + 'static> ContractCalls<W> {
         rng: &mut R,
         circuit_id: impl Into<CircuitId>,
         args: RuntimeValue,
-        options: CallOptions<RuntimeValue>,
+        options: CallOptions,
         tx_ctx: Option<
-            &Arc<crate::transaction::TransactionContextImpl<RuntimeValue, RuntimeValue>>,
+            &Arc<crate::transaction::TransactionContextImpl>,
         >,
-    ) -> Result<crate::submit_call_tx::CallTxOutcome<RuntimeValue, RuntimeValue>>
+    ) -> Result<crate::submit_call_tx::CallTxOutcome>
     where
         R: Rng + CryptoRng,
     {

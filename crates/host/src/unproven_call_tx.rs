@@ -108,13 +108,12 @@ impl Default for UnprovenCallTxOptions {
 }
 
 /// Explicit "states fetched ahead of time" bundle — used by the
-/// lower-level entry point. Port of TS
-/// `CallOptionsWithProviderDataDependencies<C, PCK>`.
-pub struct InitialStates<PS> {
+/// lower-level entry point.
+pub struct InitialStates {
     pub contract_state: ContractState<InMemoryDB>,
-    /// Private state to run the circuit against. Use the zero value
-    /// (`()` for stateless contracts) when there's no private state.
-    pub initial_private_state: PS,
+    /// Private state to run the circuit against. Use [`RuntimeValue::Null`]
+    /// for stateless contracts.
+    pub initial_private_state: RuntimeValue,
     /// Tagged-serialized zswap chain state + ledger parameters —
     /// passed through to future port slices that need them (e.g. the
     /// full `zswap_state_to_offer` translator). For the counter-
@@ -136,11 +135,11 @@ pub struct InitialStates<PS> {
 pub async fn create_unproven_call_tx_from_initial_states<W, R>(
     rng: &mut R,
     executable: &IrExecutable<W>,
-    initial: InitialStates<RuntimeValue>,
+    initial: InitialStates,
     options: UnprovenCallTxOptions,
     coin_public_key: CoinPublicKey,
     encryption_public_key: EncPublicKey,
-) -> Result<UnsubmittedCallTxData<RuntimeValue, RuntimeValue>>
+) -> Result<UnsubmittedCallTxData>
 where
     W: Witnesses + 'static,
     R: Rng + CryptoRng,
@@ -357,7 +356,7 @@ pub async fn create_unproven_call_tx<W, R, C>(
     executable: &IrExecutable<W>,
     providers: &C,
     options: UnprovenCallTxOptions,
-) -> Result<UnsubmittedCallTxData<RuntimeValue, RuntimeValue>>
+) -> Result<UnsubmittedCallTxData>
 where
     W: Witnesses + 'static,
     R: Rng + CryptoRng,
@@ -374,7 +373,7 @@ where
         .await?;
 
     // Fetch current states. Two paths: with or without private state.
-    let fetched_initial: InitialStates<RuntimeValue> = match &options.private_state_id {
+    let fetched_initial: InitialStates = match &options.private_state_id {
         Some(psi) => {
             // Public + private path.
             let states = get_states(
@@ -492,7 +491,7 @@ mod tests {
     #[tokio::test]
     async fn build_unproven_call_tx_for_counter_increment() {
         let (executable, state) = counter_executable_and_state().await;
-        let initial = InitialStates::<RuntimeValue> {
+        let initial = InitialStates {
             contract_state: state,
             initial_private_state: RuntimeValue::Null,
             zswap_chain_state_bytes: Vec::new(),
@@ -532,7 +531,7 @@ mod tests {
     #[tokio::test]
     async fn unknown_circuit_id_is_rejected_with_provider_error() {
         let (executable, state) = counter_executable_and_state().await;
-        let initial = InitialStates::<RuntimeValue> {
+        let initial = InitialStates {
             contract_state: state,
             initial_private_state: RuntimeValue::Null,
             zswap_chain_state_bytes: Vec::new(),
@@ -562,7 +561,7 @@ mod tests {
     #[tokio::test]
     async fn serialized_call_tx_roundtrips_through_tagged_deserialize() {
         let (executable, state) = counter_executable_and_state().await;
-        let initial = InitialStates::<RuntimeValue> {
+        let initial = InitialStates {
             contract_state: state,
             initial_private_state: RuntimeValue::Null,
             zswap_chain_state_bytes: Vec::new(),
