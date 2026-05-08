@@ -278,7 +278,7 @@ where
                 initial_contract_state,
             },
         private:
-            crate::tx_model::UnsubmittedDeployTxPrivateDataFull {
+            crate::tx_model::UnsubmittedDeployTxPrivateData {
                 signing_key,
                 initial_private_state,
                 initial_zswap_local_state,

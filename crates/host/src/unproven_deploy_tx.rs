@@ -38,7 +38,7 @@ use moonproof_runtime::ir::witnesses::Witnesses;
 use moonproof_runtime::ir_executable::IrExecutable;
 use crate::providers::{HasWallet, HasZkConfig, WalletProvider, ZkConfigProvider};
 use crate::tx_model::{
-    UnsubmittedDeployTxData, UnsubmittedDeployTxPrivateDataFull, UnsubmittedDeployTxPublicData,
+    UnsubmittedDeployTxData, UnsubmittedDeployTxPrivateData, UnsubmittedDeployTxPublicData,
 };
 use crate::types::{CoinPublicKey, EncPublicKey, PrivateStateId};
 use crate::utils::ledger_utils::{build_contract_deploy, ttl_one_hour};
@@ -252,7 +252,7 @@ where
             contract_address,
             initial_contract_state,
         },
-        private: UnsubmittedDeployTxPrivateDataFull {
+        private: UnsubmittedDeployTxPrivateData {
             signing_key,
             initial_private_state: init.initial_private_state,
             initial_zswap_local_state: init.initial_zswap_local_state,

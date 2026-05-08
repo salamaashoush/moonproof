@@ -35,7 +35,8 @@ pub struct UnsubmittedTxData {
 // Deploy tx
 // =====================================================================
 
-/// Public portion of an unsubmitted deploy tx.
+/// Public portion of a deploy tx (shared between unsubmitted +
+/// finalized shapes).
 #[derive(Debug, Clone)]
 pub struct UnsubmittedDeployTxPublicData {
     /// The deterministic address the deploy will produce on-chain.
@@ -44,7 +45,9 @@ pub struct UnsubmittedDeployTxPublicData {
     pub initial_contract_state: ContractState<InMemoryDB>,
 }
 
-/// Private portion of an unsubmitted deploy tx.
+/// Private portion of a deploy tx — signing key, initial private
+/// state, the unproven tx (until it's submitted), shielded new coins,
+/// and the constructor's initial zswap local state.
 #[derive(Debug, Clone)]
 pub struct UnsubmittedDeployTxPrivateData {
     /// The signing key the deploy added as the contract's
@@ -53,43 +56,20 @@ pub struct UnsubmittedDeployTxPrivateData {
     /// The initial private state the constructor was run against.
     /// Persisted locally if the tx succeeds.
     pub initial_private_state: RuntimeValue,
-}
-
-/// Base type for an unsubmitted deploy tx.
-#[derive(Debug, Clone)]
-pub struct UnsubmittedDeployTxDataBase {
-    pub public: UnsubmittedDeployTxPublicData,
-    pub private: UnsubmittedDeployTxPrivateData,
-}
-
-/// Full unsubmitted deploy tx data — base + the ledger-level private
-/// tx + new coins + the initial zswap local state.
-#[derive(Debug, Clone)]
-pub struct UnsubmittedDeployTxData {
-    pub public: UnsubmittedDeployTxPublicData,
-    pub private: UnsubmittedDeployTxPrivateDataFull,
-}
-
-/// Private portion extended with the ledger tx + new coins + initial
-/// zswap state.
-#[derive(Debug, Clone)]
-pub struct UnsubmittedDeployTxPrivateDataFull {
-    pub signing_key: SigningKey,
-    pub initial_private_state: RuntimeValue,
+    /// The constructor's initial zswap local state.
     pub initial_zswap_local_state: CompactZswapLocalState,
     /// The pre-prove deploy tx. `None` on the find path: a contract
     /// connected via [`crate::find_deployed_contract`] doesn't carry
     /// a fresh unproven deploy — the deploy already happened.
     pub unproven_tx: Option<UnprovenTx>,
+    /// Shielded coins the constructor produced.
     pub new_coins: Vec<ShieldedCoinInfo>,
 }
 
-/// Finalized deploy tx data — public side combines the
-/// [`FinalizedTxData`] observation with the deploy's own public fields.
+/// Unsubmitted deploy tx data — output of [`crate::create_unproven_deploy_tx`].
 #[derive(Debug, Clone)]
-pub struct FinalizedDeployTxDataBase {
-    /// Deploy-specific + finalized-tx public data.
-    pub public: FinalizedDeployTxPublicData,
+pub struct UnsubmittedDeployTxData {
+    pub public: UnsubmittedDeployTxPublicData,
     pub private: UnsubmittedDeployTxPrivateData,
 }
 
@@ -103,12 +83,12 @@ pub struct FinalizedDeployTxPublicData {
     pub initial_contract_state: ContractState<InMemoryDB>,
 }
 
-/// Finalized deploy tx data with the full private payload (including
-/// the ledger tx bytes + new coins + zswap state).
+/// Finalized deploy tx data — adds the finalized-tx observation to
+/// [`UnsubmittedDeployTxData`].
 #[derive(Debug, Clone)]
 pub struct FinalizedDeployTxData {
     pub public: FinalizedDeployTxPublicData,
-    pub private: UnsubmittedDeployTxPrivateDataFull,
+    pub private: UnsubmittedDeployTxPrivateData,
 }
 
 // =====================================================================

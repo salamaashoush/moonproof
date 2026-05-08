@@ -79,10 +79,9 @@ pub use tx_interfaces::{
     ContractMaintenanceTx, MaintenanceOptions,
 };
 pub use tx_model::{
-    FinalizedCallTxData, FinalizedDeployTxData, FinalizedDeployTxDataBase,
-    FinalizedDeployTxPublicData, SubmittedCallTx, UnsubmittedCallTxData, UnsubmittedDeployTxData,
-    UnsubmittedDeployTxDataBase, UnsubmittedDeployTxPrivateData,
-    UnsubmittedDeployTxPrivateDataFull, UnsubmittedDeployTxPublicData, UnsubmittedTxData,
+    FinalizedCallTxData, FinalizedDeployTxData, FinalizedDeployTxPublicData, SubmittedCallTx,
+    UnsubmittedCallTxData, UnsubmittedDeployTxData, UnsubmittedDeployTxPrivateData,
+    UnsubmittedDeployTxPublicData, UnsubmittedTxData,
 };
 
 pub use submit_call_tx::{
