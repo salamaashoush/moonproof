@@ -43,6 +43,7 @@ uniffi::setup_scaffolding!();
 // any consumer crate that names the trait in its public signatures.
 
 pub mod builtin_providers;
+pub mod chain_state;
 pub mod contract;
 pub mod error;
 pub mod indexer;
