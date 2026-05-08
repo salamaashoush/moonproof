@@ -175,6 +175,16 @@ fn normalize_https(url: &str) -> Result<String> {
 
 fn https_to_ssh(url: &str) -> Result<String> {
     let trimmed = url.trim_end_matches('/').trim_end_matches(".git");
+    // Idempotent: when the URL already speaks ssh, normalize the
+    // `.git` suffix and return it. Lets the default `--source`
+    // (which is now ssh) survive a round-trip through this fn.
+    if trimmed.starts_with("ssh://") || trimmed.starts_with("git@") {
+        return Ok(if trimmed.ends_with(".git") {
+            trimmed.to_string()
+        } else {
+            format!("{trimmed}.git")
+        });
+    }
     let after_scheme = trimmed
         .strip_prefix("https://")
         .or_else(|| trimmed.strip_prefix("http://"))
@@ -272,8 +282,18 @@ mod tests {
     }
 
     #[test]
-    fn https_to_ssh_rejects_already_ssh() {
-        assert!(https_to_ssh("ssh://git@github.com/x/y.git").is_err());
+    fn https_to_ssh_is_idempotent_on_ssh_input() {
+        // Default --source is now ssh because moonproof is private,
+        // so feeding ssh through here is a normal-path operation —
+        // not an error.
+        assert_eq!(
+            https_to_ssh("ssh://git@github.com/x/y.git").unwrap(),
+            "ssh://git@github.com/x/y.git"
+        );
+        assert_eq!(
+            https_to_ssh("ssh://git@github.com/x/y").unwrap(),
+            "ssh://git@github.com/x/y.git"
+        );
     }
 
     #[test]

@@ -747,14 +747,15 @@ pub struct InitArgs {
     pub local_templates: Option<PathBuf>,
 
     /// How to wire up the moonproof Cargo deps in the scaffolded
-    /// project. `https` (default) emits public github URLs; combine
-    /// with the project's bundled `.cargo/config.toml` so private
-    /// repos resolve via the user's git auth (gh-cli, credential
-    /// helper, etc.). `ssh` emits `ssh://git@github.com/...` URLs
-    /// for environments with ssh keys but no http auth. `local-paths`
-    /// emits `path = ...` deps against a local moonproof checkout —
-    /// pass `--workspace-root` or set `MOONPROOF_DEV_REPO`.
-    #[arg(long = "deps", value_enum, default_value_t = DepMode::Https)]
+    /// project. `ssh` (default) emits `ssh://git@github.com/...`
+    /// URLs that resolve via the user's ssh keys — required while
+    /// the moonproof repo is private. `https` emits public github
+    /// URLs (combine with the scaffold's `.cargo/config.toml` so
+    /// private repos resolve via the user's git auth — gh-cli,
+    /// credential helper, etc.). `local-paths` emits `path = ...`
+    /// deps against a local moonproof checkout — pass
+    /// `--workspace-root` or set `MOONPROOF_DEV_REPO`.
+    #[arg(long = "deps", value_enum, default_value_t = DepMode::Ssh)]
     pub deps: DepMode,
 
     /// Local moonproof checkout used by `--deps local-paths`. Falls
@@ -771,14 +772,15 @@ pub struct InitArgs {
 #[derive(Debug, Default, Clone, Copy, ValueEnum)]
 #[value(rename_all = "kebab-case")]
 pub enum DepMode {
+    /// Emit `{ git = "ssh://git@github.com/..." }` deps. Default
+    /// while the moonproof repo is private — relies on the user's
+    /// ssh keys for resolution.
+    #[default]
+    Ssh,
     /// Emit `{ git = "https://..." }` deps. Combine with the
     /// scaffold's `.cargo/config.toml` (`net.git-fetch-with-cli =
     /// true`) so private repos resolve via the user's git auth.
-    #[default]
     Https,
-    /// Emit `{ git = "ssh://git@github.com/..." }` deps. Pick this
-    /// when ssh keys are configured but http auth isn't.
-    Ssh,
     /// Emit `{ path = "<workspace>/crates/<dir>" }` deps against a
     /// local moonproof checkout. For developing inside the repo.
     LocalPaths,

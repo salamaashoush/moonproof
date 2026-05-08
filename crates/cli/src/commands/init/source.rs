@@ -15,8 +15,12 @@ use crate::cli::InitArgs;
 
 use super::fetch;
 
-/// Default git remote that hosts the canonical templates.
-pub const DEFAULT_REPO: &str = "https://github.com/salamaashoush/moonproof.git";
+/// Default git remote that hosts the canonical templates. ssh form
+/// because the moonproof repo is private — relies on the user's ssh
+/// keys for both the template clone and the emitted cargo deps.
+/// Override with `--source <url>` if you have https credentials wired
+/// up instead.
+pub const DEFAULT_REPO: &str = "ssh://git@github.com/salamaashoush/moonproof.git";
 
 /// Default ref fetched when `--ref` isn't supplied. `main` keeps
 /// unreleased CLI builds working before any version tags exist; once
