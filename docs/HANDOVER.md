@@ -2,23 +2,117 @@
 
 > **Read [RULES.md](RULES.md) and [VISION.md](VISION.md) first.** RULES are non-negotiable. VISION is the big picture. This file is the live "where are we right now" snapshot — updated continuously during a session, finalized at session end.
 
-**Last updated**: 2026-05-08 — Phase A audit of `moonproof-host` complete; findings live in **"Audit results (Phase A output, 2026-05-08)"** below. Awaiting user OK before Phase B refactor commits. `@moonproof/runtime` exposes the full `moonproof_runtime` crate via napi (Node) + wasm (browser). TS codegen rewritten to depend only on this package; every fixture's emitted TypeScript validates against the real `index.d.ts` via `tsc --noEmit`. Generated `Contract<PS, W>.circuits.increment(ctx)` runs end-to-end through napi on the counter fixture (0n → 1n).
+**Last updated**: 2026-05-08 — `moonproof-host` crate audit + refactor complete. Nine commits land the audit's top + mid + low-tier findings: `Contract<W>` enum collapse, `<PS,R>` generic drop, `DeployOptions` + `BuildCallOptions`, deploy-tx shape trim, `ContractCalls` staged builder methods, `MaintenanceDefaults` removal, `query_full` (one async fetch + sync walker projection), `chain_state` module rename, `IndexMap` maintenance interfaces. Workspace tests stay at 1078–1081 across the stack (3 deleted defaults-resolver tests; flaky witness-adapters script test under parallel exec is unrelated). Next: napi bindings in `packages/node`, codegen-ts surface tweak, end-to-end verify, then crate/package rename.
 
-**Pending — next session**: **Audit the `moonproof-host` crate FIRST**, refactor its public API so it composes cleanly with codegen-emitted `Contract<W>` (from the new `@moonproof/runtime` shape) and the underlying `moonproof_runtime::IrExecutable<W>`. Only AFTER the host API is ergonomic do you write the napi wrapper in `@moonproof/node`. See **"Pending — host crate audit + node bindings"** below for the full prompt.
+**Pending — next session**: Phase C (napi) → D (codegen TS) → E (codegen Rust) → F (verify) → G (rename). See **"Pending — napi bindings + codegen + rename"** below.
 
 ## Recent committed history (this session)
 
 ```
-5302a10 chore: rename packages/native-* to packages/node-*
-8f5caff refactor(packages/node): drop runtime-API duplication; host-only surface
-f41ea2d perf,docs: size-optimize release profile + binary-size + handover docs
-21466bd feat(packages/runtime,codegen/ts): full moonproof_runtime exposure + TS codegen rewrite
-97f12f3 chore: remove legacy @moonproof/codegen-ts-rt package
-b4bbfdc refactor(codegen/rust): emit pure-compute Contract — match upstream compactc TS shape
-778fe45 chore(packages/node): rename native-runtime to node, drop wasi-browser path
-384e47f feat(packages/runtime): scaffold @moonproof/runtime with napi + wasm-bindgen dual-cdylib
-031d0bf refactor: split runtime crate into wasm-friendly core + host orchestration
+5ea667d refactor(host): IndexMap-backed maintenance interfaces; clean stale docs + dead anchor
+7f0fd1c refactor(host): rename get_states module → chain_state; fold query_full helper in; drop dead query.rs stub
+91b36b9 refactor(host): replace seven async read_*_atoms with one query_contract_state_full
+613a78f refactor(host): drop MaintenanceDefaults bundle slot; require MaintenanceOptions per call
+a0c97ca feat(host): staged builder methods on ContractCalls — build_unproven/prove/balance/submit
+0924f28 refactor(host): trim unused deploy-tx shapes; merge *PrivateDataFull into *PrivateData
+e8785f0 refactor(host): consolidate options structs into DeployOptions + BuildCallOptions
+530cc7c refactor(host): drop dead PS,R generic parameters; pin private state to RuntimeValue
+39b5d9a refactor(host): collapse Contract handle into one enum, rename CircuitCallTx
 ```
+
+## Host crate audit + refactor — outcomes
+
+The audit findings (still preserved below in **"Audit results (Phase A output, 2026-05-08)"** for context) translated into nine logical commits:
+
+### Public API shape changes
+
+- **`Contract<W>` enum** replaces `DeployedContract<W>` + `FoundContract<W>`. Two variants: `Deployed { … }` carries the full deploy-time payload (initial private state, initial zswap local state, unproven tx, new shielded coins) on top of the shared fields; `Found { … }` carries only what the on-chain state + locally-stored signing key can re-derive. Shared accessors (`contract_address`, `initial_contract_state`, `signing_key`, `finalized_deploy_tx`, `calls`, `circuit_maintenance_tx`, `contract_maintenance_tx`) work on both. Deploy-only fields require `if let Contract::Deployed { … } = …`. `is_deployed()` / `is_found()` discriminants for quick branching. `find_deployed_contract` no longer synthesizes fake `FinalizedDeployTxData` placeholders.
+- **`crates/host/src/contract.rs`** is the single home for `Contract` + `deploy_contract` + `find_deployed_contract` + `verify_contract_state` + `verifier_keys_equal`. The old `deploy_contract.rs` and `find_deployed_contract.rs` modules are gone.
+- **`ContractCalls<W>`** (renamed from `CircuitCallTx<W>`) is the per-contract call dispatcher. Lives on `Contract<W>::calls()`. Method surface:
+  - `Contract::call(rng, circuit_id, args, options)` — one-shot forwarder onto `calls()`.
+  - `ContractCalls::call(rng, circuit_id, args, options)` — one-shot.
+  - `ContractCalls::call_with_optional_scope(rng, circuit_id, args, options, tx_ctx)` — same, with scoped-tx optional.
+  - `ContractCalls::build_unproven(rng, circuit_id, args, options)` → `UnsubmittedCallTxData`. Stage 1.
+  - `ContractCalls::prove(unproven: UnprovenTx)` → `ProvenTx`. Stage 2.
+  - `ContractCalls::balance(proven: ProvenTx, ttl_ms: Option<i64>)` → `FinalizedTx`. Stage 3.
+  - `ContractCalls::submit(tx: FinalizedTx)` → `TransactionId`. Fire-and-forget.
+  - `ContractCalls::wait_for_finalization(tx_id)` → `FinalizedTxData`.
+  - `ContractCalls::submit_and_wait(tx)` → `FinalizedTxData`. Convenience.
+  - `circuit_id: impl Into<CircuitId>` everywhere — accepts `&str` / `String` / `CircuitId` / `&CircuitId`.
+- **`DeployOptions`** (renamed from `UnprovenDeployTxOptions`, replaces `DeployContractOptions` + `SubmitDeployTxOptions`). One struct for `deploy_contract`, `create_unproven_deploy_tx`, `submit_deploy_tx`. `signing_key: Option<SigningKey>` (sampled fresh from RNG when `None`); `persistent_state: Option<(PrivateStateId, Vec<u8>)>` rides on it.
+- **`BuildCallOptions`** (renamed from `UnprovenCallTxOptions`, replaces `SubmitCallTxOptions`). Carries the former middle-layer's `serialize_next_private_state` + `pre_submit` fields directly. `submit_call_tx` extracts those before forwarding to `create_unproven_call_tx`.
+- **`CallOptions`** stays as the per-call subset bound to `ContractCalls<W>` (no `contract_address`, `circuit_id`, or `args` — those come from the dispatcher). `ContractCalls::call_with_optional_scope` lifts it into `BuildCallOptions` internally.
+- **`<PS, R>` generics dropped** across `tx_model`, `types`, `submit_call_tx`, `transaction`, `tx_interfaces`. Every shape pins to `RuntimeValue` directly. Dead `where T: Clone + Send + Sync + 'static` clauses (~40) are gone.
+- **`tx_model.rs` shape trim**: 7 deploy-tx shapes → 4. Dropped `UnsubmittedDeployTxDataBase`, `FinalizedDeployTxDataBase`, the partial `UnsubmittedDeployTxPrivateData`. The full-payload `UnsubmittedDeployTxPrivateDataFull` renamed to `UnsubmittedDeployTxPrivateData` (no `Full` suffix needed since the partial form is gone).
+- **`MaintenanceDefaults` removed**. `CircuitMaintenanceTx::{insert_verifier_key, remove_verifier_key}` and `ContractMaintenanceTx::replace_authority` now take `MaintenanceOptions` directly (non-Optional). The bundle-level `Arc<dyn Fn() -> Timestamp + Send + Sync>` fallback didn't translate cleanly across an FFI seam and was asymmetrically honoured (only the wrapper methods consulted it; the bare `submit_*` entry points didn't).
+- **`query_full(providers, address)`** in `crates/host/src/chain_state.rs` (renamed from `get_states.rs`) replaces the seven async `read_*_atoms` slicers. Callers fetch `ContractState` once and project synchronously via `runtime::ledger::field_at` + `runtime::ledger::counter_atoms` / `cell_atoms` / `map_entries` / etc.
+- **`chain_state.rs` companions**: `query_public(public_data, address)` and `query_with_private_state(public_data, private_state, address, psi)` (renamed from `get_public_states` / `get_states`). Consistent `query_*` prefix; `get_*` was non-idiomatic.
+- **`CircuitMaintenanceTxInterfaces` is now `IndexMap<CircuitId, CircuitMaintenanceTx>`** — preserves insertion order (the contract's `register-operations` list) and lifts `get(circuit_id)` from O(n) to O(1).
+
+### Decisions deferred (audit acknowledged but not pursued)
+
+- **`executable: impl Into<Arc<IrExecutable<W>>>`** (audit C2). Rejected after attempting — `&Arc<T>` doesn't `Into<Arc<T>>` by default and the orphan rule blocks adding `From<&Arc<T>>` from outside the std crate. Caller-side `.clone()` stays the convention. Codegen-emitted `Counter::executable() -> &Arc<IrExecutable<W>>` could be changed to return `Arc<...>` (cloning internally) in a later codegen-side pass if the call-site ergonomics matter enough.
+- **Scoped transaction split** (audit D1). `with_contract_scoped_transaction` + `submit_call_tx`'s `tx_ctx: Option<&Arc<TransactionContextImpl>>` last arg stays. Single test consumer; revisit only when a real JS / napi consumer needs it.
+
+## Pending — napi bindings + codegen + rename
+
+Phases C, D, E, F, G stack — each builds on the last.
+
+### Phase C — napi bindings (`packages/node`)
+
+The host API is now clean. `packages/node` (currently host-only providers + tx-phase + maintenance wrappers from a prior session) needs the lifecycle entry points: `deploy_contract`, `find_deployed_contract`, `Contract<W>` accessors, the staged `ContractCalls` methods, the `query_full` / `query_public` helpers, the scoped-tx free fn (deferred unless needed).
+
+Three architectural questions still open from the audit. Initial leans:
+
+- **Q1 — witnesses bridge**: lean **(a) JS callback** — codegen-emitted TS already builds the dispatcher in the `Contract` constructor + exposes it as `witnessesCallback`. Bridging by class identity (b) gains nothing while costing a `WitnessesIn` extractor.
+- **Q2 — IR / contract identity acceptance**: lean **(b) structurally-typed `{ runtimeIrCborBytes, witnessesCallback }`**. Generated TS exposes both fields; JS users pass `await deployContract(contract, providers, options)` and TS structural typing matches. Phase D adds the `runtimeIrCborBytes` (decoded once from `RUNTIME_IR_CBOR_BASE64`) + `witnessesCallback` (the dispatcher fn already built in the constructor) as readonly fields on `Contract<PS, W>`.
+- **Q3 — `Contract` napi class owns `IrExecutable`**: **yes** — needed for subsequent `.call(...)` invocations. Internal ownership; JS side sees just the contract handle.
+
+Files of note for Phase C:
+```
+crates/host/src/contract.rs                # the Rust API to wrap
+crates/host/src/tx_interfaces.rs           # ContractCalls staged methods
+crates/host/src/chain_state.rs             # query_full / query_public / query_with_private_state
+crates/host/src/transaction.rs             # scoped-tx (defer unless needed)
+crates/host/src/submit_call_tx.rs          # CallTxOutcome, PreSubmitTxHook, PrivateStateSerializer
+packages/node/src/                         # current napi surface (providers + tx-phase + maintenance)
+packages/runtime/src/napi/                 # the *In extractor + RuntimeValue marshaling pattern to reuse
+```
+
+### Phase D — codegen TS updates
+
+Once the napi shape is set, update `crates/codegen/src/ts.rs` so the emitted `class Contract<PS, W extends Witnesses<PS>>` exposes the fields the napi lifecycle helpers structurally consume:
+
+```ts
+readonly runtimeIrCborBytes: Uint8Array;     // decoded once from RUNTIME_IR_CBOR_BASE64
+readonly witnessesCallback: WitnessCallback; // dispatcher fn already built in constructor
+```
+
+Refresh snapshots: `INSTA_UPDATE=always cargo test -p moonproof-codegen --test golden`.
+
+### Phase E — codegen Rust updates
+
+Phase B touched `Contract<W>` (the host enum), `DeployOptions`, `BuildCallOptions`, `ContractCalls` rename. The codegen-emitted Rust contract struct (`Counter<W>` etc.) currently exposes `executable() -> &Arc<IrExecutable<W>>` and per-circuit pure-compute methods. **Generated code does not import `moonproof_host`** (memory rule), so the rename storm doesn't propagate into emitted source. Phase E may simply be empty — verify by running `cargo test -p moonproof-codegen --test emitted_compiles -- --ignored` and confirming all four fixtures still build against the current host crate.
+
+### Phase F — end-to-end verify
+
+- `cargo test --workspace --lib` (must stay ≥ 1078; flaky witness-adapters script test under parallel exec is pre-existing, retry once)
+- `cargo test -p moonproof-codegen --test emitted_compiles -- --ignored` (Rust emit-and-compile, 4/4)
+- `cargo test -p moonproof-codegen --test ts_emit_compiles -- --ignored` (TS emit-and-tsc, 4/4)
+- `cd packages/runtime && bun test` (6/6)
+- `cd packages/node && bun run build` (napi build clean)
+- New `packages/node/__test__/lifecycle.test.ts` — drives a generated counter through deploy → call → read end-to-end against `moonproof dev` harness (gated `if (!process.env.MOONPROOF_LIVE) return;`).
+
+### Phase G — crate + package rename
+
+After Phases C–F land and stabilize:
+
+- **Rust**: `crates/host/` → `crates/contracts/`. Cargo package `moonproof-host` → `moonproof-contracts`. Module path `moonproof_host::*` → `moonproof_contracts::*`. ~63 files touch (Cargo.toml workspace member, every consumer's `use` line + Cargo.toml dep, doc comments).
+- **JS**: `packages/node/` → `packages/node-contracts/`. Workspace name `@moonproof/node` → `@moonproof/node-contracts`. The napi cdylib crate name `moonproof-node-bindings` could rename to `moonproof-node-contracts-bindings` for consistency or stay (it's an implementation detail; the JS package name is the surface). Workspace `package.json` `workspaces` array + every reference in READMEs / `packages/sdk/src/local-provider.ts` / `CLAUDE.md` / per-package READMEs.
+
+Naming rationale: the host crate doesn't host much beyond the contract pipeline these days (providers + lifecycle + tx phases + sync). "Contracts" reflects what the crate is actually for — driving deploy / call / maintenance against a deployed contract. The "host" name was always vague.
+
+Do this last because every commit between now and then would otherwise need to touch the rename diff, and the rename's mechanical width doesn't compose well with logical refactor commits.
 
 ## Latest — TS codegen rewrite + dual-backend `@moonproof/runtime`
 
@@ -494,56 +588,83 @@ docs/rfcs/0006-cross-ecosystem-ffi-ergonomics.md  # context for FFI seam (typed 
 ### Use-this-prompt-verbatim to start the next session
 
 ```
-Continue moonproof — Phase A audit of `moonproof-host`'s public API
-+ Phase B refactor for ergonomics + Phase C napi bindings in
-`packages/node`. Read the "Pending — host crate audit + node
-bindings" section of docs/HANDOVER.md FIRST — it has the full
-sequencing, files to study, and architectural questions to answer.
+Continue moonproof — Phases C → D → E → F → G. The host crate
+audit + refactor (Phases A + B from the prior plan) is DONE in nine
+commits ending at 5ea667d; do NOT redo it. Read the "Host crate
+audit + refactor — outcomes" section of docs/HANDOVER.md FIRST for
+the current public API shape (Contract<W> enum, ContractCalls
+staged methods, DeployOptions / BuildCallOptions, query_full /
+query_public / query_with_private_state in chain_state, etc.).
+Then read "Pending — napi bindings + codegen + rename" for the
+sequencing of Phases C–G.
 
 Workflow:
 
-1. Phase A — audit only (no code). Read every file in the "Files to
-   read first" list. Walk through every host entry point. Note
-   awkward shapes. Write the audit findings into a new "Audit
-   results" subsection inside the "Pending" section of HANDOVER.md.
-   Stop and present the audit to me.
+1. Phase C — napi bindings in packages/node. Wrap the cleaned host
+   API: deploy_contract, find_deployed_contract, Contract<W>
+   accessors, ContractCalls staged methods (build_unproven / prove
+   / balance / submit / submit_and_wait), CallOptions, DeployOptions,
+   BuildCallOptions, query_full / query_public / query_with_private_state.
+   Reuse the *In extractor pattern from packages/runtime/src/napi/
+   for cross-class identity. Decide Q1 / Q2 / Q3 architectural
+   questions (see HANDOVER for the leans) before writing — propose
+   options if you disagree with the leans, get OK.
 
-2. After I OK the audit, Phase B — refactor moonproof-host. One
-   logical commit per refactor topic (collapse DeployedContract /
-   FoundContract; consolidate options; etc.). Workspace tests
-   stay ≥ 1081 at the tip of every commit.
+2. Phase D — update crates/codegen/src/ts.rs so emitted Contract
+   exposes `runtimeIrCborBytes: Uint8Array` (decoded once from
+   RUNTIME_IR_CBOR_BASE64) + `witnessesCallback: WitnessCallback`
+   as readonly fields. Refresh snapshots:
+   `INSTA_UPDATE=always cargo test -p moonproof-codegen --test golden`.
 
-3. Then Phase C — napi bindings in packages/node. Mechanical
-   wrappers over the cleaned host API. Decide Q1 / Q2 / Q3
-   architectural questions (see HANDOVER) before writing — propose
-   options, get OK.
+3. Phase E — verify the codegen-emitted Rust still compiles against
+   the refactored host crate. The emitted code depends on
+   moonproof_runtime ONLY (memory rule), so it likely needs zero
+   changes — confirm by running:
+   `cargo test -p moonproof-codegen --test emitted_compiles -- --ignored`
+   (4/4 fixtures must pass).
 
-4. Phase D — update crates/codegen/src/ts.rs to expose the new
-   fields the napi lifecycle helpers structurally consume. Refresh
-   snapshots.
+4. Phase F — end-to-end verify:
+   - cargo test --workspace --lib (must stay ≥ 1078; flaky
+     witness-adapters script test under parallel exec is unrelated,
+     retry once)
+   - cargo test -p moonproof-codegen --test emitted_compiles -- --ignored
+   - cargo test -p moonproof-codegen --test ts_emit_compiles -- --ignored
+   - cd packages/runtime && bun test
+   - cd packages/node && bun run build
+   - new packages/node/__test__/lifecycle.test.ts driving a generated
+     counter through deploy → call → read against `moonproof dev`
+     harness (gated `if (!process.env.MOONPROOF_LIVE) return;`)
 
-5. Phase E — update crates/codegen/src/rust/ if Phase B touched the
-   host API surface. Refresh snapshots.
-
-6. Phase F — end-to-end verify. New packages/node/__test__/
-   lifecycle.test.ts driving a generated counter through deploy →
-   call → read.
+5. Phase G — crate + package rename (do this LAST, after C–F land):
+   - Rust: crates/host/ → crates/contracts/, package
+     `moonproof-host` → `moonproof-contracts`, module path
+     `moonproof_host::*` → `moonproof_contracts::*`. ~63 files.
+   - JS: packages/node/ → packages/node-contracts/, workspace
+     `@moonproof/node` → `@moonproof/node-contracts`. The napi
+     cdylib crate name `moonproof-node-bindings` is internal —
+     leave or rename to match.
+   - Update workspace package.json `workspaces` array, root README,
+     CLAUDE.md, every package README that mentions `@moonproof/node`.
+   - One commit. Mechanical width doesn't compose with logical
+     refactor commits, so isolate.
 
 Hard rules (in HANDOVER + memory):
-- Audit before deciding; enumerate alternatives + trade-offs in writing
+- Present API redesign options before editing (names, signatures,
+  generics, return shapes); get explicit OK
 - No half-finished APIs (every lifecycle entry point complete)
 - Discuss architecture trade-offs the moment a question surfaces
 - Logical commits, only tip needs to build
 - No silent scope cuts
+- No phase / planning / RFC / "this commit" meta in commit messages
 - bun, not npm
-- Codegen depends on runtime ONLY
+- Codegen depends on runtime ONLY (never moonproof_host /
+  moonproof_contracts)
 - Generated code matches upstream compactc shape (no lifecycle
   wrappers in emitted Contract module)
-- moonproof_host is the canonical Rust orchestrator;
-  @moonproof/node is a thin wrapper
-- Workspace tests ≥ 1081
+- Workspace tests ≥ 1078 (3 deleted MaintenanceDefaults-resolver
+  tests; flaky witness-adapters script test is pre-existing)
 
-What's done (don't redo):
+What's done — don't redo:
 - @moonproof/runtime full surface (napi + wasm) — 1:1 mirror of
   moonproof_runtime's pub items
 - TS codegen rewritten to depend only on @moonproof/runtime; emits
@@ -552,21 +673,24 @@ What's done (don't redo):
 - Generated TS validated against the real index.d.ts via tsc
   --noEmit (4/4 fixtures)
 - Generated Rust + Rust emit-and-compile gate (4/4 fixtures)
-- `packages/native-*` renamed to `packages/node-*` (chore commit
+- packages/native-* renamed to packages/node-* (chore commit
   5302a10)
-- `packages/node` cleaned of runtime-API duplicates (commit
-  8f5caff) — currently has providers + tx-phase + maintenance only;
-  the lifecycle orchestrators are MISSING (intentionally — they
-  need the host audit done first)
-- Workspace [profile.release] size-optimized; napi 11M → 2.8M, wasm
-  6.4M → 1.7M / 532K gzip; documented in docs/BINARY_SIZE.md
+- packages/node currently has providers + tx-phase + maintenance
+  napi wrappers; LIFECYCLE entry points are still missing (Phase C
+  lands them)
+- Workspace [profile.release] size-optimized; napi 11M → 2.8M,
+  wasm 6.4M → 1.7M / 532K gzip; docs/BINARY_SIZE.md
+- moonproof-host crate audit + refactor (nine commits 39b5d9a..5ea667d):
+  Contract<W> enum, ContractCalls staged methods, DeployOptions /
+  BuildCallOptions, generic drop, deploy-tx shape trim,
+  MaintenanceDefaults removal, query_full + chain_state,
+  IndexMap-backed maintenance interfaces, dead anchor + stale doc
+  cleanup. See HANDOVER's "Host crate audit + refactor — outcomes"
+  for the full public-API shape.
 
-Audit findings will inform: should DeployedContract / FoundContract
-collapse? should ledger_readers return ContractStateHandle?
-should Counter<W> gain .deploy() / .find() methods? should
-CircuitCallTx<W> shape change? Don't pre-decide; let the audit
-surface the answers from the actual call sites (CLI consumers,
-generated Rust template, planned napi consumers).
+Phase C / D / E / F / G start fresh. Don't reopen any of the host
+refactor decisions unless the napi binding shape forces a real
+constraint that the audit didn't surface.
 ```
 
 ## Open follow-ups (deferred — out of "host audit + node bindings" scope)
