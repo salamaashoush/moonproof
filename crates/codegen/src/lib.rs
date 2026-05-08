@@ -54,7 +54,13 @@
 //! Both emitters share the same [`EmittedContract`] envelope so the
 //! CLI's writer is language-agnostic.
 
+pub mod csharp;
+pub mod go;
+pub mod kotlin;
+pub mod python;
+pub mod ruby;
 pub mod rust;
+pub mod swift;
 pub mod ts;
 
 use moonproof_codegen_core::TypedContractIR;
@@ -70,6 +76,21 @@ pub enum Lang {
     /// TypeScript — pure-compute `Contract<PS, W>` matching upstream
     /// compactc's emit shape; depends only on `@moonproof/runtime`.
     Ts,
+    /// Python — pure-compute `Contract` class targeting
+    /// `moonproof_runtime_ffi`. Snake_case fields/methods.
+    Python,
+    /// Kotlin — `class Contract` against the UniFFI bindgen output of
+    /// `moonproof_runtime_ffi`.
+    Kotlin,
+    /// Swift — `final class Contract` against the UniFFI bindgen
+    /// output.
+    Swift,
+    /// C# — `sealed class Contract` (NordSecurity bindgen).
+    Csharp,
+    /// Go — `type Contract struct` (NordSecurity bindgen).
+    Go,
+    /// Ruby — `class Contract` against the UniFFI bindgen output.
+    Ruby,
 }
 
 /// Bundle returned by every emitter.
@@ -93,6 +114,28 @@ pub enum CodegenError {
     Rust(#[from] rust::RustEmitError),
     #[error(transparent)]
     Ts(#[from] ts::TsEmitError),
+    #[error(transparent)]
+    Render(#[from] RenderError),
+}
+
+/// Render errors raised by every host-language emitter that uses the
+/// shared descriptor walker. The variant carries a free-form context
+/// string so per-emitter call sites can be terse.
+#[derive(Debug, Error)]
+#[error("emit `{lang}` source: {message}")]
+pub struct RenderError {
+    pub lang: &'static str,
+    pub message: String,
+}
+
+impl RenderError {
+    #[must_use]
+    pub fn new(lang: &'static str, message: impl Into<String>) -> Self {
+        Self {
+            lang,
+            message: message.into(),
+        }
+    }
 }
 
 pub type Result<T> = std::result::Result<T, CodegenError>;
@@ -103,6 +146,12 @@ pub fn emit(typed: &TypedContractIR, lang: Lang) -> Result<EmittedContract> {
     match lang {
         Lang::Rust => Ok(rust::emit(typed)?),
         Lang::Ts => Ok(ts::emit(typed)?),
+        Lang::Python => python::emit(typed),
+        Lang::Kotlin => kotlin::emit(typed),
+        Lang::Swift => swift::emit(typed),
+        Lang::Csharp => csharp::emit(typed),
+        Lang::Go => go::emit(typed),
+        Lang::Ruby => ruby::emit(typed),
     }
 }
 
