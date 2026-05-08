@@ -57,7 +57,7 @@ pub use providers::{
     ContractProviders, ErasedProviders, FacadeWalletProvider, FileSystemZkConfigProvider,
     HasLogger, HasMidnight, HasPrivateState, HasProof, HasPublicData, HasWallet, HasZkConfig,
     InMemoryPrivateStateProvider, InProcessProofProvider, IndexerPublicDataProvider,
-    LoggerProvider, MaintenanceDefaults, MidnightProvider, NodeClientMidnightProvider,
+    LoggerProvider, MidnightProvider, NodeClientMidnightProvider,
     PrivateStateProvider, ProofProvider, ProveTxConfig, Providers, PublicDataProvider,
     WalletProvider, ZkConfigProvider,
 };

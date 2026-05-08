@@ -120,7 +120,7 @@ fn remove_verifier_key(
     let tx = CircuitMaintenanceTx::new(providers, address, circuit_id);
     session
         .runtime()
-        .block_on(async move { tx.remove_verifier_key(&mut rng, Some(opts)).await })
+        .block_on(async move { tx.remove_verifier_key(&mut rng, opts).await })
         .with_context(|| format!("removeVerifierKey({circuit_name})"))
 }
 
@@ -144,7 +144,7 @@ fn insert_verifier_key(
     let tx = CircuitMaintenanceTx::new(providers, address, circuit_id);
     session
         .runtime()
-        .block_on(async move { tx.insert_verifier_key(&mut rng, new_vk, Some(opts)).await })
+        .block_on(async move { tx.insert_verifier_key(&mut rng, new_vk, opts).await })
         .with_context(|| format!("insertVerifierKey({circuit_name})"))
 }
 
@@ -171,7 +171,7 @@ fn replace_authority_op(
     let tx = ContractMaintenanceTx::new(providers, address);
     session
         .runtime()
-        .block_on(async move { tx.replace_authority(&mut rng, new_authority, Some(opts)).await })
+        .block_on(async move { tx.replace_authority(&mut rng, new_authority, opts).await })
         .context("replaceAuthority")
 }
 

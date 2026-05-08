@@ -57,34 +57,6 @@ pub struct MaintenanceOptions {
     pub fee_balancing: Option<FeeBalancingConfig>,
 }
 
-/// Resolve a per-call `Option<MaintenanceOptions>` against the
-/// bundle's [`crate::providers::MaintenanceDefaults`]. Returns the
-/// supplied options verbatim when `Some`; resolves from the bundle
-/// when `None`; errors when neither is set.
-fn resolve_maintenance_options(
-    providers: &ErasedProviders,
-    options: Option<MaintenanceOptions>,
-) -> Result<MaintenanceOptions> {
-    if let Some(o) = options {
-        return Ok(o);
-    }
-    let defaults = providers.maintenance_defaults.as_ref().ok_or(
-        crate::error::ContractRuntimeError::Provider {
-            provider: "maintenance",
-            message: "no MaintenanceOptions supplied and no \
-                      providers.maintenance_defaults configured — \
-                      either pass options or set defaults via \
-                      ErasedProviders::with_maintenance_defaults"
-                .to_owned(),
-        },
-    )?;
-    Ok(MaintenanceOptions {
-        current_time: (defaults.current_time)(),
-        network_id: defaults.network_id.clone(),
-        fee_balancing: defaults.fee_balancing.clone(),
-    })
-}
-
 /// Per-call options for [`ContractCalls::call`]. Bundles the
 /// chain-derived time + network id + optional dust-fee balancing +
 /// optional private-state plumbing into a single struct so the
@@ -434,19 +406,14 @@ impl CircuitMaintenanceTx {
     /// `removeVerifierKey()`. Delegated to
     /// [`crate::submit_remove_vk_tx::submit_remove_verifier_key_tx`].
     ///
-    /// `options` is `Option<MaintenanceOptions>` — when `None`, the
-    /// runtime falls back to the providers bundle's
-    /// [`crate::providers::MaintenanceDefaults`] (raises a clear
-    /// error if neither is set).
     pub async fn remove_verifier_key<R>(
         &self,
         rng: &mut R,
-        options: Option<MaintenanceOptions>,
+        options: MaintenanceOptions,
     ) -> Result<FinalizedTxData>
     where
         R: Rng + CryptoRng,
     {
-        let options = resolve_maintenance_options(&self.providers, options)?;
         submit_remove_verifier_key_tx(
             rng,
             &self.providers,
@@ -461,23 +428,17 @@ impl CircuitMaintenanceTx {
         .await
     }
 
-    /// Insert a new verifier key. Port of TS `insertVerifierKey(newVk)`.
-    /// Delegated to
+    /// Insert a new verifier key. Delegates to
     /// [`crate::submit_insert_vk_tx::submit_insert_verifier_key_tx`].
-    ///
-    /// `options` is `Option<MaintenanceOptions>` — when `None`,
-    /// resolves to the providers bundle's
-    /// [`crate::providers::MaintenanceDefaults`].
     pub async fn insert_verifier_key<R>(
         &self,
         rng: &mut R,
         new_vk: VerifierKey,
-        options: Option<MaintenanceOptions>,
+        options: MaintenanceOptions,
     ) -> Result<FinalizedTxData>
     where
         R: Rng + CryptoRng,
     {
-        let options = resolve_maintenance_options(&self.providers, options)?;
         submit_insert_verifier_key_tx(
             rng,
             &self.providers,
@@ -583,12 +544,11 @@ impl ContractMaintenanceTx {
         &self,
         rng: &mut R,
         new_authority: SigningKey,
-        options: Option<MaintenanceOptions>,
+        options: MaintenanceOptions,
     ) -> Result<FinalizedTxData>
     where
         R: Rng + CryptoRng,
     {
-        let options = resolve_maintenance_options(&self.providers, options)?;
         submit_replace_authority_tx(
             rng,
             &self.providers,
@@ -663,60 +623,6 @@ mod tests {
         let interfaces = CircuitMaintenanceTxInterfaces::new(vec![]);
         assert_eq!(interfaces.len(), 0);
         assert!(interfaces.is_empty());
-    }
-
-    /// `resolve_maintenance_options` returns supplied options
-    /// verbatim when both `options` and `providers.maintenance_defaults`
-    /// are set — caller-supplied wins.
-    #[test]
-    fn resolve_maintenance_options_returns_supplied_when_both_set() {
-        use crate::providers::MaintenanceDefaults;
-        let providers =
-            (*dummy_providers())
-                .clone()
-                .with_maintenance_defaults(MaintenanceDefaults {
-                    current_time: Arc::new(|| Timestamp::from_secs(1_000)),
-                    network_id: "default-net".into(),
-                    fee_balancing: None,
-                });
-        let supplied = MaintenanceOptions {
-            current_time: Timestamp::from_secs(2_000),
-            network_id: "supplied-net".into(),
-            fee_balancing: None,
-        };
-        let resolved = resolve_maintenance_options(&providers, Some(supplied)).unwrap();
-        assert_eq!(resolved.network_id, "supplied-net");
-        assert_eq!(resolved.current_time, Timestamp::from_secs(2_000));
-    }
-
-    /// `resolve_maintenance_options` falls back to providers'
-    /// defaults when caller passes `None`.
-    #[test]
-    fn resolve_maintenance_options_falls_back_to_providers_defaults() {
-        use crate::providers::MaintenanceDefaults;
-        let providers =
-            (*dummy_providers())
-                .clone()
-                .with_maintenance_defaults(MaintenanceDefaults {
-                    current_time: Arc::new(|| Timestamp::from_secs(1_000)),
-                    network_id: "default-net".into(),
-                    fee_balancing: None,
-                });
-        let resolved = resolve_maintenance_options(&providers, None).unwrap();
-        assert_eq!(resolved.network_id, "default-net");
-        assert_eq!(resolved.current_time, Timestamp::from_secs(1_000));
-    }
-
-    /// Errors loudly when no options and no defaults — there's no
-    /// safe fallback for current_time + network_id, so failing fast
-    /// is the right behaviour.
-    #[test]
-    fn resolve_maintenance_options_errors_when_neither_supplied() {
-        let providers = (*dummy_providers()).clone();
-        let err = resolve_maintenance_options(&providers, None).unwrap_err();
-        let msg = format!("{err}");
-        assert!(msg.contains("MaintenanceOptions"), "{msg}");
-        assert!(msg.contains("maintenance_defaults"), "{msg}");
     }
 
     // -----------------------------------------------------------------

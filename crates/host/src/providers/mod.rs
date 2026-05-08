@@ -83,31 +83,6 @@ pub use zk_config::ZkConfigProvider;
 
 use std::sync::Arc;
 
-/// Bundle-level defaults for maintenance transactions. When set on
-/// [`ContractProviders::maintenance_defaults`], every
-/// `CircuitMaintenanceTx::*` and `ContractMaintenanceTx::*` call can
-/// pass `None` for its options and fall back to these values.
-///
-/// `current_time` is intentionally a function (`Fn() -> Timestamp`)
-/// rather than a static value, since chain time advances and a stale
-/// stamp would cause `well_formed` to reject. Callers typically wire
-/// this to an indexer-tip lookup.
-#[derive(Clone)]
-pub struct MaintenanceDefaults {
-    pub current_time: Arc<dyn Fn() -> midnight_base_crypto::time::Timestamp + Send + Sync>,
-    pub network_id: String,
-    pub fee_balancing: Option<crate::fee_balancing::FeeBalancingConfig>,
-}
-
-impl std::fmt::Debug for MaintenanceDefaults {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("MaintenanceDefaults")
-            .field("network_id", &self.network_id)
-            .field("fee_balancing", &self.fee_balancing.is_some())
-            .finish_non_exhaustive()
-    }
-}
-
 /// Set of providers needed for transaction construction and
 /// submission. Port of TS `MidnightProviders<PCK, PSI, PS>`.
 ///
@@ -118,11 +93,10 @@ impl std::fmt::Debug for MaintenanceDefaults {
 /// the boundary to land an [`ErasedProviders`] (the bag of
 /// `Arc<dyn FooProvider>` shapes).
 ///
-/// The logger and maintenance-defaults slots stay erased
-/// (`Option<Arc<dyn LoggerProvider>>` / `Option<MaintenanceDefaults>`)
-/// because they are off the per-tx hot path and the cognitive cost of
-/// threading two more generic parameters through everything that
-/// builds bundles outweighs the vtable hop they avoid.
+/// The logger slot stays erased (`Option<Arc<dyn LoggerProvider>>`)
+/// because it's off the per-tx hot path and threading another
+/// generic parameter through every bundle constructor isn't worth
+/// the vtable hop it would avoid.
 ///
 /// Construction goes through [`bon::Builder`]: required fields are
 /// enforced at compile time, optional fields default sensibly,
@@ -137,10 +111,6 @@ pub struct ContractProviders<P, D, Z, F, W, M> {
     pub midnight: M,
     /// Optional — matches TS `loggerProvider?: LoggerProvider`.
     pub logger: Option<Arc<dyn LoggerProvider>>,
-    /// Optional bundle-level defaults for maintenance txs. When set,
-    /// `CircuitMaintenanceTx::*` and `ContractMaintenanceTx::*`
-    /// callers can pass `None` and fall back to these values.
-    pub maintenance_defaults: Option<MaintenanceDefaults>,
 }
 
 impl<P, D, Z, F, W, M> ContractProviders<P, D, Z, F, W, M> {
@@ -150,15 +120,6 @@ impl<P, D, Z, F, W, M> ContractProviders<P, D, Z, F, W, M> {
     #[must_use]
     pub fn with_logger(mut self, logger: Arc<dyn LoggerProvider>) -> Self {
         self.logger = Some(logger);
-        self
-    }
-
-    /// Set bundle-level maintenance defaults on an already-built
-    /// bundle. Equivalent to `.maintenance_defaults(...)` on the
-    /// builder.
-    #[must_use]
-    pub fn with_maintenance_defaults(mut self, defaults: MaintenanceDefaults) -> Self {
-        self.maintenance_defaults = Some(defaults);
         self
     }
 }
@@ -178,16 +139,15 @@ where
     /// point, but the FFI boundary already pays a process-call cost
     /// that dwarfs it.
     pub fn into_erased(self) -> ErasedProviders {
-        ErasedProviders {
-            private_state: Arc::new(self.private_state),
-            public_data: Arc::new(self.public_data),
-            zk_config: Arc::new(self.zk_config),
-            proof: Arc::new(self.proof),
-            wallet: Arc::new(self.wallet),
-            midnight: Arc::new(self.midnight),
-            logger: self.logger,
-            maintenance_defaults: self.maintenance_defaults,
-        }
+        ErasedProviders::builder()
+            .private_state(Arc::new(self.private_state))
+            .public_data(Arc::new(self.public_data))
+            .zk_config(Arc::new(self.zk_config))
+            .proof(Arc::new(self.proof))
+            .wallet(Arc::new(self.wallet))
+            .midnight(Arc::new(self.midnight))
+            .maybe_logger(self.logger)
+            .build()
     }
 }
 
@@ -326,7 +286,6 @@ pub struct ErasedProviders {
     pub wallet: Arc<dyn WalletProvider>,
     pub midnight: Arc<dyn MidnightProvider>,
     pub logger: Option<Arc<dyn LoggerProvider>>,
-    pub maintenance_defaults: Option<MaintenanceDefaults>,
 }
 
 impl ErasedProviders {
@@ -334,13 +293,6 @@ impl ErasedProviders {
     #[must_use]
     pub fn with_logger(mut self, logger: Arc<dyn LoggerProvider>) -> Self {
         self.logger = Some(logger);
-        self
-    }
-
-    /// Set bundle-level maintenance defaults.
-    #[must_use]
-    pub fn with_maintenance_defaults(mut self, defaults: MaintenanceDefaults) -> Self {
-        self.maintenance_defaults = Some(defaults);
         self
     }
 }
