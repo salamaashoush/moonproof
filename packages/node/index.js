@@ -576,8 +576,13 @@ if (!nativeBinding) {
 }
 
 module.exports = nativeBinding
+module.exports.CircuitMaintenanceTx = nativeBinding.CircuitMaintenanceTx
+module.exports.CompiledContract = nativeBinding.CompiledContract
+module.exports.ContractCalls = nativeBinding.ContractCalls
+module.exports.ContractMaintenanceTx = nativeBinding.ContractMaintenanceTx
 module.exports.ContractProviders = nativeBinding.ContractProviders
 module.exports.ContractProvidersBuilder = nativeBinding.ContractProvidersBuilder
+module.exports.DeployedContract = nativeBinding.DeployedContract
 module.exports.FinalizedTx = nativeBinding.FinalizedTx
 module.exports.LoggerProvider = nativeBinding.LoggerProvider
 module.exports.MaintenanceFeeBalancingConfig = nativeBinding.MaintenanceFeeBalancingConfig
@@ -591,8 +596,13 @@ module.exports.WalletProvider = nativeBinding.WalletProvider
 module.exports.ZkConfigProvider = nativeBinding.ZkConfigProvider
 module.exports.BuildErrorCode = nativeBinding.BuildErrorCode
 module.exports.contractAddressToHex = nativeBinding.contractAddressToHex
+module.exports.deployContract = nativeBinding.deployContract
+module.exports.findDeployedContract = nativeBinding.findDeployedContract
 module.exports.ImportConflictStrategy = nativeBinding.ImportConflictStrategy
 module.exports.queryContractStateVia = nativeBinding.queryContractStateVia
+module.exports.queryFull = nativeBinding.queryFull
+module.exports.queryPublic = nativeBinding.queryPublic
+module.exports.queryWithPrivateState = nativeBinding.queryWithPrivateState
 module.exports.SegmentStatus = nativeBinding.SegmentStatus
 module.exports.submitInsertVerifierKeyTx = nativeBinding.submitInsertVerifierKeyTx
 module.exports.submitRemoveVerifierKeyTx = nativeBinding.submitRemoveVerifierKeyTx

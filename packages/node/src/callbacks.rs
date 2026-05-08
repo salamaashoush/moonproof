@@ -160,6 +160,20 @@ impl FinalizedTx {
     }
 }
 
+// --- Cross-module construction helpers (wrap an Arc<rt_phase::*>) -----------
+
+impl ProvenTx {
+    pub(crate) fn wrap(inner: Arc<RtProvenTx>) -> Self {
+        Self { inner }
+    }
+}
+
+impl FinalizedTx {
+    pub(crate) fn wrap(inner: Arc<RtFinalizedTx>) -> Self {
+        Self { inner }
+    }
+}
+
 // --- Send-friendly extractors that pull Arc<rt_phase::*> out of a JS class ---
 
 fn unwrap_arc<T: Clone>(arc: Arc<T>) -> T {
@@ -169,9 +183,39 @@ fn unwrap_arc<T: Clone>(arc: Arc<T>) -> T {
     }
 }
 
+/// Internal Send-able wrapper that converts an `UnprovenTx` JS class
+/// instance back into an owned `Arc<RtUnprovenTx>` on the JS thread.
+pub struct UnprovenTxIn(pub(crate) Arc<RtUnprovenTx>);
+
+impl TypeName for UnprovenTxIn {
+    fn type_name() -> &'static str {
+        "UnprovenTx"
+    }
+    fn value_type() -> napi::ValueType {
+        napi::ValueType::Object
+    }
+}
+
+impl ValidateNapiValue for UnprovenTxIn {}
+
+impl FromNapiValue for UnprovenTxIn {
+    unsafe fn from_napi_value(
+        env: napi::sys::napi_env,
+        napi_val: napi::sys::napi_value,
+    ) -> napi::Result<Self> {
+        let mut value = std::ptr::null_mut();
+        napi::check_status!(
+            unsafe { napi::sys::napi_unwrap(env, napi_val, &mut value) },
+            "Unwrap UnprovenTx class instance failed"
+        )?;
+        let class_ref: &UnprovenTx = unsafe { &*(value as *const UnprovenTx) };
+        Ok(UnprovenTxIn(class_ref.inner.clone()))
+    }
+}
+
 /// Internal Send-able wrapper that converts a `ProvenTx` JS class
 /// instance back into an owned `Arc<RtProvenTx>` on the JS thread.
-pub struct ProvenTxIn(Arc<RtProvenTx>);
+pub struct ProvenTxIn(pub(crate) Arc<RtProvenTx>);
 
 impl TypeName for ProvenTxIn {
     fn type_name() -> &'static str {
@@ -201,7 +245,7 @@ impl FromNapiValue for ProvenTxIn {
 
 /// Internal Send-able wrapper that converts a `FinalizedTx` JS class
 /// instance back into an owned `Arc<RtFinalizedTx>` on the JS thread.
-pub struct FinalizedTxIn(Arc<RtFinalizedTx>);
+pub struct FinalizedTxIn(pub(crate) Arc<RtFinalizedTx>);
 
 impl TypeName for FinalizedTxIn {
     fn type_name() -> &'static str {

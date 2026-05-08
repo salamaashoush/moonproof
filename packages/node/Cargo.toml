@@ -20,6 +20,7 @@ napi-derive = { version = "3.0.0", default-features = false, features = ["type-d
 moonproof-host = { workspace = true }
 moonproof-prover = { workspace = true }
 moonproof-runtime = { workspace = true }
+moonproof-runtime-ir = { workspace = true }
 moonproof-node-client = { workspace = true }
 moonproof-wallet = { workspace = true }
 

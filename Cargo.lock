@@ -5536,6 +5536,7 @@ dependencies = [
  "moonproof-node-client",
  "moonproof-prover",
  "moonproof-runtime",
+ "moonproof-runtime-ir",
  "moonproof-wallet",
  "napi",
  "napi-build",

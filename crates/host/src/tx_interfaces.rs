@@ -148,6 +148,21 @@ pub struct ContractCalls<W: Witnesses + 'static> {
     private_state_id: Option<PrivateStateId>,
 }
 
+// Manual `Clone` impl — `#[derive(Clone)]` would add a `W: Clone`
+// bound, but every field's clone is independent of `W`'s own Clone
+// (the executable rides as `Arc<IrExecutable<W>>`, cloned via Arc).
+// Hand-writing keeps the bound at `W: Witnesses + 'static`.
+impl<W: Witnesses + 'static> Clone for ContractCalls<W> {
+    fn clone(&self) -> Self {
+        Self {
+            providers: self.providers.clone(),
+            executable: self.executable.clone(),
+            contract_address: self.contract_address,
+            private_state_id: self.private_state_id.clone(),
+        }
+    }
+}
+
 impl<W: Witnesses + 'static> std::fmt::Debug for ContractCalls<W> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("ContractCalls")

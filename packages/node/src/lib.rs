@@ -26,9 +26,13 @@
 //!   `VerifierKey` / `ZkConfig` / `TxStatus` / `SegmentStatus`).
 
 pub mod callbacks;
+pub mod chain_state;
+pub mod contract;
 pub mod maintenance;
 pub mod providers;
+pub mod runtime_value;
 pub mod types;
+pub mod witnesses;
 
 use napi_derive::napi;
 
