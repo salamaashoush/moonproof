@@ -1,12 +1,20 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
 [project]
 name = "{{name}}"
 version = "0.1.0"
 description = "moonproof Python dapp"
 requires-python = ">=3.10"
 dependencies = [
-    "moonproof-runtime-ffi",
-    "moonproof-sdk-ffi",
+    "moonproof_runtime_ffi @ git+{{moonproof_repo}}@{{moonproof_ref}}#subdirectory=bindings/runtime-ffi/python",
 ]
+
+# Application, not a library — no in-tree package to distribute.
+# `pip install -e .` still installs the dependencies.
+[tool.setuptools]
+py-modules = []
 
 [tool.uv]
 package = false

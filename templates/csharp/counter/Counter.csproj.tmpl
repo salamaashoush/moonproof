@@ -7,11 +7,20 @@
     <RootNamespace>Moonproof.Contracts</RootNamespace>
     <AssemblyName>{{name}}</AssemblyName>
   </PropertyGroup>
+
+  <!--
+    moonproof_runtime_ffi is upstream-blocked: uniffi-bindgen-cs is
+    pinned to UniFFI 0.29.4 while crates/runtime-ffi compiles
+    against UniFFI 0.31. The bindgen runs but the runtime version
+    check fails on first FFI call. Re-enable this <PackageReference>
+    once NordSecurity/uniffi-bindgen-cs catches up.
+
+    <ItemGroup>
+      <PackageReference Include="Moonproof.RuntimeFfi" Version="0.1.0" />
+    </ItemGroup>
+  -->
+
   <ItemGroup>
-    <PackageReference Include="Moonproof.RuntimeFfi" Version="0.1.0" />
-    <PackageReference Include="Moonproof.SdkFfi" Version="0.1.0" />
-  </ItemGroup>
-  <ItemGroup>
-    <Compile Include="src/contracts/**/*.cs" />
+    <Compile Include="managed/counter/contract/*.cs" />
   </ItemGroup>
 </Project>

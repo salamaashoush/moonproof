@@ -1,23 +1,26 @@
 // swift-tools-version:5.9
+import Foundation
 import PackageDescription
 
-// Sources include both the user's `Sources/` and the codegen output
-// under `managed/<name>/contract/`. moonproof build writes the
-// generated file alongside the rest of the per-contract artifacts;
-// SwiftPM picks it up via the explicit `sources` list below.
+// The moonproof repo is private and SwiftPM 5.9's git-dependency
+// resolution doesn't have a clean subdirectory-of-monorepo shape,
+// so the binding is consumed via a path-style dependency. Override
+// `MOONPROOF_HOME` to point at your moonproof checkout — the
+// default assumes `../moonproof` next to this dapp.
+let moonproofHome: String = ProcessInfo.processInfo.environment["MOONPROOF_HOME"]
+    ?? "../moonproof"
+
 let package = Package(
     name: "{{name}}",
     platforms: [.macOS(.v13)],
     dependencies: [
-        .package(url: "https://github.com/moonproof/runtime-ffi-swift", from: "0.1.0"),
-        .package(url: "https://github.com/moonproof/sdk-ffi-swift", from: "0.1.0"),
+        .package(path: "\(moonproofHome)/bindings/runtime-ffi/swift"),
     ],
     targets: [
         .executableTarget(
             name: "{{name}}",
             dependencies: [
-                .product(name: "MoonproofRuntimeFfi", package: "runtime-ffi-swift"),
-                .product(name: "MoonproofSdkFfi", package: "sdk-ffi-swift"),
+                .product(name: "MoonproofRuntimeFfi", package: "MoonproofRuntimeFfi"),
             ],
             path: ".",
             sources: [

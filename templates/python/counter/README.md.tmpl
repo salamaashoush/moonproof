@@ -10,9 +10,17 @@ moonproof dev start                 # local node + indexer + prover
 moonproof wallet new dev            # encrypted keystore
 moonproof faucet --wallet dev       # fund it from the genesis seed
 moonproof build                     # compactc + codegen python
+python -m venv .venv && source .venv/bin/activate
+pip install -e .                    # pulls moonproof_runtime_ffi from git
 moonproof deploy                    # submit deploy tx
 python main.py                      # read the contract surface
 ```
+
+`pip install -e .` resolves the `moonproof_runtime_ffi` dependency
+via `git+ssh://git@github.com/salamaashoush/moonproof.git` — the
+moonproof repo is private, so your ssh agent must have a key with
+read access to the repo (`ssh -T git@github.com` from this shell to
+verify).
 
 ## Layout
 

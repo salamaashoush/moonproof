@@ -1,4 +1,13 @@
 source "https://rubygems.org"
 
-gem "moonproof_runtime_ffi", "~> 0.1.0"
-gem "moonproof_sdk_ffi", "~> 0.1.0"
+# moonproof_runtime_ffi is upstream-blocked: UniFFI 0.31's Ruby
+# bindgen rejects callback interfaces, and crates/runtime-ffi
+# exposes `Witnesses` as one. Re-enable this dependency once
+# https://github.com/mozilla/uniffi-rs/issues/3010 lands.
+#
+# When that happens, the line will become:
+#
+#   gem "moonproof_runtime_ffi",
+#       git: "{{moonproof_repo}}",
+#       branch: "{{moonproof_ref}}",
+#       glob: "bindings/runtime-ffi/ruby/*.gemspec"
