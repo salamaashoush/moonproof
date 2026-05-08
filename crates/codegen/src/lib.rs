@@ -240,7 +240,9 @@ mod tests {
         assert!(out.source.contains("readonly impureCircuits: ImpureCircuits<PS>"));
         assert!(out.source.contains("readonly provableCircuits: ProvableCircuits<PS>"));
         assert!(out.source.contains("async initialState"));
-        assert!(out.source.contains("export function ledger"));
+        // ledger() is now a method on the Contract class (drops the
+        // free fn) so it can close over the parsed-once schemas.
+        assert!(out.source.contains("ledger(state: Uint8Array | ContractStateHandle)"));
         assert!(out.source.contains("export const pureCircuits"));
         assert!(out.source.contains("PROVABLE_CIRCUITS"));
         assert!(out.source.contains("RUNTIME_IR_CBOR_BASE64"));

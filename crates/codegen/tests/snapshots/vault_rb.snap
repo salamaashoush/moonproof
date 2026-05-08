@@ -17,10 +17,7 @@ VERIFIER_KEY_DIGESTS = {
 # runtime-ir.cbor bytes, base64-encoded.
 RUNTIME_IR_CBOR_BASE64 = '<scrubbed>
 
-class VaultArgs
-  attr_accessor *%i[
-  ]
-end
+VaultArgs = Struct.new(:_unused, keyword_init: true)
 
 CircuitContext = Struct.new(
   :contract_address_bytes, :contract_state_bytes,
@@ -41,30 +38,96 @@ ConstructorResult = Struct.new(
 )
 
 Ledger = Struct.new(
-  keyword_init: true
+  :_unused, keyword_init: true
 )
 
 class Contract
-  attr_reader :witnesses_callback, :runtime_ir_cbor_bytes, :circuits
+  attr_reader :witnesses_callback, :runtime_ir_cbor_bytes, :circuits, :impure_circuits, :provable_circuits
 
   def initialize(witnesses)
     @witnesses_callback = witnesses
     @runtime_ir_cbor_bytes = Base64.decode64(RUNTIME_IR_CBOR_BASE64)
     @executable = MoonproofRuntimeFfi::IrExecutable.from_cbor_slice(@runtime_ir_cbor_bytes, witnesses)
+    @ledger_schemas = @executable.ledger_schemas
     @circuits = Circuits.new(@executable)
     @impure_circuits = @circuits
     @provable_circuits = @circuits
   end
+
+  def initial_state(ctx)
+    record = MoonproofRuntimeFfi::ConstructorContextRecord.new(
+      initial_private_state: ctx.initial_private_state,
+      coin_public_key_bytes: ctx.coin_public_key_bytes,
+      signing_key_bytes: ctx.signing_key_bytes,
+    )
+    res = @executable.initialize(record, MoonproofRuntimeFfi::RuntimeValue.new_null)
+    ConstructorResult.new(
+      initial_contract_state_bytes: res.initial_contract_state_bytes,
+      initial_private_state: res.initial_private_state,
+    )
+  end
+
+  def ledger(state)
+    handle = state.is_a?(MoonproofRuntimeFfi::ContractStateHandle) ? state : MoonproofRuntimeFfi::ContractStateHandle.from_bytes_with_schemas(state, @ledger_schemas)
+    Ledger.new
+  end
 end
+
 
 class Circuits
   def initialize(executable)
     @executable = executable
   end
-end
 
-def self.ledger(state)
-  raise NotImplementedError, 'see Python emitter for the field-by-field shape'
+  def deposit(ctx, coin)
+    record = MoonproofRuntimeFfi::CircuitCallContextRecord.new(
+      contract_address_bytes: ctx.contract_address_bytes,
+      private_state: ctx.private_state,
+      coin_public_key_bytes: ctx.coin_public_key_bytes,
+      current_time_secs: ctx.current_time_secs.to_i,
+      ledger_parameters_bytes: ctx.ledger_parameters_bytes,
+    )
+    res = @executable.execute_circuit('deposit', record, ctx.contract_state_bytes, coin)
+    next_ctx = CircuitContext.new(
+      contract_address_bytes: ctx.contract_address_bytes,
+      contract_state_bytes: res.next_contract_state_bytes,
+      private_state: res.next_private_state,
+      coin_public_key_bytes: ctx.coin_public_key_bytes,
+      current_time_secs: ctx.current_time_secs,
+      ledger_parameters_bytes: ctx.ledger_parameters_bytes,
+    )
+    CircuitResults.new(
+      result: res.result,
+      context: next_ctx,
+      input_bytes: res.input_bytes,
+      output_bytes: res.output_bytes,
+    )
+  end
+
+  def withdraw(ctx, qcoin, recipient, value)
+    record = MoonproofRuntimeFfi::CircuitCallContextRecord.new(
+      contract_address_bytes: ctx.contract_address_bytes,
+      private_state: ctx.private_state,
+      coin_public_key_bytes: ctx.coin_public_key_bytes,
+      current_time_secs: ctx.current_time_secs.to_i,
+      ledger_parameters_bytes: ctx.ledger_parameters_bytes,
+    )
+    res = @executable.execute_circuit('withdraw', record, ctx.contract_state_bytes, MoonproofRuntimeFfi::RuntimeValue.new_array(items: [qcoin, recipient, value]))
+    next_ctx = CircuitContext.new(
+      contract_address_bytes: ctx.contract_address_bytes,
+      contract_state_bytes: res.next_contract_state_bytes,
+      private_state: res.next_private_state,
+      coin_public_key_bytes: ctx.coin_public_key_bytes,
+      current_time_secs: ctx.current_time_secs,
+      ledger_parameters_bytes: ctx.ledger_parameters_bytes,
+    )
+    CircuitResults.new(
+      result: res.result,
+      context: next_ctx,
+      input_bytes: res.input_bytes,
+      output_bytes: res.output_bytes,
+    )
+  end
 end
 
 PURE_CIRCUITS = {}.freeze

@@ -154,12 +154,15 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
         format!("RuntimeValue.array(items: [{}])", names.join(", "))
     };
 
+    let ledger_body = build_swift_ledger_body(ir)?;
+
     writeln!(
         s,
         "public final class Contract {{\n    \
              public let witnessesCallback: any Witnesses\n    \
              public let runtimeIrCborBytes: Data\n    \
              private let executable: IrExecutable\n    \
+             private let ledgerSchemas: LedgerSchemasHandle\n    \
              public let circuits: Circuits\n\n    \
              public init(witnesses: any Witnesses) throws {{\n        \
                  self.witnessesCallback = witnesses\n        \
@@ -168,6 +171,7 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
                  }}\n        \
                  self.runtimeIrCborBytes = bytes\n        \
                  self.executable = try IrExecutable.fromCborSlice(cbor: bytes, witnesses: witnesses)\n        \
+                 self.ledgerSchemas = self.executable.ledgerSchemas()\n        \
                  self.circuits = Circuits(executable: self.executable)\n    \
              }}\n\n    \
              public func initialState(ctx: ConstructorContext{ctor_args_decl}) async throws -> ConstructorResult {{\n        \
@@ -181,6 +185,9 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
                      initialContractStateBytes: res.initialContractStateBytes,\n            \
                      initialPrivateState: res.initialPrivateState\n        \
                  )\n    \
+             }}\n\n    \
+             public func ledger(_ state: Data) throws -> Ledger {{\n        \
+                 let handle = try ContractStateHandle.fromBytesWithSchemas(bytes: state, schemas: ledgerSchemas)\n{ledger_body}    \
              }}\n\
          }}\n"
     )
@@ -197,24 +204,6 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
         emit_circuit_dispatcher(&mut s, c)?;
     }
     writeln!(s, "}}\n").map_err(render_err)?;
-
-    writeln!(
-        s,
-        "public func ledger(_ state: Data) -> Ledger {{\n    \
-             let handle = ContractStateHandle.fromBytes(bytes: state)"
-    )
-    .map_err(render_err)?;
-    if ir.ledger.is_empty() {
-        writeln!(s, "    return Ledger()\n}}\n").map_err(render_err)?;
-    } else {
-        writeln!(s, "    return Ledger(").map_err(render_err)?;
-        let total = ir.ledger.len();
-        for (idx, f) in ir.ledger.iter().enumerate() {
-            let trailing = if idx + 1 == total { "" } else { "," };
-            emit_ledger_field_reader(&mut s, idx, f, trailing)?;
-        }
-        writeln!(s, "    )\n}}\n").map_err(render_err)?;
-    }
 
     Ok(EmittedContract {
         source: s,
@@ -275,54 +264,44 @@ fn emit_circuit_dispatcher(
     Ok(())
 }
 
-fn emit_ledger_field_reader(
-    s: &mut String,
-    idx: usize,
-    f: &moonproof_runtime_ir::ir::LedgerField,
-    trailing: &str,
-) -> Result<(), RenderError> {
-    let n = &f.name;
-    let line = match &f.storage {
-        Storage::Counter => format!(
-            "        {n}: handle.readCounterField(index: UInt32({idx})){trailing}"
-        ),
-        Storage::Cell { of } => {
-            let json = descriptor_json(of)?;
-            format!(
-                "        {n}: handle.readCellField(index: UInt32({idx}), descriptorJson: {json:?}){trailing}"
-            )
-        }
-        Storage::Map { key, value } => {
-            let key_json = descriptor_json(key)?;
-            let val_json = descriptor_json(value)?;
-            format!(
-                "        {n}: handle.readMapField(index: UInt32({idx}), keyDescriptorJson: {key_json:?}, valueDescriptorJson: {val_json:?}){trailing}"
-            )
-        }
-        Storage::Set { of } => {
-            let json = descriptor_json(of)?;
-            format!(
-                "        {n}: handle.readSetField(index: UInt32({idx}), descriptorJson: {json:?}){trailing}"
-            )
-        }
-        Storage::List { of } => {
-            let json = descriptor_json(of)?;
-            format!(
-                "        {n}: handle.readListField(index: UInt32({idx}), descriptorJson: {json:?}){trailing}"
-            )
-        }
-        Storage::MerkleTree { .. } => format!(
-            "        {n}: handle.readMerkleTreeField(index: UInt32({idx})){trailing}"
-        ),
-        Storage::HistoricMerkleTree { .. } => format!(
-            "        {n}: handle.readHistoricMerkleTreeField(index: UInt32({idx})){trailing}"
-        ),
-    };
-    writeln!(s, "{line}").map_err(render_err)
-}
-
-fn descriptor_json(d: &TypeDescriptor) -> Result<String, RenderError> {
-    serde_json::to_string(d).map_err(|e| RenderError::new(LANG, format!("descriptor json: {e}")))
+fn build_swift_ledger_body(ir: &moonproof_runtime_ir::RuntimeIr) -> Result<String, RenderError> {
+    let mut body = String::new();
+    if ir.ledger.is_empty() {
+        writeln!(body, "        return Ledger()").map_err(render_err)?;
+        return Ok(body);
+    }
+    writeln!(body, "        return try Ledger(").map_err(render_err)?;
+    let total = ir.ledger.len();
+    for (idx, f) in ir.ledger.iter().enumerate() {
+        let trailing = if idx + 1 == total { "" } else { "," };
+        let n = &f.name;
+        let line = match &f.storage {
+            Storage::Counter => format!(
+                "            {n}: handle.readCounterField(index: UInt32({idx})){trailing}"
+            ),
+            Storage::Cell { .. } => format!(
+                "            {n}: handle.readCellField(index: UInt32({idx})){trailing}"
+            ),
+            Storage::Map { .. } => format!(
+                "            {n}: handle.readMapField(index: UInt32({idx})){trailing}"
+            ),
+            Storage::Set { .. } => format!(
+                "            {n}: handle.readSetField(index: UInt32({idx})){trailing}"
+            ),
+            Storage::List { .. } => format!(
+                "            {n}: handle.readListField(index: UInt32({idx})){trailing}"
+            ),
+            Storage::MerkleTree { .. } => format!(
+                "            {n}: handle.readMerkleTreeField(index: UInt32({idx})){trailing}"
+            ),
+            Storage::HistoricMerkleTree { .. } => format!(
+                "            {n}: handle.readHistoricMerkleTreeField(index: UInt32({idx})){trailing}"
+            ),
+        };
+        writeln!(body, "{line}").map_err(render_err)?;
+    }
+    writeln!(body, "        )").map_err(render_err)?;
+    Ok(body)
 }
 
 fn render_err(e: std::fmt::Error) -> RenderError {

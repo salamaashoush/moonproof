@@ -46,37 +46,48 @@ export type RuntimeValue =
 }
 
 export declare class ContractStateHandle {
-  /** Construct from a hex-encoded tagged-serialized `ContractState`. */
+  /** Construct from a hex-encoded tagged-serialized `ContractState`. Schema-less. */
   static fromHex(hexStr: string): ContractStateHandle
   /**
    * Construct from tagged-serialized bytes (the indexer's
-   * `contractAction.state` field after hex-decode).
+   * `contractAction.state` field after hex-decode). Schema-less —
+   * use `fromBytesWithSchemas` if you intend to call
+   * `readCellField` / `readMapField` / `readSetField` /
+   * `readListField`.
    */
   static fromBytes(bytes: Uint8Array): ContractStateHandle
+  /**
+   * Construct from tagged-serialized bytes plus the executable's
+   * parsed-once ledger schemas. Required for typed `readCellField`
+   * / `readMapField` / `readSetField` / `readListField` dispatch.
+   */
+  static fromBytesWithSchemas(bytes: Uint8Array, schemas: LedgerSchemas): ContractStateHandle
+  /** Hex-encoded variant of `fromBytesWithSchemas`. */
+  static fromHexWithSchemas(hexStr: string, schemas: LedgerSchemas): ContractStateHandle
   toHex(): string
   toBytes(): Uint8Array
   /**
    * Read a `Counter`-storage ledger field at `index`. Always 8-byte
-   * unsigned integer; returns `BigInt`.
+   * unsigned integer; returns `BigInt`. Schema-independent.
    */
   readCounterField(index: number): bigint
   /**
-   * Read a `Cell<T>`-storage ledger field at `index`. Decodes
-   * against the inline descriptor JSON (typically inlined by
-   * codegen at emit time).
+   * Read a `Cell<T>`-storage ledger field at `index`. Requires
+   * schemas bound via `fromBytesWithSchemas`.
    */
-  readCellField(index: number, descriptorJson: string): RuntimeValue
+  readCellField(index: number): RuntimeValue
   /**
    * Read a `Map<K, V>`-storage ledger field at `index`. Returns one
    * `MapEntry` per stored key. An empty value buffer (the on-chain
    * `Set<T>` pattern: `Map<T, Null>`) decodes as
-   * `moonproof_runtime_ir::RuntimeValue::Null`.
+   * `moonproof_runtime_ir::RuntimeValue::Null`. Requires schemas
+   * bound via `fromBytesWithSchemas`.
    */
-  readMapField(index: number, keyDescriptorJson: string, valueDescriptorJson: string): Array<MapEntry>
-  /** Read a `Set<T>`-storage ledger field at `index`. */
-  readSetField(index: number, descriptorJson: string): Array<RuntimeValue>
-  /** Read a `List<T>`-storage ledger field at `index`. */
-  readListField(index: number, descriptorJson: string): Array<RuntimeValue>
+  readMapField(index: number): Array<MapEntry>
+  /** Read a `Set<T>`-storage ledger field at `index`. Requires schemas bound. */
+  readSetField(index: number): Array<RuntimeValue>
+  /** Read a `List<T>`-storage ledger field at `index`. Requires schemas bound. */
+  readListField(index: number): Array<RuntimeValue>
   /** Read a `MerkleTree<depth, T>`-storage ledger field at `index`. */
   readMerkleTreeField(index: number): MerkleTreeSnapshot
   /**
@@ -92,6 +103,14 @@ export declare class ContractStateHandle {
    */
   projectFieldAsRuntimeValue(index: number, descriptorJson: string): RuntimeValue
 }
+
+/**
+ * Opaque handle around the executable's parsed-once
+ * `Vec<LedgerFieldSchema>`. JS code only passes it through —
+ * `ContractStateHandle.fromBytesWithSchemas` consumes it, no
+ * JS-side introspection required.
+ */
+export declare class LedgerSchemas {}
 
 export declare class IrExecutable {
   /**
@@ -122,6 +141,13 @@ export declare class IrExecutable {
    * order — index N corresponds to field N).
    */
   ledgerFieldNames(): Array<string>
+  /**
+   * Opaque handle to the parsed-once ledger schemas. Pass into
+   * `ContractStateHandle.fromBytesWithSchemas` to build a
+   * schema-aware state handle whose `read*Field` methods need no
+   * descriptor-JSON arg.
+   */
+  ledgerSchemas(): LedgerSchemas
   /**
    * Run the contract's constructor off-chain. `args` follow the
    * IR's constructor argument signature: pass `null` for a no-arg

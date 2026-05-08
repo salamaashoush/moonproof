@@ -96,6 +96,7 @@ class Contract:
         self._executable: IrExecutable = IrExecutable.from_cbor_slice(
             self.runtime_ir_cbor_bytes, witnesses
         )
+        self._ledger_schemas = self._executable.ledger_schemas()
         self.circuits: _Circuits = _Circuits(self._executable)
         self.impure_circuits: _Circuits = self.circuits
         self.provable_circuits: _Circuits = self.circuits
@@ -113,6 +114,12 @@ class Contract:
         return ConstructorResult(
             initial_contract_state_bytes=res.initial_contract_state_bytes,
             initial_private_state=res.initial_private_state,
+        )
+
+    def ledger(self, state: Union[bytes, ContractStateHandle]) -> Ledger:
+        handle = state if isinstance(state, ContractStateHandle) else ContractStateHandle.from_bytes_with_schemas(state, self._ledger_schemas)
+        return Ledger(
+            round=int(handle.read_counter_field(0)),
         )
 
 class _Circuits:
@@ -145,12 +152,6 @@ class _Circuits:
             output_bytes=res.output_bytes,
         )
 
-
-def ledger(state: Union[bytes, ContractStateHandle]) -> Ledger:
-    handle = state if isinstance(state, ContractStateHandle) else ContractStateHandle.from_bytes(state)
-    return Ledger(
-        round=int(handle.read_counter_field(0)),
-    )
 
 from types import SimpleNamespace
 pure_circuits = SimpleNamespace()

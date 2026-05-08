@@ -26,6 +26,7 @@ use napi::bindgen_prelude::*;
 use napi_derive::napi;
 use rand::rngs::OsRng;
 
+use crate::napi::contract_state::LedgerSchemas;
 use crate::napi::runtime_value::RuntimeValue;
 use crate::napi::witnesses::{Witnesses, WitnessesAdapter};
 
@@ -182,6 +183,15 @@ impl IrExecutable {
             .iter()
             .map(|f| f.name.clone())
             .collect()
+    }
+
+    /// Opaque handle to the parsed-once ledger schemas. Pass into
+    /// `ContractStateHandle.fromBytesWithSchemas` to build a
+    /// schema-aware state handle whose `read*Field` methods need no
+    /// descriptor-JSON arg.
+    #[napi]
+    pub fn ledger_schemas(&self) -> LedgerSchemas {
+        LedgerSchemas::from_arc(self.inner.ledger_schemas_arc())
     }
 
     /// Run the contract's constructor off-chain. `args` follow the

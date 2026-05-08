@@ -24,6 +24,7 @@ use moonproof_runtime::zswap_local::CompactZswapLocalState;
 use moonproof_runtime::IrExecutable as RtIrExecutable;
 use rand::rngs::OsRng;
 
+use crate::contract_state::LedgerSchemasHandle;
 use crate::error::RuntimeError;
 use crate::runtime_value::RuntimeValue;
 use crate::witnesses::{Witnesses, WitnessesAdapter};
@@ -150,6 +151,14 @@ impl IrExecutable {
             .iter()
             .map(|f| f.name.clone())
             .collect()
+    }
+
+    /// Opaque handle to the parsed-once ledger schemas. Pass into
+    /// `ContractStateHandle::from_bytes_with_schemas` to build a
+    /// schema-aware state handle whose `read_*_field` methods need
+    /// no descriptor-JSON arg.
+    pub fn ledger_schemas(&self) -> Arc<LedgerSchemasHandle> {
+        LedgerSchemasHandle::from_arc(self.inner.ledger_schemas_arc())
     }
 
     /// Run the contract's constructor off-chain.

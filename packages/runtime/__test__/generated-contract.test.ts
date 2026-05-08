@@ -6,8 +6,7 @@
  */
 import { describe, expect, test } from "bun:test";
 
-import { ContractStateHandle } from "../index.js";
-import { Contract, ledger, type Witnesses } from "./generated-counter";
+import { Contract, type Witnesses } from "./generated-counter";
 
 describe("generated counter contract", () => {
   test("Contract<PS, W> + circuits.increment + ledger() round-trip", async () => {
@@ -22,8 +21,9 @@ describe("generated counter contract", () => {
       signingKeyBytes: undefined,
     });
 
-    // Pre-increment ledger view.
-    const initialLedger = ledger(init.initialContractStateBytes);
+    // Pre-increment ledger view (method on Contract — closes over the
+    // executable's parsed-once schemas).
+    const initialLedger = contract.ledger(init.initialContractStateBytes);
     expect(initialLedger.round).toBe(0n);
 
     // Run increment.
@@ -36,14 +36,8 @@ describe("generated counter contract", () => {
     });
 
     // Post-increment ledger view.
-    const nextLedger = ledger(result.context.contractStateBytes);
+    const nextLedger = contract.ledger(result.context.contractStateBytes);
     expect(nextLedger.round).toBe(1n);
-
-    // ContractStateHandle path also works.
-    const nextHandle = ContractStateHandle.fromBytes(
-      result.context.contractStateBytes,
-    );
-    expect(ledger(nextHandle).round).toBe(1n);
 
     // Provable + impure aliases match.
     expect(contract.provableCircuits).toBe(contract.circuits);

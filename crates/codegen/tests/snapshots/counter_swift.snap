@@ -64,6 +64,7 @@ public final class Contract {
     public let witnessesCallback: any Witnesses
     public let runtimeIrCborBytes: Data
     private let executable: IrExecutable
+    private let ledgerSchemas: LedgerSchemasHandle
     public let circuits: Circuits
 
     public init(witnesses: any Witnesses) throws {
@@ -73,6 +74,7 @@ public final class Contract {
         }
         self.runtimeIrCborBytes = bytes
         self.executable = try IrExecutable.fromCborSlice(cbor: bytes, witnesses: witnesses)
+        self.ledgerSchemas = self.executable.ledgerSchemas()
         self.circuits = Circuits(executable: self.executable)
     }
 
@@ -86,6 +88,13 @@ public final class Contract {
         return ConstructorResult(
             initialContractStateBytes: res.initialContractStateBytes,
             initialPrivateState: res.initialPrivateState
+        )
+    }
+
+    public func ledger(_ state: Data) throws -> Ledger {
+        let handle = try ContractStateHandle.fromBytesWithSchemas(bytes: state, schemas: ledgerSchemas)
+        return try Ledger(
+            round: handle.readCounterField(index: UInt32(0))
         )
     }
 }
@@ -112,11 +121,4 @@ public final class Circuits {
             outputBytes: res.outputBytes
         )
     }
-}
-
-public func ledger(_ state: Data) -> Ledger {
-    let handle = ContractStateHandle.fromBytes(bytes: state)
-    return Ledger(
-        round: handle.readCounterField(index: UInt32(0))
-    )
 }

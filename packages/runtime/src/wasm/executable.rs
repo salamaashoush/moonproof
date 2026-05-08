@@ -101,6 +101,14 @@ impl IrExecutable {
             .collect()
     }
 
+    /// Opaque handle to the parsed-once ledger schemas. Pass into
+    /// `ContractStateHandle.fromBytesWithSchemas` to build a
+    /// schema-aware state handle.
+    #[wasm_bindgen(js_name = "ledgerSchemas")]
+    pub fn ledger_schemas(&self) -> crate::wasm::contract_state::LedgerSchemas {
+        crate::wasm::contract_state::LedgerSchemas::from_arc(self.inner.ledger_schemas_arc())
+    }
+
     /// Run the constructor off-chain. Returns a `Promise` that
     /// resolves to `{ initialContractStateBytes, initialPrivateState }`.
     #[wasm_bindgen]

@@ -111,6 +111,7 @@ class Contract(witnesses: Witnesses) {
     val witnessesCallback: Witnesses = witnesses
     val runtimeIrCborBytes: ByteArray = Base64.getDecoder().decode(RUNTIME_IR_CBOR_BASE64)
     private val executable: IrExecutable = IrExecutable.fromCborSlice(runtimeIrCborBytes, witnesses)
+    private val ledgerSchemas: moonproof.runtime.LedgerSchemasHandle = executable.ledgerSchemas()
     val circuits: Circuits = Circuits(executable)
     val impureCircuits: Circuits = circuits
     val provableCircuits: Circuits = circuits
@@ -126,6 +127,11 @@ class Contract(witnesses: Witnesses) {
             initialContractStateBytes = res.initialContractStateBytes,
             initialPrivateState = res.initialPrivateState,
         )
+    }
+
+    fun ledger(state: ByteArray): Ledger {
+        val handle = ContractStateHandle.fromBytesWithSchemas(state, ledgerSchemas)
+        return Ledger()
     }
 }
 
@@ -170,11 +176,6 @@ class Circuits(private val executable: IrExecutable) {
             outputBytes = res.outputBytes,
         )
     }
-}
-
-fun ledger(state: ByteArray): Ledger {
-    val handle = ContractStateHandle.fromBytes(state)
-    return Ledger()
 }
 
 val pureCircuits: Map<String, Any> = emptyMap()

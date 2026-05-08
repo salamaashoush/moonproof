@@ -79,12 +79,14 @@ public sealed class Contract {
     public Witnesses WitnessesCallback { get; }
     public byte[] RuntimeIrCborBytes { get; }
     private readonly IrExecutable _executable;
+    private readonly LedgerSchemasHandle _ledgerSchemas;
     public Circuits Circuits { get; }
 
     public Contract(Witnesses witnesses) {
         WitnessesCallback = witnesses;
         RuntimeIrCborBytes = Convert.FromBase64String(MintModule.RuntimeIrCborBase64);
         _executable = IrExecutable.FromCborSlice(RuntimeIrCborBytes, witnesses);
+        _ledgerSchemas = _executable.LedgerSchemas();
         Circuits = new Circuits(_executable);
     }
 
@@ -96,6 +98,11 @@ public sealed class Contract {
         );
         var res = await _executable.Initialize(record, RuntimeValue.Null);
         return new ConstructorResult(res.InitialContractStateBytes, res.InitialPrivateState);
+    }
+
+    public Ledger Ledger(byte[] state) {
+        var handle = ContractStateHandle.FromBytesWithSchemas(state, _ledgerSchemas);
+        return new Ledger();
     }
 }
 
@@ -117,12 +124,5 @@ public sealed class Circuits {
             PrivateState = res.NextPrivateState
         };
         return new CircuitResults(res.Result, nextCtx, res.InputBytes, res.OutputBytes);
-    }
-}
-
-public static class LedgerModule {
-    public static Ledger Ledger(byte[] state) {
-        var handle = ContractStateHandle.FromBytes(state);
-        return new Ledger();
     }
 }

@@ -83,6 +83,7 @@ pub fn emit(typed: &TypedContractIR) -> Result<EmittedContract> {
         s,
         "import {{\n  \
          IrExecutable,\n  \
+         LedgerSchemas,\n  \
          Witnesses as WitnessesBridge,\n  \
          ContractStateHandle,\n  \
          type RuntimeValue,\n  \
@@ -289,7 +290,8 @@ pub fn emit(typed: &TypedContractIR) -> Result<EmittedContract> {
            readonly runtimeIrCborBytes: Uint8Array;\n  \
            /** Dispatcher built from the user's `witnesses` map. */\n  \
            readonly witnessesCallback: WitnessCallback;\n  \
-           private readonly executable: IrExecutable;\n"
+           private readonly executable: IrExecutable;\n  \
+           private readonly ledgerSchemas: LedgerSchemas;\n"
     )
     .map_err(render_err)?;
 
@@ -325,6 +327,11 @@ pub fn emit(typed: &TypedContractIR) -> Result<EmittedContract> {
     writeln!(
         s,
         "    this.executable = IrExecutable.fromCborSlice(this.runtimeIrCborBytes, witnessBridge);"
+    )
+    .map_err(render_err)?;
+    writeln!(
+        s,
+        "    this.ledgerSchemas = this.executable.ledgerSchemas();"
     )
     .map_err(render_err)?;
 
@@ -380,25 +387,26 @@ pub fn emit(typed: &TypedContractIR) -> Result<EmittedContract> {
     )
     .map_err(render_err)?;
 
-    // executable accessor (escape hatch for users wanting the underlying handle)
+    // ledger() — closes over this.ledgerSchemas so every read uses
+    // the parsed-once schemas (no descriptor JSON crosses the FFI).
     writeln!(
         s,
-        "  get rawExecutable(): IrExecutable {{ return this.executable; }}\n}}\n"
-    )
-    .map_err(render_err)?;
-
-    // ----- ledger() free fn -----
-    writeln!(
-        s,
-        "export function ledger(state: Uint8Array | ContractStateHandle): Ledger {{\n  \
-           const handle = state instanceof ContractStateHandle ? state : ContractStateHandle.fromBytes(state);\n  \
+        "  ledger(state: Uint8Array | ContractStateHandle): Ledger {{\n    \
+           const handle = state instanceof ContractStateHandle ? state : ContractStateHandle.fromBytesWithSchemas(state, this.ledgerSchemas);\n    \
            return {{"
     )
     .map_err(render_err)?;
     for (idx, f) in ir.ledger.iter().enumerate() {
         emit_ledger_field_getter(&mut s, idx, f)?;
     }
-    writeln!(s, "  }};\n}}\n").map_err(render_err)?;
+    writeln!(s, "    }};\n  }}\n").map_err(render_err)?;
+
+    // executable accessor (escape hatch for users wanting the underlying handle)
+    writeln!(
+        s,
+        "  get rawExecutable(): IrExecutable {{ return this.executable; }}\n}}\n"
+    )
+    .map_err(render_err)?;
 
     // ----- pureCircuits + contractReferenceLocations (upstream parity) -----
     writeln!(s, "export const pureCircuits: PureCircuits = {{}};\n").map_err(render_err)?;
@@ -511,44 +519,27 @@ fn emit_ledger_field_getter(
     f: &moonproof_runtime_ir::ir::LedgerField,
 ) -> Result<()> {
     let n = &f.name;
-    let json_of = |d: &TypeDescriptor| -> Result<String> {
-        serde_json::to_string(d)
-            .map_err(|e| TsEmitError::Render(format!("descriptor json: {e}")))
-    };
     let getter = match &f.storage {
         Storage::Counter => format!(
-            "    get {n}() {{ return handle.readCounterField({idx}); }},"
+            "      get {n}() {{ return handle.readCounterField({idx}); }},"
         ),
-        Storage::Cell { of } => {
-            let json = json_of(of)?;
-            format!(
-                "    get {n}() {{ return handle.readCellField({idx}, {json:?}); }},"
-            )
-        }
-        Storage::Map { key, value } => {
-            let key_json = json_of(key)?;
-            let val_json = json_of(value)?;
-            format!(
-                "    get {n}() {{ return handle.readMapField({idx}, {key_json:?}, {val_json:?}); }},"
-            )
-        }
-        Storage::Set { of } => {
-            let json = json_of(of)?;
-            format!(
-                "    get {n}() {{ return handle.readSetField({idx}, {json:?}); }},"
-            )
-        }
-        Storage::List { of } => {
-            let json = json_of(of)?;
-            format!(
-                "    get {n}() {{ return handle.readListField({idx}, {json:?}); }},"
-            )
-        }
+        Storage::Cell { .. } => format!(
+            "      get {n}() {{ return handle.readCellField({idx}); }},"
+        ),
+        Storage::Map { .. } => format!(
+            "      get {n}() {{ return handle.readMapField({idx}); }},"
+        ),
+        Storage::Set { .. } => format!(
+            "      get {n}() {{ return handle.readSetField({idx}); }},"
+        ),
+        Storage::List { .. } => format!(
+            "      get {n}() {{ return handle.readListField({idx}); }},"
+        ),
         Storage::MerkleTree { .. } => format!(
-            "    get {n}() {{ return handle.readMerkleTreeField({idx}); }},"
+            "      get {n}() {{ return handle.readMerkleTreeField({idx}); }},"
         ),
         Storage::HistoricMerkleTree { .. } => format!(
-            "    get {n}() {{ return handle.readHistoricMerkleTreeField({idx}); }},"
+            "      get {n}() {{ return handle.readHistoricMerkleTreeField({idx}); }},"
         ),
     };
     writeln!(s, "{getter}").map_err(render_err)?;

@@ -105,6 +105,7 @@ type Contract struct {
     WitnessesCallback   runtimeffi.Witnesses
     RuntimeIrCborBytes  []byte
     executable          *runtimeffi.IrExecutable
+    ledgerSchemas       *runtimeffi.LedgerSchemasHandle
     Circuits            *Circuits
 }
 
@@ -113,10 +114,12 @@ func NewContract(witnesses runtimeffi.Witnesses) (*Contract, error) {
     if err != nil { return nil, err }
     exec, err := runtimeffi.IrExecutableFromCborSlice(bytes, witnesses)
     if err != nil { return nil, err }
+    schemas := exec.LedgerSchemas()
     return &Contract{
         WitnessesCallback:  witnesses,
         RuntimeIrCborBytes: bytes,
         executable:         exec,
+        ledgerSchemas:      schemas,
         Circuits:           &Circuits{ executable: exec },
     }, nil
 }
@@ -133,6 +136,13 @@ func (c *Contract) InitialState(ctx ConstructorContext) (ConstructorResult, erro
         InitialContractStateBytes: res.InitialContractStateBytes,
         InitialPrivateState:       res.InitialPrivateState,
     }, nil
+}
+
+func (c *Contract) Ledger(state []byte) (Ledger, error) {
+    handle, err := runtimeffi.ContractStateHandleFromBytesWithSchemas(state, c.ledgerSchemas)
+    if err != nil { return Ledger{}, err }
+    _ = handle
+    return Ledger{}, nil
 }
 
 type Circuits struct {
@@ -178,12 +188,4 @@ func (cs *Circuits) Withdraw(ctx CircuitContext, Qcoin QualifiedShieldedCoinInfo
         InputBytes:  res.InputBytes,
         OutputBytes: res.OutputBytes,
     }, nil
-}
-
-// LedgerOf reads contract state into the typed Ledger view.
-func LedgerOf(state []byte) (Ledger, error) {
-    handle, err := runtimeffi.ContractStateHandleFromBytes(state)
-    if err != nil { return Ledger{}, err }
-    _ = handle
-    return Ledger{}, nil
 }

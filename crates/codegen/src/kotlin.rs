@@ -188,12 +188,15 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
         )
     };
 
+    let ledger_body = build_kt_ledger_body(ir)?;
+
     writeln!(
         s,
         "class Contract(witnesses: Witnesses) {{\n    \
              val witnessesCallback: Witnesses = witnesses\n    \
              val runtimeIrCborBytes: ByteArray = Base64.getDecoder().decode(RUNTIME_IR_CBOR_BASE64)\n    \
              private val executable: IrExecutable = IrExecutable.fromCborSlice(runtimeIrCborBytes, witnesses)\n    \
+             private val ledgerSchemas: moonproof.runtime.LedgerSchemasHandle = executable.ledgerSchemas()\n    \
              val circuits: Circuits = Circuits(executable)\n    \
              val impureCircuits: Circuits = circuits\n    \
              val provableCircuits: Circuits = circuits\n\n    \
@@ -208,6 +211,9 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
                      initialContractStateBytes = res.initialContractStateBytes,\n            \
                      initialPrivateState = res.initialPrivateState,\n        \
                  )\n    \
+             }}\n\n    \
+             fun ledger(state: ByteArray): Ledger {{\n        \
+                 val handle = ContractStateHandle.fromBytesWithSchemas(state, ledgerSchemas)\n{ledger_body}    \
              }}\n\
          }}\n"
     )
@@ -223,23 +229,6 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
         emit_circuit_dispatcher(&mut s, c)?;
     }
     writeln!(s, "}}\n").map_err(render_err)?;
-
-    // ledger() free fn
-    writeln!(
-        s,
-        "fun ledger(state: ByteArray): Ledger {{\n    \
-             val handle = ContractStateHandle.fromBytes(state)"
-    )
-    .map_err(render_err)?;
-    if ir.ledger.is_empty() {
-        writeln!(s, "    return Ledger()\n}}\n").map_err(render_err)?;
-    } else {
-        writeln!(s, "    return Ledger(").map_err(render_err)?;
-        for (idx, f) in ir.ledger.iter().enumerate() {
-            emit_ledger_field_reader(&mut s, idx, f)?;
-        }
-        writeln!(s, "    )\n}}\n").map_err(render_err)?;
-    }
 
     writeln!(s, "val pureCircuits: Map<String, Any> = emptyMap()\n").map_err(render_err)?;
 
@@ -306,47 +295,42 @@ fn emit_circuit_dispatcher(
     Ok(())
 }
 
-fn emit_ledger_field_reader(
-    s: &mut String,
-    idx: usize,
-    f: &moonproof_runtime_ir::ir::LedgerField,
-) -> Result<(), RenderError> {
-    let n = &f.name;
-    let line = match &f.storage {
-        Storage::Counter => {
-            format!("        {n} = handle.readCounterField({idx}u).toLong(),")
-        }
-        Storage::Cell { of } => {
-            let json = descriptor_json(of)?;
-            format!("        {n} = handle.readCellField({idx}u, {json:?}),")
-        }
-        Storage::Map { key, value } => {
-            let key_json = descriptor_json(key)?;
-            let val_json = descriptor_json(value)?;
-            format!(
-                "        {n} = handle.readMapField({idx}u, {key_json:?}, {val_json:?}),"
-            )
-        }
-        Storage::Set { of } => {
-            let json = descriptor_json(of)?;
-            format!("        {n} = handle.readSetField({idx}u, {json:?}),")
-        }
-        Storage::List { of } => {
-            let json = descriptor_json(of)?;
-            format!("        {n} = handle.readListField({idx}u, {json:?}),")
-        }
-        Storage::MerkleTree { .. } => {
-            format!("        {n} = handle.readMerkleTreeField({idx}u),")
-        }
-        Storage::HistoricMerkleTree { .. } => {
-            format!("        {n} = handle.readHistoricMerkleTreeField({idx}u),")
-        }
-    };
-    writeln!(s, "{line}").map_err(render_err)
-}
-
-fn descriptor_json(d: &TypeDescriptor) -> Result<String, RenderError> {
-    serde_json::to_string(d).map_err(|e| RenderError::new(LANG, format!("descriptor json: {e}")))
+fn build_kt_ledger_body(ir: &moonproof_runtime_ir::RuntimeIr) -> Result<String, RenderError> {
+    let mut body = String::new();
+    if ir.ledger.is_empty() {
+        writeln!(body, "        return Ledger()").map_err(render_err)?;
+        return Ok(body);
+    }
+    writeln!(body, "        return Ledger(").map_err(render_err)?;
+    for (idx, f) in ir.ledger.iter().enumerate() {
+        let n = &f.name;
+        let line = match &f.storage {
+            Storage::Counter => {
+                format!("            {n} = handle.readCounterField({idx}u).toLong(),")
+            }
+            Storage::Cell { .. } => {
+                format!("            {n} = handle.readCellField({idx}u),")
+            }
+            Storage::Map { .. } => {
+                format!("            {n} = handle.readMapField({idx}u),")
+            }
+            Storage::Set { .. } => {
+                format!("            {n} = handle.readSetField({idx}u),")
+            }
+            Storage::List { .. } => {
+                format!("            {n} = handle.readListField({idx}u),")
+            }
+            Storage::MerkleTree { .. } => {
+                format!("            {n} = handle.readMerkleTreeField({idx}u),")
+            }
+            Storage::HistoricMerkleTree { .. } => {
+                format!("            {n} = handle.readHistoricMerkleTreeField({idx}u),")
+            }
+        };
+        writeln!(body, "{line}").map_err(render_err)?;
+    }
+    writeln!(body, "        )").map_err(render_err)?;
+    Ok(body)
 }
 
 fn render_err(e: std::fmt::Error) -> RenderError {

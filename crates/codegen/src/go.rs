@@ -152,12 +152,15 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
         )
     };
 
+    let ledger_body = build_go_ledger_body(ir)?;
+
     writeln!(
         s,
         "type Contract struct {{\n    \
              WitnessesCallback   runtimeffi.Witnesses\n    \
              RuntimeIrCborBytes  []byte\n    \
              executable          *runtimeffi.IrExecutable\n    \
+             ledgerSchemas       *runtimeffi.LedgerSchemasHandle\n    \
              Circuits            *Circuits\n\
          }}\n\n\
          func NewContract(witnesses runtimeffi.Witnesses) (*Contract, error) {{\n    \
@@ -165,10 +168,12 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
              if err != nil {{ return nil, err }}\n    \
              exec, err := runtimeffi.IrExecutableFromCborSlice(bytes, witnesses)\n    \
              if err != nil {{ return nil, err }}\n    \
+             schemas := exec.LedgerSchemas()\n    \
              return &Contract{{\n        \
                  WitnessesCallback:  witnesses,\n        \
                  RuntimeIrCborBytes: bytes,\n        \
                  executable:         exec,\n        \
+                 ledgerSchemas:      schemas,\n        \
                  Circuits:           &Circuits{{ executable: exec }},\n    \
              }}, nil\n\
          }}\n\n\
@@ -185,6 +190,11 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
                  InitialPrivateState:       res.InitialPrivateState,\n    \
              }}, nil\n\
          }}\n\n\
+         func (c *Contract) Ledger(state []byte) (Ledger, error) {{\n    \
+             handle, err := runtimeffi.ContractStateHandleFromBytesWithSchemas(state, c.ledgerSchemas)\n    \
+             if err != nil {{ return Ledger{{}}, err }}\n    \
+             _ = handle\n{ledger_body}\
+         }}\n\n\
          type Circuits struct {{\n    \
              executable *runtimeffi.IrExecutable\n\
          }}\n"
@@ -195,25 +205,6 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
         emit_circuit_dispatcher(&mut s, c)?;
     }
     writeln!(s).map_err(render_err)?;
-
-    writeln!(
-        s,
-        "// LedgerOf reads contract state into the typed Ledger view.\n\
-         func LedgerOf(state []byte) (Ledger, error) {{\n    \
-             handle, err := runtimeffi.ContractStateHandleFromBytes(state)\n    \
-             if err != nil {{ return Ledger{{}}, err }}\n    \
-             _ = handle"
-    )
-    .map_err(render_err)?;
-    if ir.ledger.is_empty() {
-        writeln!(s, "    return Ledger{{}}, nil\n}}\n").map_err(render_err)?;
-    } else {
-        writeln!(s, "    out := Ledger{{}}").map_err(render_err)?;
-        for (idx, f) in ir.ledger.iter().enumerate() {
-            emit_ledger_field_reader(&mut s, idx, f)?;
-        }
-        writeln!(s, "    return out, nil\n}}\n").map_err(render_err)?;
-    }
 
     Ok(EmittedContract {
         source: s,
@@ -266,8 +257,42 @@ fn ledger_field_go(storage: &Storage) -> Result<String, RenderError> {
     })
 }
 
-fn descriptor_json(d: &TypeDescriptor) -> Result<String, RenderError> {
-    serde_json::to_string(d).map_err(|e| RenderError::new(LANG, format!("descriptor json: {e}")))
+fn build_go_ledger_body(ir: &moonproof_runtime_ir::RuntimeIr) -> Result<String, RenderError> {
+    let mut body = String::new();
+    if ir.ledger.is_empty() {
+        writeln!(body, "    return Ledger{{}}, nil").map_err(render_err)?;
+        return Ok(body);
+    }
+    writeln!(body, "    out := Ledger{{}}").map_err(render_err)?;
+    for (idx, f) in ir.ledger.iter().enumerate() {
+        let n_pas = pascal(&f.name);
+        let line = match &f.storage {
+            Storage::Counter => {
+                format!("    out.{n_pas} = handle.ReadCounterField(uint32({idx}))")
+            }
+            Storage::Cell { .. } => {
+                format!("    out.{n_pas} = handle.ReadCellField(uint32({idx}))")
+            }
+            Storage::Map { .. } => {
+                format!("    out.{n_pas} = handle.ReadMapField(uint32({idx}))")
+            }
+            Storage::Set { .. } => {
+                format!("    out.{n_pas} = handle.ReadSetField(uint32({idx}))")
+            }
+            Storage::List { .. } => {
+                format!("    out.{n_pas} = handle.ReadListField(uint32({idx}))")
+            }
+            Storage::MerkleTree { .. } => {
+                format!("    out.{n_pas} = handle.ReadMerkleTreeField(uint32({idx}))")
+            }
+            Storage::HistoricMerkleTree { .. } => {
+                format!("    out.{n_pas} = handle.ReadHistoricMerkleTreeField(uint32({idx}))")
+            }
+        };
+        writeln!(body, "{line}").map_err(render_err)?;
+    }
+    writeln!(body, "    return out, nil").map_err(render_err)?;
+    Ok(body)
 }
 
 fn emit_circuit_dispatcher(
@@ -326,52 +351,6 @@ fn emit_circuit_dispatcher(
     .map_err(render_err)?;
     Ok(())
 }
-
-fn emit_ledger_field_reader(
-    s: &mut String,
-    idx: usize,
-    f: &moonproof_runtime_ir::ir::LedgerField,
-) -> Result<(), RenderError> {
-    let n_pas = pascal(&f.name);
-    let line = match &f.storage {
-        Storage::Counter => format!(
-            "    out.{n_pas} = handle.ReadCounterField(uint32({idx}))"
-        ),
-        Storage::Cell { of } => {
-            let json = descriptor_json(of)?;
-            format!(
-                "    out.{n_pas} = handle.ReadCellField(uint32({idx}), {json:?})"
-            )
-        }
-        Storage::Map { key, value } => {
-            let key_json = descriptor_json(key)?;
-            let val_json = descriptor_json(value)?;
-            format!(
-                "    out.{n_pas} = handle.ReadMapField(uint32({idx}), {key_json:?}, {val_json:?})"
-            )
-        }
-        Storage::Set { of } => {
-            let json = descriptor_json(of)?;
-            format!(
-                "    out.{n_pas} = handle.ReadSetField(uint32({idx}), {json:?})"
-            )
-        }
-        Storage::List { of } => {
-            let json = descriptor_json(of)?;
-            format!(
-                "    out.{n_pas} = handle.ReadListField(uint32({idx}), {json:?})"
-            )
-        }
-        Storage::MerkleTree { .. } => {
-            format!("    out.{n_pas} = handle.ReadMerkleTreeField(uint32({idx}))")
-        }
-        Storage::HistoricMerkleTree { .. } => {
-            format!("    out.{n_pas} = handle.ReadHistoricMerkleTreeField(uint32({idx}))")
-        }
-    };
-    writeln!(s, "{line}").map_err(render_err)
-}
-
 
 pub(crate) fn descriptor_go(d: &TypeDescriptor) -> String {
     match d {

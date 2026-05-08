@@ -8,6 +8,7 @@
 
 import {
   IrExecutable,
+  LedgerSchemas,
   Witnesses as WitnessesBridge,
   ContractStateHandle,
   type RuntimeValue,
@@ -24,7 +25,7 @@ export const VERIFIER_KEY_DIGESTS = {
 } as const;
 
 /** runtime-ir.cbor bytes, base64-encoded. Decoded once per Contract construction. */
-export const RUNTIME_IR_CBOR_BASE64 = "rG5zY2hlbWEtdmVyc2lvbgFwY29tcGlsZXItdmVyc2lvbmgwLjMxLjEwMXBsYW5ndWFnZS12ZXJzaW9uaDAuMjMuMTAxb3J1bnRpbWUtdmVyc2lvbmYwLjE2LjBmbGVkZ2Vygb9kbmFtZWVyb3VuZGVpbmRleABoZXhwb3J0ZWT1Z3N0b3JhZ2VnQ291bnRlcv9pd2l0bmVzc2VzgGduYXRpdmVzgGhjaXJjdWl0c4GpZG5hbWVpaW5jcmVtZW50bWludGVybmFsLW5hbWVpaW5jcmVtZW50bWludGVybmFsLXVuaXEAaGV4cG9ydGVk9WRwdXJl9GVwcm9vZvVpYXJndW1lbnRzgGtyZXN1bHQtdHlwZaJpdHlwZS1uYW1lZVR1cGxlZXR5cGVzgGRib2R5omRzdG10Y3NlcWVpdGVtc4KiZHN0bXRjc2VxZWl0ZW1zgqNkc3RtdGVjb25zdGdiaW5kaW5nomRuYW1lY3RtcGR0eXBlo2l0eXBlLW5hbWVkVWludGZtYXh2YWwZ//9vYWxpZ25tZW50LWJ5dGVz9mV2YWx1ZaRkZXhwcmlzYWZlLWNhc3RidG+jaXR5cGUtbmFtZWRVaW50Zm1heHZhbBn//29hbGlnbm1lbnQtYnl0ZXP2ZGZyb22jaXR5cGUtbmFtZWRVaW50Zm1heHZhbAFvYWxpZ25tZW50LWJ5dGVz9mV2YWx1ZaJkZXhwcmdsaXRlcmFsZXZhbHVlAaJkc3RtdGRleHByZXZhbHVlq2RleHByZmFkdC1vcGNhZHRnQ291bnRlcmlvcGVyYXRpb25paW5jcmVtZW50aG9wLWNsYXNzZnVwZGF0ZXNvcC1jbGFzcy1jb2luLWluZGV49ngYb3AtY2xhc3MtcmVjaXBpZW50LWluZGV49mVmaWVsZGVyb3VuZGpmaWVsZC1wYXRogaJka2luZGdsaXRlcmFsZWluZGV4AGlhcmd1bWVudHOBomRleHByY3ZhcmRuYW1lY3RtcGtyZXN1bHQtdHlwZaJpdHlwZS1uYW1lZVR1cGxlZXR5cGVzgGZ2bS1vcHODpGZjYWNoZWT0Ym9wY2lkeGRwYXRogaNlYnl0ZXMBZXZhbHVlAGJ2bWVhbGlnbmhwdXNoUGF0aPWiaWltbWVkaWF0ZaJldmFsdWWjZHR5cGWiZm1heHZhbBn//2l0eXBlLW5hbWVkVWludGV2YWx1ZaJkZXhwcmN2YXJkbmFtZWN0bXBidm1jcmVmYnZtanZhbHVlLT5pbnRib3BkYWRkaaNmY2FjaGVk9WFuAWJvcGNpbnOiZHN0bXRkZXhwcmV2YWx1ZaJkZXhwcmV0dXBsZWVpdGVtc4BrZGVzY3JpcHRvcnOoYTCjaXR5cGUtbmFtZWRVaW50Zm1heHZhbBn//29hbGlnbm1lbnQtYnl0ZXP2YTGjaXR5cGUtbmFtZWRVaW50Zm1heHZhbHQxODQ0Njc0NDA3MzcwOTU1MTYxNW9hbGlnbm1lbnQtYnl0ZXP2YTKhaXR5cGUtbmFtZWdCb29sZWFuYTOiaXR5cGUtbmFtZWVCeXRlc2ZsZW5ndGgYIGE0o2l0eXBlLW5hbWVmU3RydWN0ZG5hbWVmRWl0aGVyaGVsZW1lbnRzg6JkbmFtZWdpc19sZWZ0ZHR5cGWhaXR5cGUtbmFtZWdCb29sZWFuomRuYW1lZGxlZnRkdHlwZaJpdHlwZS1uYW1lZUJ5dGVzZmxlbmd0aBggomRuYW1lZXJpZ2h0ZHR5cGWiaXR5cGUtbmFtZWVCeXRlc2ZsZW5ndGgYIGE1o2l0eXBlLW5hbWVkVWludGZtYXh2YWx4JzM0MDI4MjM2NjkyMDkzODQ2MzQ2MzM3NDYwNzQzMTc2ODIxMTQ1NW9hbGlnbm1lbnQtYnl0ZXP2YTajaXR5cGUtbmFtZWZTdHJ1Y3RkbmFtZW9Db250cmFjdEFkZHJlc3NoZWxlbWVudHOBomRuYW1lZWJ5dGVzZHR5cGWiaXR5cGUtbmFtZWVCeXRlc2ZsZW5ndGgYIGE3o2l0eXBlLW5hbWVkVWludGZtYXh2YWwY/29hbGlnbm1lbnQtYnl0ZXP2a2NvbnN0cnVjdG9ypWlhcmd1bWVudHOAbWluaXRpYWwtc3RhdGWiZGtpbmRlYXJyYXllaXRlbXOBoWRraW5kZG51bGxoaW5pdC1vcHOBq2RleHByZmFkdC1vcGNhZHRnQ291bnRlcmlvcGVyYXRpb25ucmVzZXRUb0RlZmF1bHRob3AtY2xhc3NmcmVtb3Zlc29wLWNsYXNzLWNvaW4taW5kZXj2eBhvcC1jbGFzcy1yZWNpcGllbnQtaW5kZXj2ZWZpZWxkZXJvdW5kamZpZWxkLXBhdGiBomRraW5kZ2xpdGVyYWxlaW5kZXgAaWFyZ3VtZW50c4BrcmVzdWx0LXR5cGWiaXR5cGUtbmFtZWVUdXBsZWV0eXBlc4Bmdm0tb3Bzg6Nib3BkcHVzaGdzdG9yYWdl9GV2YWx1ZaNka2luZGRjZWxsZXZhbHVlo2VieXRlcwFldmFsdWUAYnZtZWFsaWduYnZta3N0YXRlLXZhbHVlo2JvcGRwdXNoZ3N0b3JhZ2X1ZXZhbHVlo2RraW5kZGNlbGxldmFsdWWjZWJ5dGVzCGV2YWx1ZQBidm1lYWxpZ25idm1rc3RhdGUtdmFsdWWjZmNhY2hlZPRhbgFib3BjaW5zc3JlZ2lzdGVyLW9wZXJhdGlvbnOBaWluY3JlbWVudGRib2R5omRzdG10ZGV4cHJldmFsdWWiZGV4cHJldHVwbGVlaXRlbXOAcmV4dGVybmFsLWNvbnRyYWN0c4BtcHVyZS1jaXJjdWl0c4A=";
+export const RUNTIME_IR_CBOR_BASE64 = "<scrubbed>";
 
 export interface Either {
   is_left: boolean;
@@ -91,6 +92,7 @@ export class Contract<PS, W extends Witnesses<PS> = Witnesses<PS>> {
   /** Dispatcher built from the user's `witnesses` map. */
   readonly witnessesCallback: WitnessCallback;
   private readonly executable: IrExecutable;
+  private readonly ledgerSchemas: LedgerSchemas;
 
   constructor(witnesses: W) {
     this.witnesses = witnesses;
@@ -110,6 +112,7 @@ export class Contract<PS, W extends Witnesses<PS> = Witnesses<PS>> {
     };
     const witnessBridge = new WitnessesBridge(this.witnessesCallback);
     this.executable = IrExecutable.fromCborSlice(this.runtimeIrCborBytes, witnessBridge);
+    this.ledgerSchemas = this.executable.ledgerSchemas();
     this.circuits = {
       increment: async (context: CircuitContext<PS>): Promise<CircuitResults<PS, []>> => {
         const res = await this.executable.executeCircuit("increment", {
@@ -146,14 +149,14 @@ export class Contract<PS, W extends Witnesses<PS> = Witnesses<PS>> {
     };
   }
 
-  get rawExecutable(): IrExecutable { return this.executable; }
-}
+  ledger(state: Uint8Array | ContractStateHandle): Ledger {
+    const handle = state instanceof ContractStateHandle ? state : ContractStateHandle.fromBytesWithSchemas(state, this.ledgerSchemas);
+    return {
+      get round() { return handle.readCounterField(0); },
+    };
+  }
 
-export function ledger(state: Uint8Array | ContractStateHandle): Ledger {
-  const handle = state instanceof ContractStateHandle ? state : ContractStateHandle.fromBytes(state);
-  return {
-    get round() { return handle.readCounterField(0); },
-  };
+  get rawExecutable(): IrExecutable { return this.executable; }
 }
 
 export const pureCircuits: PureCircuits = {};
@@ -169,4 +172,3 @@ function base64ToBytes(b64: string): Uint8Array {
   for (let i = 0; i < binary.length; i++) out[i] = binary.charCodeAt(i);
   return out;
 }
-

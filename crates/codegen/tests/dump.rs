@@ -63,7 +63,7 @@ fn dump_typescript_for_local_inspection() {
         // surface.
         for marker in [
             "export class Contract<PS",
-            "export function ledger",
+            "ledger(state: Uint8Array | ContractStateHandle)",
             "export const pureCircuits",
             "RUNTIME_IR_CBOR_BASE64",
             "from \"@moonproof/runtime\"",

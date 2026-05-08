@@ -218,6 +218,7 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
                  self._executable: IrExecutable = IrExecutable.from_cbor_slice(\n            \
                      self.runtime_ir_cbor_bytes, witnesses\n        \
                  )\n        \
+                 self._ledger_schemas = self._executable.ledger_schemas()\n        \
                  self.circuits: _Circuits = _Circuits(self._executable)\n        \
                  self.impure_circuits: _Circuits = self.circuits\n        \
                  self.provable_circuits: _Circuits = self.circuits\n"
@@ -262,6 +263,25 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
     )
     .map_err(render_err)?;
 
+    // ledger() method on Contract — closes over self._executable so
+    // every read uses the parsed-once schemas.
+    writeln!(
+        s,
+        "    def ledger(self, state: Union[bytes, ContractStateHandle]) -> Ledger:\n        \
+             handle = state if isinstance(state, ContractStateHandle) else \
+ContractStateHandle.from_bytes_with_schemas(state, self._ledger_schemas)"
+    )
+    .map_err(render_err)?;
+    if ir.ledger.is_empty() {
+        writeln!(s, "        return Ledger()\n").map_err(render_err)?;
+    } else {
+        writeln!(s, "        return Ledger(").map_err(render_err)?;
+        for (idx, f) in ir.ledger.iter().enumerate() {
+            emit_ledger_field_reader(&mut s, idx, f)?;
+        }
+        writeln!(s, "        )\n").map_err(render_err)?;
+    }
+
     // ----- _Circuits dispatcher -----
     writeln!(s, "class _Circuits:").map_err(render_err)?;
     writeln!(
@@ -275,23 +295,6 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
         emit_circuit_dispatcher(&mut s, c)?;
     }
     writeln!(s).map_err(render_err)?;
-
-    // ----- ledger() free fn -----
-    writeln!(
-        s,
-        "def ledger(state: Union[bytes, ContractStateHandle]) -> Ledger:\n    \
-             handle = state if isinstance(state, ContractStateHandle) else ContractStateHandle.from_bytes(state)"
-    )
-    .map_err(render_err)?;
-    if ir.ledger.is_empty() {
-        writeln!(s, "    return Ledger()\n").map_err(render_err)?;
-    } else {
-        writeln!(s, "    return Ledger(").map_err(render_err)?;
-        for (idx, f) in ir.ledger.iter().enumerate() {
-            emit_ledger_field_reader(&mut s, idx, f)?;
-        }
-        writeln!(s, "    )\n").map_err(render_err)?;
-    }
 
     // ----- pure_circuits + contract_reference_locations -----
     writeln!(
@@ -390,29 +393,26 @@ fn emit_ledger_field_reader(
 ) -> Result<(), RenderError> {
     let n = &f.name;
     let line = match &f.storage {
-        Storage::Counter => format!("        {n}=int(handle.read_counter_field({idx})),"),
-        Storage::Cell { of } => {
-            let json = descriptor_json(of)?;
-            format!("        {n}=handle.read_cell_field({idx}, {json:?}),")
+        Storage::Counter => {
+            format!("            {n}=int(handle.read_counter_field({idx})),")
         }
-        Storage::Map { key, value } => {
-            let key_json = descriptor_json(key)?;
-            let val_json = descriptor_json(value)?;
-            format!("        {n}=handle.read_map_field({idx}, {key_json:?}, {val_json:?}),")
+        Storage::Cell { .. } => {
+            format!("            {n}=handle.read_cell_field({idx}),")
         }
-        Storage::Set { of } => {
-            let json = descriptor_json(of)?;
-            format!("        {n}=handle.read_set_field({idx}, {json:?}),")
+        Storage::Map { .. } => {
+            format!("            {n}=handle.read_map_field({idx}),")
         }
-        Storage::List { of } => {
-            let json = descriptor_json(of)?;
-            format!("        {n}=handle.read_list_field({idx}, {json:?}),")
+        Storage::Set { .. } => {
+            format!("            {n}=handle.read_set_field({idx}),")
+        }
+        Storage::List { .. } => {
+            format!("            {n}=handle.read_list_field({idx}),")
         }
         Storage::MerkleTree { .. } => {
-            format!("        {n}=handle.read_merkle_tree_field({idx}),")
+            format!("            {n}=handle.read_merkle_tree_field({idx}),")
         }
         Storage::HistoricMerkleTree { .. } => {
-            format!("        {n}=handle.read_historic_merkle_tree_field({idx}),")
+            format!("            {n}=handle.read_historic_merkle_tree_field({idx}),")
         }
     };
     writeln!(s, "{line}").map_err(render_err)
@@ -439,10 +439,6 @@ fn ledger_field_py(storage: &Storage) -> Result<(String, String), RenderError> {
         Storage::HistoricMerkleTree { .. } => "HistoricMerkleTreeSnapshot".to_owned(),
     };
     Ok((ty, kind))
-}
-
-fn descriptor_json(d: &TypeDescriptor) -> Result<String, RenderError> {
-    serde_json::to_string(d).map_err(|e| RenderError::new(LANG, format!("descriptor json: {e}")))
 }
 
 pub(crate) fn descriptor_py(d: &TypeDescriptor) -> String {

@@ -114,6 +114,15 @@ impl<W: Witnesses + 'static> IrExecutable<W> {
         self.ledger_schemas.get(index)
     }
 
+    /// Shared handle to the parsed-once ledger schemas. FFI bindings
+    /// hand this out as an opaque Object so emitted code can pass it
+    /// to `ContractStateHandle::from_bytes_with_schemas` without
+    /// re-parsing per call.
+    #[must_use]
+    pub fn ledger_schemas_arc(&self) -> Arc<Vec<LedgerFieldSchema>> {
+        self.ledger_schemas.clone()
+    }
+
     /// Convenience: load an IR file from disk and build the executable.
     pub fn from_path(path: impl AsRef<std::path::Path>, witnesses: Arc<W>) -> Result<Self> {
         let ir = moonproof_runtime_ir::from_path(path)?;
