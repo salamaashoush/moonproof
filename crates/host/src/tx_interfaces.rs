@@ -27,16 +27,20 @@ use crate::fee_balancing::FeeBalancingConfig;
 use moonproof_runtime::ir::witnesses::Witnesses;
 use moonproof_runtime_ir::RuntimeValue;
 use moonproof_runtime::ir_executable::IrExecutable;
-use crate::providers::ErasedProviders;
+use crate::providers::{
+    ErasedProviders, MidnightProvider, ProofProvider, ProveTxConfig, PublicDataProvider,
+    WalletProvider,
+};
 use crate::submit_call_tx::{submit_call_tx, PreSubmitTxHook, PrivateStateSerializer};
 use crate::submit_insert_vk_tx::{submit_insert_verifier_key_tx, SubmitInsertVerifierKeyTxOptions};
 use crate::submit_remove_vk_tx::{submit_remove_verifier_key_tx, SubmitRemoveVerifierKeyTxOptions};
 use crate::submit_replace_authority_tx::{
     submit_replace_authority_tx, SubmitReplaceAuthorityTxOptions,
 };
-use crate::tx_model::FinalizedCallTxData;
-use crate::types::{CircuitId, FinalizedTxData, PrivateStateId, VerifierKey};
-use crate::unproven_call_tx::BuildCallOptions;
+use crate::tx_model::{FinalizedCallTxData, UnsubmittedCallTxData};
+use crate::tx_phase::{FinalizedTx, ProvenTx, UnprovenTx};
+use crate::types::{CircuitId, FinalizedTxData, PrivateStateId, TransactionId, VerifierKey};
+use crate::unproven_call_tx::{create_unproven_call_tx, BuildCallOptions};
 
 // =====================================================================
 // ContractCalls — contract-specific call tx factory
@@ -223,19 +227,84 @@ impl<W: Witnesses + 'static> ContractCalls<W> {
     /// Rust RNG isn't implicit and we don't have a global "chain
     /// context" to thread from.
     ///
-    /// # Errors
+    /// Stage 1: build an unproven call tx. Runs the circuit
+    /// off-chain via the bound executable, assembles the unproven
+    /// `Transaction`, and returns the unsubmitted bundle. No proof is
+    /// computed; no network calls are made.
     ///
-    /// Propagates any error from the submit pipeline.
-    /// Invoke `circuit_id` with `args`. Routes through
-    /// [`submit_call_tx`] and returns the finalized call-tx data.
+    /// Pair with [`Self::prove`] / [`Self::balance`] /
+    /// [`Self::submit`] / [`Self::submit_and_wait`] to drive the
+    /// submission pipeline stage by stage. The one-shot [`Self::call`]
+    /// chains all of these for callers that want a single entry
+    /// point.
+    pub async fn build_unproven<R>(
+        &self,
+        rng: &mut R,
+        circuit_id: impl Into<CircuitId>,
+        args: RuntimeValue,
+        options: CallOptions,
+    ) -> Result<UnsubmittedCallTxData>
+    where
+        R: Rng + CryptoRng,
+    {
+        let build_opts = self.build_call_options(circuit_id, args, options);
+        create_unproven_call_tx(rng, self.executable.as_ref(), &self.providers, build_opts).await
+    }
+
+    /// Stage 2: hand the unproven tx to the proof provider. Returns
+    /// the proven tx phase. Apply any pre-prove balancing (e.g. the
+    /// wallet-side shielded balancer
+    /// `moonproof_wallet::shielded::balance_contract_call_tx`) to the
+    /// `UnprovenTx` before passing it in here.
+    pub async fn prove(&self, unproven: UnprovenTx) -> Result<ProvenTx> {
+        self.providers
+            .proof
+            .prove_tx(unproven, &ProveTxConfig::default())
+            .await
+    }
+
+    /// Stage 3: hand the proven tx to the wallet provider for fee
+    /// balancing + sealing. Returns the wire-format finalized tx ready
+    /// for submission. `ttl_ms = None` uses the wallet provider's
+    /// default TTL (typically chain-now + 1h).
+    pub async fn balance(&self, proven: ProvenTx, ttl_ms: Option<i64>) -> Result<FinalizedTx> {
+        self.providers.wallet.balance_tx(proven, ttl_ms).await
+    }
+
+    /// Stage 4 (fire-and-forget): submit the finalized tx to the
+    /// node, return the chain-assigned [`TransactionId`] without
+    /// waiting for finalization. Pair with
+    /// [`Self::wait_for_finalization`] when the caller needs the
+    /// finalized tx data.
+    pub async fn submit(&self, tx: FinalizedTx) -> Result<TransactionId> {
+        self.providers.midnight.submit_tx(tx).await
+    }
+
+    /// Block until the indexer reports the tx as finalized. Pair
+    /// with [`Self::submit`] when the caller wants to drive the wait
+    /// separately.
+    pub async fn wait_for_finalization(&self, tx_id: &TransactionId) -> Result<FinalizedTxData> {
+        self.providers.public_data.watch_for_tx_data(tx_id).await
+    }
+
+    /// Stage 4 (one-shot): submit the finalized tx and wait for the
+    /// indexer to report finalization. Equivalent to
+    /// [`Self::submit`] followed by [`Self::wait_for_finalization`].
+    pub async fn submit_and_wait(&self, tx: FinalizedTx) -> Result<FinalizedTxData> {
+        let tx_id = self.submit(tx).await?;
+        self.wait_for_finalization(&tx_id).await
+    }
+
+    /// One-shot: build → optionally pre-submit hook → prove → balance
+    /// → submit → wait. The common case for "invoke a circuit and
+    /// return the finalized tx data".
     ///
     /// `circuit_id: impl Into<CircuitId>` — accepts `&str`, `String`,
-    /// or an owned `CircuitId`, mirroring the TS variadic
-    /// `contract.circuits.<circuit_id>(...)` shape.
-    ///
-    /// # Errors
-    ///
-    /// Propagates any error from the submit pipeline.
+    /// or an owned `CircuitId`. `options.pre_submit` is applied
+    /// between [`Self::build_unproven`] and [`Self::prove`];
+    /// `options.serialize_next_private_state` is invoked on success
+    /// to persist the next private state (when
+    /// `private_state_id` is bound on this dispatcher).
     pub async fn call<R>(
         &self,
         rng: &mut R,
@@ -269,27 +338,12 @@ impl<W: Witnesses + 'static> ContractCalls<W> {
         circuit_id: impl Into<CircuitId>,
         args: RuntimeValue,
         options: CallOptions,
-        tx_ctx: Option<
-            &Arc<crate::transaction::TransactionContextImpl>,
-        >,
+        tx_ctx: Option<&Arc<crate::transaction::TransactionContextImpl>>,
     ) -> Result<crate::submit_call_tx::CallTxOutcome>
     where
         R: Rng + CryptoRng,
     {
-        let build_opts = BuildCallOptions {
-            contract_address: self.contract_address,
-            circuit_id: circuit_id.into(),
-            args,
-            private_state_id: self.private_state_id.clone(),
-            initial_private_state: options.initial_private_state,
-            network_id: options.network_id,
-            current_time: options.current_time,
-            fee_balancing: options.fee_balancing,
-            additional_coin_enc_public_key_mappings: options
-                .additional_coin_enc_public_key_mappings,
-            serialize_next_private_state: options.serialize_next_private_state,
-            pre_submit: options.pre_submit,
-        };
+        let build_opts = self.build_call_options(circuit_id, args, options);
         submit_call_tx(
             rng,
             self.executable.as_ref(),
@@ -298,6 +352,30 @@ impl<W: Witnesses + 'static> ContractCalls<W> {
             tx_ctx,
         )
         .await
+    }
+
+    /// Lift the per-call [`CallOptions`] + circuit id + args into a
+    /// full [`BuildCallOptions`] using the dispatcher's bound
+    /// `contract_address` + `private_state_id`.
+    fn build_call_options(
+        &self,
+        circuit_id: impl Into<CircuitId>,
+        args: RuntimeValue,
+        options: CallOptions,
+    ) -> BuildCallOptions {
+        BuildCallOptions {
+            contract_address: self.contract_address,
+            circuit_id: circuit_id.into(),
+            args,
+            private_state_id: self.private_state_id.clone(),
+            initial_private_state: options.initial_private_state,
+            network_id: options.network_id,
+            current_time: options.current_time,
+            fee_balancing: options.fee_balancing,
+            additional_coin_enc_public_key_mappings: options.additional_coin_enc_public_key_mappings,
+            serialize_next_private_state: options.serialize_next_private_state,
+            pre_submit: options.pre_submit,
+        }
     }
 }
 

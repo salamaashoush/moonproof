@@ -11,10 +11,8 @@ use moonproof_codegen_core::load_typed_contract_ir;
 use moonproof_host::providers::ZkConfigProvider;
 use moonproof_host::tx_interfaces::CallOptions;
 use moonproof_host::types::CircuitId;
-use moonproof_host::providers::{HasMidnight, HasPublicData, HasProof, HasWallet, ProveTxConfig};
 use moonproof_host::{
-    create_unproven_call_tx, find_deployed_contract, FeeBalancingConfig,
-    FindDeployedContractOptions, BuildCallOptions,
+    find_deployed_contract, FeeBalancingConfig, FindDeployedContractOptions,
 };
 use moonproof_runtime::{IrExecutable, NoWitnesses};
 use moonproof_witness_adapters::{ConstantWitnesses, ScriptWitnesses};
@@ -249,30 +247,25 @@ async fn run_async(args: ContractCallArgs) -> Result<()> {
     );
 
     // Staged pipeline: when any `--emit-*` or `--no-submit` flag is
-    // set we bypass `call_tx.call(...)` (which submits in one shot)
-    // and run build → prove → balance → submit ourselves so we can
-    // intercept each stage. Without flags we keep the existing
-    // single-shot path so behaviour is unchanged for normal callers.
+    // set we drive the dispatcher's staged methods directly so we can
+    // intercept each stage. Without flags we keep the single-shot
+    // `Contract::call` path so behaviour is unchanged for normal
+    // callers.
     let target_stage = pick_stage(&args);
     if !target_stage.is_full_submit() || any_emit_set(&args) {
-        let unproven_options = BuildCallOptions {
-            contract_address: address,
-            circuit_id: CircuitId::new(&args.circuit),
-            args: args_value,
-            private_state_id: None,
-            initial_private_state,
-            network_id: session.network.network_id.to_string(),
+        let staged_options = CallOptions {
             current_time: block_ts,
-            fee_balancing: Some(fee_balancing),
-            additional_coin_enc_public_key_mappings: None,
-            serialize_next_private_state: None,
-            pre_submit: None,
+            network_id: session.network.network_id.to_string(),
+            fee_balancing: Some(fee_balancing.clone()),
+            initial_private_state: initial_private_state.clone(),
+            ..CallOptions::default()
         };
         let mut staged_rng = rand::thread_rng();
-        let unproven =
-            create_unproven_call_tx(&mut staged_rng, &exec, &*providers, unproven_options)
-                .await
-                .with_context(|| format!("build unproven `{}.{}`", args.name, args.circuit))?;
+        let unproven = found
+            .calls()
+            .build_unproven(&mut staged_rng, args.circuit.as_str(), args_value.clone(), staged_options)
+            .await
+            .with_context(|| format!("build unproven `{}.{}`", args.name, args.circuit))?;
         if let Some(path) = args.emit_unproven_tx.as_ref() {
             write_tagged(path, unproven.tx.unproven_tx.to_tagged_bytes()?)?;
             eprintln!("emitted unproven tx -> {}", path.display());
@@ -284,9 +277,9 @@ async fn run_async(args: ContractCallArgs) -> Result<()> {
         // Run the same shielded-balancing pre-submit hook the
         // single-shot path uses, then prove.
         let tx_for_prove = pre_submit(unproven.tx.unproven_tx.clone())?;
-        let proven = providers
-            .proof()
-            .prove_tx(tx_for_prove, &ProveTxConfig::default())
+        let proven = found
+            .calls()
+            .prove(tx_for_prove)
             .await
             .with_context(|| format!("prove `{}.{}`", args.name, args.circuit))?;
         if let Some(path) = args.emit_proven_tx.as_ref() {
@@ -297,9 +290,9 @@ async fn run_async(args: ContractCallArgs) -> Result<()> {
             return Ok(());
         }
 
-        let balanced = providers
-            .wallet()
-            .balance_tx(proven, None)
+        let balanced = found
+            .calls()
+            .balance(proven, None)
             .await
             .with_context(|| format!("balance `{}.{}`", args.name, args.circuit))?;
         if let Some(path) = args.emit_tx.as_ref() {
@@ -310,16 +303,11 @@ async fn run_async(args: ContractCallArgs) -> Result<()> {
             return Ok(());
         }
 
-        let tx_id = providers
-            .midnight()
-            .submit_tx(balanced)
+        let finalized = found
+            .calls()
+            .submit_and_wait(balanced)
             .await
             .with_context(|| format!("submit `{}.{}`", args.name, args.circuit))?;
-        let finalized = providers
-            .public_data()
-            .watch_for_tx_data(&tx_id)
-            .await
-            .with_context(|| format!("await finalization of `{}.{}`", args.name, args.circuit))?;
         let tx_hash = format!("{:?}", finalized.tx_hash);
         let block_height = finalized.block_height;
         if args.json {
