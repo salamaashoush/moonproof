@@ -1,0 +1,28 @@
+# {{name}}
+
+moonproof Ruby dapp — typed Counter contract bindings emitted by
+`moonproof build`.
+
+## Quick start
+
+```bash
+moonproof dev start
+moonproof wallet new dev
+moonproof faucet --wallet dev
+moonproof build                # compactc + codegen ruby
+moonproof deploy
+ruby main.rb                   # executes main.rb
+```
+
+## Layout
+
+```
+contracts/counter.compact      # the Compact source
+src/contracts/counter.rb       # codegen output (gitignored)
+main.rb                        # entry point
+Gemfile                        # ruby deps
+moonproof.toml                 # project + networks + contracts
+```
+
+`moonproof build` regenerates `src/contracts/counter.rb`. The
+emitted `Contract` class depends on the `moonproof_runtime_ffi` gem.

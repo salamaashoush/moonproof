@@ -6,6 +6,7 @@ use crate::cli::{Cli, Command};
 
 mod build;
 mod codegen;
+mod compactc;
 mod completions;
 mod config;
 mod console;

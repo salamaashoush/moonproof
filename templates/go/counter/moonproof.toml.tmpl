@@ -1,0 +1,20 @@
+[project]
+name = "{{name}}"
+language = "{{language}}"
+
+[networks.localdev]
+node_ws = "ws://127.0.0.1:9944"
+indexer_http = "http://127.0.0.1:8088/api/v4/graphql"
+chain_kind = "localdev"
+
+[wallet]
+default_keystore = "dev"
+
+[dev.accounts.alice]
+mnemonic = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon art"
+
+[dev.accounts.bob]
+mnemonic = "zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo vote"
+
+[contracts.counter]
+source = "contracts/counter.compact"

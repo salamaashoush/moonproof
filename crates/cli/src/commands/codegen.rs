@@ -10,6 +10,7 @@ use moonproof_codegen_core::{load_typed_contract_ir, lock::IrLock, ContentAddres
 use notify::{EventKind, RecursiveMode, Watcher};
 
 use crate::cli::{CodegenArgs, CodegenLang};
+use crate::commands::compactc;
 use crate::config::resolver::{resolve, ResolvedConfig};
 use crate::config::schema::ContractSection;
 
@@ -34,6 +35,16 @@ pub fn run(args: CodegenArgs) -> Result<()> {
 }
 
 fn run_once(args: &CodegenArgs, cfg: &ResolvedConfig, project_root: &Path) -> Result<()> {
+    // Run compactc first so codegen always reads fresh artifacts —
+    // mirrors `moonproof build`'s step 1. Users can call
+    // `moonproof codegen --lang <lang>` directly without chaining
+    // `moonproof build` for the compile step.
+    let (compiled, up_to_date) =
+        compactc::ensure_outputs(project_root, &cfg.merged.contracts, args.contract.as_deref())?;
+    if compiled + up_to_date > 0 {
+        println!("compactc: compiled {compiled}, up-to-date {up_to_date}");
+    }
+
     let out_dir = resolve_out_dir(args, cfg, project_root);
     std::fs::create_dir_all(&out_dir).with_context(|| format!("creating {}", out_dir.display()))?;
 

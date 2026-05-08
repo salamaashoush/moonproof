@@ -1,0 +1,29 @@
+// {{name}} — moonproof Go dapp.
+//
+// Workflow:
+//   1. moonproof dev start
+//   2. moonproof wallet new dev
+//   3. moonproof faucet --wallet dev
+//   4. moonproof build           // compactc + codegen go
+//   5. moonproof deploy
+//   6. go run .                  // executes this file
+//
+// `moonproof build` writes `contracts/counter.go`. The Contract type
+// depends on the `runtimeffi` package (uniffi-bindgen-go output of
+// moonproof-runtime-ffi).
+//
+//go:generate moonproof codegen --lang go --out contracts
+
+package main
+
+import (
+	"fmt"
+	"strings"
+
+	contracts "{{name}}/contracts"
+)
+
+func main() {
+	fmt.Printf("hello from {{name}} — typed client for %q\n", contracts.ContractName)
+	fmt.Printf("provable circuits: %s\n", strings.Join(contracts.ProvableCircuits, ", "))
+}

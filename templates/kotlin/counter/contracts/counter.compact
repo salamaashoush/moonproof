@@ -1,0 +1,14 @@
+// Minimal counter contract — increments a `Counter` ledger field.
+//
+// Compile with `moonproof build` (or `compactc contracts/counter.compact
+// --output zk/counter`).  The compiled artifacts feed `moonproof
+// codegen` (invoked from build.rs) which emits typed Rust
+// bindings into `OUT_DIR`.
+
+import CompactStandardLibrary;
+
+export ledger round: Counter;
+
+export circuit increment(): [] {
+  round.increment(1);
+}

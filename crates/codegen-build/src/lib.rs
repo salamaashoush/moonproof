@@ -89,14 +89,33 @@ pub fn run_from_paths(manifest_dir: &Path, out_dir: &Path) -> Result<()> {
             || manifest_dir.join("zk").join(name),
             |d| manifest_dir.join(d),
         );
-        if !contract_dir.exists() {
-            // Contract not yet compiled — this is fine in a fresh
-            // project; user runs `moonproof build` to materialize.
-            // Emit rerun for the .compact source so adding the
-            // first compactc output triggers a rebuild.
-            if let Some(src) = &section.source {
-                emit_rerun(&manifest_dir.join(src));
+
+        // Run compactc if the .compact source is newer than the
+        // contract's runtime-ir.cbor (or no output exists yet). Lets
+        // `cargo build` / `cargo run` drive the full compactc →
+        // codegen cycle without requiring a prior `moonproof build`.
+        let source_rel = section
+            .source
+            .clone()
+            .unwrap_or_else(|| format!("contracts/{name}.compact"));
+        let source_path = manifest_dir.join(&source_rel);
+        if let Some(src) = &section.source {
+            emit_rerun(&manifest_dir.join(src));
+        }
+        match moonproof_compactc_runner::compile_if_stale(&source_path, &contract_dir)
+            .with_context(|| format!("compactc step for `{name}`"))?
+        {
+            moonproof_compactc_runner::CompileOutcome::Compiled
+            | moonproof_compactc_runner::CompileOutcome::UpToDate => {}
+            moonproof_compactc_runner::CompileOutcome::NoSource => {
+                // Pre-compiled artifacts may already be on disk;
+                // proceed if so, skip otherwise.
+                if !contract_dir.exists() {
+                    continue;
+                }
             }
+        }
+        if !contract_dir.exists() {
             continue;
         }
 

@@ -1,0 +1,19 @@
+# {{name}} — moonproof Ruby dapp.
+#
+# Workflow:
+#   1. moonproof dev start
+#   2. moonproof wallet new dev
+#   3. moonproof faucet --wallet dev
+#   4. moonproof build           # compactc + codegen ruby
+#   5. moonproof deploy
+#   6. ruby main.rb              # executes this file
+#
+# `moonproof build` writes `src/contracts/counter.rb`. The Contract
+# class depends on the `moonproof_runtime_ffi` gem.
+
+$LOAD_PATH.unshift(File.expand_path("src/contracts", __dir__))
+
+require "counter"
+
+puts "hello from {{name}} — typed client for #{CONTRACT_NAME.inspect}"
+puts "provable circuits: #{PROVABLE_CIRCUITS.join(", ")}"

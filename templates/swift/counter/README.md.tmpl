@@ -1,0 +1,28 @@
+# {{name}}
+
+moonproof Swift dapp — typed Counter contract bindings emitted by
+`moonproof build`.
+
+## Quick start
+
+```bash
+moonproof dev start
+moonproof wallet new dev
+moonproof faucet --wallet dev
+moonproof build                # compactc + codegen swift
+moonproof deploy
+swift run                      # executes Sources/main.swift
+```
+
+## Layout
+
+```
+contracts/counter.compact          # the Compact source
+Sources/main.swift                 # entry point
+Sources/contracts/counter.swift    # codegen output (gitignored)
+Package.swift                      # SwiftPM manifest
+moonproof.toml                     # project + networks + contracts
+```
+
+`moonproof build` regenerates `Sources/contracts/counter.swift`. The
+emitted `Contract` class depends on `MoonproofRuntimeFfi`.

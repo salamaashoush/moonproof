@@ -1,0 +1,17 @@
+// {{name}} — moonproof Swift dapp.
+//
+// Workflow:
+//   1. moonproof dev start
+//   2. moonproof wallet new dev
+//   3. moonproof faucet --wallet dev
+//   4. moonproof build           // compactc + codegen swift
+//   5. moonproof deploy
+//   6. swift run                 // executes this file
+//
+// `moonproof build` writes `Sources/contracts/counter.swift`. Imports
+// below resolve once that file exists.
+
+import Foundation
+
+print("hello from {{name}} — typed client for \"\(CONTRACT_NAME)\"")
+print("provable circuits: \(PROVABLE_CIRCUITS.joined(separator: \", \"))")

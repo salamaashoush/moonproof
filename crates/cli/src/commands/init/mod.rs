@@ -47,11 +47,12 @@ pub fn run_at(parent: &Path, args: InitArgs) -> Result<()> {
     let lang_slug = match args.language {
         Language::Rust => "rust",
         Language::Typescript => "typescript",
-        other => anyhow::bail!(
-            "language template `{:?}` is not yet shipping; use --language rust or \
-             --language typescript today",
-            other
-        ),
+        Language::Python => "python",
+        Language::Kotlin => "kotlin",
+        Language::Swift => "swift",
+        Language::Csharp => "csharp",
+        Language::Go => "go",
+        Language::Ruby => "ruby",
     };
 
     let source = TemplateSource::resolve(&args)?;

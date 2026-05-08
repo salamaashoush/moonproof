@@ -1,0 +1,29 @@
+# {{name}}
+
+moonproof Go dapp — typed Counter contract bindings emitted by
+`moonproof build`.
+
+## Quick start
+
+```bash
+moonproof dev start
+moonproof wallet new dev
+moonproof faucet --wallet dev
+moonproof build                # compactc + codegen go
+moonproof deploy
+go run .                       # executes main.go
+```
+
+## Layout
+
+```
+contracts/counter.compact      # the Compact source
+contracts/counter.go           # codegen output (gitignored)
+main.go                        # entry point
+go.mod                         # module manifest
+moonproof.toml                 # project + networks + contracts
+```
+
+`moonproof build` regenerates `contracts/counter.go`. You can also
+trigger codegen via `go generate ./...` — the `//go:generate`
+directive in `main.go` calls `moonproof codegen --lang go`.

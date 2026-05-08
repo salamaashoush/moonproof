@@ -5213,6 +5213,7 @@ dependencies = [
  "midnight-zswap",
  "moonproof-codegen",
  "moonproof-codegen-core",
+ "moonproof-compactc-runner",
  "moonproof-config",
  "moonproof-console",
  "moonproof-contracts",
@@ -5282,6 +5283,7 @@ dependencies = [
  "anyhow",
  "moonproof-codegen",
  "moonproof-codegen-core",
+ "moonproof-compactc-runner",
  "moonproof-runtime-ir",
  "serde",
  "tempfile",
@@ -5303,6 +5305,14 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.18",
  "toml",
+]
+
+[[package]]
+name = "moonproof-compactc-runner"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "dirs",
 ]
 
 [[package]]

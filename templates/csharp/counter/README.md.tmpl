@@ -1,0 +1,29 @@
+# {{name}}
+
+moonproof C# / .NET dapp — typed Counter contract bindings emitted
+by `moonproof build`.
+
+## Quick start
+
+```bash
+moonproof dev start
+moonproof wallet new dev
+moonproof faucet --wallet dev
+moonproof build                # compactc + codegen csharp
+moonproof deploy
+dotnet run                     # executes Program.cs
+```
+
+## Layout
+
+```
+contracts/counter.compact      # the Compact source
+Program.cs                     # entry point
+src/contracts/Counter.cs       # codegen output (gitignored)
+Counter.csproj                 # .NET project file
+moonproof.toml                 # project + networks + contracts
+```
+
+`moonproof build` regenerates `src/contracts/Counter.cs`. The
+emitted `Counter` class depends on the `Moonproof.RuntimeFfi`
+NuGet package.

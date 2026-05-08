@@ -1,0 +1,6 @@
+src/contracts/
+bin/
+obj/
+*.user
+.vs/
+.moonproof/

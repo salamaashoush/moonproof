@@ -14,6 +14,7 @@ members = [
     "crates/codegen-core",
     "crates/codegen",
     "crates/codegen-build",
+    "crates/compactc-runner",
     "crates/console",
     "crates/session",
     "crates/test-fixtures",
@@ -59,6 +60,7 @@ moonproof-sdk-ffi = { path = "crates/sdk-ffi" }
 moonproof-codegen-core = { path = "crates/codegen-core" }
 moonproof-codegen = { path = "crates/codegen" }
 moonproof-codegen-build = { path = "crates/codegen-build" }
+moonproof-compactc-runner = { path = "crates/compactc-runner" }
 moonproof-console = { path = "crates/console" }
 moonproof-session = { path = "crates/session" }
 moonproof-witness-adapters = { path = "crates/witness-adapters" }

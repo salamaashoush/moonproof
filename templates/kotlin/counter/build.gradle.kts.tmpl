@@ -1,0 +1,31 @@
+plugins {
+    kotlin("jvm") version "1.9.24"
+    application
+}
+
+group = "moonproof"
+version = "0.1.0"
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    implementation("io.moonproof:runtime-ffi:0.1.0")
+    implementation("io.moonproof:sdk-ffi:0.1.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.8.1")
+}
+
+kotlin {
+    jvmToolchain(17)
+}
+
+application {
+    mainClass.set("MainKt")
+}
+
+sourceSets {
+    main {
+        kotlin.srcDirs("src/main/kotlin", "src/contracts")
+    }
+}

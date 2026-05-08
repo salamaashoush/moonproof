@@ -1,0 +1,30 @@
+# {{name}}
+
+moonproof Kotlin dapp — typed Counter contract bindings emitted by
+`moonproof build`.
+
+## Quick start
+
+```bash
+moonproof dev start                 # local node + indexer + prover
+moonproof wallet new dev
+moonproof faucet --wallet dev
+moonproof build                     # compactc + codegen kotlin
+moonproof deploy
+gradle run                          # read the contract surface
+```
+
+## Layout
+
+```
+contracts/counter.compact     # the Compact source
+src/main/kotlin/Main.kt       # entry point
+src/contracts/counter.kt      # codegen output (gitignored)
+build.gradle.kts              # gradle config — JNA + coroutines
+moonproof.toml                # project + networks + contracts
+```
+
+`moonproof build` regenerates `src/contracts/counter.kt` whenever
+the `.compact` source changes. The emitted `Contract` class lives
+under `package moonproof.contracts` and depends only on
+`io.moonproof:runtime-ffi` (`package moonproof.runtime`).

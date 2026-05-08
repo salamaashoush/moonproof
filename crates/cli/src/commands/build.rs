@@ -1,4 +1,11 @@
-//! `moonproof build` — compactc + codegen + cargo build.
+//! `moonproof build` — compactc + codegen + native build.
+//!
+//! The codegen step honors `[project] language` from `moonproof.toml`,
+//! so the same `moonproof build` command produces Rust source for a
+//! Rust project and (e.g.) Python source for a Python project. The
+//! trailing native build only fires for Rust today (`cargo build`);
+//! other host languages handle their own build via their native tool
+//! (`gradle`, `swift build`, `dotnet build`, `go build`, etc.).
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -6,8 +13,8 @@ use std::process::Command;
 use anyhow::{anyhow, bail, Context, Result};
 
 use crate::cli::BuildArgs;
+use crate::commands::compactc;
 use crate::config::resolver::resolve;
-use crate::config::schema::ContractSection;
 
 pub fn run(args: BuildArgs) -> Result<()> {
     let cfg = resolve()?;
@@ -22,85 +29,41 @@ pub fn run(args: BuildArgs) -> Result<()> {
     }
 
     println!("step 1/3: compactc");
-    let mut compiled = 0usize;
-    let mut skipped = 0usize;
-    for (name, section) in &cfg.merged.contracts {
-        if let Some(want) = args.contract.as_deref() {
-            if want != name {
-                continue;
-            }
-        }
-        match compile_one(&project_root, name, section) {
-            Ok(true) => compiled += 1,
-            Ok(false) => skipped += 1,
-            Err(e) => {
-                bail!("compactc step failed for `{name}`: {e:#}");
-            }
-        }
-    }
-    println!("  compiled {compiled}, up-to-date {skipped}");
+    let (compiled, up_to_date) =
+        compactc::ensure_outputs(&project_root, &cfg.merged.contracts, args.contract.as_deref())?;
+    println!("  compiled {compiled}, up-to-date {up_to_date}");
 
     if !args.no_codegen {
-        println!("step 2/3: codegen");
-        run_codegen(&cfg, &project_root, args.contract.as_deref())?;
+        let lang = project_lang(&cfg);
+        println!("step 2/3: codegen ({})", lang_label(lang));
+        run_codegen(&cfg, &project_root, args.contract.as_deref(), lang)?;
     } else {
         println!("step 2/3: codegen (skipped, --no-codegen)");
     }
 
     if !args.no_cargo {
-        println!("step 3/3: cargo build");
-        run_cargo_build(&project_root)?;
+        let lang = project_lang(&cfg);
+        if matches!(lang, moonproof_codegen::Lang::Rust) {
+            println!("step 3/3: cargo build");
+            run_cargo_build(&project_root)?;
+        } else {
+            println!(
+                "step 3/3: native build (skipped — `[project] language = {}`; \
+                 use the host build tool to compile)",
+                lang_label(lang)
+            );
+        }
     } else {
-        println!("step 3/3: cargo build (skipped, --no-cargo)");
+        println!("step 3/3: native build (skipped, --no-cargo)");
     }
     Ok(())
-}
-
-/// Compile one contract via `compactc`.  Returns `Ok(true)` if a
-/// fresh compile happened, `Ok(false)` if the inputs were already
-/// up-to-date.
-fn compile_one(project_root: &Path, name: &str, section: &ContractSection) -> Result<bool> {
-    let source_rel = section
-        .source
-        .clone()
-        .unwrap_or_else(|| format!("contracts/{name}.compact"));
-    let source = project_root.join(&source_rel);
-    if !source.exists() {
-        // Some contracts ship pre-compiled artifacts only; there is
-        // no source.  Skip silently.
-        return Ok(false);
-    }
-    let out_dir = section.output_dir.as_ref().map_or_else(
-        || project_root.join("zk").join(name),
-        |d| project_root.join(d),
-    );
-    if up_to_date(&source, &out_dir.join("runtime-ir.cbor"))? {
-        return Ok(false);
-    }
-    let compactc = resolve_compactc().ok_or_else(|| {
-        anyhow!(
-            "compactc not on PATH and no `moonproof toolchain` version active — \
-             run `moonproof toolchain install <version>` (the upstream binary does \
-             not yet emit runtime-ir.cbor), then `moonproof toolchain use <version>`, \
-             or set [contracts.{name}].output_dir to point at pre-compiled artifacts",
-        )
-    })?;
-    std::fs::create_dir_all(&out_dir)?;
-    let status = Command::new(&compactc)
-        .arg(&source)
-        .arg(&out_dir)
-        .status()
-        .with_context(|| format!("invoking {}", compactc.display()))?;
-    if !status.success() {
-        bail!("compactc exited with status {status}");
-    }
-    Ok(true)
 }
 
 fn run_codegen(
     cfg: &crate::config::resolver::ResolvedConfig,
     project_root: &Path,
     contract_filter: Option<&str>,
+    lang: moonproof_codegen::Lang,
 ) -> Result<()> {
     let out_dir = cfg
         .merged
@@ -131,13 +94,15 @@ fn run_codegen(
         }
         let typed = moonproof_codegen_core::load_typed_contract_ir(name, &contract_dir)
             .with_context(|| format!("loading typed IR for `{name}`"))?;
-        let emitted = moonproof_codegen::emit(&typed, moonproof_codegen::Lang::Rust)
-            .with_context(|| format!("emitting Rust source for `{name}`"))?;
+        let emitted = moonproof_codegen::emit(&typed, lang)
+            .with_context(|| format!("emitting source for `{name}`"))?;
         std::fs::write(out_dir.join(&emitted.source_filename), &emitted.source)?;
-        std::fs::write(
-            out_dir.join(&emitted.runtime_ir_filename),
-            &emitted.runtime_ir_cbor,
-        )?;
+        if !emitted.runtime_ir_cbor.is_empty() {
+            std::fs::write(
+                out_dir.join(&emitted.runtime_ir_filename),
+                &emitted.runtime_ir_cbor,
+            )?;
+        }
         let lock = moonproof_codegen_core::lock::IrLock::from_typed(&typed);
         std::fs::write(
             out_dir.join(format!("{name}.ir.lock.json")),
@@ -164,19 +129,6 @@ fn run_cargo_build(project_root: &Path) -> Result<()> {
     Ok(())
 }
 
-fn up_to_date(source: &Path, output: &Path) -> Result<bool> {
-    if !output.exists() {
-        return Ok(false);
-    }
-    let s = std::fs::metadata(source)
-        .with_context(|| format!("stat {}", source.display()))?
-        .modified()?;
-    let o = std::fs::metadata(output)
-        .with_context(|| format!("stat {}", output.display()))?
-        .modified()?;
-    Ok(o >= s)
-}
-
 fn which(bin: &str) -> Option<PathBuf> {
     let path = std::env::var_os("PATH")?;
     for dir in std::env::split_paths(&path) {
@@ -188,57 +140,37 @@ fn which(bin: &str) -> Option<PathBuf> {
     None
 }
 
-/// Locate the `compactc` binary.  Falls back through, in order:
-/// `$PATH`, the active toolchain selected by `moonproof toolchain use`,
-/// or the most recently installed toolchain version.
-fn resolve_compactc() -> Option<PathBuf> {
-    if let Some(p) = which("compactc") {
-        return Some(p);
+/// Resolve the project language from `[project] language` in
+/// `moonproof.toml`. Defaults to Rust when missing or unrecognized.
+fn project_lang(cfg: &crate::config::resolver::ResolvedConfig) -> moonproof_codegen::Lang {
+    let raw = cfg
+        .merged
+        .project
+        .as_ref()
+        .and_then(|p| p.language.as_deref())
+        .unwrap_or("rust");
+    match raw {
+        "rust" => moonproof_codegen::Lang::Rust,
+        "typescript" | "ts" => moonproof_codegen::Lang::Ts,
+        "python" => moonproof_codegen::Lang::Python,
+        "kotlin" => moonproof_codegen::Lang::Kotlin,
+        "swift" => moonproof_codegen::Lang::Swift,
+        "csharp" | "c#" => moonproof_codegen::Lang::Csharp,
+        "go" => moonproof_codegen::Lang::Go,
+        "ruby" => moonproof_codegen::Lang::Ruby,
+        _ => moonproof_codegen::Lang::Rust,
     }
-    if let Some(p) = active_toolchain_compactc() {
-        return Some(p);
-    }
-    latest_installed_compactc()
 }
 
-fn active_toolchain_compactc() -> Option<PathBuf> {
-    let active_file = crate::toolchain::paths::active_version_file().ok()?;
-    let raw = std::fs::read_to_string(&active_file).ok()?;
-    let version = raw.trim();
-    if version.is_empty() {
-        return None;
+fn lang_label(lang: moonproof_codegen::Lang) -> &'static str {
+    match lang {
+        moonproof_codegen::Lang::Rust => "rust",
+        moonproof_codegen::Lang::Ts => "typescript",
+        moonproof_codegen::Lang::Python => "python",
+        moonproof_codegen::Lang::Kotlin => "kotlin",
+        moonproof_codegen::Lang::Swift => "swift",
+        moonproof_codegen::Lang::Csharp => "csharp",
+        moonproof_codegen::Lang::Go => "go",
+        moonproof_codegen::Lang::Ruby => "ruby",
     }
-    compactc_in_version(version)
-}
-
-fn latest_installed_compactc() -> Option<PathBuf> {
-    let dir = crate::toolchain::paths::versions_dir().ok()?;
-    let mut entries: Vec<_> = std::fs::read_dir(&dir)
-        .ok()?
-        .filter_map(|e| e.ok())
-        .map(|e| e.file_name().to_string_lossy().into_owned())
-        .collect();
-    entries.sort();
-    entries
-        .into_iter()
-        .rev()
-        .find_map(|v| compactc_in_version(&v))
-}
-
-fn compactc_in_version(version: &str) -> Option<PathBuf> {
-    let version_dir = crate::toolchain::paths::version_dir(version).ok()?;
-    // The fork installs binaries under <version>/<triple>/compactc;
-    // older layouts dropped them at the version root.  Try both.
-    let direct = version_dir.join("compactc");
-    if direct.is_file() {
-        return Some(direct);
-    }
-    for entry in std::fs::read_dir(&version_dir).ok()? {
-        let Ok(entry) = entry else { continue };
-        let cand = entry.path().join("compactc");
-        if cand.is_file() {
-            return Some(cand);
-        }
-    }
-    None
 }

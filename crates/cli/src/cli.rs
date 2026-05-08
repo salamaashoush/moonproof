@@ -127,6 +127,7 @@ pub enum Language {
     Kotlin,
     Swift,
     Csharp,
+    Ruby,
 }
 
 /// `Scope` lives in `moonproof_config::paths` so the keystore +

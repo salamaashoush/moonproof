@@ -1,0 +1,6 @@
+contracts/*.go
+!contracts/*.compact
+*.exe
+*.test
+*.out
+.moonproof/

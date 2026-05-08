@@ -24,6 +24,7 @@ moonproof-contracts = { workspace = true }
 moonproof-runtime-ir = { workspace = true }
 moonproof-codegen-core = { workspace = true }
 moonproof-codegen = { workspace = true }
+moonproof-compactc-runner = { workspace = true }
 moonproof-witness-adapters = { workspace = true }
 moonproof-harness = { workspace = true }
 moonproof-config = { workspace = true }

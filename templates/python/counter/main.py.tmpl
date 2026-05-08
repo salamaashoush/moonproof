@@ -1,0 +1,26 @@
+"""{{name}} — moonproof Python dapp.
+
+Workflow:
+  1. `moonproof dev start`             local node + indexer + prover
+  2. `moonproof wallet new dev`        encrypted keystore
+  3. `moonproof faucet --wallet dev`   fund the keystore
+  4. `moonproof build`                 compactc + codegen python
+  5. `moonproof deploy`                submit the deploy tx
+  6. `python main.py`                  read the contract surface
+
+`moonproof build` writes `src/contracts/counter.py` — a `Contract`
+class with one `async` method per provable circuit and a `ledger()`
+method reading the current state through typed projections.
+
+To wire end-to-end against a running harness, build a deployed
+contract handle via `moonproof_sdk_ffi` and pass its
+`runtime_ir_cbor_bytes` + witness callback into `Contract`. Kept
+minimal here so the file imports without a node running.
+"""
+
+from __future__ import annotations
+
+from src.contracts.counter import CONTRACT_NAME, PROVABLE_CIRCUITS
+
+print(f'hello from {{name}} — typed client for "{CONTRACT_NAME}"')
+print(f"provable circuits: {', '.join(PROVABLE_CIRCUITS)}")

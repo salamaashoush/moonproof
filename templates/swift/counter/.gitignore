@@ -1,0 +1,5 @@
+Sources/contracts/
+.build/
+.swiftpm/
+*.xcodeproj/
+.moonproof/

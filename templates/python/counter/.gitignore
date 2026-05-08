@@ -1,0 +1,6 @@
+src/contracts/
+__pycache__/
+*.pyc
+.venv/
+.python-version
+.moonproof/

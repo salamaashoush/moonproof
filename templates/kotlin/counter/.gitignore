@@ -1,0 +1,7 @@
+src/contracts/
+build/
+.gradle/
+.kotlin/
+*.iml
+.idea/
+.moonproof/
