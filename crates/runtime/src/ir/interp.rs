@@ -358,15 +358,15 @@ pub fn eval_expression(state: &mut InterpState<'_>, expr: &Expression) -> Result
                 .ok_or_else(|| IrDriverError::TypeMismatch("or rhs not bool".into()))?;
             Ok(Value::Bool(r))
         }
-        Expression::Eq { left, right, .. } => {
+        Expression::Eq { left, right, of_type } => {
             let l = eval_expression(state, left)?;
             let r = eval_expression(state, right)?;
-            Ok(Value::Bool(l == r))
+            Ok(Value::Bool(values_equal_typed(of_type.as_ref(), &l, &r)?))
         }
-        Expression::Neq { left, right, .. } => {
+        Expression::Neq { left, right, of_type } => {
             let l = eval_expression(state, left)?;
             let r = eval_expression(state, right)?;
-            Ok(Value::Bool(l != r))
+            Ok(Value::Bool(!values_equal_typed(of_type.as_ref(), &l, &r)?))
         }
         Expression::Assert { cond, message } => {
             let c = eval_expression(state, cond)?;
@@ -718,6 +718,27 @@ fn eval_cast_from_bytes(
 /// surfaces as a `VmOp` error — matching Compact's semantics where
 /// `Uint<N>` overflow is a runtime failure (the JS path's
 /// `_descriptor_N` checks bounds at `toValue`).
+/// Compare two runtime values for equality. When the IR carries the
+/// shared static type (`of_type`), encode both sides through that
+/// descriptor first so a Field returned from `Map.lookup` (decoded as
+/// 32-byte LE bytes) compares equal to a Field literal expressed as
+/// `SafeCast(Int(n))`. Without typed normalization the structural
+/// `RuntimeValue` PartialEq treats `Bytes(...)` and `Int(_)` as
+/// distinct even when they encode the same Field element.
+fn values_equal_typed(
+    of_type: Option<&TypeDescriptor>,
+    left: &Value,
+    right: &Value,
+) -> Result<bool> {
+    if let Some(t) = of_type {
+        let l_av = super::descriptor::encode_literal(t, left)?;
+        let r_av = super::descriptor::encode_literal(t, right)?;
+        Ok(l_av == r_av)
+    } else {
+        Ok(left == right)
+    }
+}
+
 fn eval_binop(op: &str, left: &Value, right: &Value) -> Result<Value> {
     let l = super::descriptor::json_as_u128(left).map_err(|e| {
         IrDriverError::TypeMismatch(format!("binop '{op}' lhs not u128: {left} ({e})"))
@@ -911,7 +932,7 @@ fn invoke_function(
             let body_v = obj
                 .get("body")
                 .ok_or_else(|| IrDriverError::InvalidIr("lambda missing 'body'".into()))?;
-            let body: Statement = serde_json::from_value(serde_json::Value::from(body_v.clone()))
+            let body: Statement = decode_value_as::<Statement>(body_v)
                 .map_err(|e| IrDriverError::InvalidIr(format!("lambda body deserialize: {e}")))?;
             // Run the lambda in a sub-scope: fresh locals + args bound
             // to the supplied values. Mutations to contract_state /
@@ -964,7 +985,7 @@ fn eval_fold(
     let init_value_expr = init_obj
         .get("value")
         .ok_or_else(|| IrDriverError::InvalidIr("fold.initial missing 'value'".into()))?;
-    let init_expr: Expression = serde_json::from_value(serde_json::Value::from(init_value_expr.clone()))
+    let init_expr: Expression = decode_value_as::<Expression>(init_value_expr)
         .map_err(|e| IrDriverError::InvalidIr(format!("fold.initial.value deserialize: {e}")))?;
     let mut acc = eval_expression(state, &init_expr)?;
     let arg_arrays = eval_map_arguments(state, arguments)?;
@@ -1013,6 +1034,28 @@ fn eval_map(
     Ok(Value::Array(out))
 }
 
+/// Round-trip a `RuntimeValue` (typically holding a nested
+/// IR-fragment as `Object`/`Array`/`Bytes` etc.) into any typed
+/// `serde::Deserialize` target — going through CBOR so byte-string
+/// payloads survive intact.
+///
+/// Why not `serde_json::from_value(serde_json::Value::from(rv))`?
+/// JSON has no native bytes type; the `From<RuntimeValue> for
+/// JsonValue` impl falls back to `JsonValue::String(hex::encode(b))`
+/// for `RuntimeValue::Bytes(b)`. The downstream `RuntimeValue`
+/// deserializer then sees a String and produces
+/// `RuntimeValue::String("hex...")`, breaking any consumer that
+/// expects `RuntimeValue::Bytes`. CBOR has a first-class byte-string
+/// type so the round-trip is lossless.
+pub(crate) fn decode_value_as<T: serde::de::DeserializeOwned>(v: &Value) -> Result<T> {
+    let mut buf = Vec::new();
+    ciborium::ser::into_writer(v, &mut buf).map_err(|e| {
+        IrDriverError::InvalidIr(format!("RuntimeValue → CBOR re-encode: {e}"))
+    })?;
+    ciborium::de::from_reader(buf.as_slice())
+        .map_err(|e| IrDriverError::InvalidIr(format!("CBOR → typed decode: {e}")))
+}
+
 /// Helper for [`eval_fold`] / [`eval_map`]: evaluate each
 /// `MapArgument`'s `value` Expression to an array. Each `MapArgument`
 /// JSON has `{value: <expr>, type: <descriptor>, cast-to: <descriptor>}`;
@@ -1028,7 +1071,7 @@ fn eval_map_arguments(state: &mut InterpState<'_>, arguments: &[Value]) -> Resul
         let value_v = obj
             .get("value")
             .ok_or_else(|| IrDriverError::InvalidIr("map/fold argument missing 'value'".into()))?;
-        let value_expr: Expression = serde_json::from_value(serde_json::Value::from(value_v.clone()))
+        let value_expr: Expression = decode_value_as::<Expression>(value_v)
             .map_err(|e| IrDriverError::InvalidIr(format!("map/fold argument deserialize: {e}")))?;
         let v = eval_expression(state, &value_expr)?;
         let arr = v.as_array().cloned().ok_or_else(|| {

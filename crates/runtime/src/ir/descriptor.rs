@@ -307,11 +307,22 @@ pub fn encode_field(value: &Value) -> Result<AlignedValue> {
 /// we produce the same wire bytes by mirroring that strip rule on the
 /// raw vec.
 pub fn encode_bytes(length: u32, value: &Value) -> Result<AlignedValue> {
-    let bytes = value.as_bytes().ok_or_else(|| {
-        IrDriverError::TypeMismatch(format!(
+    let owned: Vec<u8>;
+    let bytes: &[u8] = if let Some(b) = value.as_bytes() {
+        b
+    } else if let Some(s) = value.as_str() {
+        let trimmed = s.strip_prefix("0x").or_else(|| s.strip_prefix("0X")).unwrap_or(s);
+        owned = hex::decode(trimmed).map_err(|e| {
+            IrDriverError::TypeMismatch(format!(
+                "Bytes<{length}> string is not valid hex: {s:?} ({e})"
+            ))
+        })?;
+        owned.as_slice()
+    } else {
+        return Err(IrDriverError::TypeMismatch(format!(
             "expected Bytes for Bytes<{length}>, got {value}"
-        ))
-    })?;
+        )));
+    };
     if bytes.len() != length as usize {
         return Err(IrDriverError::TypeMismatch(format!(
             "Bytes<{length}> received {} bytes",
