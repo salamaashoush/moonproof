@@ -39,19 +39,44 @@ FIXTURES_DIR="$MOONPROOF_REPO/crates/runtime-ir/tests/fixtures"
 STAGING_DIR="${STAGING_DIR:-/tmp/compactc-out}"
 WORK_DIR="${WORK_DIR:-/tmp/compactc-fixtures-out}"
 
-# (source-relative-path, fixture-name) — relative to $COMPACTC_REPO.
-# Pick examples that exercise distinct shapes the committed moonproof
-# fixtures don't reach. New gap-targeted fixtures append here.
+# Each entry: `<source>:<fixture-name>`. Two source forms:
+#   * upstream: bare path relative to $COMPACTC_REPO
+#   * in-tree: `local:<rel>` where <rel> is relative to
+#     $FIXTURES_DIR/sources
+# Output is written as `extracted_<fixture-name>.{compact,cbor}` for
+# the corpus fixtures, and as `<fixture-name>.{compact,cbor}` for the
+# OwlID contracts (which have hand-written tests against those exact
+# basenames).
 FIXTURES=(
   "examples/tiny.compact:tiny"
   "examples/election.compact:election"
-  "examples/proposal.compact:proposal"
+  # examples/proposal.compact is exploratory pseudo-code in compactc's
+  # tree (uses `type Ledger = { ... }` sugar, snake_case stdlib names,
+  # and chained field access not in the current grammar). It does not
+  # parse with any released compactc and is excluded.
   "examples/zerocash.compact:zerocash"
   "examples/casts/advanced_casts.compact:advanced_casts"
   "examples/bytes/test_basic_bytes.compact:basic_bytes"
   # Pre-populates a Map<Field, Field> with 100 entries in its
   # constructor — exercises Map.insert at construction time.
   "examples/composable/direct/Calculator.compact:calculator"
+  # ADT shape coverage — exercises Map / Set / MerkleTree /
+  # HistoricMerkleTree ledger fields with full circuit-call assertion
+  # bodies. Map / Set come from upstream; the MerkleTree circuits are
+  # in-tree because the upstream examples assert the same
+  # `checkRoot(digest)` is both true and false on the same call.
+  "examples/adt/tests/map_field_field.compact:map_field_field"
+  "examples/adt/tests/set_field.compact:set_field"
+  "local:merkletree_field.compact:merkletree_field"
+  "local:historicmerkletree_field.compact:historicmerkletree_field"
+)
+
+# OwlID contracts. Sources live under `sources/` so the script is the
+# single regenerator for their CBORs.
+OWLID_FIXTURES=(
+  "local:identity_registry.compact:identity_registry"
+  "local:issuer_registry.compact:issuer_registry"
+  "local:revocation_registry.compact:revocation_registry"
 )
 
 log() { printf '==> %s\n' "$*" >&2; }
@@ -91,7 +116,13 @@ stage_compactc() {
 compile_one() {
   local rel_source="$1"
   local fixture_name="$2"
-  local source_path="$COMPACTC_REPO/$rel_source"
+  local out_basename="$3"
+  local source_path
+  if [[ "$rel_source" == local:* ]]; then
+    source_path="$FIXTURES_DIR/sources/${rel_source#local:}"
+  else
+    source_path="$COMPACTC_REPO/$rel_source"
+  fi
   local out_dir="$WORK_DIR/$fixture_name"
 
   if [ ! -f "$source_path" ]; then
@@ -110,15 +141,17 @@ compile_one() {
     return 0
   fi
 
-  local ir_json="$out_dir/compiler/runtime-ir.json"
-  if [ ! -f "$ir_json" ]; then
-    warn "$fixture_name: compactc succeeded but produced no runtime-ir.json"
+  local ir_cbor="$out_dir/compiler/runtime-ir.cbor"
+  if [ ! -f "$ir_cbor" ]; then
+    warn "$fixture_name: compactc succeeded but produced no runtime-ir.cbor"
     return 0
   fi
 
-  cp "$source_path" "$FIXTURES_DIR/extracted_$fixture_name.compact"
-  cp "$ir_json"     "$FIXTURES_DIR/extracted_$fixture_name.json"
-  log "  wrote $FIXTURES_DIR/extracted_$fixture_name.{compact,json}"
+  if [ "$source_path" != "$FIXTURES_DIR/$out_basename.compact" ]; then
+    cp "$source_path" "$FIXTURES_DIR/$out_basename.compact"
+  fi
+  cp "$ir_cbor"     "$FIXTURES_DIR/$out_basename.cbor"
+  log "  wrote $FIXTURES_DIR/$out_basename.{compact,cbor}"
 }
 
 # ---------------------------------------------------------------------
@@ -128,9 +161,16 @@ mkdir -p "$FIXTURES_DIR" "$WORK_DIR"
 stage_compactc
 
 for entry in "${FIXTURES[@]}"; do
-  rel="${entry%%:*}"
+  rel="${entry%:*}"
   name="${entry##*:}"
-  compile_one "$rel" "$name"
+  compile_one "$rel" "$name" "extracted_$name"
 done
 
-log "done. ${#FIXTURES[@]} fixtures attempted; check $FIXTURES_DIR for results."
+for entry in "${OWLID_FIXTURES[@]}"; do
+  rel="${entry%:*}"
+  name="${entry##*:}"
+  compile_one "$rel" "$name" "$name"
+done
+
+total=$((${#FIXTURES[@]} + ${#OWLID_FIXTURES[@]}))
+log "done. $total fixtures attempted; check $FIXTURES_DIR for results."
