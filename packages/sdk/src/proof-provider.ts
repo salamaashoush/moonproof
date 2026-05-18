@@ -9,14 +9,14 @@
  * `@midnight-ntwrk/midnight-js-http-client-proof-provider`.
  */
 
-import { CostModel } from "@midnight-ntwrk/ledger-v7";
+import { CostModel } from "@midnight-ntwrk/ledger-v8";
 import type { ProvingProvider, ProofProvider, UnprovenTx } from "./types.js";
 
 /**
  * Wrap a circuit-level {@link ProvingProvider} into a transaction-level
  * {@link ProofProvider} that the Midnight JS SDK contracts system expects.
  *
- * Uses `CostModel.initialCostModel()` from `@midnight-ntwrk/ledger-v7`,
+ * Uses `CostModel.initialCostModel()` from `@midnight-ntwrk/ledger-v8`,
  * matching the official `httpClientProofProvider` implementation.
  *
  * @param provingProvider - The underlying circuit-level provider

@@ -14,8 +14,8 @@ import {
   createProvingPayload,
   createCheckPayload,
   parseCheckResult,
-} from "@midnight-ntwrk/ledger-v7";
-import type { ProvingKeyMaterial } from "@midnight-ntwrk/ledger-v7";
+} from "@midnight-ntwrk/ledger-v8";
+import type { ProvingKeyMaterial } from "@midnight-ntwrk/ledger-v8";
 import type {
   ProvingProvider,
   ProvingProviderConfig,

@@ -10,8 +10,8 @@ import {
   createProvingPayload,
   createCheckPayload,
   parseCheckResult,
-} from "@midnight-ntwrk/ledger-v7";
-import type { ProvingKeyMaterial } from "@midnight-ntwrk/ledger-v7";
+} from "@midnight-ntwrk/ledger-v8";
+import type { ProvingKeyMaterial } from "@midnight-ntwrk/ledger-v8";
 import type {
   ProvingProvider,
   ProvingProviderConfig,
@@ -54,8 +54,8 @@ export interface HttpProofProviderOptions extends ProvingProviderConfig {
  * Matches the behavior of `httpClientProvingProvider` from
  * `@midnight-ntwrk/midnight-js-http-client-proof-provider`:
  * - Resolves key material from `zkConfigProvider` using `keyLocation`
- * - Constructs binary payloads using `createProvingPayload` from `@midnight-ntwrk/ledger-v7`
- * - Parses check results using `parseCheckResult` from `@midnight-ntwrk/ledger-v7`
+ * - Constructs binary payloads using `createProvingPayload` from `@midnight-ntwrk/ledger-v8`
+ * - Parses check results using `parseCheckResult` from `@midnight-ntwrk/ledger-v8`
  *
  * @example
  * ```ts
