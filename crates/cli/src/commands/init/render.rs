@@ -93,10 +93,12 @@ fn substitute(input: &str, vars: &Vars) -> String {
         .replace("{{moonproof_repo}}", &vars.moonproof_repo)
         .replace("{{moonproof_ref}}", &vars.moonproof_ref)
         .replace("{{dep_runtime}}", &vars.deps.runtime)
-        .replace("{{dep_contracts}}", &vars.deps.contracts)
+        .replace("{{dep_dapp}}", &vars.deps.dapp)
         .replace("{{dep_codegen_build}}", &vars.deps.codegen_build)
         .replace("{{dep_simulator}}", &vars.deps.simulator)
         .replace("{{dep_harness}}", &vars.deps.harness)
+        .replace("{{dep_test}}", &vars.deps.test)
+        .replace("{{dep_test_sandbox}}", &vars.deps.test_sandbox)
 }
 
 fn snake_case(s: &str) -> String {
@@ -140,10 +142,12 @@ mod tests {
             moonproof_ref: "main".into(),
             deps: ScaffoldDeps {
                 runtime: "{ git = \"https://x/y\" }".into(),
-                contracts: "{ git = \"https://x/y\" }".into(),
+                dapp: "{ git = \"https://x/y\" }".into(),
                 codegen_build: "{ git = \"https://x/y\" }".into(),
                 simulator: "{ git = \"https://x/y\" }".into(),
                 harness: "{ git = \"https://x/y\" }".into(),
+                test: "{ git = \"https://x/y\" }".into(),
+                test_sandbox: "{ git = \"https://x/y\", features = [\"sandbox\"] }".into(),
             },
         }
     }

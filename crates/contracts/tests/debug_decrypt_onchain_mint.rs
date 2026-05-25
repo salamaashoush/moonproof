@@ -29,7 +29,7 @@ use std::fs;
 use midnight_ledger::structure::{ProofMarker, Transaction};
 use midnight_storage::db::InMemoryDB;
 use moonproof_wallet::abstractions::NetworkId;
-use moonproof_wallet::FundedTestWallet;
+use moonproof_wallet::Wallet;
 
 #[tokio::test]
 #[ignore = "requires /tmp/mint_tx.hex captured from a live-harness run"]
@@ -53,7 +53,7 @@ async fn decrypt_onchain_mint_with_genesis_wallet_keys() {
     // Genesis wallet's ZswapSecretKeys — use the same BIP44 path
     // the live test uses (m/44'/2400'/0'/3/0 from the genesis hex
     // seed), NOT the raw seed bytes. These are different keypairs.
-    let sender = FundedTestWallet::genesis(NetworkId::Undeployed)
+    let sender = Wallet::genesis(NetworkId::Undeployed)
         .expect("derive genesis wallet from hex seed");
     let zswap_keys = sender.zswap_secret_keys();
 

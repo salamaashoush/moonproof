@@ -381,6 +381,7 @@ pub(crate) fn descriptor_go(d: &TypeDescriptor) -> String {
         | TypeDescriptor::Enum { name, .. }
         | TypeDescriptor::Alias { name, .. } => name.clone(),
         TypeDescriptor::Contract { .. } => "[]byte".into(),
+        TypeDescriptor::Unknown => "interface{}".into(),
         TypeDescriptor::Cell { of } => descriptor_go(of),
         TypeDescriptor::Counter => "*big.Int".into(),
         TypeDescriptor::Map { key, value } => {

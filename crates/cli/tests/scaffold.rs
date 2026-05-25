@@ -5,6 +5,7 @@
 //! doesn't depend on the binary's bundled extraction cache.
 
 use std::path::PathBuf;
+use std::process::Command;
 
 use moonproof_cli::cli::{DepMode, InitArgs, Language};
 use moonproof_cli::commands::init;
@@ -71,6 +72,14 @@ fn rust_counter_scaffold_emits_expected_files() {
         cargo.contains("moonproof-harness"),
         "Cargo.toml pulls in moonproof-harness for the sandbox test"
     );
+    assert!(
+        cargo.contains("moonproof-test"),
+        "Cargo.toml pulls in moonproof-test for the typed test surface"
+    );
+    assert!(
+        cargo.contains("features = [\"sandbox\"]"),
+        "dev-dependencies enables moonproof-test's `sandbox` feature"
+    );
 
     let cargo_cfg = std::fs::read_to_string(project.join(".cargo/config.toml")).unwrap();
     assert!(
@@ -84,9 +93,180 @@ fn rust_counter_scaffold_emits_expected_files() {
 
     let sandbox = std::fs::read_to_string(project.join("tests/sandbox_integration.rs")).unwrap();
     assert!(
-        sandbox.contains("#[ignore"),
-        "sandbox test is gated #[ignore] by default"
+        sandbox.contains("#[moonproof_test::test(layer = \"sandbox\")]"),
+        "sandbox test uses the moonproof::test macro at the sandbox layer"
     );
+    assert!(
+        sandbox.contains(".deploy::<Counter"),
+        "sandbox test deploys Counter through ctx.deploy"
+    );
+    assert!(
+        sandbox.contains("counter.increment()"),
+        "sandbox test calls the typed increment method"
+    );
+
+    let sim = std::fs::read_to_string(project.join("tests/circuit_simulation.rs")).unwrap();
+    assert!(
+        sim.contains("#[moonproof_test::test]"),
+        "simulator test uses the moonproof::test macro at the default layer"
+    );
+    assert!(
+        sim.contains(".deploy::<Counter"),
+        "simulator test deploys Counter through ctx.deploy"
+    );
+    assert!(
+        sim.contains("counter.ledger().round()"),
+        "simulator test reads the typed ledger view"
+    );
+}
+
+/// End-to-end regression test that protects the whole pipeline:
+/// `moonproof init` → `moonproof build` (compactc + codegen + cargo
+/// build) → `cargo test --test circuit_simulation`. Catches breakage
+/// of:
+/// - the rust template itself (Cargo.toml + tests/* + src/contracts/)
+/// - the codegen-emitted `Contract` impl + `impl_calls!` invocation
+/// - the moonproof-test trait surface
+/// - the SimulatorBackend dispatch
+/// - the scaffold deps wiring (`{{dep_test}}` etc.)
+///
+/// `#[ignore]` because it shells out to `cargo` + compactc (slow, can
+/// be ~30 s on a cold target dir). Opt in via:
+///
+/// ```sh
+/// cargo test -p moonproof-cli --test scaffold -- --ignored \
+///     end_to_end_simulator_test_runs_against_scaffolded_counter
+/// ```
+#[test]
+#[ignore = "heavy: scaffolds + builds + tests a counter project; opt in with --ignored"]
+fn end_to_end_simulator_test_runs_against_scaffolded_counter() {
+    let workspace_root = workspace_root();
+    let moonproof_bin = workspace_root.join("target/debug/moonproof");
+    assert!(
+        moonproof_bin.is_file(),
+        "build the moonproof binary first: cargo build -p moonproof-cli"
+    );
+
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let project = tmp.path().join("e2e_counter");
+
+    // Scaffold via the CLI (not init::run_at) so we exercise the
+    // exact command-line surface a user would hit.
+    let init_status = Command::new(&moonproof_bin)
+        .arg("init")
+        .arg("e2e_counter")
+        .arg("--deps")
+        .arg("local-paths")
+        .arg("--workspace-root")
+        .arg(&workspace_root)
+        .arg("--local-templates")
+        .arg(workspace_root.join("templates"))
+        .current_dir(tmp.path())
+        .status()
+        .expect("spawn moonproof init");
+    assert!(init_status.success(), "moonproof init failed");
+
+    // Reuse the workspace target dir so we don't hammer /tmp (which
+    // is often a small tmpfs) with fresh full-cargo-cache builds.
+    // Also massively speeds the test up — most deps are already
+    // compiled.
+    let target_dir = workspace_root.join("target");
+
+    // Run `moonproof build` — compactc + codegen + cargo build.
+    let build_status = Command::new(&moonproof_bin)
+        .arg("build")
+        .current_dir(&project)
+        .env("CARGO_TARGET_DIR", &target_dir)
+        .status()
+        .expect("spawn moonproof build");
+    assert!(build_status.success(), "moonproof build failed");
+
+    // Run the simulator-backed integration test — exercises the
+    // generated `Contract` impl + `CounterCalls` trait + simulator
+    // backend end-to-end against a real circuit.
+    let test_status = Command::new("cargo")
+        .arg("test")
+        .arg("--test")
+        .arg("circuit_simulation")
+        .current_dir(&project)
+        .env("CARGO_TARGET_DIR", &target_dir)
+        .status()
+        .expect("spawn cargo test");
+    assert!(test_status.success(), "scaffolded simulator test failed");
+}
+
+/// End-to-end regression test for the **sandbox** layer — same
+/// pipeline as the simulator e2e but runs the docker-driven
+/// `tests/sandbox_integration.rs` against a real harness. Requires a
+/// running docker daemon. Slow: cold-start spin-up of the node +
+/// indexer + proof-server containers takes ~30 s, plus ZK proof
+/// generation per call.
+///
+/// `#[ignore]` because it requires docker + is heavy. Opt in via:
+///
+/// ```sh
+/// cargo test -p moonproof-cli --test scaffold -- --ignored \
+///     end_to_end_sandbox_test_runs_against_scaffolded_counter
+/// ```
+#[test]
+#[ignore = "heavy: requires docker; spawns node + indexer + proof-server; opt in with --ignored"]
+fn end_to_end_sandbox_test_runs_against_scaffolded_counter() {
+    let workspace_root = workspace_root();
+    let moonproof_bin = workspace_root.join("target/debug/moonproof");
+    assert!(
+        moonproof_bin.is_file(),
+        "build the moonproof binary first: cargo build -p moonproof-cli"
+    );
+
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let project = tmp.path().join("e2e_sandbox");
+
+    let init_status = Command::new(&moonproof_bin)
+        .arg("init")
+        .arg("e2e_sandbox")
+        .arg("--deps")
+        .arg("local-paths")
+        .arg("--workspace-root")
+        .arg(&workspace_root)
+        .arg("--local-templates")
+        .arg(workspace_root.join("templates"))
+        .current_dir(tmp.path())
+        .status()
+        .expect("spawn moonproof init");
+    assert!(init_status.success(), "moonproof init failed");
+
+    let target_dir = workspace_root.join("target");
+
+    let build_status = Command::new(&moonproof_bin)
+        .arg("build")
+        .current_dir(&project)
+        .env("CARGO_TARGET_DIR", &target_dir)
+        .status()
+        .expect("spawn moonproof build");
+    assert!(build_status.success(), "moonproof build failed");
+
+    // Sandbox tests are `#[ignore]`-by-default — run them via
+    // `--ignored`. The harness brings up the docker stack on the
+    // first deploy in the test process and tears it down on Drop.
+    let test_status = Command::new("cargo")
+        .arg("test")
+        .arg("--test")
+        .arg("sandbox_integration")
+        .arg("--")
+        .arg("--ignored")
+        .current_dir(&project)
+        .env("CARGO_TARGET_DIR", &target_dir)
+        .status()
+        .expect("spawn cargo test");
+    assert!(test_status.success(), "scaffolded sandbox test failed");
+}
+
+fn workspace_root() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("..")
+        .join("..")
+        .canonicalize()
+        .expect("workspace root resolves")
 }
 
 #[test]
@@ -217,14 +397,38 @@ fn refuses_to_overwrite_existing_dir() {
 }
 
 #[test]
-fn refuses_unimplemented_languages_with_clear_message() {
-    let tmp = tempfile::tempdir().expect("tempdir");
-    let err = init::run_at(tmp.path(), args_for("hello_py", Language::Python))
-        .expect_err("python language not yet shipping");
-    assert!(
-        err.to_string().contains("not yet shipping"),
-        "error explains unimplemented language: {err}"
-    );
+fn every_shipping_language_scaffolds_a_counter() {
+    // Smoke check that every `Language` value the CLI accepts has a
+    // template tree under `templates/<lang>/counter/` and renders to
+    // a non-empty project. Replaces the obsolete
+    // `refuses_unimplemented_languages_with_clear_message` test, which
+    // assumed only `rust` + `typescript` shipped — every language now
+    // has at least a counter scaffold.
+    let langs = [
+        ("hello_rs", Language::Rust),
+        ("hello_ts", Language::Typescript),
+        ("hello_py", Language::Python),
+        ("hello_go", Language::Go),
+        ("hello_kt", Language::Kotlin),
+        ("hello_sw", Language::Swift),
+        ("hello_cs", Language::Csharp),
+        ("hello_rb", Language::Ruby),
+    ];
+    for (name, lang) in langs {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        init::run_at(tmp.path(), args_for(name, lang))
+            .unwrap_or_else(|e| panic!("scaffold {lang:?} failed: {e:#}"));
+        let project = tmp.path().join(name);
+        assert!(
+            project.is_dir(),
+            "scaffold for {lang:?} created project dir at {}",
+            project.display()
+        );
+        let entries: Vec<_> = std::fs::read_dir(&project)
+            .expect("read project dir")
+            .collect();
+        assert!(!entries.is_empty(), "scaffold for {lang:?} is non-empty");
+    }
 }
 
 #[test]

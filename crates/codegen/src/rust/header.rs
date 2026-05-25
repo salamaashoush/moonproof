@@ -40,7 +40,21 @@ pub fn emit_header(typed: &TypedContractIR, ir_json_bytes: &[u8]) -> TokenStream
         #[doc = #line3]
         #[doc = #line4]
         #[doc = #line5]
-        #[allow(clippy::all, clippy::pedantic, non_snake_case, non_camel_case_types, dead_code)]
+        #[allow(
+            clippy::all,
+            clippy::pedantic,
+            non_snake_case,
+            non_camel_case_types,
+            dead_code,
+            // The `use` block at the module top brings in every
+            // moonproof-runtime path the codegen *might* reference.
+            // Contract fixtures without a Map/Set/List ledger field
+            // don't touch `compact_rt`, those without provable
+            // circuits don't touch `IrExecutable`, etc. Suppress the
+            // resulting lint storm at the module boundary instead of
+            // making each `use` conditional on the IR shape.
+            unused_imports
+        )]
     }
 }
 

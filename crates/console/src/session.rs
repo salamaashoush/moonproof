@@ -205,7 +205,13 @@ impl ReplSession {
         }
         let net = chain::resolve_network(self.inner.args.network.as_deref())
             .context("resolving network preset")?;
-        chain::assert_not_mainnet(&net).context("mainnet refusal")?;
+        // Console is interactive — host every irreversible op behind
+        // the standard mainnet confirmation. The console wraps a long-
+        // running session; the prompt fires once per network resolve.
+        moonproof_session::wallet::confirm::confirm_irreversible_op(
+            &net,
+            "open interactive console against mainnet",
+        )?;
         st.network = Some(net.clone());
         Ok(net)
     }
@@ -309,7 +315,10 @@ impl ReplSession {
     /// `join(ir, addr)` with the address on that network.
     pub fn use_network(&self, name: &str) -> Result<NetworkConfig> {
         let net = chain::resolve_network(Some(name)).context("resolving network preset")?;
-        chain::assert_not_mainnet(&net).context("mainnet refusal")?;
+        moonproof_session::wallet::confirm::confirm_irreversible_op(
+            &net,
+            "switch console session to mainnet",
+        )?;
         let mut st = self.inner.state.lock().unwrap();
         st.network = Some(net.clone());
         st.wallet_session = None;

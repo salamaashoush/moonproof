@@ -268,15 +268,13 @@ impl<'a> Resolver<'a> {
                 // `descriptor::encode_opaque` arms — three passes,
                 // same hardcoded match, same `else` error.
                 //
-                // Two sentinels are the complete set compactc 0.30.0
-                // emits at the circuit boundary; `JubjubPoint` is
-                // emitted by stdlib internals only and is handled
-                // inline by codegen (no public Rust binding yet —
-                // add in lockstep with runtime + a fixture if a
-                // future contract surfaces it).
+                // `JubjubPoint` is a stdlib opaque laid out as two Field
+                // atoms — public binding surfaces it as a
+                // `{ x: Vec<u8>, y: Vec<u8> }` struct (32-byte LE Fr each).
                 let rendered = match ts_type.as_str() {
                     "string" => "String",
                     "Uint8Array" => "Vec<u8>",
+                    "JubjubPoint" => "::moonproof_runtime::JubjubPoint",
                     other => {
                         return Err(CodegenError::UnsupportedOpaque {
                             ts_type: other.to_owned(),
@@ -305,6 +303,9 @@ impl<'a> Resolver<'a> {
             }),
             TypeDescriptor::Contract { .. } => Err(CodegenError::UnsupportedDescriptor {
                 variant: "Contract",
+            }),
+            TypeDescriptor::Unknown => Err(CodegenError::UnsupportedDescriptor {
+                variant: "Unknown",
             }),
         }
     }

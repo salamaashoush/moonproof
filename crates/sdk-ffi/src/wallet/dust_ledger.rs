@@ -73,7 +73,7 @@ fn de_signing_key(bytes: &[u8], slot: &str) -> Result<SigningKey, WalletError> {
 ///
 /// `spender_verifying_key_bytes` is a tagged-serialized
 /// `midnight_base_crypto::signatures::VerifyingKey` — see
-/// [`crate::wallet::testing::FundedTestWallet::verifying_key_bytes`]
+/// [`crate::wallet::testing::Wallet::verifying_key_bytes`]
 /// for the source.
 #[uniffi::export]
 pub fn build_dust_generation_intent(
@@ -141,7 +141,7 @@ pub fn build_dust_balancing_intent(
 ///
 /// `night_signing_key_bytes` is a tagged-serialized
 /// `midnight_base_crypto::signatures::SigningKey` — see
-/// [`crate::wallet::testing::FundedTestWallet::signing_key_bytes`].
+/// [`crate::wallet::testing::Wallet::signing_key_bytes`].
 #[uniffi::export]
 pub fn sign_dust_intent(
     intent_bytes: Vec<u8>,

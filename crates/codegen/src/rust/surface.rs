@@ -19,7 +19,7 @@ use crate::rust::naming::{ident, to_snake_case, ty_from_str};
 /// `TypesTable` is process-statically cached via `OnceLock`; the
 /// `Resolver` itself is cheap to instantiate once we've loaded the
 /// table (it only carries a per-call dedup map).
-fn render_rust_type(d: &TypeDescriptor) -> Result<TokenStream> {
+pub(crate) fn render_rust_type(d: &TypeDescriptor) -> Result<TokenStream> {
     let table = types_table();
     let mut resolver = moonproof_codegen_core::Resolver::new(table);
     let binding = resolver
@@ -132,23 +132,56 @@ pub fn emit_args_struct(typed: &TypedContractIR) -> Result<TokenStream> {
             #[doc = "Constructor arguments — this contract takes none."]
             #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
             pub struct #name;
+
+            #[doc = "Encodes the (empty) constructor args as the runtime-IR payload `IrExecutable::initialize` consumes. Always `RuntimeValue::Null` for unit args."]
+            impl ::std::convert::From<#name> for ::moonproof_runtime::runtime_ir::RuntimeValue {
+                fn from(_: #name) -> Self {
+                    ::moonproof_runtime::runtime_ir::RuntimeValue::Null
+                }
+            }
         });
     }
     let mut fields = Vec::with_capacity(ctor_args.len());
+    let mut field_idents: Vec<proc_macro2::Ident> = Vec::with_capacity(ctor_args.len());
+    let mut encodes: Vec<TokenStream> = Vec::with_capacity(ctor_args.len());
     for a in ctor_args {
         let n = ident(&to_snake_case(&a.name));
         let t = ty_from_str(&render_arg_type(&a.arg_type, typed)?)?;
         fields.push(quote! { pub #n: #t });
+        let enc = encode_call(&a.arg_type)?;
+        encodes.push(quote! {{
+            let x: #t = src.#n;
+            #enc
+        }});
+        field_idents.push(n);
     }
+    let _ = field_idents;
     let field_doc = format!(
         "Constructor arguments parsed from `[contracts.{}.constructor_args]` in moonproof.toml.",
         typed.contract_name
     );
+    let from_body: TokenStream = match encodes.len() {
+        1 => {
+            let only = &encodes[0];
+            quote! { #only }
+        }
+        _ => quote! {
+            ::moonproof_runtime::runtime_ir::RuntimeValue::Array(::std::vec![
+                #( #encodes ),*
+            ])
+        },
+    };
     Ok(quote! {
         #[doc = #field_doc]
         #[derive(Debug, Clone)]
         pub struct #name {
             #( #fields ),*
+        }
+
+        impl ::std::convert::From<#name> for ::moonproof_runtime::runtime_ir::RuntimeValue {
+            fn from(src: #name) -> Self {
+                #from_body
+            }
         }
     })
 }

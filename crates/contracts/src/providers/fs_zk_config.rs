@@ -43,12 +43,10 @@ use crate::types::{CircuitId, ProverKey, VerifierKey, Zkir};
 ///
 /// ```no_run
 /// use std::path::PathBuf;
-/// use std::sync::Arc;
-/// use moonproof_runtime::providers::ZkConfigProvider;
-/// use moonproof_runtime::providers::fs_zk_config::FileSystemZkConfigProvider;
-/// use crate::types::CircuitId;
+/// use moonproof_contracts::providers::{FileSystemZkConfigProvider, ZkConfigProvider};
+/// use moonproof_contracts::types::CircuitId;
 ///
-/// # async fn example() -> moonproof_runtime::Result<()> {
+/// # async fn example() -> moonproof_contracts::Result<()> {
 /// let provider = FileSystemZkConfigProvider::new(
 ///     PathBuf::from("/path/to/contracts/counter"),
 /// );

@@ -69,7 +69,7 @@ enum SeedSource {
     /// HD root through their own path.
     Hd(HDWallet),
     /// Deterministic genesis test seed (NEVER use for real funds).
-    /// Mirrors [`crate::testing::FundedTestWallet::genesis`].
+    /// Mirrors [`crate::testing::Wallet::genesis`].
     GenesisTest,
 }
 
@@ -174,14 +174,14 @@ impl WalletSessionBuilder {
             SeedSource::Mnemonic { phrase, passphrase } => {
                 let hd = HDWallet::from_mnemonic(&phrase, &passphrase)
                     .map_err(|e| anyhow!("from_mnemonic: {e}"))?;
-                crate::testing::FundedTestWallet::from_hd_wallet(&hd, network.network_id.clone())
+                crate::testing::Wallet::from_hd_wallet(&hd, network.network_id.clone())
                     .map_err(|e| anyhow!("derive from mnemonic HD: {e}"))?
             }
             SeedSource::Hd(hd) => {
-                crate::testing::FundedTestWallet::from_hd_wallet(&hd, network.network_id.clone())
+                crate::testing::Wallet::from_hd_wallet(&hd, network.network_id.clone())
                     .map_err(|e| anyhow!("derive from HD wallet: {e}"))?
             }
-            SeedSource::GenesisTest => crate::testing::FundedTestWallet::genesis(network.network_id.clone())
+            SeedSource::GenesisTest => crate::testing::Wallet::genesis(network.network_id.clone())
                 .map_err(|e| anyhow!("derive genesis test wallet: {e}"))?,
         };
         let node = connect_node(&network).await?;

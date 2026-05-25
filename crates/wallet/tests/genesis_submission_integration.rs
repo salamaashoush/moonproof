@@ -39,7 +39,7 @@ use moonproof_wallet::shielded::ShieldedState;
 use moonproof_wallet::{
     abstractions::NetworkId, build_facade_transfer_recipe, fetch_chain_parameters, finalize_recipe,
     fold_dust_events, fold_unshielded_ticks, serialize_finalized, sign_recipe, submit_finalized,
-    CombinedTokenTransfer, DustState, FacadeState, FundedTestWallet, SubmissionOptions, TokenType,
+    CombinedTokenTransfer, DustState, FacadeState, Wallet, SubmissionOptions, TokenType,
     TransferOptions, TransferSigningKeys, UnshieldedState, UnshieldedTokenTransfer,
 };
 
@@ -168,12 +168,12 @@ async fn prepare_funded_facade(
 ) -> (
     FacadeState,
     moonproof_wallet::ChainParameters,
-    FundedTestWallet,
-    FundedTestWallet,
+    Wallet,
+    Wallet,
 ) {
-    let sender = FundedTestWallet::genesis(NetworkId::Undeployed)
+    let sender = Wallet::genesis(NetworkId::Undeployed)
         .expect("derive genesis wallet from hex seed");
-    let recipient = FundedTestWallet::from_hex_seed(
+    let recipient = Wallet::from_hex_seed(
         "0000000000000000000000000000000000000000000000000000000000000007",
         NetworkId::Undeployed,
     )
@@ -220,8 +220,8 @@ async fn prepare_funded_facade(
 async fn build_and_serialize(
     facade: FacadeState,
     params: &moonproof_wallet::ChainParameters,
-    sender: &FundedTestWallet,
-    recipient: &FundedTestWallet,
+    sender: &Wallet,
+    recipient: &Wallet,
     amount: u128,
     pay_fees: bool,
 ) -> Vec<u8> {

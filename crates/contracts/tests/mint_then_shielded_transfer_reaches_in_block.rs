@@ -56,7 +56,7 @@ use moonproof_wallet::shielded::{own_shielded_address, ShieldedState};
 use moonproof_wallet::{
     build_facade_transfer_recipe, fetch_chain_parameters, finalize_recipe, fold_dust_events,
     fold_shielded_ticks, fold_unshielded_ticks, serialize_finalized, submit_finalized,
-    CombinedTokenTransfer, DustState, FacadeState, FundedTestWallet, ShieldedTokenTransfer,
+    CombinedTokenTransfer, DustState, FacadeState, Wallet, ShieldedTokenTransfer,
     SubmissionOptions, TransferOptions, TransferSigningKeys, UnshieldedState,
 };
 
@@ -126,7 +126,7 @@ async fn mint_then_genesis_wallet_observes_shielded_coin() {
     };
     eprintln!("[1/9] harness reachable");
 
-    let sender = FundedTestWallet::genesis(NetworkId::Undeployed)
+    let sender = Wallet::genesis(NetworkId::Undeployed)
         .expect("derive genesis wallet from hex seed");
     let zswap_keys = sender.zswap_secret_keys();
     let dust_sk = sender.dust_secret_key();

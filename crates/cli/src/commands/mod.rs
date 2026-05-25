@@ -30,6 +30,16 @@ mod watch;
 pub fn dispatch(cli: Cli) -> Result<()> {
     let verbose = cli.verbose > 0;
     let no_keychain = cli.no_keychain;
+
+    // Surface the global `--yes` to every confirm-prompt site via a
+    // process-wide OnceLock. The session-level `confirm_irreversible_op`
+    // helper reads that flag (and the `MOONPROOF_ASSUME_YES` env var)
+    // so command call sites don't have to plumb the flag through their
+    // argument signatures.
+    if cli.assume_yes {
+        moonproof_session::wallet::confirm::set_global_assume_yes();
+    }
+
     match cli.command {
         Command::Completions(args) => {
             completions::run(&args);

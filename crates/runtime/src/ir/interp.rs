@@ -1584,10 +1584,219 @@ fn eval_native_circuit(
                 addr.custom_shielded_token_type(HashOutput(domain_arr));
             Ok(Value::Bytes(bytes.to_vec()))
         }
+        // ---------------------------- JubJub primitives ----------------------------
+        //
+        // `JubjubPoint` is `Opaque<'JubjubPoint'>` at source but is laid out as two
+        // Field atoms at the AlignedValue layer (see upstream
+        // `runtime/src/compact-types.ts::CompactTypeJubjubPoint`). The RuntimeValue
+        // representation mirrors the TS struct: `Object { x: Bytes, y: Bytes }`,
+        // each value a 32-byte little-endian Fr.
+        "jubjubPointX" => {
+            if arg_values.len() != 1 {
+                return Err(IrDriverError::ArgCount {
+                    context: "jubjubPointX".into(),
+                    expected: 1,
+                    got: arg_values.len(),
+                });
+            }
+            let p = decode_jubjub_point(&arg_values[0])?;
+            let x = p.x().unwrap_or_else(|| midnight_transient_crypto::curve::Fr::from(0u64));
+            Ok(encode_fr_value(&x))
+        }
+        "jubjubPointY" => {
+            if arg_values.len() != 1 {
+                return Err(IrDriverError::ArgCount {
+                    context: "jubjubPointY".into(),
+                    expected: 1,
+                    got: arg_values.len(),
+                });
+            }
+            let p = decode_jubjub_point(&arg_values[0])?;
+            let y = p.y().unwrap_or_else(|| midnight_transient_crypto::curve::Fr::from(0u64));
+            Ok(encode_fr_value(&y))
+        }
+        "constructJubjubPoint" => {
+            if arg_values.len() != 2 {
+                return Err(IrDriverError::ArgCount {
+                    context: "constructJubjubPoint".into(),
+                    expected: 2,
+                    got: arg_values.len(),
+                });
+            }
+            let x = decode_fr_value("constructJubjubPoint.x", &arg_values[0])?;
+            let y = decode_fr_value("constructJubjubPoint.y", &arg_values[1])?;
+            let p = midnight_transient_crypto::curve::EmbeddedGroupAffine::new(x, y)
+                .ok_or_else(|| {
+                    IrDriverError::TypeMismatch(
+                        "constructJubjubPoint: (x, y) is not on the embedded curve".into(),
+                    )
+                })?;
+            Ok(encode_jubjub_point(&p))
+        }
+        "ecAdd" => {
+            if arg_values.len() != 2 {
+                return Err(IrDriverError::ArgCount {
+                    context: "ecAdd".into(),
+                    expected: 2,
+                    got: arg_values.len(),
+                });
+            }
+            let p = decode_jubjub_point(&arg_values[0])?;
+            let q = decode_jubjub_point(&arg_values[1])?;
+            Ok(encode_jubjub_point(&(p + q)))
+        }
+        "ecMul" => {
+            if arg_values.len() != 2 {
+                return Err(IrDriverError::ArgCount {
+                    context: "ecMul".into(),
+                    expected: 2,
+                    got: arg_values.len(),
+                });
+            }
+            let p = decode_jubjub_point(&arg_values[0])?;
+            let s = decode_fr_value("ecMul.scalar", &arg_values[1])?;
+            // `Mul<Fr>` is implemented on EmbeddedGroupAffine — reduces `s`
+            // modulo the embedded scalar field order internally.
+            Ok(encode_jubjub_point(&(p * s)))
+        }
+        "ecMulGenerator" => {
+            if arg_values.len() != 1 {
+                return Err(IrDriverError::ArgCount {
+                    context: "ecMulGenerator".into(),
+                    expected: 1,
+                    got: arg_values.len(),
+                });
+            }
+            let s = decode_fr_value("ecMulGenerator.scalar", &arg_values[0])?;
+            let g = midnight_transient_crypto::curve::EmbeddedGroupAffine::generator();
+            Ok(encode_jubjub_point(&(g * s)))
+        }
+        "hashToCurve" => {
+            if arg_values.len() != 1 || arg_defs.len() != 1 {
+                return Err(IrDriverError::ArgCount {
+                    context: "hashToCurve".into(),
+                    expected: 1,
+                    got: arg_values.len(),
+                });
+            }
+            let av = encode_literal(&arg_defs[0].arg_type, &arg_values[0])?;
+            use midnight_transient_crypto::fab::ValueReprAlignedValue;
+            let p = midnight_transient_crypto::hash::hash_to_curve(&ValueReprAlignedValue(av));
+            Ok(encode_jubjub_point(&p))
+        }
+        "jubjubScalarFromNative" => {
+            // Reduce a base-field element (Fr) modulo the embedded scalar field
+            // order. Mirrors upstream `runtime/src/built-ins.ts::reduceModJubjubOrder`
+            // — `EmbeddedFr::from_le_bytes_wide` performs the modular reduction;
+            // we then widen the result back to Fr so downstream arithmetic in the
+            // base field continues to work.
+            if arg_values.len() != 1 {
+                return Err(IrDriverError::ArgCount {
+                    context: "jubjubScalarFromNative".into(),
+                    expected: 1,
+                    got: arg_values.len(),
+                });
+            }
+            let fr = decode_fr_value("jubjubScalarFromNative.x", &arg_values[0])?;
+            let efr = midnight_transient_crypto::curve::EmbeddedFr::from_le_bytes_wide(
+                &fr.as_le_bytes(),
+            )
+            .ok_or_else(|| {
+                IrDriverError::TypeMismatch(
+                    "jubjubScalarFromNative: input did not reduce to embedded scalar".into(),
+                )
+            })?;
+            let reduced = midnight_transient_crypto::curve::Fr::from_le_bytes(&efr.as_le_bytes())
+                .ok_or_else(|| {
+                    IrDriverError::TypeMismatch(
+                        "jubjubScalarFromNative: reduced scalar does not fit in Fr".into(),
+                    )
+                })?;
+            Ok(encode_fr_value(&reduced))
+        }
         other => Err(IrDriverError::unimplemented(format!(
             "native circuit '{other}'"
         ))),
     }
+}
+
+/// Decode a `RuntimeValue::Bytes` (or numeric form) into a base-field `Fr`.
+/// Accepts 32-byte LE, smaller buffers (zero-padded right), and integer forms
+/// matching `encode_field`'s tolerated inputs.
+fn decode_fr_value(
+    context: &str,
+    value: &Value,
+) -> Result<midnight_transient_crypto::curve::Fr> {
+    if let Some(b) = value.as_bytes() {
+        let mut buf = b.to_vec();
+        if buf.len() < 32 {
+            buf.resize(32, 0);
+        }
+        midnight_transient_crypto::curve::Fr::from_le_bytes(&buf).ok_or_else(|| {
+            IrDriverError::TypeMismatch(format!(
+                "{context}: {} bytes does not fit in Fr",
+                b.len()
+            ))
+        })
+    } else if let Some(n) = value.as_u128() {
+        Ok(midnight_transient_crypto::curve::Fr::from(n))
+    } else if let Some(s) = value.as_str() {
+        let n: u128 = s.parse().map_err(|e| {
+            IrDriverError::TypeMismatch(format!("{context}: decimal-string parse failed: '{s}' ({e})"))
+        })?;
+        Ok(midnight_transient_crypto::curve::Fr::from(n))
+    } else {
+        Err(IrDriverError::TypeMismatch(format!(
+            "{context}: expected Field (bytes / int / decimal-string), got {value}"
+        )))
+    }
+}
+
+/// Encode a base-field `Fr` into a `RuntimeValue::Bytes` (32-byte LE).
+fn encode_fr_value(fr: &midnight_transient_crypto::curve::Fr) -> Value {
+    Value::Bytes(fr.as_le_bytes())
+}
+
+/// Decode `Object { x: Bytes, y: Bytes }` into an `EmbeddedGroupAffine`.
+/// Mirrors the layout produced by `CompactTypeJubjubPoint.fromValue` upstream.
+fn decode_jubjub_point(
+    value: &Value,
+) -> Result<midnight_transient_crypto::curve::EmbeddedGroupAffine> {
+    let obj = value.as_object().ok_or_else(|| {
+        IrDriverError::TypeMismatch(format!(
+            "expected object {{ x, y }} for JubjubPoint, got {value}"
+        ))
+    })?;
+    let x = obj.get("x").ok_or_else(|| {
+        IrDriverError::TypeMismatch("JubjubPoint missing field 'x'".into())
+    })?;
+    let y = obj.get("y").ok_or_else(|| {
+        IrDriverError::TypeMismatch("JubjubPoint missing field 'y'".into())
+    })?;
+    let x_fr = decode_fr_value("JubjubPoint.x", x)?;
+    let y_fr = decode_fr_value("JubjubPoint.y", y)?;
+    // Identity is represented as `(0, 0)` in the alignment-level encoding (see
+    // `transient-crypto/src/fab.rs::TryFrom<&ValueSlice> for EmbeddedGroupAffine`).
+    let zero = midnight_transient_crypto::curve::Fr::from(0u64);
+    if x_fr == zero && y_fr == zero {
+        return Ok(midnight_transient_crypto::curve::EmbeddedGroupAffine::identity());
+    }
+    midnight_transient_crypto::curve::EmbeddedGroupAffine::new(x_fr, y_fr).ok_or_else(|| {
+        IrDriverError::TypeMismatch(
+            "JubjubPoint: (x, y) is not on the embedded curve".into(),
+        )
+    })
+}
+
+/// Encode an `EmbeddedGroupAffine` back into `Object { x: Bytes, y: Bytes }`.
+fn encode_jubjub_point(p: &midnight_transient_crypto::curve::EmbeddedGroupAffine) -> Value {
+    let zero = midnight_transient_crypto::curve::Fr::from(0u64);
+    let x = p.x().unwrap_or(zero);
+    let y = p.y().unwrap_or(zero);
+    let mut obj = std::collections::BTreeMap::new();
+    obj.insert("x".to_owned(), encode_fr_value(&x));
+    obj.insert("y".to_owned(), encode_fr_value(&y));
+    Value::Object(obj)
 }
 
 /// Bridge `createZswapOutput` / `createZswapInput` kernel witness

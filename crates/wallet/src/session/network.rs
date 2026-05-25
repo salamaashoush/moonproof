@@ -33,11 +33,24 @@ pub struct NetworkConfig {
 }
 
 impl NetworkConfig {
-    /// `true` iff this network is one moonproof refuses to issue
-    /// fund-loss-class operations against. Layered defense above the
-    /// runtime chain-id sniff in [`assert_not_mainnet`].
+    /// `true` iff this network is the production main-net (real funds).
+    ///
+    /// Returns `false` for `preprod` — preprod is the staging promotion
+    /// environment but matches the upstream wallet's policy of treating
+    /// it as just another network identifier (see
+    /// `midnight-wallet/packages/abstractions/src/NetworkId.ts`). The
+    /// CLI layer surfaces an extra confirmation prompt for mainnet only.
     #[must_use]
     pub fn is_mainnet(&self) -> bool {
+        self.chain_kind.as_str() == "mainnet"
+    }
+
+    /// `true` iff this network carries real-fund-class state — mainnet
+    /// or preprod (the official staging promotion environment). Hosts
+    /// use this to default to `Finalized` submission and to gate any
+    /// non-reversible automation with extra confirmation.
+    #[must_use]
+    pub fn is_fund_class(&self) -> bool {
         matches!(self.chain_kind.as_str(), "mainnet" | "preprod")
     }
 }
@@ -56,21 +69,6 @@ pub fn network_id_for_chain_kind(chain_kind: &str, fallback: &str) -> NetworkId 
         "localdev" | "undeployed" => NetworkId::Undeployed,
         other => NetworkId::from_label(other.is_empty().then_some(fallback).unwrap_or(other)),
     }
-}
-
-/// Refuse the operation when `network` is mainnet (or the preprod
-/// staging environment, which holds real funds). Matches RFC §
-/// `assert_not_mainnet — cross-cutting primitive`.
-pub fn assert_not_mainnet(network: &NetworkConfig) -> anyhow::Result<()> {
-    if network.is_mainnet() {
-        anyhow::bail!(
-            "operation refused — network `{}` is mainnet (chain_kind={}); \
-             moonproof never issues fund-loss-class commands against mainnet",
-            network.name,
-            network.chain_kind
-        );
-    }
-    Ok(())
 }
 
 #[cfg(test)]
@@ -102,7 +100,7 @@ mod tests {
     }
 
     #[test]
-    fn is_mainnet_flags_mainnet_and_preprod() {
+    fn is_mainnet_flags_only_mainnet() {
         let mn = NetworkConfig {
             name: "n".to_owned(),
             indexer_http: String::new(),
@@ -113,37 +111,23 @@ mod tests {
             chain_kind: "mainnet".to_owned(),
         };
         assert!(mn.is_mainnet());
+        // preprod is the staging promotion environment but the wallet
+        // SDK treats it as just another network — only `mainnet` carries
+        // the strict CLI-side confirmation.
         let pp = NetworkConfig {
             chain_kind: "preprod".to_owned(),
             ..mn.clone()
         };
-        assert!(pp.is_mainnet());
+        assert!(!pp.is_mainnet());
+        assert!(pp.is_fund_class());
         let local = NetworkConfig {
             chain_kind: "localdev".to_owned(),
             ..mn
         };
         assert!(!local.is_mainnet());
+        assert!(!local.is_fund_class());
     }
 
-    #[test]
-    fn assert_not_mainnet_passes_for_localdev_and_rejects_mainnet() {
-        let local = NetworkConfig {
-            name: "localdev".to_owned(),
-            indexer_http: String::new(),
-            node_ws: String::new(),
-            proof_server_url: None,
-            proof_server_remote_url: None,
-            network_id: NetworkId::Undeployed,
-            chain_kind: "localdev".to_owned(),
-        };
-        assert!(assert_not_mainnet(&local).is_ok());
-        let mn = NetworkConfig {
-            chain_kind: "mainnet".to_owned(),
-            ..local
-        };
-        let err = assert_not_mainnet(&mn).unwrap_err().to_string();
-        assert!(err.contains("mainnet"), "{err}");
-    }
 
     #[test]
     fn network_config_roundtrips_proof_server_url() {

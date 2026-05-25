@@ -156,6 +156,23 @@ pub struct SandboxBuilder {
     services: SandboxServices,
     skip_pull: bool,
     readiness_timeout: Option<Duration>,
+    /// When set, [`Sandbox::start_with`] tries to start each service
+    /// from `moonproof-warm/<service>:<key>` instead of the stock
+    /// image. Falls back to stock if the warm tag is absent.
+    /// Pair with [`Sandbox::commit_warm_snapshot`] after first cold
+    /// bring-up.
+    ///
+    /// Either an explicit `Explicit(key)` (caller pinned the cache
+    /// id) or `Auto(marker)` (key derived in `start_with` from the
+    /// resolved spec's image refs + marker via
+    /// [`crate::warm_cache::derive_cache_key`]).
+    try_warm_cache: Option<WarmCacheRequest>,
+}
+
+#[derive(Debug, Clone)]
+enum WarmCacheRequest {
+    Explicit(String),
+    Auto(String),
 }
 
 impl SandboxBuilder {
@@ -189,6 +206,26 @@ impl SandboxBuilder {
         self
     }
 
+    /// Force the indexer to use in-memory SQLite for both its
+    /// transaction store + ledger DB. Saves disk I/O + cleanup —
+    /// state is gone when the container dies, which matches every
+    /// test workflow's "fresh sandbox" expectation. Tradeoff:
+    /// `moonproof dev` runs that survive restarts must NOT use this.
+    #[must_use]
+    pub fn with_in_memory_storage(mut self) -> Self {
+        self.overrides.extra_env.indexer.extend([
+            (
+                "APP__INFRA__STORAGE__CNN_URL".to_owned(),
+                "sqlite::memory:".to_owned(),
+            ),
+            (
+                "APP__INFRA__LEDGER_DB__CNN_URL".to_owned(),
+                "sqlite::memory:".to_owned(),
+            ),
+        ]);
+        self
+    }
+
     /// Convenience — point this sandbox at an externally-managed
     /// proof server. `url` is returned by
     /// [`Sandbox::proof_server_url`] verbatim.
@@ -204,6 +241,27 @@ impl SandboxBuilder {
     #[must_use]
     pub fn skip_pull(mut self, skip: bool) -> Self {
         self.skip_pull = skip;
+        self
+    }
+
+    /// Try to start from a warm-cached image set with an
+    /// **explicitly-supplied** cache key. Use [`Self::try_warm_cache_auto`]
+    /// to derive the key automatically from the spec.
+    #[must_use]
+    pub fn try_warm_cache(mut self, cache_key: impl Into<String>) -> Self {
+        self.try_warm_cache = Some(WarmCacheRequest::Explicit(cache_key.into()));
+        self
+    }
+
+    /// Try to start from a warm-cached image set, deriving the cache
+    /// key automatically from the resolved spec's image refs +
+    /// `marker`. Bumps to either node/indexer image (tag or `@sha256`
+    /// digest) auto-invalidate the cache. The marker lets callers
+    /// segregate caches across chain-config flavours (e.g. distinct
+    /// genesis files). See [`crate::warm_cache::derive_cache_key`].
+    #[must_use]
+    pub fn try_warm_cache_auto(mut self, marker: impl Into<String>) -> Self {
+        self.try_warm_cache = Some(WarmCacheRequest::Auto(marker.into()));
         self
     }
 
@@ -229,6 +287,17 @@ pub struct Sandbox {
     /// `http://127.0.0.1:<assigned>`.
     proof_server_url: Option<String>,
     keep: bool,
+    /// True when the sandbox booted from a warm-cached image set
+    /// (see [`SandboxBuilder::try_warm_cache`]). Callers can use
+    /// this to skip cold-only steps (e.g. dust accrual wait) on the
+    /// warm path.
+    warm_started: bool,
+    /// Cache key the warm-cache machinery resolved at start time
+    /// (auto-derived or caller-explicit). `Some` whenever a warm
+    /// cache request was made; `None` otherwise. The same key feeds
+    /// [`Sandbox::commit_warm_snapshot`] post-bring-up so commit +
+    /// next-start align.
+    resolved_cache_key: Option<String>,
 }
 
 impl Sandbox {
@@ -241,13 +310,47 @@ impl Sandbox {
     /// Spin up a fresh sandbox using the supplied builder.
     pub async fn start_with(builder: SandboxBuilder) -> Result<Self> {
         let docker = orchestrator::connect()?;
-        let spec = build_unique_spec(&builder.overrides, &builder.services);
+        let mut spec = build_unique_spec(&builder.overrides, &builder.services);
 
         if spec.services.is_empty() {
             anyhow::bail!("sandbox needs at least one service enabled");
         }
 
-        if !builder.skip_pull {
+        // Warm-cache lookup — swap stock `image_ref` for warm tags
+        // when present. Skips the pull pass too (warm images live
+        // locally; pulling them from a registry would fail). Cache
+        // key is either caller-explicit or auto-derived from the
+        // spec's image refs.
+        let resolved_cache_key = builder.try_warm_cache.as_ref().map(|req| match req {
+            WarmCacheRequest::Explicit(k) => k.clone(),
+            WarmCacheRequest::Auto(marker) => {
+                crate::warm_cache::derive_cache_key(&spec, marker)
+            }
+        });
+        let warm_started = if let Some(cache_key) = resolved_cache_key.as_deref() {
+            if crate::warm_cache::has_warm_images(&docker, cache_key)
+                .await
+                .unwrap_or(false)
+            {
+                for svc in spec.services.iter_mut() {
+                    if crate::warm_cache::WARM_SERVICE_KEYS.contains(&svc.key) {
+                        svc.image_ref =
+                            crate::warm_cache::warm_image_ref(svc.key, cache_key);
+                        // Warm images come from local cache, never
+                        // need digest verification — the cache key
+                        // already pins the content.
+                        svc.digest = None;
+                    }
+                }
+                true
+            } else {
+                false
+            }
+        } else {
+            false
+        };
+
+        if !builder.skip_pull && !warm_started {
             orchestrator::pull_all(&docker, &spec)
                 .await
                 .context("sandbox pull")?;
@@ -278,7 +381,48 @@ impl Sandbox {
             ports,
             proof_server_url,
             keep: false,
+            warm_started,
+            resolved_cache_key,
         })
+    }
+
+    /// Cache key the warm-cache machinery resolved at start time.
+    /// `Some` whenever [`SandboxBuilder::try_warm_cache`] or
+    /// [`SandboxBuilder::try_warm_cache_auto`] was passed; `None`
+    /// otherwise. Pass to [`Self::commit_warm_snapshot`] (or just
+    /// call [`Self::commit_resolved_warm_snapshot`]) so the commit
+    /// goes to the same key the next start will look up.
+    #[must_use]
+    pub fn resolved_cache_key(&self) -> Option<&str> {
+        self.resolved_cache_key.as_deref()
+    }
+
+    /// Convenience: commit using the cache key the start resolved.
+    /// No-op when no cache request was made.
+    pub async fn commit_resolved_warm_snapshot(&self) -> Result<()> {
+        if let Some(key) = &self.resolved_cache_key {
+            self.commit_warm_snapshot(key).await?;
+        }
+        Ok(())
+    }
+
+    /// True when this sandbox booted from a warm-cached image set
+    /// (`SandboxBuilder::try_warm_cache(...)` matched). Use it to
+    /// skip cold-only steps in callers (e.g. dust accrual wait,
+    /// initial chain-warm-up wait).
+    #[must_use]
+    pub fn was_warm_started(&self) -> bool {
+        self.warm_started
+    }
+
+    /// Commit the running indexer + node containers to a warm image
+    /// set tagged with `cache_key`. Subsequent
+    /// `Sandbox::start_with(SandboxBuilder::new().try_warm_cache(cache_key))`
+    /// boots from these tagged images, skipping the cold-start work
+    /// already baked in (block production warm-up + alice's dust
+    /// accrual).
+    pub async fn commit_warm_snapshot(&self, cache_key: &str) -> Result<()> {
+        crate::warm_cache::commit_warm_images(&self.docker, &self.spec, cache_key).await
     }
 
     /// URL the node's RPC endpoint is listening on. `None` if the

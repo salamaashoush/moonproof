@@ -55,6 +55,10 @@ pub use types::{
     TransactionId, VerifierKey, ZkConfig, Zkir,
 };
 
+// Stdlib opaque-projection shapes — codegen targets these for
+// `Opaque<'JubjubPoint'>`, `Opaque<'MerkleTreeDigest'>`, etc.
+pub use compact_types::JubjubPoint;
+
 pub use executable::{
     CircuitCallContext, ConstructorContext, ExecuteCircuitResult, InitializeResult,
 };

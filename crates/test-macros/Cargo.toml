@@ -1,0 +1,19 @@
+[package]
+name = "moonproof-test-macros"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Procedural macros for moonproof-test. `#[moonproof::test]` expands a test body into a `#[tokio::test]` that acquires a TestContext for the chosen layer (simulator | sandbox)."
+
+[lib]
+proc-macro = true
+
+[dependencies]
+proc-macro2 = { workspace = true }
+quote = { workspace = true }
+syn = { workspace = true }
+
+[lints]
+workspace = true

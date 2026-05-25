@@ -13,6 +13,7 @@ thiserror = { workspace = true }
 tokio = { workspace = true }
 tracing = { workspace = true }
 bollard = { workspace = true }
+sha2 = { workspace = true }
 regex = { workspace = true }
 reqwest = { workspace = true }
 futures = { workspace = true }

@@ -320,7 +320,16 @@ fn pick_dust_coins(
     }
     // Smallest-first matches the unshielded balancer's `SmallestFirstSelector`,
     // and keeps the change footprint minimal.
-    let mut sorted = available.to_vec();
+    //
+    // Skip zero-`generated_now` coins. A freshly-registered dust UTXO
+    // hasn't accrued anything yet; picking it can't reduce the deficit
+    // and the convergence loop would burn an iteration on it. Mirrors
+    // midnight-wallet PR #383 (`chooseCoin` skips zero-value coins).
+    let mut sorted: Vec<(QualifiedDustOutput, u128)> = available
+        .iter()
+        .filter(|(_, value)| *value > 0)
+        .copied()
+        .collect();
     sorted.sort_by_key(|(_, value)| *value);
 
     let mut covered: u128 = 0;
@@ -600,6 +609,34 @@ mod tests {
         let dist = distribute_fee_across_inputs(inputs, 200);
         let total: u128 = dist.iter().map(|c| c.fee).sum();
         assert_eq!(total, 100);
+    }
+
+    #[test]
+    fn pick_dust_coins_skips_zero_generated_now_coins() {
+        // Mirrors midnight-wallet PR #383: a freshly-registered dust UTXO
+        // with `generated_now == 0` must not be picked — it can't reduce
+        // the deficit and would burn a convergence iteration.
+        let available = vec![
+            (dummy_utxo(), 0),    // freshly-registered, no accrual yet
+            (dummy_utxo(), 100),
+            (dummy_utxo(), 200),
+        ];
+        let picked = pick_dust_coins(&available, 150).unwrap();
+        let total: u128 = picked.iter().map(|c| c.fee).sum();
+        assert!(total >= 150, "covers target");
+        assert!(
+            picked.iter().all(|c| c.fee > 0),
+            "no zero-value coin in picked set",
+        );
+    }
+
+    #[test]
+    fn pick_dust_coins_insufficient_when_only_zero_value_coins() {
+        // All zero-accrual coins: target > 0 must report InsufficientFunds
+        // rather than returning a useless picked set.
+        let available = vec![(dummy_utxo(), 0), (dummy_utxo(), 0)];
+        let err = pick_dust_coins(&available, 1).unwrap_err();
+        assert!(matches!(err, WalletError::InsufficientFunds { .. }));
     }
 
     fn dummy_utxo() -> QualifiedDustOutput {

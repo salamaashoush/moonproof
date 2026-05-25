@@ -16,7 +16,7 @@ use std::sync::Arc;
 use anyhow::{bail, Result};
 use midnight_serialize::Serializable;
 use moonproof_wallet::session::{NetworkConfig, WalletSession};
-use moonproof_wallet::testing::FundedTestWallet;
+use moonproof_wallet::testing::Wallet;
 
 use super::disk_private_state::PrivateStoragePassword;
 
@@ -142,7 +142,7 @@ mod validate_tests {
 /// snapshot, tx history, and pending-tx rows live in distinct redb
 /// keyspaces per network.
 #[must_use]
-pub fn default_account_id_for(wallet: &FundedTestWallet, network: &NetworkConfig) -> String {
+pub fn default_account_id_for(wallet: &Wallet, network: &NetworkConfig) -> String {
     format!(
         "{}:{}",
         hex::encode(wallet.owner_bytes()),
@@ -165,7 +165,7 @@ pub fn default_session_account_id(session: &WalletSession) -> String {
 /// The password tied to the signing key (rather than the user's
 /// password) means anyone who steals the redb file still needs the
 /// unlocked wallet to read it.
-pub fn derive_password_for(wallet: &FundedTestWallet) -> Result<Arc<dyn PrivateStoragePassword>> {
+pub fn derive_password_for(wallet: &Wallet) -> Result<Arc<dyn PrivateStoragePassword>> {
     let mut signing_key_bytes = Vec::new();
     Serializable::serialize(&wallet.signing_key, &mut signing_key_bytes)
         .map_err(|e| anyhow::anyhow!("serialize signing key: {e}"))?;

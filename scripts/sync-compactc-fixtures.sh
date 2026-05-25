@@ -69,6 +69,10 @@ FIXTURES=(
   "examples/adt/tests/set_field.compact:set_field"
   "local:merkletree_field.compact:merkletree_field"
   "local:historicmerkletree_field.compact:historicmerkletree_field"
+  # Empty vector literals (`default<[]>`, `slice<0>([], 0)`) emit the
+  # `Unknown` type-name for the degenerate element type. Covers the
+  # TypeDescriptor::Unknown deserialiser arm.
+  "examples/multiconst/multiconst.compact:empty_vector"
 )
 
 # OwlID contracts. Sources live under `sources/` so the script is the

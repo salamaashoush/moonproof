@@ -1,4 +1,4 @@
-//! Test-only wallet derivation — `FundedTestWallet` +
+//! Test-only wallet derivation — `Wallet` +
 //! `GENESIS_MINT_WALLET_SEED_HEX`.
 //!
 //! Mirrors `moonproof_wallet::testing`. Hosts use this to derive a
@@ -16,7 +16,7 @@ use std::sync::Arc;
 
 use midnight_serialize::{tagged_serialize, Serializable, Tagged};
 use moonproof_wallet::testing::{
-    FundedTestWallet as RustFundedTestWallet, GENESIS_MINT_WALLET_SEED_HEX as RUST_GENESIS_HEX,
+    Wallet as RustWallet, GENESIS_MINT_WALLET_SEED_HEX as RUST_GENESIS_HEX,
 };
 
 use crate::error::WalletError;
@@ -45,16 +45,16 @@ pub fn genesis_mint_wallet_seed_hex() -> String {
 /// [`SecretKey`] / [`SigningKey`] zeroize on drop with the underlying
 /// keystore handles.
 #[derive(uniffi::Object)]
-pub struct FundedTestWallet {
-    inner: RustFundedTestWallet,
+pub struct Wallet {
+    inner: RustWallet,
 }
 
 #[uniffi::export]
-impl FundedTestWallet {
+impl Wallet {
     /// Derive the genesis wallet for the given network.
     #[uniffi::constructor]
     pub fn genesis(network: NetworkId) -> Result<Arc<Self>, WalletError> {
-        let inner = RustFundedTestWallet::genesis(network.into()).map_err(WalletError::from)?;
+        let inner = RustWallet::genesis(network.into()).map_err(WalletError::from)?;
         Ok(Arc::new(Self { inner }))
     }
 
@@ -62,7 +62,7 @@ impl FundedTestWallet {
     /// optional `0x` prefix.
     #[uniffi::constructor]
     pub fn from_hex_seed(hex_seed: String, network: NetworkId) -> Result<Arc<Self>, WalletError> {
-        let inner = RustFundedTestWallet::from_hex_seed(&hex_seed, network.into())
+        let inner = RustWallet::from_hex_seed(&hex_seed, network.into())
             .map_err(WalletError::from)?;
         Ok(Arc::new(Self { inner }))
     }
@@ -77,12 +77,12 @@ impl FundedTestWallet {
     /// Tagged-serialized `SigningKey`. Hosts that need the raw bytes
     /// thread these through [`crate::runtime_providers::SigningKeyBytes`].
     pub fn signing_key_bytes(&self) -> Result<Vec<u8>, WalletError> {
-        ser(&self.inner.signing_key, "FundedTestWallet.signing_key")
+        ser(&self.inner.signing_key, "Wallet.signing_key")
     }
 
     /// Tagged-serialized `VerifyingKey`.
     pub fn verifying_key_bytes(&self) -> Result<Vec<u8>, WalletError> {
-        ser(&self.inner.verifying_key, "FundedTestWallet.verifying_key")
+        ser(&self.inner.verifying_key, "Wallet.verifying_key")
     }
 
     /// Bech32m-encoded unshielded address (`mn_shield-addr_<network>…`)

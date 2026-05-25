@@ -1,0 +1,42 @@
+[package]
+name = "moonproof-dapp"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Dapp-facing facade — single import surface for Rust dapps. Re-exports the contracts pipeline (deploy / find_deployed / ContractCalls / providers) plus high-level helpers for opening a moonproof CLI keystore as a wallet provider, reading the deployment cache, and resolving network presets from the project's moonproof.toml. Mirrors the surface that sdk-ffi / @moonproof/node-contracts expose for non-Rust hosts."
+
+[dependencies]
+# Underlying crates this facade re-exports + composes. Application
+# code should depend on `moonproof-dapp` only and never name these
+# directly — that keeps the dapp's Cargo.toml stable across
+# refactors of the moonproof crate split.
+moonproof-runtime = { workspace = true }
+moonproof-runtime-ir = { workspace = true }
+moonproof-contracts = { workspace = true }
+moonproof-wallet = { workspace = true }
+moonproof-session = { workspace = true }
+moonproof-keystore = { workspace = true }
+moonproof-prover = { workspace = true }
+moonproof-node-client = { workspace = true }
+moonproof-config = { workspace = true }
+
+# midnight-ledger types surfaced through the wallet provider's
+# balance_tx + signing pipeline. Re-exported under
+# `moonproof_dapp::ledger::*` so dapps don't need a direct
+# `midnight-*` dependency.
+midnight-zswap = { workspace = true }
+midnight-base-crypto = { workspace = true }
+midnight-serialize = { workspace = true }
+
+hex = { workspace = true }
+anyhow = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+async-trait = { workspace = true }
+rand = { workspace = true }
+
+[lints]
+workspace = true

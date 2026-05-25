@@ -43,7 +43,7 @@ use moonproof_wallet::shielded::{own_shielded_address, ShieldedState};
 use moonproof_wallet::{
     build_facade_transfer_recipe, fetch_chain_parameters, finalize_recipe, fold_dust_events,
     fold_shielded_ticks, serialize_finalized, submit_finalized, CombinedTokenTransfer, DustState,
-    FacadeState, FundedTestWallet, ShieldedTokenTransfer, SubmissionOptions, TransferOptions,
+    FacadeState, Wallet, ShieldedTokenTransfer, SubmissionOptions, TransferOptions,
     TransferSigningKeys, UnshieldedState,
 };
 
@@ -65,7 +65,7 @@ async fn shielded_transfer_reaches_in_block() {
     };
 
     // --- Wallet derivation --------------------------------------------
-    let wallet = FundedTestWallet::genesis(NetworkId::Undeployed)
+    let wallet = Wallet::genesis(NetworkId::Undeployed)
         .expect("derive genesis wallet from hex seed");
     let zswap_keys = wallet.zswap_secret_keys();
     let viewing_key = wallet

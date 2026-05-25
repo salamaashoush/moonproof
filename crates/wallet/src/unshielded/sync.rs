@@ -462,7 +462,7 @@ pub fn replay_unshielded_subscription(
 mod tests {
     use super::*;
     use crate::abstractions::NetworkId;
-    use crate::testing::FundedTestWallet;
+    use crate::testing::Wallet;
     use crate::unshielded::ledger_adapter::{
         build_intent, build_transaction, finalize_unshielded_transaction,
         serialize_finalized_transaction, sign_intent, to_ledger_user_address, IntentParams,
@@ -537,8 +537,8 @@ mod tests {
     fn round_trip_build_finalize_serialize_decode_extract() {
         let mut rng = StdRng::seed_from_u64(0x00C0_FFEE);
 
-        let source = FundedTestWallet::genesis(NetworkId::Undeployed).unwrap();
-        let dest = FundedTestWallet::from_hex_seed(
+        let source = Wallet::genesis(NetworkId::Undeployed).unwrap();
+        let dest = Wallet::from_hex_seed(
             "0000000000000000000000000000000000000000000000000000000000000007",
             NetworkId::Undeployed,
         )
@@ -602,8 +602,8 @@ mod tests {
     #[test]
     fn extract_returns_empty_when_target_owner_has_no_outputs() {
         let mut rng = StdRng::seed_from_u64(11);
-        let wallet_a = FundedTestWallet::genesis(NetworkId::Undeployed).unwrap();
-        let other = FundedTestWallet::from_hex_seed(
+        let wallet_a = Wallet::genesis(NetworkId::Undeployed).unwrap();
+        let other = Wallet::from_hex_seed(
             "0000000000000000000000000000000000000000000000000000000000000099",
             NetworkId::Undeployed,
         )

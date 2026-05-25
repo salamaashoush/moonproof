@@ -1,0 +1,26 @@
+pragma language_version >= 0.23;
+
+import CompactStandardLibrary;
+
+// Force the runtime through the JubJub native dispatch path on a real
+// chain. Each call exercises five of the seven natives wired into
+// `eval_native_circuit` (ecMulGenerator, ecMul, ecAdd, jubjubPointX,
+// jubjubPointY, constructJubjubPoint) and bumps a ledger counter so the
+// circuit is provable and lands on-chain.
+//
+// `jubjubScalarFromNative` is covered by the off-chain executor test on
+// `schnorr.compact` (it triggers a compactc internal-error when called
+// from non-stdlib code in the current fork — out-of-scope here).
+export ledger bumps: Counter;
+
+export circuit gatedBump(s: Field): Boolean {
+  const p: JubjubPoint = ecMulGenerator(s);
+  const q: JubjubPoint = ecAdd(p, p);
+  const x: Field = jubjubPointX(q);
+  const y: Field = jubjubPointY(q);
+  const r: JubjubPoint = constructJubjubPoint(x, y);
+  const ok: Boolean = jubjubPointX(r) == x;
+  assert(ok, "round-trip constructJubjubPoint must preserve x");
+  bumps.increment(1);
+  return ok;
+}

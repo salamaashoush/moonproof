@@ -36,7 +36,6 @@ pub struct Block {
     pub protocol_version: i64,
     pub timestamp: i64,
     pub author: Option<String>,
-    pub zswap_merkle_tree_root: String,
     pub ledger_parameters: String,
     pub parent: Option<BlockRef>,
 }

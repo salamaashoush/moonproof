@@ -1,33 +1,44 @@
-//! Layer-1 sandbox test — full end-to-end against a live harness.
+//! Layer-1 sandbox integration test — full deploy → call → read
+//! flow against an isolated harness, driven by `moonproof-test`.
 //!
-//! Spins up an isolated node + indexer + proof-server stack via
-//! moonproof_harness::Sandbox. UUID-suffixed container names +
-//! ephemeral host ports make this safe to run in parallel.
+//! `#[moonproof::test(layer = "sandbox")]` expands to a
+//! `#[tokio::test]` with `#[ignore]` so default `cargo test` skips
+//! the docker-dependent path. Opt in with:
 //!
-//! Marked `#[ignore]` so default `cargo test` skips it. Opt in:
-//!
+//!     moonproof build                        # produces managed/counter/...
 //!     cargo test -- --ignored
 //!
-//! Requires a running Docker daemon.
+//! The first sandbox test in the process spins up the docker
+//! harness; subsequent tests reuse it. Tear-down happens on Drop at
+//! process exit.
 
-use moonproof_harness::sandbox::{Sandbox, SandboxBuilder};
+#[path = "../src/contracts/mod.rs"]
+mod contracts;
 
-#[tokio::test]
-#[ignore = "requires docker; run with --ignored"]
-async fn sandbox_smoke_starts_and_tears_down() {
-    let sandbox = Sandbox::start_with(
-        SandboxBuilder::new()
-            // Skip proof-server for the smoke test — saves ~1 minute on cold start.
-            .without_proof_server(),
-    )
-    .await
-    .expect("sandbox starts");
+// Glob-import so the codegen-emitted `CounterCalls` extension trait
+// is in scope alongside `Counter` + `DefaultCounterWitnesses`. Trait
+// methods (`counter.increment()`) only resolve when the trait is
+// imported.
+use crate::contracts::counter::*;
 
-    // Sandbox is live: assert ports were assigned.
-    assert!(sandbox.node_rpc_url().is_some(), "node URL");
-    assert!(sandbox.indexer_http_url().is_some(), "indexer URL");
-    assert!(sandbox.proof_server_url().is_none(), "proof server skipped");
+#[moonproof_test::test(layer = "sandbox")]
+async fn deploy_then_increment_then_read(mut ctx: moonproof_test::TestContext) {
+    let mut counter = ctx
+        .deploy::<Counter<DefaultCounterWitnesses>>()
+        .await
+        .expect("deploy counter");
 
-    // Drop teardown happens automatically; explicit shutdown propagates errors.
-    sandbox.shutdown().await.expect("sandbox tears down cleanly");
+    assert_eq!(
+        counter.ledger().round().expect("read initial round"),
+        0,
+        "fresh counter starts at 0"
+    );
+
+    counter.increment().await.expect("call increment");
+
+    assert_eq!(
+        counter.ledger().round().expect("read post-increment round"),
+        1,
+        "increment advances counter from 0 to 1"
+    );
 }

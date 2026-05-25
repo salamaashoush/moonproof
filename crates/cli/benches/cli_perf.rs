@@ -20,7 +20,7 @@ use moonproof_cli::cli::Cli;
 use moonproof_keystore::format::{build_encrypted_seed, unlock_encrypted_seed};
 use moonproof_keystore::seed;
 use moonproof_wallet::abstractions::NetworkId;
-use moonproof_wallet::testing::FundedTestWallet;
+use moonproof_wallet::testing::Wallet;
 use rand::rngs::StdRng;
 use rand::SeedableRng;
 
@@ -55,7 +55,7 @@ fn bench_address_derivation(c: &mut Criterion) {
     c.bench_function("address_derivation_from_seed", |b| {
         b.iter(|| {
             seed.expose(|s| {
-                let w = FundedTestWallet::from_seed(black_box(&s.0), NetworkId::Undeployed)
+                let w = Wallet::from_seed(black_box(&s.0), NetworkId::Undeployed)
                     .expect("derive");
                 black_box(w);
             });

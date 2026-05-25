@@ -93,7 +93,7 @@ use moonproof_wallet::abstractions::NetworkId;
 use moonproof_wallet::shielded::ShieldedState;
 use moonproof_wallet::{
     fetch_chain_parameters, fold_dust_events, fold_unshielded_ticks, DustState, FacadeState,
-    FundedTestWallet, UnshieldedState,
+    Wallet, UnshieldedState,
 };
 
 /// Mint contract's witness table. The mint stdlib helper invokes
@@ -138,9 +138,9 @@ async fn main() -> anyhow::Result<()> {
 
     // Genesis wallet (`0x00..01` 32-byte seed) — has 250M NIGHT
     // pre-minted on local-dev. Real apps would derive their own
-    // wallet via `FundedTestWallet::from_hex_seed` or build a wallet
+    // wallet via `Wallet::from_hex_seed` or build a wallet
     // from a BIP44 mnemonic.
-    let sender = FundedTestWallet::genesis(NetworkId::Undeployed)
+    let sender = Wallet::genesis(NetworkId::Undeployed)
         .context("derive genesis wallet from hex seed")?;
     eprintln!("=> wallet: {}", sender.bech32_address);
 

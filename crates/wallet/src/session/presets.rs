@@ -26,14 +26,26 @@ use super::network::NetworkConfig;
 pub const DEFAULT_LOCAL_PROOF_SERVER: &str = "http://127.0.0.1:6300";
 
 /// Names of every built-in preset, in the order surfaced to the UI
-/// (least → most production). Use [`preset_by_name`] to look up.
+/// (least → most production).
 ///
-/// Scope is intentionally narrow: only the three networks moonproof
-/// targets day-to-day. testnet / devnet / qanet / mainnet aren't on
-/// the supported matrix — power users wanting them edit
-/// `[networks.NAME]` in `moonproof.toml` (CLI) or "Add custom
-/// network" in Settings (Flutter wallet).
-pub const PRESET_NAMES: &[&str] = &["localdev", "localdev-emulator", "preview", "preprod"];
+/// Endpoint URLs verified against Lace wallet's
+/// `packages/contract/midnight-context/src/const.ts::DEFAULT_NETWORKS_CONFIG`
+/// (the authoritative wallet that ships Midnight to end users).
+///
+/// `devnet` and `testnet` are NOT presets — the Lace source marks
+/// them as "Copy of NetworkId.NetworkId.Undeployed added for type
+/// safety" and the dapp-connector explicitly filters them out:
+/// `MidnightSDKNetworkId.filter(id => id !== 'devnet' && id !== 'testnet')`.
+/// `qanet` is an IOG-internal QA deployment and is omitted by default.
+/// Users wanting a non-default network add `[networks.NAME]` to their
+/// `moonproof.toml`.
+pub const PRESET_NAMES: &[&str] = &[
+    "localdev",
+    "localdev-emulator",
+    "preview",
+    "preprod",
+    "mainnet",
+];
 
 /// Look up a preset by name. Names match `NetworkId` strings except
 /// for `localdev` (which carries `NetworkId::Undeployed`).
@@ -44,6 +56,7 @@ pub fn preset_by_name(name: &str) -> Option<NetworkConfig> {
         "localdev-emulator" => localdev_android_emulator(),
         "preview" => preview(),
         "preprod" => preprod(),
+        "mainnet" => mainnet(),
         _ => return None,
     })
 }
@@ -116,17 +129,56 @@ pub fn preprod() -> NetworkConfig {
     }
 }
 
-/// Faucet URL for `name`, when one is published. Only `preview` has
-/// a public faucet on the supported preset matrix; preprod is the
-/// staging promotion environment (real funds, no faucet) and
-/// localdev runs against the local-dev harness genesis allocation.
+/// `mainnet` — production Midnight network.
+///
+/// URL pattern verified against Lace wallet's `DEFAULT_NETWORKS_CONFIG`.
+/// Lace ships **no remote proof server** for mainnet; users run a local
+/// proof-server at `127.0.0.1:6300` or override per `moonproof.toml`.
+#[must_use]
+pub fn mainnet() -> NetworkConfig {
+    NetworkConfig {
+        name: "mainnet".to_owned(),
+        indexer_http: "https://indexer.mainnet.midnight.network/api/v4/graphql".to_owned(),
+        node_ws: "wss://rpc.mainnet.midnight.network".to_owned(),
+        proof_server_url: Some(DEFAULT_LOCAL_PROOF_SERVER.to_owned()),
+        proof_server_remote_url: None,
+        network_id: NetworkId::MainNet,
+        chain_kind: "mainnet".to_owned(),
+    }
+}
+
+/// Faucet URL for `name`, when one is published.
+///
+/// `preview` and `preprod` both have public faucets that follow the
+/// `faucet.<NETWORK>.midnight.network/api/drips` pattern. The endpoint
+/// requires an `X-Captcha-Token` header (Cloudflare Turnstile) which
+/// the moonproof CLI cannot solve programmatically — the
+/// `moonproof network faucet --request <ADDRESS>` flow prints the
+/// human-solve URL and accepts a `--captcha <TOKEN>` argument once the
+/// operator has the token. `mainnet` carries real funds and has no
+/// faucet. `localdev` runs against the local-dev harness genesis
+/// allocation.
 #[must_use]
 pub fn faucet_url(name: &str) -> Option<String> {
     let host = match name {
         "preview" => "faucet.preview.midnight.network",
+        "preprod" => "faucet.preprod.midnight.network",
         _ => return None,
     };
-    Some(format!("https://{host}/api/request-tokens"))
+    Some(format!("https://{host}/api/drips"))
+}
+
+/// Browser URL of the captcha-protected faucet UI for `name`, when one
+/// is published. CLI `network faucet --request` prints this so the
+/// operator can copy the Turnstile token out of the page.
+#[must_use]
+pub fn faucet_browser_url(name: &str) -> Option<String> {
+    let host = match name {
+        "preview" => "faucet.preview.midnight.network",
+        "preprod" => "faucet.preprod.midnight.network",
+        _ => return None,
+    };
+    Some(format!("https://{host}/"))
 }
 
 #[cfg(test)]
@@ -154,13 +206,14 @@ mod tests {
     }
 
     #[test]
-    fn preprod_and_localdev_have_no_faucet() {
-        assert!(faucet_url("preprod").is_none());
-        assert!(faucet_url("localdev").is_none());
+    fn preview_and_preprod_have_faucets() {
+        assert!(faucet_url("preview").is_some());
+        assert!(faucet_url("preprod").is_some());
     }
 
     #[test]
-    fn preview_has_faucet() {
-        assert!(faucet_url("preview").is_some());
+    fn mainnet_and_localdev_have_no_faucet() {
+        assert!(faucet_url("mainnet").is_none());
+        assert!(faucet_url("localdev").is_none());
     }
 }

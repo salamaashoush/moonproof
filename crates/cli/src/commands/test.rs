@@ -21,7 +21,8 @@ use anyhow::{bail, Context, Result};
 use moonproof_harness::SandboxBuilder;
 use notify::{EventKind, RecursiveMode, Watcher};
 
-use crate::cli::TestArgs;
+use crate::cli::{BuildArgs, TestArgs};
+use crate::commands::build;
 use crate::config::resolver::{resolve, ResolvedConfig};
 
 pub fn run(args: TestArgs) -> Result<()> {
@@ -31,6 +32,23 @@ pub fn run(args: TestArgs) -> Result<()> {
         .as_ref()
         .and_then(|p| p.parent().map(Path::to_path_buf))
         .unwrap_or_else(|| std::env::current_dir().expect("current dir"));
+
+    if !args.no_build {
+        // Preflight: ensure compactc has run + codegen output is
+        // current. `cargo test` triggers its own `cargo build` step
+        // anyway, so the only reason to call build here is the
+        // compactc + codegen passes — they're not in the cargo build
+        // graph (compactc lives outside cargo entirely).
+        eprintln!("moonproof test: preflight build");
+        build::run(BuildArgs {
+            contract: None,
+            no_codegen: false,
+            // Skip the trailing `cargo build` — `cargo test` below
+            // does its own.
+            no_cargo: true,
+        })
+        .context("preflight `moonproof build` failed")?;
+    }
 
     if args.watch {
         return run_watch(&args, &cfg, &project_root);
@@ -220,9 +238,18 @@ fn run_integration(args: &TestArgs, runner: &Runner, project_root: &Path) -> Res
     let node_url = sandbox
         .node_rpc_url()
         .unwrap_or_else(|| "ws://127.0.0.1:9944".to_owned());
-    let indexer_url = sandbox
+    // Indexer base URL needs the `/api/v4/graphql` suffix appended —
+    // the harness returns the bare host:port, but every consumer
+    // (wallet sync, fetch_chain_parameters) expects the full GraphQL
+    // endpoint. Mirrors `crates/test::sandbox_network()`.
+    let indexer_base = sandbox
         .indexer_http_url()
-        .unwrap_or_else(|| "http://127.0.0.1:8088/api/v4/graphql".to_owned());
+        .unwrap_or_else(|| "http://127.0.0.1:8088".to_owned());
+    let indexer_url = if indexer_base.contains("/api/v") {
+        indexer_base
+    } else {
+        format!("{indexer_base}/api/v4/graphql")
+    };
     let proof_url = sandbox
         .proof_server_url()
         .map(str::to_owned)

@@ -56,6 +56,13 @@ pub struct Cli {
     #[arg(long = "no-keychain", global = true)]
     pub no_keychain: bool,
 
+    /// Skip every interactive confirmation prompt. Required for
+    /// non-interactive automation against mainnet (where the wallet
+    /// otherwise asks `[y/N]` before broadcasting). Also settable via
+    /// the `MOONPROOF_ASSUME_YES=1` env var.
+    #[arg(long = "yes", short = 'y', global = true)]
+    pub assume_yes: bool,
+
     #[command(subcommand)]
     pub command: Command,
 }
@@ -414,8 +421,11 @@ pub struct ContractCallArgs {
     #[arg(long = "wallet", visible_alias = "keystore")]
     pub keystore: Option<String>,
     /// How long to wait for the call tx.
-    #[arg(long, value_enum, default_value_t = WaitMode::InBlock)]
-    pub wait: WaitMode,
+    /// Submission wait-stage. Defaults to the network-appropriate
+    /// stage when omitted: `finalized` for fund-class networks
+    /// (mainnet, preprod), `in-block` for everything else.
+    #[arg(long, value_enum)]
+    pub wait: Option<WaitMode>,
     /// JSON output (one object per call).
     #[arg(long)]
     pub json: bool,
@@ -519,8 +529,11 @@ pub struct DeployArgs {
     #[arg(long)]
     pub force: bool,
     /// How long to wait per submission.
-    #[arg(long, value_enum, default_value_t = WaitMode::InBlock)]
-    pub wait: WaitMode,
+    /// Submission wait-stage. Defaults to the network-appropriate
+    /// stage when omitted: `finalized` for fund-class networks
+    /// (mainnet, preprod), `in-block` for everything else.
+    #[arg(long, value_enum)]
+    pub wait: Option<WaitMode>,
     /// Skip the actual submission — print the plan only.
     #[arg(long = "dry-run", conflicts_with = "plan")]
     pub dry_run: bool,
@@ -674,6 +687,11 @@ pub struct TestArgs {
     /// re-implementing them: `moonproof test -- --nocapture`.
     #[arg(last = true)]
     pub passthrough: Vec<String>,
+    /// Skip the implicit `moonproof build` preflight (compactc +
+    /// codegen). Useful when the contracts are known fresh and the
+    /// caller only changed test code.
+    #[arg(long = "no-build")]
+    pub no_build: bool,
 }
 
 // ---------- codegen ----------
@@ -1149,6 +1167,11 @@ pub struct WalletVerifyArgs {
 pub struct WalletDeregisterDustArgs {
     #[arg(long = "wallet", visible_alias = "keystore")]
     pub keystore: Option<String>,
+
+    /// Return as soon as the deregistration tx lands without polling
+    /// the indexer for the spent-flag to clear.
+    #[arg(long = "no-wait")]
+    pub no_wait: bool,
 }
 
 #[derive(Debug, Default, Clone, Copy, ValueEnum)]
@@ -1231,6 +1254,13 @@ pub struct WalletNewArgs {
     /// Cache the unlocked seed in the OS keychain immediately.
     #[arg(long = "cache-in-keychain")]
     pub cache_in_keychain: bool,
+    /// Network preset to encode the displayed addresses for. Defaults
+    /// to `[dev] default_network` (`moonproof network use <NAME>`).
+    /// The keystore itself stores only the seed and works on any
+    /// network at sync time — this flag only affects what's printed
+    /// at creation.
+    #[arg(long = "network")]
+    pub network: Option<String>,
 }
 
 #[derive(Debug, Args)]
@@ -1334,8 +1364,11 @@ pub struct WalletTransferArgs {
     pub token: String,
     #[arg(long)]
     pub memo: Option<String>,
-    #[arg(long, value_enum, default_value_t = WaitMode::InBlock)]
-    pub wait: WaitMode,
+    /// Submission wait-stage. Defaults to the network-appropriate
+    /// stage when omitted: `finalized` for fund-class networks
+    /// (mainnet, preprod), `in-block` for everything else.
+    #[arg(long, value_enum)]
+    pub wait: Option<WaitMode>,
     #[arg(long = "wallet", visible_alias = "keystore")]
     pub keystore: Option<String>,
 }
@@ -1344,6 +1377,12 @@ pub struct WalletTransferArgs {
 pub struct WalletRegisterDustArgs {
     #[arg(long = "wallet", visible_alias = "keystore")]
     pub keystore: Option<String>,
+
+    /// Return as soon as the registration tx lands without polling
+    /// the indexer for the first DUST accrual. Useful for scripted
+    /// flows that drive the wait separately.
+    #[arg(long = "no-wait")]
+    pub no_wait: bool,
 }
 
 #[derive(Debug, Args)]
@@ -1446,6 +1485,11 @@ pub enum NetworkCommand {
     /// `--network`-defaulting command picks the chosen preset without
     /// re-typing it.
     Use(NetworkUseArgs),
+    /// Request test tokens from the active network's public faucet.
+    /// The faucet endpoint is Cloudflare-Turnstile-gated; pass the
+    /// solved token via `--captcha <TOKEN>` after solving the challenge
+    /// in the browser at `--print-url`.
+    Faucet(NetworkFaucetArgs),
 }
 
 #[derive(Debug, Args)]
@@ -1463,6 +1507,37 @@ pub struct NetworkUseArgs {
     /// Write to project-scope config instead of the user-scope config.
     #[arg(long, value_enum, default_value_t = Scope::User)]
     pub scope: Scope,
+}
+
+#[derive(Debug, Args)]
+pub struct NetworkFaucetArgs {
+    /// Bech32m address to receive tokens. Defaults to the active
+    /// `--keystore` wallet's NIGHT address.
+    #[arg(long = "address")]
+    pub address: Option<String>,
+    /// Keystore name to resolve the address from when `--address` is
+    /// omitted.
+    #[arg(long = "wallet", visible_alias = "keystore")]
+    pub keystore: Option<String>,
+    /// Network preset name. Defaults to `[dev] default_network`.
+    #[arg(long = "network")]
+    pub network: Option<String>,
+    /// Cloudflare Turnstile token from the browser faucet page. The
+    /// public faucet endpoints require a solved CAPTCHA token; the CLI
+    /// cannot generate one. Pass `--print-url` first to get the page
+    /// to open, solve the challenge, copy the token from the DOM
+    /// (DevTools → Network → drips request → X-Captcha-Token header),
+    /// then re-run with `--captcha <TOKEN>`.
+    #[arg(long = "captcha")]
+    pub captcha: Option<String>,
+    /// Print the browser URL of the faucet UI and exit without
+    /// contacting the API. Useful to grab the CAPTCHA token.
+    #[arg(long = "print-url")]
+    pub print_url: bool,
+    /// Amount in DUST-specks (the faucet's atomic unit). Defaults to
+    /// 1000 (matches the UI's per-drip amount).
+    #[arg(long = "amount", default_value = "1000")]
+    pub amount: String,
 }
 
 // ---------- keystore (advanced) ----------

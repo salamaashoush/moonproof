@@ -39,7 +39,7 @@ impl Default for ProvingBackend {
 }
 
 use super::connect::WalletSession;
-use super::sync::{sync_wallet_fresh, INDEXER_SYNC_TIMEOUT};
+use super::sync::{resolve_indexer_sync_timeout, sync_wallet_fresh};
 use crate::facade::FacadeState;
 
 /// Default TTL added to every wallet-built transaction. Matches the
@@ -55,6 +55,24 @@ pub const TRANSACTION_TTL_SECS: u64 = 3600;
 #[must_use]
 pub fn ttl_from(block_ts: Timestamp) -> Timestamp {
     block_ts + MidnightDuration::from_secs(i128::from(TRANSACTION_TTL_SECS))
+}
+
+/// Default submission wait-stage for `network`.
+///
+/// `Finalized` for fund-class networks (`mainnet`, `preprod`) — a
+/// chain re-org can orphan a block-inclusion event, and we don't want
+/// the wallet returning success on a tx the chain later drops.
+/// `InBlock` for everything else (local-dev, preview) — block
+/// inclusion is the practical end-state on those networks, and
+/// `Finalized` waits ~30 s of additional latency that adds nothing in
+/// dev workflows.
+#[must_use]
+pub fn default_submission_stage(network: &super::network::NetworkConfig) -> SubmissionStage {
+    if network.is_fund_class() {
+        SubmissionStage::Finalized
+    } else {
+        SubmissionStage::InBlock
+    }
 }
 
 /// Build the proving provider used to finalize wallet recipes. Local
@@ -163,7 +181,8 @@ pub async fn wait_for_native_balance(
     min_amount: u128,
 ) -> Result<FacadeState> {
     let native = TokenType::new("native");
-    let deadline = tokio::time::Instant::now() + INDEXER_SYNC_TIMEOUT;
+    let timeout = resolve_indexer_sync_timeout(&session.network);
+    let deadline = tokio::time::Instant::now() + timeout;
     let mut last = sync_wallet_fresh(session).await?;
     loop {
         let avail = last.unshielded.available_balance(&native);
@@ -173,7 +192,7 @@ pub async fn wait_for_native_balance(
         if tokio::time::Instant::now() >= deadline {
             anyhow::bail!(
                 "timed out after {}s waiting for {min_amount} NIGHT to land at {}",
-                INDEXER_SYNC_TIMEOUT.as_secs(),
+                timeout.as_secs(),
                 session.wallet.bech32_address
             );
         }
@@ -183,13 +202,14 @@ pub async fn wait_for_native_balance(
 }
 
 /// Re-sync `session` until its DUST balance is at least `min_amount`,
-/// or [`INDEXER_SYNC_TIMEOUT`] elapses. Used by the faucet after
-/// `register-dust` to confirm dust generation actually started.
+/// or [`resolve_indexer_sync_timeout`] elapses. Used by the faucet
+/// after `register-dust` to confirm dust generation actually started.
 pub async fn wait_for_dust_balance(
     session: &WalletSession,
     min_amount: u128,
 ) -> Result<FacadeState> {
-    let deadline = tokio::time::Instant::now() + INDEXER_SYNC_TIMEOUT;
+    let timeout = resolve_indexer_sync_timeout(&session.network);
+    let deadline = tokio::time::Instant::now() + timeout;
     let mut last = sync_wallet_fresh(session).await?;
     loop {
         let avail = crate::dust_wallet_balance(&last.dust, last.chain_tip_ts());
@@ -199,7 +219,7 @@ pub async fn wait_for_dust_balance(
         if tokio::time::Instant::now() >= deadline {
             anyhow::bail!(
                 "timed out after {}s waiting for DUST to accrue at {}",
-                INDEXER_SYNC_TIMEOUT.as_secs(),
+                timeout.as_secs(),
                 session.wallet.bech32_address
             );
         }

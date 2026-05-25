@@ -40,7 +40,7 @@ use moonproof_test_fixtures::require_local_dev;
 use moonproof_wallet::shielded::ShieldedState;
 use moonproof_wallet::{
     abstractions::NetworkId, fetch_chain_parameters, fold_dust_events, fold_unshielded_ticks,
-    DustState, FacadeState, FundedTestWallet, UnshieldedState,
+    DustState, FacadeState, Wallet, UnshieldedState,
 };
 use url::Url;
 
@@ -70,7 +70,7 @@ async fn contract_deploy_and_call_reaches_in_block() {
     };
     eprintln!("[1/9] harness reachable");
 
-    let sender = FundedTestWallet::genesis(NetworkId::Undeployed)
+    let sender = Wallet::genesis(NetworkId::Undeployed)
         .expect("derive genesis wallet from hex seed");
     eprintln!("[2/9] genesis wallet derived: {}", sender.bech32_address);
 

@@ -198,6 +198,69 @@ async fn extracted_tiny_clear_circuit_uses_default_ref() {
         .expect("clear walks the Default ref reset path without Unimplemented");
 }
 
+// =============================================================================
+// Map / Set / MerkleTree / HistoricMerkleTree ledger-shape coverage.
+//
+// Each fixture exposes a single `test` circuit whose body asserts
+// the upstream-defined semantics inline (insert, lookup, member,
+// remove, isFull, resetToDefault, etc). Running the circuit through
+// the IR executor is the validation: if the assertions inside fail,
+// `execute_circuit` returns Err. Successfully completing the
+// circuit means every Map/Set/MerkleTree primitive walked correctly.
+
+async fn run_test_circuit_for(fixture: &str) {
+    use midnight_coin_structure::contract::ContractAddress;
+    use midnight_ledger::structure::INITIAL_PARAMETERS;
+    use moonproof_runtime::executable::CircuitCallContext;
+
+    let exec = IrExecutable::from_path(fixture_path(fixture), Arc::new(NoWitnesses))
+        .unwrap_or_else(|e| panic!("{fixture} IR loads: {e}"));
+    let init = exec
+        .initialize(dummy_ctor_ctx(), Value::Null)
+        .await
+        .unwrap_or_else(|e| panic!("{fixture} initialize: {e:?}"));
+    let ctx = CircuitCallContext {
+        contract_address: ContractAddress(midnight_base_crypto::hash::HashOutput([0xa0; 32])),
+        contract_state: init.initial_contract_state,
+        private_state: Value::Null,
+        ledger_parameters: INITIAL_PARAMETERS.clone(),
+        coin_public_key: CoinPublicKey([0u8; 32]),
+        tblock: midnight_base_crypto::time::Timestamp::from_secs(0),
+    };
+    exec.execute_circuit("test", ctx, Value::Null)
+        .await
+        .unwrap_or_else(|e| panic!("{fixture} `test` circuit asserts pass: {e:?}"));
+}
+
+/// `Set<Field>` ledger — full insert / member / remove /
+/// resetToDefault cycle.
+#[tokio::test]
+async fn extracted_set_field_runs_full_test_circuit() {
+    run_test_circuit_for("extracted_set_field").await;
+}
+
+/// `Map<Field, Field>` ledger — insert / lookup / member / remove /
+/// resetToDefault cycle.
+#[tokio::test]
+async fn extracted_map_field_field_runs_full_test_circuit() {
+    run_test_circuit_for("extracted_map_field_field").await;
+}
+
+/// `MerkleTree<N, Field>` ledger — insertHash / insertHashIndex /
+/// insertIndex / insertIndexDefault / isFull / resetToDefault, plus
+/// checkRoot against a path-derived digest.
+#[tokio::test]
+async fn extracted_merkletree_field_runs_full_test_circuit() {
+    run_test_circuit_for("extracted_merkletree_field").await;
+}
+
+/// `HistoricMerkleTree<N, Field>` ledger — same op surface as
+/// `MerkleTree` plus `resetHistory`.
+#[tokio::test]
+async fn extracted_historicmerkletree_field_runs_full_test_circuit() {
+    run_test_circuit_for("extracted_historicmerkletree_field").await;
+}
+
 /// Each extracted fixture's exported provable circuits have valid
 /// IR shapes — the `provable_circuit_ids` accessor enumerates them
 /// without panicking, and each id is non-empty. This is a cheap
@@ -211,6 +274,10 @@ async fn extracted_fixtures_expose_provable_circuit_ids() {
         "extracted_advanced_casts",
         "extracted_basic_bytes",
         "extracted_calculator",
+        "extracted_map_field_field",
+        "extracted_set_field",
+        "extracted_merkletree_field",
+        "extracted_historicmerkletree_field",
     ] {
         let exec = IrExecutable::from_path(fixture_path(name), Arc::new(PanicOnWitnessInvocation))
             .unwrap_or_else(|e| panic!("{name} loads: {e}"));

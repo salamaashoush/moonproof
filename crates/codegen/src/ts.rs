@@ -580,6 +580,7 @@ pub(crate) fn descriptor_ts(d: &TypeDescriptor) -> String {
         TypeDescriptor::Enum { name, .. } => name.clone(),
         TypeDescriptor::Alias { name, .. } => name.clone(),
         TypeDescriptor::Contract { .. } => "Uint8Array".into(),
+        TypeDescriptor::Unknown => "unknown".into(),
         TypeDescriptor::Cell { of } => descriptor_ts(of),
         TypeDescriptor::Counter => "bigint".into(),
         TypeDescriptor::Map { key, value } => {

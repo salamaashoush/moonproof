@@ -151,6 +151,21 @@ fn identity_registry_loads() {
     );
 }
 
+/// Empty vector literals (`default<[]>`, `slice<0>([], 0)`) carry the
+/// degenerate `Unknown` element type. The compact fork emits it as
+/// `{"type-name": "Unknown"}`, mirroring the TypeScript emitter's
+/// `format-type`. Asserts the `TypeDescriptor::Unknown` deserialiser
+/// arm round-trips.
+#[test]
+fn empty_vector_carries_unknown_type() {
+    let ir = load("extracted_empty_vector");
+    let json = serde_json::to_string(&ir).expect("re-serialize empty_vector IR");
+    assert!(
+        json.contains(r#""type-name":"Unknown""#),
+        "extracted_empty_vector must carry at least one Unknown type",
+    );
+}
+
 // ---------------------------------------------------------------------------
 // Cross-fixture invariants — checks that hold for every contract.
 // ---------------------------------------------------------------------------
@@ -171,6 +186,7 @@ const ALL_FIXTURES: &[&str] = &[
     "extracted_advanced_casts",
     "extracted_basic_bytes",
     "extracted_calculator",
+    "extracted_empty_vector",
 ];
 
 #[test]

@@ -1,0 +1,83 @@
+[package]
+name = "moonproof-test"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Ergonomic test harness for moonproof contracts. Owns the boilerplate of bringing up a docker sandbox, deriving a genesis test wallet, loading verifier keys, and wiring fee-balancing + pre-submit hooks. Test authors write `#[moonproof::test]` + a body; the framework owns everything else."
+
+[features]
+# Default features:
+# - `simulator` — layer-2, in-process. Cheap. The recommended fast
+#   inner loop. Enabled by default so plain `cargo test` runs
+#   simulator-backed tests.
+# - `sandbox` — opt-in. The docker-driven backend. Users add
+#   `features = [\"sandbox\"]` to their `[dev-dependencies]` line
+#   when they want sandbox tests too.
+# Production builds that only need the trait surface (codegen-emitted
+# `Contract` impl + `Deployed` + `impl_calls!`) can drop both with
+# `default-features = false`.
+default = ["simulator"]
+simulator = [
+    "dep:moonproof-simulator",
+    "dep:moonproof-contracts",
+    "dep:tokio",
+    "dep:rand",
+]
+sandbox = [
+    "dep:moonproof-dapp",
+    "dep:moonproof-contracts",
+    "dep:moonproof-wallet",
+    "dep:moonproof-harness",
+    "dep:moonproof-config",
+    "dep:moonproof-node-client",
+    "dep:tokio",
+    "dep:futures",
+    "dep:tracing",
+    "dep:rand",
+    "dep:sha2",
+]
+
+[dependencies]
+# Always-on: the surfaces the codegen-emitted `Contract` impl + the
+# `impl_calls!`-emitted methods on `Deployed<C>` bind against, plus
+# the small async-trait + anyhow + parking_lot bits Deployed itself
+# leans on. None of these pull docker / midnight-extras, so user
+# crates keep their `[dependencies]` line lean.
+moonproof-test-macros = { workspace = true }
+moonproof-runtime = { workspace = true }
+moonproof-runtime-ir = { workspace = true }
+midnight-base-crypto = { workspace = true }
+midnight-coin-structure = { workspace = true }
+midnight-onchain-runtime = { workspace = true }
+midnight-storage = { workspace = true }
+midnight-ledger = { workspace = true }
+thiserror = { workspace = true }
+anyhow = { workspace = true }
+async-trait = { workspace = true }
+parking_lot = { workspace = true }
+
+# Layer-2 (simulator) deps — pulled in with `simulator` feature.
+moonproof-simulator = { workspace = true, optional = true }
+
+# Layer-1 (sandbox) deps — pulled in with `sandbox` feature.
+moonproof-dapp = { workspace = true, optional = true }
+moonproof-wallet = { workspace = true, optional = true }
+moonproof-harness = { workspace = true, optional = true }
+moonproof-config = { workspace = true, optional = true }
+moonproof-node-client = { workspace = true, optional = true }
+futures = { workspace = true, optional = true }
+tracing = { workspace = true, optional = true }
+rand = { workspace = true, optional = true }
+sha2 = { workspace = true, optional = true }
+
+# Shared between the two backends.
+moonproof-contracts = { workspace = true, optional = true }
+tokio = { workspace = true, optional = true }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["full", "test-util"] }
+
+[lints]
+workspace = true

@@ -69,18 +69,18 @@ describe('@moonproof/node-wallet', () => {
     });
   });
 
-  describe('FundedTestWallet', () => {
+  describe('Wallet', () => {
     const network = w.networkIdMainNet();
 
     it('genesis() yields a stable bech32m address per network', () => {
-      const fw1 = w.FundedTestWallet.genesis(network);
-      const fw2 = w.FundedTestWallet.genesis(network);
+      const fw1 = w.Wallet.genesis(network);
+      const fw2 = w.Wallet.genesis(network);
       expect(fw1.bech32Address()).toBe(fw2.bech32Address());
       expect(fw1.bech32Address()).toMatch(/^mn_addr1/);
     });
 
     it('exposes a 32-byte owner buffer + a tagged dust public key', () => {
-      const fw = w.FundedTestWallet.genesis(network);
+      const fw = w.Wallet.genesis(network);
       expect(fw.ownerBytes().length).toBe(32);
       // Dust public key rides as tagged-serialize bytes (length includes
       // the `midnight:dust-public-key:` tag prefix + payload).

@@ -45,7 +45,8 @@ pub fn encode_literal(descriptor: &TypeDescriptor, value: &Value) -> Result<Alig
         | TypeDescriptor::List { .. }
         | TypeDescriptor::MerkleTree { .. }
         | TypeDescriptor::HistoricMerkleTree { .. }
-        | TypeDescriptor::Contract { .. } => Err(IrDriverError::unimplemented(format!(
+        | TypeDescriptor::Contract { .. }
+        | TypeDescriptor::Unknown => Err(IrDriverError::unimplemented(format!(
             "encode_literal not implemented for descriptor {descriptor:?}"
         ))),
     }
@@ -84,6 +85,29 @@ fn encode_opaque(ts_type: &str, value: &Value) -> Result<AlignedValue> {
                 ))
             })?;
             Ok(AlignedValue::from(bytes.to_vec()))
+        }
+        // `Opaque<'JubjubPoint'>` is laid out as two Field atoms — see
+        // upstream `compact/runtime/src/compact-types.ts::CompactTypeJubjubPoint.alignment`.
+        // RuntimeValue shape mirrors the TS struct: `Object { x: Bytes, y: Bytes }`.
+        "JubjubPoint" => {
+            let obj = value.as_object().ok_or_else(|| {
+                IrDriverError::TypeMismatch(format!(
+                    "expected object for Opaque<JubjubPoint>, got {value}"
+                ))
+            })?;
+            let x = obj.get("x").ok_or_else(|| {
+                IrDriverError::TypeMismatch(
+                    "Opaque<JubjubPoint> missing field 'x'".into(),
+                )
+            })?;
+            let y = obj.get("y").ok_or_else(|| {
+                IrDriverError::TypeMismatch(
+                    "Opaque<JubjubPoint> missing field 'y'".into(),
+                )
+            })?;
+            let x_av = encode_field(x)?;
+            let y_av = encode_field(y)?;
+            Ok(AlignedValue::concat([&x_av, &y_av]))
         }
         other => Err(IrDriverError::unimplemented(format!(
             "encode_literal Opaque<{other}>"
@@ -210,6 +234,12 @@ pub fn encode_default(descriptor: &TypeDescriptor) -> Result<AlignedValue> {
         TypeDescriptor::Enum { .. } => Ok(AlignedValue::from(0u8)),
         TypeDescriptor::Opaque { ts_type } => match ts_type.as_str() {
             "string" | "Uint8Array" => Ok(AlignedValue::from(Vec::<u8>::new())),
+            "JubjubPoint" => {
+                // Identity point: (0, 0) — the alignment-level decoder treats
+                // this as `EmbeddedGroupAffine::identity()` via fab.rs.
+                let zero = encode_field(&Value::Int(0))?;
+                Ok(AlignedValue::concat([&zero, &zero]))
+            }
             other => Err(IrDriverError::unimplemented(format!(
                 "encode_default for Opaque<{other}>"
             ))),
@@ -220,7 +250,8 @@ pub fn encode_default(descriptor: &TypeDescriptor) -> Result<AlignedValue> {
         | TypeDescriptor::List { .. }
         | TypeDescriptor::MerkleTree { .. }
         | TypeDescriptor::HistoricMerkleTree { .. }
-        | TypeDescriptor::Contract { .. } => Err(IrDriverError::unimplemented(format!(
+        | TypeDescriptor::Contract { .. }
+        | TypeDescriptor::Unknown => Err(IrDriverError::unimplemented(format!(
             "encode_default for descriptor {descriptor:?} (container types have no flat default)"
         ))),
     }
@@ -481,6 +512,21 @@ pub fn decode_aligned_value(
                 let atom = consume(atoms, cursor, descriptor)?;
                 Ok(Value::Bytes(atom.0.clone()))
             }
+            // `Opaque<'JubjubPoint'>` consumes two consecutive Field atoms and
+            // reassembles them into `Object { x: Bytes, y: Bytes }`. Mirrors
+            // upstream `CompactTypeJubjubPoint.fromValue`.
+            "JubjubPoint" => {
+                let x_atom = consume(atoms, cursor, descriptor)?;
+                let y_atom = consume(atoms, cursor, descriptor)?;
+                let mut x_buf = x_atom.0.clone();
+                x_buf.resize(32, 0);
+                let mut y_buf = y_atom.0.clone();
+                y_buf.resize(32, 0);
+                let mut obj = std::collections::BTreeMap::new();
+                obj.insert("x".to_owned(), Value::Bytes(x_buf));
+                obj.insert("y".to_owned(), Value::Bytes(y_buf));
+                Ok(Value::Object(obj))
+            }
             other => Err(IrDriverError::unimplemented(format!(
                 "decode_aligned_value Opaque<{other}>"
             ))),
@@ -498,7 +544,8 @@ pub fn decode_aligned_value(
         | TypeDescriptor::List { .. }
         | TypeDescriptor::MerkleTree { .. }
         | TypeDescriptor::HistoricMerkleTree { .. }
-        | TypeDescriptor::Contract { .. } => Err(IrDriverError::unimplemented(format!(
+        | TypeDescriptor::Contract { .. }
+        | TypeDescriptor::Unknown => Err(IrDriverError::unimplemented(format!(
             "decode_aligned_value for descriptor {descriptor:?}"
         ))),
     }

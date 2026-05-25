@@ -18,10 +18,10 @@ use moonproof_node_client::{SubmissionEvent, SubmissionStage};
 
 pub use moonproof_wallet::facade::FacadeState;
 pub use moonproof_wallet::session::{
-    assert_not_mainnet, build_engine_provider, connect_node, derive_wallet,
-    network_id_for_chain_kind, sync_wallet_fresh, sync_wallet_resumable, ttl_from,
-    wait_for_dust_balance, wait_for_native_balance, NetworkConfig, SubmissionOutcome,
-    WalletSession, INDEXER_SYNC_TIMEOUT, TRANSACTION_TTL_SECS,
+    build_engine_provider, connect_node, derive_wallet, network_id_for_chain_kind,
+    sync_wallet_fresh, sync_wallet_resumable, ttl_from, wait_for_dust_balance,
+    wait_for_native_balance, NetworkConfig, SubmissionOutcome, WalletSession,
+    INDEXER_SYNC_TIMEOUT, TRANSACTION_TTL_SECS,
 };
 
 use moonproof_config::resolver;

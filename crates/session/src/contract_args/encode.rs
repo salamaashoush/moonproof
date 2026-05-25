@@ -214,7 +214,8 @@ fn encode_value(
         | TypeDescriptor::Set { .. }
         | TypeDescriptor::List { .. }
         | TypeDescriptor::MerkleTree { .. }
-        | TypeDescriptor::HistoricMerkleTree { .. } => Err(EncodeError::NotCallable {
+        | TypeDescriptor::HistoricMerkleTree { .. }
+        | TypeDescriptor::Unknown => Err(EncodeError::NotCallable {
             name: String::new(),
             descriptor: render_type(descriptor),
             reason: "ledger storage shape, not a circuit argument — Compact disallows passing \
@@ -748,6 +749,7 @@ pub fn render_type(d: &TypeDescriptor) -> String {
             format!("HistoricMerkleTree<{depth}, {}>", render_type(of))
         }
         TypeDescriptor::Contract { name, .. } => format!("Contract<{name}>"),
+        TypeDescriptor::Unknown => "Unknown".into(),
     }
 }
 

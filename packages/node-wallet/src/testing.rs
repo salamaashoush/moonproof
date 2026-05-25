@@ -1,4 +1,4 @@
-//! Test-only wallet derivation — `FundedTestWallet` +
+//! Test-only wallet derivation — `Wallet` +
 //! `GENESIS_MINT_WALLET_SEED_HEX`.
 //!
 //! Mirrors `crates/sdk-ffi/src/wallet/testing.rs`. The genesis
@@ -7,7 +7,7 @@
 
 use midnight_serialize::{tagged_serialize, Serializable, Tagged};
 use moonproof_wallet::testing::{
-    FundedTestWallet as RustFundedTestWallet, GENESIS_MINT_WALLET_SEED_HEX as RUST_GENESIS_HEX,
+    Wallet as RustWallet, GENESIS_MINT_WALLET_SEED_HEX as RUST_GENESIS_HEX,
 };
 use napi::bindgen_prelude::*;
 use napi_derive::napi;
@@ -31,16 +31,16 @@ pub fn genesis_mint_wallet_seed_hex() -> String {
 
 /// Deterministic wallet derived from a 32-byte seed.
 #[napi]
-pub struct FundedTestWallet {
-    inner: RustFundedTestWallet,
+pub struct Wallet {
+    inner: RustWallet,
 }
 
 #[napi]
-impl FundedTestWallet {
+impl Wallet {
     /// Derive the genesis wallet for the given network.
     #[napi(factory)]
     pub fn genesis(network: NetworkId) -> Result<Self> {
-        let inner = RustFundedTestWallet::genesis(network.into())
+        let inner = RustWallet::genesis(network.into())
             .map_err(|e| Error::from_reason(e.to_string()))?;
         Ok(Self { inner })
     }
@@ -49,7 +49,7 @@ impl FundedTestWallet {
     /// without `0x` prefix).
     #[napi(factory)]
     pub fn from_hex_seed(hex_seed: String, network: NetworkId) -> Result<Self> {
-        let inner = RustFundedTestWallet::from_hex_seed(&hex_seed, network.into())
+        let inner = RustWallet::from_hex_seed(&hex_seed, network.into())
             .map_err(|e| Error::from_reason(e.to_string()))?;
         Ok(Self { inner })
     }
@@ -65,13 +65,13 @@ impl FundedTestWallet {
     /// when threading TransferSigningKeys.
     #[napi]
     pub fn signing_key_bytes(&self) -> Result<Buffer> {
-        ser(&self.inner.signing_key, "FundedTestWallet.signing_key")
+        ser(&self.inner.signing_key, "Wallet.signing_key")
     }
 
     /// Tagged-serialized `VerifyingKey`.
     #[napi]
     pub fn verifying_key_bytes(&self) -> Result<Buffer> {
-        ser(&self.inner.verifying_key, "FundedTestWallet.verifying_key")
+        ser(&self.inner.verifying_key, "Wallet.verifying_key")
     }
 
     /// Bech32m-encoded unshielded address.
@@ -92,7 +92,7 @@ impl FundedTestWallet {
     pub fn dust_public_key_bytes(&self) -> Result<Buffer> {
         use midnight_ledger::dust::DustPublicKey;
         let pk = DustPublicKey::from(self.inner.dust_secret_key());
-        ser(&pk, "FundedTestWallet.dust_public_key")
+        ser(&pk, "Wallet.dust_public_key")
     }
 
     /// Encode the shielded encryption secret key as a bech32m

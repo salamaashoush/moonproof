@@ -229,5 +229,6 @@ fn descriptor_summary(d: &TypeDescriptor) -> String {
         TypeDescriptor::Enum { name, .. } => format!("Enum<{name}>"),
         TypeDescriptor::Alias { name, .. } => format!("Alias<{name}>"),
         TypeDescriptor::Contract { name, .. } => format!("Contract<{name}>"),
+        TypeDescriptor::Unknown => "Unknown".into(),
     }
 }

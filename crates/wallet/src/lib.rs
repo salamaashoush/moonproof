@@ -100,7 +100,7 @@ pub use signing::{
 pub use snapshot::{
     DustSnapshot, ShieldedSnapshot, UnshieldedSnapshot, WalletSnapshot, SNAPSHOT_FORMAT_VERSION,
 };
-pub use testing::{FundedTestWallet, GENESIS_MINT_WALLET_SEED_HEX};
+pub use testing::{Wallet, GENESIS_MINT_WALLET_SEED_HEX};
 pub use tx_history::{
     InMemoryTransactionHistoryStorage, NoOpTransactionHistoryStorage, TransactionHash,
     TransactionHistoryEntry, TransactionHistoryStatus, TransactionHistoryStorage,

@@ -5,7 +5,7 @@
 //! addresses / balances, send a native NIGHT transfer.
 //!
 //! The session is an opaque handle on the Dart side. Internally it
-//! holds the derived [`FundedTestWallet`], the open node WebSocket,
+//! holds the derived [`Wallet`], the open node WebSocket,
 //! the address bundle (computed once during open from the seed), and
 //! the most recently synced [`FacadeState`] behind a `RwLock`.
 
@@ -36,7 +36,7 @@ use moonproof_wallet::session::{
     ttl_from, NetworkConfig, ProvingBackend as SessionProvingBackend, WalletSession,
     TRANSACTION_TTL_SECS,
 };
-use moonproof_wallet::testing::FundedTestWallet;
+use moonproof_wallet::testing::Wallet;
 use moonproof_wallet::tx_history::{
     TransactionHistoryEntry, TransactionHistoryStatus, TransactionHistoryStorage,
 };
@@ -243,7 +243,7 @@ pub(crate) struct SessionState {
     /// Derived wallet — available immediately after unlock. Re-derived
     /// in-place when the network switches (Lace pattern: keys are
     /// network-independent, only the bech32 encoding rotates).
-    pub(crate) wallet: FundedTestWallet,
+    pub(crate) wallet: Wallet,
     /// 64-byte BIP39 seed retained behind the unlocked session so
     /// network switches can re-derive `wallet` + `addresses` under
     /// the new `NetworkId`. Zeroized on session drop.
@@ -448,7 +448,7 @@ pub async fn open_session_with_keystore(
 /// demote to `None` — the UI only loses the Activity tab in that
 /// case, never the wallet itself.
 fn open_activity_stores(
-    wallet: &FundedTestWallet,
+    wallet: &Wallet,
     network: &NetworkConfig,
     data_dir: Option<&str>,
 ) -> Option<ActivityStores> {
@@ -628,7 +628,7 @@ pub async fn session_is_online(session: &Session) -> bool {
 ///
 /// After this call the session handle is a husk: every signing or
 /// sync attempt will produce data derived from a publicly-known
-/// throwaway seed (`FundedTestWallet::genesis`) under the same
+/// throwaway seed (`Wallet::genesis`) under the same
 /// network, never the original keystore. Re-deriving the real
 /// wallet requires a fresh `open_session_with_keystore` call with
 /// the keystore password.
@@ -650,7 +650,7 @@ pub async fn session_close(session: &Session) {
     // material is overwritten. The placeholder uses the public
     // genesis seed; it cannot sign for the user's address.
     let net = state.network.network_id.clone();
-    if let Ok(placeholder) = FundedTestWallet::genesis(net) {
+    if let Ok(placeholder) = Wallet::genesis(net) {
         state.wallet = placeholder;
     }
 }

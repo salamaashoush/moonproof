@@ -5,28 +5,38 @@ edition = "2021"
 build = "build.rs"
 
 [dependencies]
-# Generated contract code depends on the wasm-friendly runtime only —
-# matches upstream compactc TS emit. Host orchestration (deploy / call /
-# submit) lives in `moonproof-contracts` and is invoked by user code.
+# Codegen-emitted contract code (under `src/contracts/`) expands
+# `::moonproof_runtime::*` paths — this dep gives the compiler the
+# crate name to resolve them against.
 moonproof-runtime = {{dep_runtime}}
+
+# Dapp-facing facade. Single import surface: providers framework,
+# deploy / find_deployed / ContractCalls, project + keystore + cache
+# helpers.
+moonproof-dapp = {{dep_dapp}}
+
+# moonproof-test's trait + macro surface — the codegen-emitted
+# `Contract` impl + `impl_calls!`-emitted typed circuit methods on
+# `Deployed<C>` reach for it. Bare spec (no `sandbox` feature); the
+# docker-driven SandboxBackend is opted in via `[dev-dependencies]`.
+moonproof-test = {{dep_test}}
+
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 rand = "0.8"
 tokio = { version = "1", features = ["full"] }
+anyhow = "1"
 
 [build-dependencies]
 moonproof-codegen-build = {{dep_codegen_build}}
 
 [dev-dependencies]
-# Node-side host orchestration — used by integration tests that
-# exercise providers / circuit simulation against a real ledger.
-moonproof-contracts = {{dep_contracts}}
 # Layer-2 simulator: drive circuits in-process, no docker, no proving.
 # Used by tests/circuit_simulation.rs.
 moonproof-simulator = {{dep_simulator}}
 # Layer-1 sandbox: spin up an isolated node + indexer + proof-server
 # stack per test via docker. Used by tests/sandbox_integration.rs
-# (gated `#[ignore]` so `cargo test` skips by default — opt in with
-# `cargo test -- --ignored`).
+# through the moonproof-test harness (with `sandbox` feature on).
 moonproof-harness = {{dep_harness}}
+moonproof-test = {{dep_test_sandbox}}
 tokio = { version = "1", features = ["full", "test-util"] }

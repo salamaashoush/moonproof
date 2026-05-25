@@ -62,7 +62,7 @@ pub fn default_proof_server() -> ImagePin {
     ImagePin {
         container_name: "midnight-proof-server".to_owned(),
         image: "midnightntwrk/proof-server".to_owned(),
-        tag: "8.1.0-rc.1".to_owned(),
+        tag: "8.1.0".to_owned(),
         digest: None,
     }
 }
@@ -84,7 +84,7 @@ pub fn default_node() -> ImagePin {
     ImagePin {
         container_name: "midnight-node".to_owned(),
         image: "midnightntwrk/midnight-node".to_owned(),
-        tag: "1.0.0-rc.5".to_owned(),
+        tag: "1.0.0".to_owned(),
         digest: None,
     }
 }
@@ -167,6 +167,21 @@ pub struct SpecOverrides {
     pub node: Option<ImageOverride>,
     pub indexer: Option<ImageOverride>,
     pub proof_server: Option<ImageOverride>,
+    /// Extra env vars to append to a service's existing env list.
+    /// Keyed by the same identifier `default_spec` uses (`node`,
+    /// `indexer`, `proof-server`). Used for ergonomic builder shims
+    /// like `SandboxBuilder::with_in_memory_storage()` that need to
+    /// inject `APP__INFRA__STORAGE__CNN_URL=sqlite::memory:` without
+    /// the caller hand-crafting the full HarnessSpec.
+    pub extra_env: ExtraEnv,
+}
+
+/// Per-service env-var extension table.
+#[derive(Debug, Default, Clone)]
+pub struct ExtraEnv {
+    pub node: Vec<(String, String)>,
+    pub indexer: Vec<(String, String)>,
+    pub proof_server: Vec<(String, String)>,
 }
 
 /// Build a fresh harness spec from defaults + the supplied overrides.
@@ -202,14 +217,18 @@ pub fn default_spec_with_overrides(overrides: &SpecOverrides) -> HarnessSpec {
                     host: 9944,
                     container: 9944,
                 }],
-                env: vec![
-                    ("CFG_PRESET".to_owned(), "dev".to_owned()),
-                    (
-                        "SIDECHAIN_BLOCK_BENEFICIARY".to_owned(),
-                        "04bcf7ad3be7a5c790460be82a713af570f22e0f801f6659ab8e84a52be6969e"
-                            .to_owned(),
-                    ),
-                ],
+                env: {
+                    let mut e = vec![
+                        ("CFG_PRESET".to_owned(), "dev".to_owned()),
+                        (
+                            "SIDECHAIN_BLOCK_BENEFICIARY".to_owned(),
+                            "04bcf7ad3be7a5c790460be82a713af570f22e0f801f6659ab8e84a52be6969e"
+                                .to_owned(),
+                        ),
+                    ];
+                    e.extend(overrides.extra_env.node.iter().cloned());
+                    e
+                },
                 depends_on: vec![],
                 readiness: ReadinessSignal::HttpHealth("http://127.0.0.1:9944/health".to_owned()),
             },
@@ -223,39 +242,43 @@ pub fn default_spec_with_overrides(overrides: &SpecOverrides) -> HarnessSpec {
                     host: 8088,
                     container: 8088,
                 }],
-                env: vec![
-                    (
-                        "APP__APPLICATION__NETWORK_ID".to_owned(),
-                        "undeployed".to_owned(),
-                    ),
-                    (
-                        "APP__INFRA__NODE__URL".to_owned(),
-                        "ws://node:9944".to_owned(),
-                    ),
-                    (
-                        "APP__INFRA__STORAGE__PASSWORD".to_owned(),
-                        "indexer".to_owned(),
-                    ),
-                    (
-                        "APP__INFRA__PUB_SUB__PASSWORD".to_owned(),
-                        "indexer".to_owned(),
-                    ),
-                    (
-                        "APP__INFRA__LEDGER_STATE_STORAGE__PASSWORD".to_owned(),
-                        "indexer".to_owned(),
-                    ),
-                    (
-                        "APP__INFRA__SECRET".to_owned(),
-                        "303132333435363738393031323334353637383930313233343536373839303132"
-                            .to_owned(),
-                    ),
-                    (
-                        "RUST_LOG".to_owned(),
-                        "indexer=info,chain_indexer=info,indexer_api=info,wallet_indexer=info,\
-                         indexer_common=info,fastrace_opentelemetry=off,info"
-                            .to_owned(),
-                    ),
-                ],
+                env: {
+                    let mut e = vec![
+                        (
+                            "APP__APPLICATION__NETWORK_ID".to_owned(),
+                            "undeployed".to_owned(),
+                        ),
+                        (
+                            "APP__INFRA__NODE__URL".to_owned(),
+                            "ws://node:9944".to_owned(),
+                        ),
+                        (
+                            "APP__INFRA__STORAGE__PASSWORD".to_owned(),
+                            "indexer".to_owned(),
+                        ),
+                        (
+                            "APP__INFRA__PUB_SUB__PASSWORD".to_owned(),
+                            "indexer".to_owned(),
+                        ),
+                        (
+                            "APP__INFRA__LEDGER_STATE_STORAGE__PASSWORD".to_owned(),
+                            "indexer".to_owned(),
+                        ),
+                        (
+                            "APP__INFRA__SECRET".to_owned(),
+                            "303132333435363738393031323334353637383930313233343536373839303132"
+                                .to_owned(),
+                        ),
+                        (
+                            "RUST_LOG".to_owned(),
+                            "indexer=info,chain_indexer=info,indexer_api=info,wallet_indexer=info,\
+                             indexer_common=info,fastrace_opentelemetry=off,info"
+                                .to_owned(),
+                        ),
+                    ];
+                    e.extend(overrides.extra_env.indexer.iter().cloned());
+                    e
+                },
                 depends_on: vec!["node"],
                 readiness: ReadinessSignal::LogPattern("starting indexing".to_owned()),
             },
@@ -269,7 +292,11 @@ pub fn default_spec_with_overrides(overrides: &SpecOverrides) -> HarnessSpec {
                     host: 6300,
                     container: 6300,
                 }],
-                env: vec![("RUST_BACKTRACE".to_owned(), "full".to_owned())],
+                env: {
+                    let mut e = vec![("RUST_BACKTRACE".to_owned(), "full".to_owned())];
+                    e.extend(overrides.extra_env.proof_server.iter().cloned());
+                    e
+                },
                 depends_on: vec![],
                 readiness: ReadinessSignal::LogPattern(
                     "Actix runtime found; starting in Actix runtime".to_owned(),

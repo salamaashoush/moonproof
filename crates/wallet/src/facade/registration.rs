@@ -181,6 +181,18 @@ where
         rng,
     )?;
     let tx = build_dust_transaction(signed_intent, PRIMARY_SEGMENT_ID, network_label);
+
+    // Book the chosen Night UTxOs (available -> pending) so a concurrent
+    // build that touches any of these UTxOs fails fast with UtxoNotFound
+    // instead of only at submission. Mirrors midnight-wallet PR #416
+    // (`unshielded.rotateUtxos`). Booking is the last step: any earlier
+    // failure leaves `state` untouched.
+    let mut unshielded = state.unshielded.clone();
+    for utxo in recipe.guaranteed_inputs.iter().chain(recipe.fallible_inputs.iter()) {
+        unshielded = unshielded.spend(utxo)?;
+    }
+    let state = state.with_unshielded(unshielded);
+
     Ok((
         SignedRegistrationRecipe {
             recipe: UnprovenTransactionRecipe { transaction: tx },
@@ -225,6 +237,18 @@ mod tests {
         )
     }
 
+    /// Build a facade seeded with `utxos` in the unshielded `available`
+    /// pool. Needed because `build_registration_recipe` now books
+    /// (available -> pending) at build time per midnight-wallet PR #416.
+    fn facade_with_night_utxos(
+        network: NetworkId,
+        utxos: &[UtxoWithMeta],
+    ) -> (FacadeState, DustSecretKey) {
+        let (f, dsk) = empty_facade(network);
+        let seeded = UnshieldedState::restore(utxos.iter().cloned(), Vec::<UtxoWithMeta>::new());
+        (f.with_unshielded(seeded), dsk)
+    }
+
     fn night_utxo(intent: u8, value: u128, owner: [u8; 32]) -> UtxoWithMeta {
         use crate::unshielded::{UnshieldedUtxo, UtxoId, UtxoMeta};
         use crate::TokenType;
@@ -263,15 +287,15 @@ mod tests {
     #[test]
     fn register_single_utxo_produces_signed_recipe() {
         let mut rng = StdRng::seed_from_u64(2);
-        let (f, dsk) = empty_facade(NetworkId::Undeployed);
         let sk = signing_key_from_bytes(&[0x77u8; 32]).unwrap();
         let vk = sk.verifying_key();
         let owner = {
             use midnight_coin_structure::coin::UserAddress;
             UserAddress::from(vk.clone()).0 .0
         };
-        let dust_pk = DustPublicKey::from(dsk);
         let utxos = vec![night_utxo(0x11, 500_000, owner)];
+        let (f, dsk) = facade_with_night_utxos(NetworkId::Undeployed, &utxos);
+        let dust_pk = DustPublicKey::from(dsk);
         let (signed, _) =
             build_registration_recipe(&mut rng, f, &utxos, dust_pk, &params(&sk, &vk)).unwrap();
 
@@ -297,7 +321,6 @@ mod tests {
     #[test]
     fn deregister_single_utxo_produces_none_dust_address() {
         let mut rng = StdRng::seed_from_u64(3);
-        let (f, _dsk) = empty_facade(NetworkId::Undeployed);
         let sk = signing_key_from_bytes(&[0x77u8; 32]).unwrap();
         let vk = sk.verifying_key();
         let owner = {
@@ -305,6 +328,7 @@ mod tests {
             UserAddress::from(vk.clone()).0 .0
         };
         let utxos = vec![night_utxo(0x22, 500_000, owner)];
+        let (f, _dsk) = facade_with_night_utxos(NetworkId::Undeployed, &utxos);
         let (signed, _) =
             build_deregistration_recipe(&mut rng, f, &utxos, &params(&sk, &vk)).unwrap();
 
@@ -346,19 +370,19 @@ mod tests {
     #[test]
     fn register_multiple_utxos_splits_into_guaranteed_plus_fallible() {
         let mut rng = StdRng::seed_from_u64(5);
-        let (f, dsk) = empty_facade(NetworkId::Undeployed);
         let sk = signing_key_from_bytes(&[0x77u8; 32]).unwrap();
         let vk = sk.verifying_key();
         let owner = {
             use midnight_coin_structure::coin::UserAddress;
             UserAddress::from(vk.clone()).0 .0
         };
-        let dust_pk = DustPublicKey::from(dsk);
         let utxos = vec![
             night_utxo(0x11, 100_000, owner),
             night_utxo(0x22, 500_000, owner),
             night_utxo(0x33, 300_000, owner),
         ];
+        let (f, dsk) = facade_with_night_utxos(NetworkId::Undeployed, &utxos);
+        let dust_pk = DustPublicKey::from(dsk);
         let (signed, _) =
             build_registration_recipe(&mut rng, f, &utxos, dust_pk, &params(&sk, &vk)).unwrap();
         match &signed.recipe.transaction {
@@ -384,15 +408,15 @@ mod tests {
     #[test]
     fn register_populates_unshielded_offer_signatures() {
         let mut rng = StdRng::seed_from_u64(6);
-        let (f, dsk) = empty_facade(NetworkId::Undeployed);
         let sk = signing_key_from_bytes(&[0x77u8; 32]).unwrap();
         let vk = sk.verifying_key();
         let owner = {
             use midnight_coin_structure::coin::UserAddress;
             UserAddress::from(vk.clone()).0 .0
         };
-        let dust_pk = DustPublicKey::from(dsk);
         let utxos = vec![night_utxo(0x11, 500_000, owner)];
+        let (f, dsk) = facade_with_night_utxos(NetworkId::Undeployed, &utxos);
+        let dust_pk = DustPublicKey::from(dsk);
         let (signed, _) =
             build_registration_recipe(&mut rng, f, &utxos, dust_pk, &params(&sk, &vk)).unwrap();
         match &signed.recipe.transaction {
@@ -419,5 +443,62 @@ mod tests {
             }
             Transaction::ClaimRewards(_) => panic!("expected Standard"),
         }
+    }
+
+    #[test]
+    fn register_books_night_utxos_into_pending() {
+        // Mirrors midnight-wallet PR #416: build-time booking moves
+        // chosen Night UTxOs from available to pending so a concurrent
+        // build that wants the same UTxO fails fast.
+        let mut rng = StdRng::seed_from_u64(7);
+        let sk = signing_key_from_bytes(&[0x77u8; 32]).unwrap();
+        let vk = sk.verifying_key();
+        let owner = {
+            use midnight_coin_structure::coin::UserAddress;
+            UserAddress::from(vk.clone()).0 .0
+        };
+        let utxos = vec![
+            night_utxo(0x11, 100_000, owner),
+            night_utxo(0x22, 500_000, owner),
+        ];
+        let (f, dsk) = facade_with_night_utxos(NetworkId::Undeployed, &utxos);
+        let dust_pk = DustPublicKey::from(dsk);
+
+        assert_eq!(f.unshielded.available_len(), 2);
+        assert_eq!(f.unshielded.pending_len(), 0);
+
+        let (_signed, after) =
+            build_registration_recipe(&mut rng, f, &utxos, dust_pk, &params(&sk, &vk)).unwrap();
+
+        assert_eq!(after.unshielded.available_len(), 0);
+        assert_eq!(after.unshielded.pending_len(), 2);
+    }
+
+    #[test]
+    fn register_second_build_for_same_utxos_fails_fast() {
+        // After a first build books the UTxOs, a concurrent second
+        // build against the *same* state must fail at build time, not
+        // submission. We model this by re-using the freshly-booked
+        // state as input to a second build call.
+        let mut rng = StdRng::seed_from_u64(8);
+        let sk = signing_key_from_bytes(&[0x77u8; 32]).unwrap();
+        let vk = sk.verifying_key();
+        let owner = {
+            use midnight_coin_structure::coin::UserAddress;
+            UserAddress::from(vk.clone()).0 .0
+        };
+        let utxos = vec![night_utxo(0x11, 500_000, owner)];
+        let (f, dsk) = facade_with_night_utxos(NetworkId::Undeployed, &utxos);
+        let dust_pk = DustPublicKey::from(dsk);
+
+        let (_first, after) =
+            build_registration_recipe(&mut rng, f, &utxos, dust_pk, &params(&sk, &vk)).unwrap();
+        let err =
+            build_registration_recipe(&mut rng, after, &utxos, dust_pk, &params(&sk, &vk))
+                .unwrap_err();
+        assert!(
+            matches!(err, WalletError::UtxoNotFound { .. }),
+            "expected UtxoNotFound, got {err:?}"
+        );
     }
 }

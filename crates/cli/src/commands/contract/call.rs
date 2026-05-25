@@ -93,7 +93,10 @@ async fn run_async(args: ContractCallArgs) -> Result<()> {
     }
 
     let network = chain::resolve_network(args.network.as_deref())?;
-    chain::assert_not_mainnet(&network)?;
+    moonproof_session::wallet::confirm::confirm_irreversible_op(
+        &network,
+        &format!("call circuit `{}` on mainnet", args.circuit),
+    )?;
 
     // Resolve contract address — either from --address or from cache.
     let address = match &args.address {

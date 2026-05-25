@@ -44,7 +44,10 @@ async fn run_async(args: DeployArgs, no_keychain: bool) -> Result<()> {
         .unwrap_or_else(|| std::env::current_dir().expect("current dir"));
 
     let network = chain::resolve_network(args.network.as_deref())?;
-    chain::assert_not_mainnet(&network)?;
+    moonproof_session::wallet::confirm::confirm_irreversible_op(
+        &network,
+        "deploy contract(s) on mainnet",
+    )?;
 
     let mut target_sections = resolve_targets(&cfg.merged.contracts, &args.contracts)?;
     if target_sections.is_empty() {

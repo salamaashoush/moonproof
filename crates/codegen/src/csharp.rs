@@ -354,6 +354,7 @@ pub(crate) fn descriptor_cs(d: &TypeDescriptor) -> String {
         | TypeDescriptor::Enum { name, .. }
         | TypeDescriptor::Alias { name, .. } => name.clone(),
         TypeDescriptor::Contract { .. } => "byte[]".into(),
+        TypeDescriptor::Unknown => "object".into(),
         TypeDescriptor::Cell { of } => descriptor_cs(of),
         TypeDescriptor::Counter => "System.Numerics.BigInteger".into(),
         TypeDescriptor::Map { key, value } => {

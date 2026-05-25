@@ -130,7 +130,6 @@ pub struct Block {
     pub protocol_version: i64,
     pub timestamp: i64,
     pub author: Option<String>,
-    pub zswap_merkle_tree_root: String,
     pub ledger_parameters: String,
     pub parent: Option<BlockRef>,
 }
@@ -143,7 +142,6 @@ impl From<RustBlock> for Block {
             protocol_version: b.protocol_version,
             timestamp: b.timestamp,
             author: b.author,
-            zswap_merkle_tree_root: b.zswap_merkle_tree_root,
             ledger_parameters: b.ledger_parameters,
             parent: b.parent.map(Into::into),
         }

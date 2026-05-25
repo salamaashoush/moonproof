@@ -451,6 +451,7 @@ pub(crate) fn descriptor_py(d: &TypeDescriptor) -> String {
         TypeDescriptor::Enum { name, .. } => name.clone(),
         TypeDescriptor::Alias { name, .. } => name.clone(),
         TypeDescriptor::Contract { .. } => "bytes".into(),
+        TypeDescriptor::Unknown => "Any".into(),
         TypeDescriptor::Cell { of } => descriptor_py(of),
         TypeDescriptor::Counter => "int".into(),
         TypeDescriptor::Map { key, value } => {

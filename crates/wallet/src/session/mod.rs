@@ -31,13 +31,16 @@ pub mod sync;
 
 pub use builder::WalletSessionBuilder;
 pub use connect::{connect_node, derive_wallet, WalletSession};
-pub use network::{assert_not_mainnet, network_id_for_chain_kind, NetworkConfig};
+pub use network::{network_id_for_chain_kind, NetworkConfig};
 pub use presets::{
-    all_presets, faucet_url, preset_by_name, DEFAULT_LOCAL_PROOF_SERVER, PRESET_NAMES,
+    all_presets, faucet_browser_url, faucet_url, preset_by_name, DEFAULT_LOCAL_PROOF_SERVER,
+    PRESET_NAMES,
 };
 pub use submit::{
-    build_engine_provider, submit_signed_recipe, submit_signed_recipe_with_backend, ttl_from,
-    wait_for_dust_balance, wait_for_native_balance, ProvingBackend, SubmissionOutcome,
-    TRANSACTION_TTL_SECS,
+    build_engine_provider, default_submission_stage, submit_signed_recipe,
+    submit_signed_recipe_with_backend, ttl_from, wait_for_dust_balance, wait_for_native_balance,
+    ProvingBackend, SubmissionOutcome, TRANSACTION_TTL_SECS,
 };
-pub use sync::{sync_wallet_fresh, sync_wallet_resumable, INDEXER_SYNC_TIMEOUT};
+pub use sync::{
+    resolve_indexer_sync_timeout, sync_wallet_fresh, sync_wallet_resumable, INDEXER_SYNC_TIMEOUT,
+};

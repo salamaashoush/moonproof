@@ -51,7 +51,7 @@ use moonproof_test_fixtures::{require_local_dev, LocalDevEndpoints};
 use moonproof_wallet::shielded::ShieldedState;
 use moonproof_wallet::{
     abstractions::NetworkId, fetch_chain_parameters, fold_dust_events, fold_unshielded_ticks,
-    DustState, FacadeState, FundedTestWallet, UnshieldedState,
+    DustState, FacadeState, Wallet, UnshieldedState,
 };
 use rand::RngCore;
 use url::Url;
@@ -80,7 +80,7 @@ struct Harness {
     block_ts: Timestamp,
     fee_balancing: FeeBalancingConfig,
     indexer_http: String,
-    sender: FundedTestWallet,
+    sender: Wallet,
     seed: u64,
 }
 
@@ -107,7 +107,7 @@ impl Harness {
     }
 
     async fn try_build(endpoints: &LocalDevEndpoints) -> std::result::Result<Self, &'static str> {
-        let sender = FundedTestWallet::genesis(NetworkId::Undeployed)
+        let sender = Wallet::genesis(NetworkId::Undeployed)
             .expect("derive genesis wallet from hex seed");
         let indexer_http = endpoints.indexer_graphql_url();
         let params = fetch_chain_parameters(&indexer_http)

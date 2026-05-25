@@ -13,13 +13,13 @@ use moonproof_keystore::format::KeystoreAddresses;
 
 use crate::abstractions::NetworkId;
 use crate::address::{ShieldedAddress, ShieldedCoinPublicKey, ShieldedEncryptionPublicKey};
-use crate::testing::FundedTestWallet;
+use crate::testing::Wallet;
 
 /// Derive the address bundle for a seed. `seed` is the 64-byte BIP39
 /// seed; the BIP44 derivation uses `account=0, index=0` for every
-/// role (the same scheme `FundedTestWallet` uses).
+/// role (the same scheme `Wallet` uses).
 pub fn derive_addresses(seed: &[u8], network: &NetworkId) -> Result<KeystoreAddresses> {
-    let wallet = FundedTestWallet::from_seed(seed, network.clone())
+    let wallet = Wallet::from_seed(seed, network.clone())
         .map_err(|e| anyhow::anyhow!("deriving wallet from seed: {e}"))?;
 
     let zswap_keys = wallet.zswap_secret_keys();

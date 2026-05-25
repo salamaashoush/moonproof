@@ -52,7 +52,10 @@ async fn run_async(args: ContractSubmitArgs) -> Result<()> {
     // works (or none, if a default is configured); we keep the unlock
     // pattern uniform with the rest of the contract subcommands.
     let network = chain::resolve_network(args.network.as_deref())?;
-    chain::assert_not_mainnet(&network)?;
+    moonproof_session::wallet::confirm::confirm_irreversible_op(
+        &network,
+        "submit raw transaction on mainnet",
+    )?;
     let ks_name = deploy::resolve_keystore_name(&cfg, args.keystore.as_deref())?;
     let unlocked = ks_unlock::unlock_keystore(&ks_name, false)?;
     let wallet =

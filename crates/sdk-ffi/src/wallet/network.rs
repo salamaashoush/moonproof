@@ -91,12 +91,20 @@ pub fn network_faucet_url(network_name: String) -> Option<String> {
     wallet_session::faucet_url(&network_name)
 }
 
-/// Refuse the operation when `network` is mainnet (or the preprod
-/// staging environment, which holds real funds). Wallet-level guard
-/// against accidental fund-loss-class commands.
+/// `true` iff `network` is the production main-net (real funds).
+/// Hosts surface their own confirmation prompts for mainnet
+/// operations; the wallet SDK no longer refuses them.
 #[uniffi::export]
-pub fn assert_not_mainnet(network: NetworkConfig) -> Result<(), WalletError> {
+pub fn network_is_mainnet(network: NetworkConfig) -> bool {
     let rust: RustNetworkConfig = network.into();
-    moonproof_wallet::session::assert_not_mainnet(&rust)
-        .map_err(|e| WalletError::Refused { details: e.to_string() })
+    rust.is_mainnet()
+}
+
+/// `true` iff `network` carries real-fund-class state — mainnet or the
+/// preprod staging promotion environment. Used by hosts to default to
+/// `Finalized` submission and to surface extra warnings.
+#[uniffi::export]
+pub fn network_is_fund_class(network: NetworkConfig) -> bool {
+    let rust: RustNetworkConfig = network.into();
+    rust.is_fund_class()
 }

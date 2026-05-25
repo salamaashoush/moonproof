@@ -47,7 +47,7 @@ pub const GENESIS_MINT_WALLET_SEED_HEX: &str =
 /// All fields are public so integration tests can mix and match as needed.
 /// The [`SecretKey`] and [`SigningKey`] zeroize on drop.
 #[derive(Debug, Clone)]
-pub struct FundedTestWallet {
+pub struct Wallet {
     /// BIP44 path `m/44'/2400'/0'/0/0` — the `NightExternal` secret.
     pub night_external_secret: SecretKey,
     /// [`SigningKey`] built from the raw 32 bytes of
@@ -80,7 +80,7 @@ pub struct FundedTestWallet {
     pub zswap_role_secret: SecretKey,
 }
 
-impl FundedTestWallet {
+impl Wallet {
     /// Derive the genesis mint wallet — BIP44 path `m/44'/2400'/0'/0/0`
     /// seeded from [`GENESIS_MINT_WALLET_SEED_HEX`].
     pub fn genesis(network: NetworkId) -> Result<Self> {
@@ -216,8 +216,8 @@ mod tests {
 
     #[test]
     fn genesis_wallet_derives_deterministically() {
-        let w1 = FundedTestWallet::genesis(NetworkId::Undeployed).unwrap();
-        let w2 = FundedTestWallet::genesis(NetworkId::Undeployed).unwrap();
+        let w1 = Wallet::genesis(NetworkId::Undeployed).unwrap();
+        let w2 = Wallet::genesis(NetworkId::Undeployed).unwrap();
         assert_eq!(
             w1.owner_bytes(),
             w2.owner_bytes(),
@@ -229,12 +229,12 @@ mod tests {
 
     #[test]
     fn from_hex_seed_accepts_0x_prefix() {
-        let unprefixed = FundedTestWallet::from_hex_seed(
+        let unprefixed = Wallet::from_hex_seed(
             "0000000000000000000000000000000000000000000000000000000000000002",
             NetworkId::Undeployed,
         )
         .unwrap();
-        let prefixed = FundedTestWallet::from_hex_seed(
+        let prefixed = Wallet::from_hex_seed(
             "0x0000000000000000000000000000000000000000000000000000000000000002",
             NetworkId::Undeployed,
         )
@@ -244,7 +244,7 @@ mod tests {
 
     #[test]
     fn from_hex_seed_rejects_non_hex() {
-        let err = FundedTestWallet::from_hex_seed("not-hex", NetworkId::Undeployed).unwrap_err();
+        let err = Wallet::from_hex_seed("not-hex", NetworkId::Undeployed).unwrap_err();
         assert!(
             matches!(err, WalletError::InvalidSeed(_)),
             "expected InvalidSeed, got {err:?}"
@@ -266,7 +266,7 @@ mod tests {
         // `repr()` and the e2e mint flow showed `relevant=0`.
         use midnight_serialize::Deserializable;
 
-        let wallet = FundedTestWallet::genesis(NetworkId::Undeployed).unwrap();
+        let wallet = Wallet::genesis(NetworkId::Undeployed).unwrap();
         let viewing_key = wallet.viewing_key_bech32m().unwrap();
 
         // Mirror the indexer's parse: bech32m → bytes → SecretKey.
@@ -292,12 +292,12 @@ mod tests {
 
     #[test]
     fn distinct_seeds_derive_distinct_addresses() {
-        let a = FundedTestWallet::from_hex_seed(
+        let a = Wallet::from_hex_seed(
             "0000000000000000000000000000000000000000000000000000000000000001",
             NetworkId::Undeployed,
         )
         .unwrap();
-        let b = FundedTestWallet::from_hex_seed(
+        let b = Wallet::from_hex_seed(
             "0000000000000000000000000000000000000000000000000000000000000002",
             NetworkId::Undeployed,
         )
@@ -308,8 +308,8 @@ mod tests {
 
     #[test]
     fn bech32_address_uses_the_selected_network_hrp() {
-        let undeployed = FundedTestWallet::genesis(NetworkId::Undeployed).unwrap();
-        let testnet = FundedTestWallet::genesis(NetworkId::TestNet).unwrap();
+        let undeployed = Wallet::genesis(NetworkId::Undeployed).unwrap();
+        let testnet = Wallet::genesis(NetworkId::TestNet).unwrap();
         // Same owner bytes; different HRP — so the bech32 strings MUST differ.
         assert_eq!(undeployed.owner_bytes(), testnet.owner_bytes());
         assert_ne!(
@@ -323,8 +323,8 @@ mod tests {
         // Same seed → same coin & encryption public keys. Load-bearing:
         // shielded-side integration tests rely on the derived public keys
         // staying stable so the indexer can match what the wallet expects.
-        let w1 = FundedTestWallet::genesis(NetworkId::Undeployed).unwrap();
-        let w2 = FundedTestWallet::genesis(NetworkId::Undeployed).unwrap();
+        let w1 = Wallet::genesis(NetworkId::Undeployed).unwrap();
+        let w2 = Wallet::genesis(NetworkId::Undeployed).unwrap();
         let k1 = w1.zswap_secret_keys();
         let k2 = w2.zswap_secret_keys();
         assert_eq!(k1.coin_public_key(), k2.coin_public_key());
@@ -338,7 +338,7 @@ mod tests {
         // `midnight:csk`-domain hash before producing the coin secret key,
         // so even if the BIP44 outputs ever coincided, the final coin PK
         // should differ from the raw NightExternal 32-byte secret.
-        let w = FundedTestWallet::genesis(NetworkId::Undeployed).unwrap();
+        let w = Wallet::genesis(NetworkId::Undeployed).unwrap();
         let zswap = w.zswap_secret_keys();
         let coin_pk_bytes = zswap.coin_public_key().0 .0;
         let night_bytes: &[u8; 32] = w.night_external_secret.as_bytes();
@@ -350,12 +350,12 @@ mod tests {
 
     #[test]
     fn distinct_seeds_derive_distinct_zswap_keys() {
-        let a = FundedTestWallet::from_hex_seed(
+        let a = Wallet::from_hex_seed(
             "0000000000000000000000000000000000000000000000000000000000000001",
             NetworkId::Undeployed,
         )
         .unwrap();
-        let b = FundedTestWallet::from_hex_seed(
+        let b = Wallet::from_hex_seed(
             "0000000000000000000000000000000000000000000000000000000000000002",
             NetworkId::Undeployed,
         )
@@ -376,9 +376,9 @@ mod tests {
         // re-derive addresses under a new NetworkId without
         // touching the underlying keys.
         let seed = [7u8; 32];
-        let undeployed = FundedTestWallet::from_seed(&seed, NetworkId::Undeployed).unwrap();
-        let preview = FundedTestWallet::from_seed(&seed, NetworkId::Preview).unwrap();
-        let preprod = FundedTestWallet::from_seed(&seed, NetworkId::PreProd).unwrap();
+        let undeployed = Wallet::from_seed(&seed, NetworkId::Undeployed).unwrap();
+        let preview = Wallet::from_seed(&seed, NetworkId::Preview).unwrap();
+        let preprod = Wallet::from_seed(&seed, NetworkId::PreProd).unwrap();
 
         // Identity (network-INDEPENDENT) — same on every network.
         assert_eq!(undeployed.owner_bytes(), preview.owner_bytes());
@@ -408,7 +408,7 @@ mod tests {
         // every transaction-signing flow. If the genesis wallet derives a
         // key that doesn't round-trip, every downstream test silently
         // signs with the wrong key.
-        let wallet = FundedTestWallet::genesis(NetworkId::Undeployed).unwrap();
+        let wallet = Wallet::genesis(NetworkId::Undeployed).unwrap();
         let re_derived = signing_key_from_bytes(wallet.night_external_secret.as_bytes()).unwrap();
         assert_eq!(
             re_derived.verifying_key(),

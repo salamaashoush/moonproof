@@ -19,14 +19,12 @@ use super::paths;
 
 /// The compactc fork moonproof targets by default — the patched build
 /// that emits `runtime-ir.cbor` next to the existing artifacts.
-pub const DEFAULT_FORK_VERSION: &str = "0.31.101-runtime-ir.1";
+pub const DEFAULT_FORK_VERSION: &str = "0.31.103-runtime-ir.1";
 
 const TARGET_TRIPLE: &str = if cfg!(target_os = "linux") && cfg!(target_arch = "x86_64") {
     "x86_64-unknown-linux-musl"
 } else if cfg!(target_os = "linux") && cfg!(target_arch = "aarch64") {
     "aarch64-unknown-linux-musl"
-} else if cfg!(target_os = "macos") && cfg!(target_arch = "x86_64") {
-    "x86_64-apple-darwin"
 } else if cfg!(target_os = "macos") && cfg!(target_arch = "aarch64") {
     "aarch64-apple-darwin"
 } else if cfg!(target_os = "windows") && cfg!(target_arch = "x86_64") {
@@ -83,7 +81,6 @@ fn default_release_url(version: &str) -> String {
     let asset = match TARGET_TRIPLE {
         "x86_64-unknown-linux-musl" => "compactc-payload-x86_64-linux.tar.gz",
         "aarch64-unknown-linux-musl" => "compactc-payload-aarch64-linux.tar.gz",
-        "x86_64-apple-darwin" => "compactc-payload-x86_64-macos.tar.gz",
         "aarch64-apple-darwin" => "compactc-payload-aarch64-macos.tar.gz",
         _ => "compactc-payload-x86_64-linux.tar.gz",
     };
@@ -213,9 +210,9 @@ mod tests {
 
     #[test]
     fn default_release_url_format() {
-        let url = default_release_url("0.31.101-runtime-ir.1");
+        let url = default_release_url("0.31.103-runtime-ir.1");
         assert!(url.contains("salamaashoush/compact"));
-        assert!(url.contains("compactc-v0.31.101-runtime-ir.1"));
+        assert!(url.contains("compactc-v0.31.103-runtime-ir.1"));
         assert!(
             url.ends_with(".tar.gz"),
             "URL must point at a tarball: {url}"

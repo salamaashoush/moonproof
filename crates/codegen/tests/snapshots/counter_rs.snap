@@ -6,7 +6,14 @@ source: crates/codegen/tests/golden.rs
 ///compiler-version: 0.31.101  language-version: 0.23.101  runtime-version: 0.16.0
 ///schema-version: 1  ir_sha256: 0b596115dd987244952a56b590f2f90e5fd4dde93bd12301142a93762e7caa13
 ///Do not edit by hand. Re-run `moonproof codegen` after compactc.
-#[allow(clippy::all, clippy::pedantic, non_snake_case, non_camel_case_types, dead_code)]
+#[allow(
+    clippy::all,
+    clippy::pedantic,
+    non_snake_case,
+    non_camel_case_types,
+    dead_code,
+    unused_imports
+)]
 mod counter_impl {
     use ::moonproof_runtime::IrExecutable;
     use ::moonproof_runtime::types::{CircuitId, VerifierKey};
@@ -203,6 +210,13 @@ mod counter_impl {
     ///Constructor arguments — this contract takes none.
     #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
     pub struct CounterArgs;
+    ///Encodes the (empty) constructor args as the runtime-IR payload `IrExecutable::initialize` consumes. Always `RuntimeValue::Null` for unit args.
+    impl ::std::convert::From<CounterArgs>
+    for ::moonproof_runtime::runtime_ir::RuntimeValue {
+        fn from(_: CounterArgs) -> Self {
+            ::moonproof_runtime::runtime_ir::RuntimeValue::Null
+        }
+    }
     ///Private-state type for the `counter` contract.  This contract declares no witnesses, so the private state is unit.
     pub type CounterPrivateState = ();
     ///Host-supplied witness callback for the `counter` contract.  Implementors implement [`moonproof_runtime::witnesses::Witnesses`]; this trait is a thin marker that scopes the implementation to one contract.  Witness-having contracts must supply a real impl; witness-free contracts can use [`DefaultCounterWitnesses`].
@@ -462,6 +476,56 @@ mod counter_impl {
     ) -> CounterLedger<'a, W> {
         CounterLedger { state, executable }
     }
+    impl ::moonproof_test::Contract for Counter<DefaultCounterWitnesses> {
+        type Witnesses = DefaultCounterWitnesses;
+        type ConstructorArgs = CounterArgs;
+        type Ledger<'a> = CounterLedger<'a, DefaultCounterWitnesses>;
+        const NAME: &'static str = "counter";
+        const PROVABLE_CIRCUITS: &'static [&'static str] = PROVABLE_CIRCUITS;
+        fn build_executable() -> ::moonproof_test::Result<
+            ::std::sync::Arc<::moonproof_test::ir::IrExecutable<Self::Witnesses>>,
+        > {
+            let contract = Counter::new(DefaultCounterWitnesses)
+                .map_err(|e| ::moonproof_test::TestError::BuildExecutable {
+                    contract: "counter",
+                    source: ::anyhow::anyhow!("{e}"),
+                })?;
+            Ok(contract.executable().clone())
+        }
+        fn build_executable_with_witnesses(
+            w: Self::Witnesses,
+        ) -> ::moonproof_test::Result<
+            ::std::sync::Arc<::moonproof_test::ir::IrExecutable<Self::Witnesses>>,
+        > {
+            let contract = Counter::new(w)
+                .map_err(|e| ::moonproof_test::TestError::BuildExecutable {
+                    contract: "counter",
+                    source: ::anyhow::anyhow!("{e}"),
+                })?;
+            Ok(contract.executable().clone())
+        }
+        fn ctor_args_to_runtime_value(
+            args: Self::ConstructorArgs,
+        ) -> ::moonproof_test::ir::RuntimeValue {
+            <::moonproof_test::ir::RuntimeValue as ::std::convert::From<
+                Self::ConstructorArgs,
+            >>::from(args)
+        }
+        fn ledger<'a>(
+            state: &'a ::moonproof_test::chain::ContractState<
+                ::moonproof_test::chain::InMemoryDB,
+            >,
+            executable: ::std::sync::Arc<
+                ::moonproof_test::ir::IrExecutable<Self::Witnesses>,
+            >,
+        ) -> Self::Ledger<'a> {
+            ledger(state, executable)
+        }
+    }
+    ::moonproof_test::impl_calls!(
+        CounterCalls for Counter < DefaultCounterWitnesses >, [increment(self) -> () =>
+        "increment"]
+    );
 }
 #[allow(unused_imports)]
 pub use counter_impl::*;

@@ -174,7 +174,6 @@ impl PublicDataProvider for HttpIndexerClient {
             protocol_version: b.protocol_version,
             timestamp: b.timestamp,
             author: b.author,
-            zswap_merkle_tree_root: b.zswap_merkle_tree_root,
             ledger_parameters: b.ledger_parameters,
             parent: b.parent.map(|p| BlockRef {
                 hash: p.hash,

@@ -5,7 +5,6 @@ query BlockQuery($offset: BlockOffset) {
     protocolVersion
     timestamp
     author
-    zswapMerkleTreeRoot
     ledgerParameters
     parent {
       hash

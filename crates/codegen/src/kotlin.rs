@@ -394,6 +394,7 @@ pub(crate) fn descriptor_kt(d: &TypeDescriptor) -> String {
         TypeDescriptor::Enum { name, .. } => name.clone(),
         TypeDescriptor::Alias { name, .. } => name.clone(),
         TypeDescriptor::Contract { .. } => "ByteArray".into(),
+        TypeDescriptor::Unknown => "Any".into(),
         TypeDescriptor::Cell { of } => descriptor_kt(of),
         TypeDescriptor::Counter => "Long".into(),
         TypeDescriptor::Map { key, value } => {

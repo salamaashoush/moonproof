@@ -174,6 +174,11 @@ pub struct RuntimeIr {
 pub enum TypeDescriptor {
     Boolean,
     Field,
+    /// Element type of an empty vector literal (`[]`). The compact
+    /// fork emits `{"type-name": "Unknown"}` here, mirroring the
+    /// TypeScript emitter's `format-type`. Never reaches the
+    /// `descriptors` map — only appears inline in circuit bodies.
+    Unknown,
     Uint {
         maxval: IntLit,
         #[serde(default, rename = "alignment-bytes")]
@@ -264,10 +269,90 @@ pub struct ContractCircuitSig {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LedgerField {
     pub name: String,
-    pub index: u32,
+    /// Field index in the on-chain ledger layout. Older compactc
+    /// emits a scalar (`0`); newer compactc emits a path-style array
+    /// (`[0, 2]`) for nested module layouts. Stored as a `Vec<u32>`
+    /// either way — single-element vec for the scalar form. The
+    /// runtime currently only consumes the leaf via
+    /// [`Self::leaf_index`]; the rest of the path is preserved for
+    /// future codegen / inspect tooling.
+    ///
+    /// Wire-format preservation: a single-element vec serializes back
+    /// as a scalar so round-tripping through ciborium produces
+    /// byte-identical CBOR for the older single-int shape (matters
+    /// for `ir_sha256` stability in codegen-emitted headers).
+    #[serde(
+        deserialize_with = "deserialize_field_index",
+        serialize_with = "serialize_field_index"
+    )]
+    pub index: Vec<u32>,
     pub exported: bool,
     #[serde(flatten)]
     pub storage: Storage,
+}
+
+impl LedgerField {
+    /// Leaf index in the flat on-chain layout — equivalent to the old
+    /// scalar `index` field.
+    #[must_use]
+    pub fn leaf_index(&self) -> u32 {
+        self.index.last().copied().unwrap_or(0)
+    }
+}
+
+fn serialize_field_index<S>(v: &[u32], s: S) -> Result<S::Ok, S::Error>
+where
+    S: serde::Serializer,
+{
+    use serde::ser::SerializeSeq;
+    if v.len() == 1 {
+        s.serialize_u32(v[0])
+    } else {
+        let mut seq = s.serialize_seq(Some(v.len()))?;
+        for n in v {
+            seq.serialize_element(n)?;
+        }
+        seq.end()
+    }
+}
+
+fn deserialize_field_index<'de, D>(d: D) -> Result<Vec<u32>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    use serde::de::{self, Error, SeqAccess, Visitor};
+    use std::fmt;
+
+    struct V;
+    impl<'de> Visitor<'de> for V {
+        type Value = Vec<u32>;
+        fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+            f.write_str("a non-negative integer or an array of non-negative integers")
+        }
+        fn visit_u64<E: Error>(self, v: u64) -> Result<Vec<u32>, E> {
+            u32::try_from(v)
+                .map(|n| vec![n])
+                .map_err(|_| Error::custom(format!("ledger field index {v} exceeds u32::MAX")))
+        }
+        fn visit_i64<E: Error>(self, v: i64) -> Result<Vec<u32>, E> {
+            u32::try_from(v)
+                .map(|n| vec![n])
+                .map_err(|_| Error::custom(format!("ledger field index {v} not in u32 range")))
+        }
+        fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Vec<u32>, A::Error> {
+            let mut out: Vec<u32> = Vec::new();
+            while let Some(elem) = seq.next_element::<i64>()? {
+                let n = u32::try_from(elem).map_err(|_| {
+                    de::Error::custom(format!(
+                        "ledger field index path entry {elem} not in u32 range"
+                    ))
+                })?;
+                out.push(n);
+            }
+            Ok(out)
+        }
+    }
+    d.deserialize_any(V)
 }
 
 /// Storage shape of a ledger field. Discriminated on a `"storage"`

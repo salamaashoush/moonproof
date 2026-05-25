@@ -6,7 +6,14 @@ source: crates/codegen/tests/golden.rs
 ///compiler-version: 0.31.101  language-version: 0.23.101  runtime-version: 0.16.0
 ///schema-version: 1  ir_sha256: 6d630acbfcc229e8acda84a788ce33350fc212c313d53ad4b895531e3c37b381
 ///Do not edit by hand. Re-run `moonproof codegen` after compactc.
-#[allow(clippy::all, clippy::pedantic, non_snake_case, non_camel_case_types, dead_code)]
+#[allow(
+    clippy::all,
+    clippy::pedantic,
+    non_snake_case,
+    non_camel_case_types,
+    dead_code,
+    unused_imports
+)]
 mod mint_impl {
     use ::moonproof_runtime::IrExecutable;
     use ::moonproof_runtime::types::{CircuitId, VerifierKey};
@@ -615,6 +622,13 @@ mod mint_impl {
     ///Constructor arguments — this contract takes none.
     #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
     pub struct MintArgs;
+    ///Encodes the (empty) constructor args as the runtime-IR payload `IrExecutable::initialize` consumes. Always `RuntimeValue::Null` for unit args.
+    impl ::std::convert::From<MintArgs>
+    for ::moonproof_runtime::runtime_ir::RuntimeValue {
+        fn from(_: MintArgs) -> Self {
+            ::moonproof_runtime::runtime_ir::RuntimeValue::Null
+        }
+    }
     ///Private-state type for the `mint` contract.  This contract declares no witnesses, so the private state is unit.
     pub type MintPrivateState = ();
     ///Host-supplied witness callback for the `mint` contract.  Implementors implement [`moonproof_runtime::witnesses::Witnesses`]; this trait is a thin marker that scopes the implementation to one contract.  Witness-having contracts must supply a real impl; witness-free contracts can use [`DefaultMintWitnesses`].
@@ -858,6 +872,57 @@ mod mint_impl {
     ) -> MintLedger<'a, W> {
         MintLedger { state, executable }
     }
+    impl ::moonproof_test::Contract for Mint<DefaultMintWitnesses> {
+        type Witnesses = DefaultMintWitnesses;
+        type ConstructorArgs = MintArgs;
+        type Ledger<'a> = MintLedger<'a, DefaultMintWitnesses>;
+        const NAME: &'static str = "mint";
+        const PROVABLE_CIRCUITS: &'static [&'static str] = PROVABLE_CIRCUITS;
+        fn build_executable() -> ::moonproof_test::Result<
+            ::std::sync::Arc<::moonproof_test::ir::IrExecutable<Self::Witnesses>>,
+        > {
+            let contract = Mint::new(DefaultMintWitnesses)
+                .map_err(|e| ::moonproof_test::TestError::BuildExecutable {
+                    contract: "mint",
+                    source: ::anyhow::anyhow!("{e}"),
+                })?;
+            Ok(contract.executable().clone())
+        }
+        fn build_executable_with_witnesses(
+            w: Self::Witnesses,
+        ) -> ::moonproof_test::Result<
+            ::std::sync::Arc<::moonproof_test::ir::IrExecutable<Self::Witnesses>>,
+        > {
+            let contract = Mint::new(w)
+                .map_err(|e| ::moonproof_test::TestError::BuildExecutable {
+                    contract: "mint",
+                    source: ::anyhow::anyhow!("{e}"),
+                })?;
+            Ok(contract.executable().clone())
+        }
+        fn ctor_args_to_runtime_value(
+            args: Self::ConstructorArgs,
+        ) -> ::moonproof_test::ir::RuntimeValue {
+            <::moonproof_test::ir::RuntimeValue as ::std::convert::From<
+                Self::ConstructorArgs,
+            >>::from(args)
+        }
+        fn ledger<'a>(
+            state: &'a ::moonproof_test::chain::ContractState<
+                ::moonproof_test::chain::InMemoryDB,
+            >,
+            executable: ::std::sync::Arc<
+                ::moonproof_test::ir::IrExecutable<Self::Witnesses>,
+            >,
+        ) -> Self::Ledger<'a> {
+            ledger(state, executable)
+        }
+    }
+    ::moonproof_test::impl_calls!(
+        MintCalls for Mint < DefaultMintWitnesses >, [mint(self, domain_sep : [u8; 32],
+        value : u64, nonce : [u8; 32], recipient : types::ZswapCoinPublicKey) -> () =>
+        "mint"]
+    );
 }
 #[allow(unused_imports)]
 pub use mint_impl::*;

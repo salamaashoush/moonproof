@@ -367,6 +367,7 @@ fn build_inspect<'js>(ctx: &Ctx<'js>) -> Result<Function<'js>> {
             TypeDescriptor::Enum { name, .. } => format!("Enum<{name}>"),
             TypeDescriptor::Alias { name, .. } => format!("Alias<{name}>"),
             TypeDescriptor::Contract { name, .. } => format!("Contract<{name}>"),
+            TypeDescriptor::Unknown => "Unknown".into(),
         }
     }
 

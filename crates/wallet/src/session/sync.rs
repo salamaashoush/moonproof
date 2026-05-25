@@ -25,16 +25,45 @@ use crate::facade::{
     fetch_chain_parameters, fold_dust_events, fold_shielded_ticks, fold_unshielded_ticks,
     FacadeState,
 };
+use crate::runtime::ExponentialBackoff;
 use crate::shielded::ShieldedState;
-use crate::testing::FundedTestWallet;
+use crate::testing::Wallet;
 use crate::{DustState, UnshieldedState};
 
 use super::connect::WalletSession;
 
-/// Hard ceiling for the entire sync iteration. Acts as a safety
-/// belt for non-poll callers (CLI's one-shot `wallet balance`) so a
-/// totally unresponsive indexer can't pin a process.
+/// Hard ceiling for poll-based wait helpers (`wait_for_*_balance`).
+/// Acts as a safety belt for non-poll callers so a totally
+/// unresponsive indexer can't pin a process.
+///
+/// 60 s suits local-dev. Public networks override via
+/// [`resolve_indexer_sync_timeout`] (env var
+/// `MOONPROOF_INDEXER_SYNC_TIMEOUT_SECS`).
 pub const INDEXER_SYNC_TIMEOUT: StdDuration = StdDuration::from_secs(60);
+
+/// Resolve the indexer sync ceiling for `network`. Honors the env var
+/// `MOONPROOF_INDEXER_SYNC_TIMEOUT_SECS` first; otherwise picks a
+/// network-aware default:
+///
+/// - local-dev (Undeployed): 60 s — fast, shallow history.
+/// - preview / preprod: 300 s — public networks with months of
+///   history and slower indexer aggregation under load.
+/// - mainnet: 600 s — same logic, with extra headroom because the
+///   stakes don't allow a balance check to silently truncate.
+#[must_use]
+pub fn resolve_indexer_sync_timeout(network: &super::network::NetworkConfig) -> StdDuration {
+    if let Ok(s) = std::env::var("MOONPROOF_INDEXER_SYNC_TIMEOUT_SECS") {
+        if let Ok(secs) = s.parse::<u64>() {
+            return StdDuration::from_secs(secs);
+        }
+    }
+    use crate::abstractions::NetworkId;
+    match &network.network_id {
+        NetworkId::Undeployed => StdDuration::from_secs(60),
+        NetworkId::MainNet => StdDuration::from_secs(600),
+        _ => StdDuration::from_secs(300),
+    }
+}
 
 /// Per-message idle timeout for drain loops. Mirrors midnight-wallet's
 /// streaming-fold model: indexer streams events live, idle = caught
@@ -42,6 +71,14 @@ pub const INDEXER_SYNC_TIMEOUT: StdDuration = StdDuration::from_secs(60);
 /// iteration; loose enough that a slow first event doesn't get
 /// mistaken for "done".
 const DRAIN_IDLE_TIMEOUT: StdDuration = StdDuration::from_secs(2);
+
+/// Maximum consecutive reconnect attempts before a drain gives up and
+/// surfaces an error to the caller. Each attempt re-opens the
+/// subscription at the last-confirmed watermark, so under transient
+/// indexer flakiness this caps total stall time to roughly
+/// `MAX_RECONNECTS * MAX_BACKOFF` (~5 * 30 s = 2.5 min) without losing
+/// progress already folded into the facade.
+const MAX_RECONNECTS: u32 = 5;
 
 /// Sync without touching any disk store — every call replays from
 /// genesis. Convenience wrapper around [`sync_wallet_resumable`] with
@@ -155,7 +192,7 @@ pub async fn sync_wallet_resumable(
 /// sync timeout fires.
 async fn drain_shielded_from(
     indexer_http: &str,
-    wallet: &FundedTestWallet,
+    wallet: &Wallet,
     start_index: i64,
 ) -> Result<Vec<ShieldedTxRaw>> {
     let viewing_key = wallet
@@ -167,58 +204,103 @@ async fn drain_shielded_from(
         .connect(&viewing_key, None)
         .await
         .map_err(|e| anyhow!("indexer rejected viewing key: {e}"))?;
-    let mut sub = subscribe_shielded_transactions(indexer_http, &session_id, Some(start_index))
-        .await
-        .map_err(|e| anyhow!("subscribe to shieldedTransactions: {e}"))?;
     let resume = start_index > 0;
     let mut out: Vec<ShieldedTxRaw> = Vec::new();
     let debug = std::env::var("MOONPROOF_SHIELDED_SYNC_DEBUG")
         .ok()
         .as_deref()
         == Some("1");
-    loop {
-        // Idle exit: midnight-wallet's streaming-fold equivalent.
-        // No global deadline — if the indexer keeps pushing
-        // events, keep folding. Idle silence = caught up.
-        match tokio::time::timeout(DRAIN_IDLE_TIMEOUT, sub.next()).await {
-            Err(_) => break,
-            Ok(None) => break,
-            Ok(Some(Err(e))) => return Err(anyhow!("shielded subscription error: {e:?}")),
-            Ok(Some(Ok(tick))) => {
-                if debug {
-                    eprintln!(
-                        "  shielded-tick progress={} tx_hash={:?} end_index={:?} highest_zswap={:?} highest_relevant={:?} highest_checked={:?} events={}",
-                        tick.is_progress(),
-                        tick.transaction_hash,
-                        tick.zswap_end_index,
-                        tick.highest_zswap_end_index,
-                        tick.highest_relevant_zswap_end_index,
-                        tick.highest_checked_zswap_end_index,
-                        tick.zswap_ledger_events.len(),
-                    );
-                }
-                let is_progress = tick.is_progress();
-                let highest_relevant = tick.highest_relevant_zswap_end_index.unwrap_or(0);
-                out.push(tick);
-                if !is_progress {
-                    // Exit as soon as we've folded the last
-                    // relevant tx — without this, we'd wait for
-                    // the next heartbeat progress tick (~30s on
-                    // local-dev) to confirm "caught up".
-                    let seen_relevant =
-                        out.iter().filter(|t| !t.is_progress()).count() as i64;
-                    if highest_relevant > 0 && seen_relevant >= highest_relevant {
-                        break;
+
+    // Reconnect-aware watermark — `end_index` of the highest tick we
+    // have already folded. On WebSocket drop we re-open the
+    // subscription with `cursor + 1` so no fold work is lost.
+    let mut cursor: i64 = start_index.max(0).saturating_sub(1);
+    let mut backoff = ExponentialBackoff::new();
+    let mut reconnects: u32 = 0;
+
+    'outer: loop {
+        let resume_idx = (cursor + 1).max(start_index);
+        let mut sub =
+            match subscribe_shielded_transactions(indexer_http, &session_id, Some(resume_idx))
+                .await
+            {
+                Ok(s) => s,
+                Err(e) => {
+                    if reconnects >= MAX_RECONNECTS {
+                        return Err(anyhow!(
+                            "shielded subscription failed to (re)open after {MAX_RECONNECTS} \
+                             attempts: {e}"
+                        ));
                     }
+                    reconnects += 1;
+                    let wait = backoff.next_delay();
+                    tracing::warn!(
+                        attempt = reconnects,
+                        delay_ms = wait.as_millis(),
+                        "shielded subscription open failed: {e}; retrying after backoff"
+                    );
+                    tokio::time::sleep(wait).await;
                     continue;
                 }
-                if resume {
-                    break;
+            };
+
+        loop {
+            match tokio::time::timeout(DRAIN_IDLE_TIMEOUT, sub.next()).await {
+                Err(_) => break 'outer,
+                Ok(None) => break 'outer,
+                Ok(Some(Err(e))) => {
+                    if reconnects >= MAX_RECONNECTS {
+                        return Err(anyhow!(
+                            "shielded subscription dropped after {MAX_RECONNECTS} reconnect \
+                             attempts: {e:?}"
+                        ));
+                    }
+                    reconnects += 1;
+                    let wait = backoff.next_delay();
+                    tracing::warn!(
+                        attempt = reconnects,
+                        delay_ms = wait.as_millis(),
+                        "shielded subscription dropped at cursor={cursor}: {e:?}; reconnecting"
+                    );
+                    tokio::time::sleep(wait).await;
+                    continue 'outer;
                 }
-                let seen_relevant = out.iter().filter(|t| !t.is_progress()).count() as i64;
-                let zero_relevant = highest_relevant == 0;
-                if zero_relevant || seen_relevant >= highest_relevant {
-                    break;
+                Ok(Some(Ok(tick))) => {
+                    backoff.reset();
+                    if debug {
+                        eprintln!(
+                            "  shielded-tick progress={} tx_hash={:?} end_index={:?} highest_zswap={:?} highest_relevant={:?} highest_checked={:?} events={}",
+                            tick.is_progress(),
+                            tick.transaction_hash,
+                            tick.zswap_end_index,
+                            tick.highest_zswap_end_index,
+                            tick.highest_relevant_zswap_end_index,
+                            tick.highest_checked_zswap_end_index,
+                            tick.zswap_ledger_events.len(),
+                        );
+                    }
+                    let is_progress = tick.is_progress();
+                    let highest_relevant = tick.highest_relevant_zswap_end_index.unwrap_or(0);
+                    if let Some(end_idx) = tick.zswap_end_index {
+                        cursor = cursor.max(end_idx);
+                    }
+                    out.push(tick);
+                    if !is_progress {
+                        let seen_relevant =
+                            out.iter().filter(|t| !t.is_progress()).count() as i64;
+                        if highest_relevant > 0 && seen_relevant >= highest_relevant {
+                            break 'outer;
+                        }
+                        continue;
+                    }
+                    if resume {
+                        break 'outer;
+                    }
+                    let seen_relevant = out.iter().filter(|t| !t.is_progress()).count() as i64;
+                    let zero_relevant = highest_relevant == 0;
+                    if zero_relevant || seen_relevant >= highest_relevant {
+                        break 'outer;
+                    }
                 }
             }
         }
@@ -235,10 +317,6 @@ async fn drain_unshielded_from(
     bech32_address: &str,
     start_id: i64,
 ) -> Result<Vec<UnshieldedTxRaw>> {
-    let start = if start_id > 0 { Some(start_id) } else { None };
-    let mut stream = subscribe_unshielded_transactions(indexer_url, bech32_address, start)
-        .await
-        .map_err(|e| anyhow!("open unshieldedTransactions subscription: {e}"))?;
     let mut collected = Vec::new();
     // Resume-aware watermark: when caller passes `start_id = N + 1`
     // (snapshot already applied everything through `N`), the indexer
@@ -249,35 +327,85 @@ async fn drain_unshielded_from(
     let mut last_applied: i64 = (start_id - 1).max(0);
     let mut highest_seen: i64 = 0;
 
-    loop {
-        match tokio::time::timeout(DRAIN_IDLE_TIMEOUT, stream.next()).await {
-            Err(_) => break, // idle = caught up
-            Ok(None) => break,
-            Ok(Some(Err(e))) => return Err(anyhow!("unshielded subscription error: {e}")),
-            Ok(Some(Ok(tick))) => {
-                if tick.is_progress() {
-                    if let Some(h) = tick.highest_transaction_id {
-                        highest_seen = highest_seen.max(h);
+    let mut backoff = ExponentialBackoff::new();
+    let mut reconnects: u32 = 0;
+
+    'outer: loop {
+        let resume_start = if last_applied > 0 {
+            Some(last_applied + 1)
+        } else if start_id > 0 {
+            Some(start_id)
+        } else {
+            None
+        };
+        let mut stream = match subscribe_unshielded_transactions(
+            indexer_url,
+            bech32_address,
+            resume_start,
+        )
+        .await
+        {
+            Ok(s) => s,
+            Err(e) => {
+                if reconnects >= MAX_RECONNECTS {
+                    return Err(anyhow!(
+                        "unshielded subscription failed to (re)open after \
+                         {MAX_RECONNECTS} attempts: {e}"
+                    ));
+                }
+                reconnects += 1;
+                let wait = backoff.next_delay();
+                tracing::warn!(
+                    attempt = reconnects,
+                    delay_ms = wait.as_millis(),
+                    "unshielded subscription open failed: {e}; retrying after backoff"
+                );
+                tokio::time::sleep(wait).await;
+                continue;
+            }
+        };
+
+        loop {
+            match tokio::time::timeout(DRAIN_IDLE_TIMEOUT, stream.next()).await {
+                Err(_) => break 'outer, // idle = caught up
+                Ok(None) => break 'outer,
+                Ok(Some(Err(e))) => {
+                    if reconnects >= MAX_RECONNECTS {
+                        return Err(anyhow!(
+                            "unshielded subscription dropped after {MAX_RECONNECTS} \
+                             reconnect attempts: {e}"
+                        ));
+                    }
+                    reconnects += 1;
+                    let wait = backoff.next_delay();
+                    tracing::warn!(
+                        attempt = reconnects,
+                        delay_ms = wait.as_millis(),
+                        "unshielded subscription dropped at last_applied={last_applied}: {e}; \
+                         reconnecting"
+                    );
+                    tokio::time::sleep(wait).await;
+                    continue 'outer;
+                }
+                Ok(Some(Ok(tick))) => {
+                    backoff.reset();
+                    if tick.is_progress() {
+                        if let Some(h) = tick.highest_transaction_id {
+                            highest_seen = highest_seen.max(h);
+                        }
+                        collected.push(tick);
+                        if last_applied >= highest_seen {
+                            break 'outer;
+                        }
+                        continue;
+                    }
+                    if let Some(id) = tick.transaction_id {
+                        last_applied = last_applied.max(id);
                     }
                     collected.push(tick);
-                    if last_applied >= highest_seen {
-                        break;
+                    if highest_seen > 0 && last_applied >= highest_seen {
+                        break 'outer;
                     }
-                    continue;
-                }
-                if let Some(id) = tick.transaction_id {
-                    last_applied = last_applied.max(id);
-                }
-                collected.push(tick);
-                // Indexer typically streams a progress tick FIRST
-                // (telling us highest=N) followed by N tx ticks.
-                // Without this break, we wait ~30s for the next
-                // heartbeat progress tick to confirm we're caught
-                // up. Mirroring midnight-wallet's logic — match
-                // applied vs the previously-announced watermark
-                // and exit immediately when they meet.
-                if highest_seen > 0 && last_applied >= highest_seen {
-                    break;
                 }
             }
         }
@@ -301,29 +429,71 @@ async fn drain_dust_from(
     start_id: i64,
     skip_below: i64,
 ) -> Result<(Vec<String>, i64)> {
-    let start = if start_id > 0 {
-        Some(start_id)
-    } else {
-        Some(0)
-    };
-    let mut stream = subscribe_dust_ledger_events(indexer_url, start)
-        .await
-        .map_err(|e| anyhow!("open dustLedgerEvents subscription: {e}"))?;
     let mut out = Vec::new();
     let mut max_id: i64 = skip_below.saturating_sub(1);
 
-    loop {
-        match tokio::time::timeout(DRAIN_IDLE_TIMEOUT, stream.next()).await {
-            Err(_) => break, // idle = caught up; midnight-wallet's streaming-fold model
-            Ok(None) => break,
-            Ok(Some(Err(e))) => return Err(anyhow!("dust subscription error: {e}")),
-            Ok(Some(Ok(ev))) => {
-                if ev.id > max_id {
-                    out.push(ev.raw.clone());
-                    max_id = ev.id;
+    let mut backoff = ExponentialBackoff::new();
+    let mut reconnects: u32 = 0;
+
+    'outer: loop {
+        let resume_start = if max_id >= 0 {
+            Some(max_id + 1)
+        } else if start_id > 0 {
+            Some(start_id)
+        } else {
+            Some(0)
+        };
+        let mut stream = match subscribe_dust_ledger_events(indexer_url, resume_start).await {
+            Ok(s) => s,
+            Err(e) => {
+                if reconnects >= MAX_RECONNECTS {
+                    return Err(anyhow!(
+                        "dust subscription failed to (re)open after {MAX_RECONNECTS} \
+                         attempts: {e}"
+                    ));
                 }
-                if ev.max_id <= ev.id {
-                    break;
+                reconnects += 1;
+                let wait = backoff.next_delay();
+                tracing::warn!(
+                    attempt = reconnects,
+                    delay_ms = wait.as_millis(),
+                    "dust subscription open failed: {e}; retrying after backoff"
+                );
+                tokio::time::sleep(wait).await;
+                continue;
+            }
+        };
+
+        loop {
+            match tokio::time::timeout(DRAIN_IDLE_TIMEOUT, stream.next()).await {
+                Err(_) => break 'outer, // idle = caught up
+                Ok(None) => break 'outer,
+                Ok(Some(Err(e))) => {
+                    if reconnects >= MAX_RECONNECTS {
+                        return Err(anyhow!(
+                            "dust subscription dropped after {MAX_RECONNECTS} \
+                             reconnect attempts: {e}"
+                        ));
+                    }
+                    reconnects += 1;
+                    let wait = backoff.next_delay();
+                    tracing::warn!(
+                        attempt = reconnects,
+                        delay_ms = wait.as_millis(),
+                        "dust subscription dropped at max_id={max_id}: {e}; reconnecting"
+                    );
+                    tokio::time::sleep(wait).await;
+                    continue 'outer;
+                }
+                Ok(Some(Ok(ev))) => {
+                    backoff.reset();
+                    if ev.id > max_id {
+                        out.push(ev.raw.clone());
+                        max_id = ev.id;
+                    }
+                    if ev.max_id <= ev.id {
+                        break 'outer;
+                    }
                 }
             }
         }

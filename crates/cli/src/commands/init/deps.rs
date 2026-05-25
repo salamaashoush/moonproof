@@ -28,12 +28,25 @@ use crate::cli::DepMode;
 
 /// Subset of the workspace's moonproof crates the rust scaffold pulls
 /// in. Indexed in the same order as [`ScaffoldDeps`]'s fields.
+/// Templates depend on `moonproof-dapp` for the lifecycle surface —
+/// it re-exports the providers framework, deploy/find/call helpers,
+/// and the project/keystore/network plumbing under one stable
+/// crate name. `moonproof-runtime` is also listed because the
+/// codegen-emitted contract code expands `::moonproof_runtime::*`
+/// paths and needs the crate name on the rust scaffold's classpath.
 const SCAFFOLD_CRATES: &[CrateInfo] = &[
     CrateInfo { directory: "runtime" },
-    CrateInfo { directory: "contracts" },
+    CrateInfo { directory: "dapp" },
     CrateInfo { directory: "codegen-build" },
     CrateInfo { directory: "simulator" },
     CrateInfo { directory: "harness" },
+    // moonproof-test is added twice into the rendered `Cargo.toml`:
+    // once under `[dependencies]` (bare spec — the codegen-emitted
+    // `Contract` impl + `impl_calls!`-emitted methods on `Deployed`
+    // need only the trait surface) and once under
+    // `[dev-dependencies]` (with `features = [\"sandbox\"]` so the
+    // SandboxBackend + TestContext are visible to integration tests).
+    CrateInfo { directory: "test" },
 ];
 
 #[derive(Debug, Clone, Copy)]
@@ -45,10 +58,16 @@ struct CrateInfo {
 #[derive(Debug, Clone)]
 pub struct ScaffoldDeps {
     pub runtime: String,
-    pub contracts: String,
+    pub dapp: String,
     pub codegen_build: String,
     pub simulator: String,
     pub harness: String,
+    /// `moonproof-test` for the user crate's `[dependencies]` —
+    /// bare spec, no sandbox feature.
+    pub test: String,
+    /// `moonproof-test` for `[dev-dependencies]` with the
+    /// `sandbox` feature enabled.
+    pub test_sandbox: String,
 }
 
 pub fn compute(
@@ -87,12 +106,18 @@ pub fn compute(
     for c in SCAFFOLD_CRATES {
         emitted.push(render.render(c)?);
     }
+    let test_sandbox = render.render_with_extras(
+        &CrateInfo { directory: "test" },
+        &[("features", "[\"sandbox\"]")],
+    )?;
     Ok(ScaffoldDeps {
         runtime: emitted[0].clone(),
-        contracts: emitted[1].clone(),
+        dapp: emitted[1].clone(),
         codegen_build: emitted[2].clone(),
         simulator: emitted[3].clone(),
         harness: emitted[4].clone(),
+        test: emitted[5].clone(),
+        test_sandbox,
     })
 }
 
@@ -110,13 +135,38 @@ struct RefPin {
 
 impl DepRenderer {
     fn render(&self, c: &CrateInfo) -> Result<String> {
+        self.render_with_extras(c, &[])
+    }
+
+    /// Same as [`Self::render`] but injects extra `key = value` pairs
+    /// into the inline-table form (or the verbatim version-string
+    /// case, which becomes a table when extras are present). Used by
+    /// the `[dev-dependencies]` `moonproof-test = { ..., features =
+    /// [\"sandbox\"] }` spec.
+    fn render_with_extras(
+        &self,
+        c: &CrateInfo,
+        extras: &[(&str, &str)],
+    ) -> Result<String> {
+        let extra_str = if extras.is_empty() {
+            String::new()
+        } else {
+            let mut s = String::new();
+            for (k, v) in extras {
+                s.push_str(", ");
+                s.push_str(k);
+                s.push_str(" = ");
+                s.push_str(v);
+            }
+            s
+        };
         match self {
             Self::Git { url, pin } => Ok(match pin {
                 Some(p) => format!(
-                    "{{ git = \"{}\", {} = \"{}\" }}",
-                    url, p.field, p.value
+                    "{{ git = \"{}\", {} = \"{}\"{} }}",
+                    url, p.field, p.value, extra_str
                 ),
-                None => format!("{{ git = \"{}\" }}", url),
+                None => format!("{{ git = \"{}\"{} }}", url, extra_str),
             }),
             Self::Path { workspace } => {
                 let dir = workspace.join("crates").join(c.directory);
@@ -127,9 +177,19 @@ impl DepRenderer {
                         workspace.display(),
                     );
                 }
-                Ok(format!("{{ path = \"{}\" }}", path_str(&dir)))
+                Ok(format!(
+                    "{{ path = \"{}\"{} }}",
+                    path_str(&dir),
+                    extra_str
+                ))
             }
-            Self::CratesIo { version } => Ok(format!("\"{version}\"")),
+            Self::CratesIo { version } => {
+                if extras.is_empty() {
+                    Ok(format!("\"{version}\""))
+                } else {
+                    Ok(format!("{{ version = \"{version}\"{extra_str} }}"))
+                }
+            }
         }
     }
 }

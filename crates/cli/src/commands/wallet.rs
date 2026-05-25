@@ -122,8 +122,9 @@ fn new(args: &WalletNewArgs) -> Result<()> {
         .with_context(|| format!("generating BIP39 mnemonic ({words} words)"))?;
 
     let password = prompt::read_new_password(&format!("Password for keystore '{}'", args.name))?;
-    let addresses =
-        seed_secret.expose(|b| moonproof_wallet::derive_addresses(&b.0, &NetworkId::Undeployed))?;
+    let network = crate::wallet::chain::resolve_network(args.network.as_deref())?;
+    let addresses = seed_secret
+        .expose(|b| moonproof_wallet::derive_addresses(&b.0, &network.network_id))?;
     let created_at = chrono::Utc::now();
 
     let file = ks_format::build_encrypted_seed(
@@ -654,6 +655,14 @@ async fn transfer(args: WalletTransferArgs, no_keychain: bool) -> Result<()> {
     let unlocked = ks_unlock::unlock_keystore(&name, no_keychain)?;
     let network = chain::resolve_network(None)?;
 
+    moonproof_session::wallet::confirm::confirm_irreversible_op(
+        &network,
+        &format!(
+            "transfer {} {} to {}",
+            args.amount, args.token, args.address
+        ),
+    )?;
+
     let outputs =
         moonproof_wallet::build_combined_outputs(&args.address, args.amount, &args.token)?;
 
@@ -699,9 +708,10 @@ async fn transfer(args: WalletTransferArgs, no_keychain: bool) -> Result<()> {
             .map_err(|e| anyhow::anyhow!("build_facade_transfer_recipe: {e}"))?;
 
     let stage = match args.wait {
-        crate::cli::WaitMode::Submitted => moonproof_node_client::SubmissionStage::Submitted,
-        crate::cli::WaitMode::InBlock => moonproof_node_client::SubmissionStage::InBlock,
-        crate::cli::WaitMode::Finalized => moonproof_node_client::SubmissionStage::Finalized,
+        Some(crate::cli::WaitMode::Submitted) => moonproof_node_client::SubmissionStage::Submitted,
+        Some(crate::cli::WaitMode::InBlock) => moonproof_node_client::SubmissionStage::InBlock,
+        Some(crate::cli::WaitMode::Finalized) => moonproof_node_client::SubmissionStage::Finalized,
+        None => moonproof_wallet::session::default_submission_stage(&session.network),
     };
     let event = chain::submit_signed_recipe(&session, recipe, stage).await?;
 
@@ -742,6 +752,11 @@ async fn register_dust(args: WalletRegisterDustArgs, no_keychain: bool) -> Resul
     let name = resolve_keystore_name(args.keystore.as_deref())?;
     let unlocked = ks_unlock::unlock_keystore(&name, no_keychain)?;
     let network = chain::resolve_network(None)?;
+
+    moonproof_session::wallet::confirm::confirm_irreversible_op(
+        &network,
+        "register NIGHT UTxOs for DUST generation on mainnet",
+    )?;
 
     let wallet =
         ks_unlock::with_seed_bytes(&unlocked, |seed| chain::derive_wallet(seed, &network))?;
@@ -785,11 +800,24 @@ async fn register_dust(args: WalletRegisterDustArgs, no_keychain: bool) -> Resul
     )
     .map_err(|e| anyhow::anyhow!("build_registration_recipe: {e}"))?;
 
-    let stage = moonproof_node_client::SubmissionStage::InBlock;
+    let stage = moonproof_wallet::session::default_submission_stage(&session.network);
     let event = chain::submit_signed_recipe(&session, signed.recipe, stage).await?;
 
     println!("registered {} UTXO(s)", candidates.len());
     print_submission_event(&event);
+
+    // Poll until the indexer indexes any non-zero DUST accrual for the
+    // newly-registered UTxOs. Without this, a follow-up `wallet
+    // balance` shows zero DUST until the indexer catches up — confusing
+    // when the registration tx was already in-block. Skipped when the
+    // user passed `--no-wait` (`args.no_wait` mirrors faucet/transfer).
+    if !args.no_wait {
+        eprintln!("waiting for DUST to begin accruing (indexer-lag)...");
+        match moonproof_wallet::session::wait_for_dust_balance(&session, 1).await {
+            Ok(_) => eprintln!("DUST accrual confirmed."),
+            Err(e) => eprintln!("note: DUST accrual not yet observed: {e}"),
+        }
+    }
     Ok(())
 }
 
@@ -802,6 +830,11 @@ async fn deregister_dust(args: WalletDeregisterDustArgs, no_keychain: bool) -> R
     let name = resolve_keystore_name(args.keystore.as_deref())?;
     let unlocked = ks_unlock::unlock_keystore(&name, no_keychain)?;
     let network = chain::resolve_network(None)?;
+
+    moonproof_session::wallet::confirm::confirm_irreversible_op(
+        &network,
+        "deregister NIGHT UTxOs from DUST generation on mainnet",
+    )?;
 
     let wallet =
         ks_unlock::with_seed_bytes(&unlocked, |seed| chain::derive_wallet(seed, &network))?;
@@ -842,11 +875,44 @@ async fn deregister_dust(args: WalletDeregisterDustArgs, no_keychain: bool) -> R
     )
     .map_err(|e| anyhow::anyhow!("build_deregistration_recipe: {e}"))?;
 
-    let stage = moonproof_node_client::SubmissionStage::InBlock;
+    let stage = moonproof_wallet::session::default_submission_stage(&session.network);
     let event = chain::submit_signed_recipe(&session, signed.recipe, stage).await?;
 
     println!("deregistered {} UTXO(s)", registered.len());
     print_submission_event(&event);
+
+    // Confirm by re-syncing and checking that no UTxOs are still
+    // flagged `registered_for_dust_generation`. Indexer lag means this
+    // can take a few seconds even after `Finalized`. Skip with
+    // `--no-wait` for scripted flows.
+    if !args.no_wait {
+        eprintln!("waiting for deregistration to reflect in indexer state...");
+        let timeout =
+            moonproof_wallet::session::resolve_indexer_sync_timeout(&session.network);
+        let deadline = tokio::time::Instant::now() + timeout;
+        loop {
+            let resynced = chain::sync_wallet(&session).await?;
+            let still_registered = resynced
+                .unshielded
+                .available()
+                .filter(|u| u.meta.registered_for_dust_generation)
+                .count();
+            if still_registered == 0 {
+                eprintln!("deregistration confirmed; no registered UTxOs remain.");
+                break;
+            }
+            if tokio::time::Instant::now() >= deadline {
+                eprintln!(
+                    "note: deregistration submitted but {still_registered} UTxO(s) still \
+                     appear registered after {}s of indexer polling; the chain may need \
+                     more time to index the deregistration event.",
+                    timeout.as_secs()
+                );
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+        }
+    }
     Ok(())
 }
 

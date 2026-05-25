@@ -304,6 +304,7 @@ pub fn type_descriptor_kind(type_json: String) -> Result<String, RuntimeError> {
         RustTypeDescriptor::List { .. } => "List",
         RustTypeDescriptor::MerkleTree { .. } => "MerkleTree",
         RustTypeDescriptor::HistoricMerkleTree { .. } => "HistoricMerkleTree",
+        RustTypeDescriptor::Unknown => "Unknown",
     }
     .to_owned())
 }

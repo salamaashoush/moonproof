@@ -5,7 +5,7 @@ use moonproof_keystore::seed::seed_from_mnemonic;
 use moonproof_node_client::SubmissionStage;
 use moonproof_wallet::{
     build_facade_transfer_recipe, build_registration_recipe, CombinedTokenTransfer,
-    FundedTestWallet, RegistrationParams, TokenType, TransferOptions, TransferSigningKeys,
+    Wallet, RegistrationParams, TokenType, TransferOptions, TransferSigningKeys,
     UnshieldedTokenTransfer, GENESIS_MINT_WALLET_SEED_HEX,
 };
 
@@ -35,7 +35,23 @@ pub fn run(args: FaucetArgs, no_keychain: bool) -> Result<()> {
 
 async fn run_async(args: FaucetArgs, no_keychain: bool) -> Result<()> {
     let network = chain::resolve_network(None)?;
-    chain::assert_not_mainnet(&network)?;
+    // `moonproof faucet` is local-dev only — it funds recipients by
+    // transferring from the genesis-seeded mint wallet (`GENESIS_MINT_WALLET_SEED_HEX`),
+    // which exists in the local-dev chain spec but not on any public
+    // network. For preview / preprod use the public HTTP faucet via
+    // `moonproof network faucet --request <ADDRESS>`.
+    if network.network_id
+        != moonproof_wallet::abstractions::NetworkId::Undeployed
+    {
+        let hint = moonproof_wallet::session::faucet_url(&network.name)
+            .map(|url| format!(" Use the public HTTP faucet: {url}"))
+            .unwrap_or_default();
+        anyhow::bail!(
+            "`moonproof faucet` is local-dev only — the genesis mint wallet \
+             is not available on `{}`.{hint}",
+            network.name
+        );
+    }
 
     let amount = args.amount.unwrap_or(NIGHT_AMOUNT_DEFAULT);
     if args.batch && args.count > MAX_BATCH_COUNT {
@@ -81,7 +97,7 @@ struct Recipient {
     bech32_address: String,
     /// Pre-derived wallet for register-dust submission (only set when
     /// the caller has the recipient's keys; `None` for `--address`).
-    wallet: Option<FundedTestWallet>,
+    wallet: Option<Wallet>,
     /// `true` iff we have the recipient's keys and can submit
     /// `register-dust` on their behalf.
     can_register_dust: bool,
@@ -281,7 +297,7 @@ async fn fund_recipient(
 
 async fn register_dust_for_recipient(
     sender: &chain::WalletSession,
-    recipient_wallet: &FundedTestWallet,
+    recipient_wallet: &Wallet,
     recipient_label: &str,
     expected_night: u128,
 ) -> Result<()> {

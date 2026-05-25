@@ -16,6 +16,11 @@ futures.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 hex.workspace = true
+# CBOR — used by the interpreter's `decode_value_as` helper to round-
+# trip a `RuntimeValue` (typically an Object/Array/Bytes blob holding
+# a nested IR fragment) into a typed `Expression` without losing the
+# byte-string distinction the JSON bridge can't preserve.
+ciborium = "0.2"
 
 # Logging
 tracing.workspace = true

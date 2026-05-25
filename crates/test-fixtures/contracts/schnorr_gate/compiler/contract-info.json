@@ -1,0 +1,35 @@
+{
+  "compiler-version": "0.31.104",
+  "language-version": "0.23.104",
+  "runtime-version": "0.16.101",
+  "circuits": [
+    {
+      "name": "gatedBump",
+      "pure": false,
+      "proof": true,
+      "arguments": [
+        {
+          "name": "s",
+          "type": {
+            "type-name": "Field"
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "Boolean"
+      }
+    }
+  ],
+  "witnesses": [
+  ],
+  "contracts": [
+  ],
+  "ledger": [
+    {
+      "name": "bumps",
+      "index": 0,
+      "exported": true,
+      "storage": "Counter"
+    }
+  ]
+}

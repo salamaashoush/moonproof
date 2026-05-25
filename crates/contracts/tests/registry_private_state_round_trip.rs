@@ -54,7 +54,7 @@ use moonproof_test_fixtures::require_local_dev;
 use moonproof_wallet::shielded::ShieldedState;
 use moonproof_wallet::{
     abstractions::NetworkId, fetch_chain_parameters, fold_dust_events, fold_unshielded_ticks,
-    DustState, FacadeState, FundedTestWallet, UnshieldedState,
+    DustState, FacadeState, Wallet, UnshieldedState,
 };
 
 const UNSHIELDED_SYNC_TIMEOUT_SECS: u64 = 60;
@@ -124,7 +124,7 @@ async fn registry_two_calls_round_trip_private_state() {
     };
     eprintln!("[1/9] harness reachable");
 
-    let sender = FundedTestWallet::genesis(NetworkId::Undeployed)
+    let sender = Wallet::genesis(NetworkId::Undeployed)
         .expect("derive genesis wallet from hex seed");
     let indexer_http = endpoints.indexer_graphql_url();
     let params = fetch_chain_parameters(&indexer_http)
@@ -341,7 +341,7 @@ async fn refresh_block_ts(indexer_url: &str) -> Timestamp {
 
 async fn sync_genesis_wallet(
     indexer_url: &str,
-    sender: &FundedTestWallet,
+    sender: &Wallet,
     dust_sk: &midnight_ledger::dust::DustSecretKey,
     zswap_keys: &midnight_zswap::keys::SecretKeys,
     dust_params: midnight_ledger::dust::DustParameters,
@@ -372,7 +372,7 @@ async fn deploy_registry_with_dust_retry(
     initial_block_ts: Timestamp,
     initial_fee: FeeBalancingConfig,
     indexer_url: &str,
-    sender: &FundedTestWallet,
+    sender: &Wallet,
     dust_sk: &midnight_ledger::dust::DustSecretKey,
     zswap_keys: &midnight_zswap::keys::SecretKeys,
     dust_params: midnight_ledger::dust::DustParameters,

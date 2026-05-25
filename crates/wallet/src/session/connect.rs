@@ -7,15 +7,15 @@ use anyhow::{anyhow, Context, Result};
 use moonproof_node_client::{Config as NodeClientConfig, PolkadotNodeClient};
 use url::Url;
 
-use crate::testing::FundedTestWallet;
+use crate::testing::Wallet;
 
 use super::network::NetworkConfig;
 
-/// A connected wallet session: a [`FundedTestWallet`] derived from
+/// A connected wallet session: a [`Wallet`] derived from
 /// the caller's seed plus open node endpoints.
 pub struct WalletSession {
     pub network: NetworkConfig,
-    pub wallet: FundedTestWallet,
+    pub wallet: Wallet,
     pub node: Arc<PolkadotNodeClient>,
 }
 
@@ -38,8 +38,8 @@ impl WalletSession {
 /// Derive a wallet from the caller's 64-byte BIP39 seed (sync). The
 /// follow-up [`connect_node`] step opens the node WebSocket once the
 /// caller is inside an async runtime.
-pub fn derive_wallet(seed: &[u8], network: &NetworkConfig) -> Result<FundedTestWallet> {
-    FundedTestWallet::from_seed(seed, network.network_id.clone())
+pub fn derive_wallet(seed: &[u8], network: &NetworkConfig) -> Result<Wallet> {
+    Wallet::from_seed(seed, network.network_id.clone())
         .map_err(|e| anyhow!("deriving wallet from seed: {e}"))
 }
 

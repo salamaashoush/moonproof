@@ -355,6 +355,7 @@ pub(crate) fn descriptor_swift(d: &TypeDescriptor) -> String {
         | TypeDescriptor::Enum { name, .. }
         | TypeDescriptor::Alias { name, .. } => name.clone(),
         TypeDescriptor::Contract { .. } => "Data".into(),
+        TypeDescriptor::Unknown => "AnyHashable".into(),
         TypeDescriptor::Cell { of } => descriptor_swift(of),
         TypeDescriptor::Counter => "UInt128".into(),
         TypeDescriptor::Map { key, value } => {
