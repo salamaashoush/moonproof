@@ -23,10 +23,23 @@ Future<void> dappBridgeStop() =>
     RustLib.instance.api.crateApiDappDappBridgeStop();
 
 /// Mount `session` as the live wallet behind the bridge. Called on
-/// every successful unlock + every network switch. Pass `None` to
-/// reset to [`NoSession`] (used on lock / sign-out).
-Future<void> dappBridgeSetSession({Session? session}) =>
+/// every successful unlock + every network switch.
+///
+/// Takes the session **by reference** and clones its inner `Arc` for
+/// storage. Taking it by value would make frb dispose the caller's
+/// Dart handle — the very one held in `activeSessionProvider` — so
+/// every later session call (sync, network switch, lock) would throw
+/// `DroppableDisposedException`. Use [`dapp_bridge_clear_session`] to
+/// unmount on lock / sign-out.
+Future<void> dappBridgeSetSession({required Session session}) =>
     RustLib.instance.api.crateApiDappDappBridgeSetSession(session: session);
+
+/// Unmount the live session from the bridge — incoming dApp requests
+/// then get `NoSession`'s `WALLET_LOCKED` error. Called on lock /
+/// sign-out. Separate from [`dapp_bridge_set_session`] so the mount
+/// path never has to pass an owned (consumed) opaque.
+Future<void> dappBridgeClearSession() =>
+    RustLib.instance.api.crateApiDappDappBridgeClearSession();
 
 /// Subscribe to incoming approval requests. Long-running stream —
 /// the Dart side keeps it open for the lifetime of the unlocked

@@ -6,7 +6,7 @@
 import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `get_default_data_dir`, `resolve`
+// These functions are ignored because they are not marked as `pub`: `get_default_data_dir`, `keystores_dir`, `resolve`
 
 /// Install a process-wide root for every default-resolved on-disk
 /// path. Idempotent — replaces any previously-installed override.

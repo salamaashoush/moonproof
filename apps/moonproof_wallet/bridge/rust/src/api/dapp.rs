@@ -106,17 +106,36 @@ pub async fn dapp_bridge_stop() -> anyhow::Result<()> {
 }
 
 /// Mount `session` as the live wallet behind the bridge. Called on
-/// every successful unlock + every network switch. Pass `None` to
-/// reset to [`NoSession`] (used on lock / sign-out).
+/// every successful unlock + every network switch.
+///
+/// Takes the session **by reference** and clones its inner `Arc` for
+/// storage. Taking it by value would make frb dispose the caller's
+/// Dart handle — the very one held in `activeSessionProvider` — so
+/// every later session call (sync, network switch, lock) would throw
+/// `DroppableDisposedException`. Use [`dapp_bridge_clear_session`] to
+/// unmount on lock / sign-out.
 #[frb]
-pub async fn dapp_bridge_set_session(session: Option<super::wallet::Session>) -> () {
+pub async fn dapp_bridge_set_session(session: &super::wallet::Session) {
     let cell = state().await;
     let rt = cell.lock().await;
-    let imp: Arc<dyn DappSession> = match session {
-        Some(s) => Arc::new(LiveDappSession { inner: Arc::new(s) }),
-        None => Arc::new(NoSession),
+    let cloned = super::wallet::Session {
+        inner: session.inner.clone(),
     };
+    let imp: Arc<dyn DappSession> = Arc::new(LiveDappSession {
+        inner: Arc::new(cloned),
+    });
     rt.bridge.set_session(imp).await;
+}
+
+/// Unmount the live session from the bridge — incoming dApp requests
+/// then get `NoSession`'s `WALLET_LOCKED` error. Called on lock /
+/// sign-out. Separate from [`dapp_bridge_set_session`] so the mount
+/// path never has to pass an owned (consumed) opaque.
+#[frb]
+pub async fn dapp_bridge_clear_session() {
+    let cell = state().await;
+    let rt = cell.lock().await;
+    rt.bridge.set_session(Arc::new(NoSession)).await;
 }
 
 // ---------------------------------------------------------------------------

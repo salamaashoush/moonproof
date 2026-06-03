@@ -20,6 +20,7 @@ futures = { workspace = true }
 hex = { workspace = true }
 midnight-base-crypto = { workspace = true }
 midnight-zswap = { workspace = true }
+midnight-ledger = { workspace = true }
 midnight-coin-structure = { workspace = true }
 midnight-serialize = { workspace = true }
 midnight-transient-crypto = { workspace = true }

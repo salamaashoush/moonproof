@@ -20,7 +20,7 @@ use moonproof_node_client::SubmissionStage;
 use moonproof_contracts::providers::wallet_disk;
 use moonproof_contracts::providers::{
     DiskPendingTransactionsConfig, DiskPendingTransactionsStorage, DiskTransactionHistoryConfig,
-    DiskTransactionHistoryStorage, PrivateStoragePassword,
+    DiskTransactionHistoryStorage, PrivateStoragePassword, WalletStore, WalletStoreConfig,
 };
 use moonproof_wallet::abstractions::NetworkId;
 use moonproof_wallet::address::UnshieldedAddress;
@@ -33,14 +33,17 @@ use moonproof_wallet::pending_tx::{
 };
 use moonproof_wallet::session::{
     self, connect_node, derive_wallet, submit_signed_recipe_with_backend, sync_wallet_fresh,
-    ttl_from, NetworkConfig, ProvingBackend as SessionProvingBackend, WalletSession,
-    TRANSACTION_TTL_SECS,
+    sync_wallet_resumable, ttl_from, NetworkConfig, ProvingBackend as SessionProvingBackend,
+    WalletSession, TRANSACTION_TTL_SECS,
 };
 use moonproof_wallet::testing::Wallet;
 use moonproof_wallet::tx_history::{
     TransactionHistoryEntry, TransactionHistoryStatus, TransactionHistoryStorage,
 };
-use moonproof_wallet::{build_facade_transfer_recipe, dust_wallet_balance, FacadeState, TokenType};
+use moonproof_wallet::{
+    build_deregistration_recipe, build_facade_transfer_recipe, build_registration_recipe,
+    dust_wallet_balance, FacadeState, RegistrationParams, TokenType, WalletSnapshot,
+};
 use std::sync::Arc as StdArc;
 use tokio::sync::RwLock;
 
@@ -179,7 +182,9 @@ pub fn delete_custom_network(name: String, data_dir: Option<String>) -> anyhow::
 }
 
 fn custom_networks_path(data_dir: Option<String>) -> anyhow::Result<std::path::PathBuf> {
-    let dir = resolve_keystore_dir(data_dir)?;
+    // Metadata lives in the data ROOT, not the keystores subdir.
+    let dir = crate::api::data_dir::resolve(data_dir)
+        .ok_or_else(|| anyhow::anyhow!("could not resolve a default data dir"))?;
     Ok(dir.join(CUSTOM_NETWORKS_FILENAME))
 }
 
@@ -214,6 +219,10 @@ pub struct WalletAddresses {
 pub struct WalletBalances {
     pub night_available_atomic: String,
     pub dust_available_atomic: String,
+    /// True when some available NIGHT is registered for dust generation
+    /// (the wallet's dust-designation status) — accurate even before any
+    /// dust has accrued.
+    pub night_registered: bool,
 }
 
 /// Result of submitting a transaction. `block_hash` / `block_height`
@@ -272,6 +281,16 @@ pub(crate) struct SessionState {
     /// `<owner>:<network_id>` account id and reopened on network
     /// switch — per-network isolation, no cross-network bleed.
     activity: Option<ActivityStores>,
+    /// Per-account redb store holding the serialized [`FacadeState`]
+    /// snapshot. Lets the wallet resume sync from the saved cursor on
+    /// next launch instead of replaying from genesis. Shares the same
+    /// `wallet.redb` file as `activity` (a distinct table, single
+    /// shared `redb::Database` handle). `None` when persistence is
+    /// disabled / open failed — the wallet still works, just without
+    /// cross-launch resume.
+    snapshot_store: Option<Arc<WalletStore>>,
+    /// Last instant the snapshot was persisted, for write throttling.
+    last_snapshot_save: Option<std::time::Instant>,
 }
 
 /// Disk-backed activity stores for a single (owner, network_id) pair.
@@ -292,6 +311,12 @@ pub(crate) struct ActivityStores {
         >,
     >,
 }
+
+/// Minimum interval between snapshot persistence writes. Mirrors
+/// Lace's `STATE_SERIALISATION_THROTTLE_TIME` (5s) so a busy sync
+/// loop doesn't hammer redb on every tick — the resume cursor only
+/// needs to be roughly current.
+const SNAPSHOT_SAVE_THROTTLE: std::time::Duration = std::time::Duration::from_secs(5);
 
 impl Session {
     /// Borrow the active activity stores, if any. Returns `None`
@@ -317,10 +342,69 @@ impl Session {
 
     /// Persist the freshly-synced facade back into the session so
     /// subsequent calls (UI reads + further sync iterations) can
-    /// resume from it.
+    /// resume from it. Also writes a serialized snapshot to the
+    /// on-disk store (throttled to [`SNAPSHOT_SAVE_THROTTLE`]) so the
+    /// next launch resumes from the saved cursor instead of genesis.
     pub(crate) async fn store_last_sync(&self, facade: FacadeState, block_ts_secs: u64) {
+        // Decide (under a brief write lock) whether this tick is due to
+        // persist, and grab the store handle. The actual save runs
+        // without the lock held since it awaits redb I/O.
+        let store_to_save = {
+            let mut s = self.inner.write().await;
+            let now = std::time::Instant::now();
+            let due = s
+                .last_snapshot_save
+                .is_none_or(|t| now.duration_since(t) >= SNAPSHOT_SAVE_THROTTLE);
+            if due {
+                s.last_snapshot_save = Some(now);
+                s.snapshot_store.clone()
+            } else {
+                None
+            }
+        };
+        if let Some(store) = store_to_save {
+            match WalletSnapshot::capture(&facade) {
+                Ok(snap) => {
+                    if let Err(e) = store.save(&snap).await {
+                        tracing::warn!(error = %e, "wallet snapshot save failed (non-fatal)");
+                    }
+                }
+                Err(e) => tracing::warn!(error = %e, "wallet snapshot capture failed (non-fatal)"),
+            }
+        }
+
         let mut s = self.inner.write().await;
         s.last_sync = Some((facade, block_ts_secs));
+    }
+
+    /// Restore the persisted [`FacadeState`] snapshot, if any. Called
+    /// by the sync loop when there's no in-memory prior — restore needs
+    /// the wallet's keys plus the chain's dust parameters, which are
+    /// only available once a sync attempt has fetched chain params.
+    /// A stale / unreadable snapshot demotes to `None` (re-sync from
+    /// genesis), never an error.
+    pub(crate) async fn restore_persisted_facade(
+        &self,
+        zswap_keys: &midnight_zswap::keys::SecretKeys,
+        dust_sk: &midnight_ledger::dust::DustSecretKey,
+        dust_params: midnight_ledger::dust::DustParameters,
+    ) -> Option<FacadeState> {
+        let store = self.inner.read().await.snapshot_store.clone()?;
+        let snap = match store.load().await {
+            Ok(Some(s)) => s,
+            Ok(None) => return None,
+            Err(e) => {
+                tracing::warn!(error = %e, "loading wallet snapshot failed; re-syncing from genesis");
+                return None;
+            }
+        };
+        match snap.restore(zswap_keys, dust_sk, dust_params) {
+            Ok(facade) => Some(facade),
+            Err(e) => {
+                tracing::warn!(error = %e, "restoring wallet snapshot failed (stale?); re-syncing from genesis");
+                None
+            }
+        }
     }
 
     /// Whether the node WebSocket is open.
@@ -415,6 +499,7 @@ pub async fn open_session_with_keystore(
     let seed_bytes = zeroize::Zeroizing::new(seed.expose(|b| b.0.to_vec()));
 
     let activity = open_activity_stores(&wallet, &net_cfg, data_dir.as_deref());
+    let snapshot_store = open_snapshot_store(&wallet, &net_cfg, data_dir.as_deref());
 
     Ok(Session {
         inner: Arc::new(RwLock::new(SessionState {
@@ -426,6 +511,8 @@ pub async fn open_session_with_keystore(
             last_sync: None,
             data_dir,
             activity,
+            snapshot_store,
+            last_snapshot_save: None,
         })),
     })
 }
@@ -487,6 +574,47 @@ fn open_activity_stores(
         return None;
     }
     try_open_activity_stores(db_path, account_id, password)
+}
+
+/// Best-effort opener for the per-account wallet snapshot store.
+/// Shares the same `wallet.redb` file as the activity stores (a
+/// distinct table; `open_or_share_database` returns the same
+/// `redb::Database` handle for that path). Opened after the activity
+/// stores, which already pre-validate / wipe a corrupt file, so this
+/// rides the now-valid shared handle; `catch_unwind` is defense in
+/// depth against a redb panic. Any failure demotes to `None` — the
+/// wallet still works, it just won't resume sync across launches.
+fn open_snapshot_store(
+    wallet: &Wallet,
+    network: &NetworkConfig,
+    data_dir: Option<&str>,
+) -> Option<Arc<WalletStore>> {
+    let dir = resolve_keystore_dir(data_dir.map(|s| s.to_owned()))
+        .map_err(|e| tracing::warn!("snapshot store disabled — keystore dir: {e}"))
+        .ok()?;
+    let db_path = dir.join(wallet_disk::WALLET_DB_FILENAME);
+    let password: Arc<dyn PrivateStoragePassword> = wallet_disk::derive_password_for(wallet)
+        .map_err(|e| tracing::warn!("snapshot store disabled — derive password: {e}"))
+        .ok()?;
+    let account_id = wallet_disk::default_account_id_for(wallet, network);
+    let opened = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        WalletStore::open(WalletStoreConfig {
+            db_path,
+            account_id,
+            password,
+        })
+    }));
+    match opened {
+        Ok(Ok(store)) => Some(Arc::new(store)),
+        Ok(Err(e)) => {
+            tracing::warn!("snapshot store open failed: {e}");
+            None
+        }
+        Err(_) => {
+            tracing::warn!("snapshot store open panicked (redb); disabled");
+            None
+        }
+    }
 }
 
 /// Open both activity stores. Wraps each open in `catch_unwind` so
@@ -590,10 +718,13 @@ pub async fn session_connect(
         state.last_sync = None;
     }
     if needs_rederive {
-        // account_id rolls over with the network. Reopen both stores
+        // account_id rolls over with the network. Reopen all stores
         // so subsequent submits land in the right keyspace and the
         // Activity stream reflects the new chain's records.
         state.activity = open_activity_stores(&state.wallet, &net_cfg, state.data_dir.as_deref());
+        state.snapshot_store =
+            open_snapshot_store(&state.wallet, &net_cfg, state.data_dir.as_deref());
+        state.last_snapshot_save = None;
         // Watched* wrappers broadcast their own Cleared/Upserted
         // events on every mutation — no manual notify needed when
         // the new ActivityStores opens.
@@ -688,21 +819,24 @@ pub async fn session_cached_balances(session: &Session) -> Option<WalletBalances
         .map(|(facade, block_ts)| balances_from_facade(facade, *block_ts))
 }
 
-/// Force a sync against the indexer (replays from genesis — no
-/// persistence). Updates the cached facade state and returns the
-/// fresh balances. Errors with `wallet is offline` if
+/// Force a one-shot sync against the indexer, resuming from the last
+/// synced facade (or persisted snapshot) so it folds only new ticks
+/// rather than replaying from genesis. Updates the cached facade and
+/// returns fresh balances. Errors with `wallet is offline` if
 /// [`session_connect`] hasn't run.
 #[frb]
 pub async fn session_sync_now(session: &Session) -> anyhow::Result<WalletBalances> {
-    let session_view = {
+    let (session_view, prior) = {
         let state = session.inner.read().await;
-        state.require_session()?
+        let view = state.require_session()?;
+        let prior = state.last_sync.as_ref().map(|(f, _)| f.clone());
+        (view, prior)
     };
-    let facade = sync_wallet_fresh(&session_view).await?;
+    let facade = sync_wallet_resumable(&session_view, prior).await?;
     let block_ts_secs = facade.chain_tip_ts().to_secs();
     let balances = balances_from_facade(&facade, block_ts_secs);
-    let mut state = session.inner.write().await;
-    state.last_sync = Some((facade, block_ts_secs));
+    // Route through store_last_sync so the snapshot is persisted too.
+    session.store_last_sync(facade, block_ts_secs).await;
     Ok(balances)
 }
 
@@ -736,8 +870,15 @@ pub async fn session_send_native(
         state.require_session()?
     };
 
-    // Re-sync up front so we build the recipe against current state.
-    let synced = sync_wallet_fresh(&session_view).await?;
+    // Build against the most recent synced facade. The reactive sync
+    // loop keeps `last_sync` current (it's a consistent snapshot), so a
+    // blocking full re-sync here is wasteful — on a long chain it
+    // re-folds from genesis and stalls the Send button. Fall back to a
+    // one-shot sync only when no sync has run yet this session.
+    let synced = match session.last_sync_clone().await {
+        Some((facade, _)) => facade,
+        None => sync_wallet_fresh(&session_view).await?,
+    };
 
     // Build the recipe under the freshly synced facade snapshot.
     let recipe = {
@@ -825,6 +966,129 @@ pub async fn session_send_native(
     // No manual notify — the Watched* storage wrappers used inside
     // the activity recorder broadcast Upserted events automatically
     // after each pending/history write.
+
+    let event = outcome.event;
+    let block = event.block().map(|(h, n)| (h.to_owned(), n as i64));
+    Ok(TransferOutcome {
+        tx_hash: event.tx_hash().to_owned(),
+        stage: event.stage().as_tag().to_owned(),
+        block_hash: block.as_ref().map(|(h, _)| h.clone()),
+        block_height: block.map(|(_, n)| n),
+    })
+}
+
+// ---------------------------------------------------------------------------
+// dust designation (register / deregister NIGHT for dust generation)
+// ---------------------------------------------------------------------------
+
+/// Designate this wallet's NIGHT for dust generation — registers every
+/// available, not-yet-registered NIGHT UTxO against the wallet's own
+/// dust address (the Lace "dust designation" flow). Builds + proves +
+/// submits the registration tx via the active proving backend. After it
+/// lands, dust starts accruing.
+#[frb]
+pub async fn session_register_dust(session: &Session) -> anyhow::Result<TransferOutcome> {
+    dust_designation(session, true).await
+}
+
+/// Un-designate this wallet's NIGHT from dust generation — deregisters
+/// every currently-registered NIGHT UTxO. The deregistration tx's fee
+/// is balanced from already-generated dust (so the wallet needs some
+/// spendable DUST first).
+#[frb]
+pub async fn session_deregister_dust(session: &Session) -> anyhow::Result<TransferOutcome> {
+    dust_designation(session, false).await
+}
+
+/// Shared register/deregister driver. `register = true` builds a dust
+/// registration over unregistered NIGHT; `false` builds a
+/// deregistration over registered NIGHT. Mirrors the CLI's
+/// `register_dust` / `deregister_dust` and the `session_send_native`
+/// submit pipeline.
+async fn dust_designation(session: &Session, register: bool) -> anyhow::Result<TransferOutcome> {
+    use midnight_ledger::dust::DustPublicKey;
+
+    let session_view = {
+        let state = session.inner.read().await;
+        state.require_session()?
+    };
+
+    // Build against the most recent synced facade (the resumable sync
+    // loop keeps it current); fall back to a one-shot sync if none yet.
+    let synced = match session.last_sync_clone().await {
+        Some((facade, _)) => facade,
+        None => sync_wallet_fresh(&session_view).await?,
+    };
+
+    // register -> select NIGHT not yet generating dust;
+    // deregister -> select NIGHT currently generating dust.
+    let candidates: Vec<_> = synced
+        .unshielded
+        .available()
+        .filter(|u| u.meta.registered_for_dust_generation != register)
+        .cloned()
+        .collect();
+    if candidates.is_empty() {
+        anyhow::bail!(if register {
+            "all available NIGHT is already designated for dust generation"
+        } else {
+            "no NIGHT is currently designated for dust generation"
+        });
+    }
+
+    let recipe = {
+        let mut rng = rand::rngs::OsRng;
+        let state = session.inner.read().await;
+        let dust_sk = state.wallet.dust_secret_key();
+        let dust_pk = DustPublicKey::from(dust_sk.clone());
+        let block_ts = synced.chain_tip_ts();
+        let params = RegistrationParams {
+            night_signing_key: &state.wallet.signing_key,
+            night_verifying_key: &state.wallet.verifying_key,
+            // Only deregistration needs it (to balance its fee from
+            // existing dust); registration leaves it `None` and relies
+            // on `allow_fee_payment`.
+            dust_secret_key: if register { None } else { Some(&dust_sk) },
+            ttl: ttl_from(block_ts),
+            current_time: block_ts,
+        };
+        let (signed, updated_facade) = if register {
+            build_registration_recipe(&mut rng, synced.clone(), &candidates, dust_pk, &params)
+        } else {
+            build_deregistration_recipe(&mut rng, synced.clone(), &candidates, &params)
+        }
+        .map_err(|e| {
+            anyhow::anyhow!(
+                "build dust {} recipe: {e}",
+                if register { "registration" } else { "deregistration" }
+            )
+        })?;
+        drop(state);
+        let mut state = session.inner.write().await;
+        state.last_sync = Some((updated_facade, block_ts.to_secs()));
+        signed.recipe
+    };
+
+    // Return as soon as the tx is in a block — don't block on finality.
+    // On fund-class networks `default_submission_stage` is `Finalized`
+    // (minutes), which made "Designate for dust" feel hung. Dust accrues
+    // over time regardless; the reactive sync surfaces it. Mirrors Lace,
+    // which submits and lets its reactive layer confirm rather than
+    // blocking the UI on finalization.
+    let stage = SubmissionStage::InBlock;
+    let backend = {
+        let state = session.inner.read().await;
+        let net_id = state.network.network_id.to_string();
+        let data_dir = state.data_dir.clone();
+        match crate::api::prover::read_proving_backend(net_id, data_dir) {
+            Ok(b) => b.to_session(),
+            Err(e) => {
+                tracing::warn!(error = %e, "could not read proving backend; falling back to in-process");
+                SessionProvingBackend::InProcess
+            }
+        }
+    };
+    let outcome = submit_signed_recipe_with_backend(&session_view, recipe, stage, &backend).await?;
 
     let event = outcome.event;
     let block = event.block().map(|(h, n)| (h.to_owned(), n as i64));
@@ -944,7 +1208,7 @@ async fn record_native_send(
 // ---------------------------------------------------------------------------
 
 fn resolve_keystore_dir(data_dir: Option<String>) -> anyhow::Result<PathBuf> {
-    crate::api::data_dir::resolve(data_dir)
+    crate::api::data_dir::keystores_dir(data_dir)
         .ok_or_else(|| anyhow::anyhow!("could not resolve a default keystore dir"))
 }
 
@@ -984,5 +1248,9 @@ fn balances_from_facade(facade: &FacadeState, block_ts_secs: u64) -> WalletBalan
     WalletBalances {
         night_available_atomic: night_avail.to_string(),
         dust_available_atomic: dust_avail.to_string(),
+        night_registered: facade
+            .unshielded
+            .available()
+            .any(|u| u.meta.registered_for_dust_generation),
     }
 }

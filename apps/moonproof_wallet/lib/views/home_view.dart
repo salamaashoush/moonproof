@@ -17,6 +17,9 @@ class HomeView extends ConsumerWidget {
     final balances = ref.watch(walletBalancesProvider);
     final session = ref.watch(activeSessionProvider);
     final activeName = ref.watch(activeWalletNameProvider) ?? 'wallet';
+    // Keep the sync auto-retry alive while Home is mounted — it
+    // re-subscribes the sync stream after a transient terminal error.
+    ref.watch(syncAutoRetryProvider);
 
     return Scaffold(
       appBar: HomeTopBar(activeWalletName: activeName),
@@ -300,7 +303,7 @@ class _BalanceCard extends StatelessWidget {
             final night =
                 b == null ? '—' : formatNightAmount(b.nightAvailableAtomic);
             final dust =
-                b == null ? '—' : formatNightAmount(b.dustAvailableAtomic);
+                b == null ? '—' : formatDustAmount(b.dustAvailableAtomic);
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -332,11 +335,120 @@ class _BalanceCard extends StatelessWidget {
                   '$dust DUST available',
                   style: TextStyle(color: scheme.onPrimary.withValues(alpha: 0.85)),
                 ),
+                const SizedBox(height: 8),
+                _DustDesignationButton(balances: b),
               ],
             );
           }),
         ],
       ),
+    );
+  }
+}
+
+/// Dust-designation control on the balance card — registers (or
+/// deregisters) the wallet's NIGHT for dust generation, the Lace "dust
+/// designation" flow. Shows "Generating dust" once designated.
+class _DustDesignationButton extends ConsumerStatefulWidget {
+  const _DustDesignationButton({required this.balances});
+  final WalletBalances? balances;
+  @override
+  ConsumerState<_DustDesignationButton> createState() =>
+      _DustDesignationButtonState();
+}
+
+class _DustDesignationButtonState
+    extends ConsumerState<_DustDesignationButton> {
+  bool _busy = false;
+
+  // Lace's `getDesignationTargetType`: designated when NIGHT is
+  // registered for dust generation OR dust is already accruing. The
+  // bridge now reports `nightRegistered` so this is accurate even
+  // before any dust has accrued (avoids "designate" → "already
+  // designated" when registered-but-zero-dust).
+  bool get _designated {
+    final b = widget.balances;
+    if (b == null) return false;
+    return b.nightRegistered ||
+        (BigInt.tryParse(b.dustAvailableAtomic) ?? BigInt.zero) > BigInt.zero;
+  }
+
+  Future<void> _run(
+    Future<TransferOutcome> Function() action,
+    String verb,
+  ) async {
+    setState(() => _busy = true);
+    try {
+      final outcome = await action();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('$verb submitted (${outcome.stage})')),
+      );
+    } on Object catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('$verb failed: $e'),
+          backgroundColor: Theme.of(context).colorScheme.error,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final onCard = Theme.of(context).colorScheme.onPrimary;
+    final actions = ref.read(walletActionsProvider);
+    if (_busy) {
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SizedBox(
+            width: 14,
+            height: 14,
+            child: CircularProgressIndicator(
+              strokeWidth: 2,
+              color: onCard.withValues(alpha: 0.85),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Text('working…', style: TextStyle(color: onCard.withValues(alpha: 0.85))),
+        ],
+      );
+    }
+    if (_designated) {
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.bolt, size: 16, color: onCard.withValues(alpha: 0.85)),
+          const SizedBox(width: 4),
+          Text('Generating dust',
+              style: TextStyle(color: onCard.withValues(alpha: 0.85))),
+          const SizedBox(width: 8),
+          TextButton(
+            onPressed: () => _run(actions.undesignateDust, 'Stop dust'),
+            style: TextButton.styleFrom(
+              foregroundColor: onCard,
+              minimumSize: Size.zero,
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            ),
+            child: const Text('Stop'),
+          ),
+        ],
+      );
+    }
+    return OutlinedButton.icon(
+      onPressed: () => _run(actions.designateDust, 'Dust designation'),
+      icon: const Icon(Icons.bolt, size: 16),
+      style: OutlinedButton.styleFrom(
+        foregroundColor: onCard,
+        side: BorderSide(color: onCard.withValues(alpha: 0.5)),
+        minimumSize: Size.zero,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      ),
+      label: const Text('Designate NIGHT for dust'),
     );
   }
 }

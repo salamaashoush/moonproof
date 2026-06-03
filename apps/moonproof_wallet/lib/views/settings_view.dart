@@ -192,9 +192,9 @@ class _ForgetWalletTile extends ConsumerWidget {
                       onPressed: () => Navigator.of(ctx).pop(false),
                       child: const Text('Cancel'),
                     ),
-                    FilledButton(
-                      style: FilledButton.styleFrom(
-                        backgroundColor: theme.colorScheme.error,
+                    TextButton(
+                      style: TextButton.styleFrom(
+                        foregroundColor: theme.colorScheme.error,
                       ),
                       onPressed: () => Navigator.of(ctx).pop(true),
                       child: const Text('Forget'),

@@ -77,7 +77,11 @@ final activityViewProvider = Provider<AsyncValue<ActivityView>>((ref) {
       (pending as AsyncError).stackTrace,
     );
   }
-  if (history is AsyncLoading || pending is AsyncLoading) {
+  // Partial loading: only show the full-screen spinner while NEITHER
+  // stream has produced data yet. Once either has emitted, render what
+  // we have so the slower store (e.g. tx-history) never gates the
+  // faster one (pending) behind a spinner.
+  if (history.value == null && pending.value == null) {
     return const AsyncValue.loading();
   }
   final hist = history.value ?? const <TxHistoryEntryDto>[];

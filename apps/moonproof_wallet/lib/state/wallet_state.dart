@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
@@ -204,6 +206,7 @@ class WalletBalancesNotifier extends Notifier<AsyncValue<WalletBalances?>> {
       _last = WalletBalances(
         nightAvailableAtomic: value.nightAtomic ?? '0',
         dustAvailableAtomic: value.dustAtomic ?? '0',
+        nightRegistered: value.nightRegistered ?? false,
       );
       return AsyncData(_last);
     }
@@ -222,6 +225,14 @@ class WalletBalancesNotifier extends Notifier<AsyncValue<WalletBalances?>> {
   /// stream provider (which kicks the Rust loop awake).
   void refresh() {
     ref.invalidate(_syncEventsStreamProvider);
+  }
+
+  /// Drop the cached balance so the UI shows a loading state instead of
+  /// a stale value. Used on network switch — the previous chain's
+  /// balance must never linger while the new chain syncs.
+  void reset() {
+    _last = null;
+    state = const AsyncValue.loading();
   }
 }
 
@@ -292,6 +303,60 @@ class WalletSyncErrorNotifier extends Notifier<String?> {
   void dismiss() {
     _last = null;
     state = null;
+  }
+}
+
+/// Auto-resubscribes the sync stream when it terminates with an error.
+/// The Rust sync loop already retries internally (1s→60s backoff,
+/// emitting `reconnecting` frames), so the Dart stream rarely ends —
+/// but if it does (FRB stream break, task abort), this re-subscribes
+/// after a bounded exponential backoff instead of stranding the wallet
+/// until a manual resync. The retry budget resets on the next healthy
+/// frame. Watched by Home to keep it alive while the wallet is open.
+final syncAutoRetryProvider =
+    NotifierProvider<SyncAutoRetryNotifier, int>(SyncAutoRetryNotifier.new);
+
+class SyncAutoRetryNotifier extends Notifier<int> {
+  Timer? _timer;
+  int _attempts = 0;
+  static const _maxAttempts = 5;
+
+  @override
+  int build() {
+    ref.onDispose(_cancel);
+    final session = ref.watch(activeSessionProvider);
+    if (session == null) {
+      _reset();
+      return _attempts;
+    }
+    final ev = ref.watch(_syncEventsStreamProvider);
+    if (ev is AsyncError) {
+      _scheduleRetry();
+    } else if (ev.value != null) {
+      // A healthy frame landed — clear the retry budget.
+      _reset();
+    }
+    return _attempts;
+  }
+
+  void _scheduleRetry() {
+    if (_timer != null || _attempts >= _maxAttempts) return;
+    _attempts++;
+    final secs = (1 << (_attempts - 1)).clamp(1, 30);
+    _timer = Timer(Duration(seconds: secs), () {
+      _timer = null;
+      ref.invalidate(_syncEventsStreamProvider);
+    });
+  }
+
+  void _reset() {
+    _attempts = 0;
+    _cancel();
+  }
+
+  void _cancel() {
+    _timer?.cancel();
+    _timer = null;
   }
 }
 
@@ -373,6 +438,16 @@ class WalletActions {
     await sessionConnect(session: session, network: net);
     _ref.read(sessionOnlineProvider.notifier).state = true;
     _ref.read(selectedNetworkProvider.notifier).state = net;
+    // The bridge re-derives addresses under the new network's HRP in
+    // place (same Session handle), so the address FutureProvider —
+    // keyed on the unchanged session object — won't re-run on its own.
+    // Invalidate it so the UI shows the new network's bech32 addresses
+    // (`mn_addr_<network>1…`) instead of the previous chain's.
+    _ref.invalidate(activeAddressesProvider);
+    // Drop the previous chain's cached balance so the card shows a
+    // loading state, not the old network's numbers, until the new
+    // chain emits its first balance frame.
+    _ref.read(walletBalancesProvider.notifier).reset();
     // Persist the network the user just switched to so process
     // restart resumes against the same chain.
     unawaited(
@@ -410,20 +485,25 @@ class WalletActions {
       _ref.read(lockedProvider.notifier).state = true;
       return;
     }
-    // Order matters: drop the Dart-side handle first so the
-    // autoDispose stream providers see the change and release
-    // their refs, then call the Rust wipe — frb borrows the opaque
-    // so the call works even before all sibling refs have ticked
-    // through.
-    _ref.read(activeSessionProvider.notifier).state = null;
-    _ref.read(sessionOnlineProvider.notifier).state = false;
-    _ref.read(lockedProvider.notifier).state = true;
+    // Eager-wipe the Rust session FIRST, while the opaque handle is
+    // still definitely alive. Dropping the Dart handle (nulling the
+    // provider) lets the autoDispose stream providers release their
+    // refs, which can dispose the shared frb opaque — so calling
+    // sessionClose AFTER that races into a DroppableDisposedException.
+    // Guard it regardless: the session's seed is `Zeroizing` and is
+    // zeroed on the Rust-side `Drop` even if this explicit call is a
+    // no-op, so a disposed handle here is harmless.
+    try {
+      await sessionClose(session: session);
+    } on Object {/* already disposed — seed is zeroized on drop anyway */}
     // Unmount from the dApp bridge — incoming requests from
     // connected dApps now get NoSession's `WALLET_LOCKED` error.
     try {
-      await dappBridgeSetSession(session: null);
+      await dappBridgeClearSession();
     } on Object {/* ignore */}
-    await sessionClose(session: session);
+    _ref.read(activeSessionProvider.notifier).state = null;
+    _ref.read(sessionOnlineProvider.notifier).state = false;
+    _ref.read(lockedProvider.notifier).state = true;
   }
 
   /// Re-open the session against the active wallet using the
@@ -462,7 +542,7 @@ class WalletActions {
       _ref.read(uiPrefsProvider.notifier).setActiveWalletName(null).catchError((_) {}),
     );
     try {
-      await dappBridgeSetSession(session: null);
+      await dappBridgeClearSession();
     } on Object {/* ignore */}
     if (session != null) {
       await sessionClose(session: session);
@@ -490,15 +570,47 @@ class WalletActions {
     _ref.read(walletBalancesProvider.notifier).refresh();
     return outcome;
   }
+
+  /// Designate this wallet's NIGHT for dust generation (register) — the
+  /// Lace "dust designation" flow. After it lands, DUST starts accruing.
+  Future<TransferOutcome> designateDust() async {
+    final session = _ref.read(activeSessionProvider);
+    if (session == null) {
+      throw StateError('no active session — unlock a wallet first');
+    }
+    final outcome = await sessionRegisterDust(session: session);
+    _ref.read(walletBalancesProvider.notifier).refresh();
+    return outcome;
+  }
+
+  /// Stop dust generation (deregister). Its fee is paid from
+  /// already-generated DUST, so the wallet needs some spendable DUST.
+  Future<TransferOutcome> undesignateDust() async {
+    final session = _ref.read(activeSessionProvider);
+    if (session == null) {
+      throw StateError('no active session — unlock a wallet first');
+    }
+    final outcome = await sessionDeregisterDust(session: session);
+    _ref.read(walletBalancesProvider.notifier).refresh();
+    return outcome;
+  }
 }
 
-/// Convenience: format an atomic-unit string into a NIGHT-readable
-/// decimal. NIGHT has 6 decimal places per the Midnight design.
-String formatNightAmount(String atomic) {
+/// Format a NIGHT atomic-unit string into a readable decimal. NIGHT has
+/// 6 decimal places (1 NIGHT = 1e6 Stars) per the Midnight design.
+String formatNightAmount(String atomic) => _formatAtomicAmount(atomic, 6);
+
+/// Format a DUST atomic-unit string into a readable decimal. DUST has
+/// 15 decimal places (1 DUST = 1e15 Specks) — a different scale from
+/// NIGHT, so it must not be formatted with [formatNightAmount].
+String formatDustAmount(String atomic) => _formatAtomicAmount(atomic, 15);
+
+/// Scale a raw atomic integer string by `10^scale` and render the
+/// decimal with trailing fractional zeros trimmed.
+String _formatAtomicAmount(String atomic, int scale) {
   if (atomic.isEmpty) return '0';
   final big = BigInt.tryParse(atomic) ?? BigInt.zero;
   if (big == BigInt.zero) return '0';
-  const scale = 6;
   final divisor = BigInt.from(10).pow(scale);
   final whole = big ~/ divisor;
   final frac = big % divisor;

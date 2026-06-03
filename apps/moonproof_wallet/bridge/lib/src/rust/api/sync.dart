@@ -35,6 +35,12 @@ class SyncEvent {
   final String kind;
   final String? nightAtomic;
   final String? dustAtomic;
+
+  /// True when at least one available NIGHT UTxO is registered for
+  /// dust generation — the wallet's "dust designation" status. Lets
+  /// the UI show "Generating dust" accurately even before any dust
+  /// has accrued (matches Lace's `getDesignationTargetType`).
+  final bool? nightRegistered;
   final String? status;
   final String? error;
   final PlatformInt64? unshieldedApplied;
@@ -50,6 +56,7 @@ class SyncEvent {
     required this.kind,
     this.nightAtomic,
     this.dustAtomic,
+    this.nightRegistered,
     this.status,
     this.error,
     this.unshieldedApplied,
@@ -70,6 +77,7 @@ class SyncEvent {
       kind.hashCode ^
       nightAtomic.hashCode ^
       dustAtomic.hashCode ^
+      nightRegistered.hashCode ^
       status.hashCode ^
       error.hashCode ^
       unshieldedApplied.hashCode ^
@@ -89,6 +97,7 @@ class SyncEvent {
           kind == other.kind &&
           nightAtomic == other.nightAtomic &&
           dustAtomic == other.dustAtomic &&
+          nightRegistered == other.nightRegistered &&
           status == other.status &&
           error == other.error &&
           unshieldedApplied == other.unshieldedApplied &&

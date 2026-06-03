@@ -56,10 +56,14 @@ pub(crate) fn get_default_data_dir() -> Option<PathBuf> {
     OVERRIDE.read().ok().and_then(|g| g.clone())
 }
 
-/// Resolve the effective data dir given the caller's
-/// `data_dir: Option<String>` parameter. Caller-supplied value
-/// always wins; falls back to the global override; finally
-/// `dirs::config_dir()/moonproof/keystores`.
+/// Resolve the effective data ROOT given the caller's
+/// `data_dir: Option<String>` parameter. Caller-supplied value always
+/// wins; falls back to the global override; finally the XDG
+/// `dirs::config_dir()/moonproof` (`~/.config/moonproof`) — the same
+/// per-user root `config.toml` and the CLI keystores live under.
+/// Metadata files (address-book, proving-backend, ui-prefs,
+/// custom-networks, dapp-permissions) live directly in this root;
+/// keystores go in the `keystores/` subdir ([`keystores_dir`]).
 pub(crate) fn resolve(data_dir: Option<String>) -> Option<PathBuf> {
     if let Some(s) = data_dir {
         return Some(PathBuf::from(s));
@@ -67,7 +71,14 @@ pub(crate) fn resolve(data_dir: Option<String>) -> Option<PathBuf> {
     if let Some(p) = get_default_data_dir() {
         return Some(p);
     }
-    dirs::config_dir().map(|p| p.join("moonproof").join("keystores"))
+    dirs::config_dir().map(|p| p.join("moonproof"))
+}
+
+/// The keystores subdir under the resolved root — `<root>/keystores`.
+/// Matches the CLI's `dirs::config_dir()/moonproof/keystores`, so the
+/// CLI and the desktop app share one set of wallets.
+pub(crate) fn keystores_dir(data_dir: Option<String>) -> Option<PathBuf> {
+    resolve(data_dir).map(|p| p.join("keystores"))
 }
 
 /// Echo back the currently-active default for diagnostics. Returns

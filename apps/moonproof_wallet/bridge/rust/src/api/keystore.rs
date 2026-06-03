@@ -264,12 +264,12 @@ pub fn default_keystore_dir() -> Option<String> {
 // ---------------------------------------------------------------------------
 
 fn resolve_data_dir(data_dir: Option<String>) -> anyhow::Result<PathBuf> {
-    crate::api::data_dir::resolve(data_dir)
+    crate::api::data_dir::keystores_dir(data_dir)
         .ok_or_else(|| anyhow::anyhow!("could not resolve a default keystore dir on this OS"))
 }
 
 fn platform_default_keystore_dir() -> Option<PathBuf> {
-    crate::api::data_dir::resolve(None)
+    crate::api::data_dir::keystores_dir(None)
 }
 
 fn summary_from_file(file: &ks_format::KeystoreFile, path: &Path) -> KeystoreSummary {

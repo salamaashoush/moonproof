@@ -49,10 +49,14 @@ pub struct Diagnostics {
 
 #[frb]
 pub fn read_diagnostics(data_dir: Option<String>) -> anyhow::Result<Diagnostics> {
-    let dir = crate::api::data_dir::resolve(data_dir)
+    let dir = crate::api::data_dir::resolve(data_dir.clone())
         .ok_or_else(|| anyhow::anyhow!("could not resolve a default config dir"))?;
+    let kdir = crate::api::data_dir::keystores_dir(data_dir)
+        .ok_or_else(|| anyhow::anyhow!("could not resolve the keystores dir"))?;
 
-    let wallet_redb = dir.join(wallet_disk::WALLET_DB_FILENAME);
+    // Keystores + the sub-wallet snapshot db live in `<root>/keystores`;
+    // metadata json lives directly in `<root>`.
+    let wallet_redb = kdir.join(wallet_disk::WALLET_DB_FILENAME);
     let custom_networks = dir.join("custom-networks.json");
     let address_book = dir.join("address-book.json");
     let proving_backend = dir.join("proving-backend.json");
@@ -67,7 +71,7 @@ pub fn read_diagnostics(data_dir: Option<String>) -> anyhow::Result<Diagnostics>
         sdk_version: env!("CARGO_PKG_VERSION").to_owned(),
         git_commit: option_env!("MOONPROOF_GIT_COMMIT").unwrap_or("").to_owned(),
         build_profile: if cfg!(debug_assertions) { "debug" } else { "release" }.to_owned(),
-        keystore_dir: dir.display().to_string(),
+        keystore_dir: kdir.display().to_string(),
         wallet_redb_bytes: file_size(&wallet_redb),
         wallet_redb_path: wallet_redb.display().to_string(),
         custom_networks_bytes: file_size(&custom_networks),

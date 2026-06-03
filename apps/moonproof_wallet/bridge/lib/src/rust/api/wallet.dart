@@ -6,7 +6,7 @@
 import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `activity_stores_clone`, `activity_stores`, `balances_from_facade`, `custom_networks_path`, `from_preset`, `inner_state`, `is_online`, `last_sync_clone`, `network_info_to_config`, `node_client`, `open_activity_stores`, `parse_wait_stage`, `record_native_send`, `require_session`, `resolve_keystore_dir`, `signing_key`, `store_last_sync`, `sync_inputs`, `try_open_activity_stores`, `write_custom_networks`, `zswap_keys`
+// These functions are ignored because they are not marked as `pub`: `activity_stores_clone`, `activity_stores`, `balances_from_facade`, `custom_networks_path`, `dust_designation`, `from_preset`, `is_online`, `last_sync_clone`, `network_info_to_config`, `node_client`, `open_activity_stores`, `open_snapshot_store`, `parse_wait_stage`, `record_native_send`, `require_session`, `resolve_keystore_dir`, `restore_persisted_facade`, `signing_key`, `store_last_sync`, `sync_inputs`, `try_open_activity_stores`, `write_custom_networks`, `zswap_keys`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `ActivityStores`, `SessionState`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`, `clone`, `fmt`, `fmt`, `fmt`, `fmt`
 
@@ -113,7 +113,7 @@ Future<bool> sessionIsOnline({required Session session}) =>
 ///
 /// After this call the session handle is a husk: every signing or
 /// sync attempt will produce data derived from a publicly-known
-/// throwaway seed (`FundedTestWallet::genesis`) under the same
+/// throwaway seed (`Wallet::genesis`) under the same
 /// network, never the original keystore. Re-deriving the real
 /// wallet requires a fresh `open_session_with_keystore` call with
 /// the keystore password.
@@ -130,9 +130,10 @@ Future<WalletAddresses> sessionAddresses({required Session session}) =>
 Future<WalletBalances?> sessionCachedBalances({required Session session}) =>
     RustLib.instance.api.crateApiWalletSessionCachedBalances(session: session);
 
-/// Force a sync against the indexer (replays from genesis — no
-/// persistence). Updates the cached facade state and returns the
-/// fresh balances. Errors with `wallet is offline` if
+/// Force a one-shot sync against the indexer, resuming from the last
+/// synced facade (or persisted snapshot) so it folds only new ticks
+/// rather than replaying from genesis. Updates the cached facade and
+/// returns fresh balances. Errors with `wallet is offline` if
 /// [`session_connect`] hasn't run.
 Future<WalletBalances> sessionSyncNow({required Session session}) =>
     RustLib.instance.api.crateApiWalletSessionSyncNow(session: session);
@@ -155,7 +156,22 @@ Future<TransferOutcome> sessionSendNative({
   wait: wait,
 );
 
-// Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner< Session>>
+/// Designate this wallet's NIGHT for dust generation — registers every
+/// available, not-yet-registered NIGHT UTxO against the wallet's own
+/// dust address (the Lace "dust designation" flow). Builds + proves +
+/// submits the registration tx via the active proving backend. After it
+/// lands, dust starts accruing.
+Future<TransferOutcome> sessionRegisterDust({required Session session}) =>
+    RustLib.instance.api.crateApiWalletSessionRegisterDust(session: session);
+
+/// Un-designate this wallet's NIGHT from dust generation — deregisters
+/// every currently-registered NIGHT UTxO. The deregistration tx's fee
+/// is balanced from already-generated dust (so the wallet needs some
+/// spendable DUST first).
+Future<TransferOutcome> sessionDeregisterDust({required Session session}) =>
+    RustLib.instance.api.crateApiWalletSessionDeregisterDust(session: session);
+
+// Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<Session>>
 abstract class Session implements RustOpaqueInterface {}
 
 /// Caller-supplied network description. `network_id` follows the
@@ -290,14 +306,22 @@ class WalletBalances {
   final String nightAvailableAtomic;
   final String dustAvailableAtomic;
 
+  /// True when some available NIGHT is registered for dust generation
+  /// (the wallet's dust-designation status) — accurate even before any
+  /// dust has accrued.
+  final bool nightRegistered;
+
   const WalletBalances({
     required this.nightAvailableAtomic,
     required this.dustAvailableAtomic,
+    required this.nightRegistered,
   });
 
   @override
   int get hashCode =>
-      nightAvailableAtomic.hashCode ^ dustAvailableAtomic.hashCode;
+      nightAvailableAtomic.hashCode ^
+      dustAvailableAtomic.hashCode ^
+      nightRegistered.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -305,5 +329,6 @@ class WalletBalances {
       other is WalletBalances &&
           runtimeType == other.runtimeType &&
           nightAvailableAtomic == other.nightAvailableAtomic &&
-          dustAvailableAtomic == other.dustAvailableAtomic;
+          dustAvailableAtomic == other.dustAvailableAtomic &&
+          nightRegistered == other.nightRegistered;
 }

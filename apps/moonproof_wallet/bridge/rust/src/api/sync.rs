@@ -51,6 +51,11 @@ pub struct SyncEvent {
 
     pub night_atomic: Option<String>,
     pub dust_atomic: Option<String>,
+    /// True when at least one available NIGHT UTxO is registered for
+    /// dust generation — the wallet's "dust designation" status. Lets
+    /// the UI show "Generating dust" accurately even before any dust
+    /// has accrued (matches Lace's `getDesignationTargetType`).
+    pub night_registered: Option<bool>,
 
     pub status: Option<String>,
     pub error: Option<String>,
@@ -66,11 +71,12 @@ pub struct SyncEvent {
 }
 
 impl SyncEvent {
-    fn balances(night: u128, dust: u128) -> Self {
+    fn balances(night: u128, dust: u128, night_registered: bool) -> Self {
         Self {
             kind: "balances".to_owned(),
             night_atomic: Some(night.to_string()),
             dust_atomic: Some(dust.to_string()),
+            night_registered: Some(night_registered),
             ..Default::default()
         }
     }
@@ -219,16 +225,33 @@ async fn run_live_sync(
 
     let mut facade = match prior {
         Some(p) => p,
-        None => FacadeState::new(
-            ShieldedState::init_empty(&zswap_keys, session_view.network.network_id.clone()),
-            UnshieldedState::empty(),
-            DustState::init_empty(
-                params.dust.clone(),
-                &dust_sk,
+        // No in-session prior — try resuming from the persisted
+        // snapshot (now that we have chain dust params + keys to
+        // restore it). Falls back to a fresh empty facade (full
+        // replay) when there's no snapshot or it's stale.
+        None => match session
+            .restore_persisted_facade(&zswap_keys, &dust_sk, params.dust.clone())
+            .await
+        {
+            Some(restored) => {
+                tracing::info!(
+                    unshielded_applied = restored.unshielded_progress().applied_index,
+                    dust_applied = restored.dust.progress().applied_index,
+                    "sync: resumed from persisted snapshot"
+                );
+                restored
+            }
+            None => FacadeState::new(
+                ShieldedState::init_empty(&zswap_keys, session_view.network.network_id.clone()),
+                UnshieldedState::empty(),
+                DustState::init_empty(
+                    params.dust.clone(),
+                    &dust_sk,
+                    session_view.network.network_id.clone(),
+                ),
                 session_view.network.network_id.clone(),
             ),
-            session_view.network.network_id.clone(),
-        ),
+        },
     };
 
     // Subscriptions resume from `applied + 1`. Fresh state has
@@ -403,7 +426,11 @@ fn emit_balances_and_progress(
     let native = TokenType::new("native");
     let night = facade.unshielded.available_balance(&native);
     let dust = dust_wallet_balance(&facade.dust, block_ts);
-    if sink.add(SyncEvent::balances(night, dust)).is_err() {
+    let night_registered = facade
+        .unshielded
+        .available()
+        .any(|u| u.meta.registered_for_dust_generation);
+    if sink.add(SyncEvent::balances(night, dust, night_registered)).is_err() {
         return false;
     }
     if sink.add(SyncEvent::progress(facade)).is_err() {
