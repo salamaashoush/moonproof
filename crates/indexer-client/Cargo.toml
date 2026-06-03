@@ -21,6 +21,11 @@ url.workspace = true
 # enables `wss://` connections to public indexers (preprod / preview /
 # testnet) without pulling OpenSSL — local-dev only ever needs `ws://`.
 tokio-tungstenite = { version = "0.27", features = ["rustls-tls-webpki-roots"] }
+# The workspace links both rustls crypto backends (aws-lc-rs via reqwest,
+# ring transitively), so rustls can't auto-select a process default and
+# `wss://` connects would panic. We install the `ring` provider explicitly
+# at first subscription, hence the direct dep.
+rustls = { version = "0.23", features = ["ring"] }
 futures-util = "0.3"
 async-stream = "0.3"
 

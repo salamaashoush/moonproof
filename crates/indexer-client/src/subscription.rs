@@ -102,6 +102,8 @@ pub async fn run_subscription(
     query: &str,
     variables: Value,
 ) -> Result<SubscriptionStream, SubscriptionError> {
+    ensure_tls_provider();
+
     let mut request = ws_url
         .into_client_request()
         .map_err(|e| SubscriptionError::InvalidUrl(format!("{e}")))?;
@@ -210,6 +212,21 @@ pub async fn run_subscription(
     // Pin-erase the concrete type for return.
     let pinned: SubscriptionStream = Box::new(Box::pin(stream));
     Ok(pinned)
+}
+
+/// Install rustls' `ring` `CryptoProvider` as the process default, once.
+///
+/// `wss://` connects build a rustls `ClientConfig` from the process-level
+/// default provider. With both `aws-lc-rs` and `ring` linked in the
+/// workspace, rustls refuses to auto-pick one and panics, so we choose
+/// `ring` explicitly. Idempotent: `install_default` errors (and we ignore)
+/// if a host binary already installed a provider.
+fn ensure_tls_provider() {
+    use std::sync::Once;
+    static INSTALL: Once = Once::new();
+    INSTALL.call_once(|| {
+        let _ = rustls::crypto::ring::default_provider().install_default();
+    });
 }
 
 /// Inspect the first server message — must be `connection_ack`.
@@ -727,7 +744,7 @@ pub async fn subscribe_shielded_transactions(
                     transaction {
                         id
                         hash
-                        zswapEndIndex
+                        endIndex
                         transactionResult {
                             status
                         }
@@ -742,7 +759,7 @@ pub async fn subscribe_shielded_transactions(
                             maxId
                         }
                     }
-                    zswapCollapsedUpdate {
+                    collapsedMerkleTree {
                         startIndex
                         endIndex
                         update
@@ -750,9 +767,9 @@ pub async fn subscribe_shielded_transactions(
                     }
                 }
                 ... on ShieldedTransactionsProgress {
-                    highestZswapEndIndex
-                    highestCheckedZswapEndIndex
-                    highestRelevantZswapEndIndex
+                    highestEndIndex
+                    highestCheckedEndIndex
+                    highestRelevantEndIndex
                 }
             }
         }
@@ -807,27 +824,27 @@ fn parse_shielded_tx_event(data: &Value) -> Result<crate::ShieldedTxRaw, Subscri
 
     if kind == "ShieldedTransactionsProgress" {
         let highest = ev
-            .get("highestZswapEndIndex")
+            .get("highestEndIndex")
             .and_then(|v| v.as_i64())
             .ok_or_else(|| {
                 SubscriptionError::MalformedMessage(
-                    "progress event missing highestZswapEndIndex".to_owned(),
+                    "progress event missing highestEndIndex".to_owned(),
                 )
             })?;
         let highest_checked = ev
-            .get("highestCheckedZswapEndIndex")
+            .get("highestCheckedEndIndex")
             .and_then(|v| v.as_i64())
             .ok_or_else(|| {
                 SubscriptionError::MalformedMessage(
-                    "progress event missing highestCheckedZswapEndIndex".to_owned(),
+                    "progress event missing highestCheckedEndIndex".to_owned(),
                 )
             })?;
         let highest_relevant = ev
-            .get("highestRelevantZswapEndIndex")
+            .get("highestRelevantEndIndex")
             .and_then(|v| v.as_i64())
             .ok_or_else(|| {
                 SubscriptionError::MalformedMessage(
-                    "progress event missing highestRelevantZswapEndIndex".to_owned(),
+                    "progress event missing highestRelevantEndIndex".to_owned(),
                 )
             })?;
         return Ok(crate::ShieldedTxRaw {
@@ -861,7 +878,7 @@ fn parse_shielded_tx_event(data: &Value) -> Result<crate::ShieldedTxRaw, Subscri
         .ok_or_else(|| SubscriptionError::MalformedMessage("transaction missing hash".to_owned()))?
         .to_owned();
     let zswap_end_index = tx_obj
-        .get("zswapEndIndex")
+        .get("endIndex")
         .and_then(|v| v.as_i64())
         .ok_or_else(|| {
             SubscriptionError::MalformedMessage("transaction missing zswapEndIndex".to_owned())
@@ -915,7 +932,7 @@ fn parse_shielded_tx_event(data: &Value) -> Result<crate::ShieldedTxRaw, Subscri
     }
 
     let zswap_collapsed_update = ev
-        .get("zswapCollapsedUpdate")
+        .get("collapsedMerkleTree")
         .filter(|v| !v.is_null())
         .map(parse_collapsed_update)
         .transpose()?;
@@ -1313,7 +1330,7 @@ pub async fn subscribe_dust_generations(
 ) -> Result<DustGenerationsStream, SubscriptionError> {
     let ws_url = graphql_ws_url(http_url);
     const QUERY: &str = r#"
-        subscription DustGenerationsSub($dustAddress: HexEncoded!, $startIndex: Int!, $endIndex: Int!) {
+        subscription DustGenerationsSub($dustAddress: DustAddress!, $startIndex: Int!, $endIndex: Int!) {
             dustGenerations(dustAddress: $dustAddress, startIndex: $startIndex, endIndex: $endIndex) {
                 __typename
                 ... on DustGenerationsItem {
@@ -1839,9 +1856,9 @@ mod tests {
         let data: Value = serde_json::from_str(
             r#"{"shieldedTransactions":{
                 "__typename":"ShieldedTransactionsProgress",
-                "highestZswapEndIndex":100,
-                "highestCheckedZswapEndIndex":90,
-                "highestRelevantZswapEndIndex":42
+                "highestEndIndex":100,
+                "highestCheckedEndIndex":90,
+                "highestRelevantEndIndex":42
             }}"#,
         )
         .unwrap();
@@ -1862,7 +1879,7 @@ mod tests {
                 "transaction":{
                     "id":5,
                     "hash":"aabb",
-                    "zswapEndIndex":17,
+                    "endIndex":17,
                     "transactionResult":{"status":"SUCCESS"},
                     "block":{"hash":"0a","height":1,"timestamp":1700000000000},
                     "zswapLedgerEvents":[
@@ -1870,7 +1887,7 @@ mod tests {
                         {"id":2,"raw":"cafe","maxId":2}
                     ]
                 },
-                "zswapCollapsedUpdate":null
+                "collapsedMerkleTree":null
             }}"#,
         )
         .unwrap();
@@ -1895,12 +1912,12 @@ mod tests {
                 "transaction":{
                     "id":10,
                     "hash":"ff",
-                    "zswapEndIndex":50,
+                    "endIndex":50,
                     "transactionResult":{"status":"SUCCESS"},
                     "block":{"hash":"0b","height":2,"timestamp":1000},
                     "zswapLedgerEvents":[]
                 },
-                "zswapCollapsedUpdate":{
+                "collapsedMerkleTree":{
                     "startIndex":40,
                     "endIndex":48,
                     "update":"c0ffee",
@@ -1925,7 +1942,7 @@ mod tests {
                 "transaction":{
                     "id":11,
                     "hash":"99",
-                    "zswapEndIndex":60,
+                    "endIndex":60,
                     "transactionResult":{"status":"FAILURE"},
                     "block":{"hash":"0c","height":3,"timestamp":2000},
                     "zswapLedgerEvents":[]

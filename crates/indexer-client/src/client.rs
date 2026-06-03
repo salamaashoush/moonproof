@@ -889,11 +889,16 @@ impl PublicDataProvider for HttpIndexerClient {
         viewing_key: &str,
         options: Option<ConnectOptions>,
     ) -> Result<String, IndexerError> {
+        // `options` is accepted for API stability but not sent on the
+        // wire: older indexers (local-dev) lack the `ConnectOptions`
+        // type/arg and reject any query referencing it, while newer
+        // indexers treat it as optional. Omitting it keeps one query
+        // valid across every version. It was never populated in
+        // practice — shielded resume is driven by the subscription's
+        // `index` arg (see `subscribe_shielded_transactions`).
+        let _ = options;
         let variables = session::connect_mutation::Variables {
             viewing_key: viewing_key.to_owned(),
-            options: options.map(|o| session::connect_mutation::ConnectOptions {
-                start_index: o.start_index,
-            }),
         };
         let data = self.execute::<ConnectMutation>(variables).await?;
         Ok(data.connect)

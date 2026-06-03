@@ -1,3 +1,11 @@
-mutation ConnectMutation($viewingKey: ViewingKey!, $options: ConnectOptions) {
-  connect(viewingKey: $viewingKey, options: $options)
+# `options: ConnectOptions` is intentionally omitted: older indexers
+# (e.g. the local-dev indexer) don't define the `ConnectOptions` type or
+# the `options` argument, and a query that references them is rejected
+# wholesale. Omitting the optional argument is valid on BOTH the old
+# schema and newer ones (where it's optional), so one compiled query
+# works against every indexer version. We never relied on it anyway —
+# shielded scan resume is driven by the `index` arg on the
+# `shieldedTransactions` subscription, not by connect-time options.
+mutation ConnectMutation($viewingKey: ViewingKey!) {
+  connect(viewingKey: $viewingKey)
 }
