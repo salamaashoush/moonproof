@@ -1486,9 +1486,9 @@ pub enum NetworkCommand {
     /// re-typing it.
     Use(NetworkUseArgs),
     /// Request test tokens from the active network's public faucet.
-    /// The faucet endpoint is Cloudflare-Turnstile-gated; pass the
-    /// solved token via `--captcha <TOKEN>` after solving the challenge
-    /// in the browser at `--print-url`.
+    /// The faucet endpoint is Cloudflare-Turnstile-gated, so this prints
+    /// the address + browser URL for you to submit the drip, then polls
+    /// the indexer until the funds arrive.
     Faucet(NetworkFaucetArgs),
 }
 
@@ -1522,22 +1522,13 @@ pub struct NetworkFaucetArgs {
     /// Network preset name. Defaults to `[dev] default_network`.
     #[arg(long = "network")]
     pub network: Option<String>,
-    /// Cloudflare Turnstile token from the browser faucet page. The
-    /// public faucet endpoints require a solved CAPTCHA token; the CLI
-    /// cannot generate one. Pass `--print-url` first to get the page
-    /// to open, solve the challenge, copy the token from the DOM
-    /// (DevTools → Network → drips request → X-Captcha-Token header),
-    /// then re-run with `--captcha <TOKEN>`.
-    #[arg(long = "captcha")]
-    pub captcha: Option<String>,
-    /// Print the browser URL of the faucet UI and exit without
-    /// contacting the API. Useful to grab the CAPTCHA token.
-    #[arg(long = "print-url")]
-    pub print_url: bool,
-    /// Amount in DUST-specks (the faucet's atomic unit). Defaults to
-    /// 1000 (matches the UI's per-drip amount).
-    #[arg(long = "amount", default_value = "1000")]
-    pub amount: String,
+    /// Print the address + faucet URL and exit without waiting for the
+    /// drip to land (skips the indexer poll).
+    #[arg(long = "no-wait")]
+    pub no_wait: bool,
+    /// Seconds to poll the indexer for the drip before giving up.
+    #[arg(long = "timeout", default_value_t = 180)]
+    pub timeout: u64,
 }
 
 // ---------- keystore (advanced) ----------

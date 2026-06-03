@@ -39,6 +39,15 @@ pub fn set_global_assume_yes() {
     GLOBAL_ASSUME_YES.store(true, Ordering::SeqCst);
 }
 
+/// `true` when the operator has opted into non-interactive confirmation
+/// (global `--yes` / `-y` flag or `MOONPROOF_ASSUME_YES`). Lets callers
+/// outside the mainnet safety belt — e.g. the faucet's "press Enter"
+/// gate — skip blocking prompts in automation.
+#[must_use]
+pub fn assume_yes() -> bool {
+    env_assume_yes()
+}
+
 /// Prompt the operator before issuing an irreversible operation against
 /// `network`. `op_label` is shown verbatim in the prompt (e.g.
 /// `"transfer 1000 NIGHT to mn1qxyz…"`). Returns `Ok(())` on confirm

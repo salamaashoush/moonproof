@@ -1,5 +1,8 @@
 //! `moonproof network` subcommand handlers.
 
+use std::collections::BTreeMap;
+use std::io::{self, BufRead, IsTerminal, Write};
+
 use anyhow::{Context, Result};
 
 use crate::cli::{
@@ -27,7 +30,7 @@ async fn faucet_request_async(args: NetworkFaucetArgs) -> Result<()> {
     use crate::wallet::{chain, unlock as ks_unlock};
 
     let network = chain::resolve_network(args.network.as_deref())?;
-    let Some(api_url) = moonproof_wallet::session::faucet_url(&network.name) else {
+    let Some(browser_url) = moonproof_wallet::session::faucet_browser_url(&network.name) else {
         anyhow::bail!(
             "network `{}` has no published public faucet — only preview and preprod \
              are wired in. Use `moonproof faucet` on local-dev, or transfer from a \
@@ -35,26 +38,6 @@ async fn faucet_request_async(args: NetworkFaucetArgs) -> Result<()> {
             network.name
         );
     };
-    let browser_url = moonproof_wallet::session::faucet_browser_url(&network.name)
-        .unwrap_or_else(|| api_url.clone());
-
-    if args.print_url {
-        println!("Open the faucet in your browser:");
-        println!("  {browser_url}");
-        println!();
-        println!("After solving the Cloudflare Turnstile challenge there, copy the");
-        println!("`X-Captcha-Token` header from DevTools (Network → /api/drips request)");
-        println!("and re-run with: moonproof network faucet --captcha <TOKEN>");
-        return Ok(());
-    }
-
-    let captcha = args.captcha.ok_or_else(|| {
-        anyhow::anyhow!(
-            "`--captcha <TOKEN>` is required — the faucet endpoint is Cloudflare \
-             Turnstile-gated. Run `moonproof network faucet --print-url` for the \
-             browser page where you can solve the challenge and copy the token."
-        )
-    })?;
 
     let address = if let Some(addr) = args.address {
         addr
@@ -71,90 +54,153 @@ async fn faucet_request_async(args: NetworkFaucetArgs) -> Result<()> {
         wallet.bech32_address
     };
 
-    // Live-faucet API shape mirrors `faucet.<NETWORK>.midnight.network`'s
-    // SPA — `POST /api/drips` with `{recipientAddress, amount}` + an
-    // `X-Captcha-Token` header carrying a solved Cloudflare Turnstile
-    // token. midnight-js's `testkit-js/src/client/faucet-client.ts`
-    // documents an older shape (`{address, captchaToken}` + an
-    // `x-turnstile-token` header) — the public faucet returns 404 for
-    // that path now, so we follow the SPA's wire format.
-    let body = serde_json::json!({
-        "recipientAddress": address,
-        "amount": args.amount,
-    });
-    let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(30))
-        .build()
-        .context("build reqwest client")?;
-    let resp = client
-        .post(&api_url)
-        .header("Content-Type", "application/json")
-        .header("X-Captcha-Token", &captcha)
-        .body(body.to_string())
-        .send()
-        .await
-        .context("POST to faucet")?;
-    let status = resp.status();
-    let text = resp.text().await.unwrap_or_default();
-    if !status.is_success() {
-        anyhow::bail!("faucet rejected request: HTTP {status} — {text}");
+    // The public faucet endpoints are Cloudflare-Turnstile-gated, so the
+    // drip can't be requested headless — the operator solves the
+    // challenge in the browser. We hand them the address + URL, then poll
+    // the indexer (address-only, no keystore) until the funds land.
+    println!("Request NIGHT from the {} faucet:", network.name);
+    println!();
+    println!("  1. Open:  {browser_url}");
+    println!("  2. Paste this address as the recipient:");
+    println!("       {address}");
+    println!("  3. Solve the Cloudflare challenge and submit the drip.");
+    println!();
+
+    if args.no_wait {
+        println!(
+            "Skipping the wait (--no-wait). Run `moonproof network faucet` again or \
+             `moonproof wallet balance` to confirm arrival."
+        );
+        return Ok(());
     }
-    let parsed: serde_json::Value = serde_json::from_str(&text)
-        .with_context(|| format!("faucet returned non-JSON body: {text}"))?;
-    let drip_id = parsed
-        .get("dripId")
-        .and_then(serde_json::Value::as_str)
-        .ok_or_else(|| anyhow::anyhow!("faucet response missing `dripId`: {text}"))?
-        .to_owned();
-    println!("faucet drip submitted: dripId={drip_id}");
-    println!("polling for confirmation (Ctrl+C to abort)...");
-    poll_drip(&client, &api_url, &drip_id).await
+
+    if !moonproof_session::wallet::confirm::assume_yes() && io::stdin().is_terminal() {
+        print!("Press Enter once the drip is submitted (Ctrl+C to abort)... ");
+        io::stdout().flush().ok();
+        let mut line = String::new();
+        io::stdin().lock().read_line(&mut line)?;
+    }
+
+    println!(
+        "polling {} for the drip (timeout {}s)...",
+        network.indexer_http, args.timeout
+    );
+    let balances = poll_unshielded_arrival(
+        &network.indexer_http,
+        &address,
+        std::time::Duration::from_secs(args.timeout),
+    )
+    .await?;
+    report_arrival(&balances);
+    Ok(())
 }
 
-async fn poll_drip(client: &reqwest::Client, api_url: &str, drip_id: &str) -> Result<()> {
-    let status_url = format!("{api_url}/{drip_id}");
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(180);
+/// Native NIGHT's on-the-wire unshielded token type (the all-zero
+/// 32-byte token id) as the indexer reports it.
+const NIGHT_TOKEN_HEX: &str =
+    "0000000000000000000000000000000000000000000000000000000000000000";
+
+/// Poll the indexer for the address's unshielded balance until any token
+/// shows a positive balance or the deadline passes. Address-only — needs
+/// no keystore, matching the address-copy faucet flow.
+async fn poll_unshielded_arrival(
+    indexer_http: &str,
+    address: &str,
+    timeout: std::time::Duration,
+) -> Result<BTreeMap<String, i128>> {
+    let deadline = std::time::Instant::now() + timeout;
     loop {
+        let balances = drain_unshielded_once(indexer_http, address).await?;
+        if balances.values().any(|v| *v > 0) {
+            return Ok(balances);
+        }
+        if std::time::Instant::now() >= deadline {
+            anyhow::bail!(
+                "no funds detected at {address} within {}s — the drip may still be \
+                 pending. Re-run `moonproof network faucet` or check \
+                 `moonproof wallet balance`.",
+                timeout.as_secs()
+            );
+        }
         tokio::time::sleep(std::time::Duration::from_secs(5)).await;
-        let resp = client
-            .get(&status_url)
-            .send()
+    }
+}
+
+/// Drain one full historical replay of the address's
+/// `unshieldedTransactions` subscription and net created − spent value
+/// per token type.
+///
+/// The indexer interleaves `UnshieldedTransactionsProgress` sentinels
+/// with the real ticks and may emit a progress sentinel *before* the
+/// historical transactions (observed on preview). So we mirror the
+/// wallet sync's watermark: track the highest seen tip and the highest
+/// applied tx id, and stop only once we've caught up (`last_applied >=
+/// highest_seen`) — falling back to an idle read-timeout. Breaking on
+/// the first progress tick would miss funds that arrive in later ticks.
+async fn drain_unshielded_once(
+    indexer_http: &str,
+    address: &str,
+) -> Result<BTreeMap<String, i128>> {
+    use futures::StreamExt;
+
+    let mut stream =
+        moonproof_indexer_client::subscribe_unshielded_transactions(indexer_http, address, None)
             .await
-            .context("GET drip status")?;
-        let body = resp.text().await.unwrap_or_default();
-        let parsed: serde_json::Value = match serde_json::from_str(&body) {
-            Ok(v) => v,
-            Err(_) => {
-                eprintln!("non-JSON poll body, retrying: {body}");
-                if std::time::Instant::now() > deadline {
-                    anyhow::bail!("drip poll timed out before confirmation");
-                }
-                continue;
-            }
+            .context("open unshieldedTransactions subscription")?;
+    let mut balances: BTreeMap<String, i128> = BTreeMap::new();
+    let mut highest_seen: i64 = 0;
+    let mut last_applied: i64 = 0;
+    loop {
+        // Bound each read so a quiet server can't hang the poll; an idle
+        // read-timeout means "caught up" and returns what we accrued.
+        let next = tokio::time::timeout(std::time::Duration::from_secs(8), stream.next()).await;
+        let event = match next {
+            Ok(Some(item)) => item.context("unshieldedTransactions stream")?,
+            Ok(None) | Err(_) => break,
         };
-        match parsed.get("status").and_then(serde_json::Value::as_str) {
-            Some("PENDING") => {
-                if std::time::Instant::now() > deadline {
-                    anyhow::bail!("drip poll timed out before confirmation");
+        if event.is_progress() {
+            if let Some(h) = event.highest_transaction_id {
+                highest_seen = highest_seen.max(h);
+            }
+            if highest_seen > 0 && last_applied >= highest_seen {
+                break;
+            }
+            continue;
+        }
+        if let Some(id) = event.transaction_id {
+            last_applied = last_applied.max(id);
+        }
+        if event.status.as_deref() != Some("FAILURE") {
+            for utxo in &event.created_utxos {
+                if let Ok(v) = utxo.value.parse::<i128>() {
+                    *balances.entry(utxo.token_type.clone()).or_default() += v;
                 }
-                continue;
             }
-            Some("CONFIRMED") => {
-                let tx_hash = parsed
-                    .get("transactionHash")
-                    .and_then(serde_json::Value::as_str)
-                    .unwrap_or("<unknown>");
-                println!("drip confirmed: txHash={tx_hash}");
-                return Ok(());
+            for utxo in &event.spent_utxos {
+                if let Ok(v) = utxo.value.parse::<i128>() {
+                    *balances.entry(utxo.token_type.clone()).or_default() -= v;
+                }
             }
-            Some("FAILED") => {
-                let err = parsed
-                    .get("error")
-                    .and_then(serde_json::Value::as_str)
-                    .unwrap_or("<no error message>");
-                anyhow::bail!("drip failed: {err}");
-            }
-            other => anyhow::bail!("unexpected drip status {other:?}: {body}"),
+        }
+        if highest_seen > 0 && last_applied >= highest_seen {
+            break;
+        }
+    }
+    Ok(balances)
+}
+
+fn report_arrival(balances: &BTreeMap<String, i128>) {
+    println!("funds confirmed:");
+    for (token, amount) in balances {
+        if *amount <= 0 {
+            continue;
+        }
+        if token == NIGHT_TOKEN_HEX {
+            // Indexer reports raw Stars (1 NIGHT = 1e6); show the NIGHT value.
+            let stars = u128::try_from(*amount).unwrap_or(0);
+            println!("  {} NIGHT", moonproof_wallet::format_night(stars));
+        } else {
+            println!("  {amount} (token {token})");
         }
     }
 }
