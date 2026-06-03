@@ -107,11 +107,14 @@ pub async fn sync_wallet_persisted(
     if private_state_cfg.map(|c| c.disabled).unwrap_or(None) == Some(true) {
         return sync_wallet_fresh(session).await;
     }
-    let db_path =
-        crate::wallet::private_state::resolve_wallet_disk_path(project_root, private_state_cfg);
     let account_id = private_state_cfg
         .and_then(|c| c.account_id.clone())
         .unwrap_or_else(|| crate::wallet::private_state::default_account_id(session));
+    let db_path = crate::wallet::private_state::resolve_wallet_disk_path(
+        project_root,
+        private_state_cfg,
+        &account_id,
+    );
     let password = match crate::wallet::private_state::session_password(session) {
         Ok(p) => p,
         Err(e) => {
@@ -272,14 +275,15 @@ async fn record_submission(
         .as_ref()
         .and_then(|p| p.parent().map(std::path::Path::to_path_buf))
         .unwrap_or_else(|| std::env::current_dir().expect("current dir"));
-    let db_path = crate::wallet::private_state::resolve_wallet_disk_path(
-        &project_root,
-        private_state_cfg.as_ref(),
-    );
     let account_id = private_state_cfg
         .as_ref()
         .and_then(|c| c.account_id.clone())
         .unwrap_or_else(|| crate::wallet::private_state::default_account_id(session));
+    let db_path = crate::wallet::private_state::resolve_wallet_disk_path(
+        &project_root,
+        private_state_cfg.as_ref(),
+        &account_id,
+    );
     let password = crate::wallet::private_state::session_password(session)?;
 
     let now_ms = std::time::SystemTime::now()

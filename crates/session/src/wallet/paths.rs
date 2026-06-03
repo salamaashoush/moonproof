@@ -1,11 +1,14 @@
 //! Keystore directory layout per scope.
 //!
 //! - `Scope::Project` → `<project_root>/.moonproof/keystores/`
-//! - `Scope::User`    → `<dirs::home_dir>/.moonproof/keystores/`
+//! - `Scope::User`    → `<dirs::config_dir>/moonproof/keystores/`
 //!
-//! The directory is created lazily when the first keystore is
-//! written. Both layouts mirror what `moonproof init` scaffolds
-//! into the project's `.moonproof/` and gitignores accordingly.
+//! The user scope follows XDG (`~/.config/moonproof` on Linux) — the
+//! same per-user root `config.toml` lives under and the desktop app
+//! reads, so the CLI and app share one set of wallets. The project
+//! scope keeps a gitignored `<project_root>/.moonproof/` (like `.git`),
+//! matching what `moonproof init` scaffolds. The directory is created
+//! lazily when the first keystore is written.
 
 use std::path::PathBuf;
 
@@ -16,19 +19,32 @@ use moonproof_config::paths as config_paths;
 
 use crate::Scope;
 
-const KEYSTORE_DIR_NAME: &str = ".moonproof";
+/// Project-local moonproof dir — gitignored, at the project root.
+const PROJECT_DIR_NAME: &str = ".moonproof";
+/// User-scope moonproof dir — joined under `dirs::config_dir()`
+/// (XDG `~/.config/moonproof`), where `config.toml` already lives.
+const USER_DIR_NAME: &str = "moonproof";
 const KEYSTORE_SUBDIR: &str = "keystores";
+
+/// The user-scope moonproof home — `dirs::config_dir()/moonproof`
+/// (XDG `~/.config/moonproof` on Linux). The single per-user root
+/// shared by the CLI and the desktop app: `config.toml`, `keystores/`,
+/// and the wallet snapshot store all live under it. cwd-independent, so
+/// wallet-keyed artefacts resume no matter where `moonproof` runs.
+pub fn user_base_dir() -> Result<PathBuf> {
+    let cfg = dirs::config_dir()
+        .ok_or_else(|| anyhow::anyhow!("no XDG / Known Folder config dir available"))?;
+    Ok(cfg.join(USER_DIR_NAME))
+}
 
 /// Directory that holds encrypted keystore files for `scope`. Project
 /// scope errors when invoked outside any moonproof project.
 pub fn keystores_dir(scope: Scope) -> Result<PathBuf> {
     let base = match scope {
-        Scope::Project => project_root()?,
-        Scope::User => {
-            dirs::home_dir().ok_or_else(|| anyhow::anyhow!("no home directory available"))?
-        }
+        Scope::Project => project_root()?.join(PROJECT_DIR_NAME),
+        Scope::User => user_base_dir()?,
     };
-    Ok(base.join(KEYSTORE_DIR_NAME).join(KEYSTORE_SUBDIR))
+    Ok(base.join(KEYSTORE_SUBDIR))
 }
 
 /// Full path of the keystore file for `(scope, name)`. Validates the
@@ -77,9 +93,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn keystores_dir_for_user_scope_lives_under_home() {
+    fn keystores_dir_for_user_scope_lives_under_xdg_config() {
         let dir = keystores_dir(Scope::User).unwrap();
-        assert!(dir.ends_with(format!("{KEYSTORE_DIR_NAME}/{KEYSTORE_SUBDIR}")));
+        assert!(dir.ends_with(format!("{USER_DIR_NAME}/{KEYSTORE_SUBDIR}")));
+        // XDG config root, never a home dotfile.
+        assert!(dir.starts_with(dirs::config_dir().unwrap()));
     }
 
     #[test]

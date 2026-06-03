@@ -36,6 +36,25 @@ use crate::wallet::chain::WalletSession;
 const DEFAULT_CONTRACT_FILENAME: &str = "private-state.redb";
 const DEFAULT_WALLET_FILENAME: &str = wallet_disk::WALLET_DB_FILENAME;
 const DEFAULT_SUBDIR: &str = ".moonproof";
+/// Directory holding the per-(wallet, network) redb files.
+const WALLET_SUBDIR: &str = "wallets";
+
+/// Make an `account_id` (`hex(owner):network`) safe as a filename by
+/// replacing every char outside `[A-Za-z0-9_-]` (notably the `:`
+/// separator) with `_`. Distinct account ids never collide: the owner
+/// hex is unique and contains no `_`.
+fn sanitize_account_id(account_id: &str) -> String {
+    account_id
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect()
+}
 
 /// Build a [`PrivateStateProvider`] for `session` according to `cfg`.
 /// Returns the provider as `Arc<dyn PrivateStateProvider>` so call
@@ -87,9 +106,16 @@ pub fn resolve_contract_disk_path(
     resolve_path(project_root, cfg, DEFAULT_CONTRACT_FILENAME)
 }
 
-/// Resolve the on-disk redb path for the **wallet** store —
-/// `<project>/.moonproof/wallet.redb` by default. Holds
-/// `wallet_snapshots`, `pending_tx`, and `tx_history`.
+/// Resolve the on-disk redb path for the **wallet** store. Defaults to a
+/// per-(wallet, network) file `~/.moonproof/wallets/<account_id>.redb` —
+/// NOT cwd-relative and NOT one shared file. redb takes an exclusive
+/// cross-process lock on open, so a single shared file would make any two
+/// concurrent `moonproof` invocations contend (the loser falls back to a
+/// full non-persisted sync). One file per `account_id` (`hex(owner)`:
+/// `network`) means distinct wallets/networks never contend; only two
+/// concurrent ops on the *same* wallet do, which is a genuine conflict.
+/// An explicit `[private_state] path = "…"` override still wins (absolute
+/// or project-relative), in which case isolation is the caller's choice.
 ///
 /// Kept distinct from the contract-state file so dApp churn (deploys,
 /// circuit calls, contract teardowns) can never corrupt the wallet's
@@ -99,8 +125,24 @@ pub fn resolve_contract_disk_path(
 pub fn resolve_wallet_disk_path(
     project_root: &std::path::Path,
     cfg: Option<&PrivateStateSection>,
+    account_id: &str,
 ) -> PathBuf {
-    resolve_path(project_root, cfg, DEFAULT_WALLET_FILENAME)
+    // An explicit path override is honored exactly like the contract
+    // store (absolute, or relative to the project root).
+    if cfg.and_then(|c| c.path.as_deref()).is_some() {
+        return resolve_path(project_root, cfg, DEFAULT_WALLET_FILENAME);
+    }
+    // Default: per-(wallet, network) file under the stable per-user home,
+    // independent of cwd.
+    let file = format!("{}.redb", sanitize_account_id(account_id));
+    crate::wallet::paths::user_base_dir()
+        .map(|d| d.join(WALLET_SUBDIR).join(&file))
+        .unwrap_or_else(|_| {
+            project_root
+                .join(DEFAULT_SUBDIR)
+                .join(WALLET_SUBDIR)
+                .join(&file)
+        })
 }
 
 /// Build the wallet-derived password source for a given session. Thin
@@ -147,9 +189,25 @@ mod tests {
     }
 
     #[test]
-    fn resolve_wallet_path_uses_default_when_section_absent() {
-        let p = resolve_wallet_disk_path(Path::new("/tmp/proj"), None);
-        assert_eq!(p, PathBuf::from("/tmp/proj/.moonproof/wallet.redb"));
+    fn resolve_wallet_path_defaults_to_per_account_file_in_user_home() {
+        // Default is a per-(wallet, network) file under the per-user
+        // `~/.moonproof/wallets/` home — never under the (cwd-derived)
+        // project root — so resume works regardless of cwd and distinct
+        // wallets never contend on redb's exclusive file lock.
+        let account_id = "abc123:undeployed";
+        let p = resolve_wallet_disk_path(Path::new("/tmp/proj"), None, account_id);
+        let expected = crate::wallet::paths::user_base_dir()
+            .unwrap()
+            .join("wallets")
+            .join("abc123_undeployed.redb");
+        assert_eq!(p, expected);
+        assert!(!p.starts_with("/tmp/proj"));
+    }
+
+    #[test]
+    fn sanitize_account_id_replaces_separator() {
+        assert_eq!(sanitize_account_id("deadbeef:testnet"), "deadbeef_testnet");
+        assert_eq!(sanitize_account_id("ab-cd_12"), "ab-cd_12");
     }
 
     #[test]
@@ -174,11 +232,13 @@ mod tests {
             account_id: None,
         };
         let contract = resolve_contract_disk_path(Path::new("/tmp/proj"), Some(&cfg));
-        let wallet = resolve_wallet_disk_path(Path::new("/tmp/proj"), Some(&cfg));
+        let wallet = resolve_wallet_disk_path(Path::new("/tmp/proj"), Some(&cfg), "acct:net");
         assert_eq!(
             contract,
             PathBuf::from("/tmp/proj/custom-dir/private-state.redb")
         );
+        // An explicit override wins and is shared (per-account isolation
+        // becomes the caller's responsibility).
         assert_eq!(wallet, PathBuf::from("/tmp/proj/custom-dir/wallet.redb"));
     }
 
