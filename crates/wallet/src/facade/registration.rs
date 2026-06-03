@@ -41,7 +41,7 @@
 
 use midnight_base_crypto::signatures::{SigningKey, VerifyingKey};
 use midnight_base_crypto::time::Timestamp;
-use midnight_ledger::dust::DustPublicKey;
+use midnight_ledger::dust::{DustPublicKey, DustSecretKey};
 use rand::{CryptoRng, Rng};
 
 use crate::dust::{
@@ -50,7 +50,7 @@ use crate::dust::{
 };
 use crate::error::{Result, WalletError};
 use crate::facade::state::FacadeState;
-use crate::facade::transfer::{UnprovenTransactionRecipe, PRIMARY_SEGMENT_ID};
+use crate::facade::transfer::{balance_dust_fee, UnprovenTransactionRecipe, PRIMARY_SEGMENT_ID};
 use crate::unshielded::UtxoWithMeta;
 
 /// Unsigned registration recipe — the intent and segment are shaped but
@@ -87,6 +87,13 @@ pub struct SignedRegistrationRecipe {
 pub struct RegistrationParams<'a> {
     pub night_signing_key: &'a SigningKey,
     pub night_verifying_key: &'a VerifyingKey,
+    /// Dust spending key — required for deregistration (which carries
+    /// `allow_fee_payment = 0`, so its fee must be paid from
+    /// already-generated dust by balancing in a dust spend). `None` is
+    /// allowed for registration, whose `allow_fee_payment` lets the
+    /// newly-generated dust cover the fee. Building a deregistration with
+    /// `None` is rejected rather than emitting a fee-less (overspending) tx.
+    pub dust_secret_key: Option<&'a DustSecretKey>,
     pub ttl: Timestamp,
     pub current_time: Timestamp,
 }
@@ -180,7 +187,37 @@ where
         params.night_signing_key,
         rng,
     )?;
-    let tx = build_dust_transaction(signed_intent, PRIMARY_SEGMENT_ID, network_label);
+    let tx = build_dust_transaction(signed_intent, PRIMARY_SEGMENT_ID, network_label.clone());
+
+    // Deregistration carries `allow_fee_payment = 0` (the UTxOs are
+    // leaving generation, so they can't fund the fee). It must pay from
+    // already-generated dust — balance a fee-paying dust spend into the
+    // tx, exactly as the transfer path does. Without this the node
+    // rejects the tx with BalanceCheckOverspend (custom error 138).
+    // Registration is left untouched: its `allow_fee_payment` lets the
+    // newly-generated dust cover the fee (matching the TS facade, which
+    // only runs `dust.balanceTransactions` on the deregistration path).
+    let (tx, balanced_dust) = if dust_receiver.is_none() {
+        let dust_sk = params.dust_secret_key.ok_or_else(|| {
+            WalletError::Dust(
+                "deregistration requires a dust secret key to balance the transaction fee \
+                 (allow_fee_payment is 0); pass it via RegistrationParams.dust_secret_key"
+                    .to_owned(),
+            )
+        })?;
+        let (dust_after, balanced_tx) = balance_dust_fee(
+            rng,
+            state.dust.clone(),
+            dust_sk,
+            &tx,
+            params.current_time,
+            params.ttl,
+            &network_label,
+        )?;
+        (balanced_tx, Some(dust_after))
+    } else {
+        (tx, None)
+    };
 
     // Book the chosen Night UTxOs (available -> pending) so a concurrent
     // build that touches any of these UTxOs fails fast with UtxoNotFound
@@ -191,7 +228,10 @@ where
     for utxo in recipe.guaranteed_inputs.iter().chain(recipe.fallible_inputs.iter()) {
         unshielded = unshielded.spend(utxo)?;
     }
-    let state = state.with_unshielded(unshielded);
+    let mut state = state.with_unshielded(unshielded);
+    if let Some(dust_after) = balanced_dust {
+        state = state.with_dust(dust_after);
+    }
 
     Ok((
         SignedRegistrationRecipe {
@@ -263,10 +303,15 @@ mod tests {
         )
     }
 
-    fn params<'a>(sk: &'a SigningKey, vk: &'a VerifyingKey) -> RegistrationParams<'a> {
+    fn params<'a>(
+        sk: &'a SigningKey,
+        vk: &'a VerifyingKey,
+        dsk: Option<&'a DustSecretKey>,
+    ) -> RegistrationParams<'a> {
         RegistrationParams {
             night_signing_key: sk,
             night_verifying_key: vk,
+            dust_secret_key: dsk,
             ttl: Timestamp::from_secs(3600),
             current_time: Timestamp::from_secs(0),
         }
@@ -280,7 +325,7 @@ mod tests {
         let vk = sk.verifying_key();
         let dust_pk = DustPublicKey::from(dsk);
         let err =
-            build_registration_recipe(&mut rng, f, &[], dust_pk, &params(&sk, &vk)).unwrap_err();
+            build_registration_recipe(&mut rng, f, &[], dust_pk, &params(&sk, &vk, None)).unwrap_err();
         assert!(matches!(err, WalletError::Dust(_)));
     }
 
@@ -297,7 +342,7 @@ mod tests {
         let (f, dsk) = facade_with_night_utxos(NetworkId::Undeployed, &utxos);
         let dust_pk = DustPublicKey::from(dsk);
         let (signed, _) =
-            build_registration_recipe(&mut rng, f, &utxos, dust_pk, &params(&sk, &vk)).unwrap();
+            build_registration_recipe(&mut rng, f, &utxos, dust_pk, &params(&sk, &vk, None)).unwrap();
 
         match &signed.recipe.transaction {
             Transaction::Standard(stx) => {
@@ -319,7 +364,13 @@ mod tests {
     }
 
     #[test]
-    fn deregister_single_utxo_produces_none_dust_address() {
+    fn deregister_requires_dust_to_cover_fee() {
+        // Deregistration carries `allow_fee_payment = 0`, so the builder
+        // must balance a fee-paying dust spend. A facade with night UTxOs
+        // but no spendable dust can't cover the fee, so the build fails
+        // fast — proving fee balancing is wired. Before the fix the
+        // builder emitted a fee-less tx the node rejected with
+        // BalanceCheckOverspend (custom error 138).
         let mut rng = StdRng::seed_from_u64(3);
         let sk = signing_key_from_bytes(&[0x77u8; 32]).unwrap();
         let vk = sk.verifying_key();
@@ -328,30 +379,31 @@ mod tests {
             UserAddress::from(vk.clone()).0 .0
         };
         let utxos = vec![night_utxo(0x22, 500_000, owner)];
-        let (f, _dsk) = facade_with_night_utxos(NetworkId::Undeployed, &utxos);
-        let (signed, _) =
-            build_deregistration_recipe(&mut rng, f, &utxos, &params(&sk, &vk)).unwrap();
+        let (f, dsk) = facade_with_night_utxos(NetworkId::Undeployed, &utxos);
+        let err = build_deregistration_recipe(&mut rng, f, &utxos, &params(&sk, &vk, Some(&dsk)))
+            .unwrap_err();
+        assert!(
+            matches!(err, WalletError::InsufficientFunds { .. }),
+            "expected InsufficientFunds (no dust to cover fee), got {err:?}"
+        );
+    }
 
-        match &signed.recipe.transaction {
-            Transaction::Standard(stx) => {
-                assert_eq!(stx.intents.size(), 1);
-                let entry = stx.intents.iter().next().unwrap();
-                let pair = std::ops::Deref::deref(&entry);
-                let intent = std::ops::Deref::deref(&pair.1);
-                let actions = intent.dust_actions.as_ref().unwrap();
-                let reg_entry = actions.registrations.iter().next().unwrap();
-                let reg = std::ops::Deref::deref(&reg_entry);
-                assert!(
-                    reg.dust_address.is_none(),
-                    "deregister must produce dust_address = None"
-                );
-                assert_eq!(
-                    reg.allow_fee_payment, 0,
-                    "deregister never authorizes self-fee payment"
-                );
-            }
-            Transaction::ClaimRewards(_) => panic!("expected Standard"),
-        }
+    #[test]
+    fn deregister_without_dust_secret_key_errors() {
+        // Passing `dust_secret_key: None` to a deregistration is refused
+        // rather than emitting an unbalanced (overspending) tx.
+        let mut rng = StdRng::seed_from_u64(7);
+        let sk = signing_key_from_bytes(&[0x77u8; 32]).unwrap();
+        let vk = sk.verifying_key();
+        let owner = {
+            use midnight_coin_structure::coin::UserAddress;
+            UserAddress::from(vk.clone()).0 .0
+        };
+        let utxos = vec![night_utxo(0x33, 500_000, owner)];
+        let (f, _dsk) = facade_with_night_utxos(NetworkId::Undeployed, &utxos);
+        let err = build_deregistration_recipe(&mut rng, f, &utxos, &params(&sk, &vk, None))
+            .unwrap_err();
+        assert!(matches!(err, WalletError::Dust(_)), "got {err:?}");
     }
 
     #[test]
@@ -363,7 +415,7 @@ mod tests {
         let (f, _dsk) = empty_facade(NetworkId::Undeployed);
         let sk = signing_key_from_bytes(&[0x77u8; 32]).unwrap();
         let vk = sk.verifying_key();
-        let err = build_deregistration_recipe(&mut rng, f, &[], &params(&sk, &vk)).unwrap_err();
+        let err = build_deregistration_recipe(&mut rng, f, &[], &params(&sk, &vk, None)).unwrap_err();
         assert!(matches!(err, WalletError::Dust(_)));
     }
 
@@ -384,7 +436,7 @@ mod tests {
         let (f, dsk) = facade_with_night_utxos(NetworkId::Undeployed, &utxos);
         let dust_pk = DustPublicKey::from(dsk);
         let (signed, _) =
-            build_registration_recipe(&mut rng, f, &utxos, dust_pk, &params(&sk, &vk)).unwrap();
+            build_registration_recipe(&mut rng, f, &utxos, dust_pk, &params(&sk, &vk, None)).unwrap();
         match &signed.recipe.transaction {
             Transaction::Standard(stx) => {
                 let entry = stx.intents.iter().next().unwrap();
@@ -418,7 +470,7 @@ mod tests {
         let (f, dsk) = facade_with_night_utxos(NetworkId::Undeployed, &utxos);
         let dust_pk = DustPublicKey::from(dsk);
         let (signed, _) =
-            build_registration_recipe(&mut rng, f, &utxos, dust_pk, &params(&sk, &vk)).unwrap();
+            build_registration_recipe(&mut rng, f, &utxos, dust_pk, &params(&sk, &vk, None)).unwrap();
         match &signed.recipe.transaction {
             Transaction::Standard(stx) => {
                 let entry = stx.intents.iter().next().unwrap();
@@ -468,7 +520,7 @@ mod tests {
         assert_eq!(f.unshielded.pending_len(), 0);
 
         let (_signed, after) =
-            build_registration_recipe(&mut rng, f, &utxos, dust_pk, &params(&sk, &vk)).unwrap();
+            build_registration_recipe(&mut rng, f, &utxos, dust_pk, &params(&sk, &vk, None)).unwrap();
 
         assert_eq!(after.unshielded.available_len(), 0);
         assert_eq!(after.unshielded.pending_len(), 2);
@@ -492,9 +544,9 @@ mod tests {
         let dust_pk = DustPublicKey::from(dsk);
 
         let (_first, after) =
-            build_registration_recipe(&mut rng, f, &utxos, dust_pk, &params(&sk, &vk)).unwrap();
+            build_registration_recipe(&mut rng, f, &utxos, dust_pk, &params(&sk, &vk, None)).unwrap();
         let err =
-            build_registration_recipe(&mut rng, after, &utxos, dust_pk, &params(&sk, &vk))
+            build_registration_recipe(&mut rng, after, &utxos, dust_pk, &params(&sk, &vk, None))
                 .unwrap_err();
         assert!(
             matches!(err, WalletError::UtxoNotFound { .. }),

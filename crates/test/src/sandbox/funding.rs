@@ -170,6 +170,7 @@ async fn register_dust_for(
         let params = RegistrationParams {
             night_signing_key: &recipient_wallet.signing_key,
             night_verifying_key: &recipient_wallet.verifying_key,
+            dust_secret_key: None,
             ttl,
             current_time: block_ts,
         };

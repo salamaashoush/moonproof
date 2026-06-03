@@ -39,7 +39,7 @@ impl Default for ProvingBackend {
 }
 
 use super::connect::WalletSession;
-use super::sync::{resolve_indexer_sync_timeout, sync_wallet_fresh};
+use super::sync::{resolve_indexer_sync_timeout, sync_wallet_fresh, sync_wallet_resumable};
 use crate::facade::FacadeState;
 
 /// Default TTL added to every wallet-built transaction. Matches the
@@ -173,9 +173,11 @@ const WAIT_POLL_INTERVAL: StdDuration = StdDuration::from_secs(2);
 /// the faucet between NIGHT transfer + DUST registration to wait out
 /// the indexer's index-after-in-block lag.
 ///
-/// Each poll re-syncs from genesis (no persistence) — the wait helper
-/// is intentionally stateless so it works against any host's
-/// snapshot strategy.
+/// The first poll syncs from genesis (no on-disk persistence assumed —
+/// the wait helper stays disk-agnostic); every subsequent poll resumes
+/// from the in-memory state and folds only new ticks, so re-polling
+/// against a long chain costs one delta-drain instead of a full
+/// genesis replay each iteration.
 pub async fn wait_for_native_balance(
     session: &WalletSession,
     min_amount: u128,
@@ -197,7 +199,7 @@ pub async fn wait_for_native_balance(
             );
         }
         tokio::time::sleep(WAIT_POLL_INTERVAL).await;
-        last = sync_wallet_fresh(session).await?;
+        last = sync_wallet_resumable(session, Some(last)).await?;
     }
 }
 
@@ -224,6 +226,6 @@ pub async fn wait_for_dust_balance(
             );
         }
         tokio::time::sleep(WAIT_POLL_INTERVAL).await;
-        last = sync_wallet_fresh(session).await?;
+        last = sync_wallet_resumable(session, Some(last)).await?;
     }
 }

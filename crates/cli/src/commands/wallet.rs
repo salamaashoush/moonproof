@@ -191,7 +191,11 @@ fn list(args: &WalletListArgs) -> Result<()> {
             let path = paths::keystore_path(scope, &name)?;
             match ks_format::read(&path) {
                 Ok(file) => entries.push((scope, name, file)),
-                Err(e) => eprintln!("warning: skipping {}: {e}", path.display()),
+                // Non-keystore `.json` files share this dir (the desktop
+                // app keeps address-book / proving-backend / ui-prefs
+                // here too). They aren't keystores — skip quietly; `-v`
+                // surfaces the parse error for genuinely corrupt files.
+                Err(e) => tracing::debug!(path = %path.display(), "skipping non-keystore file: {e}"),
             }
         }
     }
@@ -626,23 +630,35 @@ fn print_balance(
         progress.max_highest_index(),
         progress.is_connected()
     );
+    use moonproof_wallet::{format_dust, format_night};
     println!();
     println!(
         "NIGHT:      available={} pending={}",
-        unshielded_summary.available, unshielded_summary.pending
+        format_night(unshielded_summary.available),
+        format_night(unshielded_summary.pending)
     );
-    println!("DUST:       available={dust_balance}");
+    println!("DUST:       available={}", format_dust(dust_balance));
     if shielded_balance.is_empty() {
         println!("shielded:   (no coins)");
     } else {
         println!("shielded:");
         for (token, summary) in &shielded_balance {
-            println!(
-                "  {} available={} pending={}",
-                hex::encode(token.0 .0),
-                summary.available,
-                summary.pending
-            );
+            // The native shielded token (all-zero type) is NIGHT in Stars;
+            // any other shielded token has unknown decimals, so show raw.
+            if token.0 .0 == [0u8; 32] {
+                println!(
+                    "  NIGHT available={} pending={}",
+                    format_night(summary.available),
+                    format_night(summary.pending)
+                );
+            } else {
+                println!(
+                    "  {} available={} pending={}",
+                    hex::encode(token.0 .0),
+                    summary.available,
+                    summary.pending
+                );
+            }
         }
     }
 }
@@ -786,6 +802,7 @@ async fn register_dust(args: WalletRegisterDustArgs, no_keychain: bool) -> Resul
     let params = RegistrationParams {
         night_signing_key: &session.wallet.signing_key,
         night_verifying_key: &session.wallet.verifying_key,
+        dust_secret_key: None,
         ttl,
         current_time: block_ts,
     };
@@ -857,11 +874,13 @@ async fn deregister_dust(args: WalletDeregisterDustArgs, no_keychain: bool) -> R
         return Ok(());
     }
 
+    let dust_sk = session.wallet.dust_secret_key();
     let block_ts = synced.chain_tip_ts();
     let ttl = chain::ttl_from(block_ts);
     let params = RegistrationParams {
         night_signing_key: &session.wallet.signing_key,
         night_verifying_key: &session.wallet.verifying_key,
+        dust_secret_key: Some(&dust_sk),
         ttl,
         current_time: block_ts,
     };
@@ -1473,12 +1492,15 @@ async fn sync_wallet_cmd(args: WalletSyncArgs, no_keychain: bool) -> Result<()> 
     };
 
     let private_state_cfg = cfg.merged.private_state.clone();
-    let db_path =
-        wallet_private_state::resolve_wallet_disk_path(&project_root, private_state_cfg.as_ref());
     let account_id = private_state_cfg
         .as_ref()
         .and_then(|c| c.account_id.clone())
         .unwrap_or_else(|| wallet_private_state::default_account_id(&session));
+    let db_path = wallet_private_state::resolve_wallet_disk_path(
+        &project_root,
+        private_state_cfg.as_ref(),
+        &account_id,
+    );
     let password = wallet_private_state::session_password(&session)?;
     let store = WalletStore::open(WalletStoreConfig {
         db_path: db_path.clone(),
@@ -1627,12 +1649,15 @@ async fn pending_cmd(args: WalletPendingArgs, no_keychain: bool) -> Result<()> {
     };
 
     let private_state_cfg = cfg.merged.private_state.clone();
-    let db_path =
-        wallet_private_state::resolve_wallet_disk_path(&project_root, private_state_cfg.as_ref());
     let account_id = private_state_cfg
         .as_ref()
         .and_then(|c| c.account_id.clone())
         .unwrap_or_else(|| wallet_private_state::default_account_id(&session));
+    let db_path = wallet_private_state::resolve_wallet_disk_path(
+        &project_root,
+        private_state_cfg.as_ref(),
+        &account_id,
+    );
     let password = wallet_private_state::session_password(&session)?;
 
     let store = DiskPendingTransactionsStorage::open(DiskPendingTransactionsConfig {
@@ -1712,12 +1737,15 @@ async fn history_cmd(args: WalletHistoryArgs, no_keychain: bool) -> Result<()> {
     };
 
     let private_state_cfg = cfg.merged.private_state.clone();
-    let db_path =
-        wallet_private_state::resolve_wallet_disk_path(&project_root, private_state_cfg.as_ref());
     let account_id = private_state_cfg
         .as_ref()
         .and_then(|c| c.account_id.clone())
         .unwrap_or_else(|| wallet_private_state::default_account_id(&session));
+    let db_path = wallet_private_state::resolve_wallet_disk_path(
+        &project_root,
+        private_state_cfg.as_ref(),
+        &account_id,
+    );
     let password = wallet_private_state::session_password(&session)?;
 
     let store = DiskTransactionHistoryStorage::open(DiskTransactionHistoryConfig {

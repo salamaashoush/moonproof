@@ -512,6 +512,7 @@ pub fn build_registration_recipe(
     let rust_params = rust_reg::RegistrationParams {
         night_signing_key: &signing_key,
         night_verifying_key: &verifying_key,
+        dust_secret_key: None,
         ttl,
         current_time: current,
     };
@@ -550,6 +551,7 @@ pub fn build_deregistration_recipe(
     let rust_params = rust_reg::RegistrationParams {
         night_signing_key: &signing_key,
         night_verifying_key: &verifying_key,
+        dust_secret_key: None,
         ttl,
         current_time: current,
     };

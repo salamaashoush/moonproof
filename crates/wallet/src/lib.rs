@@ -32,6 +32,7 @@
 pub mod abstractions;
 pub mod address;
 pub mod balancer;
+pub mod display;
 pub mod dust;
 pub mod error;
 pub mod facade;
@@ -88,6 +89,7 @@ pub use facade::{
     UnshieldedTokenTransfer, UnsignedRegistrationRecipe,
 };
 pub use hd::{AccountKey, CompositeRoleKey, HDWallet, Role, RoleKey, SecretKey};
+pub use display::{format_dust, format_night};
 pub use keystore_addresses::derive_addresses;
 pub use pending_tx::{
     InMemoryPendingTransactionsStorage, NoOpPendingTransactionsStorage, PendingTransactionEntry,

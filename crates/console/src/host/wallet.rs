@@ -188,14 +188,15 @@ fn build_history<'js>(ctx: &Ctx<'js>, session: ReplSession) -> Result<Function<'
                 .and_then(|p| p.parent().map(std::path::Path::to_path_buf))
                 .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| ".".into()));
             let private_state_cfg = cfg.merged.private_state.clone();
-            let db_path = wallet_private_state::resolve_wallet_disk_path(
-                &project_root,
-                private_state_cfg.as_ref(),
-            );
             let account_id = private_state_cfg
                 .as_ref()
                 .and_then(|c| c.account_id.clone())
                 .unwrap_or_else(|| wallet_private_state::default_account_id(&s));
+            let db_path = wallet_private_state::resolve_wallet_disk_path(
+                &project_root,
+                private_state_cfg.as_ref(),
+                &account_id,
+            );
             let password = match wallet_private_state::session_password(&s) {
                 Ok(p) => p,
                 Err(e) => return Err(throw(&ctx, anyhow!("derive session password: {e}"))),
@@ -461,6 +462,7 @@ fn submit_register_dust(
     let params = RegistrationParams {
         night_signing_key: &s.wallet.signing_key,
         night_verifying_key: &s.wallet.verifying_key,
+        dust_secret_key: None,
         ttl,
         current_time: block_ts,
     };
