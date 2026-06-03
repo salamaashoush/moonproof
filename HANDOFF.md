@@ -100,17 +100,24 @@ This commit also includes the user's in-progress workstreams not authored in thi
 # Set active network (writes ~/.config/moonproof/config.toml)
 moonproof network use preview
 
-# Print public faucet URL + instructions for grabbing the Turnstile token
-moonproof network faucet --print-url
+# Request NIGHT from the public faucet: prints the recipient address +
+# faucet URL, waits, then polls the indexer until the drip lands. Solve
+# the Cloudflare Turnstile in the browser when prompted.
+moonproof network faucet --wallet preview-e2e --network preview
+# ...or by raw address (no keystore unlock needed):
+moonproof network faucet --address <BECH32> --network preview
 
-# After solving the challenge in the browser:
-moonproof network faucet --wallet preview-test --captcha <TOKEN>
+# Dev test wallet — PREVIEW TESTNET ONLY, holds no real funds.
+#   keystore name: preview-e2e
+#   password:      MoonproofPreview2026!
+MOONPROOF_KEYSTORE_PASSWORD='MoonproofPreview2026!' \
+  moonproof wallet balance --wallet preview-e2e --network preview
 
 # Create a wallet for a specific network (addresses encoded for that chain)
-moonproof wallet new preview-test --scope user --network preview
+moonproof wallet new preview-e2e --scope user --network preview
 
 # Override the indexer sync timeout for deeper-history runs
-MOONPROOF_INDEXER_SYNC_TIMEOUT_SECS=600 moonproof wallet balance --wallet preview-test
+MOONPROOF_INDEXER_SYNC_TIMEOUT_SECS=600 moonproof wallet balance --wallet preview-e2e
 
 # Bypass the mainnet confirmation prompt for automation
 moonproof --yes wallet transfer <ADDR> 1000 --wallet myw
