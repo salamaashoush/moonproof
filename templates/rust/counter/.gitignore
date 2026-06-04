@@ -3,5 +3,5 @@ managed/
 *.key
 *.password
 *mnemonic*
-keystores/
+wallets/
 target/

@@ -230,9 +230,9 @@ impl ReplSession {
             .args
             .wallet
             .clone()
-            .ok_or_else(|| anyhow!("no --wallet given; pass `--wallet <keystore-name>`"))?;
+            .ok_or_else(|| anyhow!("no --wallet given; pass `--wallet <wallet-name>`"))?;
         let unlocked = ks_unlock::unlock_keystore(&wallet_name, false)
-            .with_context(|| format!("unlocking keystore `{wallet_name}`"))?;
+            .with_context(|| format!("unlocking wallet `{wallet_name}`"))?;
         let wallet = ks_unlock::with_seed_bytes(&unlocked, |seed| {
             chain::derive_wallet(seed, &net)
         })

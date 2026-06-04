@@ -1,13 +1,13 @@
 //! Echo-suppressed password prompts.
 //!
-//! Reads `MOONPROOF_KEYSTORE_PASSWORD` first when set (CI / scripted
+//! Reads `MOONPROOF_WALLET_PASSWORD` first when set (CI / scripted
 //! flows); otherwise prompts interactively via `rpassword`. The env
 //! var is consumed once — subsequent prompts in the same process
 //! re-prompt unless the var is set again.
 
 use anyhow::{Context, Result};
 
-const PASSWORD_ENV: &str = "MOONPROOF_KEYSTORE_PASSWORD";
+const PASSWORD_ENV: &str = "MOONPROOF_WALLET_PASSWORD";
 
 /// Prompt twice for a new password, asserting both inputs match.
 /// Returns the password as a `Vec<u8>`; caller is responsible for
@@ -36,7 +36,7 @@ pub fn read_password(label: &str) -> Result<Vec<u8>> {
     Ok(pw.into_bytes())
 }
 
-/// Read `MOONPROOF_KEYSTORE_PASSWORD` once + remove it from the
+/// Read `MOONPROOF_WALLET_PASSWORD` once + remove it from the
 /// process env so subsequent prompts don't reuse it. Returns `None`
 /// when the var is unset.
 fn take_password_from_env() -> Option<Vec<u8>> {

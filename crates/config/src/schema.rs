@@ -67,7 +67,7 @@ pub struct PrivateStateSection {
 #[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct WalletSection {
-    pub default_keystore: Option<String>,
+    pub default_wallet: Option<String>,
     pub cache_unlock_in_keychain: Option<bool>,
     pub default_unlock_ttl: Option<String>,
 }
@@ -95,7 +95,7 @@ pub struct HarnessOverrideSection {
 }
 
 /// One entry in `[dev.accounts]`. Mutually-exclusive sources: inline
-/// mnemonic, env-sourced mnemonic, or moonproof keystore reference.
+/// mnemonic, env-sourced mnemonic, or moonproof wallet reference.
 /// Validated at use-site, not at parse-site, so the file can carry a
 /// mistaken combination as long as no command actually consumes it.
 #[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -104,7 +104,7 @@ pub struct AccountSection {
     pub mnemonic: Option<String>,
     #[serde(rename = "mnemonic-env")]
     pub mnemonic_env: Option<String>,
-    pub keystore: Option<String>,
+    pub wallet: Option<String>,
 }
 
 #[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
@@ -179,7 +179,7 @@ pub fn defaults() -> Config {
         project: None,
         networks,
         wallet: Some(WalletSection {
-            default_keystore: None,
+            default_wallet: None,
             cache_unlock_in_keychain: Some(true),
             default_unlock_ttl: Some("1h".to_owned()),
         }),
@@ -242,7 +242,7 @@ indexer_http = "http://127.0.0.1:8088/api/v4/graphql"
 chain_kind = "localdev"
 
 [wallet]
-default_keystore = "dev"
+default_wallet = "dev"
 cache_unlock_in_keychain = true
 default_unlock_ttl = "8h"
 
@@ -303,7 +303,7 @@ source = "contracts/counter.compact"
     fn unknown_fields_are_rejected() {
         let raw = r#"
 [wallet]
-default_keystore = "dev"
+default_wallet = "dev"
 unknown_field = "x"
 "#;
         let r: Result<Config, _> = toml::from_str(raw);

@@ -691,6 +691,24 @@ where
     }
 }
 
+/// True when `tx` already carries a dust-balancing intent (any intent
+/// with dust actions). Lets callers skip a redundant
+/// [`balance_dust_fee`] pass on a tx whose fee is already covered —
+/// e.g. a contract-runtime call tx, which merges dust coverage at the
+/// preimage stage. Double-balancing such a tx produces a malformed,
+/// node-rejected transaction.
+#[must_use]
+pub fn has_dust_balancing_intent(tx: &UnprovenTransaction) -> bool {
+    match tx {
+        Transaction::Standard(stx) => stx.intents.iter().any(|entry| {
+            let pair = std::ops::Deref::deref(&entry);
+            let intent = std::ops::Deref::deref(&pair.1);
+            intent.dust_actions.is_some()
+        }),
+        Transaction::ClaimRewards(_) => false,
+    }
+}
+
 /// Seed for the [`StdRng`] used inside the fee estimator. The estimator
 /// runs in a tight loop with ephemeral dry-run state — a deterministic
 /// seed keeps runs reproducible without impacting on-chain content

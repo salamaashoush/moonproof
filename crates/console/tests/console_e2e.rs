@@ -5,16 +5,16 @@
 //!
 //! - the bollard-driven sandbox up (`moonproof dev start`),
 //! - a funded wallet keystore on the user's machine,
-//! - `MOONPROOF_KEYSTORE_PASSWORD` set so the unlock can proceed
+//! - `MOONPROOF_WALLET_PASSWORD` set so the unlock can proceed
 //!   unattended.
 //!
 //! Run with:
 //!
 //!   moonproof dev start
 //!   moonproof wallet new console-e2e --scope user --no-keychain
-//!   MOONPROOF_KEYSTORE_PASSWORD=consoletest123 \
-//!     moonproof faucet --keystore console-e2e --no-keychain
-//!   MOONPROOF_KEYSTORE_PASSWORD=consoletest123 \
+//!   MOONPROOF_WALLET_PASSWORD=consoletest123 \
+//!     moonproof faucet --wallet console-e2e --no-keychain
+//!   MOONPROOF_WALLET_PASSWORD=consoletest123 \
 //!     cargo test -p moonproof-console --test console_e2e -- --ignored
 //!
 //! `MOONPROOF_CONSOLE_E2E_WALLET` overrides the default wallet name.
@@ -36,8 +36,8 @@ fn console_load_deploy_increment_round_trip() {
     let wallet = std::env::var("MOONPROOF_CONSOLE_E2E_WALLET")
         .unwrap_or_else(|_| "console-e2e".to_owned());
     assert!(
-        std::env::var("MOONPROOF_KEYSTORE_PASSWORD").is_ok(),
-        "set MOONPROOF_KEYSTORE_PASSWORD so the keystore unlock runs unattended"
+        std::env::var("MOONPROOF_WALLET_PASSWORD").is_ok(),
+        "set MOONPROOF_WALLET_PASSWORD so the keystore unlock runs unattended"
     );
     let counter = counter_dir();
     assert!(

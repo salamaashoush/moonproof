@@ -311,7 +311,7 @@ async fn run_async(args: ContractCallArgs) -> Result<()> {
             .submit_and_wait(balanced)
             .await
             .with_context(|| format!("submit `{}.{}`", args.name, args.circuit))?;
-        let tx_hash = format!("{:?}", finalized.tx_hash);
+        let tx_hash = finalized.tx_hash.0.clone();
         let block_height = finalized.block_height;
         if args.json {
             println!(
@@ -326,8 +326,11 @@ async fn run_async(args: ContractCallArgs) -> Result<()> {
             );
         } else {
             println!(
-                "{}.{}: tx {} (block {})",
-                args.name, args.circuit, tx_hash, block_height
+                "{}.{}: tx 0x{} (block {})",
+                args.name,
+                args.circuit,
+                tx_hash.trim_start_matches("0x"),
+                block_height
             );
         }
         let _ = args.wait;
@@ -349,7 +352,7 @@ async fn run_async(args: ContractCallArgs) -> Result<()> {
         .await
         .with_context(|| format!("call `{}.{}`", args.name, args.circuit))?;
 
-    let tx_hash = format!("{:?}", outcome.finalized.tx_hash);
+    let tx_hash = outcome.finalized.tx_hash.0.clone();
     let block_height = outcome.finalized.block_height;
     if args.json {
         println!(
@@ -364,8 +367,11 @@ async fn run_async(args: ContractCallArgs) -> Result<()> {
         );
     } else {
         println!(
-            "{}.{}: tx {} (block {})",
-            args.name, args.circuit, tx_hash, block_height
+            "{}.{}: tx 0x{} (block {})",
+            args.name,
+            args.circuit,
+            tx_hash.trim_start_matches("0x"),
+            block_height
         );
     }
     let _ = args.wait; // wait stage not yet plumbed into runtime call surface
@@ -408,6 +414,15 @@ fn any_emit_set(args: &ContractCallArgs) -> bool {
 }
 
 fn write_tagged(path: &Path, bytes: Vec<u8>) -> Result<()> {
+    // `-` streams the raw tagged bytes to stdout so the emit can pipe
+    // straight into `moonproof tx submit` (which auto-detects binary).
+    if path == Path::new("-") {
+        use std::io::Write;
+        std::io::stdout()
+            .write_all(&bytes)
+            .context("write tx to stdout")?;
+        return Ok(());
+    }
     if let Some(parent) = path.parent() {
         if !parent.as_os_str().is_empty() {
             std::fs::create_dir_all(parent)

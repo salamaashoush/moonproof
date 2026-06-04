@@ -226,7 +226,10 @@ fn emit_line(name: &str, outcome: &ContractOutcome, json: bool) {
                 println!("{name}: already deployed at {address} ({src})");
             }
             ContractOutcome::Deployed { address, tx_hash } => {
-                println!("{name}: deployed at {address} (tx {tx_hash})");
+                println!(
+                    "{name}: deployed at {address} (tx 0x{})",
+                    tx_hash.trim_start_matches("0x")
+                );
             }
         }
     }
@@ -385,7 +388,9 @@ async fn deploy_one(
                 let address = moonproof_runtime::state::contract_address_to_hex(
                     deployed.contract_address(),
                 );
-                let tx_hash = format!("{:?}", deployed.finalized_deploy_tx().tx_hash);
+                // Inner string is the indexer-resolvable hash; the
+                // `{:?}` Debug form wrapped it in `TransactionHash("…")`.
+                let tx_hash = deployed.finalized_deploy_tx().tx_hash.0.clone();
                 let _ = args.wait;
                 update_cache(
                     cache_path,
@@ -663,10 +668,10 @@ pub(crate) fn resolve_keystore_name(
     cfg.merged
         .wallet
         .as_ref()
-        .and_then(|w| w.default_keystore.clone())
+        .and_then(|w| w.default_wallet.clone())
         .ok_or_else(|| {
             anyhow!(
-                "no --keystore given and `[wallet] default_keystore` is not set in \
+                "no --wallet given and `[wallet] default_wallet` is not set in \
                  moonproof.toml"
             )
         })
@@ -680,7 +685,7 @@ pub(crate) fn check_wallet_funded(
     let night_avail = synced.unshielded.available_balance(&native);
     if night_avail == 0 {
         bail!(
-            "deployer wallet has 0 NIGHT at {} — run `moonproof faucet --keystore <name>` (localdev) \
+            "deployer wallet has 0 NIGHT at {} — run `moonproof faucet --wallet <name>` (localdev) \
              or fund via the testnet faucet first",
             session.wallet.bech32_address
         );
@@ -688,7 +693,7 @@ pub(crate) fn check_wallet_funded(
     let dust_avail = moonproof_wallet::dust_wallet_balance(&synced.dust, synced.chain_tip_ts());
     if dust_avail == 0 {
         bail!(
-            "deployer wallet has 0 DUST — run `moonproof wallet register-dust --keystore <name>` \
+            "deployer wallet has 0 DUST — run `moonproof wallet register-dust --wallet <name>` \
              and re-try once the balance accrues",
         );
     }

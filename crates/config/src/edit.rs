@@ -130,10 +130,10 @@ mod tests {
     fn set_creates_intermediate_tables_when_missing() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("moonproof.toml");
-        set(&path, "wallet.default_keystore", "dev").unwrap();
+        set(&path, "wallet.default_wallet", "dev").unwrap();
         let raw = std::fs::read_to_string(&path).unwrap();
         assert!(raw.contains("[wallet]"));
-        assert!(raw.contains("default_keystore = \"dev\""));
+        assert!(raw.contains("default_wallet = \"dev\""));
     }
 
     #[test]
@@ -148,21 +148,21 @@ mod tests {
              node_ws = \"ws://127.0.0.1:9944\"\n",
         )
         .unwrap();
-        set(&path, "wallet.default_keystore", "dev").unwrap();
+        set(&path, "wallet.default_wallet", "dev").unwrap();
         let raw = std::fs::read_to_string(&path).unwrap();
         assert!(raw.contains("# hand-written comment about networks"));
         assert!(raw.contains("# default node socket"));
-        assert!(raw.contains("default_keystore = \"dev\""));
+        assert!(raw.contains("default_wallet = \"dev\""));
     }
 
     #[test]
     fn set_overwrites_existing_value() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("moonproof.toml");
-        set(&path, "wallet.default_keystore", "dev").unwrap();
-        set(&path, "wallet.default_keystore", "alice").unwrap();
+        set(&path, "wallet.default_wallet", "dev").unwrap();
+        set(&path, "wallet.default_wallet", "alice").unwrap();
         let raw = std::fs::read_to_string(&path).unwrap();
-        assert!(raw.contains("default_keystore = \"alice\""));
+        assert!(raw.contains("default_wallet = \"alice\""));
         assert!(!raw.contains("\"dev\""));
     }
 
@@ -181,17 +181,17 @@ mod tests {
     fn unset_removes_known_key() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("moonproof.toml");
-        set(&path, "wallet.default_keystore", "dev").unwrap();
-        unset(&path, "wallet.default_keystore").unwrap();
+        set(&path, "wallet.default_wallet", "dev").unwrap();
+        unset(&path, "wallet.default_wallet").unwrap();
         let raw = std::fs::read_to_string(&path).unwrap();
-        assert!(!raw.contains("default_keystore"));
+        assert!(!raw.contains("default_wallet"));
     }
 
     #[test]
     fn unset_is_idempotent_on_missing_key() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("moonproof.toml");
-        unset(&path, "wallet.default_keystore").unwrap();
+        unset(&path, "wallet.default_wallet").unwrap();
         // No file created and no error.
         assert!(!path.exists());
     }
@@ -203,7 +203,7 @@ mod tests {
             use std::os::unix::fs::PermissionsExt;
             let dir = tempfile::tempdir().unwrap();
             let path = dir.path().join("moonproof.toml");
-            set(&path, "wallet.default_keystore", "dev").unwrap();
+            set(&path, "wallet.default_wallet", "dev").unwrap();
             let mode = std::fs::metadata(&path).unwrap().permissions().mode() & 0o777;
             // tempfile::NamedTempFile defaults to 0600 on Unix; the
             // persist preserves that.

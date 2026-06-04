@@ -85,7 +85,7 @@ async fn run_async(args: FaucetArgs, no_keychain: bool) -> Result<()> {
         println!(
             "note: faucet sent NIGHT but did NOT register DUST for at least one recipient. \
              Testnet has no faucet that registers DUST for you — run \
-             `moonproof wallet register-dust --keystore <name>` from the recipient's host."
+             `moonproof wallet register-dust --wallet <name>` from the recipient's host."
         );
     }
     Ok(())
@@ -137,7 +137,7 @@ fn recipient_from_keystore(
     let unlocked = ks_unlock::unlock_keystore(name, no_keychain)?;
     let wallet = ks_unlock::with_seed_bytes(&unlocked, |seed| chain::derive_wallet(seed, network))?;
     Ok(Recipient {
-        label: format!("keystore '{name}'"),
+        label: format!("wallet '{name}'"),
         bech32_address: wallet.bech32_address.clone(),
         wallet: Some(wallet),
         can_register_dust: true,
@@ -184,12 +184,12 @@ fn recipient_from_account(
             can_register_dust: true,
         });
     }
-    if let Some(ks_name) = &acct.keystore {
+    if let Some(ks_name) = &acct.wallet {
         let mut r = recipient_from_keystore(ks_name, no_keychain, network)?;
-        r.label = format!("account '{name}' (keystore '{ks_name}')");
+        r.label = format!("account '{name}' (wallet '{ks_name}')");
         return Ok(r);
     }
-    anyhow::bail!("account `{name}` has no mnemonic / mnemonic-env / keystore source")
+    anyhow::bail!("account `{name}` has no mnemonic / mnemonic-env / wallet source")
 }
 
 fn recipient_from_address(bech32_address: &str) -> Result<Recipient> {

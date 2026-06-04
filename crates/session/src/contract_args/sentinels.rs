@@ -4,8 +4,7 @@
 //! call time:
 //!
 //! - `@wallet`                 — caller's coin / enc / signing key
-//! - `@wallet:<keystore>`      — same but for a named keystore
-//! - `@keystore:<name>`        — alias of `@wallet:<name>`
+//! - `@wallet:<name>`          — same but for a named wallet
 //! - `@contract:<name>`        — `ContractAddress` for the named
 //!   deployed contract on the current network
 //! - `@contract:<name>@<network>` — explicit network override
@@ -91,7 +90,7 @@ pub struct WalletKeys {
 pub struct CallSentinels {
     /// Bare `@wallet` resolves against this set.
     pub primary: WalletKeys,
-    /// Named `@wallet:<name>` / `@keystore:<name>` lookups.
+    /// Named `@wallet:<name>` lookups.
     pub named_wallets: BTreeMap<String, WalletKeys>,
     /// Network → contract-name → 32-byte address.
     pub contracts: BTreeMap<String, BTreeMap<String, [u8; 32]>>,
@@ -142,7 +141,6 @@ impl SentinelContext for CallSentinels {
                     .then_some("primary")
                     .map_or(Some(tail), Some),
             ),
-            "keystore" => self.resolve_wallet(raw, descriptor, Some(tail)),
             "contract" => self.resolve_contract(raw, descriptor, tail),
             "now" => self.resolve_now(raw, descriptor),
             "nonce" => Ok(ResolvedSentinel(Value::Bytes(random_nonce().to_vec()))),
@@ -175,7 +173,7 @@ impl CallSentinels {
                 .ok_or_else(|| SentinelError::Resolve {
                     name: raw.into(),
                     reason: format!(
-                        "no pre-unlocked keystore `{name}` available — pass --keystore \
+                        "no pre-unlocked wallet `{name}` available — pass --wallet \
                          {name} (and unlock first) or list it via the CLI's named-wallet path"
                     ),
                 })?,

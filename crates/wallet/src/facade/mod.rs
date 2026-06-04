@@ -48,14 +48,16 @@ pub use registration::{
 };
 pub use state::{FacadeState, FacadeSyncProgress};
 pub use submission::{
-    fetch_chain_parameters, finalize_recipe, serialize_finalized, submit_finalized,
-    ChainParameters, FinalizedTransaction, FinalizedTransactionRecipe, SubmissionOptions,
+    fetch_chain_parameters, finalize_recipe, finalized_tx_handles, serialize_finalized,
+    submit_finalized, ChainParameters, FinalizedTransaction, FinalizedTransactionRecipe,
+    FinalizedTxHandles, SubmissionOptions,
 };
 pub use swap::{build_init_swap_recipe, SwapInputs, SwapOptions, SwapSigningKeys};
 pub use sync::{fold_dust_events, fold_shielded_ticks, fold_unshielded_ticks};
 pub use transfer::{
     balance_dust_fee, build_combined_outputs, build_dust_balancing_tx, build_transfer_recipe,
-    estimate_unproven_fee, parse_shielded_token_label, parse_unshielded_token_label, sign_recipe,
+    estimate_unproven_fee, has_dust_balancing_intent, parse_shielded_token_label,
+    parse_unshielded_token_label, sign_recipe,
     CombinedTokenTransfer, ShieldedTokenTransfer, TransferOptions, TransferSigningKeys,
     UnprovenTransaction, UnprovenTransactionRecipe, UnshieldedTokenTransfer, PRIMARY_SEGMENT_ID,
 };

@@ -28,7 +28,7 @@ use midnight_ledger::structure::{
     LedgerParameters, ProofMarker, Transaction, TransactionCostModel as LedgerTransactionCostModel,
 };
 use midnight_onchain_runtime::cost_model::INITIAL_COST_MODEL;
-use midnight_serialize::{tagged_deserialize, tagged_serialize};
+use midnight_serialize::{tagged_deserialize, tagged_serialize, Serializable};
 use midnight_storage::db::InMemoryDB;
 use midnight_transient_crypto::commitment::PureGeneratorPedersen;
 use midnight_transient_crypto::proofs::ProvingProvider;
@@ -115,6 +115,44 @@ pub async fn finalize_recipe<P: ProvingProvider>(
     let finalized = post_prove.seal(OsRng);
     Ok(FinalizedTransactionRecipe {
         transaction: finalized,
+    })
+}
+
+/// Indexer-resolvable handles for a submitted transaction: the ledger
+/// transaction hash plus its identifiers, all hex-encoded.
+///
+/// Both fields match what the indexer stores: `hash` equals
+/// `transactions.hash`, and each entry in `identifiers` equals one of
+/// `transactions.identifiers`. Either can be handed straight to a
+/// `transactions(offset: { hash | identifier })` lookup — unlike the
+/// Substrate extrinsic hash the node returns at submission time, which
+/// lives in a different hash domain and the indexer never stores.
+#[derive(Debug, Clone)]
+pub struct FinalizedTxHandles {
+    pub tx_hash: String,
+    pub identifiers: Vec<String>,
+}
+
+/// Compute the [`FinalizedTxHandles`] from tagged-serialized finalized
+/// transaction bytes (the wire form [`serialize_finalized`] and the
+/// submission pipeline produce). Lets callers print the hash/identifier
+/// the indexer indexes by, so `tx status` resolves a just-submitted tx.
+pub fn finalized_tx_handles(bytes: &[u8]) -> Result<FinalizedTxHandles> {
+    let tx: FinalizedTransaction = tagged_deserialize(bytes).map_err(|e| {
+        WalletError::Serialization(format!("deserialize finalized tx for handles: {e}"))
+    })?;
+    let tx_hash = hex::encode(tx.transaction_hash().0 .0);
+    let mut identifiers = Vec::new();
+    for id in tx.identifiers() {
+        let mut buf = Vec::new();
+        Serializable::serialize(&id, &mut buf).map_err(|e| {
+            WalletError::Serialization(format!("serialize transaction identifier: {e}"))
+        })?;
+        identifiers.push(hex::encode(buf));
+    }
+    Ok(FinalizedTxHandles {
+        tx_hash,
+        identifiers,
     })
 }
 

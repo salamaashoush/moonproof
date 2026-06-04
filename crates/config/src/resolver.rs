@@ -32,7 +32,7 @@ pub struct ResolvedConfig {
 impl ResolvedConfig {
     /// Walk every layer in priority order and report the source of
     /// the first non-`None` value for `key` (a dotted path like
-    /// `wallet.default_keystore` or `networks.localdev.node_ws`).
+    /// `wallet.default_wallet` or `networks.localdev.node_ws`).
     pub fn lookup(&self, key: &str) -> Option<(String, LayerSource)> {
         let pjt = self
             .project_layer
@@ -151,8 +151,8 @@ fn merge_network(dst: &mut NetworkSection, src: &NetworkSection) {
 }
 
 fn merge_wallet(dst: &mut WalletSection, src: &WalletSection) {
-    if src.default_keystore.is_some() {
-        dst.default_keystore.clone_from(&src.default_keystore);
+    if src.default_wallet.is_some() {
+        dst.default_wallet.clone_from(&src.default_wallet);
     }
     if src.cache_unlock_in_keychain.is_some() {
         dst.cache_unlock_in_keychain
@@ -208,8 +208,8 @@ fn merge_account(dst: &mut AccountSection, src: &AccountSection) {
     if src.mnemonic_env.is_some() {
         dst.mnemonic_env.clone_from(&src.mnemonic_env);
     }
-    if src.keystore.is_some() {
-        dst.keystore.clone_from(&src.keystore);
+    if src.wallet.is_some() {
+        dst.wallet.clone_from(&src.wallet);
     }
 }
 
@@ -246,8 +246,8 @@ fn read_dotted(cfg: &Config, key: &str) -> Option<String> {
             cfg.networks.get(*net).and_then(|n| n.chain_kind.clone())
         }
 
-        ["wallet", "default_keystore"] => {
-            cfg.wallet.as_ref().and_then(|w| w.default_keystore.clone())
+        ["wallet", "default_wallet"] => {
+            cfg.wallet.as_ref().and_then(|w| w.default_wallet.clone())
         }
         ["wallet", "cache_unlock_in_keychain"] => cfg
             .wallet
@@ -288,10 +288,10 @@ fn read_dotted(cfg: &Config, key: &str) -> Option<String> {
             .dev
             .as_ref()
             .and_then(|d| d.accounts.get(*acct).and_then(|a| a.mnemonic_env.clone())),
-        ["dev", "accounts", acct, "keystore"] => cfg
+        ["dev", "accounts", acct, "wallet"] => cfg
             .dev
             .as_ref()
-            .and_then(|d| d.accounts.get(*acct).and_then(|a| a.keystore.clone())),
+            .and_then(|d| d.accounts.get(*acct).and_then(|a| a.wallet.clone())),
 
         ["contracts", name, "source"] => cfg.contracts.get(*name).and_then(|c| c.source.clone()),
 
@@ -304,12 +304,12 @@ mod tests {
     use super::*;
     use std::collections::BTreeMap;
 
-    fn cfg_with_default_keystore(name: &str) -> Config {
+    fn cfg_with_default_wallet(name: &str) -> Config {
         Config {
             project: None,
             networks: BTreeMap::new(),
             wallet: Some(WalletSection {
-                default_keystore: Some(name.to_owned()),
+                default_wallet: Some(name.to_owned()),
                 cache_unlock_in_keychain: None,
                 default_unlock_ttl: None,
             }),
@@ -323,22 +323,22 @@ mod tests {
 
     #[test]
     fn merge_overrides_lower_priority_value() {
-        let mut base = cfg_with_default_keystore("user-default");
-        let project = cfg_with_default_keystore("project-override");
+        let mut base = cfg_with_default_wallet("user-default");
+        let project = cfg_with_default_wallet("project-override");
         merge_into(&mut base, &project);
         assert_eq!(
-            base.wallet.unwrap().default_keystore.as_deref(),
+            base.wallet.unwrap().default_wallet.as_deref(),
             Some("project-override")
         );
     }
 
     #[test]
     fn merge_does_not_clobber_with_none() {
-        let mut base = cfg_with_default_keystore("user-default");
+        let mut base = cfg_with_default_wallet("user-default");
         let empty = Config::default();
         merge_into(&mut base, &empty);
         assert_eq!(
-            base.wallet.unwrap().default_keystore.as_deref(),
+            base.wallet.unwrap().default_wallet.as_deref(),
             Some("user-default")
         );
     }
@@ -380,9 +380,9 @@ mod tests {
 
     #[test]
     fn read_dotted_handles_known_keys() {
-        let cfg = cfg_with_default_keystore("dev");
+        let cfg = cfg_with_default_wallet("dev");
         assert_eq!(
-            read_dotted(&cfg, "wallet.default_keystore"),
+            read_dotted(&cfg, "wallet.default_wallet"),
             Some("dev".to_owned())
         );
         assert!(read_dotted(&cfg, "wallet.unknown").is_none());
@@ -395,10 +395,10 @@ mod tests {
             merged: Config::default(),
             project_path: Some(PathBuf::from("/p/moonproof.toml")),
             user_path: PathBuf::from("/u/config.toml"),
-            project_layer: Some(cfg_with_default_keystore("project")),
-            user_layer: Some(cfg_with_default_keystore("user")),
+            project_layer: Some(cfg_with_default_wallet("project")),
+            user_layer: Some(cfg_with_default_wallet("user")),
         };
-        let (val, src) = resolved.lookup("wallet.default_keystore").unwrap();
+        let (val, src) = resolved.lookup("wallet.default_wallet").unwrap();
         assert_eq!(val, "project");
         assert!(matches!(src, LayerSource::Project(_)));
 
@@ -406,7 +406,7 @@ mod tests {
             project_layer: None,
             ..resolved
         };
-        let (val, src) = resolved.lookup("wallet.default_keystore").unwrap();
+        let (val, src) = resolved.lookup("wallet.default_wallet").unwrap();
         assert_eq!(val, "user");
         assert!(matches!(src, LayerSource::User(_)));
 
@@ -415,8 +415,8 @@ mod tests {
             ..resolved
         };
         // Falls through to defaults; defaults() doesn't set
-        // default_keystore, so this returns None.
-        assert!(resolved.lookup("wallet.default_keystore").is_none());
+        // default_wallet, so this returns None.
+        assert!(resolved.lookup("wallet.default_wallet").is_none());
     }
 
     #[test]

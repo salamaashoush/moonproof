@@ -171,7 +171,7 @@ fn enumerate_keys(cfg: &schema::Config) -> Vec<String> {
         out.push(format!("networks.{net}.proof_server_url"));
         out.push(format!("networks.{net}.chain_kind"));
     }
-    out.push("wallet.default_keystore".to_owned());
+    out.push("wallet.default_wallet".to_owned());
     out.push("wallet.cache_unlock_in_keychain".to_owned());
     out.push("wallet.default_unlock_ttl".to_owned());
     out.push("dev.docker_socket".to_owned());
@@ -188,7 +188,7 @@ fn enumerate_keys(cfg: &schema::Config) -> Vec<String> {
         for acct in dev.accounts.keys() {
             out.push(format!("dev.accounts.{acct}.mnemonic"));
             out.push(format!("dev.accounts.{acct}.mnemonic-env"));
-            out.push(format!("dev.accounts.{acct}.keystore"));
+            out.push(format!("dev.accounts.{acct}.wallet"));
         }
     }
     for name in cfg.contracts.keys() {
@@ -239,14 +239,14 @@ mod tests {
     fn read_via_lookup_returns_string_when_key_is_present() {
         let cfg = Config {
             wallet: Some(WalletSection {
-                default_keystore: Some("alice".to_owned()),
+                default_wallet: Some("alice".to_owned()),
                 cache_unlock_in_keychain: None,
                 default_unlock_ttl: None,
             }),
             ..Config::default()
         };
         assert_eq!(
-            read_via_lookup(&cfg, "wallet.default_keystore"),
+            read_via_lookup(&cfg, "wallet.default_wallet"),
             Some("alice".to_owned())
         );
         assert!(read_via_lookup(&cfg, "wallet.unknown").is_none());

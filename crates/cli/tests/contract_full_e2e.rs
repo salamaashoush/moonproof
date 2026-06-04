@@ -156,7 +156,7 @@ async fn contract_full_surface_against_live_harness() {
     }
 
     let password =
-        std::env::var("MOONPROOF_KEYSTORE_PASSWORD").unwrap_or_else(|_| "devpass".into());
+        std::env::var("MOONPROOF_WALLET_PASSWORD").unwrap_or_else(|_| "devpass".into());
 
     // Step 1: contract list (must succeed, possibly with empty cache).
     let (out, debug) = run(Command::new(moonproof_bin())
@@ -167,7 +167,7 @@ async fn contract_full_surface_against_live_harness() {
     // Step 2: contract call counter increment (already deployed by
     // the operator-supplied fixture project).
     let (out, debug) = run(Command::new(moonproof_bin())
-        .env("MOONPROOF_KEYSTORE_PASSWORD", &password)
+        .env("MOONPROOF_WALLET_PASSWORD", &password)
         .args(["contract", "call", "counter", "increment", "--json"])
         .current_dir(&project_dir));
     if !out.status.success() {

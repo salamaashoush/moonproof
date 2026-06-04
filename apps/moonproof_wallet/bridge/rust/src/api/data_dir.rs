@@ -60,10 +60,10 @@ pub(crate) fn get_default_data_dir() -> Option<PathBuf> {
 /// `data_dir: Option<String>` parameter. Caller-supplied value always
 /// wins; falls back to the global override; finally the XDG
 /// `dirs::config_dir()/moonproof` (`~/.config/moonproof`) — the same
-/// per-user root `config.toml` and the CLI keystores live under.
+/// per-user root `config.toml` and the CLI wallets live under.
 /// Metadata files (address-book, proving-backend, ui-prefs,
 /// custom-networks, dapp-permissions) live directly in this root;
-/// keystores go in the `keystores/` subdir ([`keystores_dir`]).
+/// wallets go in the `wallets/` subdir ([`keystores_dir`]).
 pub(crate) fn resolve(data_dir: Option<String>) -> Option<PathBuf> {
     if let Some(s) = data_dir {
         return Some(PathBuf::from(s));
@@ -74,11 +74,34 @@ pub(crate) fn resolve(data_dir: Option<String>) -> Option<PathBuf> {
     dirs::config_dir().map(|p| p.join("moonproof"))
 }
 
-/// The keystores subdir under the resolved root — `<root>/keystores`.
-/// Matches the CLI's `dirs::config_dir()/moonproof/keystores`, so the
-/// CLI and the desktop app share one set of wallets.
+/// The wallets subdir under the resolved root — `<root>/wallets`.
+/// Matches the CLI's `dirs::config_dir()/moonproof/wallets`, so the
+/// CLI and the desktop app share one set of wallets. Older releases
+/// used `<root>/keystores`; it is renamed in place on first access so
+/// existing wallets keep working.
 pub(crate) fn keystores_dir(data_dir: Option<String>) -> Option<PathBuf> {
-    resolve(data_dir).map(|p| p.join("keystores"))
+    let root = resolve(data_dir)?;
+    let dir = root.join("wallets");
+    let legacy = root.join("keystores");
+    // One-time merge of legacy `keystores/` files into `wallets/`
+    // (which also holds snapshot redb stores). Non-destructive: skip
+    // name conflicts; remove the legacy dir once emptied.
+    if legacy.is_dir() {
+        let _ = std::fs::create_dir_all(&dir);
+        if let Ok(entries) = std::fs::read_dir(&legacy) {
+            for entry in entries.flatten() {
+                let from = entry.path();
+                if let Some(name) = from.file_name() {
+                    let to = dir.join(name);
+                    if !to.exists() {
+                        let _ = std::fs::rename(&from, &to);
+                    }
+                }
+            }
+        }
+        let _ = std::fs::remove_dir(&legacy);
+    }
+    Some(dir)
 }
 
 /// Echo back the currently-active default for diagnostics. Returns

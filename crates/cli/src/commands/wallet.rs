@@ -3,7 +3,7 @@
 use anyhow::{Context, Result};
 use moonproof_keystore::format::{self as ks_format, KeystoreBody, KeystoreFile};
 use moonproof_keystore::keychain::{self, KeychainBridge};
-use moonproof_keystore::{migrate, seed};
+use moonproof_keystore::{kdf, migrate, seed};
 use moonproof_wallet::abstractions::NetworkId;
 use rand::rngs::OsRng;
 
@@ -13,9 +13,10 @@ use crate::cli::{
     WalletAccountRemoveArgs, WalletAccountShowArgs, WalletAddressArgs, WalletArgs,
     WalletBalanceArgs, WalletCoinsArgs, WalletCommand, WalletDeleteArgs, WalletDeregisterDustArgs,
     WalletExportPubkeysArgs, WalletExportSeedArgs, WalletHistoryArgs, WalletImportArgs,
-    WalletListArgs, WalletLockArgs, WalletNewArgs, WalletPendingArgs, WalletRegisterDustArgs,
-    WalletRenameArgs, WalletRotatePasswordArgs, WalletShowArgs, WalletSignArgs, WalletSyncArgs,
-    WalletTransferArgs, WalletUnlockArgs, WalletUseArgs, WalletVerifyArgs,
+    WalletListArgs, WalletLockArgs, WalletNameArgs, WalletNewArgs, WalletPendingArgs,
+    WalletRegisterDustArgs, WalletRenameArgs, WalletRotatePasswordArgs, WalletShowArgs,
+    WalletSignArgs, WalletSyncArgs, WalletTransferArgs, WalletUnlockArgs, WalletUseArgs,
+    WalletVerifyArgs,
 };
 use crate::config::{edit as config_edit, paths as config_paths, resolver};
 use crate::wallet::{paths, prompt};
@@ -46,7 +47,64 @@ pub fn run(args: WalletArgs, no_keychain: bool) -> Result<()> {
         WalletCommand::Verify(a) => verify_message(&a),
         WalletCommand::DeregisterDust(a) => run_async(deregister_dust(a, no_keychain)),
         WalletCommand::Use(a) => use_wallet(&a),
+        WalletCommand::Migrate(a) => migrate_kdf(&a),
+        WalletCommand::VerifyFile(a) => verify_file(&a),
+        WalletCommand::Path(a) => wallet_path(&a),
     }
+}
+
+// ---------------------------------------------------------------- file-level ops
+
+fn migrate_kdf(args: &WalletNameArgs) -> Result<()> {
+    let (_scope, path, file) = locate_keystore(&args.name)?;
+    let pw = prompt::read_password(&format!("Password for '{}'", args.name))?;
+    let mut rng = OsRng;
+    let new_params = kdf::Params::default_v1(&mut rng);
+    let migrated = migrate::migrate_kdf(&mut rng, &file, &pw, new_params)
+        .map_err(|e| anyhow::anyhow!("migrating KDF parameters: {e}"))?;
+    ks_format::write_atomic(&path, &migrated)
+        .map_err(|e| anyhow::anyhow!("writing wallet: {e}"))?;
+    println!(
+        "migrated {} to current default KDF parameters ({})",
+        args.name,
+        path.display()
+    );
+    Ok(())
+}
+
+fn verify_file(args: &WalletNameArgs) -> Result<()> {
+    let (_scope, path, file) = locate_keystore(&args.name)?;
+    ks_format::verify_format(&file).map_err(|e| anyhow::anyhow!("verify failed: {e}"))?;
+    if let KeystoreBody::EncryptedSeed(b) = &file.body {
+        println!(
+            "wallet {} ok: kdf={} cipher={} m_kib={} t={} p={}",
+            args.name,
+            b.kdf.algorithm,
+            b.cipher,
+            b.kdf.params.m_kib,
+            b.kdf.params.t,
+            b.kdf.params.p
+        );
+    } else {
+        println!("wallet {} ok (hardware_ref)", args.name);
+    }
+    println!("path:    {}", path.display());
+    Ok(())
+}
+
+fn wallet_path(args: &WalletNameArgs) -> Result<()> {
+    // Don't read the file — `wallet path` should work even when the
+    // on-disk file is corrupted. Locate by walking the two scope paths.
+    for scope in [Scope::Project, Scope::User] {
+        let Ok(p) = paths::keystore_path(scope, &args.name) else {
+            continue;
+        };
+        if p.exists() {
+            println!("{}", p.display());
+            return Ok(());
+        }
+    }
+    anyhow::bail!("no wallet named {} in project or user scope", args.name)
 }
 
 // ---------------------------------------------------------------- use
@@ -66,7 +124,7 @@ fn use_wallet(args: &WalletUseArgs) -> Result<()> {
             .map(|p| format!(" or {}", p.display()))
             .unwrap_or_default();
         anyhow::bail!(
-            "no keystore named {} on disk (looked for {}{}); \
+            "no wallet named {} on disk (looked for {}{}); \
              run `moonproof wallet new {}` first or pick a different name",
             args.name,
             user_path.display(),
@@ -85,10 +143,10 @@ fn use_wallet(args: &WalletUseArgs) -> Result<()> {
             )
         })?,
     };
-    config_edit::set(&target, "wallet.default_keystore", &args.name)
-        .with_context(|| format!("writing wallet.default_keystore in {}", target.display()))?;
+    config_edit::set(&target, "wallet.default_wallet", &args.name)
+        .with_context(|| format!("writing wallet.default_wallet in {}", target.display()))?;
     println!(
-        "set [wallet] default_keystore = {} in {}",
+        "set [wallet] default_wallet = {} in {}",
         args.name,
         target.display()
     );
@@ -109,7 +167,7 @@ fn new(args: &WalletNewArgs) -> Result<()> {
     let path = paths::keystore_path(args.scope, &args.name)?;
     if path.exists() {
         anyhow::bail!(
-            "keystore {} already exists at {}; pick a different name or delete the existing one",
+            "wallet {} already exists at {}; pick a different name or delete the existing one",
             args.name,
             path.display()
         );
@@ -121,7 +179,7 @@ fn new(args: &WalletNewArgs) -> Result<()> {
     let (mnemonic, seed_secret) = seed::generate(&mut rng, words)
         .with_context(|| format!("generating BIP39 mnemonic ({words} words)"))?;
 
-    let password = prompt::read_new_password(&format!("Password for keystore '{}'", args.name))?;
+    let password = prompt::read_new_password(&format!("Password for wallet '{}'", args.name))?;
     let network = crate::wallet::chain::resolve_network(args.network.as_deref())?;
     let addresses = seed_secret
         .expose(|b| moonproof_wallet::derive_addresses(&b.0, &network.network_id))?;
@@ -135,11 +193,11 @@ fn new(args: &WalletNewArgs) -> Result<()> {
         &seed_secret,
         Some(addresses.clone()),
     )
-    .map_err(|e| anyhow::anyhow!("sealing keystore: {e}"))?;
+    .map_err(|e| anyhow::anyhow!("sealing wallet: {e}"))?;
 
-    ks_format::write_atomic(&path, &file).map_err(|e| anyhow::anyhow!("writing keystore: {e}"))?;
+    ks_format::write_atomic(&path, &file).map_err(|e| anyhow::anyhow!("writing wallet: {e}"))?;
 
-    println!("created keystore {} at {}", args.name, path.display());
+    println!("created wallet {} at {}", args.name, path.display());
     if let Some(addr) = &addresses.night_bech32 {
         println!("  night address:    {addr}");
     }
@@ -215,7 +273,7 @@ fn list(args: &WalletListArgs) -> Result<()> {
         }
         TableJson::Table => {
             if entries.is_empty() {
-                println!("(no keystores)");
+                println!("(no wallets)");
                 return Ok(());
             }
             println!("{:<8} {:<20} {:<16} created", "scope", "name", "kind");
@@ -286,14 +344,14 @@ fn export_pubkeys(args: &WalletExportPubkeysArgs) -> Result<()> {
         KeystoreBody::EncryptedSeed(b) => b,
         KeystoreBody::HardwareRef(_) => {
             anyhow::bail!(
-                "keystore {} is a hardware_ref; export-pubkeys is not yet wired for that kind",
+                "wallet {} is a hardware_ref; export-pubkeys is not yet wired for that kind",
                 args.name
             );
         }
     };
     let addresses = body.addresses.as_ref().ok_or_else(|| {
         anyhow::anyhow!(
-            "keystore {} pre-dates embedded address storage; rotate via `moonproof keystore migrate` to populate",
+            "wallet {} pre-dates embedded address storage; rotate via `moonproof wallet migrate` to populate",
             args.name
         )
     })?;
@@ -347,7 +405,7 @@ fn import_mnemonic(args: &WalletImportArgs) -> Result<()> {
     let phrase = match std::env::var(MNEMONIC_ENV) {
         Ok(s) if !s.is_empty() => s,
         _ => rpassword::prompt_password(format!(
-            "BIP39 mnemonic for keystore '{}': ",
+            "BIP39 mnemonic for wallet '{}': ",
             args.name
         ))
         .context("reading mnemonic")?,
@@ -359,7 +417,7 @@ fn import_mnemonic(args: &WalletImportArgs) -> Result<()> {
 
 fn import_seed_hex(args: &WalletImportArgs) -> Result<()> {
     let raw = rpassword::prompt_password(format!(
-        "Hex seed for keystore '{}' (with or without 0x prefix): ",
+        "Hex seed for wallet '{}' (with or without 0x prefix): ",
         args.name
     ))
     .context("reading seed hex")?;
@@ -387,12 +445,12 @@ fn seal_imported_seed(
     let path = paths::keystore_path(scope, name)?;
     if path.exists() {
         anyhow::bail!(
-            "keystore {name} already exists at {}; pick a different name or delete first",
+            "wallet {name} already exists at {}; pick a different name or delete first",
             path.display()
         );
     }
     let mut rng = OsRng;
-    let password = prompt::read_new_password(&format!("Password for keystore '{name}'"))?;
+    let password = prompt::read_new_password(&format!("Password for wallet '{name}'"))?;
     let addresses =
         seed_secret.expose(|b| moonproof_wallet::derive_addresses(&b.0, &NetworkId::Undeployed))?;
     let created_at = chrono::Utc::now();
@@ -404,9 +462,9 @@ fn seal_imported_seed(
         &seed_secret,
         Some(addresses.clone()),
     )
-    .map_err(|e| anyhow::anyhow!("sealing keystore: {e}"))?;
-    ks_format::write_atomic(&path, &file).map_err(|e| anyhow::anyhow!("writing keystore: {e}"))?;
-    println!("imported keystore {name} at {}", path.display());
+    .map_err(|e| anyhow::anyhow!("sealing wallet: {e}"))?;
+    ks_format::write_atomic(&path, &file).map_err(|e| anyhow::anyhow!("writing wallet: {e}"))?;
+    println!("imported wallet {name} at {}", path.display());
     if let Some(addr) = &addresses.night_bech32 {
         println!("  night address:    {addr}");
     }
@@ -429,17 +487,17 @@ fn rename(args: &WalletRenameArgs) -> Result<()> {
     let new_path = paths::keystore_path(scope, &args.new)?;
     if new_path.exists() {
         anyhow::bail!(
-            "keystore {} already exists at {}; rename target must be free",
+            "wallet {} already exists at {}; rename target must be free",
             args.new,
             new_path.display()
         );
     }
-    let password = prompt::read_password(&format!("Password for keystore '{}'", args.old))?;
+    let password = prompt::read_password(&format!("Password for wallet '{}'", args.old))?;
     let mut rng = OsRng;
     let renamed = migrate::rename(&mut rng, &file, &password, &args.new)
-        .map_err(|e| anyhow::anyhow!("renaming keystore: {e}"))?;
+        .map_err(|e| anyhow::anyhow!("renaming wallet: {e}"))?;
     ks_format::write_atomic(&new_path, &renamed)
-        .map_err(|e| anyhow::anyhow!("writing renamed keystore: {e}"))?;
+        .map_err(|e| anyhow::anyhow!("writing renamed wallet: {e}"))?;
     std::fs::remove_file(&old_path).with_context(|| format!("removing {}", old_path.display()))?;
     // Clear any cached unlock that was bound to the old name.
     if let Ok(bridge) = bridge_for_scope(scope) {
@@ -459,7 +517,7 @@ fn rename(args: &WalletRenameArgs) -> Result<()> {
 
 fn delete(args: &WalletDeleteArgs) -> Result<()> {
     if !args.confirm {
-        anyhow::bail!("deleting a keystore is irreversible; re-run with --confirm to proceed");
+        anyhow::bail!("deleting a wallet is irreversible; re-run with --confirm to proceed");
     }
     let (scope, path, _file) = locate_keystore(&args.name)?;
     std::fs::remove_file(&path).with_context(|| format!("removing {}", path.display()))?;
@@ -467,7 +525,7 @@ fn delete(args: &WalletDeleteArgs) -> Result<()> {
         let project = active_project_root_hash();
         let _ = bridge.delete(&project, &args.name);
     }
-    println!("deleted keystore {} ({})", args.name, path.display());
+    println!("deleted wallet {} ({})", args.name, path.display());
     Ok(())
 }
 
@@ -475,9 +533,9 @@ fn delete(args: &WalletDeleteArgs) -> Result<()> {
 
 fn unlock(args: &WalletUnlockArgs) -> Result<()> {
     let (scope, path, file) = locate_keystore(&args.name)?;
-    let password = prompt::read_password(&format!("Password for keystore '{}'", args.name))?;
+    let password = prompt::read_password(&format!("Password for wallet '{}'", args.name))?;
     let _seed = ks_format::unlock_encrypted_seed(&file, &password)
-        .map_err(|e| anyhow::anyhow!("unlocking keystore: {e}"))?;
+        .map_err(|e| anyhow::anyhow!("unlocking wallet: {e}"))?;
     if args.cache_in_keychain {
         let bridge = bridge_for_scope(scope)?;
         let ttl = args.ttl.unwrap_or(std::time::Duration::from_secs(3600));
@@ -519,22 +577,22 @@ fn address(args: &WalletAddressArgs) -> Result<()> {
     let name = args
         .keystore
         .clone()
-        .or_else(default_keystore_from_config)
+        .or_else(default_wallet_from_config)
         .ok_or_else(|| {
             anyhow::anyhow!(
-                "no keystore selected; pass --keystore <name> or set [wallet] default_keystore in moonproof.toml"
+                "no wallet selected; pass --wallet <name> or set [wallet] default_wallet in moonproof.toml"
             )
         })?;
     let (_scope, _path, file) = locate_keystore(&name)?;
     let body = match &file.body {
         KeystoreBody::EncryptedSeed(b) => b,
         KeystoreBody::HardwareRef(_) => {
-            anyhow::bail!("keystore {name} is a hardware_ref; address derivation deferred")
+            anyhow::bail!("wallet {name} is a hardware_ref; address derivation deferred")
         }
     };
     let addr = body.addresses.as_ref().ok_or_else(|| {
         anyhow::anyhow!(
-            "keystore {name} pre-dates embedded addresses; rotate via `moonproof keystore migrate`"
+            "wallet {name} pre-dates embedded addresses; rotate via `moonproof wallet migrate`"
         )
     })?;
     use crate::cli::WalletRole;
@@ -554,13 +612,13 @@ fn address(args: &WalletAddressArgs) -> Result<()> {
 fn print_or_missing(label: &str, value: Option<&str>) {
     match value {
         Some(v) => println!("{label:<10} {v}"),
-        None => println!("{label:<10} (not derived for this keystore yet)"),
+        None => println!("{label:<10} (not derived for this wallet yet)"),
     }
 }
 
-fn default_keystore_from_config() -> Option<String> {
+fn default_wallet_from_config() -> Option<String> {
     let resolved = resolver::resolve().ok()?;
-    resolved.merged.wallet?.default_keystore
+    resolved.merged.wallet?.default_wallet
 }
 
 async fn balance(args: WalletBalanceArgs, no_keychain: bool) -> Result<()> {
@@ -580,7 +638,7 @@ async fn balance(args: WalletBalanceArgs, no_keychain: bool) -> Result<()> {
     };
     let synced = chain::sync_wallet(&session).await?;
 
-    print_balance(&unlocked, &session, &synced);
+    print_balance(&unlocked, &session, &synced, args.json);
     Ok(())
 }
 
@@ -588,6 +646,7 @@ fn print_balance(
     unlocked: &crate::wallet::unlock::UnlockedKeystore,
     session: &crate::wallet::chain::WalletSession,
     synced: &crate::wallet::chain::FacadeState,
+    json: bool,
 ) {
     use moonproof_wallet::TokenType;
 
@@ -600,8 +659,57 @@ fn print_balance(
     );
     let progress = synced.progress();
 
+    if json {
+        let unlock = if unlocked.from_keychain {
+            "OS keychain"
+        } else {
+            "password prompt"
+        };
+        let mut shielded = serde_json::Map::new();
+        for (token, summary) in &shielded_balance {
+            let key = if token.0 .0 == [0u8; 32] {
+                "NIGHT".to_owned()
+            } else {
+                hex::encode(token.0 .0)
+            };
+            shielded.insert(
+                key,
+                serde_json::json!({
+                    "available": summary.available.to_string(),
+                    "pending": summary.pending.to_string(),
+                }),
+            );
+        }
+        let mut obj = serde_json::json!({
+            "wallet": unlocked.file.name,
+            "scope": format!("{:?}", unlocked.scope),
+            "path": unlocked.path.display().to_string(),
+            "unlock": unlock,
+            "network": session.network.name,
+            "chain_kind": session.network.chain_kind,
+            "prover": "local",
+            "address": session.wallet.bech32_address,
+            "synced": {
+                "applied": progress.min_applied_index(),
+                "highest": progress.max_highest_index(),
+                "connected": progress.is_connected(),
+            },
+            "night": {
+                "available": unshielded_summary.available.to_string(),
+                "pending": unshielded_summary.pending.to_string(),
+            },
+            "dust": { "available": dust_balance.to_string() },
+            "shielded": shielded,
+        });
+        if let Some(url) = &session.network.proof_server_url {
+            obj["proof_server_url"] = serde_json::Value::String(url.clone());
+        }
+        println!("{}", serde_json::to_string_pretty(&obj).unwrap_or_default());
+        return;
+    }
+
     println!(
-        "keystore:   {} ({:?}, {})",
+        "wallet:     {} ({:?}, {})",
         unlocked.file.name,
         unlocked.scope,
         unlocked.path.display()
@@ -939,13 +1047,13 @@ async fn deregister_dust(args: WalletDeregisterDustArgs, no_keychain: bool) -> R
 
 fn rotate_password(args: &WalletRotatePasswordArgs) -> Result<()> {
     let (scope, path, file) = locate_keystore(&args.name)?;
-    let old = prompt::read_password(&format!("Current password for keystore '{}'", args.name))?;
-    let new = prompt::read_new_password(&format!("New password for keystore '{}'", args.name))?;
+    let old = prompt::read_password(&format!("Current password for wallet '{}'", args.name))?;
+    let new = prompt::read_new_password(&format!("New password for wallet '{}'", args.name))?;
     let mut rng = OsRng;
     let rotated = migrate::change_password(&mut rng, &file, &old, &new)
-        .map_err(|e| anyhow::anyhow!("rotating keystore password: {e}"))?;
+        .map_err(|e| anyhow::anyhow!("rotating wallet password: {e}"))?;
     ks_format::write_atomic(&path, &rotated)
-        .map_err(|e| anyhow::anyhow!("writing rotated keystore: {e}"))?;
+        .map_err(|e| anyhow::anyhow!("writing rotated wallet: {e}"))?;
     // Any cached unlock under the old password is now stale — purge it.
     if let Ok(bridge) = bridge_for_scope(scope) {
         let project = active_project_root_hash();
@@ -965,9 +1073,9 @@ fn export_seed(args: &WalletExportSeedArgs) -> Result<()> {
         );
     }
     let (_scope, _path, file) = locate_keystore(&args.name)?;
-    let password = prompt::read_password(&format!("Password for keystore '{}'", args.name))?;
+    let password = prompt::read_password(&format!("Password for wallet '{}'", args.name))?;
     let seed = ks_format::unlock_encrypted_seed(&file, &password)
-        .map_err(|e| anyhow::anyhow!("unlocking keystore: {e}"))?;
+        .map_err(|e| anyhow::anyhow!("unlocking wallet: {e}"))?;
     let seed_hex = seed.expose(|b| Ok::<_, std::convert::Infallible>(hex::encode(b.0)))?;
     if args.json {
         println!("{}", serde_json::json!({
@@ -976,7 +1084,7 @@ fn export_seed(args: &WalletExportSeedArgs) -> Result<()> {
         }));
     } else {
         println!("seed_hex={seed_hex}");
-        println!("note: keystore stores raw seed bytes only; the original BIP39 mnemonic is not recoverable from a stored keystore.");
+        println!("note: wallet stores raw seed bytes only; the original BIP39 mnemonic is not recoverable from a stored wallet.");
     }
     Ok(())
 }
@@ -1151,9 +1259,9 @@ fn resolve_keystore_name(arg: Option<&str>) -> Result<String> {
     if let Some(n) = arg {
         return Ok(n.to_owned());
     }
-    default_keystore_from_config().ok_or_else(|| {
+    default_wallet_from_config().ok_or_else(|| {
         anyhow::anyhow!(
-            "no keystore selected; pass --keystore <name> or set [wallet] default_keystore in moonproof.toml"
+            "no wallet selected; pass --wallet <name> or set [wallet] default_wallet in moonproof.toml"
         )
     })
 }
@@ -1181,10 +1289,10 @@ fn account_add(args: &WalletAccountAddArgs) -> Result<()> {
             env,
         )?;
     } else if let Some(ks) = &args.keystore {
-        config_edit::set(&path, &format!("dev.accounts.{}.keystore", args.name), ks)?;
+        config_edit::set(&path, &format!("dev.accounts.{}.wallet", args.name), ks)?;
     } else {
         anyhow::bail!(
-            "clap should have enforced exactly one of --mnemonic / --mnemonic-env / --keystore"
+            "clap should have enforced exactly one of --mnemonic / --mnemonic-env / --wallet"
         );
     }
     eprintln!("added account {} to {}", args.name, path.display());
@@ -1202,8 +1310,8 @@ fn account_list(args: &WalletAccountListArgs) -> Result<()> {
                     "mnemonic"
                 } else if acct.mnemonic_env.is_some() {
                     "mnemonic-env"
-                } else if acct.keystore.is_some() {
-                    "keystore"
+                } else if acct.wallet.is_some() {
+                    "wallet"
                 } else {
                     "(empty)"
                 };
@@ -1238,8 +1346,8 @@ fn account_show(args: &WalletAccountShowArgs) -> Result<()> {
                         println!("words:   {} word(s)", m.split_whitespace().count());
                     } else if let Some(env) = &acct.mnemonic_env {
                         println!("source:  env var {env}");
-                    } else if let Some(ks) = &acct.keystore {
-                        println!("source:  keystore reference {ks}");
+                    } else if let Some(ks) = &acct.wallet {
+                        println!("source:  wallet reference {ks}");
                     } else {
                         println!("source:  (empty record)");
                     }
@@ -1394,15 +1502,6 @@ fn cache_unlock_to_bridge(
     Ok(())
 }
 
-/// Locate a keystore by name, preferring project scope over user.
-/// Re-exported under a more explicit name for the sibling `keystore`
-/// handler which shares the same precedence rules.
-pub(super) fn locate_keystore_for_keystore_cmd(
-    name: &str,
-) -> Result<(Scope, std::path::PathBuf, KeystoreFile)> {
-    locate_keystore(name)
-}
-
 fn locate_keystore(name: &str) -> Result<(Scope, std::path::PathBuf, KeystoreFile)> {
     for scope in [Scope::Project, Scope::User] {
         // Project scope errors when no project root exists; skip the
@@ -1412,12 +1511,12 @@ fn locate_keystore(name: &str) -> Result<(Scope, std::path::PathBuf, KeystoreFil
         };
         if path.exists() {
             let file =
-                ks_format::read(&path).map_err(|e| anyhow::anyhow!("reading keystore: {e}"))?;
+                ks_format::read(&path).map_err(|e| anyhow::anyhow!("reading wallet: {e}"))?;
             return Ok((scope, path, file));
         }
     }
     Err(anyhow::anyhow!(
-        "keystore {name} not found in project or user scope"
+        "wallet {name} not found in project or user scope"
     ))
 }
 

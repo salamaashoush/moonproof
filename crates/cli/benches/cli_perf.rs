@@ -32,7 +32,7 @@ fn bench_cli_parse_help(c: &mut Criterion) {
         "moonproof",
         "wallet",
         "balance",
-        "--keystore",
+        "--wallet",
         "dev",
         "--network",
         "localdev",

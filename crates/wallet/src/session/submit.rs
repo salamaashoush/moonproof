@@ -38,6 +38,21 @@ impl Default for ProvingBackend {
     }
 }
 
+impl ProvingBackend {
+    /// Pick the proving backend for `network`: route through its HTTP
+    /// proof-server when one is configured (`proof_server_url`),
+    /// otherwise prove in-process via the bundled `ProverEngine`.
+    #[must_use]
+    pub fn for_network(network: &super::network::NetworkConfig) -> Self {
+        match &network.proof_server_url {
+            Some(base_url) => Self::HttpServer {
+                base_url: base_url.clone(),
+            },
+            None => Self::InProcess,
+        }
+    }
+}
+
 use super::connect::WalletSession;
 use super::sync::{resolve_indexer_sync_timeout, sync_wallet_fresh, sync_wallet_resumable};
 use crate::facade::FacadeState;
@@ -84,21 +99,24 @@ pub fn build_engine_provider() -> Result<EngineProvingProvider> {
     Ok(EngineProvingProvider::new(Arc::new(engine)))
 }
 
-/// Finalize a signed recipe through the chosen proving backend.
-async fn finalize_with_backend(
-    signed_recipe: UnprovenTransactionRecipe,
+/// Finalize a recipe through the chosen proving backend. The recipe
+/// is typically signed first (see [`submit_signed_recipe_with_backend`]),
+/// but proving and signing are independent — the granular `tx prove`
+/// CLI verb passes an externally-built recipe straight through.
+pub async fn finalize_with_backend(
+    recipe: UnprovenTransactionRecipe,
     backend: &ProvingBackend,
 ) -> Result<crate::FinalizedTransactionRecipe> {
     match backend {
         ProvingBackend::InProcess => {
             let engine = build_engine_provider()?;
-            finalize_facade_recipe(&signed_recipe, engine)
+            finalize_facade_recipe(&recipe, engine)
                 .await
                 .map_err(|e| anyhow!("finalize_recipe (in-process): {e}"))
         }
         ProvingBackend::HttpServer { base_url } => {
             let engine = HttpProvingProvider::new(base_url.clone());
-            finalize_facade_recipe(&signed_recipe, engine)
+            finalize_facade_recipe(&recipe, engine)
                 .await
                 .map_err(|e| anyhow!("finalize_recipe (remote {base_url}): {e}"))
         }

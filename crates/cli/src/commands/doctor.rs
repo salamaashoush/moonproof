@@ -216,7 +216,7 @@ fn check_keystores() -> CheckResult {
         .map(|v| v.len())
         .unwrap_or(0);
     CheckResult {
-        area: "keystore".to_owned(),
+        area: "wallet".to_owned(),
         name: "count".to_owned(),
         status: Status::Ok,
         detail: format!("project={project} user={user}"),

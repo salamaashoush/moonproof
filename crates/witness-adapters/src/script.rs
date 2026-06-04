@@ -59,7 +59,7 @@
 //!   exist, must be a regular file, must be executable, must not be
 //!   world-writable. A world-writable witness script could be hijacked
 //!   between deploy and call to substitute proofs.
-//! - `MOONPROOF_KEYSTORE_PASSWORD` (and any env var matching
+//! - `MOONPROOF_WALLET_PASSWORD` (and any env var matching
 //!   `MOONPROOF_*_PASSWORD`) is stripped from the child's env before
 //!   exec — witnesses never need the wallet password and a careless
 //!   `env` dump in the script shouldn't leak it to logs.
@@ -592,7 +592,7 @@ fn scrub_secrets(command: &mut Command) {
             to_remove.push(key);
             continue;
         }
-        if upper == "MOONPROOF_KEYSTORE_PASSWORD" {
+        if upper == "MOONPROOF_WALLET_PASSWORD" {
             to_remove.push(key);
         }
     }
@@ -798,10 +798,10 @@ done
     fn scrubs_keystore_password_from_child_env() {
         let (_dir, path) = write_script(
             r#"
-# Echo back whether MOONPROOF_KEYSTORE_PASSWORD is in the env so the
+# Echo back whether MOONPROOF_WALLET_PASSWORD is in the env so the
 # host can assert it was scrubbed.
 while IFS= read -r line; do
-  if [ -z "${MOONPROOF_KEYSTORE_PASSWORD:-}" ]; then
+  if [ -z "${MOONPROOF_WALLET_PASSWORD:-}" ]; then
     printf '{"observed":"absent","next_private_state":null}\n'
   else
     printf '{"observed":"present","next_private_state":null}\n'
@@ -809,10 +809,10 @@ while IFS= read -r line; do
 done
 "#,
         );
-        std::env::set_var("MOONPROOF_KEYSTORE_PASSWORD", "do-not-leak");
+        std::env::set_var("MOONPROOF_WALLET_PASSWORD", "do-not-leak");
         let backend = ScriptWitnesses::spawn(path.clone()).unwrap();
         let r = backend.invoke("env_check", &rv!([]), &rv!(null)).unwrap();
-        std::env::remove_var("MOONPROOF_KEYSTORE_PASSWORD");
+        std::env::remove_var("MOONPROOF_WALLET_PASSWORD");
         assert_eq!(r.observed, rv!("absent"));
     }
 

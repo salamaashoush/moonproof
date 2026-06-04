@@ -87,7 +87,7 @@ impl Project {
     }
 
     /// Path to the project's `moonproof.toml` parent directory. Used
-    /// internally for keystore + deployment-cache lookups.
+    /// internally for wallet + deployment-cache lookups.
     #[must_use]
     pub fn root(&self) -> &Path {
         &self.project_root
@@ -143,10 +143,10 @@ impl Project {
         Ok(ContractAddress(midnight_base_crypto::hash::HashOutput(arr)))
     }
 
-    /// Unlock the named keystore + open a synced wallet session
+    /// Unlock the named wallet + open a synced wallet session
     /// against the active network.
     ///
-    /// `MOONPROOF_KEYSTORE_PASSWORD` is honoured for non-interactive
+    /// `MOONPROOF_WALLET_PASSWORD` is honoured for non-interactive
     /// flows; otherwise the user is prompted on stdin. The OS
     /// keychain unlock is consulted unless `no_keychain` is set.
     pub async fn unlock_session(
@@ -155,7 +155,7 @@ impl Project {
         no_keychain: bool,
     ) -> Result<Session> {
         let unlocked = session_unlock::unlock_keystore(keystore_name, no_keychain)
-            .with_context(|| format!("unlocking keystore `{keystore_name}`"))?;
+            .with_context(|| format!("unlocking wallet `{keystore_name}`"))?;
         let wallet = session_unlock::with_seed_bytes(&unlocked, |seed| {
             chain::derive_wallet(seed, &self.network)
         })?;
@@ -192,7 +192,7 @@ impl Session {
     /// [`FacadeState`] into a [`Session`]. Escape hatch for tests
     /// and tools that own their wallet construction (e.g. an
     /// isolated sandbox harness with a genesis test wallet) and
-    /// don't want the project / keystore lookup
+    /// don't want the project / wallet lookup
     /// [`Project::unlock_session`] performs.
     #[must_use]
     pub fn wrap(wallet_session: WalletSession, synced: FacadeState) -> Self {

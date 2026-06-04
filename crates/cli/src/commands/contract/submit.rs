@@ -13,7 +13,7 @@
 //! moonproof prove tx --in ut.bin --out pt.bin
 //!
 //! # machine C (chain access) — submit
-//! moonproof contract submit pt.bin --stage proven --keystore submitter
+//! moonproof contract submit pt.bin --stage proven --wallet submitter
 //! ```
 
 use std::io::Read;
@@ -103,7 +103,7 @@ async fn run_async(args: ContractSubmitArgs) -> Result<()> {
         .await
         .with_context(|| "watch_for_tx_data")?;
 
-    let tx_hash = format!("{:?}", finalized.tx_hash);
+    let tx_hash = finalized.tx_hash.0.clone();
     let block_height = finalized.block_height;
     if args.json {
         println!(
@@ -120,12 +120,12 @@ async fn run_async(args: ContractSubmitArgs) -> Result<()> {
         );
     } else {
         println!(
-            "submitted ({}): tx {} (block {})",
+            "submitted ({}): tx 0x{} (block {})",
             match args.stage {
                 SubmitStage::Proven => "proven → balanced → submitted",
                 SubmitStage::Finalized => "finalized → submitted",
             },
-            tx_hash,
+            tx_hash.trim_start_matches("0x"),
             block_height,
         );
     }

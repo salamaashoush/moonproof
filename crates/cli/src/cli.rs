@@ -14,7 +14,7 @@ use crate::logging::LogFormat;
 const LONG_ABOUT: &str = "\
 moonproof — single-binary toolchain for the Compact contract dev workflow on Midnight.
 
-Bring up the local harness, manage encrypted keystores (with optional
+Bring up the local harness, manage encrypted wallets (with optional
 OS keychain caching and Ledger hardware-wallet signing), fund local-dev
 accounts, install pinned compactc toolchains, and diagnose the lot —
 all from one binary, against Docker / Podman / Colima.
@@ -22,7 +22,7 @@ all from one binary, against Docker / Podman / Colima.
 Run `moonproof <COMMAND> --help` for command-specific help.
 
 Environment variables:
-  MOONPROOF_KEYSTORE_PASSWORD   When set, every keystore-password
+  MOONPROOF_WALLET_PASSWORD   When set, every wallet-password
                                 prompt reads this value instead of the
                                 TTY. Useful for CI / scripted flows.
                                 Pair with --no-keychain to bypass any
@@ -81,8 +81,6 @@ pub enum Command {
     Prove(ProveArgs),
     /// Create and manage wallets, accounts, balances, transfers.
     Wallet(WalletArgs),
-    /// Format-level keystore operations (advanced).
-    Keystore(KeystoreArgs),
     /// Manage network presets and the active default network.
     Network(NetworkArgs),
     /// Fund a local-dev wallet, account, or address from the genesis seed.
@@ -110,7 +108,7 @@ pub enum Command {
     /// Verify a deployed contract's on-chain verifier keys match the
     /// local build.
     Verify(VerifyArgs),
-    /// Fetch + decode a finalized transaction by its hash.
+    /// Balance, prove, submit, sign, and look up transactions.
     Tx(TxArgs),
     /// Open an interactive Compact REPL backed by an embedded JS
     /// engine. Loads `runtime-ir.cbor` files and drives deploy / call
@@ -137,7 +135,7 @@ pub enum Language {
     Ruby,
 }
 
-/// `Scope` lives in `moonproof_config::paths` so the keystore +
+/// `Scope` lives in `moonproof_config::paths` so the wallet +
 /// config helpers in `crates/session` can refer to the same type
 /// without depending on the CLI crate. Re-exported here so existing
 /// `crate::cli::Scope` callers keep resolving and clap continues to
@@ -321,11 +319,11 @@ pub struct ContractSubmitArgs {
     /// Network preset.
     #[arg(long)]
     pub network: Option<String>,
-    /// Keystore name. Required when `--stage proven` since balancing
+    /// Wallet name. Required when `--stage proven` since balancing
     /// needs the wallet's dust + zswap secrets. Optional for
     /// `--stage finalized` (used only to scope the chain connection;
-    /// any keystore works).
-    #[arg(long = "wallet", visible_alias = "keystore")]
+    /// any wallet works).
+    #[arg(long = "wallet")]
     pub keystore: Option<String>,
     /// JSON output.
     #[arg(long)]
@@ -417,8 +415,8 @@ pub struct ContractCallArgs {
     /// Network preset.
     #[arg(long)]
     pub network: Option<String>,
-    /// Keystore name.
-    #[arg(long = "wallet", visible_alias = "keystore")]
+    /// Wallet name.
+    #[arg(long = "wallet")]
     pub keystore: Option<String>,
     /// How long to wait for the call tx.
     /// Submission wait-stage. Defaults to the network-appropriate
@@ -519,9 +517,9 @@ pub struct DeployArgs {
     /// `[dev] default_network`).
     #[arg(long)]
     pub network: Option<String>,
-    /// Keystore to use for the deployer signing keys.  Defaults to
-    /// `[wallet] default_keystore`.
-    #[arg(long = "wallet", visible_alias = "keystore")]
+    /// Wallet to use for the deployer signing keys.  Defaults to
+    /// `[wallet] default_wallet`.
+    #[arg(long = "wallet")]
     pub keystore: Option<String>,
     /// Re-deploy even when the local cache + on-chain state agree.
     /// Also overrides the reconciliation check: a diverged plan_hash
@@ -570,12 +568,184 @@ pub struct WarmArgs {
 
 #[derive(Debug, Args)]
 pub struct TxArgs {
-    /// Hex transaction hash. Accepts an optional `0x` prefix.
+    #[command(subcommand)]
+    pub command: TxCommand,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum TxCommand {
+    /// Fetch + decode a finalized transaction by its hash.
+    Status(TxStatusArgs),
+    /// Add a dust-fee spend to an unproven transaction. Input is a
+    /// tagged-serialized unproven tx (hex); output is the balanced
+    /// unproven tx (hex), ready for `tx prove`.
+    Balance(TxBalanceArgs),
+    /// Prove every preimage of an unproven transaction. Input is the
+    /// balanced unproven tx (hex); output is the sealed tx (hex),
+    /// ready for `tx submit`. Routes through the network's HTTP
+    /// proof-server when one is configured, otherwise proves in-process.
+    Prove(TxProveArgs),
+    /// Submit a sealed transaction to the node and wait for the
+    /// requested stage. Input is the finalized tx (hex); output is the
+    /// tx hash.
+    Submit(TxSubmitArgs),
+    /// Sign an arbitrary message payload with the wallet's signing key
+    /// (the `signData` primitive — NOT transaction-offer signing).
+    Sign(TxSignArgs),
+    /// Balance, sign, prove, and submit an unproven transaction in one
+    /// pass. Input is the unproven tx (hex); output is the tx hash.
+    Send(TxSendArgs),
+}
+
+#[derive(Debug, Args)]
+pub struct TxStatusArgs {
+    /// Transaction hash (32-byte) or identifier (33-byte), hex-encoded.
+    /// Accepts an optional `0x` prefix; both lookups are tried, like
+    /// the block explorer. Pass `-` to read the value from stdin.
+    #[arg(value_name = "HASH_OR_ID")]
     pub hash: String,
     /// Network preset name; defaults to `[dev] default_network`.
     #[arg(long)]
     pub network: Option<String>,
+    /// Poll the indexer until the transaction is indexed (or
+    /// `--timeout` elapses) instead of failing immediately. Handles
+    /// indexer lag right after a submission. (`--wait` elsewhere means
+    /// a submission stage; status polls, hence `--watch`.)
+    #[arg(long)]
+    pub watch: bool,
+    /// Poll budget for `--watch` (e.g. `30s`, `2m`). Default `2m`.
+    #[arg(long, value_parser = parse_humantime, default_value = "2m")]
+    pub timeout: Duration,
     /// JSON output instead of human text.
+    #[arg(long)]
+    pub json: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct TxBalanceArgs {
+    /// Tagged-serialized unproven transaction, hex-encoded. Omit to
+    /// read from `--file` or stdin.
+    pub tx: Option<String>,
+    /// Read the hex transaction from a file (`-` for stdin) instead of
+    /// the positional argument.
+    #[arg(long, conflicts_with = "tx")]
+    pub file: Option<String>,
+    /// Write the resulting hex to a file (`-` for stdout) instead of
+    /// stdout.
+    #[arg(long)]
+    pub out: Option<String>,
+    /// Wallet name; defaults to `[wallet] default_wallet`.
+    #[arg(long = "wallet")]
+    pub keystore: Option<String>,
+    /// Network preset name; defaults to `[dev] default_network`.
+    #[arg(long)]
+    pub network: Option<String>,
+    /// Emit JSON `{ "tx": "<hex>" }` instead of bare hex on stdout.
+    #[arg(long)]
+    pub json: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct TxProveArgs {
+    /// Tagged-serialized unproven transaction, hex-encoded. Omit to
+    /// read from `--file` or stdin.
+    pub tx: Option<String>,
+    /// Read the hex transaction from a file (`-` for stdin) instead of
+    /// the positional argument.
+    #[arg(long, conflicts_with = "tx")]
+    pub file: Option<String>,
+    /// Write the resulting hex to a file (`-` for stdout) instead of
+    /// stdout.
+    #[arg(long)]
+    pub out: Option<String>,
+    /// Network preset name; defaults to `[dev] default_network`.
+    /// Selects the proving backend (in-process unless the preset sets
+    /// `proof_server_url`).
+    #[arg(long)]
+    pub network: Option<String>,
+    /// Emit JSON `{ "tx": "<hex>" }` instead of bare hex on stdout.
+    #[arg(long)]
+    pub json: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct TxSubmitArgs {
+    /// Tagged-serialized finalized transaction, hex-encoded. Omit to
+    /// read from `--file` or stdin.
+    pub tx: Option<String>,
+    /// Read the hex transaction from a file (`-` for stdin) instead of
+    /// the positional argument.
+    #[arg(long, conflicts_with = "tx")]
+    pub file: Option<String>,
+    /// Network preset name; defaults to `[dev] default_network`.
+    #[arg(long)]
+    pub network: Option<String>,
+    /// Submission wait-stage. Defaults to the network-appropriate
+    /// stage when omitted: `finalized` for fund-class networks
+    /// (mainnet, preprod), `in-block` for everything else.
+    #[arg(long, value_enum)]
+    pub wait: Option<WaitMode>,
+    /// After the submission lands, poll the indexer until the tx is
+    /// indexed and print its decoded status.
+    #[arg(long)]
+    pub watch: bool,
+    /// Emit JSON (tx_hash, identifiers, extrinsic_hash, block, stage)
+    /// instead of human text.
+    #[arg(long)]
+    pub json: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct TxSignArgs {
+    /// Message payload. Interpretation depends on `--encoding`. Omit to
+    /// read from `--file` or stdin.
+    pub payload: Option<String>,
+    /// Read the payload from a file (`-` for stdin) instead of the
+    /// positional argument.
+    #[arg(long, conflicts_with = "payload")]
+    pub file: Option<String>,
+    /// Payload encoding: `text` (default) signs the UTF-8 bytes,
+    /// `hex` / `base64` decode first.
+    #[arg(long, default_value = "text")]
+    pub encoding: String,
+    /// Key type to sign with. Only `unshielded` is supported.
+    #[arg(long = "key-type", default_value = "unshielded")]
+    pub key_type: String,
+    /// Wallet name; defaults to `[wallet] default_wallet`.
+    #[arg(long = "wallet")]
+    pub keystore: Option<String>,
+    /// Emit JSON `{ "data_hex", "signature_hex", "verifying_key_hex" }`
+    /// (same shape as `wallet sign`) instead of human text.
+    #[arg(long)]
+    pub json: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct TxSendArgs {
+    /// Tagged-serialized unproven transaction, hex-encoded. Omit to
+    /// read from `--file` or stdin.
+    pub tx: Option<String>,
+    /// Read the hex transaction from a file (`-` for stdin) instead of
+    /// the positional argument.
+    #[arg(long, conflicts_with = "tx")]
+    pub file: Option<String>,
+    /// Wallet name; defaults to `[wallet] default_wallet`.
+    #[arg(long = "wallet")]
+    pub keystore: Option<String>,
+    /// Network preset name; defaults to `[dev] default_network`.
+    #[arg(long)]
+    pub network: Option<String>,
+    /// Submission wait-stage. Defaults to the network-appropriate
+    /// stage when omitted: `finalized` for fund-class networks
+    /// (mainnet, preprod), `in-block` for everything else.
+    #[arg(long, value_enum)]
+    pub wait: Option<WaitMode>,
+    /// After the submission lands, poll the indexer until the tx is
+    /// indexed and print its decoded status.
+    #[arg(long)]
+    pub watch: bool,
+    /// Emit JSON (tx_hash, identifiers, extrinsic_hash, block, stage)
+    /// instead of human text.
     #[arg(long)]
     pub json: bool,
 }
@@ -589,9 +759,8 @@ pub struct ConsoleArgs {
     /// wired in; ignored by the Day 1-2 scaffold.
     #[arg(long)]
     pub network: Option<String>,
-    /// Wallet keystore name to unlock for the session. Same alias as
-    /// `--keystore` elsewhere in the CLI.
-    #[arg(long, alias = "keystore")]
+    /// Wallet name to unlock for the session.
+    #[arg(long)]
     pub wallet: Option<String>,
     /// Override the persistent history file location. Defaults to
     /// `<config_dir>/moonproof/repl_history`.
@@ -1042,23 +1211,23 @@ pub struct WalletArgs {
 
 #[derive(Debug, Subcommand)]
 pub enum WalletCommand {
-    /// Generate a fresh BIP39 mnemonic and write an encrypted keystore.
+    /// Generate a fresh BIP39 mnemonic and write an encrypted wallet.
     New(WalletNewArgs),
     /// Import an existing wallet (mnemonic / seed-hex / file / hardware).
     Import(WalletImportArgs),
-    /// List keystores on disk.
+    /// List wallets on disk.
     List(WalletListArgs),
-    /// Show addresses, balances, and lock state for a keystore.
+    /// Show addresses, balances, and lock state for a wallet.
     Show(WalletShowArgs),
-    /// Rename a keystore (re-encrypts under the new name's AAD).
+    /// Rename a wallet (re-encrypts under the new name's AAD).
     Rename(WalletRenameArgs),
-    /// Delete a keystore from disk.
+    /// Delete a wallet from disk.
     Delete(WalletDeleteArgs),
-    /// Decrypt a keystore and (optionally) cache the unlock in the OS keychain.
+    /// Decrypt a wallet and (optionally) cache the unlock in the OS keychain.
     Unlock(WalletUnlockArgs),
     /// Purge a cached unlock from the OS keychain.
     Lock(WalletLockArgs),
-    /// Print public keys / addresses for a keystore (no password required).
+    /// Print public keys / addresses for a wallet (no password required).
     ExportPubkeys(WalletExportPubkeysArgs),
     /// Print the configured wallet's bech32 address(es).
     Address(WalletAddressArgs),
@@ -1086,9 +1255,9 @@ pub enum WalletCommand {
     /// List transaction-history entries recorded by prior
     /// submissions in the disk store.
     History(WalletHistoryArgs),
-    /// Re-encrypt a keystore under a new password.
+    /// Re-encrypt a wallet under a new password.
     RotatePassword(WalletRotatePasswordArgs),
-    /// Print the keystore's seed (hex). Requires explicit --confirm.
+    /// Print the wallet's seed (hex). Requires explicit --confirm.
     /// The seed is unrecoverable secret material — handle with care.
     ExportSeed(WalletExportSeedArgs),
     /// Sign an off-chain message with the wallet's signing key.
@@ -1099,15 +1268,29 @@ pub enum WalletCommand {
     /// registration so it stops generating DUST.
     DeregisterDust(WalletDeregisterDustArgs),
     /// Set the active default wallet for subsequent commands.
-    /// Writes `[wallet] default_keystore` to the user-scope config so
+    /// Writes `[wallet] default_wallet` to the user-scope config so
     /// every later `--wallet`-defaulting command picks the chosen
-    /// keystore without re-typing it.
+    /// wallet without re-typing it.
     Use(WalletUseArgs),
+    /// Re-encrypt a wallet under the current default KDF parameters.
+    Migrate(WalletNameArgs),
+    /// Validate the wallet file's on-disk format integrity without
+    /// decrypting it.
+    VerifyFile(WalletNameArgs),
+    /// Print the wallet file path on disk.
+    Path(WalletNameArgs),
+}
+
+/// A single positional wallet name — used by the file-level wallet
+/// operations (`migrate`, `verify-file`, `path`).
+#[derive(Debug, Args)]
+pub struct WalletNameArgs {
+    pub name: String,
 }
 
 #[derive(Debug, Args)]
 pub struct WalletUseArgs {
-    /// Keystore name to mark as default. Must already exist on disk
+    /// Wallet name to mark as default. Must already exist on disk
     /// (created via `wallet new` / `wallet import`).
     pub name: String,
     /// Write to project-scope config instead of the user-scope config.
@@ -1141,7 +1324,7 @@ pub struct WalletSignArgs {
     /// `file`: treat `<message>` as a path; sign its raw bytes.
     #[arg(long, value_enum, default_value_t = SignEncoding::Text)]
     pub encoding: SignEncoding,
-    #[arg(long = "wallet", visible_alias = "keystore")]
+    #[arg(long = "wallet")]
     pub keystore: Option<String>,
     /// Emit JSON `{ "data_hex", "signature_hex", "verifying_key_hex" }`
     /// instead of human text.
@@ -1165,7 +1348,7 @@ pub struct WalletVerifyArgs {
 
 #[derive(Debug, Args)]
 pub struct WalletDeregisterDustArgs {
-    #[arg(long = "wallet", visible_alias = "keystore")]
+    #[arg(long = "wallet")]
     pub keystore: Option<String>,
 
     /// Return as soon as the deregistration tx lands without polling
@@ -1186,7 +1369,7 @@ pub enum SignEncoding {
 
 #[derive(Debug, Args)]
 pub struct WalletPendingArgs {
-    #[arg(long = "wallet", visible_alias = "keystore")]
+    #[arg(long = "wallet")]
     pub keystore: Option<String>,
     #[arg(long)]
     pub network: Option<String>,
@@ -1200,7 +1383,7 @@ pub struct WalletPendingArgs {
 
 #[derive(Debug, Args)]
 pub struct WalletHistoryArgs {
-    #[arg(long = "wallet", visible_alias = "keystore")]
+    #[arg(long = "wallet")]
     pub keystore: Option<String>,
     #[arg(long)]
     pub network: Option<String>,
@@ -1211,8 +1394,8 @@ pub struct WalletHistoryArgs {
 
 #[derive(Debug, Args)]
 pub struct WalletSyncArgs {
-    /// Keystore name; defaults to `[wallet] default_keystore`.
-    #[arg(long = "wallet", visible_alias = "keystore")]
+    /// Wallet name; defaults to `[wallet] default_wallet`.
+    #[arg(long = "wallet")]
     pub keystore: Option<String>,
     /// Network preset name from `[networks.<name>]`. Defaults to
     /// `[dev] default_network`.
@@ -1231,14 +1414,14 @@ pub struct WalletSyncArgs {
 }
 
 /// Headless / scripted callers can supply the encryption password via
-/// the `MOONPROOF_KEYSTORE_PASSWORD` environment variable; when set,
-/// every keystore-password prompt in the CLI reads from it instead
+/// the `MOONPROOF_WALLET_PASSWORD` environment variable; when set,
+/// every wallet-password prompt in the CLI reads from it instead
 /// of the TTY. The variable is consumed once per process start so
 /// CI logs can't leak it into later subprocesses.
 #[derive(Debug, Args)]
 #[command(
-    long_about = "Generate a fresh BIP39 mnemonic and write an encrypted keystore.\n\n\
-                  Headless usage: set MOONPROOF_KEYSTORE_PASSWORD=<pwd> in the env\n\
+    long_about = "Generate a fresh BIP39 mnemonic and write an encrypted wallet.\n\n\
+                  Headless usage: set MOONPROOF_WALLET_PASSWORD=<pwd> in the env\n\
                   to skip the password prompt."
 )]
 pub struct WalletNewArgs {
@@ -1256,7 +1439,7 @@ pub struct WalletNewArgs {
     pub cache_in_keychain: bool,
     /// Network preset to encode the displayed addresses for. Defaults
     /// to `[dev] default_network` (`moonproof network use <NAME>`).
-    /// The keystore itself stores only the seed and works on any
+    /// The wallet itself stores only the seed and works on any
     /// network at sync time — this flag only affects what's printed
     /// at creation.
     #[arg(long = "network")]
@@ -1265,8 +1448,8 @@ pub struct WalletNewArgs {
 
 #[derive(Debug, Args)]
 #[command(
-    long_about = "Import a keystore from a mnemonic / seed-hex / file / hardware device.\n\n\
-                  Headless usage: set MOONPROOF_KEYSTORE_PASSWORD=<pwd> in the env\n\
+    long_about = "Import a wallet from a mnemonic / seed-hex / file / hardware device.\n\n\
+                  Headless usage: set MOONPROOF_WALLET_PASSWORD=<pwd> in the env\n\
                   to skip the encryption password prompt."
 )]
 pub struct WalletImportArgs {
@@ -1337,8 +1520,8 @@ pub struct WalletExportPubkeysArgs {
 
 #[derive(Debug, Args)]
 pub struct WalletAddressArgs {
-    /// Keystore name; defaults to `[wallet] default_keystore` in config.
-    #[arg(long = "wallet", visible_alias = "keystore")]
+    /// Wallet name; defaults to `[wallet] default_wallet` in config.
+    #[arg(long = "wallet")]
     pub keystore: Option<String>,
     #[arg(long, value_enum, default_value_t = WalletRole::All)]
     pub role: WalletRole,
@@ -1346,11 +1529,15 @@ pub struct WalletAddressArgs {
 
 #[derive(Debug, Args)]
 pub struct WalletBalanceArgs {
-    #[arg(long = "wallet", visible_alias = "keystore")]
+    #[arg(long = "wallet")]
     pub keystore: Option<String>,
     /// Network preset name from `[networks.<name>]` in config.
     #[arg(long)]
     pub network: Option<String>,
+    /// Emit JSON instead of human text. Token amounts are raw atomic
+    /// units (Stars / Specks) as strings.
+    #[arg(long)]
+    pub json: bool,
 }
 
 #[derive(Debug, Args)]
@@ -1369,13 +1556,13 @@ pub struct WalletTransferArgs {
     /// (mainnet, preprod), `in-block` for everything else.
     #[arg(long, value_enum)]
     pub wait: Option<WaitMode>,
-    #[arg(long = "wallet", visible_alias = "keystore")]
+    #[arg(long = "wallet")]
     pub keystore: Option<String>,
 }
 
 #[derive(Debug, Args)]
 pub struct WalletRegisterDustArgs {
-    #[arg(long = "wallet", visible_alias = "keystore")]
+    #[arg(long = "wallet")]
     pub keystore: Option<String>,
 
     /// Return as soon as the registration tx lands without polling
@@ -1387,8 +1574,8 @@ pub struct WalletRegisterDustArgs {
 
 #[derive(Debug, Args)]
 pub struct WalletCoinsArgs {
-    /// Keystore name; defaults to `[wallet] default_keystore`.
-    #[arg(long = "wallet", visible_alias = "keystore")]
+    /// Wallet name; defaults to `[wallet] default_wallet`.
+    #[arg(long = "wallet")]
     pub keystore: Option<String>,
     /// Restrict to one token color (`NIGHT` or hex `ShieldedTokenType`).
     #[arg(long, default_value = "all")]
@@ -1437,8 +1624,8 @@ pub struct WalletAccountAddArgs {
     /// Name of the env var holding the mnemonic at runtime.
     #[arg(long = "mnemonic-env")]
     pub mnemonic_env: Option<String>,
-    /// Reference to an existing moonproof-managed keystore.
-    #[arg(long = "wallet", visible_alias = "keystore")]
+    /// Reference to an existing moonproof-managed wallet.
+    #[arg(long = "wallet")]
     pub keystore: Option<String>,
     #[arg(long, value_enum, default_value_t = Scope::Project)]
     pub scope: Scope,
@@ -1512,12 +1699,12 @@ pub struct NetworkUseArgs {
 #[derive(Debug, Args)]
 pub struct NetworkFaucetArgs {
     /// Bech32m address to receive tokens. Defaults to the active
-    /// `--keystore` wallet's NIGHT address.
+    /// `--wallet`'s NIGHT address.
     #[arg(long = "address")]
     pub address: Option<String>,
-    /// Keystore name to resolve the address from when `--address` is
+    /// Wallet name to resolve the address from when `--address` is
     /// omitted.
-    #[arg(long = "wallet", visible_alias = "keystore")]
+    #[arg(long = "wallet")]
     pub keystore: Option<String>,
     /// Network preset name. Defaults to `[dev] default_network`.
     #[arg(long = "network")]
@@ -1531,40 +1718,6 @@ pub struct NetworkFaucetArgs {
     pub timeout: u64,
 }
 
-// ---------- keystore (advanced) ----------
-
-#[derive(Debug, Args)]
-pub struct KeystoreArgs {
-    #[command(subcommand)]
-    pub command: KeystoreCommand,
-}
-
-#[derive(Debug, Subcommand)]
-pub enum KeystoreCommand {
-    /// Decrypt with the old password, re-encrypt with a new one.
-    ChangePassword(KeystoreNameArgs),
-    /// Re-encrypt under the current default KDF parameters.
-    Migrate(KeystoreNameArgs),
-    /// Print the raw 64-byte hex seed.
-    ExportSeed(KeystoreConfirmArgs),
-    /// Validate format integrity without decrypting.
-    Verify(KeystoreNameArgs),
-    /// Print the keystore file path on disk.
-    Path(KeystoreNameArgs),
-}
-
-#[derive(Debug, Args)]
-pub struct KeystoreNameArgs {
-    pub name: String,
-}
-
-#[derive(Debug, Args)]
-pub struct KeystoreConfirmArgs {
-    pub name: String,
-    #[arg(long)]
-    pub confirm: bool,
-}
-
 // ---------- faucet ----------
 
 #[derive(Debug, Args)]
@@ -1574,8 +1727,8 @@ pub struct KeystoreConfirmArgs {
         .args(["keystore", "account", "address", "batch"]),
 ))]
 pub struct FaucetArgs {
-    /// Fund a moonproof-managed encrypted keystore (NIGHT + auto-DUST).
-    #[arg(long = "wallet", visible_alias = "keystore")]
+    /// Fund a moonproof-managed encrypted wallet (NIGHT + auto-DUST).
+    #[arg(long = "wallet")]
     pub keystore: Option<String>,
     /// Fund a single account from `[dev.accounts]` in moonproof.toml.
     #[arg(long = "account")]
@@ -1819,10 +1972,10 @@ mod tests {
         assert!(Cli::try_parse_from(["moonproof", "faucet"]).is_err());
         // Two mode flags → error.
         assert!(
-            Cli::try_parse_from(["moonproof", "faucet", "--keystore", "dev", "--batch"]).is_err()
+            Cli::try_parse_from(["moonproof", "faucet", "--wallet", "dev", "--batch"]).is_err()
         );
         // Exactly one → ok.
-        let cli = Cli::try_parse_from(["moonproof", "faucet", "--keystore", "dev"]).unwrap();
+        let cli = Cli::try_parse_from(["moonproof", "faucet", "--wallet", "dev"]).unwrap();
         let Command::Faucet(args) = cli.command else {
             panic!()
         };
@@ -1894,7 +2047,7 @@ mod tests {
             "pt.bin",
             "--stage",
             "proven",
-            "--keystore",
+            "--wallet",
             "submitter",
             "--json",
         ])
@@ -2180,7 +2333,7 @@ mod tests {
             "hello",
             "--encoding",
             "text",
-            "--keystore",
+            "--wallet",
             "tester",
             "--json",
         ])
@@ -2274,8 +2427,8 @@ mod tests {
     }
 
     #[test]
-    fn wallet_flag_accepts_both_wallet_and_keystore_aliases() {
-        // Canonical: --wallet (the new primary flag).
+    fn wallet_flag_is_wallet_only() {
+        // `--wallet` is the single canonical flag.
         let cli =
             Cli::try_parse_from(["moonproof", "wallet", "balance", "--wallet", "alice"]).unwrap();
         let Command::Wallet(WalletArgs {
@@ -2286,17 +2439,10 @@ mod tests {
         };
         assert_eq!(args.keystore.as_deref(), Some("alice"));
 
-        // Backwards-compat alias: --keystore continues to parse so
-        // existing scripts and docs do not break in a single release.
-        let cli =
-            Cli::try_parse_from(["moonproof", "wallet", "balance", "--keystore", "alice"]).unwrap();
-        let Command::Wallet(WalletArgs {
-            command: WalletCommand::Balance(args),
-        }) = cli.command
-        else {
-            panic!()
-        };
-        assert_eq!(args.keystore.as_deref(), Some("alice"));
+        // The old `--keystore` alias was removed — only `--wallet` parses.
+        assert!(
+            Cli::try_parse_from(["moonproof", "wallet", "balance", "--keystore", "alice"]).is_err()
+        );
     }
 
     #[test]
@@ -2429,13 +2575,39 @@ mod tests {
     }
 
     #[test]
-    fn tx_parses_with_hash() {
-        let cli = Cli::try_parse_from(["moonproof", "tx", "0xdeadbeef", "--json"]).unwrap();
-        let Command::Tx(args) = cli.command else {
+    fn tx_status_parses_with_hash() {
+        let cli = Cli::try_parse_from(["moonproof", "tx", "status", "0xdeadbeef", "--json"]).unwrap();
+        let Command::Tx(TxArgs {
+            command: TxCommand::Status(args),
+        }) = cli.command
+        else {
             panic!()
         };
         assert_eq!(args.hash, "0xdeadbeef");
         assert!(args.json);
+    }
+
+    #[test]
+    fn tx_balance_parses_with_positional_and_wallet() {
+        let cli = Cli::try_parse_from(["moonproof", "tx", "balance", "0xabcd", "--wallet", "dev"])
+            .unwrap();
+        let Command::Tx(TxArgs {
+            command: TxCommand::Balance(args),
+        }) = cli.command
+        else {
+            panic!()
+        };
+        assert_eq!(args.tx.as_deref(), Some("0xabcd"));
+        assert_eq!(args.keystore.as_deref(), Some("dev"));
+    }
+
+    #[test]
+    fn tx_prove_has_no_wallet_flag() {
+        // prove proves via built-in ZK key resolution — no wallet
+        // secret is needed, so `--wallet` must not be accepted.
+        assert!(
+            Cli::try_parse_from(["moonproof", "tx", "prove", "0xabcd", "--wallet", "dev"]).is_err()
+        );
     }
 
     #[test]

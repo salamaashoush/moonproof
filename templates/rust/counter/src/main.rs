@@ -3,14 +3,14 @@
 //! Workflow:
 //!
 //!   1. moonproof dev start                # node + indexer + prover
-//!   2. moonproof wallet new dev           # encrypted keystore
-//!   3. moonproof faucet --keystore dev    # fund + register dust
+//!   2. moonproof wallet new dev           # encrypted wallet
+//!   3. moonproof faucet --wallet dev    # fund + register dust
 //!   4. moonproof build                    # compactc + codegen rust
 //!   5. moonproof deploy                   # submit deploy tx
-//!   6. MOONPROOF_KEYSTORE_PASSWORD=... cargo run
+//!   6. MOONPROOF_WALLET_PASSWORD=... cargo run
 //!
 //! The dapp opens the project's `moonproof.toml`, unlocks the `dev`
-//! keystore, finds the deployed counter on-chain, prints the current
+//! wallet, finds the deployed counter on-chain, prints the current
 //! `round` value, calls the `increment` circuit (with full ZK proving
 //! + dust-fee balancing through the wallet provider), and prints the
 //! advanced `round` value once the tx lands in a block.
@@ -32,7 +32,7 @@ async fn main() -> Result<()> {
     let session = project
         .unlock_session("dev", false)
         .await
-        .context("unlock keystore `dev` and sync wallet")?;
+        .context("unlock wallet `dev` and sync wallet")?;
 
     let contract =
         Counter::new(DefaultCounterWitnesses).context("compile counter from runtime IR")?;

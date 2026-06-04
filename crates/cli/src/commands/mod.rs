@@ -16,7 +16,6 @@ mod dev;
 mod doctor;
 mod faucet;
 pub mod init;
-mod keystore;
 mod network;
 mod prove;
 mod test;
@@ -53,7 +52,6 @@ pub fn dispatch(cli: Cli) -> Result<()> {
         Command::Dev(args) => dev::run(args),
         Command::Config(args) => config::run(args),
         Command::Wallet(args) => wallet::run(args, no_keychain),
-        Command::Keystore(args) => keystore::run(args),
         Command::Network(args) => network::run(args),
         Command::Toolchain(args) => toolchain::run(args),
         Command::Doctor(args) => doctor::run(args),
@@ -66,7 +64,7 @@ pub fn dispatch(cli: Cli) -> Result<()> {
         Command::Test(args) => test::run(args),
         Command::Watch(args) => watch::run(args),
         Command::Verify(args) => verify::run(args),
-        Command::Tx(args) => tx::run(args),
+        Command::Tx(args) => tx::run(args, no_keychain),
         Command::Console(args) => console::run(args),
         Command::Prove(args) => prove::run(args),
     }

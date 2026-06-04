@@ -3,7 +3,7 @@ managed/
 *.key
 *.password
 *mnemonic*
-keystores/
+wallets/
 target/
 node_modules/
 dist/

@@ -51,9 +51,9 @@ pub fn unlock_keystore(name: &str, no_keychain: bool) -> Result<UnlockedKeystore
         }
     }
 
-    let password = prompt::read_password(&format!("Password for keystore '{name}'"))?;
+    let password = prompt::read_password(&format!("Password for wallet '{name}'"))?;
     let seed = ks_format::unlock_encrypted_seed(&file, &password)
-        .map_err(|e| anyhow!("unlocking keystore {name}: {e}"))?;
+        .map_err(|e| anyhow!("unlocking wallet {name}: {e}"))?;
     Ok(UnlockedKeystore {
         seed,
         scope,
@@ -71,12 +71,12 @@ pub fn locate(name: &str) -> Result<(Scope, PathBuf, KeystoreFile)> {
         };
         if path.exists() {
             let file = ks_format::read(&path)
-                .map_err(|e| anyhow!("reading keystore {}: {e}", path.display()))?;
+                .map_err(|e| anyhow!("reading wallet {}: {e}", path.display()))?;
             return Ok((scope, path, file));
         }
     }
     Err(anyhow!(
-        "keystore {name} not found in project or user scope"
+        "wallet {name} not found in project or user scope"
     ))
 }
 
@@ -132,7 +132,7 @@ mod tests {
 
     #[test]
     fn locate_errors_when_name_is_unknown() {
-        let r = locate("definitely-not-a-real-keystore-name-x9z9");
+        let r = locate("definitely-not-a-real-wallet-name-x9z9");
         assert!(r.is_err());
     }
 }
