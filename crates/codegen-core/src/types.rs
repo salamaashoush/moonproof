@@ -29,6 +29,69 @@ pub struct TypesTable {
     pub uint_ladder: Vec<UintRung>,
     #[serde(default)]
     pub primitives: PrimitiveBindings,
+    /// Per-host-language leaf spellings, keyed by emitter language id
+    /// (`ts`, `python`, `kotlin`, `swift`, `go`, `csharp`).
+    #[serde(default)]
+    pub host: BTreeMap<String, HostLeafTable>,
+}
+
+/// Leaf type spellings for one host language. Composite syntax
+/// (vectors / tuples / maps / sets / lists) stays in the emitter;
+/// only leaves live in the table.
+#[derive(Debug, Clone, Deserialize)]
+pub struct HostLeafTable {
+    pub boolean: String,
+    pub field: String,
+    pub bytes: String,
+    pub uint: String,
+    pub counter: String,
+    pub contract: String,
+    pub unknown: String,
+    #[serde(rename = "opaque-string")]
+    pub opaque_string: String,
+    #[serde(rename = "opaque-bytes")]
+    pub opaque_bytes: String,
+    #[serde(default)]
+    pub uint_ladder: Vec<HostUintRung>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct HostUintRung {
+    pub max: String,
+    #[serde(rename = "type")]
+    pub ty: String,
+}
+
+impl HostLeafTable {
+    /// Spelling for `Uint<0..maxval>`: smallest ladder rung whose max
+    /// covers the bound, falling back to the language's default `uint`.
+    #[must_use]
+    pub fn uint_for(&self, maxval: &IntLit) -> &str {
+        for rung in &self.uint_ladder {
+            let max: IntLit = rung
+                .max
+                .parse::<ethnum::I256>()
+                .map_or(IntLit::ZERO, IntLit);
+            if maxval.0 <= max.0 {
+                return rung.ty.as_str();
+            }
+        }
+        self.uint.as_str()
+    }
+}
+
+/// The host leaf table for `lang`, from the bundled `types.toml`.
+/// Panics if the language has no table — emitter languages are a
+/// closed set that ships with the file.
+#[must_use]
+pub fn host_leaves(lang: &str) -> &'static HostLeafTable {
+    use std::sync::OnceLock;
+    static TABLE: OnceLock<TypesTable> = OnceLock::new();
+    TABLE
+        .get_or_init(TypesTable::load)
+        .host
+        .get(lang)
+        .unwrap_or_else(|| panic!("types.toml has no [host.{lang}] table"))
 }
 
 #[derive(Debug, Clone, Deserialize)]

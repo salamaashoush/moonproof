@@ -26,6 +26,7 @@ pub use ir::TypedContractIR;
 pub use load::{load_typed_contract_ir, load_typed_contract_ir_from_bytes};
 pub use manifest::{ContentAddressedManifest, ManifestEntry};
 pub use types::{
-    safe_ident, BindingKind, NominalDecl, NominalField, Resolver, RustBinding, TypesTable,
+    host_leaves, safe_ident, BindingKind, HostLeafTable, NominalDecl, NominalField, Resolver,
+    RustBinding, TypesTable,
     UintRung,
 };

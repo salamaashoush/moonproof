@@ -369,14 +369,15 @@ fn emit_circuit_dispatcher(
 }
 
 pub(crate) fn descriptor_go(d: &TypeDescriptor) -> String {
+    let leaves = moonproof_codegen_core::host_leaves("go");
     match d {
-        TypeDescriptor::Boolean => "bool".into(),
-        TypeDescriptor::Field => "[]byte".into(),
-        TypeDescriptor::Uint { .. } => "uint64".into(),
-        TypeDescriptor::Bytes { .. } => "[]byte".into(),
+        TypeDescriptor::Boolean => leaves.boolean.clone(),
+        TypeDescriptor::Field => leaves.field.clone(),
+        TypeDescriptor::Uint { maxval, .. } => leaves.uint_for(maxval).to_owned(),
+        TypeDescriptor::Bytes { .. } => leaves.bytes.clone(),
         TypeDescriptor::Opaque { ts_type } => match ts_type.as_str() {
-            "string" => "string".into(),
-            "Uint8Array" => "[]byte".into(),
+            "string" => leaves.opaque_string.clone(),
+            "Uint8Array" => leaves.opaque_bytes.clone(),
             other => other.to_string(),
         },
         TypeDescriptor::Vector { elt_type, .. } => format!("[]{}", descriptor_go(elt_type)),
@@ -384,10 +385,10 @@ pub(crate) fn descriptor_go(d: &TypeDescriptor) -> String {
         TypeDescriptor::Struct { name, .. }
         | TypeDescriptor::Enum { name, .. }
         | TypeDescriptor::Alias { name, .. } => name.clone(),
-        TypeDescriptor::Contract { .. } => "[]byte".into(),
-        TypeDescriptor::Unknown => "interface{}".into(),
+        TypeDescriptor::Contract { .. } => leaves.contract.clone(),
+        TypeDescriptor::Unknown => leaves.unknown.clone(),
         TypeDescriptor::Cell { of } => descriptor_go(of),
-        TypeDescriptor::Counter => "*big.Int".into(),
+        TypeDescriptor::Counter => leaves.counter.clone(),
         TypeDescriptor::Map { key, value } => {
             format!("map[{}]{}", descriptor_go(key), descriptor_go(value))
         }

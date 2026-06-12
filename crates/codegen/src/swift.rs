@@ -326,14 +326,15 @@ fn ledger_field_swift(storage: &Storage) -> Result<String, RenderError> {
 }
 
 pub(crate) fn descriptor_swift(d: &TypeDescriptor) -> String {
+    let leaves = moonproof_codegen_core::host_leaves("swift");
     match d {
-        TypeDescriptor::Boolean => "Bool".into(),
-        TypeDescriptor::Field => "Data".into(),
-        TypeDescriptor::Uint { .. } => "UInt64".into(),
-        TypeDescriptor::Bytes { .. } => "Data".into(),
+        TypeDescriptor::Boolean => leaves.boolean.clone(),
+        TypeDescriptor::Field => leaves.field.clone(),
+        TypeDescriptor::Uint { maxval, .. } => leaves.uint_for(maxval).to_owned(),
+        TypeDescriptor::Bytes { .. } => leaves.bytes.clone(),
         TypeDescriptor::Opaque { ts_type } => match ts_type.as_str() {
-            "string" => "String".into(),
-            "Uint8Array" => "Data".into(),
+            "string" => leaves.opaque_string.clone(),
+            "Uint8Array" => leaves.opaque_bytes.clone(),
             other => other.to_string(),
         },
         TypeDescriptor::Vector { elt_type, .. } => format!("[{}]", descriptor_swift(elt_type)),
@@ -354,10 +355,10 @@ pub(crate) fn descriptor_swift(d: &TypeDescriptor) -> String {
         TypeDescriptor::Struct { name, .. }
         | TypeDescriptor::Enum { name, .. }
         | TypeDescriptor::Alias { name, .. } => name.clone(),
-        TypeDescriptor::Contract { .. } => "Data".into(),
-        TypeDescriptor::Unknown => "AnyHashable".into(),
+        TypeDescriptor::Contract { .. } => leaves.contract.clone(),
+        TypeDescriptor::Unknown => leaves.unknown.clone(),
         TypeDescriptor::Cell { of } => descriptor_swift(of),
-        TypeDescriptor::Counter => "UInt128".into(),
+        TypeDescriptor::Counter => leaves.counter.clone(),
         TypeDescriptor::Map { key, value } => {
             format!("[{}: {}]", descriptor_swift(key), descriptor_swift(value))
         }

@@ -43,3 +43,86 @@ field = "[u8; 32]"
 # Ledger-side `Counter` — a monotonically-increasing u64 in moonproof's
 # runtime.  Reads return the latest u64 value.
 counter = "u64"
+
+# =============================================================================
+# Host-language leaf tables.
+#
+# One table per codegen target language. Same leaf keys everywhere:
+#   boolean, field, bytes, uint, counter, contract, unknown,
+#   opaque-string, opaque-bytes
+# Composite syntax (vectors / tuples / maps / sets / lists) is the
+# emitter's job — only leaf spellings live here. `uint` is the default
+# unsigned spelling; an optional per-language `uint_ladder` (max +
+# type) overrides it for bounds at or below each rung, smallest rung
+# first.
+# =============================================================================
+
+[host.ts]
+boolean = "boolean"
+field = "Uint8Array"
+bytes = "Uint8Array"
+uint = "bigint"
+counter = "bigint"
+contract = "Uint8Array"
+unknown = "unknown"
+opaque-string = "string"
+opaque-bytes = "Uint8Array"
+
+[[host.ts.uint_ladder]]
+max = "999999999999999"
+type = "number | bigint"
+
+[host.python]
+boolean = "bool"
+field = "bytes"
+bytes = "bytes"
+uint = "int"
+counter = "int"
+contract = "bytes"
+unknown = "Any"
+opaque-string = "str"
+opaque-bytes = "bytes"
+
+[host.kotlin]
+boolean = "Boolean"
+field = "ByteArray"
+bytes = "ByteArray"
+uint = "ULong"
+counter = "Long"
+contract = "ByteArray"
+unknown = "Any"
+opaque-string = "String"
+opaque-bytes = "ByteArray"
+
+[host.swift]
+boolean = "Bool"
+field = "Data"
+bytes = "Data"
+uint = "UInt64"
+counter = "UInt128"
+contract = "Data"
+unknown = "AnyHashable"
+opaque-string = "String"
+opaque-bytes = "Data"
+
+[host.go]
+boolean = "bool"
+field = "[]byte"
+bytes = "[]byte"
+uint = "uint64"
+counter = "*big.Int"
+contract = "[]byte"
+unknown = "interface{}"
+opaque-string = "string"
+opaque-bytes = "[]byte"
+
+[host.csharp]
+boolean = "bool"
+field = "byte[]"
+bytes = "byte[]"
+uint = "ulong"
+counter = "System.Numerics.BigInteger"
+contract = "byte[]"
+unknown = "object"
+opaque-string = "string"
+opaque-bytes = "byte[]"

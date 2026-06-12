@@ -21,7 +21,7 @@ use std::fmt::Write as _;
 
 use base64::Engine as _;
 use moonproof_codegen_core::TypedContractIR;
-use moonproof_runtime_ir::ir::{IntLit, Storage, TypeDescriptor};
+use moonproof_runtime_ir::ir::{Storage, TypeDescriptor};
 
 use crate::{pascal_case, EmittedContract, RenderError};
 
@@ -469,14 +469,15 @@ fn ledger_field_py(storage: &Storage) -> Result<(String, String), RenderError> {
 }
 
 pub(crate) fn descriptor_py(d: &TypeDescriptor) -> String {
+    let leaves = moonproof_codegen_core::host_leaves("python");
     match d {
-        TypeDescriptor::Boolean => "bool".into(),
-        TypeDescriptor::Field => "bytes".into(),
-        TypeDescriptor::Uint { maxval, .. } => uint_py(maxval),
-        TypeDescriptor::Bytes { .. } => "bytes".into(),
+        TypeDescriptor::Boolean => leaves.boolean.clone(),
+        TypeDescriptor::Field => leaves.field.clone(),
+        TypeDescriptor::Uint { maxval, .. } => leaves.uint_for(maxval).to_owned(),
+        TypeDescriptor::Bytes { .. } => leaves.bytes.clone(),
         TypeDescriptor::Opaque { ts_type } => match ts_type.as_str() {
-            "string" => "str".into(),
-            "Uint8Array" => "bytes".into(),
+            "string" => leaves.opaque_string.clone(),
+            "Uint8Array" => leaves.opaque_bytes.clone(),
             other => other.to_string(),
         },
         TypeDescriptor::Vector { elt_type, .. } => format!("List[{}]", descriptor_py(elt_type)),
@@ -497,10 +498,10 @@ pub(crate) fn descriptor_py(d: &TypeDescriptor) -> String {
         TypeDescriptor::Struct { name, .. } => name.clone(),
         TypeDescriptor::Enum { name, .. } => name.clone(),
         TypeDescriptor::Alias { name, .. } => name.clone(),
-        TypeDescriptor::Contract { .. } => "bytes".into(),
-        TypeDescriptor::Unknown => "Any".into(),
+        TypeDescriptor::Contract { .. } => leaves.contract.clone(),
+        TypeDescriptor::Unknown => leaves.unknown.clone(),
         TypeDescriptor::Cell { of } => descriptor_py(of),
-        TypeDescriptor::Counter => "int".into(),
+        TypeDescriptor::Counter => leaves.counter.clone(),
         TypeDescriptor::Map { key, value } => {
             format!("dict[{}, {}]", descriptor_py(key), descriptor_py(value))
         }
@@ -511,11 +512,6 @@ pub(crate) fn descriptor_py(d: &TypeDescriptor) -> String {
             format!("Any  # HistoricMerkleTree<{}>", descriptor_py(of))
         }
     }
-}
-
-fn uint_py(maxval: &IntLit) -> String {
-    let _s = maxval.0.to_string();
-    "int".into()
 }
 
 fn emit_nominal(d: &TypeDescriptor, seen: &mut BTreeSet<String>, out: &mut String) {

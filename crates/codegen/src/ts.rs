@@ -26,7 +26,7 @@ use std::fmt::Write as _;
 
 use base64::Engine as _;
 use moonproof_codegen_core::TypedContractIR;
-use moonproof_runtime_ir::ir::{IntLit, RuntimeIr, Storage, TypeDescriptor};
+use moonproof_runtime_ir::ir::{RuntimeIr, Storage, TypeDescriptor};
 use thiserror::Error;
 
 use crate::{pascal_case, EmittedContract};
@@ -551,14 +551,15 @@ fn ledger_field_ts(storage: &Storage) -> Result<(String, String)> {
 }
 
 pub(crate) fn descriptor_ts(d: &TypeDescriptor) -> String {
+    let leaves = moonproof_codegen_core::host_leaves("ts");
     match d {
-        TypeDescriptor::Boolean => "boolean".into(),
-        TypeDescriptor::Field => "Uint8Array".into(),
-        TypeDescriptor::Uint { maxval, .. } => uint_ts(maxval),
-        TypeDescriptor::Bytes { .. } => "Uint8Array".into(),
+        TypeDescriptor::Boolean => leaves.boolean.clone(),
+        TypeDescriptor::Field => leaves.field.clone(),
+        TypeDescriptor::Uint { maxval, .. } => leaves.uint_for(maxval).to_owned(),
+        TypeDescriptor::Bytes { .. } => leaves.bytes.clone(),
         TypeDescriptor::Opaque { ts_type } => match ts_type.as_str() {
-            "string" => "string".into(),
-            "Uint8Array" => "Uint8Array".into(),
+            "string" => leaves.opaque_string.clone(),
+            "Uint8Array" => leaves.opaque_bytes.clone(),
             other => other.to_string(),
         },
         TypeDescriptor::Vector { elt_type, .. } => format!("{}[]", descriptor_ts(elt_type)),
@@ -579,10 +580,10 @@ pub(crate) fn descriptor_ts(d: &TypeDescriptor) -> String {
         TypeDescriptor::Struct { name, .. } => name.clone(),
         TypeDescriptor::Enum { name, .. } => name.clone(),
         TypeDescriptor::Alias { name, .. } => name.clone(),
-        TypeDescriptor::Contract { .. } => "Uint8Array".into(),
-        TypeDescriptor::Unknown => "unknown".into(),
+        TypeDescriptor::Contract { .. } => leaves.contract.clone(),
+        TypeDescriptor::Unknown => leaves.unknown.clone(),
         TypeDescriptor::Cell { of } => descriptor_ts(of),
-        TypeDescriptor::Counter => "bigint".into(),
+        TypeDescriptor::Counter => leaves.counter.clone(),
         TypeDescriptor::Map { key, value } => {
             format!("Map<{}, {}>", descriptor_ts(key), descriptor_ts(value))
         }
@@ -592,15 +593,6 @@ pub(crate) fn descriptor_ts(d: &TypeDescriptor) -> String {
         TypeDescriptor::HistoricMerkleTree { of, .. } => {
             format!("HistoricMerkleTree<{}>", descriptor_ts(of))
         }
-    }
-}
-
-fn uint_ts(maxval: &IntLit) -> String {
-    let s = maxval.0.to_string();
-    if s.len() <= 15 {
-        "number | bigint".into()
-    } else {
-        "bigint".into()
     }
 }
 

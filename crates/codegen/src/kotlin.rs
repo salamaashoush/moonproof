@@ -365,14 +365,15 @@ fn ledger_field_kt(storage: &Storage) -> Result<String, RenderError> {
 }
 
 pub(crate) fn descriptor_kt(d: &TypeDescriptor) -> String {
+    let leaves = moonproof_codegen_core::host_leaves("kotlin");
     match d {
-        TypeDescriptor::Boolean => "Boolean".into(),
-        TypeDescriptor::Field => "ByteArray".into(),
-        TypeDescriptor::Uint { .. } => "ULong".into(),
-        TypeDescriptor::Bytes { .. } => "ByteArray".into(),
+        TypeDescriptor::Boolean => leaves.boolean.clone(),
+        TypeDescriptor::Field => leaves.field.clone(),
+        TypeDescriptor::Uint { maxval, .. } => leaves.uint_for(maxval).to_owned(),
+        TypeDescriptor::Bytes { .. } => leaves.bytes.clone(),
         TypeDescriptor::Opaque { ts_type } => match ts_type.as_str() {
-            "string" => "String".into(),
-            "Uint8Array" => "ByteArray".into(),
+            "string" => leaves.opaque_string.clone(),
+            "Uint8Array" => leaves.opaque_bytes.clone(),
             other => other.to_string(),
         },
         TypeDescriptor::Vector { elt_type, .. } => format!("List<{}>", descriptor_kt(elt_type)),
@@ -393,10 +394,10 @@ pub(crate) fn descriptor_kt(d: &TypeDescriptor) -> String {
         TypeDescriptor::Struct { name, .. } => name.clone(),
         TypeDescriptor::Enum { name, .. } => name.clone(),
         TypeDescriptor::Alias { name, .. } => name.clone(),
-        TypeDescriptor::Contract { .. } => "ByteArray".into(),
-        TypeDescriptor::Unknown => "Any".into(),
+        TypeDescriptor::Contract { .. } => leaves.contract.clone(),
+        TypeDescriptor::Unknown => leaves.unknown.clone(),
         TypeDescriptor::Cell { of } => descriptor_kt(of),
-        TypeDescriptor::Counter => "Long".into(),
+        TypeDescriptor::Counter => leaves.counter.clone(),
         TypeDescriptor::Map { key, value } => {
             format!("Map<{}, {}>", descriptor_kt(key), descriptor_kt(value))
         }
