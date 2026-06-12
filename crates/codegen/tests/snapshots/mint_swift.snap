@@ -10,7 +10,7 @@ import Moonproof
 public struct ShieldedCoinInfo {
     public let nonce: Data
     public let color: Data
-    public let value: UInt64
+    public let value: UInt128
 }
 
 public struct ZswapCoinPublicKey {

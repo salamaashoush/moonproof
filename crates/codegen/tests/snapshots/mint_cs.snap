@@ -13,7 +13,7 @@ namespace App.Contracts.Mint;
 public sealed record ShieldedCoinInfo(
     byte[] Nonce,
     byte[] Color,
-    ulong Value
+    System.Numerics.BigInteger Value
 );
 
 public sealed record ZswapCoinPublicKey(

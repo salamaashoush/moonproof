@@ -10,7 +10,7 @@ import Moonproof
 public struct QualifiedShieldedCoinInfo {
     public let nonce: Data
     public let color: Data
-    public let value: UInt64
+    public let value: UInt128
     public let mt_index: UInt64
 }
 
@@ -21,7 +21,7 @@ public struct ZswapCoinPublicKey {
 public struct ShieldedCoinInfo {
     public let nonce: Data
     public let color: Data
-    public let value: UInt64
+    public let value: UInt128
 }
 
 public struct Maybe {
@@ -152,7 +152,7 @@ public final class VaultCircuits {
             outputBytes: res.outputBytes
         )
     }
-    public func withdraw(ctx: CircuitContext, qcoin: QualifiedShieldedCoinInfo, recipient: ZswapCoinPublicKey, value: UInt64) async throws -> CircuitResults {
+    public func withdraw(ctx: CircuitContext, qcoin: QualifiedShieldedCoinInfo, recipient: ZswapCoinPublicKey, value: UInt128) async throws -> CircuitResults {
         let record = CircuitCallContextRecord(
             contractAddressBytes: ctx.contractAddressBytes,
             privateState: ctx.privateState as! RuntimeValue,

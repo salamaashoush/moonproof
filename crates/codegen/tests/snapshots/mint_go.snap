@@ -8,7 +8,6 @@ package mint
 
 import (
     "encoding/base64"
-    "fmt"
     "math/big"
     runtimeffi "github.com/salamaashoush/moonproof/bindings/ffi/go/moonproof"
 )
@@ -27,7 +26,7 @@ RuntimeIrCborBase64 = "<scrubbed>
 type ShieldedCoinInfo struct {
     Nonce []byte
     Color []byte
-    Value uint64
+    Value *big.Int
 }
 
 type ZswapCoinPublicKey struct {

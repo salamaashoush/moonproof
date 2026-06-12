@@ -8,8 +8,7 @@ package registry
 
 import (
     "encoding/base64"
-    "fmt"
-    "math/big"
+    "strconv"
     runtimeffi "github.com/salamaashoush/moonproof/bindings/ffi/go/moonproof"
 )
 
@@ -66,7 +65,7 @@ type ConstructorResult struct {
 }
 
 type RegistryLedger struct {
-    Round *big.Int
+    Round uint64
 }
 
 type Registry struct {
@@ -119,7 +118,8 @@ func (c *Registry) Ledger(state []byte) (RegistryLedger, error) {
     _ = rawErr
     raw, rawErr = handle.ReadCounterField(uint32(0))
     if rawErr != nil { return RegistryLedger{}, rawErr }
-    { var ok bool; out.Round, ok = new(big.Int).SetString(raw, 10); if !ok { return RegistryLedger{}, fmt.Errorf("counter field 0: invalid decimal: %q", raw) } }
+    out.Round, rawErr = strconv.ParseUint(raw, 10, 64)
+    if rawErr != nil { return RegistryLedger{}, rawErr }
     return out, nil
 }
 

@@ -212,12 +212,42 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
     }
     writeln!(s).map_err(render_err)?;
 
+    // Go refuses unused imports — keep only what the generated body
+    // actually references (`fmt` / `math/big` / `strconv` vary with
+    // the contract's ledger + type shapes).
+    let s = prune_go_imports(s);
+
     Ok(EmittedContract {
         source: s,
         source_filename: format!("{name}.go"),
         runtime_ir_cbor: Vec::new(),
         runtime_ir_filename: format!("{name}.runtime-ir.cbor"),
     })
+}
+
+fn prune_go_imports(source: String) -> String {
+    let mut keep = Vec::new();
+    let body_after_imports = source
+        .split_once(")\n")
+        .map_or(source.as_str(), |(_, rest)| rest);
+    if body_after_imports.contains("base64.") {
+        keep.push("    \"encoding/base64\"\n");
+    }
+    if body_after_imports.contains("fmt.") {
+        keep.push("    \"fmt\"\n");
+    }
+    if body_after_imports.contains("big.") {
+        keep.push("    \"math/big\"\n");
+    }
+    if body_after_imports.contains("strconv.") {
+        keep.push("    \"strconv\"\n");
+    }
+    let old_block = "import (\n    \"encoding/base64\"\n    \"fmt\"\n    \"math/big\"\n    runtimeffi \"github.com/salamaashoush/moonproof/bindings/ffi/go/moonproof\"\n)\n";
+    let new_block = format!(
+        "import (\n{}    runtimeffi \"github.com/salamaashoush/moonproof/bindings/ffi/go/moonproof\"\n)\n",
+        keep.concat()
+    );
+    source.replace(old_block, &new_block)
 }
 
 fn render_err(e: std::fmt::Error) -> RenderError {
@@ -246,9 +276,9 @@ fn ledger_field_go(storage: &Storage) -> Result<String, RenderError> {
     // List values come back as `runtimeffi.RuntimeValue`; the inner
     // descriptor tells the user which variant to expect.
     Ok(match storage {
-        // Counter is u128; map to *math/big.Int so the typed surface
-        // is full-range.
-        Storage::Counter => "*big.Int".into(),
+        // Counter is u64 in the runtime; uint64 is the exact-width
+        // spelling (matches ULong / UInt64 / ulong in the other hosts).
+        Storage::Counter => "uint64".into(),
         Storage::Cell { .. } => "runtimeffi.RuntimeValue".into(),
         Storage::Map { .. } => "[]runtimeffi.MapEntry".into(),
         Storage::Set { .. } | Storage::List { .. } => "[]runtimeffi.RuntimeValue".into(),
@@ -274,11 +304,10 @@ fn build_go_ledger_body(
     for (idx, f) in ir.ledger.iter().enumerate() {
         let n_pas = pascal(&f.name);
         let line = match &f.storage {
-            // Counter is u128 on the Rust side; the FFI marshals it
-            // as a decimal string. Parse into *math/big.Int so the
-            // typed surface is full-range.
+            // Counter is u64 on the Rust side; the FFI marshals it
+            // as a decimal string. Parse into the exact-width uint64.
             Storage::Counter => format!(
-                "    raw, rawErr = handle.ReadCounterField(uint32({idx}))\n    if rawErr != nil {{ return {cap}Ledger{{}}, rawErr }}\n    {{ var ok bool; out.{n_pas}, ok = new(big.Int).SetString(raw, 10); if !ok {{ return {cap}Ledger{{}}, fmt.Errorf(\"counter field {idx}: invalid decimal: %q\", raw) }} }}"
+                "    raw, rawErr = handle.ReadCounterField(uint32({idx}))\n    if rawErr != nil {{ return {cap}Ledger{{}}, rawErr }}\n    out.{n_pas}, rawErr = strconv.ParseUint(raw, 10, 64)\n    if rawErr != nil {{ return {cap}Ledger{{}}, rawErr }}"
             ),
             Storage::Cell { .. } => format!(
                 "    out.{n_pas}, rawErr = handle.ReadCellField(uint32({idx}))\n    if rawErr != nil {{ return {cap}Ledger{{}}, rawErr }}"

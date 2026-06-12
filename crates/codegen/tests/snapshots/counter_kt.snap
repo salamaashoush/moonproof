@@ -61,7 +61,7 @@ data class ConstructorResult(
 )
 
 data class CounterLedger(
-    val round: java.math.BigInteger,
+    val round: ULong,
 )
 
 class Counter(witnesses: Witnesses) {
@@ -99,7 +99,7 @@ RUNTIME_IR_CBOR_BASE64: String = "<scrubbed>
     fun ledger(state: ByteArray): CounterLedger {
         val handle = ContractStateHandle.fromBytesWithSchemas(state, ledgerSchemas)
         return CounterLedger(
-            round = java.math.BigInteger(handle.readCounterField(0u)),
+            round = handle.readCounterField(0u).toULong(),
         )
     }
 }

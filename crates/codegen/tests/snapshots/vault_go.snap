@@ -8,7 +8,6 @@ package vault
 
 import (
     "encoding/base64"
-    "fmt"
     "math/big"
     runtimeffi "github.com/salamaashoush/moonproof/bindings/ffi/go/moonproof"
 )
@@ -28,7 +27,7 @@ RuntimeIrCborBase64 = "<scrubbed>
 type QualifiedShieldedCoinInfo struct {
     Nonce []byte
     Color []byte
-    Value uint64
+    Value *big.Int
     MtIndex uint64
 }
 
@@ -39,7 +38,7 @@ type ZswapCoinPublicKey struct {
 type ShieldedCoinInfo struct {
     Nonce []byte
     Color []byte
-    Value uint64
+    Value *big.Int
 }
 
 type Maybe struct {
@@ -175,7 +174,7 @@ func (cs *VaultCircuits) Deposit(ctx CircuitContext, Coin ShieldedCoinInfo) (Cir
         OutputBytes: res.OutputBytes,
     }, nil
 }
-func (cs *VaultCircuits) Withdraw(ctx CircuitContext, Qcoin QualifiedShieldedCoinInfo, Recipient ZswapCoinPublicKey, Value uint64) (CircuitResults, error) {
+func (cs *VaultCircuits) Withdraw(ctx CircuitContext, Qcoin QualifiedShieldedCoinInfo, Recipient ZswapCoinPublicKey, Value *big.Int) (CircuitResults, error) {
     var ledgerParams *[]byte
     if ctx.LedgerParametersBytes != nil { ledgerParams = &ctx.LedgerParametersBytes }
     record := runtimeffi.CircuitCallContextRecord{

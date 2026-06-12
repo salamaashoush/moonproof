@@ -13,7 +13,7 @@ namespace App.Contracts.Vault;
 public sealed record QualifiedShieldedCoinInfo(
     byte[] Nonce,
     byte[] Color,
-    ulong Value,
+    System.Numerics.BigInteger Value,
     ulong MtIndex
 );
 
@@ -24,7 +24,7 @@ public sealed record ZswapCoinPublicKey(
 public sealed record ShieldedCoinInfo(
     byte[] Nonce,
     byte[] Color,
-    ulong Value
+    System.Numerics.BigInteger Value
 );
 
 public sealed record Maybe(
@@ -141,7 +141,7 @@ public sealed class VaultCircuits {
         };
         return new CircuitResults(res.Result, nextCtx, res.InputBytes, res.OutputBytes);
     }
-    public async System.Threading.Tasks.Task<CircuitResults> Withdraw(CircuitContext ctx, QualifiedShieldedCoinInfo qcoin, ZswapCoinPublicKey recipient, ulong value) {
+    public async System.Threading.Tasks.Task<CircuitResults> Withdraw(CircuitContext ctx, QualifiedShieldedCoinInfo qcoin, ZswapCoinPublicKey recipient, System.Numerics.BigInteger value) {
         var record = new CircuitCallContextRecord(
             ContractAddressBytes: ctx.ContractAddressBytes,
             PrivateState: (RuntimeValue)ctx.PrivateState,

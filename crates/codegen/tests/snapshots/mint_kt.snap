@@ -23,7 +23,7 @@ import java.util.Base64
 data class ShieldedCoinInfo(
     val nonce: ByteArray,
     val color: ByteArray,
-    val value: ULong,
+    val value: java.math.BigInteger,
 )
 
 data class ZswapCoinPublicKey(

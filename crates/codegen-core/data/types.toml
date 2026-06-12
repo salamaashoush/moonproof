@@ -87,42 +87,58 @@ opaque-bytes = "bytes"
 boolean = "Boolean"
 field = "ByteArray"
 bytes = "ByteArray"
-uint = "ULong"
-counter = "Long"
+uint = "java.math.BigInteger"
+counter = "ULong"
 contract = "ByteArray"
 unknown = "Any"
 opaque-string = "String"
 opaque-bytes = "ByteArray"
 
+[[host.kotlin.uint_ladder]]
+max = "18446744073709551615"
+type = "ULong"
+
 [host.swift]
 boolean = "Bool"
 field = "Data"
 bytes = "Data"
-uint = "UInt64"
-counter = "UInt128"
+uint = "UInt128"
+counter = "UInt64"
 contract = "Data"
 unknown = "AnyHashable"
 opaque-string = "String"
 opaque-bytes = "Data"
 
+[[host.swift.uint_ladder]]
+max = "18446744073709551615"
+type = "UInt64"
+
 [host.go]
 boolean = "bool"
 field = "[]byte"
 bytes = "[]byte"
-uint = "uint64"
-counter = "*big.Int"
+uint = "*big.Int"
+counter = "uint64"
 contract = "[]byte"
 unknown = "interface{}"
 opaque-string = "string"
 opaque-bytes = "[]byte"
 
+[[host.go.uint_ladder]]
+max = "18446744073709551615"
+type = "uint64"
+
 [host.csharp]
 boolean = "bool"
 field = "byte[]"
 bytes = "byte[]"
-uint = "ulong"
-counter = "System.Numerics.BigInteger"
+uint = "System.Numerics.BigInteger"
+counter = "ulong"
 contract = "byte[]"
 unknown = "object"
 opaque-string = "string"
 opaque-bytes = "byte[]"
+
+[[host.csharp.uint_ladder]]
+max = "18446744073709551615"
+type = "ulong"

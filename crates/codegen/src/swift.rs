@@ -281,7 +281,7 @@ fn build_swift_ledger_body(
             // as a decimal string. Swift 6 stdlib has UInt128, which
             // matches the source semantics — full range, fixed width.
             Storage::Counter => format!(
-                "            {n}: UInt128(handle.readCounterField(index: UInt32({idx})))!{trailing}"
+                "            {n}: UInt64(handle.readCounterField(index: UInt32({idx})))!{trailing}"
             ),
             Storage::Cell { .. } => format!(
                 "            {n}: handle.readCellField(index: UInt32({idx})){trailing}"
@@ -316,7 +316,7 @@ fn ledger_field_swift(storage: &Storage) -> Result<String, RenderError> {
     // Map ledger field types to the runtime-ffi typed records exposed
     // through the UniFFI Swift bindgen output.
     Ok(match storage {
-        Storage::Counter => "UInt128".into(),
+        Storage::Counter => "UInt64".into(),
         Storage::Cell { .. } => "RuntimeValue".into(),
         Storage::Map { .. } => "[MapEntry]".into(),
         Storage::Set { .. } | Storage::List { .. } => "[RuntimeValue]".into(),

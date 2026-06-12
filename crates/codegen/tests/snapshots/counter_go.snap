@@ -8,8 +8,7 @@ package counter
 
 import (
     "encoding/base64"
-    "fmt"
-    "math/big"
+    "strconv"
     runtimeffi "github.com/salamaashoush/moonproof/bindings/ffi/go/moonproof"
 )
 
@@ -66,7 +65,7 @@ type ConstructorResult struct {
 }
 
 type CounterLedger struct {
-    Round *big.Int
+    Round uint64
 }
 
 type Counter struct {
@@ -119,7 +118,8 @@ func (c *Counter) Ledger(state []byte) (CounterLedger, error) {
     _ = rawErr
     raw, rawErr = handle.ReadCounterField(uint32(0))
     if rawErr != nil { return CounterLedger{}, rawErr }
-    { var ok bool; out.Round, ok = new(big.Int).SetString(raw, 10); if !ok { return CounterLedger{}, fmt.Errorf("counter field 0: invalid decimal: %q", raw) } }
+    out.Round, rawErr = strconv.ParseUint(raw, 10, 64)
+    if rawErr != nil { return CounterLedger{}, rawErr }
     return out, nil
 }
 

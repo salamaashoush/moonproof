@@ -48,7 +48,7 @@ public struct ConstructorResult {
 }
 
 public struct CounterLedger {
-    public let round: UInt128
+    public let round: UInt64
 }
 
 public final class Counter {
@@ -93,7 +93,7 @@ public final class Counter {
     public func ledger(_ state: Data) throws -> CounterLedger {
         let handle = try ContractStateHandle.fromBytesWithSchemas(bytes: state, schemas: ledgerSchemas)
         return try CounterLedger(
-            round: UInt128(handle.readCounterField(index: UInt32(0)))!
+            round: UInt64(handle.readCounterField(index: UInt32(0)))!
         )
     }
 }

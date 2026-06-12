@@ -16,7 +16,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"math/big"
 	"os"
 	"path/filepath"
 	"strings"
@@ -32,7 +31,7 @@ func (noWitnesses) Invoke(witnessName string, args moonproof.RuntimeValue, priva
 	return moonproof.WitnessInvocation{}, fmt.Errorf("counter has no witnesses: %s", witnessName)
 }
 
-func generatedCounterRound(t *testing.T, increment bool) *big.Int {
+func generatedCounterRound(t *testing.T, increment bool) uint64 {
 	t.Helper()
 	contract, err := counter.NewCounter(noWitnesses{})
 	if err != nil {
@@ -300,14 +299,14 @@ func runScenario(t *testing.T, call string, s map[string]any) {
 		}
 	case "generated_counter_initial_round":
 		round := generatedCounterRound(t, false)
-		want := big.NewInt(scenarioExpectInt(t, s))
-		if round.Cmp(want) != 0 {
+		want := uint64(scenarioExpectInt(t, s))
+		if round != want {
 			t.Fatalf("round %v != %v", round, want)
 		}
 	case "generated_counter_increment_round":
 		round := generatedCounterRound(t, true)
-		want := big.NewInt(scenarioExpectInt(t, s))
-		if round.Cmp(want) != 0 {
+		want := uint64(scenarioExpectInt(t, s))
+		if round != want {
 			t.Fatalf("round %v != %v", round, want)
 		}
 	default:

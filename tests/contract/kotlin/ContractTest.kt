@@ -47,7 +47,7 @@ private class NoWitnesses : Witnesses {
     ): WitnessInvocation = throw IllegalStateException("counter has no witnesses: $witnessName")
 }
 
-private fun generatedCounterRound(increment: Boolean): java.math.BigInteger = runBlocking {
+private fun generatedCounterRound(increment: Boolean): ULong = runBlocking {
     val contract = app.contracts.counter.Counter(NoWitnesses())
     val init = contract.initialState(
         app.contracts.counter.ConstructorContext(
@@ -157,13 +157,13 @@ private fun runScenario(scenario: JSONObject) {
             }
             "generated_counter_initial_round" -> {
                 val round = generatedCounterRound(increment = false)
-                val expected = scenario.getInt("expect_int").toBigInteger()
+                val expected = scenario.getInt("expect_int").toULong()
                 if (round == expected) pass(name)
                 else fail(name, "round $round != $expected")
             }
             "generated_counter_increment_round" -> {
                 val round = generatedCounterRound(increment = true)
-                val expected = scenario.getInt("expect_int").toBigInteger()
+                val expected = scenario.getInt("expect_int").toULong()
                 if (round == expected) pass(name)
                 else fail(name, "round $round != $expected")
             }

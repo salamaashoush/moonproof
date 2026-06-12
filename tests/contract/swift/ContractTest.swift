@@ -44,7 +44,7 @@ final class NoWitnesses: Witnesses {
     }
 }
 
-func generatedCounterRound(increment: Bool) async throws -> UInt128 {
+func generatedCounterRound(increment: Bool) async throws -> UInt64 {
     let contract = try Counter(witnesses: NoWitnesses())
     let initRes = try await contract.initialState(ctx: ConstructorContext(
         initialPrivateState: RuntimeValue.null,
@@ -161,12 +161,12 @@ func runScenario(_ scenario: [String: Any]) async {
 
         case "generated_counter_initial_round":
             let round = try await generatedCounterRound(increment: false)
-            let expected = UInt128(scenario["expect_int"] as! Int)
+            let expected = UInt64(scenario["expect_int"] as! Int)
             round == expected ? pass(name) : fail(name, "round \(round) != \(expected)")
 
         case "generated_counter_increment_round":
             let round = try await generatedCounterRound(increment: true)
-            let expected = UInt128(scenario["expect_int"] as! Int)
+            let expected = UInt64(scenario["expect_int"] as! Int)
             round == expected ? pass(name) : fail(name, "round \(round) != \(expected)")
 
         default:

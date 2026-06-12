@@ -23,7 +23,7 @@ import java.util.Base64
 data class QualifiedShieldedCoinInfo(
     val nonce: ByteArray,
     val color: ByteArray,
-    val value: ULong,
+    val value: java.math.BigInteger,
     val mt_index: ULong,
 )
 
@@ -34,7 +34,7 @@ data class ZswapCoinPublicKey(
 data class ShieldedCoinInfo(
     val nonce: ByteArray,
     val color: ByteArray,
-    val value: ULong,
+    val value: java.math.BigInteger,
 )
 
 data class Maybe(
@@ -157,7 +157,7 @@ class VaultCircuits(private val executable: IrExecutable) {
             outputBytes = res.outputBytes,
         )
     }
-    suspend fun withdraw(ctx: CircuitContext, qcoin: QualifiedShieldedCoinInfo, recipient: ZswapCoinPublicKey, value: ULong): CircuitResults {
+    suspend fun withdraw(ctx: CircuitContext, qcoin: QualifiedShieldedCoinInfo, recipient: ZswapCoinPublicKey, value: java.math.BigInteger): CircuitResults {
         val record = uniffi.moonproof.CircuitCallContextRecord(
             contractAddressBytes = ctx.contractAddressBytes,
             privateState = ctx.privateState as RuntimeValue,

@@ -61,7 +61,7 @@ data class ConstructorResult(
 )
 
 data class RegistryLedger(
-    val round: java.math.BigInteger,
+    val round: ULong,
 )
 
 class Registry(witnesses: Witnesses) {
@@ -99,7 +99,7 @@ RUNTIME_IR_CBOR_BASE64: String = "<scrubbed>
     fun ledger(state: ByteArray): RegistryLedger {
         val handle = ContractStateHandle.fromBytesWithSchemas(state, ledgerSchemas)
         return RegistryLedger(
-            round = java.math.BigInteger(handle.readCounterField(0u)),
+            round = handle.readCounterField(0u).toULong(),
         )
     }
 }
