@@ -27,6 +27,14 @@ fi
 # Reuse the modulemap layout the smoke runner staged.
 MODULES_DIR="$SMOKE_WORK/Modules"
 
+# Codegen-emitted counter facade — exercised by the generated_counter_*
+# scenarios. The emit imports the SwiftPM product name `Moonproof`;
+# point it at the locally built `moonproof` module instead.
+FACADES="$REPO_ROOT/target/generated-facades/swift"
+echo "==> Emitting counter facade"
+(cd "$REPO_ROOT" && cargo run -q -p moonproof-codegen --example emit -- counter swift "$FACADES" >/dev/null)
+sed -i 's/^import Moonproof$/import moonproof/' "$FACADES/counter.swift"
+
 echo "==> Compiling Swift contract harness"
 LD_LIBRARY_PATH="$SWIFT_SHIMS:${LD_LIBRARY_PATH:-}" \
 mise exec -- swiftc \
@@ -39,6 +47,7 @@ mise exec -- swiftc \
   -lmoonproof_ffi \
   -Xcc -fmodule-map-file="$MODULES_DIR/moonproofFFI/module.modulemap" \
   -parse-as-library \
+  "$FACADES/counter.swift" \
   "$TEST_DIR/ContractTest.swift"
 
 echo "==> Running Swift contract harness"

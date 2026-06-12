@@ -74,8 +74,55 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
              MapEntry,\n    \
              MerkleTreeSnapshot,\n    \
              RuntimeValue,\n    \
+             RuntimeValueEntry,\n    \
              Witnesses,\n\
          )\n"
+    )
+    .map_err(render_err)?;
+
+    // ----- RuntimeValue <-> native coercion helpers -----
+    // Callers live in Python land; the typed RuntimeValue enum is an
+    // FFI wire shape. Private state crosses through these so hosts
+    // never construct RuntimeValue by hand.
+    writeln!(
+        s,
+        "def _to_runtime_value(v: Any) -> RuntimeValue:\n    \
+             if isinstance(v, RuntimeValue):\n        \
+                 return v\n    \
+             if v is None:\n        \
+                 return RuntimeValue.NULL()\n    \
+             if isinstance(v, bool):\n        \
+                 return RuntimeValue.BOOL(value=v)\n    \
+             if isinstance(v, int):\n        \
+                 return RuntimeValue.INT(value=str(v))\n    \
+             if isinstance(v, (bytes, bytearray)):\n        \
+                 return RuntimeValue.BYTES(value=bytes(v))\n    \
+             if isinstance(v, str):\n        \
+                 return RuntimeValue.STR(value=v)\n    \
+             if isinstance(v, (list, tuple)):\n        \
+                 return RuntimeValue.ARRAY(items=[_to_runtime_value(x) for x in v])\n    \
+             if isinstance(v, dict):\n        \
+                 return RuntimeValue.OBJECT(entries=[\n            \
+                     RuntimeValueEntry(key=str(k), value=_to_runtime_value(x)) for k, x in v.items()\n        \
+                 ])\n    \
+             raise TypeError(f\"cannot convert {{type(v).__name__}} to RuntimeValue\")\n\
+         \n\
+         def _from_runtime_value(v: RuntimeValue) -> Any:\n    \
+             if v.is_NULL():\n        \
+                 return None\n    \
+             if v.is_BOOL():\n        \
+                 return v.value\n    \
+             if v.is_INT():\n        \
+                 return int(v.value)\n    \
+             if v.is_BYTES():\n        \
+                 return v.value\n    \
+             if v.is_STR():\n        \
+                 return v.value\n    \
+             if v.is_ARRAY():\n        \
+                 return [_from_runtime_value(x) for x in v.items]\n    \
+             if v.is_OBJECT():\n        \
+                 return {{e.key: _from_runtime_value(e.value) for e in v.entries}}\n    \
+             return v\n"
     )
     .map_err(render_err)?;
 
@@ -232,7 +279,7 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
         format!(", args: {cap}Args")
     };
     let ctor_args_payload = if ir.constructor.arguments.is_empty() {
-        "RuntimeValue.NULL".to_owned()
+        "RuntimeValue.NULL()".to_owned()
     } else if ir.constructor.arguments.len() == 1 {
         format!("args.{}", ir.constructor.arguments[0].name)
     } else {
@@ -251,14 +298,14 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
              ) -> ConstructorResult:\n        \
              from moonproof import ConstructorContextRecord\n        \
              record = ConstructorContextRecord(\n            \
-                 initial_private_state=ctx.initial_private_state,\n            \
+                 initial_private_state=_to_runtime_value(ctx.initial_private_state),\n            \
                  coin_public_key_bytes=ctx.coin_public_key_bytes,\n            \
                  signing_key_bytes=ctx.signing_key_bytes,\n        \
              )\n        \
              res = await self._executable.initialize(record, {ctor_args_payload})\n        \
              return ConstructorResult(\n            \
                  initial_contract_state_bytes=res.initial_contract_state_bytes,\n            \
-                 initial_private_state=res.initial_private_state,\n        \
+                 initial_private_state=_from_runtime_value(res.initial_private_state),\n        \
              )\n"
     )
     .map_err(render_err)?;
@@ -327,7 +374,7 @@ fn emit_circuit_dispatcher(
         format!(", {}", parts.join(", "))
     };
     let args_payload = if c.arguments.is_empty() {
-        "RuntimeValue.NULL".to_owned()
+        "RuntimeValue.NULL()".to_owned()
     } else if c.arguments.len() == 1 {
         c.arguments[0].name.clone()
     } else {
@@ -341,7 +388,7 @@ fn emit_circuit_dispatcher(
              from moonproof import CircuitCallContextRecord\n        \
              record = CircuitCallContextRecord(\n            \
                  contract_address_bytes=ctx.contract_address_bytes,\n            \
-                 private_state=ctx.private_state,\n            \
+                 private_state=_to_runtime_value(ctx.private_state),\n            \
                  coin_public_key_bytes=ctx.coin_public_key_bytes,\n            \
                  current_time_secs=int(ctx.current_time_secs),\n            \
                  ledger_parameters_bytes=ctx.ledger_parameters_bytes,\n        \
@@ -351,7 +398,7 @@ fn emit_circuit_dispatcher(
              next_ctx = CircuitContext(\n            \
                  contract_address_bytes=ctx.contract_address_bytes,\n            \
                  contract_state_bytes=res.next_contract_state_bytes,\n            \
-                 private_state=res.next_private_state,\n            \
+                 private_state=_from_runtime_value(res.next_private_state),\n            \
                  coin_public_key_bytes=ctx.coin_public_key_bytes,\n            \
                  current_time_secs=ctx.current_time_secs,\n            \
                  ledger_parameters_bytes=ctx.ledger_parameters_bytes,\n        \

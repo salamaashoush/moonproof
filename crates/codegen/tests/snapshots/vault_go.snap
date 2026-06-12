@@ -127,10 +127,12 @@ func NewVault(witnesses runtimeffi.Witnesses) (*Vault, error) {
 }
 
 func (c *Vault) InitialState(ctx ConstructorContext) (ConstructorResult, error) {
+    var signingKey *[]byte
+    if ctx.SigningKeyBytes != nil { signingKey = &ctx.SigningKeyBytes }
     record := runtimeffi.ConstructorContextRecord{
         InitialPrivateState: ctx.InitialPrivateState.(runtimeffi.RuntimeValue),
         CoinPublicKeyBytes:  ctx.CoinPublicKeyBytes,
-        SigningKeyBytes:     &ctx.SigningKeyBytes,
+        SigningKeyBytes:     signingKey,
     }
     res, err := c.executable.Initialize(record, runtimeffi.RuntimeValueNull{})
     if err != nil { return ConstructorResult{}, err }
@@ -152,12 +154,14 @@ type VaultCircuits struct {
 }
 
 func (cs *VaultCircuits) Deposit(ctx CircuitContext, Coin ShieldedCoinInfo) (CircuitResults, error) {
+    var ledgerParams *[]byte
+    if ctx.LedgerParametersBytes != nil { ledgerParams = &ctx.LedgerParametersBytes }
     record := runtimeffi.CircuitCallContextRecord{
         ContractAddressBytes: ctx.ContractAddressBytes,
         PrivateState:         ctx.PrivateState.(runtimeffi.RuntimeValue),
         CoinPublicKeyBytes:   ctx.CoinPublicKeyBytes,
         CurrentTimeSecs:      ctx.CurrentTimeSecs,
-        LedgerParametersBytes: &ctx.LedgerParametersBytes,
+        LedgerParametersBytes: ledgerParams,
     }
     res, err := cs.executable.ExecuteCircuit("deposit", record, ctx.ContractStateBytes, Coin)
     if err != nil { return CircuitResults{}, err }
@@ -172,12 +176,14 @@ func (cs *VaultCircuits) Deposit(ctx CircuitContext, Coin ShieldedCoinInfo) (Cir
     }, nil
 }
 func (cs *VaultCircuits) Withdraw(ctx CircuitContext, Qcoin QualifiedShieldedCoinInfo, Recipient ZswapCoinPublicKey, Value uint64) (CircuitResults, error) {
+    var ledgerParams *[]byte
+    if ctx.LedgerParametersBytes != nil { ledgerParams = &ctx.LedgerParametersBytes }
     record := runtimeffi.CircuitCallContextRecord{
         ContractAddressBytes: ctx.ContractAddressBytes,
         PrivateState:         ctx.PrivateState.(runtimeffi.RuntimeValue),
         CoinPublicKeyBytes:   ctx.CoinPublicKeyBytes,
         CurrentTimeSecs:      ctx.CurrentTimeSecs,
-        LedgerParametersBytes: &ctx.LedgerParametersBytes,
+        LedgerParametersBytes: ledgerParams,
     }
     res, err := cs.executable.ExecuteCircuit("withdraw", record, ctx.ContractStateBytes, runtimeffi.RuntimeValueArray{ Items: []runtimeffi.RuntimeValue{ Qcoin, Recipient, Value } })
     if err != nil { return CircuitResults{}, err }

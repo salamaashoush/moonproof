@@ -22,8 +22,47 @@ from moonproof import (
     MapEntry,
     MerkleTreeSnapshot,
     RuntimeValue,
+    RuntimeValueEntry,
     Witnesses,
 )
+
+def _to_runtime_value(v: Any) -> RuntimeValue:
+    if isinstance(v, RuntimeValue):
+        return v
+    if v is None:
+        return RuntimeValue.NULL()
+    if isinstance(v, bool):
+        return RuntimeValue.BOOL(value=v)
+    if isinstance(v, int):
+        return RuntimeValue.INT(value=str(v))
+    if isinstance(v, (bytes, bytearray)):
+        return RuntimeValue.BYTES(value=bytes(v))
+    if isinstance(v, str):
+        return RuntimeValue.STR(value=v)
+    if isinstance(v, (list, tuple)):
+        return RuntimeValue.ARRAY(items=[_to_runtime_value(x) for x in v])
+    if isinstance(v, dict):
+        return RuntimeValue.OBJECT(entries=[
+            RuntimeValueEntry(key=str(k), value=_to_runtime_value(x)) for k, x in v.items()
+        ])
+    raise TypeError(f"cannot convert {type(v).__name__} to RuntimeValue")
+
+def _from_runtime_value(v: RuntimeValue) -> Any:
+    if v.is_NULL():
+        return None
+    if v.is_BOOL():
+        return v.value
+    if v.is_INT():
+        return int(v.value)
+    if v.is_BYTES():
+        return v.value
+    if v.is_STR():
+        return v.value
+    if v.is_ARRAY():
+        return [_from_runtime_value(x) for x in v.items]
+    if v.is_OBJECT():
+        return {e.key: _from_runtime_value(e.value) for e in v.entries}
+    return v
 
 @dataclass
 class Either:
@@ -106,14 +145,14 @@ class Counter:
     ) -> ConstructorResult:
         from moonproof import ConstructorContextRecord
         record = ConstructorContextRecord(
-            initial_private_state=ctx.initial_private_state,
+            initial_private_state=_to_runtime_value(ctx.initial_private_state),
             coin_public_key_bytes=ctx.coin_public_key_bytes,
             signing_key_bytes=ctx.signing_key_bytes,
         )
-        res = await self._executable.initialize(record, RuntimeValue.NULL)
+        res = await self._executable.initialize(record, RuntimeValue.NULL())
         return ConstructorResult(
             initial_contract_state_bytes=res.initial_contract_state_bytes,
-            initial_private_state=res.initial_private_state,
+            initial_private_state=_from_runtime_value(res.initial_private_state),
         )
 
     def ledger(self, state: Union[bytes, ContractStateHandle]) -> CounterLedger:
@@ -130,17 +169,17 @@ class _CounterCircuits:
         from moonproof import CircuitCallContextRecord
         record = CircuitCallContextRecord(
             contract_address_bytes=ctx.contract_address_bytes,
-            private_state=ctx.private_state,
+            private_state=_to_runtime_value(ctx.private_state),
             coin_public_key_bytes=ctx.coin_public_key_bytes,
             current_time_secs=int(ctx.current_time_secs),
             ledger_parameters_bytes=ctx.ledger_parameters_bytes,
         )
-        res = await self._executable.execute_circuit("increment", record, ctx.contract_state_bytes, RuntimeValue.NULL)
+        res = await self._executable.execute_circuit("increment", record, ctx.contract_state_bytes, RuntimeValue.NULL())
         # Refresh ctx so callers see the rotated state. ret typing: tuple
         next_ctx = CircuitContext(
             contract_address_bytes=ctx.contract_address_bytes,
             contract_state_bytes=res.next_contract_state_bytes,
-            private_state=res.next_private_state,
+            private_state=_from_runtime_value(res.next_private_state),
             coin_public_key_bytes=ctx.coin_public_key_bytes,
             current_time_secs=ctx.current_time_secs,
             ledger_parameters_bytes=ctx.ledger_parameters_bytes,

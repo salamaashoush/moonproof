@@ -43,6 +43,61 @@ class _Reverser(moonproof.SigningProvider):
         return bytes(reversed(payload.expose()))
 
 
+
+
+GENERATED_FACADES = os.path.join(REPO_ROOT, "target", "generated-facades", "python")
+
+
+def _load_generated_counter():
+    """Import the codegen-emitted counter facade, generating it on demand."""
+    src = os.path.join(GENERATED_FACADES, "counter.py")
+    if not os.path.exists(src):
+        import subprocess
+
+        subprocess.run(
+            [
+                "cargo", "run", "-q", "-p", "moonproof-codegen", "--example", "emit",
+                "--", "counter", "python", GENERATED_FACADES,
+            ],
+            cwd=REPO_ROOT,
+            check=True,
+        )
+    if GENERATED_FACADES not in sys.path:
+        sys.path.insert(0, GENERATED_FACADES)
+    import counter as generated_counter  # noqa: E402
+
+    return generated_counter
+
+
+class _NoWitnesses(moonproof.Witnesses):
+    def invoke(self, witness_name, args, private_state):
+        raise RuntimeError(f"counter has no witnesses, got call for {witness_name!r}")
+
+
+async def _generated_counter_round(increment: bool) -> int:
+    gen = _load_generated_counter()
+    contract = gen.Counter(_NoWitnesses())
+    init = await contract.initial_state(
+        gen.ConstructorContext(
+            initial_private_state=None,
+            coin_public_key_bytes=bytes([1] * 32),
+        )
+    )
+    state = init.initial_contract_state_bytes
+    if increment:
+        res = await contract.circuits.increment(
+            gen.CircuitContext(
+                contract_address_bytes=bytes([7] * 32),
+                contract_state_bytes=state,
+                private_state=init.initial_private_state,
+                coin_public_key_bytes=bytes([1] * 32),
+                current_time_secs=0,
+            )
+        )
+        state = res.context.contract_state_bytes
+    return contract.ledger(state).round
+
+
 async def _run_scenario(scenario: dict[str, Any], case: unittest.TestCase) -> None:
     call = scenario["call"]
 
@@ -110,6 +165,14 @@ async def _run_scenario(scenario: dict[str, Any], case: unittest.TestCase) -> No
         ir = moonproof.RuntimeIrHandle.from_path(COUNTER_IR_FIXTURE)
         names = [sig.name for sig in ir.circuit_signatures()]
         case.assertIn(scenario["args"]["expected_circuit_name"], names)
+
+    elif call == "generated_counter_initial_round":
+        round_ = await _generated_counter_round(increment=False)
+        case.assertEqual(round_, scenario["expect_int"])
+
+    elif call == "generated_counter_increment_round":
+        round_ = await _generated_counter_round(increment=True)
+        case.assertEqual(round_, scenario["expect_int"])
 
     else:
         case.fail(f"unhandled scenario call: {call}")

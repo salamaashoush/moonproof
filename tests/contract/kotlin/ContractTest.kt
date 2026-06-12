@@ -38,6 +38,39 @@ private fun counterIrFixturePath(): String =
     System.getenv("MOONPROOF_COUNTER_IR_FIXTURE")
         ?: "crates/runtime-ir/tests/fixtures/counter.cbor"
 
+
+private class NoWitnesses : Witnesses {
+    override fun invoke(
+        witnessName: String,
+        args: RuntimeValue,
+        privateState: RuntimeValue,
+    ): WitnessInvocation = throw IllegalStateException("counter has no witnesses: $witnessName")
+}
+
+private fun generatedCounterRound(increment: Boolean): java.math.BigInteger = runBlocking {
+    val contract = app.contracts.counter.Counter(NoWitnesses())
+    val init = contract.initialState(
+        app.contracts.counter.ConstructorContext(
+            initialPrivateState = RuntimeValue.Null,
+            coinPublicKeyBytes = ByteArray(32) { 1 },
+        )
+    )
+    var state = init.initialContractStateBytes
+    if (increment) {
+        val res = contract.circuits.increment(
+            app.contracts.counter.CircuitContext(
+                contractAddressBytes = ByteArray(32) { 7 },
+                contractStateBytes = state,
+                privateState = init.initialPrivateState,
+                coinPublicKeyBytes = ByteArray(32) { 1 },
+                currentTimeSecs = 0L,
+            )
+        )
+        state = res.context.contractStateBytes
+    }
+    contract.ledger(state).round
+}
+
 private fun runScenario(scenario: JSONObject) {
     val name = scenario.getString("name")
     val call = scenario.getString("call")
@@ -121,6 +154,18 @@ private fun runScenario(scenario: JSONObject) {
                 val names = ir.circuitSignatures().map { it.name }
                 if (names.contains(expected)) pass(name)
                 else fail(name, "circuit $expected not in $names")
+            }
+            "generated_counter_initial_round" -> {
+                val round = generatedCounterRound(increment = false)
+                val expected = scenario.getInt("expect_int").toBigInteger()
+                if (round == expected) pass(name)
+                else fail(name, "round $round != $expected")
+            }
+            "generated_counter_increment_round" -> {
+                val round = generatedCounterRound(increment = true)
+                val expected = scenario.getInt("expect_int").toBigInteger()
+                if (round == expected) pass(name)
+                else fail(name, "round $round != $expected")
             }
             else -> fail(name, "unknown call: $call")
         }

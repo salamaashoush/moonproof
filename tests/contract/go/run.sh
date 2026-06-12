@@ -23,6 +23,14 @@ EOF
 
 cp "$TEST_DIR/contract_test.go" "$WORK_DIR/"
 
+# Codegen-emitted counter facade — exercised by the generated_counter_*
+# scenarios. Emit into a `counter/` subpackage and point its bindings
+# import at the locally replaced module path.
+FACADES="$WORK_DIR/counter"
+echo "==> Emitting counter facade"
+(cd "$REPO_ROOT" && cargo run -q -p moonproof-codegen --example emit -- counter go "$FACADES" >/dev/null)
+sed -i 's|github.com/salamaashoush/moonproof/bindings/ffi/go/moonproof|moonproof/moonproof|' "$FACADES/counter.go"
+
 # Make sure the bindings dir has its own go.mod (cgo replace target).
 cat > "$BINDINGS_GO/go.mod" <<EOF
 module moonproof

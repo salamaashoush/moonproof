@@ -80,6 +80,16 @@
       "name": "runtime_ir_handle exposes increment circuit signature",
       "call": "runtime_ir_handle_circuit_signature_includes",
       "args": { "expected_circuit_name": "increment" }
+    },
+    {
+      "name": "generated counter facade initializes at round zero",
+      "call": "generated_counter_initial_round",
+      "expect_int": 0
+    },
+    {
+      "name": "generated counter facade increments to round one",
+      "call": "generated_counter_increment_round",
+      "expect_int": 1
     }
   ]
 }

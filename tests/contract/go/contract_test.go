@@ -15,13 +15,57 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"math/big"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"moonproof/moonproof"
+	counter "moonproof-contract/counter"
 )
+
+type noWitnesses struct{}
+
+func (noWitnesses) Invoke(witnessName string, args moonproof.RuntimeValue, privateState moonproof.RuntimeValue) (moonproof.WitnessInvocation, error) {
+	return moonproof.WitnessInvocation{}, fmt.Errorf("counter has no witnesses: %s", witnessName)
+}
+
+func generatedCounterRound(t *testing.T, increment bool) *big.Int {
+	t.Helper()
+	contract, err := counter.NewCounter(noWitnesses{})
+	if err != nil {
+		t.Fatalf("NewCounter: %v", err)
+	}
+	pk := bytes.Repeat([]byte{1}, 32)
+	init, err := contract.InitialState(counter.ConstructorContext{
+		InitialPrivateState: moonproof.RuntimeValueNull{},
+		CoinPublicKeyBytes:  pk,
+	})
+	if err != nil {
+		t.Fatalf("InitialState: %v", err)
+	}
+	state := init.InitialContractStateBytes
+	if increment {
+		res, err := contract.Circuits.Increment(counter.CircuitContext{
+			ContractAddressBytes: bytes.Repeat([]byte{7}, 32),
+			ContractStateBytes:   state,
+			PrivateState:         init.InitialPrivateState,
+			CoinPublicKeyBytes:   pk,
+			CurrentTimeSecs:      0,
+		})
+		if err != nil {
+			t.Fatalf("Increment: %v", err)
+		}
+		state = res.Context.ContractStateBytes
+	}
+	ledger, err := contract.Ledger(state)
+	if err != nil {
+		t.Fatalf("Ledger: %v", err)
+	}
+	return ledger.Round
+}
 
 type scenarioFile struct {
 	Scenarios []map[string]any `json:"scenarios"`
@@ -254,7 +298,29 @@ func runScenario(t *testing.T, call string, s map[string]any) {
 			}
 			t.Fatalf("circuit %q not in %v", want, names)
 		}
+	case "generated_counter_initial_round":
+		round := generatedCounterRound(t, false)
+		want := big.NewInt(scenarioExpectInt(t, s))
+		if round.Cmp(want) != 0 {
+			t.Fatalf("round %v != %v", round, want)
+		}
+	case "generated_counter_increment_round":
+		round := generatedCounterRound(t, true)
+		want := big.NewInt(scenarioExpectInt(t, s))
+		if round.Cmp(want) != 0 {
+			t.Fatalf("round %v != %v", round, want)
+		}
 	default:
 		t.Fatalf("unknown call: %s", call)
 	}
 }
+
+func scenarioExpectInt(t *testing.T, scenario map[string]any) int64 {
+	t.Helper()
+	v, ok := scenario["expect_int"].(float64)
+	if !ok {
+		t.Fatalf("scenario missing expect_int")
+	}
+	return int64(v)
+}
+

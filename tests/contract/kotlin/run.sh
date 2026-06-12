@@ -32,12 +32,19 @@ fi
 
 JAR="$WORK_DIR/contract.jar"
 
+# Codegen-emitted counter facade — exercised by the generated_counter_*
+# scenarios so the emitter output itself is part of the contract suite.
+FACADES="$REPO_ROOT/target/generated-facades/kotlin"
+echo "==> Emitting counter facade"
+(cd "$REPO_ROOT" && cargo run -q -p moonproof-codegen --example emit -- counter kotlin "$FACADES" >/dev/null)
+
 echo "==> Compiling Kotlin contract harness"
 mise exec -- kotlinc \
   -classpath "$JNA_JAR:$COROUTINES_JAR:$JSON_JAR" \
   -include-runtime \
   -d "$JAR" \
   "$BINDINGS/uniffi/moonproof/moonproof.kt" \
+  "$FACADES/counter.kt" \
   "$TEST_DIR/ContractTest.kt"
 
 echo "==> Running Kotlin contract harness"

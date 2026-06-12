@@ -93,10 +93,12 @@ func NewCounter(witnesses runtimeffi.Witnesses) (*Counter, error) {
 }
 
 func (c *Counter) InitialState(ctx ConstructorContext) (ConstructorResult, error) {
+    var signingKey *[]byte
+    if ctx.SigningKeyBytes != nil { signingKey = &ctx.SigningKeyBytes }
     record := runtimeffi.ConstructorContextRecord{
         InitialPrivateState: ctx.InitialPrivateState.(runtimeffi.RuntimeValue),
         CoinPublicKeyBytes:  ctx.CoinPublicKeyBytes,
-        SigningKeyBytes:     &ctx.SigningKeyBytes,
+        SigningKeyBytes:     signingKey,
     }
     res, err := c.executable.Initialize(record, runtimeffi.RuntimeValueNull{})
     if err != nil { return ConstructorResult{}, err }
@@ -126,12 +128,14 @@ type CounterCircuits struct {
 }
 
 func (cs *CounterCircuits) Increment(ctx CircuitContext) (CircuitResults, error) {
+    var ledgerParams *[]byte
+    if ctx.LedgerParametersBytes != nil { ledgerParams = &ctx.LedgerParametersBytes }
     record := runtimeffi.CircuitCallContextRecord{
         ContractAddressBytes: ctx.ContractAddressBytes,
         PrivateState:         ctx.PrivateState.(runtimeffi.RuntimeValue),
         CoinPublicKeyBytes:   ctx.CoinPublicKeyBytes,
         CurrentTimeSecs:      ctx.CurrentTimeSecs,
-        LedgerParametersBytes: &ctx.LedgerParametersBytes,
+        LedgerParametersBytes: ledgerParams,
     }
     res, err := cs.executable.ExecuteCircuit("increment", record, ctx.ContractStateBytes, runtimeffi.RuntimeValueNull{})
     if err != nil { return CircuitResults{}, err }

@@ -37,6 +37,33 @@ func counterIrFixturePath() -> String {
     return "crates/runtime-ir/tests/fixtures/counter.cbor"
 }
 
+
+final class NoWitnesses: Witnesses {
+    func invoke(witnessName: String, args: RuntimeValue, privateState: RuntimeValue) throws -> WitnessInvocation {
+        fatalError("counter has no witnesses: \(witnessName)")
+    }
+}
+
+func generatedCounterRound(increment: Bool) async throws -> UInt128 {
+    let contract = try Counter(witnesses: NoWitnesses())
+    let initRes = try await contract.initialState(ctx: ConstructorContext(
+        initialPrivateState: RuntimeValue.null,
+        coinPublicKeyBytes: Data(repeating: 1, count: 32)
+    ))
+    var state = initRes.initialContractStateBytes
+    if increment {
+        let res = try await contract.circuits.increment(ctx: CircuitContext(
+            contractAddressBytes: Data(repeating: 7, count: 32),
+            contractStateBytes: state,
+            privateState: initRes.initialPrivateState,
+            coinPublicKeyBytes: Data(repeating: 1, count: 32),
+            currentTimeSecs: 0
+        ))
+        state = res.context.contractStateBytes
+    }
+    return try contract.ledger(state).round
+}
+
 func runScenario(_ scenario: [String: Any]) async {
     guard let name = scenario["name"] as? String,
           let call = scenario["call"] as? String else {
@@ -131,6 +158,16 @@ func runScenario(_ scenario: [String: Any]) async {
             names.contains(want)
                 ? pass(name)
                 : fail(name, "circuit \(want) not in \(names)")
+
+        case "generated_counter_initial_round":
+            let round = try await generatedCounterRound(increment: false)
+            let expected = UInt128(scenario["expect_int"] as! Int)
+            round == expected ? pass(name) : fail(name, "round \(round) != \(expected)")
+
+        case "generated_counter_increment_round":
+            let round = try await generatedCounterRound(increment: true)
+            let expected = UInt128(scenario["expect_int"] as! Int)
+            round == expected ? pass(name) : fail(name, "round \(round) != \(expected)")
 
         default:
             fail(name, "unknown call: \(call)")

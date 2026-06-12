@@ -182,10 +182,12 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
              }}, nil\n\
          }}\n\n\
          func (c *{cap}) InitialState(ctx ConstructorContext{ctor_args_decl}) (ConstructorResult, error) {{\n    \
+             var signingKey *[]byte\n    \
+             if ctx.SigningKeyBytes != nil {{ signingKey = &ctx.SigningKeyBytes }}\n    \
              record := runtimeffi.ConstructorContextRecord{{\n        \
                  InitialPrivateState: ctx.InitialPrivateState.(runtimeffi.RuntimeValue),\n        \
                  CoinPublicKeyBytes:  ctx.CoinPublicKeyBytes,\n        \
-                 SigningKeyBytes:     &ctx.SigningKeyBytes,\n    \
+                 SigningKeyBytes:     signingKey,\n    \
              }}\n    \
              res, err := c.executable.Initialize(record, {ctor_args_payload})\n    \
              if err != nil {{ return ConstructorResult{{}}, err }}\n    \
@@ -335,12 +337,14 @@ fn emit_circuit_dispatcher(
     writeln!(
         s,
         "func (cs *{cap}Circuits) {n_pas}(ctx CircuitContext{args_decl}) (CircuitResults, error) {{\n    \
+             var ledgerParams *[]byte\n    \
+             if ctx.LedgerParametersBytes != nil {{ ledgerParams = &ctx.LedgerParametersBytes }}\n    \
              record := runtimeffi.CircuitCallContextRecord{{\n        \
                  ContractAddressBytes: ctx.ContractAddressBytes,\n        \
                  PrivateState:         ctx.PrivateState.(runtimeffi.RuntimeValue),\n        \
                  CoinPublicKeyBytes:   ctx.CoinPublicKeyBytes,\n        \
                  CurrentTimeSecs:      ctx.CurrentTimeSecs,\n        \
-                 LedgerParametersBytes: &ctx.LedgerParametersBytes,\n    \
+                 LedgerParametersBytes: ledgerParams,\n    \
              }}\n    \
              res, err := cs.executable.ExecuteCircuit(\"{n}\", record, ctx.ContractStateBytes, {args_payload})\n    \
              if err != nil {{ return CircuitResults{{}}, err }}\n    \
