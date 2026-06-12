@@ -46,7 +46,7 @@ What ships **today** (verified against the working tree, 2026-05-03):
 - `crates/dapp-bridge` — loopback JSON-RPC bridge implementing `WalletConnectedAPI`. Refuses non-127.0.0.1/[::1]. Per-origin allow-list.
 - `crates/indexer-client`, `crates/node-client` — GraphQL + Substrate-RPC clients.
 - `crates/proof-server`, `crates/proof-backend`, `crates/prover` — proof-server library + protocol-compatible HTTP impl + ZKIR prover engine.
-- `crates/sdk-ffi` — UniFFI proc-macro multi-language binding (cdylib + staticlib). Six host smoke tests passing (Python, Kotlin, Swift, Go, .NET, TypeScript via napi-rs). Ruby blocked upstream.
+- `crates/ffi` — UniFFI proc-macro multi-language binding (cdylib + staticlib). Six host smoke tests passing (Python, Kotlin, Swift, Go, .NET, TypeScript via napi-rs). Ruby blocked upstream.
 - `crates/witness-adapters`, `crates/config`, `crates/utils`, `crates/test-fixtures` — supporting crates.
 
 ### Packages
@@ -401,7 +401,7 @@ export class CounterClient {
 }
 ```
 
-Subsequent plugins (Python, Kotlin, Swift, Go, .NET) ride on RFC 0001's UniFFI surface — the typed wrapper there bridges to `IrExecutable` via UniFFI's `Arc<dyn Witnesses>` callback. Adding a new emitter is a new package; **does not require touching `crates/codegen-rust` or `crates/codegen-core`**.
+Subsequent plugins (Python, Kotlin, Swift, Go, .NET) ride on the multi-language FFI work's UniFFI surface — the typed wrapper there bridges to `IrExecutable` via UniFFI's `Arc<dyn Witnesses>` callback. Adding a new emitter is a new package; **does not require touching `crates/codegen-rust` or `crates/codegen-core`**.
 
 CLI: `moonproof codegen --lang ts` becomes valid; `--lang all` invokes every configured plugin.
 

@@ -8,7 +8,7 @@
 //!                      cross-binding contract suite
 //! - `test`           — `cargo test --workspace --lib`
 //! - `test-all`       — Rust tests + bindings tests, in dep order
-//! - `check-debug-secrets` — RFC 0001 §"Send + Sync is load-bearing"
+//! - `check-debug-secrets` — "Send + Sync is load-bearing"
 //!                           gate: refuse `#[derive(Debug)]` on any
 //!                           type that holds a `Secret<T>` field, since
 //!                           `Secret<T>`'s redaction semantics depend
@@ -55,7 +55,7 @@ enum Cmd {
     /// "make sure nothing's broken" before opening a PR.
     TestAll,
 
-    /// RFC 0001 §"Send + Sync is load-bearing" gate. Walks every
+    /// "Send + Sync is load-bearing" gate. Walks every
     /// public `pub struct` / `pub enum` in the binding-facing crates
     /// (`sdk-ffi`, `keystore`) and refuses `#[derive(Debug)]` if
     /// the type holds a `Secret<T>` field. The check runs over Rust

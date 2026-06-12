@@ -1,6 +1,6 @@
-// RFC-mandated regression test: concurrent_signing_does_not_reuse_nonces.
+// Nonce-reuse regression test: concurrent_signing_does_not_reuse_nonces.
 //
-// RFC 0001 §"`Send + Sync` is load-bearing — Schnorr nonce-reuse defense"
+// Schnorr nonce-reuse defense: `Send + Sync` on the FFI signer is load-bearing.
 // requires every binding's contract-test harness to drive 1000 parallel
 // `sign(...)` calls and assert no signature pair shares a nonce.
 //
@@ -59,7 +59,7 @@ fun main() {
         exitProcess(0)
     } else {
         println("FAIL  $duplicates of ${nonces.size} signatures shared a nonce")
-        println("FAIL  FFI Send+Sync serialization regressed; see RFC 0001.")
+        println("FAIL  FFI Send+Sync serialization regressed (Schnorr nonce-reuse defense).")
         exitProcess(1)
     }
 }

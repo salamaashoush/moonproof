@@ -1,6 +1,6 @@
 //! Performance benches for the moonproof CLI hot paths.
 //!
-//! Targets per RFC 0002 §"Performance budget":
+//! Performance-budget targets:
 //!   - cold start (clap parse, no I/O) < 100 ms
 //!   - keystore new (Argon2id derive + AES + write) < 350 ms
 //!   - keystore unlock with cached AAD < 50 ms

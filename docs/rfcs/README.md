@@ -15,17 +15,20 @@ Routine feature work doesn't need an RFC — `HANDOVER.md` "Next up" is enough.
 
 - Numbered sequentially: `0001-foo.md`, `0002-bar.md`, …
 - Front matter declares status: `Draft`, `Experimental`, `Accepted`, `Implemented`, `Rejected`, `Superseded by NNNN`
-- Once accepted and implemented, link from `VISION.md` (lessons-learned or phase plan) and update the status
+- Once accepted and implemented, fold any lessons into `VISION.md`, mark the index row Implemented + removed, and delete the file — the code and its tests are the durable record
+
+Implemented RFCs are deleted once their content lives in the code —
+the numbers stay reserved so old references resolve unambiguously.
 
 ## Index
 
 | # | Title | Status |
 |---|---|---|
-| [0001](0001-multi-language-ffi-bridges.md) | Multi-language FFI bridges (Python, Go, JVM/Kotlin/Swift, .NET, plus existing Node) | Draft |
-| [0002](0002-cli-env-and-wallet-management.md) | CLI environment and wallet management (docker harness, keystores, faucet, compactc toolchain) | Implemented (rev 8) |
+| ~~0001~~ | ~~Multi-language FFI bridges~~ | Implemented + removed (bindings/, tests/bindings/, tests/contract/) |
+| ~~0002~~ | ~~CLI environment and wallet management~~ | Implemented + removed (crates/cli, crates/harness, crates/keystore) |
 | ~~0003~~ | ~~Dapp framework (opinionated SDK)~~ | Superseded by 0008 |
 | ~~0004~~ | ~~Per-contract typed bindings~~ | Superseded by 0008 |
-| [0005](0005-providers-ergonomics-refactor.md) | Providers ergonomics refactor — typestate builder, capability traits, typed transaction phases, native async-fn-in-trait | Implemented |
-| [0006](0006-cross-ecosystem-ffi-ergonomics.md) | Cross-ecosystem FFI ergonomics export — push RFC 0005's compile-time guarantees out to TypeScript, Swift, Kotlin via opaque-handle FFI + per-language facades | Implemented |
+| ~~0005~~ | ~~Providers ergonomics refactor~~ | Implemented + removed (crates/contracts providers) |
+| ~~0006~~ | ~~Cross-ecosystem FFI ergonomics~~ | Implemented + removed (crates/ffi, scripts/check-surface-parity.py) |
 | [0007](0007-wallet-app-desktop-mobile.md) | Moonproof Wallet — production desktop + mobile wallet for Midnight, in-process proving, reactive sync, onboarding-first | Draft |
 | [0008](0008-dapp-framework.md) | Compact dapp framework: simulator-first testing, deployment journal, REPL, multi-language codegen | Draft |

@@ -1,13 +1,13 @@
 //! Opaque secret-handle types + the `SigningProvider` callback interface.
 //!
-//! Per RFC 0001 §"Secret types across the FFI boundary", secrets cross
+//! Secrets cross the FFI boundary
 //! the FFI boundary as opaque `Object` handles, never as records or raw
 //! `bytes`. Hosts get a class with no field accessors; calling
 //! `.expose()` materializes a host-language-native byte array for one
 //! call's worth of work.
 //!
 //! `SigningProvider` is `Send + Sync` — load-bearing, not decorative.
-//! RFC 0001 §"`Send + Sync` is load-bearing — Schnorr nonce-reuse defense"
+//! `Send + Sync` is load-bearing — Schnorr nonce-reuse defense:
 //! mandates it. The proc-macro generator refuses any callback interface
 //! without it.
 
@@ -84,7 +84,7 @@ impl fmt::Debug for SecretBytes {
 
 /// Host-implemented signing trait.
 ///
-/// `Send + Sync` is **load-bearing** per RFC 0001 §"Schnorr nonce-reuse
+/// `Send + Sync` is **load-bearing** for the Schnorr nonce-reuse
 /// defense" — the proc-macro callback-interface codegen requires the
 /// bound and there is no opt-out.
 #[uniffi::export(with_foreign)]
@@ -97,7 +97,7 @@ pub trait SigningProvider: Send + Sync {
 
 /// Sign every payload in `payloads` using the host's signer, in order.
 ///
-/// **Calls into the host signer are serialized.** RFC 0001 §"`Send +
+/// **Calls into the host signer are serialized.** The `Send +
 /// Sync` is load-bearing — Schnorr nonce-reuse defense" specifies that
 /// the binding stub serializes calls by default; we issue them one at a
 /// time and `await` each before starting the next so even hosts whose
@@ -141,7 +141,7 @@ pub async fn sign_payloads(
 /// safely handling concurrent `sign` calls — their per-key nonce
 /// counter / keystream / hardware token must be thread-safe.
 ///
-/// **Why a separate trait, not a flag on `SigningProvider`?** RFC 0001
+/// **Why a separate trait, not a flag on `SigningProvider`?** The design
 /// §"`Send + Sync` is load-bearing" is explicit: serial-by-default is
 /// the safe baseline, and opting into parallelism must be a
 /// trait-level affirmative act so a host can't accidentally upgrade

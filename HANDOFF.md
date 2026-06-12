@@ -54,14 +54,14 @@ State at the time of this commit:
 ### Wallet type rename: `FundedTestWallet` → `Wallet`
 
 - Production wallet was named `FundedTestWallet` and lived in `crates/wallet/src/testing.rs`. Renamed to `Wallet` via sed across `crates/`, `packages/`, `apps/`. The struct still lives in `testing.rs` for now — moving the file requires touching the auto-gen dart binding, deferred.
-- `RustFundedTestWallet` alias in `crates/sdk-ffi/src/wallet/testing.rs` and `packages/node-wallet/src/testing.rs` renamed to `RustWallet`.
+- `RustFundedTestWallet` alias in `crates/ffi/src/wallet/testing.rs` and `packages/node-wallet/src/testing.rs` renamed to `RustWallet`.
 - NAPI export is now `Wallet`; `packages/node-wallet/__test__/wallet.test.ts` updated.
 - Generated bindings (`packages/node-wallet/index.d.ts`, `.js`) still carry the old name — they regenerate on next `bun run build`.
 
 ### Indexer schema fix (preview compatibility)
 
 - **`crates/indexer-client/graphql/queries/block.graphql`**: dropped `zswapMerkleTreeRoot` from the `block(offset:)` query. Preview's `Block` type doesn't expose this field — local-dev indexer does. Field was only used for diagnostics; the wallet-sync path (`fetch_chain_parameters`) only needs `timestamp` + `ledgerParameters`.
-- Mirrored in `crates/indexer-client/src/types.rs::Block` (field removed), `crates/indexer-client/src/client.rs` (struct init), `crates/sdk-ffi/src/indexer.rs::Block`.
+- Mirrored in `crates/indexer-client/src/types.rs::Block` (field removed), `crates/indexer-client/src/client.rs` (struct init), `crates/ffi/src/indexer.rs::Block`.
 
 ### Misc
 

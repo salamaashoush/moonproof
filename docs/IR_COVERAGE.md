@@ -358,7 +358,7 @@ The driver now executes both `mint.json` and `vault.json` (deposit + withdraw) e
 
 **Test counts (closing slice)**: 96 tests in driver + IR crate (was 75; +21: 4 mint+vault byte-identity, 14 well_formed gates, 3 shape-differs additions and a composable-suite expansion). Runtime crate's 304 tests still green.
 
-Phase 3 (RFC 0001) is complete: every committed runtime-ir.json fixture has its IR-driven path verified against either a hand-written reference's exact wire output or `Transaction::well_formed` against a real ledger state.
+Phase 3 (the multi-language FFI work) is complete: every committed runtime-ir.json fixture has its IR-driven path verified against either a hand-written reference's exact wire output or `Transaction::well_formed` against a real ledger state.
 
 **Phase 4 closing slice (most recent):**
 - ✅ **Crate merge** — `runtime-ir-driver` folded into `moonproof-runtime` as `runtime/src/ir/` + `runtime/src/ir_executable.rs`. Workspace member dropped from root `Cargo.toml`; `ffi-uniffi` and `packages/native-runtime` now depend on `moonproof-runtime` directly. One runtime crate, one set of imports.

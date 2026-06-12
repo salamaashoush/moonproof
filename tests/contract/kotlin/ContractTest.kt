@@ -5,7 +5,7 @@
 // the harness in every other host language under
 // `tests/contract/<lang>/`.
 //
-// Per RFC 0001 §"Cross-binding contract tests": adding a scenario in
+// Cross-binding contract tests contract: adding a scenario in
 // `scenarios.json` adds it to every host-language harness automatically.
 
 package moonproof.contract

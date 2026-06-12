@@ -6,13 +6,13 @@
 | Created | 2026-05-01 |
 | Phase | Two new surfaces: (1) `crates/flutter-sdk/` — generic Flutter SDK exposing `moonproof-runtime` / `moonproof-wallet` / `moonproof-prover` to ANY Flutter dApp, (2) `apps/moonproof_wallet/` — reference desktop+mobile wallet built on top of the SDK |
 | Supersedes | The existing proof-server-only Dioxus shell in `crates/app/` |
-| Builds on | RFC 0001 (multi-language FFI bridges — Flutter joins as a first-class supported host alongside Swift/Kotlin/Python/TS), RFC 0002 (CLI keystores), RFC 0005 (typed providers), RFC 0006 (FFI seam — UniFFI consumer audience; Flutter takes a parallel `flutter_rust_bridge` channel) |
+| Builds on | the multi-language FFI work (multi-language FFI bridges — Flutter joins as a first-class supported host alongside Swift/Kotlin/Python/TS), the CLI/env RFC (implemented, removed) (CLI keystores), the providers-ergonomics refactor (typed providers), the cross-ecosystem FFI work (FFI seam — UniFFI consumer audience; Flutter takes a parallel `flutter_rust_bridge` channel) |
 
 ## Summary
 
 Two deliverables, one stack:
 
-1. **`crates/flutter-sdk/` — Moonproof Flutter SDK**. Generic Dart package that exposes `moonproof-wallet`, `moonproof-runtime`, `moonproof-prover`, `moonproof-keystore`, and `moonproof-indexer-client` to **any** Flutter dApp via [`flutter_rust_bridge`](https://github.com/fzyzcjy/flutter_rust_bridge). Cargo crate (workspace member) and Flutter package (publishable as `moonproof_sdk` on pub.dev) colocated in one directory — same structure `flutter_rust_bridge_codegen create` scaffolds. Joins Swift/Kotlin/Python/Ruby/C#/Go (UniFFI-driven, RFC 0006) and TypeScript (napi-rs in `packages/native-*`) as a first-class supported host language under RFC 0001's multi-language binding charter.
+1. **`crates/flutter-sdk/` — Moonproof Flutter SDK**. Generic Dart package that exposes `moonproof-wallet`, `moonproof-runtime`, `moonproof-prover`, `moonproof-keystore`, and `moonproof-indexer-client` to **any** Flutter dApp via [`flutter_rust_bridge`](https://github.com/fzyzcjy/flutter_rust_bridge). Cargo crate (workspace member) and Flutter package (publishable as `moonproof_sdk` on pub.dev) colocated in one directory — same structure `flutter_rust_bridge_codegen create` scaffolds. Joins Swift/Kotlin/Python/Ruby/C#/Go (UniFFI-driven, the cross-ecosystem FFI work) and TypeScript (napi-rs in `packages/native-*`) as a first-class supported host language under the multi-language FFI work's multi-language binding charter.
 2. **`apps/moonproof_wallet/` — Reference wallet app**. Lace-class production wallet: desktop (macOS / Linux / Windows) + mobile (iOS / Android), Flutter UI, **with built-in proving and reactive indexer-driven sync**. Built on top of the SDK as one consumer among many — every API the wallet uses is part of the public SDK surface, so external dApps can replicate any wallet flow (build a transfer, sign, prove, submit, render history) with zero re-engineering.
 
 Cleanly separating the two surfaces means: Flutter dApp authors get a usable SDK without inheriting wallet-specific UI scaffolding; wallet-specific code (router, theme, onboarding screens, settings) lives in pure Dart inside the wallet app and stays out of the SDK.
@@ -222,11 +222,11 @@ Why Cargo.toml + pubspec.yaml in the same directory: this is the documented `flu
 
 ### Flutter SDK public surface
 
-The SDK is the supported integration point for any third-party Flutter dApp on Midnight. Joins UniFFI hosts (Swift/Kotlin/Python/Ruby/C#/Go) and TypeScript (`packages/sdk`) as a first-class supported language under RFC 0001's multi-language binding charter — but **the Dart surface is designed to feel like Dart, not transliterated Rust**. We deliberately move past the patterns the early UniFFI + napi bindings settled on (bytes-as-host-strings, manual From/Into shadow types, free functions mirroring Rust modules, stringly-typed errors) and adopt modern Dart 3.x idioms throughout.
+The SDK is the supported integration point for any third-party Flutter dApp on Midnight. Joins UniFFI hosts (Swift/Kotlin/Python/Ruby/C#/Go) and TypeScript (`packages/sdk`) as a first-class supported language under the multi-language FFI work's multi-language binding charter — but **the Dart surface is designed to feel like Dart, not transliterated Rust**. We deliberately move past the patterns the early UniFFI + napi bindings settled on (bytes-as-host-strings, manual From/Into shadow types, free functions mirroring Rust modules, stringly-typed errors) and adopt modern Dart 3.x idioms throughout.
 
 #### Anti-patterns we explicitly reject
 
-The existing UniFFI (`crates/sdk-ffi/src/`) and napi-rs (`packages/native-*/src/`) bindings — frozen by their generators' constraints — settled on patterns that don't translate to a high-quality Dart developer experience:
+The existing UniFFI (`crates/ffi/src/`) and napi-rs (`packages/native-*/src/`) bindings — frozen by their generators' constraints — settled on patterns that don't translate to a high-quality Dart developer experience:
 
 - **Bytes-shaped storage-bound types** (`Buffer` in napi, `Vec<u8>` in UniFFI). Hosts call `tagged_serialize` / `tagged_deserialize` themselves on every interaction. Dart users would never accept this.
 - **One file per Rust module** (`facade_transfer.rs`, `facade_swap.rs`, `dust_recipes.rs`, ...). Mirrors the Rust crate layout 1:1, hostile to host-language navigation.
@@ -248,7 +248,7 @@ The Flutter SDK rejects every one of these.
 8. **Resource lifecycle via `AsyncDisposable`** — every native-handle-holding type implements `Future<void> close()`. SDK ships `useScoped` helper for try-with-resources.
 9. **Records `(a, b, c)`** for ad-hoc tuples (e.g. block hash + height pair). No more "two-field struct" boilerplate.
 10. **Plain `Stream` + `ValueStream`** for reactive surfaces. State management is the consumer's choice — Riverpod, Bloc, vanilla `setState`, ChangeNotifier all consume `Stream` natively.
-11. **No bytes in the public surface** — `UnprovenTx`, `ProvenTx`, `FinalizedTx` are opaque Dart types (mirroring RFC 0005 typed phases). `toBytes()` / `fromBytes()` only when the user genuinely needs to round-trip through external storage.
+11. **No bytes in the public surface** — `UnprovenTx`, `ProvenTx`, `FinalizedTx` are opaque Dart types (mirroring the providers-ergonomics refactor typed phases). `toBytes()` / `fromBytes()` only when the user genuinely needs to round-trip through external storage.
 12. **Dart-natural module layout** — `lib/src/{keystore,wallet,send,sync,contract,prover,indexer,types,errors}/` grouped by Dart-consumer concept, not by Rust source file.
 
 #### API sketch — idiomatic Dart 3

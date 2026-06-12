@@ -17,7 +17,7 @@
 //!   variant set so hosts can react with the same granularity they'd
 //!   have in pure Rust.
 //! - [`keystore`] — opaque `SecretBytes` handle + `SigningProvider`
-//!   callback interface. Per RFC 0001 §"Secret types across the FFI
+//!   callback interface. Secret types cross the FFI
 //!   boundary", secrets cross as opaque interfaces, never as records or
 //!   raw `bytes`.
 //! - [`prover`] — `Prover`, `IrSource`, `ProofResult`. Sync helpers plus

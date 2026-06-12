@@ -1904,7 +1904,7 @@ fn parse_kv(s: &str) -> Result<(String, String), String> {
     Ok((k.to_owned(), v.to_owned()))
 }
 
-/// Tiny duration parser covering the suffixes the RFC actually uses
+/// Tiny duration parser covering the suffixes the CLI accepts
 /// (`s`, `m`, `h`, `d`). Avoids pulling in `humantime` for one parser.
 fn parse_duration(s: &str) -> Result<Duration, String> {
     let s = s.trim();

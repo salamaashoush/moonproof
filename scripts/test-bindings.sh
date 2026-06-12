@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Run every host-language binding's test suite end-to-end.
 #
-# Order: smoke tests, contract scenarios, RFC-mandated nonce-reuse
+# Order: smoke tests, contract scenarios, the nonce-reuse
 # regression. Each language reports its own pass/fail; the script
 # returns a non-zero exit code if any language fails.
 #
-# Per RFC 0001 §"Phased rollout" the matrix is:
+# Language matrix:
 #   Python   ✓ (Phase B)
 #   Kotlin   ✓ (Phase C, also covers Java consumers via JVM)
 #   Swift    ✓ (Phase C, iOS coverage)
@@ -49,7 +49,7 @@ run_step "surface parity: napi <-> uniffi runtime types" \
 # -----------------------------------------------------------------------------
 run_step "python: smoke" \
   bash -c "cd '$REPO_ROOT' && python3 -m unittest tests.bindings.python.test_smoke"
-run_step "python: concurrent signing (RFC mandate)" \
+run_step "python: concurrent signing (nonce-reuse defense)" \
   bash -c "cd '$REPO_ROOT' && python3 -m unittest tests.bindings.python.test_concurrent_signing"
 run_step "python: cross-binding contract" \
   bash -c "cd '$REPO_ROOT' && python3 -m unittest tests.contract.python.contract_test"
@@ -59,7 +59,7 @@ run_step "python: cross-binding contract" \
 # -----------------------------------------------------------------------------
 run_step "kotlin: smoke" \
   "$REPO_ROOT/tests/bindings/kotlin/run.sh"
-run_step "kotlin: concurrent signing (RFC mandate)" \
+run_step "kotlin: concurrent signing (nonce-reuse defense)" \
   "$REPO_ROOT/tests/bindings/kotlin/run-concurrent-signing.sh"
 run_step "kotlin: cross-binding contract" \
   "$REPO_ROOT/tests/contract/kotlin/run.sh"
@@ -69,7 +69,7 @@ run_step "kotlin: cross-binding contract" \
 # -----------------------------------------------------------------------------
 run_step "swift: smoke" \
   "$REPO_ROOT/tests/bindings/swift/run.sh"
-run_step "swift: concurrent signing (RFC mandate)" \
+run_step "swift: concurrent signing (nonce-reuse defense)" \
   "$REPO_ROOT/tests/bindings/swift/run-concurrent-signing.sh"
 run_step "swift: cross-binding contract" \
   "$REPO_ROOT/tests/contract/swift/run.sh"
@@ -77,7 +77,7 @@ run_step "swift: cross-binding contract" \
 # -----------------------------------------------------------------------------
 # Go (smoke + nonce-reuse run from one `go test ./...`)
 # -----------------------------------------------------------------------------
-run_step "go: smoke + concurrent signing (RFC mandate)" \
+run_step "go: smoke + concurrent signing (nonce-reuse defense)" \
   "$REPO_ROOT/tests/bindings/go/run.sh"
 run_step "go: cross-binding contract" \
   "$REPO_ROOT/tests/contract/go/run.sh"

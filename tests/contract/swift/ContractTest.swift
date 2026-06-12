@@ -3,7 +3,7 @@
 // Loads `tests/contract/scenarios.json` and runs every scenario
 // against the Swift binding, asserting the expected output.
 //
-// Per RFC 0001 §"Cross-binding contract tests": adding a scenario in
+// Cross-binding contract tests contract: adding a scenario in
 // `scenarios.json` adds it to every host-language harness automatically.
 
 import Foundation

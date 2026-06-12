@@ -1,7 +1,7 @@
 //! Property-based round-trip tests for the FFI orphan-rule byte
 //! wrappers and the simpler decimal-string value types.
 //!
-//! Per RFC 0001 §"Send + Sync is load-bearing": every type that
+//! `Send + Sync` is load-bearing: every type that
 //! crosses the FFI boundary should round-trip — bytes / values that
 //! the Rust side hands the host should re-serialize bit-for-bit when
 //! the host hands them back. The example-based smoke tests under

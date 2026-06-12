@@ -1,6 +1,6 @@
-"""RFC-mandated regression test: concurrent_signing_does_not_reuse_nonces.
+"""Nonce-reuse regression test: concurrent_signing_does_not_reuse_nonces.
 
-RFC 0001 §"`Send + Sync` is load-bearing — Schnorr nonce-reuse defense"
+Schnorr nonce-reuse defense: `Send + Sync` on the FFI signer is load-bearing.
 specifies this exact test:
 
     Test-suite gate: every binding's contract-test harness includes a
@@ -92,7 +92,7 @@ class ConcurrentSigningTest(unittest.IsolatedAsyncioTestCase):
             0,
             f"{duplicates} of {len(nonces)} signatures shared a nonce — "
             "the FFI boundary's Send+Sync serialization regressed. See "
-            "RFC 0001 §'Schnorr nonce-reuse defense'.",
+            "the Schnorr nonce-reuse defense.",
         )
         self.assertEqual(signer.counter, 1000)
 

@@ -5,7 +5,7 @@
 // `testing` package so each scenario shows up as a separate t.Run sub-
 // test for nicer pass/fail output.
 //
-// Per RFC 0001 §"Cross-binding contract tests": adding a scenario in
+// Cross-binding contract tests contract: adding a scenario in
 // `scenarios.json` adds it to every host-language harness automatically.
 
 package contract

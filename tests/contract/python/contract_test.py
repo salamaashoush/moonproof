@@ -4,7 +4,7 @@ Loads `tests/contract/scenarios.json` and runs every scenario against
 the Python binding, asserting the expected output. Mirrors the harness
 in every other host language under `tests/bindings/<lang>/contract/`.
 
-Per RFC 0001 §"Cross-binding contract tests": adding a scenario in
+Cross-binding contract tests contract: adding a scenario in
 `scenarios.json` adds it to every host-language harness automatically.
 Failures here mean the Python binding diverged from the spec; failures
 in another binding mean *that* binding diverged.

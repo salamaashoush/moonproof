@@ -2,9 +2,9 @@
 
 > **Read [RULES.md](RULES.md) and [VISION.md](VISION.md) first.** RULES are non-negotiable. VISION is the big picture. This file is the live "where are we right now" snapshot — updated continuously during a session, finalized at session end.
 
-**Last updated**: 2026-05-08 — runtime-ffi binding distribution wired for **all 6 host langs** (Python / Kotlin / Swift / Go / C# / Ruby), linux-x86_64. Each lang's `counter` scaffold prints the canonical hello line end-to-end via the language-native package manager.
+**Last updated**: 2026-06-14 — framework consolidation landed (61b7f60..e493530): the two uniffi crates merged into `crates/ffi` (one `moonproof` module per host language), codegen runs through a language-neutral `BindingModel` with `[host.<lang>]` type tables, numerics are lossless and uniform across hosts, Ruby is unblocked (with_foreign traits + blocking IrExecutable variants), the cross-binding scenario suite drives the codegen-emitted counter facade in python/kotlin/swift/go/ruby, and `scripts/check-surface-parity.py` gates napi↔uniffi API drift as the first `test-bindings.sh` step. Midnight deps on ledger-8 @ 02716c2c; compactc fork merged with upstream at 0.31.106 (new fork release + `DEFAULT_FORK_VERSION` bump still pending).
 
-## Latest session — runtime-ffi end-to-end across all 6 host languages
+## Earlier session — runtime-ffi end-to-end across all 6 host languages
 
 `a99df5f..HEAD` on `main`:
 
@@ -376,7 +376,7 @@ Apply the audit findings. Likely directions (do NOT pre-decide; let the audit dr
 - Move `ledger_readers::read_*_atoms` into a wrapper that returns a `ContractStateHandle` (from runtime) instead of raw `AtomBuffer`s, eliminating the JS-side double round-trip.
 - Tighten `CallOptions<C>` — currently 4-5 optional fields (current_time, network_id, fee_balancing, initial_private_state, ...). Default everything sensibly + use `bon` builder for the few cases that need explicit overrides.
 - Decide whether host-side fns take `Arc<IrExecutable<W>>` or just `IrExecutable<W>` (today: Arc; the codegen wrapper already produces Arc, but maybe `&IrExecutable<W>` would do).
-- Rationalize the tx-phase types: `UnprovenTx` / `ProvenTx` / `FinalizedTx` already wrap `Transaction<...>` cleanly per RFC 0006; check whether `tx_phase::Transaction*` aliases in `tx_model.rs` are redundant.
+- Rationalize the tx-phase types: `UnprovenTx` / `ProvenTx` / `FinalizedTx` already wrap `Transaction<...>` cleanly per the cross-ecosystem FFI work; check whether `tx_phase::Transaction*` aliases in `tx_model.rs` are redundant.
 - Rationalize options structs: `DeployContractOptions` vs `UnprovenDeployTxOptions` vs `SubmitDeployTxOptions` — three layers of options for one path, often duplicating fields. Consolidate.
 
 Workspace tests must stay green at every commit boundary; only the tip needs to build.

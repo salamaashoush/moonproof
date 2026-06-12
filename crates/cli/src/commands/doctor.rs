@@ -250,7 +250,7 @@ fn check_config() -> CheckResult {
 
 fn check_languages() -> Vec<CheckResult> {
     // Init templates for v1: rust, typescript ship; the rest are
-    // stubbed pending RFC 0001 + 0004.
+    // stubbed pending the multi-language bridge + dapp framework work.
     let supported = [
         ("rust", true),
         ("typescript", true),

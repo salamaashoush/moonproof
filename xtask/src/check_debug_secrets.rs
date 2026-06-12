@@ -1,4 +1,4 @@
-//! `xtask check-debug-secrets` — RFC 0001 §"Send + Sync is
+//! `xtask check-debug-secrets` — "Send + Sync is
 //! load-bearing" lint.
 //!
 //! `moonproof_keystore::Secret<T>` redacts its contents via a

@@ -5,7 +5,7 @@
 //! current value AND a (possibly mutated) next private state. This
 //! trait is the contract.
 //!
-//! The shape mirrors RFC 0001's `SigningProvider` — `Send + Sync`
+//! The shape mirrors the FFI `SigningProvider` — `Send + Sync`
 //! always (Schnorr-nonce-reuse defense), payloads cross via JSON so
 //! the same trait works through every FFI binding (UniFFI / NAPI /
 //! PyO3).
