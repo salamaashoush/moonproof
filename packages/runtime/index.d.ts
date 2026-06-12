@@ -195,6 +195,16 @@ export declare class RuntimeIrHandle {
   ledgerFieldNames(): Array<string>
   /** Names of every native declared in the IR. */
   nativeNames(): Array<string>
+  /**
+   * Names of the exported provable circuits — the subset that
+   * produces proofs.
+   */
+  provableCircuitIds(): Array<string>
+  /**
+   * The full parsed IR re-encoded as JSON — diagnostic /
+   * inspection aid.
+   */
+  toJson(): string
   /** Typed signatures of every circuit. */
   circuitSignatures(): Array<CircuitSignature>
   /** Typed signatures of every witness. */

@@ -253,6 +253,26 @@ impl RuntimeIrHandle {
         self.inner.natives.iter().map(|n| n.name.clone()).collect()
     }
 
+    /// Names of the exported provable circuits — the subset that
+    /// produces proofs.
+    #[napi]
+    pub fn provable_circuit_ids(&self) -> Vec<String> {
+        self.inner
+            .circuits
+            .iter()
+            .filter(|c| c.proof && c.exported)
+            .map(|c| c.name.clone())
+            .collect()
+    }
+
+    /// The full parsed IR re-encoded as JSON — diagnostic /
+    /// inspection aid.
+    #[napi]
+    pub fn to_json(&self) -> Result<String> {
+        serde_json::to_string(&*self.inner)
+            .map_err(|e| napi::Error::from_reason(format!("RuntimeIrHandle.to_json: {e}")))
+    }
+
     /// Typed signatures of every circuit.
     #[napi]
     pub fn circuit_signatures(&self) -> Result<Vec<CircuitSignature>> {

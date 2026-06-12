@@ -39,6 +39,11 @@ run_step() {
 # Make sure bindings are fresh — cheap if nothing changed.
 "$REPO_ROOT/scripts/generate-bindings.sh"
 
+# The two FFI stacks (napi packages/runtime, uniffi crates/ffi)
+# hand-maintain the same runtime surface; drift fails here.
+run_step "surface parity: napi <-> uniffi runtime types" \
+  python3 "$REPO_ROOT/scripts/check-surface-parity.py"
+
 # -----------------------------------------------------------------------------
 # Python
 # -----------------------------------------------------------------------------

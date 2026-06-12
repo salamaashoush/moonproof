@@ -34,7 +34,7 @@ use crate::providers::{ContractAddressBytes, ContractStateBytes, RuntimeError};
 /// [`fold_contract_actions`].
 #[derive(uniffi::Object)]
 pub struct ContractRuntimeState {
-    pub(crate) inner: RustContractRuntimeState,
+    pub(crate) inner: std::sync::Mutex<RustContractRuntimeState>,
 }
 
 #[uniffi::export]
@@ -51,7 +51,7 @@ impl ContractRuntimeState {
         let addr = address.into_rust().map_err(RuntimeError::from)?;
         let state = initial_state.into_rust().map_err(RuntimeError::from)?;
         Ok(Arc::new(Self {
-            inner: RustContractRuntimeState::new(addr, state),
+            inner: std::sync::Mutex::new(RustContractRuntimeState::new(addr, state)),
         }))
     }
 
@@ -67,52 +67,79 @@ impl ContractRuntimeState {
         let rust_tick = ffi_tick_to_rust(tick);
         let inner = moonproof_contracts::state_fold::from_observed(expected, &rust_tick)
             .map_err(RuntimeError::from)?;
-        Ok(Arc::new(Self { inner }))
+        Ok(Arc::new(Self { inner: std::sync::Mutex::new(inner) }))
     }
 
     /// Lower-case 64-char hex of the contract address.
     pub fn address_hex(&self) -> String {
-        self.inner.address_hex()
+        self.lock().address_hex()
+    }
+
+    /// Tagged-serialized contract address bytes (raw `Vec<u8>` form,
+    /// mirroring the napi surface).
+    pub fn address_bytes(&self) -> Result<Vec<u8>, RuntimeError> {
+        Ok(self.address()?.bytes)
     }
 
     /// Tagged-serialize the contract address.
     pub fn address(&self) -> Result<ContractAddressBytes, RuntimeError> {
         let mut buf = Vec::with_capacity(64);
-        tagged_serialize(self.inner.address(), &mut buf).map_err(|e| RuntimeError::Runtime {
+        tagged_serialize(self.lock().address(), &mut buf).map_err(|e| RuntimeError::Runtime {
             details: format!("ContractRuntimeState.address: serialize: {e}"),
         })?;
         Ok(ContractAddressBytes { bytes: buf })
     }
 
+    /// The latest observed `ContractState` as a
+    /// [`crate::contract_state::ContractStateHandle`] — schema-aware
+    /// `read_*_field` access without re-deserializing. Mirrors the
+    /// napi surface.
+    pub fn current_state(&self) -> Arc<crate::contract_state::ContractStateHandle> {
+        Arc::new(crate::contract_state::ContractStateHandle::from_rust(
+            self.lock().current_state().clone(),
+        ))
+    }
+
     /// The latest observed `ContractState`, tagged-serialized.
-    pub fn current_state(&self) -> Result<ContractStateBytes, RuntimeError> {
+    pub fn current_state_bytes(&self) -> Result<ContractStateBytes, RuntimeError> {
         let mut buf = Vec::with_capacity(256);
-        tagged_serialize(self.inner.current_state(), &mut buf).map_err(|e| {
+        tagged_serialize(self.lock().current_state(), &mut buf).map_err(|e| {
             RuntimeError::Runtime {
-                details: format!("ContractRuntimeState.current_state: serialize: {e}"),
+                details: format!("ContractRuntimeState.current_state_bytes: serialize: {e}"),
             }
         })?;
         Ok(ContractStateBytes { bytes: buf })
     }
 
-    /// The latest observed `ContractState` as a
-    /// [`crate::contract_state::ContractStateHandle`] — schema-aware
-    /// `read_*_field` access without re-deserializing.
-    pub fn current_state_handle(&self) -> Arc<crate::contract_state::ContractStateHandle> {
-        Arc::new(crate::contract_state::ContractStateHandle::from_rust(
-            self.inner.current_state().clone(),
-        ))
-    }
-
     /// Transaction id of the most recent tick we folded in, or `None`
     /// if no tick has been folded yet.
     pub fn last_observed_tx_id(&self) -> Option<i64> {
-        self.inner.last_observed_tx_id()
+        self.lock().last_observed_tx_id()
     }
 
     /// Block height of the most recent tick we folded in.
     pub fn last_observed_block_height(&self) -> Option<i64> {
-        self.inner.last_observed_block_height()
+        self.lock().last_observed_block_height()
+    }
+
+    /// Fold a newly-observed `contractAction` tick — updates the state
+    /// and the `(tx_id, block_height)` markers if they are
+    /// monotonically newer. Mirrors the napi surface; the functional
+    /// alternative is [`fold_contract_actions`].
+    pub fn apply_observed(
+        &self,
+        new_state: Arc<crate::contract_state::ContractStateHandle>,
+        tx_id: i64,
+        block_height: i64,
+    ) {
+        let cs = (*new_state.inner).clone();
+        self.lock().apply_observed(cs, tx_id, block_height);
+    }
+}
+
+impl ContractRuntimeState {
+    fn lock(&self) -> std::sync::MutexGuard<'_, RustContractRuntimeState> {
+        self.inner.lock().expect("ContractRuntimeState mutex")
     }
 }
 
@@ -164,8 +191,8 @@ pub fn fold_contract_actions(
     ticks: Vec<ContractActionTickRaw>,
 ) -> Result<Arc<ContractRuntimeState>, RuntimeError> {
     let rust_ticks: Vec<RustTick> = ticks.into_iter().map(ffi_tick_to_rust).collect();
-    let next = rust_fold(state.inner.clone(), rust_ticks).map_err(RuntimeError::from)?;
-    Ok(Arc::new(ContractRuntimeState { inner: next }))
+    let next = rust_fold(state.lock().clone(), rust_ticks).map_err(RuntimeError::from)?;
+    Ok(Arc::new(ContractRuntimeState { inner: std::sync::Mutex::new(next) }))
 }
 
 // =============================================================================

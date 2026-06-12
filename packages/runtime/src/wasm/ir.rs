@@ -77,4 +77,22 @@ impl RuntimeIrHandle {
             .map(|n| JsValue::from_str(&n.name))
             .collect()
     }
+
+    /// Names of the exported provable circuits — the subset that
+    /// produces proofs.
+    pub fn provable_circuit_ids(&self) -> Vec<JsValue> {
+        self.inner
+            .circuits
+            .iter()
+            .filter(|c| c.proof && c.exported)
+            .map(|c| JsValue::from_str(&c.name))
+            .collect()
+    }
+
+    /// The full parsed IR re-encoded as JSON — diagnostic /
+    /// inspection aid.
+    pub fn to_json(&self) -> Result<String, JsValue> {
+        serde_json::to_string(&*self.inner)
+            .map_err(|e| JsValue::from_str(&format!("RuntimeIrHandle.to_json: {e}")))
+    }
 }
