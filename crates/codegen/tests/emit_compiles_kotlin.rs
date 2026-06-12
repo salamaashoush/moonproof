@@ -1,5 +1,5 @@
 //! Per-fixture Kotlin emit gate. Drops the emitted `<name>.kt`
-//! alongside a stub `Stubs.kt` declaring the `moonproof.runtime`
+//! alongside a stub `Stubs.kt` declaring the `uniffi.moonproof`
 //! surface (the real surface comes from uniffi-bindgen-kotlin against
 //! the cdylib; for a syntax/type gate, hand-rolled stubs match
 //! signatures only). Runs `kotlinc` to compile both.
@@ -26,7 +26,7 @@ fn fixture_dir(name: &str) -> PathBuf {
     p
 }
 
-const STUBS: &str = r#"package moonproof.runtime
+const STUBS: &str = r#"package uniffi.moonproof
 
 interface Witnesses
 

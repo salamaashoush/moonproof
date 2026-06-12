@@ -1,0 +1,33 @@
+{
+  "name": "@moonproof/node-wallet-linux-arm64-gnu",
+  "version": "0.1.0",
+  "cpu": [
+    "arm64"
+  ],
+  "main": "moonproof-node-wallet.linux-arm64-gnu.node",
+  "files": [
+    "moonproof-node-wallet.linux-arm64-gnu.node"
+  ],
+  "description": "Native NAPI-RS bindings for moonproof-wallet — HD derivation, addresses, sub-wallet state machines",
+  "keywords": [
+    "napi-rs",
+    "midnight",
+    "moonproof",
+    "wallet",
+    "bip32",
+    "bip39",
+    "bip44",
+    "hd-wallet",
+    "bech32"
+  ],
+  "license": "MIT",
+  "engines": {
+    "node": ">= 18"
+  },
+  "os": [
+    "linux"
+  ],
+  "libc": [
+    "glibc"
+  ]
+}

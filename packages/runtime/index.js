@@ -579,6 +579,7 @@ module.exports = nativeBinding
 module.exports.ContractRuntimeState = nativeBinding.ContractRuntimeState
 module.exports.ContractStateHandle = nativeBinding.ContractStateHandle
 module.exports.IrExecutable = nativeBinding.IrExecutable
+module.exports.LedgerSchemas = nativeBinding.LedgerSchemas
 module.exports.RuntimeIrHandle = nativeBinding.RuntimeIrHandle
 module.exports.StateValueHandle = nativeBinding.StateValueHandle
 module.exports.Witnesses = nativeBinding.Witnesses

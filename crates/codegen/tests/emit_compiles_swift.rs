@@ -1,5 +1,5 @@
 //! Per-fixture Swift emit gate. Drops the emitted `<name>.swift`
-//! into a fake `MoonproofRuntimeFfi` module (a single Swift file
+//! into a fake `Moonproof` module (a single Swift file
 //! declaring the surface) and runs `swiftc -typecheck`.
 //!
 //! Gated `#[ignore]`. Skips gracefully when `swiftc` is missing.
@@ -123,12 +123,12 @@ fn check_one(name: &str) {
 
     let scratch = tempfile::tempdir().expect("tempdir");
     let root = scratch.path();
-    // Drop the `import MoonproofRuntimeFfi` line — the stubs live in
+    // Drop the `import Moonproof` line — the stubs live in
     // the same compile unit so the import would fail to resolve.
     let rewritten = out
         .source
-        .replace("import MoonproofRuntimeFfi\n", "")
-        .replace("import MoonproofRuntimeFfi", "");
+        .replace("import Moonproof\n", "")
+        .replace("import Moonproof", "");
     std::fs::write(root.join("Stubs.swift"), STUBS).unwrap();
     std::fs::write(root.join(out.source_filename), rewritten).unwrap();
 

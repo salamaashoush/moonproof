@@ -172,12 +172,26 @@ impl ScriptWitnesses {
 
         let mut command = Command::new(&path);
         scrub_secrets(&mut command);
-        let mut child = command
+        command
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::inherit())
-            .spawn()
-            .map_err(|e| ScriptWitnessError::Spawn(path.clone(), e))?;
+            .stderr(Stdio::inherit());
+        // Retry ETXTBSY: a concurrent fork in this process can briefly
+        // hold an inherited write-fd to the script between fork and
+        // exec (fds are CLOEXEC, so the window closes on its own).
+        let mut attempts = 0;
+        let mut child = loop {
+            match command.spawn() {
+                Ok(child) => break child,
+                Err(e)
+                    if e.kind() == std::io::ErrorKind::ExecutableFileBusy && attempts < 50 =>
+                {
+                    attempts += 1;
+                    thread::sleep(Duration::from_millis(10));
+                }
+                Err(e) => return Err(ScriptWitnessError::Spawn(path.clone(), e)),
+            }
+        };
         let stdin = Some(child.stdin.take().ok_or(ScriptWitnessError::Died)?);
         let stdout = child.stdout.take().ok_or(ScriptWitnessError::Died)?;
 

@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "moonproof"
+version = "0.1.0"
+description = "UniFFI bindings for Moonproof — IR-driven contract executor, RuntimeValue marshaling, ledger readers, providers, wallet, and contract lifecycle"
+readme = "README.md"
+license = { text = "MIT" }
+authors = [{ name = "Salama Ashoush" }]
+requires-python = ">=3.10"
+
+[project.urls]
+Homepage = "https://github.com/salamaashoush/moonproof"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["moonproof*"]
+
+[tool.setuptools.package-data]
+moonproof = [
+    "libmoonproof_ffi.so",
+    "libmoonproof_ffi.dylib",
+    "moonproof_ffi.dll",
+]

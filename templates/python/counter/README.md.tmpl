@@ -11,12 +11,12 @@ moonproof wallet new dev            # encrypted wallet
 moonproof faucet --wallet dev       # fund it from the genesis seed
 moonproof build                     # compactc + codegen python
 python -m venv .venv && source .venv/bin/activate
-pip install -e .                    # pulls moonproof_runtime_ffi from git
+pip install -e .                    # pulls moonproof from git
 moonproof deploy                    # submit deploy tx
 python main.py                      # read the contract surface
 ```
 
-`pip install -e .` resolves the `moonproof_runtime_ffi` dependency
+`pip install -e .` resolves the `moonproof` dependency
 via `git+ssh://git@github.com/salamaashoush/moonproof.git` — the
 moonproof repo is private, so your ssh agent must have a key with
 read access to the repo (`ssh -T git@github.com` from this shell to
@@ -38,7 +38,7 @@ pyproject.toml                             # python deps
 
 `moonproof build` regenerates `managed/counter/contract/counter.py`
 whenever the `.compact` source changes. The emitted `Counter` class
-depends only on `moonproof_runtime_ffi`. Metadata lives as class
+depends only on `moonproof`. Metadata lives as class
 statics — `Counter.CONTRACT_NAME`, `Counter.PROVABLE_CIRCUITS` —
 so adding a second contract (e.g. `managed/registry/contract/registry.py`
 exporting `Registry`) doesn't collide.

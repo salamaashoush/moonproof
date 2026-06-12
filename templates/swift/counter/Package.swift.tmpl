@@ -14,13 +14,13 @@ let package = Package(
     name: "{{name}}",
     platforms: [.macOS(.v13)],
     dependencies: [
-        .package(name: "MoonproofRuntimeFfi", path: "\(moonproofHome)/bindings/runtime-ffi/swift"),
+        .package(name: "Moonproof", path: "\(moonproofHome)/bindings/ffi/swift"),
     ],
     targets: [
         .executableTarget(
             name: "{{name}}",
             dependencies: [
-                .product(name: "MoonproofRuntimeFfi", package: "MoonproofRuntimeFfi"),
+                .product(name: "Moonproof", package: "Moonproof"),
             ],
             // SwiftPM's `sources` takes paths and pulls every file
             // under each — passing the contract dir wholesale would

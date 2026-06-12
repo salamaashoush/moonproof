@@ -179,13 +179,13 @@ class BuiltInProvidersTest(unittest.TestCase):
             moonproof.PublicDataProvider.indexer("not a url")
 
     def test_builder_rejects_empty_slots_at_build_time(self):
-        # An empty builder must fail validation — every required slot
-        # raises a RuntimeError. The Python wrapper exposes `build()`
-        # as an awaitable; run it on a fresh event loop.
+        # An empty builder must fail validation — the first missing
+        # required slot raises a typed BuildError. The Python wrapper
+        # exposes `build()` as an awaitable; run it on a fresh event loop.
         builder = moonproof.ContractProvidersBuilder()
-        with self.assertRaises(moonproof.RuntimeError.Runtime) as ctx:
+        with self.assertRaises(moonproof.BuildError.MissingSlot) as ctx:
             asyncio.run(builder.build())
-        self.assertIn("private_state slot is empty", ctx.exception.details)
+        self.assertEqual(ctx.exception.slot, "private_state")
 
 
 if __name__ == "__main__":

@@ -231,19 +231,19 @@ pub enum CodegenLang {
     /// TypeScript emitter targeting `@moonproof/runtime`.
     Ts,
     /// Python emitter targeting the UniFFI bindgen output of
-    /// `moonproof_runtime_ffi`.
+    /// `moonproof-ffi`.
     Python,
-    /// Kotlin emitter targeting `moonproof_runtime_ffi`.
+    /// Kotlin emitter targeting `moonproof-ffi`.
     Kotlin,
-    /// Swift emitter targeting `moonproof_runtime_ffi`.
+    /// Swift emitter targeting `moonproof-ffi`.
     Swift,
-    /// Go emitter targeting `moonproof_runtime_ffi` via NordSecurity's
+    /// Go emitter targeting `moonproof-ffi` via NordSecurity's
     /// `uniffi-bindgen-go`.
     Go,
-    /// .NET / C# emitter targeting `moonproof_runtime_ffi` via
+    /// .NET / C# emitter targeting `moonproof-ffi` via
     /// NordSecurity's `uniffi-bindgen-cs`.
     Csharp,
-    /// Ruby emitter targeting `moonproof_runtime_ffi`.
+    /// Ruby emitter targeting `moonproof-ffi`.
     Ruby,
 }
 

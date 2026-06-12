@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Regenerate the Python bindings for moonproof-sdk-ffi.
+# Regenerate the Python bindings for moonproof-ffi.
 #
-# Reads:   crates/sdk-ffi/src/*.rs            (proc-macro-declared FFI surface)
+# Reads:   crates/ffi/src/*.rs            (proc-macro-declared FFI surface)
 # Writes:  bindings/python/moonproof.py          (generated module — gitignored)
-#          bindings/python/libmoonproof_sdk_ffi.{so,dylib,dll}  (copied cdylib)
+#          bindings/python/libmoonproof_ffi.{so,dylib,dll}  (copied cdylib)
 #
 # Idempotent — safe to run repeatedly. CI gate equivalent: rerun, confirm
 # `python3 -c "import moonproof"` succeeds.
@@ -19,17 +19,17 @@ fi
 
 cd "$REPO_ROOT"
 
-echo "==> Building moonproof-sdk-ffi cdylib (profile: $PROFILE)"
-cargo build -p moonproof-sdk-ffi "${CARGO_FLAGS[@]}"
+echo "==> Building moonproof-ffi cdylib (profile: $PROFILE)"
+cargo build -p moonproof-ffi "${CARGO_FLAGS[@]}"
 
 echo "==> Building uniffi-bindgen companion binary"
-cargo build -p moonproof-sdk-ffi --bin uniffi-bindgen "${CARGO_FLAGS[@]}"
+cargo build -p moonproof-ffi --bin uniffi-bindgen "${CARGO_FLAGS[@]}"
 
 # Pick the cdylib extension for the host platform.
 case "$(uname -s)" in
-  Linux*)  CDYLIB="libmoonproof_sdk_ffi.so" ;;
-  Darwin*) CDYLIB="libmoonproof_sdk_ffi.dylib" ;;
-  MINGW*|MSYS*|CYGWIN*) CDYLIB="moonproof_sdk_ffi.dll" ;;
+  Linux*)  CDYLIB="libmoonproof_ffi.so" ;;
+  Darwin*) CDYLIB="libmoonproof_ffi.dylib" ;;
+  MINGW*|MSYS*|CYGWIN*) CDYLIB="moonproof_ffi.dll" ;;
   *) echo "unsupported host: $(uname -s)" >&2; exit 1 ;;
 esac
 

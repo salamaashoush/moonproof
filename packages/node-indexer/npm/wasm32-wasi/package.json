@@ -1,0 +1,31 @@
+{
+  "name": "@moonproof/node-indexer-wasm32-wasi",
+  "version": "0.1.0",
+  "cpu": [
+    "wasm32"
+  ],
+  "main": "moonproof-node-indexer.wasi.cjs",
+  "files": [
+    "moonproof-node-indexer.wasm32-wasi.wasm",
+    "moonproof-node-indexer.wasi.cjs",
+    "moonproof-node-indexer.wasi-browser.js",
+    "wasi-worker.mjs",
+    "wasi-worker-browser.mjs"
+  ],
+  "description": "Native NAPI-RS bindings for moonproof-indexer-client — Midnight indexer GraphQL queries",
+  "keywords": [
+    "napi-rs",
+    "midnight",
+    "moonproof",
+    "indexer",
+    "graphql"
+  ],
+  "license": "MIT",
+  "engines": {
+    "node": ">=14.0.0"
+  },
+  "browser": "moonproof-node-indexer.wasi-browser.js",
+  "dependencies": {
+    "@napi-rs/wasm-runtime": "^1.1.5"
+  }
+}

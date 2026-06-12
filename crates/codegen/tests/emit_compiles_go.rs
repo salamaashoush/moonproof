@@ -31,7 +31,7 @@ const GO_MOD: &str = r#"module emit_check
 go 1.21
 "#;
 
-// Hand-rolled stub of moonproof-runtime-ffi's Go binding surface. The
+// Hand-rolled stub of moonproof-ffi's Go binding surface. The
 // real binding is produced by uniffi-bindgen-go from the cdylib; for
 // this gate we just need the type names + method signatures the
 // emitter references so `go vet` can type-check the emit.
@@ -143,7 +143,7 @@ fn check_one(name: &str) {
     let rewritten = out
         .source
         .replace(
-            "moonproof_runtime_ffi/runtimeffi",
+            "github.com/salamaashoush/moonproof/bindings/ffi/go/moonproof",
             "emit_check/runtimeffi",
         )
         .replace("\"runtimeffi\"", "\"emit_check/runtimeffi\"");

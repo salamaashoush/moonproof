@@ -1,8 +1,8 @@
 //! In-process Python emitter — turns a [`TypedContractIR`] into a
 //! single `<name>.py` source file.
 //!
-//! Generated code depends ONLY on `moonproof_runtime_ffi` (the UniFFI
-//! bindgen output of `crates/runtime-ffi`) — never `moonproof_sdk_ffi`.
+//! Generated code depends ONLY on `moonproof-ffi` (the UniFFI
+//! bindgen output of `crates/ffi`).
 //! Lifecycle (deploy / call / find / submit) lives in the SDK module
 //! and is invoked by the user against the codegen-emitted contract
 //! class's `runtime_ir_cbor_bytes` + `witnesses_callback`.
@@ -67,7 +67,7 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
          from dataclasses import dataclass\n\
          from typing import Any, Awaitable, List, Optional, Union\n\
          \n\
-         from moonproof_runtime_ffi import (\n    \
+         from moonproof import (\n    \
              ContractStateHandle,\n    \
              HistoricMerkleTreeSnapshot,\n    \
              IrExecutable,\n    \
@@ -188,7 +188,7 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
              \n    \
              Construct with a host-supplied :class:`Witnesses` callback. The\n    \
              ``runtime_ir_cbor_bytes`` + ``witnesses_callback`` attributes are\n    \
-             load-bearing — host lifecycle helpers (``moonproof_sdk_ffi.compile_contract``)\n    \
+             load-bearing — host lifecycle helpers (``moonproof.compile_contract``)\n    \
              read them structurally.\n    \
              \"\"\"\n    \
              # ----- per-contract metadata (class statics — disambiguates when\n    \
@@ -249,7 +249,7 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
         "    async def initial_state(\n        \
                  self, ctx: ConstructorContext{ctor_args_decl}\n    \
              ) -> ConstructorResult:\n        \
-             from moonproof_runtime_ffi import ConstructorContextRecord\n        \
+             from moonproof import ConstructorContextRecord\n        \
              record = ConstructorContextRecord(\n            \
                  initial_private_state=ctx.initial_private_state,\n            \
                  coin_public_key_bytes=ctx.coin_public_key_bytes,\n            \
@@ -338,7 +338,7 @@ fn emit_circuit_dispatcher(
     writeln!(
         s,
         "    async def {n}(self, ctx: CircuitContext{args_decl}) -> CircuitResults:\n        \
-             from moonproof_runtime_ffi import CircuitCallContextRecord\n        \
+             from moonproof import CircuitCallContextRecord\n        \
              record = CircuitCallContextRecord(\n            \
                  contract_address_bytes=ctx.contract_address_bytes,\n            \
                  private_state=ctx.private_state,\n            \

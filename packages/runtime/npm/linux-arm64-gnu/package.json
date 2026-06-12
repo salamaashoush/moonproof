@@ -1,0 +1,32 @@
+{
+  "name": "@moonproof/runtime-linux-arm64-gnu",
+  "version": "0.1.0",
+  "cpu": [
+    "arm64"
+  ],
+  "main": "moonproof-runtime.linux-arm64-gnu.node",
+  "files": [
+    "moonproof-runtime.linux-arm64-gnu.node"
+  ],
+  "description": "Wasm + NAPI bindings for moonproof-runtime — IR introspection, IR-driven circuit executor, RuntimeValue marshaling, contract state. Browser via wasm-bindgen, Node via NAPI.",
+  "keywords": [
+    "napi-rs",
+    "wasm-bindgen",
+    "midnight",
+    "moonproof",
+    "runtime",
+    "compact",
+    "compactc",
+    "smart-contract"
+  ],
+  "license": "MIT",
+  "engines": {
+    "node": ">= 18"
+  },
+  "os": [
+    "linux"
+  ],
+  "libc": [
+    "glibc"
+  ]
+}

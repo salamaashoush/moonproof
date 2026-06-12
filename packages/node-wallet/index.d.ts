@@ -91,44 +91,6 @@ export declare class FacadeState {
   setUnshieldedProgress(progress: SyncProgress): void
 }
 
-/** Deterministic wallet derived from a 32-byte seed. */
-export declare class FundedTestWallet {
-  /** Derive the genesis wallet for the given network. */
-  static genesis(network: NetworkId): FundedTestWallet
-  /**
-   * Derive a wallet from a hex-encoded 32-byte seed (with or
-   * without `0x` prefix).
-   */
-  static fromHexSeed(hexSeed: string, network: NetworkId): FundedTestWallet
-  /**
-   * Raw 32-byte owner-bytes — what unshielded transfer outputs
-   * expect as the recipient.
-   */
-  ownerBytes(): Buffer
-  /**
-   * Tagged-serialized `SigningKey`. Pair with `verifyingKeyBytes`
-   * when threading TransferSigningKeys.
-   */
-  signingKeyBytes(): Buffer
-  /** Tagged-serialized `VerifyingKey`. */
-  verifyingKeyBytes(): Buffer
-  /** Bech32m-encoded unshielded address. */
-  bech32Address(): string
-  /** Network this wallet was built for. */
-  network(): NetworkId
-  /**
-   * Tagged-serialized `DustPublicKey` — round-trip into
-   * [`DustPublicKey.fromBytes`] when needed.
-   */
-  dustPublicKeyBytes(): Buffer
-  /**
-   * Encode the shielded encryption secret key as a bech32m
-   * `mn_shield-esk_<network>…` string — the payload the indexer's
-   * `connect(viewingKey)` mutation accepts.
-   */
-  viewingKeyBech32M(): string
-}
-
 /**
  * BIP32/BIP44 hierarchical deterministic wallet for the Midnight
  * network. Construct from a BIP39 mnemonic, a raw 64-byte seed, or
@@ -281,6 +243,53 @@ export declare class UnshieldedState {
   applyUpdate(update: UnshieldedUpdate): void
   /** Apply a chain-reported `Failure` — restores spent UTXOs. */
   applyFailedUpdate(update: UnshieldedUpdate): void
+}
+
+/** Deterministic wallet derived from a 32-byte seed. */
+export declare class Wallet {
+  /** Derive the genesis wallet for the given network. */
+  static genesis(network: NetworkId): Wallet
+  /**
+   * Derive a wallet from a hex-encoded 32-byte seed (with or
+   * without `0x` prefix).
+   */
+  static fromHexSeed(hexSeed: string, network: NetworkId): Wallet
+  /**
+   * Raw 32-byte owner-bytes — what unshielded transfer outputs
+   * expect as the recipient.
+   */
+  ownerBytes(): Buffer
+  /**
+   * Tagged-serialized `SigningKey`. Pair with `verifyingKeyBytes`
+   * when threading TransferSigningKeys.
+   */
+  signingKeyBytes(): Buffer
+  /** Tagged-serialized `VerifyingKey`. */
+  verifyingKeyBytes(): Buffer
+  /** Bech32m-encoded unshielded address. */
+  bech32Address(): string
+  /** Network this wallet was built for. */
+  network(): NetworkId
+  /**
+   * Tagged-serialized `DustPublicKey` — round-trip into
+   * [`DustPublicKey.fromBytes`] when needed.
+   */
+  dustPublicKeyBytes(): Buffer
+  /**
+   * Encode the shielded encryption secret key as a bech32m
+   * `mn_shield-esk_<network>…` string — the payload the indexer's
+   * `connect(viewingKey)` mutation accepts.
+   */
+  viewingKeyBech32M(): string
+  /**
+   * Sign arbitrary data with the wallet's NightExternal signing
+   * key. Mirrors `@midnight-ntwrk/dapp-connector-api`'s `signData`
+   * — the wallet decodes `data` using `encoding`
+   * (`"hex" | "base64" | "text"`), signs the resulting bytes via
+   * Schnorr, returns hex-encoded `data`, `signature`, and
+   * `verifyingKey`.
+   */
+  signData(data: string, encoding?: string | undefined | null): SignedDataOutput
 }
 
 /**
@@ -450,7 +459,7 @@ export interface FinalizedTransactionRecipe {
  * resulting `EngineProvingProvider` does NOT carry contract-circuit
  * keys — for transactions containing contract calls, use the
  * uniffi binding's `InProcessProofProvider.with_zk_config(...)` flow
- * (which lives in `crates/ffi-uniffi`).
+ * (which lives in `crates/sdk-ffi`).
  */
 export declare function finalizeUnprovenTransaction(txBytes: Buffer): Promise<Buffer>
 
@@ -467,8 +476,66 @@ export declare function foldDustEvents(state: FacadeState, secretKey: DustSecret
  */
 export declare function genesisMintWalletSeedHex(): string
 
+/**
+ * Every built-in Midnight network preset, in the order surfaced to
+ * UIs (least → most production: localdev, devnet, qanet, preview,
+ * testnet, preprod, mainnet). URLs come from
+ * `moonproof_wallet::session::presets` — single source of truth
+ * across CLI / SDK / napi / uniffi.
+ */
+export declare function listNetworkPresets(): Array<NetworkConfig>
+
 /** Construct a TokenType. Trims whitespace; refuses an empty label. */
 export declare function makeTokenType(label: string): TokenType
+
+/**
+ * Resolved Midnight network endpoints + identity. Built-in presets
+ * are produced by [`list_network_presets`] / [`network_preset`];
+ * callers free to construct their own with any URLs + a
+ * `network_id` label (use [`crate::abstractions::network_id_custom`]
+ * for non-canonical labels).
+ */
+export interface NetworkConfig {
+  /**
+   * Human-readable handle (`"localdev"`, `"testnet"`, … or
+   * anything for a custom network).
+   */
+  name: string
+  /**
+   * Indexer GraphQL HTTP endpoint, e.g.
+   * `https://indexer.preview.midnight.network/api/v4/graphql`.
+   */
+  indexerHttp: string
+  /**
+   * Substrate node WebSocket endpoint, e.g.
+   * `wss://rpc.preview.midnight.network`.
+   */
+  nodeWs: string
+  /**
+   * Default LOCAL proof-server URL (typically
+   * `http://127.0.0.1:6300` for the dev-loop harness).
+   */
+  proofServerUrl?: string
+  /**
+   * Official REMOTE proof-server URL hosted by the network
+   * operator; `None` for `localdev`.
+   */
+  proofServerRemoteUrl?: string
+  /** `NetworkId` the wallet stamps onto outgoing transactions. */
+  networkId: NetworkId
+  /**
+   * Canonical chain family label (`"mainnet"`, `"preprod"`,
+   * `"testnet"`, `"localdev"`, …). Drives the
+   * `assert_not_mainnet` guard.
+   */
+  chainKind: string
+}
+
+/**
+ * Public faucet URL for `network_name`, when one is published.
+ * Mainnet, preprod, and localdev have no faucet.
+ */
+export declare function networkFaucetUrl(networkName: string): string | null
 
 /**
  * Midnight network identifier. The wallet's `NetworkId` is an
@@ -507,6 +574,28 @@ export declare function networkIdTestNet(): NetworkId
 
 /** Built-in `Undeployed` identifier — the local-dev network. */
 export declare function networkIdUndeployed(): NetworkId
+
+/**
+ * `true` iff `network` carries real-fund-class state — mainnet or
+ * preprod. Hosts default to `Finalized` submission and warning UX
+ * for these.
+ */
+export declare function networkIsFundClass(network: NetworkConfig): boolean
+
+/**
+ * `true` iff `network` is production mainnet (real funds). JS hosts
+ * surface their own confirmation prompts; the wallet SDK no longer
+ * refuses mainnet calls.
+ */
+export declare function networkIsMainnet(network: NetworkConfig): boolean
+
+/**
+ * Look up a single preset by name. Accepts canonical NetworkId
+ * strings plus the alias `"localdev"` → `"undeployed"`. Returns
+ * `null` for unknown names — caller falls back to a custom
+ * `NetworkConfig`.
+ */
+export declare function networkPreset(name: string): NetworkConfig | null
 
 /**
  * Format a decimal-string amount as decimal (round-trip helper —
@@ -586,6 +675,15 @@ export interface ShieldedTokenTransfer {
   recipientBech32M: string
   /** Decimal-string `u128`. */
   amount: string
+}
+
+export interface SignedDataOutput {
+  /** Hex of the bytes that were signed. */
+  data: string
+  /** Hex of the Schnorr signature. */
+  signature: string
+  /** Hex of the verifying key. */
+  verifyingKey: string
 }
 
 export interface SignedRegistrationRecipe {

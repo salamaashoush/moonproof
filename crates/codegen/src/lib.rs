@@ -77,10 +77,10 @@ pub enum Lang {
     /// compactc's emit shape; depends only on `@moonproof/runtime`.
     Ts,
     /// Python — pure-compute `Contract` class targeting
-    /// `moonproof_runtime_ffi`. Snake_case fields/methods.
+    /// `moonproof-ffi`. Snake_case fields/methods.
     Python,
     /// Kotlin — `class Contract` against the UniFFI bindgen output of
-    /// `moonproof_runtime_ffi`.
+    /// `moonproof-ffi`.
     Kotlin,
     /// Swift — `final class Contract` against the UniFFI bindgen
     /// output.

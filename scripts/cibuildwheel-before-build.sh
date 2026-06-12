@@ -17,14 +17,14 @@ CARGO_TARGET="${CARGO_TARGET:-$(rustc -vV | grep '^host:' | cut -d' ' -f2)}"
 echo "==> [cibuildwheel/before-build] target = $CARGO_TARGET"
 
 # 1. Build cdylib for the matrix target.
-cargo build -p moonproof-sdk-ffi --release --target "$CARGO_TARGET"
-cargo build -p moonproof-sdk-ffi --release --bin uniffi-bindgen --target "$CARGO_TARGET"
+cargo build -p moonproof-ffi --release --target "$CARGO_TARGET"
+cargo build -p moonproof-ffi --release --bin uniffi-bindgen --target "$CARGO_TARGET"
 
 # 2. Resolve the cdylib path + filename per host OS convention.
 case "$CARGO_TARGET" in
-  *linux*)   CDYLIB="libmoonproof_sdk_ffi.so" ;;
-  *darwin*)  CDYLIB="libmoonproof_sdk_ffi.dylib" ;;
-  *windows*) CDYLIB="moonproof_sdk_ffi.dll" ;;
+  *linux*)   CDYLIB="libmoonproof_ffi.so" ;;
+  *darwin*)  CDYLIB="libmoonproof_ffi.dylib" ;;
+  *windows*) CDYLIB="moonproof_ffi.dll" ;;
   *) echo "unsupported target: $CARGO_TARGET" >&2; exit 1 ;;
 esac
 
@@ -40,7 +40,7 @@ mkdir -p "$PKG"
 # Build a host-native bindgen separately when target ≠ host.
 HOST_TRIPLE="$(rustc -vV | grep '^host:' | cut -d' ' -f2)"
 if [[ "$CARGO_TARGET" != "$HOST_TRIPLE" ]]; then
-  cargo build -p moonproof-sdk-ffi --release --bin uniffi-bindgen
+  cargo build -p moonproof-ffi --release --bin uniffi-bindgen
   BINDGEN_BIN="$REPO_ROOT/target/release/uniffi-bindgen"
 else
   BINDGEN_BIN="$REPO_ROOT/target/$CARGO_TARGET/release/uniffi-bindgen"
@@ -49,9 +49,9 @@ fi
 "$BINDGEN_BIN" generate --library "$CDYLIB_PATH" --language python --out-dir "$PY_OUT"
 
 # uniffi-bindgen names the module after the Rust crate's lib name
-# (`moonproof_sdk_ffi.py`). Rename to `moonproof.py` for the host-side
+# (`moonproof.py`). Rename to `moonproof.py` for the host-side
 # surface — same convention as scripts/generate-bindings.sh.
-[[ -f "$PY_OUT/moonproof_sdk_ffi.py" ]] && mv -f "$PY_OUT/moonproof_sdk_ffi.py" "$PY_OUT/moonproof.py"
+[[ -f "$PY_OUT/moonproof.py" ]] && mv -f "$PY_OUT/moonproof.py" "$PY_OUT/moonproof.py"
 
 # 4. Stage the package layout setuptools expects.
 cp "$PY_OUT/moonproof.py" "$PKG/_native.py"

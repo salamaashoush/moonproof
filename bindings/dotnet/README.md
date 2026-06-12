@@ -15,7 +15,7 @@
 > step is exercised in CI but assertions are skipped.
 
 Generated artifacts for the .NET host language. Source of truth lives
-in [`crates/sdk-ffi`](../../crates/sdk-ffi); this directory only
+in [`crates/ffi`](../../crates/ffi); this directory only
 holds generated output and host-language-only scaffolding.
 
 Produced from [RFC 0001 — Multi-language FFI
@@ -27,14 +27,14 @@ Kotlin, Swift, Go, …).
 
 ```
 bindings/dotnet/
-├── libmoonproof_sdk_ffi.so       (cdylib copied next to the module)
-└── moonproof_sdk_ffi.cs          (generated bindings — `using uniffi.moonproof`)
+├── libmoonproof_ffi.so       (cdylib copied next to the module)
+└── moonproof.cs          (generated bindings — `using uniffi.moonproof`)
 ```
 
 ## Surface
 
 The full FFI surface is enumerated in
-[`crates/sdk-ffi/README.md`](../../crates/sdk-ffi/README.md).
+[`crates/ffi/README.md`](../../crates/ffi/README.md).
 .NET-specific notes (deferred until the bindgen unblocks):
 
 - Async functions are `async Task<T>` — call from any `async`

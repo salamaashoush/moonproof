@@ -1,5 +1,5 @@
 //! Per-fixture C# emit gate. Drops the emitted `<Name>.cs` into a
-//! scratch project alongside a stub `MoonproofRuntimeFfi.cs` declaring
+//! scratch project alongside a stub `MoonproofFfi.cs` declaring
 //! the surface, plus a minimal csproj. Runs `dotnet build`.
 //!
 //! Gated `#[ignore]`. Skips gracefully when `dotnet` is missing.
@@ -37,7 +37,7 @@ const STUBS: &str = r#"using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 
-namespace MoonproofRuntimeFfi;
+namespace uniffi.moonproof;
 
 public interface Witnesses {}
 

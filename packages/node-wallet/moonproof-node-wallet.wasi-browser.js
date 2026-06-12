@@ -36,7 +36,6 @@ const {
       type: 'module',
     })
 
-
     return worker
   },
   overwriteImports(importObject) {
@@ -63,7 +62,6 @@ export const DustPublicKey = __napiModule.exports.DustPublicKey
 export const DustSecretKey = __napiModule.exports.DustSecretKey
 export const DustState = __napiModule.exports.DustState
 export const FacadeState = __napiModule.exports.FacadeState
-export const FundedTestWallet = __napiModule.exports.FundedTestWallet
 export const HdWallet = __napiModule.exports.HdWallet
 export const HDWallet = __napiModule.exports.HDWallet
 export const MidnightBech32M = __napiModule.exports.MidnightBech32M
@@ -75,6 +73,7 @@ export const ShieldedEncryptionSecretKey = __napiModule.exports.ShieldedEncrypti
 export const ShieldedState = __napiModule.exports.ShieldedState
 export const UnshieldedAddress = __napiModule.exports.UnshieldedAddress
 export const UnshieldedState = __napiModule.exports.UnshieldedState
+export const Wallet = __napiModule.exports.Wallet
 export const ZswapSecretKeys = __napiModule.exports.ZswapSecretKeys
 export const amountAbs = __napiModule.exports.amountAbs
 export const amountCheckedAdd = __napiModule.exports.amountCheckedAdd
@@ -105,7 +104,9 @@ export const fetchChainParameters = __napiModule.exports.fetchChainParameters
 export const finalizeUnprovenTransaction = __napiModule.exports.finalizeUnprovenTransaction
 export const foldDustEvents = __napiModule.exports.foldDustEvents
 export const genesisMintWalletSeedHex = __napiModule.exports.genesisMintWalletSeedHex
+export const listNetworkPresets = __napiModule.exports.listNetworkPresets
 export const makeTokenType = __napiModule.exports.makeTokenType
+export const networkFaucetUrl = __napiModule.exports.networkFaucetUrl
 export const networkIdCustom = __napiModule.exports.networkIdCustom
 export const networkIdDevNet = __napiModule.exports.networkIdDevNet
 export const networkIdMainNet = __napiModule.exports.networkIdMainNet
@@ -114,6 +115,9 @@ export const networkIdPreview = __napiModule.exports.networkIdPreview
 export const networkIdQaNet = __napiModule.exports.networkIdQaNet
 export const networkIdTestNet = __napiModule.exports.networkIdTestNet
 export const networkIdUndeployed = __napiModule.exports.networkIdUndeployed
+export const networkIsFundClass = __napiModule.exports.networkIsFundClass
+export const networkIsMainnet = __napiModule.exports.networkIsMainnet
+export const networkPreset = __napiModule.exports.networkPreset
 export const normalizeAmount = __napiModule.exports.normalizeAmount
 export const parseAmount = __napiModule.exports.parseAmount
 export const primarySegmentId = __napiModule.exports.primarySegmentId

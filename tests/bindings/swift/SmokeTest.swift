@@ -152,6 +152,10 @@ do {
 }
 
 let fsZk = ZkConfigProvider.filesystem(root: "/tmp/moonproof-test-fixture")
+check(
+    "ZkConfigProvider.filesystem round-trips root",
+    fsZk.root() == "/tmp/moonproof-test-fixture"
+)
 
 _ = PrivateStateProvider.inMemory()
 check("PrivateStateProvider.inMemory() succeeds", true)
@@ -179,13 +183,15 @@ Task {
     let builder = ContractProvidersBuilder()
     do {
         _ = try await builder.build()
-    } catch let error as RuntimeError {
+    } catch let error as BuildError {
         builderCaught = true
         switch error {
-        case .Runtime(let details):
-            if !details.contains("private_state slot is empty") {
-                builderDetail = "wrong message: \(details)"
+        case .MissingSlot(let slot):
+            if slot != "private_state" {
+                builderDetail = "wrong slot: \(slot)"
             }
+        default:
+            builderDetail = "wrong variant: \(error)"
         }
     } catch {
         builderDetail = "wrong type: \(error)"
@@ -193,7 +199,7 @@ Task {
     builderSemaphore.signal()
 }
 builderSemaphore.wait()
-check("Empty builder.build() raises RuntimeError", builderCaught, builderDetail)
+check("Empty builder.build() raises BuildError.MissingSlot", builderCaught, builderDetail)
 
 // ---------------------------------------------------------------------------
 // Exit code

@@ -63,7 +63,7 @@ func findScenarios(t *testing.T) string {
 	return ""
 }
 
-// counterIrFixturePath finds crates/runtime-ir/tests/fixtures/counter.json
+// counterIrFixturePath finds crates/runtime-ir/tests/fixtures/counter.cbor
 // by walking up like findScenarios does.
 func counterIrFixturePath(t *testing.T) string {
 	t.Helper()
@@ -76,14 +76,14 @@ func counterIrFixturePath(t *testing.T) string {
 	}
 	for i := 0; i < 6; i++ {
 		candidate := filepath.Join(
-			dir, "crates", "runtime-ir", "tests", "fixtures", "counter.json",
+			dir, "crates", "runtime-ir", "tests", "fixtures", "counter.cbor",
 		)
 		if _, err := os.Stat(candidate); err == nil {
 			return candidate
 		}
 		dir = filepath.Dir(dir)
 	}
-	t.Fatal("could not locate crates/runtime-ir/tests/fixtures/counter.json")
+	t.Fatal("could not locate crates/runtime-ir/tests/fixtures/counter.cbor")
 	return ""
 }
 

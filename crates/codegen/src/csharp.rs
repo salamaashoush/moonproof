@@ -1,6 +1,6 @@
 //! In-process C# emitter — turns a [`TypedContractIR`] into a single
 //! `<Name>.cs` source file. Targets the NordSecurity uniffi-bindgen-cs
-//! output of `moonproof_runtime_ffi`.
+//! output of `moonproof-ffi`.
 
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
@@ -52,7 +52,7 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
     // moonproof projects in the same assembly stay isolated.
     writeln!(
         s,
-        "using System;\nusing System.Collections.Generic;\nusing uniffi.moonproof_runtime_ffi;\n\nnamespace {project_ns}.Contracts.{cap};\n"
+        "using System;\nusing System.Collections.Generic;\nusing uniffi.moonproof;\n\nnamespace {project_ns}.Contracts.{cap};\n"
     )
     .map_err(render_err)?;
 

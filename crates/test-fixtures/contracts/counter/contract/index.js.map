@@ -1,8 +1,8 @@
 {
   "version": 3,
   "file": "index.js",
-  "sourceRoot": "../../../../../",
-  "sources": ["crates/test-fixtures/contracts/counter/counter.compact"],
+  "sourceRoot": "../",
+  "sources": ["counter.compact"],
   "names": [],
   "mappings": ";;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;EAWA;;;;;;;;;;MAIA,AAAA,SAEC;;;;;;;;;;;;;;;;;;;;;;OAAA;;;;GACA;EAPD;;;;;;;;;;;;;;;;;;;;;;;;;;IAEA;;;;;;;;;yEAA6B;;;;;;;GAK5B;EAHD,AAAA,YAEC;UADC,KAAK;IAAL;;;;;;;;;;6FAAA,KAAK;;;;wEAAA;;GACN;;;;;;;;;;;;;;;;IAJD;qCAAA;;;;;;;;;;;0GAA6B;KAAA;;;;;;;;;;"
 }

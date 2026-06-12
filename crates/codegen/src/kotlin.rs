@@ -2,7 +2,7 @@
 //! single `<name>.kt` source file.
 //!
 //! Generated code depends ONLY on the UniFFI bindgen output of
-//! `moonproof_runtime_ffi`. Lifecycle helpers come from the SDK module.
+//! `moonproof-ffi`. Lifecycle helpers come from the SDK module.
 
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
@@ -63,13 +63,13 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
     writeln!(
         s,
         "package {project_pkg}.contracts.{pkg_seg}\n\n\
-         import uniffi.moonproof_runtime_ffi.ContractStateHandle\n\
-         import uniffi.moonproof_runtime_ffi.HistoricMerkleTreeSnapshot\n\
-         import uniffi.moonproof_runtime_ffi.IrExecutable\n\
-         import uniffi.moonproof_runtime_ffi.MapEntry\n\
-         import uniffi.moonproof_runtime_ffi.MerkleTreeSnapshot\n\
-         import uniffi.moonproof_runtime_ffi.RuntimeValue\n\
-         import uniffi.moonproof_runtime_ffi.Witnesses\n\
+         import uniffi.moonproof.ContractStateHandle\n\
+         import uniffi.moonproof.HistoricMerkleTreeSnapshot\n\
+         import uniffi.moonproof.IrExecutable\n\
+         import uniffi.moonproof.MapEntry\n\
+         import uniffi.moonproof.MerkleTreeSnapshot\n\
+         import uniffi.moonproof.RuntimeValue\n\
+         import uniffi.moonproof.Witnesses\n\
          import java.util.Base64\n"
     )
     .map_err(render_err)?;
@@ -206,12 +206,12 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
              val witnessesCallback: Witnesses = witnesses\n    \
              val runtimeIrCborBytes: ByteArray = Base64.getDecoder().decode(RUNTIME_IR_CBOR_BASE64)\n    \
              private val executable: IrExecutable = IrExecutable.fromCborSlice(runtimeIrCborBytes, witnesses)\n    \
-             private val ledgerSchemas: uniffi.moonproof_runtime_ffi.LedgerSchemasHandle = executable.ledgerSchemas()\n    \
+             private val ledgerSchemas: uniffi.moonproof.LedgerSchemasHandle = executable.ledgerSchemas()\n    \
              val circuits: {cap}Circuits = {cap}Circuits(executable)\n    \
              val impureCircuits: {cap}Circuits = circuits\n    \
              val provableCircuits: {cap}Circuits = circuits\n\n    \
              suspend fun initialState(ctx: ConstructorContext{ctor_args_decl}): ConstructorResult {{\n        \
-                 val record = uniffi.moonproof_runtime_ffi.ConstructorContextRecord(\n            \
+                 val record = uniffi.moonproof.ConstructorContextRecord(\n            \
                      initialPrivateState = ctx.initialPrivateState as RuntimeValue,\n            \
                      coinPublicKeyBytes = ctx.coinPublicKeyBytes,\n            \
                      signingKeyBytes = ctx.signingKeyBytes,\n        \
@@ -273,7 +273,7 @@ fn emit_circuit_dispatcher(
     writeln!(
         s,
         "    suspend fun {n}(ctx: CircuitContext{args_decl}): CircuitResults {{\n        \
-             val record = uniffi.moonproof_runtime_ffi.CircuitCallContextRecord(\n            \
+             val record = uniffi.moonproof.CircuitCallContextRecord(\n            \
                  contractAddressBytes = ctx.contractAddressBytes,\n            \
                  privateState = ctx.privateState as RuntimeValue,\n            \
                  coinPublicKeyBytes = ctx.coinPublicKeyBytes,\n            \

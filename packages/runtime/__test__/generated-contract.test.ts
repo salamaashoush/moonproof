@@ -6,7 +6,7 @@
  */
 import { describe, expect, test } from "bun:test";
 
-import { Contract, type Witnesses } from "./generated-counter";
+import { Counter as Contract, type Witnesses } from "./generated-counter";
 
 describe("generated counter contract", () => {
   test("Contract<PS, W> + circuits.increment + ledger() round-trip", async () => {

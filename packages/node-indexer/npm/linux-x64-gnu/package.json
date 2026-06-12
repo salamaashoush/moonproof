@@ -1,0 +1,29 @@
+{
+  "name": "@moonproof/node-indexer-linux-x64-gnu",
+  "version": "0.1.0",
+  "cpu": [
+    "x64"
+  ],
+  "main": "moonproof-node-indexer.linux-x64-gnu.node",
+  "files": [
+    "moonproof-node-indexer.linux-x64-gnu.node"
+  ],
+  "description": "Native NAPI-RS bindings for moonproof-indexer-client — Midnight indexer GraphQL queries",
+  "keywords": [
+    "napi-rs",
+    "midnight",
+    "moonproof",
+    "indexer",
+    "graphql"
+  ],
+  "license": "MIT",
+  "engines": {
+    "node": ">= 18"
+  },
+  "os": [
+    "linux"
+  ],
+  "libc": [
+    "glibc"
+  ]
+}

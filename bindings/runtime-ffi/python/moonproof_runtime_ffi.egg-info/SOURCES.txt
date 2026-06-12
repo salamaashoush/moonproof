@@ -1,9 +1,0 @@
-README.md
-pyproject.toml
-moonproof_runtime_ffi/__init__.py
-moonproof_runtime_ffi/_native.py
-moonproof_runtime_ffi/libmoonproof_runtime_ffi.so
-moonproof_runtime_ffi.egg-info/PKG-INFO
-moonproof_runtime_ffi.egg-info/SOURCES.txt
-moonproof_runtime_ffi.egg-info/dependency_links.txt
-moonproof_runtime_ffi.egg-info/top_level.txt

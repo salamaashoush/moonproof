@@ -1,7 +1,7 @@
 # Swift bindings for Moonproof
 
 Generated artifacts for the Swift host language. Source of truth lives
-in [`crates/sdk-ffi`](../../crates/sdk-ffi); this directory only
+in [`crates/ffi`](../../crates/ffi); this directory only
 holds generated output and host-language-only scaffolding.
 
 Produced from [RFC 0001 — Multi-language FFI
@@ -14,7 +14,7 @@ by a cross-binding contract suite.
 
 ```
 bindings/swift/
-├── libmoonproof_sdk_ffi.so       (cdylib copied next to the module)
+├── libmoonproof_ffi.so       (cdylib copied next to the module)
 ├── moonproof.swift           (generated bindings — `import moonproof`)
 ├── moonproofFFI.h            (C header for the Swift bridge)
 └── moonproofFFI.modulemap    (Swift modulemap for the C header)
@@ -23,7 +23,7 @@ bindings/swift/
 ## Surface
 
 The full FFI surface is enumerated in
-[`crates/sdk-ffi/README.md`](../../crates/sdk-ffi/README.md).
+[`crates/ffi/README.md`](../../crates/ffi/README.md).
 A few Swift-specific notes:
 
 - Async functions are `async throws` — call them from any

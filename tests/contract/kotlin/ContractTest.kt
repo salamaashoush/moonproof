@@ -36,7 +36,7 @@ private class Reverser : SigningProvider {
 
 private fun counterIrFixturePath(): String =
     System.getenv("MOONPROOF_COUNTER_IR_FIXTURE")
-        ?: "crates/runtime-ir/tests/fixtures/counter.json"
+        ?: "crates/runtime-ir/tests/fixtures/counter.cbor"
 
 private fun runScenario(scenario: JSONObject) {
     val name = scenario.getString("name")

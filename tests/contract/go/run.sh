@@ -33,6 +33,6 @@ EOF
 echo "==> Running Go contract harness"
 cd "$WORK_DIR"
 CGO_CFLAGS="-I$BINDINGS_GO/moonproof" \
-CGO_LDFLAGS="-L$BINDINGS_GO -lmoonproof_sdk_ffi -Wl,-rpath,$BINDINGS_GO" \
+CGO_LDFLAGS="-L$BINDINGS_GO -lmoonproof_ffi -Wl,-rpath,$BINDINGS_GO" \
 MOONPROOF_CONTRACT_SCENARIOS="$REPO_ROOT/tests/contract/scenarios.json" \
 mise exec -- go test -v ./...

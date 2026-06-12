@@ -210,8 +210,9 @@ func TestFacadeWalletRejectsShortKey(t *testing.T) {
 
 func TestFilesystemZkConfigRoot(t *testing.T) {
 	provider := moonproof.ZkConfigProviderFilesystem("/tmp/moonproof-test-fixture")
-	if got := provider.Root(); got != "/tmp/moonproof-test-fixture" {
-		t.Fatalf("Root = %q, want '/tmp/moonproof-test-fixture'", got)
+	got := provider.Root()
+	if got == nil || *got != "/tmp/moonproof-test-fixture" {
+		t.Fatalf("Root = %v, want '/tmp/moonproof-test-fixture'", got)
 	}
 }
 
@@ -242,10 +243,10 @@ func TestBuilderRejectsEmpty(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error from empty builder, got nil")
 	}
-	if !errors.Is(err, moonproof.ErrRuntimeErrorRuntime) {
-		t.Fatalf("expected RuntimeErrorRuntime, got %T: %v", err, err)
+	if !errors.Is(err, moonproof.ErrBuildErrorMissingSlot) {
+		t.Fatalf("expected BuildErrorMissingSlot, got %T: %v", err, err)
 	}
-	if !strings.Contains(err.Error(), "private_state slot is empty") {
-		t.Fatalf("expected message about private_state slot, got: %v", err)
+	if !strings.Contains(err.Error(), "private_state") {
+		t.Fatalf("expected message naming the private_state slot, got: %v", err)
 	}
 }

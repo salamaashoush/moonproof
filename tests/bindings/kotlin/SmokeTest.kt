@@ -158,6 +158,10 @@ private fun testFacadeWalletRejectsShortKey() {
 
 private fun testFilesystemZkConfigRoot() {
     val provider = ZkConfigProvider.filesystem("/tmp/moonproof-test-fixture")
+    assertTrue(
+        "ZkConfigProvider.filesystem round-trips root",
+        provider.root() == "/tmp/moonproof-test-fixture",
+    )
 }
 
 private fun testInMemoryPrivateStateConstructs() {
@@ -187,11 +191,11 @@ private fun testBuilderRejectsEmpty() = runBlocking {
     var caught = false
     try {
         builder.build()
-    } catch (e: uniffi.moonproof.RuntimeException.Runtime) {
+    } catch (e: uniffi.moonproof.BuildException.MissingSlot) {
         caught = true
         assertTrue(
             "Builder error names the missing private_state slot",
-            (e.message ?: "").contains("private_state slot is empty"),
+            e.slot == "private_state",
         )
     } catch (e: Exception) {
         if (e.message?.contains("private_state") == true) caught = true

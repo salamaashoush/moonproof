@@ -21,8 +21,7 @@ members = [
     "crates/test-fixtures",
     "crates/keystore",
     "crates/cli",
-    "crates/sdk-ffi",
-    "crates/runtime-ffi",
+    "crates/ffi",
     "apps/moonproof_wallet/bridge/rust",
     "crates/witness-adapters",
     "crates/simulator",
@@ -59,8 +58,7 @@ moonproof-runtime = { path = "crates/runtime" }
 moonproof-runtime-ir = { path = "crates/runtime-ir" }
 moonproof-contracts = { path = "crates/contracts" }
 moonproof-dapp = { path = "crates/dapp" }
-moonproof-runtime-ffi = { path = "crates/runtime-ffi" }
-moonproof-sdk-ffi = { path = "crates/sdk-ffi" }
+moonproof-ffi = { path = "crates/ffi" }
 moonproof-codegen-core = { path = "crates/codegen-core" }
 moonproof-codegen = { path = "crates/codegen" }
 moonproof-codegen-build = { path = "crates/codegen-build" }
@@ -263,10 +261,10 @@ midnight-storage = { git = "https://github.com/midnightntwrk/midnight-ledger.git
 midnight-onchain-runtime = { git = "https://github.com/midnightntwrk/midnight-ledger.git", branch = "ledger-8", package = "midnight-onchain-runtime" }
 
 # Published Midnight ZK crates (used transitively by midnight-ledger crates)
-midnight-zk-stdlib = "^1.0"
+midnight-zk-stdlib = "^1.2"
 midnight-proofs = "^0.7"
 midnight-curves = "^0.2"
-midnight-circuits = "^6.0"
+midnight-circuits = "^6.2"
 
 # =============================================================================
 # Release profile — size-optimized for distribution.

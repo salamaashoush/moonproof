@@ -1,4 +1,4 @@
-// Composite-build wiring for the moonproof-runtime-ffi Kotlin
+// Composite-build wiring for the moonproof-ffi Kotlin
 // binding. The moonproof repo is private — JitPack / mavenCentral
 // don't apply — so we resolve the binding from a sibling checkout.
 //
@@ -9,6 +9,6 @@ val moonproofHome: String = providers.environmentVariable("MOONPROOF_HOME")
     .orElse(rootProject.projectDir.resolve("../moonproof").absolutePath)
     .get()
 
-includeBuild("$moonproofHome/bindings/runtime-ffi/kotlin")
+includeBuild("$moonproofHome/bindings/ffi/kotlin")
 
 rootProject.name = "{{name}}"

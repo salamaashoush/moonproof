@@ -1,7 +1,7 @@
 //! In-process Ruby emitter — turns a [`TypedContractIR`] into a single
 //! `<name>.rb` source file.
 //!
-//! Generated code depends ONLY on `moonproof_runtime_ffi` (the UniFFI
+//! Generated code depends ONLY on `moonproof-ffi` (the UniFFI
 //! bindgen output of `crates/runtime-ffi`).
 //!
 //! Everything emitted lives inside a `module <Cap> ... end` namespace
@@ -44,7 +44,7 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
     )
     .map_err(render_err)?;
 
-    writeln!(s, "require 'base64'\nrequire 'moonproof_runtime_ffi'\n").map_err(render_err)?;
+    writeln!(s, "require 'base64'\nrequire 'moonproof'\n").map_err(render_err)?;
 
     // ---- module <Cap> opens here; all constants + classes nest inside ----
     writeln!(s, "module {cap}").map_err(render_err)?;
@@ -105,7 +105,7 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
     }
 
     let ctor_args_payload = if ir.constructor.arguments.is_empty() {
-        "MoonproofRuntimeFfi::RuntimeValue.new_null".to_owned()
+        "Moonproof::RuntimeValue.new_null".to_owned()
     } else if ir.constructor.arguments.len() == 1 {
         format!("args.{}", ir.constructor.arguments[0].name)
     } else {
@@ -116,7 +116,7 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
             .map(|a| format!("args.{}", a.name))
             .collect();
         format!(
-            "MoonproofRuntimeFfi::RuntimeValue.new_array(items: [{}])",
+            "Moonproof::RuntimeValue.new_array(items: [{}])",
             names.join(", ")
         )
     };
@@ -133,14 +133,14 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
              def initialize(witnesses)\n      \
                  @witnesses_callback = witnesses\n      \
                  @runtime_ir_cbor_bytes = Base64.decode64(RUNTIME_IR_CBOR_BASE64)\n      \
-                 @executable = MoonproofRuntimeFfi::IrExecutable.from_cbor_slice(@runtime_ir_cbor_bytes, witnesses)\n      \
+                 @executable = Moonproof::IrExecutable.from_cbor_slice(@runtime_ir_cbor_bytes, witnesses)\n      \
                  @ledger_schemas = @executable.ledger_schemas\n      \
                  @circuits = Circuits.new(@executable)\n      \
                  @impure_circuits = @circuits\n      \
                  @provable_circuits = @circuits\n    \
              end\n\n    \
              def initial_state(ctx{ctor_args_param})\n      \
-                 record = MoonproofRuntimeFfi::ConstructorContextRecord.new(\n        \
+                 record = Moonproof::ConstructorContextRecord.new(\n        \
                      initial_private_state: ctx.initial_private_state,\n        \
                      coin_public_key_bytes: ctx.coin_public_key_bytes,\n        \
                      signing_key_bytes: ctx.signing_key_bytes,\n      \
@@ -152,7 +152,7 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
                  )\n    \
              end\n\n    \
              def ledger(state)\n      \
-                 handle = state.is_a?(MoonproofRuntimeFfi::ContractStateHandle) ? state : MoonproofRuntimeFfi::ContractStateHandle.from_bytes_with_schemas(state, @ledger_schemas)"
+                 handle = state.is_a?(Moonproof::ContractStateHandle) ? state : Moonproof::ContractStateHandle.from_bytes_with_schemas(state, @ledger_schemas)"
     )
     .map_err(render_err)?;
 
@@ -228,20 +228,20 @@ fn emit_circuit_dispatcher(
         format!(", {}", parts.join(", "))
     };
     let args_payload = if c.arguments.is_empty() {
-        "MoonproofRuntimeFfi::RuntimeValue.new_null".to_owned()
+        "Moonproof::RuntimeValue.new_null".to_owned()
     } else if c.arguments.len() == 1 {
         c.arguments[0].name.clone()
     } else {
         let names: Vec<String> = c.arguments.iter().map(|a| a.name.clone()).collect();
         format!(
-            "MoonproofRuntimeFfi::RuntimeValue.new_array(items: [{}])",
+            "Moonproof::RuntimeValue.new_array(items: [{}])",
             names.join(", ")
         )
     };
     writeln!(
         s,
         "\n    def {n}(ctx{args_decl})\n      \
-             record = MoonproofRuntimeFfi::CircuitCallContextRecord.new(\n        \
+             record = Moonproof::CircuitCallContextRecord.new(\n        \
                  contract_address_bytes: ctx.contract_address_bytes,\n        \
                  private_state: ctx.private_state,\n        \
                  coin_public_key_bytes: ctx.coin_public_key_bytes,\n        \

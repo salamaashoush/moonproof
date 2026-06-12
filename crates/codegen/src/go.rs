@@ -1,6 +1,6 @@
 //! In-process Go emitter — turns a [`TypedContractIR`] into a single
 //! `<name>.go` source file. Targets the NordSecurity uniffi-bindgen-go
-//! output of `moonproof_runtime_ffi`.
+//! output of `moonproof-ffi`.
 
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
@@ -49,7 +49,7 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
              \"encoding/base64\"\n    \
              \"fmt\"\n    \
              \"math/big\"\n    \
-             runtimeffi \"github.com/salamaashoush/moonproof/bindings/runtime-ffi/go/runtimeffi\"\n\
+             runtimeffi \"github.com/salamaashoush/moonproof/bindings/ffi/go/moonproof\"\n\
          )\n"
     )
     .map_err(render_err)?;

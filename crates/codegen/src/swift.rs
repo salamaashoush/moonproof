@@ -39,7 +39,7 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
 
     writeln!(
         s,
-        "import Foundation\nimport MoonproofRuntimeFfi\n"
+        "import Foundation\nimport Moonproof\n"
     )
     .map_err(render_err)?;
 

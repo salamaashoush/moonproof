@@ -22,9 +22,15 @@ export declare class MoonproofProver {
    * Downloads if not already cached.
    */
   fetchSrs(k: number): Promise<void>
-  /** Returns the circuit size (k) for a Compact ZKIR v2 JSON circuit. */
+  /**
+   * Returns the circuit size (k) for a Compact ZKIR JSON circuit
+   * (v2 or v3 — auto-detected).
+   */
   getCircuitK(zkirJson: string): number
-  /** Get circuit info (k value and row count) from ZKIR JSON. */
+  /**
+   * Get circuit info (k value and row count) from ZKIR JSON
+   * (v2 or v3 — auto-detected).
+   */
   getCircuitInfo(zkirJson: string): CircuitInfo
   /**
    * Generates a zk-SNARK proof using the Midnight binary protocol.
@@ -34,12 +40,15 @@ export declare class MoonproofProver {
    *   If ProvingKeyMaterial is None, built-in key resolution is used
    *   for ZSwap and Dust circuits.
    * @returns Promise<Buffer> - Binary tagged `ProofVersioned`.
+   *
+   * CPU dispatch (rayon pool, num_cpus-bounded semaphore) lives in
+   * [`ProverEngine::prove_preimage`]; this binding awaits directly.
    */
   prove(requestBytes: Buffer): Promise<Buffer>
   /**
    * Check a proof preimage without generating a proof.
    *
-   * @param requestBytes - Binary tagged `(ProofPreimageVersioned, Option<Vec<u8>>)` where
+   * @param requestBytes - Binary tagged `(ProofPreimageVersioned, Option<WrappedIr>)` where
    *   the second element is the tagged IrSource.
    * @returns Promise<Buffer> - Binary tagged `Vec<Option<u64>>` (pi_skips).
    */

@@ -46,20 +46,22 @@ export type RuntimeValue =
 }
 
 export declare class ContractStateHandle {
-  /** Construct from a hex-encoded tagged-serialized `ContractState`. Schema-less. */
+  /**
+   * Construct from a hex-encoded tagged-serialized `ContractState`.
+   * Schema-less — call `fromHexWithSchemas` to bind ledger schemas
+   * needed by `readCellField` / `readMapField` / etc.
+   */
   static fromHex(hexStr: string): ContractStateHandle
   /**
    * Construct from tagged-serialized bytes (the indexer's
-   * `contractAction.state` field after hex-decode). Schema-less —
-   * use `fromBytesWithSchemas` if you intend to call
-   * `readCellField` / `readMapField` / `readSetField` /
-   * `readListField`.
+   * `contractAction.state` field after hex-decode). Schema-less.
    */
   static fromBytes(bytes: Uint8Array): ContractStateHandle
   /**
    * Construct from tagged-serialized bytes plus the executable's
-   * parsed-once ledger schemas. Required for typed `readCellField`
-   * / `readMapField` / `readSetField` / `readListField` dispatch.
+   * parsed-once ledger schemas. Required for typed
+   * `readCellField` / `readMapField` / `readSetField` /
+   * `readListField` dispatch.
    */
   static fromBytesWithSchemas(bytes: Uint8Array, schemas: LedgerSchemas): ContractStateHandle
   /** Hex-encoded variant of `fromBytesWithSchemas`. */
@@ -68,7 +70,8 @@ export declare class ContractStateHandle {
   toBytes(): Uint8Array
   /**
    * Read a `Counter`-storage ledger field at `index`. Always 8-byte
-   * unsigned integer; returns `BigInt`. Schema-independent.
+   * unsigned integer; returns `BigInt`. Schema-independent — works
+   * on schema-less handles too.
    */
   readCounterField(index: number): bigint
   /**
@@ -84,33 +87,34 @@ export declare class ContractStateHandle {
    * bound via `fromBytesWithSchemas`.
    */
   readMapField(index: number): Array<MapEntry>
-  /** Read a `Set<T>`-storage ledger field at `index`. Requires schemas bound. */
+  /**
+   * Read a `Set<T>`-storage ledger field at `index`. Requires
+   * schemas bound via `fromBytesWithSchemas`.
+   */
   readSetField(index: number): Array<RuntimeValue>
-  /** Read a `List<T>`-storage ledger field at `index`. Requires schemas bound. */
+  /**
+   * Read a `List<T>`-storage ledger field at `index`. Requires
+   * schemas bound via `fromBytesWithSchemas`.
+   */
   readListField(index: number): Array<RuntimeValue>
-  /** Read a `MerkleTree<depth, T>`-storage ledger field at `index`. */
+  /**
+   * Read a `MerkleTree<depth, T>`-storage ledger field at `index`.
+   * Schema-independent.
+   */
   readMerkleTreeField(index: number): MerkleTreeSnapshot
   /**
    * Read a `HistoricMerkleTree<depth, T>`-storage ledger field at
-   * `index`.
+   * `index`. Schema-independent.
    */
   readHistoricMerkleTreeField(index: number): HistoricMerkleTreeSnapshot
   /**
    * Untyped read — returns the inline `StateValue` at `index`
    * reified as a `RuntimeValue` via the descriptor walker. Useful
    * for tooling / introspection where the caller passes the
-   * descriptor JSON externally.
+   * descriptor JSON externally. Independent of bound schemas.
    */
   projectFieldAsRuntimeValue(index: number, descriptorJson: string): RuntimeValue
 }
-
-/**
- * Opaque handle around the executable's parsed-once
- * `Vec<LedgerFieldSchema>`. JS code only passes it through —
- * `ContractStateHandle.fromBytesWithSchemas` consumes it, no
- * JS-side introspection required.
- */
-export declare class LedgerSchemas {}
 
 export declare class IrExecutable {
   /**
@@ -160,6 +164,16 @@ export declare class IrExecutable {
    * argument signature.
    */
   executeCircuit(circuitName: string, ctx: NapiCircuitCallContext, contractStateBytes: Uint8Array, args: RuntimeValue): Promise<NapiExecuteCircuitResult>
+}
+
+/**
+ * Opaque handle around the executable's parsed-once
+ * `Vec<LedgerFieldSchema>`. JS code only passes it through —
+ * `ContractStateHandle.fromBytesWithSchemas` consumes it, no
+ * JS-side introspection required.
+ */
+export declare class LedgerSchemas {
+
 }
 
 export declare class RuntimeIrHandle {

@@ -1,0 +1,26 @@
+{
+  "name": "@moonproof/node-indexer-darwin-arm64",
+  "version": "0.1.0",
+  "cpu": [
+    "arm64"
+  ],
+  "main": "moonproof-node-indexer.darwin-arm64.node",
+  "files": [
+    "moonproof-node-indexer.darwin-arm64.node"
+  ],
+  "description": "Native NAPI-RS bindings for moonproof-indexer-client — Midnight indexer GraphQL queries",
+  "keywords": [
+    "napi-rs",
+    "midnight",
+    "moonproof",
+    "indexer",
+    "graphql"
+  ],
+  "license": "MIT",
+  "engines": {
+    "node": ">= 18"
+  },
+  "os": [
+    "darwin"
+  ]
+}
