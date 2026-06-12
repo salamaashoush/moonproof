@@ -11,23 +11,19 @@
 
 use std::fmt::Write as _;
 
-use base64::Engine as _;
-use moonproof_codegen_core::TypedContractIR;
+use moonproof_codegen_core::{BindingModel, CircuitModel, PayloadShape, TypedContractIR};
 use moonproof_runtime_ir::ir::Storage;
 
-use crate::{pascal_case, EmittedContract, RenderError};
+use crate::{EmittedContract, RenderError};
 
 const LANG: &str = "ruby";
 
 pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
-    let name = &typed.contract_name;
-    let cap = pascal_case(name);
-    let ir = typed.runtime_ir.as_ref();
-
-    let mut cbor_buf = Vec::with_capacity(2048);
-    ciborium::ser::into_writer(&ir, &mut cbor_buf)
-        .map_err(|e| RenderError::new(LANG, format!("CBOR serialize: {e}")))?;
-    let cbor_b64 = base64::engine::general_purpose::STANDARD.encode(&cbor_buf);
+    let model = BindingModel::build(typed)
+        .map_err(|e| RenderError::new(LANG, e.to_string()))?;
+    let name = &model.meta.name;
+    let cap = &model.meta.pascal;
+    let cbor_b64 = &model.meta.cbor_base64;
 
     let mut s = String::new();
 
@@ -37,10 +33,10 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
          # language: {lv}, runtime: {rv}, schema: v{sv}\n\
          # Do not edit by hand. Re-run `moonproof codegen --lang ruby`.",
         ver = env!("CARGO_PKG_VERSION"),
-        cv = ir.compiler_version,
-        lv = ir.language_version,
-        rv = ir.runtime_version,
-        sv = ir.schema_version,
+        cv = model.meta.compiler_version,
+        lv = model.meta.language_version,
+        rv = model.meta.runtime_version,
+        sv = model.meta.schema_version,
     )
     .map_err(render_err)?;
 
@@ -86,11 +82,11 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
     )
     .map_err(render_err)?;
 
-    let provable_list = ir
-        .circuits
+    let provable_list = model
+        .meta
+        .provable_circuits
         .iter()
-        .filter(|c| c.exported && c.proof)
-        .map(|c| format!("'{}'", c.name))
+        .map(|c| format!("'{c}'"))
         .collect::<Vec<_>>()
         .join(", ");
 
@@ -98,8 +94,8 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
     writeln!(s, "  PROVABLE_CIRCUITS = [{provable_list}].freeze").map_err(render_err)?;
 
     writeln!(s, "  VERIFIER_KEY_DIGESTS = {{").map_err(render_err)?;
-    for (k, v) in &typed.manifest.verifier_keys {
-        writeln!(s, "    '{k}' => '{}',", v.sha256).map_err(render_err)?;
+    for (k, v) in &model.meta.verifier_key_digests {
+        writeln!(s, "    '{k}' => '{v}',").map_err(render_err)?;
     }
     writeln!(s, "  }}.freeze").map_err(render_err)?;
 
@@ -109,11 +105,11 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
     )
     .map_err(render_err)?;
 
-    if ir.constructor.arguments.is_empty() {
+    if model.constructor.arguments.is_empty() {
         writeln!(s, "  Args = Struct.new(:_unused, keyword_init: true)\n").map_err(render_err)?;
     } else {
         writeln!(s, "  Args = Struct.new(").map_err(render_err)?;
-        let parts: Vec<String> = ir
+        let parts: Vec<String> = model
             .constructor
             .arguments
             .iter()
@@ -133,31 +129,23 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
     .map_err(render_err)?;
 
     writeln!(s, "  Ledger = Struct.new(").map_err(render_err)?;
-    if ir.ledger.is_empty() {
+    if model.ledger.is_empty() {
         writeln!(s, "    :_unused, keyword_init: true\n  )\n").map_err(render_err)?;
     } else {
-        let parts: Vec<String> = ir.ledger.iter().map(|f| format!("    :{}", f.name)).collect();
+        let parts: Vec<String> = model.ledger.iter().map(|f| format!("    :{}", f.name)).collect();
         writeln!(s, "{},", parts.join(",\n")).map_err(render_err)?;
         writeln!(s, "    keyword_init: true\n  )\n").map_err(render_err)?;
     }
 
-    let ctor_args_payload = if ir.constructor.arguments.is_empty() {
-        "Moonproof::RuntimeValue::NULL.new".to_owned()
-    } else if ir.constructor.arguments.len() == 1 {
-        format!("args.{}", ir.constructor.arguments[0].name)
-    } else {
-        let names: Vec<String> = ir
-            .constructor
-            .arguments
-            .iter()
-            .map(|a| format!("args.{}", a.name))
-            .collect();
-        format!(
-            "Moonproof::RuntimeValue::ARRAY.new([{}])",
-            names.join(", ")
-        )
+    let ctor_args_payload = match &model.constructor.payload {
+        PayloadShape::Null => "Moonproof::RuntimeValue::NULL.new".to_owned(),
+        PayloadShape::Single(n) => format!("args.{n}"),
+        PayloadShape::Array(names) => {
+            let parts: Vec<String> = names.iter().map(|n| format!("args.{n}")).collect();
+            format!("Moonproof::RuntimeValue::ARRAY.new([{}])", parts.join(", "))
+        }
     };
-    let ctor_args_param = if ir.constructor.arguments.is_empty() {
+    let ctor_args_param = if model.constructor.arguments.is_empty() {
         ""
     } else {
         ", args"
@@ -193,11 +181,11 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
     )
     .map_err(render_err)?;
 
-    if ir.ledger.is_empty() {
+    if model.ledger.is_empty() {
         writeln!(s, "      Ledger.new\n    end\n  end\n").map_err(render_err)?;
     } else {
         writeln!(s, "      Ledger.new(").map_err(render_err)?;
-        for (idx, f) in ir.ledger.iter().enumerate() {
+        for (idx, f) in model.ledger.iter().enumerate() {
             let n = &f.name;
             let line = match &f.storage {
                 Storage::Counter => format!(
@@ -236,8 +224,8 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
     )
     .map_err(render_err)?;
 
-    for c in ir.circuits.iter().filter(|c| c.exported && c.proof) {
-        emit_circuit_dispatcher(&mut s, c, &cap)?;
+    for c in &model.circuits {
+        emit_circuit_dispatcher(&mut s, c, cap)?;
     }
     writeln!(s, "  end\n").map_err(render_err)?;
 
@@ -256,7 +244,7 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
 
 fn emit_circuit_dispatcher(
     s: &mut String,
-    c: &moonproof_runtime_ir::ir::CircuitBody,
+    c: &CircuitModel<'_>,
     cap: &str,
 ) -> Result<(), RenderError> {
     let args_decl = if c.arguments.is_empty() {
@@ -265,16 +253,13 @@ fn emit_circuit_dispatcher(
         let parts: Vec<String> = c.arguments.iter().map(|a| a.name.clone()).collect();
         format!(", {}", parts.join(", "))
     };
-    let args_payload = if c.arguments.is_empty() {
-        "Moonproof::RuntimeValue::NULL.new".to_owned()
-    } else if c.arguments.len() == 1 {
-        c.arguments[0].name.clone()
-    } else {
-        let names: Vec<String> = c.arguments.iter().map(|a| a.name.clone()).collect();
-        format!(
+    let args_payload = match &c.payload {
+        PayloadShape::Null => "Moonproof::RuntimeValue::NULL.new".to_owned(),
+        PayloadShape::Single(n) => (*n).to_owned(),
+        PayloadShape::Array(names) => format!(
             "Moonproof::RuntimeValue::ARRAY.new([{}])",
             names.join(", ")
-        )
+        ),
     };
     writeln!(
         s,

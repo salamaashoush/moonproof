@@ -5314,6 +5314,8 @@ dependencies = [
 name = "moonproof-codegen-core"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
+ "ciborium",
  "ethnum",
  "hex",
  "indexmap",

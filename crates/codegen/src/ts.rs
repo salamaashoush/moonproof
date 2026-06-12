@@ -21,15 +21,13 @@
 //!   richer compact-runtime types built by helpers; users moving from
 //!   upstream wrap once.
 
-use std::collections::BTreeSet;
 use std::fmt::Write as _;
 
-use base64::Engine as _;
-use moonproof_codegen_core::TypedContractIR;
+use moonproof_codegen_core::{BindingModel, CircuitModel, PayloadShape, TypedContractIR};
 use moonproof_runtime_ir::ir::{RuntimeIr, Storage, TypeDescriptor};
 use thiserror::Error;
 
-use crate::{pascal_case, EmittedContract};
+use crate::EmittedContract;
 
 #[derive(Debug, Error)]
 pub enum TsEmitError {
@@ -42,19 +40,13 @@ pub enum TsEmitError {
 pub type Result<T> = std::result::Result<T, TsEmitError>;
 
 pub fn emit(typed: &TypedContractIR) -> Result<EmittedContract> {
-    let name = &typed.contract_name;
-    let cap = pascal_case(name);
-    let ir = typed.runtime_ir.as_ref();
-
-    // Re-serialize the parsed IR back into CBOR. Inlined as base64 in
-    // the generated TS so a single file is enough to bootstrap the
-    // contract — same shape as the Rust emit's `include_bytes!(...)`
-    // sibling, but without requiring bundler config to import binary
-    // assets.
-    let mut cbor_buf = Vec::with_capacity(2048);
-    ciborium::ser::into_writer(&ir, &mut cbor_buf)
-        .map_err(|e| TsEmitError::Serialize(e.to_string()))?;
-    let cbor_b64 = base64::engine::general_purpose::STANDARD.encode(&cbor_buf);
+    let model = BindingModel::build(typed)
+        .map_err(|e| TsEmitError::Render(e.to_string()))?;
+    let name = &model.meta.name;
+    let cap = &model.meta.pascal;
+    // CBOR is inlined as base64 in the generated TS so a single file
+    // is enough to bootstrap the contract.
+    let cbor_b64 = &model.meta.cbor_base64;
 
     let mut s = String::new();
 
@@ -69,10 +61,10 @@ pub fn emit(typed: &TypedContractIR) -> Result<EmittedContract> {
          // Do not edit by hand. Re-run `moonproof codegen --lang ts`\n\
          // after compactc.",
         ver = env!("CARGO_PKG_VERSION"),
-        cv = ir.compiler_version,
-        lv = ir.language_version,
-        rv = ir.runtime_version,
-        sv = ir.schema_version,
+        cv = model.meta.compiler_version,
+        lv = model.meta.language_version,
+        rv = model.meta.runtime_version,
+        sv = model.meta.schema_version,
     )
     .map_err(render_err)?;
 
@@ -102,11 +94,11 @@ pub fn emit(typed: &TypedContractIR) -> Result<EmittedContract> {
     .map_err(render_err)?;
 
     // ----- module-level constants -----
-    let provable_names: Vec<&str> = ir
-        .circuits
+    let provable_names: Vec<&str> = model
+        .meta
+        .provable_circuits
         .iter()
-        .filter(|c| c.exported && c.proof)
-        .map(|c| c.name.as_str())
+        .map(String::as_str)
         .collect();
     let provable_list = provable_names
         .iter()
@@ -120,25 +112,9 @@ pub fn emit(typed: &TypedContractIR) -> Result<EmittedContract> {
     // `PROVABLE_CIRCUITS` / etc. — caller does `Counter.CONTRACT_NAME`.
 
     // ----- nominal types (struct / enum) -----
-    let mut seen: BTreeSet<String> = BTreeSet::new();
     let mut decls = String::new();
-    for desc in ir.descriptors.values() {
-        emit_nominal(desc, &mut seen, &mut decls);
-    }
-    for c in &ir.circuits {
-        for a in &c.arguments {
-            emit_nominal(&a.arg_type, &mut seen, &mut decls);
-        }
-        emit_nominal(&c.result_type, &mut seen, &mut decls);
-    }
-    for w in &ir.witnesses {
-        for a in &w.arguments {
-            emit_nominal(&a.arg_type, &mut seen, &mut decls);
-        }
-        emit_nominal(&w.result_type, &mut seen, &mut decls);
-    }
-    for a in &ir.constructor.arguments {
-        emit_nominal(&a.arg_type, &mut seen, &mut decls);
+    for desc in &model.nominals {
+        render_nominal(desc, &mut decls);
     }
     if !decls.is_empty() {
         s.push_str(&decls);
@@ -146,11 +122,11 @@ pub fn emit(typed: &TypedContractIR) -> Result<EmittedContract> {
     }
 
     // ----- args interface -----
-    if ir.constructor.arguments.is_empty() {
+    if model.constructor.arguments.is_empty() {
         writeln!(s, "export type {cap}Args = Record<string, never>;").map_err(render_err)?;
     } else {
         writeln!(s, "export interface {cap}Args {{").map_err(render_err)?;
-        for a in &ir.constructor.arguments {
+        for a in model.constructor.arguments {
             writeln!(s, "  {}: {};", a.name, descriptor_ts(&a.arg_type))
                 .map_err(render_err)?;
         }
@@ -160,11 +136,11 @@ pub fn emit(typed: &TypedContractIR) -> Result<EmittedContract> {
 
     // ----- Witnesses<PS> alias -----
     // Upstream signature: `<witnessName>(privateState: PS, ...args): [PS, R]`
-    if ir.witnesses.is_empty() {
+    if model.witnesses.is_empty() {
         writeln!(s, "export type Witnesses<PS> = Record<string, never>;").map_err(render_err)?;
     } else {
         writeln!(s, "export type Witnesses<PS> = {{").map_err(render_err)?;
-        for w in &ir.witnesses {
+        for w in model.witnesses {
             let mut params = vec!["privateState: PS".to_owned()];
             for a in &w.arguments {
                 params.push(format!("{}: {}", a.name, descriptor_ts(&a.arg_type)));
@@ -184,7 +160,7 @@ pub fn emit(typed: &TypedContractIR) -> Result<EmittedContract> {
 
     // ----- Ledger alias -----
     writeln!(s, "export type Ledger = {{").map_err(render_err)?;
-    for f in &ir.ledger {
+    for f in model.ledger {
         let (ty, _) = ledger_field_ts(&f.storage)?;
         writeln!(s, "  readonly {n}: {ty};", n = f.name).map_err(render_err)?;
     }
@@ -243,7 +219,7 @@ pub fn emit(typed: &TypedContractIR) -> Result<EmittedContract> {
             .map_err(render_err)?;
     } else {
         writeln!(s, "export type ImpureCircuits<PS> = {{").map_err(render_err)?;
-        for c in ir.circuits.iter().filter(|c| c.exported && c.proof) {
+        for c in &model.circuits {
             let params = circuit_method_params(&c.arguments);
             writeln!(
                 s,
@@ -262,8 +238,8 @@ pub fn emit(typed: &TypedContractIR) -> Result<EmittedContract> {
 
     // ----- per-contract class (`<Cap>`) -----
     let mut vk_lines = String::new();
-    for (k, v) in &typed.manifest.verifier_keys {
-        let _ = writeln!(vk_lines, "    {k}: \"{}\",", v.sha256);
+    for (k, v) in &model.meta.verifier_key_digests {
+        let _ = writeln!(vk_lines, "    {k}: \"{v}\",");
     }
     writeln!(
         s,
@@ -331,7 +307,7 @@ pub fn emit(typed: &TypedContractIR) -> Result<EmittedContract> {
 
     // circuits dispatcher
     writeln!(s, "    this.circuits = {{").map_err(render_err)?;
-    for c in ir.circuits.iter().filter(|c| c.exported && c.proof) {
+    for c in &model.circuits {
         emit_circuit_dispatcher(&mut s, c)?;
     }
     writeln!(s, "    }};").map_err(render_err)?;
@@ -343,25 +319,20 @@ pub fn emit(typed: &TypedContractIR) -> Result<EmittedContract> {
     writeln!(
         s,
         "  async initialState(constructorContext: ConstructorContext<PS>{ctor_args}): Promise<ConstructorResult<PS>> {{",
-        ctor_args = if ir.constructor.arguments.is_empty() {
+        ctor_args = if model.constructor.arguments.is_empty() {
             String::new()
         } else {
             format!(", args: {cap}Args")
         },
     )
     .map_err(render_err)?;
-    let ctor_args_payload = if ir.constructor.arguments.is_empty() {
-        "null".to_owned()
-    } else if ir.constructor.arguments.len() == 1 {
-        format!("args.{}", ir.constructor.arguments[0].name)
-    } else {
-        let names: Vec<String> = ir
-            .constructor
-            .arguments
-            .iter()
-            .map(|a| format!("args.{}", a.name))
-            .collect();
-        format!("[{}]", names.join(", "))
+    let ctor_args_payload = match &model.constructor.payload {
+        PayloadShape::Null => "null".to_owned(),
+        PayloadShape::Single(n) => format!("args.{n}"),
+        PayloadShape::Array(names) => {
+            let parts: Vec<String> = names.iter().map(|n| format!("args.{n}")).collect();
+            format!("[{}]", parts.join(", "))
+        }
     };
     writeln!(
         s,
@@ -390,7 +361,7 @@ pub fn emit(typed: &TypedContractIR) -> Result<EmittedContract> {
            return {{"
     )
     .map_err(render_err)?;
-    for (idx, f) in ir.ledger.iter().enumerate() {
+    for (idx, f) in model.ledger.iter().enumerate() {
         emit_ledger_field_getter(&mut s, idx, f)?;
     }
     writeln!(s, "    }};\n  }}\n").map_err(render_err)?;
@@ -453,7 +424,7 @@ fn circuit_method_params(args: &[moonproof_runtime_ir::ir::Argument]) -> String 
     }
 }
 
-fn emit_circuit_dispatcher(s: &mut String, c: &moonproof_runtime_ir::ir::CircuitBody) -> Result<()> {
+fn emit_circuit_dispatcher(s: &mut String, c: &CircuitModel<'_>) -> Result<()> {
     let args_decl = if c.arguments.is_empty() {
         String::new()
     } else {
@@ -464,13 +435,10 @@ fn emit_circuit_dispatcher(s: &mut String, c: &moonproof_runtime_ir::ir::Circuit
             .collect();
         format!(", {}", parts.join(", "))
     };
-    let args_payload = if c.arguments.is_empty() {
-        "null".to_owned()
-    } else if c.arguments.len() == 1 {
-        c.arguments[0].name.clone()
-    } else {
-        let names: Vec<String> = c.arguments.iter().map(|a| a.name.clone()).collect();
-        format!("[{}]", names.join(", "))
+    let args_payload = match &c.payload {
+        PayloadShape::Null => "null".to_owned(),
+        PayloadShape::Single(n) => (*n).to_owned(),
+        PayloadShape::Array(names) => format!("[{}]", names.join(", ")),
     };
     writeln!(
         s,
@@ -596,15 +564,11 @@ pub(crate) fn descriptor_ts(d: &TypeDescriptor) -> String {
     }
 }
 
-fn emit_nominal(d: &TypeDescriptor, seen: &mut BTreeSet<String>, out: &mut String) {
+/// Render one nominal type. Collection order / dedup / recursion is
+/// the model's job ([`BindingModel::nominals`]).
+fn render_nominal(d: &TypeDescriptor, out: &mut String) {
     match d {
         TypeDescriptor::Struct { name, elements } => {
-            if !seen.insert(name.clone()) {
-                return;
-            }
-            for f in elements {
-                emit_nominal(&f.field_type, seen, out);
-            }
             let _ = writeln!(out, "export interface {name} {{");
             for f in elements {
                 let _ = writeln!(out, "  {}: {};", f.name, descriptor_ts(&f.field_type));
@@ -612,30 +576,11 @@ fn emit_nominal(d: &TypeDescriptor, seen: &mut BTreeSet<String>, out: &mut Strin
             let _ = writeln!(out, "}}\n");
         }
         TypeDescriptor::Enum { name, elements } => {
-            if !seen.insert(name.clone()) {
-                return;
-            }
             let _ = writeln!(out, "export type {name} =");
             for v in elements {
                 let _ = writeln!(out, "  | \"{v}\"");
             }
             let _ = writeln!(out, ";\n");
-        }
-        TypeDescriptor::Alias { of, .. } => emit_nominal(of, seen, out),
-        TypeDescriptor::Cell { of }
-        | TypeDescriptor::Set { of }
-        | TypeDescriptor::List { of }
-        | TypeDescriptor::MerkleTree { of, .. }
-        | TypeDescriptor::HistoricMerkleTree { of, .. } => emit_nominal(of, seen, out),
-        TypeDescriptor::Vector { elt_type, .. } => emit_nominal(elt_type, seen, out),
-        TypeDescriptor::Tuple { types } => {
-            for t in types {
-                emit_nominal(t, seen, out);
-            }
-        }
-        TypeDescriptor::Map { key, value } => {
-            emit_nominal(key, seen, out);
-            emit_nominal(value, seen, out);
         }
         _ => {}
     }

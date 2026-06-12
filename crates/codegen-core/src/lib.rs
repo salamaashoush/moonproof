@@ -24,7 +24,9 @@ pub mod types;
 pub use error::{CodegenError, Result};
 pub use ir::TypedContractIR;
 pub use load::{load_typed_contract_ir, load_typed_contract_ir_from_bytes};
+pub mod model;
 pub use manifest::{ContentAddressedManifest, ManifestEntry};
+pub use model::{BindingModel, CircuitModel, ConstructorModel, ContractMeta, PayloadShape};
 pub use types::{
     host_leaves, safe_ident, BindingKind, HostLeafTable, NominalDecl, NominalField, Resolver,
     RustBinding, TypesTable,

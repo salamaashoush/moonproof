@@ -11,6 +11,8 @@ description = "Loads runtime-ir.cbor, runs a type-mapping table over every TypeD
 workspace = true
 
 [dependencies]
+ciborium = "0.2"
+base64.workspace = true
 moonproof-runtime-ir = { workspace = true }
 ethnum     = { workspace = true }
 serde      = { workspace = true }

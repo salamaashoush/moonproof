@@ -1,0 +1,242 @@
+//! Language-neutral binding model — the single place where structural
+//! emit decisions are made.
+//!
+//! [`BindingModel`] pre-computes everything the facade emitters in
+//! `moonproof-codegen` previously re-derived per language: nominal
+//! type collection (deduped, children-before-parent, deterministic
+//! order), circuit/constructor argument payload shapes, ledger field
+//! kinds, and contract metadata (name case forms, embedded CBOR,
+//! verifier-key digests, version strings). Printers consume the model
+//! and supply syntax only; leaf type spellings come from the
+//! `[host.<lang>]` tables in `data/types.toml`.
+//!
+//! Type shapes stay as borrowed [`TypeDescriptor`]s — the descriptor
+//! is already a stable, behavior-free data model; re-encoding it
+//! would only add a drift surface.
+
+use std::collections::BTreeSet;
+
+use moonproof_runtime_ir::ir::{Argument, LedgerField, TypeDescriptor, Witness};
+
+use crate::error::{CodegenError, Result};
+use crate::ir::TypedContractIR;
+
+/// Everything a facade printer needs, pre-decided.
+pub struct BindingModel<'a> {
+    pub meta: ContractMeta,
+    /// Nominal types (`Struct` / `Enum` descriptors) in emit order:
+    /// deduped by name, children before parents, IR declaration order
+    /// otherwise. `Alias` is transparent — every emitter renders the
+    /// aliased shape under the alias name at use sites only.
+    pub nominals: Vec<&'a TypeDescriptor>,
+    /// Exported provable circuits, in IR order.
+    pub circuits: Vec<CircuitModel<'a>>,
+    pub constructor: ConstructorModel<'a>,
+    pub witnesses: &'a [Witness],
+    pub ledger: &'a [LedgerField],
+}
+
+pub struct ContractMeta {
+    /// Raw contract name as compactc knows it (`counter`).
+    pub name: String,
+    /// PascalCase form (`Counter`).
+    pub pascal: String,
+    /// The full `runtime-ir.cbor`, base64-encoded for embedding.
+    pub cbor_base64: String,
+    /// Raw CBOR bytes (for emitters that ship a side file).
+    pub cbor: Vec<u8>,
+    /// `(circuit name, sha256 hex)` pairs, manifest order.
+    pub verifier_key_digests: Vec<(String, String)>,
+    /// Names of exported provable circuits, IR order.
+    pub provable_circuits: Vec<String>,
+    pub compiler_version: String,
+    pub language_version: String,
+    pub runtime_version: String,
+    pub schema_version: u32,
+}
+
+pub struct CircuitModel<'a> {
+    pub name: &'a str,
+    pub arguments: &'a [Argument],
+    pub result_type: &'a TypeDescriptor,
+    /// How the typed arguments lower into the single `RuntimeValue`
+    /// args payload of `execute_circuit`.
+    pub payload: PayloadShape<'a>,
+}
+
+pub struct ConstructorModel<'a> {
+    pub arguments: &'a [Argument],
+    pub payload: PayloadShape<'a>,
+}
+
+/// Shape of the `RuntimeValue` argument payload.
+pub enum PayloadShape<'a> {
+    /// No declared arguments — pass the language's `RuntimeValue` null.
+    Null,
+    /// Exactly one argument — pass it bare.
+    Single(&'a str),
+    /// Two or more — wrap in a `RuntimeValue` array, this order.
+    Array(Vec<&'a str>),
+}
+
+impl<'a> BindingModel<'a> {
+    pub fn build(typed: &'a TypedContractIR) -> Result<Self> {
+        let ir = typed.runtime_ir.as_ref();
+
+        let mut cbor = Vec::with_capacity(2048);
+        ciborium::ser::into_writer(&ir, &mut cbor)
+            .map_err(|e| CodegenError::Other(format!("CBOR serialize: {e}")))?;
+        let cbor_base64 = base64_encode(&cbor);
+
+        let provable_circuits: Vec<String> = ir
+            .circuits
+            .iter()
+            .filter(|c| c.exported && c.proof)
+            .map(|c| c.name.clone())
+            .collect();
+
+        let verifier_key_digests = typed
+            .manifest
+            .verifier_keys
+            .iter()
+            .map(|(k, e)| (k.clone(), e.sha256.clone()))
+            .collect();
+
+        let meta = ContractMeta {
+            name: typed.contract_name.clone(),
+            pascal: pascal_case(&typed.contract_name),
+            cbor_base64,
+            cbor,
+            verifier_key_digests,
+            provable_circuits,
+            compiler_version: ir.compiler_version.clone(),
+            language_version: ir.language_version.clone(),
+            runtime_version: ir.runtime_version.clone(),
+            schema_version: ir.schema_version,
+        };
+
+        // Nominal collection mirrors the historical emitter walk
+        // byte-for-byte: descriptors map first, then circuit
+        // args + results, then witness args + results, then
+        // constructor args; within one descriptor children come
+        // before parents; first occurrence wins.
+        let mut seen = BTreeSet::new();
+        let mut nominals = Vec::new();
+        for d in ir.descriptors.values() {
+            collect_nominals(d, &mut seen, &mut nominals);
+        }
+        for c in &ir.circuits {
+            for a in &c.arguments {
+                collect_nominals(&a.arg_type, &mut seen, &mut nominals);
+            }
+            collect_nominals(&c.result_type, &mut seen, &mut nominals);
+        }
+        for w in &ir.witnesses {
+            for a in &w.arguments {
+                collect_nominals(&a.arg_type, &mut seen, &mut nominals);
+            }
+            collect_nominals(&w.result_type, &mut seen, &mut nominals);
+        }
+        for a in &ir.constructor.arguments {
+            collect_nominals(&a.arg_type, &mut seen, &mut nominals);
+        }
+
+        let circuits = ir
+            .circuits
+            .iter()
+            .filter(|c| c.exported && c.proof)
+            .map(|c| CircuitModel {
+                name: &c.name,
+                arguments: &c.arguments,
+                result_type: &c.result_type,
+                payload: payload_shape(&c.arguments),
+            })
+            .collect();
+
+        let constructor = ConstructorModel {
+            arguments: &ir.constructor.arguments,
+            payload: payload_shape(&ir.constructor.arguments),
+        };
+
+        Ok(Self {
+            meta,
+            nominals,
+            circuits,
+            constructor,
+            witnesses: &ir.witnesses,
+            ledger: &ir.ledger,
+        })
+    }
+}
+
+fn payload_shape(args: &[Argument]) -> PayloadShape<'_> {
+    match args {
+        [] => PayloadShape::Null,
+        [one] => PayloadShape::Single(&one.name),
+        many => PayloadShape::Array(many.iter().map(|a| a.name.as_str()).collect()),
+    }
+}
+
+fn collect_nominals<'a>(
+    d: &'a TypeDescriptor,
+    seen: &mut BTreeSet<String>,
+    out: &mut Vec<&'a TypeDescriptor>,
+) {
+    match d {
+        TypeDescriptor::Struct { name, elements } => {
+            if !seen.insert(name.clone()) {
+                return;
+            }
+            for f in elements {
+                collect_nominals(&f.field_type, seen, out);
+            }
+            out.push(d);
+        }
+        TypeDescriptor::Enum { name, .. } => {
+            if !seen.insert(name.clone()) {
+                return;
+            }
+            out.push(d);
+        }
+        TypeDescriptor::Alias { of, .. } => collect_nominals(of, seen, out),
+        TypeDescriptor::Cell { of }
+        | TypeDescriptor::Set { of }
+        | TypeDescriptor::List { of }
+        | TypeDescriptor::MerkleTree { of, .. }
+        | TypeDescriptor::HistoricMerkleTree { of, .. } => collect_nominals(of, seen, out),
+        TypeDescriptor::Vector { elt_type, .. } => collect_nominals(elt_type, seen, out),
+        TypeDescriptor::Tuple { types } => {
+            for t in types {
+                collect_nominals(t, seen, out);
+            }
+        }
+        TypeDescriptor::Map { key, value } => {
+            collect_nominals(key, seen, out);
+            collect_nominals(value, seen, out);
+        }
+        _ => {}
+    }
+}
+
+/// Identical semantics to `moonproof_codegen::pascal_case` — the
+/// emitters' historical casing.
+pub fn pascal_case(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut up = true;
+    for ch in s.chars() {
+        if ch == '_' || ch == '-' || ch.is_whitespace() {
+            up = true;
+        } else if up {
+            out.extend(ch.to_uppercase());
+            up = false;
+        } else {
+            out.push(ch);
+        }
+    }
+    out
+}
+
+fn base64_encode(bytes: &[u8]) -> String {
+    use base64::Engine as _;
+    base64::engine::general_purpose::STANDARD.encode(bytes)
+}

@@ -2,11 +2,9 @@
 //! `<Name>.cs` source file. Targets the NordSecurity uniffi-bindgen-cs
 //! output of `moonproof-ffi`.
 
-use std::collections::BTreeSet;
 use std::fmt::Write as _;
 
-use base64::Engine as _;
-use moonproof_codegen_core::TypedContractIR;
+use moonproof_codegen_core::{BindingModel, CircuitModel, PayloadShape, TypedContractIR};
 use moonproof_runtime_ir::ir::{Storage, TypeDescriptor};
 
 use crate::{pascal_case, EmittedContract, RenderError};
@@ -24,12 +22,9 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
     } else {
         pascal_case(&typed.project_name)
     };
-    let ir = typed.runtime_ir.as_ref();
-
-    let mut cbor_buf = Vec::with_capacity(2048);
-    ciborium::ser::into_writer(&ir, &mut cbor_buf)
-        .map_err(|e| RenderError::new(LANG, format!("CBOR serialize: {e}")))?;
-    let cbor_b64 = base64::engine::general_purpose::STANDARD.encode(&cbor_buf);
+    let model = BindingModel::build(typed)
+        .map_err(|e| RenderError::new(LANG, e.to_string()))?;
+    let cbor_b64 = &model.meta.cbor_base64;
 
     let mut s = String::new();
 
@@ -39,10 +34,10 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
          // language: {lv}, runtime: {rv}, schema: v{sv}\n\
          // Do not edit by hand. Re-run `moonproof codegen --lang csharp`.",
         ver = env!("CARGO_PKG_VERSION"),
-        cv = ir.compiler_version,
-        lv = ir.language_version,
-        rv = ir.runtime_version,
-        sv = ir.schema_version,
+        cv = model.meta.compiler_version,
+        lv = model.meta.language_version,
+        rv = model.meta.runtime_version,
+        sv = model.meta.schema_version,
     )
     .map_err(render_err)?;
 
@@ -56,27 +51,28 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
     )
     .map_err(render_err)?;
 
-    let provable_list = ir
-        .circuits
+    let provable_list = model
+        .meta
+        .provable_circuits
         .iter()
-        .filter(|c| c.exported && c.proof)
-        .map(|c| format!("\"{}\"", c.name))
+        .map(|c| format!("\"{c}\""))
         .collect::<Vec<_>>()
         .join(", ");
 
-    let mut seen: BTreeSet<String> = BTreeSet::new();
     let mut decls = String::new();
-    walk_descriptors(ir, &mut seen, &mut decls);
+    for desc in &model.nominals {
+        render_nominal(desc, &mut decls);
+    }
     if !decls.is_empty() {
         s.push_str(&decls);
         s.push('\n');
     }
 
-    if ir.constructor.arguments.is_empty() {
+    if model.constructor.arguments.is_empty() {
         writeln!(s, "public sealed record {cap}Args();\n").map_err(render_err)?;
     } else {
         writeln!(s, "public sealed record {cap}Args(").map_err(render_err)?;
-        let parts: Vec<String> = ir
+        let parts: Vec<String> = model
             .constructor
             .arguments
             .iter()
@@ -110,7 +106,7 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
     .map_err(render_err)?;
 
     writeln!(s, "public sealed class {cap}Ledger {{").map_err(render_err)?;
-    for f in &ir.ledger {
+    for f in model.ledger {
         let ty = ledger_field_cs(&f.storage)?;
         writeln!(
             s,
@@ -121,30 +117,25 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
     }
     writeln!(s, "}}\n").map_err(render_err)?;
 
-    let ctor_args_decl = if ir.constructor.arguments.is_empty() {
+    let ctor_args_decl = if model.constructor.arguments.is_empty() {
         String::new()
     } else {
         format!(", {cap}Args args")
     };
-    let ctor_args_payload = if ir.constructor.arguments.is_empty() {
-        "new RuntimeValue.Null()".to_owned()
-    } else if ir.constructor.arguments.len() == 1 {
-        format!("args.{}", pascal(&ir.constructor.arguments[0].name))
-    } else {
-        let names: Vec<String> = ir
-            .constructor
-            .arguments
-            .iter()
-            .map(|a| format!("args.{}", pascal(&a.name)))
-            .collect();
-        format!("RuntimeValue.Array(new[] {{ {} }})", names.join(", "))
+    let ctor_args_payload = match &model.constructor.payload {
+        PayloadShape::Null => "new RuntimeValue.Null()".to_owned(),
+        PayloadShape::Single(n) => format!("args.{}", pascal(n)),
+        PayloadShape::Array(names) => {
+            let parts: Vec<String> = names.iter().map(|n| format!("args.{}", pascal(n))).collect();
+            format!("RuntimeValue.Array(new[] {{ {} }})", parts.join(", "))
+        }
     };
 
-    let ledger_body = build_cs_ledger_body(ir, &cap)?;
+    let ledger_body = build_cs_ledger_body(model.ledger, &cap)?;
 
     let mut vk_lines = String::new();
-    for (k, v) in &typed.manifest.verifier_keys {
-        let _ = writeln!(vk_lines, "        [\"{k}\"] = \"{}\",", v.sha256);
+    for (k, v) in &model.meta.verifier_key_digests {
+        let _ = writeln!(vk_lines, "        [\"{k}\"] = \"{v}\",");
     }
 
     // Per-contract metadata as static fields on the `<Cap>` class so
@@ -193,7 +184,7 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
              public {cap}Circuits(IrExecutable executable) {{ _executable = executable; }}"
     )
     .map_err(render_err)?;
-    for c in ir.circuits.iter().filter(|c| c.exported && c.proof) {
+    for c in &model.circuits {
         emit_circuit_dispatcher(&mut s, c)?;
     }
     writeln!(s, "}}\n").map_err(render_err)?;
@@ -208,7 +199,7 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
 
 fn emit_circuit_dispatcher(
     s: &mut String,
-    c: &moonproof_runtime_ir::ir::CircuitBody,
+    c: &CircuitModel<'_>,
 ) -> Result<(), RenderError> {
     let args_decl = if c.arguments.is_empty() {
         String::new()
@@ -220,15 +211,14 @@ fn emit_circuit_dispatcher(
             .collect();
         format!(", {}", parts.join(", "))
     };
-    let args_payload = if c.arguments.is_empty() {
-        "new RuntimeValue.Null()".to_owned()
-    } else if c.arguments.len() == 1 {
-        c.arguments[0].name.clone()
-    } else {
-        let names: Vec<String> = c.arguments.iter().map(|a| a.name.clone()).collect();
-        format!("RuntimeValue.Array(new[] {{ {} }})", names.join(", "))
+    let args_payload = match &c.payload {
+        PayloadShape::Null => "new RuntimeValue.Null()".to_owned(),
+        PayloadShape::Single(n) => (*n).to_owned(),
+        PayloadShape::Array(names) => {
+            format!("RuntimeValue.Array(new[] {{ {} }})", names.join(", "))
+        }
     };
-    let n_pas = pascal(&c.name);
+    let n_pas = pascal(c.name);
     writeln!(
         s,
         "    public async System.Threading.Tasks.Task<CircuitResults> {n_pas}(CircuitContext ctx{args_decl}) {{\n        \
@@ -256,16 +246,16 @@ fn emit_circuit_dispatcher(
 }
 
 fn build_cs_ledger_body(
-    ir: &moonproof_runtime_ir::RuntimeIr,
+    ledger: &[moonproof_runtime_ir::ir::LedgerField],
     cap: &str,
 ) -> Result<String, RenderError> {
     let mut body = String::new();
-    if ir.ledger.is_empty() {
+    if ledger.is_empty() {
         writeln!(body, "        return new {cap}Ledger();").map_err(render_err)?;
         return Ok(body);
     }
     writeln!(body, "        return new {cap}Ledger {{").map_err(render_err)?;
-    for (idx, f) in ir.ledger.iter().enumerate() {
+    for (idx, f) in ledger.iter().enumerate() {
         let n_pas = pascal(&f.name);
         let line = match &f.storage {
             // Counter is u128 on the Rust side; the FFI marshals it
@@ -373,40 +363,12 @@ pub(crate) fn descriptor_cs(d: &TypeDescriptor) -> String {
     }
 }
 
-fn walk_descriptors(
-    ir: &moonproof_runtime_ir::RuntimeIr,
-    seen: &mut BTreeSet<String>,
-    out: &mut String,
-) {
-    for desc in ir.descriptors.values() {
-        emit_nominal(desc, seen, out);
-    }
-    for c in &ir.circuits {
-        for a in &c.arguments {
-            emit_nominal(&a.arg_type, seen, out);
-        }
-        emit_nominal(&c.result_type, seen, out);
-    }
-    for w in &ir.witnesses {
-        for a in &w.arguments {
-            emit_nominal(&a.arg_type, seen, out);
-        }
-        emit_nominal(&w.result_type, seen, out);
-    }
-    for a in &ir.constructor.arguments {
-        emit_nominal(&a.arg_type, seen, out);
-    }
-}
 
-fn emit_nominal(d: &TypeDescriptor, seen: &mut BTreeSet<String>, out: &mut String) {
+/// Render one nominal type. Collection order / dedup / recursion is
+/// the model's job ([`BindingModel::nominals`]).
+fn render_nominal(d: &TypeDescriptor, out: &mut String) {
     match d {
         TypeDescriptor::Struct { name, elements } => {
-            if !seen.insert(name.clone()) {
-                return;
-            }
-            for f in elements {
-                emit_nominal(&f.field_type, seen, out);
-            }
             let parts: Vec<String> = elements
                 .iter()
                 .map(|f| format!("    {} {}", descriptor_cs(&f.field_type), pascal(&f.name)))
@@ -415,30 +377,11 @@ fn emit_nominal(d: &TypeDescriptor, seen: &mut BTreeSet<String>, out: &mut Strin
             let _ = writeln!(out, "{}\n);\n", parts.join(",\n"));
         }
         TypeDescriptor::Enum { name, elements } => {
-            if !seen.insert(name.clone()) {
-                return;
-            }
             let _ = writeln!(out, "public enum {name} {{");
             for v in elements {
                 let _ = writeln!(out, "    {v},");
             }
             let _ = writeln!(out, "}}\n");
-        }
-        TypeDescriptor::Alias { of, .. } => emit_nominal(of, seen, out),
-        TypeDescriptor::Cell { of }
-        | TypeDescriptor::Set { of }
-        | TypeDescriptor::List { of }
-        | TypeDescriptor::MerkleTree { of, .. }
-        | TypeDescriptor::HistoricMerkleTree { of, .. } => emit_nominal(of, seen, out),
-        TypeDescriptor::Vector { elt_type, .. } => emit_nominal(elt_type, seen, out),
-        TypeDescriptor::Tuple { types } => {
-            for t in types {
-                emit_nominal(t, seen, out);
-            }
-        }
-        TypeDescriptor::Map { key, value } => {
-            emit_nominal(key, seen, out);
-            emit_nominal(value, seen, out);
         }
         _ => {}
     }
