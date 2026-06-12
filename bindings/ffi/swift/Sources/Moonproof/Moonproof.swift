@@ -2741,6 +2741,231 @@ public func FfiConverterTypeDustAddress_lower(_ value: DustAddress) -> UInt64 {
 
 
 /**
+ * Host-supplied estimator that returns the merged-tx fee for a given
+ * candidate set of dust coins. The wallet crate's pure logic loop calls
+ * this on each iteration of its convergence search.
+ *
+ * **`Send + Sync` mandated**: the inner loop holds the closure across
+ * `await` points only in the async wallet flow; serial here, but the
+ * trait is marked `Send + Sync` to keep the host-callback contract
+ * uniform across moonproof.
+ */
+public protocol DustFeeEstimator: AnyObject, Sendable {
+    
+    /**
+     * Estimate the merged fee for a candidate `picked` set of dust
+     * coins. Return value is a decimal-string `u128`. Errors should
+     * surface as [`WalletError::Dust`].
+     */
+    func estimate(picked: [CoinWithFee]) throws  -> String
+    
+}
+/**
+ * Host-supplied estimator that returns the merged-tx fee for a given
+ * candidate set of dust coins. The wallet crate's pure logic loop calls
+ * this on each iteration of its convergence search.
+ *
+ * **`Send + Sync` mandated**: the inner loop holds the closure across
+ * `await` points only in the async wallet flow; serial here, but the
+ * trait is marked `Send + Sync` to keep the host-callback contract
+ * uniform across moonproof.
+ */
+open class DustFeeEstimatorImpl: DustFeeEstimator, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_moonproof_ffi_fn_clone_dustfeeestimator(self.handle, $0) }
+    }
+    // No primary constructor declared for this class.
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_moonproof_ffi_fn_free_dustfeeestimator(handle, $0) }
+    }
+
+    
+
+    
+    /**
+     * Estimate the merged fee for a candidate `picked` set of dust
+     * coins. Return value is a decimal-string `u128`. Errors should
+     * surface as [`WalletError::Dust`].
+     */
+open func estimate(picked: [CoinWithFee])throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeWalletError_lift) {
+    uniffi_moonproof_ffi_fn_method_dustfeeestimator_estimate(
+            self.uniffiCloneHandle(),
+        FfiConverterSequenceTypeCoinWithFee.lower(picked),$0
+    )
+})
+}
+    
+
+    
+}
+
+
+
+// Put the implementation in a struct so we don't pollute the top-level namespace
+fileprivate struct UniffiCallbackInterfaceDustFeeEstimator {
+
+    // Create the VTable using a series of closures.
+    // Swift automatically converts these into C callback functions.
+    //
+    // Store the vtable directly.
+    static let vtable: UniffiVTableCallbackInterfaceDustFeeEstimator = UniffiVTableCallbackInterfaceDustFeeEstimator(
+        uniffiFree: { (uniffiHandle: UInt64) -> () in
+            do {
+                try FfiConverterTypeDustFeeEstimator.handleMap.remove(handle: uniffiHandle)
+            } catch {
+                print("Uniffi callback interface DustFeeEstimator: handle missing in uniffiFree")
+            }
+        },
+        uniffiClone: { (uniffiHandle: UInt64) -> UInt64 in
+            do {
+                return try FfiConverterTypeDustFeeEstimator.handleMap.clone(handle: uniffiHandle)
+            } catch {
+                fatalError("Uniffi callback interface DustFeeEstimator: handle missing in uniffiClone")
+            }
+        },
+        estimate: { (
+            uniffiHandle: UInt64,
+            picked: RustBuffer,
+            uniffiOutReturn: UnsafeMutablePointer<RustBuffer>,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+            let makeCall = {
+                () throws -> String in
+                guard let uniffiObj = try? FfiConverterTypeDustFeeEstimator.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return try uniffiObj.estimate(
+                     picked: try FfiConverterSequenceTypeCoinWithFee.lift(picked)
+                )
+            }
+
+            
+            let writeReturn = { uniffiOutReturn.pointee = FfiConverterString.lower($0) }
+            uniffiTraitInterfaceCallWithError(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn,
+                lowerError: FfiConverterTypeWalletError_lower
+            )
+        }
+    )
+
+    // Rust stores this pointer for future callback invocations, so it must live
+    // for the process lifetime (not just for the init function call).
+    static let vtablePtr: UnsafePointer<UniffiVTableCallbackInterfaceDustFeeEstimator> = {
+        let ptr = UnsafeMutablePointer<UniffiVTableCallbackInterfaceDustFeeEstimator>.allocate(capacity: 1)
+        ptr.initialize(to: vtable)
+        return UnsafePointer(ptr)
+    }()
+}
+
+private func uniffiCallbackInitDustFeeEstimator() {
+    uniffi_moonproof_ffi_fn_init_callback_vtable_dustfeeestimator(UniffiCallbackInterfaceDustFeeEstimator.vtablePtr)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeDustFeeEstimator: FfiConverter {
+    fileprivate static let handleMap = UniffiHandleMap<DustFeeEstimator>()
+
+    typealias FfiType = UInt64
+    typealias SwiftType = DustFeeEstimator
+
+    public static func lift(_ handle: UInt64) throws -> DustFeeEstimator {
+        if ((handle & 1) == 0) {
+            // Rust-generated handle, construct a new class that uses the handle to implement the
+            // interface
+            return DustFeeEstimatorImpl(unsafeFromHandle: handle)
+        } else {
+            // Swift-generated handle, get the object from the handle map
+            return try handleMap.remove(handle: handle)
+        }
+    }
+
+    public static func lower(_ value: DustFeeEstimator) -> UInt64 {
+         if let rustImpl = value as? DustFeeEstimatorImpl {
+             // Rust-implemented object.  Clone the handle and return it
+            return rustImpl.uniffiCloneHandle()
+         } else {
+            // Swift object, generate a new vtable handle and return that.
+            return handleMap.insert(obj: value)
+         }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DustFeeEstimator {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: DustFeeEstimator, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDustFeeEstimator_lift(_ handle: UInt64) throws -> DustFeeEstimator {
+    return try FfiConverterTypeDustFeeEstimator.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDustFeeEstimator_lower(_ value: DustFeeEstimator) -> UInt64 {
+    return FfiConverterTypeDustFeeEstimator.lower(value)
+}
+
+
+
+
+
+
+/**
  * Stream of dust-generation ticks for a dust address.
  */
 public protocol DustGenerationsStreamProtocol: AnyObject, Sendable {
@@ -4991,9 +5216,22 @@ public protocol IrExecutableProtocol: AnyObject, Sendable {
     func executeCircuit(circuitName: String, ctx: CircuitCallContextRecord, contractStateBytes: Data, args: RuntimeValue) async throws  -> ExecuteCircuitResultRecord
     
     /**
+     * Synchronous [`Self::execute_circuit`]. For hosts whose bindgen
+     * has no async support yet (Ruby).
+     */
+    func executeCircuitBlocking(circuitName: String, ctx: CircuitCallContextRecord, contractStateBytes: Data, args: RuntimeValue) throws  -> ExecuteCircuitResultRecord
+    
+    /**
      * Run the contract's constructor off-chain.
      */
     func initialize(ctx: ConstructorContextRecord, args: RuntimeValue) async throws  -> InitializeResultRecord
+    
+    /**
+     * Synchronous [`Self::initialize`]. For hosts whose bindgen has
+     * no async support yet (Ruby) — blocks the calling thread on the
+     * same execution path.
+     */
+    func initializeBlocking(ctx: ConstructorContextRecord, args: RuntimeValue) throws  -> InitializeResultRecord
     
     /**
      * All ledger field names declared by the IR.
@@ -5131,6 +5369,22 @@ open func executeCircuit(circuitName: String, ctx: CircuitCallContextRecord, con
 }
     
     /**
+     * Synchronous [`Self::execute_circuit`]. For hosts whose bindgen
+     * has no async support yet (Ruby).
+     */
+open func executeCircuitBlocking(circuitName: String, ctx: CircuitCallContextRecord, contractStateBytes: Data, args: RuntimeValue)throws  -> ExecuteCircuitResultRecord  {
+    return try  FfiConverterTypeExecuteCircuitResultRecord_lift(try rustCallWithError(FfiConverterTypeRuntimeError_lift) {
+    uniffi_moonproof_ffi_fn_method_irexecutable_execute_circuit_blocking(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(circuitName),
+        FfiConverterTypeCircuitCallContextRecord_lower(ctx),
+        FfiConverterData.lower(contractStateBytes),
+        FfiConverterTypeRuntimeValue_lower(args),$0
+    )
+})
+}
+    
+    /**
      * Run the contract's constructor off-chain.
      */
 open func initialize(ctx: ConstructorContextRecord, args: RuntimeValue)async throws  -> InitializeResultRecord  {
@@ -5148,6 +5402,21 @@ open func initialize(ctx: ConstructorContextRecord, args: RuntimeValue)async thr
             liftFunc: FfiConverterTypeInitializeResultRecord_lift,
             errorHandler: FfiConverterTypeRuntimeError_lift
         )
+}
+    
+    /**
+     * Synchronous [`Self::initialize`]. For hosts whose bindgen has
+     * no async support yet (Ruby) — blocks the calling thread on the
+     * same execution path.
+     */
+open func initializeBlocking(ctx: ConstructorContextRecord, args: RuntimeValue)throws  -> InitializeResultRecord  {
+    return try  FfiConverterTypeInitializeResultRecord_lift(try rustCallWithError(FfiConverterTypeRuntimeError_lift) {
+    uniffi_moonproof_ffi_fn_method_irexecutable_initialize_blocking(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeConstructorContextRecord_lower(ctx),
+        FfiConverterTypeRuntimeValue_lower(args),$0
+    )
+})
 }
     
     /**
@@ -5577,7 +5846,7 @@ open class LoggerProvider: LoggerProviderProtocol, @unchecked Sendable {
 public static func fromDelegate(delegate: LoggerProviderDelegate) -> LoggerProvider  {
     return try!  FfiConverterTypeLoggerProvider_lift(try! rustCall() {
     uniffi_moonproof_ffi_fn_constructor_loggerprovider_from_delegate(
-        FfiConverterCallbackInterfaceLoggerProviderDelegate_lower(delegate),$0
+        FfiConverterTypeLoggerProviderDelegate_lower(delegate),$0
     )
 })
 }
@@ -5627,6 +5896,214 @@ public func FfiConverterTypeLoggerProvider_lift(_ handle: UInt64) throws -> Logg
 #endif
 public func FfiConverterTypeLoggerProvider_lower(_ value: LoggerProvider) -> UInt64 {
     return FfiConverterTypeLoggerProvider.lower(value)
+}
+
+
+
+
+
+
+/**
+ * Optional logger attached to the contract runtime's provider
+ * bundle. Hosts implement this trait in their host language;
+ * moonproof's runtime calls it from the deploy / call / submit
+ * flows.
+ */
+public protocol LoggerProviderDelegate: AnyObject, Sendable {
+    
+    func log(level: LogLevel, message: String) 
+    
+}
+/**
+ * Optional logger attached to the contract runtime's provider
+ * bundle. Hosts implement this trait in their host language;
+ * moonproof's runtime calls it from the deploy / call / submit
+ * flows.
+ */
+open class LoggerProviderDelegateImpl: LoggerProviderDelegate, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_moonproof_ffi_fn_clone_loggerproviderdelegate(self.handle, $0) }
+    }
+    // No primary constructor declared for this class.
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_moonproof_ffi_fn_free_loggerproviderdelegate(handle, $0) }
+    }
+
+    
+
+    
+open func log(level: LogLevel, message: String)  {try! rustCall() {
+    uniffi_moonproof_ffi_fn_method_loggerproviderdelegate_log(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeLogLevel_lower(level),
+        FfiConverterString.lower(message),$0
+    )
+}
+}
+    
+
+    
+}
+
+
+
+// Put the implementation in a struct so we don't pollute the top-level namespace
+fileprivate struct UniffiCallbackInterfaceLoggerProviderDelegate {
+
+    // Create the VTable using a series of closures.
+    // Swift automatically converts these into C callback functions.
+    //
+    // Store the vtable directly.
+    static let vtable: UniffiVTableCallbackInterfaceLoggerProviderDelegate = UniffiVTableCallbackInterfaceLoggerProviderDelegate(
+        uniffiFree: { (uniffiHandle: UInt64) -> () in
+            do {
+                try FfiConverterTypeLoggerProviderDelegate.handleMap.remove(handle: uniffiHandle)
+            } catch {
+                print("Uniffi callback interface LoggerProviderDelegate: handle missing in uniffiFree")
+            }
+        },
+        uniffiClone: { (uniffiHandle: UInt64) -> UInt64 in
+            do {
+                return try FfiConverterTypeLoggerProviderDelegate.handleMap.clone(handle: uniffiHandle)
+            } catch {
+                fatalError("Uniffi callback interface LoggerProviderDelegate: handle missing in uniffiClone")
+            }
+        },
+        log: { (
+            uniffiHandle: UInt64,
+            level: RustBuffer,
+            message: RustBuffer,
+            uniffiOutReturn: UnsafeMutableRawPointer,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+            let makeCall = {
+                () throws -> () in
+                guard let uniffiObj = try? FfiConverterTypeLoggerProviderDelegate.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return uniffiObj.log(
+                     level: try FfiConverterTypeLogLevel_lift(level),
+                     message: try FfiConverterString.lift(message)
+                )
+            }
+
+            
+            let writeReturn = { () }
+            uniffiTraitInterfaceCall(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn
+            )
+        }
+    )
+
+    // Rust stores this pointer for future callback invocations, so it must live
+    // for the process lifetime (not just for the init function call).
+    static let vtablePtr: UnsafePointer<UniffiVTableCallbackInterfaceLoggerProviderDelegate> = {
+        let ptr = UnsafeMutablePointer<UniffiVTableCallbackInterfaceLoggerProviderDelegate>.allocate(capacity: 1)
+        ptr.initialize(to: vtable)
+        return UnsafePointer(ptr)
+    }()
+}
+
+private func uniffiCallbackInitLoggerProviderDelegate() {
+    uniffi_moonproof_ffi_fn_init_callback_vtable_loggerproviderdelegate(UniffiCallbackInterfaceLoggerProviderDelegate.vtablePtr)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeLoggerProviderDelegate: FfiConverter {
+    fileprivate static let handleMap = UniffiHandleMap<LoggerProviderDelegate>()
+
+    typealias FfiType = UInt64
+    typealias SwiftType = LoggerProviderDelegate
+
+    public static func lift(_ handle: UInt64) throws -> LoggerProviderDelegate {
+        if ((handle & 1) == 0) {
+            // Rust-generated handle, construct a new class that uses the handle to implement the
+            // interface
+            return LoggerProviderDelegateImpl(unsafeFromHandle: handle)
+        } else {
+            // Swift-generated handle, get the object from the handle map
+            return try handleMap.remove(handle: handle)
+        }
+    }
+
+    public static func lower(_ value: LoggerProviderDelegate) -> UInt64 {
+         if let rustImpl = value as? LoggerProviderDelegateImpl {
+             // Rust-implemented object.  Clone the handle and return it
+            return rustImpl.uniffiCloneHandle()
+         } else {
+            // Swift object, generate a new vtable handle and return that.
+            return handleMap.insert(obj: value)
+         }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> LoggerProviderDelegate {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: LoggerProviderDelegate, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLoggerProviderDelegate_lift(_ handle: UInt64) throws -> LoggerProviderDelegate {
+    return try FfiConverterTypeLoggerProviderDelegate.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLoggerProviderDelegate_lower(_ value: LoggerProviderDelegate) -> UInt64 {
+    return FfiConverterTypeLoggerProviderDelegate.lower(value)
 }
 
 
@@ -6002,7 +6479,7 @@ open class MidnightProvider: MidnightProviderProtocol, @unchecked Sendable {
 public static func fromDelegate(delegate: MidnightProviderDelegate) -> MidnightProvider  {
     return try!  FfiConverterTypeMidnightProvider_lift(try! rustCall() {
     uniffi_moonproof_ffi_fn_constructor_midnightprovider_from_delegate(
-        FfiConverterCallbackInterfaceMidnightProviderDelegate_lower(delegate),$0
+        FfiConverterTypeMidnightProviderDelegate_lower(delegate),$0
     )
 })
 }
@@ -6078,6 +6555,239 @@ public func FfiConverterTypeMidnightProvider_lift(_ handle: UInt64) throws -> Mi
 #endif
 public func FfiConverterTypeMidnightProvider_lower(_ value: MidnightProvider) -> UInt64 {
     return FfiConverterTypeMidnightProvider.lower(value)
+}
+
+
+
+
+
+
+/**
+ * Submits a finalized transaction to a Midnight node. The host
+ * receives an opaque [`FinalizedTx`] handle (call `to_bytes()` to
+ * inspect the wire form) and returns the chain-assigned
+ * [`TransactionId`].
+ */
+public protocol MidnightProviderDelegate: AnyObject, Sendable {
+    
+    func submitTx(finalized: FinalizedTx) async throws  -> TransactionId
+    
+}
+/**
+ * Submits a finalized transaction to a Midnight node. The host
+ * receives an opaque [`FinalizedTx`] handle (call `to_bytes()` to
+ * inspect the wire form) and returns the chain-assigned
+ * [`TransactionId`].
+ */
+open class MidnightProviderDelegateImpl: MidnightProviderDelegate, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_moonproof_ffi_fn_clone_midnightproviderdelegate(self.handle, $0) }
+    }
+    // No primary constructor declared for this class.
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_moonproof_ffi_fn_free_midnightproviderdelegate(handle, $0) }
+    }
+
+    
+
+    
+open func submitTx(finalized: FinalizedTx)async throws  -> TransactionId  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_moonproof_ffi_fn_method_midnightproviderdelegate_submit_tx(
+                    self.uniffiCloneHandle(),
+                    FfiConverterTypeFinalizedTx_lower(finalized)
+                )
+            },
+            pollFunc: ffi_moonproof_ffi_rust_future_poll_rust_buffer,
+            completeFunc: ffi_moonproof_ffi_rust_future_complete_rust_buffer,
+            freeFunc: ffi_moonproof_ffi_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterTypeTransactionId_lift,
+            errorHandler: FfiConverterTypeRuntimeError_lift
+        )
+}
+    
+
+    
+}
+
+
+
+// Put the implementation in a struct so we don't pollute the top-level namespace
+fileprivate struct UniffiCallbackInterfaceMidnightProviderDelegate {
+
+    // Create the VTable using a series of closures.
+    // Swift automatically converts these into C callback functions.
+    //
+    // Store the vtable directly.
+    static let vtable: UniffiVTableCallbackInterfaceMidnightProviderDelegate = UniffiVTableCallbackInterfaceMidnightProviderDelegate(
+        uniffiFree: { (uniffiHandle: UInt64) -> () in
+            do {
+                try FfiConverterTypeMidnightProviderDelegate.handleMap.remove(handle: uniffiHandle)
+            } catch {
+                print("Uniffi callback interface MidnightProviderDelegate: handle missing in uniffiFree")
+            }
+        },
+        uniffiClone: { (uniffiHandle: UInt64) -> UInt64 in
+            do {
+                return try FfiConverterTypeMidnightProviderDelegate.handleMap.clone(handle: uniffiHandle)
+            } catch {
+                fatalError("Uniffi callback interface MidnightProviderDelegate: handle missing in uniffiClone")
+            }
+        },
+        submitTx: { (
+            uniffiHandle: UInt64,
+            finalized: UInt64,
+            uniffiFutureCallback: @escaping UniffiForeignFutureCompleteRustBuffer,
+            uniffiCallbackData: UInt64,
+            uniffiOutDroppedCallback: UnsafeMutablePointer<UniffiForeignFutureDroppedCallbackStruct>
+        ) in
+            let makeCall = {
+                () async throws -> TransactionId in
+                guard let uniffiObj = try? FfiConverterTypeMidnightProviderDelegate.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return try await uniffiObj.submitTx(
+                     finalized: try FfiConverterTypeFinalizedTx_lift(finalized)
+                )
+            }
+
+            let uniffiHandleSuccess = { (returnValue: TransactionId) in
+                uniffiFutureCallback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureResultRustBuffer(
+                        returnValue: FfiConverterTypeTransactionId_lower(returnValue),
+                        callStatus: RustCallStatus()
+                    )
+                )
+            }
+            let uniffiHandleError = { (statusCode, errorBuf) in
+                uniffiFutureCallback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureResultRustBuffer(
+                        returnValue: RustBuffer.empty(),
+                        callStatus: RustCallStatus(code: statusCode, errorBuf: errorBuf)
+                    )
+                )
+            }
+            uniffiTraitInterfaceCallAsyncWithError(
+                makeCall: makeCall,
+                handleSuccess: uniffiHandleSuccess,
+                handleError: uniffiHandleError,
+                lowerError: FfiConverterTypeRuntimeError_lower,
+                droppedCallback: uniffiOutDroppedCallback
+            )
+        }
+    )
+
+    // Rust stores this pointer for future callback invocations, so it must live
+    // for the process lifetime (not just for the init function call).
+    static let vtablePtr: UnsafePointer<UniffiVTableCallbackInterfaceMidnightProviderDelegate> = {
+        let ptr = UnsafeMutablePointer<UniffiVTableCallbackInterfaceMidnightProviderDelegate>.allocate(capacity: 1)
+        ptr.initialize(to: vtable)
+        return UnsafePointer(ptr)
+    }()
+}
+
+private func uniffiCallbackInitMidnightProviderDelegate() {
+    uniffi_moonproof_ffi_fn_init_callback_vtable_midnightproviderdelegate(UniffiCallbackInterfaceMidnightProviderDelegate.vtablePtr)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeMidnightProviderDelegate: FfiConverter {
+    fileprivate static let handleMap = UniffiHandleMap<MidnightProviderDelegate>()
+
+    typealias FfiType = UInt64
+    typealias SwiftType = MidnightProviderDelegate
+
+    public static func lift(_ handle: UInt64) throws -> MidnightProviderDelegate {
+        if ((handle & 1) == 0) {
+            // Rust-generated handle, construct a new class that uses the handle to implement the
+            // interface
+            return MidnightProviderDelegateImpl(unsafeFromHandle: handle)
+        } else {
+            // Swift-generated handle, get the object from the handle map
+            return try handleMap.remove(handle: handle)
+        }
+    }
+
+    public static func lower(_ value: MidnightProviderDelegate) -> UInt64 {
+         if let rustImpl = value as? MidnightProviderDelegateImpl {
+             // Rust-implemented object.  Clone the handle and return it
+            return rustImpl.uniffiCloneHandle()
+         } else {
+            // Swift object, generate a new vtable handle and return that.
+            return handleMap.insert(obj: value)
+         }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MidnightProviderDelegate {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: MidnightProviderDelegate, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMidnightProviderDelegate_lift(_ handle: UInt64) throws -> MidnightProviderDelegate {
+    return try FfiConverterTypeMidnightProviderDelegate.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMidnightProviderDelegate_lower(_ value: MidnightProviderDelegate) -> UInt64 {
+    return FfiConverterTypeMidnightProviderDelegate.lower(value)
 }
 
 
@@ -6278,6 +6988,243 @@ public func FfiConverterTypeNodeClient_lower(_ value: NodeClient) -> UInt64 {
 
 
 /**
+ * Opt-in parallel-signing trait. Hosts that implement this commit to
+ * safely handling concurrent `sign` calls — their per-key nonce
+ * counter / keystream / hardware token must be thread-safe.
+ *
+ * **Why a separate trait, not a flag on `SigningProvider`?** RFC 0001
+ * §"`Send + Sync` is load-bearing" is explicit: serial-by-default is
+ * the safe baseline, and opting into parallelism must be a
+ * trait-level affirmative act so a host can't accidentally upgrade
+ * their existing serial implementation by changing one constructor
+ * argument. The two traits are intentionally distinct types.
+ *
+ * `Send + Sync` is mandated by UniFFI's callback-interface codegen
+ * and is doubly load-bearing here — without it, the parallel
+ * dispatch in [`sign_payloads_parallel`] couldn't share the
+ * `Arc<dyn ParallelSigningProvider>` across worker threads.
+ */
+public protocol ParallelSigningProvider: AnyObject, Sendable {
+    
+    /**
+     * Sign `payload`. Implementations MUST be safe to call
+     * concurrently from multiple threads.
+     */
+    func sign(payload: SecretBytes) throws  -> Data
+    
+}
+/**
+ * Opt-in parallel-signing trait. Hosts that implement this commit to
+ * safely handling concurrent `sign` calls — their per-key nonce
+ * counter / keystream / hardware token must be thread-safe.
+ *
+ * **Why a separate trait, not a flag on `SigningProvider`?** RFC 0001
+ * §"`Send + Sync` is load-bearing" is explicit: serial-by-default is
+ * the safe baseline, and opting into parallelism must be a
+ * trait-level affirmative act so a host can't accidentally upgrade
+ * their existing serial implementation by changing one constructor
+ * argument. The two traits are intentionally distinct types.
+ *
+ * `Send + Sync` is mandated by UniFFI's callback-interface codegen
+ * and is doubly load-bearing here — without it, the parallel
+ * dispatch in [`sign_payloads_parallel`] couldn't share the
+ * `Arc<dyn ParallelSigningProvider>` across worker threads.
+ */
+open class ParallelSigningProviderImpl: ParallelSigningProvider, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_moonproof_ffi_fn_clone_parallelsigningprovider(self.handle, $0) }
+    }
+    // No primary constructor declared for this class.
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_moonproof_ffi_fn_free_parallelsigningprovider(handle, $0) }
+    }
+
+    
+
+    
+    /**
+     * Sign `payload`. Implementations MUST be safe to call
+     * concurrently from multiple threads.
+     */
+open func sign(payload: SecretBytes)throws  -> Data  {
+    return try  FfiConverterData.lift(try rustCallWithError(FfiConverterTypeSigningError_lift) {
+    uniffi_moonproof_ffi_fn_method_parallelsigningprovider_sign(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeSecretBytes_lower(payload),$0
+    )
+})
+}
+    
+
+    
+}
+
+
+
+// Put the implementation in a struct so we don't pollute the top-level namespace
+fileprivate struct UniffiCallbackInterfaceParallelSigningProvider {
+
+    // Create the VTable using a series of closures.
+    // Swift automatically converts these into C callback functions.
+    //
+    // Store the vtable directly.
+    static let vtable: UniffiVTableCallbackInterfaceParallelSigningProvider = UniffiVTableCallbackInterfaceParallelSigningProvider(
+        uniffiFree: { (uniffiHandle: UInt64) -> () in
+            do {
+                try FfiConverterTypeParallelSigningProvider.handleMap.remove(handle: uniffiHandle)
+            } catch {
+                print("Uniffi callback interface ParallelSigningProvider: handle missing in uniffiFree")
+            }
+        },
+        uniffiClone: { (uniffiHandle: UInt64) -> UInt64 in
+            do {
+                return try FfiConverterTypeParallelSigningProvider.handleMap.clone(handle: uniffiHandle)
+            } catch {
+                fatalError("Uniffi callback interface ParallelSigningProvider: handle missing in uniffiClone")
+            }
+        },
+        sign: { (
+            uniffiHandle: UInt64,
+            payload: UInt64,
+            uniffiOutReturn: UnsafeMutablePointer<RustBuffer>,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+            let makeCall = {
+                () throws -> Data in
+                guard let uniffiObj = try? FfiConverterTypeParallelSigningProvider.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return try uniffiObj.sign(
+                     payload: try FfiConverterTypeSecretBytes_lift(payload)
+                )
+            }
+
+            
+            let writeReturn = { uniffiOutReturn.pointee = FfiConverterData.lower($0) }
+            uniffiTraitInterfaceCallWithError(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn,
+                lowerError: FfiConverterTypeSigningError_lower
+            )
+        }
+    )
+
+    // Rust stores this pointer for future callback invocations, so it must live
+    // for the process lifetime (not just for the init function call).
+    static let vtablePtr: UnsafePointer<UniffiVTableCallbackInterfaceParallelSigningProvider> = {
+        let ptr = UnsafeMutablePointer<UniffiVTableCallbackInterfaceParallelSigningProvider>.allocate(capacity: 1)
+        ptr.initialize(to: vtable)
+        return UnsafePointer(ptr)
+    }()
+}
+
+private func uniffiCallbackInitParallelSigningProvider() {
+    uniffi_moonproof_ffi_fn_init_callback_vtable_parallelsigningprovider(UniffiCallbackInterfaceParallelSigningProvider.vtablePtr)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeParallelSigningProvider: FfiConverter {
+    fileprivate static let handleMap = UniffiHandleMap<ParallelSigningProvider>()
+
+    typealias FfiType = UInt64
+    typealias SwiftType = ParallelSigningProvider
+
+    public static func lift(_ handle: UInt64) throws -> ParallelSigningProvider {
+        if ((handle & 1) == 0) {
+            // Rust-generated handle, construct a new class that uses the handle to implement the
+            // interface
+            return ParallelSigningProviderImpl(unsafeFromHandle: handle)
+        } else {
+            // Swift-generated handle, get the object from the handle map
+            return try handleMap.remove(handle: handle)
+        }
+    }
+
+    public static func lower(_ value: ParallelSigningProvider) -> UInt64 {
+         if let rustImpl = value as? ParallelSigningProviderImpl {
+             // Rust-implemented object.  Clone the handle and return it
+            return rustImpl.uniffiCloneHandle()
+         } else {
+            // Swift object, generate a new vtable handle and return that.
+            return handleMap.insert(obj: value)
+         }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ParallelSigningProvider {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: ParallelSigningProvider, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeParallelSigningProvider_lift(_ handle: UInt64) throws -> ParallelSigningProvider {
+    return try FfiConverterTypeParallelSigningProvider.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeParallelSigningProvider_lower(_ value: ParallelSigningProvider) -> UInt64 {
+    return FfiConverterTypeParallelSigningProvider.lower(value)
+}
+
+
+
+
+
+
+/**
  * Per-`PrivateStateId` state + per-contract-address signing-key store.
  */
 public protocol PrivateStateProviderProtocol: AnyObject, Sendable {
@@ -6343,7 +7290,7 @@ open class PrivateStateProvider: PrivateStateProviderProtocol, @unchecked Sendab
 public static func fromDelegate(delegate: PrivateStateProviderDelegate) -> PrivateStateProvider  {
     return try!  FfiConverterTypePrivateStateProvider_lift(try! rustCall() {
     uniffi_moonproof_ffi_fn_constructor_privatestateprovider_from_delegate(
-        FfiConverterCallbackInterfacePrivateStateProviderDelegate_lower(delegate),$0
+        FfiConverterTypePrivateStateProviderDelegate_lower(delegate),$0
     )
 })
 }
@@ -6405,6 +7352,969 @@ public func FfiConverterTypePrivateStateProvider_lift(_ handle: UInt64) throws -
 #endif
 public func FfiConverterTypePrivateStateProvider_lower(_ value: PrivateStateProvider) -> UInt64 {
     return FfiConverterTypePrivateStateProvider.lower(value)
+}
+
+
+
+
+
+
+/**
+ * Manages per-`PrivateStateId` state blobs and per-contract-address
+ * signing keys. Mirrors TS `PrivateStateProviderDelegate`.
+ */
+public protocol PrivateStateProviderDelegate: AnyObject, Sendable {
+    
+    func setContractAddress(address: ContractAddressBytes) async throws 
+    
+    func set(privateStateId: String, state: Data) async throws 
+    
+    func get(privateStateId: String) async throws  -> Data?
+    
+    func remove(privateStateId: String) async throws 
+    
+    func clear() async throws 
+    
+    func setSigningKey(address: ContractAddressBytes, signingKey: SigningKeyBytes) async throws 
+    
+    func getSigningKey(address: ContractAddressBytes) async throws  -> SigningKeyBytes?
+    
+    func removeSigningKey(address: ContractAddressBytes) async throws 
+    
+    func clearSigningKeys() async throws 
+    
+    func exportPrivateStates(options: ExportPrivateStatesOptions) async throws  -> PrivateStateExport
+    
+    func importPrivateStates(export: PrivateStateExport, options: ImportPrivateStatesOptions) async throws  -> ImportPrivateStatesResult
+    
+    func exportSigningKeys(options: ExportPrivateStatesOptions) async throws  -> SigningKeyExport
+    
+    func importSigningKeys(export: SigningKeyExport, options: ImportPrivateStatesOptions) async throws  -> ImportPrivateStatesResult
+    
+}
+/**
+ * Manages per-`PrivateStateId` state blobs and per-contract-address
+ * signing keys. Mirrors TS `PrivateStateProviderDelegate`.
+ */
+open class PrivateStateProviderDelegateImpl: PrivateStateProviderDelegate, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_moonproof_ffi_fn_clone_privatestateproviderdelegate(self.handle, $0) }
+    }
+    // No primary constructor declared for this class.
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_moonproof_ffi_fn_free_privatestateproviderdelegate(handle, $0) }
+    }
+
+    
+
+    
+open func setContractAddress(address: ContractAddressBytes)async throws   {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_set_contract_address(
+                    self.uniffiCloneHandle(),
+                    FfiConverterTypeContractAddressBytes_lower(address)
+                )
+            },
+            pollFunc: ffi_moonproof_ffi_rust_future_poll_void,
+            completeFunc: ffi_moonproof_ffi_rust_future_complete_void,
+            freeFunc: ffi_moonproof_ffi_rust_future_free_void,
+            liftFunc: { $0 },
+            errorHandler: FfiConverterTypeRuntimeError_lift
+        )
+}
+    
+open func set(privateStateId: String, state: Data)async throws   {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_set(
+                    self.uniffiCloneHandle(),
+                    FfiConverterString.lower(privateStateId),FfiConverterData.lower(state)
+                )
+            },
+            pollFunc: ffi_moonproof_ffi_rust_future_poll_void,
+            completeFunc: ffi_moonproof_ffi_rust_future_complete_void,
+            freeFunc: ffi_moonproof_ffi_rust_future_free_void,
+            liftFunc: { $0 },
+            errorHandler: FfiConverterTypeRuntimeError_lift
+        )
+}
+    
+open func get(privateStateId: String)async throws  -> Data?  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_get(
+                    self.uniffiCloneHandle(),
+                    FfiConverterString.lower(privateStateId)
+                )
+            },
+            pollFunc: ffi_moonproof_ffi_rust_future_poll_rust_buffer,
+            completeFunc: ffi_moonproof_ffi_rust_future_complete_rust_buffer,
+            freeFunc: ffi_moonproof_ffi_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterOptionData.lift,
+            errorHandler: FfiConverterTypeRuntimeError_lift
+        )
+}
+    
+open func remove(privateStateId: String)async throws   {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_remove(
+                    self.uniffiCloneHandle(),
+                    FfiConverterString.lower(privateStateId)
+                )
+            },
+            pollFunc: ffi_moonproof_ffi_rust_future_poll_void,
+            completeFunc: ffi_moonproof_ffi_rust_future_complete_void,
+            freeFunc: ffi_moonproof_ffi_rust_future_free_void,
+            liftFunc: { $0 },
+            errorHandler: FfiConverterTypeRuntimeError_lift
+        )
+}
+    
+open func clear()async throws   {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_clear(
+                    self.uniffiCloneHandle()
+                    
+                )
+            },
+            pollFunc: ffi_moonproof_ffi_rust_future_poll_void,
+            completeFunc: ffi_moonproof_ffi_rust_future_complete_void,
+            freeFunc: ffi_moonproof_ffi_rust_future_free_void,
+            liftFunc: { $0 },
+            errorHandler: FfiConverterTypeRuntimeError_lift
+        )
+}
+    
+open func setSigningKey(address: ContractAddressBytes, signingKey: SigningKeyBytes)async throws   {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_set_signing_key(
+                    self.uniffiCloneHandle(),
+                    FfiConverterTypeContractAddressBytes_lower(address),FfiConverterTypeSigningKeyBytes_lower(signingKey)
+                )
+            },
+            pollFunc: ffi_moonproof_ffi_rust_future_poll_void,
+            completeFunc: ffi_moonproof_ffi_rust_future_complete_void,
+            freeFunc: ffi_moonproof_ffi_rust_future_free_void,
+            liftFunc: { $0 },
+            errorHandler: FfiConverterTypeRuntimeError_lift
+        )
+}
+    
+open func getSigningKey(address: ContractAddressBytes)async throws  -> SigningKeyBytes?  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_get_signing_key(
+                    self.uniffiCloneHandle(),
+                    FfiConverterTypeContractAddressBytes_lower(address)
+                )
+            },
+            pollFunc: ffi_moonproof_ffi_rust_future_poll_rust_buffer,
+            completeFunc: ffi_moonproof_ffi_rust_future_complete_rust_buffer,
+            freeFunc: ffi_moonproof_ffi_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterOptionTypeSigningKeyBytes.lift,
+            errorHandler: FfiConverterTypeRuntimeError_lift
+        )
+}
+    
+open func removeSigningKey(address: ContractAddressBytes)async throws   {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_remove_signing_key(
+                    self.uniffiCloneHandle(),
+                    FfiConverterTypeContractAddressBytes_lower(address)
+                )
+            },
+            pollFunc: ffi_moonproof_ffi_rust_future_poll_void,
+            completeFunc: ffi_moonproof_ffi_rust_future_complete_void,
+            freeFunc: ffi_moonproof_ffi_rust_future_free_void,
+            liftFunc: { $0 },
+            errorHandler: FfiConverterTypeRuntimeError_lift
+        )
+}
+    
+open func clearSigningKeys()async throws   {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_clear_signing_keys(
+                    self.uniffiCloneHandle()
+                    
+                )
+            },
+            pollFunc: ffi_moonproof_ffi_rust_future_poll_void,
+            completeFunc: ffi_moonproof_ffi_rust_future_complete_void,
+            freeFunc: ffi_moonproof_ffi_rust_future_free_void,
+            liftFunc: { $0 },
+            errorHandler: FfiConverterTypeRuntimeError_lift
+        )
+}
+    
+open func exportPrivateStates(options: ExportPrivateStatesOptions)async throws  -> PrivateStateExport  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_export_private_states(
+                    self.uniffiCloneHandle(),
+                    FfiConverterTypeExportPrivateStatesOptions_lower(options)
+                )
+            },
+            pollFunc: ffi_moonproof_ffi_rust_future_poll_rust_buffer,
+            completeFunc: ffi_moonproof_ffi_rust_future_complete_rust_buffer,
+            freeFunc: ffi_moonproof_ffi_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterTypePrivateStateExport_lift,
+            errorHandler: FfiConverterTypeRuntimeError_lift
+        )
+}
+    
+open func importPrivateStates(export: PrivateStateExport, options: ImportPrivateStatesOptions)async throws  -> ImportPrivateStatesResult  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_import_private_states(
+                    self.uniffiCloneHandle(),
+                    FfiConverterTypePrivateStateExport_lower(export),FfiConverterTypeImportPrivateStatesOptions_lower(options)
+                )
+            },
+            pollFunc: ffi_moonproof_ffi_rust_future_poll_rust_buffer,
+            completeFunc: ffi_moonproof_ffi_rust_future_complete_rust_buffer,
+            freeFunc: ffi_moonproof_ffi_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterTypeImportPrivateStatesResult_lift,
+            errorHandler: FfiConverterTypeRuntimeError_lift
+        )
+}
+    
+open func exportSigningKeys(options: ExportPrivateStatesOptions)async throws  -> SigningKeyExport  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_export_signing_keys(
+                    self.uniffiCloneHandle(),
+                    FfiConverterTypeExportPrivateStatesOptions_lower(options)
+                )
+            },
+            pollFunc: ffi_moonproof_ffi_rust_future_poll_rust_buffer,
+            completeFunc: ffi_moonproof_ffi_rust_future_complete_rust_buffer,
+            freeFunc: ffi_moonproof_ffi_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterTypeSigningKeyExport_lift,
+            errorHandler: FfiConverterTypeRuntimeError_lift
+        )
+}
+    
+open func importSigningKeys(export: SigningKeyExport, options: ImportPrivateStatesOptions)async throws  -> ImportPrivateStatesResult  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_import_signing_keys(
+                    self.uniffiCloneHandle(),
+                    FfiConverterTypeSigningKeyExport_lower(export),FfiConverterTypeImportPrivateStatesOptions_lower(options)
+                )
+            },
+            pollFunc: ffi_moonproof_ffi_rust_future_poll_rust_buffer,
+            completeFunc: ffi_moonproof_ffi_rust_future_complete_rust_buffer,
+            freeFunc: ffi_moonproof_ffi_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterTypeImportPrivateStatesResult_lift,
+            errorHandler: FfiConverterTypeRuntimeError_lift
+        )
+}
+    
+
+    
+}
+
+
+
+// Put the implementation in a struct so we don't pollute the top-level namespace
+fileprivate struct UniffiCallbackInterfacePrivateStateProviderDelegate {
+
+    // Create the VTable using a series of closures.
+    // Swift automatically converts these into C callback functions.
+    //
+    // Store the vtable directly.
+    static let vtable: UniffiVTableCallbackInterfacePrivateStateProviderDelegate = UniffiVTableCallbackInterfacePrivateStateProviderDelegate(
+        uniffiFree: { (uniffiHandle: UInt64) -> () in
+            do {
+                try FfiConverterTypePrivateStateProviderDelegate.handleMap.remove(handle: uniffiHandle)
+            } catch {
+                print("Uniffi callback interface PrivateStateProviderDelegate: handle missing in uniffiFree")
+            }
+        },
+        uniffiClone: { (uniffiHandle: UInt64) -> UInt64 in
+            do {
+                return try FfiConverterTypePrivateStateProviderDelegate.handleMap.clone(handle: uniffiHandle)
+            } catch {
+                fatalError("Uniffi callback interface PrivateStateProviderDelegate: handle missing in uniffiClone")
+            }
+        },
+        setContractAddress: { (
+            uniffiHandle: UInt64,
+            address: RustBuffer,
+            uniffiFutureCallback: @escaping UniffiForeignFutureCompleteVoid,
+            uniffiCallbackData: UInt64,
+            uniffiOutDroppedCallback: UnsafeMutablePointer<UniffiForeignFutureDroppedCallbackStruct>
+        ) in
+            let makeCall = {
+                () async throws -> () in
+                guard let uniffiObj = try? FfiConverterTypePrivateStateProviderDelegate.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return try await uniffiObj.setContractAddress(
+                     address: try FfiConverterTypeContractAddressBytes_lift(address)
+                )
+            }
+
+            let uniffiHandleSuccess = { (returnValue: ()) in
+                uniffiFutureCallback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureResultVoid(
+                        callStatus: RustCallStatus()
+                    )
+                )
+            }
+            let uniffiHandleError = { (statusCode, errorBuf) in
+                uniffiFutureCallback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureResultVoid(
+                        callStatus: RustCallStatus(code: statusCode, errorBuf: errorBuf)
+                    )
+                )
+            }
+            uniffiTraitInterfaceCallAsyncWithError(
+                makeCall: makeCall,
+                handleSuccess: uniffiHandleSuccess,
+                handleError: uniffiHandleError,
+                lowerError: FfiConverterTypeRuntimeError_lower,
+                droppedCallback: uniffiOutDroppedCallback
+            )
+        },
+        set: { (
+            uniffiHandle: UInt64,
+            privateStateId: RustBuffer,
+            state: RustBuffer,
+            uniffiFutureCallback: @escaping UniffiForeignFutureCompleteVoid,
+            uniffiCallbackData: UInt64,
+            uniffiOutDroppedCallback: UnsafeMutablePointer<UniffiForeignFutureDroppedCallbackStruct>
+        ) in
+            let makeCall = {
+                () async throws -> () in
+                guard let uniffiObj = try? FfiConverterTypePrivateStateProviderDelegate.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return try await uniffiObj.set(
+                     privateStateId: try FfiConverterString.lift(privateStateId),
+                     state: try FfiConverterData.lift(state)
+                )
+            }
+
+            let uniffiHandleSuccess = { (returnValue: ()) in
+                uniffiFutureCallback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureResultVoid(
+                        callStatus: RustCallStatus()
+                    )
+                )
+            }
+            let uniffiHandleError = { (statusCode, errorBuf) in
+                uniffiFutureCallback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureResultVoid(
+                        callStatus: RustCallStatus(code: statusCode, errorBuf: errorBuf)
+                    )
+                )
+            }
+            uniffiTraitInterfaceCallAsyncWithError(
+                makeCall: makeCall,
+                handleSuccess: uniffiHandleSuccess,
+                handleError: uniffiHandleError,
+                lowerError: FfiConverterTypeRuntimeError_lower,
+                droppedCallback: uniffiOutDroppedCallback
+            )
+        },
+        get: { (
+            uniffiHandle: UInt64,
+            privateStateId: RustBuffer,
+            uniffiFutureCallback: @escaping UniffiForeignFutureCompleteRustBuffer,
+            uniffiCallbackData: UInt64,
+            uniffiOutDroppedCallback: UnsafeMutablePointer<UniffiForeignFutureDroppedCallbackStruct>
+        ) in
+            let makeCall = {
+                () async throws -> Data? in
+                guard let uniffiObj = try? FfiConverterTypePrivateStateProviderDelegate.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return try await uniffiObj.get(
+                     privateStateId: try FfiConverterString.lift(privateStateId)
+                )
+            }
+
+            let uniffiHandleSuccess = { (returnValue: Data?) in
+                uniffiFutureCallback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureResultRustBuffer(
+                        returnValue: FfiConverterOptionData.lower(returnValue),
+                        callStatus: RustCallStatus()
+                    )
+                )
+            }
+            let uniffiHandleError = { (statusCode, errorBuf) in
+                uniffiFutureCallback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureResultRustBuffer(
+                        returnValue: RustBuffer.empty(),
+                        callStatus: RustCallStatus(code: statusCode, errorBuf: errorBuf)
+                    )
+                )
+            }
+            uniffiTraitInterfaceCallAsyncWithError(
+                makeCall: makeCall,
+                handleSuccess: uniffiHandleSuccess,
+                handleError: uniffiHandleError,
+                lowerError: FfiConverterTypeRuntimeError_lower,
+                droppedCallback: uniffiOutDroppedCallback
+            )
+        },
+        remove: { (
+            uniffiHandle: UInt64,
+            privateStateId: RustBuffer,
+            uniffiFutureCallback: @escaping UniffiForeignFutureCompleteVoid,
+            uniffiCallbackData: UInt64,
+            uniffiOutDroppedCallback: UnsafeMutablePointer<UniffiForeignFutureDroppedCallbackStruct>
+        ) in
+            let makeCall = {
+                () async throws -> () in
+                guard let uniffiObj = try? FfiConverterTypePrivateStateProviderDelegate.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return try await uniffiObj.remove(
+                     privateStateId: try FfiConverterString.lift(privateStateId)
+                )
+            }
+
+            let uniffiHandleSuccess = { (returnValue: ()) in
+                uniffiFutureCallback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureResultVoid(
+                        callStatus: RustCallStatus()
+                    )
+                )
+            }
+            let uniffiHandleError = { (statusCode, errorBuf) in
+                uniffiFutureCallback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureResultVoid(
+                        callStatus: RustCallStatus(code: statusCode, errorBuf: errorBuf)
+                    )
+                )
+            }
+            uniffiTraitInterfaceCallAsyncWithError(
+                makeCall: makeCall,
+                handleSuccess: uniffiHandleSuccess,
+                handleError: uniffiHandleError,
+                lowerError: FfiConverterTypeRuntimeError_lower,
+                droppedCallback: uniffiOutDroppedCallback
+            )
+        },
+        clear: { (
+            uniffiHandle: UInt64,
+            uniffiFutureCallback: @escaping UniffiForeignFutureCompleteVoid,
+            uniffiCallbackData: UInt64,
+            uniffiOutDroppedCallback: UnsafeMutablePointer<UniffiForeignFutureDroppedCallbackStruct>
+        ) in
+            let makeCall = {
+                () async throws -> () in
+                guard let uniffiObj = try? FfiConverterTypePrivateStateProviderDelegate.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return try await uniffiObj.clear(
+                )
+            }
+
+            let uniffiHandleSuccess = { (returnValue: ()) in
+                uniffiFutureCallback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureResultVoid(
+                        callStatus: RustCallStatus()
+                    )
+                )
+            }
+            let uniffiHandleError = { (statusCode, errorBuf) in
+                uniffiFutureCallback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureResultVoid(
+                        callStatus: RustCallStatus(code: statusCode, errorBuf: errorBuf)
+                    )
+                )
+            }
+            uniffiTraitInterfaceCallAsyncWithError(
+                makeCall: makeCall,
+                handleSuccess: uniffiHandleSuccess,
+                handleError: uniffiHandleError,
+                lowerError: FfiConverterTypeRuntimeError_lower,
+                droppedCallback: uniffiOutDroppedCallback
+            )
+        },
+        setSigningKey: { (
+            uniffiHandle: UInt64,
+            address: RustBuffer,
+            signingKey: RustBuffer,
+            uniffiFutureCallback: @escaping UniffiForeignFutureCompleteVoid,
+            uniffiCallbackData: UInt64,
+            uniffiOutDroppedCallback: UnsafeMutablePointer<UniffiForeignFutureDroppedCallbackStruct>
+        ) in
+            let makeCall = {
+                () async throws -> () in
+                guard let uniffiObj = try? FfiConverterTypePrivateStateProviderDelegate.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return try await uniffiObj.setSigningKey(
+                     address: try FfiConverterTypeContractAddressBytes_lift(address),
+                     signingKey: try FfiConverterTypeSigningKeyBytes_lift(signingKey)
+                )
+            }
+
+            let uniffiHandleSuccess = { (returnValue: ()) in
+                uniffiFutureCallback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureResultVoid(
+                        callStatus: RustCallStatus()
+                    )
+                )
+            }
+            let uniffiHandleError = { (statusCode, errorBuf) in
+                uniffiFutureCallback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureResultVoid(
+                        callStatus: RustCallStatus(code: statusCode, errorBuf: errorBuf)
+                    )
+                )
+            }
+            uniffiTraitInterfaceCallAsyncWithError(
+                makeCall: makeCall,
+                handleSuccess: uniffiHandleSuccess,
+                handleError: uniffiHandleError,
+                lowerError: FfiConverterTypeRuntimeError_lower,
+                droppedCallback: uniffiOutDroppedCallback
+            )
+        },
+        getSigningKey: { (
+            uniffiHandle: UInt64,
+            address: RustBuffer,
+            uniffiFutureCallback: @escaping UniffiForeignFutureCompleteRustBuffer,
+            uniffiCallbackData: UInt64,
+            uniffiOutDroppedCallback: UnsafeMutablePointer<UniffiForeignFutureDroppedCallbackStruct>
+        ) in
+            let makeCall = {
+                () async throws -> SigningKeyBytes? in
+                guard let uniffiObj = try? FfiConverterTypePrivateStateProviderDelegate.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return try await uniffiObj.getSigningKey(
+                     address: try FfiConverterTypeContractAddressBytes_lift(address)
+                )
+            }
+
+            let uniffiHandleSuccess = { (returnValue: SigningKeyBytes?) in
+                uniffiFutureCallback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureResultRustBuffer(
+                        returnValue: FfiConverterOptionTypeSigningKeyBytes.lower(returnValue),
+                        callStatus: RustCallStatus()
+                    )
+                )
+            }
+            let uniffiHandleError = { (statusCode, errorBuf) in
+                uniffiFutureCallback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureResultRustBuffer(
+                        returnValue: RustBuffer.empty(),
+                        callStatus: RustCallStatus(code: statusCode, errorBuf: errorBuf)
+                    )
+                )
+            }
+            uniffiTraitInterfaceCallAsyncWithError(
+                makeCall: makeCall,
+                handleSuccess: uniffiHandleSuccess,
+                handleError: uniffiHandleError,
+                lowerError: FfiConverterTypeRuntimeError_lower,
+                droppedCallback: uniffiOutDroppedCallback
+            )
+        },
+        removeSigningKey: { (
+            uniffiHandle: UInt64,
+            address: RustBuffer,
+            uniffiFutureCallback: @escaping UniffiForeignFutureCompleteVoid,
+            uniffiCallbackData: UInt64,
+            uniffiOutDroppedCallback: UnsafeMutablePointer<UniffiForeignFutureDroppedCallbackStruct>
+        ) in
+            let makeCall = {
+                () async throws -> () in
+                guard let uniffiObj = try? FfiConverterTypePrivateStateProviderDelegate.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return try await uniffiObj.removeSigningKey(
+                     address: try FfiConverterTypeContractAddressBytes_lift(address)
+                )
+            }
+
+            let uniffiHandleSuccess = { (returnValue: ()) in
+                uniffiFutureCallback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureResultVoid(
+                        callStatus: RustCallStatus()
+                    )
+                )
+            }
+            let uniffiHandleError = { (statusCode, errorBuf) in
+                uniffiFutureCallback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureResultVoid(
+                        callStatus: RustCallStatus(code: statusCode, errorBuf: errorBuf)
+                    )
+                )
+            }
+            uniffiTraitInterfaceCallAsyncWithError(
+                makeCall: makeCall,
+                handleSuccess: uniffiHandleSuccess,
+                handleError: uniffiHandleError,
+                lowerError: FfiConverterTypeRuntimeError_lower,
+                droppedCallback: uniffiOutDroppedCallback
+            )
+        },
+        clearSigningKeys: { (
+            uniffiHandle: UInt64,
+            uniffiFutureCallback: @escaping UniffiForeignFutureCompleteVoid,
+            uniffiCallbackData: UInt64,
+            uniffiOutDroppedCallback: UnsafeMutablePointer<UniffiForeignFutureDroppedCallbackStruct>
+        ) in
+            let makeCall = {
+                () async throws -> () in
+                guard let uniffiObj = try? FfiConverterTypePrivateStateProviderDelegate.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return try await uniffiObj.clearSigningKeys(
+                )
+            }
+
+            let uniffiHandleSuccess = { (returnValue: ()) in
+                uniffiFutureCallback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureResultVoid(
+                        callStatus: RustCallStatus()
+                    )
+                )
+            }
+            let uniffiHandleError = { (statusCode, errorBuf) in
+                uniffiFutureCallback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureResultVoid(
+                        callStatus: RustCallStatus(code: statusCode, errorBuf: errorBuf)
+                    )
+                )
+            }
+            uniffiTraitInterfaceCallAsyncWithError(
+                makeCall: makeCall,
+                handleSuccess: uniffiHandleSuccess,
+                handleError: uniffiHandleError,
+                lowerError: FfiConverterTypeRuntimeError_lower,
+                droppedCallback: uniffiOutDroppedCallback
+            )
+        },
+        exportPrivateStates: { (
+            uniffiHandle: UInt64,
+            options: RustBuffer,
+            uniffiFutureCallback: @escaping UniffiForeignFutureCompleteRustBuffer,
+            uniffiCallbackData: UInt64,
+            uniffiOutDroppedCallback: UnsafeMutablePointer<UniffiForeignFutureDroppedCallbackStruct>
+        ) in
+            let makeCall = {
+                () async throws -> PrivateStateExport in
+                guard let uniffiObj = try? FfiConverterTypePrivateStateProviderDelegate.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return try await uniffiObj.exportPrivateStates(
+                     options: try FfiConverterTypeExportPrivateStatesOptions_lift(options)
+                )
+            }
+
+            let uniffiHandleSuccess = { (returnValue: PrivateStateExport) in
+                uniffiFutureCallback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureResultRustBuffer(
+                        returnValue: FfiConverterTypePrivateStateExport_lower(returnValue),
+                        callStatus: RustCallStatus()
+                    )
+                )
+            }
+            let uniffiHandleError = { (statusCode, errorBuf) in
+                uniffiFutureCallback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureResultRustBuffer(
+                        returnValue: RustBuffer.empty(),
+                        callStatus: RustCallStatus(code: statusCode, errorBuf: errorBuf)
+                    )
+                )
+            }
+            uniffiTraitInterfaceCallAsyncWithError(
+                makeCall: makeCall,
+                handleSuccess: uniffiHandleSuccess,
+                handleError: uniffiHandleError,
+                lowerError: FfiConverterTypeRuntimeError_lower,
+                droppedCallback: uniffiOutDroppedCallback
+            )
+        },
+        importPrivateStates: { (
+            uniffiHandle: UInt64,
+            export: RustBuffer,
+            options: RustBuffer,
+            uniffiFutureCallback: @escaping UniffiForeignFutureCompleteRustBuffer,
+            uniffiCallbackData: UInt64,
+            uniffiOutDroppedCallback: UnsafeMutablePointer<UniffiForeignFutureDroppedCallbackStruct>
+        ) in
+            let makeCall = {
+                () async throws -> ImportPrivateStatesResult in
+                guard let uniffiObj = try? FfiConverterTypePrivateStateProviderDelegate.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return try await uniffiObj.importPrivateStates(
+                     export: try FfiConverterTypePrivateStateExport_lift(export),
+                     options: try FfiConverterTypeImportPrivateStatesOptions_lift(options)
+                )
+            }
+
+            let uniffiHandleSuccess = { (returnValue: ImportPrivateStatesResult) in
+                uniffiFutureCallback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureResultRustBuffer(
+                        returnValue: FfiConverterTypeImportPrivateStatesResult_lower(returnValue),
+                        callStatus: RustCallStatus()
+                    )
+                )
+            }
+            let uniffiHandleError = { (statusCode, errorBuf) in
+                uniffiFutureCallback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureResultRustBuffer(
+                        returnValue: RustBuffer.empty(),
+                        callStatus: RustCallStatus(code: statusCode, errorBuf: errorBuf)
+                    )
+                )
+            }
+            uniffiTraitInterfaceCallAsyncWithError(
+                makeCall: makeCall,
+                handleSuccess: uniffiHandleSuccess,
+                handleError: uniffiHandleError,
+                lowerError: FfiConverterTypeRuntimeError_lower,
+                droppedCallback: uniffiOutDroppedCallback
+            )
+        },
+        exportSigningKeys: { (
+            uniffiHandle: UInt64,
+            options: RustBuffer,
+            uniffiFutureCallback: @escaping UniffiForeignFutureCompleteRustBuffer,
+            uniffiCallbackData: UInt64,
+            uniffiOutDroppedCallback: UnsafeMutablePointer<UniffiForeignFutureDroppedCallbackStruct>
+        ) in
+            let makeCall = {
+                () async throws -> SigningKeyExport in
+                guard let uniffiObj = try? FfiConverterTypePrivateStateProviderDelegate.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return try await uniffiObj.exportSigningKeys(
+                     options: try FfiConverterTypeExportPrivateStatesOptions_lift(options)
+                )
+            }
+
+            let uniffiHandleSuccess = { (returnValue: SigningKeyExport) in
+                uniffiFutureCallback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureResultRustBuffer(
+                        returnValue: FfiConverterTypeSigningKeyExport_lower(returnValue),
+                        callStatus: RustCallStatus()
+                    )
+                )
+            }
+            let uniffiHandleError = { (statusCode, errorBuf) in
+                uniffiFutureCallback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureResultRustBuffer(
+                        returnValue: RustBuffer.empty(),
+                        callStatus: RustCallStatus(code: statusCode, errorBuf: errorBuf)
+                    )
+                )
+            }
+            uniffiTraitInterfaceCallAsyncWithError(
+                makeCall: makeCall,
+                handleSuccess: uniffiHandleSuccess,
+                handleError: uniffiHandleError,
+                lowerError: FfiConverterTypeRuntimeError_lower,
+                droppedCallback: uniffiOutDroppedCallback
+            )
+        },
+        importSigningKeys: { (
+            uniffiHandle: UInt64,
+            export: RustBuffer,
+            options: RustBuffer,
+            uniffiFutureCallback: @escaping UniffiForeignFutureCompleteRustBuffer,
+            uniffiCallbackData: UInt64,
+            uniffiOutDroppedCallback: UnsafeMutablePointer<UniffiForeignFutureDroppedCallbackStruct>
+        ) in
+            let makeCall = {
+                () async throws -> ImportPrivateStatesResult in
+                guard let uniffiObj = try? FfiConverterTypePrivateStateProviderDelegate.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return try await uniffiObj.importSigningKeys(
+                     export: try FfiConverterTypeSigningKeyExport_lift(export),
+                     options: try FfiConverterTypeImportPrivateStatesOptions_lift(options)
+                )
+            }
+
+            let uniffiHandleSuccess = { (returnValue: ImportPrivateStatesResult) in
+                uniffiFutureCallback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureResultRustBuffer(
+                        returnValue: FfiConverterTypeImportPrivateStatesResult_lower(returnValue),
+                        callStatus: RustCallStatus()
+                    )
+                )
+            }
+            let uniffiHandleError = { (statusCode, errorBuf) in
+                uniffiFutureCallback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureResultRustBuffer(
+                        returnValue: RustBuffer.empty(),
+                        callStatus: RustCallStatus(code: statusCode, errorBuf: errorBuf)
+                    )
+                )
+            }
+            uniffiTraitInterfaceCallAsyncWithError(
+                makeCall: makeCall,
+                handleSuccess: uniffiHandleSuccess,
+                handleError: uniffiHandleError,
+                lowerError: FfiConverterTypeRuntimeError_lower,
+                droppedCallback: uniffiOutDroppedCallback
+            )
+        }
+    )
+
+    // Rust stores this pointer for future callback invocations, so it must live
+    // for the process lifetime (not just for the init function call).
+    static let vtablePtr: UnsafePointer<UniffiVTableCallbackInterfacePrivateStateProviderDelegate> = {
+        let ptr = UnsafeMutablePointer<UniffiVTableCallbackInterfacePrivateStateProviderDelegate>.allocate(capacity: 1)
+        ptr.initialize(to: vtable)
+        return UnsafePointer(ptr)
+    }()
+}
+
+private func uniffiCallbackInitPrivateStateProviderDelegate() {
+    uniffi_moonproof_ffi_fn_init_callback_vtable_privatestateproviderdelegate(UniffiCallbackInterfacePrivateStateProviderDelegate.vtablePtr)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePrivateStateProviderDelegate: FfiConverter {
+    fileprivate static let handleMap = UniffiHandleMap<PrivateStateProviderDelegate>()
+
+    typealias FfiType = UInt64
+    typealias SwiftType = PrivateStateProviderDelegate
+
+    public static func lift(_ handle: UInt64) throws -> PrivateStateProviderDelegate {
+        if ((handle & 1) == 0) {
+            // Rust-generated handle, construct a new class that uses the handle to implement the
+            // interface
+            return PrivateStateProviderDelegateImpl(unsafeFromHandle: handle)
+        } else {
+            // Swift-generated handle, get the object from the handle map
+            return try handleMap.remove(handle: handle)
+        }
+    }
+
+    public static func lower(_ value: PrivateStateProviderDelegate) -> UInt64 {
+         if let rustImpl = value as? PrivateStateProviderDelegateImpl {
+             // Rust-implemented object.  Clone the handle and return it
+            return rustImpl.uniffiCloneHandle()
+         } else {
+            // Swift object, generate a new vtable handle and return that.
+            return handleMap.insert(obj: value)
+         }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PrivateStateProviderDelegate {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: PrivateStateProviderDelegate, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePrivateStateProviderDelegate_lift(_ handle: UInt64) throws -> PrivateStateProviderDelegate {
+    return try FfiConverterTypePrivateStateProviderDelegate.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePrivateStateProviderDelegate_lower(_ value: PrivateStateProviderDelegate) -> UInt64 {
+    return FfiConverterTypePrivateStateProviderDelegate.lower(value)
 }
 
 
@@ -6488,7 +8398,7 @@ open class ProofProvider: ProofProviderProtocol, @unchecked Sendable {
 public static func fromDelegate(delegate: ProofProviderDelegate) -> ProofProvider  {
     return try!  FfiConverterTypeProofProvider_lift(try! rustCall() {
     uniffi_moonproof_ffi_fn_constructor_proofprovider_from_delegate(
-        FfiConverterCallbackInterfaceProofProviderDelegate_lower(delegate),$0
+        FfiConverterTypeProofProviderDelegate_lower(delegate),$0
     )
 })
 }
@@ -6565,6 +8475,239 @@ public func FfiConverterTypeProofProvider_lift(_ handle: UInt64) throws -> Proof
 #endif
 public func FfiConverterTypeProofProvider_lower(_ value: ProofProvider) -> UInt64 {
     return FfiConverterTypeProofProvider.lower(value)
+}
+
+
+
+
+
+
+/**
+ * Computes ZK proofs for an unproven transaction. The host receives an
+ * opaque [`UnprovenTx`] handle (call `to_bytes()` to inspect the wire
+ * form) and returns an opaque [`ProvenTx`] handle.
+ */
+public protocol ProofProviderDelegate: AnyObject, Sendable {
+    
+    func proveTx(unproven: UnprovenTx, config: ProveTxConfig) async throws  -> ProvenTx
+    
+}
+/**
+ * Computes ZK proofs for an unproven transaction. The host receives an
+ * opaque [`UnprovenTx`] handle (call `to_bytes()` to inspect the wire
+ * form) and returns an opaque [`ProvenTx`] handle.
+ */
+open class ProofProviderDelegateImpl: ProofProviderDelegate, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_moonproof_ffi_fn_clone_proofproviderdelegate(self.handle, $0) }
+    }
+    // No primary constructor declared for this class.
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_moonproof_ffi_fn_free_proofproviderdelegate(handle, $0) }
+    }
+
+    
+
+    
+open func proveTx(unproven: UnprovenTx, config: ProveTxConfig)async throws  -> ProvenTx  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_moonproof_ffi_fn_method_proofproviderdelegate_prove_tx(
+                    self.uniffiCloneHandle(),
+                    FfiConverterTypeUnprovenTx_lower(unproven),FfiConverterTypeProveTxConfig_lower(config)
+                )
+            },
+            pollFunc: ffi_moonproof_ffi_rust_future_poll_u64,
+            completeFunc: ffi_moonproof_ffi_rust_future_complete_u64,
+            freeFunc: ffi_moonproof_ffi_rust_future_free_u64,
+            liftFunc: FfiConverterTypeProvenTx_lift,
+            errorHandler: FfiConverterTypeRuntimeError_lift
+        )
+}
+    
+
+    
+}
+
+
+
+// Put the implementation in a struct so we don't pollute the top-level namespace
+fileprivate struct UniffiCallbackInterfaceProofProviderDelegate {
+
+    // Create the VTable using a series of closures.
+    // Swift automatically converts these into C callback functions.
+    //
+    // Store the vtable directly.
+    static let vtable: UniffiVTableCallbackInterfaceProofProviderDelegate = UniffiVTableCallbackInterfaceProofProviderDelegate(
+        uniffiFree: { (uniffiHandle: UInt64) -> () in
+            do {
+                try FfiConverterTypeProofProviderDelegate.handleMap.remove(handle: uniffiHandle)
+            } catch {
+                print("Uniffi callback interface ProofProviderDelegate: handle missing in uniffiFree")
+            }
+        },
+        uniffiClone: { (uniffiHandle: UInt64) -> UInt64 in
+            do {
+                return try FfiConverterTypeProofProviderDelegate.handleMap.clone(handle: uniffiHandle)
+            } catch {
+                fatalError("Uniffi callback interface ProofProviderDelegate: handle missing in uniffiClone")
+            }
+        },
+        proveTx: { (
+            uniffiHandle: UInt64,
+            unproven: UInt64,
+            config: RustBuffer,
+            uniffiFutureCallback: @escaping UniffiForeignFutureCompleteU64,
+            uniffiCallbackData: UInt64,
+            uniffiOutDroppedCallback: UnsafeMutablePointer<UniffiForeignFutureDroppedCallbackStruct>
+        ) in
+            let makeCall = {
+                () async throws -> ProvenTx in
+                guard let uniffiObj = try? FfiConverterTypeProofProviderDelegate.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return try await uniffiObj.proveTx(
+                     unproven: try FfiConverterTypeUnprovenTx_lift(unproven),
+                     config: try FfiConverterTypeProveTxConfig_lift(config)
+                )
+            }
+
+            let uniffiHandleSuccess = { (returnValue: ProvenTx) in
+                uniffiFutureCallback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureResultU64(
+                        returnValue: FfiConverterTypeProvenTx_lower(returnValue),
+                        callStatus: RustCallStatus()
+                    )
+                )
+            }
+            let uniffiHandleError = { (statusCode, errorBuf) in
+                uniffiFutureCallback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureResultU64(
+                        returnValue: 0,
+                        callStatus: RustCallStatus(code: statusCode, errorBuf: errorBuf)
+                    )
+                )
+            }
+            uniffiTraitInterfaceCallAsyncWithError(
+                makeCall: makeCall,
+                handleSuccess: uniffiHandleSuccess,
+                handleError: uniffiHandleError,
+                lowerError: FfiConverterTypeRuntimeError_lower,
+                droppedCallback: uniffiOutDroppedCallback
+            )
+        }
+    )
+
+    // Rust stores this pointer for future callback invocations, so it must live
+    // for the process lifetime (not just for the init function call).
+    static let vtablePtr: UnsafePointer<UniffiVTableCallbackInterfaceProofProviderDelegate> = {
+        let ptr = UnsafeMutablePointer<UniffiVTableCallbackInterfaceProofProviderDelegate>.allocate(capacity: 1)
+        ptr.initialize(to: vtable)
+        return UnsafePointer(ptr)
+    }()
+}
+
+private func uniffiCallbackInitProofProviderDelegate() {
+    uniffi_moonproof_ffi_fn_init_callback_vtable_proofproviderdelegate(UniffiCallbackInterfaceProofProviderDelegate.vtablePtr)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeProofProviderDelegate: FfiConverter {
+    fileprivate static let handleMap = UniffiHandleMap<ProofProviderDelegate>()
+
+    typealias FfiType = UInt64
+    typealias SwiftType = ProofProviderDelegate
+
+    public static func lift(_ handle: UInt64) throws -> ProofProviderDelegate {
+        if ((handle & 1) == 0) {
+            // Rust-generated handle, construct a new class that uses the handle to implement the
+            // interface
+            return ProofProviderDelegateImpl(unsafeFromHandle: handle)
+        } else {
+            // Swift-generated handle, get the object from the handle map
+            return try handleMap.remove(handle: handle)
+        }
+    }
+
+    public static func lower(_ value: ProofProviderDelegate) -> UInt64 {
+         if let rustImpl = value as? ProofProviderDelegateImpl {
+             // Rust-implemented object.  Clone the handle and return it
+            return rustImpl.uniffiCloneHandle()
+         } else {
+            // Swift object, generate a new vtable handle and return that.
+            return handleMap.insert(obj: value)
+         }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ProofProviderDelegate {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: ProofProviderDelegate, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeProofProviderDelegate_lift(_ handle: UInt64) throws -> ProofProviderDelegate {
+    return try FfiConverterTypeProofProviderDelegate.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeProofProviderDelegate_lower(_ value: ProofProviderDelegate) -> UInt64 {
+    return FfiConverterTypeProofProviderDelegate.lower(value)
 }
 
 
@@ -7042,7 +9185,7 @@ open class PublicDataProvider: PublicDataProviderProtocol, @unchecked Sendable {
 public static func fromDelegate(delegate: PublicDataProviderDelegate) -> PublicDataProvider  {
     return try!  FfiConverterTypePublicDataProvider_lift(try! rustCall() {
     uniffi_moonproof_ffi_fn_constructor_publicdataprovider_from_delegate(
-        FfiConverterCallbackInterfacePublicDataProviderDelegate_lower(delegate),$0
+        FfiConverterTypePublicDataProviderDelegate_lower(delegate),$0
     )
 })
 }
@@ -7117,6 +9260,679 @@ public func FfiConverterTypePublicDataProvider_lift(_ handle: UInt64) throws -> 
 #endif
 public func FfiConverterTypePublicDataProvider_lower(_ value: PublicDataProvider) -> UInt64 {
     return FfiConverterTypePublicDataProvider.lower(value)
+}
+
+
+
+
+
+
+/**
+ * Read-only chain queries + contract-event watch helpers. Hosts that
+ * don't need a custom impl can use the built-in
+ * [`crate::indexer::IndexerClient`] wrapped via
+ * [`indexer_public_data_provider`].
+ */
+public protocol PublicDataProviderDelegate: AnyObject, Sendable {
+    
+    func queryContractState(address: ContractAddressBytes, at: ContractStateQueryAt?) async throws  -> ContractStateBytes?
+    
+    func queryZswapAndContractState(address: ContractAddressBytes, at: ContractStateQueryAt?) async throws  -> ZSwapAndContractState?
+    
+    func queryDeployContractState(address: ContractAddressBytes) async throws  -> ContractStateBytes?
+    
+    func queryUnshieldedBalances(address: ContractAddressBytes, at: ContractStateQueryAt?) async throws  -> [UnshieldedBalance]?
+    
+    func watchForDeployTxData(address: ContractAddressBytes) async throws  -> FinalizedTxData
+    
+    func watchForTxData(txId: TransactionId) async throws  -> FinalizedTxData
+    
+    func watchForContractState(address: ContractAddressBytes) async throws  -> ContractStateBytes
+    
+    func watchForUnshieldedBalances(address: ContractAddressBytes) async throws  -> [UnshieldedBalance]
+    
+}
+/**
+ * Read-only chain queries + contract-event watch helpers. Hosts that
+ * don't need a custom impl can use the built-in
+ * [`crate::indexer::IndexerClient`] wrapped via
+ * [`indexer_public_data_provider`].
+ */
+open class PublicDataProviderDelegateImpl: PublicDataProviderDelegate, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_moonproof_ffi_fn_clone_publicdataproviderdelegate(self.handle, $0) }
+    }
+    // No primary constructor declared for this class.
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_moonproof_ffi_fn_free_publicdataproviderdelegate(handle, $0) }
+    }
+
+    
+
+    
+open func queryContractState(address: ContractAddressBytes, at: ContractStateQueryAt?)async throws  -> ContractStateBytes?  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_moonproof_ffi_fn_method_publicdataproviderdelegate_query_contract_state(
+                    self.uniffiCloneHandle(),
+                    FfiConverterTypeContractAddressBytes_lower(address),FfiConverterOptionTypeContractStateQueryAt.lower(at)
+                )
+            },
+            pollFunc: ffi_moonproof_ffi_rust_future_poll_rust_buffer,
+            completeFunc: ffi_moonproof_ffi_rust_future_complete_rust_buffer,
+            freeFunc: ffi_moonproof_ffi_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterOptionTypeContractStateBytes.lift,
+            errorHandler: FfiConverterTypeRuntimeError_lift
+        )
+}
+    
+open func queryZswapAndContractState(address: ContractAddressBytes, at: ContractStateQueryAt?)async throws  -> ZSwapAndContractState?  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_moonproof_ffi_fn_method_publicdataproviderdelegate_query_zswap_and_contract_state(
+                    self.uniffiCloneHandle(),
+                    FfiConverterTypeContractAddressBytes_lower(address),FfiConverterOptionTypeContractStateQueryAt.lower(at)
+                )
+            },
+            pollFunc: ffi_moonproof_ffi_rust_future_poll_rust_buffer,
+            completeFunc: ffi_moonproof_ffi_rust_future_complete_rust_buffer,
+            freeFunc: ffi_moonproof_ffi_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterOptionTypeZSwapAndContractState.lift,
+            errorHandler: FfiConverterTypeRuntimeError_lift
+        )
+}
+    
+open func queryDeployContractState(address: ContractAddressBytes)async throws  -> ContractStateBytes?  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_moonproof_ffi_fn_method_publicdataproviderdelegate_query_deploy_contract_state(
+                    self.uniffiCloneHandle(),
+                    FfiConverterTypeContractAddressBytes_lower(address)
+                )
+            },
+            pollFunc: ffi_moonproof_ffi_rust_future_poll_rust_buffer,
+            completeFunc: ffi_moonproof_ffi_rust_future_complete_rust_buffer,
+            freeFunc: ffi_moonproof_ffi_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterOptionTypeContractStateBytes.lift,
+            errorHandler: FfiConverterTypeRuntimeError_lift
+        )
+}
+    
+open func queryUnshieldedBalances(address: ContractAddressBytes, at: ContractStateQueryAt?)async throws  -> [UnshieldedBalance]?  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_moonproof_ffi_fn_method_publicdataproviderdelegate_query_unshielded_balances(
+                    self.uniffiCloneHandle(),
+                    FfiConverterTypeContractAddressBytes_lower(address),FfiConverterOptionTypeContractStateQueryAt.lower(at)
+                )
+            },
+            pollFunc: ffi_moonproof_ffi_rust_future_poll_rust_buffer,
+            completeFunc: ffi_moonproof_ffi_rust_future_complete_rust_buffer,
+            freeFunc: ffi_moonproof_ffi_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterOptionSequenceTypeUnshieldedBalance.lift,
+            errorHandler: FfiConverterTypeRuntimeError_lift
+        )
+}
+    
+open func watchForDeployTxData(address: ContractAddressBytes)async throws  -> FinalizedTxData  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_moonproof_ffi_fn_method_publicdataproviderdelegate_watch_for_deploy_tx_data(
+                    self.uniffiCloneHandle(),
+                    FfiConverterTypeContractAddressBytes_lower(address)
+                )
+            },
+            pollFunc: ffi_moonproof_ffi_rust_future_poll_rust_buffer,
+            completeFunc: ffi_moonproof_ffi_rust_future_complete_rust_buffer,
+            freeFunc: ffi_moonproof_ffi_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterTypeFinalizedTxData_lift,
+            errorHandler: FfiConverterTypeRuntimeError_lift
+        )
+}
+    
+open func watchForTxData(txId: TransactionId)async throws  -> FinalizedTxData  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_moonproof_ffi_fn_method_publicdataproviderdelegate_watch_for_tx_data(
+                    self.uniffiCloneHandle(),
+                    FfiConverterTypeTransactionId_lower(txId)
+                )
+            },
+            pollFunc: ffi_moonproof_ffi_rust_future_poll_rust_buffer,
+            completeFunc: ffi_moonproof_ffi_rust_future_complete_rust_buffer,
+            freeFunc: ffi_moonproof_ffi_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterTypeFinalizedTxData_lift,
+            errorHandler: FfiConverterTypeRuntimeError_lift
+        )
+}
+    
+open func watchForContractState(address: ContractAddressBytes)async throws  -> ContractStateBytes  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_moonproof_ffi_fn_method_publicdataproviderdelegate_watch_for_contract_state(
+                    self.uniffiCloneHandle(),
+                    FfiConverterTypeContractAddressBytes_lower(address)
+                )
+            },
+            pollFunc: ffi_moonproof_ffi_rust_future_poll_rust_buffer,
+            completeFunc: ffi_moonproof_ffi_rust_future_complete_rust_buffer,
+            freeFunc: ffi_moonproof_ffi_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterTypeContractStateBytes_lift,
+            errorHandler: FfiConverterTypeRuntimeError_lift
+        )
+}
+    
+open func watchForUnshieldedBalances(address: ContractAddressBytes)async throws  -> [UnshieldedBalance]  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_moonproof_ffi_fn_method_publicdataproviderdelegate_watch_for_unshielded_balances(
+                    self.uniffiCloneHandle(),
+                    FfiConverterTypeContractAddressBytes_lower(address)
+                )
+            },
+            pollFunc: ffi_moonproof_ffi_rust_future_poll_rust_buffer,
+            completeFunc: ffi_moonproof_ffi_rust_future_complete_rust_buffer,
+            freeFunc: ffi_moonproof_ffi_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterSequenceTypeUnshieldedBalance.lift,
+            errorHandler: FfiConverterTypeRuntimeError_lift
+        )
+}
+    
+
+    
+}
+
+
+
+// Put the implementation in a struct so we don't pollute the top-level namespace
+fileprivate struct UniffiCallbackInterfacePublicDataProviderDelegate {
+
+    // Create the VTable using a series of closures.
+    // Swift automatically converts these into C callback functions.
+    //
+    // Store the vtable directly.
+    static let vtable: UniffiVTableCallbackInterfacePublicDataProviderDelegate = UniffiVTableCallbackInterfacePublicDataProviderDelegate(
+        uniffiFree: { (uniffiHandle: UInt64) -> () in
+            do {
+                try FfiConverterTypePublicDataProviderDelegate.handleMap.remove(handle: uniffiHandle)
+            } catch {
+                print("Uniffi callback interface PublicDataProviderDelegate: handle missing in uniffiFree")
+            }
+        },
+        uniffiClone: { (uniffiHandle: UInt64) -> UInt64 in
+            do {
+                return try FfiConverterTypePublicDataProviderDelegate.handleMap.clone(handle: uniffiHandle)
+            } catch {
+                fatalError("Uniffi callback interface PublicDataProviderDelegate: handle missing in uniffiClone")
+            }
+        },
+        queryContractState: { (
+            uniffiHandle: UInt64,
+            address: RustBuffer,
+            at: RustBuffer,
+            uniffiFutureCallback: @escaping UniffiForeignFutureCompleteRustBuffer,
+            uniffiCallbackData: UInt64,
+            uniffiOutDroppedCallback: UnsafeMutablePointer<UniffiForeignFutureDroppedCallbackStruct>
+        ) in
+            let makeCall = {
+                () async throws -> ContractStateBytes? in
+                guard let uniffiObj = try? FfiConverterTypePublicDataProviderDelegate.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return try await uniffiObj.queryContractState(
+                     address: try FfiConverterTypeContractAddressBytes_lift(address),
+                     at: try FfiConverterOptionTypeContractStateQueryAt.lift(at)
+                )
+            }
+
+            let uniffiHandleSuccess = { (returnValue: ContractStateBytes?) in
+                uniffiFutureCallback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureResultRustBuffer(
+                        returnValue: FfiConverterOptionTypeContractStateBytes.lower(returnValue),
+                        callStatus: RustCallStatus()
+                    )
+                )
+            }
+            let uniffiHandleError = { (statusCode, errorBuf) in
+                uniffiFutureCallback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureResultRustBuffer(
+                        returnValue: RustBuffer.empty(),
+                        callStatus: RustCallStatus(code: statusCode, errorBuf: errorBuf)
+                    )
+                )
+            }
+            uniffiTraitInterfaceCallAsyncWithError(
+                makeCall: makeCall,
+                handleSuccess: uniffiHandleSuccess,
+                handleError: uniffiHandleError,
+                lowerError: FfiConverterTypeRuntimeError_lower,
+                droppedCallback: uniffiOutDroppedCallback
+            )
+        },
+        queryZswapAndContractState: { (
+            uniffiHandle: UInt64,
+            address: RustBuffer,
+            at: RustBuffer,
+            uniffiFutureCallback: @escaping UniffiForeignFutureCompleteRustBuffer,
+            uniffiCallbackData: UInt64,
+            uniffiOutDroppedCallback: UnsafeMutablePointer<UniffiForeignFutureDroppedCallbackStruct>
+        ) in
+            let makeCall = {
+                () async throws -> ZSwapAndContractState? in
+                guard let uniffiObj = try? FfiConverterTypePublicDataProviderDelegate.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return try await uniffiObj.queryZswapAndContractState(
+                     address: try FfiConverterTypeContractAddressBytes_lift(address),
+                     at: try FfiConverterOptionTypeContractStateQueryAt.lift(at)
+                )
+            }
+
+            let uniffiHandleSuccess = { (returnValue: ZSwapAndContractState?) in
+                uniffiFutureCallback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureResultRustBuffer(
+                        returnValue: FfiConverterOptionTypeZSwapAndContractState.lower(returnValue),
+                        callStatus: RustCallStatus()
+                    )
+                )
+            }
+            let uniffiHandleError = { (statusCode, errorBuf) in
+                uniffiFutureCallback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureResultRustBuffer(
+                        returnValue: RustBuffer.empty(),
+                        callStatus: RustCallStatus(code: statusCode, errorBuf: errorBuf)
+                    )
+                )
+            }
+            uniffiTraitInterfaceCallAsyncWithError(
+                makeCall: makeCall,
+                handleSuccess: uniffiHandleSuccess,
+                handleError: uniffiHandleError,
+                lowerError: FfiConverterTypeRuntimeError_lower,
+                droppedCallback: uniffiOutDroppedCallback
+            )
+        },
+        queryDeployContractState: { (
+            uniffiHandle: UInt64,
+            address: RustBuffer,
+            uniffiFutureCallback: @escaping UniffiForeignFutureCompleteRustBuffer,
+            uniffiCallbackData: UInt64,
+            uniffiOutDroppedCallback: UnsafeMutablePointer<UniffiForeignFutureDroppedCallbackStruct>
+        ) in
+            let makeCall = {
+                () async throws -> ContractStateBytes? in
+                guard let uniffiObj = try? FfiConverterTypePublicDataProviderDelegate.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return try await uniffiObj.queryDeployContractState(
+                     address: try FfiConverterTypeContractAddressBytes_lift(address)
+                )
+            }
+
+            let uniffiHandleSuccess = { (returnValue: ContractStateBytes?) in
+                uniffiFutureCallback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureResultRustBuffer(
+                        returnValue: FfiConverterOptionTypeContractStateBytes.lower(returnValue),
+                        callStatus: RustCallStatus()
+                    )
+                )
+            }
+            let uniffiHandleError = { (statusCode, errorBuf) in
+                uniffiFutureCallback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureResultRustBuffer(
+                        returnValue: RustBuffer.empty(),
+                        callStatus: RustCallStatus(code: statusCode, errorBuf: errorBuf)
+                    )
+                )
+            }
+            uniffiTraitInterfaceCallAsyncWithError(
+                makeCall: makeCall,
+                handleSuccess: uniffiHandleSuccess,
+                handleError: uniffiHandleError,
+                lowerError: FfiConverterTypeRuntimeError_lower,
+                droppedCallback: uniffiOutDroppedCallback
+            )
+        },
+        queryUnshieldedBalances: { (
+            uniffiHandle: UInt64,
+            address: RustBuffer,
+            at: RustBuffer,
+            uniffiFutureCallback: @escaping UniffiForeignFutureCompleteRustBuffer,
+            uniffiCallbackData: UInt64,
+            uniffiOutDroppedCallback: UnsafeMutablePointer<UniffiForeignFutureDroppedCallbackStruct>
+        ) in
+            let makeCall = {
+                () async throws -> [UnshieldedBalance]? in
+                guard let uniffiObj = try? FfiConverterTypePublicDataProviderDelegate.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return try await uniffiObj.queryUnshieldedBalances(
+                     address: try FfiConverterTypeContractAddressBytes_lift(address),
+                     at: try FfiConverterOptionTypeContractStateQueryAt.lift(at)
+                )
+            }
+
+            let uniffiHandleSuccess = { (returnValue: [UnshieldedBalance]?) in
+                uniffiFutureCallback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureResultRustBuffer(
+                        returnValue: FfiConverterOptionSequenceTypeUnshieldedBalance.lower(returnValue),
+                        callStatus: RustCallStatus()
+                    )
+                )
+            }
+            let uniffiHandleError = { (statusCode, errorBuf) in
+                uniffiFutureCallback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureResultRustBuffer(
+                        returnValue: RustBuffer.empty(),
+                        callStatus: RustCallStatus(code: statusCode, errorBuf: errorBuf)
+                    )
+                )
+            }
+            uniffiTraitInterfaceCallAsyncWithError(
+                makeCall: makeCall,
+                handleSuccess: uniffiHandleSuccess,
+                handleError: uniffiHandleError,
+                lowerError: FfiConverterTypeRuntimeError_lower,
+                droppedCallback: uniffiOutDroppedCallback
+            )
+        },
+        watchForDeployTxData: { (
+            uniffiHandle: UInt64,
+            address: RustBuffer,
+            uniffiFutureCallback: @escaping UniffiForeignFutureCompleteRustBuffer,
+            uniffiCallbackData: UInt64,
+            uniffiOutDroppedCallback: UnsafeMutablePointer<UniffiForeignFutureDroppedCallbackStruct>
+        ) in
+            let makeCall = {
+                () async throws -> FinalizedTxData in
+                guard let uniffiObj = try? FfiConverterTypePublicDataProviderDelegate.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return try await uniffiObj.watchForDeployTxData(
+                     address: try FfiConverterTypeContractAddressBytes_lift(address)
+                )
+            }
+
+            let uniffiHandleSuccess = { (returnValue: FinalizedTxData) in
+                uniffiFutureCallback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureResultRustBuffer(
+                        returnValue: FfiConverterTypeFinalizedTxData_lower(returnValue),
+                        callStatus: RustCallStatus()
+                    )
+                )
+            }
+            let uniffiHandleError = { (statusCode, errorBuf) in
+                uniffiFutureCallback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureResultRustBuffer(
+                        returnValue: RustBuffer.empty(),
+                        callStatus: RustCallStatus(code: statusCode, errorBuf: errorBuf)
+                    )
+                )
+            }
+            uniffiTraitInterfaceCallAsyncWithError(
+                makeCall: makeCall,
+                handleSuccess: uniffiHandleSuccess,
+                handleError: uniffiHandleError,
+                lowerError: FfiConverterTypeRuntimeError_lower,
+                droppedCallback: uniffiOutDroppedCallback
+            )
+        },
+        watchForTxData: { (
+            uniffiHandle: UInt64,
+            txId: RustBuffer,
+            uniffiFutureCallback: @escaping UniffiForeignFutureCompleteRustBuffer,
+            uniffiCallbackData: UInt64,
+            uniffiOutDroppedCallback: UnsafeMutablePointer<UniffiForeignFutureDroppedCallbackStruct>
+        ) in
+            let makeCall = {
+                () async throws -> FinalizedTxData in
+                guard let uniffiObj = try? FfiConverterTypePublicDataProviderDelegate.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return try await uniffiObj.watchForTxData(
+                     txId: try FfiConverterTypeTransactionId_lift(txId)
+                )
+            }
+
+            let uniffiHandleSuccess = { (returnValue: FinalizedTxData) in
+                uniffiFutureCallback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureResultRustBuffer(
+                        returnValue: FfiConverterTypeFinalizedTxData_lower(returnValue),
+                        callStatus: RustCallStatus()
+                    )
+                )
+            }
+            let uniffiHandleError = { (statusCode, errorBuf) in
+                uniffiFutureCallback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureResultRustBuffer(
+                        returnValue: RustBuffer.empty(),
+                        callStatus: RustCallStatus(code: statusCode, errorBuf: errorBuf)
+                    )
+                )
+            }
+            uniffiTraitInterfaceCallAsyncWithError(
+                makeCall: makeCall,
+                handleSuccess: uniffiHandleSuccess,
+                handleError: uniffiHandleError,
+                lowerError: FfiConverterTypeRuntimeError_lower,
+                droppedCallback: uniffiOutDroppedCallback
+            )
+        },
+        watchForContractState: { (
+            uniffiHandle: UInt64,
+            address: RustBuffer,
+            uniffiFutureCallback: @escaping UniffiForeignFutureCompleteRustBuffer,
+            uniffiCallbackData: UInt64,
+            uniffiOutDroppedCallback: UnsafeMutablePointer<UniffiForeignFutureDroppedCallbackStruct>
+        ) in
+            let makeCall = {
+                () async throws -> ContractStateBytes in
+                guard let uniffiObj = try? FfiConverterTypePublicDataProviderDelegate.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return try await uniffiObj.watchForContractState(
+                     address: try FfiConverterTypeContractAddressBytes_lift(address)
+                )
+            }
+
+            let uniffiHandleSuccess = { (returnValue: ContractStateBytes) in
+                uniffiFutureCallback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureResultRustBuffer(
+                        returnValue: FfiConverterTypeContractStateBytes_lower(returnValue),
+                        callStatus: RustCallStatus()
+                    )
+                )
+            }
+            let uniffiHandleError = { (statusCode, errorBuf) in
+                uniffiFutureCallback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureResultRustBuffer(
+                        returnValue: RustBuffer.empty(),
+                        callStatus: RustCallStatus(code: statusCode, errorBuf: errorBuf)
+                    )
+                )
+            }
+            uniffiTraitInterfaceCallAsyncWithError(
+                makeCall: makeCall,
+                handleSuccess: uniffiHandleSuccess,
+                handleError: uniffiHandleError,
+                lowerError: FfiConverterTypeRuntimeError_lower,
+                droppedCallback: uniffiOutDroppedCallback
+            )
+        },
+        watchForUnshieldedBalances: { (
+            uniffiHandle: UInt64,
+            address: RustBuffer,
+            uniffiFutureCallback: @escaping UniffiForeignFutureCompleteRustBuffer,
+            uniffiCallbackData: UInt64,
+            uniffiOutDroppedCallback: UnsafeMutablePointer<UniffiForeignFutureDroppedCallbackStruct>
+        ) in
+            let makeCall = {
+                () async throws -> [UnshieldedBalance] in
+                guard let uniffiObj = try? FfiConverterTypePublicDataProviderDelegate.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return try await uniffiObj.watchForUnshieldedBalances(
+                     address: try FfiConverterTypeContractAddressBytes_lift(address)
+                )
+            }
+
+            let uniffiHandleSuccess = { (returnValue: [UnshieldedBalance]) in
+                uniffiFutureCallback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureResultRustBuffer(
+                        returnValue: FfiConverterSequenceTypeUnshieldedBalance.lower(returnValue),
+                        callStatus: RustCallStatus()
+                    )
+                )
+            }
+            let uniffiHandleError = { (statusCode, errorBuf) in
+                uniffiFutureCallback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureResultRustBuffer(
+                        returnValue: RustBuffer.empty(),
+                        callStatus: RustCallStatus(code: statusCode, errorBuf: errorBuf)
+                    )
+                )
+            }
+            uniffiTraitInterfaceCallAsyncWithError(
+                makeCall: makeCall,
+                handleSuccess: uniffiHandleSuccess,
+                handleError: uniffiHandleError,
+                lowerError: FfiConverterTypeRuntimeError_lower,
+                droppedCallback: uniffiOutDroppedCallback
+            )
+        }
+    )
+
+    // Rust stores this pointer for future callback invocations, so it must live
+    // for the process lifetime (not just for the init function call).
+    static let vtablePtr: UnsafePointer<UniffiVTableCallbackInterfacePublicDataProviderDelegate> = {
+        let ptr = UnsafeMutablePointer<UniffiVTableCallbackInterfacePublicDataProviderDelegate>.allocate(capacity: 1)
+        ptr.initialize(to: vtable)
+        return UnsafePointer(ptr)
+    }()
+}
+
+private func uniffiCallbackInitPublicDataProviderDelegate() {
+    uniffi_moonproof_ffi_fn_init_callback_vtable_publicdataproviderdelegate(UniffiCallbackInterfacePublicDataProviderDelegate.vtablePtr)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePublicDataProviderDelegate: FfiConverter {
+    fileprivate static let handleMap = UniffiHandleMap<PublicDataProviderDelegate>()
+
+    typealias FfiType = UInt64
+    typealias SwiftType = PublicDataProviderDelegate
+
+    public static func lift(_ handle: UInt64) throws -> PublicDataProviderDelegate {
+        if ((handle & 1) == 0) {
+            // Rust-generated handle, construct a new class that uses the handle to implement the
+            // interface
+            return PublicDataProviderDelegateImpl(unsafeFromHandle: handle)
+        } else {
+            // Swift-generated handle, get the object from the handle map
+            return try handleMap.remove(handle: handle)
+        }
+    }
+
+    public static func lower(_ value: PublicDataProviderDelegate) -> UInt64 {
+         if let rustImpl = value as? PublicDataProviderDelegateImpl {
+             // Rust-implemented object.  Clone the handle and return it
+            return rustImpl.uniffiCloneHandle()
+         } else {
+            // Swift object, generate a new vtable handle and return that.
+            return handleMap.insert(obj: value)
+         }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PublicDataProviderDelegate {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: PublicDataProviderDelegate, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePublicDataProviderDelegate_lift(_ handle: UInt64) throws -> PublicDataProviderDelegate {
+    return try FfiConverterTypePublicDataProviderDelegate.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePublicDataProviderDelegate_lower(_ value: PublicDataProviderDelegate) -> UInt64 {
+    return FfiConverterTypePublicDataProviderDelegate.lower(value)
 }
 
 
@@ -9340,6 +12156,225 @@ public func FfiConverterTypeShieldedTxStream_lower(_ value: ShieldedTxStream) ->
 
 
 /**
+ * Host-implemented signing trait.
+ *
+ * `Send + Sync` is **load-bearing** per RFC 0001 §"Schnorr nonce-reuse
+ * defense" — the proc-macro callback-interface codegen requires the
+ * bound and there is no opt-out.
+ */
+public protocol SigningProvider: AnyObject, Sendable {
+    
+    /**
+     * Sign `payload` and return the signature. The payload is delivered
+     * as an opaque `SecretBytes` handle; hosts call `.expose()` to read
+     * the bytes for the duration of the signing call only.
+     */
+    func sign(payload: SecretBytes) throws  -> Data
+    
+}
+/**
+ * Host-implemented signing trait.
+ *
+ * `Send + Sync` is **load-bearing** per RFC 0001 §"Schnorr nonce-reuse
+ * defense" — the proc-macro callback-interface codegen requires the
+ * bound and there is no opt-out.
+ */
+open class SigningProviderImpl: SigningProvider, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_moonproof_ffi_fn_clone_signingprovider(self.handle, $0) }
+    }
+    // No primary constructor declared for this class.
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_moonproof_ffi_fn_free_signingprovider(handle, $0) }
+    }
+
+    
+
+    
+    /**
+     * Sign `payload` and return the signature. The payload is delivered
+     * as an opaque `SecretBytes` handle; hosts call `.expose()` to read
+     * the bytes for the duration of the signing call only.
+     */
+open func sign(payload: SecretBytes)throws  -> Data  {
+    return try  FfiConverterData.lift(try rustCallWithError(FfiConverterTypeSigningError_lift) {
+    uniffi_moonproof_ffi_fn_method_signingprovider_sign(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeSecretBytes_lower(payload),$0
+    )
+})
+}
+    
+
+    
+}
+
+
+
+// Put the implementation in a struct so we don't pollute the top-level namespace
+fileprivate struct UniffiCallbackInterfaceSigningProvider {
+
+    // Create the VTable using a series of closures.
+    // Swift automatically converts these into C callback functions.
+    //
+    // Store the vtable directly.
+    static let vtable: UniffiVTableCallbackInterfaceSigningProvider = UniffiVTableCallbackInterfaceSigningProvider(
+        uniffiFree: { (uniffiHandle: UInt64) -> () in
+            do {
+                try FfiConverterTypeSigningProvider.handleMap.remove(handle: uniffiHandle)
+            } catch {
+                print("Uniffi callback interface SigningProvider: handle missing in uniffiFree")
+            }
+        },
+        uniffiClone: { (uniffiHandle: UInt64) -> UInt64 in
+            do {
+                return try FfiConverterTypeSigningProvider.handleMap.clone(handle: uniffiHandle)
+            } catch {
+                fatalError("Uniffi callback interface SigningProvider: handle missing in uniffiClone")
+            }
+        },
+        sign: { (
+            uniffiHandle: UInt64,
+            payload: UInt64,
+            uniffiOutReturn: UnsafeMutablePointer<RustBuffer>,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+            let makeCall = {
+                () throws -> Data in
+                guard let uniffiObj = try? FfiConverterTypeSigningProvider.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return try uniffiObj.sign(
+                     payload: try FfiConverterTypeSecretBytes_lift(payload)
+                )
+            }
+
+            
+            let writeReturn = { uniffiOutReturn.pointee = FfiConverterData.lower($0) }
+            uniffiTraitInterfaceCallWithError(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn,
+                lowerError: FfiConverterTypeSigningError_lower
+            )
+        }
+    )
+
+    // Rust stores this pointer for future callback invocations, so it must live
+    // for the process lifetime (not just for the init function call).
+    static let vtablePtr: UnsafePointer<UniffiVTableCallbackInterfaceSigningProvider> = {
+        let ptr = UnsafeMutablePointer<UniffiVTableCallbackInterfaceSigningProvider>.allocate(capacity: 1)
+        ptr.initialize(to: vtable)
+        return UnsafePointer(ptr)
+    }()
+}
+
+private func uniffiCallbackInitSigningProvider() {
+    uniffi_moonproof_ffi_fn_init_callback_vtable_signingprovider(UniffiCallbackInterfaceSigningProvider.vtablePtr)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSigningProvider: FfiConverter {
+    fileprivate static let handleMap = UniffiHandleMap<SigningProvider>()
+
+    typealias FfiType = UInt64
+    typealias SwiftType = SigningProvider
+
+    public static func lift(_ handle: UInt64) throws -> SigningProvider {
+        if ((handle & 1) == 0) {
+            // Rust-generated handle, construct a new class that uses the handle to implement the
+            // interface
+            return SigningProviderImpl(unsafeFromHandle: handle)
+        } else {
+            // Swift-generated handle, get the object from the handle map
+            return try handleMap.remove(handle: handle)
+        }
+    }
+
+    public static func lower(_ value: SigningProvider) -> UInt64 {
+         if let rustImpl = value as? SigningProviderImpl {
+             // Rust-implemented object.  Clone the handle and return it
+            return rustImpl.uniffiCloneHandle()
+         } else {
+            // Swift object, generate a new vtable handle and return that.
+            return handleMap.insert(obj: value)
+         }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SigningProvider {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: SigningProvider, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSigningProvider_lift(_ handle: UInt64) throws -> SigningProvider {
+    return try FfiConverterTypeSigningProvider.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSigningProvider_lower(_ value: SigningProvider) -> UInt64 {
+    return FfiConverterTypeSigningProvider.lower(value)
+}
+
+
+
+
+
+
+/**
  * Opaque handle around an on-chain `StateValue` enum. Callers obtain
  * instances via [`field_at`] from a [`ContractStateHandle`].
  */
@@ -10971,7 +14006,7 @@ public static func fromDelegate(delegate: WalletProviderDelegate)async throws  -
     return
         try  await uniffiRustCallAsync(
             rustFutureFunc: {
-                uniffi_moonproof_ffi_fn_constructor_walletprovider_from_delegate(FfiConverterCallbackInterfaceWalletProviderDelegate_lower(delegate)
+                uniffi_moonproof_ffi_fn_constructor_walletprovider_from_delegate(FfiConverterTypeWalletProviderDelegate_lower(delegate)
                 )
             },
             pollFunc: ffi_moonproof_ffi_rust_future_poll_u64,
@@ -11074,6 +14109,361 @@ public func FfiConverterTypeWalletProvider_lift(_ handle: UInt64) throws -> Wall
 #endif
 public func FfiConverterTypeWalletProvider_lower(_ value: WalletProvider) -> UInt64 {
     return FfiConverterTypeWalletProvider.lower(value)
+}
+
+
+
+
+
+
+/**
+ * Balances a proven, not-yet-sealed transaction (attaches dust /
+ * zswap fee coins) and exposes the caller's Zswap public keys. The
+ * host receives an opaque [`ProvenTx`] handle and returns an opaque
+ * [`FinalizedTx`] handle.
+ */
+public protocol WalletProviderDelegate: AnyObject, Sendable {
+    
+    func balanceTx(proven: ProvenTx, ttlMs: Int64?) async throws  -> FinalizedTx
+    
+    func coinPublicKey() async throws  -> CoinPublicKey
+    
+    func encryptionPublicKey() async throws  -> EncPublicKey
+    
+}
+/**
+ * Balances a proven, not-yet-sealed transaction (attaches dust /
+ * zswap fee coins) and exposes the caller's Zswap public keys. The
+ * host receives an opaque [`ProvenTx`] handle and returns an opaque
+ * [`FinalizedTx`] handle.
+ */
+open class WalletProviderDelegateImpl: WalletProviderDelegate, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_moonproof_ffi_fn_clone_walletproviderdelegate(self.handle, $0) }
+    }
+    // No primary constructor declared for this class.
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_moonproof_ffi_fn_free_walletproviderdelegate(handle, $0) }
+    }
+
+    
+
+    
+open func balanceTx(proven: ProvenTx, ttlMs: Int64?)async throws  -> FinalizedTx  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_moonproof_ffi_fn_method_walletproviderdelegate_balance_tx(
+                    self.uniffiCloneHandle(),
+                    FfiConverterTypeProvenTx_lower(proven),FfiConverterOptionInt64.lower(ttlMs)
+                )
+            },
+            pollFunc: ffi_moonproof_ffi_rust_future_poll_u64,
+            completeFunc: ffi_moonproof_ffi_rust_future_complete_u64,
+            freeFunc: ffi_moonproof_ffi_rust_future_free_u64,
+            liftFunc: FfiConverterTypeFinalizedTx_lift,
+            errorHandler: FfiConverterTypeRuntimeError_lift
+        )
+}
+    
+open func coinPublicKey()async throws  -> CoinPublicKey  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_moonproof_ffi_fn_method_walletproviderdelegate_coin_public_key(
+                    self.uniffiCloneHandle()
+                    
+                )
+            },
+            pollFunc: ffi_moonproof_ffi_rust_future_poll_rust_buffer,
+            completeFunc: ffi_moonproof_ffi_rust_future_complete_rust_buffer,
+            freeFunc: ffi_moonproof_ffi_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterTypeCoinPublicKey_lift,
+            errorHandler: FfiConverterTypeRuntimeError_lift
+        )
+}
+    
+open func encryptionPublicKey()async throws  -> EncPublicKey  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_moonproof_ffi_fn_method_walletproviderdelegate_encryption_public_key(
+                    self.uniffiCloneHandle()
+                    
+                )
+            },
+            pollFunc: ffi_moonproof_ffi_rust_future_poll_rust_buffer,
+            completeFunc: ffi_moonproof_ffi_rust_future_complete_rust_buffer,
+            freeFunc: ffi_moonproof_ffi_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterTypeEncPublicKey_lift,
+            errorHandler: FfiConverterTypeRuntimeError_lift
+        )
+}
+    
+
+    
+}
+
+
+
+// Put the implementation in a struct so we don't pollute the top-level namespace
+fileprivate struct UniffiCallbackInterfaceWalletProviderDelegate {
+
+    // Create the VTable using a series of closures.
+    // Swift automatically converts these into C callback functions.
+    //
+    // Store the vtable directly.
+    static let vtable: UniffiVTableCallbackInterfaceWalletProviderDelegate = UniffiVTableCallbackInterfaceWalletProviderDelegate(
+        uniffiFree: { (uniffiHandle: UInt64) -> () in
+            do {
+                try FfiConverterTypeWalletProviderDelegate.handleMap.remove(handle: uniffiHandle)
+            } catch {
+                print("Uniffi callback interface WalletProviderDelegate: handle missing in uniffiFree")
+            }
+        },
+        uniffiClone: { (uniffiHandle: UInt64) -> UInt64 in
+            do {
+                return try FfiConverterTypeWalletProviderDelegate.handleMap.clone(handle: uniffiHandle)
+            } catch {
+                fatalError("Uniffi callback interface WalletProviderDelegate: handle missing in uniffiClone")
+            }
+        },
+        balanceTx: { (
+            uniffiHandle: UInt64,
+            proven: UInt64,
+            ttlMs: RustBuffer,
+            uniffiFutureCallback: @escaping UniffiForeignFutureCompleteU64,
+            uniffiCallbackData: UInt64,
+            uniffiOutDroppedCallback: UnsafeMutablePointer<UniffiForeignFutureDroppedCallbackStruct>
+        ) in
+            let makeCall = {
+                () async throws -> FinalizedTx in
+                guard let uniffiObj = try? FfiConverterTypeWalletProviderDelegate.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return try await uniffiObj.balanceTx(
+                     proven: try FfiConverterTypeProvenTx_lift(proven),
+                     ttlMs: try FfiConverterOptionInt64.lift(ttlMs)
+                )
+            }
+
+            let uniffiHandleSuccess = { (returnValue: FinalizedTx) in
+                uniffiFutureCallback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureResultU64(
+                        returnValue: FfiConverterTypeFinalizedTx_lower(returnValue),
+                        callStatus: RustCallStatus()
+                    )
+                )
+            }
+            let uniffiHandleError = { (statusCode, errorBuf) in
+                uniffiFutureCallback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureResultU64(
+                        returnValue: 0,
+                        callStatus: RustCallStatus(code: statusCode, errorBuf: errorBuf)
+                    )
+                )
+            }
+            uniffiTraitInterfaceCallAsyncWithError(
+                makeCall: makeCall,
+                handleSuccess: uniffiHandleSuccess,
+                handleError: uniffiHandleError,
+                lowerError: FfiConverterTypeRuntimeError_lower,
+                droppedCallback: uniffiOutDroppedCallback
+            )
+        },
+        coinPublicKey: { (
+            uniffiHandle: UInt64,
+            uniffiFutureCallback: @escaping UniffiForeignFutureCompleteRustBuffer,
+            uniffiCallbackData: UInt64,
+            uniffiOutDroppedCallback: UnsafeMutablePointer<UniffiForeignFutureDroppedCallbackStruct>
+        ) in
+            let makeCall = {
+                () async throws -> CoinPublicKey in
+                guard let uniffiObj = try? FfiConverterTypeWalletProviderDelegate.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return try await uniffiObj.coinPublicKey(
+                )
+            }
+
+            let uniffiHandleSuccess = { (returnValue: CoinPublicKey) in
+                uniffiFutureCallback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureResultRustBuffer(
+                        returnValue: FfiConverterTypeCoinPublicKey_lower(returnValue),
+                        callStatus: RustCallStatus()
+                    )
+                )
+            }
+            let uniffiHandleError = { (statusCode, errorBuf) in
+                uniffiFutureCallback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureResultRustBuffer(
+                        returnValue: RustBuffer.empty(),
+                        callStatus: RustCallStatus(code: statusCode, errorBuf: errorBuf)
+                    )
+                )
+            }
+            uniffiTraitInterfaceCallAsyncWithError(
+                makeCall: makeCall,
+                handleSuccess: uniffiHandleSuccess,
+                handleError: uniffiHandleError,
+                lowerError: FfiConverterTypeRuntimeError_lower,
+                droppedCallback: uniffiOutDroppedCallback
+            )
+        },
+        encryptionPublicKey: { (
+            uniffiHandle: UInt64,
+            uniffiFutureCallback: @escaping UniffiForeignFutureCompleteRustBuffer,
+            uniffiCallbackData: UInt64,
+            uniffiOutDroppedCallback: UnsafeMutablePointer<UniffiForeignFutureDroppedCallbackStruct>
+        ) in
+            let makeCall = {
+                () async throws -> EncPublicKey in
+                guard let uniffiObj = try? FfiConverterTypeWalletProviderDelegate.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return try await uniffiObj.encryptionPublicKey(
+                )
+            }
+
+            let uniffiHandleSuccess = { (returnValue: EncPublicKey) in
+                uniffiFutureCallback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureResultRustBuffer(
+                        returnValue: FfiConverterTypeEncPublicKey_lower(returnValue),
+                        callStatus: RustCallStatus()
+                    )
+                )
+            }
+            let uniffiHandleError = { (statusCode, errorBuf) in
+                uniffiFutureCallback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureResultRustBuffer(
+                        returnValue: RustBuffer.empty(),
+                        callStatus: RustCallStatus(code: statusCode, errorBuf: errorBuf)
+                    )
+                )
+            }
+            uniffiTraitInterfaceCallAsyncWithError(
+                makeCall: makeCall,
+                handleSuccess: uniffiHandleSuccess,
+                handleError: uniffiHandleError,
+                lowerError: FfiConverterTypeRuntimeError_lower,
+                droppedCallback: uniffiOutDroppedCallback
+            )
+        }
+    )
+
+    // Rust stores this pointer for future callback invocations, so it must live
+    // for the process lifetime (not just for the init function call).
+    static let vtablePtr: UnsafePointer<UniffiVTableCallbackInterfaceWalletProviderDelegate> = {
+        let ptr = UnsafeMutablePointer<UniffiVTableCallbackInterfaceWalletProviderDelegate>.allocate(capacity: 1)
+        ptr.initialize(to: vtable)
+        return UnsafePointer(ptr)
+    }()
+}
+
+private func uniffiCallbackInitWalletProviderDelegate() {
+    uniffi_moonproof_ffi_fn_init_callback_vtable_walletproviderdelegate(UniffiCallbackInterfaceWalletProviderDelegate.vtablePtr)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeWalletProviderDelegate: FfiConverter {
+    fileprivate static let handleMap = UniffiHandleMap<WalletProviderDelegate>()
+
+    typealias FfiType = UInt64
+    typealias SwiftType = WalletProviderDelegate
+
+    public static func lift(_ handle: UInt64) throws -> WalletProviderDelegate {
+        if ((handle & 1) == 0) {
+            // Rust-generated handle, construct a new class that uses the handle to implement the
+            // interface
+            return WalletProviderDelegateImpl(unsafeFromHandle: handle)
+        } else {
+            // Swift-generated handle, get the object from the handle map
+            return try handleMap.remove(handle: handle)
+        }
+    }
+
+    public static func lower(_ value: WalletProviderDelegate) -> UInt64 {
+         if let rustImpl = value as? WalletProviderDelegateImpl {
+             // Rust-implemented object.  Clone the handle and return it
+            return rustImpl.uniffiCloneHandle()
+         } else {
+            // Swift object, generate a new vtable handle and return that.
+            return handleMap.insert(obj: value)
+         }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> WalletProviderDelegate {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: WalletProviderDelegate, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeWalletProviderDelegate_lift(_ handle: UInt64) throws -> WalletProviderDelegate {
+    return try FfiConverterTypeWalletProviderDelegate.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeWalletProviderDelegate_lower(_ value: WalletProviderDelegate) -> UInt64 {
+    return FfiConverterTypeWalletProviderDelegate.lower(value)
 }
 
 
@@ -11541,7 +14931,7 @@ public static func filesystem(root: String) -> ZkConfigProvider  {
 public static func fromDelegate(delegate: ZkConfigProviderDelegate) -> ZkConfigProvider  {
     return try!  FfiConverterTypeZkConfigProvider_lift(try! rustCall() {
     uniffi_moonproof_ffi_fn_constructor_zkconfigprovider_from_delegate(
-        FfiConverterCallbackInterfaceZkConfigProviderDelegate_lower(delegate),$0
+        FfiConverterTypeZkConfigProviderDelegate_lower(delegate),$0
     )
 })
 }
@@ -11603,6 +14993,423 @@ public func FfiConverterTypeZkConfigProvider_lift(_ handle: UInt64) throws -> Zk
 #endif
 public func FfiConverterTypeZkConfigProvider_lower(_ value: ZkConfigProvider) -> UInt64 {
     return FfiConverterTypeZkConfigProvider.lower(value)
+}
+
+
+
+
+
+
+/**
+ * Retrieves the ZK artifacts (`zkir`, prover key, verifier key) for
+ * a given circuit id. Hosts implement against any storage they
+ * like (filesystem, embedded resources, HTTP, etc.).
+ */
+public protocol ZkConfigProviderDelegate: AnyObject, Sendable {
+    
+    func getZkir(circuitId: CircuitId) async throws  -> Zkir
+    
+    func getProverKey(circuitId: CircuitId) async throws  -> ProverKey
+    
+    func getVerifierKey(circuitId: CircuitId) async throws  -> VerifierKey
+    
+    func get(circuitId: CircuitId) async throws  -> ZkConfig
+    
+}
+/**
+ * Retrieves the ZK artifacts (`zkir`, prover key, verifier key) for
+ * a given circuit id. Hosts implement against any storage they
+ * like (filesystem, embedded resources, HTTP, etc.).
+ */
+open class ZkConfigProviderDelegateImpl: ZkConfigProviderDelegate, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_moonproof_ffi_fn_clone_zkconfigproviderdelegate(self.handle, $0) }
+    }
+    // No primary constructor declared for this class.
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_moonproof_ffi_fn_free_zkconfigproviderdelegate(handle, $0) }
+    }
+
+    
+
+    
+open func getZkir(circuitId: CircuitId)async throws  -> Zkir  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_moonproof_ffi_fn_method_zkconfigproviderdelegate_get_zkir(
+                    self.uniffiCloneHandle(),
+                    FfiConverterTypeCircuitId_lower(circuitId)
+                )
+            },
+            pollFunc: ffi_moonproof_ffi_rust_future_poll_rust_buffer,
+            completeFunc: ffi_moonproof_ffi_rust_future_complete_rust_buffer,
+            freeFunc: ffi_moonproof_ffi_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterTypeZkir_lift,
+            errorHandler: FfiConverterTypeRuntimeError_lift
+        )
+}
+    
+open func getProverKey(circuitId: CircuitId)async throws  -> ProverKey  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_moonproof_ffi_fn_method_zkconfigproviderdelegate_get_prover_key(
+                    self.uniffiCloneHandle(),
+                    FfiConverterTypeCircuitId_lower(circuitId)
+                )
+            },
+            pollFunc: ffi_moonproof_ffi_rust_future_poll_rust_buffer,
+            completeFunc: ffi_moonproof_ffi_rust_future_complete_rust_buffer,
+            freeFunc: ffi_moonproof_ffi_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterTypeProverKey_lift,
+            errorHandler: FfiConverterTypeRuntimeError_lift
+        )
+}
+    
+open func getVerifierKey(circuitId: CircuitId)async throws  -> VerifierKey  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_moonproof_ffi_fn_method_zkconfigproviderdelegate_get_verifier_key(
+                    self.uniffiCloneHandle(),
+                    FfiConverterTypeCircuitId_lower(circuitId)
+                )
+            },
+            pollFunc: ffi_moonproof_ffi_rust_future_poll_rust_buffer,
+            completeFunc: ffi_moonproof_ffi_rust_future_complete_rust_buffer,
+            freeFunc: ffi_moonproof_ffi_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterTypeVerifierKey_lift,
+            errorHandler: FfiConverterTypeRuntimeError_lift
+        )
+}
+    
+open func get(circuitId: CircuitId)async throws  -> ZkConfig  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_moonproof_ffi_fn_method_zkconfigproviderdelegate_get(
+                    self.uniffiCloneHandle(),
+                    FfiConverterTypeCircuitId_lower(circuitId)
+                )
+            },
+            pollFunc: ffi_moonproof_ffi_rust_future_poll_rust_buffer,
+            completeFunc: ffi_moonproof_ffi_rust_future_complete_rust_buffer,
+            freeFunc: ffi_moonproof_ffi_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterTypeZkConfig_lift,
+            errorHandler: FfiConverterTypeRuntimeError_lift
+        )
+}
+    
+
+    
+}
+
+
+
+// Put the implementation in a struct so we don't pollute the top-level namespace
+fileprivate struct UniffiCallbackInterfaceZkConfigProviderDelegate {
+
+    // Create the VTable using a series of closures.
+    // Swift automatically converts these into C callback functions.
+    //
+    // Store the vtable directly.
+    static let vtable: UniffiVTableCallbackInterfaceZkConfigProviderDelegate = UniffiVTableCallbackInterfaceZkConfigProviderDelegate(
+        uniffiFree: { (uniffiHandle: UInt64) -> () in
+            do {
+                try FfiConverterTypeZkConfigProviderDelegate.handleMap.remove(handle: uniffiHandle)
+            } catch {
+                print("Uniffi callback interface ZkConfigProviderDelegate: handle missing in uniffiFree")
+            }
+        },
+        uniffiClone: { (uniffiHandle: UInt64) -> UInt64 in
+            do {
+                return try FfiConverterTypeZkConfigProviderDelegate.handleMap.clone(handle: uniffiHandle)
+            } catch {
+                fatalError("Uniffi callback interface ZkConfigProviderDelegate: handle missing in uniffiClone")
+            }
+        },
+        getZkir: { (
+            uniffiHandle: UInt64,
+            circuitId: RustBuffer,
+            uniffiFutureCallback: @escaping UniffiForeignFutureCompleteRustBuffer,
+            uniffiCallbackData: UInt64,
+            uniffiOutDroppedCallback: UnsafeMutablePointer<UniffiForeignFutureDroppedCallbackStruct>
+        ) in
+            let makeCall = {
+                () async throws -> Zkir in
+                guard let uniffiObj = try? FfiConverterTypeZkConfigProviderDelegate.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return try await uniffiObj.getZkir(
+                     circuitId: try FfiConverterTypeCircuitId_lift(circuitId)
+                )
+            }
+
+            let uniffiHandleSuccess = { (returnValue: Zkir) in
+                uniffiFutureCallback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureResultRustBuffer(
+                        returnValue: FfiConverterTypeZkir_lower(returnValue),
+                        callStatus: RustCallStatus()
+                    )
+                )
+            }
+            let uniffiHandleError = { (statusCode, errorBuf) in
+                uniffiFutureCallback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureResultRustBuffer(
+                        returnValue: RustBuffer.empty(),
+                        callStatus: RustCallStatus(code: statusCode, errorBuf: errorBuf)
+                    )
+                )
+            }
+            uniffiTraitInterfaceCallAsyncWithError(
+                makeCall: makeCall,
+                handleSuccess: uniffiHandleSuccess,
+                handleError: uniffiHandleError,
+                lowerError: FfiConverterTypeRuntimeError_lower,
+                droppedCallback: uniffiOutDroppedCallback
+            )
+        },
+        getProverKey: { (
+            uniffiHandle: UInt64,
+            circuitId: RustBuffer,
+            uniffiFutureCallback: @escaping UniffiForeignFutureCompleteRustBuffer,
+            uniffiCallbackData: UInt64,
+            uniffiOutDroppedCallback: UnsafeMutablePointer<UniffiForeignFutureDroppedCallbackStruct>
+        ) in
+            let makeCall = {
+                () async throws -> ProverKey in
+                guard let uniffiObj = try? FfiConverterTypeZkConfigProviderDelegate.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return try await uniffiObj.getProverKey(
+                     circuitId: try FfiConverterTypeCircuitId_lift(circuitId)
+                )
+            }
+
+            let uniffiHandleSuccess = { (returnValue: ProverKey) in
+                uniffiFutureCallback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureResultRustBuffer(
+                        returnValue: FfiConverterTypeProverKey_lower(returnValue),
+                        callStatus: RustCallStatus()
+                    )
+                )
+            }
+            let uniffiHandleError = { (statusCode, errorBuf) in
+                uniffiFutureCallback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureResultRustBuffer(
+                        returnValue: RustBuffer.empty(),
+                        callStatus: RustCallStatus(code: statusCode, errorBuf: errorBuf)
+                    )
+                )
+            }
+            uniffiTraitInterfaceCallAsyncWithError(
+                makeCall: makeCall,
+                handleSuccess: uniffiHandleSuccess,
+                handleError: uniffiHandleError,
+                lowerError: FfiConverterTypeRuntimeError_lower,
+                droppedCallback: uniffiOutDroppedCallback
+            )
+        },
+        getVerifierKey: { (
+            uniffiHandle: UInt64,
+            circuitId: RustBuffer,
+            uniffiFutureCallback: @escaping UniffiForeignFutureCompleteRustBuffer,
+            uniffiCallbackData: UInt64,
+            uniffiOutDroppedCallback: UnsafeMutablePointer<UniffiForeignFutureDroppedCallbackStruct>
+        ) in
+            let makeCall = {
+                () async throws -> VerifierKey in
+                guard let uniffiObj = try? FfiConverterTypeZkConfigProviderDelegate.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return try await uniffiObj.getVerifierKey(
+                     circuitId: try FfiConverterTypeCircuitId_lift(circuitId)
+                )
+            }
+
+            let uniffiHandleSuccess = { (returnValue: VerifierKey) in
+                uniffiFutureCallback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureResultRustBuffer(
+                        returnValue: FfiConverterTypeVerifierKey_lower(returnValue),
+                        callStatus: RustCallStatus()
+                    )
+                )
+            }
+            let uniffiHandleError = { (statusCode, errorBuf) in
+                uniffiFutureCallback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureResultRustBuffer(
+                        returnValue: RustBuffer.empty(),
+                        callStatus: RustCallStatus(code: statusCode, errorBuf: errorBuf)
+                    )
+                )
+            }
+            uniffiTraitInterfaceCallAsyncWithError(
+                makeCall: makeCall,
+                handleSuccess: uniffiHandleSuccess,
+                handleError: uniffiHandleError,
+                lowerError: FfiConverterTypeRuntimeError_lower,
+                droppedCallback: uniffiOutDroppedCallback
+            )
+        },
+        get: { (
+            uniffiHandle: UInt64,
+            circuitId: RustBuffer,
+            uniffiFutureCallback: @escaping UniffiForeignFutureCompleteRustBuffer,
+            uniffiCallbackData: UInt64,
+            uniffiOutDroppedCallback: UnsafeMutablePointer<UniffiForeignFutureDroppedCallbackStruct>
+        ) in
+            let makeCall = {
+                () async throws -> ZkConfig in
+                guard let uniffiObj = try? FfiConverterTypeZkConfigProviderDelegate.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return try await uniffiObj.get(
+                     circuitId: try FfiConverterTypeCircuitId_lift(circuitId)
+                )
+            }
+
+            let uniffiHandleSuccess = { (returnValue: ZkConfig) in
+                uniffiFutureCallback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureResultRustBuffer(
+                        returnValue: FfiConverterTypeZkConfig_lower(returnValue),
+                        callStatus: RustCallStatus()
+                    )
+                )
+            }
+            let uniffiHandleError = { (statusCode, errorBuf) in
+                uniffiFutureCallback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureResultRustBuffer(
+                        returnValue: RustBuffer.empty(),
+                        callStatus: RustCallStatus(code: statusCode, errorBuf: errorBuf)
+                    )
+                )
+            }
+            uniffiTraitInterfaceCallAsyncWithError(
+                makeCall: makeCall,
+                handleSuccess: uniffiHandleSuccess,
+                handleError: uniffiHandleError,
+                lowerError: FfiConverterTypeRuntimeError_lower,
+                droppedCallback: uniffiOutDroppedCallback
+            )
+        }
+    )
+
+    // Rust stores this pointer for future callback invocations, so it must live
+    // for the process lifetime (not just for the init function call).
+    static let vtablePtr: UnsafePointer<UniffiVTableCallbackInterfaceZkConfigProviderDelegate> = {
+        let ptr = UnsafeMutablePointer<UniffiVTableCallbackInterfaceZkConfigProviderDelegate>.allocate(capacity: 1)
+        ptr.initialize(to: vtable)
+        return UnsafePointer(ptr)
+    }()
+}
+
+private func uniffiCallbackInitZkConfigProviderDelegate() {
+    uniffi_moonproof_ffi_fn_init_callback_vtable_zkconfigproviderdelegate(UniffiCallbackInterfaceZkConfigProviderDelegate.vtablePtr)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeZkConfigProviderDelegate: FfiConverter {
+    fileprivate static let handleMap = UniffiHandleMap<ZkConfigProviderDelegate>()
+
+    typealias FfiType = UInt64
+    typealias SwiftType = ZkConfigProviderDelegate
+
+    public static func lift(_ handle: UInt64) throws -> ZkConfigProviderDelegate {
+        if ((handle & 1) == 0) {
+            // Rust-generated handle, construct a new class that uses the handle to implement the
+            // interface
+            return ZkConfigProviderDelegateImpl(unsafeFromHandle: handle)
+        } else {
+            // Swift-generated handle, get the object from the handle map
+            return try handleMap.remove(handle: handle)
+        }
+    }
+
+    public static func lower(_ value: ZkConfigProviderDelegate) -> UInt64 {
+         if let rustImpl = value as? ZkConfigProviderDelegateImpl {
+             // Rust-implemented object.  Clone the handle and return it
+            return rustImpl.uniffiCloneHandle()
+         } else {
+            // Swift object, generate a new vtable handle and return that.
+            return handleMap.insert(obj: value)
+         }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ZkConfigProviderDelegate {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: ZkConfigProviderDelegate, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeZkConfigProviderDelegate_lift(_ handle: UInt64) throws -> ZkConfigProviderDelegate {
+    return try FfiConverterTypeZkConfigProviderDelegate.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeZkConfigProviderDelegate_lower(_ value: ZkConfigProviderDelegate) -> UInt64 {
+    return FfiConverterTypeZkConfigProviderDelegate.lower(value)
 }
 
 
@@ -15919,13 +19726,13 @@ public func FfiConverterTypeFindDeployedContractOptions_lower(_ value: FindDeplo
 
 public struct FirstValidEpoch: Equatable, Hashable {
     public var idKey: String
-    public var firstValidEpoch: Int64
+    public var epoch: Int64
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(idKey: String, firstValidEpoch: Int64) {
+    public init(idKey: String, epoch: Int64) {
         self.idKey = idKey
-        self.firstValidEpoch = firstValidEpoch
+        self.epoch = epoch
     }
 
     
@@ -15945,13 +19752,13 @@ public struct FfiConverterTypeFirstValidEpoch: FfiConverterRustBuffer {
         return
             try FirstValidEpoch(
                 idKey: FfiConverterString.read(from: &buf), 
-                firstValidEpoch: FfiConverterInt64.read(from: &buf)
+                epoch: FfiConverterInt64.read(from: &buf)
         )
     }
 
     public static func write(_ value: FirstValidEpoch, into buf: inout [UInt8]) {
         FfiConverterString.write(value.idKey, into: &buf)
-        FfiConverterInt64.write(value.firstValidEpoch, into: &buf)
+        FfiConverterInt64.write(value.epoch, into: &buf)
     }
 }
 
@@ -19452,11 +23259,11 @@ public struct StakeShare: Equatable, Hashable {
     public var liveSaturation: Double?
     public var declaredPledge: String?
     public var livePledge: String?
-    public var stakeShare: Double?
+    public var share: Double?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(poolIdHex: String, name: String?, ticker: String?, homepageUrl: String?, logoUrl: String?, liveStake: String?, activeStake: String?, liveDelegators: Int64?, liveSaturation: Double?, declaredPledge: String?, livePledge: String?, stakeShare: Double?) {
+    public init(poolIdHex: String, name: String?, ticker: String?, homepageUrl: String?, logoUrl: String?, liveStake: String?, activeStake: String?, liveDelegators: Int64?, liveSaturation: Double?, declaredPledge: String?, livePledge: String?, share: Double?) {
         self.poolIdHex = poolIdHex
         self.name = name
         self.ticker = ticker
@@ -19468,7 +23275,7 @@ public struct StakeShare: Equatable, Hashable {
         self.liveSaturation = liveSaturation
         self.declaredPledge = declaredPledge
         self.livePledge = livePledge
-        self.stakeShare = stakeShare
+        self.share = share
     }
 
     
@@ -19498,7 +23305,7 @@ public struct FfiConverterTypeStakeShare: FfiConverterRustBuffer {
                 liveSaturation: FfiConverterOptionDouble.read(from: &buf), 
                 declaredPledge: FfiConverterOptionString.read(from: &buf), 
                 livePledge: FfiConverterOptionString.read(from: &buf), 
-                stakeShare: FfiConverterOptionDouble.read(from: &buf)
+                share: FfiConverterOptionDouble.read(from: &buf)
         )
     }
 
@@ -19514,7 +23321,7 @@ public struct FfiConverterTypeStakeShare: FfiConverterRustBuffer {
         FfiConverterOptionDouble.write(value.liveSaturation, into: &buf)
         FfiConverterOptionString.write(value.declaredPledge, into: &buf)
         FfiConverterOptionString.write(value.livePledge, into: &buf)
-        FfiConverterOptionDouble.write(value.stakeShare, into: &buf)
+        FfiConverterOptionDouble.write(value.share, into: &buf)
     }
 }
 
@@ -24564,2597 +28371,6 @@ public func FfiConverterTypeWalletError_lower(_ value: WalletError) -> RustBuffe
     return FfiConverterTypeWalletError.lower(value)
 }
 
-
-
-
-/**
- * Host-supplied estimator that returns the merged-tx fee for a given
- * candidate set of dust coins. The wallet crate's pure logic loop calls
- * this on each iteration of its convergence search.
- *
- * **`Send + Sync` mandated**: the inner loop holds the closure across
- * `await` points only in the async wallet flow; serial here, but the
- * trait is marked `Send + Sync` to keep the host-callback contract
- * uniform across moonproof.
- */
-public protocol DustFeeEstimator: AnyObject, Sendable {
-    
-    /**
-     * Estimate the merged fee for a candidate `picked` set of dust
-     * coins. Return value is a decimal-string `u128`. Errors should
-     * surface as [`WalletError::Dust`].
-     */
-    func estimate(picked: [CoinWithFee]) throws  -> String
-    
-}
-
-
-// Put the implementation in a struct so we don't pollute the top-level namespace
-fileprivate struct UniffiCallbackInterfaceDustFeeEstimator {
-
-    // Create the VTable using a series of closures.
-    // Swift automatically converts these into C callback functions.
-    //
-    // Store the vtable directly.
-    static let vtable: UniffiVTableCallbackInterfaceDustFeeEstimator = UniffiVTableCallbackInterfaceDustFeeEstimator(
-        uniffiFree: { (uniffiHandle: UInt64) -> () in
-            do {
-                try FfiConverterCallbackInterfaceDustFeeEstimator.handleMap.remove(handle: uniffiHandle)
-            } catch {
-                print("Uniffi callback interface DustFeeEstimator: handle missing in uniffiFree")
-            }
-        },
-        uniffiClone: { (uniffiHandle: UInt64) -> UInt64 in
-            do {
-                return try FfiConverterCallbackInterfaceDustFeeEstimator.handleMap.clone(handle: uniffiHandle)
-            } catch {
-                fatalError("Uniffi callback interface DustFeeEstimator: handle missing in uniffiClone")
-            }
-        },
-        estimate: { (
-            uniffiHandle: UInt64,
-            picked: RustBuffer,
-            uniffiOutReturn: UnsafeMutablePointer<RustBuffer>,
-            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
-        ) in
-            let makeCall = {
-                () throws -> String in
-                guard let uniffiObj = try? FfiConverterCallbackInterfaceDustFeeEstimator.handleMap.get(handle: uniffiHandle) else {
-                    throw UniffiInternalError.unexpectedStaleHandle
-                }
-                return try uniffiObj.estimate(
-                     picked: try FfiConverterSequenceTypeCoinWithFee.lift(picked)
-                )
-            }
-
-            
-            let writeReturn = { uniffiOutReturn.pointee = FfiConverterString.lower($0) }
-            uniffiTraitInterfaceCallWithError(
-                callStatus: uniffiCallStatus,
-                makeCall: makeCall,
-                writeReturn: writeReturn,
-                lowerError: FfiConverterTypeWalletError_lower
-            )
-        }
-    )
-
-    // Rust stores this pointer for future callback invocations, so it must live
-    // for the process lifetime (not just for the init function call).
-    static let vtablePtr: UnsafePointer<UniffiVTableCallbackInterfaceDustFeeEstimator> = {
-        let ptr = UnsafeMutablePointer<UniffiVTableCallbackInterfaceDustFeeEstimator>.allocate(capacity: 1)
-        ptr.initialize(to: vtable)
-        return UnsafePointer(ptr)
-    }()
-}
-
-private func uniffiCallbackInitDustFeeEstimator() {
-    uniffi_moonproof_ffi_fn_init_callback_vtable_dustfeeestimator(UniffiCallbackInterfaceDustFeeEstimator.vtablePtr)
-}
-
-// FfiConverter protocol for callback interfaces
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-fileprivate struct FfiConverterCallbackInterfaceDustFeeEstimator {
-    fileprivate static let handleMap = UniffiHandleMap<DustFeeEstimator>()
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-extension FfiConverterCallbackInterfaceDustFeeEstimator : FfiConverter {
-    typealias SwiftType = DustFeeEstimator
-    typealias FfiType = UInt64
-
-#if swift(>=5.8)
-    @_documentation(visibility: private)
-#endif
-    public static func lift(_ handle: UInt64) throws -> SwiftType {
-        try handleMap.get(handle: handle)
-    }
-
-#if swift(>=5.8)
-    @_documentation(visibility: private)
-#endif
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
-        let handle: UInt64 = try readInt(&buf)
-        return try lift(handle)
-    }
-
-#if swift(>=5.8)
-    @_documentation(visibility: private)
-#endif
-    public static func lower(_ v: SwiftType) -> UInt64 {
-        return handleMap.insert(obj: v)
-    }
-
-#if swift(>=5.8)
-    @_documentation(visibility: private)
-#endif
-    public static func write(_ v: SwiftType, into buf: inout [UInt8]) {
-        writeInt(&buf, lower(v))
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterCallbackInterfaceDustFeeEstimator_lift(_ handle: UInt64) throws -> DustFeeEstimator {
-    return try FfiConverterCallbackInterfaceDustFeeEstimator.lift(handle)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterCallbackInterfaceDustFeeEstimator_lower(_ v: DustFeeEstimator) -> UInt64 {
-    return FfiConverterCallbackInterfaceDustFeeEstimator.lower(v)
-}
-
-
-
-
-/**
- * Optional logger attached to the contract runtime's provider
- * bundle. Hosts implement this trait in their host language;
- * moonproof's runtime calls it from the deploy / call / submit
- * flows.
- */
-public protocol LoggerProviderDelegate: AnyObject, Sendable {
-    
-    func log(level: LogLevel, message: String) 
-    
-}
-
-
-// Put the implementation in a struct so we don't pollute the top-level namespace
-fileprivate struct UniffiCallbackInterfaceLoggerProviderDelegate {
-
-    // Create the VTable using a series of closures.
-    // Swift automatically converts these into C callback functions.
-    //
-    // Store the vtable directly.
-    static let vtable: UniffiVTableCallbackInterfaceLoggerProviderDelegate = UniffiVTableCallbackInterfaceLoggerProviderDelegate(
-        uniffiFree: { (uniffiHandle: UInt64) -> () in
-            do {
-                try FfiConverterCallbackInterfaceLoggerProviderDelegate.handleMap.remove(handle: uniffiHandle)
-            } catch {
-                print("Uniffi callback interface LoggerProviderDelegate: handle missing in uniffiFree")
-            }
-        },
-        uniffiClone: { (uniffiHandle: UInt64) -> UInt64 in
-            do {
-                return try FfiConverterCallbackInterfaceLoggerProviderDelegate.handleMap.clone(handle: uniffiHandle)
-            } catch {
-                fatalError("Uniffi callback interface LoggerProviderDelegate: handle missing in uniffiClone")
-            }
-        },
-        log: { (
-            uniffiHandle: UInt64,
-            level: RustBuffer,
-            message: RustBuffer,
-            uniffiOutReturn: UnsafeMutableRawPointer,
-            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
-        ) in
-            let makeCall = {
-                () throws -> () in
-                guard let uniffiObj = try? FfiConverterCallbackInterfaceLoggerProviderDelegate.handleMap.get(handle: uniffiHandle) else {
-                    throw UniffiInternalError.unexpectedStaleHandle
-                }
-                return uniffiObj.log(
-                     level: try FfiConverterTypeLogLevel_lift(level),
-                     message: try FfiConverterString.lift(message)
-                )
-            }
-
-            
-            let writeReturn = { () }
-            uniffiTraitInterfaceCall(
-                callStatus: uniffiCallStatus,
-                makeCall: makeCall,
-                writeReturn: writeReturn
-            )
-        }
-    )
-
-    // Rust stores this pointer for future callback invocations, so it must live
-    // for the process lifetime (not just for the init function call).
-    static let vtablePtr: UnsafePointer<UniffiVTableCallbackInterfaceLoggerProviderDelegate> = {
-        let ptr = UnsafeMutablePointer<UniffiVTableCallbackInterfaceLoggerProviderDelegate>.allocate(capacity: 1)
-        ptr.initialize(to: vtable)
-        return UnsafePointer(ptr)
-    }()
-}
-
-private func uniffiCallbackInitLoggerProviderDelegate() {
-    uniffi_moonproof_ffi_fn_init_callback_vtable_loggerproviderdelegate(UniffiCallbackInterfaceLoggerProviderDelegate.vtablePtr)
-}
-
-// FfiConverter protocol for callback interfaces
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-fileprivate struct FfiConverterCallbackInterfaceLoggerProviderDelegate {
-    fileprivate static let handleMap = UniffiHandleMap<LoggerProviderDelegate>()
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-extension FfiConverterCallbackInterfaceLoggerProviderDelegate : FfiConverter {
-    typealias SwiftType = LoggerProviderDelegate
-    typealias FfiType = UInt64
-
-#if swift(>=5.8)
-    @_documentation(visibility: private)
-#endif
-    public static func lift(_ handle: UInt64) throws -> SwiftType {
-        try handleMap.get(handle: handle)
-    }
-
-#if swift(>=5.8)
-    @_documentation(visibility: private)
-#endif
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
-        let handle: UInt64 = try readInt(&buf)
-        return try lift(handle)
-    }
-
-#if swift(>=5.8)
-    @_documentation(visibility: private)
-#endif
-    public static func lower(_ v: SwiftType) -> UInt64 {
-        return handleMap.insert(obj: v)
-    }
-
-#if swift(>=5.8)
-    @_documentation(visibility: private)
-#endif
-    public static func write(_ v: SwiftType, into buf: inout [UInt8]) {
-        writeInt(&buf, lower(v))
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterCallbackInterfaceLoggerProviderDelegate_lift(_ handle: UInt64) throws -> LoggerProviderDelegate {
-    return try FfiConverterCallbackInterfaceLoggerProviderDelegate.lift(handle)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterCallbackInterfaceLoggerProviderDelegate_lower(_ v: LoggerProviderDelegate) -> UInt64 {
-    return FfiConverterCallbackInterfaceLoggerProviderDelegate.lower(v)
-}
-
-
-
-
-/**
- * Submits a finalized transaction to a Midnight node. The host
- * receives an opaque [`FinalizedTx`] handle (call `to_bytes()` to
- * inspect the wire form) and returns the chain-assigned
- * [`TransactionId`].
- */
-public protocol MidnightProviderDelegate: AnyObject, Sendable {
-    
-    func submitTx(finalized: FinalizedTx) async throws  -> TransactionId
-    
-}
-
-
-// Put the implementation in a struct so we don't pollute the top-level namespace
-fileprivate struct UniffiCallbackInterfaceMidnightProviderDelegate {
-
-    // Create the VTable using a series of closures.
-    // Swift automatically converts these into C callback functions.
-    //
-    // Store the vtable directly.
-    static let vtable: UniffiVTableCallbackInterfaceMidnightProviderDelegate = UniffiVTableCallbackInterfaceMidnightProviderDelegate(
-        uniffiFree: { (uniffiHandle: UInt64) -> () in
-            do {
-                try FfiConverterCallbackInterfaceMidnightProviderDelegate.handleMap.remove(handle: uniffiHandle)
-            } catch {
-                print("Uniffi callback interface MidnightProviderDelegate: handle missing in uniffiFree")
-            }
-        },
-        uniffiClone: { (uniffiHandle: UInt64) -> UInt64 in
-            do {
-                return try FfiConverterCallbackInterfaceMidnightProviderDelegate.handleMap.clone(handle: uniffiHandle)
-            } catch {
-                fatalError("Uniffi callback interface MidnightProviderDelegate: handle missing in uniffiClone")
-            }
-        },
-        submitTx: { (
-            uniffiHandle: UInt64,
-            finalized: UInt64,
-            uniffiFutureCallback: @escaping UniffiForeignFutureCompleteRustBuffer,
-            uniffiCallbackData: UInt64,
-            uniffiOutDroppedCallback: UnsafeMutablePointer<UniffiForeignFutureDroppedCallbackStruct>
-        ) in
-            let makeCall = {
-                () async throws -> TransactionId in
-                guard let uniffiObj = try? FfiConverterCallbackInterfaceMidnightProviderDelegate.handleMap.get(handle: uniffiHandle) else {
-                    throw UniffiInternalError.unexpectedStaleHandle
-                }
-                return try await uniffiObj.submitTx(
-                     finalized: try FfiConverterTypeFinalizedTx_lift(finalized)
-                )
-            }
-
-            let uniffiHandleSuccess = { (returnValue: TransactionId) in
-                uniffiFutureCallback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultRustBuffer(
-                        returnValue: FfiConverterTypeTransactionId_lower(returnValue),
-                        callStatus: RustCallStatus()
-                    )
-                )
-            }
-            let uniffiHandleError = { (statusCode, errorBuf) in
-                uniffiFutureCallback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultRustBuffer(
-                        returnValue: RustBuffer.empty(),
-                        callStatus: RustCallStatus(code: statusCode, errorBuf: errorBuf)
-                    )
-                )
-            }
-            uniffiTraitInterfaceCallAsyncWithError(
-                makeCall: makeCall,
-                handleSuccess: uniffiHandleSuccess,
-                handleError: uniffiHandleError,
-                lowerError: FfiConverterTypeRuntimeError_lower,
-                droppedCallback: uniffiOutDroppedCallback
-            )
-        }
-    )
-
-    // Rust stores this pointer for future callback invocations, so it must live
-    // for the process lifetime (not just for the init function call).
-    static let vtablePtr: UnsafePointer<UniffiVTableCallbackInterfaceMidnightProviderDelegate> = {
-        let ptr = UnsafeMutablePointer<UniffiVTableCallbackInterfaceMidnightProviderDelegate>.allocate(capacity: 1)
-        ptr.initialize(to: vtable)
-        return UnsafePointer(ptr)
-    }()
-}
-
-private func uniffiCallbackInitMidnightProviderDelegate() {
-    uniffi_moonproof_ffi_fn_init_callback_vtable_midnightproviderdelegate(UniffiCallbackInterfaceMidnightProviderDelegate.vtablePtr)
-}
-
-// FfiConverter protocol for callback interfaces
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-fileprivate struct FfiConverterCallbackInterfaceMidnightProviderDelegate {
-    fileprivate static let handleMap = UniffiHandleMap<MidnightProviderDelegate>()
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-extension FfiConverterCallbackInterfaceMidnightProviderDelegate : FfiConverter {
-    typealias SwiftType = MidnightProviderDelegate
-    typealias FfiType = UInt64
-
-#if swift(>=5.8)
-    @_documentation(visibility: private)
-#endif
-    public static func lift(_ handle: UInt64) throws -> SwiftType {
-        try handleMap.get(handle: handle)
-    }
-
-#if swift(>=5.8)
-    @_documentation(visibility: private)
-#endif
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
-        let handle: UInt64 = try readInt(&buf)
-        return try lift(handle)
-    }
-
-#if swift(>=5.8)
-    @_documentation(visibility: private)
-#endif
-    public static func lower(_ v: SwiftType) -> UInt64 {
-        return handleMap.insert(obj: v)
-    }
-
-#if swift(>=5.8)
-    @_documentation(visibility: private)
-#endif
-    public static func write(_ v: SwiftType, into buf: inout [UInt8]) {
-        writeInt(&buf, lower(v))
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterCallbackInterfaceMidnightProviderDelegate_lift(_ handle: UInt64) throws -> MidnightProviderDelegate {
-    return try FfiConverterCallbackInterfaceMidnightProviderDelegate.lift(handle)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterCallbackInterfaceMidnightProviderDelegate_lower(_ v: MidnightProviderDelegate) -> UInt64 {
-    return FfiConverterCallbackInterfaceMidnightProviderDelegate.lower(v)
-}
-
-
-
-
-/**
- * Opt-in parallel-signing trait. Hosts that implement this commit to
- * safely handling concurrent `sign` calls — their per-key nonce
- * counter / keystream / hardware token must be thread-safe.
- *
- * **Why a separate trait, not a flag on `SigningProvider`?** RFC 0001
- * §"`Send + Sync` is load-bearing" is explicit: serial-by-default is
- * the safe baseline, and opting into parallelism must be a
- * trait-level affirmative act so a host can't accidentally upgrade
- * their existing serial implementation by changing one constructor
- * argument. The two traits are intentionally distinct types.
- *
- * `Send + Sync` is mandated by UniFFI's callback-interface codegen
- * and is doubly load-bearing here — without it, the parallel
- * dispatch in [`sign_payloads_parallel`] couldn't share the
- * `Arc<dyn ParallelSigningProvider>` across worker threads.
- */
-public protocol ParallelSigningProvider: AnyObject, Sendable {
-    
-    /**
-     * Sign `payload`. Implementations MUST be safe to call
-     * concurrently from multiple threads.
-     */
-    func sign(payload: SecretBytes) throws  -> Data
-    
-}
-
-
-// Put the implementation in a struct so we don't pollute the top-level namespace
-fileprivate struct UniffiCallbackInterfaceParallelSigningProvider {
-
-    // Create the VTable using a series of closures.
-    // Swift automatically converts these into C callback functions.
-    //
-    // Store the vtable directly.
-    static let vtable: UniffiVTableCallbackInterfaceParallelSigningProvider = UniffiVTableCallbackInterfaceParallelSigningProvider(
-        uniffiFree: { (uniffiHandle: UInt64) -> () in
-            do {
-                try FfiConverterCallbackInterfaceParallelSigningProvider.handleMap.remove(handle: uniffiHandle)
-            } catch {
-                print("Uniffi callback interface ParallelSigningProvider: handle missing in uniffiFree")
-            }
-        },
-        uniffiClone: { (uniffiHandle: UInt64) -> UInt64 in
-            do {
-                return try FfiConverterCallbackInterfaceParallelSigningProvider.handleMap.clone(handle: uniffiHandle)
-            } catch {
-                fatalError("Uniffi callback interface ParallelSigningProvider: handle missing in uniffiClone")
-            }
-        },
-        sign: { (
-            uniffiHandle: UInt64,
-            payload: UInt64,
-            uniffiOutReturn: UnsafeMutablePointer<RustBuffer>,
-            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
-        ) in
-            let makeCall = {
-                () throws -> Data in
-                guard let uniffiObj = try? FfiConverterCallbackInterfaceParallelSigningProvider.handleMap.get(handle: uniffiHandle) else {
-                    throw UniffiInternalError.unexpectedStaleHandle
-                }
-                return try uniffiObj.sign(
-                     payload: try FfiConverterTypeSecretBytes_lift(payload)
-                )
-            }
-
-            
-            let writeReturn = { uniffiOutReturn.pointee = FfiConverterData.lower($0) }
-            uniffiTraitInterfaceCallWithError(
-                callStatus: uniffiCallStatus,
-                makeCall: makeCall,
-                writeReturn: writeReturn,
-                lowerError: FfiConverterTypeSigningError_lower
-            )
-        }
-    )
-
-    // Rust stores this pointer for future callback invocations, so it must live
-    // for the process lifetime (not just for the init function call).
-    static let vtablePtr: UnsafePointer<UniffiVTableCallbackInterfaceParallelSigningProvider> = {
-        let ptr = UnsafeMutablePointer<UniffiVTableCallbackInterfaceParallelSigningProvider>.allocate(capacity: 1)
-        ptr.initialize(to: vtable)
-        return UnsafePointer(ptr)
-    }()
-}
-
-private func uniffiCallbackInitParallelSigningProvider() {
-    uniffi_moonproof_ffi_fn_init_callback_vtable_parallelsigningprovider(UniffiCallbackInterfaceParallelSigningProvider.vtablePtr)
-}
-
-// FfiConverter protocol for callback interfaces
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-fileprivate struct FfiConverterCallbackInterfaceParallelSigningProvider {
-    fileprivate static let handleMap = UniffiHandleMap<ParallelSigningProvider>()
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-extension FfiConverterCallbackInterfaceParallelSigningProvider : FfiConverter {
-    typealias SwiftType = ParallelSigningProvider
-    typealias FfiType = UInt64
-
-#if swift(>=5.8)
-    @_documentation(visibility: private)
-#endif
-    public static func lift(_ handle: UInt64) throws -> SwiftType {
-        try handleMap.get(handle: handle)
-    }
-
-#if swift(>=5.8)
-    @_documentation(visibility: private)
-#endif
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
-        let handle: UInt64 = try readInt(&buf)
-        return try lift(handle)
-    }
-
-#if swift(>=5.8)
-    @_documentation(visibility: private)
-#endif
-    public static func lower(_ v: SwiftType) -> UInt64 {
-        return handleMap.insert(obj: v)
-    }
-
-#if swift(>=5.8)
-    @_documentation(visibility: private)
-#endif
-    public static func write(_ v: SwiftType, into buf: inout [UInt8]) {
-        writeInt(&buf, lower(v))
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterCallbackInterfaceParallelSigningProvider_lift(_ handle: UInt64) throws -> ParallelSigningProvider {
-    return try FfiConverterCallbackInterfaceParallelSigningProvider.lift(handle)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterCallbackInterfaceParallelSigningProvider_lower(_ v: ParallelSigningProvider) -> UInt64 {
-    return FfiConverterCallbackInterfaceParallelSigningProvider.lower(v)
-}
-
-
-
-
-/**
- * Manages per-`PrivateStateId` state blobs and per-contract-address
- * signing keys. Mirrors TS `PrivateStateProviderDelegate`.
- */
-public protocol PrivateStateProviderDelegate: AnyObject, Sendable {
-    
-    func setContractAddress(address: ContractAddressBytes) async throws 
-    
-    func set(privateStateId: String, state: Data) async throws 
-    
-    func get(privateStateId: String) async throws  -> Data?
-    
-    func remove(privateStateId: String) async throws 
-    
-    func clear() async throws 
-    
-    func setSigningKey(address: ContractAddressBytes, signingKey: SigningKeyBytes) async throws 
-    
-    func getSigningKey(address: ContractAddressBytes) async throws  -> SigningKeyBytes?
-    
-    func removeSigningKey(address: ContractAddressBytes) async throws 
-    
-    func clearSigningKeys() async throws 
-    
-    func exportPrivateStates(options: ExportPrivateStatesOptions) async throws  -> PrivateStateExport
-    
-    func importPrivateStates(export: PrivateStateExport, options: ImportPrivateStatesOptions) async throws  -> ImportPrivateStatesResult
-    
-    func exportSigningKeys(options: ExportPrivateStatesOptions) async throws  -> SigningKeyExport
-    
-    func importSigningKeys(export: SigningKeyExport, options: ImportPrivateStatesOptions) async throws  -> ImportPrivateStatesResult
-    
-}
-
-
-// Put the implementation in a struct so we don't pollute the top-level namespace
-fileprivate struct UniffiCallbackInterfacePrivateStateProviderDelegate {
-
-    // Create the VTable using a series of closures.
-    // Swift automatically converts these into C callback functions.
-    //
-    // Store the vtable directly.
-    static let vtable: UniffiVTableCallbackInterfacePrivateStateProviderDelegate = UniffiVTableCallbackInterfacePrivateStateProviderDelegate(
-        uniffiFree: { (uniffiHandle: UInt64) -> () in
-            do {
-                try FfiConverterCallbackInterfacePrivateStateProviderDelegate.handleMap.remove(handle: uniffiHandle)
-            } catch {
-                print("Uniffi callback interface PrivateStateProviderDelegate: handle missing in uniffiFree")
-            }
-        },
-        uniffiClone: { (uniffiHandle: UInt64) -> UInt64 in
-            do {
-                return try FfiConverterCallbackInterfacePrivateStateProviderDelegate.handleMap.clone(handle: uniffiHandle)
-            } catch {
-                fatalError("Uniffi callback interface PrivateStateProviderDelegate: handle missing in uniffiClone")
-            }
-        },
-        setContractAddress: { (
-            uniffiHandle: UInt64,
-            address: RustBuffer,
-            uniffiFutureCallback: @escaping UniffiForeignFutureCompleteVoid,
-            uniffiCallbackData: UInt64,
-            uniffiOutDroppedCallback: UnsafeMutablePointer<UniffiForeignFutureDroppedCallbackStruct>
-        ) in
-            let makeCall = {
-                () async throws -> () in
-                guard let uniffiObj = try? FfiConverterCallbackInterfacePrivateStateProviderDelegate.handleMap.get(handle: uniffiHandle) else {
-                    throw UniffiInternalError.unexpectedStaleHandle
-                }
-                return try await uniffiObj.setContractAddress(
-                     address: try FfiConverterTypeContractAddressBytes_lift(address)
-                )
-            }
-
-            let uniffiHandleSuccess = { (returnValue: ()) in
-                uniffiFutureCallback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultVoid(
-                        callStatus: RustCallStatus()
-                    )
-                )
-            }
-            let uniffiHandleError = { (statusCode, errorBuf) in
-                uniffiFutureCallback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultVoid(
-                        callStatus: RustCallStatus(code: statusCode, errorBuf: errorBuf)
-                    )
-                )
-            }
-            uniffiTraitInterfaceCallAsyncWithError(
-                makeCall: makeCall,
-                handleSuccess: uniffiHandleSuccess,
-                handleError: uniffiHandleError,
-                lowerError: FfiConverterTypeRuntimeError_lower,
-                droppedCallback: uniffiOutDroppedCallback
-            )
-        },
-        set: { (
-            uniffiHandle: UInt64,
-            privateStateId: RustBuffer,
-            state: RustBuffer,
-            uniffiFutureCallback: @escaping UniffiForeignFutureCompleteVoid,
-            uniffiCallbackData: UInt64,
-            uniffiOutDroppedCallback: UnsafeMutablePointer<UniffiForeignFutureDroppedCallbackStruct>
-        ) in
-            let makeCall = {
-                () async throws -> () in
-                guard let uniffiObj = try? FfiConverterCallbackInterfacePrivateStateProviderDelegate.handleMap.get(handle: uniffiHandle) else {
-                    throw UniffiInternalError.unexpectedStaleHandle
-                }
-                return try await uniffiObj.set(
-                     privateStateId: try FfiConverterString.lift(privateStateId),
-                     state: try FfiConverterData.lift(state)
-                )
-            }
-
-            let uniffiHandleSuccess = { (returnValue: ()) in
-                uniffiFutureCallback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultVoid(
-                        callStatus: RustCallStatus()
-                    )
-                )
-            }
-            let uniffiHandleError = { (statusCode, errorBuf) in
-                uniffiFutureCallback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultVoid(
-                        callStatus: RustCallStatus(code: statusCode, errorBuf: errorBuf)
-                    )
-                )
-            }
-            uniffiTraitInterfaceCallAsyncWithError(
-                makeCall: makeCall,
-                handleSuccess: uniffiHandleSuccess,
-                handleError: uniffiHandleError,
-                lowerError: FfiConverterTypeRuntimeError_lower,
-                droppedCallback: uniffiOutDroppedCallback
-            )
-        },
-        get: { (
-            uniffiHandle: UInt64,
-            privateStateId: RustBuffer,
-            uniffiFutureCallback: @escaping UniffiForeignFutureCompleteRustBuffer,
-            uniffiCallbackData: UInt64,
-            uniffiOutDroppedCallback: UnsafeMutablePointer<UniffiForeignFutureDroppedCallbackStruct>
-        ) in
-            let makeCall = {
-                () async throws -> Data? in
-                guard let uniffiObj = try? FfiConverterCallbackInterfacePrivateStateProviderDelegate.handleMap.get(handle: uniffiHandle) else {
-                    throw UniffiInternalError.unexpectedStaleHandle
-                }
-                return try await uniffiObj.get(
-                     privateStateId: try FfiConverterString.lift(privateStateId)
-                )
-            }
-
-            let uniffiHandleSuccess = { (returnValue: Data?) in
-                uniffiFutureCallback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultRustBuffer(
-                        returnValue: FfiConverterOptionData.lower(returnValue),
-                        callStatus: RustCallStatus()
-                    )
-                )
-            }
-            let uniffiHandleError = { (statusCode, errorBuf) in
-                uniffiFutureCallback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultRustBuffer(
-                        returnValue: RustBuffer.empty(),
-                        callStatus: RustCallStatus(code: statusCode, errorBuf: errorBuf)
-                    )
-                )
-            }
-            uniffiTraitInterfaceCallAsyncWithError(
-                makeCall: makeCall,
-                handleSuccess: uniffiHandleSuccess,
-                handleError: uniffiHandleError,
-                lowerError: FfiConverterTypeRuntimeError_lower,
-                droppedCallback: uniffiOutDroppedCallback
-            )
-        },
-        remove: { (
-            uniffiHandle: UInt64,
-            privateStateId: RustBuffer,
-            uniffiFutureCallback: @escaping UniffiForeignFutureCompleteVoid,
-            uniffiCallbackData: UInt64,
-            uniffiOutDroppedCallback: UnsafeMutablePointer<UniffiForeignFutureDroppedCallbackStruct>
-        ) in
-            let makeCall = {
-                () async throws -> () in
-                guard let uniffiObj = try? FfiConverterCallbackInterfacePrivateStateProviderDelegate.handleMap.get(handle: uniffiHandle) else {
-                    throw UniffiInternalError.unexpectedStaleHandle
-                }
-                return try await uniffiObj.remove(
-                     privateStateId: try FfiConverterString.lift(privateStateId)
-                )
-            }
-
-            let uniffiHandleSuccess = { (returnValue: ()) in
-                uniffiFutureCallback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultVoid(
-                        callStatus: RustCallStatus()
-                    )
-                )
-            }
-            let uniffiHandleError = { (statusCode, errorBuf) in
-                uniffiFutureCallback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultVoid(
-                        callStatus: RustCallStatus(code: statusCode, errorBuf: errorBuf)
-                    )
-                )
-            }
-            uniffiTraitInterfaceCallAsyncWithError(
-                makeCall: makeCall,
-                handleSuccess: uniffiHandleSuccess,
-                handleError: uniffiHandleError,
-                lowerError: FfiConverterTypeRuntimeError_lower,
-                droppedCallback: uniffiOutDroppedCallback
-            )
-        },
-        clear: { (
-            uniffiHandle: UInt64,
-            uniffiFutureCallback: @escaping UniffiForeignFutureCompleteVoid,
-            uniffiCallbackData: UInt64,
-            uniffiOutDroppedCallback: UnsafeMutablePointer<UniffiForeignFutureDroppedCallbackStruct>
-        ) in
-            let makeCall = {
-                () async throws -> () in
-                guard let uniffiObj = try? FfiConverterCallbackInterfacePrivateStateProviderDelegate.handleMap.get(handle: uniffiHandle) else {
-                    throw UniffiInternalError.unexpectedStaleHandle
-                }
-                return try await uniffiObj.clear(
-                )
-            }
-
-            let uniffiHandleSuccess = { (returnValue: ()) in
-                uniffiFutureCallback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultVoid(
-                        callStatus: RustCallStatus()
-                    )
-                )
-            }
-            let uniffiHandleError = { (statusCode, errorBuf) in
-                uniffiFutureCallback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultVoid(
-                        callStatus: RustCallStatus(code: statusCode, errorBuf: errorBuf)
-                    )
-                )
-            }
-            uniffiTraitInterfaceCallAsyncWithError(
-                makeCall: makeCall,
-                handleSuccess: uniffiHandleSuccess,
-                handleError: uniffiHandleError,
-                lowerError: FfiConverterTypeRuntimeError_lower,
-                droppedCallback: uniffiOutDroppedCallback
-            )
-        },
-        setSigningKey: { (
-            uniffiHandle: UInt64,
-            address: RustBuffer,
-            signingKey: RustBuffer,
-            uniffiFutureCallback: @escaping UniffiForeignFutureCompleteVoid,
-            uniffiCallbackData: UInt64,
-            uniffiOutDroppedCallback: UnsafeMutablePointer<UniffiForeignFutureDroppedCallbackStruct>
-        ) in
-            let makeCall = {
-                () async throws -> () in
-                guard let uniffiObj = try? FfiConverterCallbackInterfacePrivateStateProviderDelegate.handleMap.get(handle: uniffiHandle) else {
-                    throw UniffiInternalError.unexpectedStaleHandle
-                }
-                return try await uniffiObj.setSigningKey(
-                     address: try FfiConverterTypeContractAddressBytes_lift(address),
-                     signingKey: try FfiConverterTypeSigningKeyBytes_lift(signingKey)
-                )
-            }
-
-            let uniffiHandleSuccess = { (returnValue: ()) in
-                uniffiFutureCallback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultVoid(
-                        callStatus: RustCallStatus()
-                    )
-                )
-            }
-            let uniffiHandleError = { (statusCode, errorBuf) in
-                uniffiFutureCallback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultVoid(
-                        callStatus: RustCallStatus(code: statusCode, errorBuf: errorBuf)
-                    )
-                )
-            }
-            uniffiTraitInterfaceCallAsyncWithError(
-                makeCall: makeCall,
-                handleSuccess: uniffiHandleSuccess,
-                handleError: uniffiHandleError,
-                lowerError: FfiConverterTypeRuntimeError_lower,
-                droppedCallback: uniffiOutDroppedCallback
-            )
-        },
-        getSigningKey: { (
-            uniffiHandle: UInt64,
-            address: RustBuffer,
-            uniffiFutureCallback: @escaping UniffiForeignFutureCompleteRustBuffer,
-            uniffiCallbackData: UInt64,
-            uniffiOutDroppedCallback: UnsafeMutablePointer<UniffiForeignFutureDroppedCallbackStruct>
-        ) in
-            let makeCall = {
-                () async throws -> SigningKeyBytes? in
-                guard let uniffiObj = try? FfiConverterCallbackInterfacePrivateStateProviderDelegate.handleMap.get(handle: uniffiHandle) else {
-                    throw UniffiInternalError.unexpectedStaleHandle
-                }
-                return try await uniffiObj.getSigningKey(
-                     address: try FfiConverterTypeContractAddressBytes_lift(address)
-                )
-            }
-
-            let uniffiHandleSuccess = { (returnValue: SigningKeyBytes?) in
-                uniffiFutureCallback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultRustBuffer(
-                        returnValue: FfiConverterOptionTypeSigningKeyBytes.lower(returnValue),
-                        callStatus: RustCallStatus()
-                    )
-                )
-            }
-            let uniffiHandleError = { (statusCode, errorBuf) in
-                uniffiFutureCallback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultRustBuffer(
-                        returnValue: RustBuffer.empty(),
-                        callStatus: RustCallStatus(code: statusCode, errorBuf: errorBuf)
-                    )
-                )
-            }
-            uniffiTraitInterfaceCallAsyncWithError(
-                makeCall: makeCall,
-                handleSuccess: uniffiHandleSuccess,
-                handleError: uniffiHandleError,
-                lowerError: FfiConverterTypeRuntimeError_lower,
-                droppedCallback: uniffiOutDroppedCallback
-            )
-        },
-        removeSigningKey: { (
-            uniffiHandle: UInt64,
-            address: RustBuffer,
-            uniffiFutureCallback: @escaping UniffiForeignFutureCompleteVoid,
-            uniffiCallbackData: UInt64,
-            uniffiOutDroppedCallback: UnsafeMutablePointer<UniffiForeignFutureDroppedCallbackStruct>
-        ) in
-            let makeCall = {
-                () async throws -> () in
-                guard let uniffiObj = try? FfiConverterCallbackInterfacePrivateStateProviderDelegate.handleMap.get(handle: uniffiHandle) else {
-                    throw UniffiInternalError.unexpectedStaleHandle
-                }
-                return try await uniffiObj.removeSigningKey(
-                     address: try FfiConverterTypeContractAddressBytes_lift(address)
-                )
-            }
-
-            let uniffiHandleSuccess = { (returnValue: ()) in
-                uniffiFutureCallback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultVoid(
-                        callStatus: RustCallStatus()
-                    )
-                )
-            }
-            let uniffiHandleError = { (statusCode, errorBuf) in
-                uniffiFutureCallback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultVoid(
-                        callStatus: RustCallStatus(code: statusCode, errorBuf: errorBuf)
-                    )
-                )
-            }
-            uniffiTraitInterfaceCallAsyncWithError(
-                makeCall: makeCall,
-                handleSuccess: uniffiHandleSuccess,
-                handleError: uniffiHandleError,
-                lowerError: FfiConverterTypeRuntimeError_lower,
-                droppedCallback: uniffiOutDroppedCallback
-            )
-        },
-        clearSigningKeys: { (
-            uniffiHandle: UInt64,
-            uniffiFutureCallback: @escaping UniffiForeignFutureCompleteVoid,
-            uniffiCallbackData: UInt64,
-            uniffiOutDroppedCallback: UnsafeMutablePointer<UniffiForeignFutureDroppedCallbackStruct>
-        ) in
-            let makeCall = {
-                () async throws -> () in
-                guard let uniffiObj = try? FfiConverterCallbackInterfacePrivateStateProviderDelegate.handleMap.get(handle: uniffiHandle) else {
-                    throw UniffiInternalError.unexpectedStaleHandle
-                }
-                return try await uniffiObj.clearSigningKeys(
-                )
-            }
-
-            let uniffiHandleSuccess = { (returnValue: ()) in
-                uniffiFutureCallback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultVoid(
-                        callStatus: RustCallStatus()
-                    )
-                )
-            }
-            let uniffiHandleError = { (statusCode, errorBuf) in
-                uniffiFutureCallback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultVoid(
-                        callStatus: RustCallStatus(code: statusCode, errorBuf: errorBuf)
-                    )
-                )
-            }
-            uniffiTraitInterfaceCallAsyncWithError(
-                makeCall: makeCall,
-                handleSuccess: uniffiHandleSuccess,
-                handleError: uniffiHandleError,
-                lowerError: FfiConverterTypeRuntimeError_lower,
-                droppedCallback: uniffiOutDroppedCallback
-            )
-        },
-        exportPrivateStates: { (
-            uniffiHandle: UInt64,
-            options: RustBuffer,
-            uniffiFutureCallback: @escaping UniffiForeignFutureCompleteRustBuffer,
-            uniffiCallbackData: UInt64,
-            uniffiOutDroppedCallback: UnsafeMutablePointer<UniffiForeignFutureDroppedCallbackStruct>
-        ) in
-            let makeCall = {
-                () async throws -> PrivateStateExport in
-                guard let uniffiObj = try? FfiConverterCallbackInterfacePrivateStateProviderDelegate.handleMap.get(handle: uniffiHandle) else {
-                    throw UniffiInternalError.unexpectedStaleHandle
-                }
-                return try await uniffiObj.exportPrivateStates(
-                     options: try FfiConverterTypeExportPrivateStatesOptions_lift(options)
-                )
-            }
-
-            let uniffiHandleSuccess = { (returnValue: PrivateStateExport) in
-                uniffiFutureCallback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultRustBuffer(
-                        returnValue: FfiConverterTypePrivateStateExport_lower(returnValue),
-                        callStatus: RustCallStatus()
-                    )
-                )
-            }
-            let uniffiHandleError = { (statusCode, errorBuf) in
-                uniffiFutureCallback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultRustBuffer(
-                        returnValue: RustBuffer.empty(),
-                        callStatus: RustCallStatus(code: statusCode, errorBuf: errorBuf)
-                    )
-                )
-            }
-            uniffiTraitInterfaceCallAsyncWithError(
-                makeCall: makeCall,
-                handleSuccess: uniffiHandleSuccess,
-                handleError: uniffiHandleError,
-                lowerError: FfiConverterTypeRuntimeError_lower,
-                droppedCallback: uniffiOutDroppedCallback
-            )
-        },
-        importPrivateStates: { (
-            uniffiHandle: UInt64,
-            export: RustBuffer,
-            options: RustBuffer,
-            uniffiFutureCallback: @escaping UniffiForeignFutureCompleteRustBuffer,
-            uniffiCallbackData: UInt64,
-            uniffiOutDroppedCallback: UnsafeMutablePointer<UniffiForeignFutureDroppedCallbackStruct>
-        ) in
-            let makeCall = {
-                () async throws -> ImportPrivateStatesResult in
-                guard let uniffiObj = try? FfiConverterCallbackInterfacePrivateStateProviderDelegate.handleMap.get(handle: uniffiHandle) else {
-                    throw UniffiInternalError.unexpectedStaleHandle
-                }
-                return try await uniffiObj.importPrivateStates(
-                     export: try FfiConverterTypePrivateStateExport_lift(export),
-                     options: try FfiConverterTypeImportPrivateStatesOptions_lift(options)
-                )
-            }
-
-            let uniffiHandleSuccess = { (returnValue: ImportPrivateStatesResult) in
-                uniffiFutureCallback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultRustBuffer(
-                        returnValue: FfiConverterTypeImportPrivateStatesResult_lower(returnValue),
-                        callStatus: RustCallStatus()
-                    )
-                )
-            }
-            let uniffiHandleError = { (statusCode, errorBuf) in
-                uniffiFutureCallback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultRustBuffer(
-                        returnValue: RustBuffer.empty(),
-                        callStatus: RustCallStatus(code: statusCode, errorBuf: errorBuf)
-                    )
-                )
-            }
-            uniffiTraitInterfaceCallAsyncWithError(
-                makeCall: makeCall,
-                handleSuccess: uniffiHandleSuccess,
-                handleError: uniffiHandleError,
-                lowerError: FfiConverterTypeRuntimeError_lower,
-                droppedCallback: uniffiOutDroppedCallback
-            )
-        },
-        exportSigningKeys: { (
-            uniffiHandle: UInt64,
-            options: RustBuffer,
-            uniffiFutureCallback: @escaping UniffiForeignFutureCompleteRustBuffer,
-            uniffiCallbackData: UInt64,
-            uniffiOutDroppedCallback: UnsafeMutablePointer<UniffiForeignFutureDroppedCallbackStruct>
-        ) in
-            let makeCall = {
-                () async throws -> SigningKeyExport in
-                guard let uniffiObj = try? FfiConverterCallbackInterfacePrivateStateProviderDelegate.handleMap.get(handle: uniffiHandle) else {
-                    throw UniffiInternalError.unexpectedStaleHandle
-                }
-                return try await uniffiObj.exportSigningKeys(
-                     options: try FfiConverterTypeExportPrivateStatesOptions_lift(options)
-                )
-            }
-
-            let uniffiHandleSuccess = { (returnValue: SigningKeyExport) in
-                uniffiFutureCallback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultRustBuffer(
-                        returnValue: FfiConverterTypeSigningKeyExport_lower(returnValue),
-                        callStatus: RustCallStatus()
-                    )
-                )
-            }
-            let uniffiHandleError = { (statusCode, errorBuf) in
-                uniffiFutureCallback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultRustBuffer(
-                        returnValue: RustBuffer.empty(),
-                        callStatus: RustCallStatus(code: statusCode, errorBuf: errorBuf)
-                    )
-                )
-            }
-            uniffiTraitInterfaceCallAsyncWithError(
-                makeCall: makeCall,
-                handleSuccess: uniffiHandleSuccess,
-                handleError: uniffiHandleError,
-                lowerError: FfiConverterTypeRuntimeError_lower,
-                droppedCallback: uniffiOutDroppedCallback
-            )
-        },
-        importSigningKeys: { (
-            uniffiHandle: UInt64,
-            export: RustBuffer,
-            options: RustBuffer,
-            uniffiFutureCallback: @escaping UniffiForeignFutureCompleteRustBuffer,
-            uniffiCallbackData: UInt64,
-            uniffiOutDroppedCallback: UnsafeMutablePointer<UniffiForeignFutureDroppedCallbackStruct>
-        ) in
-            let makeCall = {
-                () async throws -> ImportPrivateStatesResult in
-                guard let uniffiObj = try? FfiConverterCallbackInterfacePrivateStateProviderDelegate.handleMap.get(handle: uniffiHandle) else {
-                    throw UniffiInternalError.unexpectedStaleHandle
-                }
-                return try await uniffiObj.importSigningKeys(
-                     export: try FfiConverterTypeSigningKeyExport_lift(export),
-                     options: try FfiConverterTypeImportPrivateStatesOptions_lift(options)
-                )
-            }
-
-            let uniffiHandleSuccess = { (returnValue: ImportPrivateStatesResult) in
-                uniffiFutureCallback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultRustBuffer(
-                        returnValue: FfiConverterTypeImportPrivateStatesResult_lower(returnValue),
-                        callStatus: RustCallStatus()
-                    )
-                )
-            }
-            let uniffiHandleError = { (statusCode, errorBuf) in
-                uniffiFutureCallback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultRustBuffer(
-                        returnValue: RustBuffer.empty(),
-                        callStatus: RustCallStatus(code: statusCode, errorBuf: errorBuf)
-                    )
-                )
-            }
-            uniffiTraitInterfaceCallAsyncWithError(
-                makeCall: makeCall,
-                handleSuccess: uniffiHandleSuccess,
-                handleError: uniffiHandleError,
-                lowerError: FfiConverterTypeRuntimeError_lower,
-                droppedCallback: uniffiOutDroppedCallback
-            )
-        }
-    )
-
-    // Rust stores this pointer for future callback invocations, so it must live
-    // for the process lifetime (not just for the init function call).
-    static let vtablePtr: UnsafePointer<UniffiVTableCallbackInterfacePrivateStateProviderDelegate> = {
-        let ptr = UnsafeMutablePointer<UniffiVTableCallbackInterfacePrivateStateProviderDelegate>.allocate(capacity: 1)
-        ptr.initialize(to: vtable)
-        return UnsafePointer(ptr)
-    }()
-}
-
-private func uniffiCallbackInitPrivateStateProviderDelegate() {
-    uniffi_moonproof_ffi_fn_init_callback_vtable_privatestateproviderdelegate(UniffiCallbackInterfacePrivateStateProviderDelegate.vtablePtr)
-}
-
-// FfiConverter protocol for callback interfaces
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-fileprivate struct FfiConverterCallbackInterfacePrivateStateProviderDelegate {
-    fileprivate static let handleMap = UniffiHandleMap<PrivateStateProviderDelegate>()
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-extension FfiConverterCallbackInterfacePrivateStateProviderDelegate : FfiConverter {
-    typealias SwiftType = PrivateStateProviderDelegate
-    typealias FfiType = UInt64
-
-#if swift(>=5.8)
-    @_documentation(visibility: private)
-#endif
-    public static func lift(_ handle: UInt64) throws -> SwiftType {
-        try handleMap.get(handle: handle)
-    }
-
-#if swift(>=5.8)
-    @_documentation(visibility: private)
-#endif
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
-        let handle: UInt64 = try readInt(&buf)
-        return try lift(handle)
-    }
-
-#if swift(>=5.8)
-    @_documentation(visibility: private)
-#endif
-    public static func lower(_ v: SwiftType) -> UInt64 {
-        return handleMap.insert(obj: v)
-    }
-
-#if swift(>=5.8)
-    @_documentation(visibility: private)
-#endif
-    public static func write(_ v: SwiftType, into buf: inout [UInt8]) {
-        writeInt(&buf, lower(v))
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterCallbackInterfacePrivateStateProviderDelegate_lift(_ handle: UInt64) throws -> PrivateStateProviderDelegate {
-    return try FfiConverterCallbackInterfacePrivateStateProviderDelegate.lift(handle)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterCallbackInterfacePrivateStateProviderDelegate_lower(_ v: PrivateStateProviderDelegate) -> UInt64 {
-    return FfiConverterCallbackInterfacePrivateStateProviderDelegate.lower(v)
-}
-
-
-
-
-/**
- * Computes ZK proofs for an unproven transaction. The host receives an
- * opaque [`UnprovenTx`] handle (call `to_bytes()` to inspect the wire
- * form) and returns an opaque [`ProvenTx`] handle.
- */
-public protocol ProofProviderDelegate: AnyObject, Sendable {
-    
-    func proveTx(unproven: UnprovenTx, config: ProveTxConfig) async throws  -> ProvenTx
-    
-}
-
-
-// Put the implementation in a struct so we don't pollute the top-level namespace
-fileprivate struct UniffiCallbackInterfaceProofProviderDelegate {
-
-    // Create the VTable using a series of closures.
-    // Swift automatically converts these into C callback functions.
-    //
-    // Store the vtable directly.
-    static let vtable: UniffiVTableCallbackInterfaceProofProviderDelegate = UniffiVTableCallbackInterfaceProofProviderDelegate(
-        uniffiFree: { (uniffiHandle: UInt64) -> () in
-            do {
-                try FfiConverterCallbackInterfaceProofProviderDelegate.handleMap.remove(handle: uniffiHandle)
-            } catch {
-                print("Uniffi callback interface ProofProviderDelegate: handle missing in uniffiFree")
-            }
-        },
-        uniffiClone: { (uniffiHandle: UInt64) -> UInt64 in
-            do {
-                return try FfiConverterCallbackInterfaceProofProviderDelegate.handleMap.clone(handle: uniffiHandle)
-            } catch {
-                fatalError("Uniffi callback interface ProofProviderDelegate: handle missing in uniffiClone")
-            }
-        },
-        proveTx: { (
-            uniffiHandle: UInt64,
-            unproven: UInt64,
-            config: RustBuffer,
-            uniffiFutureCallback: @escaping UniffiForeignFutureCompleteU64,
-            uniffiCallbackData: UInt64,
-            uniffiOutDroppedCallback: UnsafeMutablePointer<UniffiForeignFutureDroppedCallbackStruct>
-        ) in
-            let makeCall = {
-                () async throws -> ProvenTx in
-                guard let uniffiObj = try? FfiConverterCallbackInterfaceProofProviderDelegate.handleMap.get(handle: uniffiHandle) else {
-                    throw UniffiInternalError.unexpectedStaleHandle
-                }
-                return try await uniffiObj.proveTx(
-                     unproven: try FfiConverterTypeUnprovenTx_lift(unproven),
-                     config: try FfiConverterTypeProveTxConfig_lift(config)
-                )
-            }
-
-            let uniffiHandleSuccess = { (returnValue: ProvenTx) in
-                uniffiFutureCallback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultU64(
-                        returnValue: FfiConverterTypeProvenTx_lower(returnValue),
-                        callStatus: RustCallStatus()
-                    )
-                )
-            }
-            let uniffiHandleError = { (statusCode, errorBuf) in
-                uniffiFutureCallback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultU64(
-                        returnValue: 0,
-                        callStatus: RustCallStatus(code: statusCode, errorBuf: errorBuf)
-                    )
-                )
-            }
-            uniffiTraitInterfaceCallAsyncWithError(
-                makeCall: makeCall,
-                handleSuccess: uniffiHandleSuccess,
-                handleError: uniffiHandleError,
-                lowerError: FfiConverterTypeRuntimeError_lower,
-                droppedCallback: uniffiOutDroppedCallback
-            )
-        }
-    )
-
-    // Rust stores this pointer for future callback invocations, so it must live
-    // for the process lifetime (not just for the init function call).
-    static let vtablePtr: UnsafePointer<UniffiVTableCallbackInterfaceProofProviderDelegate> = {
-        let ptr = UnsafeMutablePointer<UniffiVTableCallbackInterfaceProofProviderDelegate>.allocate(capacity: 1)
-        ptr.initialize(to: vtable)
-        return UnsafePointer(ptr)
-    }()
-}
-
-private func uniffiCallbackInitProofProviderDelegate() {
-    uniffi_moonproof_ffi_fn_init_callback_vtable_proofproviderdelegate(UniffiCallbackInterfaceProofProviderDelegate.vtablePtr)
-}
-
-// FfiConverter protocol for callback interfaces
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-fileprivate struct FfiConverterCallbackInterfaceProofProviderDelegate {
-    fileprivate static let handleMap = UniffiHandleMap<ProofProviderDelegate>()
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-extension FfiConverterCallbackInterfaceProofProviderDelegate : FfiConverter {
-    typealias SwiftType = ProofProviderDelegate
-    typealias FfiType = UInt64
-
-#if swift(>=5.8)
-    @_documentation(visibility: private)
-#endif
-    public static func lift(_ handle: UInt64) throws -> SwiftType {
-        try handleMap.get(handle: handle)
-    }
-
-#if swift(>=5.8)
-    @_documentation(visibility: private)
-#endif
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
-        let handle: UInt64 = try readInt(&buf)
-        return try lift(handle)
-    }
-
-#if swift(>=5.8)
-    @_documentation(visibility: private)
-#endif
-    public static func lower(_ v: SwiftType) -> UInt64 {
-        return handleMap.insert(obj: v)
-    }
-
-#if swift(>=5.8)
-    @_documentation(visibility: private)
-#endif
-    public static func write(_ v: SwiftType, into buf: inout [UInt8]) {
-        writeInt(&buf, lower(v))
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterCallbackInterfaceProofProviderDelegate_lift(_ handle: UInt64) throws -> ProofProviderDelegate {
-    return try FfiConverterCallbackInterfaceProofProviderDelegate.lift(handle)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterCallbackInterfaceProofProviderDelegate_lower(_ v: ProofProviderDelegate) -> UInt64 {
-    return FfiConverterCallbackInterfaceProofProviderDelegate.lower(v)
-}
-
-
-
-
-/**
- * Read-only chain queries + contract-event watch helpers. Hosts that
- * don't need a custom impl can use the built-in
- * [`crate::indexer::IndexerClient`] wrapped via
- * [`indexer_public_data_provider`].
- */
-public protocol PublicDataProviderDelegate: AnyObject, Sendable {
-    
-    func queryContractState(address: ContractAddressBytes, at: ContractStateQueryAt?) async throws  -> ContractStateBytes?
-    
-    func queryZswapAndContractState(address: ContractAddressBytes, at: ContractStateQueryAt?) async throws  -> ZSwapAndContractState?
-    
-    func queryDeployContractState(address: ContractAddressBytes) async throws  -> ContractStateBytes?
-    
-    func queryUnshieldedBalances(address: ContractAddressBytes, at: ContractStateQueryAt?) async throws  -> [UnshieldedBalance]?
-    
-    func watchForDeployTxData(address: ContractAddressBytes) async throws  -> FinalizedTxData
-    
-    func watchForTxData(txId: TransactionId) async throws  -> FinalizedTxData
-    
-    func watchForContractState(address: ContractAddressBytes) async throws  -> ContractStateBytes
-    
-    func watchForUnshieldedBalances(address: ContractAddressBytes) async throws  -> [UnshieldedBalance]
-    
-}
-
-
-// Put the implementation in a struct so we don't pollute the top-level namespace
-fileprivate struct UniffiCallbackInterfacePublicDataProviderDelegate {
-
-    // Create the VTable using a series of closures.
-    // Swift automatically converts these into C callback functions.
-    //
-    // Store the vtable directly.
-    static let vtable: UniffiVTableCallbackInterfacePublicDataProviderDelegate = UniffiVTableCallbackInterfacePublicDataProviderDelegate(
-        uniffiFree: { (uniffiHandle: UInt64) -> () in
-            do {
-                try FfiConverterCallbackInterfacePublicDataProviderDelegate.handleMap.remove(handle: uniffiHandle)
-            } catch {
-                print("Uniffi callback interface PublicDataProviderDelegate: handle missing in uniffiFree")
-            }
-        },
-        uniffiClone: { (uniffiHandle: UInt64) -> UInt64 in
-            do {
-                return try FfiConverterCallbackInterfacePublicDataProviderDelegate.handleMap.clone(handle: uniffiHandle)
-            } catch {
-                fatalError("Uniffi callback interface PublicDataProviderDelegate: handle missing in uniffiClone")
-            }
-        },
-        queryContractState: { (
-            uniffiHandle: UInt64,
-            address: RustBuffer,
-            at: RustBuffer,
-            uniffiFutureCallback: @escaping UniffiForeignFutureCompleteRustBuffer,
-            uniffiCallbackData: UInt64,
-            uniffiOutDroppedCallback: UnsafeMutablePointer<UniffiForeignFutureDroppedCallbackStruct>
-        ) in
-            let makeCall = {
-                () async throws -> ContractStateBytes? in
-                guard let uniffiObj = try? FfiConverterCallbackInterfacePublicDataProviderDelegate.handleMap.get(handle: uniffiHandle) else {
-                    throw UniffiInternalError.unexpectedStaleHandle
-                }
-                return try await uniffiObj.queryContractState(
-                     address: try FfiConverterTypeContractAddressBytes_lift(address),
-                     at: try FfiConverterOptionTypeContractStateQueryAt.lift(at)
-                )
-            }
-
-            let uniffiHandleSuccess = { (returnValue: ContractStateBytes?) in
-                uniffiFutureCallback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultRustBuffer(
-                        returnValue: FfiConverterOptionTypeContractStateBytes.lower(returnValue),
-                        callStatus: RustCallStatus()
-                    )
-                )
-            }
-            let uniffiHandleError = { (statusCode, errorBuf) in
-                uniffiFutureCallback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultRustBuffer(
-                        returnValue: RustBuffer.empty(),
-                        callStatus: RustCallStatus(code: statusCode, errorBuf: errorBuf)
-                    )
-                )
-            }
-            uniffiTraitInterfaceCallAsyncWithError(
-                makeCall: makeCall,
-                handleSuccess: uniffiHandleSuccess,
-                handleError: uniffiHandleError,
-                lowerError: FfiConverterTypeRuntimeError_lower,
-                droppedCallback: uniffiOutDroppedCallback
-            )
-        },
-        queryZswapAndContractState: { (
-            uniffiHandle: UInt64,
-            address: RustBuffer,
-            at: RustBuffer,
-            uniffiFutureCallback: @escaping UniffiForeignFutureCompleteRustBuffer,
-            uniffiCallbackData: UInt64,
-            uniffiOutDroppedCallback: UnsafeMutablePointer<UniffiForeignFutureDroppedCallbackStruct>
-        ) in
-            let makeCall = {
-                () async throws -> ZSwapAndContractState? in
-                guard let uniffiObj = try? FfiConverterCallbackInterfacePublicDataProviderDelegate.handleMap.get(handle: uniffiHandle) else {
-                    throw UniffiInternalError.unexpectedStaleHandle
-                }
-                return try await uniffiObj.queryZswapAndContractState(
-                     address: try FfiConverterTypeContractAddressBytes_lift(address),
-                     at: try FfiConverterOptionTypeContractStateQueryAt.lift(at)
-                )
-            }
-
-            let uniffiHandleSuccess = { (returnValue: ZSwapAndContractState?) in
-                uniffiFutureCallback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultRustBuffer(
-                        returnValue: FfiConverterOptionTypeZSwapAndContractState.lower(returnValue),
-                        callStatus: RustCallStatus()
-                    )
-                )
-            }
-            let uniffiHandleError = { (statusCode, errorBuf) in
-                uniffiFutureCallback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultRustBuffer(
-                        returnValue: RustBuffer.empty(),
-                        callStatus: RustCallStatus(code: statusCode, errorBuf: errorBuf)
-                    )
-                )
-            }
-            uniffiTraitInterfaceCallAsyncWithError(
-                makeCall: makeCall,
-                handleSuccess: uniffiHandleSuccess,
-                handleError: uniffiHandleError,
-                lowerError: FfiConverterTypeRuntimeError_lower,
-                droppedCallback: uniffiOutDroppedCallback
-            )
-        },
-        queryDeployContractState: { (
-            uniffiHandle: UInt64,
-            address: RustBuffer,
-            uniffiFutureCallback: @escaping UniffiForeignFutureCompleteRustBuffer,
-            uniffiCallbackData: UInt64,
-            uniffiOutDroppedCallback: UnsafeMutablePointer<UniffiForeignFutureDroppedCallbackStruct>
-        ) in
-            let makeCall = {
-                () async throws -> ContractStateBytes? in
-                guard let uniffiObj = try? FfiConverterCallbackInterfacePublicDataProviderDelegate.handleMap.get(handle: uniffiHandle) else {
-                    throw UniffiInternalError.unexpectedStaleHandle
-                }
-                return try await uniffiObj.queryDeployContractState(
-                     address: try FfiConverterTypeContractAddressBytes_lift(address)
-                )
-            }
-
-            let uniffiHandleSuccess = { (returnValue: ContractStateBytes?) in
-                uniffiFutureCallback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultRustBuffer(
-                        returnValue: FfiConverterOptionTypeContractStateBytes.lower(returnValue),
-                        callStatus: RustCallStatus()
-                    )
-                )
-            }
-            let uniffiHandleError = { (statusCode, errorBuf) in
-                uniffiFutureCallback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultRustBuffer(
-                        returnValue: RustBuffer.empty(),
-                        callStatus: RustCallStatus(code: statusCode, errorBuf: errorBuf)
-                    )
-                )
-            }
-            uniffiTraitInterfaceCallAsyncWithError(
-                makeCall: makeCall,
-                handleSuccess: uniffiHandleSuccess,
-                handleError: uniffiHandleError,
-                lowerError: FfiConverterTypeRuntimeError_lower,
-                droppedCallback: uniffiOutDroppedCallback
-            )
-        },
-        queryUnshieldedBalances: { (
-            uniffiHandle: UInt64,
-            address: RustBuffer,
-            at: RustBuffer,
-            uniffiFutureCallback: @escaping UniffiForeignFutureCompleteRustBuffer,
-            uniffiCallbackData: UInt64,
-            uniffiOutDroppedCallback: UnsafeMutablePointer<UniffiForeignFutureDroppedCallbackStruct>
-        ) in
-            let makeCall = {
-                () async throws -> [UnshieldedBalance]? in
-                guard let uniffiObj = try? FfiConverterCallbackInterfacePublicDataProviderDelegate.handleMap.get(handle: uniffiHandle) else {
-                    throw UniffiInternalError.unexpectedStaleHandle
-                }
-                return try await uniffiObj.queryUnshieldedBalances(
-                     address: try FfiConverterTypeContractAddressBytes_lift(address),
-                     at: try FfiConverterOptionTypeContractStateQueryAt.lift(at)
-                )
-            }
-
-            let uniffiHandleSuccess = { (returnValue: [UnshieldedBalance]?) in
-                uniffiFutureCallback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultRustBuffer(
-                        returnValue: FfiConverterOptionSequenceTypeUnshieldedBalance.lower(returnValue),
-                        callStatus: RustCallStatus()
-                    )
-                )
-            }
-            let uniffiHandleError = { (statusCode, errorBuf) in
-                uniffiFutureCallback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultRustBuffer(
-                        returnValue: RustBuffer.empty(),
-                        callStatus: RustCallStatus(code: statusCode, errorBuf: errorBuf)
-                    )
-                )
-            }
-            uniffiTraitInterfaceCallAsyncWithError(
-                makeCall: makeCall,
-                handleSuccess: uniffiHandleSuccess,
-                handleError: uniffiHandleError,
-                lowerError: FfiConverterTypeRuntimeError_lower,
-                droppedCallback: uniffiOutDroppedCallback
-            )
-        },
-        watchForDeployTxData: { (
-            uniffiHandle: UInt64,
-            address: RustBuffer,
-            uniffiFutureCallback: @escaping UniffiForeignFutureCompleteRustBuffer,
-            uniffiCallbackData: UInt64,
-            uniffiOutDroppedCallback: UnsafeMutablePointer<UniffiForeignFutureDroppedCallbackStruct>
-        ) in
-            let makeCall = {
-                () async throws -> FinalizedTxData in
-                guard let uniffiObj = try? FfiConverterCallbackInterfacePublicDataProviderDelegate.handleMap.get(handle: uniffiHandle) else {
-                    throw UniffiInternalError.unexpectedStaleHandle
-                }
-                return try await uniffiObj.watchForDeployTxData(
-                     address: try FfiConverterTypeContractAddressBytes_lift(address)
-                )
-            }
-
-            let uniffiHandleSuccess = { (returnValue: FinalizedTxData) in
-                uniffiFutureCallback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultRustBuffer(
-                        returnValue: FfiConverterTypeFinalizedTxData_lower(returnValue),
-                        callStatus: RustCallStatus()
-                    )
-                )
-            }
-            let uniffiHandleError = { (statusCode, errorBuf) in
-                uniffiFutureCallback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultRustBuffer(
-                        returnValue: RustBuffer.empty(),
-                        callStatus: RustCallStatus(code: statusCode, errorBuf: errorBuf)
-                    )
-                )
-            }
-            uniffiTraitInterfaceCallAsyncWithError(
-                makeCall: makeCall,
-                handleSuccess: uniffiHandleSuccess,
-                handleError: uniffiHandleError,
-                lowerError: FfiConverterTypeRuntimeError_lower,
-                droppedCallback: uniffiOutDroppedCallback
-            )
-        },
-        watchForTxData: { (
-            uniffiHandle: UInt64,
-            txId: RustBuffer,
-            uniffiFutureCallback: @escaping UniffiForeignFutureCompleteRustBuffer,
-            uniffiCallbackData: UInt64,
-            uniffiOutDroppedCallback: UnsafeMutablePointer<UniffiForeignFutureDroppedCallbackStruct>
-        ) in
-            let makeCall = {
-                () async throws -> FinalizedTxData in
-                guard let uniffiObj = try? FfiConverterCallbackInterfacePublicDataProviderDelegate.handleMap.get(handle: uniffiHandle) else {
-                    throw UniffiInternalError.unexpectedStaleHandle
-                }
-                return try await uniffiObj.watchForTxData(
-                     txId: try FfiConverterTypeTransactionId_lift(txId)
-                )
-            }
-
-            let uniffiHandleSuccess = { (returnValue: FinalizedTxData) in
-                uniffiFutureCallback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultRustBuffer(
-                        returnValue: FfiConverterTypeFinalizedTxData_lower(returnValue),
-                        callStatus: RustCallStatus()
-                    )
-                )
-            }
-            let uniffiHandleError = { (statusCode, errorBuf) in
-                uniffiFutureCallback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultRustBuffer(
-                        returnValue: RustBuffer.empty(),
-                        callStatus: RustCallStatus(code: statusCode, errorBuf: errorBuf)
-                    )
-                )
-            }
-            uniffiTraitInterfaceCallAsyncWithError(
-                makeCall: makeCall,
-                handleSuccess: uniffiHandleSuccess,
-                handleError: uniffiHandleError,
-                lowerError: FfiConverterTypeRuntimeError_lower,
-                droppedCallback: uniffiOutDroppedCallback
-            )
-        },
-        watchForContractState: { (
-            uniffiHandle: UInt64,
-            address: RustBuffer,
-            uniffiFutureCallback: @escaping UniffiForeignFutureCompleteRustBuffer,
-            uniffiCallbackData: UInt64,
-            uniffiOutDroppedCallback: UnsafeMutablePointer<UniffiForeignFutureDroppedCallbackStruct>
-        ) in
-            let makeCall = {
-                () async throws -> ContractStateBytes in
-                guard let uniffiObj = try? FfiConverterCallbackInterfacePublicDataProviderDelegate.handleMap.get(handle: uniffiHandle) else {
-                    throw UniffiInternalError.unexpectedStaleHandle
-                }
-                return try await uniffiObj.watchForContractState(
-                     address: try FfiConverterTypeContractAddressBytes_lift(address)
-                )
-            }
-
-            let uniffiHandleSuccess = { (returnValue: ContractStateBytes) in
-                uniffiFutureCallback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultRustBuffer(
-                        returnValue: FfiConverterTypeContractStateBytes_lower(returnValue),
-                        callStatus: RustCallStatus()
-                    )
-                )
-            }
-            let uniffiHandleError = { (statusCode, errorBuf) in
-                uniffiFutureCallback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultRustBuffer(
-                        returnValue: RustBuffer.empty(),
-                        callStatus: RustCallStatus(code: statusCode, errorBuf: errorBuf)
-                    )
-                )
-            }
-            uniffiTraitInterfaceCallAsyncWithError(
-                makeCall: makeCall,
-                handleSuccess: uniffiHandleSuccess,
-                handleError: uniffiHandleError,
-                lowerError: FfiConverterTypeRuntimeError_lower,
-                droppedCallback: uniffiOutDroppedCallback
-            )
-        },
-        watchForUnshieldedBalances: { (
-            uniffiHandle: UInt64,
-            address: RustBuffer,
-            uniffiFutureCallback: @escaping UniffiForeignFutureCompleteRustBuffer,
-            uniffiCallbackData: UInt64,
-            uniffiOutDroppedCallback: UnsafeMutablePointer<UniffiForeignFutureDroppedCallbackStruct>
-        ) in
-            let makeCall = {
-                () async throws -> [UnshieldedBalance] in
-                guard let uniffiObj = try? FfiConverterCallbackInterfacePublicDataProviderDelegate.handleMap.get(handle: uniffiHandle) else {
-                    throw UniffiInternalError.unexpectedStaleHandle
-                }
-                return try await uniffiObj.watchForUnshieldedBalances(
-                     address: try FfiConverterTypeContractAddressBytes_lift(address)
-                )
-            }
-
-            let uniffiHandleSuccess = { (returnValue: [UnshieldedBalance]) in
-                uniffiFutureCallback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultRustBuffer(
-                        returnValue: FfiConverterSequenceTypeUnshieldedBalance.lower(returnValue),
-                        callStatus: RustCallStatus()
-                    )
-                )
-            }
-            let uniffiHandleError = { (statusCode, errorBuf) in
-                uniffiFutureCallback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultRustBuffer(
-                        returnValue: RustBuffer.empty(),
-                        callStatus: RustCallStatus(code: statusCode, errorBuf: errorBuf)
-                    )
-                )
-            }
-            uniffiTraitInterfaceCallAsyncWithError(
-                makeCall: makeCall,
-                handleSuccess: uniffiHandleSuccess,
-                handleError: uniffiHandleError,
-                lowerError: FfiConverterTypeRuntimeError_lower,
-                droppedCallback: uniffiOutDroppedCallback
-            )
-        }
-    )
-
-    // Rust stores this pointer for future callback invocations, so it must live
-    // for the process lifetime (not just for the init function call).
-    static let vtablePtr: UnsafePointer<UniffiVTableCallbackInterfacePublicDataProviderDelegate> = {
-        let ptr = UnsafeMutablePointer<UniffiVTableCallbackInterfacePublicDataProviderDelegate>.allocate(capacity: 1)
-        ptr.initialize(to: vtable)
-        return UnsafePointer(ptr)
-    }()
-}
-
-private func uniffiCallbackInitPublicDataProviderDelegate() {
-    uniffi_moonproof_ffi_fn_init_callback_vtable_publicdataproviderdelegate(UniffiCallbackInterfacePublicDataProviderDelegate.vtablePtr)
-}
-
-// FfiConverter protocol for callback interfaces
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-fileprivate struct FfiConverterCallbackInterfacePublicDataProviderDelegate {
-    fileprivate static let handleMap = UniffiHandleMap<PublicDataProviderDelegate>()
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-extension FfiConverterCallbackInterfacePublicDataProviderDelegate : FfiConverter {
-    typealias SwiftType = PublicDataProviderDelegate
-    typealias FfiType = UInt64
-
-#if swift(>=5.8)
-    @_documentation(visibility: private)
-#endif
-    public static func lift(_ handle: UInt64) throws -> SwiftType {
-        try handleMap.get(handle: handle)
-    }
-
-#if swift(>=5.8)
-    @_documentation(visibility: private)
-#endif
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
-        let handle: UInt64 = try readInt(&buf)
-        return try lift(handle)
-    }
-
-#if swift(>=5.8)
-    @_documentation(visibility: private)
-#endif
-    public static func lower(_ v: SwiftType) -> UInt64 {
-        return handleMap.insert(obj: v)
-    }
-
-#if swift(>=5.8)
-    @_documentation(visibility: private)
-#endif
-    public static func write(_ v: SwiftType, into buf: inout [UInt8]) {
-        writeInt(&buf, lower(v))
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterCallbackInterfacePublicDataProviderDelegate_lift(_ handle: UInt64) throws -> PublicDataProviderDelegate {
-    return try FfiConverterCallbackInterfacePublicDataProviderDelegate.lift(handle)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterCallbackInterfacePublicDataProviderDelegate_lower(_ v: PublicDataProviderDelegate) -> UInt64 {
-    return FfiConverterCallbackInterfacePublicDataProviderDelegate.lower(v)
-}
-
-
-
-
-/**
- * Host-implemented signing trait.
- *
- * `Send + Sync` is **load-bearing** per RFC 0001 §"Schnorr nonce-reuse
- * defense" — the proc-macro callback-interface codegen requires the
- * bound and there is no opt-out.
- */
-public protocol SigningProvider: AnyObject, Sendable {
-    
-    /**
-     * Sign `payload` and return the signature. The payload is delivered
-     * as an opaque `SecretBytes` handle; hosts call `.expose()` to read
-     * the bytes for the duration of the signing call only.
-     */
-    func sign(payload: SecretBytes) throws  -> Data
-    
-}
-
-
-// Put the implementation in a struct so we don't pollute the top-level namespace
-fileprivate struct UniffiCallbackInterfaceSigningProvider {
-
-    // Create the VTable using a series of closures.
-    // Swift automatically converts these into C callback functions.
-    //
-    // Store the vtable directly.
-    static let vtable: UniffiVTableCallbackInterfaceSigningProvider = UniffiVTableCallbackInterfaceSigningProvider(
-        uniffiFree: { (uniffiHandle: UInt64) -> () in
-            do {
-                try FfiConverterCallbackInterfaceSigningProvider.handleMap.remove(handle: uniffiHandle)
-            } catch {
-                print("Uniffi callback interface SigningProvider: handle missing in uniffiFree")
-            }
-        },
-        uniffiClone: { (uniffiHandle: UInt64) -> UInt64 in
-            do {
-                return try FfiConverterCallbackInterfaceSigningProvider.handleMap.clone(handle: uniffiHandle)
-            } catch {
-                fatalError("Uniffi callback interface SigningProvider: handle missing in uniffiClone")
-            }
-        },
-        sign: { (
-            uniffiHandle: UInt64,
-            payload: UInt64,
-            uniffiOutReturn: UnsafeMutablePointer<RustBuffer>,
-            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
-        ) in
-            let makeCall = {
-                () throws -> Data in
-                guard let uniffiObj = try? FfiConverterCallbackInterfaceSigningProvider.handleMap.get(handle: uniffiHandle) else {
-                    throw UniffiInternalError.unexpectedStaleHandle
-                }
-                return try uniffiObj.sign(
-                     payload: try FfiConverterTypeSecretBytes_lift(payload)
-                )
-            }
-
-            
-            let writeReturn = { uniffiOutReturn.pointee = FfiConverterData.lower($0) }
-            uniffiTraitInterfaceCallWithError(
-                callStatus: uniffiCallStatus,
-                makeCall: makeCall,
-                writeReturn: writeReturn,
-                lowerError: FfiConverterTypeSigningError_lower
-            )
-        }
-    )
-
-    // Rust stores this pointer for future callback invocations, so it must live
-    // for the process lifetime (not just for the init function call).
-    static let vtablePtr: UnsafePointer<UniffiVTableCallbackInterfaceSigningProvider> = {
-        let ptr = UnsafeMutablePointer<UniffiVTableCallbackInterfaceSigningProvider>.allocate(capacity: 1)
-        ptr.initialize(to: vtable)
-        return UnsafePointer(ptr)
-    }()
-}
-
-private func uniffiCallbackInitSigningProvider() {
-    uniffi_moonproof_ffi_fn_init_callback_vtable_signingprovider(UniffiCallbackInterfaceSigningProvider.vtablePtr)
-}
-
-// FfiConverter protocol for callback interfaces
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-fileprivate struct FfiConverterCallbackInterfaceSigningProvider {
-    fileprivate static let handleMap = UniffiHandleMap<SigningProvider>()
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-extension FfiConverterCallbackInterfaceSigningProvider : FfiConverter {
-    typealias SwiftType = SigningProvider
-    typealias FfiType = UInt64
-
-#if swift(>=5.8)
-    @_documentation(visibility: private)
-#endif
-    public static func lift(_ handle: UInt64) throws -> SwiftType {
-        try handleMap.get(handle: handle)
-    }
-
-#if swift(>=5.8)
-    @_documentation(visibility: private)
-#endif
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
-        let handle: UInt64 = try readInt(&buf)
-        return try lift(handle)
-    }
-
-#if swift(>=5.8)
-    @_documentation(visibility: private)
-#endif
-    public static func lower(_ v: SwiftType) -> UInt64 {
-        return handleMap.insert(obj: v)
-    }
-
-#if swift(>=5.8)
-    @_documentation(visibility: private)
-#endif
-    public static func write(_ v: SwiftType, into buf: inout [UInt8]) {
-        writeInt(&buf, lower(v))
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterCallbackInterfaceSigningProvider_lift(_ handle: UInt64) throws -> SigningProvider {
-    return try FfiConverterCallbackInterfaceSigningProvider.lift(handle)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterCallbackInterfaceSigningProvider_lower(_ v: SigningProvider) -> UInt64 {
-    return FfiConverterCallbackInterfaceSigningProvider.lower(v)
-}
-
-
-
-
-/**
- * Balances a proven, not-yet-sealed transaction (attaches dust /
- * zswap fee coins) and exposes the caller's Zswap public keys. The
- * host receives an opaque [`ProvenTx`] handle and returns an opaque
- * [`FinalizedTx`] handle.
- */
-public protocol WalletProviderDelegate: AnyObject, Sendable {
-    
-    func balanceTx(proven: ProvenTx, ttlMs: Int64?) async throws  -> FinalizedTx
-    
-    func coinPublicKey() async throws  -> CoinPublicKey
-    
-    func encryptionPublicKey() async throws  -> EncPublicKey
-    
-}
-
-
-// Put the implementation in a struct so we don't pollute the top-level namespace
-fileprivate struct UniffiCallbackInterfaceWalletProviderDelegate {
-
-    // Create the VTable using a series of closures.
-    // Swift automatically converts these into C callback functions.
-    //
-    // Store the vtable directly.
-    static let vtable: UniffiVTableCallbackInterfaceWalletProviderDelegate = UniffiVTableCallbackInterfaceWalletProviderDelegate(
-        uniffiFree: { (uniffiHandle: UInt64) -> () in
-            do {
-                try FfiConverterCallbackInterfaceWalletProviderDelegate.handleMap.remove(handle: uniffiHandle)
-            } catch {
-                print("Uniffi callback interface WalletProviderDelegate: handle missing in uniffiFree")
-            }
-        },
-        uniffiClone: { (uniffiHandle: UInt64) -> UInt64 in
-            do {
-                return try FfiConverterCallbackInterfaceWalletProviderDelegate.handleMap.clone(handle: uniffiHandle)
-            } catch {
-                fatalError("Uniffi callback interface WalletProviderDelegate: handle missing in uniffiClone")
-            }
-        },
-        balanceTx: { (
-            uniffiHandle: UInt64,
-            proven: UInt64,
-            ttlMs: RustBuffer,
-            uniffiFutureCallback: @escaping UniffiForeignFutureCompleteU64,
-            uniffiCallbackData: UInt64,
-            uniffiOutDroppedCallback: UnsafeMutablePointer<UniffiForeignFutureDroppedCallbackStruct>
-        ) in
-            let makeCall = {
-                () async throws -> FinalizedTx in
-                guard let uniffiObj = try? FfiConverterCallbackInterfaceWalletProviderDelegate.handleMap.get(handle: uniffiHandle) else {
-                    throw UniffiInternalError.unexpectedStaleHandle
-                }
-                return try await uniffiObj.balanceTx(
-                     proven: try FfiConverterTypeProvenTx_lift(proven),
-                     ttlMs: try FfiConverterOptionInt64.lift(ttlMs)
-                )
-            }
-
-            let uniffiHandleSuccess = { (returnValue: FinalizedTx) in
-                uniffiFutureCallback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultU64(
-                        returnValue: FfiConverterTypeFinalizedTx_lower(returnValue),
-                        callStatus: RustCallStatus()
-                    )
-                )
-            }
-            let uniffiHandleError = { (statusCode, errorBuf) in
-                uniffiFutureCallback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultU64(
-                        returnValue: 0,
-                        callStatus: RustCallStatus(code: statusCode, errorBuf: errorBuf)
-                    )
-                )
-            }
-            uniffiTraitInterfaceCallAsyncWithError(
-                makeCall: makeCall,
-                handleSuccess: uniffiHandleSuccess,
-                handleError: uniffiHandleError,
-                lowerError: FfiConverterTypeRuntimeError_lower,
-                droppedCallback: uniffiOutDroppedCallback
-            )
-        },
-        coinPublicKey: { (
-            uniffiHandle: UInt64,
-            uniffiFutureCallback: @escaping UniffiForeignFutureCompleteRustBuffer,
-            uniffiCallbackData: UInt64,
-            uniffiOutDroppedCallback: UnsafeMutablePointer<UniffiForeignFutureDroppedCallbackStruct>
-        ) in
-            let makeCall = {
-                () async throws -> CoinPublicKey in
-                guard let uniffiObj = try? FfiConverterCallbackInterfaceWalletProviderDelegate.handleMap.get(handle: uniffiHandle) else {
-                    throw UniffiInternalError.unexpectedStaleHandle
-                }
-                return try await uniffiObj.coinPublicKey(
-                )
-            }
-
-            let uniffiHandleSuccess = { (returnValue: CoinPublicKey) in
-                uniffiFutureCallback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultRustBuffer(
-                        returnValue: FfiConverterTypeCoinPublicKey_lower(returnValue),
-                        callStatus: RustCallStatus()
-                    )
-                )
-            }
-            let uniffiHandleError = { (statusCode, errorBuf) in
-                uniffiFutureCallback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultRustBuffer(
-                        returnValue: RustBuffer.empty(),
-                        callStatus: RustCallStatus(code: statusCode, errorBuf: errorBuf)
-                    )
-                )
-            }
-            uniffiTraitInterfaceCallAsyncWithError(
-                makeCall: makeCall,
-                handleSuccess: uniffiHandleSuccess,
-                handleError: uniffiHandleError,
-                lowerError: FfiConverterTypeRuntimeError_lower,
-                droppedCallback: uniffiOutDroppedCallback
-            )
-        },
-        encryptionPublicKey: { (
-            uniffiHandle: UInt64,
-            uniffiFutureCallback: @escaping UniffiForeignFutureCompleteRustBuffer,
-            uniffiCallbackData: UInt64,
-            uniffiOutDroppedCallback: UnsafeMutablePointer<UniffiForeignFutureDroppedCallbackStruct>
-        ) in
-            let makeCall = {
-                () async throws -> EncPublicKey in
-                guard let uniffiObj = try? FfiConverterCallbackInterfaceWalletProviderDelegate.handleMap.get(handle: uniffiHandle) else {
-                    throw UniffiInternalError.unexpectedStaleHandle
-                }
-                return try await uniffiObj.encryptionPublicKey(
-                )
-            }
-
-            let uniffiHandleSuccess = { (returnValue: EncPublicKey) in
-                uniffiFutureCallback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultRustBuffer(
-                        returnValue: FfiConverterTypeEncPublicKey_lower(returnValue),
-                        callStatus: RustCallStatus()
-                    )
-                )
-            }
-            let uniffiHandleError = { (statusCode, errorBuf) in
-                uniffiFutureCallback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultRustBuffer(
-                        returnValue: RustBuffer.empty(),
-                        callStatus: RustCallStatus(code: statusCode, errorBuf: errorBuf)
-                    )
-                )
-            }
-            uniffiTraitInterfaceCallAsyncWithError(
-                makeCall: makeCall,
-                handleSuccess: uniffiHandleSuccess,
-                handleError: uniffiHandleError,
-                lowerError: FfiConverterTypeRuntimeError_lower,
-                droppedCallback: uniffiOutDroppedCallback
-            )
-        }
-    )
-
-    // Rust stores this pointer for future callback invocations, so it must live
-    // for the process lifetime (not just for the init function call).
-    static let vtablePtr: UnsafePointer<UniffiVTableCallbackInterfaceWalletProviderDelegate> = {
-        let ptr = UnsafeMutablePointer<UniffiVTableCallbackInterfaceWalletProviderDelegate>.allocate(capacity: 1)
-        ptr.initialize(to: vtable)
-        return UnsafePointer(ptr)
-    }()
-}
-
-private func uniffiCallbackInitWalletProviderDelegate() {
-    uniffi_moonproof_ffi_fn_init_callback_vtable_walletproviderdelegate(UniffiCallbackInterfaceWalletProviderDelegate.vtablePtr)
-}
-
-// FfiConverter protocol for callback interfaces
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-fileprivate struct FfiConverterCallbackInterfaceWalletProviderDelegate {
-    fileprivate static let handleMap = UniffiHandleMap<WalletProviderDelegate>()
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-extension FfiConverterCallbackInterfaceWalletProviderDelegate : FfiConverter {
-    typealias SwiftType = WalletProviderDelegate
-    typealias FfiType = UInt64
-
-#if swift(>=5.8)
-    @_documentation(visibility: private)
-#endif
-    public static func lift(_ handle: UInt64) throws -> SwiftType {
-        try handleMap.get(handle: handle)
-    }
-
-#if swift(>=5.8)
-    @_documentation(visibility: private)
-#endif
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
-        let handle: UInt64 = try readInt(&buf)
-        return try lift(handle)
-    }
-
-#if swift(>=5.8)
-    @_documentation(visibility: private)
-#endif
-    public static func lower(_ v: SwiftType) -> UInt64 {
-        return handleMap.insert(obj: v)
-    }
-
-#if swift(>=5.8)
-    @_documentation(visibility: private)
-#endif
-    public static func write(_ v: SwiftType, into buf: inout [UInt8]) {
-        writeInt(&buf, lower(v))
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterCallbackInterfaceWalletProviderDelegate_lift(_ handle: UInt64) throws -> WalletProviderDelegate {
-    return try FfiConverterCallbackInterfaceWalletProviderDelegate.lift(handle)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterCallbackInterfaceWalletProviderDelegate_lower(_ v: WalletProviderDelegate) -> UInt64 {
-    return FfiConverterCallbackInterfaceWalletProviderDelegate.lower(v)
-}
-
-
-
-
-/**
- * Retrieves the ZK artifacts (`zkir`, prover key, verifier key) for
- * a given circuit id. Hosts implement against any storage they
- * like (filesystem, embedded resources, HTTP, etc.).
- */
-public protocol ZkConfigProviderDelegate: AnyObject, Sendable {
-    
-    func getZkir(circuitId: CircuitId) async throws  -> Zkir
-    
-    func getProverKey(circuitId: CircuitId) async throws  -> ProverKey
-    
-    func getVerifierKey(circuitId: CircuitId) async throws  -> VerifierKey
-    
-    func get(circuitId: CircuitId) async throws  -> ZkConfig
-    
-}
-
-
-// Put the implementation in a struct so we don't pollute the top-level namespace
-fileprivate struct UniffiCallbackInterfaceZkConfigProviderDelegate {
-
-    // Create the VTable using a series of closures.
-    // Swift automatically converts these into C callback functions.
-    //
-    // Store the vtable directly.
-    static let vtable: UniffiVTableCallbackInterfaceZkConfigProviderDelegate = UniffiVTableCallbackInterfaceZkConfigProviderDelegate(
-        uniffiFree: { (uniffiHandle: UInt64) -> () in
-            do {
-                try FfiConverterCallbackInterfaceZkConfigProviderDelegate.handleMap.remove(handle: uniffiHandle)
-            } catch {
-                print("Uniffi callback interface ZkConfigProviderDelegate: handle missing in uniffiFree")
-            }
-        },
-        uniffiClone: { (uniffiHandle: UInt64) -> UInt64 in
-            do {
-                return try FfiConverterCallbackInterfaceZkConfigProviderDelegate.handleMap.clone(handle: uniffiHandle)
-            } catch {
-                fatalError("Uniffi callback interface ZkConfigProviderDelegate: handle missing in uniffiClone")
-            }
-        },
-        getZkir: { (
-            uniffiHandle: UInt64,
-            circuitId: RustBuffer,
-            uniffiFutureCallback: @escaping UniffiForeignFutureCompleteRustBuffer,
-            uniffiCallbackData: UInt64,
-            uniffiOutDroppedCallback: UnsafeMutablePointer<UniffiForeignFutureDroppedCallbackStruct>
-        ) in
-            let makeCall = {
-                () async throws -> Zkir in
-                guard let uniffiObj = try? FfiConverterCallbackInterfaceZkConfigProviderDelegate.handleMap.get(handle: uniffiHandle) else {
-                    throw UniffiInternalError.unexpectedStaleHandle
-                }
-                return try await uniffiObj.getZkir(
-                     circuitId: try FfiConverterTypeCircuitId_lift(circuitId)
-                )
-            }
-
-            let uniffiHandleSuccess = { (returnValue: Zkir) in
-                uniffiFutureCallback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultRustBuffer(
-                        returnValue: FfiConverterTypeZkir_lower(returnValue),
-                        callStatus: RustCallStatus()
-                    )
-                )
-            }
-            let uniffiHandleError = { (statusCode, errorBuf) in
-                uniffiFutureCallback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultRustBuffer(
-                        returnValue: RustBuffer.empty(),
-                        callStatus: RustCallStatus(code: statusCode, errorBuf: errorBuf)
-                    )
-                )
-            }
-            uniffiTraitInterfaceCallAsyncWithError(
-                makeCall: makeCall,
-                handleSuccess: uniffiHandleSuccess,
-                handleError: uniffiHandleError,
-                lowerError: FfiConverterTypeRuntimeError_lower,
-                droppedCallback: uniffiOutDroppedCallback
-            )
-        },
-        getProverKey: { (
-            uniffiHandle: UInt64,
-            circuitId: RustBuffer,
-            uniffiFutureCallback: @escaping UniffiForeignFutureCompleteRustBuffer,
-            uniffiCallbackData: UInt64,
-            uniffiOutDroppedCallback: UnsafeMutablePointer<UniffiForeignFutureDroppedCallbackStruct>
-        ) in
-            let makeCall = {
-                () async throws -> ProverKey in
-                guard let uniffiObj = try? FfiConverterCallbackInterfaceZkConfigProviderDelegate.handleMap.get(handle: uniffiHandle) else {
-                    throw UniffiInternalError.unexpectedStaleHandle
-                }
-                return try await uniffiObj.getProverKey(
-                     circuitId: try FfiConverterTypeCircuitId_lift(circuitId)
-                )
-            }
-
-            let uniffiHandleSuccess = { (returnValue: ProverKey) in
-                uniffiFutureCallback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultRustBuffer(
-                        returnValue: FfiConverterTypeProverKey_lower(returnValue),
-                        callStatus: RustCallStatus()
-                    )
-                )
-            }
-            let uniffiHandleError = { (statusCode, errorBuf) in
-                uniffiFutureCallback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultRustBuffer(
-                        returnValue: RustBuffer.empty(),
-                        callStatus: RustCallStatus(code: statusCode, errorBuf: errorBuf)
-                    )
-                )
-            }
-            uniffiTraitInterfaceCallAsyncWithError(
-                makeCall: makeCall,
-                handleSuccess: uniffiHandleSuccess,
-                handleError: uniffiHandleError,
-                lowerError: FfiConverterTypeRuntimeError_lower,
-                droppedCallback: uniffiOutDroppedCallback
-            )
-        },
-        getVerifierKey: { (
-            uniffiHandle: UInt64,
-            circuitId: RustBuffer,
-            uniffiFutureCallback: @escaping UniffiForeignFutureCompleteRustBuffer,
-            uniffiCallbackData: UInt64,
-            uniffiOutDroppedCallback: UnsafeMutablePointer<UniffiForeignFutureDroppedCallbackStruct>
-        ) in
-            let makeCall = {
-                () async throws -> VerifierKey in
-                guard let uniffiObj = try? FfiConverterCallbackInterfaceZkConfigProviderDelegate.handleMap.get(handle: uniffiHandle) else {
-                    throw UniffiInternalError.unexpectedStaleHandle
-                }
-                return try await uniffiObj.getVerifierKey(
-                     circuitId: try FfiConverterTypeCircuitId_lift(circuitId)
-                )
-            }
-
-            let uniffiHandleSuccess = { (returnValue: VerifierKey) in
-                uniffiFutureCallback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultRustBuffer(
-                        returnValue: FfiConverterTypeVerifierKey_lower(returnValue),
-                        callStatus: RustCallStatus()
-                    )
-                )
-            }
-            let uniffiHandleError = { (statusCode, errorBuf) in
-                uniffiFutureCallback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultRustBuffer(
-                        returnValue: RustBuffer.empty(),
-                        callStatus: RustCallStatus(code: statusCode, errorBuf: errorBuf)
-                    )
-                )
-            }
-            uniffiTraitInterfaceCallAsyncWithError(
-                makeCall: makeCall,
-                handleSuccess: uniffiHandleSuccess,
-                handleError: uniffiHandleError,
-                lowerError: FfiConverterTypeRuntimeError_lower,
-                droppedCallback: uniffiOutDroppedCallback
-            )
-        },
-        get: { (
-            uniffiHandle: UInt64,
-            circuitId: RustBuffer,
-            uniffiFutureCallback: @escaping UniffiForeignFutureCompleteRustBuffer,
-            uniffiCallbackData: UInt64,
-            uniffiOutDroppedCallback: UnsafeMutablePointer<UniffiForeignFutureDroppedCallbackStruct>
-        ) in
-            let makeCall = {
-                () async throws -> ZkConfig in
-                guard let uniffiObj = try? FfiConverterCallbackInterfaceZkConfigProviderDelegate.handleMap.get(handle: uniffiHandle) else {
-                    throw UniffiInternalError.unexpectedStaleHandle
-                }
-                return try await uniffiObj.get(
-                     circuitId: try FfiConverterTypeCircuitId_lift(circuitId)
-                )
-            }
-
-            let uniffiHandleSuccess = { (returnValue: ZkConfig) in
-                uniffiFutureCallback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultRustBuffer(
-                        returnValue: FfiConverterTypeZkConfig_lower(returnValue),
-                        callStatus: RustCallStatus()
-                    )
-                )
-            }
-            let uniffiHandleError = { (statusCode, errorBuf) in
-                uniffiFutureCallback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultRustBuffer(
-                        returnValue: RustBuffer.empty(),
-                        callStatus: RustCallStatus(code: statusCode, errorBuf: errorBuf)
-                    )
-                )
-            }
-            uniffiTraitInterfaceCallAsyncWithError(
-                makeCall: makeCall,
-                handleSuccess: uniffiHandleSuccess,
-                handleError: uniffiHandleError,
-                lowerError: FfiConverterTypeRuntimeError_lower,
-                droppedCallback: uniffiOutDroppedCallback
-            )
-        }
-    )
-
-    // Rust stores this pointer for future callback invocations, so it must live
-    // for the process lifetime (not just for the init function call).
-    static let vtablePtr: UnsafePointer<UniffiVTableCallbackInterfaceZkConfigProviderDelegate> = {
-        let ptr = UnsafeMutablePointer<UniffiVTableCallbackInterfaceZkConfigProviderDelegate>.allocate(capacity: 1)
-        ptr.initialize(to: vtable)
-        return UnsafePointer(ptr)
-    }()
-}
-
-private func uniffiCallbackInitZkConfigProviderDelegate() {
-    uniffi_moonproof_ffi_fn_init_callback_vtable_zkconfigproviderdelegate(UniffiCallbackInterfaceZkConfigProviderDelegate.vtablePtr)
-}
-
-// FfiConverter protocol for callback interfaces
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-fileprivate struct FfiConverterCallbackInterfaceZkConfigProviderDelegate {
-    fileprivate static let handleMap = UniffiHandleMap<ZkConfigProviderDelegate>()
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-extension FfiConverterCallbackInterfaceZkConfigProviderDelegate : FfiConverter {
-    typealias SwiftType = ZkConfigProviderDelegate
-    typealias FfiType = UInt64
-
-#if swift(>=5.8)
-    @_documentation(visibility: private)
-#endif
-    public static func lift(_ handle: UInt64) throws -> SwiftType {
-        try handleMap.get(handle: handle)
-    }
-
-#if swift(>=5.8)
-    @_documentation(visibility: private)
-#endif
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
-        let handle: UInt64 = try readInt(&buf)
-        return try lift(handle)
-    }
-
-#if swift(>=5.8)
-    @_documentation(visibility: private)
-#endif
-    public static func lower(_ v: SwiftType) -> UInt64 {
-        return handleMap.insert(obj: v)
-    }
-
-#if swift(>=5.8)
-    @_documentation(visibility: private)
-#endif
-    public static func write(_ v: SwiftType, into buf: inout [UInt8]) {
-        writeInt(&buf, lower(v))
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterCallbackInterfaceZkConfigProviderDelegate_lift(_ handle: UInt64) throws -> ZkConfigProviderDelegate {
-    return try FfiConverterCallbackInterfaceZkConfigProviderDelegate.lift(handle)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterCallbackInterfaceZkConfigProviderDelegate_lower(_ v: ZkConfigProviderDelegate) -> UInt64 {
-    return FfiConverterCallbackInterfaceZkConfigProviderDelegate.lower(v)
-}
-
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
@@ -31010,7 +32226,7 @@ public func signPayloads(provider: SigningProvider, payloads: [Data])async throw
     return
         try  await uniffiRustCallAsync(
             rustFutureFunc: {
-                uniffi_moonproof_ffi_fn_func_sign_payloads(FfiConverterCallbackInterfaceSigningProvider_lower(provider),FfiConverterSequenceData.lower(payloads)
+                uniffi_moonproof_ffi_fn_func_sign_payloads(FfiConverterTypeSigningProvider_lower(provider),FfiConverterSequenceData.lower(payloads)
                 )
             },
             pollFunc: ffi_moonproof_ffi_rust_future_poll_rust_buffer,
@@ -31038,7 +32254,7 @@ public func signPayloadsParallel(provider: ParallelSigningProvider, payloads: [D
     return
         try  await uniffiRustCallAsync(
             rustFutureFunc: {
-                uniffi_moonproof_ffi_fn_func_sign_payloads_parallel(FfiConverterCallbackInterfaceParallelSigningProvider_lower(provider),FfiConverterSequenceData.lower(payloads)
+                uniffi_moonproof_ffi_fn_func_sign_payloads_parallel(FfiConverterTypeParallelSigningProvider_lower(provider),FfiConverterSequenceData.lower(payloads)
                 )
             },
             pollFunc: ffi_moonproof_ffi_rust_future_poll_rust_buffer,
@@ -31863,7 +33079,7 @@ public func computeFeeBalancingRecipe(state: DustState, initialFee: String, curr
         FfiConverterTypeDustState_lower(state),
         FfiConverterString.lower(initialFee),
         FfiConverterUInt64.lower(currentTimeSecs),
-        FfiConverterCallbackInterfaceDustFeeEstimator_lower(estimator),$0
+        FfiConverterTypeDustFeeEstimator_lower(estimator),$0
     )
 })
 }
@@ -32584,6 +33800,16 @@ public func unshieldedSynthesizeClaimRewardsUtxo(txBytes: Data, targetOwner: Dat
 })
 }
 /**
+ * A [`Witnesses`] dispatcher that errors on any witness call — the
+ * right choice for contracts that declare no witnesses.
+ */
+public func rejectingWitnesses() -> Witnesses  {
+    return try!  FfiConverterTypeWitnesses_lift(try! rustCall() {
+    uniffi_moonproof_ffi_fn_func_rejecting_witnesses($0
+    )
+})
+}
+/**
  * Empty zswap local state pinned to `coin_public_key_bytes` (32 raw
  * bytes). Mirrors `CompactZswapLocalState::empty(coin_public_key)`.
  */
@@ -32748,10 +33974,10 @@ private let initializationResult: InitializationResult = {
     if (uniffi_moonproof_ffi_checksum_func_ir_executable_with_verifier_keys() != 51508) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_moonproof_ffi_checksum_func_sign_payloads() != 15977) {
+    if (uniffi_moonproof_ffi_checksum_func_sign_payloads() != 14124) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_moonproof_ffi_checksum_func_sign_payloads_parallel() != 54841) {
+    if (uniffi_moonproof_ffi_checksum_func_sign_payloads_parallel() != 14924) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_moonproof_ffi_checksum_func_field_at() != 5390) {
@@ -32940,7 +34166,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_moonproof_ffi_checksum_func_build_dust_generation_recipe() != 59399) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_moonproof_ffi_checksum_func_compute_fee_balancing_recipe() != 20973) {
+    if (uniffi_moonproof_ffi_checksum_func_compute_fee_balancing_recipe() != 29914) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_moonproof_ffi_checksum_func_find_available_segment_id() != 60300) {
@@ -33088,6 +34314,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_moonproof_ffi_checksum_func_unshielded_synthesize_claim_rewards_utxo() != 64077) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_moonproof_ffi_checksum_func_rejecting_witnesses() != 60047) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_moonproof_ffi_checksum_func_empty_compact_zswap_local_state() != 16382) {
@@ -33249,7 +34478,13 @@ private let initializationResult: InitializationResult = {
     if (uniffi_moonproof_ffi_checksum_method_irexecutable_execute_circuit() != 38646) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_moonproof_ffi_checksum_method_irexecutable_execute_circuit_blocking() != 20465) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_moonproof_ffi_checksum_method_irexecutable_initialize() != 56040) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_moonproof_ffi_checksum_method_irexecutable_initialize_blocking() != 50132) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_moonproof_ffi_checksum_method_irexecutable_ledger_field_names() != 12165) {
@@ -33264,6 +34499,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_moonproof_ffi_checksum_method_irexecutable_witness_names() != 60477) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_moonproof_ffi_checksum_method_parallelsigningprovider_sign() != 10239) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_moonproof_ffi_checksum_method_secretbytes_expose() != 46093) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -33271,6 +34509,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_moonproof_ffi_checksum_method_secretbytes_len() != 40852) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_moonproof_ffi_checksum_method_signingprovider_sign() != 49936) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_moonproof_ffi_checksum_method_statevaluehandle_as_cell_atoms() != 52226) {
@@ -33354,7 +34595,76 @@ private let initializationResult: InitializationResult = {
     if (uniffi_moonproof_ffi_checksum_method_finalizedtx_to_bytes() != 33567) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_moonproof_ffi_checksum_method_midnightproviderdelegate_submit_tx() != 65114) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_set_contract_address() != 32106) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_set() != 46679) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_get() != 54224) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_remove() != 31839) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_clear() != 20254) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_set_signing_key() != 1710) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_get_signing_key() != 44178) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_remove_signing_key() != 25966) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_clear_signing_keys() != 57938) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_export_private_states() != 58484) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_import_private_states() != 7169) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_export_signing_keys() != 39034) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_import_signing_keys() != 22566) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_moonproof_ffi_checksum_method_proofproviderdelegate_prove_tx() != 19313) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_moonproof_ffi_checksum_method_proventx_to_bytes() != 59382) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_query_contract_state() != 6252) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_query_zswap_and_contract_state() != 28980) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_query_deploy_contract_state() != 41305) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_query_unshielded_balances() != 2010) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_watch_for_deploy_tx_data() != 18220) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_watch_for_tx_data() != 879) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_watch_for_contract_state() != 33384) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_watch_for_unshielded_balances() != 42925) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_moonproof_ffi_checksum_method_unproventx_to_bytes() != 25560) {
@@ -33366,7 +34676,28 @@ private let initializationResult: InitializationResult = {
     if (uniffi_moonproof_ffi_checksum_method_walletprovider_encryption_public_key() != 13300) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_moonproof_ffi_checksum_method_walletproviderdelegate_balance_tx() != 30615) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_moonproof_ffi_checksum_method_walletproviderdelegate_coin_public_key() != 48624) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_moonproof_ffi_checksum_method_walletproviderdelegate_encryption_public_key() != 44203) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_moonproof_ffi_checksum_method_zkconfigprovider_root() != 60230) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_moonproof_ffi_checksum_method_zkconfigproviderdelegate_get_zkir() != 16012) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_moonproof_ffi_checksum_method_zkconfigproviderdelegate_get_prover_key() != 34098) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_moonproof_ffi_checksum_method_zkconfigproviderdelegate_get_verifier_key() != 12809) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_moonproof_ffi_checksum_method_zkconfigproviderdelegate_get() != 7012) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_moonproof_ffi_checksum_method_runtimeirhandle_circuit_names() != 30401) {
@@ -33442,6 +34773,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_moonproof_ffi_checksum_method_contractruntimestate_last_observed_tx_id() != 5285) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_moonproof_ffi_checksum_method_loggerproviderdelegate_log() != 44851) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_moonproof_ffi_checksum_method_walletseed_as_bytes() != 60828) {
@@ -33556,6 +34890,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_moonproof_ffi_checksum_method_duststate_update_progress() != 7794) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_moonproof_ffi_checksum_method_dustfeeestimator_estimate() != 62464) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_moonproof_ffi_checksum_method_facadestate_is_synced() != 7648) {
@@ -33786,10 +35123,10 @@ private let initializationResult: InitializationResult = {
     if (uniffi_moonproof_ffi_checksum_constructor_finalizedtx_from_bytes() != 64308) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_moonproof_ffi_checksum_constructor_loggerprovider_from_delegate() != 59465) {
+    if (uniffi_moonproof_ffi_checksum_constructor_loggerprovider_from_delegate() != 40545) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_moonproof_ffi_checksum_constructor_midnightprovider_from_delegate() != 51047) {
+    if (uniffi_moonproof_ffi_checksum_constructor_midnightprovider_from_delegate() != 20450) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_moonproof_ffi_checksum_constructor_midnightprovider_node_client() != 60456) {
@@ -33798,13 +35135,13 @@ private let initializationResult: InitializationResult = {
     if (uniffi_moonproof_ffi_checksum_constructor_midnightprovider_node_client_with_wait() != 57403) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_moonproof_ffi_checksum_constructor_privatestateprovider_from_delegate() != 33566) {
+    if (uniffi_moonproof_ffi_checksum_constructor_privatestateprovider_from_delegate() != 28192) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_moonproof_ffi_checksum_constructor_privatestateprovider_in_memory() != 37933) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_moonproof_ffi_checksum_constructor_proofprovider_from_delegate() != 54108) {
+    if (uniffi_moonproof_ffi_checksum_constructor_proofprovider_from_delegate() != 8632) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_moonproof_ffi_checksum_constructor_proofprovider_in_process() != 42029) {
@@ -33816,7 +35153,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_moonproof_ffi_checksum_constructor_proventx_from_bytes() != 25032) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_moonproof_ffi_checksum_constructor_publicdataprovider_from_delegate() != 41375) {
+    if (uniffi_moonproof_ffi_checksum_constructor_publicdataprovider_from_delegate() != 64387) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_moonproof_ffi_checksum_constructor_publicdataprovider_indexer() != 3761) {
@@ -33828,7 +35165,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_moonproof_ffi_checksum_constructor_unproventx_from_bytes() != 49925) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_moonproof_ffi_checksum_constructor_walletprovider_from_delegate() != 37609) {
+    if (uniffi_moonproof_ffi_checksum_constructor_walletprovider_from_delegate() != 37616) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_moonproof_ffi_checksum_constructor_walletprovider_stateless() != 50158) {
@@ -33840,7 +35177,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_moonproof_ffi_checksum_constructor_zkconfigprovider_filesystem() != 12464) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_moonproof_ffi_checksum_constructor_zkconfigprovider_from_delegate() != 32427) {
+    if (uniffi_moonproof_ffi_checksum_constructor_zkconfigprovider_from_delegate() != 1590) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_moonproof_ffi_checksum_constructor_runtimeirhandle_from_cbor() != 41302) {
@@ -33963,110 +35300,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_moonproof_ffi_checksum_constructor_unshieldedstate_restore() != 34572) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_moonproof_ffi_checksum_method_parallelsigningprovider_sign() != 10239) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_moonproof_ffi_checksum_method_signingprovider_sign() != 49936) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_moonproof_ffi_checksum_method_midnightproviderdelegate_submit_tx() != 65114) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_set_contract_address() != 32106) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_set() != 46679) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_get() != 54224) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_remove() != 31839) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_clear() != 20254) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_set_signing_key() != 1710) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_get_signing_key() != 44178) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_remove_signing_key() != 25966) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_clear_signing_keys() != 57938) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_export_private_states() != 58484) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_import_private_states() != 7169) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_export_signing_keys() != 39034) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_import_signing_keys() != 22566) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_moonproof_ffi_checksum_method_proofproviderdelegate_prove_tx() != 19313) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_query_contract_state() != 6252) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_query_zswap_and_contract_state() != 28980) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_query_deploy_contract_state() != 41305) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_query_unshielded_balances() != 2010) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_watch_for_deploy_tx_data() != 18220) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_watch_for_tx_data() != 879) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_watch_for_contract_state() != 33384) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_watch_for_unshielded_balances() != 42925) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_moonproof_ffi_checksum_method_walletproviderdelegate_balance_tx() != 30615) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_moonproof_ffi_checksum_method_walletproviderdelegate_coin_public_key() != 48624) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_moonproof_ffi_checksum_method_walletproviderdelegate_encryption_public_key() != 44203) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_moonproof_ffi_checksum_method_zkconfigproviderdelegate_get_zkir() != 16012) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_moonproof_ffi_checksum_method_zkconfigproviderdelegate_get_prover_key() != 34098) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_moonproof_ffi_checksum_method_zkconfigproviderdelegate_get_verifier_key() != 12809) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_moonproof_ffi_checksum_method_zkconfigproviderdelegate_get() != 7012) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_moonproof_ffi_checksum_method_loggerproviderdelegate_log() != 44851) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_moonproof_ffi_checksum_method_dustfeeestimator_estimate() != 62464) {
-        return InitializationResult.apiChecksumMismatch
-    }
 
-    uniffiCallbackInitWitnesses()
     uniffiCallbackInitDustFeeEstimator()
     uniffiCallbackInitLoggerProviderDelegate()
     uniffiCallbackInitMidnightProviderDelegate()
@@ -34076,6 +35310,7 @@ private let initializationResult: InitializationResult = {
     uniffiCallbackInitPublicDataProviderDelegate()
     uniffiCallbackInitSigningProvider()
     uniffiCallbackInitWalletProviderDelegate()
+    uniffiCallbackInitWitnesses()
     uniffiCallbackInitZkConfigProviderDelegate()
     return InitializationResult.ok
 }()

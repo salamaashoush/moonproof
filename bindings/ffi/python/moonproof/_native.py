@@ -429,38 +429,7 @@ class _UniffiConverterRustBuffer:
     def lower(cls, value):
         with _UniffiRustBuffer.alloc_with_builder() as builder:
             cls.write(value, builder)
-            return builder.finalize()# Magic number for the Rust proxy to call using the same mechanism as every other method,
-# to free the callback once it's dropped by Rust.
-_UNIFFI_IDX_CALLBACK_FREE = 0
-# Return codes for callback calls
-_UNIFFI_CALLBACK_SUCCESS = 0
-_UNIFFI_CALLBACK_ERROR = 1
-_UNIFFI_CALLBACK_UNEXPECTED_ERROR = 2
-
-class _UniffiCallbackInterfaceFfiConverter:
-    _handle_map = _UniffiHandleMap()
-
-    @classmethod
-    def lift(cls, handle):
-        return cls._handle_map.get(handle)
-
-    @classmethod
-    def read(cls, buf):
-        handle = buf.read_u64()
-        cls.lift(handle)
-
-    @classmethod
-    def check_lower(cls, cb):
-        pass
-
-    @classmethod
-    def lower(cls, cb):
-        handle = cls._handle_map.insert(cb)
-        return handle
-
-    @classmethod
-    def write(cls, cb, buf):
-        buf.write_u64(cls.lower(cb))
+            return builder.finalize()
 
 # Contains loading, initialization code, and the FFI Function declarations.
 # Define some ctypes FFI types that we use in the library
@@ -548,7 +517,7 @@ def _uniffi_check_api_checksums(lib):
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_moonproof_ffi_checksum_func_compile_contract() != 35426:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    if lib.uniffi_moonproof_ffi_checksum_func_compute_fee_balancing_recipe() != 20973:
+    if lib.uniffi_moonproof_ffi_checksum_func_compute_fee_balancing_recipe() != 29914:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_moonproof_ffi_checksum_func_connect_session() != 33529:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
@@ -722,6 +691,8 @@ def _uniffi_check_api_checksums(lib):
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_moonproof_ffi_checksum_func_registered_totals_series() != 41046:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    if lib.uniffi_moonproof_ffi_checksum_func_rejecting_witnesses() != 60047:
+        raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_moonproof_ffi_checksum_func_replay_hex_dust_events() != 36164:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_moonproof_ffi_checksum_func_replay_hex_zswap_events() != 36724:
@@ -750,9 +721,9 @@ def _uniffi_check_api_checksums(lib):
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_moonproof_ffi_checksum_func_sign_dust_intent_multi() != 44705:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    if lib.uniffi_moonproof_ffi_checksum_func_sign_payloads() != 15977:
+    if lib.uniffi_moonproof_ffi_checksum_func_sign_payloads() != 14124:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    if lib.uniffi_moonproof_ffi_checksum_func_sign_payloads_parallel() != 54841:
+    if lib.uniffi_moonproof_ffi_checksum_func_sign_payloads_parallel() != 14924:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_moonproof_ffi_checksum_func_sign_transfer_recipe() != 30834:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
@@ -956,6 +927,8 @@ def _uniffi_check_api_checksums(lib):
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_moonproof_ffi_checksum_method_dustaddress_encode() != 61700:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    if lib.uniffi_moonproof_ffi_checksum_method_dustfeeestimator_estimate() != 62464:
+        raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_moonproof_ffi_checksum_method_dustgenerationsstream_next() != 18498:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_moonproof_ffi_checksum_method_dustledgereventstream_next() != 43726:
@@ -1076,7 +1049,11 @@ def _uniffi_check_api_checksums(lib):
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_moonproof_ffi_checksum_method_irexecutable_execute_circuit() != 38646:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    if lib.uniffi_moonproof_ffi_checksum_method_irexecutable_execute_circuit_blocking() != 20465:
+        raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_moonproof_ffi_checksum_method_irexecutable_initialize() != 56040:
+        raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    if lib.uniffi_moonproof_ffi_checksum_method_irexecutable_initialize_blocking() != 50132:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_moonproof_ffi_checksum_method_irexecutable_ledger_field_names() != 12165:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
@@ -1090,7 +1067,9 @@ def _uniffi_check_api_checksums(lib):
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_moonproof_ffi_checksum_method_irsource_major_version() != 20213:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    if lib.uniffi_moonproof_ffi_checksum_constructor_loggerprovider_from_delegate() != 59465:
+    if lib.uniffi_moonproof_ffi_checksum_constructor_loggerprovider_from_delegate() != 40545:
+        raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    if lib.uniffi_moonproof_ffi_checksum_method_loggerproviderdelegate_log() != 44851:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_moonproof_ffi_checksum_constructor_maintenancefeebalancingconfig_new() != 8034:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
@@ -1106,11 +1085,13 @@ def _uniffi_check_api_checksums(lib):
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_moonproof_ffi_checksum_method_midnightbech32m_type_tag() != 16901:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    if lib.uniffi_moonproof_ffi_checksum_constructor_midnightprovider_from_delegate() != 51047:
+    if lib.uniffi_moonproof_ffi_checksum_constructor_midnightprovider_from_delegate() != 20450:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_moonproof_ffi_checksum_constructor_midnightprovider_node_client() != 60456:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_moonproof_ffi_checksum_constructor_midnightprovider_node_client_with_wait() != 57403:
+        raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    if lib.uniffi_moonproof_ffi_checksum_method_midnightproviderdelegate_submit_tx() != 65114:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_moonproof_ffi_checksum_constructor_nodeclient_new() != 5932:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
@@ -1120,15 +1101,45 @@ def _uniffi_check_api_checksums(lib):
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_moonproof_ffi_checksum_method_nodeclient_send_midnight_transaction() != 61768:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    if lib.uniffi_moonproof_ffi_checksum_constructor_privatestateprovider_from_delegate() != 33566:
+    if lib.uniffi_moonproof_ffi_checksum_method_parallelsigningprovider_sign() != 10239:
+        raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    if lib.uniffi_moonproof_ffi_checksum_constructor_privatestateprovider_from_delegate() != 28192:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_moonproof_ffi_checksum_constructor_privatestateprovider_in_memory() != 37933:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    if lib.uniffi_moonproof_ffi_checksum_constructor_proofprovider_from_delegate() != 54108:
+    if lib.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_set_contract_address() != 32106:
+        raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    if lib.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_set() != 46679:
+        raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    if lib.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_get() != 54224:
+        raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    if lib.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_remove() != 31839:
+        raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    if lib.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_clear() != 20254:
+        raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    if lib.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_set_signing_key() != 1710:
+        raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    if lib.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_get_signing_key() != 44178:
+        raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    if lib.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_remove_signing_key() != 25966:
+        raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    if lib.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_clear_signing_keys() != 57938:
+        raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    if lib.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_export_private_states() != 58484:
+        raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    if lib.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_import_private_states() != 7169:
+        raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    if lib.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_export_signing_keys() != 39034:
+        raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    if lib.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_import_signing_keys() != 22566:
+        raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    if lib.uniffi_moonproof_ffi_checksum_constructor_proofprovider_from_delegate() != 8632:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_moonproof_ffi_checksum_constructor_proofprovider_in_process() != 42029:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_moonproof_ffi_checksum_constructor_proofprovider_in_process_with_zk_config() != 12456:
+        raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    if lib.uniffi_moonproof_ffi_checksum_method_proofproviderdelegate_prove_tx() != 19313:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_moonproof_ffi_checksum_constructor_proventx_from_bytes() != 25032:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
@@ -1146,11 +1157,27 @@ def _uniffi_check_api_checksums(lib):
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_moonproof_ffi_checksum_method_prover_prove_preimage() != 52922:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    if lib.uniffi_moonproof_ffi_checksum_constructor_publicdataprovider_from_delegate() != 41375:
+    if lib.uniffi_moonproof_ffi_checksum_constructor_publicdataprovider_from_delegate() != 64387:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_moonproof_ffi_checksum_constructor_publicdataprovider_indexer() != 3761:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_moonproof_ffi_checksum_constructor_publicdataprovider_indexer_with_poll_interval_ms() != 26423:
+        raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    if lib.uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_query_contract_state() != 6252:
+        raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    if lib.uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_query_zswap_and_contract_state() != 28980:
+        raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    if lib.uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_query_deploy_contract_state() != 41305:
+        raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    if lib.uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_query_unshielded_balances() != 2010:
+        raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    if lib.uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_watch_for_deploy_tx_data() != 18220:
+        raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    if lib.uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_watch_for_tx_data() != 879:
+        raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    if lib.uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_watch_for_contract_state() != 33384:
+        raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    if lib.uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_watch_for_unshielded_balances() != 42925:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_moonproof_ffi_checksum_constructor_runtimeirhandle_from_cbor() != 41302:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
@@ -1290,6 +1317,8 @@ def _uniffi_check_api_checksums(lib):
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_moonproof_ffi_checksum_method_shieldedtxstream_next() != 12757:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    if lib.uniffi_moonproof_ffi_checksum_method_signingprovider_sign() != 49936:
+        raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_moonproof_ffi_checksum_method_statevaluehandle_as_cell_atoms() != 52226:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_moonproof_ffi_checksum_method_statevaluehandle_as_counter_atoms() != 7277:
@@ -1384,7 +1413,7 @@ def _uniffi_check_api_checksums(lib):
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_moonproof_ffi_checksum_method_wallet_zswap_secret_keys() != 53846:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    if lib.uniffi_moonproof_ffi_checksum_constructor_walletprovider_from_delegate() != 37609:
+    if lib.uniffi_moonproof_ffi_checksum_constructor_walletprovider_from_delegate() != 37616:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_moonproof_ffi_checksum_constructor_walletprovider_stateless() != 50158:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
@@ -1393,6 +1422,12 @@ def _uniffi_check_api_checksums(lib):
     if lib.uniffi_moonproof_ffi_checksum_method_walletprovider_coin_public_key() != 50675:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_moonproof_ffi_checksum_method_walletprovider_encryption_public_key() != 13300:
+        raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    if lib.uniffi_moonproof_ffi_checksum_method_walletproviderdelegate_balance_tx() != 30615:
+        raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    if lib.uniffi_moonproof_ffi_checksum_method_walletproviderdelegate_coin_public_key() != 48624:
+        raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    if lib.uniffi_moonproof_ffi_checksum_method_walletproviderdelegate_encryption_public_key() != 44203:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_moonproof_ffi_checksum_constructor_walletseed_from_bytes() != 41502:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
@@ -1404,9 +1439,17 @@ def _uniffi_check_api_checksums(lib):
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_moonproof_ffi_checksum_constructor_zkconfigprovider_filesystem() != 12464:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    if lib.uniffi_moonproof_ffi_checksum_constructor_zkconfigprovider_from_delegate() != 32427:
+    if lib.uniffi_moonproof_ffi_checksum_constructor_zkconfigprovider_from_delegate() != 1590:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_moonproof_ffi_checksum_method_zkconfigprovider_root() != 60230:
+        raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    if lib.uniffi_moonproof_ffi_checksum_method_zkconfigproviderdelegate_get_zkir() != 16012:
+        raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    if lib.uniffi_moonproof_ffi_checksum_method_zkconfigproviderdelegate_get_prover_key() != 34098:
+        raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    if lib.uniffi_moonproof_ffi_checksum_method_zkconfigproviderdelegate_get_verifier_key() != 12809:
+        raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    if lib.uniffi_moonproof_ffi_checksum_method_zkconfigproviderdelegate_get() != 7012:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_moonproof_ffi_checksum_method_zswapledgereventstream_next() != 10569:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
@@ -1775,6 +1818,16 @@ _UniffiLib.uniffi_moonproof_ffi_fn_free_dustaddress.argtypes = (
     ctypes.POINTER(_UniffiRustCallStatus),
 )
 _UniffiLib.uniffi_moonproof_ffi_fn_free_dustaddress.restype = None
+_UniffiLib.uniffi_moonproof_ffi_fn_clone_dustfeeestimator.argtypes = (
+    ctypes.c_uint64,
+    ctypes.POINTER(_UniffiRustCallStatus),
+)
+_UniffiLib.uniffi_moonproof_ffi_fn_clone_dustfeeestimator.restype = ctypes.c_uint64
+_UniffiLib.uniffi_moonproof_ffi_fn_free_dustfeeestimator.argtypes = (
+    ctypes.c_uint64,
+    ctypes.POINTER(_UniffiRustCallStatus),
+)
+_UniffiLib.uniffi_moonproof_ffi_fn_free_dustfeeestimator.restype = None
 _UniffiLib.uniffi_moonproof_ffi_fn_clone_dustgenerationsstream.argtypes = (
     ctypes.c_uint64,
     ctypes.POINTER(_UniffiRustCallStatus),
@@ -1935,6 +1988,16 @@ _UniffiLib.uniffi_moonproof_ffi_fn_free_loggerprovider.argtypes = (
     ctypes.POINTER(_UniffiRustCallStatus),
 )
 _UniffiLib.uniffi_moonproof_ffi_fn_free_loggerprovider.restype = None
+_UniffiLib.uniffi_moonproof_ffi_fn_clone_loggerproviderdelegate.argtypes = (
+    ctypes.c_uint64,
+    ctypes.POINTER(_UniffiRustCallStatus),
+)
+_UniffiLib.uniffi_moonproof_ffi_fn_clone_loggerproviderdelegate.restype = ctypes.c_uint64
+_UniffiLib.uniffi_moonproof_ffi_fn_free_loggerproviderdelegate.argtypes = (
+    ctypes.c_uint64,
+    ctypes.POINTER(_UniffiRustCallStatus),
+)
+_UniffiLib.uniffi_moonproof_ffi_fn_free_loggerproviderdelegate.restype = None
 _UniffiLib.uniffi_moonproof_ffi_fn_clone_maintenancefeebalancingconfig.argtypes = (
     ctypes.c_uint64,
     ctypes.POINTER(_UniffiRustCallStatus),
@@ -1965,6 +2028,16 @@ _UniffiLib.uniffi_moonproof_ffi_fn_free_midnightprovider.argtypes = (
     ctypes.POINTER(_UniffiRustCallStatus),
 )
 _UniffiLib.uniffi_moonproof_ffi_fn_free_midnightprovider.restype = None
+_UniffiLib.uniffi_moonproof_ffi_fn_clone_midnightproviderdelegate.argtypes = (
+    ctypes.c_uint64,
+    ctypes.POINTER(_UniffiRustCallStatus),
+)
+_UniffiLib.uniffi_moonproof_ffi_fn_clone_midnightproviderdelegate.restype = ctypes.c_uint64
+_UniffiLib.uniffi_moonproof_ffi_fn_free_midnightproviderdelegate.argtypes = (
+    ctypes.c_uint64,
+    ctypes.POINTER(_UniffiRustCallStatus),
+)
+_UniffiLib.uniffi_moonproof_ffi_fn_free_midnightproviderdelegate.restype = None
 _UniffiLib.uniffi_moonproof_ffi_fn_clone_nodeclient.argtypes = (
     ctypes.c_uint64,
     ctypes.POINTER(_UniffiRustCallStatus),
@@ -1975,6 +2048,16 @@ _UniffiLib.uniffi_moonproof_ffi_fn_free_nodeclient.argtypes = (
     ctypes.POINTER(_UniffiRustCallStatus),
 )
 _UniffiLib.uniffi_moonproof_ffi_fn_free_nodeclient.restype = None
+_UniffiLib.uniffi_moonproof_ffi_fn_clone_parallelsigningprovider.argtypes = (
+    ctypes.c_uint64,
+    ctypes.POINTER(_UniffiRustCallStatus),
+)
+_UniffiLib.uniffi_moonproof_ffi_fn_clone_parallelsigningprovider.restype = ctypes.c_uint64
+_UniffiLib.uniffi_moonproof_ffi_fn_free_parallelsigningprovider.argtypes = (
+    ctypes.c_uint64,
+    ctypes.POINTER(_UniffiRustCallStatus),
+)
+_UniffiLib.uniffi_moonproof_ffi_fn_free_parallelsigningprovider.restype = None
 _UniffiLib.uniffi_moonproof_ffi_fn_clone_privatestateprovider.argtypes = (
     ctypes.c_uint64,
     ctypes.POINTER(_UniffiRustCallStatus),
@@ -1985,6 +2068,16 @@ _UniffiLib.uniffi_moonproof_ffi_fn_free_privatestateprovider.argtypes = (
     ctypes.POINTER(_UniffiRustCallStatus),
 )
 _UniffiLib.uniffi_moonproof_ffi_fn_free_privatestateprovider.restype = None
+_UniffiLib.uniffi_moonproof_ffi_fn_clone_privatestateproviderdelegate.argtypes = (
+    ctypes.c_uint64,
+    ctypes.POINTER(_UniffiRustCallStatus),
+)
+_UniffiLib.uniffi_moonproof_ffi_fn_clone_privatestateproviderdelegate.restype = ctypes.c_uint64
+_UniffiLib.uniffi_moonproof_ffi_fn_free_privatestateproviderdelegate.argtypes = (
+    ctypes.c_uint64,
+    ctypes.POINTER(_UniffiRustCallStatus),
+)
+_UniffiLib.uniffi_moonproof_ffi_fn_free_privatestateproviderdelegate.restype = None
 _UniffiLib.uniffi_moonproof_ffi_fn_clone_proofprovider.argtypes = (
     ctypes.c_uint64,
     ctypes.POINTER(_UniffiRustCallStatus),
@@ -1995,6 +2088,16 @@ _UniffiLib.uniffi_moonproof_ffi_fn_free_proofprovider.argtypes = (
     ctypes.POINTER(_UniffiRustCallStatus),
 )
 _UniffiLib.uniffi_moonproof_ffi_fn_free_proofprovider.restype = None
+_UniffiLib.uniffi_moonproof_ffi_fn_clone_proofproviderdelegate.argtypes = (
+    ctypes.c_uint64,
+    ctypes.POINTER(_UniffiRustCallStatus),
+)
+_UniffiLib.uniffi_moonproof_ffi_fn_clone_proofproviderdelegate.restype = ctypes.c_uint64
+_UniffiLib.uniffi_moonproof_ffi_fn_free_proofproviderdelegate.argtypes = (
+    ctypes.c_uint64,
+    ctypes.POINTER(_UniffiRustCallStatus),
+)
+_UniffiLib.uniffi_moonproof_ffi_fn_free_proofproviderdelegate.restype = None
 _UniffiLib.uniffi_moonproof_ffi_fn_clone_proventx.argtypes = (
     ctypes.c_uint64,
     ctypes.POINTER(_UniffiRustCallStatus),
@@ -2025,6 +2128,16 @@ _UniffiLib.uniffi_moonproof_ffi_fn_free_publicdataprovider.argtypes = (
     ctypes.POINTER(_UniffiRustCallStatus),
 )
 _UniffiLib.uniffi_moonproof_ffi_fn_free_publicdataprovider.restype = None
+_UniffiLib.uniffi_moonproof_ffi_fn_clone_publicdataproviderdelegate.argtypes = (
+    ctypes.c_uint64,
+    ctypes.POINTER(_UniffiRustCallStatus),
+)
+_UniffiLib.uniffi_moonproof_ffi_fn_clone_publicdataproviderdelegate.restype = ctypes.c_uint64
+_UniffiLib.uniffi_moonproof_ffi_fn_free_publicdataproviderdelegate.argtypes = (
+    ctypes.c_uint64,
+    ctypes.POINTER(_UniffiRustCallStatus),
+)
+_UniffiLib.uniffi_moonproof_ffi_fn_free_publicdataproviderdelegate.restype = None
 _UniffiLib.uniffi_moonproof_ffi_fn_clone_runtimeirhandle.argtypes = (
     ctypes.c_uint64,
     ctypes.POINTER(_UniffiRustCallStatus),
@@ -2135,6 +2248,16 @@ _UniffiLib.uniffi_moonproof_ffi_fn_free_shieldedtxstream.argtypes = (
     ctypes.POINTER(_UniffiRustCallStatus),
 )
 _UniffiLib.uniffi_moonproof_ffi_fn_free_shieldedtxstream.restype = None
+_UniffiLib.uniffi_moonproof_ffi_fn_clone_signingprovider.argtypes = (
+    ctypes.c_uint64,
+    ctypes.POINTER(_UniffiRustCallStatus),
+)
+_UniffiLib.uniffi_moonproof_ffi_fn_clone_signingprovider.restype = ctypes.c_uint64
+_UniffiLib.uniffi_moonproof_ffi_fn_free_signingprovider.argtypes = (
+    ctypes.c_uint64,
+    ctypes.POINTER(_UniffiRustCallStatus),
+)
+_UniffiLib.uniffi_moonproof_ffi_fn_free_signingprovider.restype = None
 _UniffiLib.uniffi_moonproof_ffi_fn_clone_statevaluehandle.argtypes = (
     ctypes.c_uint64,
     ctypes.POINTER(_UniffiRustCallStatus),
@@ -2225,6 +2348,16 @@ _UniffiLib.uniffi_moonproof_ffi_fn_free_walletprovider.argtypes = (
     ctypes.POINTER(_UniffiRustCallStatus),
 )
 _UniffiLib.uniffi_moonproof_ffi_fn_free_walletprovider.restype = None
+_UniffiLib.uniffi_moonproof_ffi_fn_clone_walletproviderdelegate.argtypes = (
+    ctypes.c_uint64,
+    ctypes.POINTER(_UniffiRustCallStatus),
+)
+_UniffiLib.uniffi_moonproof_ffi_fn_clone_walletproviderdelegate.restype = ctypes.c_uint64
+_UniffiLib.uniffi_moonproof_ffi_fn_free_walletproviderdelegate.argtypes = (
+    ctypes.c_uint64,
+    ctypes.POINTER(_UniffiRustCallStatus),
+)
+_UniffiLib.uniffi_moonproof_ffi_fn_free_walletproviderdelegate.restype = None
 _UniffiLib.uniffi_moonproof_ffi_fn_clone_walletseed.argtypes = (
     ctypes.c_uint64,
     ctypes.POINTER(_UniffiRustCallStatus),
@@ -2255,6 +2388,16 @@ _UniffiLib.uniffi_moonproof_ffi_fn_free_zkconfigprovider.argtypes = (
     ctypes.POINTER(_UniffiRustCallStatus),
 )
 _UniffiLib.uniffi_moonproof_ffi_fn_free_zkconfigprovider.restype = None
+_UniffiLib.uniffi_moonproof_ffi_fn_clone_zkconfigproviderdelegate.argtypes = (
+    ctypes.c_uint64,
+    ctypes.POINTER(_UniffiRustCallStatus),
+)
+_UniffiLib.uniffi_moonproof_ffi_fn_clone_zkconfigproviderdelegate.restype = ctypes.c_uint64
+_UniffiLib.uniffi_moonproof_ffi_fn_free_zkconfigproviderdelegate.argtypes = (
+    ctypes.c_uint64,
+    ctypes.POINTER(_UniffiRustCallStatus),
+)
+_UniffiLib.uniffi_moonproof_ffi_fn_free_zkconfigproviderdelegate.restype = None
 _UniffiLib.uniffi_moonproof_ffi_fn_clone_zswapledgereventstream.argtypes = (
     ctypes.c_uint64,
     ctypes.POINTER(_UniffiRustCallStatus),
@@ -2275,23 +2418,6 @@ _UniffiLib.uniffi_moonproof_ffi_fn_free_zswapsecretkeys.argtypes = (
     ctypes.POINTER(_UniffiRustCallStatus),
 )
 _UniffiLib.uniffi_moonproof_ffi_fn_free_zswapsecretkeys.restype = None
-_UNIFFI_CALLBACK_INTERFACE_MOONPROOF_WITNESSES_METHOD0 = ctypes.CFUNCTYPE(None,ctypes.c_uint64,_UniffiRustBuffer,_UniffiRustBuffer,_UniffiRustBuffer,ctypes.POINTER(_UniffiRustBuffer),
-    ctypes.POINTER(_UniffiRustCallStatus),
-)
-_UNIFFI_CALLBACK_INTERFACE_CLONE_MOONPROOF_WITNESSES = ctypes.CFUNCTYPE(ctypes.c_uint64,ctypes.c_uint64,
-)
-_UNIFFI_CALLBACK_INTERFACE_FREE_MOONPROOF_WITNESSES = ctypes.CFUNCTYPE(None,ctypes.c_uint64,
-)
-class _UniffiVTableCallbackInterfaceMoonproofWitnesses(ctypes.Structure):
-    _fields_ = [
-        ("uniffi_free", _UNIFFI_CALLBACK_INTERFACE_FREE_MOONPROOF_WITNESSES),
-        ("uniffi_clone", _UNIFFI_CALLBACK_INTERFACE_CLONE_MOONPROOF_WITNESSES),
-        ("invoke", _UNIFFI_CALLBACK_INTERFACE_MOONPROOF_WITNESSES_METHOD0),
-    ]
-_UniffiLib.uniffi_moonproof_ffi_fn_init_callback_vtable_witnesses.argtypes = (
-    ctypes.POINTER(_UniffiVTableCallbackInterfaceMoonproofWitnesses),
-)
-_UniffiLib.uniffi_moonproof_ffi_fn_init_callback_vtable_witnesses.restype = None
 _UNIFFI_CALLBACK_INTERFACE_MOONPROOF_DUST_FEE_ESTIMATOR_METHOD0 = ctypes.CFUNCTYPE(None,ctypes.c_uint64,_UniffiRustBuffer,ctypes.POINTER(_UniffiRustBuffer),
     ctypes.POINTER(_UniffiRustCallStatus),
 )
@@ -2523,6 +2649,23 @@ _UniffiLib.uniffi_moonproof_ffi_fn_init_callback_vtable_walletproviderdelegate.a
     ctypes.POINTER(_UniffiVTableCallbackInterfaceMoonproofWalletProviderDelegate),
 )
 _UniffiLib.uniffi_moonproof_ffi_fn_init_callback_vtable_walletproviderdelegate.restype = None
+_UNIFFI_CALLBACK_INTERFACE_MOONPROOF_WITNESSES_METHOD0 = ctypes.CFUNCTYPE(None,ctypes.c_uint64,_UniffiRustBuffer,_UniffiRustBuffer,_UniffiRustBuffer,ctypes.POINTER(_UniffiRustBuffer),
+    ctypes.POINTER(_UniffiRustCallStatus),
+)
+_UNIFFI_CALLBACK_INTERFACE_CLONE_MOONPROOF_WITNESSES = ctypes.CFUNCTYPE(ctypes.c_uint64,ctypes.c_uint64,
+)
+_UNIFFI_CALLBACK_INTERFACE_FREE_MOONPROOF_WITNESSES = ctypes.CFUNCTYPE(None,ctypes.c_uint64,
+)
+class _UniffiVTableCallbackInterfaceMoonproofWitnesses(ctypes.Structure):
+    _fields_ = [
+        ("uniffi_free", _UNIFFI_CALLBACK_INTERFACE_FREE_MOONPROOF_WITNESSES),
+        ("uniffi_clone", _UNIFFI_CALLBACK_INTERFACE_CLONE_MOONPROOF_WITNESSES),
+        ("invoke", _UNIFFI_CALLBACK_INTERFACE_MOONPROOF_WITNESSES_METHOD0),
+    ]
+_UniffiLib.uniffi_moonproof_ffi_fn_init_callback_vtable_witnesses.argtypes = (
+    ctypes.POINTER(_UniffiVTableCallbackInterfaceMoonproofWitnesses),
+)
+_UniffiLib.uniffi_moonproof_ffi_fn_init_callback_vtable_witnesses.restype = None
 _UNIFFI_CALLBACK_INTERFACE_MOONPROOF_ZK_CONFIG_PROVIDER_DELEGATE_METHOD0 = ctypes.CFUNCTYPE(None,ctypes.c_uint64,_UniffiRustBuffer,_UNIFFI_FOREIGN_FUTURE_COMPLETERUST_BUFFER,ctypes.c_uint64,ctypes.POINTER(_UniffiForeignFutureDroppedCallbackStruct),
 )
 _UNIFFI_CALLBACK_INTERFACE_MOONPROOF_ZK_CONFIG_PROVIDER_DELEGATE_METHOD1 = ctypes.CFUNCTYPE(None,ctypes.c_uint64,_UniffiRustBuffer,_UNIFFI_FOREIGN_FUTURE_COMPLETERUST_BUFFER,ctypes.c_uint64,ctypes.POINTER(_UniffiForeignFutureDroppedCallbackStruct),
@@ -3178,6 +3321,10 @@ _UniffiLib.uniffi_moonproof_ffi_fn_func_registered_totals_series.argtypes = (
     ctypes.c_int64,
 )
 _UniffiLib.uniffi_moonproof_ffi_fn_func_registered_totals_series.restype = ctypes.c_uint64
+_UniffiLib.uniffi_moonproof_ffi_fn_func_rejecting_witnesses.argtypes = (
+    ctypes.POINTER(_UniffiRustCallStatus),
+)
+_UniffiLib.uniffi_moonproof_ffi_fn_func_rejecting_witnesses.restype = ctypes.c_uint64
 _UniffiLib.uniffi_moonproof_ffi_fn_func_replay_hex_dust_events.argtypes = (
     ctypes.c_uint64,
     ctypes.c_uint64,
@@ -3818,6 +3965,12 @@ _UniffiLib.uniffi_moonproof_ffi_fn_method_dustaddress_encode.argtypes = (
     ctypes.POINTER(_UniffiRustCallStatus),
 )
 _UniffiLib.uniffi_moonproof_ffi_fn_method_dustaddress_encode.restype = ctypes.c_uint64
+_UniffiLib.uniffi_moonproof_ffi_fn_method_dustfeeestimator_estimate.argtypes = (
+    ctypes.c_uint64,
+    _UniffiRustBuffer,
+    ctypes.POINTER(_UniffiRustCallStatus),
+)
+_UniffiLib.uniffi_moonproof_ffi_fn_method_dustfeeestimator_estimate.restype = _UniffiRustBuffer
 _UniffiLib.uniffi_moonproof_ffi_fn_method_dustgenerationsstream_next.argtypes = (
     ctypes.c_uint64,
 )
@@ -4153,12 +4306,28 @@ _UniffiLib.uniffi_moonproof_ffi_fn_method_irexecutable_execute_circuit.argtypes 
     _UniffiRustBuffer,
 )
 _UniffiLib.uniffi_moonproof_ffi_fn_method_irexecutable_execute_circuit.restype = ctypes.c_uint64
+_UniffiLib.uniffi_moonproof_ffi_fn_method_irexecutable_execute_circuit_blocking.argtypes = (
+    ctypes.c_uint64,
+    _UniffiRustBuffer,
+    _UniffiRustBuffer,
+    _UniffiRustBuffer,
+    _UniffiRustBuffer,
+    ctypes.POINTER(_UniffiRustCallStatus),
+)
+_UniffiLib.uniffi_moonproof_ffi_fn_method_irexecutable_execute_circuit_blocking.restype = _UniffiRustBuffer
 _UniffiLib.uniffi_moonproof_ffi_fn_method_irexecutable_initialize.argtypes = (
     ctypes.c_uint64,
     _UniffiRustBuffer,
     _UniffiRustBuffer,
 )
 _UniffiLib.uniffi_moonproof_ffi_fn_method_irexecutable_initialize.restype = ctypes.c_uint64
+_UniffiLib.uniffi_moonproof_ffi_fn_method_irexecutable_initialize_blocking.argtypes = (
+    ctypes.c_uint64,
+    _UniffiRustBuffer,
+    _UniffiRustBuffer,
+    ctypes.POINTER(_UniffiRustCallStatus),
+)
+_UniffiLib.uniffi_moonproof_ffi_fn_method_irexecutable_initialize_blocking.restype = _UniffiRustBuffer
 _UniffiLib.uniffi_moonproof_ffi_fn_method_irexecutable_ledger_field_names.argtypes = (
     ctypes.c_uint64,
     ctypes.POINTER(_UniffiRustCallStatus),
@@ -4194,6 +4363,13 @@ _UniffiLib.uniffi_moonproof_ffi_fn_constructor_loggerprovider_from_delegate.argt
     ctypes.POINTER(_UniffiRustCallStatus),
 )
 _UniffiLib.uniffi_moonproof_ffi_fn_constructor_loggerprovider_from_delegate.restype = ctypes.c_uint64
+_UniffiLib.uniffi_moonproof_ffi_fn_method_loggerproviderdelegate_log.argtypes = (
+    ctypes.c_uint64,
+    _UniffiRustBuffer,
+    _UniffiRustBuffer,
+    ctypes.POINTER(_UniffiRustCallStatus),
+)
+_UniffiLib.uniffi_moonproof_ffi_fn_method_loggerproviderdelegate_log.restype = None
 _UniffiLib.uniffi_moonproof_ffi_fn_constructor_maintenancefeebalancingconfig_new.argtypes = (
     ctypes.c_uint64,
     ctypes.c_uint64,
@@ -4250,6 +4426,11 @@ _UniffiLib.uniffi_moonproof_ffi_fn_constructor_midnightprovider_node_client_with
     ctypes.POINTER(_UniffiRustCallStatus),
 )
 _UniffiLib.uniffi_moonproof_ffi_fn_constructor_midnightprovider_node_client_with_wait.restype = ctypes.c_uint64
+_UniffiLib.uniffi_moonproof_ffi_fn_method_midnightproviderdelegate_submit_tx.argtypes = (
+    ctypes.c_uint64,
+    ctypes.c_uint64,
+)
+_UniffiLib.uniffi_moonproof_ffi_fn_method_midnightproviderdelegate_submit_tx.restype = ctypes.c_uint64
 _UniffiLib.uniffi_moonproof_ffi_fn_constructor_nodeclient_new.argtypes = (
     _UniffiRustBuffer,
 )
@@ -4269,6 +4450,12 @@ _UniffiLib.uniffi_moonproof_ffi_fn_method_nodeclient_send_midnight_transaction.a
     _UniffiRustBuffer,
 )
 _UniffiLib.uniffi_moonproof_ffi_fn_method_nodeclient_send_midnight_transaction.restype = ctypes.c_uint64
+_UniffiLib.uniffi_moonproof_ffi_fn_method_parallelsigningprovider_sign.argtypes = (
+    ctypes.c_uint64,
+    ctypes.c_uint64,
+    ctypes.POINTER(_UniffiRustCallStatus),
+)
+_UniffiLib.uniffi_moonproof_ffi_fn_method_parallelsigningprovider_sign.restype = _UniffiRustBuffer
 _UniffiLib.uniffi_moonproof_ffi_fn_constructor_privatestateprovider_from_delegate.argtypes = (
     ctypes.c_uint64,
     ctypes.POINTER(_UniffiRustCallStatus),
@@ -4278,6 +4465,73 @@ _UniffiLib.uniffi_moonproof_ffi_fn_constructor_privatestateprovider_in_memory.ar
     ctypes.POINTER(_UniffiRustCallStatus),
 )
 _UniffiLib.uniffi_moonproof_ffi_fn_constructor_privatestateprovider_in_memory.restype = ctypes.c_uint64
+_UniffiLib.uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_set_contract_address.argtypes = (
+    ctypes.c_uint64,
+    _UniffiRustBuffer,
+)
+_UniffiLib.uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_set_contract_address.restype = ctypes.c_uint64
+_UniffiLib.uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_set.argtypes = (
+    ctypes.c_uint64,
+    _UniffiRustBuffer,
+    _UniffiRustBuffer,
+)
+_UniffiLib.uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_set.restype = ctypes.c_uint64
+_UniffiLib.uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_get.argtypes = (
+    ctypes.c_uint64,
+    _UniffiRustBuffer,
+)
+_UniffiLib.uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_get.restype = ctypes.c_uint64
+_UniffiLib.uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_remove.argtypes = (
+    ctypes.c_uint64,
+    _UniffiRustBuffer,
+)
+_UniffiLib.uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_remove.restype = ctypes.c_uint64
+_UniffiLib.uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_clear.argtypes = (
+    ctypes.c_uint64,
+)
+_UniffiLib.uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_clear.restype = ctypes.c_uint64
+_UniffiLib.uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_set_signing_key.argtypes = (
+    ctypes.c_uint64,
+    _UniffiRustBuffer,
+    _UniffiRustBuffer,
+)
+_UniffiLib.uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_set_signing_key.restype = ctypes.c_uint64
+_UniffiLib.uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_get_signing_key.argtypes = (
+    ctypes.c_uint64,
+    _UniffiRustBuffer,
+)
+_UniffiLib.uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_get_signing_key.restype = ctypes.c_uint64
+_UniffiLib.uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_remove_signing_key.argtypes = (
+    ctypes.c_uint64,
+    _UniffiRustBuffer,
+)
+_UniffiLib.uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_remove_signing_key.restype = ctypes.c_uint64
+_UniffiLib.uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_clear_signing_keys.argtypes = (
+    ctypes.c_uint64,
+)
+_UniffiLib.uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_clear_signing_keys.restype = ctypes.c_uint64
+_UniffiLib.uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_export_private_states.argtypes = (
+    ctypes.c_uint64,
+    _UniffiRustBuffer,
+)
+_UniffiLib.uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_export_private_states.restype = ctypes.c_uint64
+_UniffiLib.uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_import_private_states.argtypes = (
+    ctypes.c_uint64,
+    _UniffiRustBuffer,
+    _UniffiRustBuffer,
+)
+_UniffiLib.uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_import_private_states.restype = ctypes.c_uint64
+_UniffiLib.uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_export_signing_keys.argtypes = (
+    ctypes.c_uint64,
+    _UniffiRustBuffer,
+)
+_UniffiLib.uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_export_signing_keys.restype = ctypes.c_uint64
+_UniffiLib.uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_import_signing_keys.argtypes = (
+    ctypes.c_uint64,
+    _UniffiRustBuffer,
+    _UniffiRustBuffer,
+)
+_UniffiLib.uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_import_signing_keys.restype = ctypes.c_uint64
 _UniffiLib.uniffi_moonproof_ffi_fn_constructor_proofprovider_from_delegate.argtypes = (
     ctypes.c_uint64,
     ctypes.POINTER(_UniffiRustCallStatus),
@@ -4294,6 +4548,12 @@ _UniffiLib.uniffi_moonproof_ffi_fn_constructor_proofprovider_in_process_with_zk_
     ctypes.POINTER(_UniffiRustCallStatus),
 )
 _UniffiLib.uniffi_moonproof_ffi_fn_constructor_proofprovider_in_process_with_zk_config.restype = ctypes.c_uint64
+_UniffiLib.uniffi_moonproof_ffi_fn_method_proofproviderdelegate_prove_tx.argtypes = (
+    ctypes.c_uint64,
+    ctypes.c_uint64,
+    _UniffiRustBuffer,
+)
+_UniffiLib.uniffi_moonproof_ffi_fn_method_proofproviderdelegate_prove_tx.restype = ctypes.c_uint64
 _UniffiLib.uniffi_moonproof_ffi_fn_constructor_proventx_from_bytes.argtypes = (
     _UniffiRustBuffer,
     ctypes.POINTER(_UniffiRustCallStatus),
@@ -4355,6 +4615,49 @@ _UniffiLib.uniffi_moonproof_ffi_fn_constructor_publicdataprovider_indexer_with_p
     ctypes.POINTER(_UniffiRustCallStatus),
 )
 _UniffiLib.uniffi_moonproof_ffi_fn_constructor_publicdataprovider_indexer_with_poll_interval_ms.restype = ctypes.c_uint64
+_UniffiLib.uniffi_moonproof_ffi_fn_method_publicdataproviderdelegate_query_contract_state.argtypes = (
+    ctypes.c_uint64,
+    _UniffiRustBuffer,
+    _UniffiRustBuffer,
+)
+_UniffiLib.uniffi_moonproof_ffi_fn_method_publicdataproviderdelegate_query_contract_state.restype = ctypes.c_uint64
+_UniffiLib.uniffi_moonproof_ffi_fn_method_publicdataproviderdelegate_query_zswap_and_contract_state.argtypes = (
+    ctypes.c_uint64,
+    _UniffiRustBuffer,
+    _UniffiRustBuffer,
+)
+_UniffiLib.uniffi_moonproof_ffi_fn_method_publicdataproviderdelegate_query_zswap_and_contract_state.restype = ctypes.c_uint64
+_UniffiLib.uniffi_moonproof_ffi_fn_method_publicdataproviderdelegate_query_deploy_contract_state.argtypes = (
+    ctypes.c_uint64,
+    _UniffiRustBuffer,
+)
+_UniffiLib.uniffi_moonproof_ffi_fn_method_publicdataproviderdelegate_query_deploy_contract_state.restype = ctypes.c_uint64
+_UniffiLib.uniffi_moonproof_ffi_fn_method_publicdataproviderdelegate_query_unshielded_balances.argtypes = (
+    ctypes.c_uint64,
+    _UniffiRustBuffer,
+    _UniffiRustBuffer,
+)
+_UniffiLib.uniffi_moonproof_ffi_fn_method_publicdataproviderdelegate_query_unshielded_balances.restype = ctypes.c_uint64
+_UniffiLib.uniffi_moonproof_ffi_fn_method_publicdataproviderdelegate_watch_for_deploy_tx_data.argtypes = (
+    ctypes.c_uint64,
+    _UniffiRustBuffer,
+)
+_UniffiLib.uniffi_moonproof_ffi_fn_method_publicdataproviderdelegate_watch_for_deploy_tx_data.restype = ctypes.c_uint64
+_UniffiLib.uniffi_moonproof_ffi_fn_method_publicdataproviderdelegate_watch_for_tx_data.argtypes = (
+    ctypes.c_uint64,
+    _UniffiRustBuffer,
+)
+_UniffiLib.uniffi_moonproof_ffi_fn_method_publicdataproviderdelegate_watch_for_tx_data.restype = ctypes.c_uint64
+_UniffiLib.uniffi_moonproof_ffi_fn_method_publicdataproviderdelegate_watch_for_contract_state.argtypes = (
+    ctypes.c_uint64,
+    _UniffiRustBuffer,
+)
+_UniffiLib.uniffi_moonproof_ffi_fn_method_publicdataproviderdelegate_watch_for_contract_state.restype = ctypes.c_uint64
+_UniffiLib.uniffi_moonproof_ffi_fn_method_publicdataproviderdelegate_watch_for_unshielded_balances.argtypes = (
+    ctypes.c_uint64,
+    _UniffiRustBuffer,
+)
+_UniffiLib.uniffi_moonproof_ffi_fn_method_publicdataproviderdelegate_watch_for_unshielded_balances.restype = ctypes.c_uint64
 _UniffiLib.uniffi_moonproof_ffi_fn_constructor_runtimeirhandle_from_cbor.argtypes = (
     _UniffiRustBuffer,
     ctypes.POINTER(_UniffiRustCallStatus),
@@ -4718,6 +5021,12 @@ _UniffiLib.uniffi_moonproof_ffi_fn_method_shieldedtxstream_next.argtypes = (
     ctypes.c_uint64,
 )
 _UniffiLib.uniffi_moonproof_ffi_fn_method_shieldedtxstream_next.restype = ctypes.c_uint64
+_UniffiLib.uniffi_moonproof_ffi_fn_method_signingprovider_sign.argtypes = (
+    ctypes.c_uint64,
+    ctypes.c_uint64,
+    ctypes.POINTER(_UniffiRustCallStatus),
+)
+_UniffiLib.uniffi_moonproof_ffi_fn_method_signingprovider_sign.restype = _UniffiRustBuffer
 _UniffiLib.uniffi_moonproof_ffi_fn_method_statevaluehandle_as_cell_atoms.argtypes = (
     ctypes.c_uint64,
     ctypes.POINTER(_UniffiRustCallStatus),
@@ -4988,6 +5297,20 @@ _UniffiLib.uniffi_moonproof_ffi_fn_method_walletprovider_encryption_public_key.a
     ctypes.POINTER(_UniffiRustCallStatus),
 )
 _UniffiLib.uniffi_moonproof_ffi_fn_method_walletprovider_encryption_public_key.restype = _UniffiRustBuffer
+_UniffiLib.uniffi_moonproof_ffi_fn_method_walletproviderdelegate_balance_tx.argtypes = (
+    ctypes.c_uint64,
+    ctypes.c_uint64,
+    _UniffiRustBuffer,
+)
+_UniffiLib.uniffi_moonproof_ffi_fn_method_walletproviderdelegate_balance_tx.restype = ctypes.c_uint64
+_UniffiLib.uniffi_moonproof_ffi_fn_method_walletproviderdelegate_coin_public_key.argtypes = (
+    ctypes.c_uint64,
+)
+_UniffiLib.uniffi_moonproof_ffi_fn_method_walletproviderdelegate_coin_public_key.restype = ctypes.c_uint64
+_UniffiLib.uniffi_moonproof_ffi_fn_method_walletproviderdelegate_encryption_public_key.argtypes = (
+    ctypes.c_uint64,
+)
+_UniffiLib.uniffi_moonproof_ffi_fn_method_walletproviderdelegate_encryption_public_key.restype = ctypes.c_uint64
 _UniffiLib.uniffi_moonproof_ffi_fn_constructor_walletseed_from_bytes.argtypes = (
     _UniffiRustBuffer,
     ctypes.POINTER(_UniffiRustCallStatus),
@@ -5026,6 +5349,26 @@ _UniffiLib.uniffi_moonproof_ffi_fn_method_zkconfigprovider_root.argtypes = (
     ctypes.POINTER(_UniffiRustCallStatus),
 )
 _UniffiLib.uniffi_moonproof_ffi_fn_method_zkconfigprovider_root.restype = _UniffiRustBuffer
+_UniffiLib.uniffi_moonproof_ffi_fn_method_zkconfigproviderdelegate_get_zkir.argtypes = (
+    ctypes.c_uint64,
+    _UniffiRustBuffer,
+)
+_UniffiLib.uniffi_moonproof_ffi_fn_method_zkconfigproviderdelegate_get_zkir.restype = ctypes.c_uint64
+_UniffiLib.uniffi_moonproof_ffi_fn_method_zkconfigproviderdelegate_get_prover_key.argtypes = (
+    ctypes.c_uint64,
+    _UniffiRustBuffer,
+)
+_UniffiLib.uniffi_moonproof_ffi_fn_method_zkconfigproviderdelegate_get_prover_key.restype = ctypes.c_uint64
+_UniffiLib.uniffi_moonproof_ffi_fn_method_zkconfigproviderdelegate_get_verifier_key.argtypes = (
+    ctypes.c_uint64,
+    _UniffiRustBuffer,
+)
+_UniffiLib.uniffi_moonproof_ffi_fn_method_zkconfigproviderdelegate_get_verifier_key.restype = ctypes.c_uint64
+_UniffiLib.uniffi_moonproof_ffi_fn_method_zkconfigproviderdelegate_get.argtypes = (
+    ctypes.c_uint64,
+    _UniffiRustBuffer,
+)
+_UniffiLib.uniffi_moonproof_ffi_fn_method_zkconfigproviderdelegate_get.restype = ctypes.c_uint64
 _UniffiLib.uniffi_moonproof_ffi_fn_method_zswapledgereventstream_next.argtypes = (
     ctypes.c_uint64,
 )
@@ -5356,6 +5699,9 @@ _UniffiLib.uniffi_moonproof_ffi_checksum_func_registered_spo_series.restype = ct
 _UniffiLib.uniffi_moonproof_ffi_checksum_func_registered_totals_series.argtypes = (
 )
 _UniffiLib.uniffi_moonproof_ffi_checksum_func_registered_totals_series.restype = ctypes.c_uint16
+_UniffiLib.uniffi_moonproof_ffi_checksum_func_rejecting_witnesses.argtypes = (
+)
+_UniffiLib.uniffi_moonproof_ffi_checksum_func_rejecting_witnesses.restype = ctypes.c_uint16
 _UniffiLib.uniffi_moonproof_ffi_checksum_func_replay_hex_dust_events.argtypes = (
 )
 _UniffiLib.uniffi_moonproof_ffi_checksum_func_replay_hex_dust_events.restype = ctypes.c_uint16
@@ -5707,6 +6053,9 @@ _UniffiLib.uniffi_moonproof_ffi_checksum_method_dustaddress_as_decimal.restype =
 _UniffiLib.uniffi_moonproof_ffi_checksum_method_dustaddress_encode.argtypes = (
 )
 _UniffiLib.uniffi_moonproof_ffi_checksum_method_dustaddress_encode.restype = ctypes.c_uint16
+_UniffiLib.uniffi_moonproof_ffi_checksum_method_dustfeeestimator_estimate.argtypes = (
+)
+_UniffiLib.uniffi_moonproof_ffi_checksum_method_dustfeeestimator_estimate.restype = ctypes.c_uint16
 _UniffiLib.uniffi_moonproof_ffi_checksum_method_dustgenerationsstream_next.argtypes = (
 )
 _UniffiLib.uniffi_moonproof_ffi_checksum_method_dustgenerationsstream_next.restype = ctypes.c_uint16
@@ -5887,9 +6236,15 @@ _UniffiLib.uniffi_moonproof_ffi_checksum_method_irexecutable_circuit_names.resty
 _UniffiLib.uniffi_moonproof_ffi_checksum_method_irexecutable_execute_circuit.argtypes = (
 )
 _UniffiLib.uniffi_moonproof_ffi_checksum_method_irexecutable_execute_circuit.restype = ctypes.c_uint16
+_UniffiLib.uniffi_moonproof_ffi_checksum_method_irexecutable_execute_circuit_blocking.argtypes = (
+)
+_UniffiLib.uniffi_moonproof_ffi_checksum_method_irexecutable_execute_circuit_blocking.restype = ctypes.c_uint16
 _UniffiLib.uniffi_moonproof_ffi_checksum_method_irexecutable_initialize.argtypes = (
 )
 _UniffiLib.uniffi_moonproof_ffi_checksum_method_irexecutable_initialize.restype = ctypes.c_uint16
+_UniffiLib.uniffi_moonproof_ffi_checksum_method_irexecutable_initialize_blocking.argtypes = (
+)
+_UniffiLib.uniffi_moonproof_ffi_checksum_method_irexecutable_initialize_blocking.restype = ctypes.c_uint16
 _UniffiLib.uniffi_moonproof_ffi_checksum_method_irexecutable_ledger_field_names.argtypes = (
 )
 _UniffiLib.uniffi_moonproof_ffi_checksum_method_irexecutable_ledger_field_names.restype = ctypes.c_uint16
@@ -5911,6 +6266,9 @@ _UniffiLib.uniffi_moonproof_ffi_checksum_method_irsource_major_version.restype =
 _UniffiLib.uniffi_moonproof_ffi_checksum_constructor_loggerprovider_from_delegate.argtypes = (
 )
 _UniffiLib.uniffi_moonproof_ffi_checksum_constructor_loggerprovider_from_delegate.restype = ctypes.c_uint16
+_UniffiLib.uniffi_moonproof_ffi_checksum_method_loggerproviderdelegate_log.argtypes = (
+)
+_UniffiLib.uniffi_moonproof_ffi_checksum_method_loggerproviderdelegate_log.restype = ctypes.c_uint16
 _UniffiLib.uniffi_moonproof_ffi_checksum_constructor_maintenancefeebalancingconfig_new.argtypes = (
 )
 _UniffiLib.uniffi_moonproof_ffi_checksum_constructor_maintenancefeebalancingconfig_new.restype = ctypes.c_uint16
@@ -5941,6 +6299,9 @@ _UniffiLib.uniffi_moonproof_ffi_checksum_constructor_midnightprovider_node_clien
 _UniffiLib.uniffi_moonproof_ffi_checksum_constructor_midnightprovider_node_client_with_wait.argtypes = (
 )
 _UniffiLib.uniffi_moonproof_ffi_checksum_constructor_midnightprovider_node_client_with_wait.restype = ctypes.c_uint16
+_UniffiLib.uniffi_moonproof_ffi_checksum_method_midnightproviderdelegate_submit_tx.argtypes = (
+)
+_UniffiLib.uniffi_moonproof_ffi_checksum_method_midnightproviderdelegate_submit_tx.restype = ctypes.c_uint16
 _UniffiLib.uniffi_moonproof_ffi_checksum_constructor_nodeclient_new.argtypes = (
 )
 _UniffiLib.uniffi_moonproof_ffi_checksum_constructor_nodeclient_new.restype = ctypes.c_uint16
@@ -5953,12 +6314,54 @@ _UniffiLib.uniffi_moonproof_ffi_checksum_method_nodeclient_send_and_wait_for.res
 _UniffiLib.uniffi_moonproof_ffi_checksum_method_nodeclient_send_midnight_transaction.argtypes = (
 )
 _UniffiLib.uniffi_moonproof_ffi_checksum_method_nodeclient_send_midnight_transaction.restype = ctypes.c_uint16
+_UniffiLib.uniffi_moonproof_ffi_checksum_method_parallelsigningprovider_sign.argtypes = (
+)
+_UniffiLib.uniffi_moonproof_ffi_checksum_method_parallelsigningprovider_sign.restype = ctypes.c_uint16
 _UniffiLib.uniffi_moonproof_ffi_checksum_constructor_privatestateprovider_from_delegate.argtypes = (
 )
 _UniffiLib.uniffi_moonproof_ffi_checksum_constructor_privatestateprovider_from_delegate.restype = ctypes.c_uint16
 _UniffiLib.uniffi_moonproof_ffi_checksum_constructor_privatestateprovider_in_memory.argtypes = (
 )
 _UniffiLib.uniffi_moonproof_ffi_checksum_constructor_privatestateprovider_in_memory.restype = ctypes.c_uint16
+_UniffiLib.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_set_contract_address.argtypes = (
+)
+_UniffiLib.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_set_contract_address.restype = ctypes.c_uint16
+_UniffiLib.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_set.argtypes = (
+)
+_UniffiLib.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_set.restype = ctypes.c_uint16
+_UniffiLib.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_get.argtypes = (
+)
+_UniffiLib.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_get.restype = ctypes.c_uint16
+_UniffiLib.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_remove.argtypes = (
+)
+_UniffiLib.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_remove.restype = ctypes.c_uint16
+_UniffiLib.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_clear.argtypes = (
+)
+_UniffiLib.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_clear.restype = ctypes.c_uint16
+_UniffiLib.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_set_signing_key.argtypes = (
+)
+_UniffiLib.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_set_signing_key.restype = ctypes.c_uint16
+_UniffiLib.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_get_signing_key.argtypes = (
+)
+_UniffiLib.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_get_signing_key.restype = ctypes.c_uint16
+_UniffiLib.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_remove_signing_key.argtypes = (
+)
+_UniffiLib.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_remove_signing_key.restype = ctypes.c_uint16
+_UniffiLib.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_clear_signing_keys.argtypes = (
+)
+_UniffiLib.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_clear_signing_keys.restype = ctypes.c_uint16
+_UniffiLib.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_export_private_states.argtypes = (
+)
+_UniffiLib.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_export_private_states.restype = ctypes.c_uint16
+_UniffiLib.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_import_private_states.argtypes = (
+)
+_UniffiLib.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_import_private_states.restype = ctypes.c_uint16
+_UniffiLib.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_export_signing_keys.argtypes = (
+)
+_UniffiLib.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_export_signing_keys.restype = ctypes.c_uint16
+_UniffiLib.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_import_signing_keys.argtypes = (
+)
+_UniffiLib.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_import_signing_keys.restype = ctypes.c_uint16
 _UniffiLib.uniffi_moonproof_ffi_checksum_constructor_proofprovider_from_delegate.argtypes = (
 )
 _UniffiLib.uniffi_moonproof_ffi_checksum_constructor_proofprovider_from_delegate.restype = ctypes.c_uint16
@@ -5968,6 +6371,9 @@ _UniffiLib.uniffi_moonproof_ffi_checksum_constructor_proofprovider_in_process.re
 _UniffiLib.uniffi_moonproof_ffi_checksum_constructor_proofprovider_in_process_with_zk_config.argtypes = (
 )
 _UniffiLib.uniffi_moonproof_ffi_checksum_constructor_proofprovider_in_process_with_zk_config.restype = ctypes.c_uint16
+_UniffiLib.uniffi_moonproof_ffi_checksum_method_proofproviderdelegate_prove_tx.argtypes = (
+)
+_UniffiLib.uniffi_moonproof_ffi_checksum_method_proofproviderdelegate_prove_tx.restype = ctypes.c_uint16
 _UniffiLib.uniffi_moonproof_ffi_checksum_constructor_proventx_from_bytes.argtypes = (
 )
 _UniffiLib.uniffi_moonproof_ffi_checksum_constructor_proventx_from_bytes.restype = ctypes.c_uint16
@@ -6001,6 +6407,30 @@ _UniffiLib.uniffi_moonproof_ffi_checksum_constructor_publicdataprovider_indexer.
 _UniffiLib.uniffi_moonproof_ffi_checksum_constructor_publicdataprovider_indexer_with_poll_interval_ms.argtypes = (
 )
 _UniffiLib.uniffi_moonproof_ffi_checksum_constructor_publicdataprovider_indexer_with_poll_interval_ms.restype = ctypes.c_uint16
+_UniffiLib.uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_query_contract_state.argtypes = (
+)
+_UniffiLib.uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_query_contract_state.restype = ctypes.c_uint16
+_UniffiLib.uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_query_zswap_and_contract_state.argtypes = (
+)
+_UniffiLib.uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_query_zswap_and_contract_state.restype = ctypes.c_uint16
+_UniffiLib.uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_query_deploy_contract_state.argtypes = (
+)
+_UniffiLib.uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_query_deploy_contract_state.restype = ctypes.c_uint16
+_UniffiLib.uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_query_unshielded_balances.argtypes = (
+)
+_UniffiLib.uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_query_unshielded_balances.restype = ctypes.c_uint16
+_UniffiLib.uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_watch_for_deploy_tx_data.argtypes = (
+)
+_UniffiLib.uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_watch_for_deploy_tx_data.restype = ctypes.c_uint16
+_UniffiLib.uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_watch_for_tx_data.argtypes = (
+)
+_UniffiLib.uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_watch_for_tx_data.restype = ctypes.c_uint16
+_UniffiLib.uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_watch_for_contract_state.argtypes = (
+)
+_UniffiLib.uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_watch_for_contract_state.restype = ctypes.c_uint16
+_UniffiLib.uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_watch_for_unshielded_balances.argtypes = (
+)
+_UniffiLib.uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_watch_for_unshielded_balances.restype = ctypes.c_uint16
 _UniffiLib.uniffi_moonproof_ffi_checksum_constructor_runtimeirhandle_from_cbor.argtypes = (
 )
 _UniffiLib.uniffi_moonproof_ffi_checksum_constructor_runtimeirhandle_from_cbor.restype = ctypes.c_uint16
@@ -6208,6 +6638,9 @@ _UniffiLib.uniffi_moonproof_ffi_checksum_method_shieldedtransferrecipe_total_out
 _UniffiLib.uniffi_moonproof_ffi_checksum_method_shieldedtxstream_next.argtypes = (
 )
 _UniffiLib.uniffi_moonproof_ffi_checksum_method_shieldedtxstream_next.restype = ctypes.c_uint16
+_UniffiLib.uniffi_moonproof_ffi_checksum_method_signingprovider_sign.argtypes = (
+)
+_UniffiLib.uniffi_moonproof_ffi_checksum_method_signingprovider_sign.restype = ctypes.c_uint16
 _UniffiLib.uniffi_moonproof_ffi_checksum_method_statevaluehandle_as_cell_atoms.argtypes = (
 )
 _UniffiLib.uniffi_moonproof_ffi_checksum_method_statevaluehandle_as_cell_atoms.restype = ctypes.c_uint16
@@ -6364,6 +6797,15 @@ _UniffiLib.uniffi_moonproof_ffi_checksum_method_walletprovider_coin_public_key.r
 _UniffiLib.uniffi_moonproof_ffi_checksum_method_walletprovider_encryption_public_key.argtypes = (
 )
 _UniffiLib.uniffi_moonproof_ffi_checksum_method_walletprovider_encryption_public_key.restype = ctypes.c_uint16
+_UniffiLib.uniffi_moonproof_ffi_checksum_method_walletproviderdelegate_balance_tx.argtypes = (
+)
+_UniffiLib.uniffi_moonproof_ffi_checksum_method_walletproviderdelegate_balance_tx.restype = ctypes.c_uint16
+_UniffiLib.uniffi_moonproof_ffi_checksum_method_walletproviderdelegate_coin_public_key.argtypes = (
+)
+_UniffiLib.uniffi_moonproof_ffi_checksum_method_walletproviderdelegate_coin_public_key.restype = ctypes.c_uint16
+_UniffiLib.uniffi_moonproof_ffi_checksum_method_walletproviderdelegate_encryption_public_key.argtypes = (
+)
+_UniffiLib.uniffi_moonproof_ffi_checksum_method_walletproviderdelegate_encryption_public_key.restype = ctypes.c_uint16
 _UniffiLib.uniffi_moonproof_ffi_checksum_constructor_walletseed_from_bytes.argtypes = (
 )
 _UniffiLib.uniffi_moonproof_ffi_checksum_constructor_walletseed_from_bytes.restype = ctypes.c_uint16
@@ -6385,6 +6827,18 @@ _UniffiLib.uniffi_moonproof_ffi_checksum_constructor_zkconfigprovider_from_deleg
 _UniffiLib.uniffi_moonproof_ffi_checksum_method_zkconfigprovider_root.argtypes = (
 )
 _UniffiLib.uniffi_moonproof_ffi_checksum_method_zkconfigprovider_root.restype = ctypes.c_uint16
+_UniffiLib.uniffi_moonproof_ffi_checksum_method_zkconfigproviderdelegate_get_zkir.argtypes = (
+)
+_UniffiLib.uniffi_moonproof_ffi_checksum_method_zkconfigproviderdelegate_get_zkir.restype = ctypes.c_uint16
+_UniffiLib.uniffi_moonproof_ffi_checksum_method_zkconfigproviderdelegate_get_prover_key.argtypes = (
+)
+_UniffiLib.uniffi_moonproof_ffi_checksum_method_zkconfigproviderdelegate_get_prover_key.restype = ctypes.c_uint16
+_UniffiLib.uniffi_moonproof_ffi_checksum_method_zkconfigproviderdelegate_get_verifier_key.argtypes = (
+)
+_UniffiLib.uniffi_moonproof_ffi_checksum_method_zkconfigproviderdelegate_get_verifier_key.restype = ctypes.c_uint16
+_UniffiLib.uniffi_moonproof_ffi_checksum_method_zkconfigproviderdelegate_get.argtypes = (
+)
+_UniffiLib.uniffi_moonproof_ffi_checksum_method_zkconfigproviderdelegate_get.restype = ctypes.c_uint16
 _UniffiLib.uniffi_moonproof_ffi_checksum_method_zswapledgereventstream_next.argtypes = (
 )
 _UniffiLib.uniffi_moonproof_ffi_checksum_method_zswapledgereventstream_next.restype = ctypes.c_uint16
@@ -12258,19 +12712,19 @@ class _UniffiFfiConverterTypeFindDeployedContractOptions(_UniffiConverterRustBuf
 
 @dataclass
 class FirstValidEpoch:
-    def __init__(self, *, id_key:str, first_valid_epoch:int):
+    def __init__(self, *, id_key:str, epoch:int):
         self.id_key = id_key
-        self.first_valid_epoch = first_valid_epoch
+        self.epoch = epoch
         
         
 
     
     def __str__(self):
-        return "FirstValidEpoch(id_key={}, first_valid_epoch={})".format(self.id_key, self.first_valid_epoch)
+        return "FirstValidEpoch(id_key={}, epoch={})".format(self.id_key, self.epoch)
     def __eq__(self, other):
         if self.id_key != other.id_key:
             return False
-        if self.first_valid_epoch != other.first_valid_epoch:
+        if self.epoch != other.epoch:
             return False
         return True
 
@@ -12279,18 +12733,18 @@ class _UniffiFfiConverterTypeFirstValidEpoch(_UniffiConverterRustBuffer):
     def read(buf):
         return FirstValidEpoch(
             id_key=_UniffiFfiConverterString.read(buf),
-            first_valid_epoch=_UniffiFfiConverterInt64.read(buf),
+            epoch=_UniffiFfiConverterInt64.read(buf),
         )
 
     @staticmethod
     def check_lower(value):
         _UniffiFfiConverterString.check_lower(value.id_key)
-        _UniffiFfiConverterInt64.check_lower(value.first_valid_epoch)
+        _UniffiFfiConverterInt64.check_lower(value.epoch)
 
     @staticmethod
     def write(value, buf):
         _UniffiFfiConverterString.write(value.id_key, buf)
-        _UniffiFfiConverterInt64.write(value.first_valid_epoch, buf)
+        _UniffiFfiConverterInt64.write(value.epoch, buf)
 
 @dataclass
 class Genesis:
@@ -16685,7 +17139,7 @@ class _UniffiFfiConverterTypeSpoComposite(_UniffiConverterRustBuffer):
 
 @dataclass
 class StakeShare:
-    def __init__(self, *, pool_id_hex:str, name:typing.Optional[str], ticker:typing.Optional[str], homepage_url:typing.Optional[str], logo_url:typing.Optional[str], live_stake:typing.Optional[str], active_stake:typing.Optional[str], live_delegators:typing.Optional[int], live_saturation:typing.Optional[float], declared_pledge:typing.Optional[str], live_pledge:typing.Optional[str], stake_share:typing.Optional[float]):
+    def __init__(self, *, pool_id_hex:str, name:typing.Optional[str], ticker:typing.Optional[str], homepage_url:typing.Optional[str], logo_url:typing.Optional[str], live_stake:typing.Optional[str], active_stake:typing.Optional[str], live_delegators:typing.Optional[int], live_saturation:typing.Optional[float], declared_pledge:typing.Optional[str], live_pledge:typing.Optional[str], share:typing.Optional[float]):
         self.pool_id_hex = pool_id_hex
         self.name = name
         self.ticker = ticker
@@ -16697,13 +17151,13 @@ class StakeShare:
         self.live_saturation = live_saturation
         self.declared_pledge = declared_pledge
         self.live_pledge = live_pledge
-        self.stake_share = stake_share
+        self.share = share
         
         
 
     
     def __str__(self):
-        return "StakeShare(pool_id_hex={}, name={}, ticker={}, homepage_url={}, logo_url={}, live_stake={}, active_stake={}, live_delegators={}, live_saturation={}, declared_pledge={}, live_pledge={}, stake_share={})".format(self.pool_id_hex, self.name, self.ticker, self.homepage_url, self.logo_url, self.live_stake, self.active_stake, self.live_delegators, self.live_saturation, self.declared_pledge, self.live_pledge, self.stake_share)
+        return "StakeShare(pool_id_hex={}, name={}, ticker={}, homepage_url={}, logo_url={}, live_stake={}, active_stake={}, live_delegators={}, live_saturation={}, declared_pledge={}, live_pledge={}, share={})".format(self.pool_id_hex, self.name, self.ticker, self.homepage_url, self.logo_url, self.live_stake, self.active_stake, self.live_delegators, self.live_saturation, self.declared_pledge, self.live_pledge, self.share)
     def __eq__(self, other):
         if self.pool_id_hex != other.pool_id_hex:
             return False
@@ -16727,7 +17181,7 @@ class StakeShare:
             return False
         if self.live_pledge != other.live_pledge:
             return False
-        if self.stake_share != other.stake_share:
+        if self.share != other.share:
             return False
         return True
 
@@ -16746,7 +17200,7 @@ class _UniffiFfiConverterTypeStakeShare(_UniffiConverterRustBuffer):
             live_saturation=_UniffiFfiConverterOptionalFloat64.read(buf),
             declared_pledge=_UniffiFfiConverterOptionalString.read(buf),
             live_pledge=_UniffiFfiConverterOptionalString.read(buf),
-            stake_share=_UniffiFfiConverterOptionalFloat64.read(buf),
+            share=_UniffiFfiConverterOptionalFloat64.read(buf),
         )
 
     @staticmethod
@@ -16762,7 +17216,7 @@ class _UniffiFfiConverterTypeStakeShare(_UniffiConverterRustBuffer):
         _UniffiFfiConverterOptionalFloat64.check_lower(value.live_saturation)
         _UniffiFfiConverterOptionalString.check_lower(value.declared_pledge)
         _UniffiFfiConverterOptionalString.check_lower(value.live_pledge)
-        _UniffiFfiConverterOptionalFloat64.check_lower(value.stake_share)
+        _UniffiFfiConverterOptionalFloat64.check_lower(value.share)
 
     @staticmethod
     def write(value, buf):
@@ -16777,7 +17231,7 @@ class _UniffiFfiConverterTypeStakeShare(_UniffiConverterRustBuffer):
         _UniffiFfiConverterOptionalFloat64.write(value.live_saturation, buf)
         _UniffiFfiConverterOptionalString.write(value.declared_pledge, buf)
         _UniffiFfiConverterOptionalString.write(value.live_pledge, buf)
-        _UniffiFfiConverterOptionalFloat64.write(value.stake_share, buf)
+        _UniffiFfiConverterOptionalFloat64.write(value.share, buf)
 
 
 
@@ -23797,6 +24251,167 @@ class _UniffiFfiConverterTypeDustAddress:
     def write(cls, value: DustAddress, buf: _UniffiRustBuffer):
         buf.write_u64(cls.lower(value))
 
+
+class DustFeeEstimator():
+    """
+    Host-supplied estimator that returns the merged-tx fee for a given
+    candidate set of dust coins. The wallet crate's pure logic loop calls
+    this on each iteration of its convergence search.
+
+    **`Send + Sync` mandated**: the inner loop holds the closure across
+    `await` points only in the async wallet flow; serial here, but the
+    trait is marked `Send + Sync` to keep the host-callback contract
+    uniform across moonproof.
+"""
+    
+    def estimate(self, picked: typing.List[CoinWithFee]) -> str:
+        """
+        Estimate the merged fee for a candidate `picked` set of dust
+        coins. Return value is a decimal-string `u128`. Errors should
+        surface as [`WalletError::Dust`].
+"""
+        raise NotImplementedError
+
+class DustFeeEstimatorImpl(DustFeeEstimator):
+    """
+    Host-supplied estimator that returns the merged-tx fee for a given
+    candidate set of dust coins. The wallet crate's pure logic loop calls
+    this on each iteration of its convergence search.
+
+    **`Send + Sync` mandated**: the inner loop holds the closure across
+    `await` points only in the async wallet flow; serial here, but the
+    trait is marked `Send + Sync` to keep the host-callback contract
+    uniform across moonproof.
+"""
+    
+    _handle: ctypes.c_uint64
+    
+    def __init__(self, *args, **kwargs):
+        raise ValueError("This class has no default constructor")
+
+    def __del__(self):
+        # In case of partial initialization of instances.
+        handle = getattr(self, "_handle", None)
+        if handle is not None:
+            _uniffi_rust_call(_UniffiLib.uniffi_moonproof_ffi_fn_free_dustfeeestimator, handle)
+
+    def _uniffi_clone_handle(self):
+        return _uniffi_rust_call(_UniffiLib.uniffi_moonproof_ffi_fn_clone_dustfeeestimator, self._handle)
+
+    # Used by alternative constructors or any methods which return this type.
+    @classmethod
+    def _uniffi_make_instance(cls, handle):
+        # Lightly yucky way to bypass the usual __init__ logic
+        # and just create a new instance with the required handle.
+        inst = cls.__new__(cls)
+        inst._handle = handle
+        return inst
+    def estimate(self, picked: typing.List[CoinWithFee]) -> str:
+        """
+        Estimate the merged fee for a candidate `picked` set of dust
+        coins. Return value is a decimal-string `u128`. Errors should
+        surface as [`WalletError::Dust`].
+"""
+        
+        _UniffiFfiConverterSequenceTypeCoinWithFee.check_lower(picked)
+        _uniffi_lowered_args = (
+            self._uniffi_clone_handle(),
+            _UniffiFfiConverterSequenceTypeCoinWithFee.lower(picked),
+        )
+        _uniffi_lift_return = _UniffiFfiConverterString.lift
+        _uniffi_error_converter = _UniffiFfiConverterTypeWalletError
+        _uniffi_ffi_result = _uniffi_rust_call_with_error(
+            _uniffi_error_converter,
+            _UniffiLib.uniffi_moonproof_ffi_fn_method_dustfeeestimator_estimate,
+            *_uniffi_lowered_args,
+        )
+        return _uniffi_lift_return(_uniffi_ffi_result)
+
+
+
+
+# Put all the bits inside a class to keep the top-level namespace clean
+class _UniffiTraitImplDustFeeEstimatorImpl:
+    # For each method, generate a callback function to pass to Rust
+
+    @_UNIFFI_CALLBACK_INTERFACE_MOONPROOF_DUST_FEE_ESTIMATOR_METHOD0
+    def estimate(
+            uniffi_handle,
+            picked,
+            uniffi_out_return,
+            uniffi_call_status_ptr,
+        ):
+        uniffi_obj = _UniffiFfiConverterTypeDustFeeEstimator._handle_map.get(uniffi_handle)
+        def make_call():
+            uniffi_args = (_UniffiFfiConverterSequenceTypeCoinWithFee.lift(picked), )
+            uniffi_method = uniffi_obj.estimate
+            return uniffi_method(*uniffi_args)
+        def write_return_value(v):
+            uniffi_out_return[0] = _UniffiFfiConverterString.lower(v)
+        _uniffi_trait_interface_call_with_error(
+                uniffi_call_status_ptr.contents,
+                make_call,
+                write_return_value,
+                WalletError,
+                _UniffiFfiConverterTypeWalletError.lower,
+        )
+
+    @_UNIFFI_CALLBACK_INTERFACE_FREE_MOONPROOF_DUST_FEE_ESTIMATOR
+    def _uniffi_free(uniffi_handle):
+        _UniffiFfiConverterTypeDustFeeEstimator._handle_map.remove(uniffi_handle)
+
+    @_UNIFFI_CALLBACK_INTERFACE_CLONE_MOONPROOF_DUST_FEE_ESTIMATOR
+    def _uniffi_clone(uniffi_handle):
+        return _UniffiFfiConverterTypeDustFeeEstimator._handle_map.clone(uniffi_handle)
+
+    # Generate the FFI VTable.  This has a field for each callback interface method.
+    _uniffi_vtable = _UniffiVTableCallbackInterfaceMoonproofDustFeeEstimator(
+        _uniffi_free,
+        _uniffi_clone,
+        estimate,
+    )
+    # Send Rust a pointer to the VTable.  Note: this means we need to keep the struct alive forever,
+    # or else bad things will happen when Rust tries to access it.
+    _UniffiLib.uniffi_moonproof_ffi_fn_init_callback_vtable_dustfeeestimator(ctypes.byref(_uniffi_vtable))
+
+class _UniffiFfiConverterTypeDustFeeEstimator:
+    _handle_map = _UniffiHandleMap()
+
+    @staticmethod
+    def lift(value: int):
+        if (value & 1) == 0:
+            # Rust-generated handle, construct a new class that uses the handle to implement the
+            # interface
+            return DustFeeEstimatorImpl._uniffi_make_instance(value)
+        else:
+            # Python-generated handle, get the object from the handle map
+            return _UniffiFfiConverterTypeDustFeeEstimator._handle_map.remove(value)
+
+    @staticmethod
+    def check_lower(value: DustFeeEstimator):
+        if not isinstance(value, DustFeeEstimator):
+            raise TypeError("Expected DustFeeEstimator subclass, {} found".format(type(value).__name__))
+
+    @staticmethod
+    def lower(value: DustFeeEstimator):
+         if isinstance(value, DustFeeEstimatorImpl):
+            # Rust-implementated object.  Clone the handle and return it
+            return value._uniffi_clone_handle()
+         else:
+            # Python-implementated object, generate a new vtable handle and return that.
+            return _UniffiFfiConverterTypeDustFeeEstimator._handle_map.insert(value)
+
+    @classmethod
+    def read(cls, buf: _UniffiRustBuffer):
+        ptr = buf.read_u64()
+        if ptr == 0:
+            raise InternalError("Raw handle value was null")
+        return cls.lift(ptr)
+
+    @classmethod
+    def write(cls, value: DustFeeEstimator, buf: _UniffiRustBuffer):
+        buf.write_u64(cls.lower(value))
+
 class _UniffiFfiConverterOptionalTypeDustGenerationsTickRaw(_UniffiConverterRustBuffer):
     @classmethod
     def check_lower(cls, value):
@@ -25623,9 +26238,22 @@ class IrExecutableProtocol(typing.Protocol):
         Run a provable circuit off-chain.
 """
         raise NotImplementedError
+    def execute_circuit_blocking(self, circuit_name: str,ctx: CircuitCallContextRecord,contract_state_bytes: bytes,args: RuntimeValue) -> ExecuteCircuitResultRecord:
+        """
+        Synchronous [`Self::execute_circuit`]. For hosts whose bindgen
+        has no async support yet (Ruby).
+"""
+        raise NotImplementedError
     async def initialize(self, ctx: ConstructorContextRecord,args: RuntimeValue) -> InitializeResultRecord:
         """
         Run the contract's constructor off-chain.
+"""
+        raise NotImplementedError
+    def initialize_blocking(self, ctx: ConstructorContextRecord,args: RuntimeValue) -> InitializeResultRecord:
+        """
+        Synchronous [`Self::initialize`]. For hosts whose bindgen has
+        no async support yet (Ruby) — blocks the calling thread on the
+        same execution path.
 """
         raise NotImplementedError
     def ledger_field_names(self, ) -> typing.List[str]:
@@ -25765,6 +26393,34 @@ class IrExecutable(IrExecutableProtocol):
             _uniffi_lift_return,
             _uniffi_error_converter,
         )
+    def execute_circuit_blocking(self, circuit_name: str,ctx: CircuitCallContextRecord,contract_state_bytes: bytes,args: RuntimeValue) -> ExecuteCircuitResultRecord:
+        """
+        Synchronous [`Self::execute_circuit`]. For hosts whose bindgen
+        has no async support yet (Ruby).
+"""
+        
+        _UniffiFfiConverterString.check_lower(circuit_name)
+
+        _UniffiFfiConverterTypeCircuitCallContextRecord.check_lower(ctx)
+
+        _UniffiFfiConverterBytes.check_lower(contract_state_bytes)
+
+        _UniffiFfiConverterTypeRuntimeValue.check_lower(args)
+        _uniffi_lowered_args = (
+            self._uniffi_clone_handle(),
+            _UniffiFfiConverterString.lower(circuit_name),
+            _UniffiFfiConverterTypeCircuitCallContextRecord.lower(ctx),
+            _UniffiFfiConverterBytes.lower(contract_state_bytes),
+            _UniffiFfiConverterTypeRuntimeValue.lower(args),
+        )
+        _uniffi_lift_return = _UniffiFfiConverterTypeExecuteCircuitResultRecord.lift
+        _uniffi_error_converter = _UniffiFfiConverterTypeRuntimeError
+        _uniffi_ffi_result = _uniffi_rust_call_with_error(
+            _uniffi_error_converter,
+            _UniffiLib.uniffi_moonproof_ffi_fn_method_irexecutable_execute_circuit_blocking,
+            *_uniffi_lowered_args,
+        )
+        return _uniffi_lift_return(_uniffi_ffi_result)
     async def initialize(self, ctx: ConstructorContextRecord,args: RuntimeValue) -> InitializeResultRecord:
         """
         Run the contract's constructor off-chain.
@@ -25788,6 +26444,29 @@ class IrExecutable(IrExecutableProtocol):
             _uniffi_lift_return,
             _uniffi_error_converter,
         )
+    def initialize_blocking(self, ctx: ConstructorContextRecord,args: RuntimeValue) -> InitializeResultRecord:
+        """
+        Synchronous [`Self::initialize`]. For hosts whose bindgen has
+        no async support yet (Ruby) — blocks the calling thread on the
+        same execution path.
+"""
+        
+        _UniffiFfiConverterTypeConstructorContextRecord.check_lower(ctx)
+
+        _UniffiFfiConverterTypeRuntimeValue.check_lower(args)
+        _uniffi_lowered_args = (
+            self._uniffi_clone_handle(),
+            _UniffiFfiConverterTypeConstructorContextRecord.lower(ctx),
+            _UniffiFfiConverterTypeRuntimeValue.lower(args),
+        )
+        _uniffi_lift_return = _UniffiFfiConverterTypeInitializeResultRecord.lift
+        _uniffi_error_converter = _UniffiFfiConverterTypeRuntimeError
+        _uniffi_ffi_result = _uniffi_rust_call_with_error(
+            _uniffi_error_converter,
+            _UniffiLib.uniffi_moonproof_ffi_fn_method_irexecutable_initialize_blocking,
+            *_uniffi_lowered_args,
+        )
+        return _uniffi_lift_return(_uniffi_ffi_result)
     def ledger_field_names(self, ) -> typing.List[str]:
         """
         All ledger field names declared by the IR.
@@ -25985,6 +26664,312 @@ class _UniffiFfiConverterTypeIrSource:
 
     @classmethod
     def write(cls, value: IrSource, buf: _UniffiRustBuffer):
+        buf.write_u64(cls.lower(value))
+
+
+class LoggerProviderDelegate():
+    """
+    Optional logger attached to the contract runtime's provider
+    bundle. Hosts implement this trait in their host language;
+    moonproof's runtime calls it from the deploy / call / submit
+    flows.
+"""
+    
+    def log(self, level: LogLevel,message: str) -> None:
+        raise NotImplementedError
+
+class LoggerProviderDelegateImpl(LoggerProviderDelegate):
+    """
+    Optional logger attached to the contract runtime's provider
+    bundle. Hosts implement this trait in their host language;
+    moonproof's runtime calls it from the deploy / call / submit
+    flows.
+"""
+    
+    _handle: ctypes.c_uint64
+    
+    def __init__(self, *args, **kwargs):
+        raise ValueError("This class has no default constructor")
+
+    def __del__(self):
+        # In case of partial initialization of instances.
+        handle = getattr(self, "_handle", None)
+        if handle is not None:
+            _uniffi_rust_call(_UniffiLib.uniffi_moonproof_ffi_fn_free_loggerproviderdelegate, handle)
+
+    def _uniffi_clone_handle(self):
+        return _uniffi_rust_call(_UniffiLib.uniffi_moonproof_ffi_fn_clone_loggerproviderdelegate, self._handle)
+
+    # Used by alternative constructors or any methods which return this type.
+    @classmethod
+    def _uniffi_make_instance(cls, handle):
+        # Lightly yucky way to bypass the usual __init__ logic
+        # and just create a new instance with the required handle.
+        inst = cls.__new__(cls)
+        inst._handle = handle
+        return inst
+    def log(self, level: LogLevel,message: str) -> None:
+        
+        _UniffiFfiConverterTypeLogLevel.check_lower(level)
+
+        _UniffiFfiConverterString.check_lower(message)
+        _uniffi_lowered_args = (
+            self._uniffi_clone_handle(),
+            _UniffiFfiConverterTypeLogLevel.lower(level),
+            _UniffiFfiConverterString.lower(message),
+        )
+        _uniffi_lift_return = lambda val: None
+        _uniffi_error_converter = None
+        _uniffi_ffi_result = _uniffi_rust_call_with_error(
+            _uniffi_error_converter,
+            _UniffiLib.uniffi_moonproof_ffi_fn_method_loggerproviderdelegate_log,
+            *_uniffi_lowered_args,
+        )
+        return _uniffi_lift_return(_uniffi_ffi_result)
+
+
+
+
+# Put all the bits inside a class to keep the top-level namespace clean
+class _UniffiTraitImplLoggerProviderDelegateImpl:
+    # For each method, generate a callback function to pass to Rust
+
+    @_UNIFFI_CALLBACK_INTERFACE_MOONPROOF_LOGGER_PROVIDER_DELEGATE_METHOD0
+    def log(
+            uniffi_handle,
+            level,
+            message,
+            uniffi_out_return,
+            uniffi_call_status_ptr,
+        ):
+        uniffi_obj = _UniffiFfiConverterTypeLoggerProviderDelegate._handle_map.get(uniffi_handle)
+        def make_call():
+            uniffi_args = (_UniffiFfiConverterTypeLogLevel.lift(level), _UniffiFfiConverterString.lift(message), )
+            uniffi_method = uniffi_obj.log
+            return uniffi_method(*uniffi_args)
+        write_return_value = lambda v: None
+        _uniffi_trait_interface_call(
+                uniffi_call_status_ptr.contents,
+                make_call,
+                write_return_value,
+        )
+
+    @_UNIFFI_CALLBACK_INTERFACE_FREE_MOONPROOF_LOGGER_PROVIDER_DELEGATE
+    def _uniffi_free(uniffi_handle):
+        _UniffiFfiConverterTypeLoggerProviderDelegate._handle_map.remove(uniffi_handle)
+
+    @_UNIFFI_CALLBACK_INTERFACE_CLONE_MOONPROOF_LOGGER_PROVIDER_DELEGATE
+    def _uniffi_clone(uniffi_handle):
+        return _UniffiFfiConverterTypeLoggerProviderDelegate._handle_map.clone(uniffi_handle)
+
+    # Generate the FFI VTable.  This has a field for each callback interface method.
+    _uniffi_vtable = _UniffiVTableCallbackInterfaceMoonproofLoggerProviderDelegate(
+        _uniffi_free,
+        _uniffi_clone,
+        log,
+    )
+    # Send Rust a pointer to the VTable.  Note: this means we need to keep the struct alive forever,
+    # or else bad things will happen when Rust tries to access it.
+    _UniffiLib.uniffi_moonproof_ffi_fn_init_callback_vtable_loggerproviderdelegate(ctypes.byref(_uniffi_vtable))
+
+class _UniffiFfiConverterTypeLoggerProviderDelegate:
+    _handle_map = _UniffiHandleMap()
+
+    @staticmethod
+    def lift(value: int):
+        if (value & 1) == 0:
+            # Rust-generated handle, construct a new class that uses the handle to implement the
+            # interface
+            return LoggerProviderDelegateImpl._uniffi_make_instance(value)
+        else:
+            # Python-generated handle, get the object from the handle map
+            return _UniffiFfiConverterTypeLoggerProviderDelegate._handle_map.remove(value)
+
+    @staticmethod
+    def check_lower(value: LoggerProviderDelegate):
+        if not isinstance(value, LoggerProviderDelegate):
+            raise TypeError("Expected LoggerProviderDelegate subclass, {} found".format(type(value).__name__))
+
+    @staticmethod
+    def lower(value: LoggerProviderDelegate):
+         if isinstance(value, LoggerProviderDelegateImpl):
+            # Rust-implementated object.  Clone the handle and return it
+            return value._uniffi_clone_handle()
+         else:
+            # Python-implementated object, generate a new vtable handle and return that.
+            return _UniffiFfiConverterTypeLoggerProviderDelegate._handle_map.insert(value)
+
+    @classmethod
+    def read(cls, buf: _UniffiRustBuffer):
+        ptr = buf.read_u64()
+        if ptr == 0:
+            raise InternalError("Raw handle value was null")
+        return cls.lift(ptr)
+
+    @classmethod
+    def write(cls, value: LoggerProviderDelegate, buf: _UniffiRustBuffer):
+        buf.write_u64(cls.lower(value))
+
+
+class MidnightProviderDelegate():
+    """
+    Submits a finalized transaction to a Midnight node. The host
+    receives an opaque [`FinalizedTx`] handle (call `to_bytes()` to
+    inspect the wire form) and returns the chain-assigned
+    [`TransactionId`].
+"""
+    
+    async def submit_tx(self, finalized: FinalizedTx) -> TransactionId:
+        raise NotImplementedError
+
+class MidnightProviderDelegateImpl(MidnightProviderDelegate):
+    """
+    Submits a finalized transaction to a Midnight node. The host
+    receives an opaque [`FinalizedTx`] handle (call `to_bytes()` to
+    inspect the wire form) and returns the chain-assigned
+    [`TransactionId`].
+"""
+    
+    _handle: ctypes.c_uint64
+    
+    def __init__(self, *args, **kwargs):
+        raise ValueError("This class has no default constructor")
+
+    def __del__(self):
+        # In case of partial initialization of instances.
+        handle = getattr(self, "_handle", None)
+        if handle is not None:
+            _uniffi_rust_call(_UniffiLib.uniffi_moonproof_ffi_fn_free_midnightproviderdelegate, handle)
+
+    def _uniffi_clone_handle(self):
+        return _uniffi_rust_call(_UniffiLib.uniffi_moonproof_ffi_fn_clone_midnightproviderdelegate, self._handle)
+
+    # Used by alternative constructors or any methods which return this type.
+    @classmethod
+    def _uniffi_make_instance(cls, handle):
+        # Lightly yucky way to bypass the usual __init__ logic
+        # and just create a new instance with the required handle.
+        inst = cls.__new__(cls)
+        inst._handle = handle
+        return inst
+    async def submit_tx(self, finalized: FinalizedTx) -> TransactionId:
+        
+        _UniffiFfiConverterTypeFinalizedTx.check_lower(finalized)
+        _uniffi_lowered_args = (
+            self._uniffi_clone_handle(),
+            _UniffiFfiConverterTypeFinalizedTx.lower(finalized),
+        )
+        _uniffi_lift_return = _UniffiFfiConverterTypeTransactionId.lift
+        _uniffi_error_converter = _UniffiFfiConverterTypeRuntimeError
+        return await _uniffi_rust_call_async(
+            _UniffiLib.uniffi_moonproof_ffi_fn_method_midnightproviderdelegate_submit_tx(*_uniffi_lowered_args),
+            _UniffiLib.ffi_moonproof_ffi_rust_future_poll_rust_buffer,
+            _UniffiLib.ffi_moonproof_ffi_rust_future_complete_rust_buffer,
+            _UniffiLib.ffi_moonproof_ffi_rust_future_free_rust_buffer,
+            _uniffi_lift_return,
+            _uniffi_error_converter,
+        )
+
+
+
+
+# Put all the bits inside a class to keep the top-level namespace clean
+class _UniffiTraitImplMidnightProviderDelegateImpl:
+    # For each method, generate a callback function to pass to Rust
+
+    @_UNIFFI_CALLBACK_INTERFACE_MOONPROOF_MIDNIGHT_PROVIDER_DELEGATE_METHOD0
+    def submit_tx(
+            uniffi_handle,
+            finalized,
+            uniffi_future_callback,
+            uniffi_callback_data,
+            uniffi_out_dropped_callback,
+        ):
+        uniffi_obj = _UniffiFfiConverterTypeMidnightProviderDelegate._handle_map.get(uniffi_handle)
+        def make_call():
+            uniffi_args = (_UniffiFfiConverterTypeFinalizedTx.lift(finalized), )
+            uniffi_method = uniffi_obj.submit_tx
+            return uniffi_method(*uniffi_args)
+        def handle_success(return_value):
+            uniffi_future_callback(
+                uniffi_callback_data,
+                _UniffiForeignFutureResultRustBuffer(
+                    _UniffiFfiConverterTypeTransactionId.lower(return_value),
+                    _UniffiRustCallStatus.default()
+                )
+            )
+
+        def handle_error(status_code, rust_buffer):
+            uniffi_future_callback(
+                uniffi_callback_data,
+                _UniffiForeignFutureResultRustBuffer(
+                    _UniffiRustBuffer.default(),
+                    _UniffiRustCallStatus(status_code, rust_buffer),
+                )
+            )
+        _uniffi_trait_interface_call_async_with_error(
+            make_call,
+            uniffi_out_dropped_callback,
+            handle_success,
+            handle_error,
+            RuntimeError,
+            _UniffiFfiConverterTypeRuntimeError.lower,
+        )
+
+    @_UNIFFI_CALLBACK_INTERFACE_FREE_MOONPROOF_MIDNIGHT_PROVIDER_DELEGATE
+    def _uniffi_free(uniffi_handle):
+        _UniffiFfiConverterTypeMidnightProviderDelegate._handle_map.remove(uniffi_handle)
+
+    @_UNIFFI_CALLBACK_INTERFACE_CLONE_MOONPROOF_MIDNIGHT_PROVIDER_DELEGATE
+    def _uniffi_clone(uniffi_handle):
+        return _UniffiFfiConverterTypeMidnightProviderDelegate._handle_map.clone(uniffi_handle)
+
+    # Generate the FFI VTable.  This has a field for each callback interface method.
+    _uniffi_vtable = _UniffiVTableCallbackInterfaceMoonproofMidnightProviderDelegate(
+        _uniffi_free,
+        _uniffi_clone,
+        submit_tx,
+    )
+    # Send Rust a pointer to the VTable.  Note: this means we need to keep the struct alive forever,
+    # or else bad things will happen when Rust tries to access it.
+    _UniffiLib.uniffi_moonproof_ffi_fn_init_callback_vtable_midnightproviderdelegate(ctypes.byref(_uniffi_vtable))
+
+class _UniffiFfiConverterTypeMidnightProviderDelegate:
+    _handle_map = _UniffiHandleMap()
+
+    @staticmethod
+    def lift(value: int):
+        if (value & 1) == 0:
+            # Rust-generated handle, construct a new class that uses the handle to implement the
+            # interface
+            return MidnightProviderDelegateImpl._uniffi_make_instance(value)
+        else:
+            # Python-generated handle, get the object from the handle map
+            return _UniffiFfiConverterTypeMidnightProviderDelegate._handle_map.remove(value)
+
+    @staticmethod
+    def check_lower(value: MidnightProviderDelegate):
+        if not isinstance(value, MidnightProviderDelegate):
+            raise TypeError("Expected MidnightProviderDelegate subclass, {} found".format(type(value).__name__))
+
+    @staticmethod
+    def lower(value: MidnightProviderDelegate):
+         if isinstance(value, MidnightProviderDelegateImpl):
+            # Rust-implementated object.  Clone the handle and return it
+            return value._uniffi_clone_handle()
+         else:
+            # Python-implementated object, generate a new vtable handle and return that.
+            return _UniffiFfiConverterTypeMidnightProviderDelegate._handle_map.insert(value)
+
+    @classmethod
+    def read(cls, buf: _UniffiRustBuffer):
+        ptr = buf.read_u64()
+        if ptr == 0:
+            raise InternalError("Raw handle value was null")
+        return cls.lift(ptr)
+
+    @classmethod
+    def write(cls, value: MidnightProviderDelegate, buf: _UniffiRustBuffer):
         buf.write_u64(cls.lower(value))
 
 class _UniffiFfiConverterOptionalTypeSubmissionEvent(_UniffiConverterRustBuffer):
@@ -26227,6 +27212,1362 @@ class _UniffiFfiConverterTypeNodeClient:
         buf.write_u64(cls.lower(value))
 
 
+class SecretBytesProtocol(typing.Protocol):
+    """
+    A secret byte buffer that crosses FFI as an opaque handle.
+
+    Hosts receive an `Arc<SecretBytes>` (typed as the corresponding
+    host-language opaque class). The `expose()` method materializes a
+    host-language byte array; the original buffer zeroizes when the last
+    `Arc` drops.
+"""
+    
+    def expose(self, ) -> bytes:
+        """
+        Read the wrapped bytes. Hosts MUST NOT retain the returned slice
+        past the immediate call — the Rust-side buffer zeroizes when the
+        last `Arc<Self>` drops.
+"""
+        raise NotImplementedError
+    def is_empty(self, ) -> bool:
+        """
+        `true` if the wrapped buffer is empty.
+"""
+        raise NotImplementedError
+    def len(self, ) -> int:
+        """
+        Length of the wrapped buffer.
+"""
+        raise NotImplementedError
+
+class SecretBytes(SecretBytesProtocol):
+    """
+    A secret byte buffer that crosses FFI as an opaque handle.
+
+    Hosts receive an `Arc<SecretBytes>` (typed as the corresponding
+    host-language opaque class). The `expose()` method materializes a
+    host-language byte array; the original buffer zeroizes when the last
+    `Arc` drops.
+"""
+    
+    _handle: ctypes.c_uint64
+    @classmethod
+    def from_plaintext(cls, plaintext: bytes) -> SecretBytes:
+        """
+        Build a handle from already-host-visible plaintext bytes. Test
+        harnesses and demos use this; production hosts typically only
+        receive `SecretBytes` as a callback argument from Rust and never
+        construct one directly.
+"""
+        
+        _UniffiFfiConverterBytes.check_lower(plaintext)
+        _uniffi_lowered_args = (
+            _UniffiFfiConverterBytes.lower(plaintext),
+        )
+        _uniffi_lift_return = _UniffiFfiConverterTypeSecretBytes.lift
+        _uniffi_error_converter = None
+        _uniffi_ffi_result = _uniffi_rust_call_with_error(
+            _uniffi_error_converter,
+            _UniffiLib.uniffi_moonproof_ffi_fn_constructor_secretbytes_from_plaintext,
+            *_uniffi_lowered_args,
+        )
+        return cls._uniffi_make_instance(_uniffi_ffi_result)
+    
+    def __init__(self, *args, **kwargs):
+        raise ValueError("This class has no default constructor")
+
+    def __del__(self):
+        # In case of partial initialization of instances.
+        handle = getattr(self, "_handle", None)
+        if handle is not None:
+            _uniffi_rust_call(_UniffiLib.uniffi_moonproof_ffi_fn_free_secretbytes, handle)
+
+    def _uniffi_clone_handle(self):
+        return _uniffi_rust_call(_UniffiLib.uniffi_moonproof_ffi_fn_clone_secretbytes, self._handle)
+
+    # Used by alternative constructors or any methods which return this type.
+    @classmethod
+    def _uniffi_make_instance(cls, handle):
+        # Lightly yucky way to bypass the usual __init__ logic
+        # and just create a new instance with the required handle.
+        inst = cls.__new__(cls)
+        inst._handle = handle
+        return inst
+    def expose(self, ) -> bytes:
+        """
+        Read the wrapped bytes. Hosts MUST NOT retain the returned slice
+        past the immediate call — the Rust-side buffer zeroizes when the
+        last `Arc<Self>` drops.
+"""
+        _uniffi_lowered_args = (
+            self._uniffi_clone_handle(),
+        )
+        _uniffi_lift_return = _UniffiFfiConverterBytes.lift
+        _uniffi_error_converter = None
+        _uniffi_ffi_result = _uniffi_rust_call_with_error(
+            _uniffi_error_converter,
+            _UniffiLib.uniffi_moonproof_ffi_fn_method_secretbytes_expose,
+            *_uniffi_lowered_args,
+        )
+        return _uniffi_lift_return(_uniffi_ffi_result)
+    def is_empty(self, ) -> bool:
+        """
+        `true` if the wrapped buffer is empty.
+"""
+        _uniffi_lowered_args = (
+            self._uniffi_clone_handle(),
+        )
+        _uniffi_lift_return = _UniffiFfiConverterBoolean.lift
+        _uniffi_error_converter = None
+        _uniffi_ffi_result = _uniffi_rust_call_with_error(
+            _uniffi_error_converter,
+            _UniffiLib.uniffi_moonproof_ffi_fn_method_secretbytes_is_empty,
+            *_uniffi_lowered_args,
+        )
+        return _uniffi_lift_return(_uniffi_ffi_result)
+    def len(self, ) -> int:
+        """
+        Length of the wrapped buffer.
+"""
+        _uniffi_lowered_args = (
+            self._uniffi_clone_handle(),
+        )
+        _uniffi_lift_return = _UniffiFfiConverterUInt32.lift
+        _uniffi_error_converter = None
+        _uniffi_ffi_result = _uniffi_rust_call_with_error(
+            _uniffi_error_converter,
+            _UniffiLib.uniffi_moonproof_ffi_fn_method_secretbytes_len,
+            *_uniffi_lowered_args,
+        )
+        return _uniffi_lift_return(_uniffi_ffi_result)
+
+
+
+
+
+class _UniffiFfiConverterTypeSecretBytes:
+    @staticmethod
+    def lift(value: int) -> SecretBytes:
+        return SecretBytes._uniffi_make_instance(value)
+
+    @staticmethod
+    def check_lower(value: SecretBytes):
+        if not isinstance(value, SecretBytes):
+            raise TypeError("Expected SecretBytes instance, {} found".format(type(value).__name__))
+
+    @staticmethod
+    def lower(value: SecretBytes) -> ctypes.c_uint64:
+        return value._uniffi_clone_handle()
+
+    @classmethod
+    def read(cls, buf: _UniffiRustBuffer) -> SecretBytes:
+        ptr = buf.read_u64()
+        if ptr == 0:
+            raise InternalError("Raw handle value was null")
+        return cls.lift(ptr)
+
+    @classmethod
+    def write(cls, value: SecretBytes, buf: _UniffiRustBuffer):
+        buf.write_u64(cls.lower(value))
+
+
+class ParallelSigningProvider():
+    """
+    Opt-in parallel-signing trait. Hosts that implement this commit to
+    safely handling concurrent `sign` calls — their per-key nonce
+    counter / keystream / hardware token must be thread-safe.
+
+    **Why a separate trait, not a flag on `SigningProvider`?** RFC 0001
+    §"`Send + Sync` is load-bearing" is explicit: serial-by-default is
+    the safe baseline, and opting into parallelism must be a
+    trait-level affirmative act so a host can't accidentally upgrade
+    their existing serial implementation by changing one constructor
+    argument. The two traits are intentionally distinct types.
+
+    `Send + Sync` is mandated by UniFFI's callback-interface codegen
+    and is doubly load-bearing here — without it, the parallel
+    dispatch in [`sign_payloads_parallel`] couldn't share the
+    `Arc<dyn ParallelSigningProvider>` across worker threads.
+"""
+    
+    def sign(self, payload: SecretBytes) -> bytes:
+        """
+        Sign `payload`. Implementations MUST be safe to call
+        concurrently from multiple threads.
+"""
+        raise NotImplementedError
+
+class ParallelSigningProviderImpl(ParallelSigningProvider):
+    """
+    Opt-in parallel-signing trait. Hosts that implement this commit to
+    safely handling concurrent `sign` calls — their per-key nonce
+    counter / keystream / hardware token must be thread-safe.
+
+    **Why a separate trait, not a flag on `SigningProvider`?** RFC 0001
+    §"`Send + Sync` is load-bearing" is explicit: serial-by-default is
+    the safe baseline, and opting into parallelism must be a
+    trait-level affirmative act so a host can't accidentally upgrade
+    their existing serial implementation by changing one constructor
+    argument. The two traits are intentionally distinct types.
+
+    `Send + Sync` is mandated by UniFFI's callback-interface codegen
+    and is doubly load-bearing here — without it, the parallel
+    dispatch in [`sign_payloads_parallel`] couldn't share the
+    `Arc<dyn ParallelSigningProvider>` across worker threads.
+"""
+    
+    _handle: ctypes.c_uint64
+    
+    def __init__(self, *args, **kwargs):
+        raise ValueError("This class has no default constructor")
+
+    def __del__(self):
+        # In case of partial initialization of instances.
+        handle = getattr(self, "_handle", None)
+        if handle is not None:
+            _uniffi_rust_call(_UniffiLib.uniffi_moonproof_ffi_fn_free_parallelsigningprovider, handle)
+
+    def _uniffi_clone_handle(self):
+        return _uniffi_rust_call(_UniffiLib.uniffi_moonproof_ffi_fn_clone_parallelsigningprovider, self._handle)
+
+    # Used by alternative constructors or any methods which return this type.
+    @classmethod
+    def _uniffi_make_instance(cls, handle):
+        # Lightly yucky way to bypass the usual __init__ logic
+        # and just create a new instance with the required handle.
+        inst = cls.__new__(cls)
+        inst._handle = handle
+        return inst
+    def sign(self, payload: SecretBytes) -> bytes:
+        """
+        Sign `payload`. Implementations MUST be safe to call
+        concurrently from multiple threads.
+"""
+        
+        _UniffiFfiConverterTypeSecretBytes.check_lower(payload)
+        _uniffi_lowered_args = (
+            self._uniffi_clone_handle(),
+            _UniffiFfiConverterTypeSecretBytes.lower(payload),
+        )
+        _uniffi_lift_return = _UniffiFfiConverterBytes.lift
+        _uniffi_error_converter = _UniffiFfiConverterTypeSigningError
+        _uniffi_ffi_result = _uniffi_rust_call_with_error(
+            _uniffi_error_converter,
+            _UniffiLib.uniffi_moonproof_ffi_fn_method_parallelsigningprovider_sign,
+            *_uniffi_lowered_args,
+        )
+        return _uniffi_lift_return(_uniffi_ffi_result)
+
+
+
+
+# Put all the bits inside a class to keep the top-level namespace clean
+class _UniffiTraitImplParallelSigningProviderImpl:
+    # For each method, generate a callback function to pass to Rust
+
+    @_UNIFFI_CALLBACK_INTERFACE_MOONPROOF_PARALLEL_SIGNING_PROVIDER_METHOD0
+    def sign(
+            uniffi_handle,
+            payload,
+            uniffi_out_return,
+            uniffi_call_status_ptr,
+        ):
+        uniffi_obj = _UniffiFfiConverterTypeParallelSigningProvider._handle_map.get(uniffi_handle)
+        def make_call():
+            uniffi_args = (_UniffiFfiConverterTypeSecretBytes.lift(payload), )
+            uniffi_method = uniffi_obj.sign
+            return uniffi_method(*uniffi_args)
+        def write_return_value(v):
+            uniffi_out_return[0] = _UniffiFfiConverterBytes.lower(v)
+        _uniffi_trait_interface_call_with_error(
+                uniffi_call_status_ptr.contents,
+                make_call,
+                write_return_value,
+                SigningError,
+                _UniffiFfiConverterTypeSigningError.lower,
+        )
+
+    @_UNIFFI_CALLBACK_INTERFACE_FREE_MOONPROOF_PARALLEL_SIGNING_PROVIDER
+    def _uniffi_free(uniffi_handle):
+        _UniffiFfiConverterTypeParallelSigningProvider._handle_map.remove(uniffi_handle)
+
+    @_UNIFFI_CALLBACK_INTERFACE_CLONE_MOONPROOF_PARALLEL_SIGNING_PROVIDER
+    def _uniffi_clone(uniffi_handle):
+        return _UniffiFfiConverterTypeParallelSigningProvider._handle_map.clone(uniffi_handle)
+
+    # Generate the FFI VTable.  This has a field for each callback interface method.
+    _uniffi_vtable = _UniffiVTableCallbackInterfaceMoonproofParallelSigningProvider(
+        _uniffi_free,
+        _uniffi_clone,
+        sign,
+    )
+    # Send Rust a pointer to the VTable.  Note: this means we need to keep the struct alive forever,
+    # or else bad things will happen when Rust tries to access it.
+    _UniffiLib.uniffi_moonproof_ffi_fn_init_callback_vtable_parallelsigningprovider(ctypes.byref(_uniffi_vtable))
+
+class _UniffiFfiConverterTypeParallelSigningProvider:
+    _handle_map = _UniffiHandleMap()
+
+    @staticmethod
+    def lift(value: int):
+        if (value & 1) == 0:
+            # Rust-generated handle, construct a new class that uses the handle to implement the
+            # interface
+            return ParallelSigningProviderImpl._uniffi_make_instance(value)
+        else:
+            # Python-generated handle, get the object from the handle map
+            return _UniffiFfiConverterTypeParallelSigningProvider._handle_map.remove(value)
+
+    @staticmethod
+    def check_lower(value: ParallelSigningProvider):
+        if not isinstance(value, ParallelSigningProvider):
+            raise TypeError("Expected ParallelSigningProvider subclass, {} found".format(type(value).__name__))
+
+    @staticmethod
+    def lower(value: ParallelSigningProvider):
+         if isinstance(value, ParallelSigningProviderImpl):
+            # Rust-implementated object.  Clone the handle and return it
+            return value._uniffi_clone_handle()
+         else:
+            # Python-implementated object, generate a new vtable handle and return that.
+            return _UniffiFfiConverterTypeParallelSigningProvider._handle_map.insert(value)
+
+    @classmethod
+    def read(cls, buf: _UniffiRustBuffer):
+        ptr = buf.read_u64()
+        if ptr == 0:
+            raise InternalError("Raw handle value was null")
+        return cls.lift(ptr)
+
+    @classmethod
+    def write(cls, value: ParallelSigningProvider, buf: _UniffiRustBuffer):
+        buf.write_u64(cls.lower(value))
+
+
+class PrivateStateProviderDelegate():
+    """
+    Manages per-`PrivateStateId` state blobs and per-contract-address
+    signing keys. Mirrors TS `PrivateStateProviderDelegate`.
+"""
+    
+    async def set_contract_address(self, address: ContractAddressBytes) -> None:
+        raise NotImplementedError
+    async def set(self, private_state_id: str,state: bytes) -> None:
+        raise NotImplementedError
+    async def get(self, private_state_id: str) -> typing.Optional[bytes]:
+        raise NotImplementedError
+    async def remove(self, private_state_id: str) -> None:
+        raise NotImplementedError
+    async def clear(self, ) -> None:
+        raise NotImplementedError
+    async def set_signing_key(self, address: ContractAddressBytes,signing_key: SigningKeyBytes) -> None:
+        raise NotImplementedError
+    async def get_signing_key(self, address: ContractAddressBytes) -> typing.Optional[SigningKeyBytes]:
+        raise NotImplementedError
+    async def remove_signing_key(self, address: ContractAddressBytes) -> None:
+        raise NotImplementedError
+    async def clear_signing_keys(self, ) -> None:
+        raise NotImplementedError
+    async def export_private_states(self, options: ExportPrivateStatesOptions) -> PrivateStateExport:
+        raise NotImplementedError
+    async def import_private_states(self, export: PrivateStateExport,options: ImportPrivateStatesOptions) -> ImportPrivateStatesResult:
+        raise NotImplementedError
+    async def export_signing_keys(self, options: ExportPrivateStatesOptions) -> SigningKeyExport:
+        raise NotImplementedError
+    async def import_signing_keys(self, export: SigningKeyExport,options: ImportPrivateStatesOptions) -> ImportPrivateStatesResult:
+        raise NotImplementedError
+
+class PrivateStateProviderDelegateImpl(PrivateStateProviderDelegate):
+    """
+    Manages per-`PrivateStateId` state blobs and per-contract-address
+    signing keys. Mirrors TS `PrivateStateProviderDelegate`.
+"""
+    
+    _handle: ctypes.c_uint64
+    
+    def __init__(self, *args, **kwargs):
+        raise ValueError("This class has no default constructor")
+
+    def __del__(self):
+        # In case of partial initialization of instances.
+        handle = getattr(self, "_handle", None)
+        if handle is not None:
+            _uniffi_rust_call(_UniffiLib.uniffi_moonproof_ffi_fn_free_privatestateproviderdelegate, handle)
+
+    def _uniffi_clone_handle(self):
+        return _uniffi_rust_call(_UniffiLib.uniffi_moonproof_ffi_fn_clone_privatestateproviderdelegate, self._handle)
+
+    # Used by alternative constructors or any methods which return this type.
+    @classmethod
+    def _uniffi_make_instance(cls, handle):
+        # Lightly yucky way to bypass the usual __init__ logic
+        # and just create a new instance with the required handle.
+        inst = cls.__new__(cls)
+        inst._handle = handle
+        return inst
+    async def set_contract_address(self, address: ContractAddressBytes) -> None:
+        
+        _UniffiFfiConverterTypeContractAddressBytes.check_lower(address)
+        _uniffi_lowered_args = (
+            self._uniffi_clone_handle(),
+            _UniffiFfiConverterTypeContractAddressBytes.lower(address),
+        )
+        _uniffi_lift_return = lambda val: None
+        _uniffi_error_converter = _UniffiFfiConverterTypeRuntimeError
+        return await _uniffi_rust_call_async(
+            _UniffiLib.uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_set_contract_address(*_uniffi_lowered_args),
+            _UniffiLib.ffi_moonproof_ffi_rust_future_poll_void,
+            _UniffiLib.ffi_moonproof_ffi_rust_future_complete_void,
+            _UniffiLib.ffi_moonproof_ffi_rust_future_free_void,
+            _uniffi_lift_return,
+            _uniffi_error_converter,
+        )
+    async def set(self, private_state_id: str,state: bytes) -> None:
+        
+        _UniffiFfiConverterString.check_lower(private_state_id)
+
+        _UniffiFfiConverterBytes.check_lower(state)
+        _uniffi_lowered_args = (
+            self._uniffi_clone_handle(),
+            _UniffiFfiConverterString.lower(private_state_id),
+            _UniffiFfiConverterBytes.lower(state),
+        )
+        _uniffi_lift_return = lambda val: None
+        _uniffi_error_converter = _UniffiFfiConverterTypeRuntimeError
+        return await _uniffi_rust_call_async(
+            _UniffiLib.uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_set(*_uniffi_lowered_args),
+            _UniffiLib.ffi_moonproof_ffi_rust_future_poll_void,
+            _UniffiLib.ffi_moonproof_ffi_rust_future_complete_void,
+            _UniffiLib.ffi_moonproof_ffi_rust_future_free_void,
+            _uniffi_lift_return,
+            _uniffi_error_converter,
+        )
+    async def get(self, private_state_id: str) -> typing.Optional[bytes]:
+        
+        _UniffiFfiConverterString.check_lower(private_state_id)
+        _uniffi_lowered_args = (
+            self._uniffi_clone_handle(),
+            _UniffiFfiConverterString.lower(private_state_id),
+        )
+        _uniffi_lift_return = _UniffiFfiConverterOptionalBytes.lift
+        _uniffi_error_converter = _UniffiFfiConverterTypeRuntimeError
+        return await _uniffi_rust_call_async(
+            _UniffiLib.uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_get(*_uniffi_lowered_args),
+            _UniffiLib.ffi_moonproof_ffi_rust_future_poll_rust_buffer,
+            _UniffiLib.ffi_moonproof_ffi_rust_future_complete_rust_buffer,
+            _UniffiLib.ffi_moonproof_ffi_rust_future_free_rust_buffer,
+            _uniffi_lift_return,
+            _uniffi_error_converter,
+        )
+    async def remove(self, private_state_id: str) -> None:
+        
+        _UniffiFfiConverterString.check_lower(private_state_id)
+        _uniffi_lowered_args = (
+            self._uniffi_clone_handle(),
+            _UniffiFfiConverterString.lower(private_state_id),
+        )
+        _uniffi_lift_return = lambda val: None
+        _uniffi_error_converter = _UniffiFfiConverterTypeRuntimeError
+        return await _uniffi_rust_call_async(
+            _UniffiLib.uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_remove(*_uniffi_lowered_args),
+            _UniffiLib.ffi_moonproof_ffi_rust_future_poll_void,
+            _UniffiLib.ffi_moonproof_ffi_rust_future_complete_void,
+            _UniffiLib.ffi_moonproof_ffi_rust_future_free_void,
+            _uniffi_lift_return,
+            _uniffi_error_converter,
+        )
+    async def clear(self, ) -> None:
+        _uniffi_lowered_args = (
+            self._uniffi_clone_handle(),
+        )
+        _uniffi_lift_return = lambda val: None
+        _uniffi_error_converter = _UniffiFfiConverterTypeRuntimeError
+        return await _uniffi_rust_call_async(
+            _UniffiLib.uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_clear(*_uniffi_lowered_args),
+            _UniffiLib.ffi_moonproof_ffi_rust_future_poll_void,
+            _UniffiLib.ffi_moonproof_ffi_rust_future_complete_void,
+            _UniffiLib.ffi_moonproof_ffi_rust_future_free_void,
+            _uniffi_lift_return,
+            _uniffi_error_converter,
+        )
+    async def set_signing_key(self, address: ContractAddressBytes,signing_key: SigningKeyBytes) -> None:
+        
+        _UniffiFfiConverterTypeContractAddressBytes.check_lower(address)
+
+        _UniffiFfiConverterTypeSigningKeyBytes.check_lower(signing_key)
+        _uniffi_lowered_args = (
+            self._uniffi_clone_handle(),
+            _UniffiFfiConverterTypeContractAddressBytes.lower(address),
+            _UniffiFfiConverterTypeSigningKeyBytes.lower(signing_key),
+        )
+        _uniffi_lift_return = lambda val: None
+        _uniffi_error_converter = _UniffiFfiConverterTypeRuntimeError
+        return await _uniffi_rust_call_async(
+            _UniffiLib.uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_set_signing_key(*_uniffi_lowered_args),
+            _UniffiLib.ffi_moonproof_ffi_rust_future_poll_void,
+            _UniffiLib.ffi_moonproof_ffi_rust_future_complete_void,
+            _UniffiLib.ffi_moonproof_ffi_rust_future_free_void,
+            _uniffi_lift_return,
+            _uniffi_error_converter,
+        )
+    async def get_signing_key(self, address: ContractAddressBytes) -> typing.Optional[SigningKeyBytes]:
+        
+        _UniffiFfiConverterTypeContractAddressBytes.check_lower(address)
+        _uniffi_lowered_args = (
+            self._uniffi_clone_handle(),
+            _UniffiFfiConverterTypeContractAddressBytes.lower(address),
+        )
+        _uniffi_lift_return = _UniffiFfiConverterOptionalTypeSigningKeyBytes.lift
+        _uniffi_error_converter = _UniffiFfiConverterTypeRuntimeError
+        return await _uniffi_rust_call_async(
+            _UniffiLib.uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_get_signing_key(*_uniffi_lowered_args),
+            _UniffiLib.ffi_moonproof_ffi_rust_future_poll_rust_buffer,
+            _UniffiLib.ffi_moonproof_ffi_rust_future_complete_rust_buffer,
+            _UniffiLib.ffi_moonproof_ffi_rust_future_free_rust_buffer,
+            _uniffi_lift_return,
+            _uniffi_error_converter,
+        )
+    async def remove_signing_key(self, address: ContractAddressBytes) -> None:
+        
+        _UniffiFfiConverterTypeContractAddressBytes.check_lower(address)
+        _uniffi_lowered_args = (
+            self._uniffi_clone_handle(),
+            _UniffiFfiConverterTypeContractAddressBytes.lower(address),
+        )
+        _uniffi_lift_return = lambda val: None
+        _uniffi_error_converter = _UniffiFfiConverterTypeRuntimeError
+        return await _uniffi_rust_call_async(
+            _UniffiLib.uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_remove_signing_key(*_uniffi_lowered_args),
+            _UniffiLib.ffi_moonproof_ffi_rust_future_poll_void,
+            _UniffiLib.ffi_moonproof_ffi_rust_future_complete_void,
+            _UniffiLib.ffi_moonproof_ffi_rust_future_free_void,
+            _uniffi_lift_return,
+            _uniffi_error_converter,
+        )
+    async def clear_signing_keys(self, ) -> None:
+        _uniffi_lowered_args = (
+            self._uniffi_clone_handle(),
+        )
+        _uniffi_lift_return = lambda val: None
+        _uniffi_error_converter = _UniffiFfiConverterTypeRuntimeError
+        return await _uniffi_rust_call_async(
+            _UniffiLib.uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_clear_signing_keys(*_uniffi_lowered_args),
+            _UniffiLib.ffi_moonproof_ffi_rust_future_poll_void,
+            _UniffiLib.ffi_moonproof_ffi_rust_future_complete_void,
+            _UniffiLib.ffi_moonproof_ffi_rust_future_free_void,
+            _uniffi_lift_return,
+            _uniffi_error_converter,
+        )
+    async def export_private_states(self, options: ExportPrivateStatesOptions) -> PrivateStateExport:
+        
+        _UniffiFfiConverterTypeExportPrivateStatesOptions.check_lower(options)
+        _uniffi_lowered_args = (
+            self._uniffi_clone_handle(),
+            _UniffiFfiConverterTypeExportPrivateStatesOptions.lower(options),
+        )
+        _uniffi_lift_return = _UniffiFfiConverterTypePrivateStateExport.lift
+        _uniffi_error_converter = _UniffiFfiConverterTypeRuntimeError
+        return await _uniffi_rust_call_async(
+            _UniffiLib.uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_export_private_states(*_uniffi_lowered_args),
+            _UniffiLib.ffi_moonproof_ffi_rust_future_poll_rust_buffer,
+            _UniffiLib.ffi_moonproof_ffi_rust_future_complete_rust_buffer,
+            _UniffiLib.ffi_moonproof_ffi_rust_future_free_rust_buffer,
+            _uniffi_lift_return,
+            _uniffi_error_converter,
+        )
+    async def import_private_states(self, export: PrivateStateExport,options: ImportPrivateStatesOptions) -> ImportPrivateStatesResult:
+        
+        _UniffiFfiConverterTypePrivateStateExport.check_lower(export)
+
+        _UniffiFfiConverterTypeImportPrivateStatesOptions.check_lower(options)
+        _uniffi_lowered_args = (
+            self._uniffi_clone_handle(),
+            _UniffiFfiConverterTypePrivateStateExport.lower(export),
+            _UniffiFfiConverterTypeImportPrivateStatesOptions.lower(options),
+        )
+        _uniffi_lift_return = _UniffiFfiConverterTypeImportPrivateStatesResult.lift
+        _uniffi_error_converter = _UniffiFfiConverterTypeRuntimeError
+        return await _uniffi_rust_call_async(
+            _UniffiLib.uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_import_private_states(*_uniffi_lowered_args),
+            _UniffiLib.ffi_moonproof_ffi_rust_future_poll_rust_buffer,
+            _UniffiLib.ffi_moonproof_ffi_rust_future_complete_rust_buffer,
+            _UniffiLib.ffi_moonproof_ffi_rust_future_free_rust_buffer,
+            _uniffi_lift_return,
+            _uniffi_error_converter,
+        )
+    async def export_signing_keys(self, options: ExportPrivateStatesOptions) -> SigningKeyExport:
+        
+        _UniffiFfiConverterTypeExportPrivateStatesOptions.check_lower(options)
+        _uniffi_lowered_args = (
+            self._uniffi_clone_handle(),
+            _UniffiFfiConverterTypeExportPrivateStatesOptions.lower(options),
+        )
+        _uniffi_lift_return = _UniffiFfiConverterTypeSigningKeyExport.lift
+        _uniffi_error_converter = _UniffiFfiConverterTypeRuntimeError
+        return await _uniffi_rust_call_async(
+            _UniffiLib.uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_export_signing_keys(*_uniffi_lowered_args),
+            _UniffiLib.ffi_moonproof_ffi_rust_future_poll_rust_buffer,
+            _UniffiLib.ffi_moonproof_ffi_rust_future_complete_rust_buffer,
+            _UniffiLib.ffi_moonproof_ffi_rust_future_free_rust_buffer,
+            _uniffi_lift_return,
+            _uniffi_error_converter,
+        )
+    async def import_signing_keys(self, export: SigningKeyExport,options: ImportPrivateStatesOptions) -> ImportPrivateStatesResult:
+        
+        _UniffiFfiConverterTypeSigningKeyExport.check_lower(export)
+
+        _UniffiFfiConverterTypeImportPrivateStatesOptions.check_lower(options)
+        _uniffi_lowered_args = (
+            self._uniffi_clone_handle(),
+            _UniffiFfiConverterTypeSigningKeyExport.lower(export),
+            _UniffiFfiConverterTypeImportPrivateStatesOptions.lower(options),
+        )
+        _uniffi_lift_return = _UniffiFfiConverterTypeImportPrivateStatesResult.lift
+        _uniffi_error_converter = _UniffiFfiConverterTypeRuntimeError
+        return await _uniffi_rust_call_async(
+            _UniffiLib.uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_import_signing_keys(*_uniffi_lowered_args),
+            _UniffiLib.ffi_moonproof_ffi_rust_future_poll_rust_buffer,
+            _UniffiLib.ffi_moonproof_ffi_rust_future_complete_rust_buffer,
+            _UniffiLib.ffi_moonproof_ffi_rust_future_free_rust_buffer,
+            _uniffi_lift_return,
+            _uniffi_error_converter,
+        )
+
+
+
+
+# Put all the bits inside a class to keep the top-level namespace clean
+class _UniffiTraitImplPrivateStateProviderDelegateImpl:
+    # For each method, generate a callback function to pass to Rust
+
+    @_UNIFFI_CALLBACK_INTERFACE_MOONPROOF_PRIVATE_STATE_PROVIDER_DELEGATE_METHOD0
+    def set_contract_address(
+            uniffi_handle,
+            address,
+            uniffi_future_callback,
+            uniffi_callback_data,
+            uniffi_out_dropped_callback,
+        ):
+        uniffi_obj = _UniffiFfiConverterTypePrivateStateProviderDelegate._handle_map.get(uniffi_handle)
+        def make_call():
+            uniffi_args = (_UniffiFfiConverterTypeContractAddressBytes.lift(address), )
+            uniffi_method = uniffi_obj.set_contract_address
+            return uniffi_method(*uniffi_args)
+        def handle_success(return_value):
+            uniffi_future_callback(
+                uniffi_callback_data,
+                _UniffiForeignFutureResultVoid(
+                    _UniffiRustCallStatus.default()
+                )
+            )
+
+        def handle_error(status_code, rust_buffer):
+            uniffi_future_callback(
+                uniffi_callback_data,
+                _UniffiForeignFutureResultVoid(
+                    _UniffiRustCallStatus(status_code, rust_buffer),
+                )
+            )
+        _uniffi_trait_interface_call_async_with_error(
+            make_call,
+            uniffi_out_dropped_callback,
+            handle_success,
+            handle_error,
+            RuntimeError,
+            _UniffiFfiConverterTypeRuntimeError.lower,
+        )
+
+    @_UNIFFI_CALLBACK_INTERFACE_MOONPROOF_PRIVATE_STATE_PROVIDER_DELEGATE_METHOD1
+    def set(
+            uniffi_handle,
+            private_state_id,
+            state,
+            uniffi_future_callback,
+            uniffi_callback_data,
+            uniffi_out_dropped_callback,
+        ):
+        uniffi_obj = _UniffiFfiConverterTypePrivateStateProviderDelegate._handle_map.get(uniffi_handle)
+        def make_call():
+            uniffi_args = (_UniffiFfiConverterString.lift(private_state_id), _UniffiFfiConverterBytes.lift(state), )
+            uniffi_method = uniffi_obj.set
+            return uniffi_method(*uniffi_args)
+        def handle_success(return_value):
+            uniffi_future_callback(
+                uniffi_callback_data,
+                _UniffiForeignFutureResultVoid(
+                    _UniffiRustCallStatus.default()
+                )
+            )
+
+        def handle_error(status_code, rust_buffer):
+            uniffi_future_callback(
+                uniffi_callback_data,
+                _UniffiForeignFutureResultVoid(
+                    _UniffiRustCallStatus(status_code, rust_buffer),
+                )
+            )
+        _uniffi_trait_interface_call_async_with_error(
+            make_call,
+            uniffi_out_dropped_callback,
+            handle_success,
+            handle_error,
+            RuntimeError,
+            _UniffiFfiConverterTypeRuntimeError.lower,
+        )
+
+    @_UNIFFI_CALLBACK_INTERFACE_MOONPROOF_PRIVATE_STATE_PROVIDER_DELEGATE_METHOD2
+    def get(
+            uniffi_handle,
+            private_state_id,
+            uniffi_future_callback,
+            uniffi_callback_data,
+            uniffi_out_dropped_callback,
+        ):
+        uniffi_obj = _UniffiFfiConverterTypePrivateStateProviderDelegate._handle_map.get(uniffi_handle)
+        def make_call():
+            uniffi_args = (_UniffiFfiConverterString.lift(private_state_id), )
+            uniffi_method = uniffi_obj.get
+            return uniffi_method(*uniffi_args)
+        def handle_success(return_value):
+            uniffi_future_callback(
+                uniffi_callback_data,
+                _UniffiForeignFutureResultRustBuffer(
+                    _UniffiFfiConverterOptionalBytes.lower(return_value),
+                    _UniffiRustCallStatus.default()
+                )
+            )
+
+        def handle_error(status_code, rust_buffer):
+            uniffi_future_callback(
+                uniffi_callback_data,
+                _UniffiForeignFutureResultRustBuffer(
+                    _UniffiRustBuffer.default(),
+                    _UniffiRustCallStatus(status_code, rust_buffer),
+                )
+            )
+        _uniffi_trait_interface_call_async_with_error(
+            make_call,
+            uniffi_out_dropped_callback,
+            handle_success,
+            handle_error,
+            RuntimeError,
+            _UniffiFfiConverterTypeRuntimeError.lower,
+        )
+
+    @_UNIFFI_CALLBACK_INTERFACE_MOONPROOF_PRIVATE_STATE_PROVIDER_DELEGATE_METHOD3
+    def remove(
+            uniffi_handle,
+            private_state_id,
+            uniffi_future_callback,
+            uniffi_callback_data,
+            uniffi_out_dropped_callback,
+        ):
+        uniffi_obj = _UniffiFfiConverterTypePrivateStateProviderDelegate._handle_map.get(uniffi_handle)
+        def make_call():
+            uniffi_args = (_UniffiFfiConverterString.lift(private_state_id), )
+            uniffi_method = uniffi_obj.remove
+            return uniffi_method(*uniffi_args)
+        def handle_success(return_value):
+            uniffi_future_callback(
+                uniffi_callback_data,
+                _UniffiForeignFutureResultVoid(
+                    _UniffiRustCallStatus.default()
+                )
+            )
+
+        def handle_error(status_code, rust_buffer):
+            uniffi_future_callback(
+                uniffi_callback_data,
+                _UniffiForeignFutureResultVoid(
+                    _UniffiRustCallStatus(status_code, rust_buffer),
+                )
+            )
+        _uniffi_trait_interface_call_async_with_error(
+            make_call,
+            uniffi_out_dropped_callback,
+            handle_success,
+            handle_error,
+            RuntimeError,
+            _UniffiFfiConverterTypeRuntimeError.lower,
+        )
+
+    @_UNIFFI_CALLBACK_INTERFACE_MOONPROOF_PRIVATE_STATE_PROVIDER_DELEGATE_METHOD4
+    def clear(
+            uniffi_handle,
+            uniffi_future_callback,
+            uniffi_callback_data,
+            uniffi_out_dropped_callback,
+        ):
+        uniffi_obj = _UniffiFfiConverterTypePrivateStateProviderDelegate._handle_map.get(uniffi_handle)
+        def make_call():
+            uniffi_args = ()
+            uniffi_method = uniffi_obj.clear
+            return uniffi_method(*uniffi_args)
+        def handle_success(return_value):
+            uniffi_future_callback(
+                uniffi_callback_data,
+                _UniffiForeignFutureResultVoid(
+                    _UniffiRustCallStatus.default()
+                )
+            )
+
+        def handle_error(status_code, rust_buffer):
+            uniffi_future_callback(
+                uniffi_callback_data,
+                _UniffiForeignFutureResultVoid(
+                    _UniffiRustCallStatus(status_code, rust_buffer),
+                )
+            )
+        _uniffi_trait_interface_call_async_with_error(
+            make_call,
+            uniffi_out_dropped_callback,
+            handle_success,
+            handle_error,
+            RuntimeError,
+            _UniffiFfiConverterTypeRuntimeError.lower,
+        )
+
+    @_UNIFFI_CALLBACK_INTERFACE_MOONPROOF_PRIVATE_STATE_PROVIDER_DELEGATE_METHOD5
+    def set_signing_key(
+            uniffi_handle,
+            address,
+            signing_key,
+            uniffi_future_callback,
+            uniffi_callback_data,
+            uniffi_out_dropped_callback,
+        ):
+        uniffi_obj = _UniffiFfiConverterTypePrivateStateProviderDelegate._handle_map.get(uniffi_handle)
+        def make_call():
+            uniffi_args = (_UniffiFfiConverterTypeContractAddressBytes.lift(address), _UniffiFfiConverterTypeSigningKeyBytes.lift(signing_key), )
+            uniffi_method = uniffi_obj.set_signing_key
+            return uniffi_method(*uniffi_args)
+        def handle_success(return_value):
+            uniffi_future_callback(
+                uniffi_callback_data,
+                _UniffiForeignFutureResultVoid(
+                    _UniffiRustCallStatus.default()
+                )
+            )
+
+        def handle_error(status_code, rust_buffer):
+            uniffi_future_callback(
+                uniffi_callback_data,
+                _UniffiForeignFutureResultVoid(
+                    _UniffiRustCallStatus(status_code, rust_buffer),
+                )
+            )
+        _uniffi_trait_interface_call_async_with_error(
+            make_call,
+            uniffi_out_dropped_callback,
+            handle_success,
+            handle_error,
+            RuntimeError,
+            _UniffiFfiConverterTypeRuntimeError.lower,
+        )
+
+    @_UNIFFI_CALLBACK_INTERFACE_MOONPROOF_PRIVATE_STATE_PROVIDER_DELEGATE_METHOD6
+    def get_signing_key(
+            uniffi_handle,
+            address,
+            uniffi_future_callback,
+            uniffi_callback_data,
+            uniffi_out_dropped_callback,
+        ):
+        uniffi_obj = _UniffiFfiConverterTypePrivateStateProviderDelegate._handle_map.get(uniffi_handle)
+        def make_call():
+            uniffi_args = (_UniffiFfiConverterTypeContractAddressBytes.lift(address), )
+            uniffi_method = uniffi_obj.get_signing_key
+            return uniffi_method(*uniffi_args)
+        def handle_success(return_value):
+            uniffi_future_callback(
+                uniffi_callback_data,
+                _UniffiForeignFutureResultRustBuffer(
+                    _UniffiFfiConverterOptionalTypeSigningKeyBytes.lower(return_value),
+                    _UniffiRustCallStatus.default()
+                )
+            )
+
+        def handle_error(status_code, rust_buffer):
+            uniffi_future_callback(
+                uniffi_callback_data,
+                _UniffiForeignFutureResultRustBuffer(
+                    _UniffiRustBuffer.default(),
+                    _UniffiRustCallStatus(status_code, rust_buffer),
+                )
+            )
+        _uniffi_trait_interface_call_async_with_error(
+            make_call,
+            uniffi_out_dropped_callback,
+            handle_success,
+            handle_error,
+            RuntimeError,
+            _UniffiFfiConverterTypeRuntimeError.lower,
+        )
+
+    @_UNIFFI_CALLBACK_INTERFACE_MOONPROOF_PRIVATE_STATE_PROVIDER_DELEGATE_METHOD7
+    def remove_signing_key(
+            uniffi_handle,
+            address,
+            uniffi_future_callback,
+            uniffi_callback_data,
+            uniffi_out_dropped_callback,
+        ):
+        uniffi_obj = _UniffiFfiConverterTypePrivateStateProviderDelegate._handle_map.get(uniffi_handle)
+        def make_call():
+            uniffi_args = (_UniffiFfiConverterTypeContractAddressBytes.lift(address), )
+            uniffi_method = uniffi_obj.remove_signing_key
+            return uniffi_method(*uniffi_args)
+        def handle_success(return_value):
+            uniffi_future_callback(
+                uniffi_callback_data,
+                _UniffiForeignFutureResultVoid(
+                    _UniffiRustCallStatus.default()
+                )
+            )
+
+        def handle_error(status_code, rust_buffer):
+            uniffi_future_callback(
+                uniffi_callback_data,
+                _UniffiForeignFutureResultVoid(
+                    _UniffiRustCallStatus(status_code, rust_buffer),
+                )
+            )
+        _uniffi_trait_interface_call_async_with_error(
+            make_call,
+            uniffi_out_dropped_callback,
+            handle_success,
+            handle_error,
+            RuntimeError,
+            _UniffiFfiConverterTypeRuntimeError.lower,
+        )
+
+    @_UNIFFI_CALLBACK_INTERFACE_MOONPROOF_PRIVATE_STATE_PROVIDER_DELEGATE_METHOD8
+    def clear_signing_keys(
+            uniffi_handle,
+            uniffi_future_callback,
+            uniffi_callback_data,
+            uniffi_out_dropped_callback,
+        ):
+        uniffi_obj = _UniffiFfiConverterTypePrivateStateProviderDelegate._handle_map.get(uniffi_handle)
+        def make_call():
+            uniffi_args = ()
+            uniffi_method = uniffi_obj.clear_signing_keys
+            return uniffi_method(*uniffi_args)
+        def handle_success(return_value):
+            uniffi_future_callback(
+                uniffi_callback_data,
+                _UniffiForeignFutureResultVoid(
+                    _UniffiRustCallStatus.default()
+                )
+            )
+
+        def handle_error(status_code, rust_buffer):
+            uniffi_future_callback(
+                uniffi_callback_data,
+                _UniffiForeignFutureResultVoid(
+                    _UniffiRustCallStatus(status_code, rust_buffer),
+                )
+            )
+        _uniffi_trait_interface_call_async_with_error(
+            make_call,
+            uniffi_out_dropped_callback,
+            handle_success,
+            handle_error,
+            RuntimeError,
+            _UniffiFfiConverterTypeRuntimeError.lower,
+        )
+
+    @_UNIFFI_CALLBACK_INTERFACE_MOONPROOF_PRIVATE_STATE_PROVIDER_DELEGATE_METHOD9
+    def export_private_states(
+            uniffi_handle,
+            options,
+            uniffi_future_callback,
+            uniffi_callback_data,
+            uniffi_out_dropped_callback,
+        ):
+        uniffi_obj = _UniffiFfiConverterTypePrivateStateProviderDelegate._handle_map.get(uniffi_handle)
+        def make_call():
+            uniffi_args = (_UniffiFfiConverterTypeExportPrivateStatesOptions.lift(options), )
+            uniffi_method = uniffi_obj.export_private_states
+            return uniffi_method(*uniffi_args)
+        def handle_success(return_value):
+            uniffi_future_callback(
+                uniffi_callback_data,
+                _UniffiForeignFutureResultRustBuffer(
+                    _UniffiFfiConverterTypePrivateStateExport.lower(return_value),
+                    _UniffiRustCallStatus.default()
+                )
+            )
+
+        def handle_error(status_code, rust_buffer):
+            uniffi_future_callback(
+                uniffi_callback_data,
+                _UniffiForeignFutureResultRustBuffer(
+                    _UniffiRustBuffer.default(),
+                    _UniffiRustCallStatus(status_code, rust_buffer),
+                )
+            )
+        _uniffi_trait_interface_call_async_with_error(
+            make_call,
+            uniffi_out_dropped_callback,
+            handle_success,
+            handle_error,
+            RuntimeError,
+            _UniffiFfiConverterTypeRuntimeError.lower,
+        )
+
+    @_UNIFFI_CALLBACK_INTERFACE_MOONPROOF_PRIVATE_STATE_PROVIDER_DELEGATE_METHOD10
+    def import_private_states(
+            uniffi_handle,
+            export,
+            options,
+            uniffi_future_callback,
+            uniffi_callback_data,
+            uniffi_out_dropped_callback,
+        ):
+        uniffi_obj = _UniffiFfiConverterTypePrivateStateProviderDelegate._handle_map.get(uniffi_handle)
+        def make_call():
+            uniffi_args = (_UniffiFfiConverterTypePrivateStateExport.lift(export), _UniffiFfiConverterTypeImportPrivateStatesOptions.lift(options), )
+            uniffi_method = uniffi_obj.import_private_states
+            return uniffi_method(*uniffi_args)
+        def handle_success(return_value):
+            uniffi_future_callback(
+                uniffi_callback_data,
+                _UniffiForeignFutureResultRustBuffer(
+                    _UniffiFfiConverterTypeImportPrivateStatesResult.lower(return_value),
+                    _UniffiRustCallStatus.default()
+                )
+            )
+
+        def handle_error(status_code, rust_buffer):
+            uniffi_future_callback(
+                uniffi_callback_data,
+                _UniffiForeignFutureResultRustBuffer(
+                    _UniffiRustBuffer.default(),
+                    _UniffiRustCallStatus(status_code, rust_buffer),
+                )
+            )
+        _uniffi_trait_interface_call_async_with_error(
+            make_call,
+            uniffi_out_dropped_callback,
+            handle_success,
+            handle_error,
+            RuntimeError,
+            _UniffiFfiConverterTypeRuntimeError.lower,
+        )
+
+    @_UNIFFI_CALLBACK_INTERFACE_MOONPROOF_PRIVATE_STATE_PROVIDER_DELEGATE_METHOD11
+    def export_signing_keys(
+            uniffi_handle,
+            options,
+            uniffi_future_callback,
+            uniffi_callback_data,
+            uniffi_out_dropped_callback,
+        ):
+        uniffi_obj = _UniffiFfiConverterTypePrivateStateProviderDelegate._handle_map.get(uniffi_handle)
+        def make_call():
+            uniffi_args = (_UniffiFfiConverterTypeExportPrivateStatesOptions.lift(options), )
+            uniffi_method = uniffi_obj.export_signing_keys
+            return uniffi_method(*uniffi_args)
+        def handle_success(return_value):
+            uniffi_future_callback(
+                uniffi_callback_data,
+                _UniffiForeignFutureResultRustBuffer(
+                    _UniffiFfiConverterTypeSigningKeyExport.lower(return_value),
+                    _UniffiRustCallStatus.default()
+                )
+            )
+
+        def handle_error(status_code, rust_buffer):
+            uniffi_future_callback(
+                uniffi_callback_data,
+                _UniffiForeignFutureResultRustBuffer(
+                    _UniffiRustBuffer.default(),
+                    _UniffiRustCallStatus(status_code, rust_buffer),
+                )
+            )
+        _uniffi_trait_interface_call_async_with_error(
+            make_call,
+            uniffi_out_dropped_callback,
+            handle_success,
+            handle_error,
+            RuntimeError,
+            _UniffiFfiConverterTypeRuntimeError.lower,
+        )
+
+    @_UNIFFI_CALLBACK_INTERFACE_MOONPROOF_PRIVATE_STATE_PROVIDER_DELEGATE_METHOD12
+    def import_signing_keys(
+            uniffi_handle,
+            export,
+            options,
+            uniffi_future_callback,
+            uniffi_callback_data,
+            uniffi_out_dropped_callback,
+        ):
+        uniffi_obj = _UniffiFfiConverterTypePrivateStateProviderDelegate._handle_map.get(uniffi_handle)
+        def make_call():
+            uniffi_args = (_UniffiFfiConverterTypeSigningKeyExport.lift(export), _UniffiFfiConverterTypeImportPrivateStatesOptions.lift(options), )
+            uniffi_method = uniffi_obj.import_signing_keys
+            return uniffi_method(*uniffi_args)
+        def handle_success(return_value):
+            uniffi_future_callback(
+                uniffi_callback_data,
+                _UniffiForeignFutureResultRustBuffer(
+                    _UniffiFfiConverterTypeImportPrivateStatesResult.lower(return_value),
+                    _UniffiRustCallStatus.default()
+                )
+            )
+
+        def handle_error(status_code, rust_buffer):
+            uniffi_future_callback(
+                uniffi_callback_data,
+                _UniffiForeignFutureResultRustBuffer(
+                    _UniffiRustBuffer.default(),
+                    _UniffiRustCallStatus(status_code, rust_buffer),
+                )
+            )
+        _uniffi_trait_interface_call_async_with_error(
+            make_call,
+            uniffi_out_dropped_callback,
+            handle_success,
+            handle_error,
+            RuntimeError,
+            _UniffiFfiConverterTypeRuntimeError.lower,
+        )
+
+    @_UNIFFI_CALLBACK_INTERFACE_FREE_MOONPROOF_PRIVATE_STATE_PROVIDER_DELEGATE
+    def _uniffi_free(uniffi_handle):
+        _UniffiFfiConverterTypePrivateStateProviderDelegate._handle_map.remove(uniffi_handle)
+
+    @_UNIFFI_CALLBACK_INTERFACE_CLONE_MOONPROOF_PRIVATE_STATE_PROVIDER_DELEGATE
+    def _uniffi_clone(uniffi_handle):
+        return _UniffiFfiConverterTypePrivateStateProviderDelegate._handle_map.clone(uniffi_handle)
+
+    # Generate the FFI VTable.  This has a field for each callback interface method.
+    _uniffi_vtable = _UniffiVTableCallbackInterfaceMoonproofPrivateStateProviderDelegate(
+        _uniffi_free,
+        _uniffi_clone,
+        set_contract_address,
+        set,
+        get,
+        remove,
+        clear,
+        set_signing_key,
+        get_signing_key,
+        remove_signing_key,
+        clear_signing_keys,
+        export_private_states,
+        import_private_states,
+        export_signing_keys,
+        import_signing_keys,
+    )
+    # Send Rust a pointer to the VTable.  Note: this means we need to keep the struct alive forever,
+    # or else bad things will happen when Rust tries to access it.
+    _UniffiLib.uniffi_moonproof_ffi_fn_init_callback_vtable_privatestateproviderdelegate(ctypes.byref(_uniffi_vtable))
+
+class _UniffiFfiConverterTypePrivateStateProviderDelegate:
+    _handle_map = _UniffiHandleMap()
+
+    @staticmethod
+    def lift(value: int):
+        if (value & 1) == 0:
+            # Rust-generated handle, construct a new class that uses the handle to implement the
+            # interface
+            return PrivateStateProviderDelegateImpl._uniffi_make_instance(value)
+        else:
+            # Python-generated handle, get the object from the handle map
+            return _UniffiFfiConverterTypePrivateStateProviderDelegate._handle_map.remove(value)
+
+    @staticmethod
+    def check_lower(value: PrivateStateProviderDelegate):
+        if not isinstance(value, PrivateStateProviderDelegate):
+            raise TypeError("Expected PrivateStateProviderDelegate subclass, {} found".format(type(value).__name__))
+
+    @staticmethod
+    def lower(value: PrivateStateProviderDelegate):
+         if isinstance(value, PrivateStateProviderDelegateImpl):
+            # Rust-implementated object.  Clone the handle and return it
+            return value._uniffi_clone_handle()
+         else:
+            # Python-implementated object, generate a new vtable handle and return that.
+            return _UniffiFfiConverterTypePrivateStateProviderDelegate._handle_map.insert(value)
+
+    @classmethod
+    def read(cls, buf: _UniffiRustBuffer):
+        ptr = buf.read_u64()
+        if ptr == 0:
+            raise InternalError("Raw handle value was null")
+        return cls.lift(ptr)
+
+    @classmethod
+    def write(cls, value: PrivateStateProviderDelegate, buf: _UniffiRustBuffer):
+        buf.write_u64(cls.lower(value))
+
+
+class ProofProviderDelegate():
+    """
+    Computes ZK proofs for an unproven transaction. The host receives an
+    opaque [`UnprovenTx`] handle (call `to_bytes()` to inspect the wire
+    form) and returns an opaque [`ProvenTx`] handle.
+"""
+    
+    async def prove_tx(self, unproven: UnprovenTx,config: ProveTxConfig) -> ProvenTx:
+        raise NotImplementedError
+
+class ProofProviderDelegateImpl(ProofProviderDelegate):
+    """
+    Computes ZK proofs for an unproven transaction. The host receives an
+    opaque [`UnprovenTx`] handle (call `to_bytes()` to inspect the wire
+    form) and returns an opaque [`ProvenTx`] handle.
+"""
+    
+    _handle: ctypes.c_uint64
+    
+    def __init__(self, *args, **kwargs):
+        raise ValueError("This class has no default constructor")
+
+    def __del__(self):
+        # In case of partial initialization of instances.
+        handle = getattr(self, "_handle", None)
+        if handle is not None:
+            _uniffi_rust_call(_UniffiLib.uniffi_moonproof_ffi_fn_free_proofproviderdelegate, handle)
+
+    def _uniffi_clone_handle(self):
+        return _uniffi_rust_call(_UniffiLib.uniffi_moonproof_ffi_fn_clone_proofproviderdelegate, self._handle)
+
+    # Used by alternative constructors or any methods which return this type.
+    @classmethod
+    def _uniffi_make_instance(cls, handle):
+        # Lightly yucky way to bypass the usual __init__ logic
+        # and just create a new instance with the required handle.
+        inst = cls.__new__(cls)
+        inst._handle = handle
+        return inst
+    async def prove_tx(self, unproven: UnprovenTx,config: ProveTxConfig) -> ProvenTx:
+        
+        _UniffiFfiConverterTypeUnprovenTx.check_lower(unproven)
+
+        _UniffiFfiConverterTypeProveTxConfig.check_lower(config)
+        _uniffi_lowered_args = (
+            self._uniffi_clone_handle(),
+            _UniffiFfiConverterTypeUnprovenTx.lower(unproven),
+            _UniffiFfiConverterTypeProveTxConfig.lower(config),
+        )
+        _uniffi_lift_return = _UniffiFfiConverterTypeProvenTx.lift
+        _uniffi_error_converter = _UniffiFfiConverterTypeRuntimeError
+        return await _uniffi_rust_call_async(
+            _UniffiLib.uniffi_moonproof_ffi_fn_method_proofproviderdelegate_prove_tx(*_uniffi_lowered_args),
+            _UniffiLib.ffi_moonproof_ffi_rust_future_poll_u64,
+            _UniffiLib.ffi_moonproof_ffi_rust_future_complete_u64,
+            _UniffiLib.ffi_moonproof_ffi_rust_future_free_u64,
+            _uniffi_lift_return,
+            _uniffi_error_converter,
+        )
+
+
+
+
+# Put all the bits inside a class to keep the top-level namespace clean
+class _UniffiTraitImplProofProviderDelegateImpl:
+    # For each method, generate a callback function to pass to Rust
+
+    @_UNIFFI_CALLBACK_INTERFACE_MOONPROOF_PROOF_PROVIDER_DELEGATE_METHOD0
+    def prove_tx(
+            uniffi_handle,
+            unproven,
+            config,
+            uniffi_future_callback,
+            uniffi_callback_data,
+            uniffi_out_dropped_callback,
+        ):
+        uniffi_obj = _UniffiFfiConverterTypeProofProviderDelegate._handle_map.get(uniffi_handle)
+        def make_call():
+            uniffi_args = (_UniffiFfiConverterTypeUnprovenTx.lift(unproven), _UniffiFfiConverterTypeProveTxConfig.lift(config), )
+            uniffi_method = uniffi_obj.prove_tx
+            return uniffi_method(*uniffi_args)
+        def handle_success(return_value):
+            uniffi_future_callback(
+                uniffi_callback_data,
+                _UniffiForeignFutureResultU64(
+                    _UniffiFfiConverterTypeProvenTx.lower(return_value),
+                    _UniffiRustCallStatus.default()
+                )
+            )
+
+        def handle_error(status_code, rust_buffer):
+            uniffi_future_callback(
+                uniffi_callback_data,
+                _UniffiForeignFutureResultU64(
+                    0,
+                    _UniffiRustCallStatus(status_code, rust_buffer),
+                )
+            )
+        _uniffi_trait_interface_call_async_with_error(
+            make_call,
+            uniffi_out_dropped_callback,
+            handle_success,
+            handle_error,
+            RuntimeError,
+            _UniffiFfiConverterTypeRuntimeError.lower,
+        )
+
+    @_UNIFFI_CALLBACK_INTERFACE_FREE_MOONPROOF_PROOF_PROVIDER_DELEGATE
+    def _uniffi_free(uniffi_handle):
+        _UniffiFfiConverterTypeProofProviderDelegate._handle_map.remove(uniffi_handle)
+
+    @_UNIFFI_CALLBACK_INTERFACE_CLONE_MOONPROOF_PROOF_PROVIDER_DELEGATE
+    def _uniffi_clone(uniffi_handle):
+        return _UniffiFfiConverterTypeProofProviderDelegate._handle_map.clone(uniffi_handle)
+
+    # Generate the FFI VTable.  This has a field for each callback interface method.
+    _uniffi_vtable = _UniffiVTableCallbackInterfaceMoonproofProofProviderDelegate(
+        _uniffi_free,
+        _uniffi_clone,
+        prove_tx,
+    )
+    # Send Rust a pointer to the VTable.  Note: this means we need to keep the struct alive forever,
+    # or else bad things will happen when Rust tries to access it.
+    _UniffiLib.uniffi_moonproof_ffi_fn_init_callback_vtable_proofproviderdelegate(ctypes.byref(_uniffi_vtable))
+
+class _UniffiFfiConverterTypeProofProviderDelegate:
+    _handle_map = _UniffiHandleMap()
+
+    @staticmethod
+    def lift(value: int):
+        if (value & 1) == 0:
+            # Rust-generated handle, construct a new class that uses the handle to implement the
+            # interface
+            return ProofProviderDelegateImpl._uniffi_make_instance(value)
+        else:
+            # Python-generated handle, get the object from the handle map
+            return _UniffiFfiConverterTypeProofProviderDelegate._handle_map.remove(value)
+
+    @staticmethod
+    def check_lower(value: ProofProviderDelegate):
+        if not isinstance(value, ProofProviderDelegate):
+            raise TypeError("Expected ProofProviderDelegate subclass, {} found".format(type(value).__name__))
+
+    @staticmethod
+    def lower(value: ProofProviderDelegate):
+         if isinstance(value, ProofProviderDelegateImpl):
+            # Rust-implementated object.  Clone the handle and return it
+            return value._uniffi_clone_handle()
+         else:
+            # Python-implementated object, generate a new vtable handle and return that.
+            return _UniffiFfiConverterTypeProofProviderDelegate._handle_map.insert(value)
+
+    @classmethod
+    def read(cls, buf: _UniffiRustBuffer):
+        ptr = buf.read_u64()
+        if ptr == 0:
+            raise InternalError("Raw handle value was null")
+        return cls.lift(ptr)
+
+    @classmethod
+    def write(cls, value: ProofProviderDelegate, buf: _UniffiRustBuffer):
+        buf.write_u64(cls.lower(value))
+
+
 class ProverProtocol(typing.Protocol):
     """
     High-level proof generator. Construction is fast — SRS files are
@@ -26464,6 +28805,716 @@ class _UniffiFfiConverterTypeProver:
 
     @classmethod
     def write(cls, value: Prover, buf: _UniffiRustBuffer):
+        buf.write_u64(cls.lower(value))
+
+class _UniffiFfiConverterOptionalTypeContractStateQueryAt(_UniffiConverterRustBuffer):
+    @classmethod
+    def check_lower(cls, value):
+        if value is not None:
+            _UniffiFfiConverterTypeContractStateQueryAt.check_lower(value)
+
+    @classmethod
+    def write(cls, value, buf):
+        if value is None:
+            buf.write_u8(0)
+            return
+
+        buf.write_u8(1)
+        _UniffiFfiConverterTypeContractStateQueryAt.write(value, buf)
+
+    @classmethod
+    def read(cls, buf):
+        flag = buf.read_u8()
+        if flag == 0:
+            return None
+        elif flag == 1:
+            return _UniffiFfiConverterTypeContractStateQueryAt.read(buf)
+        else:
+            raise InternalError("Unexpected flag byte for optional type")
+
+class _UniffiFfiConverterOptionalTypeContractStateBytes(_UniffiConverterRustBuffer):
+    @classmethod
+    def check_lower(cls, value):
+        if value is not None:
+            _UniffiFfiConverterTypeContractStateBytes.check_lower(value)
+
+    @classmethod
+    def write(cls, value, buf):
+        if value is None:
+            buf.write_u8(0)
+            return
+
+        buf.write_u8(1)
+        _UniffiFfiConverterTypeContractStateBytes.write(value, buf)
+
+    @classmethod
+    def read(cls, buf):
+        flag = buf.read_u8()
+        if flag == 0:
+            return None
+        elif flag == 1:
+            return _UniffiFfiConverterTypeContractStateBytes.read(buf)
+        else:
+            raise InternalError("Unexpected flag byte for optional type")
+
+class _UniffiFfiConverterOptionalTypeZSwapAndContractState(_UniffiConverterRustBuffer):
+    @classmethod
+    def check_lower(cls, value):
+        if value is not None:
+            _UniffiFfiConverterTypeZSwapAndContractState.check_lower(value)
+
+    @classmethod
+    def write(cls, value, buf):
+        if value is None:
+            buf.write_u8(0)
+            return
+
+        buf.write_u8(1)
+        _UniffiFfiConverterTypeZSwapAndContractState.write(value, buf)
+
+    @classmethod
+    def read(cls, buf):
+        flag = buf.read_u8()
+        if flag == 0:
+            return None
+        elif flag == 1:
+            return _UniffiFfiConverterTypeZSwapAndContractState.read(buf)
+        else:
+            raise InternalError("Unexpected flag byte for optional type")
+
+class _UniffiFfiConverterSequenceTypeUnshieldedBalance(_UniffiConverterRustBuffer):
+    @classmethod
+    def check_lower(cls, value):
+        for item in value:
+            _UniffiFfiConverterTypeUnshieldedBalance.check_lower(item)
+
+    @classmethod
+    def write(cls, value, buf):
+        items = len(value)
+        buf.write_i32(items)
+        for item in value:
+            _UniffiFfiConverterTypeUnshieldedBalance.write(item, buf)
+
+    @classmethod
+    def read(cls, buf):
+        count = buf.read_i32()
+        if count < 0:
+            raise InternalError("Unexpected negative sequence length")
+
+        return [
+            _UniffiFfiConverterTypeUnshieldedBalance.read(buf) for i in range(count)
+        ]
+
+class _UniffiFfiConverterOptionalSequenceTypeUnshieldedBalance(_UniffiConverterRustBuffer):
+    @classmethod
+    def check_lower(cls, value):
+        if value is not None:
+            _UniffiFfiConverterSequenceTypeUnshieldedBalance.check_lower(value)
+
+    @classmethod
+    def write(cls, value, buf):
+        if value is None:
+            buf.write_u8(0)
+            return
+
+        buf.write_u8(1)
+        _UniffiFfiConverterSequenceTypeUnshieldedBalance.write(value, buf)
+
+    @classmethod
+    def read(cls, buf):
+        flag = buf.read_u8()
+        if flag == 0:
+            return None
+        elif flag == 1:
+            return _UniffiFfiConverterSequenceTypeUnshieldedBalance.read(buf)
+        else:
+            raise InternalError("Unexpected flag byte for optional type")
+
+
+class PublicDataProviderDelegate():
+    """
+    Read-only chain queries + contract-event watch helpers. Hosts that
+    don't need a custom impl can use the built-in
+    [`crate::indexer::IndexerClient`] wrapped via
+    [`indexer_public_data_provider`].
+"""
+    
+    async def query_contract_state(self, address: ContractAddressBytes,at: typing.Optional[ContractStateQueryAt]) -> typing.Optional[ContractStateBytes]:
+        raise NotImplementedError
+    async def query_zswap_and_contract_state(self, address: ContractAddressBytes,at: typing.Optional[ContractStateQueryAt]) -> typing.Optional[ZSwapAndContractState]:
+        raise NotImplementedError
+    async def query_deploy_contract_state(self, address: ContractAddressBytes) -> typing.Optional[ContractStateBytes]:
+        raise NotImplementedError
+    async def query_unshielded_balances(self, address: ContractAddressBytes,at: typing.Optional[ContractStateQueryAt]) -> typing.Optional[typing.List[UnshieldedBalance]]:
+        raise NotImplementedError
+    async def watch_for_deploy_tx_data(self, address: ContractAddressBytes) -> FinalizedTxData:
+        raise NotImplementedError
+    async def watch_for_tx_data(self, tx_id: TransactionId) -> FinalizedTxData:
+        raise NotImplementedError
+    async def watch_for_contract_state(self, address: ContractAddressBytes) -> ContractStateBytes:
+        raise NotImplementedError
+    async def watch_for_unshielded_balances(self, address: ContractAddressBytes) -> typing.List[UnshieldedBalance]:
+        raise NotImplementedError
+
+class PublicDataProviderDelegateImpl(PublicDataProviderDelegate):
+    """
+    Read-only chain queries + contract-event watch helpers. Hosts that
+    don't need a custom impl can use the built-in
+    [`crate::indexer::IndexerClient`] wrapped via
+    [`indexer_public_data_provider`].
+"""
+    
+    _handle: ctypes.c_uint64
+    
+    def __init__(self, *args, **kwargs):
+        raise ValueError("This class has no default constructor")
+
+    def __del__(self):
+        # In case of partial initialization of instances.
+        handle = getattr(self, "_handle", None)
+        if handle is not None:
+            _uniffi_rust_call(_UniffiLib.uniffi_moonproof_ffi_fn_free_publicdataproviderdelegate, handle)
+
+    def _uniffi_clone_handle(self):
+        return _uniffi_rust_call(_UniffiLib.uniffi_moonproof_ffi_fn_clone_publicdataproviderdelegate, self._handle)
+
+    # Used by alternative constructors or any methods which return this type.
+    @classmethod
+    def _uniffi_make_instance(cls, handle):
+        # Lightly yucky way to bypass the usual __init__ logic
+        # and just create a new instance with the required handle.
+        inst = cls.__new__(cls)
+        inst._handle = handle
+        return inst
+    async def query_contract_state(self, address: ContractAddressBytes,at: typing.Optional[ContractStateQueryAt]) -> typing.Optional[ContractStateBytes]:
+        
+        _UniffiFfiConverterTypeContractAddressBytes.check_lower(address)
+
+        _UniffiFfiConverterOptionalTypeContractStateQueryAt.check_lower(at)
+        _uniffi_lowered_args = (
+            self._uniffi_clone_handle(),
+            _UniffiFfiConverterTypeContractAddressBytes.lower(address),
+            _UniffiFfiConverterOptionalTypeContractStateQueryAt.lower(at),
+        )
+        _uniffi_lift_return = _UniffiFfiConverterOptionalTypeContractStateBytes.lift
+        _uniffi_error_converter = _UniffiFfiConverterTypeRuntimeError
+        return await _uniffi_rust_call_async(
+            _UniffiLib.uniffi_moonproof_ffi_fn_method_publicdataproviderdelegate_query_contract_state(*_uniffi_lowered_args),
+            _UniffiLib.ffi_moonproof_ffi_rust_future_poll_rust_buffer,
+            _UniffiLib.ffi_moonproof_ffi_rust_future_complete_rust_buffer,
+            _UniffiLib.ffi_moonproof_ffi_rust_future_free_rust_buffer,
+            _uniffi_lift_return,
+            _uniffi_error_converter,
+        )
+    async def query_zswap_and_contract_state(self, address: ContractAddressBytes,at: typing.Optional[ContractStateQueryAt]) -> typing.Optional[ZSwapAndContractState]:
+        
+        _UniffiFfiConverterTypeContractAddressBytes.check_lower(address)
+
+        _UniffiFfiConverterOptionalTypeContractStateQueryAt.check_lower(at)
+        _uniffi_lowered_args = (
+            self._uniffi_clone_handle(),
+            _UniffiFfiConverterTypeContractAddressBytes.lower(address),
+            _UniffiFfiConverterOptionalTypeContractStateQueryAt.lower(at),
+        )
+        _uniffi_lift_return = _UniffiFfiConverterOptionalTypeZSwapAndContractState.lift
+        _uniffi_error_converter = _UniffiFfiConverterTypeRuntimeError
+        return await _uniffi_rust_call_async(
+            _UniffiLib.uniffi_moonproof_ffi_fn_method_publicdataproviderdelegate_query_zswap_and_contract_state(*_uniffi_lowered_args),
+            _UniffiLib.ffi_moonproof_ffi_rust_future_poll_rust_buffer,
+            _UniffiLib.ffi_moonproof_ffi_rust_future_complete_rust_buffer,
+            _UniffiLib.ffi_moonproof_ffi_rust_future_free_rust_buffer,
+            _uniffi_lift_return,
+            _uniffi_error_converter,
+        )
+    async def query_deploy_contract_state(self, address: ContractAddressBytes) -> typing.Optional[ContractStateBytes]:
+        
+        _UniffiFfiConverterTypeContractAddressBytes.check_lower(address)
+        _uniffi_lowered_args = (
+            self._uniffi_clone_handle(),
+            _UniffiFfiConverterTypeContractAddressBytes.lower(address),
+        )
+        _uniffi_lift_return = _UniffiFfiConverterOptionalTypeContractStateBytes.lift
+        _uniffi_error_converter = _UniffiFfiConverterTypeRuntimeError
+        return await _uniffi_rust_call_async(
+            _UniffiLib.uniffi_moonproof_ffi_fn_method_publicdataproviderdelegate_query_deploy_contract_state(*_uniffi_lowered_args),
+            _UniffiLib.ffi_moonproof_ffi_rust_future_poll_rust_buffer,
+            _UniffiLib.ffi_moonproof_ffi_rust_future_complete_rust_buffer,
+            _UniffiLib.ffi_moonproof_ffi_rust_future_free_rust_buffer,
+            _uniffi_lift_return,
+            _uniffi_error_converter,
+        )
+    async def query_unshielded_balances(self, address: ContractAddressBytes,at: typing.Optional[ContractStateQueryAt]) -> typing.Optional[typing.List[UnshieldedBalance]]:
+        
+        _UniffiFfiConverterTypeContractAddressBytes.check_lower(address)
+
+        _UniffiFfiConverterOptionalTypeContractStateQueryAt.check_lower(at)
+        _uniffi_lowered_args = (
+            self._uniffi_clone_handle(),
+            _UniffiFfiConverterTypeContractAddressBytes.lower(address),
+            _UniffiFfiConverterOptionalTypeContractStateQueryAt.lower(at),
+        )
+        _uniffi_lift_return = _UniffiFfiConverterOptionalSequenceTypeUnshieldedBalance.lift
+        _uniffi_error_converter = _UniffiFfiConverterTypeRuntimeError
+        return await _uniffi_rust_call_async(
+            _UniffiLib.uniffi_moonproof_ffi_fn_method_publicdataproviderdelegate_query_unshielded_balances(*_uniffi_lowered_args),
+            _UniffiLib.ffi_moonproof_ffi_rust_future_poll_rust_buffer,
+            _UniffiLib.ffi_moonproof_ffi_rust_future_complete_rust_buffer,
+            _UniffiLib.ffi_moonproof_ffi_rust_future_free_rust_buffer,
+            _uniffi_lift_return,
+            _uniffi_error_converter,
+        )
+    async def watch_for_deploy_tx_data(self, address: ContractAddressBytes) -> FinalizedTxData:
+        
+        _UniffiFfiConverterTypeContractAddressBytes.check_lower(address)
+        _uniffi_lowered_args = (
+            self._uniffi_clone_handle(),
+            _UniffiFfiConverterTypeContractAddressBytes.lower(address),
+        )
+        _uniffi_lift_return = _UniffiFfiConverterTypeFinalizedTxData.lift
+        _uniffi_error_converter = _UniffiFfiConverterTypeRuntimeError
+        return await _uniffi_rust_call_async(
+            _UniffiLib.uniffi_moonproof_ffi_fn_method_publicdataproviderdelegate_watch_for_deploy_tx_data(*_uniffi_lowered_args),
+            _UniffiLib.ffi_moonproof_ffi_rust_future_poll_rust_buffer,
+            _UniffiLib.ffi_moonproof_ffi_rust_future_complete_rust_buffer,
+            _UniffiLib.ffi_moonproof_ffi_rust_future_free_rust_buffer,
+            _uniffi_lift_return,
+            _uniffi_error_converter,
+        )
+    async def watch_for_tx_data(self, tx_id: TransactionId) -> FinalizedTxData:
+        
+        _UniffiFfiConverterTypeTransactionId.check_lower(tx_id)
+        _uniffi_lowered_args = (
+            self._uniffi_clone_handle(),
+            _UniffiFfiConverterTypeTransactionId.lower(tx_id),
+        )
+        _uniffi_lift_return = _UniffiFfiConverterTypeFinalizedTxData.lift
+        _uniffi_error_converter = _UniffiFfiConverterTypeRuntimeError
+        return await _uniffi_rust_call_async(
+            _UniffiLib.uniffi_moonproof_ffi_fn_method_publicdataproviderdelegate_watch_for_tx_data(*_uniffi_lowered_args),
+            _UniffiLib.ffi_moonproof_ffi_rust_future_poll_rust_buffer,
+            _UniffiLib.ffi_moonproof_ffi_rust_future_complete_rust_buffer,
+            _UniffiLib.ffi_moonproof_ffi_rust_future_free_rust_buffer,
+            _uniffi_lift_return,
+            _uniffi_error_converter,
+        )
+    async def watch_for_contract_state(self, address: ContractAddressBytes) -> ContractStateBytes:
+        
+        _UniffiFfiConverterTypeContractAddressBytes.check_lower(address)
+        _uniffi_lowered_args = (
+            self._uniffi_clone_handle(),
+            _UniffiFfiConverterTypeContractAddressBytes.lower(address),
+        )
+        _uniffi_lift_return = _UniffiFfiConverterTypeContractStateBytes.lift
+        _uniffi_error_converter = _UniffiFfiConverterTypeRuntimeError
+        return await _uniffi_rust_call_async(
+            _UniffiLib.uniffi_moonproof_ffi_fn_method_publicdataproviderdelegate_watch_for_contract_state(*_uniffi_lowered_args),
+            _UniffiLib.ffi_moonproof_ffi_rust_future_poll_rust_buffer,
+            _UniffiLib.ffi_moonproof_ffi_rust_future_complete_rust_buffer,
+            _UniffiLib.ffi_moonproof_ffi_rust_future_free_rust_buffer,
+            _uniffi_lift_return,
+            _uniffi_error_converter,
+        )
+    async def watch_for_unshielded_balances(self, address: ContractAddressBytes) -> typing.List[UnshieldedBalance]:
+        
+        _UniffiFfiConverterTypeContractAddressBytes.check_lower(address)
+        _uniffi_lowered_args = (
+            self._uniffi_clone_handle(),
+            _UniffiFfiConverterTypeContractAddressBytes.lower(address),
+        )
+        _uniffi_lift_return = _UniffiFfiConverterSequenceTypeUnshieldedBalance.lift
+        _uniffi_error_converter = _UniffiFfiConverterTypeRuntimeError
+        return await _uniffi_rust_call_async(
+            _UniffiLib.uniffi_moonproof_ffi_fn_method_publicdataproviderdelegate_watch_for_unshielded_balances(*_uniffi_lowered_args),
+            _UniffiLib.ffi_moonproof_ffi_rust_future_poll_rust_buffer,
+            _UniffiLib.ffi_moonproof_ffi_rust_future_complete_rust_buffer,
+            _UniffiLib.ffi_moonproof_ffi_rust_future_free_rust_buffer,
+            _uniffi_lift_return,
+            _uniffi_error_converter,
+        )
+
+
+
+
+# Put all the bits inside a class to keep the top-level namespace clean
+class _UniffiTraitImplPublicDataProviderDelegateImpl:
+    # For each method, generate a callback function to pass to Rust
+
+    @_UNIFFI_CALLBACK_INTERFACE_MOONPROOF_PUBLIC_DATA_PROVIDER_DELEGATE_METHOD0
+    def query_contract_state(
+            uniffi_handle,
+            address,
+            at,
+            uniffi_future_callback,
+            uniffi_callback_data,
+            uniffi_out_dropped_callback,
+        ):
+        uniffi_obj = _UniffiFfiConverterTypePublicDataProviderDelegate._handle_map.get(uniffi_handle)
+        def make_call():
+            uniffi_args = (_UniffiFfiConverterTypeContractAddressBytes.lift(address), _UniffiFfiConverterOptionalTypeContractStateQueryAt.lift(at), )
+            uniffi_method = uniffi_obj.query_contract_state
+            return uniffi_method(*uniffi_args)
+        def handle_success(return_value):
+            uniffi_future_callback(
+                uniffi_callback_data,
+                _UniffiForeignFutureResultRustBuffer(
+                    _UniffiFfiConverterOptionalTypeContractStateBytes.lower(return_value),
+                    _UniffiRustCallStatus.default()
+                )
+            )
+
+        def handle_error(status_code, rust_buffer):
+            uniffi_future_callback(
+                uniffi_callback_data,
+                _UniffiForeignFutureResultRustBuffer(
+                    _UniffiRustBuffer.default(),
+                    _UniffiRustCallStatus(status_code, rust_buffer),
+                )
+            )
+        _uniffi_trait_interface_call_async_with_error(
+            make_call,
+            uniffi_out_dropped_callback,
+            handle_success,
+            handle_error,
+            RuntimeError,
+            _UniffiFfiConverterTypeRuntimeError.lower,
+        )
+
+    @_UNIFFI_CALLBACK_INTERFACE_MOONPROOF_PUBLIC_DATA_PROVIDER_DELEGATE_METHOD1
+    def query_zswap_and_contract_state(
+            uniffi_handle,
+            address,
+            at,
+            uniffi_future_callback,
+            uniffi_callback_data,
+            uniffi_out_dropped_callback,
+        ):
+        uniffi_obj = _UniffiFfiConverterTypePublicDataProviderDelegate._handle_map.get(uniffi_handle)
+        def make_call():
+            uniffi_args = (_UniffiFfiConverterTypeContractAddressBytes.lift(address), _UniffiFfiConverterOptionalTypeContractStateQueryAt.lift(at), )
+            uniffi_method = uniffi_obj.query_zswap_and_contract_state
+            return uniffi_method(*uniffi_args)
+        def handle_success(return_value):
+            uniffi_future_callback(
+                uniffi_callback_data,
+                _UniffiForeignFutureResultRustBuffer(
+                    _UniffiFfiConverterOptionalTypeZSwapAndContractState.lower(return_value),
+                    _UniffiRustCallStatus.default()
+                )
+            )
+
+        def handle_error(status_code, rust_buffer):
+            uniffi_future_callback(
+                uniffi_callback_data,
+                _UniffiForeignFutureResultRustBuffer(
+                    _UniffiRustBuffer.default(),
+                    _UniffiRustCallStatus(status_code, rust_buffer),
+                )
+            )
+        _uniffi_trait_interface_call_async_with_error(
+            make_call,
+            uniffi_out_dropped_callback,
+            handle_success,
+            handle_error,
+            RuntimeError,
+            _UniffiFfiConverterTypeRuntimeError.lower,
+        )
+
+    @_UNIFFI_CALLBACK_INTERFACE_MOONPROOF_PUBLIC_DATA_PROVIDER_DELEGATE_METHOD2
+    def query_deploy_contract_state(
+            uniffi_handle,
+            address,
+            uniffi_future_callback,
+            uniffi_callback_data,
+            uniffi_out_dropped_callback,
+        ):
+        uniffi_obj = _UniffiFfiConverterTypePublicDataProviderDelegate._handle_map.get(uniffi_handle)
+        def make_call():
+            uniffi_args = (_UniffiFfiConverterTypeContractAddressBytes.lift(address), )
+            uniffi_method = uniffi_obj.query_deploy_contract_state
+            return uniffi_method(*uniffi_args)
+        def handle_success(return_value):
+            uniffi_future_callback(
+                uniffi_callback_data,
+                _UniffiForeignFutureResultRustBuffer(
+                    _UniffiFfiConverterOptionalTypeContractStateBytes.lower(return_value),
+                    _UniffiRustCallStatus.default()
+                )
+            )
+
+        def handle_error(status_code, rust_buffer):
+            uniffi_future_callback(
+                uniffi_callback_data,
+                _UniffiForeignFutureResultRustBuffer(
+                    _UniffiRustBuffer.default(),
+                    _UniffiRustCallStatus(status_code, rust_buffer),
+                )
+            )
+        _uniffi_trait_interface_call_async_with_error(
+            make_call,
+            uniffi_out_dropped_callback,
+            handle_success,
+            handle_error,
+            RuntimeError,
+            _UniffiFfiConverterTypeRuntimeError.lower,
+        )
+
+    @_UNIFFI_CALLBACK_INTERFACE_MOONPROOF_PUBLIC_DATA_PROVIDER_DELEGATE_METHOD3
+    def query_unshielded_balances(
+            uniffi_handle,
+            address,
+            at,
+            uniffi_future_callback,
+            uniffi_callback_data,
+            uniffi_out_dropped_callback,
+        ):
+        uniffi_obj = _UniffiFfiConverterTypePublicDataProviderDelegate._handle_map.get(uniffi_handle)
+        def make_call():
+            uniffi_args = (_UniffiFfiConverterTypeContractAddressBytes.lift(address), _UniffiFfiConverterOptionalTypeContractStateQueryAt.lift(at), )
+            uniffi_method = uniffi_obj.query_unshielded_balances
+            return uniffi_method(*uniffi_args)
+        def handle_success(return_value):
+            uniffi_future_callback(
+                uniffi_callback_data,
+                _UniffiForeignFutureResultRustBuffer(
+                    _UniffiFfiConverterOptionalSequenceTypeUnshieldedBalance.lower(return_value),
+                    _UniffiRustCallStatus.default()
+                )
+            )
+
+        def handle_error(status_code, rust_buffer):
+            uniffi_future_callback(
+                uniffi_callback_data,
+                _UniffiForeignFutureResultRustBuffer(
+                    _UniffiRustBuffer.default(),
+                    _UniffiRustCallStatus(status_code, rust_buffer),
+                )
+            )
+        _uniffi_trait_interface_call_async_with_error(
+            make_call,
+            uniffi_out_dropped_callback,
+            handle_success,
+            handle_error,
+            RuntimeError,
+            _UniffiFfiConverterTypeRuntimeError.lower,
+        )
+
+    @_UNIFFI_CALLBACK_INTERFACE_MOONPROOF_PUBLIC_DATA_PROVIDER_DELEGATE_METHOD4
+    def watch_for_deploy_tx_data(
+            uniffi_handle,
+            address,
+            uniffi_future_callback,
+            uniffi_callback_data,
+            uniffi_out_dropped_callback,
+        ):
+        uniffi_obj = _UniffiFfiConverterTypePublicDataProviderDelegate._handle_map.get(uniffi_handle)
+        def make_call():
+            uniffi_args = (_UniffiFfiConverterTypeContractAddressBytes.lift(address), )
+            uniffi_method = uniffi_obj.watch_for_deploy_tx_data
+            return uniffi_method(*uniffi_args)
+        def handle_success(return_value):
+            uniffi_future_callback(
+                uniffi_callback_data,
+                _UniffiForeignFutureResultRustBuffer(
+                    _UniffiFfiConverterTypeFinalizedTxData.lower(return_value),
+                    _UniffiRustCallStatus.default()
+                )
+            )
+
+        def handle_error(status_code, rust_buffer):
+            uniffi_future_callback(
+                uniffi_callback_data,
+                _UniffiForeignFutureResultRustBuffer(
+                    _UniffiRustBuffer.default(),
+                    _UniffiRustCallStatus(status_code, rust_buffer),
+                )
+            )
+        _uniffi_trait_interface_call_async_with_error(
+            make_call,
+            uniffi_out_dropped_callback,
+            handle_success,
+            handle_error,
+            RuntimeError,
+            _UniffiFfiConverterTypeRuntimeError.lower,
+        )
+
+    @_UNIFFI_CALLBACK_INTERFACE_MOONPROOF_PUBLIC_DATA_PROVIDER_DELEGATE_METHOD5
+    def watch_for_tx_data(
+            uniffi_handle,
+            tx_id,
+            uniffi_future_callback,
+            uniffi_callback_data,
+            uniffi_out_dropped_callback,
+        ):
+        uniffi_obj = _UniffiFfiConverterTypePublicDataProviderDelegate._handle_map.get(uniffi_handle)
+        def make_call():
+            uniffi_args = (_UniffiFfiConverterTypeTransactionId.lift(tx_id), )
+            uniffi_method = uniffi_obj.watch_for_tx_data
+            return uniffi_method(*uniffi_args)
+        def handle_success(return_value):
+            uniffi_future_callback(
+                uniffi_callback_data,
+                _UniffiForeignFutureResultRustBuffer(
+                    _UniffiFfiConverterTypeFinalizedTxData.lower(return_value),
+                    _UniffiRustCallStatus.default()
+                )
+            )
+
+        def handle_error(status_code, rust_buffer):
+            uniffi_future_callback(
+                uniffi_callback_data,
+                _UniffiForeignFutureResultRustBuffer(
+                    _UniffiRustBuffer.default(),
+                    _UniffiRustCallStatus(status_code, rust_buffer),
+                )
+            )
+        _uniffi_trait_interface_call_async_with_error(
+            make_call,
+            uniffi_out_dropped_callback,
+            handle_success,
+            handle_error,
+            RuntimeError,
+            _UniffiFfiConverterTypeRuntimeError.lower,
+        )
+
+    @_UNIFFI_CALLBACK_INTERFACE_MOONPROOF_PUBLIC_DATA_PROVIDER_DELEGATE_METHOD6
+    def watch_for_contract_state(
+            uniffi_handle,
+            address,
+            uniffi_future_callback,
+            uniffi_callback_data,
+            uniffi_out_dropped_callback,
+        ):
+        uniffi_obj = _UniffiFfiConverterTypePublicDataProviderDelegate._handle_map.get(uniffi_handle)
+        def make_call():
+            uniffi_args = (_UniffiFfiConverterTypeContractAddressBytes.lift(address), )
+            uniffi_method = uniffi_obj.watch_for_contract_state
+            return uniffi_method(*uniffi_args)
+        def handle_success(return_value):
+            uniffi_future_callback(
+                uniffi_callback_data,
+                _UniffiForeignFutureResultRustBuffer(
+                    _UniffiFfiConverterTypeContractStateBytes.lower(return_value),
+                    _UniffiRustCallStatus.default()
+                )
+            )
+
+        def handle_error(status_code, rust_buffer):
+            uniffi_future_callback(
+                uniffi_callback_data,
+                _UniffiForeignFutureResultRustBuffer(
+                    _UniffiRustBuffer.default(),
+                    _UniffiRustCallStatus(status_code, rust_buffer),
+                )
+            )
+        _uniffi_trait_interface_call_async_with_error(
+            make_call,
+            uniffi_out_dropped_callback,
+            handle_success,
+            handle_error,
+            RuntimeError,
+            _UniffiFfiConverterTypeRuntimeError.lower,
+        )
+
+    @_UNIFFI_CALLBACK_INTERFACE_MOONPROOF_PUBLIC_DATA_PROVIDER_DELEGATE_METHOD7
+    def watch_for_unshielded_balances(
+            uniffi_handle,
+            address,
+            uniffi_future_callback,
+            uniffi_callback_data,
+            uniffi_out_dropped_callback,
+        ):
+        uniffi_obj = _UniffiFfiConverterTypePublicDataProviderDelegate._handle_map.get(uniffi_handle)
+        def make_call():
+            uniffi_args = (_UniffiFfiConverterTypeContractAddressBytes.lift(address), )
+            uniffi_method = uniffi_obj.watch_for_unshielded_balances
+            return uniffi_method(*uniffi_args)
+        def handle_success(return_value):
+            uniffi_future_callback(
+                uniffi_callback_data,
+                _UniffiForeignFutureResultRustBuffer(
+                    _UniffiFfiConverterSequenceTypeUnshieldedBalance.lower(return_value),
+                    _UniffiRustCallStatus.default()
+                )
+            )
+
+        def handle_error(status_code, rust_buffer):
+            uniffi_future_callback(
+                uniffi_callback_data,
+                _UniffiForeignFutureResultRustBuffer(
+                    _UniffiRustBuffer.default(),
+                    _UniffiRustCallStatus(status_code, rust_buffer),
+                )
+            )
+        _uniffi_trait_interface_call_async_with_error(
+            make_call,
+            uniffi_out_dropped_callback,
+            handle_success,
+            handle_error,
+            RuntimeError,
+            _UniffiFfiConverterTypeRuntimeError.lower,
+        )
+
+    @_UNIFFI_CALLBACK_INTERFACE_FREE_MOONPROOF_PUBLIC_DATA_PROVIDER_DELEGATE
+    def _uniffi_free(uniffi_handle):
+        _UniffiFfiConverterTypePublicDataProviderDelegate._handle_map.remove(uniffi_handle)
+
+    @_UNIFFI_CALLBACK_INTERFACE_CLONE_MOONPROOF_PUBLIC_DATA_PROVIDER_DELEGATE
+    def _uniffi_clone(uniffi_handle):
+        return _UniffiFfiConverterTypePublicDataProviderDelegate._handle_map.clone(uniffi_handle)
+
+    # Generate the FFI VTable.  This has a field for each callback interface method.
+    _uniffi_vtable = _UniffiVTableCallbackInterfaceMoonproofPublicDataProviderDelegate(
+        _uniffi_free,
+        _uniffi_clone,
+        query_contract_state,
+        query_zswap_and_contract_state,
+        query_deploy_contract_state,
+        query_unshielded_balances,
+        watch_for_deploy_tx_data,
+        watch_for_tx_data,
+        watch_for_contract_state,
+        watch_for_unshielded_balances,
+    )
+    # Send Rust a pointer to the VTable.  Note: this means we need to keep the struct alive forever,
+    # or else bad things will happen when Rust tries to access it.
+    _UniffiLib.uniffi_moonproof_ffi_fn_init_callback_vtable_publicdataproviderdelegate(ctypes.byref(_uniffi_vtable))
+
+class _UniffiFfiConverterTypePublicDataProviderDelegate:
+    _handle_map = _UniffiHandleMap()
+
+    @staticmethod
+    def lift(value: int):
+        if (value & 1) == 0:
+            # Rust-generated handle, construct a new class that uses the handle to implement the
+            # interface
+            return PublicDataProviderDelegateImpl._uniffi_make_instance(value)
+        else:
+            # Python-generated handle, get the object from the handle map
+            return _UniffiFfiConverterTypePublicDataProviderDelegate._handle_map.remove(value)
+
+    @staticmethod
+    def check_lower(value: PublicDataProviderDelegate):
+        if not isinstance(value, PublicDataProviderDelegate):
+            raise TypeError("Expected PublicDataProviderDelegate subclass, {} found".format(type(value).__name__))
+
+    @staticmethod
+    def lower(value: PublicDataProviderDelegate):
+         if isinstance(value, PublicDataProviderDelegateImpl):
+            # Rust-implementated object.  Clone the handle and return it
+            return value._uniffi_clone_handle()
+         else:
+            # Python-implementated object, generate a new vtable handle and return that.
+            return _UniffiFfiConverterTypePublicDataProviderDelegate._handle_map.insert(value)
+
+    @classmethod
+    def read(cls, buf: _UniffiRustBuffer):
+        ptr = buf.read_u64()
+        if ptr == 0:
+            raise InternalError("Raw handle value was null")
+        return cls.lift(ptr)
+
+    @classmethod
+    def write(cls, value: PublicDataProviderDelegate, buf: _UniffiRustBuffer):
         buf.write_u64(cls.lower(value))
 
 class _UniffiFfiConverterSequenceTypeCircuitSignature(_UniffiConverterRustBuffer):
@@ -27070,165 +30121,6 @@ class _UniffiFfiConverterTypeRuntimeIrHandle:
         buf.write_u64(cls.lower(value))
 
 
-class SecretBytesProtocol(typing.Protocol):
-    """
-    A secret byte buffer that crosses FFI as an opaque handle.
-
-    Hosts receive an `Arc<SecretBytes>` (typed as the corresponding
-    host-language opaque class). The `expose()` method materializes a
-    host-language byte array; the original buffer zeroizes when the last
-    `Arc` drops.
-"""
-    
-    def expose(self, ) -> bytes:
-        """
-        Read the wrapped bytes. Hosts MUST NOT retain the returned slice
-        past the immediate call — the Rust-side buffer zeroizes when the
-        last `Arc<Self>` drops.
-"""
-        raise NotImplementedError
-    def is_empty(self, ) -> bool:
-        """
-        `true` if the wrapped buffer is empty.
-"""
-        raise NotImplementedError
-    def len(self, ) -> int:
-        """
-        Length of the wrapped buffer.
-"""
-        raise NotImplementedError
-
-class SecretBytes(SecretBytesProtocol):
-    """
-    A secret byte buffer that crosses FFI as an opaque handle.
-
-    Hosts receive an `Arc<SecretBytes>` (typed as the corresponding
-    host-language opaque class). The `expose()` method materializes a
-    host-language byte array; the original buffer zeroizes when the last
-    `Arc` drops.
-"""
-    
-    _handle: ctypes.c_uint64
-    @classmethod
-    def from_plaintext(cls, plaintext: bytes) -> SecretBytes:
-        """
-        Build a handle from already-host-visible plaintext bytes. Test
-        harnesses and demos use this; production hosts typically only
-        receive `SecretBytes` as a callback argument from Rust and never
-        construct one directly.
-"""
-        
-        _UniffiFfiConverterBytes.check_lower(plaintext)
-        _uniffi_lowered_args = (
-            _UniffiFfiConverterBytes.lower(plaintext),
-        )
-        _uniffi_lift_return = _UniffiFfiConverterTypeSecretBytes.lift
-        _uniffi_error_converter = None
-        _uniffi_ffi_result = _uniffi_rust_call_with_error(
-            _uniffi_error_converter,
-            _UniffiLib.uniffi_moonproof_ffi_fn_constructor_secretbytes_from_plaintext,
-            *_uniffi_lowered_args,
-        )
-        return cls._uniffi_make_instance(_uniffi_ffi_result)
-    
-    def __init__(self, *args, **kwargs):
-        raise ValueError("This class has no default constructor")
-
-    def __del__(self):
-        # In case of partial initialization of instances.
-        handle = getattr(self, "_handle", None)
-        if handle is not None:
-            _uniffi_rust_call(_UniffiLib.uniffi_moonproof_ffi_fn_free_secretbytes, handle)
-
-    def _uniffi_clone_handle(self):
-        return _uniffi_rust_call(_UniffiLib.uniffi_moonproof_ffi_fn_clone_secretbytes, self._handle)
-
-    # Used by alternative constructors or any methods which return this type.
-    @classmethod
-    def _uniffi_make_instance(cls, handle):
-        # Lightly yucky way to bypass the usual __init__ logic
-        # and just create a new instance with the required handle.
-        inst = cls.__new__(cls)
-        inst._handle = handle
-        return inst
-    def expose(self, ) -> bytes:
-        """
-        Read the wrapped bytes. Hosts MUST NOT retain the returned slice
-        past the immediate call — the Rust-side buffer zeroizes when the
-        last `Arc<Self>` drops.
-"""
-        _uniffi_lowered_args = (
-            self._uniffi_clone_handle(),
-        )
-        _uniffi_lift_return = _UniffiFfiConverterBytes.lift
-        _uniffi_error_converter = None
-        _uniffi_ffi_result = _uniffi_rust_call_with_error(
-            _uniffi_error_converter,
-            _UniffiLib.uniffi_moonproof_ffi_fn_method_secretbytes_expose,
-            *_uniffi_lowered_args,
-        )
-        return _uniffi_lift_return(_uniffi_ffi_result)
-    def is_empty(self, ) -> bool:
-        """
-        `true` if the wrapped buffer is empty.
-"""
-        _uniffi_lowered_args = (
-            self._uniffi_clone_handle(),
-        )
-        _uniffi_lift_return = _UniffiFfiConverterBoolean.lift
-        _uniffi_error_converter = None
-        _uniffi_ffi_result = _uniffi_rust_call_with_error(
-            _uniffi_error_converter,
-            _UniffiLib.uniffi_moonproof_ffi_fn_method_secretbytes_is_empty,
-            *_uniffi_lowered_args,
-        )
-        return _uniffi_lift_return(_uniffi_ffi_result)
-    def len(self, ) -> int:
-        """
-        Length of the wrapped buffer.
-"""
-        _uniffi_lowered_args = (
-            self._uniffi_clone_handle(),
-        )
-        _uniffi_lift_return = _UniffiFfiConverterUInt32.lift
-        _uniffi_error_converter = None
-        _uniffi_ffi_result = _uniffi_rust_call_with_error(
-            _uniffi_error_converter,
-            _UniffiLib.uniffi_moonproof_ffi_fn_method_secretbytes_len,
-            *_uniffi_lowered_args,
-        )
-        return _uniffi_lift_return(_uniffi_ffi_result)
-
-
-
-
-
-class _UniffiFfiConverterTypeSecretBytes:
-    @staticmethod
-    def lift(value: int) -> SecretBytes:
-        return SecretBytes._uniffi_make_instance(value)
-
-    @staticmethod
-    def check_lower(value: SecretBytes):
-        if not isinstance(value, SecretBytes):
-            raise TypeError("Expected SecretBytes instance, {} found".format(type(value).__name__))
-
-    @staticmethod
-    def lower(value: SecretBytes) -> ctypes.c_uint64:
-        return value._uniffi_clone_handle()
-
-    @classmethod
-    def read(cls, buf: _UniffiRustBuffer) -> SecretBytes:
-        ptr = buf.read_u64()
-        if ptr == 0:
-            raise InternalError("Raw handle value was null")
-        return cls.lift(ptr)
-
-    @classmethod
-    def write(cls, value: SecretBytes, buf: _UniffiRustBuffer):
-        buf.write_u64(cls.lower(value))
-
-
 class ShieldedEncryptionSecretKeyProtocol(typing.Protocol):
     
     def encode(self, network: NetworkId) -> MidnightBech32m:
@@ -27693,6 +30585,161 @@ class _UniffiFfiConverterTypeShieldedTxStream:
 
     @classmethod
     def write(cls, value: ShieldedTxStream, buf: _UniffiRustBuffer):
+        buf.write_u64(cls.lower(value))
+
+
+class SigningProvider():
+    """
+    Host-implemented signing trait.
+
+    `Send + Sync` is **load-bearing** per RFC 0001 §"Schnorr nonce-reuse
+    defense" — the proc-macro callback-interface codegen requires the
+    bound and there is no opt-out.
+"""
+    
+    def sign(self, payload: SecretBytes) -> bytes:
+        """
+        Sign `payload` and return the signature. The payload is delivered
+        as an opaque `SecretBytes` handle; hosts call `.expose()` to read
+        the bytes for the duration of the signing call only.
+"""
+        raise NotImplementedError
+
+class SigningProviderImpl(SigningProvider):
+    """
+    Host-implemented signing trait.
+
+    `Send + Sync` is **load-bearing** per RFC 0001 §"Schnorr nonce-reuse
+    defense" — the proc-macro callback-interface codegen requires the
+    bound and there is no opt-out.
+"""
+    
+    _handle: ctypes.c_uint64
+    
+    def __init__(self, *args, **kwargs):
+        raise ValueError("This class has no default constructor")
+
+    def __del__(self):
+        # In case of partial initialization of instances.
+        handle = getattr(self, "_handle", None)
+        if handle is not None:
+            _uniffi_rust_call(_UniffiLib.uniffi_moonproof_ffi_fn_free_signingprovider, handle)
+
+    def _uniffi_clone_handle(self):
+        return _uniffi_rust_call(_UniffiLib.uniffi_moonproof_ffi_fn_clone_signingprovider, self._handle)
+
+    # Used by alternative constructors or any methods which return this type.
+    @classmethod
+    def _uniffi_make_instance(cls, handle):
+        # Lightly yucky way to bypass the usual __init__ logic
+        # and just create a new instance with the required handle.
+        inst = cls.__new__(cls)
+        inst._handle = handle
+        return inst
+    def sign(self, payload: SecretBytes) -> bytes:
+        """
+        Sign `payload` and return the signature. The payload is delivered
+        as an opaque `SecretBytes` handle; hosts call `.expose()` to read
+        the bytes for the duration of the signing call only.
+"""
+        
+        _UniffiFfiConverterTypeSecretBytes.check_lower(payload)
+        _uniffi_lowered_args = (
+            self._uniffi_clone_handle(),
+            _UniffiFfiConverterTypeSecretBytes.lower(payload),
+        )
+        _uniffi_lift_return = _UniffiFfiConverterBytes.lift
+        _uniffi_error_converter = _UniffiFfiConverterTypeSigningError
+        _uniffi_ffi_result = _uniffi_rust_call_with_error(
+            _uniffi_error_converter,
+            _UniffiLib.uniffi_moonproof_ffi_fn_method_signingprovider_sign,
+            *_uniffi_lowered_args,
+        )
+        return _uniffi_lift_return(_uniffi_ffi_result)
+
+
+
+
+# Put all the bits inside a class to keep the top-level namespace clean
+class _UniffiTraitImplSigningProviderImpl:
+    # For each method, generate a callback function to pass to Rust
+
+    @_UNIFFI_CALLBACK_INTERFACE_MOONPROOF_SIGNING_PROVIDER_METHOD0
+    def sign(
+            uniffi_handle,
+            payload,
+            uniffi_out_return,
+            uniffi_call_status_ptr,
+        ):
+        uniffi_obj = _UniffiFfiConverterTypeSigningProvider._handle_map.get(uniffi_handle)
+        def make_call():
+            uniffi_args = (_UniffiFfiConverterTypeSecretBytes.lift(payload), )
+            uniffi_method = uniffi_obj.sign
+            return uniffi_method(*uniffi_args)
+        def write_return_value(v):
+            uniffi_out_return[0] = _UniffiFfiConverterBytes.lower(v)
+        _uniffi_trait_interface_call_with_error(
+                uniffi_call_status_ptr.contents,
+                make_call,
+                write_return_value,
+                SigningError,
+                _UniffiFfiConverterTypeSigningError.lower,
+        )
+
+    @_UNIFFI_CALLBACK_INTERFACE_FREE_MOONPROOF_SIGNING_PROVIDER
+    def _uniffi_free(uniffi_handle):
+        _UniffiFfiConverterTypeSigningProvider._handle_map.remove(uniffi_handle)
+
+    @_UNIFFI_CALLBACK_INTERFACE_CLONE_MOONPROOF_SIGNING_PROVIDER
+    def _uniffi_clone(uniffi_handle):
+        return _UniffiFfiConverterTypeSigningProvider._handle_map.clone(uniffi_handle)
+
+    # Generate the FFI VTable.  This has a field for each callback interface method.
+    _uniffi_vtable = _UniffiVTableCallbackInterfaceMoonproofSigningProvider(
+        _uniffi_free,
+        _uniffi_clone,
+        sign,
+    )
+    # Send Rust a pointer to the VTable.  Note: this means we need to keep the struct alive forever,
+    # or else bad things will happen when Rust tries to access it.
+    _UniffiLib.uniffi_moonproof_ffi_fn_init_callback_vtable_signingprovider(ctypes.byref(_uniffi_vtable))
+
+class _UniffiFfiConverterTypeSigningProvider:
+    _handle_map = _UniffiHandleMap()
+
+    @staticmethod
+    def lift(value: int):
+        if (value & 1) == 0:
+            # Rust-generated handle, construct a new class that uses the handle to implement the
+            # interface
+            return SigningProviderImpl._uniffi_make_instance(value)
+        else:
+            # Python-generated handle, get the object from the handle map
+            return _UniffiFfiConverterTypeSigningProvider._handle_map.remove(value)
+
+    @staticmethod
+    def check_lower(value: SigningProvider):
+        if not isinstance(value, SigningProvider):
+            raise TypeError("Expected SigningProvider subclass, {} found".format(type(value).__name__))
+
+    @staticmethod
+    def lower(value: SigningProvider):
+         if isinstance(value, SigningProviderImpl):
+            # Rust-implementated object.  Clone the handle and return it
+            return value._uniffi_clone_handle()
+         else:
+            # Python-implementated object, generate a new vtable handle and return that.
+            return _UniffiFfiConverterTypeSigningProvider._handle_map.insert(value)
+
+    @classmethod
+    def read(cls, buf: _UniffiRustBuffer):
+        ptr = buf.read_u64()
+        if ptr == 0:
+            raise InternalError("Raw handle value was null")
+        return cls.lift(ptr)
+
+    @classmethod
+    def write(cls, value: SigningProvider, buf: _UniffiRustBuffer):
         buf.write_u64(cls.lower(value))
 
 class _UniffiFfiConverterSequenceTypeAtomBuffer(_UniffiConverterRustBuffer):
@@ -28875,6 +31922,282 @@ class _UniffiFfiConverterTypeWallet:
         buf.write_u64(cls.lower(value))
 
 
+class WalletProviderDelegate():
+    """
+    Balances a proven, not-yet-sealed transaction (attaches dust /
+    zswap fee coins) and exposes the caller's Zswap public keys. The
+    host receives an opaque [`ProvenTx`] handle and returns an opaque
+    [`FinalizedTx`] handle.
+"""
+    
+    async def balance_tx(self, proven: ProvenTx,ttl_ms: typing.Optional[int]) -> FinalizedTx:
+        raise NotImplementedError
+    async def coin_public_key(self, ) -> CoinPublicKey:
+        raise NotImplementedError
+    async def encryption_public_key(self, ) -> EncPublicKey:
+        raise NotImplementedError
+
+class WalletProviderDelegateImpl(WalletProviderDelegate):
+    """
+    Balances a proven, not-yet-sealed transaction (attaches dust /
+    zswap fee coins) and exposes the caller's Zswap public keys. The
+    host receives an opaque [`ProvenTx`] handle and returns an opaque
+    [`FinalizedTx`] handle.
+"""
+    
+    _handle: ctypes.c_uint64
+    
+    def __init__(self, *args, **kwargs):
+        raise ValueError("This class has no default constructor")
+
+    def __del__(self):
+        # In case of partial initialization of instances.
+        handle = getattr(self, "_handle", None)
+        if handle is not None:
+            _uniffi_rust_call(_UniffiLib.uniffi_moonproof_ffi_fn_free_walletproviderdelegate, handle)
+
+    def _uniffi_clone_handle(self):
+        return _uniffi_rust_call(_UniffiLib.uniffi_moonproof_ffi_fn_clone_walletproviderdelegate, self._handle)
+
+    # Used by alternative constructors or any methods which return this type.
+    @classmethod
+    def _uniffi_make_instance(cls, handle):
+        # Lightly yucky way to bypass the usual __init__ logic
+        # and just create a new instance with the required handle.
+        inst = cls.__new__(cls)
+        inst._handle = handle
+        return inst
+    async def balance_tx(self, proven: ProvenTx,ttl_ms: typing.Optional[int]) -> FinalizedTx:
+        
+        _UniffiFfiConverterTypeProvenTx.check_lower(proven)
+
+        _UniffiFfiConverterOptionalInt64.check_lower(ttl_ms)
+        _uniffi_lowered_args = (
+            self._uniffi_clone_handle(),
+            _UniffiFfiConverterTypeProvenTx.lower(proven),
+            _UniffiFfiConverterOptionalInt64.lower(ttl_ms),
+        )
+        _uniffi_lift_return = _UniffiFfiConverterTypeFinalizedTx.lift
+        _uniffi_error_converter = _UniffiFfiConverterTypeRuntimeError
+        return await _uniffi_rust_call_async(
+            _UniffiLib.uniffi_moonproof_ffi_fn_method_walletproviderdelegate_balance_tx(*_uniffi_lowered_args),
+            _UniffiLib.ffi_moonproof_ffi_rust_future_poll_u64,
+            _UniffiLib.ffi_moonproof_ffi_rust_future_complete_u64,
+            _UniffiLib.ffi_moonproof_ffi_rust_future_free_u64,
+            _uniffi_lift_return,
+            _uniffi_error_converter,
+        )
+    async def coin_public_key(self, ) -> CoinPublicKey:
+        _uniffi_lowered_args = (
+            self._uniffi_clone_handle(),
+        )
+        _uniffi_lift_return = _UniffiFfiConverterTypeCoinPublicKey.lift
+        _uniffi_error_converter = _UniffiFfiConverterTypeRuntimeError
+        return await _uniffi_rust_call_async(
+            _UniffiLib.uniffi_moonproof_ffi_fn_method_walletproviderdelegate_coin_public_key(*_uniffi_lowered_args),
+            _UniffiLib.ffi_moonproof_ffi_rust_future_poll_rust_buffer,
+            _UniffiLib.ffi_moonproof_ffi_rust_future_complete_rust_buffer,
+            _UniffiLib.ffi_moonproof_ffi_rust_future_free_rust_buffer,
+            _uniffi_lift_return,
+            _uniffi_error_converter,
+        )
+    async def encryption_public_key(self, ) -> EncPublicKey:
+        _uniffi_lowered_args = (
+            self._uniffi_clone_handle(),
+        )
+        _uniffi_lift_return = _UniffiFfiConverterTypeEncPublicKey.lift
+        _uniffi_error_converter = _UniffiFfiConverterTypeRuntimeError
+        return await _uniffi_rust_call_async(
+            _UniffiLib.uniffi_moonproof_ffi_fn_method_walletproviderdelegate_encryption_public_key(*_uniffi_lowered_args),
+            _UniffiLib.ffi_moonproof_ffi_rust_future_poll_rust_buffer,
+            _UniffiLib.ffi_moonproof_ffi_rust_future_complete_rust_buffer,
+            _UniffiLib.ffi_moonproof_ffi_rust_future_free_rust_buffer,
+            _uniffi_lift_return,
+            _uniffi_error_converter,
+        )
+
+
+
+
+# Put all the bits inside a class to keep the top-level namespace clean
+class _UniffiTraitImplWalletProviderDelegateImpl:
+    # For each method, generate a callback function to pass to Rust
+
+    @_UNIFFI_CALLBACK_INTERFACE_MOONPROOF_WALLET_PROVIDER_DELEGATE_METHOD0
+    def balance_tx(
+            uniffi_handle,
+            proven,
+            ttl_ms,
+            uniffi_future_callback,
+            uniffi_callback_data,
+            uniffi_out_dropped_callback,
+        ):
+        uniffi_obj = _UniffiFfiConverterTypeWalletProviderDelegate._handle_map.get(uniffi_handle)
+        def make_call():
+            uniffi_args = (_UniffiFfiConverterTypeProvenTx.lift(proven), _UniffiFfiConverterOptionalInt64.lift(ttl_ms), )
+            uniffi_method = uniffi_obj.balance_tx
+            return uniffi_method(*uniffi_args)
+        def handle_success(return_value):
+            uniffi_future_callback(
+                uniffi_callback_data,
+                _UniffiForeignFutureResultU64(
+                    _UniffiFfiConverterTypeFinalizedTx.lower(return_value),
+                    _UniffiRustCallStatus.default()
+                )
+            )
+
+        def handle_error(status_code, rust_buffer):
+            uniffi_future_callback(
+                uniffi_callback_data,
+                _UniffiForeignFutureResultU64(
+                    0,
+                    _UniffiRustCallStatus(status_code, rust_buffer),
+                )
+            )
+        _uniffi_trait_interface_call_async_with_error(
+            make_call,
+            uniffi_out_dropped_callback,
+            handle_success,
+            handle_error,
+            RuntimeError,
+            _UniffiFfiConverterTypeRuntimeError.lower,
+        )
+
+    @_UNIFFI_CALLBACK_INTERFACE_MOONPROOF_WALLET_PROVIDER_DELEGATE_METHOD1
+    def coin_public_key(
+            uniffi_handle,
+            uniffi_future_callback,
+            uniffi_callback_data,
+            uniffi_out_dropped_callback,
+        ):
+        uniffi_obj = _UniffiFfiConverterTypeWalletProviderDelegate._handle_map.get(uniffi_handle)
+        def make_call():
+            uniffi_args = ()
+            uniffi_method = uniffi_obj.coin_public_key
+            return uniffi_method(*uniffi_args)
+        def handle_success(return_value):
+            uniffi_future_callback(
+                uniffi_callback_data,
+                _UniffiForeignFutureResultRustBuffer(
+                    _UniffiFfiConverterTypeCoinPublicKey.lower(return_value),
+                    _UniffiRustCallStatus.default()
+                )
+            )
+
+        def handle_error(status_code, rust_buffer):
+            uniffi_future_callback(
+                uniffi_callback_data,
+                _UniffiForeignFutureResultRustBuffer(
+                    _UniffiRustBuffer.default(),
+                    _UniffiRustCallStatus(status_code, rust_buffer),
+                )
+            )
+        _uniffi_trait_interface_call_async_with_error(
+            make_call,
+            uniffi_out_dropped_callback,
+            handle_success,
+            handle_error,
+            RuntimeError,
+            _UniffiFfiConverterTypeRuntimeError.lower,
+        )
+
+    @_UNIFFI_CALLBACK_INTERFACE_MOONPROOF_WALLET_PROVIDER_DELEGATE_METHOD2
+    def encryption_public_key(
+            uniffi_handle,
+            uniffi_future_callback,
+            uniffi_callback_data,
+            uniffi_out_dropped_callback,
+        ):
+        uniffi_obj = _UniffiFfiConverterTypeWalletProviderDelegate._handle_map.get(uniffi_handle)
+        def make_call():
+            uniffi_args = ()
+            uniffi_method = uniffi_obj.encryption_public_key
+            return uniffi_method(*uniffi_args)
+        def handle_success(return_value):
+            uniffi_future_callback(
+                uniffi_callback_data,
+                _UniffiForeignFutureResultRustBuffer(
+                    _UniffiFfiConverterTypeEncPublicKey.lower(return_value),
+                    _UniffiRustCallStatus.default()
+                )
+            )
+
+        def handle_error(status_code, rust_buffer):
+            uniffi_future_callback(
+                uniffi_callback_data,
+                _UniffiForeignFutureResultRustBuffer(
+                    _UniffiRustBuffer.default(),
+                    _UniffiRustCallStatus(status_code, rust_buffer),
+                )
+            )
+        _uniffi_trait_interface_call_async_with_error(
+            make_call,
+            uniffi_out_dropped_callback,
+            handle_success,
+            handle_error,
+            RuntimeError,
+            _UniffiFfiConverterTypeRuntimeError.lower,
+        )
+
+    @_UNIFFI_CALLBACK_INTERFACE_FREE_MOONPROOF_WALLET_PROVIDER_DELEGATE
+    def _uniffi_free(uniffi_handle):
+        _UniffiFfiConverterTypeWalletProviderDelegate._handle_map.remove(uniffi_handle)
+
+    @_UNIFFI_CALLBACK_INTERFACE_CLONE_MOONPROOF_WALLET_PROVIDER_DELEGATE
+    def _uniffi_clone(uniffi_handle):
+        return _UniffiFfiConverterTypeWalletProviderDelegate._handle_map.clone(uniffi_handle)
+
+    # Generate the FFI VTable.  This has a field for each callback interface method.
+    _uniffi_vtable = _UniffiVTableCallbackInterfaceMoonproofWalletProviderDelegate(
+        _uniffi_free,
+        _uniffi_clone,
+        balance_tx,
+        coin_public_key,
+        encryption_public_key,
+    )
+    # Send Rust a pointer to the VTable.  Note: this means we need to keep the struct alive forever,
+    # or else bad things will happen when Rust tries to access it.
+    _UniffiLib.uniffi_moonproof_ffi_fn_init_callback_vtable_walletproviderdelegate(ctypes.byref(_uniffi_vtable))
+
+class _UniffiFfiConverterTypeWalletProviderDelegate:
+    _handle_map = _UniffiHandleMap()
+
+    @staticmethod
+    def lift(value: int):
+        if (value & 1) == 0:
+            # Rust-generated handle, construct a new class that uses the handle to implement the
+            # interface
+            return WalletProviderDelegateImpl._uniffi_make_instance(value)
+        else:
+            # Python-generated handle, get the object from the handle map
+            return _UniffiFfiConverterTypeWalletProviderDelegate._handle_map.remove(value)
+
+    @staticmethod
+    def check_lower(value: WalletProviderDelegate):
+        if not isinstance(value, WalletProviderDelegate):
+            raise TypeError("Expected WalletProviderDelegate subclass, {} found".format(type(value).__name__))
+
+    @staticmethod
+    def lower(value: WalletProviderDelegate):
+         if isinstance(value, WalletProviderDelegateImpl):
+            # Rust-implementated object.  Clone the handle and return it
+            return value._uniffi_clone_handle()
+         else:
+            # Python-implementated object, generate a new vtable handle and return that.
+            return _UniffiFfiConverterTypeWalletProviderDelegate._handle_map.insert(value)
+
+    @classmethod
+    def read(cls, buf: _UniffiRustBuffer):
+        ptr = buf.read_u64()
+        if ptr == 0:
+            raise InternalError("Raw handle value was null")
+        return cls.lift(ptr)
+
+    @classmethod
+    def write(cls, value: WalletProviderDelegate, buf: _UniffiRustBuffer):
+        buf.write_u64(cls.lower(value))
+
+
 class WalletSeedProtocol(typing.Protocol):
     """
     Opaque BIP32-compatible seed. Bytes zeroize on drop.
@@ -29155,1769 +32478,8 @@ class _UniffiFfiConverterTypeWitnesses:
     def write(cls, value: Witnesses, buf: _UniffiRustBuffer):
         buf.write_u64(cls.lower(value))
 
-class _UniffiFfiConverterOptionalTypeZswapLedgerEventRaw(_UniffiConverterRustBuffer):
-    @classmethod
-    def check_lower(cls, value):
-        if value is not None:
-            _UniffiFfiConverterTypeZswapLedgerEventRaw.check_lower(value)
 
-    @classmethod
-    def write(cls, value, buf):
-        if value is None:
-            buf.write_u8(0)
-            return
-
-        buf.write_u8(1)
-        _UniffiFfiConverterTypeZswapLedgerEventRaw.write(value, buf)
-
-    @classmethod
-    def read(cls, buf):
-        flag = buf.read_u8()
-        if flag == 0:
-            return None
-        elif flag == 1:
-            return _UniffiFfiConverterTypeZswapLedgerEventRaw.read(buf)
-        else:
-            raise InternalError("Unexpected flag byte for optional type")
-
-
-class ZswapLedgerEventStreamProtocol(typing.Protocol):
-    """
-    Stream of zswap ledger events.
-"""
-    
-    async def next(self, ) -> typing.Optional[ZswapLedgerEventRaw]:
-        """
-        Block on the next tick. Returns `None` when the server
-        sends `complete` and the stream ends.
-"""
-        raise NotImplementedError
-
-class ZswapLedgerEventStream(ZswapLedgerEventStreamProtocol):
-    """
-    Stream of zswap ledger events.
-"""
-    
-    _handle: ctypes.c_uint64
-    
-    def __init__(self, *args, **kwargs):
-        raise ValueError("This class has no default constructor")
-
-    def __del__(self):
-        # In case of partial initialization of instances.
-        handle = getattr(self, "_handle", None)
-        if handle is not None:
-            _uniffi_rust_call(_UniffiLib.uniffi_moonproof_ffi_fn_free_zswapledgereventstream, handle)
-
-    def _uniffi_clone_handle(self):
-        return _uniffi_rust_call(_UniffiLib.uniffi_moonproof_ffi_fn_clone_zswapledgereventstream, self._handle)
-
-    # Used by alternative constructors or any methods which return this type.
-    @classmethod
-    def _uniffi_make_instance(cls, handle):
-        # Lightly yucky way to bypass the usual __init__ logic
-        # and just create a new instance with the required handle.
-        inst = cls.__new__(cls)
-        inst._handle = handle
-        return inst
-    async def next(self, ) -> typing.Optional[ZswapLedgerEventRaw]:
-        """
-        Block on the next tick. Returns `None` when the server
-        sends `complete` and the stream ends.
-"""
-        _uniffi_lowered_args = (
-            self._uniffi_clone_handle(),
-        )
-        _uniffi_lift_return = _UniffiFfiConverterOptionalTypeZswapLedgerEventRaw.lift
-        _uniffi_error_converter = _UniffiFfiConverterTypeIndexerError
-        return await _uniffi_rust_call_async(
-            _UniffiLib.uniffi_moonproof_ffi_fn_method_zswapledgereventstream_next(*_uniffi_lowered_args),
-            _UniffiLib.ffi_moonproof_ffi_rust_future_poll_rust_buffer,
-            _UniffiLib.ffi_moonproof_ffi_rust_future_complete_rust_buffer,
-            _UniffiLib.ffi_moonproof_ffi_rust_future_free_rust_buffer,
-            _uniffi_lift_return,
-            _uniffi_error_converter,
-        )
-
-
-
-
-
-class _UniffiFfiConverterTypeZswapLedgerEventStream:
-    @staticmethod
-    def lift(value: int) -> ZswapLedgerEventStream:
-        return ZswapLedgerEventStream._uniffi_make_instance(value)
-
-    @staticmethod
-    def check_lower(value: ZswapLedgerEventStream):
-        if not isinstance(value, ZswapLedgerEventStream):
-            raise TypeError("Expected ZswapLedgerEventStream instance, {} found".format(type(value).__name__))
-
-    @staticmethod
-    def lower(value: ZswapLedgerEventStream) -> ctypes.c_uint64:
-        return value._uniffi_clone_handle()
-
-    @classmethod
-    def read(cls, buf: _UniffiRustBuffer) -> ZswapLedgerEventStream:
-        ptr = buf.read_u64()
-        if ptr == 0:
-            raise InternalError("Raw handle value was null")
-        return cls.lift(ptr)
-
-    @classmethod
-    def write(cls, value: ZswapLedgerEventStream, buf: _UniffiRustBuffer):
-        buf.write_u64(cls.lower(value))
-
-
-
-
-class DustFeeEstimator(typing.Protocol):
-    """
-    Host-supplied estimator that returns the merged-tx fee for a given
-    candidate set of dust coins. The wallet crate's pure logic loop calls
-    this on each iteration of its convergence search.
-
-    **`Send + Sync` mandated**: the inner loop holds the closure across
-    `await` points only in the async wallet flow; serial here, but the
-    trait is marked `Send + Sync` to keep the host-callback contract
-    uniform across moonproof.
-"""
-    
-    def estimate(self, picked: typing.List[CoinWithFee]) -> str:
-        """
-        Estimate the merged fee for a candidate `picked` set of dust
-        coins. Return value is a decimal-string `u128`. Errors should
-        surface as [`WalletError::Dust`].
-"""
-        raise NotImplementedError
-# Put all the bits inside a class to keep the top-level namespace clean
-class _UniffiTraitImplDustFeeEstimatorImpl:
-    # For each method, generate a callback function to pass to Rust
-
-    @_UNIFFI_CALLBACK_INTERFACE_MOONPROOF_DUST_FEE_ESTIMATOR_METHOD0
-    def estimate(
-            uniffi_handle,
-            picked,
-            uniffi_out_return,
-            uniffi_call_status_ptr,
-        ):
-        uniffi_obj = _UniffiFfiConverterTypeDustFeeEstimator._handle_map.get(uniffi_handle)
-        def make_call():
-            uniffi_args = (_UniffiFfiConverterSequenceTypeCoinWithFee.lift(picked), )
-            uniffi_method = uniffi_obj.estimate
-            return uniffi_method(*uniffi_args)
-        def write_return_value(v):
-            uniffi_out_return[0] = _UniffiFfiConverterString.lower(v)
-        _uniffi_trait_interface_call_with_error(
-                uniffi_call_status_ptr.contents,
-                make_call,
-                write_return_value,
-                WalletError,
-                _UniffiFfiConverterTypeWalletError.lower,
-        )
-
-    @_UNIFFI_CALLBACK_INTERFACE_FREE_MOONPROOF_DUST_FEE_ESTIMATOR
-    def _uniffi_free(uniffi_handle):
-        _UniffiFfiConverterTypeDustFeeEstimator._handle_map.remove(uniffi_handle)
-
-    @_UNIFFI_CALLBACK_INTERFACE_CLONE_MOONPROOF_DUST_FEE_ESTIMATOR
-    def _uniffi_clone(uniffi_handle):
-        return _UniffiFfiConverterTypeDustFeeEstimator._handle_map.clone(uniffi_handle)
-
-    # Generate the FFI VTable.  This has a field for each callback interface method.
-    _uniffi_vtable = _UniffiVTableCallbackInterfaceMoonproofDustFeeEstimator(
-        _uniffi_free,
-        _uniffi_clone,
-        estimate,
-    )
-    # Send Rust a pointer to the VTable.  Note: this means we need to keep the struct alive forever,
-    # or else bad things will happen when Rust tries to access it.
-    _UniffiLib.uniffi_moonproof_ffi_fn_init_callback_vtable_dustfeeestimator(ctypes.byref(_uniffi_vtable))
-
-# The _UniffiConverter which transforms the Callbacks in to Handles to pass to Rust.
-_UniffiFfiConverterTypeDustFeeEstimator = _UniffiCallbackInterfaceFfiConverter()
-
-
-
-
-class LoggerProviderDelegate(typing.Protocol):
-    """
-    Optional logger attached to the contract runtime's provider
-    bundle. Hosts implement this trait in their host language;
-    moonproof's runtime calls it from the deploy / call / submit
-    flows.
-"""
-    
-    def log(self, level: LogLevel,message: str) -> None:
-        raise NotImplementedError
-# Put all the bits inside a class to keep the top-level namespace clean
-class _UniffiTraitImplLoggerProviderDelegateImpl:
-    # For each method, generate a callback function to pass to Rust
-
-    @_UNIFFI_CALLBACK_INTERFACE_MOONPROOF_LOGGER_PROVIDER_DELEGATE_METHOD0
-    def log(
-            uniffi_handle,
-            level,
-            message,
-            uniffi_out_return,
-            uniffi_call_status_ptr,
-        ):
-        uniffi_obj = _UniffiFfiConverterTypeLoggerProviderDelegate._handle_map.get(uniffi_handle)
-        def make_call():
-            uniffi_args = (_UniffiFfiConverterTypeLogLevel.lift(level), _UniffiFfiConverterString.lift(message), )
-            uniffi_method = uniffi_obj.log
-            return uniffi_method(*uniffi_args)
-        write_return_value = lambda v: None
-        _uniffi_trait_interface_call(
-                uniffi_call_status_ptr.contents,
-                make_call,
-                write_return_value,
-        )
-
-    @_UNIFFI_CALLBACK_INTERFACE_FREE_MOONPROOF_LOGGER_PROVIDER_DELEGATE
-    def _uniffi_free(uniffi_handle):
-        _UniffiFfiConverterTypeLoggerProviderDelegate._handle_map.remove(uniffi_handle)
-
-    @_UNIFFI_CALLBACK_INTERFACE_CLONE_MOONPROOF_LOGGER_PROVIDER_DELEGATE
-    def _uniffi_clone(uniffi_handle):
-        return _UniffiFfiConverterTypeLoggerProviderDelegate._handle_map.clone(uniffi_handle)
-
-    # Generate the FFI VTable.  This has a field for each callback interface method.
-    _uniffi_vtable = _UniffiVTableCallbackInterfaceMoonproofLoggerProviderDelegate(
-        _uniffi_free,
-        _uniffi_clone,
-        log,
-    )
-    # Send Rust a pointer to the VTable.  Note: this means we need to keep the struct alive forever,
-    # or else bad things will happen when Rust tries to access it.
-    _UniffiLib.uniffi_moonproof_ffi_fn_init_callback_vtable_loggerproviderdelegate(ctypes.byref(_uniffi_vtable))
-
-# The _UniffiConverter which transforms the Callbacks in to Handles to pass to Rust.
-_UniffiFfiConverterTypeLoggerProviderDelegate = _UniffiCallbackInterfaceFfiConverter()
-
-
-
-
-class MidnightProviderDelegate(typing.Protocol):
-    """
-    Submits a finalized transaction to a Midnight node. The host
-    receives an opaque [`FinalizedTx`] handle (call `to_bytes()` to
-    inspect the wire form) and returns the chain-assigned
-    [`TransactionId`].
-"""
-    
-    async def submit_tx(self, finalized: FinalizedTx) -> TransactionId:
-        raise NotImplementedError
-# Put all the bits inside a class to keep the top-level namespace clean
-class _UniffiTraitImplMidnightProviderDelegateImpl:
-    # For each method, generate a callback function to pass to Rust
-
-    @_UNIFFI_CALLBACK_INTERFACE_MOONPROOF_MIDNIGHT_PROVIDER_DELEGATE_METHOD0
-    def submit_tx(
-            uniffi_handle,
-            finalized,
-            uniffi_future_callback,
-            uniffi_callback_data,
-            uniffi_out_dropped_callback,
-        ):
-        uniffi_obj = _UniffiFfiConverterTypeMidnightProviderDelegate._handle_map.get(uniffi_handle)
-        def make_call():
-            uniffi_args = (_UniffiFfiConverterTypeFinalizedTx.lift(finalized), )
-            uniffi_method = uniffi_obj.submit_tx
-            return uniffi_method(*uniffi_args)
-        def handle_success(return_value):
-            uniffi_future_callback(
-                uniffi_callback_data,
-                _UniffiForeignFutureResultRustBuffer(
-                    _UniffiFfiConverterTypeTransactionId.lower(return_value),
-                    _UniffiRustCallStatus.default()
-                )
-            )
-
-        def handle_error(status_code, rust_buffer):
-            uniffi_future_callback(
-                uniffi_callback_data,
-                _UniffiForeignFutureResultRustBuffer(
-                    _UniffiRustBuffer.default(),
-                    _UniffiRustCallStatus(status_code, rust_buffer),
-                )
-            )
-        _uniffi_trait_interface_call_async_with_error(
-            make_call,
-            uniffi_out_dropped_callback,
-            handle_success,
-            handle_error,
-            RuntimeError,
-            _UniffiFfiConverterTypeRuntimeError.lower,
-        )
-
-    @_UNIFFI_CALLBACK_INTERFACE_FREE_MOONPROOF_MIDNIGHT_PROVIDER_DELEGATE
-    def _uniffi_free(uniffi_handle):
-        _UniffiFfiConverterTypeMidnightProviderDelegate._handle_map.remove(uniffi_handle)
-
-    @_UNIFFI_CALLBACK_INTERFACE_CLONE_MOONPROOF_MIDNIGHT_PROVIDER_DELEGATE
-    def _uniffi_clone(uniffi_handle):
-        return _UniffiFfiConverterTypeMidnightProviderDelegate._handle_map.clone(uniffi_handle)
-
-    # Generate the FFI VTable.  This has a field for each callback interface method.
-    _uniffi_vtable = _UniffiVTableCallbackInterfaceMoonproofMidnightProviderDelegate(
-        _uniffi_free,
-        _uniffi_clone,
-        submit_tx,
-    )
-    # Send Rust a pointer to the VTable.  Note: this means we need to keep the struct alive forever,
-    # or else bad things will happen when Rust tries to access it.
-    _UniffiLib.uniffi_moonproof_ffi_fn_init_callback_vtable_midnightproviderdelegate(ctypes.byref(_uniffi_vtable))
-
-# The _UniffiConverter which transforms the Callbacks in to Handles to pass to Rust.
-_UniffiFfiConverterTypeMidnightProviderDelegate = _UniffiCallbackInterfaceFfiConverter()
-
-
-
-
-class ParallelSigningProvider(typing.Protocol):
-    """
-    Opt-in parallel-signing trait. Hosts that implement this commit to
-    safely handling concurrent `sign` calls — their per-key nonce
-    counter / keystream / hardware token must be thread-safe.
-
-    **Why a separate trait, not a flag on `SigningProvider`?** RFC 0001
-    §"`Send + Sync` is load-bearing" is explicit: serial-by-default is
-    the safe baseline, and opting into parallelism must be a
-    trait-level affirmative act so a host can't accidentally upgrade
-    their existing serial implementation by changing one constructor
-    argument. The two traits are intentionally distinct types.
-
-    `Send + Sync` is mandated by UniFFI's callback-interface codegen
-    and is doubly load-bearing here — without it, the parallel
-    dispatch in [`sign_payloads_parallel`] couldn't share the
-    `Arc<dyn ParallelSigningProvider>` across worker threads.
-"""
-    
-    def sign(self, payload: SecretBytes) -> bytes:
-        """
-        Sign `payload`. Implementations MUST be safe to call
-        concurrently from multiple threads.
-"""
-        raise NotImplementedError
-# Put all the bits inside a class to keep the top-level namespace clean
-class _UniffiTraitImplParallelSigningProviderImpl:
-    # For each method, generate a callback function to pass to Rust
-
-    @_UNIFFI_CALLBACK_INTERFACE_MOONPROOF_PARALLEL_SIGNING_PROVIDER_METHOD0
-    def sign(
-            uniffi_handle,
-            payload,
-            uniffi_out_return,
-            uniffi_call_status_ptr,
-        ):
-        uniffi_obj = _UniffiFfiConverterTypeParallelSigningProvider._handle_map.get(uniffi_handle)
-        def make_call():
-            uniffi_args = (_UniffiFfiConverterTypeSecretBytes.lift(payload), )
-            uniffi_method = uniffi_obj.sign
-            return uniffi_method(*uniffi_args)
-        def write_return_value(v):
-            uniffi_out_return[0] = _UniffiFfiConverterBytes.lower(v)
-        _uniffi_trait_interface_call_with_error(
-                uniffi_call_status_ptr.contents,
-                make_call,
-                write_return_value,
-                SigningError,
-                _UniffiFfiConverterTypeSigningError.lower,
-        )
-
-    @_UNIFFI_CALLBACK_INTERFACE_FREE_MOONPROOF_PARALLEL_SIGNING_PROVIDER
-    def _uniffi_free(uniffi_handle):
-        _UniffiFfiConverterTypeParallelSigningProvider._handle_map.remove(uniffi_handle)
-
-    @_UNIFFI_CALLBACK_INTERFACE_CLONE_MOONPROOF_PARALLEL_SIGNING_PROVIDER
-    def _uniffi_clone(uniffi_handle):
-        return _UniffiFfiConverterTypeParallelSigningProvider._handle_map.clone(uniffi_handle)
-
-    # Generate the FFI VTable.  This has a field for each callback interface method.
-    _uniffi_vtable = _UniffiVTableCallbackInterfaceMoonproofParallelSigningProvider(
-        _uniffi_free,
-        _uniffi_clone,
-        sign,
-    )
-    # Send Rust a pointer to the VTable.  Note: this means we need to keep the struct alive forever,
-    # or else bad things will happen when Rust tries to access it.
-    _UniffiLib.uniffi_moonproof_ffi_fn_init_callback_vtable_parallelsigningprovider(ctypes.byref(_uniffi_vtable))
-
-# The _UniffiConverter which transforms the Callbacks in to Handles to pass to Rust.
-_UniffiFfiConverterTypeParallelSigningProvider = _UniffiCallbackInterfaceFfiConverter()
-
-
-
-
-class PrivateStateProviderDelegate(typing.Protocol):
-    """
-    Manages per-`PrivateStateId` state blobs and per-contract-address
-    signing keys. Mirrors TS `PrivateStateProviderDelegate`.
-"""
-    
-    async def set_contract_address(self, address: ContractAddressBytes) -> None:
-        raise NotImplementedError
-    async def set(self, private_state_id: str,state: bytes) -> None:
-        raise NotImplementedError
-    async def get(self, private_state_id: str) -> typing.Optional[bytes]:
-        raise NotImplementedError
-    async def remove(self, private_state_id: str) -> None:
-        raise NotImplementedError
-    async def clear(self, ) -> None:
-        raise NotImplementedError
-    async def set_signing_key(self, address: ContractAddressBytes,signing_key: SigningKeyBytes) -> None:
-        raise NotImplementedError
-    async def get_signing_key(self, address: ContractAddressBytes) -> typing.Optional[SigningKeyBytes]:
-        raise NotImplementedError
-    async def remove_signing_key(self, address: ContractAddressBytes) -> None:
-        raise NotImplementedError
-    async def clear_signing_keys(self, ) -> None:
-        raise NotImplementedError
-    async def export_private_states(self, options: ExportPrivateStatesOptions) -> PrivateStateExport:
-        raise NotImplementedError
-    async def import_private_states(self, export: PrivateStateExport,options: ImportPrivateStatesOptions) -> ImportPrivateStatesResult:
-        raise NotImplementedError
-    async def export_signing_keys(self, options: ExportPrivateStatesOptions) -> SigningKeyExport:
-        raise NotImplementedError
-    async def import_signing_keys(self, export: SigningKeyExport,options: ImportPrivateStatesOptions) -> ImportPrivateStatesResult:
-        raise NotImplementedError
-# Put all the bits inside a class to keep the top-level namespace clean
-class _UniffiTraitImplPrivateStateProviderDelegateImpl:
-    # For each method, generate a callback function to pass to Rust
-
-    @_UNIFFI_CALLBACK_INTERFACE_MOONPROOF_PRIVATE_STATE_PROVIDER_DELEGATE_METHOD0
-    def set_contract_address(
-            uniffi_handle,
-            address,
-            uniffi_future_callback,
-            uniffi_callback_data,
-            uniffi_out_dropped_callback,
-        ):
-        uniffi_obj = _UniffiFfiConverterTypePrivateStateProviderDelegate._handle_map.get(uniffi_handle)
-        def make_call():
-            uniffi_args = (_UniffiFfiConverterTypeContractAddressBytes.lift(address), )
-            uniffi_method = uniffi_obj.set_contract_address
-            return uniffi_method(*uniffi_args)
-        def handle_success(return_value):
-            uniffi_future_callback(
-                uniffi_callback_data,
-                _UniffiForeignFutureResultVoid(
-                    _UniffiRustCallStatus.default()
-                )
-            )
-
-        def handle_error(status_code, rust_buffer):
-            uniffi_future_callback(
-                uniffi_callback_data,
-                _UniffiForeignFutureResultVoid(
-                    _UniffiRustCallStatus(status_code, rust_buffer),
-                )
-            )
-        _uniffi_trait_interface_call_async_with_error(
-            make_call,
-            uniffi_out_dropped_callback,
-            handle_success,
-            handle_error,
-            RuntimeError,
-            _UniffiFfiConverterTypeRuntimeError.lower,
-        )
-
-    @_UNIFFI_CALLBACK_INTERFACE_MOONPROOF_PRIVATE_STATE_PROVIDER_DELEGATE_METHOD1
-    def set(
-            uniffi_handle,
-            private_state_id,
-            state,
-            uniffi_future_callback,
-            uniffi_callback_data,
-            uniffi_out_dropped_callback,
-        ):
-        uniffi_obj = _UniffiFfiConverterTypePrivateStateProviderDelegate._handle_map.get(uniffi_handle)
-        def make_call():
-            uniffi_args = (_UniffiFfiConverterString.lift(private_state_id), _UniffiFfiConverterBytes.lift(state), )
-            uniffi_method = uniffi_obj.set
-            return uniffi_method(*uniffi_args)
-        def handle_success(return_value):
-            uniffi_future_callback(
-                uniffi_callback_data,
-                _UniffiForeignFutureResultVoid(
-                    _UniffiRustCallStatus.default()
-                )
-            )
-
-        def handle_error(status_code, rust_buffer):
-            uniffi_future_callback(
-                uniffi_callback_data,
-                _UniffiForeignFutureResultVoid(
-                    _UniffiRustCallStatus(status_code, rust_buffer),
-                )
-            )
-        _uniffi_trait_interface_call_async_with_error(
-            make_call,
-            uniffi_out_dropped_callback,
-            handle_success,
-            handle_error,
-            RuntimeError,
-            _UniffiFfiConverterTypeRuntimeError.lower,
-        )
-
-    @_UNIFFI_CALLBACK_INTERFACE_MOONPROOF_PRIVATE_STATE_PROVIDER_DELEGATE_METHOD2
-    def get(
-            uniffi_handle,
-            private_state_id,
-            uniffi_future_callback,
-            uniffi_callback_data,
-            uniffi_out_dropped_callback,
-        ):
-        uniffi_obj = _UniffiFfiConverterTypePrivateStateProviderDelegate._handle_map.get(uniffi_handle)
-        def make_call():
-            uniffi_args = (_UniffiFfiConverterString.lift(private_state_id), )
-            uniffi_method = uniffi_obj.get
-            return uniffi_method(*uniffi_args)
-        def handle_success(return_value):
-            uniffi_future_callback(
-                uniffi_callback_data,
-                _UniffiForeignFutureResultRustBuffer(
-                    _UniffiFfiConverterOptionalBytes.lower(return_value),
-                    _UniffiRustCallStatus.default()
-                )
-            )
-
-        def handle_error(status_code, rust_buffer):
-            uniffi_future_callback(
-                uniffi_callback_data,
-                _UniffiForeignFutureResultRustBuffer(
-                    _UniffiRustBuffer.default(),
-                    _UniffiRustCallStatus(status_code, rust_buffer),
-                )
-            )
-        _uniffi_trait_interface_call_async_with_error(
-            make_call,
-            uniffi_out_dropped_callback,
-            handle_success,
-            handle_error,
-            RuntimeError,
-            _UniffiFfiConverterTypeRuntimeError.lower,
-        )
-
-    @_UNIFFI_CALLBACK_INTERFACE_MOONPROOF_PRIVATE_STATE_PROVIDER_DELEGATE_METHOD3
-    def remove(
-            uniffi_handle,
-            private_state_id,
-            uniffi_future_callback,
-            uniffi_callback_data,
-            uniffi_out_dropped_callback,
-        ):
-        uniffi_obj = _UniffiFfiConverterTypePrivateStateProviderDelegate._handle_map.get(uniffi_handle)
-        def make_call():
-            uniffi_args = (_UniffiFfiConverterString.lift(private_state_id), )
-            uniffi_method = uniffi_obj.remove
-            return uniffi_method(*uniffi_args)
-        def handle_success(return_value):
-            uniffi_future_callback(
-                uniffi_callback_data,
-                _UniffiForeignFutureResultVoid(
-                    _UniffiRustCallStatus.default()
-                )
-            )
-
-        def handle_error(status_code, rust_buffer):
-            uniffi_future_callback(
-                uniffi_callback_data,
-                _UniffiForeignFutureResultVoid(
-                    _UniffiRustCallStatus(status_code, rust_buffer),
-                )
-            )
-        _uniffi_trait_interface_call_async_with_error(
-            make_call,
-            uniffi_out_dropped_callback,
-            handle_success,
-            handle_error,
-            RuntimeError,
-            _UniffiFfiConverterTypeRuntimeError.lower,
-        )
-
-    @_UNIFFI_CALLBACK_INTERFACE_MOONPROOF_PRIVATE_STATE_PROVIDER_DELEGATE_METHOD4
-    def clear(
-            uniffi_handle,
-            uniffi_future_callback,
-            uniffi_callback_data,
-            uniffi_out_dropped_callback,
-        ):
-        uniffi_obj = _UniffiFfiConverterTypePrivateStateProviderDelegate._handle_map.get(uniffi_handle)
-        def make_call():
-            uniffi_args = ()
-            uniffi_method = uniffi_obj.clear
-            return uniffi_method(*uniffi_args)
-        def handle_success(return_value):
-            uniffi_future_callback(
-                uniffi_callback_data,
-                _UniffiForeignFutureResultVoid(
-                    _UniffiRustCallStatus.default()
-                )
-            )
-
-        def handle_error(status_code, rust_buffer):
-            uniffi_future_callback(
-                uniffi_callback_data,
-                _UniffiForeignFutureResultVoid(
-                    _UniffiRustCallStatus(status_code, rust_buffer),
-                )
-            )
-        _uniffi_trait_interface_call_async_with_error(
-            make_call,
-            uniffi_out_dropped_callback,
-            handle_success,
-            handle_error,
-            RuntimeError,
-            _UniffiFfiConverterTypeRuntimeError.lower,
-        )
-
-    @_UNIFFI_CALLBACK_INTERFACE_MOONPROOF_PRIVATE_STATE_PROVIDER_DELEGATE_METHOD5
-    def set_signing_key(
-            uniffi_handle,
-            address,
-            signing_key,
-            uniffi_future_callback,
-            uniffi_callback_data,
-            uniffi_out_dropped_callback,
-        ):
-        uniffi_obj = _UniffiFfiConverterTypePrivateStateProviderDelegate._handle_map.get(uniffi_handle)
-        def make_call():
-            uniffi_args = (_UniffiFfiConverterTypeContractAddressBytes.lift(address), _UniffiFfiConverterTypeSigningKeyBytes.lift(signing_key), )
-            uniffi_method = uniffi_obj.set_signing_key
-            return uniffi_method(*uniffi_args)
-        def handle_success(return_value):
-            uniffi_future_callback(
-                uniffi_callback_data,
-                _UniffiForeignFutureResultVoid(
-                    _UniffiRustCallStatus.default()
-                )
-            )
-
-        def handle_error(status_code, rust_buffer):
-            uniffi_future_callback(
-                uniffi_callback_data,
-                _UniffiForeignFutureResultVoid(
-                    _UniffiRustCallStatus(status_code, rust_buffer),
-                )
-            )
-        _uniffi_trait_interface_call_async_with_error(
-            make_call,
-            uniffi_out_dropped_callback,
-            handle_success,
-            handle_error,
-            RuntimeError,
-            _UniffiFfiConverterTypeRuntimeError.lower,
-        )
-
-    @_UNIFFI_CALLBACK_INTERFACE_MOONPROOF_PRIVATE_STATE_PROVIDER_DELEGATE_METHOD6
-    def get_signing_key(
-            uniffi_handle,
-            address,
-            uniffi_future_callback,
-            uniffi_callback_data,
-            uniffi_out_dropped_callback,
-        ):
-        uniffi_obj = _UniffiFfiConverterTypePrivateStateProviderDelegate._handle_map.get(uniffi_handle)
-        def make_call():
-            uniffi_args = (_UniffiFfiConverterTypeContractAddressBytes.lift(address), )
-            uniffi_method = uniffi_obj.get_signing_key
-            return uniffi_method(*uniffi_args)
-        def handle_success(return_value):
-            uniffi_future_callback(
-                uniffi_callback_data,
-                _UniffiForeignFutureResultRustBuffer(
-                    _UniffiFfiConverterOptionalTypeSigningKeyBytes.lower(return_value),
-                    _UniffiRustCallStatus.default()
-                )
-            )
-
-        def handle_error(status_code, rust_buffer):
-            uniffi_future_callback(
-                uniffi_callback_data,
-                _UniffiForeignFutureResultRustBuffer(
-                    _UniffiRustBuffer.default(),
-                    _UniffiRustCallStatus(status_code, rust_buffer),
-                )
-            )
-        _uniffi_trait_interface_call_async_with_error(
-            make_call,
-            uniffi_out_dropped_callback,
-            handle_success,
-            handle_error,
-            RuntimeError,
-            _UniffiFfiConverterTypeRuntimeError.lower,
-        )
-
-    @_UNIFFI_CALLBACK_INTERFACE_MOONPROOF_PRIVATE_STATE_PROVIDER_DELEGATE_METHOD7
-    def remove_signing_key(
-            uniffi_handle,
-            address,
-            uniffi_future_callback,
-            uniffi_callback_data,
-            uniffi_out_dropped_callback,
-        ):
-        uniffi_obj = _UniffiFfiConverterTypePrivateStateProviderDelegate._handle_map.get(uniffi_handle)
-        def make_call():
-            uniffi_args = (_UniffiFfiConverterTypeContractAddressBytes.lift(address), )
-            uniffi_method = uniffi_obj.remove_signing_key
-            return uniffi_method(*uniffi_args)
-        def handle_success(return_value):
-            uniffi_future_callback(
-                uniffi_callback_data,
-                _UniffiForeignFutureResultVoid(
-                    _UniffiRustCallStatus.default()
-                )
-            )
-
-        def handle_error(status_code, rust_buffer):
-            uniffi_future_callback(
-                uniffi_callback_data,
-                _UniffiForeignFutureResultVoid(
-                    _UniffiRustCallStatus(status_code, rust_buffer),
-                )
-            )
-        _uniffi_trait_interface_call_async_with_error(
-            make_call,
-            uniffi_out_dropped_callback,
-            handle_success,
-            handle_error,
-            RuntimeError,
-            _UniffiFfiConverterTypeRuntimeError.lower,
-        )
-
-    @_UNIFFI_CALLBACK_INTERFACE_MOONPROOF_PRIVATE_STATE_PROVIDER_DELEGATE_METHOD8
-    def clear_signing_keys(
-            uniffi_handle,
-            uniffi_future_callback,
-            uniffi_callback_data,
-            uniffi_out_dropped_callback,
-        ):
-        uniffi_obj = _UniffiFfiConverterTypePrivateStateProviderDelegate._handle_map.get(uniffi_handle)
-        def make_call():
-            uniffi_args = ()
-            uniffi_method = uniffi_obj.clear_signing_keys
-            return uniffi_method(*uniffi_args)
-        def handle_success(return_value):
-            uniffi_future_callback(
-                uniffi_callback_data,
-                _UniffiForeignFutureResultVoid(
-                    _UniffiRustCallStatus.default()
-                )
-            )
-
-        def handle_error(status_code, rust_buffer):
-            uniffi_future_callback(
-                uniffi_callback_data,
-                _UniffiForeignFutureResultVoid(
-                    _UniffiRustCallStatus(status_code, rust_buffer),
-                )
-            )
-        _uniffi_trait_interface_call_async_with_error(
-            make_call,
-            uniffi_out_dropped_callback,
-            handle_success,
-            handle_error,
-            RuntimeError,
-            _UniffiFfiConverterTypeRuntimeError.lower,
-        )
-
-    @_UNIFFI_CALLBACK_INTERFACE_MOONPROOF_PRIVATE_STATE_PROVIDER_DELEGATE_METHOD9
-    def export_private_states(
-            uniffi_handle,
-            options,
-            uniffi_future_callback,
-            uniffi_callback_data,
-            uniffi_out_dropped_callback,
-        ):
-        uniffi_obj = _UniffiFfiConverterTypePrivateStateProviderDelegate._handle_map.get(uniffi_handle)
-        def make_call():
-            uniffi_args = (_UniffiFfiConverterTypeExportPrivateStatesOptions.lift(options), )
-            uniffi_method = uniffi_obj.export_private_states
-            return uniffi_method(*uniffi_args)
-        def handle_success(return_value):
-            uniffi_future_callback(
-                uniffi_callback_data,
-                _UniffiForeignFutureResultRustBuffer(
-                    _UniffiFfiConverterTypePrivateStateExport.lower(return_value),
-                    _UniffiRustCallStatus.default()
-                )
-            )
-
-        def handle_error(status_code, rust_buffer):
-            uniffi_future_callback(
-                uniffi_callback_data,
-                _UniffiForeignFutureResultRustBuffer(
-                    _UniffiRustBuffer.default(),
-                    _UniffiRustCallStatus(status_code, rust_buffer),
-                )
-            )
-        _uniffi_trait_interface_call_async_with_error(
-            make_call,
-            uniffi_out_dropped_callback,
-            handle_success,
-            handle_error,
-            RuntimeError,
-            _UniffiFfiConverterTypeRuntimeError.lower,
-        )
-
-    @_UNIFFI_CALLBACK_INTERFACE_MOONPROOF_PRIVATE_STATE_PROVIDER_DELEGATE_METHOD10
-    def import_private_states(
-            uniffi_handle,
-            export,
-            options,
-            uniffi_future_callback,
-            uniffi_callback_data,
-            uniffi_out_dropped_callback,
-        ):
-        uniffi_obj = _UniffiFfiConverterTypePrivateStateProviderDelegate._handle_map.get(uniffi_handle)
-        def make_call():
-            uniffi_args = (_UniffiFfiConverterTypePrivateStateExport.lift(export), _UniffiFfiConverterTypeImportPrivateStatesOptions.lift(options), )
-            uniffi_method = uniffi_obj.import_private_states
-            return uniffi_method(*uniffi_args)
-        def handle_success(return_value):
-            uniffi_future_callback(
-                uniffi_callback_data,
-                _UniffiForeignFutureResultRustBuffer(
-                    _UniffiFfiConverterTypeImportPrivateStatesResult.lower(return_value),
-                    _UniffiRustCallStatus.default()
-                )
-            )
-
-        def handle_error(status_code, rust_buffer):
-            uniffi_future_callback(
-                uniffi_callback_data,
-                _UniffiForeignFutureResultRustBuffer(
-                    _UniffiRustBuffer.default(),
-                    _UniffiRustCallStatus(status_code, rust_buffer),
-                )
-            )
-        _uniffi_trait_interface_call_async_with_error(
-            make_call,
-            uniffi_out_dropped_callback,
-            handle_success,
-            handle_error,
-            RuntimeError,
-            _UniffiFfiConverterTypeRuntimeError.lower,
-        )
-
-    @_UNIFFI_CALLBACK_INTERFACE_MOONPROOF_PRIVATE_STATE_PROVIDER_DELEGATE_METHOD11
-    def export_signing_keys(
-            uniffi_handle,
-            options,
-            uniffi_future_callback,
-            uniffi_callback_data,
-            uniffi_out_dropped_callback,
-        ):
-        uniffi_obj = _UniffiFfiConverterTypePrivateStateProviderDelegate._handle_map.get(uniffi_handle)
-        def make_call():
-            uniffi_args = (_UniffiFfiConverterTypeExportPrivateStatesOptions.lift(options), )
-            uniffi_method = uniffi_obj.export_signing_keys
-            return uniffi_method(*uniffi_args)
-        def handle_success(return_value):
-            uniffi_future_callback(
-                uniffi_callback_data,
-                _UniffiForeignFutureResultRustBuffer(
-                    _UniffiFfiConverterTypeSigningKeyExport.lower(return_value),
-                    _UniffiRustCallStatus.default()
-                )
-            )
-
-        def handle_error(status_code, rust_buffer):
-            uniffi_future_callback(
-                uniffi_callback_data,
-                _UniffiForeignFutureResultRustBuffer(
-                    _UniffiRustBuffer.default(),
-                    _UniffiRustCallStatus(status_code, rust_buffer),
-                )
-            )
-        _uniffi_trait_interface_call_async_with_error(
-            make_call,
-            uniffi_out_dropped_callback,
-            handle_success,
-            handle_error,
-            RuntimeError,
-            _UniffiFfiConverterTypeRuntimeError.lower,
-        )
-
-    @_UNIFFI_CALLBACK_INTERFACE_MOONPROOF_PRIVATE_STATE_PROVIDER_DELEGATE_METHOD12
-    def import_signing_keys(
-            uniffi_handle,
-            export,
-            options,
-            uniffi_future_callback,
-            uniffi_callback_data,
-            uniffi_out_dropped_callback,
-        ):
-        uniffi_obj = _UniffiFfiConverterTypePrivateStateProviderDelegate._handle_map.get(uniffi_handle)
-        def make_call():
-            uniffi_args = (_UniffiFfiConverterTypeSigningKeyExport.lift(export), _UniffiFfiConverterTypeImportPrivateStatesOptions.lift(options), )
-            uniffi_method = uniffi_obj.import_signing_keys
-            return uniffi_method(*uniffi_args)
-        def handle_success(return_value):
-            uniffi_future_callback(
-                uniffi_callback_data,
-                _UniffiForeignFutureResultRustBuffer(
-                    _UniffiFfiConverterTypeImportPrivateStatesResult.lower(return_value),
-                    _UniffiRustCallStatus.default()
-                )
-            )
-
-        def handle_error(status_code, rust_buffer):
-            uniffi_future_callback(
-                uniffi_callback_data,
-                _UniffiForeignFutureResultRustBuffer(
-                    _UniffiRustBuffer.default(),
-                    _UniffiRustCallStatus(status_code, rust_buffer),
-                )
-            )
-        _uniffi_trait_interface_call_async_with_error(
-            make_call,
-            uniffi_out_dropped_callback,
-            handle_success,
-            handle_error,
-            RuntimeError,
-            _UniffiFfiConverterTypeRuntimeError.lower,
-        )
-
-    @_UNIFFI_CALLBACK_INTERFACE_FREE_MOONPROOF_PRIVATE_STATE_PROVIDER_DELEGATE
-    def _uniffi_free(uniffi_handle):
-        _UniffiFfiConverterTypePrivateStateProviderDelegate._handle_map.remove(uniffi_handle)
-
-    @_UNIFFI_CALLBACK_INTERFACE_CLONE_MOONPROOF_PRIVATE_STATE_PROVIDER_DELEGATE
-    def _uniffi_clone(uniffi_handle):
-        return _UniffiFfiConverterTypePrivateStateProviderDelegate._handle_map.clone(uniffi_handle)
-
-    # Generate the FFI VTable.  This has a field for each callback interface method.
-    _uniffi_vtable = _UniffiVTableCallbackInterfaceMoonproofPrivateStateProviderDelegate(
-        _uniffi_free,
-        _uniffi_clone,
-        set_contract_address,
-        set,
-        get,
-        remove,
-        clear,
-        set_signing_key,
-        get_signing_key,
-        remove_signing_key,
-        clear_signing_keys,
-        export_private_states,
-        import_private_states,
-        export_signing_keys,
-        import_signing_keys,
-    )
-    # Send Rust a pointer to the VTable.  Note: this means we need to keep the struct alive forever,
-    # or else bad things will happen when Rust tries to access it.
-    _UniffiLib.uniffi_moonproof_ffi_fn_init_callback_vtable_privatestateproviderdelegate(ctypes.byref(_uniffi_vtable))
-
-# The _UniffiConverter which transforms the Callbacks in to Handles to pass to Rust.
-_UniffiFfiConverterTypePrivateStateProviderDelegate = _UniffiCallbackInterfaceFfiConverter()
-
-
-
-
-class ProofProviderDelegate(typing.Protocol):
-    """
-    Computes ZK proofs for an unproven transaction. The host receives an
-    opaque [`UnprovenTx`] handle (call `to_bytes()` to inspect the wire
-    form) and returns an opaque [`ProvenTx`] handle.
-"""
-    
-    async def prove_tx(self, unproven: UnprovenTx,config: ProveTxConfig) -> ProvenTx:
-        raise NotImplementedError
-# Put all the bits inside a class to keep the top-level namespace clean
-class _UniffiTraitImplProofProviderDelegateImpl:
-    # For each method, generate a callback function to pass to Rust
-
-    @_UNIFFI_CALLBACK_INTERFACE_MOONPROOF_PROOF_PROVIDER_DELEGATE_METHOD0
-    def prove_tx(
-            uniffi_handle,
-            unproven,
-            config,
-            uniffi_future_callback,
-            uniffi_callback_data,
-            uniffi_out_dropped_callback,
-        ):
-        uniffi_obj = _UniffiFfiConverterTypeProofProviderDelegate._handle_map.get(uniffi_handle)
-        def make_call():
-            uniffi_args = (_UniffiFfiConverterTypeUnprovenTx.lift(unproven), _UniffiFfiConverterTypeProveTxConfig.lift(config), )
-            uniffi_method = uniffi_obj.prove_tx
-            return uniffi_method(*uniffi_args)
-        def handle_success(return_value):
-            uniffi_future_callback(
-                uniffi_callback_data,
-                _UniffiForeignFutureResultU64(
-                    _UniffiFfiConverterTypeProvenTx.lower(return_value),
-                    _UniffiRustCallStatus.default()
-                )
-            )
-
-        def handle_error(status_code, rust_buffer):
-            uniffi_future_callback(
-                uniffi_callback_data,
-                _UniffiForeignFutureResultU64(
-                    0,
-                    _UniffiRustCallStatus(status_code, rust_buffer),
-                )
-            )
-        _uniffi_trait_interface_call_async_with_error(
-            make_call,
-            uniffi_out_dropped_callback,
-            handle_success,
-            handle_error,
-            RuntimeError,
-            _UniffiFfiConverterTypeRuntimeError.lower,
-        )
-
-    @_UNIFFI_CALLBACK_INTERFACE_FREE_MOONPROOF_PROOF_PROVIDER_DELEGATE
-    def _uniffi_free(uniffi_handle):
-        _UniffiFfiConverterTypeProofProviderDelegate._handle_map.remove(uniffi_handle)
-
-    @_UNIFFI_CALLBACK_INTERFACE_CLONE_MOONPROOF_PROOF_PROVIDER_DELEGATE
-    def _uniffi_clone(uniffi_handle):
-        return _UniffiFfiConverterTypeProofProviderDelegate._handle_map.clone(uniffi_handle)
-
-    # Generate the FFI VTable.  This has a field for each callback interface method.
-    _uniffi_vtable = _UniffiVTableCallbackInterfaceMoonproofProofProviderDelegate(
-        _uniffi_free,
-        _uniffi_clone,
-        prove_tx,
-    )
-    # Send Rust a pointer to the VTable.  Note: this means we need to keep the struct alive forever,
-    # or else bad things will happen when Rust tries to access it.
-    _UniffiLib.uniffi_moonproof_ffi_fn_init_callback_vtable_proofproviderdelegate(ctypes.byref(_uniffi_vtable))
-
-# The _UniffiConverter which transforms the Callbacks in to Handles to pass to Rust.
-_UniffiFfiConverterTypeProofProviderDelegate = _UniffiCallbackInterfaceFfiConverter()
-
-class _UniffiFfiConverterOptionalTypeContractStateQueryAt(_UniffiConverterRustBuffer):
-    @classmethod
-    def check_lower(cls, value):
-        if value is not None:
-            _UniffiFfiConverterTypeContractStateQueryAt.check_lower(value)
-
-    @classmethod
-    def write(cls, value, buf):
-        if value is None:
-            buf.write_u8(0)
-            return
-
-        buf.write_u8(1)
-        _UniffiFfiConverterTypeContractStateQueryAt.write(value, buf)
-
-    @classmethod
-    def read(cls, buf):
-        flag = buf.read_u8()
-        if flag == 0:
-            return None
-        elif flag == 1:
-            return _UniffiFfiConverterTypeContractStateQueryAt.read(buf)
-        else:
-            raise InternalError("Unexpected flag byte for optional type")
-
-class _UniffiFfiConverterOptionalTypeContractStateBytes(_UniffiConverterRustBuffer):
-    @classmethod
-    def check_lower(cls, value):
-        if value is not None:
-            _UniffiFfiConverterTypeContractStateBytes.check_lower(value)
-
-    @classmethod
-    def write(cls, value, buf):
-        if value is None:
-            buf.write_u8(0)
-            return
-
-        buf.write_u8(1)
-        _UniffiFfiConverterTypeContractStateBytes.write(value, buf)
-
-    @classmethod
-    def read(cls, buf):
-        flag = buf.read_u8()
-        if flag == 0:
-            return None
-        elif flag == 1:
-            return _UniffiFfiConverterTypeContractStateBytes.read(buf)
-        else:
-            raise InternalError("Unexpected flag byte for optional type")
-
-class _UniffiFfiConverterOptionalTypeZSwapAndContractState(_UniffiConverterRustBuffer):
-    @classmethod
-    def check_lower(cls, value):
-        if value is not None:
-            _UniffiFfiConverterTypeZSwapAndContractState.check_lower(value)
-
-    @classmethod
-    def write(cls, value, buf):
-        if value is None:
-            buf.write_u8(0)
-            return
-
-        buf.write_u8(1)
-        _UniffiFfiConverterTypeZSwapAndContractState.write(value, buf)
-
-    @classmethod
-    def read(cls, buf):
-        flag = buf.read_u8()
-        if flag == 0:
-            return None
-        elif flag == 1:
-            return _UniffiFfiConverterTypeZSwapAndContractState.read(buf)
-        else:
-            raise InternalError("Unexpected flag byte for optional type")
-
-class _UniffiFfiConverterSequenceTypeUnshieldedBalance(_UniffiConverterRustBuffer):
-    @classmethod
-    def check_lower(cls, value):
-        for item in value:
-            _UniffiFfiConverterTypeUnshieldedBalance.check_lower(item)
-
-    @classmethod
-    def write(cls, value, buf):
-        items = len(value)
-        buf.write_i32(items)
-        for item in value:
-            _UniffiFfiConverterTypeUnshieldedBalance.write(item, buf)
-
-    @classmethod
-    def read(cls, buf):
-        count = buf.read_i32()
-        if count < 0:
-            raise InternalError("Unexpected negative sequence length")
-
-        return [
-            _UniffiFfiConverterTypeUnshieldedBalance.read(buf) for i in range(count)
-        ]
-
-class _UniffiFfiConverterOptionalSequenceTypeUnshieldedBalance(_UniffiConverterRustBuffer):
-    @classmethod
-    def check_lower(cls, value):
-        if value is not None:
-            _UniffiFfiConverterSequenceTypeUnshieldedBalance.check_lower(value)
-
-    @classmethod
-    def write(cls, value, buf):
-        if value is None:
-            buf.write_u8(0)
-            return
-
-        buf.write_u8(1)
-        _UniffiFfiConverterSequenceTypeUnshieldedBalance.write(value, buf)
-
-    @classmethod
-    def read(cls, buf):
-        flag = buf.read_u8()
-        if flag == 0:
-            return None
-        elif flag == 1:
-            return _UniffiFfiConverterSequenceTypeUnshieldedBalance.read(buf)
-        else:
-            raise InternalError("Unexpected flag byte for optional type")
-
-
-
-
-class PublicDataProviderDelegate(typing.Protocol):
-    """
-    Read-only chain queries + contract-event watch helpers. Hosts that
-    don't need a custom impl can use the built-in
-    [`crate::indexer::IndexerClient`] wrapped via
-    [`indexer_public_data_provider`].
-"""
-    
-    async def query_contract_state(self, address: ContractAddressBytes,at: typing.Optional[ContractStateQueryAt]) -> typing.Optional[ContractStateBytes]:
-        raise NotImplementedError
-    async def query_zswap_and_contract_state(self, address: ContractAddressBytes,at: typing.Optional[ContractStateQueryAt]) -> typing.Optional[ZSwapAndContractState]:
-        raise NotImplementedError
-    async def query_deploy_contract_state(self, address: ContractAddressBytes) -> typing.Optional[ContractStateBytes]:
-        raise NotImplementedError
-    async def query_unshielded_balances(self, address: ContractAddressBytes,at: typing.Optional[ContractStateQueryAt]) -> typing.Optional[typing.List[UnshieldedBalance]]:
-        raise NotImplementedError
-    async def watch_for_deploy_tx_data(self, address: ContractAddressBytes) -> FinalizedTxData:
-        raise NotImplementedError
-    async def watch_for_tx_data(self, tx_id: TransactionId) -> FinalizedTxData:
-        raise NotImplementedError
-    async def watch_for_contract_state(self, address: ContractAddressBytes) -> ContractStateBytes:
-        raise NotImplementedError
-    async def watch_for_unshielded_balances(self, address: ContractAddressBytes) -> typing.List[UnshieldedBalance]:
-        raise NotImplementedError
-# Put all the bits inside a class to keep the top-level namespace clean
-class _UniffiTraitImplPublicDataProviderDelegateImpl:
-    # For each method, generate a callback function to pass to Rust
-
-    @_UNIFFI_CALLBACK_INTERFACE_MOONPROOF_PUBLIC_DATA_PROVIDER_DELEGATE_METHOD0
-    def query_contract_state(
-            uniffi_handle,
-            address,
-            at,
-            uniffi_future_callback,
-            uniffi_callback_data,
-            uniffi_out_dropped_callback,
-        ):
-        uniffi_obj = _UniffiFfiConverterTypePublicDataProviderDelegate._handle_map.get(uniffi_handle)
-        def make_call():
-            uniffi_args = (_UniffiFfiConverterTypeContractAddressBytes.lift(address), _UniffiFfiConverterOptionalTypeContractStateQueryAt.lift(at), )
-            uniffi_method = uniffi_obj.query_contract_state
-            return uniffi_method(*uniffi_args)
-        def handle_success(return_value):
-            uniffi_future_callback(
-                uniffi_callback_data,
-                _UniffiForeignFutureResultRustBuffer(
-                    _UniffiFfiConverterOptionalTypeContractStateBytes.lower(return_value),
-                    _UniffiRustCallStatus.default()
-                )
-            )
-
-        def handle_error(status_code, rust_buffer):
-            uniffi_future_callback(
-                uniffi_callback_data,
-                _UniffiForeignFutureResultRustBuffer(
-                    _UniffiRustBuffer.default(),
-                    _UniffiRustCallStatus(status_code, rust_buffer),
-                )
-            )
-        _uniffi_trait_interface_call_async_with_error(
-            make_call,
-            uniffi_out_dropped_callback,
-            handle_success,
-            handle_error,
-            RuntimeError,
-            _UniffiFfiConverterTypeRuntimeError.lower,
-        )
-
-    @_UNIFFI_CALLBACK_INTERFACE_MOONPROOF_PUBLIC_DATA_PROVIDER_DELEGATE_METHOD1
-    def query_zswap_and_contract_state(
-            uniffi_handle,
-            address,
-            at,
-            uniffi_future_callback,
-            uniffi_callback_data,
-            uniffi_out_dropped_callback,
-        ):
-        uniffi_obj = _UniffiFfiConverterTypePublicDataProviderDelegate._handle_map.get(uniffi_handle)
-        def make_call():
-            uniffi_args = (_UniffiFfiConverterTypeContractAddressBytes.lift(address), _UniffiFfiConverterOptionalTypeContractStateQueryAt.lift(at), )
-            uniffi_method = uniffi_obj.query_zswap_and_contract_state
-            return uniffi_method(*uniffi_args)
-        def handle_success(return_value):
-            uniffi_future_callback(
-                uniffi_callback_data,
-                _UniffiForeignFutureResultRustBuffer(
-                    _UniffiFfiConverterOptionalTypeZSwapAndContractState.lower(return_value),
-                    _UniffiRustCallStatus.default()
-                )
-            )
-
-        def handle_error(status_code, rust_buffer):
-            uniffi_future_callback(
-                uniffi_callback_data,
-                _UniffiForeignFutureResultRustBuffer(
-                    _UniffiRustBuffer.default(),
-                    _UniffiRustCallStatus(status_code, rust_buffer),
-                )
-            )
-        _uniffi_trait_interface_call_async_with_error(
-            make_call,
-            uniffi_out_dropped_callback,
-            handle_success,
-            handle_error,
-            RuntimeError,
-            _UniffiFfiConverterTypeRuntimeError.lower,
-        )
-
-    @_UNIFFI_CALLBACK_INTERFACE_MOONPROOF_PUBLIC_DATA_PROVIDER_DELEGATE_METHOD2
-    def query_deploy_contract_state(
-            uniffi_handle,
-            address,
-            uniffi_future_callback,
-            uniffi_callback_data,
-            uniffi_out_dropped_callback,
-        ):
-        uniffi_obj = _UniffiFfiConverterTypePublicDataProviderDelegate._handle_map.get(uniffi_handle)
-        def make_call():
-            uniffi_args = (_UniffiFfiConverterTypeContractAddressBytes.lift(address), )
-            uniffi_method = uniffi_obj.query_deploy_contract_state
-            return uniffi_method(*uniffi_args)
-        def handle_success(return_value):
-            uniffi_future_callback(
-                uniffi_callback_data,
-                _UniffiForeignFutureResultRustBuffer(
-                    _UniffiFfiConverterOptionalTypeContractStateBytes.lower(return_value),
-                    _UniffiRustCallStatus.default()
-                )
-            )
-
-        def handle_error(status_code, rust_buffer):
-            uniffi_future_callback(
-                uniffi_callback_data,
-                _UniffiForeignFutureResultRustBuffer(
-                    _UniffiRustBuffer.default(),
-                    _UniffiRustCallStatus(status_code, rust_buffer),
-                )
-            )
-        _uniffi_trait_interface_call_async_with_error(
-            make_call,
-            uniffi_out_dropped_callback,
-            handle_success,
-            handle_error,
-            RuntimeError,
-            _UniffiFfiConverterTypeRuntimeError.lower,
-        )
-
-    @_UNIFFI_CALLBACK_INTERFACE_MOONPROOF_PUBLIC_DATA_PROVIDER_DELEGATE_METHOD3
-    def query_unshielded_balances(
-            uniffi_handle,
-            address,
-            at,
-            uniffi_future_callback,
-            uniffi_callback_data,
-            uniffi_out_dropped_callback,
-        ):
-        uniffi_obj = _UniffiFfiConverterTypePublicDataProviderDelegate._handle_map.get(uniffi_handle)
-        def make_call():
-            uniffi_args = (_UniffiFfiConverterTypeContractAddressBytes.lift(address), _UniffiFfiConverterOptionalTypeContractStateQueryAt.lift(at), )
-            uniffi_method = uniffi_obj.query_unshielded_balances
-            return uniffi_method(*uniffi_args)
-        def handle_success(return_value):
-            uniffi_future_callback(
-                uniffi_callback_data,
-                _UniffiForeignFutureResultRustBuffer(
-                    _UniffiFfiConverterOptionalSequenceTypeUnshieldedBalance.lower(return_value),
-                    _UniffiRustCallStatus.default()
-                )
-            )
-
-        def handle_error(status_code, rust_buffer):
-            uniffi_future_callback(
-                uniffi_callback_data,
-                _UniffiForeignFutureResultRustBuffer(
-                    _UniffiRustBuffer.default(),
-                    _UniffiRustCallStatus(status_code, rust_buffer),
-                )
-            )
-        _uniffi_trait_interface_call_async_with_error(
-            make_call,
-            uniffi_out_dropped_callback,
-            handle_success,
-            handle_error,
-            RuntimeError,
-            _UniffiFfiConverterTypeRuntimeError.lower,
-        )
-
-    @_UNIFFI_CALLBACK_INTERFACE_MOONPROOF_PUBLIC_DATA_PROVIDER_DELEGATE_METHOD4
-    def watch_for_deploy_tx_data(
-            uniffi_handle,
-            address,
-            uniffi_future_callback,
-            uniffi_callback_data,
-            uniffi_out_dropped_callback,
-        ):
-        uniffi_obj = _UniffiFfiConverterTypePublicDataProviderDelegate._handle_map.get(uniffi_handle)
-        def make_call():
-            uniffi_args = (_UniffiFfiConverterTypeContractAddressBytes.lift(address), )
-            uniffi_method = uniffi_obj.watch_for_deploy_tx_data
-            return uniffi_method(*uniffi_args)
-        def handle_success(return_value):
-            uniffi_future_callback(
-                uniffi_callback_data,
-                _UniffiForeignFutureResultRustBuffer(
-                    _UniffiFfiConverterTypeFinalizedTxData.lower(return_value),
-                    _UniffiRustCallStatus.default()
-                )
-            )
-
-        def handle_error(status_code, rust_buffer):
-            uniffi_future_callback(
-                uniffi_callback_data,
-                _UniffiForeignFutureResultRustBuffer(
-                    _UniffiRustBuffer.default(),
-                    _UniffiRustCallStatus(status_code, rust_buffer),
-                )
-            )
-        _uniffi_trait_interface_call_async_with_error(
-            make_call,
-            uniffi_out_dropped_callback,
-            handle_success,
-            handle_error,
-            RuntimeError,
-            _UniffiFfiConverterTypeRuntimeError.lower,
-        )
-
-    @_UNIFFI_CALLBACK_INTERFACE_MOONPROOF_PUBLIC_DATA_PROVIDER_DELEGATE_METHOD5
-    def watch_for_tx_data(
-            uniffi_handle,
-            tx_id,
-            uniffi_future_callback,
-            uniffi_callback_data,
-            uniffi_out_dropped_callback,
-        ):
-        uniffi_obj = _UniffiFfiConverterTypePublicDataProviderDelegate._handle_map.get(uniffi_handle)
-        def make_call():
-            uniffi_args = (_UniffiFfiConverterTypeTransactionId.lift(tx_id), )
-            uniffi_method = uniffi_obj.watch_for_tx_data
-            return uniffi_method(*uniffi_args)
-        def handle_success(return_value):
-            uniffi_future_callback(
-                uniffi_callback_data,
-                _UniffiForeignFutureResultRustBuffer(
-                    _UniffiFfiConverterTypeFinalizedTxData.lower(return_value),
-                    _UniffiRustCallStatus.default()
-                )
-            )
-
-        def handle_error(status_code, rust_buffer):
-            uniffi_future_callback(
-                uniffi_callback_data,
-                _UniffiForeignFutureResultRustBuffer(
-                    _UniffiRustBuffer.default(),
-                    _UniffiRustCallStatus(status_code, rust_buffer),
-                )
-            )
-        _uniffi_trait_interface_call_async_with_error(
-            make_call,
-            uniffi_out_dropped_callback,
-            handle_success,
-            handle_error,
-            RuntimeError,
-            _UniffiFfiConverterTypeRuntimeError.lower,
-        )
-
-    @_UNIFFI_CALLBACK_INTERFACE_MOONPROOF_PUBLIC_DATA_PROVIDER_DELEGATE_METHOD6
-    def watch_for_contract_state(
-            uniffi_handle,
-            address,
-            uniffi_future_callback,
-            uniffi_callback_data,
-            uniffi_out_dropped_callback,
-        ):
-        uniffi_obj = _UniffiFfiConverterTypePublicDataProviderDelegate._handle_map.get(uniffi_handle)
-        def make_call():
-            uniffi_args = (_UniffiFfiConverterTypeContractAddressBytes.lift(address), )
-            uniffi_method = uniffi_obj.watch_for_contract_state
-            return uniffi_method(*uniffi_args)
-        def handle_success(return_value):
-            uniffi_future_callback(
-                uniffi_callback_data,
-                _UniffiForeignFutureResultRustBuffer(
-                    _UniffiFfiConverterTypeContractStateBytes.lower(return_value),
-                    _UniffiRustCallStatus.default()
-                )
-            )
-
-        def handle_error(status_code, rust_buffer):
-            uniffi_future_callback(
-                uniffi_callback_data,
-                _UniffiForeignFutureResultRustBuffer(
-                    _UniffiRustBuffer.default(),
-                    _UniffiRustCallStatus(status_code, rust_buffer),
-                )
-            )
-        _uniffi_trait_interface_call_async_with_error(
-            make_call,
-            uniffi_out_dropped_callback,
-            handle_success,
-            handle_error,
-            RuntimeError,
-            _UniffiFfiConverterTypeRuntimeError.lower,
-        )
-
-    @_UNIFFI_CALLBACK_INTERFACE_MOONPROOF_PUBLIC_DATA_PROVIDER_DELEGATE_METHOD7
-    def watch_for_unshielded_balances(
-            uniffi_handle,
-            address,
-            uniffi_future_callback,
-            uniffi_callback_data,
-            uniffi_out_dropped_callback,
-        ):
-        uniffi_obj = _UniffiFfiConverterTypePublicDataProviderDelegate._handle_map.get(uniffi_handle)
-        def make_call():
-            uniffi_args = (_UniffiFfiConverterTypeContractAddressBytes.lift(address), )
-            uniffi_method = uniffi_obj.watch_for_unshielded_balances
-            return uniffi_method(*uniffi_args)
-        def handle_success(return_value):
-            uniffi_future_callback(
-                uniffi_callback_data,
-                _UniffiForeignFutureResultRustBuffer(
-                    _UniffiFfiConverterSequenceTypeUnshieldedBalance.lower(return_value),
-                    _UniffiRustCallStatus.default()
-                )
-            )
-
-        def handle_error(status_code, rust_buffer):
-            uniffi_future_callback(
-                uniffi_callback_data,
-                _UniffiForeignFutureResultRustBuffer(
-                    _UniffiRustBuffer.default(),
-                    _UniffiRustCallStatus(status_code, rust_buffer),
-                )
-            )
-        _uniffi_trait_interface_call_async_with_error(
-            make_call,
-            uniffi_out_dropped_callback,
-            handle_success,
-            handle_error,
-            RuntimeError,
-            _UniffiFfiConverterTypeRuntimeError.lower,
-        )
-
-    @_UNIFFI_CALLBACK_INTERFACE_FREE_MOONPROOF_PUBLIC_DATA_PROVIDER_DELEGATE
-    def _uniffi_free(uniffi_handle):
-        _UniffiFfiConverterTypePublicDataProviderDelegate._handle_map.remove(uniffi_handle)
-
-    @_UNIFFI_CALLBACK_INTERFACE_CLONE_MOONPROOF_PUBLIC_DATA_PROVIDER_DELEGATE
-    def _uniffi_clone(uniffi_handle):
-        return _UniffiFfiConverterTypePublicDataProviderDelegate._handle_map.clone(uniffi_handle)
-
-    # Generate the FFI VTable.  This has a field for each callback interface method.
-    _uniffi_vtable = _UniffiVTableCallbackInterfaceMoonproofPublicDataProviderDelegate(
-        _uniffi_free,
-        _uniffi_clone,
-        query_contract_state,
-        query_zswap_and_contract_state,
-        query_deploy_contract_state,
-        query_unshielded_balances,
-        watch_for_deploy_tx_data,
-        watch_for_tx_data,
-        watch_for_contract_state,
-        watch_for_unshielded_balances,
-    )
-    # Send Rust a pointer to the VTable.  Note: this means we need to keep the struct alive forever,
-    # or else bad things will happen when Rust tries to access it.
-    _UniffiLib.uniffi_moonproof_ffi_fn_init_callback_vtable_publicdataproviderdelegate(ctypes.byref(_uniffi_vtable))
-
-# The _UniffiConverter which transforms the Callbacks in to Handles to pass to Rust.
-_UniffiFfiConverterTypePublicDataProviderDelegate = _UniffiCallbackInterfaceFfiConverter()
-
-
-
-
-class SigningProvider(typing.Protocol):
-    """
-    Host-implemented signing trait.
-
-    `Send + Sync` is **load-bearing** per RFC 0001 §"Schnorr nonce-reuse
-    defense" — the proc-macro callback-interface codegen requires the
-    bound and there is no opt-out.
-"""
-    
-    def sign(self, payload: SecretBytes) -> bytes:
-        """
-        Sign `payload` and return the signature. The payload is delivered
-        as an opaque `SecretBytes` handle; hosts call `.expose()` to read
-        the bytes for the duration of the signing call only.
-"""
-        raise NotImplementedError
-# Put all the bits inside a class to keep the top-level namespace clean
-class _UniffiTraitImplSigningProviderImpl:
-    # For each method, generate a callback function to pass to Rust
-
-    @_UNIFFI_CALLBACK_INTERFACE_MOONPROOF_SIGNING_PROVIDER_METHOD0
-    def sign(
-            uniffi_handle,
-            payload,
-            uniffi_out_return,
-            uniffi_call_status_ptr,
-        ):
-        uniffi_obj = _UniffiFfiConverterTypeSigningProvider._handle_map.get(uniffi_handle)
-        def make_call():
-            uniffi_args = (_UniffiFfiConverterTypeSecretBytes.lift(payload), )
-            uniffi_method = uniffi_obj.sign
-            return uniffi_method(*uniffi_args)
-        def write_return_value(v):
-            uniffi_out_return[0] = _UniffiFfiConverterBytes.lower(v)
-        _uniffi_trait_interface_call_with_error(
-                uniffi_call_status_ptr.contents,
-                make_call,
-                write_return_value,
-                SigningError,
-                _UniffiFfiConverterTypeSigningError.lower,
-        )
-
-    @_UNIFFI_CALLBACK_INTERFACE_FREE_MOONPROOF_SIGNING_PROVIDER
-    def _uniffi_free(uniffi_handle):
-        _UniffiFfiConverterTypeSigningProvider._handle_map.remove(uniffi_handle)
-
-    @_UNIFFI_CALLBACK_INTERFACE_CLONE_MOONPROOF_SIGNING_PROVIDER
-    def _uniffi_clone(uniffi_handle):
-        return _UniffiFfiConverterTypeSigningProvider._handle_map.clone(uniffi_handle)
-
-    # Generate the FFI VTable.  This has a field for each callback interface method.
-    _uniffi_vtable = _UniffiVTableCallbackInterfaceMoonproofSigningProvider(
-        _uniffi_free,
-        _uniffi_clone,
-        sign,
-    )
-    # Send Rust a pointer to the VTable.  Note: this means we need to keep the struct alive forever,
-    # or else bad things will happen when Rust tries to access it.
-    _UniffiLib.uniffi_moonproof_ffi_fn_init_callback_vtable_signingprovider(ctypes.byref(_uniffi_vtable))
-
-# The _UniffiConverter which transforms the Callbacks in to Handles to pass to Rust.
-_UniffiFfiConverterTypeSigningProvider = _UniffiCallbackInterfaceFfiConverter()
-
-
-
-
-class WalletProviderDelegate(typing.Protocol):
-    """
-    Balances a proven, not-yet-sealed transaction (attaches dust /
-    zswap fee coins) and exposes the caller's Zswap public keys. The
-    host receives an opaque [`ProvenTx`] handle and returns an opaque
-    [`FinalizedTx`] handle.
-"""
-    
-    async def balance_tx(self, proven: ProvenTx,ttl_ms: typing.Optional[int]) -> FinalizedTx:
-        raise NotImplementedError
-    async def coin_public_key(self, ) -> CoinPublicKey:
-        raise NotImplementedError
-    async def encryption_public_key(self, ) -> EncPublicKey:
-        raise NotImplementedError
-# Put all the bits inside a class to keep the top-level namespace clean
-class _UniffiTraitImplWalletProviderDelegateImpl:
-    # For each method, generate a callback function to pass to Rust
-
-    @_UNIFFI_CALLBACK_INTERFACE_MOONPROOF_WALLET_PROVIDER_DELEGATE_METHOD0
-    def balance_tx(
-            uniffi_handle,
-            proven,
-            ttl_ms,
-            uniffi_future_callback,
-            uniffi_callback_data,
-            uniffi_out_dropped_callback,
-        ):
-        uniffi_obj = _UniffiFfiConverterTypeWalletProviderDelegate._handle_map.get(uniffi_handle)
-        def make_call():
-            uniffi_args = (_UniffiFfiConverterTypeProvenTx.lift(proven), _UniffiFfiConverterOptionalInt64.lift(ttl_ms), )
-            uniffi_method = uniffi_obj.balance_tx
-            return uniffi_method(*uniffi_args)
-        def handle_success(return_value):
-            uniffi_future_callback(
-                uniffi_callback_data,
-                _UniffiForeignFutureResultU64(
-                    _UniffiFfiConverterTypeFinalizedTx.lower(return_value),
-                    _UniffiRustCallStatus.default()
-                )
-            )
-
-        def handle_error(status_code, rust_buffer):
-            uniffi_future_callback(
-                uniffi_callback_data,
-                _UniffiForeignFutureResultU64(
-                    0,
-                    _UniffiRustCallStatus(status_code, rust_buffer),
-                )
-            )
-        _uniffi_trait_interface_call_async_with_error(
-            make_call,
-            uniffi_out_dropped_callback,
-            handle_success,
-            handle_error,
-            RuntimeError,
-            _UniffiFfiConverterTypeRuntimeError.lower,
-        )
-
-    @_UNIFFI_CALLBACK_INTERFACE_MOONPROOF_WALLET_PROVIDER_DELEGATE_METHOD1
-    def coin_public_key(
-            uniffi_handle,
-            uniffi_future_callback,
-            uniffi_callback_data,
-            uniffi_out_dropped_callback,
-        ):
-        uniffi_obj = _UniffiFfiConverterTypeWalletProviderDelegate._handle_map.get(uniffi_handle)
-        def make_call():
-            uniffi_args = ()
-            uniffi_method = uniffi_obj.coin_public_key
-            return uniffi_method(*uniffi_args)
-        def handle_success(return_value):
-            uniffi_future_callback(
-                uniffi_callback_data,
-                _UniffiForeignFutureResultRustBuffer(
-                    _UniffiFfiConverterTypeCoinPublicKey.lower(return_value),
-                    _UniffiRustCallStatus.default()
-                )
-            )
-
-        def handle_error(status_code, rust_buffer):
-            uniffi_future_callback(
-                uniffi_callback_data,
-                _UniffiForeignFutureResultRustBuffer(
-                    _UniffiRustBuffer.default(),
-                    _UniffiRustCallStatus(status_code, rust_buffer),
-                )
-            )
-        _uniffi_trait_interface_call_async_with_error(
-            make_call,
-            uniffi_out_dropped_callback,
-            handle_success,
-            handle_error,
-            RuntimeError,
-            _UniffiFfiConverterTypeRuntimeError.lower,
-        )
-
-    @_UNIFFI_CALLBACK_INTERFACE_MOONPROOF_WALLET_PROVIDER_DELEGATE_METHOD2
-    def encryption_public_key(
-            uniffi_handle,
-            uniffi_future_callback,
-            uniffi_callback_data,
-            uniffi_out_dropped_callback,
-        ):
-        uniffi_obj = _UniffiFfiConverterTypeWalletProviderDelegate._handle_map.get(uniffi_handle)
-        def make_call():
-            uniffi_args = ()
-            uniffi_method = uniffi_obj.encryption_public_key
-            return uniffi_method(*uniffi_args)
-        def handle_success(return_value):
-            uniffi_future_callback(
-                uniffi_callback_data,
-                _UniffiForeignFutureResultRustBuffer(
-                    _UniffiFfiConverterTypeEncPublicKey.lower(return_value),
-                    _UniffiRustCallStatus.default()
-                )
-            )
-
-        def handle_error(status_code, rust_buffer):
-            uniffi_future_callback(
-                uniffi_callback_data,
-                _UniffiForeignFutureResultRustBuffer(
-                    _UniffiRustBuffer.default(),
-                    _UniffiRustCallStatus(status_code, rust_buffer),
-                )
-            )
-        _uniffi_trait_interface_call_async_with_error(
-            make_call,
-            uniffi_out_dropped_callback,
-            handle_success,
-            handle_error,
-            RuntimeError,
-            _UniffiFfiConverterTypeRuntimeError.lower,
-        )
-
-    @_UNIFFI_CALLBACK_INTERFACE_FREE_MOONPROOF_WALLET_PROVIDER_DELEGATE
-    def _uniffi_free(uniffi_handle):
-        _UniffiFfiConverterTypeWalletProviderDelegate._handle_map.remove(uniffi_handle)
-
-    @_UNIFFI_CALLBACK_INTERFACE_CLONE_MOONPROOF_WALLET_PROVIDER_DELEGATE
-    def _uniffi_clone(uniffi_handle):
-        return _UniffiFfiConverterTypeWalletProviderDelegate._handle_map.clone(uniffi_handle)
-
-    # Generate the FFI VTable.  This has a field for each callback interface method.
-    _uniffi_vtable = _UniffiVTableCallbackInterfaceMoonproofWalletProviderDelegate(
-        _uniffi_free,
-        _uniffi_clone,
-        balance_tx,
-        coin_public_key,
-        encryption_public_key,
-    )
-    # Send Rust a pointer to the VTable.  Note: this means we need to keep the struct alive forever,
-    # or else bad things will happen when Rust tries to access it.
-    _UniffiLib.uniffi_moonproof_ffi_fn_init_callback_vtable_walletproviderdelegate(ctypes.byref(_uniffi_vtable))
-
-# The _UniffiConverter which transforms the Callbacks in to Handles to pass to Rust.
-_UniffiFfiConverterTypeWalletProviderDelegate = _UniffiCallbackInterfaceFfiConverter()
-
-
-
-
-class ZkConfigProviderDelegate(typing.Protocol):
+class ZkConfigProviderDelegate():
     """
     Retrieves the ZK artifacts (`zkir`, prover key, verifier key) for
     a given circuit id. Hosts implement against any storage they
@@ -30932,6 +32494,108 @@ class ZkConfigProviderDelegate(typing.Protocol):
         raise NotImplementedError
     async def get(self, circuit_id: CircuitId) -> ZkConfig:
         raise NotImplementedError
+
+class ZkConfigProviderDelegateImpl(ZkConfigProviderDelegate):
+    """
+    Retrieves the ZK artifacts (`zkir`, prover key, verifier key) for
+    a given circuit id. Hosts implement against any storage they
+    like (filesystem, embedded resources, HTTP, etc.).
+"""
+    
+    _handle: ctypes.c_uint64
+    
+    def __init__(self, *args, **kwargs):
+        raise ValueError("This class has no default constructor")
+
+    def __del__(self):
+        # In case of partial initialization of instances.
+        handle = getattr(self, "_handle", None)
+        if handle is not None:
+            _uniffi_rust_call(_UniffiLib.uniffi_moonproof_ffi_fn_free_zkconfigproviderdelegate, handle)
+
+    def _uniffi_clone_handle(self):
+        return _uniffi_rust_call(_UniffiLib.uniffi_moonproof_ffi_fn_clone_zkconfigproviderdelegate, self._handle)
+
+    # Used by alternative constructors or any methods which return this type.
+    @classmethod
+    def _uniffi_make_instance(cls, handle):
+        # Lightly yucky way to bypass the usual __init__ logic
+        # and just create a new instance with the required handle.
+        inst = cls.__new__(cls)
+        inst._handle = handle
+        return inst
+    async def get_zkir(self, circuit_id: CircuitId) -> Zkir:
+        
+        _UniffiFfiConverterTypeCircuitId.check_lower(circuit_id)
+        _uniffi_lowered_args = (
+            self._uniffi_clone_handle(),
+            _UniffiFfiConverterTypeCircuitId.lower(circuit_id),
+        )
+        _uniffi_lift_return = _UniffiFfiConverterTypeZkir.lift
+        _uniffi_error_converter = _UniffiFfiConverterTypeRuntimeError
+        return await _uniffi_rust_call_async(
+            _UniffiLib.uniffi_moonproof_ffi_fn_method_zkconfigproviderdelegate_get_zkir(*_uniffi_lowered_args),
+            _UniffiLib.ffi_moonproof_ffi_rust_future_poll_rust_buffer,
+            _UniffiLib.ffi_moonproof_ffi_rust_future_complete_rust_buffer,
+            _UniffiLib.ffi_moonproof_ffi_rust_future_free_rust_buffer,
+            _uniffi_lift_return,
+            _uniffi_error_converter,
+        )
+    async def get_prover_key(self, circuit_id: CircuitId) -> ProverKey:
+        
+        _UniffiFfiConverterTypeCircuitId.check_lower(circuit_id)
+        _uniffi_lowered_args = (
+            self._uniffi_clone_handle(),
+            _UniffiFfiConverterTypeCircuitId.lower(circuit_id),
+        )
+        _uniffi_lift_return = _UniffiFfiConverterTypeProverKey.lift
+        _uniffi_error_converter = _UniffiFfiConverterTypeRuntimeError
+        return await _uniffi_rust_call_async(
+            _UniffiLib.uniffi_moonproof_ffi_fn_method_zkconfigproviderdelegate_get_prover_key(*_uniffi_lowered_args),
+            _UniffiLib.ffi_moonproof_ffi_rust_future_poll_rust_buffer,
+            _UniffiLib.ffi_moonproof_ffi_rust_future_complete_rust_buffer,
+            _UniffiLib.ffi_moonproof_ffi_rust_future_free_rust_buffer,
+            _uniffi_lift_return,
+            _uniffi_error_converter,
+        )
+    async def get_verifier_key(self, circuit_id: CircuitId) -> VerifierKey:
+        
+        _UniffiFfiConverterTypeCircuitId.check_lower(circuit_id)
+        _uniffi_lowered_args = (
+            self._uniffi_clone_handle(),
+            _UniffiFfiConverterTypeCircuitId.lower(circuit_id),
+        )
+        _uniffi_lift_return = _UniffiFfiConverterTypeVerifierKey.lift
+        _uniffi_error_converter = _UniffiFfiConverterTypeRuntimeError
+        return await _uniffi_rust_call_async(
+            _UniffiLib.uniffi_moonproof_ffi_fn_method_zkconfigproviderdelegate_get_verifier_key(*_uniffi_lowered_args),
+            _UniffiLib.ffi_moonproof_ffi_rust_future_poll_rust_buffer,
+            _UniffiLib.ffi_moonproof_ffi_rust_future_complete_rust_buffer,
+            _UniffiLib.ffi_moonproof_ffi_rust_future_free_rust_buffer,
+            _uniffi_lift_return,
+            _uniffi_error_converter,
+        )
+    async def get(self, circuit_id: CircuitId) -> ZkConfig:
+        
+        _UniffiFfiConverterTypeCircuitId.check_lower(circuit_id)
+        _uniffi_lowered_args = (
+            self._uniffi_clone_handle(),
+            _UniffiFfiConverterTypeCircuitId.lower(circuit_id),
+        )
+        _uniffi_lift_return = _UniffiFfiConverterTypeZkConfig.lift
+        _uniffi_error_converter = _UniffiFfiConverterTypeRuntimeError
+        return await _uniffi_rust_call_async(
+            _UniffiLib.uniffi_moonproof_ffi_fn_method_zkconfigproviderdelegate_get(*_uniffi_lowered_args),
+            _UniffiLib.ffi_moonproof_ffi_rust_future_poll_rust_buffer,
+            _UniffiLib.ffi_moonproof_ffi_rust_future_complete_rust_buffer,
+            _UniffiLib.ffi_moonproof_ffi_rust_future_free_rust_buffer,
+            _uniffi_lift_return,
+            _uniffi_error_converter,
+        )
+
+
+
+
 # Put all the bits inside a class to keep the top-level namespace clean
 class _UniffiTraitImplZkConfigProviderDelegateImpl:
     # For each method, generate a callback function to pass to Rust
@@ -31113,8 +32777,156 @@ class _UniffiTraitImplZkConfigProviderDelegateImpl:
     # or else bad things will happen when Rust tries to access it.
     _UniffiLib.uniffi_moonproof_ffi_fn_init_callback_vtable_zkconfigproviderdelegate(ctypes.byref(_uniffi_vtable))
 
-# The _UniffiConverter which transforms the Callbacks in to Handles to pass to Rust.
-_UniffiFfiConverterTypeZkConfigProviderDelegate = _UniffiCallbackInterfaceFfiConverter()
+class _UniffiFfiConverterTypeZkConfigProviderDelegate:
+    _handle_map = _UniffiHandleMap()
+
+    @staticmethod
+    def lift(value: int):
+        if (value & 1) == 0:
+            # Rust-generated handle, construct a new class that uses the handle to implement the
+            # interface
+            return ZkConfigProviderDelegateImpl._uniffi_make_instance(value)
+        else:
+            # Python-generated handle, get the object from the handle map
+            return _UniffiFfiConverterTypeZkConfigProviderDelegate._handle_map.remove(value)
+
+    @staticmethod
+    def check_lower(value: ZkConfigProviderDelegate):
+        if not isinstance(value, ZkConfigProviderDelegate):
+            raise TypeError("Expected ZkConfigProviderDelegate subclass, {} found".format(type(value).__name__))
+
+    @staticmethod
+    def lower(value: ZkConfigProviderDelegate):
+         if isinstance(value, ZkConfigProviderDelegateImpl):
+            # Rust-implementated object.  Clone the handle and return it
+            return value._uniffi_clone_handle()
+         else:
+            # Python-implementated object, generate a new vtable handle and return that.
+            return _UniffiFfiConverterTypeZkConfigProviderDelegate._handle_map.insert(value)
+
+    @classmethod
+    def read(cls, buf: _UniffiRustBuffer):
+        ptr = buf.read_u64()
+        if ptr == 0:
+            raise InternalError("Raw handle value was null")
+        return cls.lift(ptr)
+
+    @classmethod
+    def write(cls, value: ZkConfigProviderDelegate, buf: _UniffiRustBuffer):
+        buf.write_u64(cls.lower(value))
+
+class _UniffiFfiConverterOptionalTypeZswapLedgerEventRaw(_UniffiConverterRustBuffer):
+    @classmethod
+    def check_lower(cls, value):
+        if value is not None:
+            _UniffiFfiConverterTypeZswapLedgerEventRaw.check_lower(value)
+
+    @classmethod
+    def write(cls, value, buf):
+        if value is None:
+            buf.write_u8(0)
+            return
+
+        buf.write_u8(1)
+        _UniffiFfiConverterTypeZswapLedgerEventRaw.write(value, buf)
+
+    @classmethod
+    def read(cls, buf):
+        flag = buf.read_u8()
+        if flag == 0:
+            return None
+        elif flag == 1:
+            return _UniffiFfiConverterTypeZswapLedgerEventRaw.read(buf)
+        else:
+            raise InternalError("Unexpected flag byte for optional type")
+
+
+class ZswapLedgerEventStreamProtocol(typing.Protocol):
+    """
+    Stream of zswap ledger events.
+"""
+    
+    async def next(self, ) -> typing.Optional[ZswapLedgerEventRaw]:
+        """
+        Block on the next tick. Returns `None` when the server
+        sends `complete` and the stream ends.
+"""
+        raise NotImplementedError
+
+class ZswapLedgerEventStream(ZswapLedgerEventStreamProtocol):
+    """
+    Stream of zswap ledger events.
+"""
+    
+    _handle: ctypes.c_uint64
+    
+    def __init__(self, *args, **kwargs):
+        raise ValueError("This class has no default constructor")
+
+    def __del__(self):
+        # In case of partial initialization of instances.
+        handle = getattr(self, "_handle", None)
+        if handle is not None:
+            _uniffi_rust_call(_UniffiLib.uniffi_moonproof_ffi_fn_free_zswapledgereventstream, handle)
+
+    def _uniffi_clone_handle(self):
+        return _uniffi_rust_call(_UniffiLib.uniffi_moonproof_ffi_fn_clone_zswapledgereventstream, self._handle)
+
+    # Used by alternative constructors or any methods which return this type.
+    @classmethod
+    def _uniffi_make_instance(cls, handle):
+        # Lightly yucky way to bypass the usual __init__ logic
+        # and just create a new instance with the required handle.
+        inst = cls.__new__(cls)
+        inst._handle = handle
+        return inst
+    async def next(self, ) -> typing.Optional[ZswapLedgerEventRaw]:
+        """
+        Block on the next tick. Returns `None` when the server
+        sends `complete` and the stream ends.
+"""
+        _uniffi_lowered_args = (
+            self._uniffi_clone_handle(),
+        )
+        _uniffi_lift_return = _UniffiFfiConverterOptionalTypeZswapLedgerEventRaw.lift
+        _uniffi_error_converter = _UniffiFfiConverterTypeIndexerError
+        return await _uniffi_rust_call_async(
+            _UniffiLib.uniffi_moonproof_ffi_fn_method_zswapledgereventstream_next(*_uniffi_lowered_args),
+            _UniffiLib.ffi_moonproof_ffi_rust_future_poll_rust_buffer,
+            _UniffiLib.ffi_moonproof_ffi_rust_future_complete_rust_buffer,
+            _UniffiLib.ffi_moonproof_ffi_rust_future_free_rust_buffer,
+            _uniffi_lift_return,
+            _uniffi_error_converter,
+        )
+
+
+
+
+
+class _UniffiFfiConverterTypeZswapLedgerEventStream:
+    @staticmethod
+    def lift(value: int) -> ZswapLedgerEventStream:
+        return ZswapLedgerEventStream._uniffi_make_instance(value)
+
+    @staticmethod
+    def check_lower(value: ZswapLedgerEventStream):
+        if not isinstance(value, ZswapLedgerEventStream):
+            raise TypeError("Expected ZswapLedgerEventStream instance, {} found".format(type(value).__name__))
+
+    @staticmethod
+    def lower(value: ZswapLedgerEventStream) -> ctypes.c_uint64:
+        return value._uniffi_clone_handle()
+
+    @classmethod
+    def read(cls, buf: _UniffiRustBuffer) -> ZswapLedgerEventStream:
+        ptr = buf.read_u64()
+        if ptr == 0:
+            raise InternalError("Raw handle value was null")
+        return cls.lift(ptr)
+
+    @classmethod
+    def write(cls, value: ZswapLedgerEventStream, buf: _UniffiRustBuffer):
+        buf.write_u64(cls.lower(value))
 
 class _UniffiFfiConverterOptionalTypeShieldedOfferBuild(_UniffiConverterRustBuffer):
     @classmethod
@@ -34476,6 +36288,21 @@ async def registered_totals_series(client: IndexerClient,from_epoch: int,to_epoc
         _uniffi_lift_return,
         _uniffi_error_converter,
     )
+def rejecting_witnesses() -> Witnesses:
+    """
+    A [`Witnesses`] dispatcher that errors on any witness call — the
+    right choice for contracts that declare no witnesses.
+"""
+    _uniffi_lowered_args = (
+    )
+    _uniffi_lift_return = _UniffiFfiConverterTypeWitnesses.lift
+    _uniffi_error_converter = None
+    _uniffi_ffi_result = _uniffi_rust_call_with_error(
+        _uniffi_error_converter,
+        _UniffiLib.uniffi_moonproof_ffi_fn_func_rejecting_witnesses,
+        *_uniffi_lowered_args,
+    )
+    return _uniffi_lift_return(_uniffi_ffi_result)
 def replay_hex_dust_events(state: DustState,secret_key: DustSecretKey,hex_events: typing.List[str],current_time_secs: int) -> typing.List[DustStateChangesBytes]:
     """
     Convenience alias for [`dust_state_apply_events_with_changes`] —
@@ -35953,6 +37780,7 @@ __all__ = [
     "registered_presence",
     "registered_spo_series",
     "registered_totals_series",
+    "rejecting_witnesses",
     "replay_hex_dust_events",
     "replay_hex_zswap_events",
     "serialize_finalized_dust_transaction",
@@ -36072,6 +37900,8 @@ __all__ = [
     "DeployedContractProtocol",
     "DustAddress",
     "DustAddressProtocol",
+    "DustFeeEstimatorImpl",
+    "DustFeeEstimator",
     "DustGenerationsStream",
     "DustGenerationsStreamProtocol",
     "DustLedgerEventStream",
@@ -36094,16 +37924,28 @@ __all__ = [
     "IrExecutableProtocol",
     "IrSource",
     "IrSourceProtocol",
+    "LoggerProviderDelegateImpl",
+    "LoggerProviderDelegate",
+    "MidnightProviderDelegateImpl",
+    "MidnightProviderDelegate",
     "SubmissionStream",
     "SubmissionStreamProtocol",
     "NodeClient",
     "NodeClientProtocol",
-    "Prover",
-    "ProverProtocol",
-    "RuntimeIrHandle",
-    "RuntimeIrHandleProtocol",
     "SecretBytes",
     "SecretBytesProtocol",
+    "ParallelSigningProviderImpl",
+    "ParallelSigningProvider",
+    "PrivateStateProviderDelegateImpl",
+    "PrivateStateProviderDelegate",
+    "ProofProviderDelegateImpl",
+    "ProofProviderDelegate",
+    "Prover",
+    "ProverProtocol",
+    "PublicDataProviderDelegateImpl",
+    "PublicDataProviderDelegate",
+    "RuntimeIrHandle",
+    "RuntimeIrHandleProtocol",
     "ShieldedEncryptionSecretKey",
     "ShieldedEncryptionSecretKeyProtocol",
     "ShieldedNullifierStream",
@@ -36112,6 +37954,8 @@ __all__ = [
     "ShieldedTransferRecipeProtocol",
     "ShieldedTxStream",
     "ShieldedTxStreamProtocol",
+    "SigningProviderImpl",
+    "SigningProvider",
     "StateValueHandle",
     "StateValueHandleProtocol",
     "UnshieldedAddress",
@@ -36122,20 +37966,14 @@ __all__ = [
     "UnshieldedTxStreamProtocol",
     "Wallet",
     "WalletProtocol",
+    "WalletProviderDelegateImpl",
+    "WalletProviderDelegate",
     "WalletSeed",
     "WalletSeedProtocol",
     "WitnessesImpl",
     "Witnesses",
+    "ZkConfigProviderDelegateImpl",
+    "ZkConfigProviderDelegate",
     "ZswapLedgerEventStream",
     "ZswapLedgerEventStreamProtocol",
-    "DustFeeEstimator",
-    "LoggerProviderDelegate",
-    "MidnightProviderDelegate",
-    "ParallelSigningProvider",
-    "PrivateStateProviderDelegate",
-    "ProofProviderDelegate",
-    "PublicDataProviderDelegate",
-    "SigningProvider",
-    "WalletProviderDelegate",
-    "ZkConfigProviderDelegate",
 ]

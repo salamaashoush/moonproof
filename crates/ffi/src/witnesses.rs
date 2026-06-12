@@ -47,6 +47,33 @@ pub trait Witnesses: Send + Sync {
     ) -> Result<WitnessInvocation, RuntimeError>;
 }
 
+/// Rust-side [`Witnesses`] impl that rejects every invocation.
+/// For contracts that declare no witnesses — hosts whose bindgen
+/// cannot implement foreign traits yet (Ruby) construct this instead
+/// of subclassing.
+#[derive(Debug)]
+struct RejectingWitnesses;
+
+impl Witnesses for RejectingWitnesses {
+    fn invoke(
+        &self,
+        witness_name: String,
+        _args: RuntimeValue,
+        _private_state: RuntimeValue,
+    ) -> Result<WitnessInvocation, RuntimeError> {
+        Err(RuntimeError::runtime(format!(
+            "no witnesses registered; got call for `{witness_name}`"
+        )))
+    }
+}
+
+/// A [`Witnesses`] dispatcher that errors on any witness call — the
+/// right choice for contracts that declare no witnesses.
+#[uniffi::export]
+pub fn rejecting_witnesses() -> std::sync::Arc<dyn Witnesses> {
+    std::sync::Arc::new(RejectingWitnesses)
+}
+
 /// Adapter from the FFI [`Witnesses`] callback to
 /// [`moonproof_runtime::witnesses::Witnesses`]. Crate-pub so
 /// [`crate::ir_executable::IrExecutable`] can construct the

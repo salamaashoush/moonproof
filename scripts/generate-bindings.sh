@@ -87,15 +87,10 @@ generate_third_party() {
 }
 
 # First-party (Mozilla-maintained) UniFFI bindgens — produced by the
-# `uniffi-bindgen` companion binary inside `crates/ffi`.
-#
-# Ruby is intentionally NOT in this list. UniFFI 0.31's Ruby bindgen
-# fails on `callback interface SigningProvider` with "no support for
-# coercing callback interfaces yet" — an acknowledged upstream gap.
-# We can re-enable Ruby once upstream adds callback-interface support
-# OR if we ever ship a UDL slice without callbacks. Reference:
-#   https://github.com/mozilla/uniffi-rs/issues/3010
-for lang in python kotlin swift; do
+# `uniffi-bindgen` companion binary inside `crates/ffi`. Every
+# callback trait is exported `with_foreign`, which the Ruby bindgen
+# accepts (plain `callback_interface` panics — uniffi-rs#3010).
+for lang in python kotlin swift ruby; do
   generate_first_party "$lang"
 done
 

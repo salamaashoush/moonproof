@@ -87,7 +87,7 @@ impl fmt::Debug for SecretBytes {
 /// `Send + Sync` is **load-bearing** per RFC 0001 §"Schnorr nonce-reuse
 /// defense" — the proc-macro callback-interface codegen requires the
 /// bound and there is no opt-out.
-#[uniffi::export(callback_interface)]
+#[uniffi::export(with_foreign)]
 pub trait SigningProvider: Send + Sync {
     /// Sign `payload` and return the signature. The payload is delivered
     /// as an opaque `SecretBytes` handle; hosts call `.expose()` to read
@@ -113,7 +113,7 @@ pub trait SigningProvider: Send + Sync {
 /// [`ParallelSigningProvider`] + [`sign_payloads_parallel`].
 #[uniffi::export(async_runtime = "tokio")]
 pub async fn sign_payloads(
-    provider: Box<dyn SigningProvider>,
+    provider: std::sync::Arc<dyn SigningProvider>,
     payloads: Vec<Vec<u8>>,
 ) -> Result<Vec<Vec<u8>>, SigningError> {
     // UniFFI's callback-interface codegen materializes the trait as a
@@ -152,7 +152,7 @@ pub async fn sign_payloads(
 /// and is doubly load-bearing here — without it, the parallel
 /// dispatch in [`sign_payloads_parallel`] couldn't share the
 /// `Arc<dyn ParallelSigningProvider>` across worker threads.
-#[uniffi::export(callback_interface)]
+#[uniffi::export(with_foreign)]
 pub trait ParallelSigningProvider: Send + Sync {
     /// Sign `payload`. Implementations MUST be safe to call
     /// concurrently from multiple threads.
@@ -173,7 +173,7 @@ pub trait ParallelSigningProvider: Send + Sync {
 ///    the risk surface.
 #[uniffi::export(async_runtime = "tokio")]
 pub async fn sign_payloads_parallel(
-    provider: Box<dyn ParallelSigningProvider>,
+    provider: std::sync::Arc<dyn ParallelSigningProvider>,
     payloads: Vec<Vec<u8>>,
 ) -> Result<Vec<Vec<u8>>, SigningError> {
     let provider: Arc<dyn ParallelSigningProvider> = Arc::from(provider);

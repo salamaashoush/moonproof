@@ -359,17 +359,17 @@ func readFloat64(reader io.Reader) float64 {
 
 func init() {
 
+	FfiConverterDustFeeEstimatorINSTANCE.register()
+	FfiConverterLoggerProviderDelegateINSTANCE.register()
+	FfiConverterMidnightProviderDelegateINSTANCE.register()
+	FfiConverterParallelSigningProviderINSTANCE.register()
+	FfiConverterPrivateStateProviderDelegateINSTANCE.register()
+	FfiConverterProofProviderDelegateINSTANCE.register()
+	FfiConverterPublicDataProviderDelegateINSTANCE.register()
+	FfiConverterSigningProviderINSTANCE.register()
+	FfiConverterWalletProviderDelegateINSTANCE.register()
 	FfiConverterWitnessesINSTANCE.register()
-	FfiConverterCallbackInterfaceDustFeeEstimatorINSTANCE.register()
-	FfiConverterCallbackInterfaceLoggerProviderDelegateINSTANCE.register()
-	FfiConverterCallbackInterfaceMidnightProviderDelegateINSTANCE.register()
-	FfiConverterCallbackInterfaceParallelSigningProviderINSTANCE.register()
-	FfiConverterCallbackInterfacePrivateStateProviderDelegateINSTANCE.register()
-	FfiConverterCallbackInterfaceProofProviderDelegateINSTANCE.register()
-	FfiConverterCallbackInterfacePublicDataProviderDelegateINSTANCE.register()
-	FfiConverterCallbackInterfaceSigningProviderINSTANCE.register()
-	FfiConverterCallbackInterfaceWalletProviderDelegateINSTANCE.register()
-	FfiConverterCallbackInterfaceZkConfigProviderDelegateINSTANCE.register()
+	FfiConverterZkConfigProviderDelegateINSTANCE.register()
 	uniffiCheckChecksums()
 }
 
@@ -802,7 +802,7 @@ func uniffiCheckChecksums() {
 		checksum := rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint16_t {
 			return C.uniffi_moonproof_ffi_checksum_func_sign_payloads()
 		})
-		if checksum != 15977 {
+		if checksum != 14124 {
 			// If this happens try cleaning and rebuilding your project
 			panic("moonproof: uniffi_moonproof_ffi_checksum_func_sign_payloads: UniFFI API checksum mismatch")
 		}
@@ -811,7 +811,7 @@ func uniffiCheckChecksums() {
 		checksum := rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint16_t {
 			return C.uniffi_moonproof_ffi_checksum_func_sign_payloads_parallel()
 		})
-		if checksum != 54841 {
+		if checksum != 14924 {
 			// If this happens try cleaning and rebuilding your project
 			panic("moonproof: uniffi_moonproof_ffi_checksum_func_sign_payloads_parallel: UniFFI API checksum mismatch")
 		}
@@ -1378,7 +1378,7 @@ func uniffiCheckChecksums() {
 		checksum := rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint16_t {
 			return C.uniffi_moonproof_ffi_checksum_func_compute_fee_balancing_recipe()
 		})
-		if checksum != 20973 {
+		if checksum != 29914 {
 			// If this happens try cleaning and rebuilding your project
 			panic("moonproof: uniffi_moonproof_ffi_checksum_func_compute_fee_balancing_recipe: UniFFI API checksum mismatch")
 		}
@@ -1822,6 +1822,15 @@ func uniffiCheckChecksums() {
 		if checksum != 64077 {
 			// If this happens try cleaning and rebuilding your project
 			panic("moonproof: uniffi_moonproof_ffi_checksum_func_unshielded_synthesize_claim_rewards_utxo: UniFFI API checksum mismatch")
+		}
+	}
+	{
+		checksum := rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint16_t {
+			return C.uniffi_moonproof_ffi_checksum_func_rejecting_witnesses()
+		})
+		if checksum != 60047 {
+			// If this happens try cleaning and rebuilding your project
+			panic("moonproof: uniffi_moonproof_ffi_checksum_func_rejecting_witnesses: UniFFI API checksum mismatch")
 		}
 	}
 	{
@@ -2303,11 +2312,29 @@ func uniffiCheckChecksums() {
 	}
 	{
 		checksum := rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint16_t {
+			return C.uniffi_moonproof_ffi_checksum_method_irexecutable_execute_circuit_blocking()
+		})
+		if checksum != 20465 {
+			// If this happens try cleaning and rebuilding your project
+			panic("moonproof: uniffi_moonproof_ffi_checksum_method_irexecutable_execute_circuit_blocking: UniFFI API checksum mismatch")
+		}
+	}
+	{
+		checksum := rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint16_t {
 			return C.uniffi_moonproof_ffi_checksum_method_irexecutable_initialize()
 		})
 		if checksum != 56040 {
 			// If this happens try cleaning and rebuilding your project
 			panic("moonproof: uniffi_moonproof_ffi_checksum_method_irexecutable_initialize: UniFFI API checksum mismatch")
+		}
+	}
+	{
+		checksum := rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint16_t {
+			return C.uniffi_moonproof_ffi_checksum_method_irexecutable_initialize_blocking()
+		})
+		if checksum != 50132 {
+			// If this happens try cleaning and rebuilding your project
+			panic("moonproof: uniffi_moonproof_ffi_checksum_method_irexecutable_initialize_blocking: UniFFI API checksum mismatch")
 		}
 	}
 	{
@@ -2348,6 +2375,15 @@ func uniffiCheckChecksums() {
 	}
 	{
 		checksum := rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint16_t {
+			return C.uniffi_moonproof_ffi_checksum_method_parallelsigningprovider_sign()
+		})
+		if checksum != 10239 {
+			// If this happens try cleaning and rebuilding your project
+			panic("moonproof: uniffi_moonproof_ffi_checksum_method_parallelsigningprovider_sign: UniFFI API checksum mismatch")
+		}
+	}
+	{
+		checksum := rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint16_t {
 			return C.uniffi_moonproof_ffi_checksum_method_secretbytes_expose()
 		})
 		if checksum != 46093 {
@@ -2371,6 +2407,15 @@ func uniffiCheckChecksums() {
 		if checksum != 40852 {
 			// If this happens try cleaning and rebuilding your project
 			panic("moonproof: uniffi_moonproof_ffi_checksum_method_secretbytes_len: UniFFI API checksum mismatch")
+		}
+	}
+	{
+		checksum := rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint16_t {
+			return C.uniffi_moonproof_ffi_checksum_method_signingprovider_sign()
+		})
+		if checksum != 49936 {
+			// If this happens try cleaning and rebuilding your project
+			panic("moonproof: uniffi_moonproof_ffi_checksum_method_signingprovider_sign: UniFFI API checksum mismatch")
 		}
 	}
 	{
@@ -2618,11 +2663,218 @@ func uniffiCheckChecksums() {
 	}
 	{
 		checksum := rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint16_t {
+			return C.uniffi_moonproof_ffi_checksum_method_midnightproviderdelegate_submit_tx()
+		})
+		if checksum != 65114 {
+			// If this happens try cleaning and rebuilding your project
+			panic("moonproof: uniffi_moonproof_ffi_checksum_method_midnightproviderdelegate_submit_tx: UniFFI API checksum mismatch")
+		}
+	}
+	{
+		checksum := rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint16_t {
+			return C.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_set_contract_address()
+		})
+		if checksum != 32106 {
+			// If this happens try cleaning and rebuilding your project
+			panic("moonproof: uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_set_contract_address: UniFFI API checksum mismatch")
+		}
+	}
+	{
+		checksum := rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint16_t {
+			return C.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_set()
+		})
+		if checksum != 46679 {
+			// If this happens try cleaning and rebuilding your project
+			panic("moonproof: uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_set: UniFFI API checksum mismatch")
+		}
+	}
+	{
+		checksum := rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint16_t {
+			return C.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_get()
+		})
+		if checksum != 54224 {
+			// If this happens try cleaning and rebuilding your project
+			panic("moonproof: uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_get: UniFFI API checksum mismatch")
+		}
+	}
+	{
+		checksum := rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint16_t {
+			return C.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_remove()
+		})
+		if checksum != 31839 {
+			// If this happens try cleaning and rebuilding your project
+			panic("moonproof: uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_remove: UniFFI API checksum mismatch")
+		}
+	}
+	{
+		checksum := rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint16_t {
+			return C.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_clear()
+		})
+		if checksum != 20254 {
+			// If this happens try cleaning and rebuilding your project
+			panic("moonproof: uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_clear: UniFFI API checksum mismatch")
+		}
+	}
+	{
+		checksum := rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint16_t {
+			return C.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_set_signing_key()
+		})
+		if checksum != 1710 {
+			// If this happens try cleaning and rebuilding your project
+			panic("moonproof: uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_set_signing_key: UniFFI API checksum mismatch")
+		}
+	}
+	{
+		checksum := rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint16_t {
+			return C.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_get_signing_key()
+		})
+		if checksum != 44178 {
+			// If this happens try cleaning and rebuilding your project
+			panic("moonproof: uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_get_signing_key: UniFFI API checksum mismatch")
+		}
+	}
+	{
+		checksum := rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint16_t {
+			return C.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_remove_signing_key()
+		})
+		if checksum != 25966 {
+			// If this happens try cleaning and rebuilding your project
+			panic("moonproof: uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_remove_signing_key: UniFFI API checksum mismatch")
+		}
+	}
+	{
+		checksum := rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint16_t {
+			return C.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_clear_signing_keys()
+		})
+		if checksum != 57938 {
+			// If this happens try cleaning and rebuilding your project
+			panic("moonproof: uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_clear_signing_keys: UniFFI API checksum mismatch")
+		}
+	}
+	{
+		checksum := rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint16_t {
+			return C.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_export_private_states()
+		})
+		if checksum != 58484 {
+			// If this happens try cleaning and rebuilding your project
+			panic("moonproof: uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_export_private_states: UniFFI API checksum mismatch")
+		}
+	}
+	{
+		checksum := rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint16_t {
+			return C.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_import_private_states()
+		})
+		if checksum != 7169 {
+			// If this happens try cleaning and rebuilding your project
+			panic("moonproof: uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_import_private_states: UniFFI API checksum mismatch")
+		}
+	}
+	{
+		checksum := rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint16_t {
+			return C.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_export_signing_keys()
+		})
+		if checksum != 39034 {
+			// If this happens try cleaning and rebuilding your project
+			panic("moonproof: uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_export_signing_keys: UniFFI API checksum mismatch")
+		}
+	}
+	{
+		checksum := rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint16_t {
+			return C.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_import_signing_keys()
+		})
+		if checksum != 22566 {
+			// If this happens try cleaning and rebuilding your project
+			panic("moonproof: uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_import_signing_keys: UniFFI API checksum mismatch")
+		}
+	}
+	{
+		checksum := rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint16_t {
+			return C.uniffi_moonproof_ffi_checksum_method_proofproviderdelegate_prove_tx()
+		})
+		if checksum != 19313 {
+			// If this happens try cleaning and rebuilding your project
+			panic("moonproof: uniffi_moonproof_ffi_checksum_method_proofproviderdelegate_prove_tx: UniFFI API checksum mismatch")
+		}
+	}
+	{
+		checksum := rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint16_t {
 			return C.uniffi_moonproof_ffi_checksum_method_proventx_to_bytes()
 		})
 		if checksum != 59382 {
 			// If this happens try cleaning and rebuilding your project
 			panic("moonproof: uniffi_moonproof_ffi_checksum_method_proventx_to_bytes: UniFFI API checksum mismatch")
+		}
+	}
+	{
+		checksum := rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint16_t {
+			return C.uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_query_contract_state()
+		})
+		if checksum != 6252 {
+			// If this happens try cleaning and rebuilding your project
+			panic("moonproof: uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_query_contract_state: UniFFI API checksum mismatch")
+		}
+	}
+	{
+		checksum := rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint16_t {
+			return C.uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_query_zswap_and_contract_state()
+		})
+		if checksum != 28980 {
+			// If this happens try cleaning and rebuilding your project
+			panic("moonproof: uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_query_zswap_and_contract_state: UniFFI API checksum mismatch")
+		}
+	}
+	{
+		checksum := rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint16_t {
+			return C.uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_query_deploy_contract_state()
+		})
+		if checksum != 41305 {
+			// If this happens try cleaning and rebuilding your project
+			panic("moonproof: uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_query_deploy_contract_state: UniFFI API checksum mismatch")
+		}
+	}
+	{
+		checksum := rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint16_t {
+			return C.uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_query_unshielded_balances()
+		})
+		if checksum != 2010 {
+			// If this happens try cleaning and rebuilding your project
+			panic("moonproof: uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_query_unshielded_balances: UniFFI API checksum mismatch")
+		}
+	}
+	{
+		checksum := rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint16_t {
+			return C.uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_watch_for_deploy_tx_data()
+		})
+		if checksum != 18220 {
+			// If this happens try cleaning and rebuilding your project
+			panic("moonproof: uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_watch_for_deploy_tx_data: UniFFI API checksum mismatch")
+		}
+	}
+	{
+		checksum := rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint16_t {
+			return C.uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_watch_for_tx_data()
+		})
+		if checksum != 879 {
+			// If this happens try cleaning and rebuilding your project
+			panic("moonproof: uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_watch_for_tx_data: UniFFI API checksum mismatch")
+		}
+	}
+	{
+		checksum := rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint16_t {
+			return C.uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_watch_for_contract_state()
+		})
+		if checksum != 33384 {
+			// If this happens try cleaning and rebuilding your project
+			panic("moonproof: uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_watch_for_contract_state: UniFFI API checksum mismatch")
+		}
+	}
+	{
+		checksum := rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint16_t {
+			return C.uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_watch_for_unshielded_balances()
+		})
+		if checksum != 42925 {
+			// If this happens try cleaning and rebuilding your project
+			panic("moonproof: uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_watch_for_unshielded_balances: UniFFI API checksum mismatch")
 		}
 	}
 	{
@@ -2654,11 +2906,74 @@ func uniffiCheckChecksums() {
 	}
 	{
 		checksum := rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint16_t {
+			return C.uniffi_moonproof_ffi_checksum_method_walletproviderdelegate_balance_tx()
+		})
+		if checksum != 30615 {
+			// If this happens try cleaning and rebuilding your project
+			panic("moonproof: uniffi_moonproof_ffi_checksum_method_walletproviderdelegate_balance_tx: UniFFI API checksum mismatch")
+		}
+	}
+	{
+		checksum := rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint16_t {
+			return C.uniffi_moonproof_ffi_checksum_method_walletproviderdelegate_coin_public_key()
+		})
+		if checksum != 48624 {
+			// If this happens try cleaning and rebuilding your project
+			panic("moonproof: uniffi_moonproof_ffi_checksum_method_walletproviderdelegate_coin_public_key: UniFFI API checksum mismatch")
+		}
+	}
+	{
+		checksum := rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint16_t {
+			return C.uniffi_moonproof_ffi_checksum_method_walletproviderdelegate_encryption_public_key()
+		})
+		if checksum != 44203 {
+			// If this happens try cleaning and rebuilding your project
+			panic("moonproof: uniffi_moonproof_ffi_checksum_method_walletproviderdelegate_encryption_public_key: UniFFI API checksum mismatch")
+		}
+	}
+	{
+		checksum := rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint16_t {
 			return C.uniffi_moonproof_ffi_checksum_method_zkconfigprovider_root()
 		})
 		if checksum != 60230 {
 			// If this happens try cleaning and rebuilding your project
 			panic("moonproof: uniffi_moonproof_ffi_checksum_method_zkconfigprovider_root: UniFFI API checksum mismatch")
+		}
+	}
+	{
+		checksum := rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint16_t {
+			return C.uniffi_moonproof_ffi_checksum_method_zkconfigproviderdelegate_get_zkir()
+		})
+		if checksum != 16012 {
+			// If this happens try cleaning and rebuilding your project
+			panic("moonproof: uniffi_moonproof_ffi_checksum_method_zkconfigproviderdelegate_get_zkir: UniFFI API checksum mismatch")
+		}
+	}
+	{
+		checksum := rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint16_t {
+			return C.uniffi_moonproof_ffi_checksum_method_zkconfigproviderdelegate_get_prover_key()
+		})
+		if checksum != 34098 {
+			// If this happens try cleaning and rebuilding your project
+			panic("moonproof: uniffi_moonproof_ffi_checksum_method_zkconfigproviderdelegate_get_prover_key: UniFFI API checksum mismatch")
+		}
+	}
+	{
+		checksum := rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint16_t {
+			return C.uniffi_moonproof_ffi_checksum_method_zkconfigproviderdelegate_get_verifier_key()
+		})
+		if checksum != 12809 {
+			// If this happens try cleaning and rebuilding your project
+			panic("moonproof: uniffi_moonproof_ffi_checksum_method_zkconfigproviderdelegate_get_verifier_key: UniFFI API checksum mismatch")
+		}
+	}
+	{
+		checksum := rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint16_t {
+			return C.uniffi_moonproof_ffi_checksum_method_zkconfigproviderdelegate_get()
+		})
+		if checksum != 7012 {
+			// If this happens try cleaning and rebuilding your project
+			panic("moonproof: uniffi_moonproof_ffi_checksum_method_zkconfigproviderdelegate_get: UniFFI API checksum mismatch")
 		}
 	}
 	{
@@ -2884,6 +3199,15 @@ func uniffiCheckChecksums() {
 		if checksum != 5285 {
 			// If this happens try cleaning and rebuilding your project
 			panic("moonproof: uniffi_moonproof_ffi_checksum_method_contractruntimestate_last_observed_tx_id: UniFFI API checksum mismatch")
+		}
+	}
+	{
+		checksum := rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint16_t {
+			return C.uniffi_moonproof_ffi_checksum_method_loggerproviderdelegate_log()
+		})
+		if checksum != 44851 {
+			// If this happens try cleaning and rebuilding your project
+			panic("moonproof: uniffi_moonproof_ffi_checksum_method_loggerproviderdelegate_log: UniFFI API checksum mismatch")
 		}
 	}
 	{
@@ -3226,6 +3550,15 @@ func uniffiCheckChecksums() {
 		if checksum != 7794 {
 			// If this happens try cleaning and rebuilding your project
 			panic("moonproof: uniffi_moonproof_ffi_checksum_method_duststate_update_progress: UniFFI API checksum mismatch")
+		}
+	}
+	{
+		checksum := rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint16_t {
+			return C.uniffi_moonproof_ffi_checksum_method_dustfeeestimator_estimate()
+		})
+		if checksum != 62464 {
+			// If this happens try cleaning and rebuilding your project
+			panic("moonproof: uniffi_moonproof_ffi_checksum_method_dustfeeestimator_estimate: UniFFI API checksum mismatch")
 		}
 	}
 	{
@@ -3916,7 +4249,7 @@ func uniffiCheckChecksums() {
 		checksum := rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint16_t {
 			return C.uniffi_moonproof_ffi_checksum_constructor_loggerprovider_from_delegate()
 		})
-		if checksum != 59465 {
+		if checksum != 40545 {
 			// If this happens try cleaning and rebuilding your project
 			panic("moonproof: uniffi_moonproof_ffi_checksum_constructor_loggerprovider_from_delegate: UniFFI API checksum mismatch")
 		}
@@ -3925,7 +4258,7 @@ func uniffiCheckChecksums() {
 		checksum := rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint16_t {
 			return C.uniffi_moonproof_ffi_checksum_constructor_midnightprovider_from_delegate()
 		})
-		if checksum != 51047 {
+		if checksum != 20450 {
 			// If this happens try cleaning and rebuilding your project
 			panic("moonproof: uniffi_moonproof_ffi_checksum_constructor_midnightprovider_from_delegate: UniFFI API checksum mismatch")
 		}
@@ -3952,7 +4285,7 @@ func uniffiCheckChecksums() {
 		checksum := rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint16_t {
 			return C.uniffi_moonproof_ffi_checksum_constructor_privatestateprovider_from_delegate()
 		})
-		if checksum != 33566 {
+		if checksum != 28192 {
 			// If this happens try cleaning and rebuilding your project
 			panic("moonproof: uniffi_moonproof_ffi_checksum_constructor_privatestateprovider_from_delegate: UniFFI API checksum mismatch")
 		}
@@ -3970,7 +4303,7 @@ func uniffiCheckChecksums() {
 		checksum := rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint16_t {
 			return C.uniffi_moonproof_ffi_checksum_constructor_proofprovider_from_delegate()
 		})
-		if checksum != 54108 {
+		if checksum != 8632 {
 			// If this happens try cleaning and rebuilding your project
 			panic("moonproof: uniffi_moonproof_ffi_checksum_constructor_proofprovider_from_delegate: UniFFI API checksum mismatch")
 		}
@@ -4006,7 +4339,7 @@ func uniffiCheckChecksums() {
 		checksum := rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint16_t {
 			return C.uniffi_moonproof_ffi_checksum_constructor_publicdataprovider_from_delegate()
 		})
-		if checksum != 41375 {
+		if checksum != 64387 {
 			// If this happens try cleaning and rebuilding your project
 			panic("moonproof: uniffi_moonproof_ffi_checksum_constructor_publicdataprovider_from_delegate: UniFFI API checksum mismatch")
 		}
@@ -4042,7 +4375,7 @@ func uniffiCheckChecksums() {
 		checksum := rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint16_t {
 			return C.uniffi_moonproof_ffi_checksum_constructor_walletprovider_from_delegate()
 		})
-		if checksum != 37609 {
+		if checksum != 37616 {
 			// If this happens try cleaning and rebuilding your project
 			panic("moonproof: uniffi_moonproof_ffi_checksum_constructor_walletprovider_from_delegate: UniFFI API checksum mismatch")
 		}
@@ -4078,7 +4411,7 @@ func uniffiCheckChecksums() {
 		checksum := rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint16_t {
 			return C.uniffi_moonproof_ffi_checksum_constructor_zkconfigprovider_from_delegate()
 		})
-		if checksum != 32427 {
+		if checksum != 1590 {
 			// If this happens try cleaning and rebuilding your project
 			panic("moonproof: uniffi_moonproof_ffi_checksum_constructor_zkconfigprovider_from_delegate: UniFFI API checksum mismatch")
 		}
@@ -4441,312 +4774,6 @@ func uniffiCheckChecksums() {
 		if checksum != 34572 {
 			// If this happens try cleaning and rebuilding your project
 			panic("moonproof: uniffi_moonproof_ffi_checksum_constructor_unshieldedstate_restore: UniFFI API checksum mismatch")
-		}
-	}
-	{
-		checksum := rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint16_t {
-			return C.uniffi_moonproof_ffi_checksum_method_parallelsigningprovider_sign()
-		})
-		if checksum != 10239 {
-			// If this happens try cleaning and rebuilding your project
-			panic("moonproof: uniffi_moonproof_ffi_checksum_method_parallelsigningprovider_sign: UniFFI API checksum mismatch")
-		}
-	}
-	{
-		checksum := rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint16_t {
-			return C.uniffi_moonproof_ffi_checksum_method_signingprovider_sign()
-		})
-		if checksum != 49936 {
-			// If this happens try cleaning and rebuilding your project
-			panic("moonproof: uniffi_moonproof_ffi_checksum_method_signingprovider_sign: UniFFI API checksum mismatch")
-		}
-	}
-	{
-		checksum := rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint16_t {
-			return C.uniffi_moonproof_ffi_checksum_method_midnightproviderdelegate_submit_tx()
-		})
-		if checksum != 65114 {
-			// If this happens try cleaning and rebuilding your project
-			panic("moonproof: uniffi_moonproof_ffi_checksum_method_midnightproviderdelegate_submit_tx: UniFFI API checksum mismatch")
-		}
-	}
-	{
-		checksum := rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint16_t {
-			return C.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_set_contract_address()
-		})
-		if checksum != 32106 {
-			// If this happens try cleaning and rebuilding your project
-			panic("moonproof: uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_set_contract_address: UniFFI API checksum mismatch")
-		}
-	}
-	{
-		checksum := rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint16_t {
-			return C.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_set()
-		})
-		if checksum != 46679 {
-			// If this happens try cleaning and rebuilding your project
-			panic("moonproof: uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_set: UniFFI API checksum mismatch")
-		}
-	}
-	{
-		checksum := rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint16_t {
-			return C.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_get()
-		})
-		if checksum != 54224 {
-			// If this happens try cleaning and rebuilding your project
-			panic("moonproof: uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_get: UniFFI API checksum mismatch")
-		}
-	}
-	{
-		checksum := rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint16_t {
-			return C.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_remove()
-		})
-		if checksum != 31839 {
-			// If this happens try cleaning and rebuilding your project
-			panic("moonproof: uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_remove: UniFFI API checksum mismatch")
-		}
-	}
-	{
-		checksum := rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint16_t {
-			return C.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_clear()
-		})
-		if checksum != 20254 {
-			// If this happens try cleaning and rebuilding your project
-			panic("moonproof: uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_clear: UniFFI API checksum mismatch")
-		}
-	}
-	{
-		checksum := rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint16_t {
-			return C.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_set_signing_key()
-		})
-		if checksum != 1710 {
-			// If this happens try cleaning and rebuilding your project
-			panic("moonproof: uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_set_signing_key: UniFFI API checksum mismatch")
-		}
-	}
-	{
-		checksum := rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint16_t {
-			return C.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_get_signing_key()
-		})
-		if checksum != 44178 {
-			// If this happens try cleaning and rebuilding your project
-			panic("moonproof: uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_get_signing_key: UniFFI API checksum mismatch")
-		}
-	}
-	{
-		checksum := rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint16_t {
-			return C.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_remove_signing_key()
-		})
-		if checksum != 25966 {
-			// If this happens try cleaning and rebuilding your project
-			panic("moonproof: uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_remove_signing_key: UniFFI API checksum mismatch")
-		}
-	}
-	{
-		checksum := rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint16_t {
-			return C.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_clear_signing_keys()
-		})
-		if checksum != 57938 {
-			// If this happens try cleaning and rebuilding your project
-			panic("moonproof: uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_clear_signing_keys: UniFFI API checksum mismatch")
-		}
-	}
-	{
-		checksum := rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint16_t {
-			return C.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_export_private_states()
-		})
-		if checksum != 58484 {
-			// If this happens try cleaning and rebuilding your project
-			panic("moonproof: uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_export_private_states: UniFFI API checksum mismatch")
-		}
-	}
-	{
-		checksum := rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint16_t {
-			return C.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_import_private_states()
-		})
-		if checksum != 7169 {
-			// If this happens try cleaning and rebuilding your project
-			panic("moonproof: uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_import_private_states: UniFFI API checksum mismatch")
-		}
-	}
-	{
-		checksum := rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint16_t {
-			return C.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_export_signing_keys()
-		})
-		if checksum != 39034 {
-			// If this happens try cleaning and rebuilding your project
-			panic("moonproof: uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_export_signing_keys: UniFFI API checksum mismatch")
-		}
-	}
-	{
-		checksum := rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint16_t {
-			return C.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_import_signing_keys()
-		})
-		if checksum != 22566 {
-			// If this happens try cleaning and rebuilding your project
-			panic("moonproof: uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_import_signing_keys: UniFFI API checksum mismatch")
-		}
-	}
-	{
-		checksum := rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint16_t {
-			return C.uniffi_moonproof_ffi_checksum_method_proofproviderdelegate_prove_tx()
-		})
-		if checksum != 19313 {
-			// If this happens try cleaning and rebuilding your project
-			panic("moonproof: uniffi_moonproof_ffi_checksum_method_proofproviderdelegate_prove_tx: UniFFI API checksum mismatch")
-		}
-	}
-	{
-		checksum := rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint16_t {
-			return C.uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_query_contract_state()
-		})
-		if checksum != 6252 {
-			// If this happens try cleaning and rebuilding your project
-			panic("moonproof: uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_query_contract_state: UniFFI API checksum mismatch")
-		}
-	}
-	{
-		checksum := rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint16_t {
-			return C.uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_query_zswap_and_contract_state()
-		})
-		if checksum != 28980 {
-			// If this happens try cleaning and rebuilding your project
-			panic("moonproof: uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_query_zswap_and_contract_state: UniFFI API checksum mismatch")
-		}
-	}
-	{
-		checksum := rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint16_t {
-			return C.uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_query_deploy_contract_state()
-		})
-		if checksum != 41305 {
-			// If this happens try cleaning and rebuilding your project
-			panic("moonproof: uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_query_deploy_contract_state: UniFFI API checksum mismatch")
-		}
-	}
-	{
-		checksum := rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint16_t {
-			return C.uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_query_unshielded_balances()
-		})
-		if checksum != 2010 {
-			// If this happens try cleaning and rebuilding your project
-			panic("moonproof: uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_query_unshielded_balances: UniFFI API checksum mismatch")
-		}
-	}
-	{
-		checksum := rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint16_t {
-			return C.uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_watch_for_deploy_tx_data()
-		})
-		if checksum != 18220 {
-			// If this happens try cleaning and rebuilding your project
-			panic("moonproof: uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_watch_for_deploy_tx_data: UniFFI API checksum mismatch")
-		}
-	}
-	{
-		checksum := rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint16_t {
-			return C.uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_watch_for_tx_data()
-		})
-		if checksum != 879 {
-			// If this happens try cleaning and rebuilding your project
-			panic("moonproof: uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_watch_for_tx_data: UniFFI API checksum mismatch")
-		}
-	}
-	{
-		checksum := rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint16_t {
-			return C.uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_watch_for_contract_state()
-		})
-		if checksum != 33384 {
-			// If this happens try cleaning and rebuilding your project
-			panic("moonproof: uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_watch_for_contract_state: UniFFI API checksum mismatch")
-		}
-	}
-	{
-		checksum := rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint16_t {
-			return C.uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_watch_for_unshielded_balances()
-		})
-		if checksum != 42925 {
-			// If this happens try cleaning and rebuilding your project
-			panic("moonproof: uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_watch_for_unshielded_balances: UniFFI API checksum mismatch")
-		}
-	}
-	{
-		checksum := rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint16_t {
-			return C.uniffi_moonproof_ffi_checksum_method_walletproviderdelegate_balance_tx()
-		})
-		if checksum != 30615 {
-			// If this happens try cleaning and rebuilding your project
-			panic("moonproof: uniffi_moonproof_ffi_checksum_method_walletproviderdelegate_balance_tx: UniFFI API checksum mismatch")
-		}
-	}
-	{
-		checksum := rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint16_t {
-			return C.uniffi_moonproof_ffi_checksum_method_walletproviderdelegate_coin_public_key()
-		})
-		if checksum != 48624 {
-			// If this happens try cleaning and rebuilding your project
-			panic("moonproof: uniffi_moonproof_ffi_checksum_method_walletproviderdelegate_coin_public_key: UniFFI API checksum mismatch")
-		}
-	}
-	{
-		checksum := rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint16_t {
-			return C.uniffi_moonproof_ffi_checksum_method_walletproviderdelegate_encryption_public_key()
-		})
-		if checksum != 44203 {
-			// If this happens try cleaning and rebuilding your project
-			panic("moonproof: uniffi_moonproof_ffi_checksum_method_walletproviderdelegate_encryption_public_key: UniFFI API checksum mismatch")
-		}
-	}
-	{
-		checksum := rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint16_t {
-			return C.uniffi_moonproof_ffi_checksum_method_zkconfigproviderdelegate_get_zkir()
-		})
-		if checksum != 16012 {
-			// If this happens try cleaning and rebuilding your project
-			panic("moonproof: uniffi_moonproof_ffi_checksum_method_zkconfigproviderdelegate_get_zkir: UniFFI API checksum mismatch")
-		}
-	}
-	{
-		checksum := rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint16_t {
-			return C.uniffi_moonproof_ffi_checksum_method_zkconfigproviderdelegate_get_prover_key()
-		})
-		if checksum != 34098 {
-			// If this happens try cleaning and rebuilding your project
-			panic("moonproof: uniffi_moonproof_ffi_checksum_method_zkconfigproviderdelegate_get_prover_key: UniFFI API checksum mismatch")
-		}
-	}
-	{
-		checksum := rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint16_t {
-			return C.uniffi_moonproof_ffi_checksum_method_zkconfigproviderdelegate_get_verifier_key()
-		})
-		if checksum != 12809 {
-			// If this happens try cleaning and rebuilding your project
-			panic("moonproof: uniffi_moonproof_ffi_checksum_method_zkconfigproviderdelegate_get_verifier_key: UniFFI API checksum mismatch")
-		}
-	}
-	{
-		checksum := rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint16_t {
-			return C.uniffi_moonproof_ffi_checksum_method_zkconfigproviderdelegate_get()
-		})
-		if checksum != 7012 {
-			// If this happens try cleaning and rebuilding your project
-			panic("moonproof: uniffi_moonproof_ffi_checksum_method_zkconfigproviderdelegate_get: UniFFI API checksum mismatch")
-		}
-	}
-	{
-		checksum := rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint16_t {
-			return C.uniffi_moonproof_ffi_checksum_method_loggerproviderdelegate_log()
-		})
-		if checksum != 44851 {
-			// If this happens try cleaning and rebuilding your project
-			panic("moonproof: uniffi_moonproof_ffi_checksum_method_loggerproviderdelegate_log: UniFFI API checksum mismatch")
-		}
-	}
-	{
-		checksum := rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint16_t {
-			return C.uniffi_moonproof_ffi_checksum_method_dustfeeestimator_estimate()
-		})
-		if checksum != 62464 {
-			// If this happens try cleaning and rebuilding your project
-			panic("moonproof: uniffi_moonproof_ffi_checksum_method_dustfeeestimator_estimate: UniFFI API checksum mismatch")
 		}
 	}
 }
@@ -6903,6 +6930,236 @@ func (_ FfiDestroyerDustAddress) Destroy(value *DustAddress) {
 	value.Destroy()
 }
 
+// Host-supplied estimator that returns the merged-tx fee for a given
+// candidate set of dust coins. The wallet crate's pure logic loop calls
+// this on each iteration of its convergence search.
+//
+// **`Send + Sync` mandated**: the inner loop holds the closure across
+// `await` points only in the async wallet flow; serial here, but the
+// trait is marked `Send + Sync` to keep the host-callback contract
+// uniform across moonproof.
+type DustFeeEstimator interface {
+	// Estimate the merged fee for a candidate `picked` set of dust
+	// coins. Return value is a decimal-string `u128`. Errors should
+	// surface as [`WalletError::Dust`].
+	Estimate(picked []CoinWithFee) (string, error)
+}
+
+// Host-supplied estimator that returns the merged-tx fee for a given
+// candidate set of dust coins. The wallet crate's pure logic loop calls
+// this on each iteration of its convergence search.
+//
+// **`Send + Sync` mandated**: the inner loop holds the closure across
+// `await` points only in the async wallet flow; serial here, but the
+// trait is marked `Send + Sync` to keep the host-callback contract
+// uniform across moonproof.
+type DustFeeEstimatorImpl struct {
+	ffiObject FfiObject
+}
+
+// Estimate the merged fee for a candidate `picked` set of dust
+// coins. Return value is a decimal-string `u128`. Errors should
+// surface as [`WalletError::Dust`].
+func (_self *DustFeeEstimatorImpl) Estimate(picked []CoinWithFee) (string, error) {
+	_pointer := _self.ffiObject.incrementPointer("DustFeeEstimator")
+	defer _self.ffiObject.decrementPointer()
+	_uniffiRV, _uniffiErr := rustCallWithError[*WalletError](FfiConverterWalletError{}, func(_uniffiStatus *C.RustCallStatus) RustBufferI {
+		return GoRustBuffer{
+			inner: C.uniffi_moonproof_ffi_fn_method_dustfeeestimator_estimate(
+				_pointer, FfiConverterSequenceCoinWithFeeINSTANCE.Lower(picked), _uniffiStatus),
+		}
+	})
+	if _uniffiErr != nil {
+		var _uniffiDefaultValue string
+		return _uniffiDefaultValue, _uniffiErr
+	} else {
+		return FfiConverterStringINSTANCE.Lift(_uniffiRV), nil
+	}
+}
+func (object *DustFeeEstimatorImpl) Destroy() {
+	runtime.SetFinalizer(object, nil)
+	object.ffiObject.destroy()
+}
+
+type FfiConverterDustFeeEstimator struct {
+	handleMap *concurrentHandleMap[DustFeeEstimator]
+}
+
+var FfiConverterDustFeeEstimatorINSTANCE = FfiConverterDustFeeEstimator{
+	handleMap: newConcurrentHandleMap[DustFeeEstimator](),
+}
+
+func (c FfiConverterDustFeeEstimator) Lift(handle C.uint64_t) DustFeeEstimator {
+	if uint64(handle)&1 == 0 {
+		// Rust-generated handle (even), construct a new object wrapping the handle
+		result := &DustFeeEstimatorImpl{
+			newFfiObject(
+				handle,
+				func(handle C.uint64_t, status *C.RustCallStatus) C.uint64_t {
+					return C.uniffi_moonproof_ffi_fn_clone_dustfeeestimator(handle, status)
+				},
+				func(handle C.uint64_t, status *C.RustCallStatus) {
+					C.uniffi_moonproof_ffi_fn_free_dustfeeestimator(handle, status)
+				},
+			),
+		}
+		runtime.SetFinalizer(result, (*DustFeeEstimatorImpl).Destroy)
+		return result
+	} else {
+		// Go-generated handle (odd), retrieve from the handle map
+		val, ok := c.handleMap.tryGet(uint64(handle))
+		if !ok {
+			panic(fmt.Errorf("no callback in handle map: %d", handle))
+		}
+		c.handleMap.remove(uint64(handle))
+		return val
+	}
+}
+
+func (c FfiConverterDustFeeEstimator) Read(reader io.Reader) DustFeeEstimator {
+	return c.Lift(C.uint64_t(readUint64(reader)))
+}
+
+func (c FfiConverterDustFeeEstimator) Lower(value DustFeeEstimator) C.uint64_t {
+	// TODO: this is bad - all synchronization from ObjectRuntime.go is discarded here,
+	// because the handle will be decremented immediately after this function returns,
+	// and someone will be left holding onto a non-locked handle.
+	if val, ok := value.(*DustFeeEstimatorImpl); ok {
+		// Rust-backed object, clone the handle
+		handle := val.ffiObject.incrementPointer("DustFeeEstimator")
+		defer val.ffiObject.decrementPointer()
+		return handle
+	} else {
+		// Go-backed object, insert into handle map
+		return C.uint64_t(c.handleMap.insert(value))
+	}
+}
+
+func (c FfiConverterDustFeeEstimator) Write(writer io.Writer, value DustFeeEstimator) {
+	writeUint64(writer, uint64(c.Lower(value)))
+}
+
+func LiftFromExternalDustFeeEstimator(handle uint64) DustFeeEstimator {
+	return FfiConverterDustFeeEstimatorINSTANCE.Lift(C.uint64_t(handle))
+}
+
+func LowerToExternalDustFeeEstimator(value DustFeeEstimator) uint64 {
+	return uint64(FfiConverterDustFeeEstimatorINSTANCE.Lower(value))
+}
+
+type FfiDestroyerDustFeeEstimator struct{}
+
+func (_ FfiDestroyerDustFeeEstimator) Destroy(value DustFeeEstimator) {
+	if val, ok := value.(*DustFeeEstimatorImpl); ok {
+		val.Destroy()
+	}
+}
+
+type uniffiCallbackResult C.int8_t
+
+const (
+	uniffiIdxCallbackFree               uniffiCallbackResult = 0
+	uniffiCallbackResultSuccess         uniffiCallbackResult = 0
+	uniffiCallbackResultError           uniffiCallbackResult = 1
+	uniffiCallbackUnexpectedResultError uniffiCallbackResult = 2
+	uniffiCallbackCancelled             uniffiCallbackResult = 3
+)
+
+type concurrentHandleMap[T any] struct {
+	handles       map[uint64]T
+	currentHandle uint64
+	lock          sync.RWMutex
+}
+
+func newConcurrentHandleMap[T any]() *concurrentHandleMap[T] {
+	return &concurrentHandleMap[T]{
+		handles:       map[uint64]T{},
+		currentHandle: 1,
+	}
+}
+
+func (cm *concurrentHandleMap[T]) insert(obj T) uint64 {
+	cm.lock.Lock()
+	defer cm.lock.Unlock()
+
+	handle := cm.currentHandle
+	cm.currentHandle = cm.currentHandle + 2
+	cm.handles[handle] = obj
+	return handle
+}
+
+func (cm *concurrentHandleMap[T]) remove(handle uint64) {
+	cm.lock.Lock()
+	defer cm.lock.Unlock()
+
+	delete(cm.handles, handle)
+}
+
+func (cm *concurrentHandleMap[T]) tryGet(handle uint64) (T, bool) {
+	cm.lock.RLock()
+	defer cm.lock.RUnlock()
+
+	val, ok := cm.handles[handle]
+	return val, ok
+}
+
+//export moonproof_ffi_wallet_dust_recipes_cgo_dispatchCallbackInterfaceDustFeeEstimatorMethod0
+func moonproof_ffi_wallet_dust_recipes_cgo_dispatchCallbackInterfaceDustFeeEstimatorMethod0(uniffiHandle C.uint64_t, picked C.RustBuffer, uniffiOutReturn *C.RustBuffer, callStatus *C.RustCallStatus) {
+	handle := uint64(uniffiHandle)
+	uniffiObj, ok := FfiConverterDustFeeEstimatorINSTANCE.handleMap.tryGet(handle)
+	if !ok {
+		panic(fmt.Errorf("no callback in handle map: %d", handle))
+	}
+
+	res, err :=
+		uniffiObj.Estimate(
+			FfiConverterSequenceCoinWithFeeINSTANCE.Lift(GoRustBuffer{
+				inner: picked,
+			}),
+		)
+
+	if err != nil {
+		var actualError *WalletError
+		if errors.As(err, &actualError) {
+			*callStatus = C.RustCallStatus{
+				code:     C.int8_t(uniffiCallbackResultError),
+				errorBuf: FfiConverterWalletErrorINSTANCE.Lower(actualError),
+			}
+		} else {
+			*callStatus = C.RustCallStatus{
+				code: C.int8_t(uniffiCallbackUnexpectedResultError),
+			}
+		}
+		return
+	}
+
+	*uniffiOutReturn = FfiConverterStringINSTANCE.Lower(res)
+}
+
+var UniffiVTableCallbackInterfaceDustFeeEstimatorINSTANCE = C.UniffiVTableCallbackInterfaceDustFeeEstimator{
+	uniffiFree:  (C.UniffiCallbackInterfaceFree)(C.moonproof_ffi_wallet_dust_recipes_cgo_dispatchCallbackInterfaceDustFeeEstimatorFree),
+	uniffiClone: (C.UniffiCallbackInterfaceClone)(C.moonproof_ffi_wallet_dust_recipes_cgo_dispatchCallbackInterfaceDustFeeEstimatorClone),
+	estimate:    (C.UniffiCallbackInterfaceDustFeeEstimatorMethod0)(C.moonproof_ffi_wallet_dust_recipes_cgo_dispatchCallbackInterfaceDustFeeEstimatorMethod0),
+}
+
+//export moonproof_ffi_wallet_dust_recipes_cgo_dispatchCallbackInterfaceDustFeeEstimatorFree
+func moonproof_ffi_wallet_dust_recipes_cgo_dispatchCallbackInterfaceDustFeeEstimatorFree(handle C.uint64_t) {
+	FfiConverterDustFeeEstimatorINSTANCE.handleMap.remove(uint64(handle))
+}
+
+//export moonproof_ffi_wallet_dust_recipes_cgo_dispatchCallbackInterfaceDustFeeEstimatorClone
+func moonproof_ffi_wallet_dust_recipes_cgo_dispatchCallbackInterfaceDustFeeEstimatorClone(handle C.uint64_t) C.uint64_t {
+	val, ok := FfiConverterDustFeeEstimatorINSTANCE.handleMap.tryGet(uint64(handle))
+	if !ok {
+		panic(fmt.Errorf("no callback in handle map: %d", handle))
+	}
+	return C.uint64_t(FfiConverterDustFeeEstimatorINSTANCE.handleMap.insert(val))
+}
+
+func (c FfiConverterDustFeeEstimator) register() {
+	C.uniffi_moonproof_ffi_fn_init_callback_vtable_dustfeeestimator(&UniffiVTableCallbackInterfaceDustFeeEstimatorINSTANCE)
+}
+
 // Stream of dust-generation ticks for a dust address.
 type DustGenerationsStreamInterface interface {
 	// Block on the next tick. Returns `None` when the server
@@ -8684,8 +8941,15 @@ type IrExecutableInterface interface {
 	CircuitNames() []string
 	// Run a provable circuit off-chain.
 	ExecuteCircuit(circuitName string, ctx CircuitCallContextRecord, contractStateBytes []byte, args RuntimeValue) (ExecuteCircuitResultRecord, error)
+	// Synchronous [`Self::execute_circuit`]. For hosts whose bindgen
+	// has no async support yet (Ruby).
+	ExecuteCircuitBlocking(circuitName string, ctx CircuitCallContextRecord, contractStateBytes []byte, args RuntimeValue) (ExecuteCircuitResultRecord, error)
 	// Run the contract's constructor off-chain.
 	Initialize(ctx ConstructorContextRecord, args RuntimeValue) (InitializeResultRecord, error)
+	// Synchronous [`Self::initialize`]. For hosts whose bindgen has
+	// no async support yet (Ruby) — blocks the calling thread on the
+	// same execution path.
+	InitializeBlocking(ctx ConstructorContextRecord, args RuntimeValue) (InitializeResultRecord, error)
 	// All ledger field names declared by the IR.
 	LedgerFieldNames() []string
 	// Opaque handle to the parsed-once ledger schemas. Pass into
@@ -8779,6 +9043,25 @@ func (_self *IrExecutable) ExecuteCircuit(circuitName string, ctx CircuitCallCon
 	return res, err
 }
 
+// Synchronous [`Self::execute_circuit`]. For hosts whose bindgen
+// has no async support yet (Ruby).
+func (_self *IrExecutable) ExecuteCircuitBlocking(circuitName string, ctx CircuitCallContextRecord, contractStateBytes []byte, args RuntimeValue) (ExecuteCircuitResultRecord, error) {
+	_pointer := _self.ffiObject.incrementPointer("*IrExecutable")
+	defer _self.ffiObject.decrementPointer()
+	_uniffiRV, _uniffiErr := rustCallWithError[*RuntimeError](FfiConverterRuntimeError{}, func(_uniffiStatus *C.RustCallStatus) RustBufferI {
+		return GoRustBuffer{
+			inner: C.uniffi_moonproof_ffi_fn_method_irexecutable_execute_circuit_blocking(
+				_pointer, FfiConverterStringINSTANCE.Lower(circuitName), FfiConverterCircuitCallContextRecordINSTANCE.Lower(ctx), FfiConverterBytesINSTANCE.Lower(contractStateBytes), FfiConverterRuntimeValueINSTANCE.Lower(args), _uniffiStatus),
+		}
+	})
+	if _uniffiErr != nil {
+		var _uniffiDefaultValue ExecuteCircuitResultRecord
+		return _uniffiDefaultValue, _uniffiErr
+	} else {
+		return FfiConverterExecuteCircuitResultRecordINSTANCE.Lift(_uniffiRV), nil
+	}
+}
+
 // Run the contract's constructor off-chain.
 func (_self *IrExecutable) Initialize(ctx ConstructorContextRecord, args RuntimeValue) (InitializeResultRecord, error) {
 	_pointer := _self.ffiObject.incrementPointer("*IrExecutable")
@@ -8813,6 +9096,26 @@ func (_self *IrExecutable) Initialize(ctx ConstructorContextRecord, args Runtime
 	}
 
 	return res, err
+}
+
+// Synchronous [`Self::initialize`]. For hosts whose bindgen has
+// no async support yet (Ruby) — blocks the calling thread on the
+// same execution path.
+func (_self *IrExecutable) InitializeBlocking(ctx ConstructorContextRecord, args RuntimeValue) (InitializeResultRecord, error) {
+	_pointer := _self.ffiObject.incrementPointer("*IrExecutable")
+	defer _self.ffiObject.decrementPointer()
+	_uniffiRV, _uniffiErr := rustCallWithError[*RuntimeError](FfiConverterRuntimeError{}, func(_uniffiStatus *C.RustCallStatus) RustBufferI {
+		return GoRustBuffer{
+			inner: C.uniffi_moonproof_ffi_fn_method_irexecutable_initialize_blocking(
+				_pointer, FfiConverterConstructorContextRecordINSTANCE.Lower(ctx), FfiConverterRuntimeValueINSTANCE.Lower(args), _uniffiStatus),
+		}
+	})
+	if _uniffiErr != nil {
+		var _uniffiDefaultValue InitializeResultRecord
+		return _uniffiDefaultValue, _uniffiErr
+	} else {
+		return FfiConverterInitializeResultRecordINSTANCE.Lift(_uniffiRV), nil
+	}
 }
 
 // All ledger field names declared by the IR.
@@ -9092,7 +9395,7 @@ type LoggerProvider struct {
 // Wrap a host-implemented [`crate::types::LoggerProviderDelegate`].
 func LoggerProviderFromDelegate(delegate LoggerProviderDelegate) *LoggerProvider {
 	return FfiConverterLoggerProviderINSTANCE.Lift(rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint64_t {
-		return C.uniffi_moonproof_ffi_fn_constructor_loggerprovider_from_delegate(FfiConverterCallbackInterfaceLoggerProviderDelegateINSTANCE.Lower(delegate), _uniffiStatus)
+		return C.uniffi_moonproof_ffi_fn_constructor_loggerprovider_from_delegate(FfiConverterLoggerProviderDelegateINSTANCE.Lower(delegate), _uniffiStatus)
 	}))
 }
 
@@ -9150,6 +9453,153 @@ type FfiDestroyerLoggerProvider struct{}
 
 func (_ FfiDestroyerLoggerProvider) Destroy(value *LoggerProvider) {
 	value.Destroy()
+}
+
+// Optional logger attached to the contract runtime's provider
+// bundle. Hosts implement this trait in their host language;
+// moonproof's runtime calls it from the deploy / call / submit
+// flows.
+type LoggerProviderDelegate interface {
+	Log(level LogLevel, message string)
+}
+
+// Optional logger attached to the contract runtime's provider
+// bundle. Hosts implement this trait in their host language;
+// moonproof's runtime calls it from the deploy / call / submit
+// flows.
+type LoggerProviderDelegateImpl struct {
+	ffiObject FfiObject
+}
+
+func (_self *LoggerProviderDelegateImpl) Log(level LogLevel, message string) {
+	_pointer := _self.ffiObject.incrementPointer("LoggerProviderDelegate")
+	defer _self.ffiObject.decrementPointer()
+	rustCall(func(_uniffiStatus *C.RustCallStatus) bool {
+		C.uniffi_moonproof_ffi_fn_method_loggerproviderdelegate_log(
+			_pointer, FfiConverterLogLevelINSTANCE.Lower(level), FfiConverterStringINSTANCE.Lower(message), _uniffiStatus)
+		return false
+	})
+}
+func (object *LoggerProviderDelegateImpl) Destroy() {
+	runtime.SetFinalizer(object, nil)
+	object.ffiObject.destroy()
+}
+
+type FfiConverterLoggerProviderDelegate struct {
+	handleMap *concurrentHandleMap[LoggerProviderDelegate]
+}
+
+var FfiConverterLoggerProviderDelegateINSTANCE = FfiConverterLoggerProviderDelegate{
+	handleMap: newConcurrentHandleMap[LoggerProviderDelegate](),
+}
+
+func (c FfiConverterLoggerProviderDelegate) Lift(handle C.uint64_t) LoggerProviderDelegate {
+	if uint64(handle)&1 == 0 {
+		// Rust-generated handle (even), construct a new object wrapping the handle
+		result := &LoggerProviderDelegateImpl{
+			newFfiObject(
+				handle,
+				func(handle C.uint64_t, status *C.RustCallStatus) C.uint64_t {
+					return C.uniffi_moonproof_ffi_fn_clone_loggerproviderdelegate(handle, status)
+				},
+				func(handle C.uint64_t, status *C.RustCallStatus) {
+					C.uniffi_moonproof_ffi_fn_free_loggerproviderdelegate(handle, status)
+				},
+			),
+		}
+		runtime.SetFinalizer(result, (*LoggerProviderDelegateImpl).Destroy)
+		return result
+	} else {
+		// Go-generated handle (odd), retrieve from the handle map
+		val, ok := c.handleMap.tryGet(uint64(handle))
+		if !ok {
+			panic(fmt.Errorf("no callback in handle map: %d", handle))
+		}
+		c.handleMap.remove(uint64(handle))
+		return val
+	}
+}
+
+func (c FfiConverterLoggerProviderDelegate) Read(reader io.Reader) LoggerProviderDelegate {
+	return c.Lift(C.uint64_t(readUint64(reader)))
+}
+
+func (c FfiConverterLoggerProviderDelegate) Lower(value LoggerProviderDelegate) C.uint64_t {
+	// TODO: this is bad - all synchronization from ObjectRuntime.go is discarded here,
+	// because the handle will be decremented immediately after this function returns,
+	// and someone will be left holding onto a non-locked handle.
+	if val, ok := value.(*LoggerProviderDelegateImpl); ok {
+		// Rust-backed object, clone the handle
+		handle := val.ffiObject.incrementPointer("LoggerProviderDelegate")
+		defer val.ffiObject.decrementPointer()
+		return handle
+	} else {
+		// Go-backed object, insert into handle map
+		return C.uint64_t(c.handleMap.insert(value))
+	}
+}
+
+func (c FfiConverterLoggerProviderDelegate) Write(writer io.Writer, value LoggerProviderDelegate) {
+	writeUint64(writer, uint64(c.Lower(value)))
+}
+
+func LiftFromExternalLoggerProviderDelegate(handle uint64) LoggerProviderDelegate {
+	return FfiConverterLoggerProviderDelegateINSTANCE.Lift(C.uint64_t(handle))
+}
+
+func LowerToExternalLoggerProviderDelegate(value LoggerProviderDelegate) uint64 {
+	return uint64(FfiConverterLoggerProviderDelegateINSTANCE.Lower(value))
+}
+
+type FfiDestroyerLoggerProviderDelegate struct{}
+
+func (_ FfiDestroyerLoggerProviderDelegate) Destroy(value LoggerProviderDelegate) {
+	if val, ok := value.(*LoggerProviderDelegateImpl); ok {
+		val.Destroy()
+	}
+}
+
+//export moonproof_ffi_types_cgo_dispatchCallbackInterfaceLoggerProviderDelegateMethod0
+func moonproof_ffi_types_cgo_dispatchCallbackInterfaceLoggerProviderDelegateMethod0(uniffiHandle C.uint64_t, level C.RustBuffer, message C.RustBuffer, uniffiOutReturn *C.void, callStatus *C.RustCallStatus) {
+	handle := uint64(uniffiHandle)
+	uniffiObj, ok := FfiConverterLoggerProviderDelegateINSTANCE.handleMap.tryGet(handle)
+	if !ok {
+		panic(fmt.Errorf("no callback in handle map: %d", handle))
+	}
+
+	uniffiObj.Log(
+		FfiConverterLogLevelINSTANCE.Lift(GoRustBuffer{
+			inner: level,
+		}),
+		FfiConverterStringINSTANCE.Lift(GoRustBuffer{
+			inner: message,
+		}),
+	)
+
+}
+
+var UniffiVTableCallbackInterfaceLoggerProviderDelegateINSTANCE = C.UniffiVTableCallbackInterfaceLoggerProviderDelegate{
+	uniffiFree:  (C.UniffiCallbackInterfaceFree)(C.moonproof_ffi_types_cgo_dispatchCallbackInterfaceLoggerProviderDelegateFree),
+	uniffiClone: (C.UniffiCallbackInterfaceClone)(C.moonproof_ffi_types_cgo_dispatchCallbackInterfaceLoggerProviderDelegateClone),
+	log:         (C.UniffiCallbackInterfaceLoggerProviderDelegateMethod0)(C.moonproof_ffi_types_cgo_dispatchCallbackInterfaceLoggerProviderDelegateMethod0),
+}
+
+//export moonproof_ffi_types_cgo_dispatchCallbackInterfaceLoggerProviderDelegateFree
+func moonproof_ffi_types_cgo_dispatchCallbackInterfaceLoggerProviderDelegateFree(handle C.uint64_t) {
+	FfiConverterLoggerProviderDelegateINSTANCE.handleMap.remove(uint64(handle))
+}
+
+//export moonproof_ffi_types_cgo_dispatchCallbackInterfaceLoggerProviderDelegateClone
+func moonproof_ffi_types_cgo_dispatchCallbackInterfaceLoggerProviderDelegateClone(handle C.uint64_t) C.uint64_t {
+	val, ok := FfiConverterLoggerProviderDelegateINSTANCE.handleMap.tryGet(uint64(handle))
+	if !ok {
+		panic(fmt.Errorf("no callback in handle map: %d", handle))
+	}
+	return C.uint64_t(FfiConverterLoggerProviderDelegateINSTANCE.handleMap.insert(val))
+}
+
+func (c FfiConverterLoggerProviderDelegate) register() {
+	C.uniffi_moonproof_ffi_fn_init_callback_vtable_loggerproviderdelegate(&UniffiVTableCallbackInterfaceLoggerProviderDelegateINSTANCE)
 }
 
 // Fee-balancing config used by the maintenance flows when the host
@@ -9385,7 +9835,7 @@ type MidnightProvider struct {
 // Wrap a host-implemented [`MidnightProviderDelegate`].
 func MidnightProviderFromDelegate(delegate MidnightProviderDelegate) *MidnightProvider {
 	return FfiConverterMidnightProviderINSTANCE.Lift(rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint64_t {
-		return C.uniffi_moonproof_ffi_fn_constructor_midnightprovider_from_delegate(FfiConverterCallbackInterfaceMidnightProviderDelegateINSTANCE.Lower(delegate), _uniffiStatus)
+		return C.uniffi_moonproof_ffi_fn_constructor_midnightprovider_from_delegate(FfiConverterMidnightProviderDelegateINSTANCE.Lower(delegate), _uniffiStatus)
 	}))
 }
 
@@ -9460,6 +9910,217 @@ type FfiDestroyerMidnightProvider struct{}
 
 func (_ FfiDestroyerMidnightProvider) Destroy(value *MidnightProvider) {
 	value.Destroy()
+}
+
+// Submits a finalized transaction to a Midnight node. The host
+// receives an opaque [`FinalizedTx`] handle (call `to_bytes()` to
+// inspect the wire form) and returns the chain-assigned
+// [`TransactionId`].
+type MidnightProviderDelegate interface {
+	SubmitTx(finalized *FinalizedTx) (TransactionId, error)
+}
+
+// Submits a finalized transaction to a Midnight node. The host
+// receives an opaque [`FinalizedTx`] handle (call `to_bytes()` to
+// inspect the wire form) and returns the chain-assigned
+// [`TransactionId`].
+type MidnightProviderDelegateImpl struct {
+	ffiObject FfiObject
+}
+
+func (_self *MidnightProviderDelegateImpl) SubmitTx(finalized *FinalizedTx) (TransactionId, error) {
+	_pointer := _self.ffiObject.incrementPointer("MidnightProviderDelegate")
+	defer _self.ffiObject.decrementPointer()
+	res, err := uniffiRustCallAsync[*RuntimeError](
+		FfiConverterRuntimeErrorINSTANCE,
+		// completeFn
+		func(handle C.uint64_t, status *C.RustCallStatus) RustBufferI {
+			res := C.ffi_moonproof_ffi_rust_future_complete_rust_buffer(handle, status)
+			return GoRustBuffer{
+				inner: res,
+			}
+		},
+		// liftFn
+		func(ffi RustBufferI) TransactionId {
+			return FfiConverterTransactionIdINSTANCE.Lift(ffi)
+		},
+		C.uniffi_moonproof_ffi_fn_method_midnightproviderdelegate_submit_tx(
+			_pointer, FfiConverterFinalizedTxINSTANCE.Lower(finalized)),
+		// pollFn
+		func(handle C.uint64_t, continuation C.UniffiRustFutureContinuationCallback, data C.uint64_t) {
+			C.ffi_moonproof_ffi_rust_future_poll_rust_buffer(handle, continuation, data)
+		},
+		// freeFn
+		func(handle C.uint64_t) {
+			C.ffi_moonproof_ffi_rust_future_free_rust_buffer(handle)
+		},
+	)
+
+	if err == nil {
+		return res, nil
+	}
+
+	return res, err
+}
+func (object *MidnightProviderDelegateImpl) Destroy() {
+	runtime.SetFinalizer(object, nil)
+	object.ffiObject.destroy()
+}
+
+type FfiConverterMidnightProviderDelegate struct {
+	handleMap *concurrentHandleMap[MidnightProviderDelegate]
+}
+
+var FfiConverterMidnightProviderDelegateINSTANCE = FfiConverterMidnightProviderDelegate{
+	handleMap: newConcurrentHandleMap[MidnightProviderDelegate](),
+}
+
+func (c FfiConverterMidnightProviderDelegate) Lift(handle C.uint64_t) MidnightProviderDelegate {
+	if uint64(handle)&1 == 0 {
+		// Rust-generated handle (even), construct a new object wrapping the handle
+		result := &MidnightProviderDelegateImpl{
+			newFfiObject(
+				handle,
+				func(handle C.uint64_t, status *C.RustCallStatus) C.uint64_t {
+					return C.uniffi_moonproof_ffi_fn_clone_midnightproviderdelegate(handle, status)
+				},
+				func(handle C.uint64_t, status *C.RustCallStatus) {
+					C.uniffi_moonproof_ffi_fn_free_midnightproviderdelegate(handle, status)
+				},
+			),
+		}
+		runtime.SetFinalizer(result, (*MidnightProviderDelegateImpl).Destroy)
+		return result
+	} else {
+		// Go-generated handle (odd), retrieve from the handle map
+		val, ok := c.handleMap.tryGet(uint64(handle))
+		if !ok {
+			panic(fmt.Errorf("no callback in handle map: %d", handle))
+		}
+		c.handleMap.remove(uint64(handle))
+		return val
+	}
+}
+
+func (c FfiConverterMidnightProviderDelegate) Read(reader io.Reader) MidnightProviderDelegate {
+	return c.Lift(C.uint64_t(readUint64(reader)))
+}
+
+func (c FfiConverterMidnightProviderDelegate) Lower(value MidnightProviderDelegate) C.uint64_t {
+	// TODO: this is bad - all synchronization from ObjectRuntime.go is discarded here,
+	// because the handle will be decremented immediately after this function returns,
+	// and someone will be left holding onto a non-locked handle.
+	if val, ok := value.(*MidnightProviderDelegateImpl); ok {
+		// Rust-backed object, clone the handle
+		handle := val.ffiObject.incrementPointer("MidnightProviderDelegate")
+		defer val.ffiObject.decrementPointer()
+		return handle
+	} else {
+		// Go-backed object, insert into handle map
+		return C.uint64_t(c.handleMap.insert(value))
+	}
+}
+
+func (c FfiConverterMidnightProviderDelegate) Write(writer io.Writer, value MidnightProviderDelegate) {
+	writeUint64(writer, uint64(c.Lower(value)))
+}
+
+func LiftFromExternalMidnightProviderDelegate(handle uint64) MidnightProviderDelegate {
+	return FfiConverterMidnightProviderDelegateINSTANCE.Lift(C.uint64_t(handle))
+}
+
+func LowerToExternalMidnightProviderDelegate(value MidnightProviderDelegate) uint64 {
+	return uint64(FfiConverterMidnightProviderDelegateINSTANCE.Lower(value))
+}
+
+type FfiDestroyerMidnightProviderDelegate struct{}
+
+func (_ FfiDestroyerMidnightProviderDelegate) Destroy(value MidnightProviderDelegate) {
+	if val, ok := value.(*MidnightProviderDelegateImpl); ok {
+		val.Destroy()
+	}
+}
+
+//export moonproof_ffi_providers_cgo_dispatchCallbackInterfaceMidnightProviderDelegateMethod0
+func moonproof_ffi_providers_cgo_dispatchCallbackInterfaceMidnightProviderDelegateMethod0(uniffiHandle C.uint64_t, finalized C.uint64_t, uniffiFutureCallback C.UniffiForeignFutureCompleteRustBuffer, uniffiCallbackData C.uint64_t, uniffiOutDroppedCallback *C.UniffiForeignFutureDroppedCallbackStruct) {
+	handle := uint64(uniffiHandle)
+	uniffiObj, ok := FfiConverterMidnightProviderDelegateINSTANCE.handleMap.tryGet(handle)
+	if !ok {
+		panic(fmt.Errorf("no callback in handle map: %d", handle))
+	}
+
+	result := make(chan C.UniffiForeignFutureResultRustBuffer, 1)
+	cancel := make(chan struct{}, 1)
+	guardHandle := cgo.NewHandle(cancel)
+	*uniffiOutDroppedCallback = C.UniffiForeignFutureDroppedCallbackStruct{
+		handle: C.uint64_t(guardHandle),
+		free:   C.UniffiForeignFutureDroppedCallback(C.moonproof_uniffiFreeGorutine),
+	}
+
+	// Wait for compleation or cancel
+	go func() {
+		select {
+		case <-cancel:
+		case res := <-result:
+			C.call_UniffiForeignFutureCompleteRustBuffer(uniffiFutureCallback, uniffiCallbackData, res)
+		}
+	}()
+
+	// Eval callback asynchroniously
+	go func() {
+		asyncResult := &C.UniffiForeignFutureResultRustBuffer{}
+		uniffiOutReturn := &asyncResult.returnValue
+		callStatus := &asyncResult.callStatus
+		defer func() {
+			result <- *asyncResult
+		}()
+
+		res, err :=
+			uniffiObj.SubmitTx(
+				FfiConverterFinalizedTxINSTANCE.Lift(finalized),
+			)
+
+		if err != nil {
+			var actualError *RuntimeError
+			if errors.As(err, &actualError) {
+				*callStatus = C.RustCallStatus{
+					code:     C.int8_t(uniffiCallbackResultError),
+					errorBuf: FfiConverterRuntimeErrorINSTANCE.Lower(actualError),
+				}
+			} else {
+				*callStatus = C.RustCallStatus{
+					code: C.int8_t(uniffiCallbackUnexpectedResultError),
+				}
+			}
+			return
+		}
+
+		*uniffiOutReturn = FfiConverterTransactionIdINSTANCE.Lower(res)
+	}()
+}
+
+var UniffiVTableCallbackInterfaceMidnightProviderDelegateINSTANCE = C.UniffiVTableCallbackInterfaceMidnightProviderDelegate{
+	uniffiFree:  (C.UniffiCallbackInterfaceFree)(C.moonproof_ffi_providers_cgo_dispatchCallbackInterfaceMidnightProviderDelegateFree),
+	uniffiClone: (C.UniffiCallbackInterfaceClone)(C.moonproof_ffi_providers_cgo_dispatchCallbackInterfaceMidnightProviderDelegateClone),
+	submitTx:    (C.UniffiCallbackInterfaceMidnightProviderDelegateMethod0)(C.moonproof_ffi_providers_cgo_dispatchCallbackInterfaceMidnightProviderDelegateMethod0),
+}
+
+//export moonproof_ffi_providers_cgo_dispatchCallbackInterfaceMidnightProviderDelegateFree
+func moonproof_ffi_providers_cgo_dispatchCallbackInterfaceMidnightProviderDelegateFree(handle C.uint64_t) {
+	FfiConverterMidnightProviderDelegateINSTANCE.handleMap.remove(uint64(handle))
+}
+
+//export moonproof_ffi_providers_cgo_dispatchCallbackInterfaceMidnightProviderDelegateClone
+func moonproof_ffi_providers_cgo_dispatchCallbackInterfaceMidnightProviderDelegateClone(handle C.uint64_t) C.uint64_t {
+	val, ok := FfiConverterMidnightProviderDelegateINSTANCE.handleMap.tryGet(uint64(handle))
+	if !ok {
+		panic(fmt.Errorf("no callback in handle map: %d", handle))
+	}
+	return C.uint64_t(FfiConverterMidnightProviderDelegateINSTANCE.handleMap.insert(val))
+}
+
+func (c FfiConverterMidnightProviderDelegate) register() {
+	C.uniffi_moonproof_ffi_fn_init_callback_vtable_midnightproviderdelegate(&UniffiVTableCallbackInterfaceMidnightProviderDelegateINSTANCE)
 }
 
 // Polkadot-backed Midnight node client. Construction connects to the
@@ -9667,6 +10328,198 @@ func (_ FfiDestroyerNodeClient) Destroy(value *NodeClient) {
 	value.Destroy()
 }
 
+// Opt-in parallel-signing trait. Hosts that implement this commit to
+// safely handling concurrent `sign` calls — their per-key nonce
+// counter / keystream / hardware token must be thread-safe.
+//
+// **Why a separate trait, not a flag on `SigningProvider`?** RFC 0001
+// §"`Send + Sync` is load-bearing" is explicit: serial-by-default is
+// the safe baseline, and opting into parallelism must be a
+// trait-level affirmative act so a host can't accidentally upgrade
+// their existing serial implementation by changing one constructor
+// argument. The two traits are intentionally distinct types.
+//
+// `Send + Sync` is mandated by UniFFI's callback-interface codegen
+// and is doubly load-bearing here — without it, the parallel
+// dispatch in [`sign_payloads_parallel`] couldn't share the
+// `Arc<dyn ParallelSigningProvider>` across worker threads.
+type ParallelSigningProvider interface {
+	// Sign `payload`. Implementations MUST be safe to call
+	// concurrently from multiple threads.
+	Sign(payload *SecretBytes) ([]byte, error)
+}
+
+// Opt-in parallel-signing trait. Hosts that implement this commit to
+// safely handling concurrent `sign` calls — their per-key nonce
+// counter / keystream / hardware token must be thread-safe.
+//
+// **Why a separate trait, not a flag on `SigningProvider`?** RFC 0001
+// §"`Send + Sync` is load-bearing" is explicit: serial-by-default is
+// the safe baseline, and opting into parallelism must be a
+// trait-level affirmative act so a host can't accidentally upgrade
+// their existing serial implementation by changing one constructor
+// argument. The two traits are intentionally distinct types.
+//
+// `Send + Sync` is mandated by UniFFI's callback-interface codegen
+// and is doubly load-bearing here — without it, the parallel
+// dispatch in [`sign_payloads_parallel`] couldn't share the
+// `Arc<dyn ParallelSigningProvider>` across worker threads.
+type ParallelSigningProviderImpl struct {
+	ffiObject FfiObject
+}
+
+// Sign `payload`. Implementations MUST be safe to call
+// concurrently from multiple threads.
+func (_self *ParallelSigningProviderImpl) Sign(payload *SecretBytes) ([]byte, error) {
+	_pointer := _self.ffiObject.incrementPointer("ParallelSigningProvider")
+	defer _self.ffiObject.decrementPointer()
+	_uniffiRV, _uniffiErr := rustCallWithError[*SigningError](FfiConverterSigningError{}, func(_uniffiStatus *C.RustCallStatus) RustBufferI {
+		return GoRustBuffer{
+			inner: C.uniffi_moonproof_ffi_fn_method_parallelsigningprovider_sign(
+				_pointer, FfiConverterSecretBytesINSTANCE.Lower(payload), _uniffiStatus),
+		}
+	})
+	if _uniffiErr != nil {
+		var _uniffiDefaultValue []byte
+		return _uniffiDefaultValue, _uniffiErr
+	} else {
+		return FfiConverterBytesINSTANCE.Lift(_uniffiRV), nil
+	}
+}
+func (object *ParallelSigningProviderImpl) Destroy() {
+	runtime.SetFinalizer(object, nil)
+	object.ffiObject.destroy()
+}
+
+type FfiConverterParallelSigningProvider struct {
+	handleMap *concurrentHandleMap[ParallelSigningProvider]
+}
+
+var FfiConverterParallelSigningProviderINSTANCE = FfiConverterParallelSigningProvider{
+	handleMap: newConcurrentHandleMap[ParallelSigningProvider](),
+}
+
+func (c FfiConverterParallelSigningProvider) Lift(handle C.uint64_t) ParallelSigningProvider {
+	if uint64(handle)&1 == 0 {
+		// Rust-generated handle (even), construct a new object wrapping the handle
+		result := &ParallelSigningProviderImpl{
+			newFfiObject(
+				handle,
+				func(handle C.uint64_t, status *C.RustCallStatus) C.uint64_t {
+					return C.uniffi_moonproof_ffi_fn_clone_parallelsigningprovider(handle, status)
+				},
+				func(handle C.uint64_t, status *C.RustCallStatus) {
+					C.uniffi_moonproof_ffi_fn_free_parallelsigningprovider(handle, status)
+				},
+			),
+		}
+		runtime.SetFinalizer(result, (*ParallelSigningProviderImpl).Destroy)
+		return result
+	} else {
+		// Go-generated handle (odd), retrieve from the handle map
+		val, ok := c.handleMap.tryGet(uint64(handle))
+		if !ok {
+			panic(fmt.Errorf("no callback in handle map: %d", handle))
+		}
+		c.handleMap.remove(uint64(handle))
+		return val
+	}
+}
+
+func (c FfiConverterParallelSigningProvider) Read(reader io.Reader) ParallelSigningProvider {
+	return c.Lift(C.uint64_t(readUint64(reader)))
+}
+
+func (c FfiConverterParallelSigningProvider) Lower(value ParallelSigningProvider) C.uint64_t {
+	// TODO: this is bad - all synchronization from ObjectRuntime.go is discarded here,
+	// because the handle will be decremented immediately after this function returns,
+	// and someone will be left holding onto a non-locked handle.
+	if val, ok := value.(*ParallelSigningProviderImpl); ok {
+		// Rust-backed object, clone the handle
+		handle := val.ffiObject.incrementPointer("ParallelSigningProvider")
+		defer val.ffiObject.decrementPointer()
+		return handle
+	} else {
+		// Go-backed object, insert into handle map
+		return C.uint64_t(c.handleMap.insert(value))
+	}
+}
+
+func (c FfiConverterParallelSigningProvider) Write(writer io.Writer, value ParallelSigningProvider) {
+	writeUint64(writer, uint64(c.Lower(value)))
+}
+
+func LiftFromExternalParallelSigningProvider(handle uint64) ParallelSigningProvider {
+	return FfiConverterParallelSigningProviderINSTANCE.Lift(C.uint64_t(handle))
+}
+
+func LowerToExternalParallelSigningProvider(value ParallelSigningProvider) uint64 {
+	return uint64(FfiConverterParallelSigningProviderINSTANCE.Lower(value))
+}
+
+type FfiDestroyerParallelSigningProvider struct{}
+
+func (_ FfiDestroyerParallelSigningProvider) Destroy(value ParallelSigningProvider) {
+	if val, ok := value.(*ParallelSigningProviderImpl); ok {
+		val.Destroy()
+	}
+}
+
+//export moonproof_ffi_keystore_cgo_dispatchCallbackInterfaceParallelSigningProviderMethod0
+func moonproof_ffi_keystore_cgo_dispatchCallbackInterfaceParallelSigningProviderMethod0(uniffiHandle C.uint64_t, payload C.uint64_t, uniffiOutReturn *C.RustBuffer, callStatus *C.RustCallStatus) {
+	handle := uint64(uniffiHandle)
+	uniffiObj, ok := FfiConverterParallelSigningProviderINSTANCE.handleMap.tryGet(handle)
+	if !ok {
+		panic(fmt.Errorf("no callback in handle map: %d", handle))
+	}
+
+	res, err :=
+		uniffiObj.Sign(
+			FfiConverterSecretBytesINSTANCE.Lift(payload),
+		)
+
+	if err != nil {
+		var actualError *SigningError
+		if errors.As(err, &actualError) {
+			*callStatus = C.RustCallStatus{
+				code:     C.int8_t(uniffiCallbackResultError),
+				errorBuf: FfiConverterSigningErrorINSTANCE.Lower(actualError),
+			}
+		} else {
+			*callStatus = C.RustCallStatus{
+				code: C.int8_t(uniffiCallbackUnexpectedResultError),
+			}
+		}
+		return
+	}
+
+	*uniffiOutReturn = FfiConverterBytesINSTANCE.Lower(res)
+}
+
+var UniffiVTableCallbackInterfaceParallelSigningProviderINSTANCE = C.UniffiVTableCallbackInterfaceParallelSigningProvider{
+	uniffiFree:  (C.UniffiCallbackInterfaceFree)(C.moonproof_ffi_keystore_cgo_dispatchCallbackInterfaceParallelSigningProviderFree),
+	uniffiClone: (C.UniffiCallbackInterfaceClone)(C.moonproof_ffi_keystore_cgo_dispatchCallbackInterfaceParallelSigningProviderClone),
+	sign:        (C.UniffiCallbackInterfaceParallelSigningProviderMethod0)(C.moonproof_ffi_keystore_cgo_dispatchCallbackInterfaceParallelSigningProviderMethod0),
+}
+
+//export moonproof_ffi_keystore_cgo_dispatchCallbackInterfaceParallelSigningProviderFree
+func moonproof_ffi_keystore_cgo_dispatchCallbackInterfaceParallelSigningProviderFree(handle C.uint64_t) {
+	FfiConverterParallelSigningProviderINSTANCE.handleMap.remove(uint64(handle))
+}
+
+//export moonproof_ffi_keystore_cgo_dispatchCallbackInterfaceParallelSigningProviderClone
+func moonproof_ffi_keystore_cgo_dispatchCallbackInterfaceParallelSigningProviderClone(handle C.uint64_t) C.uint64_t {
+	val, ok := FfiConverterParallelSigningProviderINSTANCE.handleMap.tryGet(uint64(handle))
+	if !ok {
+		panic(fmt.Errorf("no callback in handle map: %d", handle))
+	}
+	return C.uint64_t(FfiConverterParallelSigningProviderINSTANCE.handleMap.insert(val))
+}
+
+func (c FfiConverterParallelSigningProvider) register() {
+	C.uniffi_moonproof_ffi_fn_init_callback_vtable_parallelsigningprovider(&UniffiVTableCallbackInterfaceParallelSigningProviderINSTANCE)
+}
+
 // Per-`PrivateStateId` state + per-contract-address signing-key store.
 type PrivateStateProviderInterface interface {
 }
@@ -9679,7 +10532,7 @@ type PrivateStateProvider struct {
 // Wrap a host-implemented [`PrivateStateProviderDelegate`].
 func PrivateStateProviderFromDelegate(delegate PrivateStateProviderDelegate) *PrivateStateProvider {
 	return FfiConverterPrivateStateProviderINSTANCE.Lift(rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint64_t {
-		return C.uniffi_moonproof_ffi_fn_constructor_privatestateprovider_from_delegate(FfiConverterCallbackInterfacePrivateStateProviderDelegateINSTANCE.Lower(delegate), _uniffiStatus)
+		return C.uniffi_moonproof_ffi_fn_constructor_privatestateprovider_from_delegate(FfiConverterPrivateStateProviderDelegateINSTANCE.Lower(delegate), _uniffiStatus)
 	}))
 }
 
@@ -9748,6 +10601,1341 @@ func (_ FfiDestroyerPrivateStateProvider) Destroy(value *PrivateStateProvider) {
 	value.Destroy()
 }
 
+// Manages per-`PrivateStateId` state blobs and per-contract-address
+// signing keys. Mirrors TS `PrivateStateProviderDelegate`.
+type PrivateStateProviderDelegate interface {
+	SetContractAddress(address ContractAddressBytes) error
+	Set(privateStateId string, state []byte) error
+	Get(privateStateId string) (*[]byte, error)
+	Remove(privateStateId string) error
+	Clear() error
+	SetSigningKey(address ContractAddressBytes, signingKey SigningKeyBytes) error
+	GetSigningKey(address ContractAddressBytes) (*SigningKeyBytes, error)
+	RemoveSigningKey(address ContractAddressBytes) error
+	ClearSigningKeys() error
+	ExportPrivateStates(options ExportPrivateStatesOptions) (PrivateStateExport, error)
+	ImportPrivateStates(export PrivateStateExport, options ImportPrivateStatesOptions) (ImportPrivateStatesResult, error)
+	ExportSigningKeys(options ExportPrivateStatesOptions) (SigningKeyExport, error)
+	ImportSigningKeys(export SigningKeyExport, options ImportPrivateStatesOptions) (ImportPrivateStatesResult, error)
+}
+
+// Manages per-`PrivateStateId` state blobs and per-contract-address
+// signing keys. Mirrors TS `PrivateStateProviderDelegate`.
+type PrivateStateProviderDelegateImpl struct {
+	ffiObject FfiObject
+}
+
+func (_self *PrivateStateProviderDelegateImpl) SetContractAddress(address ContractAddressBytes) error {
+	_pointer := _self.ffiObject.incrementPointer("PrivateStateProviderDelegate")
+	defer _self.ffiObject.decrementPointer()
+	_, err := uniffiRustCallAsync[*RuntimeError](
+		FfiConverterRuntimeErrorINSTANCE,
+		// completeFn
+		func(handle C.uint64_t, status *C.RustCallStatus) struct{} {
+			C.ffi_moonproof_ffi_rust_future_complete_void(handle, status)
+			return struct{}{}
+		},
+		// liftFn
+		func(_ struct{}) struct{} { return struct{}{} },
+		C.uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_set_contract_address(
+			_pointer, FfiConverterContractAddressBytesINSTANCE.Lower(address)),
+		// pollFn
+		func(handle C.uint64_t, continuation C.UniffiRustFutureContinuationCallback, data C.uint64_t) {
+			C.ffi_moonproof_ffi_rust_future_poll_void(handle, continuation, data)
+		},
+		// freeFn
+		func(handle C.uint64_t) {
+			C.ffi_moonproof_ffi_rust_future_free_void(handle)
+		},
+	)
+
+	if err == nil {
+		return nil
+	}
+
+	return err
+}
+
+func (_self *PrivateStateProviderDelegateImpl) Set(privateStateId string, state []byte) error {
+	_pointer := _self.ffiObject.incrementPointer("PrivateStateProviderDelegate")
+	defer _self.ffiObject.decrementPointer()
+	_, err := uniffiRustCallAsync[*RuntimeError](
+		FfiConverterRuntimeErrorINSTANCE,
+		// completeFn
+		func(handle C.uint64_t, status *C.RustCallStatus) struct{} {
+			C.ffi_moonproof_ffi_rust_future_complete_void(handle, status)
+			return struct{}{}
+		},
+		// liftFn
+		func(_ struct{}) struct{} { return struct{}{} },
+		C.uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_set(
+			_pointer, FfiConverterStringINSTANCE.Lower(privateStateId), FfiConverterBytesINSTANCE.Lower(state)),
+		// pollFn
+		func(handle C.uint64_t, continuation C.UniffiRustFutureContinuationCallback, data C.uint64_t) {
+			C.ffi_moonproof_ffi_rust_future_poll_void(handle, continuation, data)
+		},
+		// freeFn
+		func(handle C.uint64_t) {
+			C.ffi_moonproof_ffi_rust_future_free_void(handle)
+		},
+	)
+
+	if err == nil {
+		return nil
+	}
+
+	return err
+}
+
+func (_self *PrivateStateProviderDelegateImpl) Get(privateStateId string) (*[]byte, error) {
+	_pointer := _self.ffiObject.incrementPointer("PrivateStateProviderDelegate")
+	defer _self.ffiObject.decrementPointer()
+	res, err := uniffiRustCallAsync[*RuntimeError](
+		FfiConverterRuntimeErrorINSTANCE,
+		// completeFn
+		func(handle C.uint64_t, status *C.RustCallStatus) RustBufferI {
+			res := C.ffi_moonproof_ffi_rust_future_complete_rust_buffer(handle, status)
+			return GoRustBuffer{
+				inner: res,
+			}
+		},
+		// liftFn
+		func(ffi RustBufferI) *[]byte {
+			return FfiConverterOptionalBytesINSTANCE.Lift(ffi)
+		},
+		C.uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_get(
+			_pointer, FfiConverterStringINSTANCE.Lower(privateStateId)),
+		// pollFn
+		func(handle C.uint64_t, continuation C.UniffiRustFutureContinuationCallback, data C.uint64_t) {
+			C.ffi_moonproof_ffi_rust_future_poll_rust_buffer(handle, continuation, data)
+		},
+		// freeFn
+		func(handle C.uint64_t) {
+			C.ffi_moonproof_ffi_rust_future_free_rust_buffer(handle)
+		},
+	)
+
+	if err == nil {
+		return res, nil
+	}
+
+	return res, err
+}
+
+func (_self *PrivateStateProviderDelegateImpl) Remove(privateStateId string) error {
+	_pointer := _self.ffiObject.incrementPointer("PrivateStateProviderDelegate")
+	defer _self.ffiObject.decrementPointer()
+	_, err := uniffiRustCallAsync[*RuntimeError](
+		FfiConverterRuntimeErrorINSTANCE,
+		// completeFn
+		func(handle C.uint64_t, status *C.RustCallStatus) struct{} {
+			C.ffi_moonproof_ffi_rust_future_complete_void(handle, status)
+			return struct{}{}
+		},
+		// liftFn
+		func(_ struct{}) struct{} { return struct{}{} },
+		C.uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_remove(
+			_pointer, FfiConverterStringINSTANCE.Lower(privateStateId)),
+		// pollFn
+		func(handle C.uint64_t, continuation C.UniffiRustFutureContinuationCallback, data C.uint64_t) {
+			C.ffi_moonproof_ffi_rust_future_poll_void(handle, continuation, data)
+		},
+		// freeFn
+		func(handle C.uint64_t) {
+			C.ffi_moonproof_ffi_rust_future_free_void(handle)
+		},
+	)
+
+	if err == nil {
+		return nil
+	}
+
+	return err
+}
+
+func (_self *PrivateStateProviderDelegateImpl) Clear() error {
+	_pointer := _self.ffiObject.incrementPointer("PrivateStateProviderDelegate")
+	defer _self.ffiObject.decrementPointer()
+	_, err := uniffiRustCallAsync[*RuntimeError](
+		FfiConverterRuntimeErrorINSTANCE,
+		// completeFn
+		func(handle C.uint64_t, status *C.RustCallStatus) struct{} {
+			C.ffi_moonproof_ffi_rust_future_complete_void(handle, status)
+			return struct{}{}
+		},
+		// liftFn
+		func(_ struct{}) struct{} { return struct{}{} },
+		C.uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_clear(
+			_pointer),
+		// pollFn
+		func(handle C.uint64_t, continuation C.UniffiRustFutureContinuationCallback, data C.uint64_t) {
+			C.ffi_moonproof_ffi_rust_future_poll_void(handle, continuation, data)
+		},
+		// freeFn
+		func(handle C.uint64_t) {
+			C.ffi_moonproof_ffi_rust_future_free_void(handle)
+		},
+	)
+
+	if err == nil {
+		return nil
+	}
+
+	return err
+}
+
+func (_self *PrivateStateProviderDelegateImpl) SetSigningKey(address ContractAddressBytes, signingKey SigningKeyBytes) error {
+	_pointer := _self.ffiObject.incrementPointer("PrivateStateProviderDelegate")
+	defer _self.ffiObject.decrementPointer()
+	_, err := uniffiRustCallAsync[*RuntimeError](
+		FfiConverterRuntimeErrorINSTANCE,
+		// completeFn
+		func(handle C.uint64_t, status *C.RustCallStatus) struct{} {
+			C.ffi_moonproof_ffi_rust_future_complete_void(handle, status)
+			return struct{}{}
+		},
+		// liftFn
+		func(_ struct{}) struct{} { return struct{}{} },
+		C.uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_set_signing_key(
+			_pointer, FfiConverterContractAddressBytesINSTANCE.Lower(address), FfiConverterSigningKeyBytesINSTANCE.Lower(signingKey)),
+		// pollFn
+		func(handle C.uint64_t, continuation C.UniffiRustFutureContinuationCallback, data C.uint64_t) {
+			C.ffi_moonproof_ffi_rust_future_poll_void(handle, continuation, data)
+		},
+		// freeFn
+		func(handle C.uint64_t) {
+			C.ffi_moonproof_ffi_rust_future_free_void(handle)
+		},
+	)
+
+	if err == nil {
+		return nil
+	}
+
+	return err
+}
+
+func (_self *PrivateStateProviderDelegateImpl) GetSigningKey(address ContractAddressBytes) (*SigningKeyBytes, error) {
+	_pointer := _self.ffiObject.incrementPointer("PrivateStateProviderDelegate")
+	defer _self.ffiObject.decrementPointer()
+	res, err := uniffiRustCallAsync[*RuntimeError](
+		FfiConverterRuntimeErrorINSTANCE,
+		// completeFn
+		func(handle C.uint64_t, status *C.RustCallStatus) RustBufferI {
+			res := C.ffi_moonproof_ffi_rust_future_complete_rust_buffer(handle, status)
+			return GoRustBuffer{
+				inner: res,
+			}
+		},
+		// liftFn
+		func(ffi RustBufferI) *SigningKeyBytes {
+			return FfiConverterOptionalSigningKeyBytesINSTANCE.Lift(ffi)
+		},
+		C.uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_get_signing_key(
+			_pointer, FfiConverterContractAddressBytesINSTANCE.Lower(address)),
+		// pollFn
+		func(handle C.uint64_t, continuation C.UniffiRustFutureContinuationCallback, data C.uint64_t) {
+			C.ffi_moonproof_ffi_rust_future_poll_rust_buffer(handle, continuation, data)
+		},
+		// freeFn
+		func(handle C.uint64_t) {
+			C.ffi_moonproof_ffi_rust_future_free_rust_buffer(handle)
+		},
+	)
+
+	if err == nil {
+		return res, nil
+	}
+
+	return res, err
+}
+
+func (_self *PrivateStateProviderDelegateImpl) RemoveSigningKey(address ContractAddressBytes) error {
+	_pointer := _self.ffiObject.incrementPointer("PrivateStateProviderDelegate")
+	defer _self.ffiObject.decrementPointer()
+	_, err := uniffiRustCallAsync[*RuntimeError](
+		FfiConverterRuntimeErrorINSTANCE,
+		// completeFn
+		func(handle C.uint64_t, status *C.RustCallStatus) struct{} {
+			C.ffi_moonproof_ffi_rust_future_complete_void(handle, status)
+			return struct{}{}
+		},
+		// liftFn
+		func(_ struct{}) struct{} { return struct{}{} },
+		C.uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_remove_signing_key(
+			_pointer, FfiConverterContractAddressBytesINSTANCE.Lower(address)),
+		// pollFn
+		func(handle C.uint64_t, continuation C.UniffiRustFutureContinuationCallback, data C.uint64_t) {
+			C.ffi_moonproof_ffi_rust_future_poll_void(handle, continuation, data)
+		},
+		// freeFn
+		func(handle C.uint64_t) {
+			C.ffi_moonproof_ffi_rust_future_free_void(handle)
+		},
+	)
+
+	if err == nil {
+		return nil
+	}
+
+	return err
+}
+
+func (_self *PrivateStateProviderDelegateImpl) ClearSigningKeys() error {
+	_pointer := _self.ffiObject.incrementPointer("PrivateStateProviderDelegate")
+	defer _self.ffiObject.decrementPointer()
+	_, err := uniffiRustCallAsync[*RuntimeError](
+		FfiConverterRuntimeErrorINSTANCE,
+		// completeFn
+		func(handle C.uint64_t, status *C.RustCallStatus) struct{} {
+			C.ffi_moonproof_ffi_rust_future_complete_void(handle, status)
+			return struct{}{}
+		},
+		// liftFn
+		func(_ struct{}) struct{} { return struct{}{} },
+		C.uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_clear_signing_keys(
+			_pointer),
+		// pollFn
+		func(handle C.uint64_t, continuation C.UniffiRustFutureContinuationCallback, data C.uint64_t) {
+			C.ffi_moonproof_ffi_rust_future_poll_void(handle, continuation, data)
+		},
+		// freeFn
+		func(handle C.uint64_t) {
+			C.ffi_moonproof_ffi_rust_future_free_void(handle)
+		},
+	)
+
+	if err == nil {
+		return nil
+	}
+
+	return err
+}
+
+func (_self *PrivateStateProviderDelegateImpl) ExportPrivateStates(options ExportPrivateStatesOptions) (PrivateStateExport, error) {
+	_pointer := _self.ffiObject.incrementPointer("PrivateStateProviderDelegate")
+	defer _self.ffiObject.decrementPointer()
+	res, err := uniffiRustCallAsync[*RuntimeError](
+		FfiConverterRuntimeErrorINSTANCE,
+		// completeFn
+		func(handle C.uint64_t, status *C.RustCallStatus) RustBufferI {
+			res := C.ffi_moonproof_ffi_rust_future_complete_rust_buffer(handle, status)
+			return GoRustBuffer{
+				inner: res,
+			}
+		},
+		// liftFn
+		func(ffi RustBufferI) PrivateStateExport {
+			return FfiConverterPrivateStateExportINSTANCE.Lift(ffi)
+		},
+		C.uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_export_private_states(
+			_pointer, FfiConverterExportPrivateStatesOptionsINSTANCE.Lower(options)),
+		// pollFn
+		func(handle C.uint64_t, continuation C.UniffiRustFutureContinuationCallback, data C.uint64_t) {
+			C.ffi_moonproof_ffi_rust_future_poll_rust_buffer(handle, continuation, data)
+		},
+		// freeFn
+		func(handle C.uint64_t) {
+			C.ffi_moonproof_ffi_rust_future_free_rust_buffer(handle)
+		},
+	)
+
+	if err == nil {
+		return res, nil
+	}
+
+	return res, err
+}
+
+func (_self *PrivateStateProviderDelegateImpl) ImportPrivateStates(export PrivateStateExport, options ImportPrivateStatesOptions) (ImportPrivateStatesResult, error) {
+	_pointer := _self.ffiObject.incrementPointer("PrivateStateProviderDelegate")
+	defer _self.ffiObject.decrementPointer()
+	res, err := uniffiRustCallAsync[*RuntimeError](
+		FfiConverterRuntimeErrorINSTANCE,
+		// completeFn
+		func(handle C.uint64_t, status *C.RustCallStatus) RustBufferI {
+			res := C.ffi_moonproof_ffi_rust_future_complete_rust_buffer(handle, status)
+			return GoRustBuffer{
+				inner: res,
+			}
+		},
+		// liftFn
+		func(ffi RustBufferI) ImportPrivateStatesResult {
+			return FfiConverterImportPrivateStatesResultINSTANCE.Lift(ffi)
+		},
+		C.uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_import_private_states(
+			_pointer, FfiConverterPrivateStateExportINSTANCE.Lower(export), FfiConverterImportPrivateStatesOptionsINSTANCE.Lower(options)),
+		// pollFn
+		func(handle C.uint64_t, continuation C.UniffiRustFutureContinuationCallback, data C.uint64_t) {
+			C.ffi_moonproof_ffi_rust_future_poll_rust_buffer(handle, continuation, data)
+		},
+		// freeFn
+		func(handle C.uint64_t) {
+			C.ffi_moonproof_ffi_rust_future_free_rust_buffer(handle)
+		},
+	)
+
+	if err == nil {
+		return res, nil
+	}
+
+	return res, err
+}
+
+func (_self *PrivateStateProviderDelegateImpl) ExportSigningKeys(options ExportPrivateStatesOptions) (SigningKeyExport, error) {
+	_pointer := _self.ffiObject.incrementPointer("PrivateStateProviderDelegate")
+	defer _self.ffiObject.decrementPointer()
+	res, err := uniffiRustCallAsync[*RuntimeError](
+		FfiConverterRuntimeErrorINSTANCE,
+		// completeFn
+		func(handle C.uint64_t, status *C.RustCallStatus) RustBufferI {
+			res := C.ffi_moonproof_ffi_rust_future_complete_rust_buffer(handle, status)
+			return GoRustBuffer{
+				inner: res,
+			}
+		},
+		// liftFn
+		func(ffi RustBufferI) SigningKeyExport {
+			return FfiConverterSigningKeyExportINSTANCE.Lift(ffi)
+		},
+		C.uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_export_signing_keys(
+			_pointer, FfiConverterExportPrivateStatesOptionsINSTANCE.Lower(options)),
+		// pollFn
+		func(handle C.uint64_t, continuation C.UniffiRustFutureContinuationCallback, data C.uint64_t) {
+			C.ffi_moonproof_ffi_rust_future_poll_rust_buffer(handle, continuation, data)
+		},
+		// freeFn
+		func(handle C.uint64_t) {
+			C.ffi_moonproof_ffi_rust_future_free_rust_buffer(handle)
+		},
+	)
+
+	if err == nil {
+		return res, nil
+	}
+
+	return res, err
+}
+
+func (_self *PrivateStateProviderDelegateImpl) ImportSigningKeys(export SigningKeyExport, options ImportPrivateStatesOptions) (ImportPrivateStatesResult, error) {
+	_pointer := _self.ffiObject.incrementPointer("PrivateStateProviderDelegate")
+	defer _self.ffiObject.decrementPointer()
+	res, err := uniffiRustCallAsync[*RuntimeError](
+		FfiConverterRuntimeErrorINSTANCE,
+		// completeFn
+		func(handle C.uint64_t, status *C.RustCallStatus) RustBufferI {
+			res := C.ffi_moonproof_ffi_rust_future_complete_rust_buffer(handle, status)
+			return GoRustBuffer{
+				inner: res,
+			}
+		},
+		// liftFn
+		func(ffi RustBufferI) ImportPrivateStatesResult {
+			return FfiConverterImportPrivateStatesResultINSTANCE.Lift(ffi)
+		},
+		C.uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_import_signing_keys(
+			_pointer, FfiConverterSigningKeyExportINSTANCE.Lower(export), FfiConverterImportPrivateStatesOptionsINSTANCE.Lower(options)),
+		// pollFn
+		func(handle C.uint64_t, continuation C.UniffiRustFutureContinuationCallback, data C.uint64_t) {
+			C.ffi_moonproof_ffi_rust_future_poll_rust_buffer(handle, continuation, data)
+		},
+		// freeFn
+		func(handle C.uint64_t) {
+			C.ffi_moonproof_ffi_rust_future_free_rust_buffer(handle)
+		},
+	)
+
+	if err == nil {
+		return res, nil
+	}
+
+	return res, err
+}
+func (object *PrivateStateProviderDelegateImpl) Destroy() {
+	runtime.SetFinalizer(object, nil)
+	object.ffiObject.destroy()
+}
+
+type FfiConverterPrivateStateProviderDelegate struct {
+	handleMap *concurrentHandleMap[PrivateStateProviderDelegate]
+}
+
+var FfiConverterPrivateStateProviderDelegateINSTANCE = FfiConverterPrivateStateProviderDelegate{
+	handleMap: newConcurrentHandleMap[PrivateStateProviderDelegate](),
+}
+
+func (c FfiConverterPrivateStateProviderDelegate) Lift(handle C.uint64_t) PrivateStateProviderDelegate {
+	if uint64(handle)&1 == 0 {
+		// Rust-generated handle (even), construct a new object wrapping the handle
+		result := &PrivateStateProviderDelegateImpl{
+			newFfiObject(
+				handle,
+				func(handle C.uint64_t, status *C.RustCallStatus) C.uint64_t {
+					return C.uniffi_moonproof_ffi_fn_clone_privatestateproviderdelegate(handle, status)
+				},
+				func(handle C.uint64_t, status *C.RustCallStatus) {
+					C.uniffi_moonproof_ffi_fn_free_privatestateproviderdelegate(handle, status)
+				},
+			),
+		}
+		runtime.SetFinalizer(result, (*PrivateStateProviderDelegateImpl).Destroy)
+		return result
+	} else {
+		// Go-generated handle (odd), retrieve from the handle map
+		val, ok := c.handleMap.tryGet(uint64(handle))
+		if !ok {
+			panic(fmt.Errorf("no callback in handle map: %d", handle))
+		}
+		c.handleMap.remove(uint64(handle))
+		return val
+	}
+}
+
+func (c FfiConverterPrivateStateProviderDelegate) Read(reader io.Reader) PrivateStateProviderDelegate {
+	return c.Lift(C.uint64_t(readUint64(reader)))
+}
+
+func (c FfiConverterPrivateStateProviderDelegate) Lower(value PrivateStateProviderDelegate) C.uint64_t {
+	// TODO: this is bad - all synchronization from ObjectRuntime.go is discarded here,
+	// because the handle will be decremented immediately after this function returns,
+	// and someone will be left holding onto a non-locked handle.
+	if val, ok := value.(*PrivateStateProviderDelegateImpl); ok {
+		// Rust-backed object, clone the handle
+		handle := val.ffiObject.incrementPointer("PrivateStateProviderDelegate")
+		defer val.ffiObject.decrementPointer()
+		return handle
+	} else {
+		// Go-backed object, insert into handle map
+		return C.uint64_t(c.handleMap.insert(value))
+	}
+}
+
+func (c FfiConverterPrivateStateProviderDelegate) Write(writer io.Writer, value PrivateStateProviderDelegate) {
+	writeUint64(writer, uint64(c.Lower(value)))
+}
+
+func LiftFromExternalPrivateStateProviderDelegate(handle uint64) PrivateStateProviderDelegate {
+	return FfiConverterPrivateStateProviderDelegateINSTANCE.Lift(C.uint64_t(handle))
+}
+
+func LowerToExternalPrivateStateProviderDelegate(value PrivateStateProviderDelegate) uint64 {
+	return uint64(FfiConverterPrivateStateProviderDelegateINSTANCE.Lower(value))
+}
+
+type FfiDestroyerPrivateStateProviderDelegate struct{}
+
+func (_ FfiDestroyerPrivateStateProviderDelegate) Destroy(value PrivateStateProviderDelegate) {
+	if val, ok := value.(*PrivateStateProviderDelegateImpl); ok {
+		val.Destroy()
+	}
+}
+
+//export moonproof_ffi_providers_cgo_dispatchCallbackInterfacePrivateStateProviderDelegateMethod0
+func moonproof_ffi_providers_cgo_dispatchCallbackInterfacePrivateStateProviderDelegateMethod0(uniffiHandle C.uint64_t, address C.RustBuffer, uniffiFutureCallback C.UniffiForeignFutureCompleteVoid, uniffiCallbackData C.uint64_t, uniffiOutDroppedCallback *C.UniffiForeignFutureDroppedCallbackStruct) {
+	handle := uint64(uniffiHandle)
+	uniffiObj, ok := FfiConverterPrivateStateProviderDelegateINSTANCE.handleMap.tryGet(handle)
+	if !ok {
+		panic(fmt.Errorf("no callback in handle map: %d", handle))
+	}
+
+	result := make(chan C.UniffiForeignFutureResultVoid, 1)
+	cancel := make(chan struct{}, 1)
+	guardHandle := cgo.NewHandle(cancel)
+	*uniffiOutDroppedCallback = C.UniffiForeignFutureDroppedCallbackStruct{
+		handle: C.uint64_t(guardHandle),
+		free:   C.UniffiForeignFutureDroppedCallback(C.moonproof_uniffiFreeGorutine),
+	}
+
+	// Wait for compleation or cancel
+	go func() {
+		select {
+		case <-cancel:
+		case res := <-result:
+			C.call_UniffiForeignFutureCompleteVoid(uniffiFutureCallback, uniffiCallbackData, res)
+		}
+	}()
+
+	// Eval callback asynchroniously
+	go func() {
+		asyncResult := &C.UniffiForeignFutureResultVoid{}
+		callStatus := &asyncResult.callStatus
+		defer func() {
+			result <- *asyncResult
+		}()
+
+		err :=
+			uniffiObj.SetContractAddress(
+				FfiConverterContractAddressBytesINSTANCE.Lift(GoRustBuffer{
+					inner: address,
+				}),
+			)
+
+		if err != nil {
+			var actualError *RuntimeError
+			if errors.As(err, &actualError) {
+				*callStatus = C.RustCallStatus{
+					code:     C.int8_t(uniffiCallbackResultError),
+					errorBuf: FfiConverterRuntimeErrorINSTANCE.Lower(actualError),
+				}
+			} else {
+				*callStatus = C.RustCallStatus{
+					code: C.int8_t(uniffiCallbackUnexpectedResultError),
+				}
+			}
+			return
+		}
+
+	}()
+}
+
+//export moonproof_ffi_providers_cgo_dispatchCallbackInterfacePrivateStateProviderDelegateMethod1
+func moonproof_ffi_providers_cgo_dispatchCallbackInterfacePrivateStateProviderDelegateMethod1(uniffiHandle C.uint64_t, privateStateId C.RustBuffer, state C.RustBuffer, uniffiFutureCallback C.UniffiForeignFutureCompleteVoid, uniffiCallbackData C.uint64_t, uniffiOutDroppedCallback *C.UniffiForeignFutureDroppedCallbackStruct) {
+	handle := uint64(uniffiHandle)
+	uniffiObj, ok := FfiConverterPrivateStateProviderDelegateINSTANCE.handleMap.tryGet(handle)
+	if !ok {
+		panic(fmt.Errorf("no callback in handle map: %d", handle))
+	}
+
+	result := make(chan C.UniffiForeignFutureResultVoid, 1)
+	cancel := make(chan struct{}, 1)
+	guardHandle := cgo.NewHandle(cancel)
+	*uniffiOutDroppedCallback = C.UniffiForeignFutureDroppedCallbackStruct{
+		handle: C.uint64_t(guardHandle),
+		free:   C.UniffiForeignFutureDroppedCallback(C.moonproof_uniffiFreeGorutine),
+	}
+
+	// Wait for compleation or cancel
+	go func() {
+		select {
+		case <-cancel:
+		case res := <-result:
+			C.call_UniffiForeignFutureCompleteVoid(uniffiFutureCallback, uniffiCallbackData, res)
+		}
+	}()
+
+	// Eval callback asynchroniously
+	go func() {
+		asyncResult := &C.UniffiForeignFutureResultVoid{}
+		callStatus := &asyncResult.callStatus
+		defer func() {
+			result <- *asyncResult
+		}()
+
+		err :=
+			uniffiObj.Set(
+				FfiConverterStringINSTANCE.Lift(GoRustBuffer{
+					inner: privateStateId,
+				}),
+				FfiConverterBytesINSTANCE.Lift(GoRustBuffer{
+					inner: state,
+				}),
+			)
+
+		if err != nil {
+			var actualError *RuntimeError
+			if errors.As(err, &actualError) {
+				*callStatus = C.RustCallStatus{
+					code:     C.int8_t(uniffiCallbackResultError),
+					errorBuf: FfiConverterRuntimeErrorINSTANCE.Lower(actualError),
+				}
+			} else {
+				*callStatus = C.RustCallStatus{
+					code: C.int8_t(uniffiCallbackUnexpectedResultError),
+				}
+			}
+			return
+		}
+
+	}()
+}
+
+//export moonproof_ffi_providers_cgo_dispatchCallbackInterfacePrivateStateProviderDelegateMethod2
+func moonproof_ffi_providers_cgo_dispatchCallbackInterfacePrivateStateProviderDelegateMethod2(uniffiHandle C.uint64_t, privateStateId C.RustBuffer, uniffiFutureCallback C.UniffiForeignFutureCompleteRustBuffer, uniffiCallbackData C.uint64_t, uniffiOutDroppedCallback *C.UniffiForeignFutureDroppedCallbackStruct) {
+	handle := uint64(uniffiHandle)
+	uniffiObj, ok := FfiConverterPrivateStateProviderDelegateINSTANCE.handleMap.tryGet(handle)
+	if !ok {
+		panic(fmt.Errorf("no callback in handle map: %d", handle))
+	}
+
+	result := make(chan C.UniffiForeignFutureResultRustBuffer, 1)
+	cancel := make(chan struct{}, 1)
+	guardHandle := cgo.NewHandle(cancel)
+	*uniffiOutDroppedCallback = C.UniffiForeignFutureDroppedCallbackStruct{
+		handle: C.uint64_t(guardHandle),
+		free:   C.UniffiForeignFutureDroppedCallback(C.moonproof_uniffiFreeGorutine),
+	}
+
+	// Wait for compleation or cancel
+	go func() {
+		select {
+		case <-cancel:
+		case res := <-result:
+			C.call_UniffiForeignFutureCompleteRustBuffer(uniffiFutureCallback, uniffiCallbackData, res)
+		}
+	}()
+
+	// Eval callback asynchroniously
+	go func() {
+		asyncResult := &C.UniffiForeignFutureResultRustBuffer{}
+		uniffiOutReturn := &asyncResult.returnValue
+		callStatus := &asyncResult.callStatus
+		defer func() {
+			result <- *asyncResult
+		}()
+
+		res, err :=
+			uniffiObj.Get(
+				FfiConverterStringINSTANCE.Lift(GoRustBuffer{
+					inner: privateStateId,
+				}),
+			)
+
+		if err != nil {
+			var actualError *RuntimeError
+			if errors.As(err, &actualError) {
+				*callStatus = C.RustCallStatus{
+					code:     C.int8_t(uniffiCallbackResultError),
+					errorBuf: FfiConverterRuntimeErrorINSTANCE.Lower(actualError),
+				}
+			} else {
+				*callStatus = C.RustCallStatus{
+					code: C.int8_t(uniffiCallbackUnexpectedResultError),
+				}
+			}
+			return
+		}
+
+		*uniffiOutReturn = FfiConverterOptionalBytesINSTANCE.Lower(res)
+	}()
+}
+
+//export moonproof_ffi_providers_cgo_dispatchCallbackInterfacePrivateStateProviderDelegateMethod3
+func moonproof_ffi_providers_cgo_dispatchCallbackInterfacePrivateStateProviderDelegateMethod3(uniffiHandle C.uint64_t, privateStateId C.RustBuffer, uniffiFutureCallback C.UniffiForeignFutureCompleteVoid, uniffiCallbackData C.uint64_t, uniffiOutDroppedCallback *C.UniffiForeignFutureDroppedCallbackStruct) {
+	handle := uint64(uniffiHandle)
+	uniffiObj, ok := FfiConverterPrivateStateProviderDelegateINSTANCE.handleMap.tryGet(handle)
+	if !ok {
+		panic(fmt.Errorf("no callback in handle map: %d", handle))
+	}
+
+	result := make(chan C.UniffiForeignFutureResultVoid, 1)
+	cancel := make(chan struct{}, 1)
+	guardHandle := cgo.NewHandle(cancel)
+	*uniffiOutDroppedCallback = C.UniffiForeignFutureDroppedCallbackStruct{
+		handle: C.uint64_t(guardHandle),
+		free:   C.UniffiForeignFutureDroppedCallback(C.moonproof_uniffiFreeGorutine),
+	}
+
+	// Wait for compleation or cancel
+	go func() {
+		select {
+		case <-cancel:
+		case res := <-result:
+			C.call_UniffiForeignFutureCompleteVoid(uniffiFutureCallback, uniffiCallbackData, res)
+		}
+	}()
+
+	// Eval callback asynchroniously
+	go func() {
+		asyncResult := &C.UniffiForeignFutureResultVoid{}
+		callStatus := &asyncResult.callStatus
+		defer func() {
+			result <- *asyncResult
+		}()
+
+		err :=
+			uniffiObj.Remove(
+				FfiConverterStringINSTANCE.Lift(GoRustBuffer{
+					inner: privateStateId,
+				}),
+			)
+
+		if err != nil {
+			var actualError *RuntimeError
+			if errors.As(err, &actualError) {
+				*callStatus = C.RustCallStatus{
+					code:     C.int8_t(uniffiCallbackResultError),
+					errorBuf: FfiConverterRuntimeErrorINSTANCE.Lower(actualError),
+				}
+			} else {
+				*callStatus = C.RustCallStatus{
+					code: C.int8_t(uniffiCallbackUnexpectedResultError),
+				}
+			}
+			return
+		}
+
+	}()
+}
+
+//export moonproof_ffi_providers_cgo_dispatchCallbackInterfacePrivateStateProviderDelegateMethod4
+func moonproof_ffi_providers_cgo_dispatchCallbackInterfacePrivateStateProviderDelegateMethod4(uniffiHandle C.uint64_t, uniffiFutureCallback C.UniffiForeignFutureCompleteVoid, uniffiCallbackData C.uint64_t, uniffiOutDroppedCallback *C.UniffiForeignFutureDroppedCallbackStruct) {
+	handle := uint64(uniffiHandle)
+	uniffiObj, ok := FfiConverterPrivateStateProviderDelegateINSTANCE.handleMap.tryGet(handle)
+	if !ok {
+		panic(fmt.Errorf("no callback in handle map: %d", handle))
+	}
+
+	result := make(chan C.UniffiForeignFutureResultVoid, 1)
+	cancel := make(chan struct{}, 1)
+	guardHandle := cgo.NewHandle(cancel)
+	*uniffiOutDroppedCallback = C.UniffiForeignFutureDroppedCallbackStruct{
+		handle: C.uint64_t(guardHandle),
+		free:   C.UniffiForeignFutureDroppedCallback(C.moonproof_uniffiFreeGorutine),
+	}
+
+	// Wait for compleation or cancel
+	go func() {
+		select {
+		case <-cancel:
+		case res := <-result:
+			C.call_UniffiForeignFutureCompleteVoid(uniffiFutureCallback, uniffiCallbackData, res)
+		}
+	}()
+
+	// Eval callback asynchroniously
+	go func() {
+		asyncResult := &C.UniffiForeignFutureResultVoid{}
+		callStatus := &asyncResult.callStatus
+		defer func() {
+			result <- *asyncResult
+		}()
+
+		err :=
+			uniffiObj.Clear()
+
+		if err != nil {
+			var actualError *RuntimeError
+			if errors.As(err, &actualError) {
+				*callStatus = C.RustCallStatus{
+					code:     C.int8_t(uniffiCallbackResultError),
+					errorBuf: FfiConverterRuntimeErrorINSTANCE.Lower(actualError),
+				}
+			} else {
+				*callStatus = C.RustCallStatus{
+					code: C.int8_t(uniffiCallbackUnexpectedResultError),
+				}
+			}
+			return
+		}
+
+	}()
+}
+
+//export moonproof_ffi_providers_cgo_dispatchCallbackInterfacePrivateStateProviderDelegateMethod5
+func moonproof_ffi_providers_cgo_dispatchCallbackInterfacePrivateStateProviderDelegateMethod5(uniffiHandle C.uint64_t, address C.RustBuffer, signingKey C.RustBuffer, uniffiFutureCallback C.UniffiForeignFutureCompleteVoid, uniffiCallbackData C.uint64_t, uniffiOutDroppedCallback *C.UniffiForeignFutureDroppedCallbackStruct) {
+	handle := uint64(uniffiHandle)
+	uniffiObj, ok := FfiConverterPrivateStateProviderDelegateINSTANCE.handleMap.tryGet(handle)
+	if !ok {
+		panic(fmt.Errorf("no callback in handle map: %d", handle))
+	}
+
+	result := make(chan C.UniffiForeignFutureResultVoid, 1)
+	cancel := make(chan struct{}, 1)
+	guardHandle := cgo.NewHandle(cancel)
+	*uniffiOutDroppedCallback = C.UniffiForeignFutureDroppedCallbackStruct{
+		handle: C.uint64_t(guardHandle),
+		free:   C.UniffiForeignFutureDroppedCallback(C.moonproof_uniffiFreeGorutine),
+	}
+
+	// Wait for compleation or cancel
+	go func() {
+		select {
+		case <-cancel:
+		case res := <-result:
+			C.call_UniffiForeignFutureCompleteVoid(uniffiFutureCallback, uniffiCallbackData, res)
+		}
+	}()
+
+	// Eval callback asynchroniously
+	go func() {
+		asyncResult := &C.UniffiForeignFutureResultVoid{}
+		callStatus := &asyncResult.callStatus
+		defer func() {
+			result <- *asyncResult
+		}()
+
+		err :=
+			uniffiObj.SetSigningKey(
+				FfiConverterContractAddressBytesINSTANCE.Lift(GoRustBuffer{
+					inner: address,
+				}),
+				FfiConverterSigningKeyBytesINSTANCE.Lift(GoRustBuffer{
+					inner: signingKey,
+				}),
+			)
+
+		if err != nil {
+			var actualError *RuntimeError
+			if errors.As(err, &actualError) {
+				*callStatus = C.RustCallStatus{
+					code:     C.int8_t(uniffiCallbackResultError),
+					errorBuf: FfiConverterRuntimeErrorINSTANCE.Lower(actualError),
+				}
+			} else {
+				*callStatus = C.RustCallStatus{
+					code: C.int8_t(uniffiCallbackUnexpectedResultError),
+				}
+			}
+			return
+		}
+
+	}()
+}
+
+//export moonproof_ffi_providers_cgo_dispatchCallbackInterfacePrivateStateProviderDelegateMethod6
+func moonproof_ffi_providers_cgo_dispatchCallbackInterfacePrivateStateProviderDelegateMethod6(uniffiHandle C.uint64_t, address C.RustBuffer, uniffiFutureCallback C.UniffiForeignFutureCompleteRustBuffer, uniffiCallbackData C.uint64_t, uniffiOutDroppedCallback *C.UniffiForeignFutureDroppedCallbackStruct) {
+	handle := uint64(uniffiHandle)
+	uniffiObj, ok := FfiConverterPrivateStateProviderDelegateINSTANCE.handleMap.tryGet(handle)
+	if !ok {
+		panic(fmt.Errorf("no callback in handle map: %d", handle))
+	}
+
+	result := make(chan C.UniffiForeignFutureResultRustBuffer, 1)
+	cancel := make(chan struct{}, 1)
+	guardHandle := cgo.NewHandle(cancel)
+	*uniffiOutDroppedCallback = C.UniffiForeignFutureDroppedCallbackStruct{
+		handle: C.uint64_t(guardHandle),
+		free:   C.UniffiForeignFutureDroppedCallback(C.moonproof_uniffiFreeGorutine),
+	}
+
+	// Wait for compleation or cancel
+	go func() {
+		select {
+		case <-cancel:
+		case res := <-result:
+			C.call_UniffiForeignFutureCompleteRustBuffer(uniffiFutureCallback, uniffiCallbackData, res)
+		}
+	}()
+
+	// Eval callback asynchroniously
+	go func() {
+		asyncResult := &C.UniffiForeignFutureResultRustBuffer{}
+		uniffiOutReturn := &asyncResult.returnValue
+		callStatus := &asyncResult.callStatus
+		defer func() {
+			result <- *asyncResult
+		}()
+
+		res, err :=
+			uniffiObj.GetSigningKey(
+				FfiConverterContractAddressBytesINSTANCE.Lift(GoRustBuffer{
+					inner: address,
+				}),
+			)
+
+		if err != nil {
+			var actualError *RuntimeError
+			if errors.As(err, &actualError) {
+				*callStatus = C.RustCallStatus{
+					code:     C.int8_t(uniffiCallbackResultError),
+					errorBuf: FfiConverterRuntimeErrorINSTANCE.Lower(actualError),
+				}
+			} else {
+				*callStatus = C.RustCallStatus{
+					code: C.int8_t(uniffiCallbackUnexpectedResultError),
+				}
+			}
+			return
+		}
+
+		*uniffiOutReturn = FfiConverterOptionalSigningKeyBytesINSTANCE.Lower(res)
+	}()
+}
+
+//export moonproof_ffi_providers_cgo_dispatchCallbackInterfacePrivateStateProviderDelegateMethod7
+func moonproof_ffi_providers_cgo_dispatchCallbackInterfacePrivateStateProviderDelegateMethod7(uniffiHandle C.uint64_t, address C.RustBuffer, uniffiFutureCallback C.UniffiForeignFutureCompleteVoid, uniffiCallbackData C.uint64_t, uniffiOutDroppedCallback *C.UniffiForeignFutureDroppedCallbackStruct) {
+	handle := uint64(uniffiHandle)
+	uniffiObj, ok := FfiConverterPrivateStateProviderDelegateINSTANCE.handleMap.tryGet(handle)
+	if !ok {
+		panic(fmt.Errorf("no callback in handle map: %d", handle))
+	}
+
+	result := make(chan C.UniffiForeignFutureResultVoid, 1)
+	cancel := make(chan struct{}, 1)
+	guardHandle := cgo.NewHandle(cancel)
+	*uniffiOutDroppedCallback = C.UniffiForeignFutureDroppedCallbackStruct{
+		handle: C.uint64_t(guardHandle),
+		free:   C.UniffiForeignFutureDroppedCallback(C.moonproof_uniffiFreeGorutine),
+	}
+
+	// Wait for compleation or cancel
+	go func() {
+		select {
+		case <-cancel:
+		case res := <-result:
+			C.call_UniffiForeignFutureCompleteVoid(uniffiFutureCallback, uniffiCallbackData, res)
+		}
+	}()
+
+	// Eval callback asynchroniously
+	go func() {
+		asyncResult := &C.UniffiForeignFutureResultVoid{}
+		callStatus := &asyncResult.callStatus
+		defer func() {
+			result <- *asyncResult
+		}()
+
+		err :=
+			uniffiObj.RemoveSigningKey(
+				FfiConverterContractAddressBytesINSTANCE.Lift(GoRustBuffer{
+					inner: address,
+				}),
+			)
+
+		if err != nil {
+			var actualError *RuntimeError
+			if errors.As(err, &actualError) {
+				*callStatus = C.RustCallStatus{
+					code:     C.int8_t(uniffiCallbackResultError),
+					errorBuf: FfiConverterRuntimeErrorINSTANCE.Lower(actualError),
+				}
+			} else {
+				*callStatus = C.RustCallStatus{
+					code: C.int8_t(uniffiCallbackUnexpectedResultError),
+				}
+			}
+			return
+		}
+
+	}()
+}
+
+//export moonproof_ffi_providers_cgo_dispatchCallbackInterfacePrivateStateProviderDelegateMethod8
+func moonproof_ffi_providers_cgo_dispatchCallbackInterfacePrivateStateProviderDelegateMethod8(uniffiHandle C.uint64_t, uniffiFutureCallback C.UniffiForeignFutureCompleteVoid, uniffiCallbackData C.uint64_t, uniffiOutDroppedCallback *C.UniffiForeignFutureDroppedCallbackStruct) {
+	handle := uint64(uniffiHandle)
+	uniffiObj, ok := FfiConverterPrivateStateProviderDelegateINSTANCE.handleMap.tryGet(handle)
+	if !ok {
+		panic(fmt.Errorf("no callback in handle map: %d", handle))
+	}
+
+	result := make(chan C.UniffiForeignFutureResultVoid, 1)
+	cancel := make(chan struct{}, 1)
+	guardHandle := cgo.NewHandle(cancel)
+	*uniffiOutDroppedCallback = C.UniffiForeignFutureDroppedCallbackStruct{
+		handle: C.uint64_t(guardHandle),
+		free:   C.UniffiForeignFutureDroppedCallback(C.moonproof_uniffiFreeGorutine),
+	}
+
+	// Wait for compleation or cancel
+	go func() {
+		select {
+		case <-cancel:
+		case res := <-result:
+			C.call_UniffiForeignFutureCompleteVoid(uniffiFutureCallback, uniffiCallbackData, res)
+		}
+	}()
+
+	// Eval callback asynchroniously
+	go func() {
+		asyncResult := &C.UniffiForeignFutureResultVoid{}
+		callStatus := &asyncResult.callStatus
+		defer func() {
+			result <- *asyncResult
+		}()
+
+		err :=
+			uniffiObj.ClearSigningKeys()
+
+		if err != nil {
+			var actualError *RuntimeError
+			if errors.As(err, &actualError) {
+				*callStatus = C.RustCallStatus{
+					code:     C.int8_t(uniffiCallbackResultError),
+					errorBuf: FfiConverterRuntimeErrorINSTANCE.Lower(actualError),
+				}
+			} else {
+				*callStatus = C.RustCallStatus{
+					code: C.int8_t(uniffiCallbackUnexpectedResultError),
+				}
+			}
+			return
+		}
+
+	}()
+}
+
+//export moonproof_ffi_providers_cgo_dispatchCallbackInterfacePrivateStateProviderDelegateMethod9
+func moonproof_ffi_providers_cgo_dispatchCallbackInterfacePrivateStateProviderDelegateMethod9(uniffiHandle C.uint64_t, options C.RustBuffer, uniffiFutureCallback C.UniffiForeignFutureCompleteRustBuffer, uniffiCallbackData C.uint64_t, uniffiOutDroppedCallback *C.UniffiForeignFutureDroppedCallbackStruct) {
+	handle := uint64(uniffiHandle)
+	uniffiObj, ok := FfiConverterPrivateStateProviderDelegateINSTANCE.handleMap.tryGet(handle)
+	if !ok {
+		panic(fmt.Errorf("no callback in handle map: %d", handle))
+	}
+
+	result := make(chan C.UniffiForeignFutureResultRustBuffer, 1)
+	cancel := make(chan struct{}, 1)
+	guardHandle := cgo.NewHandle(cancel)
+	*uniffiOutDroppedCallback = C.UniffiForeignFutureDroppedCallbackStruct{
+		handle: C.uint64_t(guardHandle),
+		free:   C.UniffiForeignFutureDroppedCallback(C.moonproof_uniffiFreeGorutine),
+	}
+
+	// Wait for compleation or cancel
+	go func() {
+		select {
+		case <-cancel:
+		case res := <-result:
+			C.call_UniffiForeignFutureCompleteRustBuffer(uniffiFutureCallback, uniffiCallbackData, res)
+		}
+	}()
+
+	// Eval callback asynchroniously
+	go func() {
+		asyncResult := &C.UniffiForeignFutureResultRustBuffer{}
+		uniffiOutReturn := &asyncResult.returnValue
+		callStatus := &asyncResult.callStatus
+		defer func() {
+			result <- *asyncResult
+		}()
+
+		res, err :=
+			uniffiObj.ExportPrivateStates(
+				FfiConverterExportPrivateStatesOptionsINSTANCE.Lift(GoRustBuffer{
+					inner: options,
+				}),
+			)
+
+		if err != nil {
+			var actualError *RuntimeError
+			if errors.As(err, &actualError) {
+				*callStatus = C.RustCallStatus{
+					code:     C.int8_t(uniffiCallbackResultError),
+					errorBuf: FfiConverterRuntimeErrorINSTANCE.Lower(actualError),
+				}
+			} else {
+				*callStatus = C.RustCallStatus{
+					code: C.int8_t(uniffiCallbackUnexpectedResultError),
+				}
+			}
+			return
+		}
+
+		*uniffiOutReturn = FfiConverterPrivateStateExportINSTANCE.Lower(res)
+	}()
+}
+
+//export moonproof_ffi_providers_cgo_dispatchCallbackInterfacePrivateStateProviderDelegateMethod10
+func moonproof_ffi_providers_cgo_dispatchCallbackInterfacePrivateStateProviderDelegateMethod10(uniffiHandle C.uint64_t, export C.RustBuffer, options C.RustBuffer, uniffiFutureCallback C.UniffiForeignFutureCompleteRustBuffer, uniffiCallbackData C.uint64_t, uniffiOutDroppedCallback *C.UniffiForeignFutureDroppedCallbackStruct) {
+	handle := uint64(uniffiHandle)
+	uniffiObj, ok := FfiConverterPrivateStateProviderDelegateINSTANCE.handleMap.tryGet(handle)
+	if !ok {
+		panic(fmt.Errorf("no callback in handle map: %d", handle))
+	}
+
+	result := make(chan C.UniffiForeignFutureResultRustBuffer, 1)
+	cancel := make(chan struct{}, 1)
+	guardHandle := cgo.NewHandle(cancel)
+	*uniffiOutDroppedCallback = C.UniffiForeignFutureDroppedCallbackStruct{
+		handle: C.uint64_t(guardHandle),
+		free:   C.UniffiForeignFutureDroppedCallback(C.moonproof_uniffiFreeGorutine),
+	}
+
+	// Wait for compleation or cancel
+	go func() {
+		select {
+		case <-cancel:
+		case res := <-result:
+			C.call_UniffiForeignFutureCompleteRustBuffer(uniffiFutureCallback, uniffiCallbackData, res)
+		}
+	}()
+
+	// Eval callback asynchroniously
+	go func() {
+		asyncResult := &C.UniffiForeignFutureResultRustBuffer{}
+		uniffiOutReturn := &asyncResult.returnValue
+		callStatus := &asyncResult.callStatus
+		defer func() {
+			result <- *asyncResult
+		}()
+
+		res, err :=
+			uniffiObj.ImportPrivateStates(
+				FfiConverterPrivateStateExportINSTANCE.Lift(GoRustBuffer{
+					inner: export,
+				}),
+				FfiConverterImportPrivateStatesOptionsINSTANCE.Lift(GoRustBuffer{
+					inner: options,
+				}),
+			)
+
+		if err != nil {
+			var actualError *RuntimeError
+			if errors.As(err, &actualError) {
+				*callStatus = C.RustCallStatus{
+					code:     C.int8_t(uniffiCallbackResultError),
+					errorBuf: FfiConverterRuntimeErrorINSTANCE.Lower(actualError),
+				}
+			} else {
+				*callStatus = C.RustCallStatus{
+					code: C.int8_t(uniffiCallbackUnexpectedResultError),
+				}
+			}
+			return
+		}
+
+		*uniffiOutReturn = FfiConverterImportPrivateStatesResultINSTANCE.Lower(res)
+	}()
+}
+
+//export moonproof_ffi_providers_cgo_dispatchCallbackInterfacePrivateStateProviderDelegateMethod11
+func moonproof_ffi_providers_cgo_dispatchCallbackInterfacePrivateStateProviderDelegateMethod11(uniffiHandle C.uint64_t, options C.RustBuffer, uniffiFutureCallback C.UniffiForeignFutureCompleteRustBuffer, uniffiCallbackData C.uint64_t, uniffiOutDroppedCallback *C.UniffiForeignFutureDroppedCallbackStruct) {
+	handle := uint64(uniffiHandle)
+	uniffiObj, ok := FfiConverterPrivateStateProviderDelegateINSTANCE.handleMap.tryGet(handle)
+	if !ok {
+		panic(fmt.Errorf("no callback in handle map: %d", handle))
+	}
+
+	result := make(chan C.UniffiForeignFutureResultRustBuffer, 1)
+	cancel := make(chan struct{}, 1)
+	guardHandle := cgo.NewHandle(cancel)
+	*uniffiOutDroppedCallback = C.UniffiForeignFutureDroppedCallbackStruct{
+		handle: C.uint64_t(guardHandle),
+		free:   C.UniffiForeignFutureDroppedCallback(C.moonproof_uniffiFreeGorutine),
+	}
+
+	// Wait for compleation or cancel
+	go func() {
+		select {
+		case <-cancel:
+		case res := <-result:
+			C.call_UniffiForeignFutureCompleteRustBuffer(uniffiFutureCallback, uniffiCallbackData, res)
+		}
+	}()
+
+	// Eval callback asynchroniously
+	go func() {
+		asyncResult := &C.UniffiForeignFutureResultRustBuffer{}
+		uniffiOutReturn := &asyncResult.returnValue
+		callStatus := &asyncResult.callStatus
+		defer func() {
+			result <- *asyncResult
+		}()
+
+		res, err :=
+			uniffiObj.ExportSigningKeys(
+				FfiConverterExportPrivateStatesOptionsINSTANCE.Lift(GoRustBuffer{
+					inner: options,
+				}),
+			)
+
+		if err != nil {
+			var actualError *RuntimeError
+			if errors.As(err, &actualError) {
+				*callStatus = C.RustCallStatus{
+					code:     C.int8_t(uniffiCallbackResultError),
+					errorBuf: FfiConverterRuntimeErrorINSTANCE.Lower(actualError),
+				}
+			} else {
+				*callStatus = C.RustCallStatus{
+					code: C.int8_t(uniffiCallbackUnexpectedResultError),
+				}
+			}
+			return
+		}
+
+		*uniffiOutReturn = FfiConverterSigningKeyExportINSTANCE.Lower(res)
+	}()
+}
+
+//export moonproof_ffi_providers_cgo_dispatchCallbackInterfacePrivateStateProviderDelegateMethod12
+func moonproof_ffi_providers_cgo_dispatchCallbackInterfacePrivateStateProviderDelegateMethod12(uniffiHandle C.uint64_t, export C.RustBuffer, options C.RustBuffer, uniffiFutureCallback C.UniffiForeignFutureCompleteRustBuffer, uniffiCallbackData C.uint64_t, uniffiOutDroppedCallback *C.UniffiForeignFutureDroppedCallbackStruct) {
+	handle := uint64(uniffiHandle)
+	uniffiObj, ok := FfiConverterPrivateStateProviderDelegateINSTANCE.handleMap.tryGet(handle)
+	if !ok {
+		panic(fmt.Errorf("no callback in handle map: %d", handle))
+	}
+
+	result := make(chan C.UniffiForeignFutureResultRustBuffer, 1)
+	cancel := make(chan struct{}, 1)
+	guardHandle := cgo.NewHandle(cancel)
+	*uniffiOutDroppedCallback = C.UniffiForeignFutureDroppedCallbackStruct{
+		handle: C.uint64_t(guardHandle),
+		free:   C.UniffiForeignFutureDroppedCallback(C.moonproof_uniffiFreeGorutine),
+	}
+
+	// Wait for compleation or cancel
+	go func() {
+		select {
+		case <-cancel:
+		case res := <-result:
+			C.call_UniffiForeignFutureCompleteRustBuffer(uniffiFutureCallback, uniffiCallbackData, res)
+		}
+	}()
+
+	// Eval callback asynchroniously
+	go func() {
+		asyncResult := &C.UniffiForeignFutureResultRustBuffer{}
+		uniffiOutReturn := &asyncResult.returnValue
+		callStatus := &asyncResult.callStatus
+		defer func() {
+			result <- *asyncResult
+		}()
+
+		res, err :=
+			uniffiObj.ImportSigningKeys(
+				FfiConverterSigningKeyExportINSTANCE.Lift(GoRustBuffer{
+					inner: export,
+				}),
+				FfiConverterImportPrivateStatesOptionsINSTANCE.Lift(GoRustBuffer{
+					inner: options,
+				}),
+			)
+
+		if err != nil {
+			var actualError *RuntimeError
+			if errors.As(err, &actualError) {
+				*callStatus = C.RustCallStatus{
+					code:     C.int8_t(uniffiCallbackResultError),
+					errorBuf: FfiConverterRuntimeErrorINSTANCE.Lower(actualError),
+				}
+			} else {
+				*callStatus = C.RustCallStatus{
+					code: C.int8_t(uniffiCallbackUnexpectedResultError),
+				}
+			}
+			return
+		}
+
+		*uniffiOutReturn = FfiConverterImportPrivateStatesResultINSTANCE.Lower(res)
+	}()
+}
+
+var UniffiVTableCallbackInterfacePrivateStateProviderDelegateINSTANCE = C.UniffiVTableCallbackInterfacePrivateStateProviderDelegate{
+	uniffiFree:          (C.UniffiCallbackInterfaceFree)(C.moonproof_ffi_providers_cgo_dispatchCallbackInterfacePrivateStateProviderDelegateFree),
+	uniffiClone:         (C.UniffiCallbackInterfaceClone)(C.moonproof_ffi_providers_cgo_dispatchCallbackInterfacePrivateStateProviderDelegateClone),
+	setContractAddress:  (C.UniffiCallbackInterfacePrivateStateProviderDelegateMethod0)(C.moonproof_ffi_providers_cgo_dispatchCallbackInterfacePrivateStateProviderDelegateMethod0),
+	set:                 (C.UniffiCallbackInterfacePrivateStateProviderDelegateMethod1)(C.moonproof_ffi_providers_cgo_dispatchCallbackInterfacePrivateStateProviderDelegateMethod1),
+	get:                 (C.UniffiCallbackInterfacePrivateStateProviderDelegateMethod2)(C.moonproof_ffi_providers_cgo_dispatchCallbackInterfacePrivateStateProviderDelegateMethod2),
+	remove:              (C.UniffiCallbackInterfacePrivateStateProviderDelegateMethod3)(C.moonproof_ffi_providers_cgo_dispatchCallbackInterfacePrivateStateProviderDelegateMethod3),
+	clear:               (C.UniffiCallbackInterfacePrivateStateProviderDelegateMethod4)(C.moonproof_ffi_providers_cgo_dispatchCallbackInterfacePrivateStateProviderDelegateMethod4),
+	setSigningKey:       (C.UniffiCallbackInterfacePrivateStateProviderDelegateMethod5)(C.moonproof_ffi_providers_cgo_dispatchCallbackInterfacePrivateStateProviderDelegateMethod5),
+	getSigningKey:       (C.UniffiCallbackInterfacePrivateStateProviderDelegateMethod6)(C.moonproof_ffi_providers_cgo_dispatchCallbackInterfacePrivateStateProviderDelegateMethod6),
+	removeSigningKey:    (C.UniffiCallbackInterfacePrivateStateProviderDelegateMethod7)(C.moonproof_ffi_providers_cgo_dispatchCallbackInterfacePrivateStateProviderDelegateMethod7),
+	clearSigningKeys:    (C.UniffiCallbackInterfacePrivateStateProviderDelegateMethod8)(C.moonproof_ffi_providers_cgo_dispatchCallbackInterfacePrivateStateProviderDelegateMethod8),
+	exportPrivateStates: (C.UniffiCallbackInterfacePrivateStateProviderDelegateMethod9)(C.moonproof_ffi_providers_cgo_dispatchCallbackInterfacePrivateStateProviderDelegateMethod9),
+	importPrivateStates: (C.UniffiCallbackInterfacePrivateStateProviderDelegateMethod10)(C.moonproof_ffi_providers_cgo_dispatchCallbackInterfacePrivateStateProviderDelegateMethod10),
+	exportSigningKeys:   (C.UniffiCallbackInterfacePrivateStateProviderDelegateMethod11)(C.moonproof_ffi_providers_cgo_dispatchCallbackInterfacePrivateStateProviderDelegateMethod11),
+	importSigningKeys:   (C.UniffiCallbackInterfacePrivateStateProviderDelegateMethod12)(C.moonproof_ffi_providers_cgo_dispatchCallbackInterfacePrivateStateProviderDelegateMethod12),
+}
+
+//export moonproof_ffi_providers_cgo_dispatchCallbackInterfacePrivateStateProviderDelegateFree
+func moonproof_ffi_providers_cgo_dispatchCallbackInterfacePrivateStateProviderDelegateFree(handle C.uint64_t) {
+	FfiConverterPrivateStateProviderDelegateINSTANCE.handleMap.remove(uint64(handle))
+}
+
+//export moonproof_ffi_providers_cgo_dispatchCallbackInterfacePrivateStateProviderDelegateClone
+func moonproof_ffi_providers_cgo_dispatchCallbackInterfacePrivateStateProviderDelegateClone(handle C.uint64_t) C.uint64_t {
+	val, ok := FfiConverterPrivateStateProviderDelegateINSTANCE.handleMap.tryGet(uint64(handle))
+	if !ok {
+		panic(fmt.Errorf("no callback in handle map: %d", handle))
+	}
+	return C.uint64_t(FfiConverterPrivateStateProviderDelegateINSTANCE.handleMap.insert(val))
+}
+
+func (c FfiConverterPrivateStateProviderDelegate) register() {
+	C.uniffi_moonproof_ffi_fn_init_callback_vtable_privatestateproviderdelegate(&UniffiVTableCallbackInterfacePrivateStateProviderDelegateINSTANCE)
+}
+
 // ZK-proof provider. Construct via a static factory:
 // [`Self::in_process`] for in-process proving via a [`Prover`] engine,
 // [`Self::from`] to plug a host-implemented
@@ -9770,7 +11958,7 @@ type ProofProvider struct {
 // [`crate::builtin_providers::ContractProvidersBuilder::with_proof`].
 func ProofProviderFromDelegate(delegate ProofProviderDelegate) *ProofProvider {
 	return FfiConverterProofProviderINSTANCE.Lift(rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint64_t {
-		return C.uniffi_moonproof_ffi_fn_constructor_proofprovider_from_delegate(FfiConverterCallbackInterfaceProofProviderDelegateINSTANCE.Lower(delegate), _uniffiStatus)
+		return C.uniffi_moonproof_ffi_fn_constructor_proofprovider_from_delegate(FfiConverterProofProviderDelegateINSTANCE.Lower(delegate), _uniffiStatus)
 	}))
 }
 
@@ -9846,6 +12034,216 @@ type FfiDestroyerProofProvider struct{}
 
 func (_ FfiDestroyerProofProvider) Destroy(value *ProofProvider) {
 	value.Destroy()
+}
+
+// Computes ZK proofs for an unproven transaction. The host receives an
+// opaque [`UnprovenTx`] handle (call `to_bytes()` to inspect the wire
+// form) and returns an opaque [`ProvenTx`] handle.
+type ProofProviderDelegate interface {
+	ProveTx(unproven *UnprovenTx, config ProveTxConfig) (*ProvenTx, error)
+}
+
+// Computes ZK proofs for an unproven transaction. The host receives an
+// opaque [`UnprovenTx`] handle (call `to_bytes()` to inspect the wire
+// form) and returns an opaque [`ProvenTx`] handle.
+type ProofProviderDelegateImpl struct {
+	ffiObject FfiObject
+}
+
+func (_self *ProofProviderDelegateImpl) ProveTx(unproven *UnprovenTx, config ProveTxConfig) (*ProvenTx, error) {
+	_pointer := _self.ffiObject.incrementPointer("ProofProviderDelegate")
+	defer _self.ffiObject.decrementPointer()
+	res, err := uniffiRustCallAsync[*RuntimeError](
+		FfiConverterRuntimeErrorINSTANCE,
+		// completeFn
+		func(handle C.uint64_t, status *C.RustCallStatus) C.uint64_t {
+			res := C.ffi_moonproof_ffi_rust_future_complete_u64(handle, status)
+			return res
+		},
+		// liftFn
+		func(ffi C.uint64_t) *ProvenTx {
+			return FfiConverterProvenTxINSTANCE.Lift(ffi)
+		},
+		C.uniffi_moonproof_ffi_fn_method_proofproviderdelegate_prove_tx(
+			_pointer, FfiConverterUnprovenTxINSTANCE.Lower(unproven), FfiConverterProveTxConfigINSTANCE.Lower(config)),
+		// pollFn
+		func(handle C.uint64_t, continuation C.UniffiRustFutureContinuationCallback, data C.uint64_t) {
+			C.ffi_moonproof_ffi_rust_future_poll_u64(handle, continuation, data)
+		},
+		// freeFn
+		func(handle C.uint64_t) {
+			C.ffi_moonproof_ffi_rust_future_free_u64(handle)
+		},
+	)
+
+	if err == nil {
+		return res, nil
+	}
+
+	return res, err
+}
+func (object *ProofProviderDelegateImpl) Destroy() {
+	runtime.SetFinalizer(object, nil)
+	object.ffiObject.destroy()
+}
+
+type FfiConverterProofProviderDelegate struct {
+	handleMap *concurrentHandleMap[ProofProviderDelegate]
+}
+
+var FfiConverterProofProviderDelegateINSTANCE = FfiConverterProofProviderDelegate{
+	handleMap: newConcurrentHandleMap[ProofProviderDelegate](),
+}
+
+func (c FfiConverterProofProviderDelegate) Lift(handle C.uint64_t) ProofProviderDelegate {
+	if uint64(handle)&1 == 0 {
+		// Rust-generated handle (even), construct a new object wrapping the handle
+		result := &ProofProviderDelegateImpl{
+			newFfiObject(
+				handle,
+				func(handle C.uint64_t, status *C.RustCallStatus) C.uint64_t {
+					return C.uniffi_moonproof_ffi_fn_clone_proofproviderdelegate(handle, status)
+				},
+				func(handle C.uint64_t, status *C.RustCallStatus) {
+					C.uniffi_moonproof_ffi_fn_free_proofproviderdelegate(handle, status)
+				},
+			),
+		}
+		runtime.SetFinalizer(result, (*ProofProviderDelegateImpl).Destroy)
+		return result
+	} else {
+		// Go-generated handle (odd), retrieve from the handle map
+		val, ok := c.handleMap.tryGet(uint64(handle))
+		if !ok {
+			panic(fmt.Errorf("no callback in handle map: %d", handle))
+		}
+		c.handleMap.remove(uint64(handle))
+		return val
+	}
+}
+
+func (c FfiConverterProofProviderDelegate) Read(reader io.Reader) ProofProviderDelegate {
+	return c.Lift(C.uint64_t(readUint64(reader)))
+}
+
+func (c FfiConverterProofProviderDelegate) Lower(value ProofProviderDelegate) C.uint64_t {
+	// TODO: this is bad - all synchronization from ObjectRuntime.go is discarded here,
+	// because the handle will be decremented immediately after this function returns,
+	// and someone will be left holding onto a non-locked handle.
+	if val, ok := value.(*ProofProviderDelegateImpl); ok {
+		// Rust-backed object, clone the handle
+		handle := val.ffiObject.incrementPointer("ProofProviderDelegate")
+		defer val.ffiObject.decrementPointer()
+		return handle
+	} else {
+		// Go-backed object, insert into handle map
+		return C.uint64_t(c.handleMap.insert(value))
+	}
+}
+
+func (c FfiConverterProofProviderDelegate) Write(writer io.Writer, value ProofProviderDelegate) {
+	writeUint64(writer, uint64(c.Lower(value)))
+}
+
+func LiftFromExternalProofProviderDelegate(handle uint64) ProofProviderDelegate {
+	return FfiConverterProofProviderDelegateINSTANCE.Lift(C.uint64_t(handle))
+}
+
+func LowerToExternalProofProviderDelegate(value ProofProviderDelegate) uint64 {
+	return uint64(FfiConverterProofProviderDelegateINSTANCE.Lower(value))
+}
+
+type FfiDestroyerProofProviderDelegate struct{}
+
+func (_ FfiDestroyerProofProviderDelegate) Destroy(value ProofProviderDelegate) {
+	if val, ok := value.(*ProofProviderDelegateImpl); ok {
+		val.Destroy()
+	}
+}
+
+//export moonproof_ffi_providers_cgo_dispatchCallbackInterfaceProofProviderDelegateMethod0
+func moonproof_ffi_providers_cgo_dispatchCallbackInterfaceProofProviderDelegateMethod0(uniffiHandle C.uint64_t, unproven C.uint64_t, config C.RustBuffer, uniffiFutureCallback C.UniffiForeignFutureCompleteU64, uniffiCallbackData C.uint64_t, uniffiOutDroppedCallback *C.UniffiForeignFutureDroppedCallbackStruct) {
+	handle := uint64(uniffiHandle)
+	uniffiObj, ok := FfiConverterProofProviderDelegateINSTANCE.handleMap.tryGet(handle)
+	if !ok {
+		panic(fmt.Errorf("no callback in handle map: %d", handle))
+	}
+
+	result := make(chan C.UniffiForeignFutureResultU64, 1)
+	cancel := make(chan struct{}, 1)
+	guardHandle := cgo.NewHandle(cancel)
+	*uniffiOutDroppedCallback = C.UniffiForeignFutureDroppedCallbackStruct{
+		handle: C.uint64_t(guardHandle),
+		free:   C.UniffiForeignFutureDroppedCallback(C.moonproof_uniffiFreeGorutine),
+	}
+
+	// Wait for compleation or cancel
+	go func() {
+		select {
+		case <-cancel:
+		case res := <-result:
+			C.call_UniffiForeignFutureCompleteU64(uniffiFutureCallback, uniffiCallbackData, res)
+		}
+	}()
+
+	// Eval callback asynchroniously
+	go func() {
+		asyncResult := &C.UniffiForeignFutureResultU64{}
+		uniffiOutReturn := &asyncResult.returnValue
+		callStatus := &asyncResult.callStatus
+		defer func() {
+			result <- *asyncResult
+		}()
+
+		res, err :=
+			uniffiObj.ProveTx(
+				FfiConverterUnprovenTxINSTANCE.Lift(unproven),
+				FfiConverterProveTxConfigINSTANCE.Lift(GoRustBuffer{
+					inner: config,
+				}),
+			)
+
+		if err != nil {
+			var actualError *RuntimeError
+			if errors.As(err, &actualError) {
+				*callStatus = C.RustCallStatus{
+					code:     C.int8_t(uniffiCallbackResultError),
+					errorBuf: FfiConverterRuntimeErrorINSTANCE.Lower(actualError),
+				}
+			} else {
+				*callStatus = C.RustCallStatus{
+					code: C.int8_t(uniffiCallbackUnexpectedResultError),
+				}
+			}
+			return
+		}
+
+		*uniffiOutReturn = FfiConverterProvenTxINSTANCE.Lower(res)
+	}()
+}
+
+var UniffiVTableCallbackInterfaceProofProviderDelegateINSTANCE = C.UniffiVTableCallbackInterfaceProofProviderDelegate{
+	uniffiFree:  (C.UniffiCallbackInterfaceFree)(C.moonproof_ffi_providers_cgo_dispatchCallbackInterfaceProofProviderDelegateFree),
+	uniffiClone: (C.UniffiCallbackInterfaceClone)(C.moonproof_ffi_providers_cgo_dispatchCallbackInterfaceProofProviderDelegateClone),
+	proveTx:     (C.UniffiCallbackInterfaceProofProviderDelegateMethod0)(C.moonproof_ffi_providers_cgo_dispatchCallbackInterfaceProofProviderDelegateMethod0),
+}
+
+//export moonproof_ffi_providers_cgo_dispatchCallbackInterfaceProofProviderDelegateFree
+func moonproof_ffi_providers_cgo_dispatchCallbackInterfaceProofProviderDelegateFree(handle C.uint64_t) {
+	FfiConverterProofProviderDelegateINSTANCE.handleMap.remove(uint64(handle))
+}
+
+//export moonproof_ffi_providers_cgo_dispatchCallbackInterfaceProofProviderDelegateClone
+func moonproof_ffi_providers_cgo_dispatchCallbackInterfaceProofProviderDelegateClone(handle C.uint64_t) C.uint64_t {
+	val, ok := FfiConverterProofProviderDelegateINSTANCE.handleMap.tryGet(uint64(handle))
+	if !ok {
+		panic(fmt.Errorf("no callback in handle map: %d", handle))
+	}
+	return C.uint64_t(FfiConverterProofProviderDelegateINSTANCE.handleMap.insert(val))
+}
+
+func (c FfiConverterProofProviderDelegate) register() {
+	C.uniffi_moonproof_ffi_fn_init_callback_vtable_proofproviderdelegate(&UniffiVTableCallbackInterfaceProofProviderDelegateINSTANCE)
 }
 
 // Post-prove, pre-bind transaction phase handle. The wire form for
@@ -10205,7 +12603,7 @@ type PublicDataProvider struct {
 // Wrap a host-implemented [`PublicDataProviderDelegate`].
 func PublicDataProviderFromDelegate(delegate PublicDataProviderDelegate) *PublicDataProvider {
 	return FfiConverterPublicDataProviderINSTANCE.Lift(rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint64_t {
-		return C.uniffi_moonproof_ffi_fn_constructor_publicdataprovider_from_delegate(FfiConverterCallbackInterfacePublicDataProviderDelegateINSTANCE.Lower(delegate), _uniffiStatus)
+		return C.uniffi_moonproof_ffi_fn_constructor_publicdataprovider_from_delegate(FfiConverterPublicDataProviderDelegateINSTANCE.Lower(delegate), _uniffiStatus)
 	}))
 }
 
@@ -10291,6 +12689,907 @@ type FfiDestroyerPublicDataProvider struct{}
 
 func (_ FfiDestroyerPublicDataProvider) Destroy(value *PublicDataProvider) {
 	value.Destroy()
+}
+
+// Read-only chain queries + contract-event watch helpers. Hosts that
+// don't need a custom impl can use the built-in
+// [`crate::indexer::IndexerClient`] wrapped via
+// [`indexer_public_data_provider`].
+type PublicDataProviderDelegate interface {
+	QueryContractState(address ContractAddressBytes, at *ContractStateQueryAt) (*ContractStateBytes, error)
+	QueryZswapAndContractState(address ContractAddressBytes, at *ContractStateQueryAt) (*ZSwapAndContractState, error)
+	QueryDeployContractState(address ContractAddressBytes) (*ContractStateBytes, error)
+	QueryUnshieldedBalances(address ContractAddressBytes, at *ContractStateQueryAt) (*[]UnshieldedBalance, error)
+	WatchForDeployTxData(address ContractAddressBytes) (FinalizedTxData, error)
+	WatchForTxData(txId TransactionId) (FinalizedTxData, error)
+	WatchForContractState(address ContractAddressBytes) (ContractStateBytes, error)
+	WatchForUnshieldedBalances(address ContractAddressBytes) ([]UnshieldedBalance, error)
+}
+
+// Read-only chain queries + contract-event watch helpers. Hosts that
+// don't need a custom impl can use the built-in
+// [`crate::indexer::IndexerClient`] wrapped via
+// [`indexer_public_data_provider`].
+type PublicDataProviderDelegateImpl struct {
+	ffiObject FfiObject
+}
+
+func (_self *PublicDataProviderDelegateImpl) QueryContractState(address ContractAddressBytes, at *ContractStateQueryAt) (*ContractStateBytes, error) {
+	_pointer := _self.ffiObject.incrementPointer("PublicDataProviderDelegate")
+	defer _self.ffiObject.decrementPointer()
+	res, err := uniffiRustCallAsync[*RuntimeError](
+		FfiConverterRuntimeErrorINSTANCE,
+		// completeFn
+		func(handle C.uint64_t, status *C.RustCallStatus) RustBufferI {
+			res := C.ffi_moonproof_ffi_rust_future_complete_rust_buffer(handle, status)
+			return GoRustBuffer{
+				inner: res,
+			}
+		},
+		// liftFn
+		func(ffi RustBufferI) *ContractStateBytes {
+			return FfiConverterOptionalContractStateBytesINSTANCE.Lift(ffi)
+		},
+		C.uniffi_moonproof_ffi_fn_method_publicdataproviderdelegate_query_contract_state(
+			_pointer, FfiConverterContractAddressBytesINSTANCE.Lower(address), FfiConverterOptionalContractStateQueryAtINSTANCE.Lower(at)),
+		// pollFn
+		func(handle C.uint64_t, continuation C.UniffiRustFutureContinuationCallback, data C.uint64_t) {
+			C.ffi_moonproof_ffi_rust_future_poll_rust_buffer(handle, continuation, data)
+		},
+		// freeFn
+		func(handle C.uint64_t) {
+			C.ffi_moonproof_ffi_rust_future_free_rust_buffer(handle)
+		},
+	)
+
+	if err == nil {
+		return res, nil
+	}
+
+	return res, err
+}
+
+func (_self *PublicDataProviderDelegateImpl) QueryZswapAndContractState(address ContractAddressBytes, at *ContractStateQueryAt) (*ZSwapAndContractState, error) {
+	_pointer := _self.ffiObject.incrementPointer("PublicDataProviderDelegate")
+	defer _self.ffiObject.decrementPointer()
+	res, err := uniffiRustCallAsync[*RuntimeError](
+		FfiConverterRuntimeErrorINSTANCE,
+		// completeFn
+		func(handle C.uint64_t, status *C.RustCallStatus) RustBufferI {
+			res := C.ffi_moonproof_ffi_rust_future_complete_rust_buffer(handle, status)
+			return GoRustBuffer{
+				inner: res,
+			}
+		},
+		// liftFn
+		func(ffi RustBufferI) *ZSwapAndContractState {
+			return FfiConverterOptionalZSwapAndContractStateINSTANCE.Lift(ffi)
+		},
+		C.uniffi_moonproof_ffi_fn_method_publicdataproviderdelegate_query_zswap_and_contract_state(
+			_pointer, FfiConverterContractAddressBytesINSTANCE.Lower(address), FfiConverterOptionalContractStateQueryAtINSTANCE.Lower(at)),
+		// pollFn
+		func(handle C.uint64_t, continuation C.UniffiRustFutureContinuationCallback, data C.uint64_t) {
+			C.ffi_moonproof_ffi_rust_future_poll_rust_buffer(handle, continuation, data)
+		},
+		// freeFn
+		func(handle C.uint64_t) {
+			C.ffi_moonproof_ffi_rust_future_free_rust_buffer(handle)
+		},
+	)
+
+	if err == nil {
+		return res, nil
+	}
+
+	return res, err
+}
+
+func (_self *PublicDataProviderDelegateImpl) QueryDeployContractState(address ContractAddressBytes) (*ContractStateBytes, error) {
+	_pointer := _self.ffiObject.incrementPointer("PublicDataProviderDelegate")
+	defer _self.ffiObject.decrementPointer()
+	res, err := uniffiRustCallAsync[*RuntimeError](
+		FfiConverterRuntimeErrorINSTANCE,
+		// completeFn
+		func(handle C.uint64_t, status *C.RustCallStatus) RustBufferI {
+			res := C.ffi_moonproof_ffi_rust_future_complete_rust_buffer(handle, status)
+			return GoRustBuffer{
+				inner: res,
+			}
+		},
+		// liftFn
+		func(ffi RustBufferI) *ContractStateBytes {
+			return FfiConverterOptionalContractStateBytesINSTANCE.Lift(ffi)
+		},
+		C.uniffi_moonproof_ffi_fn_method_publicdataproviderdelegate_query_deploy_contract_state(
+			_pointer, FfiConverterContractAddressBytesINSTANCE.Lower(address)),
+		// pollFn
+		func(handle C.uint64_t, continuation C.UniffiRustFutureContinuationCallback, data C.uint64_t) {
+			C.ffi_moonproof_ffi_rust_future_poll_rust_buffer(handle, continuation, data)
+		},
+		// freeFn
+		func(handle C.uint64_t) {
+			C.ffi_moonproof_ffi_rust_future_free_rust_buffer(handle)
+		},
+	)
+
+	if err == nil {
+		return res, nil
+	}
+
+	return res, err
+}
+
+func (_self *PublicDataProviderDelegateImpl) QueryUnshieldedBalances(address ContractAddressBytes, at *ContractStateQueryAt) (*[]UnshieldedBalance, error) {
+	_pointer := _self.ffiObject.incrementPointer("PublicDataProviderDelegate")
+	defer _self.ffiObject.decrementPointer()
+	res, err := uniffiRustCallAsync[*RuntimeError](
+		FfiConverterRuntimeErrorINSTANCE,
+		// completeFn
+		func(handle C.uint64_t, status *C.RustCallStatus) RustBufferI {
+			res := C.ffi_moonproof_ffi_rust_future_complete_rust_buffer(handle, status)
+			return GoRustBuffer{
+				inner: res,
+			}
+		},
+		// liftFn
+		func(ffi RustBufferI) *[]UnshieldedBalance {
+			return FfiConverterOptionalSequenceUnshieldedBalanceINSTANCE.Lift(ffi)
+		},
+		C.uniffi_moonproof_ffi_fn_method_publicdataproviderdelegate_query_unshielded_balances(
+			_pointer, FfiConverterContractAddressBytesINSTANCE.Lower(address), FfiConverterOptionalContractStateQueryAtINSTANCE.Lower(at)),
+		// pollFn
+		func(handle C.uint64_t, continuation C.UniffiRustFutureContinuationCallback, data C.uint64_t) {
+			C.ffi_moonproof_ffi_rust_future_poll_rust_buffer(handle, continuation, data)
+		},
+		// freeFn
+		func(handle C.uint64_t) {
+			C.ffi_moonproof_ffi_rust_future_free_rust_buffer(handle)
+		},
+	)
+
+	if err == nil {
+		return res, nil
+	}
+
+	return res, err
+}
+
+func (_self *PublicDataProviderDelegateImpl) WatchForDeployTxData(address ContractAddressBytes) (FinalizedTxData, error) {
+	_pointer := _self.ffiObject.incrementPointer("PublicDataProviderDelegate")
+	defer _self.ffiObject.decrementPointer()
+	res, err := uniffiRustCallAsync[*RuntimeError](
+		FfiConverterRuntimeErrorINSTANCE,
+		// completeFn
+		func(handle C.uint64_t, status *C.RustCallStatus) RustBufferI {
+			res := C.ffi_moonproof_ffi_rust_future_complete_rust_buffer(handle, status)
+			return GoRustBuffer{
+				inner: res,
+			}
+		},
+		// liftFn
+		func(ffi RustBufferI) FinalizedTxData {
+			return FfiConverterFinalizedTxDataINSTANCE.Lift(ffi)
+		},
+		C.uniffi_moonproof_ffi_fn_method_publicdataproviderdelegate_watch_for_deploy_tx_data(
+			_pointer, FfiConverterContractAddressBytesINSTANCE.Lower(address)),
+		// pollFn
+		func(handle C.uint64_t, continuation C.UniffiRustFutureContinuationCallback, data C.uint64_t) {
+			C.ffi_moonproof_ffi_rust_future_poll_rust_buffer(handle, continuation, data)
+		},
+		// freeFn
+		func(handle C.uint64_t) {
+			C.ffi_moonproof_ffi_rust_future_free_rust_buffer(handle)
+		},
+	)
+
+	if err == nil {
+		return res, nil
+	}
+
+	return res, err
+}
+
+func (_self *PublicDataProviderDelegateImpl) WatchForTxData(txId TransactionId) (FinalizedTxData, error) {
+	_pointer := _self.ffiObject.incrementPointer("PublicDataProviderDelegate")
+	defer _self.ffiObject.decrementPointer()
+	res, err := uniffiRustCallAsync[*RuntimeError](
+		FfiConverterRuntimeErrorINSTANCE,
+		// completeFn
+		func(handle C.uint64_t, status *C.RustCallStatus) RustBufferI {
+			res := C.ffi_moonproof_ffi_rust_future_complete_rust_buffer(handle, status)
+			return GoRustBuffer{
+				inner: res,
+			}
+		},
+		// liftFn
+		func(ffi RustBufferI) FinalizedTxData {
+			return FfiConverterFinalizedTxDataINSTANCE.Lift(ffi)
+		},
+		C.uniffi_moonproof_ffi_fn_method_publicdataproviderdelegate_watch_for_tx_data(
+			_pointer, FfiConverterTransactionIdINSTANCE.Lower(txId)),
+		// pollFn
+		func(handle C.uint64_t, continuation C.UniffiRustFutureContinuationCallback, data C.uint64_t) {
+			C.ffi_moonproof_ffi_rust_future_poll_rust_buffer(handle, continuation, data)
+		},
+		// freeFn
+		func(handle C.uint64_t) {
+			C.ffi_moonproof_ffi_rust_future_free_rust_buffer(handle)
+		},
+	)
+
+	if err == nil {
+		return res, nil
+	}
+
+	return res, err
+}
+
+func (_self *PublicDataProviderDelegateImpl) WatchForContractState(address ContractAddressBytes) (ContractStateBytes, error) {
+	_pointer := _self.ffiObject.incrementPointer("PublicDataProviderDelegate")
+	defer _self.ffiObject.decrementPointer()
+	res, err := uniffiRustCallAsync[*RuntimeError](
+		FfiConverterRuntimeErrorINSTANCE,
+		// completeFn
+		func(handle C.uint64_t, status *C.RustCallStatus) RustBufferI {
+			res := C.ffi_moonproof_ffi_rust_future_complete_rust_buffer(handle, status)
+			return GoRustBuffer{
+				inner: res,
+			}
+		},
+		// liftFn
+		func(ffi RustBufferI) ContractStateBytes {
+			return FfiConverterContractStateBytesINSTANCE.Lift(ffi)
+		},
+		C.uniffi_moonproof_ffi_fn_method_publicdataproviderdelegate_watch_for_contract_state(
+			_pointer, FfiConverterContractAddressBytesINSTANCE.Lower(address)),
+		// pollFn
+		func(handle C.uint64_t, continuation C.UniffiRustFutureContinuationCallback, data C.uint64_t) {
+			C.ffi_moonproof_ffi_rust_future_poll_rust_buffer(handle, continuation, data)
+		},
+		// freeFn
+		func(handle C.uint64_t) {
+			C.ffi_moonproof_ffi_rust_future_free_rust_buffer(handle)
+		},
+	)
+
+	if err == nil {
+		return res, nil
+	}
+
+	return res, err
+}
+
+func (_self *PublicDataProviderDelegateImpl) WatchForUnshieldedBalances(address ContractAddressBytes) ([]UnshieldedBalance, error) {
+	_pointer := _self.ffiObject.incrementPointer("PublicDataProviderDelegate")
+	defer _self.ffiObject.decrementPointer()
+	res, err := uniffiRustCallAsync[*RuntimeError](
+		FfiConverterRuntimeErrorINSTANCE,
+		// completeFn
+		func(handle C.uint64_t, status *C.RustCallStatus) RustBufferI {
+			res := C.ffi_moonproof_ffi_rust_future_complete_rust_buffer(handle, status)
+			return GoRustBuffer{
+				inner: res,
+			}
+		},
+		// liftFn
+		func(ffi RustBufferI) []UnshieldedBalance {
+			return FfiConverterSequenceUnshieldedBalanceINSTANCE.Lift(ffi)
+		},
+		C.uniffi_moonproof_ffi_fn_method_publicdataproviderdelegate_watch_for_unshielded_balances(
+			_pointer, FfiConverterContractAddressBytesINSTANCE.Lower(address)),
+		// pollFn
+		func(handle C.uint64_t, continuation C.UniffiRustFutureContinuationCallback, data C.uint64_t) {
+			C.ffi_moonproof_ffi_rust_future_poll_rust_buffer(handle, continuation, data)
+		},
+		// freeFn
+		func(handle C.uint64_t) {
+			C.ffi_moonproof_ffi_rust_future_free_rust_buffer(handle)
+		},
+	)
+
+	if err == nil {
+		return res, nil
+	}
+
+	return res, err
+}
+func (object *PublicDataProviderDelegateImpl) Destroy() {
+	runtime.SetFinalizer(object, nil)
+	object.ffiObject.destroy()
+}
+
+type FfiConverterPublicDataProviderDelegate struct {
+	handleMap *concurrentHandleMap[PublicDataProviderDelegate]
+}
+
+var FfiConverterPublicDataProviderDelegateINSTANCE = FfiConverterPublicDataProviderDelegate{
+	handleMap: newConcurrentHandleMap[PublicDataProviderDelegate](),
+}
+
+func (c FfiConverterPublicDataProviderDelegate) Lift(handle C.uint64_t) PublicDataProviderDelegate {
+	if uint64(handle)&1 == 0 {
+		// Rust-generated handle (even), construct a new object wrapping the handle
+		result := &PublicDataProviderDelegateImpl{
+			newFfiObject(
+				handle,
+				func(handle C.uint64_t, status *C.RustCallStatus) C.uint64_t {
+					return C.uniffi_moonproof_ffi_fn_clone_publicdataproviderdelegate(handle, status)
+				},
+				func(handle C.uint64_t, status *C.RustCallStatus) {
+					C.uniffi_moonproof_ffi_fn_free_publicdataproviderdelegate(handle, status)
+				},
+			),
+		}
+		runtime.SetFinalizer(result, (*PublicDataProviderDelegateImpl).Destroy)
+		return result
+	} else {
+		// Go-generated handle (odd), retrieve from the handle map
+		val, ok := c.handleMap.tryGet(uint64(handle))
+		if !ok {
+			panic(fmt.Errorf("no callback in handle map: %d", handle))
+		}
+		c.handleMap.remove(uint64(handle))
+		return val
+	}
+}
+
+func (c FfiConverterPublicDataProviderDelegate) Read(reader io.Reader) PublicDataProviderDelegate {
+	return c.Lift(C.uint64_t(readUint64(reader)))
+}
+
+func (c FfiConverterPublicDataProviderDelegate) Lower(value PublicDataProviderDelegate) C.uint64_t {
+	// TODO: this is bad - all synchronization from ObjectRuntime.go is discarded here,
+	// because the handle will be decremented immediately after this function returns,
+	// and someone will be left holding onto a non-locked handle.
+	if val, ok := value.(*PublicDataProviderDelegateImpl); ok {
+		// Rust-backed object, clone the handle
+		handle := val.ffiObject.incrementPointer("PublicDataProviderDelegate")
+		defer val.ffiObject.decrementPointer()
+		return handle
+	} else {
+		// Go-backed object, insert into handle map
+		return C.uint64_t(c.handleMap.insert(value))
+	}
+}
+
+func (c FfiConverterPublicDataProviderDelegate) Write(writer io.Writer, value PublicDataProviderDelegate) {
+	writeUint64(writer, uint64(c.Lower(value)))
+}
+
+func LiftFromExternalPublicDataProviderDelegate(handle uint64) PublicDataProviderDelegate {
+	return FfiConverterPublicDataProviderDelegateINSTANCE.Lift(C.uint64_t(handle))
+}
+
+func LowerToExternalPublicDataProviderDelegate(value PublicDataProviderDelegate) uint64 {
+	return uint64(FfiConverterPublicDataProviderDelegateINSTANCE.Lower(value))
+}
+
+type FfiDestroyerPublicDataProviderDelegate struct{}
+
+func (_ FfiDestroyerPublicDataProviderDelegate) Destroy(value PublicDataProviderDelegate) {
+	if val, ok := value.(*PublicDataProviderDelegateImpl); ok {
+		val.Destroy()
+	}
+}
+
+//export moonproof_ffi_providers_cgo_dispatchCallbackInterfacePublicDataProviderDelegateMethod0
+func moonproof_ffi_providers_cgo_dispatchCallbackInterfacePublicDataProviderDelegateMethod0(uniffiHandle C.uint64_t, address C.RustBuffer, at C.RustBuffer, uniffiFutureCallback C.UniffiForeignFutureCompleteRustBuffer, uniffiCallbackData C.uint64_t, uniffiOutDroppedCallback *C.UniffiForeignFutureDroppedCallbackStruct) {
+	handle := uint64(uniffiHandle)
+	uniffiObj, ok := FfiConverterPublicDataProviderDelegateINSTANCE.handleMap.tryGet(handle)
+	if !ok {
+		panic(fmt.Errorf("no callback in handle map: %d", handle))
+	}
+
+	result := make(chan C.UniffiForeignFutureResultRustBuffer, 1)
+	cancel := make(chan struct{}, 1)
+	guardHandle := cgo.NewHandle(cancel)
+	*uniffiOutDroppedCallback = C.UniffiForeignFutureDroppedCallbackStruct{
+		handle: C.uint64_t(guardHandle),
+		free:   C.UniffiForeignFutureDroppedCallback(C.moonproof_uniffiFreeGorutine),
+	}
+
+	// Wait for compleation or cancel
+	go func() {
+		select {
+		case <-cancel:
+		case res := <-result:
+			C.call_UniffiForeignFutureCompleteRustBuffer(uniffiFutureCallback, uniffiCallbackData, res)
+		}
+	}()
+
+	// Eval callback asynchroniously
+	go func() {
+		asyncResult := &C.UniffiForeignFutureResultRustBuffer{}
+		uniffiOutReturn := &asyncResult.returnValue
+		callStatus := &asyncResult.callStatus
+		defer func() {
+			result <- *asyncResult
+		}()
+
+		res, err :=
+			uniffiObj.QueryContractState(
+				FfiConverterContractAddressBytesINSTANCE.Lift(GoRustBuffer{
+					inner: address,
+				}),
+				FfiConverterOptionalContractStateQueryAtINSTANCE.Lift(GoRustBuffer{
+					inner: at,
+				}),
+			)
+
+		if err != nil {
+			var actualError *RuntimeError
+			if errors.As(err, &actualError) {
+				*callStatus = C.RustCallStatus{
+					code:     C.int8_t(uniffiCallbackResultError),
+					errorBuf: FfiConverterRuntimeErrorINSTANCE.Lower(actualError),
+				}
+			} else {
+				*callStatus = C.RustCallStatus{
+					code: C.int8_t(uniffiCallbackUnexpectedResultError),
+				}
+			}
+			return
+		}
+
+		*uniffiOutReturn = FfiConverterOptionalContractStateBytesINSTANCE.Lower(res)
+	}()
+}
+
+//export moonproof_ffi_providers_cgo_dispatchCallbackInterfacePublicDataProviderDelegateMethod1
+func moonproof_ffi_providers_cgo_dispatchCallbackInterfacePublicDataProviderDelegateMethod1(uniffiHandle C.uint64_t, address C.RustBuffer, at C.RustBuffer, uniffiFutureCallback C.UniffiForeignFutureCompleteRustBuffer, uniffiCallbackData C.uint64_t, uniffiOutDroppedCallback *C.UniffiForeignFutureDroppedCallbackStruct) {
+	handle := uint64(uniffiHandle)
+	uniffiObj, ok := FfiConverterPublicDataProviderDelegateINSTANCE.handleMap.tryGet(handle)
+	if !ok {
+		panic(fmt.Errorf("no callback in handle map: %d", handle))
+	}
+
+	result := make(chan C.UniffiForeignFutureResultRustBuffer, 1)
+	cancel := make(chan struct{}, 1)
+	guardHandle := cgo.NewHandle(cancel)
+	*uniffiOutDroppedCallback = C.UniffiForeignFutureDroppedCallbackStruct{
+		handle: C.uint64_t(guardHandle),
+		free:   C.UniffiForeignFutureDroppedCallback(C.moonproof_uniffiFreeGorutine),
+	}
+
+	// Wait for compleation or cancel
+	go func() {
+		select {
+		case <-cancel:
+		case res := <-result:
+			C.call_UniffiForeignFutureCompleteRustBuffer(uniffiFutureCallback, uniffiCallbackData, res)
+		}
+	}()
+
+	// Eval callback asynchroniously
+	go func() {
+		asyncResult := &C.UniffiForeignFutureResultRustBuffer{}
+		uniffiOutReturn := &asyncResult.returnValue
+		callStatus := &asyncResult.callStatus
+		defer func() {
+			result <- *asyncResult
+		}()
+
+		res, err :=
+			uniffiObj.QueryZswapAndContractState(
+				FfiConverterContractAddressBytesINSTANCE.Lift(GoRustBuffer{
+					inner: address,
+				}),
+				FfiConverterOptionalContractStateQueryAtINSTANCE.Lift(GoRustBuffer{
+					inner: at,
+				}),
+			)
+
+		if err != nil {
+			var actualError *RuntimeError
+			if errors.As(err, &actualError) {
+				*callStatus = C.RustCallStatus{
+					code:     C.int8_t(uniffiCallbackResultError),
+					errorBuf: FfiConverterRuntimeErrorINSTANCE.Lower(actualError),
+				}
+			} else {
+				*callStatus = C.RustCallStatus{
+					code: C.int8_t(uniffiCallbackUnexpectedResultError),
+				}
+			}
+			return
+		}
+
+		*uniffiOutReturn = FfiConverterOptionalZSwapAndContractStateINSTANCE.Lower(res)
+	}()
+}
+
+//export moonproof_ffi_providers_cgo_dispatchCallbackInterfacePublicDataProviderDelegateMethod2
+func moonproof_ffi_providers_cgo_dispatchCallbackInterfacePublicDataProviderDelegateMethod2(uniffiHandle C.uint64_t, address C.RustBuffer, uniffiFutureCallback C.UniffiForeignFutureCompleteRustBuffer, uniffiCallbackData C.uint64_t, uniffiOutDroppedCallback *C.UniffiForeignFutureDroppedCallbackStruct) {
+	handle := uint64(uniffiHandle)
+	uniffiObj, ok := FfiConverterPublicDataProviderDelegateINSTANCE.handleMap.tryGet(handle)
+	if !ok {
+		panic(fmt.Errorf("no callback in handle map: %d", handle))
+	}
+
+	result := make(chan C.UniffiForeignFutureResultRustBuffer, 1)
+	cancel := make(chan struct{}, 1)
+	guardHandle := cgo.NewHandle(cancel)
+	*uniffiOutDroppedCallback = C.UniffiForeignFutureDroppedCallbackStruct{
+		handle: C.uint64_t(guardHandle),
+		free:   C.UniffiForeignFutureDroppedCallback(C.moonproof_uniffiFreeGorutine),
+	}
+
+	// Wait for compleation or cancel
+	go func() {
+		select {
+		case <-cancel:
+		case res := <-result:
+			C.call_UniffiForeignFutureCompleteRustBuffer(uniffiFutureCallback, uniffiCallbackData, res)
+		}
+	}()
+
+	// Eval callback asynchroniously
+	go func() {
+		asyncResult := &C.UniffiForeignFutureResultRustBuffer{}
+		uniffiOutReturn := &asyncResult.returnValue
+		callStatus := &asyncResult.callStatus
+		defer func() {
+			result <- *asyncResult
+		}()
+
+		res, err :=
+			uniffiObj.QueryDeployContractState(
+				FfiConverterContractAddressBytesINSTANCE.Lift(GoRustBuffer{
+					inner: address,
+				}),
+			)
+
+		if err != nil {
+			var actualError *RuntimeError
+			if errors.As(err, &actualError) {
+				*callStatus = C.RustCallStatus{
+					code:     C.int8_t(uniffiCallbackResultError),
+					errorBuf: FfiConverterRuntimeErrorINSTANCE.Lower(actualError),
+				}
+			} else {
+				*callStatus = C.RustCallStatus{
+					code: C.int8_t(uniffiCallbackUnexpectedResultError),
+				}
+			}
+			return
+		}
+
+		*uniffiOutReturn = FfiConverterOptionalContractStateBytesINSTANCE.Lower(res)
+	}()
+}
+
+//export moonproof_ffi_providers_cgo_dispatchCallbackInterfacePublicDataProviderDelegateMethod3
+func moonproof_ffi_providers_cgo_dispatchCallbackInterfacePublicDataProviderDelegateMethod3(uniffiHandle C.uint64_t, address C.RustBuffer, at C.RustBuffer, uniffiFutureCallback C.UniffiForeignFutureCompleteRustBuffer, uniffiCallbackData C.uint64_t, uniffiOutDroppedCallback *C.UniffiForeignFutureDroppedCallbackStruct) {
+	handle := uint64(uniffiHandle)
+	uniffiObj, ok := FfiConverterPublicDataProviderDelegateINSTANCE.handleMap.tryGet(handle)
+	if !ok {
+		panic(fmt.Errorf("no callback in handle map: %d", handle))
+	}
+
+	result := make(chan C.UniffiForeignFutureResultRustBuffer, 1)
+	cancel := make(chan struct{}, 1)
+	guardHandle := cgo.NewHandle(cancel)
+	*uniffiOutDroppedCallback = C.UniffiForeignFutureDroppedCallbackStruct{
+		handle: C.uint64_t(guardHandle),
+		free:   C.UniffiForeignFutureDroppedCallback(C.moonproof_uniffiFreeGorutine),
+	}
+
+	// Wait for compleation or cancel
+	go func() {
+		select {
+		case <-cancel:
+		case res := <-result:
+			C.call_UniffiForeignFutureCompleteRustBuffer(uniffiFutureCallback, uniffiCallbackData, res)
+		}
+	}()
+
+	// Eval callback asynchroniously
+	go func() {
+		asyncResult := &C.UniffiForeignFutureResultRustBuffer{}
+		uniffiOutReturn := &asyncResult.returnValue
+		callStatus := &asyncResult.callStatus
+		defer func() {
+			result <- *asyncResult
+		}()
+
+		res, err :=
+			uniffiObj.QueryUnshieldedBalances(
+				FfiConverterContractAddressBytesINSTANCE.Lift(GoRustBuffer{
+					inner: address,
+				}),
+				FfiConverterOptionalContractStateQueryAtINSTANCE.Lift(GoRustBuffer{
+					inner: at,
+				}),
+			)
+
+		if err != nil {
+			var actualError *RuntimeError
+			if errors.As(err, &actualError) {
+				*callStatus = C.RustCallStatus{
+					code:     C.int8_t(uniffiCallbackResultError),
+					errorBuf: FfiConverterRuntimeErrorINSTANCE.Lower(actualError),
+				}
+			} else {
+				*callStatus = C.RustCallStatus{
+					code: C.int8_t(uniffiCallbackUnexpectedResultError),
+				}
+			}
+			return
+		}
+
+		*uniffiOutReturn = FfiConverterOptionalSequenceUnshieldedBalanceINSTANCE.Lower(res)
+	}()
+}
+
+//export moonproof_ffi_providers_cgo_dispatchCallbackInterfacePublicDataProviderDelegateMethod4
+func moonproof_ffi_providers_cgo_dispatchCallbackInterfacePublicDataProviderDelegateMethod4(uniffiHandle C.uint64_t, address C.RustBuffer, uniffiFutureCallback C.UniffiForeignFutureCompleteRustBuffer, uniffiCallbackData C.uint64_t, uniffiOutDroppedCallback *C.UniffiForeignFutureDroppedCallbackStruct) {
+	handle := uint64(uniffiHandle)
+	uniffiObj, ok := FfiConverterPublicDataProviderDelegateINSTANCE.handleMap.tryGet(handle)
+	if !ok {
+		panic(fmt.Errorf("no callback in handle map: %d", handle))
+	}
+
+	result := make(chan C.UniffiForeignFutureResultRustBuffer, 1)
+	cancel := make(chan struct{}, 1)
+	guardHandle := cgo.NewHandle(cancel)
+	*uniffiOutDroppedCallback = C.UniffiForeignFutureDroppedCallbackStruct{
+		handle: C.uint64_t(guardHandle),
+		free:   C.UniffiForeignFutureDroppedCallback(C.moonproof_uniffiFreeGorutine),
+	}
+
+	// Wait for compleation or cancel
+	go func() {
+		select {
+		case <-cancel:
+		case res := <-result:
+			C.call_UniffiForeignFutureCompleteRustBuffer(uniffiFutureCallback, uniffiCallbackData, res)
+		}
+	}()
+
+	// Eval callback asynchroniously
+	go func() {
+		asyncResult := &C.UniffiForeignFutureResultRustBuffer{}
+		uniffiOutReturn := &asyncResult.returnValue
+		callStatus := &asyncResult.callStatus
+		defer func() {
+			result <- *asyncResult
+		}()
+
+		res, err :=
+			uniffiObj.WatchForDeployTxData(
+				FfiConverterContractAddressBytesINSTANCE.Lift(GoRustBuffer{
+					inner: address,
+				}),
+			)
+
+		if err != nil {
+			var actualError *RuntimeError
+			if errors.As(err, &actualError) {
+				*callStatus = C.RustCallStatus{
+					code:     C.int8_t(uniffiCallbackResultError),
+					errorBuf: FfiConverterRuntimeErrorINSTANCE.Lower(actualError),
+				}
+			} else {
+				*callStatus = C.RustCallStatus{
+					code: C.int8_t(uniffiCallbackUnexpectedResultError),
+				}
+			}
+			return
+		}
+
+		*uniffiOutReturn = FfiConverterFinalizedTxDataINSTANCE.Lower(res)
+	}()
+}
+
+//export moonproof_ffi_providers_cgo_dispatchCallbackInterfacePublicDataProviderDelegateMethod5
+func moonproof_ffi_providers_cgo_dispatchCallbackInterfacePublicDataProviderDelegateMethod5(uniffiHandle C.uint64_t, txId C.RustBuffer, uniffiFutureCallback C.UniffiForeignFutureCompleteRustBuffer, uniffiCallbackData C.uint64_t, uniffiOutDroppedCallback *C.UniffiForeignFutureDroppedCallbackStruct) {
+	handle := uint64(uniffiHandle)
+	uniffiObj, ok := FfiConverterPublicDataProviderDelegateINSTANCE.handleMap.tryGet(handle)
+	if !ok {
+		panic(fmt.Errorf("no callback in handle map: %d", handle))
+	}
+
+	result := make(chan C.UniffiForeignFutureResultRustBuffer, 1)
+	cancel := make(chan struct{}, 1)
+	guardHandle := cgo.NewHandle(cancel)
+	*uniffiOutDroppedCallback = C.UniffiForeignFutureDroppedCallbackStruct{
+		handle: C.uint64_t(guardHandle),
+		free:   C.UniffiForeignFutureDroppedCallback(C.moonproof_uniffiFreeGorutine),
+	}
+
+	// Wait for compleation or cancel
+	go func() {
+		select {
+		case <-cancel:
+		case res := <-result:
+			C.call_UniffiForeignFutureCompleteRustBuffer(uniffiFutureCallback, uniffiCallbackData, res)
+		}
+	}()
+
+	// Eval callback asynchroniously
+	go func() {
+		asyncResult := &C.UniffiForeignFutureResultRustBuffer{}
+		uniffiOutReturn := &asyncResult.returnValue
+		callStatus := &asyncResult.callStatus
+		defer func() {
+			result <- *asyncResult
+		}()
+
+		res, err :=
+			uniffiObj.WatchForTxData(
+				FfiConverterTransactionIdINSTANCE.Lift(GoRustBuffer{
+					inner: txId,
+				}),
+			)
+
+		if err != nil {
+			var actualError *RuntimeError
+			if errors.As(err, &actualError) {
+				*callStatus = C.RustCallStatus{
+					code:     C.int8_t(uniffiCallbackResultError),
+					errorBuf: FfiConverterRuntimeErrorINSTANCE.Lower(actualError),
+				}
+			} else {
+				*callStatus = C.RustCallStatus{
+					code: C.int8_t(uniffiCallbackUnexpectedResultError),
+				}
+			}
+			return
+		}
+
+		*uniffiOutReturn = FfiConverterFinalizedTxDataINSTANCE.Lower(res)
+	}()
+}
+
+//export moonproof_ffi_providers_cgo_dispatchCallbackInterfacePublicDataProviderDelegateMethod6
+func moonproof_ffi_providers_cgo_dispatchCallbackInterfacePublicDataProviderDelegateMethod6(uniffiHandle C.uint64_t, address C.RustBuffer, uniffiFutureCallback C.UniffiForeignFutureCompleteRustBuffer, uniffiCallbackData C.uint64_t, uniffiOutDroppedCallback *C.UniffiForeignFutureDroppedCallbackStruct) {
+	handle := uint64(uniffiHandle)
+	uniffiObj, ok := FfiConverterPublicDataProviderDelegateINSTANCE.handleMap.tryGet(handle)
+	if !ok {
+		panic(fmt.Errorf("no callback in handle map: %d", handle))
+	}
+
+	result := make(chan C.UniffiForeignFutureResultRustBuffer, 1)
+	cancel := make(chan struct{}, 1)
+	guardHandle := cgo.NewHandle(cancel)
+	*uniffiOutDroppedCallback = C.UniffiForeignFutureDroppedCallbackStruct{
+		handle: C.uint64_t(guardHandle),
+		free:   C.UniffiForeignFutureDroppedCallback(C.moonproof_uniffiFreeGorutine),
+	}
+
+	// Wait for compleation or cancel
+	go func() {
+		select {
+		case <-cancel:
+		case res := <-result:
+			C.call_UniffiForeignFutureCompleteRustBuffer(uniffiFutureCallback, uniffiCallbackData, res)
+		}
+	}()
+
+	// Eval callback asynchroniously
+	go func() {
+		asyncResult := &C.UniffiForeignFutureResultRustBuffer{}
+		uniffiOutReturn := &asyncResult.returnValue
+		callStatus := &asyncResult.callStatus
+		defer func() {
+			result <- *asyncResult
+		}()
+
+		res, err :=
+			uniffiObj.WatchForContractState(
+				FfiConverterContractAddressBytesINSTANCE.Lift(GoRustBuffer{
+					inner: address,
+				}),
+			)
+
+		if err != nil {
+			var actualError *RuntimeError
+			if errors.As(err, &actualError) {
+				*callStatus = C.RustCallStatus{
+					code:     C.int8_t(uniffiCallbackResultError),
+					errorBuf: FfiConverterRuntimeErrorINSTANCE.Lower(actualError),
+				}
+			} else {
+				*callStatus = C.RustCallStatus{
+					code: C.int8_t(uniffiCallbackUnexpectedResultError),
+				}
+			}
+			return
+		}
+
+		*uniffiOutReturn = FfiConverterContractStateBytesINSTANCE.Lower(res)
+	}()
+}
+
+//export moonproof_ffi_providers_cgo_dispatchCallbackInterfacePublicDataProviderDelegateMethod7
+func moonproof_ffi_providers_cgo_dispatchCallbackInterfacePublicDataProviderDelegateMethod7(uniffiHandle C.uint64_t, address C.RustBuffer, uniffiFutureCallback C.UniffiForeignFutureCompleteRustBuffer, uniffiCallbackData C.uint64_t, uniffiOutDroppedCallback *C.UniffiForeignFutureDroppedCallbackStruct) {
+	handle := uint64(uniffiHandle)
+	uniffiObj, ok := FfiConverterPublicDataProviderDelegateINSTANCE.handleMap.tryGet(handle)
+	if !ok {
+		panic(fmt.Errorf("no callback in handle map: %d", handle))
+	}
+
+	result := make(chan C.UniffiForeignFutureResultRustBuffer, 1)
+	cancel := make(chan struct{}, 1)
+	guardHandle := cgo.NewHandle(cancel)
+	*uniffiOutDroppedCallback = C.UniffiForeignFutureDroppedCallbackStruct{
+		handle: C.uint64_t(guardHandle),
+		free:   C.UniffiForeignFutureDroppedCallback(C.moonproof_uniffiFreeGorutine),
+	}
+
+	// Wait for compleation or cancel
+	go func() {
+		select {
+		case <-cancel:
+		case res := <-result:
+			C.call_UniffiForeignFutureCompleteRustBuffer(uniffiFutureCallback, uniffiCallbackData, res)
+		}
+	}()
+
+	// Eval callback asynchroniously
+	go func() {
+		asyncResult := &C.UniffiForeignFutureResultRustBuffer{}
+		uniffiOutReturn := &asyncResult.returnValue
+		callStatus := &asyncResult.callStatus
+		defer func() {
+			result <- *asyncResult
+		}()
+
+		res, err :=
+			uniffiObj.WatchForUnshieldedBalances(
+				FfiConverterContractAddressBytesINSTANCE.Lift(GoRustBuffer{
+					inner: address,
+				}),
+			)
+
+		if err != nil {
+			var actualError *RuntimeError
+			if errors.As(err, &actualError) {
+				*callStatus = C.RustCallStatus{
+					code:     C.int8_t(uniffiCallbackResultError),
+					errorBuf: FfiConverterRuntimeErrorINSTANCE.Lower(actualError),
+				}
+			} else {
+				*callStatus = C.RustCallStatus{
+					code: C.int8_t(uniffiCallbackUnexpectedResultError),
+				}
+			}
+			return
+		}
+
+		*uniffiOutReturn = FfiConverterSequenceUnshieldedBalanceINSTANCE.Lower(res)
+	}()
+}
+
+var UniffiVTableCallbackInterfacePublicDataProviderDelegateINSTANCE = C.UniffiVTableCallbackInterfacePublicDataProviderDelegate{
+	uniffiFree:                 (C.UniffiCallbackInterfaceFree)(C.moonproof_ffi_providers_cgo_dispatchCallbackInterfacePublicDataProviderDelegateFree),
+	uniffiClone:                (C.UniffiCallbackInterfaceClone)(C.moonproof_ffi_providers_cgo_dispatchCallbackInterfacePublicDataProviderDelegateClone),
+	queryContractState:         (C.UniffiCallbackInterfacePublicDataProviderDelegateMethod0)(C.moonproof_ffi_providers_cgo_dispatchCallbackInterfacePublicDataProviderDelegateMethod0),
+	queryZswapAndContractState: (C.UniffiCallbackInterfacePublicDataProviderDelegateMethod1)(C.moonproof_ffi_providers_cgo_dispatchCallbackInterfacePublicDataProviderDelegateMethod1),
+	queryDeployContractState:   (C.UniffiCallbackInterfacePublicDataProviderDelegateMethod2)(C.moonproof_ffi_providers_cgo_dispatchCallbackInterfacePublicDataProviderDelegateMethod2),
+	queryUnshieldedBalances:    (C.UniffiCallbackInterfacePublicDataProviderDelegateMethod3)(C.moonproof_ffi_providers_cgo_dispatchCallbackInterfacePublicDataProviderDelegateMethod3),
+	watchForDeployTxData:       (C.UniffiCallbackInterfacePublicDataProviderDelegateMethod4)(C.moonproof_ffi_providers_cgo_dispatchCallbackInterfacePublicDataProviderDelegateMethod4),
+	watchForTxData:             (C.UniffiCallbackInterfacePublicDataProviderDelegateMethod5)(C.moonproof_ffi_providers_cgo_dispatchCallbackInterfacePublicDataProviderDelegateMethod5),
+	watchForContractState:      (C.UniffiCallbackInterfacePublicDataProviderDelegateMethod6)(C.moonproof_ffi_providers_cgo_dispatchCallbackInterfacePublicDataProviderDelegateMethod6),
+	watchForUnshieldedBalances: (C.UniffiCallbackInterfacePublicDataProviderDelegateMethod7)(C.moonproof_ffi_providers_cgo_dispatchCallbackInterfacePublicDataProviderDelegateMethod7),
+}
+
+//export moonproof_ffi_providers_cgo_dispatchCallbackInterfacePublicDataProviderDelegateFree
+func moonproof_ffi_providers_cgo_dispatchCallbackInterfacePublicDataProviderDelegateFree(handle C.uint64_t) {
+	FfiConverterPublicDataProviderDelegateINSTANCE.handleMap.remove(uint64(handle))
+}
+
+//export moonproof_ffi_providers_cgo_dispatchCallbackInterfacePublicDataProviderDelegateClone
+func moonproof_ffi_providers_cgo_dispatchCallbackInterfacePublicDataProviderDelegateClone(handle C.uint64_t) C.uint64_t {
+	val, ok := FfiConverterPublicDataProviderDelegateINSTANCE.handleMap.tryGet(uint64(handle))
+	if !ok {
+		panic(fmt.Errorf("no callback in handle map: %d", handle))
+	}
+	return C.uint64_t(FfiConverterPublicDataProviderDelegateINSTANCE.handleMap.insert(val))
+}
+
+func (c FfiConverterPublicDataProviderDelegate) register() {
+	C.uniffi_moonproof_ffi_fn_init_callback_vtable_publicdataproviderdelegate(&UniffiVTableCallbackInterfacePublicDataProviderDelegateINSTANCE)
 }
 
 // Opaque parsed runtime-ir.cbor handle.
@@ -12061,6 +15360,180 @@ func (_ FfiDestroyerShieldedTxStream) Destroy(value *ShieldedTxStream) {
 	value.Destroy()
 }
 
+// Host-implemented signing trait.
+//
+// `Send + Sync` is **load-bearing** per RFC 0001 §"Schnorr nonce-reuse
+// defense" — the proc-macro callback-interface codegen requires the
+// bound and there is no opt-out.
+type SigningProvider interface {
+	// Sign `payload` and return the signature. The payload is delivered
+	// as an opaque `SecretBytes` handle; hosts call `.expose()` to read
+	// the bytes for the duration of the signing call only.
+	Sign(payload *SecretBytes) ([]byte, error)
+}
+
+// Host-implemented signing trait.
+//
+// `Send + Sync` is **load-bearing** per RFC 0001 §"Schnorr nonce-reuse
+// defense" — the proc-macro callback-interface codegen requires the
+// bound and there is no opt-out.
+type SigningProviderImpl struct {
+	ffiObject FfiObject
+}
+
+// Sign `payload` and return the signature. The payload is delivered
+// as an opaque `SecretBytes` handle; hosts call `.expose()` to read
+// the bytes for the duration of the signing call only.
+func (_self *SigningProviderImpl) Sign(payload *SecretBytes) ([]byte, error) {
+	_pointer := _self.ffiObject.incrementPointer("SigningProvider")
+	defer _self.ffiObject.decrementPointer()
+	_uniffiRV, _uniffiErr := rustCallWithError[*SigningError](FfiConverterSigningError{}, func(_uniffiStatus *C.RustCallStatus) RustBufferI {
+		return GoRustBuffer{
+			inner: C.uniffi_moonproof_ffi_fn_method_signingprovider_sign(
+				_pointer, FfiConverterSecretBytesINSTANCE.Lower(payload), _uniffiStatus),
+		}
+	})
+	if _uniffiErr != nil {
+		var _uniffiDefaultValue []byte
+		return _uniffiDefaultValue, _uniffiErr
+	} else {
+		return FfiConverterBytesINSTANCE.Lift(_uniffiRV), nil
+	}
+}
+func (object *SigningProviderImpl) Destroy() {
+	runtime.SetFinalizer(object, nil)
+	object.ffiObject.destroy()
+}
+
+type FfiConverterSigningProvider struct {
+	handleMap *concurrentHandleMap[SigningProvider]
+}
+
+var FfiConverterSigningProviderINSTANCE = FfiConverterSigningProvider{
+	handleMap: newConcurrentHandleMap[SigningProvider](),
+}
+
+func (c FfiConverterSigningProvider) Lift(handle C.uint64_t) SigningProvider {
+	if uint64(handle)&1 == 0 {
+		// Rust-generated handle (even), construct a new object wrapping the handle
+		result := &SigningProviderImpl{
+			newFfiObject(
+				handle,
+				func(handle C.uint64_t, status *C.RustCallStatus) C.uint64_t {
+					return C.uniffi_moonproof_ffi_fn_clone_signingprovider(handle, status)
+				},
+				func(handle C.uint64_t, status *C.RustCallStatus) {
+					C.uniffi_moonproof_ffi_fn_free_signingprovider(handle, status)
+				},
+			),
+		}
+		runtime.SetFinalizer(result, (*SigningProviderImpl).Destroy)
+		return result
+	} else {
+		// Go-generated handle (odd), retrieve from the handle map
+		val, ok := c.handleMap.tryGet(uint64(handle))
+		if !ok {
+			panic(fmt.Errorf("no callback in handle map: %d", handle))
+		}
+		c.handleMap.remove(uint64(handle))
+		return val
+	}
+}
+
+func (c FfiConverterSigningProvider) Read(reader io.Reader) SigningProvider {
+	return c.Lift(C.uint64_t(readUint64(reader)))
+}
+
+func (c FfiConverterSigningProvider) Lower(value SigningProvider) C.uint64_t {
+	// TODO: this is bad - all synchronization from ObjectRuntime.go is discarded here,
+	// because the handle will be decremented immediately after this function returns,
+	// and someone will be left holding onto a non-locked handle.
+	if val, ok := value.(*SigningProviderImpl); ok {
+		// Rust-backed object, clone the handle
+		handle := val.ffiObject.incrementPointer("SigningProvider")
+		defer val.ffiObject.decrementPointer()
+		return handle
+	} else {
+		// Go-backed object, insert into handle map
+		return C.uint64_t(c.handleMap.insert(value))
+	}
+}
+
+func (c FfiConverterSigningProvider) Write(writer io.Writer, value SigningProvider) {
+	writeUint64(writer, uint64(c.Lower(value)))
+}
+
+func LiftFromExternalSigningProvider(handle uint64) SigningProvider {
+	return FfiConverterSigningProviderINSTANCE.Lift(C.uint64_t(handle))
+}
+
+func LowerToExternalSigningProvider(value SigningProvider) uint64 {
+	return uint64(FfiConverterSigningProviderINSTANCE.Lower(value))
+}
+
+type FfiDestroyerSigningProvider struct{}
+
+func (_ FfiDestroyerSigningProvider) Destroy(value SigningProvider) {
+	if val, ok := value.(*SigningProviderImpl); ok {
+		val.Destroy()
+	}
+}
+
+//export moonproof_ffi_keystore_cgo_dispatchCallbackInterfaceSigningProviderMethod0
+func moonproof_ffi_keystore_cgo_dispatchCallbackInterfaceSigningProviderMethod0(uniffiHandle C.uint64_t, payload C.uint64_t, uniffiOutReturn *C.RustBuffer, callStatus *C.RustCallStatus) {
+	handle := uint64(uniffiHandle)
+	uniffiObj, ok := FfiConverterSigningProviderINSTANCE.handleMap.tryGet(handle)
+	if !ok {
+		panic(fmt.Errorf("no callback in handle map: %d", handle))
+	}
+
+	res, err :=
+		uniffiObj.Sign(
+			FfiConverterSecretBytesINSTANCE.Lift(payload),
+		)
+
+	if err != nil {
+		var actualError *SigningError
+		if errors.As(err, &actualError) {
+			*callStatus = C.RustCallStatus{
+				code:     C.int8_t(uniffiCallbackResultError),
+				errorBuf: FfiConverterSigningErrorINSTANCE.Lower(actualError),
+			}
+		} else {
+			*callStatus = C.RustCallStatus{
+				code: C.int8_t(uniffiCallbackUnexpectedResultError),
+			}
+		}
+		return
+	}
+
+	*uniffiOutReturn = FfiConverterBytesINSTANCE.Lower(res)
+}
+
+var UniffiVTableCallbackInterfaceSigningProviderINSTANCE = C.UniffiVTableCallbackInterfaceSigningProvider{
+	uniffiFree:  (C.UniffiCallbackInterfaceFree)(C.moonproof_ffi_keystore_cgo_dispatchCallbackInterfaceSigningProviderFree),
+	uniffiClone: (C.UniffiCallbackInterfaceClone)(C.moonproof_ffi_keystore_cgo_dispatchCallbackInterfaceSigningProviderClone),
+	sign:        (C.UniffiCallbackInterfaceSigningProviderMethod0)(C.moonproof_ffi_keystore_cgo_dispatchCallbackInterfaceSigningProviderMethod0),
+}
+
+//export moonproof_ffi_keystore_cgo_dispatchCallbackInterfaceSigningProviderFree
+func moonproof_ffi_keystore_cgo_dispatchCallbackInterfaceSigningProviderFree(handle C.uint64_t) {
+	FfiConverterSigningProviderINSTANCE.handleMap.remove(uint64(handle))
+}
+
+//export moonproof_ffi_keystore_cgo_dispatchCallbackInterfaceSigningProviderClone
+func moonproof_ffi_keystore_cgo_dispatchCallbackInterfaceSigningProviderClone(handle C.uint64_t) C.uint64_t {
+	val, ok := FfiConverterSigningProviderINSTANCE.handleMap.tryGet(uint64(handle))
+	if !ok {
+		panic(fmt.Errorf("no callback in handle map: %d", handle))
+	}
+	return C.uint64_t(FfiConverterSigningProviderINSTANCE.handleMap.insert(val))
+}
+
+func (c FfiConverterSigningProvider) register() {
+	C.uniffi_moonproof_ffi_fn_init_callback_vtable_signingprovider(&UniffiVTableCallbackInterfaceSigningProviderINSTANCE)
+}
+
 // Opaque handle around an on-chain `StateValue` enum. Callers obtain
 // instances via [`field_at`] from a [`ContractStateHandle`].
 type StateValueHandleInterface interface {
@@ -13372,7 +16845,7 @@ func WalletProviderFromDelegate(delegate WalletProviderDelegate) (*WalletProvide
 		func(ffi C.uint64_t) *WalletProvider {
 			return FfiConverterWalletProviderINSTANCE.Lift(ffi)
 		},
-		C.uniffi_moonproof_ffi_fn_constructor_walletprovider_from_delegate(FfiConverterCallbackInterfaceWalletProviderDelegateINSTANCE.Lower(delegate)),
+		C.uniffi_moonproof_ffi_fn_constructor_walletprovider_from_delegate(FfiConverterWalletProviderDelegateINSTANCE.Lower(delegate)),
 		// pollFn
 		func(handle C.uint64_t, continuation C.UniffiRustFutureContinuationCallback, data C.uint64_t) {
 			C.ffi_moonproof_ffi_rust_future_poll_u64(handle, continuation, data)
@@ -13490,6 +16963,404 @@ type FfiDestroyerWalletProvider struct{}
 
 func (_ FfiDestroyerWalletProvider) Destroy(value *WalletProvider) {
 	value.Destroy()
+}
+
+// Balances a proven, not-yet-sealed transaction (attaches dust /
+// zswap fee coins) and exposes the caller's Zswap public keys. The
+// host receives an opaque [`ProvenTx`] handle and returns an opaque
+// [`FinalizedTx`] handle.
+type WalletProviderDelegate interface {
+	BalanceTx(proven *ProvenTx, ttlMs *int64) (*FinalizedTx, error)
+	CoinPublicKey() (CoinPublicKey, error)
+	EncryptionPublicKey() (EncPublicKey, error)
+}
+
+// Balances a proven, not-yet-sealed transaction (attaches dust /
+// zswap fee coins) and exposes the caller's Zswap public keys. The
+// host receives an opaque [`ProvenTx`] handle and returns an opaque
+// [`FinalizedTx`] handle.
+type WalletProviderDelegateImpl struct {
+	ffiObject FfiObject
+}
+
+func (_self *WalletProviderDelegateImpl) BalanceTx(proven *ProvenTx, ttlMs *int64) (*FinalizedTx, error) {
+	_pointer := _self.ffiObject.incrementPointer("WalletProviderDelegate")
+	defer _self.ffiObject.decrementPointer()
+	res, err := uniffiRustCallAsync[*RuntimeError](
+		FfiConverterRuntimeErrorINSTANCE,
+		// completeFn
+		func(handle C.uint64_t, status *C.RustCallStatus) C.uint64_t {
+			res := C.ffi_moonproof_ffi_rust_future_complete_u64(handle, status)
+			return res
+		},
+		// liftFn
+		func(ffi C.uint64_t) *FinalizedTx {
+			return FfiConverterFinalizedTxINSTANCE.Lift(ffi)
+		},
+		C.uniffi_moonproof_ffi_fn_method_walletproviderdelegate_balance_tx(
+			_pointer, FfiConverterProvenTxINSTANCE.Lower(proven), FfiConverterOptionalInt64INSTANCE.Lower(ttlMs)),
+		// pollFn
+		func(handle C.uint64_t, continuation C.UniffiRustFutureContinuationCallback, data C.uint64_t) {
+			C.ffi_moonproof_ffi_rust_future_poll_u64(handle, continuation, data)
+		},
+		// freeFn
+		func(handle C.uint64_t) {
+			C.ffi_moonproof_ffi_rust_future_free_u64(handle)
+		},
+	)
+
+	if err == nil {
+		return res, nil
+	}
+
+	return res, err
+}
+
+func (_self *WalletProviderDelegateImpl) CoinPublicKey() (CoinPublicKey, error) {
+	_pointer := _self.ffiObject.incrementPointer("WalletProviderDelegate")
+	defer _self.ffiObject.decrementPointer()
+	res, err := uniffiRustCallAsync[*RuntimeError](
+		FfiConverterRuntimeErrorINSTANCE,
+		// completeFn
+		func(handle C.uint64_t, status *C.RustCallStatus) RustBufferI {
+			res := C.ffi_moonproof_ffi_rust_future_complete_rust_buffer(handle, status)
+			return GoRustBuffer{
+				inner: res,
+			}
+		},
+		// liftFn
+		func(ffi RustBufferI) CoinPublicKey {
+			return FfiConverterCoinPublicKeyINSTANCE.Lift(ffi)
+		},
+		C.uniffi_moonproof_ffi_fn_method_walletproviderdelegate_coin_public_key(
+			_pointer),
+		// pollFn
+		func(handle C.uint64_t, continuation C.UniffiRustFutureContinuationCallback, data C.uint64_t) {
+			C.ffi_moonproof_ffi_rust_future_poll_rust_buffer(handle, continuation, data)
+		},
+		// freeFn
+		func(handle C.uint64_t) {
+			C.ffi_moonproof_ffi_rust_future_free_rust_buffer(handle)
+		},
+	)
+
+	if err == nil {
+		return res, nil
+	}
+
+	return res, err
+}
+
+func (_self *WalletProviderDelegateImpl) EncryptionPublicKey() (EncPublicKey, error) {
+	_pointer := _self.ffiObject.incrementPointer("WalletProviderDelegate")
+	defer _self.ffiObject.decrementPointer()
+	res, err := uniffiRustCallAsync[*RuntimeError](
+		FfiConverterRuntimeErrorINSTANCE,
+		// completeFn
+		func(handle C.uint64_t, status *C.RustCallStatus) RustBufferI {
+			res := C.ffi_moonproof_ffi_rust_future_complete_rust_buffer(handle, status)
+			return GoRustBuffer{
+				inner: res,
+			}
+		},
+		// liftFn
+		func(ffi RustBufferI) EncPublicKey {
+			return FfiConverterEncPublicKeyINSTANCE.Lift(ffi)
+		},
+		C.uniffi_moonproof_ffi_fn_method_walletproviderdelegate_encryption_public_key(
+			_pointer),
+		// pollFn
+		func(handle C.uint64_t, continuation C.UniffiRustFutureContinuationCallback, data C.uint64_t) {
+			C.ffi_moonproof_ffi_rust_future_poll_rust_buffer(handle, continuation, data)
+		},
+		// freeFn
+		func(handle C.uint64_t) {
+			C.ffi_moonproof_ffi_rust_future_free_rust_buffer(handle)
+		},
+	)
+
+	if err == nil {
+		return res, nil
+	}
+
+	return res, err
+}
+func (object *WalletProviderDelegateImpl) Destroy() {
+	runtime.SetFinalizer(object, nil)
+	object.ffiObject.destroy()
+}
+
+type FfiConverterWalletProviderDelegate struct {
+	handleMap *concurrentHandleMap[WalletProviderDelegate]
+}
+
+var FfiConverterWalletProviderDelegateINSTANCE = FfiConverterWalletProviderDelegate{
+	handleMap: newConcurrentHandleMap[WalletProviderDelegate](),
+}
+
+func (c FfiConverterWalletProviderDelegate) Lift(handle C.uint64_t) WalletProviderDelegate {
+	if uint64(handle)&1 == 0 {
+		// Rust-generated handle (even), construct a new object wrapping the handle
+		result := &WalletProviderDelegateImpl{
+			newFfiObject(
+				handle,
+				func(handle C.uint64_t, status *C.RustCallStatus) C.uint64_t {
+					return C.uniffi_moonproof_ffi_fn_clone_walletproviderdelegate(handle, status)
+				},
+				func(handle C.uint64_t, status *C.RustCallStatus) {
+					C.uniffi_moonproof_ffi_fn_free_walletproviderdelegate(handle, status)
+				},
+			),
+		}
+		runtime.SetFinalizer(result, (*WalletProviderDelegateImpl).Destroy)
+		return result
+	} else {
+		// Go-generated handle (odd), retrieve from the handle map
+		val, ok := c.handleMap.tryGet(uint64(handle))
+		if !ok {
+			panic(fmt.Errorf("no callback in handle map: %d", handle))
+		}
+		c.handleMap.remove(uint64(handle))
+		return val
+	}
+}
+
+func (c FfiConverterWalletProviderDelegate) Read(reader io.Reader) WalletProviderDelegate {
+	return c.Lift(C.uint64_t(readUint64(reader)))
+}
+
+func (c FfiConverterWalletProviderDelegate) Lower(value WalletProviderDelegate) C.uint64_t {
+	// TODO: this is bad - all synchronization from ObjectRuntime.go is discarded here,
+	// because the handle will be decremented immediately after this function returns,
+	// and someone will be left holding onto a non-locked handle.
+	if val, ok := value.(*WalletProviderDelegateImpl); ok {
+		// Rust-backed object, clone the handle
+		handle := val.ffiObject.incrementPointer("WalletProviderDelegate")
+		defer val.ffiObject.decrementPointer()
+		return handle
+	} else {
+		// Go-backed object, insert into handle map
+		return C.uint64_t(c.handleMap.insert(value))
+	}
+}
+
+func (c FfiConverterWalletProviderDelegate) Write(writer io.Writer, value WalletProviderDelegate) {
+	writeUint64(writer, uint64(c.Lower(value)))
+}
+
+func LiftFromExternalWalletProviderDelegate(handle uint64) WalletProviderDelegate {
+	return FfiConverterWalletProviderDelegateINSTANCE.Lift(C.uint64_t(handle))
+}
+
+func LowerToExternalWalletProviderDelegate(value WalletProviderDelegate) uint64 {
+	return uint64(FfiConverterWalletProviderDelegateINSTANCE.Lower(value))
+}
+
+type FfiDestroyerWalletProviderDelegate struct{}
+
+func (_ FfiDestroyerWalletProviderDelegate) Destroy(value WalletProviderDelegate) {
+	if val, ok := value.(*WalletProviderDelegateImpl); ok {
+		val.Destroy()
+	}
+}
+
+//export moonproof_ffi_providers_cgo_dispatchCallbackInterfaceWalletProviderDelegateMethod0
+func moonproof_ffi_providers_cgo_dispatchCallbackInterfaceWalletProviderDelegateMethod0(uniffiHandle C.uint64_t, proven C.uint64_t, ttlMs C.RustBuffer, uniffiFutureCallback C.UniffiForeignFutureCompleteU64, uniffiCallbackData C.uint64_t, uniffiOutDroppedCallback *C.UniffiForeignFutureDroppedCallbackStruct) {
+	handle := uint64(uniffiHandle)
+	uniffiObj, ok := FfiConverterWalletProviderDelegateINSTANCE.handleMap.tryGet(handle)
+	if !ok {
+		panic(fmt.Errorf("no callback in handle map: %d", handle))
+	}
+
+	result := make(chan C.UniffiForeignFutureResultU64, 1)
+	cancel := make(chan struct{}, 1)
+	guardHandle := cgo.NewHandle(cancel)
+	*uniffiOutDroppedCallback = C.UniffiForeignFutureDroppedCallbackStruct{
+		handle: C.uint64_t(guardHandle),
+		free:   C.UniffiForeignFutureDroppedCallback(C.moonproof_uniffiFreeGorutine),
+	}
+
+	// Wait for compleation or cancel
+	go func() {
+		select {
+		case <-cancel:
+		case res := <-result:
+			C.call_UniffiForeignFutureCompleteU64(uniffiFutureCallback, uniffiCallbackData, res)
+		}
+	}()
+
+	// Eval callback asynchroniously
+	go func() {
+		asyncResult := &C.UniffiForeignFutureResultU64{}
+		uniffiOutReturn := &asyncResult.returnValue
+		callStatus := &asyncResult.callStatus
+		defer func() {
+			result <- *asyncResult
+		}()
+
+		res, err :=
+			uniffiObj.BalanceTx(
+				FfiConverterProvenTxINSTANCE.Lift(proven),
+				FfiConverterOptionalInt64INSTANCE.Lift(GoRustBuffer{
+					inner: ttlMs,
+				}),
+			)
+
+		if err != nil {
+			var actualError *RuntimeError
+			if errors.As(err, &actualError) {
+				*callStatus = C.RustCallStatus{
+					code:     C.int8_t(uniffiCallbackResultError),
+					errorBuf: FfiConverterRuntimeErrorINSTANCE.Lower(actualError),
+				}
+			} else {
+				*callStatus = C.RustCallStatus{
+					code: C.int8_t(uniffiCallbackUnexpectedResultError),
+				}
+			}
+			return
+		}
+
+		*uniffiOutReturn = FfiConverterFinalizedTxINSTANCE.Lower(res)
+	}()
+}
+
+//export moonproof_ffi_providers_cgo_dispatchCallbackInterfaceWalletProviderDelegateMethod1
+func moonproof_ffi_providers_cgo_dispatchCallbackInterfaceWalletProviderDelegateMethod1(uniffiHandle C.uint64_t, uniffiFutureCallback C.UniffiForeignFutureCompleteRustBuffer, uniffiCallbackData C.uint64_t, uniffiOutDroppedCallback *C.UniffiForeignFutureDroppedCallbackStruct) {
+	handle := uint64(uniffiHandle)
+	uniffiObj, ok := FfiConverterWalletProviderDelegateINSTANCE.handleMap.tryGet(handle)
+	if !ok {
+		panic(fmt.Errorf("no callback in handle map: %d", handle))
+	}
+
+	result := make(chan C.UniffiForeignFutureResultRustBuffer, 1)
+	cancel := make(chan struct{}, 1)
+	guardHandle := cgo.NewHandle(cancel)
+	*uniffiOutDroppedCallback = C.UniffiForeignFutureDroppedCallbackStruct{
+		handle: C.uint64_t(guardHandle),
+		free:   C.UniffiForeignFutureDroppedCallback(C.moonproof_uniffiFreeGorutine),
+	}
+
+	// Wait for compleation or cancel
+	go func() {
+		select {
+		case <-cancel:
+		case res := <-result:
+			C.call_UniffiForeignFutureCompleteRustBuffer(uniffiFutureCallback, uniffiCallbackData, res)
+		}
+	}()
+
+	// Eval callback asynchroniously
+	go func() {
+		asyncResult := &C.UniffiForeignFutureResultRustBuffer{}
+		uniffiOutReturn := &asyncResult.returnValue
+		callStatus := &asyncResult.callStatus
+		defer func() {
+			result <- *asyncResult
+		}()
+
+		res, err :=
+			uniffiObj.CoinPublicKey()
+
+		if err != nil {
+			var actualError *RuntimeError
+			if errors.As(err, &actualError) {
+				*callStatus = C.RustCallStatus{
+					code:     C.int8_t(uniffiCallbackResultError),
+					errorBuf: FfiConverterRuntimeErrorINSTANCE.Lower(actualError),
+				}
+			} else {
+				*callStatus = C.RustCallStatus{
+					code: C.int8_t(uniffiCallbackUnexpectedResultError),
+				}
+			}
+			return
+		}
+
+		*uniffiOutReturn = FfiConverterCoinPublicKeyINSTANCE.Lower(res)
+	}()
+}
+
+//export moonproof_ffi_providers_cgo_dispatchCallbackInterfaceWalletProviderDelegateMethod2
+func moonproof_ffi_providers_cgo_dispatchCallbackInterfaceWalletProviderDelegateMethod2(uniffiHandle C.uint64_t, uniffiFutureCallback C.UniffiForeignFutureCompleteRustBuffer, uniffiCallbackData C.uint64_t, uniffiOutDroppedCallback *C.UniffiForeignFutureDroppedCallbackStruct) {
+	handle := uint64(uniffiHandle)
+	uniffiObj, ok := FfiConverterWalletProviderDelegateINSTANCE.handleMap.tryGet(handle)
+	if !ok {
+		panic(fmt.Errorf("no callback in handle map: %d", handle))
+	}
+
+	result := make(chan C.UniffiForeignFutureResultRustBuffer, 1)
+	cancel := make(chan struct{}, 1)
+	guardHandle := cgo.NewHandle(cancel)
+	*uniffiOutDroppedCallback = C.UniffiForeignFutureDroppedCallbackStruct{
+		handle: C.uint64_t(guardHandle),
+		free:   C.UniffiForeignFutureDroppedCallback(C.moonproof_uniffiFreeGorutine),
+	}
+
+	// Wait for compleation or cancel
+	go func() {
+		select {
+		case <-cancel:
+		case res := <-result:
+			C.call_UniffiForeignFutureCompleteRustBuffer(uniffiFutureCallback, uniffiCallbackData, res)
+		}
+	}()
+
+	// Eval callback asynchroniously
+	go func() {
+		asyncResult := &C.UniffiForeignFutureResultRustBuffer{}
+		uniffiOutReturn := &asyncResult.returnValue
+		callStatus := &asyncResult.callStatus
+		defer func() {
+			result <- *asyncResult
+		}()
+
+		res, err :=
+			uniffiObj.EncryptionPublicKey()
+
+		if err != nil {
+			var actualError *RuntimeError
+			if errors.As(err, &actualError) {
+				*callStatus = C.RustCallStatus{
+					code:     C.int8_t(uniffiCallbackResultError),
+					errorBuf: FfiConverterRuntimeErrorINSTANCE.Lower(actualError),
+				}
+			} else {
+				*callStatus = C.RustCallStatus{
+					code: C.int8_t(uniffiCallbackUnexpectedResultError),
+				}
+			}
+			return
+		}
+
+		*uniffiOutReturn = FfiConverterEncPublicKeyINSTANCE.Lower(res)
+	}()
+}
+
+var UniffiVTableCallbackInterfaceWalletProviderDelegateINSTANCE = C.UniffiVTableCallbackInterfaceWalletProviderDelegate{
+	uniffiFree:          (C.UniffiCallbackInterfaceFree)(C.moonproof_ffi_providers_cgo_dispatchCallbackInterfaceWalletProviderDelegateFree),
+	uniffiClone:         (C.UniffiCallbackInterfaceClone)(C.moonproof_ffi_providers_cgo_dispatchCallbackInterfaceWalletProviderDelegateClone),
+	balanceTx:           (C.UniffiCallbackInterfaceWalletProviderDelegateMethod0)(C.moonproof_ffi_providers_cgo_dispatchCallbackInterfaceWalletProviderDelegateMethod0),
+	coinPublicKey:       (C.UniffiCallbackInterfaceWalletProviderDelegateMethod1)(C.moonproof_ffi_providers_cgo_dispatchCallbackInterfaceWalletProviderDelegateMethod1),
+	encryptionPublicKey: (C.UniffiCallbackInterfaceWalletProviderDelegateMethod2)(C.moonproof_ffi_providers_cgo_dispatchCallbackInterfaceWalletProviderDelegateMethod2),
+}
+
+//export moonproof_ffi_providers_cgo_dispatchCallbackInterfaceWalletProviderDelegateFree
+func moonproof_ffi_providers_cgo_dispatchCallbackInterfaceWalletProviderDelegateFree(handle C.uint64_t) {
+	FfiConverterWalletProviderDelegateINSTANCE.handleMap.remove(uint64(handle))
+}
+
+//export moonproof_ffi_providers_cgo_dispatchCallbackInterfaceWalletProviderDelegateClone
+func moonproof_ffi_providers_cgo_dispatchCallbackInterfaceWalletProviderDelegateClone(handle C.uint64_t) C.uint64_t {
+	val, ok := FfiConverterWalletProviderDelegateINSTANCE.handleMap.tryGet(uint64(handle))
+	if !ok {
+		panic(fmt.Errorf("no callback in handle map: %d", handle))
+	}
+	return C.uint64_t(FfiConverterWalletProviderDelegateINSTANCE.handleMap.insert(val))
+}
+
+func (c FfiConverterWalletProviderDelegate) register() {
+	C.uniffi_moonproof_ffi_fn_init_callback_vtable_walletproviderdelegate(&UniffiVTableCallbackInterfaceWalletProviderDelegateINSTANCE)
 }
 
 // Opaque BIP32-compatible seed. Bytes zeroize on drop.
@@ -13711,54 +17582,6 @@ func (_ FfiDestroyerWitnesses) Destroy(value Witnesses) {
 	}
 }
 
-type uniffiCallbackResult C.int8_t
-
-const (
-	uniffiIdxCallbackFree               uniffiCallbackResult = 0
-	uniffiCallbackResultSuccess         uniffiCallbackResult = 0
-	uniffiCallbackResultError           uniffiCallbackResult = 1
-	uniffiCallbackUnexpectedResultError uniffiCallbackResult = 2
-	uniffiCallbackCancelled             uniffiCallbackResult = 3
-)
-
-type concurrentHandleMap[T any] struct {
-	handles       map[uint64]T
-	currentHandle uint64
-	lock          sync.RWMutex
-}
-
-func newConcurrentHandleMap[T any]() *concurrentHandleMap[T] {
-	return &concurrentHandleMap[T]{
-		handles:       map[uint64]T{},
-		currentHandle: 1,
-	}
-}
-
-func (cm *concurrentHandleMap[T]) insert(obj T) uint64 {
-	cm.lock.Lock()
-	defer cm.lock.Unlock()
-
-	handle := cm.currentHandle
-	cm.currentHandle = cm.currentHandle + 2
-	cm.handles[handle] = obj
-	return handle
-}
-
-func (cm *concurrentHandleMap[T]) remove(handle uint64) {
-	cm.lock.Lock()
-	defer cm.lock.Unlock()
-
-	delete(cm.handles, handle)
-}
-
-func (cm *concurrentHandleMap[T]) tryGet(handle uint64) (T, bool) {
-	cm.lock.RLock()
-	defer cm.lock.RUnlock()
-
-	val, ok := cm.handles[handle]
-	return val, ok
-}
-
 //export moonproof_ffi_witnesses_cgo_dispatchCallbackInterfaceWitnessesMethod0
 func moonproof_ffi_witnesses_cgo_dispatchCallbackInterfaceWitnessesMethod0(uniffiHandle C.uint64_t, witnessName C.RustBuffer, args C.RustBuffer, privateState C.RustBuffer, uniffiOutReturn *C.RustBuffer, callStatus *C.RustCallStatus) {
 	handle := uint64(uniffiHandle)
@@ -13848,7 +17671,7 @@ func ZkConfigProviderFilesystem(root string) *ZkConfigProvider {
 // Wrap a host-implemented [`ZkConfigProviderDelegate`].
 func ZkConfigProviderFromDelegate(delegate ZkConfigProviderDelegate) *ZkConfigProvider {
 	return FfiConverterZkConfigProviderINSTANCE.Lift(rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint64_t {
-		return C.uniffi_moonproof_ffi_fn_constructor_zkconfigprovider_from_delegate(FfiConverterCallbackInterfaceZkConfigProviderDelegateINSTANCE.Lower(delegate), _uniffiStatus)
+		return C.uniffi_moonproof_ffi_fn_constructor_zkconfigprovider_from_delegate(FfiConverterZkConfigProviderDelegateINSTANCE.Lower(delegate), _uniffiStatus)
 	}))
 }
 
@@ -13918,6 +17741,508 @@ type FfiDestroyerZkConfigProvider struct{}
 
 func (_ FfiDestroyerZkConfigProvider) Destroy(value *ZkConfigProvider) {
 	value.Destroy()
+}
+
+// Retrieves the ZK artifacts (`zkir`, prover key, verifier key) for
+// a given circuit id. Hosts implement against any storage they
+// like (filesystem, embedded resources, HTTP, etc.).
+type ZkConfigProviderDelegate interface {
+	GetZkir(circuitId CircuitId) (Zkir, error)
+	GetProverKey(circuitId CircuitId) (ProverKey, error)
+	GetVerifierKey(circuitId CircuitId) (VerifierKey, error)
+	Get(circuitId CircuitId) (ZkConfig, error)
+}
+
+// Retrieves the ZK artifacts (`zkir`, prover key, verifier key) for
+// a given circuit id. Hosts implement against any storage they
+// like (filesystem, embedded resources, HTTP, etc.).
+type ZkConfigProviderDelegateImpl struct {
+	ffiObject FfiObject
+}
+
+func (_self *ZkConfigProviderDelegateImpl) GetZkir(circuitId CircuitId) (Zkir, error) {
+	_pointer := _self.ffiObject.incrementPointer("ZkConfigProviderDelegate")
+	defer _self.ffiObject.decrementPointer()
+	res, err := uniffiRustCallAsync[*RuntimeError](
+		FfiConverterRuntimeErrorINSTANCE,
+		// completeFn
+		func(handle C.uint64_t, status *C.RustCallStatus) RustBufferI {
+			res := C.ffi_moonproof_ffi_rust_future_complete_rust_buffer(handle, status)
+			return GoRustBuffer{
+				inner: res,
+			}
+		},
+		// liftFn
+		func(ffi RustBufferI) Zkir {
+			return FfiConverterZkirINSTANCE.Lift(ffi)
+		},
+		C.uniffi_moonproof_ffi_fn_method_zkconfigproviderdelegate_get_zkir(
+			_pointer, FfiConverterCircuitIdINSTANCE.Lower(circuitId)),
+		// pollFn
+		func(handle C.uint64_t, continuation C.UniffiRustFutureContinuationCallback, data C.uint64_t) {
+			C.ffi_moonproof_ffi_rust_future_poll_rust_buffer(handle, continuation, data)
+		},
+		// freeFn
+		func(handle C.uint64_t) {
+			C.ffi_moonproof_ffi_rust_future_free_rust_buffer(handle)
+		},
+	)
+
+	if err == nil {
+		return res, nil
+	}
+
+	return res, err
+}
+
+func (_self *ZkConfigProviderDelegateImpl) GetProverKey(circuitId CircuitId) (ProverKey, error) {
+	_pointer := _self.ffiObject.incrementPointer("ZkConfigProviderDelegate")
+	defer _self.ffiObject.decrementPointer()
+	res, err := uniffiRustCallAsync[*RuntimeError](
+		FfiConverterRuntimeErrorINSTANCE,
+		// completeFn
+		func(handle C.uint64_t, status *C.RustCallStatus) RustBufferI {
+			res := C.ffi_moonproof_ffi_rust_future_complete_rust_buffer(handle, status)
+			return GoRustBuffer{
+				inner: res,
+			}
+		},
+		// liftFn
+		func(ffi RustBufferI) ProverKey {
+			return FfiConverterProverKeyINSTANCE.Lift(ffi)
+		},
+		C.uniffi_moonproof_ffi_fn_method_zkconfigproviderdelegate_get_prover_key(
+			_pointer, FfiConverterCircuitIdINSTANCE.Lower(circuitId)),
+		// pollFn
+		func(handle C.uint64_t, continuation C.UniffiRustFutureContinuationCallback, data C.uint64_t) {
+			C.ffi_moonproof_ffi_rust_future_poll_rust_buffer(handle, continuation, data)
+		},
+		// freeFn
+		func(handle C.uint64_t) {
+			C.ffi_moonproof_ffi_rust_future_free_rust_buffer(handle)
+		},
+	)
+
+	if err == nil {
+		return res, nil
+	}
+
+	return res, err
+}
+
+func (_self *ZkConfigProviderDelegateImpl) GetVerifierKey(circuitId CircuitId) (VerifierKey, error) {
+	_pointer := _self.ffiObject.incrementPointer("ZkConfigProviderDelegate")
+	defer _self.ffiObject.decrementPointer()
+	res, err := uniffiRustCallAsync[*RuntimeError](
+		FfiConverterRuntimeErrorINSTANCE,
+		// completeFn
+		func(handle C.uint64_t, status *C.RustCallStatus) RustBufferI {
+			res := C.ffi_moonproof_ffi_rust_future_complete_rust_buffer(handle, status)
+			return GoRustBuffer{
+				inner: res,
+			}
+		},
+		// liftFn
+		func(ffi RustBufferI) VerifierKey {
+			return FfiConverterVerifierKeyINSTANCE.Lift(ffi)
+		},
+		C.uniffi_moonproof_ffi_fn_method_zkconfigproviderdelegate_get_verifier_key(
+			_pointer, FfiConverterCircuitIdINSTANCE.Lower(circuitId)),
+		// pollFn
+		func(handle C.uint64_t, continuation C.UniffiRustFutureContinuationCallback, data C.uint64_t) {
+			C.ffi_moonproof_ffi_rust_future_poll_rust_buffer(handle, continuation, data)
+		},
+		// freeFn
+		func(handle C.uint64_t) {
+			C.ffi_moonproof_ffi_rust_future_free_rust_buffer(handle)
+		},
+	)
+
+	if err == nil {
+		return res, nil
+	}
+
+	return res, err
+}
+
+func (_self *ZkConfigProviderDelegateImpl) Get(circuitId CircuitId) (ZkConfig, error) {
+	_pointer := _self.ffiObject.incrementPointer("ZkConfigProviderDelegate")
+	defer _self.ffiObject.decrementPointer()
+	res, err := uniffiRustCallAsync[*RuntimeError](
+		FfiConverterRuntimeErrorINSTANCE,
+		// completeFn
+		func(handle C.uint64_t, status *C.RustCallStatus) RustBufferI {
+			res := C.ffi_moonproof_ffi_rust_future_complete_rust_buffer(handle, status)
+			return GoRustBuffer{
+				inner: res,
+			}
+		},
+		// liftFn
+		func(ffi RustBufferI) ZkConfig {
+			return FfiConverterZkConfigINSTANCE.Lift(ffi)
+		},
+		C.uniffi_moonproof_ffi_fn_method_zkconfigproviderdelegate_get(
+			_pointer, FfiConverterCircuitIdINSTANCE.Lower(circuitId)),
+		// pollFn
+		func(handle C.uint64_t, continuation C.UniffiRustFutureContinuationCallback, data C.uint64_t) {
+			C.ffi_moonproof_ffi_rust_future_poll_rust_buffer(handle, continuation, data)
+		},
+		// freeFn
+		func(handle C.uint64_t) {
+			C.ffi_moonproof_ffi_rust_future_free_rust_buffer(handle)
+		},
+	)
+
+	if err == nil {
+		return res, nil
+	}
+
+	return res, err
+}
+func (object *ZkConfigProviderDelegateImpl) Destroy() {
+	runtime.SetFinalizer(object, nil)
+	object.ffiObject.destroy()
+}
+
+type FfiConverterZkConfigProviderDelegate struct {
+	handleMap *concurrentHandleMap[ZkConfigProviderDelegate]
+}
+
+var FfiConverterZkConfigProviderDelegateINSTANCE = FfiConverterZkConfigProviderDelegate{
+	handleMap: newConcurrentHandleMap[ZkConfigProviderDelegate](),
+}
+
+func (c FfiConverterZkConfigProviderDelegate) Lift(handle C.uint64_t) ZkConfigProviderDelegate {
+	if uint64(handle)&1 == 0 {
+		// Rust-generated handle (even), construct a new object wrapping the handle
+		result := &ZkConfigProviderDelegateImpl{
+			newFfiObject(
+				handle,
+				func(handle C.uint64_t, status *C.RustCallStatus) C.uint64_t {
+					return C.uniffi_moonproof_ffi_fn_clone_zkconfigproviderdelegate(handle, status)
+				},
+				func(handle C.uint64_t, status *C.RustCallStatus) {
+					C.uniffi_moonproof_ffi_fn_free_zkconfigproviderdelegate(handle, status)
+				},
+			),
+		}
+		runtime.SetFinalizer(result, (*ZkConfigProviderDelegateImpl).Destroy)
+		return result
+	} else {
+		// Go-generated handle (odd), retrieve from the handle map
+		val, ok := c.handleMap.tryGet(uint64(handle))
+		if !ok {
+			panic(fmt.Errorf("no callback in handle map: %d", handle))
+		}
+		c.handleMap.remove(uint64(handle))
+		return val
+	}
+}
+
+func (c FfiConverterZkConfigProviderDelegate) Read(reader io.Reader) ZkConfigProviderDelegate {
+	return c.Lift(C.uint64_t(readUint64(reader)))
+}
+
+func (c FfiConverterZkConfigProviderDelegate) Lower(value ZkConfigProviderDelegate) C.uint64_t {
+	// TODO: this is bad - all synchronization from ObjectRuntime.go is discarded here,
+	// because the handle will be decremented immediately after this function returns,
+	// and someone will be left holding onto a non-locked handle.
+	if val, ok := value.(*ZkConfigProviderDelegateImpl); ok {
+		// Rust-backed object, clone the handle
+		handle := val.ffiObject.incrementPointer("ZkConfigProviderDelegate")
+		defer val.ffiObject.decrementPointer()
+		return handle
+	} else {
+		// Go-backed object, insert into handle map
+		return C.uint64_t(c.handleMap.insert(value))
+	}
+}
+
+func (c FfiConverterZkConfigProviderDelegate) Write(writer io.Writer, value ZkConfigProviderDelegate) {
+	writeUint64(writer, uint64(c.Lower(value)))
+}
+
+func LiftFromExternalZkConfigProviderDelegate(handle uint64) ZkConfigProviderDelegate {
+	return FfiConverterZkConfigProviderDelegateINSTANCE.Lift(C.uint64_t(handle))
+}
+
+func LowerToExternalZkConfigProviderDelegate(value ZkConfigProviderDelegate) uint64 {
+	return uint64(FfiConverterZkConfigProviderDelegateINSTANCE.Lower(value))
+}
+
+type FfiDestroyerZkConfigProviderDelegate struct{}
+
+func (_ FfiDestroyerZkConfigProviderDelegate) Destroy(value ZkConfigProviderDelegate) {
+	if val, ok := value.(*ZkConfigProviderDelegateImpl); ok {
+		val.Destroy()
+	}
+}
+
+//export moonproof_ffi_providers_cgo_dispatchCallbackInterfaceZkConfigProviderDelegateMethod0
+func moonproof_ffi_providers_cgo_dispatchCallbackInterfaceZkConfigProviderDelegateMethod0(uniffiHandle C.uint64_t, circuitId C.RustBuffer, uniffiFutureCallback C.UniffiForeignFutureCompleteRustBuffer, uniffiCallbackData C.uint64_t, uniffiOutDroppedCallback *C.UniffiForeignFutureDroppedCallbackStruct) {
+	handle := uint64(uniffiHandle)
+	uniffiObj, ok := FfiConverterZkConfigProviderDelegateINSTANCE.handleMap.tryGet(handle)
+	if !ok {
+		panic(fmt.Errorf("no callback in handle map: %d", handle))
+	}
+
+	result := make(chan C.UniffiForeignFutureResultRustBuffer, 1)
+	cancel := make(chan struct{}, 1)
+	guardHandle := cgo.NewHandle(cancel)
+	*uniffiOutDroppedCallback = C.UniffiForeignFutureDroppedCallbackStruct{
+		handle: C.uint64_t(guardHandle),
+		free:   C.UniffiForeignFutureDroppedCallback(C.moonproof_uniffiFreeGorutine),
+	}
+
+	// Wait for compleation or cancel
+	go func() {
+		select {
+		case <-cancel:
+		case res := <-result:
+			C.call_UniffiForeignFutureCompleteRustBuffer(uniffiFutureCallback, uniffiCallbackData, res)
+		}
+	}()
+
+	// Eval callback asynchroniously
+	go func() {
+		asyncResult := &C.UniffiForeignFutureResultRustBuffer{}
+		uniffiOutReturn := &asyncResult.returnValue
+		callStatus := &asyncResult.callStatus
+		defer func() {
+			result <- *asyncResult
+		}()
+
+		res, err :=
+			uniffiObj.GetZkir(
+				FfiConverterCircuitIdINSTANCE.Lift(GoRustBuffer{
+					inner: circuitId,
+				}),
+			)
+
+		if err != nil {
+			var actualError *RuntimeError
+			if errors.As(err, &actualError) {
+				*callStatus = C.RustCallStatus{
+					code:     C.int8_t(uniffiCallbackResultError),
+					errorBuf: FfiConverterRuntimeErrorINSTANCE.Lower(actualError),
+				}
+			} else {
+				*callStatus = C.RustCallStatus{
+					code: C.int8_t(uniffiCallbackUnexpectedResultError),
+				}
+			}
+			return
+		}
+
+		*uniffiOutReturn = FfiConverterZkirINSTANCE.Lower(res)
+	}()
+}
+
+//export moonproof_ffi_providers_cgo_dispatchCallbackInterfaceZkConfigProviderDelegateMethod1
+func moonproof_ffi_providers_cgo_dispatchCallbackInterfaceZkConfigProviderDelegateMethod1(uniffiHandle C.uint64_t, circuitId C.RustBuffer, uniffiFutureCallback C.UniffiForeignFutureCompleteRustBuffer, uniffiCallbackData C.uint64_t, uniffiOutDroppedCallback *C.UniffiForeignFutureDroppedCallbackStruct) {
+	handle := uint64(uniffiHandle)
+	uniffiObj, ok := FfiConverterZkConfigProviderDelegateINSTANCE.handleMap.tryGet(handle)
+	if !ok {
+		panic(fmt.Errorf("no callback in handle map: %d", handle))
+	}
+
+	result := make(chan C.UniffiForeignFutureResultRustBuffer, 1)
+	cancel := make(chan struct{}, 1)
+	guardHandle := cgo.NewHandle(cancel)
+	*uniffiOutDroppedCallback = C.UniffiForeignFutureDroppedCallbackStruct{
+		handle: C.uint64_t(guardHandle),
+		free:   C.UniffiForeignFutureDroppedCallback(C.moonproof_uniffiFreeGorutine),
+	}
+
+	// Wait for compleation or cancel
+	go func() {
+		select {
+		case <-cancel:
+		case res := <-result:
+			C.call_UniffiForeignFutureCompleteRustBuffer(uniffiFutureCallback, uniffiCallbackData, res)
+		}
+	}()
+
+	// Eval callback asynchroniously
+	go func() {
+		asyncResult := &C.UniffiForeignFutureResultRustBuffer{}
+		uniffiOutReturn := &asyncResult.returnValue
+		callStatus := &asyncResult.callStatus
+		defer func() {
+			result <- *asyncResult
+		}()
+
+		res, err :=
+			uniffiObj.GetProverKey(
+				FfiConverterCircuitIdINSTANCE.Lift(GoRustBuffer{
+					inner: circuitId,
+				}),
+			)
+
+		if err != nil {
+			var actualError *RuntimeError
+			if errors.As(err, &actualError) {
+				*callStatus = C.RustCallStatus{
+					code:     C.int8_t(uniffiCallbackResultError),
+					errorBuf: FfiConverterRuntimeErrorINSTANCE.Lower(actualError),
+				}
+			} else {
+				*callStatus = C.RustCallStatus{
+					code: C.int8_t(uniffiCallbackUnexpectedResultError),
+				}
+			}
+			return
+		}
+
+		*uniffiOutReturn = FfiConverterProverKeyINSTANCE.Lower(res)
+	}()
+}
+
+//export moonproof_ffi_providers_cgo_dispatchCallbackInterfaceZkConfigProviderDelegateMethod2
+func moonproof_ffi_providers_cgo_dispatchCallbackInterfaceZkConfigProviderDelegateMethod2(uniffiHandle C.uint64_t, circuitId C.RustBuffer, uniffiFutureCallback C.UniffiForeignFutureCompleteRustBuffer, uniffiCallbackData C.uint64_t, uniffiOutDroppedCallback *C.UniffiForeignFutureDroppedCallbackStruct) {
+	handle := uint64(uniffiHandle)
+	uniffiObj, ok := FfiConverterZkConfigProviderDelegateINSTANCE.handleMap.tryGet(handle)
+	if !ok {
+		panic(fmt.Errorf("no callback in handle map: %d", handle))
+	}
+
+	result := make(chan C.UniffiForeignFutureResultRustBuffer, 1)
+	cancel := make(chan struct{}, 1)
+	guardHandle := cgo.NewHandle(cancel)
+	*uniffiOutDroppedCallback = C.UniffiForeignFutureDroppedCallbackStruct{
+		handle: C.uint64_t(guardHandle),
+		free:   C.UniffiForeignFutureDroppedCallback(C.moonproof_uniffiFreeGorutine),
+	}
+
+	// Wait for compleation or cancel
+	go func() {
+		select {
+		case <-cancel:
+		case res := <-result:
+			C.call_UniffiForeignFutureCompleteRustBuffer(uniffiFutureCallback, uniffiCallbackData, res)
+		}
+	}()
+
+	// Eval callback asynchroniously
+	go func() {
+		asyncResult := &C.UniffiForeignFutureResultRustBuffer{}
+		uniffiOutReturn := &asyncResult.returnValue
+		callStatus := &asyncResult.callStatus
+		defer func() {
+			result <- *asyncResult
+		}()
+
+		res, err :=
+			uniffiObj.GetVerifierKey(
+				FfiConverterCircuitIdINSTANCE.Lift(GoRustBuffer{
+					inner: circuitId,
+				}),
+			)
+
+		if err != nil {
+			var actualError *RuntimeError
+			if errors.As(err, &actualError) {
+				*callStatus = C.RustCallStatus{
+					code:     C.int8_t(uniffiCallbackResultError),
+					errorBuf: FfiConverterRuntimeErrorINSTANCE.Lower(actualError),
+				}
+			} else {
+				*callStatus = C.RustCallStatus{
+					code: C.int8_t(uniffiCallbackUnexpectedResultError),
+				}
+			}
+			return
+		}
+
+		*uniffiOutReturn = FfiConverterVerifierKeyINSTANCE.Lower(res)
+	}()
+}
+
+//export moonproof_ffi_providers_cgo_dispatchCallbackInterfaceZkConfigProviderDelegateMethod3
+func moonproof_ffi_providers_cgo_dispatchCallbackInterfaceZkConfigProviderDelegateMethod3(uniffiHandle C.uint64_t, circuitId C.RustBuffer, uniffiFutureCallback C.UniffiForeignFutureCompleteRustBuffer, uniffiCallbackData C.uint64_t, uniffiOutDroppedCallback *C.UniffiForeignFutureDroppedCallbackStruct) {
+	handle := uint64(uniffiHandle)
+	uniffiObj, ok := FfiConverterZkConfigProviderDelegateINSTANCE.handleMap.tryGet(handle)
+	if !ok {
+		panic(fmt.Errorf("no callback in handle map: %d", handle))
+	}
+
+	result := make(chan C.UniffiForeignFutureResultRustBuffer, 1)
+	cancel := make(chan struct{}, 1)
+	guardHandle := cgo.NewHandle(cancel)
+	*uniffiOutDroppedCallback = C.UniffiForeignFutureDroppedCallbackStruct{
+		handle: C.uint64_t(guardHandle),
+		free:   C.UniffiForeignFutureDroppedCallback(C.moonproof_uniffiFreeGorutine),
+	}
+
+	// Wait for compleation or cancel
+	go func() {
+		select {
+		case <-cancel:
+		case res := <-result:
+			C.call_UniffiForeignFutureCompleteRustBuffer(uniffiFutureCallback, uniffiCallbackData, res)
+		}
+	}()
+
+	// Eval callback asynchroniously
+	go func() {
+		asyncResult := &C.UniffiForeignFutureResultRustBuffer{}
+		uniffiOutReturn := &asyncResult.returnValue
+		callStatus := &asyncResult.callStatus
+		defer func() {
+			result <- *asyncResult
+		}()
+
+		res, err :=
+			uniffiObj.Get(
+				FfiConverterCircuitIdINSTANCE.Lift(GoRustBuffer{
+					inner: circuitId,
+				}),
+			)
+
+		if err != nil {
+			var actualError *RuntimeError
+			if errors.As(err, &actualError) {
+				*callStatus = C.RustCallStatus{
+					code:     C.int8_t(uniffiCallbackResultError),
+					errorBuf: FfiConverterRuntimeErrorINSTANCE.Lower(actualError),
+				}
+			} else {
+				*callStatus = C.RustCallStatus{
+					code: C.int8_t(uniffiCallbackUnexpectedResultError),
+				}
+			}
+			return
+		}
+
+		*uniffiOutReturn = FfiConverterZkConfigINSTANCE.Lower(res)
+	}()
+}
+
+var UniffiVTableCallbackInterfaceZkConfigProviderDelegateINSTANCE = C.UniffiVTableCallbackInterfaceZkConfigProviderDelegate{
+	uniffiFree:     (C.UniffiCallbackInterfaceFree)(C.moonproof_ffi_providers_cgo_dispatchCallbackInterfaceZkConfigProviderDelegateFree),
+	uniffiClone:    (C.UniffiCallbackInterfaceClone)(C.moonproof_ffi_providers_cgo_dispatchCallbackInterfaceZkConfigProviderDelegateClone),
+	getZkir:        (C.UniffiCallbackInterfaceZkConfigProviderDelegateMethod0)(C.moonproof_ffi_providers_cgo_dispatchCallbackInterfaceZkConfigProviderDelegateMethod0),
+	getProverKey:   (C.UniffiCallbackInterfaceZkConfigProviderDelegateMethod1)(C.moonproof_ffi_providers_cgo_dispatchCallbackInterfaceZkConfigProviderDelegateMethod1),
+	getVerifierKey: (C.UniffiCallbackInterfaceZkConfigProviderDelegateMethod2)(C.moonproof_ffi_providers_cgo_dispatchCallbackInterfaceZkConfigProviderDelegateMethod2),
+	get:            (C.UniffiCallbackInterfaceZkConfigProviderDelegateMethod3)(C.moonproof_ffi_providers_cgo_dispatchCallbackInterfaceZkConfigProviderDelegateMethod3),
+}
+
+//export moonproof_ffi_providers_cgo_dispatchCallbackInterfaceZkConfigProviderDelegateFree
+func moonproof_ffi_providers_cgo_dispatchCallbackInterfaceZkConfigProviderDelegateFree(handle C.uint64_t) {
+	FfiConverterZkConfigProviderDelegateINSTANCE.handleMap.remove(uint64(handle))
+}
+
+//export moonproof_ffi_providers_cgo_dispatchCallbackInterfaceZkConfigProviderDelegateClone
+func moonproof_ffi_providers_cgo_dispatchCallbackInterfaceZkConfigProviderDelegateClone(handle C.uint64_t) C.uint64_t {
+	val, ok := FfiConverterZkConfigProviderDelegateINSTANCE.handleMap.tryGet(uint64(handle))
+	if !ok {
+		panic(fmt.Errorf("no callback in handle map: %d", handle))
+	}
+	return C.uint64_t(FfiConverterZkConfigProviderDelegateINSTANCE.handleMap.insert(val))
+}
+
+func (c FfiConverterZkConfigProviderDelegate) register() {
+	C.uniffi_moonproof_ffi_fn_init_callback_vtable_zkconfigproviderdelegate(&UniffiVTableCallbackInterfaceZkConfigProviderDelegateINSTANCE)
 }
 
 // Stream of zswap ledger events.
@@ -17413,13 +21738,13 @@ func (_ FfiDestroyerFindDeployedContractOptions) Destroy(value FindDeployedContr
 }
 
 type FirstValidEpoch struct {
-	IdKey           string
-	FirstValidEpoch int64
+	IdKey string
+	Epoch int64
 }
 
 func (r *FirstValidEpoch) Destroy() {
 	FfiDestroyerString{}.Destroy(r.IdKey)
-	FfiDestroyerInt64{}.Destroy(r.FirstValidEpoch)
+	FfiDestroyerInt64{}.Destroy(r.Epoch)
 }
 
 type FfiConverterFirstValidEpoch struct{}
@@ -17447,7 +21772,7 @@ func (c FfiConverterFirstValidEpoch) LowerExternal(value FirstValidEpoch) Extern
 
 func (c FfiConverterFirstValidEpoch) Write(writer io.Writer, value FirstValidEpoch) {
 	FfiConverterStringINSTANCE.Write(writer, value.IdKey)
-	FfiConverterInt64INSTANCE.Write(writer, value.FirstValidEpoch)
+	FfiConverterInt64INSTANCE.Write(writer, value.Epoch)
 }
 
 type FfiDestroyerFirstValidEpoch struct{}
@@ -20244,7 +24569,7 @@ type StakeShare struct {
 	LiveSaturation *float64
 	DeclaredPledge *string
 	LivePledge     *string
-	StakeShare     *float64
+	Share          *float64
 }
 
 func (r *StakeShare) Destroy() {
@@ -20259,7 +24584,7 @@ func (r *StakeShare) Destroy() {
 	FfiDestroyerOptionalFloat64{}.Destroy(r.LiveSaturation)
 	FfiDestroyerOptionalString{}.Destroy(r.DeclaredPledge)
 	FfiDestroyerOptionalString{}.Destroy(r.LivePledge)
-	FfiDestroyerOptionalFloat64{}.Destroy(r.StakeShare)
+	FfiDestroyerOptionalFloat64{}.Destroy(r.Share)
 }
 
 type FfiConverterStakeShare struct{}
@@ -20307,7 +24632,7 @@ func (c FfiConverterStakeShare) Write(writer io.Writer, value StakeShare) {
 	FfiConverterOptionalFloat64INSTANCE.Write(writer, value.LiveSaturation)
 	FfiConverterOptionalStringINSTANCE.Write(writer, value.DeclaredPledge)
 	FfiConverterOptionalStringINSTANCE.Write(writer, value.LivePledge)
-	FfiConverterOptionalFloat64INSTANCE.Write(writer, value.StakeShare)
+	FfiConverterOptionalFloat64INSTANCE.Write(writer, value.Share)
 }
 
 type FfiDestroyerStakeShare struct{}
@@ -25847,2730 +30172,6 @@ func (_ FfiDestroyerWalletError) Destroy(value *WalletError) {
 		_ = variantValue
 		panic(fmt.Sprintf("invalid error value `%v` in FfiDestroyerWalletError.Destroy", value))
 	}
-}
-
-// Host-supplied estimator that returns the merged-tx fee for a given
-// candidate set of dust coins. The wallet crate's pure logic loop calls
-// this on each iteration of its convergence search.
-//
-// **`Send + Sync` mandated**: the inner loop holds the closure across
-// `await` points only in the async wallet flow; serial here, but the
-// trait is marked `Send + Sync` to keep the host-callback contract
-// uniform across moonproof.
-type DustFeeEstimator interface {
-
-	// Estimate the merged fee for a candidate `picked` set of dust
-	// coins. Return value is a decimal-string `u128`. Errors should
-	// surface as [`WalletError::Dust`].
-	Estimate(picked []CoinWithFee) (string, error)
-}
-
-type FfiConverterCallbackInterfaceDustFeeEstimator struct {
-	handleMap *concurrentHandleMap[DustFeeEstimator]
-}
-
-var FfiConverterCallbackInterfaceDustFeeEstimatorINSTANCE = FfiConverterCallbackInterfaceDustFeeEstimator{
-	handleMap: newConcurrentHandleMap[DustFeeEstimator](),
-}
-
-func (c FfiConverterCallbackInterfaceDustFeeEstimator) Lift(handle uint64) DustFeeEstimator {
-	val, ok := c.handleMap.tryGet(handle)
-	if !ok {
-		panic(fmt.Errorf("no callback in handle map: %d", handle))
-	}
-	return val
-}
-
-func (c FfiConverterCallbackInterfaceDustFeeEstimator) Read(reader io.Reader) DustFeeEstimator {
-	return c.Lift(readUint64(reader))
-}
-
-func (c FfiConverterCallbackInterfaceDustFeeEstimator) Lower(value DustFeeEstimator) C.uint64_t {
-	return C.uint64_t(c.handleMap.insert(value))
-}
-
-func (c FfiConverterCallbackInterfaceDustFeeEstimator) Write(writer io.Writer, value DustFeeEstimator) {
-	writeUint64(writer, uint64(c.Lower(value)))
-}
-
-func LiftFromExternalCallbackInterfaceDustFeeEstimator(handle uint64) DustFeeEstimator {
-	return FfiConverterCallbackInterfaceDustFeeEstimatorINSTANCE.Lift(handle)
-}
-
-func LowerToExternalCallbackInterfaceDustFeeEstimator(value DustFeeEstimator) uint64 {
-	return uint64(FfiConverterCallbackInterfaceDustFeeEstimatorINSTANCE.Lower(value))
-}
-
-type FfiDestroyerCallbackInterfaceDustFeeEstimator struct{}
-
-func (FfiDestroyerCallbackInterfaceDustFeeEstimator) Destroy(value DustFeeEstimator) {}
-
-//export moonproof_ffi_wallet_dust_recipes_cgo_dispatchCallbackInterfaceDustFeeEstimatorMethod0
-func moonproof_ffi_wallet_dust_recipes_cgo_dispatchCallbackInterfaceDustFeeEstimatorMethod0(uniffiHandle C.uint64_t, picked C.RustBuffer, uniffiOutReturn *C.RustBuffer, callStatus *C.RustCallStatus) {
-	handle := uint64(uniffiHandle)
-	uniffiObj, ok := FfiConverterCallbackInterfaceDustFeeEstimatorINSTANCE.handleMap.tryGet(handle)
-	if !ok {
-		panic(fmt.Errorf("no callback in handle map: %d", handle))
-	}
-
-	res, err :=
-		uniffiObj.Estimate(
-			FfiConverterSequenceCoinWithFeeINSTANCE.Lift(GoRustBuffer{
-				inner: picked,
-			}),
-		)
-
-	if err != nil {
-		var actualError *WalletError
-		if errors.As(err, &actualError) {
-			*callStatus = C.RustCallStatus{
-				code:     C.int8_t(uniffiCallbackResultError),
-				errorBuf: FfiConverterWalletErrorINSTANCE.Lower(actualError),
-			}
-		} else {
-			*callStatus = C.RustCallStatus{
-				code: C.int8_t(uniffiCallbackUnexpectedResultError),
-			}
-		}
-		return
-	}
-
-	*uniffiOutReturn = FfiConverterStringINSTANCE.Lower(res)
-}
-
-var UniffiVTableCallbackInterfaceDustFeeEstimatorINSTANCE = C.UniffiVTableCallbackInterfaceDustFeeEstimator{
-	uniffiFree:  (C.UniffiCallbackInterfaceFree)(C.moonproof_ffi_wallet_dust_recipes_cgo_dispatchCallbackInterfaceDustFeeEstimatorFree),
-	uniffiClone: (C.UniffiCallbackInterfaceClone)(C.moonproof_ffi_wallet_dust_recipes_cgo_dispatchCallbackInterfaceDustFeeEstimatorClone),
-	estimate:    (C.UniffiCallbackInterfaceDustFeeEstimatorMethod0)(C.moonproof_ffi_wallet_dust_recipes_cgo_dispatchCallbackInterfaceDustFeeEstimatorMethod0),
-}
-
-//export moonproof_ffi_wallet_dust_recipes_cgo_dispatchCallbackInterfaceDustFeeEstimatorFree
-func moonproof_ffi_wallet_dust_recipes_cgo_dispatchCallbackInterfaceDustFeeEstimatorFree(handle C.uint64_t) {
-	FfiConverterCallbackInterfaceDustFeeEstimatorINSTANCE.handleMap.remove(uint64(handle))
-}
-
-//export moonproof_ffi_wallet_dust_recipes_cgo_dispatchCallbackInterfaceDustFeeEstimatorClone
-func moonproof_ffi_wallet_dust_recipes_cgo_dispatchCallbackInterfaceDustFeeEstimatorClone(handle C.uint64_t) C.uint64_t {
-	val, ok := FfiConverterCallbackInterfaceDustFeeEstimatorINSTANCE.handleMap.tryGet(uint64(handle))
-	if !ok {
-		panic(fmt.Errorf("no callback in handle map: %d", handle))
-	}
-	return C.uint64_t(FfiConverterCallbackInterfaceDustFeeEstimatorINSTANCE.handleMap.insert(val))
-}
-
-func (c FfiConverterCallbackInterfaceDustFeeEstimator) register() {
-	C.uniffi_moonproof_ffi_fn_init_callback_vtable_dustfeeestimator(&UniffiVTableCallbackInterfaceDustFeeEstimatorINSTANCE)
-}
-
-// Optional logger attached to the contract runtime's provider
-// bundle. Hosts implement this trait in their host language;
-// moonproof's runtime calls it from the deploy / call / submit
-// flows.
-type LoggerProviderDelegate interface {
-	Log(level LogLevel, message string)
-}
-
-type FfiConverterCallbackInterfaceLoggerProviderDelegate struct {
-	handleMap *concurrentHandleMap[LoggerProviderDelegate]
-}
-
-var FfiConverterCallbackInterfaceLoggerProviderDelegateINSTANCE = FfiConverterCallbackInterfaceLoggerProviderDelegate{
-	handleMap: newConcurrentHandleMap[LoggerProviderDelegate](),
-}
-
-func (c FfiConverterCallbackInterfaceLoggerProviderDelegate) Lift(handle uint64) LoggerProviderDelegate {
-	val, ok := c.handleMap.tryGet(handle)
-	if !ok {
-		panic(fmt.Errorf("no callback in handle map: %d", handle))
-	}
-	return val
-}
-
-func (c FfiConverterCallbackInterfaceLoggerProviderDelegate) Read(reader io.Reader) LoggerProviderDelegate {
-	return c.Lift(readUint64(reader))
-}
-
-func (c FfiConverterCallbackInterfaceLoggerProviderDelegate) Lower(value LoggerProviderDelegate) C.uint64_t {
-	return C.uint64_t(c.handleMap.insert(value))
-}
-
-func (c FfiConverterCallbackInterfaceLoggerProviderDelegate) Write(writer io.Writer, value LoggerProviderDelegate) {
-	writeUint64(writer, uint64(c.Lower(value)))
-}
-
-func LiftFromExternalCallbackInterfaceLoggerProviderDelegate(handle uint64) LoggerProviderDelegate {
-	return FfiConverterCallbackInterfaceLoggerProviderDelegateINSTANCE.Lift(handle)
-}
-
-func LowerToExternalCallbackInterfaceLoggerProviderDelegate(value LoggerProviderDelegate) uint64 {
-	return uint64(FfiConverterCallbackInterfaceLoggerProviderDelegateINSTANCE.Lower(value))
-}
-
-type FfiDestroyerCallbackInterfaceLoggerProviderDelegate struct{}
-
-func (FfiDestroyerCallbackInterfaceLoggerProviderDelegate) Destroy(value LoggerProviderDelegate) {}
-
-//export moonproof_ffi_types_cgo_dispatchCallbackInterfaceLoggerProviderDelegateMethod0
-func moonproof_ffi_types_cgo_dispatchCallbackInterfaceLoggerProviderDelegateMethod0(uniffiHandle C.uint64_t, level C.RustBuffer, message C.RustBuffer, uniffiOutReturn *C.void, callStatus *C.RustCallStatus) {
-	handle := uint64(uniffiHandle)
-	uniffiObj, ok := FfiConverterCallbackInterfaceLoggerProviderDelegateINSTANCE.handleMap.tryGet(handle)
-	if !ok {
-		panic(fmt.Errorf("no callback in handle map: %d", handle))
-	}
-
-	uniffiObj.Log(
-		FfiConverterLogLevelINSTANCE.Lift(GoRustBuffer{
-			inner: level,
-		}),
-		FfiConverterStringINSTANCE.Lift(GoRustBuffer{
-			inner: message,
-		}),
-	)
-
-}
-
-var UniffiVTableCallbackInterfaceLoggerProviderDelegateINSTANCE = C.UniffiVTableCallbackInterfaceLoggerProviderDelegate{
-	uniffiFree:  (C.UniffiCallbackInterfaceFree)(C.moonproof_ffi_types_cgo_dispatchCallbackInterfaceLoggerProviderDelegateFree),
-	uniffiClone: (C.UniffiCallbackInterfaceClone)(C.moonproof_ffi_types_cgo_dispatchCallbackInterfaceLoggerProviderDelegateClone),
-	log:         (C.UniffiCallbackInterfaceLoggerProviderDelegateMethod0)(C.moonproof_ffi_types_cgo_dispatchCallbackInterfaceLoggerProviderDelegateMethod0),
-}
-
-//export moonproof_ffi_types_cgo_dispatchCallbackInterfaceLoggerProviderDelegateFree
-func moonproof_ffi_types_cgo_dispatchCallbackInterfaceLoggerProviderDelegateFree(handle C.uint64_t) {
-	FfiConverterCallbackInterfaceLoggerProviderDelegateINSTANCE.handleMap.remove(uint64(handle))
-}
-
-//export moonproof_ffi_types_cgo_dispatchCallbackInterfaceLoggerProviderDelegateClone
-func moonproof_ffi_types_cgo_dispatchCallbackInterfaceLoggerProviderDelegateClone(handle C.uint64_t) C.uint64_t {
-	val, ok := FfiConverterCallbackInterfaceLoggerProviderDelegateINSTANCE.handleMap.tryGet(uint64(handle))
-	if !ok {
-		panic(fmt.Errorf("no callback in handle map: %d", handle))
-	}
-	return C.uint64_t(FfiConverterCallbackInterfaceLoggerProviderDelegateINSTANCE.handleMap.insert(val))
-}
-
-func (c FfiConverterCallbackInterfaceLoggerProviderDelegate) register() {
-	C.uniffi_moonproof_ffi_fn_init_callback_vtable_loggerproviderdelegate(&UniffiVTableCallbackInterfaceLoggerProviderDelegateINSTANCE)
-}
-
-// Submits a finalized transaction to a Midnight node. The host
-// receives an opaque [`FinalizedTx`] handle (call `to_bytes()` to
-// inspect the wire form) and returns the chain-assigned
-// [`TransactionId`].
-type MidnightProviderDelegate interface {
-	SubmitTx(finalized *FinalizedTx) (TransactionId, error)
-}
-
-type FfiConverterCallbackInterfaceMidnightProviderDelegate struct {
-	handleMap *concurrentHandleMap[MidnightProviderDelegate]
-}
-
-var FfiConverterCallbackInterfaceMidnightProviderDelegateINSTANCE = FfiConverterCallbackInterfaceMidnightProviderDelegate{
-	handleMap: newConcurrentHandleMap[MidnightProviderDelegate](),
-}
-
-func (c FfiConverterCallbackInterfaceMidnightProviderDelegate) Lift(handle uint64) MidnightProviderDelegate {
-	val, ok := c.handleMap.tryGet(handle)
-	if !ok {
-		panic(fmt.Errorf("no callback in handle map: %d", handle))
-	}
-	return val
-}
-
-func (c FfiConverterCallbackInterfaceMidnightProviderDelegate) Read(reader io.Reader) MidnightProviderDelegate {
-	return c.Lift(readUint64(reader))
-}
-
-func (c FfiConverterCallbackInterfaceMidnightProviderDelegate) Lower(value MidnightProviderDelegate) C.uint64_t {
-	return C.uint64_t(c.handleMap.insert(value))
-}
-
-func (c FfiConverterCallbackInterfaceMidnightProviderDelegate) Write(writer io.Writer, value MidnightProviderDelegate) {
-	writeUint64(writer, uint64(c.Lower(value)))
-}
-
-func LiftFromExternalCallbackInterfaceMidnightProviderDelegate(handle uint64) MidnightProviderDelegate {
-	return FfiConverterCallbackInterfaceMidnightProviderDelegateINSTANCE.Lift(handle)
-}
-
-func LowerToExternalCallbackInterfaceMidnightProviderDelegate(value MidnightProviderDelegate) uint64 {
-	return uint64(FfiConverterCallbackInterfaceMidnightProviderDelegateINSTANCE.Lower(value))
-}
-
-type FfiDestroyerCallbackInterfaceMidnightProviderDelegate struct{}
-
-func (FfiDestroyerCallbackInterfaceMidnightProviderDelegate) Destroy(value MidnightProviderDelegate) {
-}
-
-//export moonproof_ffi_providers_cgo_dispatchCallbackInterfaceMidnightProviderDelegateMethod0
-func moonproof_ffi_providers_cgo_dispatchCallbackInterfaceMidnightProviderDelegateMethod0(uniffiHandle C.uint64_t, finalized C.uint64_t, uniffiFutureCallback C.UniffiForeignFutureCompleteRustBuffer, uniffiCallbackData C.uint64_t, uniffiOutDroppedCallback *C.UniffiForeignFutureDroppedCallbackStruct) {
-	handle := uint64(uniffiHandle)
-	uniffiObj, ok := FfiConverterCallbackInterfaceMidnightProviderDelegateINSTANCE.handleMap.tryGet(handle)
-	if !ok {
-		panic(fmt.Errorf("no callback in handle map: %d", handle))
-	}
-
-	result := make(chan C.UniffiForeignFutureResultRustBuffer, 1)
-	cancel := make(chan struct{}, 1)
-	guardHandle := cgo.NewHandle(cancel)
-	*uniffiOutDroppedCallback = C.UniffiForeignFutureDroppedCallbackStruct{
-		handle: C.uint64_t(guardHandle),
-		free:   C.UniffiForeignFutureDroppedCallback(C.moonproof_uniffiFreeGorutine),
-	}
-
-	// Wait for compleation or cancel
-	go func() {
-		select {
-		case <-cancel:
-		case res := <-result:
-			C.call_UniffiForeignFutureCompleteRustBuffer(uniffiFutureCallback, uniffiCallbackData, res)
-		}
-	}()
-
-	// Eval callback asynchroniously
-	go func() {
-		asyncResult := &C.UniffiForeignFutureResultRustBuffer{}
-		uniffiOutReturn := &asyncResult.returnValue
-		callStatus := &asyncResult.callStatus
-		defer func() {
-			result <- *asyncResult
-		}()
-
-		res, err :=
-			uniffiObj.SubmitTx(
-				FfiConverterFinalizedTxINSTANCE.Lift(finalized),
-			)
-
-		if err != nil {
-			var actualError *RuntimeError
-			if errors.As(err, &actualError) {
-				*callStatus = C.RustCallStatus{
-					code:     C.int8_t(uniffiCallbackResultError),
-					errorBuf: FfiConverterRuntimeErrorINSTANCE.Lower(actualError),
-				}
-			} else {
-				*callStatus = C.RustCallStatus{
-					code: C.int8_t(uniffiCallbackUnexpectedResultError),
-				}
-			}
-			return
-		}
-
-		*uniffiOutReturn = FfiConverterTransactionIdINSTANCE.Lower(res)
-	}()
-}
-
-var UniffiVTableCallbackInterfaceMidnightProviderDelegateINSTANCE = C.UniffiVTableCallbackInterfaceMidnightProviderDelegate{
-	uniffiFree:  (C.UniffiCallbackInterfaceFree)(C.moonproof_ffi_providers_cgo_dispatchCallbackInterfaceMidnightProviderDelegateFree),
-	uniffiClone: (C.UniffiCallbackInterfaceClone)(C.moonproof_ffi_providers_cgo_dispatchCallbackInterfaceMidnightProviderDelegateClone),
-	submitTx:    (C.UniffiCallbackInterfaceMidnightProviderDelegateMethod0)(C.moonproof_ffi_providers_cgo_dispatchCallbackInterfaceMidnightProviderDelegateMethod0),
-}
-
-//export moonproof_ffi_providers_cgo_dispatchCallbackInterfaceMidnightProviderDelegateFree
-func moonproof_ffi_providers_cgo_dispatchCallbackInterfaceMidnightProviderDelegateFree(handle C.uint64_t) {
-	FfiConverterCallbackInterfaceMidnightProviderDelegateINSTANCE.handleMap.remove(uint64(handle))
-}
-
-//export moonproof_ffi_providers_cgo_dispatchCallbackInterfaceMidnightProviderDelegateClone
-func moonproof_ffi_providers_cgo_dispatchCallbackInterfaceMidnightProviderDelegateClone(handle C.uint64_t) C.uint64_t {
-	val, ok := FfiConverterCallbackInterfaceMidnightProviderDelegateINSTANCE.handleMap.tryGet(uint64(handle))
-	if !ok {
-		panic(fmt.Errorf("no callback in handle map: %d", handle))
-	}
-	return C.uint64_t(FfiConverterCallbackInterfaceMidnightProviderDelegateINSTANCE.handleMap.insert(val))
-}
-
-func (c FfiConverterCallbackInterfaceMidnightProviderDelegate) register() {
-	C.uniffi_moonproof_ffi_fn_init_callback_vtable_midnightproviderdelegate(&UniffiVTableCallbackInterfaceMidnightProviderDelegateINSTANCE)
-}
-
-// Opt-in parallel-signing trait. Hosts that implement this commit to
-// safely handling concurrent `sign` calls — their per-key nonce
-// counter / keystream / hardware token must be thread-safe.
-//
-// **Why a separate trait, not a flag on `SigningProvider`?** RFC 0001
-// §"`Send + Sync` is load-bearing" is explicit: serial-by-default is
-// the safe baseline, and opting into parallelism must be a
-// trait-level affirmative act so a host can't accidentally upgrade
-// their existing serial implementation by changing one constructor
-// argument. The two traits are intentionally distinct types.
-//
-// `Send + Sync` is mandated by UniFFI's callback-interface codegen
-// and is doubly load-bearing here — without it, the parallel
-// dispatch in [`sign_payloads_parallel`] couldn't share the
-// `Arc<dyn ParallelSigningProvider>` across worker threads.
-type ParallelSigningProvider interface {
-
-	// Sign `payload`. Implementations MUST be safe to call
-	// concurrently from multiple threads.
-	Sign(payload *SecretBytes) ([]byte, error)
-}
-
-type FfiConverterCallbackInterfaceParallelSigningProvider struct {
-	handleMap *concurrentHandleMap[ParallelSigningProvider]
-}
-
-var FfiConverterCallbackInterfaceParallelSigningProviderINSTANCE = FfiConverterCallbackInterfaceParallelSigningProvider{
-	handleMap: newConcurrentHandleMap[ParallelSigningProvider](),
-}
-
-func (c FfiConverterCallbackInterfaceParallelSigningProvider) Lift(handle uint64) ParallelSigningProvider {
-	val, ok := c.handleMap.tryGet(handle)
-	if !ok {
-		panic(fmt.Errorf("no callback in handle map: %d", handle))
-	}
-	return val
-}
-
-func (c FfiConverterCallbackInterfaceParallelSigningProvider) Read(reader io.Reader) ParallelSigningProvider {
-	return c.Lift(readUint64(reader))
-}
-
-func (c FfiConverterCallbackInterfaceParallelSigningProvider) Lower(value ParallelSigningProvider) C.uint64_t {
-	return C.uint64_t(c.handleMap.insert(value))
-}
-
-func (c FfiConverterCallbackInterfaceParallelSigningProvider) Write(writer io.Writer, value ParallelSigningProvider) {
-	writeUint64(writer, uint64(c.Lower(value)))
-}
-
-func LiftFromExternalCallbackInterfaceParallelSigningProvider(handle uint64) ParallelSigningProvider {
-	return FfiConverterCallbackInterfaceParallelSigningProviderINSTANCE.Lift(handle)
-}
-
-func LowerToExternalCallbackInterfaceParallelSigningProvider(value ParallelSigningProvider) uint64 {
-	return uint64(FfiConverterCallbackInterfaceParallelSigningProviderINSTANCE.Lower(value))
-}
-
-type FfiDestroyerCallbackInterfaceParallelSigningProvider struct{}
-
-func (FfiDestroyerCallbackInterfaceParallelSigningProvider) Destroy(value ParallelSigningProvider) {}
-
-//export moonproof_ffi_keystore_cgo_dispatchCallbackInterfaceParallelSigningProviderMethod0
-func moonproof_ffi_keystore_cgo_dispatchCallbackInterfaceParallelSigningProviderMethod0(uniffiHandle C.uint64_t, payload C.uint64_t, uniffiOutReturn *C.RustBuffer, callStatus *C.RustCallStatus) {
-	handle := uint64(uniffiHandle)
-	uniffiObj, ok := FfiConverterCallbackInterfaceParallelSigningProviderINSTANCE.handleMap.tryGet(handle)
-	if !ok {
-		panic(fmt.Errorf("no callback in handle map: %d", handle))
-	}
-
-	res, err :=
-		uniffiObj.Sign(
-			FfiConverterSecretBytesINSTANCE.Lift(payload),
-		)
-
-	if err != nil {
-		var actualError *SigningError
-		if errors.As(err, &actualError) {
-			*callStatus = C.RustCallStatus{
-				code:     C.int8_t(uniffiCallbackResultError),
-				errorBuf: FfiConverterSigningErrorINSTANCE.Lower(actualError),
-			}
-		} else {
-			*callStatus = C.RustCallStatus{
-				code: C.int8_t(uniffiCallbackUnexpectedResultError),
-			}
-		}
-		return
-	}
-
-	*uniffiOutReturn = FfiConverterBytesINSTANCE.Lower(res)
-}
-
-var UniffiVTableCallbackInterfaceParallelSigningProviderINSTANCE = C.UniffiVTableCallbackInterfaceParallelSigningProvider{
-	uniffiFree:  (C.UniffiCallbackInterfaceFree)(C.moonproof_ffi_keystore_cgo_dispatchCallbackInterfaceParallelSigningProviderFree),
-	uniffiClone: (C.UniffiCallbackInterfaceClone)(C.moonproof_ffi_keystore_cgo_dispatchCallbackInterfaceParallelSigningProviderClone),
-	sign:        (C.UniffiCallbackInterfaceParallelSigningProviderMethod0)(C.moonproof_ffi_keystore_cgo_dispatchCallbackInterfaceParallelSigningProviderMethod0),
-}
-
-//export moonproof_ffi_keystore_cgo_dispatchCallbackInterfaceParallelSigningProviderFree
-func moonproof_ffi_keystore_cgo_dispatchCallbackInterfaceParallelSigningProviderFree(handle C.uint64_t) {
-	FfiConverterCallbackInterfaceParallelSigningProviderINSTANCE.handleMap.remove(uint64(handle))
-}
-
-//export moonproof_ffi_keystore_cgo_dispatchCallbackInterfaceParallelSigningProviderClone
-func moonproof_ffi_keystore_cgo_dispatchCallbackInterfaceParallelSigningProviderClone(handle C.uint64_t) C.uint64_t {
-	val, ok := FfiConverterCallbackInterfaceParallelSigningProviderINSTANCE.handleMap.tryGet(uint64(handle))
-	if !ok {
-		panic(fmt.Errorf("no callback in handle map: %d", handle))
-	}
-	return C.uint64_t(FfiConverterCallbackInterfaceParallelSigningProviderINSTANCE.handleMap.insert(val))
-}
-
-func (c FfiConverterCallbackInterfaceParallelSigningProvider) register() {
-	C.uniffi_moonproof_ffi_fn_init_callback_vtable_parallelsigningprovider(&UniffiVTableCallbackInterfaceParallelSigningProviderINSTANCE)
-}
-
-// Manages per-`PrivateStateId` state blobs and per-contract-address
-// signing keys. Mirrors TS `PrivateStateProviderDelegate`.
-type PrivateStateProviderDelegate interface {
-	SetContractAddress(address ContractAddressBytes) error
-
-	Set(privateStateId string, state []byte) error
-
-	Get(privateStateId string) (*[]byte, error)
-
-	Remove(privateStateId string) error
-
-	Clear() error
-
-	SetSigningKey(address ContractAddressBytes, signingKey SigningKeyBytes) error
-
-	GetSigningKey(address ContractAddressBytes) (*SigningKeyBytes, error)
-
-	RemoveSigningKey(address ContractAddressBytes) error
-
-	ClearSigningKeys() error
-
-	ExportPrivateStates(options ExportPrivateStatesOptions) (PrivateStateExport, error)
-
-	ImportPrivateStates(export PrivateStateExport, options ImportPrivateStatesOptions) (ImportPrivateStatesResult, error)
-
-	ExportSigningKeys(options ExportPrivateStatesOptions) (SigningKeyExport, error)
-
-	ImportSigningKeys(export SigningKeyExport, options ImportPrivateStatesOptions) (ImportPrivateStatesResult, error)
-}
-
-type FfiConverterCallbackInterfacePrivateStateProviderDelegate struct {
-	handleMap *concurrentHandleMap[PrivateStateProviderDelegate]
-}
-
-var FfiConverterCallbackInterfacePrivateStateProviderDelegateINSTANCE = FfiConverterCallbackInterfacePrivateStateProviderDelegate{
-	handleMap: newConcurrentHandleMap[PrivateStateProviderDelegate](),
-}
-
-func (c FfiConverterCallbackInterfacePrivateStateProviderDelegate) Lift(handle uint64) PrivateStateProviderDelegate {
-	val, ok := c.handleMap.tryGet(handle)
-	if !ok {
-		panic(fmt.Errorf("no callback in handle map: %d", handle))
-	}
-	return val
-}
-
-func (c FfiConverterCallbackInterfacePrivateStateProviderDelegate) Read(reader io.Reader) PrivateStateProviderDelegate {
-	return c.Lift(readUint64(reader))
-}
-
-func (c FfiConverterCallbackInterfacePrivateStateProviderDelegate) Lower(value PrivateStateProviderDelegate) C.uint64_t {
-	return C.uint64_t(c.handleMap.insert(value))
-}
-
-func (c FfiConverterCallbackInterfacePrivateStateProviderDelegate) Write(writer io.Writer, value PrivateStateProviderDelegate) {
-	writeUint64(writer, uint64(c.Lower(value)))
-}
-
-func LiftFromExternalCallbackInterfacePrivateStateProviderDelegate(handle uint64) PrivateStateProviderDelegate {
-	return FfiConverterCallbackInterfacePrivateStateProviderDelegateINSTANCE.Lift(handle)
-}
-
-func LowerToExternalCallbackInterfacePrivateStateProviderDelegate(value PrivateStateProviderDelegate) uint64 {
-	return uint64(FfiConverterCallbackInterfacePrivateStateProviderDelegateINSTANCE.Lower(value))
-}
-
-type FfiDestroyerCallbackInterfacePrivateStateProviderDelegate struct{}
-
-func (FfiDestroyerCallbackInterfacePrivateStateProviderDelegate) Destroy(value PrivateStateProviderDelegate) {
-}
-
-//export moonproof_ffi_providers_cgo_dispatchCallbackInterfacePrivateStateProviderDelegateMethod0
-func moonproof_ffi_providers_cgo_dispatchCallbackInterfacePrivateStateProviderDelegateMethod0(uniffiHandle C.uint64_t, address C.RustBuffer, uniffiFutureCallback C.UniffiForeignFutureCompleteVoid, uniffiCallbackData C.uint64_t, uniffiOutDroppedCallback *C.UniffiForeignFutureDroppedCallbackStruct) {
-	handle := uint64(uniffiHandle)
-	uniffiObj, ok := FfiConverterCallbackInterfacePrivateStateProviderDelegateINSTANCE.handleMap.tryGet(handle)
-	if !ok {
-		panic(fmt.Errorf("no callback in handle map: %d", handle))
-	}
-
-	result := make(chan C.UniffiForeignFutureResultVoid, 1)
-	cancel := make(chan struct{}, 1)
-	guardHandle := cgo.NewHandle(cancel)
-	*uniffiOutDroppedCallback = C.UniffiForeignFutureDroppedCallbackStruct{
-		handle: C.uint64_t(guardHandle),
-		free:   C.UniffiForeignFutureDroppedCallback(C.moonproof_uniffiFreeGorutine),
-	}
-
-	// Wait for compleation or cancel
-	go func() {
-		select {
-		case <-cancel:
-		case res := <-result:
-			C.call_UniffiForeignFutureCompleteVoid(uniffiFutureCallback, uniffiCallbackData, res)
-		}
-	}()
-
-	// Eval callback asynchroniously
-	go func() {
-		asyncResult := &C.UniffiForeignFutureResultVoid{}
-		callStatus := &asyncResult.callStatus
-		defer func() {
-			result <- *asyncResult
-		}()
-
-		err :=
-			uniffiObj.SetContractAddress(
-				FfiConverterContractAddressBytesINSTANCE.Lift(GoRustBuffer{
-					inner: address,
-				}),
-			)
-
-		if err != nil {
-			var actualError *RuntimeError
-			if errors.As(err, &actualError) {
-				*callStatus = C.RustCallStatus{
-					code:     C.int8_t(uniffiCallbackResultError),
-					errorBuf: FfiConverterRuntimeErrorINSTANCE.Lower(actualError),
-				}
-			} else {
-				*callStatus = C.RustCallStatus{
-					code: C.int8_t(uniffiCallbackUnexpectedResultError),
-				}
-			}
-			return
-		}
-
-	}()
-}
-
-//export moonproof_ffi_providers_cgo_dispatchCallbackInterfacePrivateStateProviderDelegateMethod1
-func moonproof_ffi_providers_cgo_dispatchCallbackInterfacePrivateStateProviderDelegateMethod1(uniffiHandle C.uint64_t, privateStateId C.RustBuffer, state C.RustBuffer, uniffiFutureCallback C.UniffiForeignFutureCompleteVoid, uniffiCallbackData C.uint64_t, uniffiOutDroppedCallback *C.UniffiForeignFutureDroppedCallbackStruct) {
-	handle := uint64(uniffiHandle)
-	uniffiObj, ok := FfiConverterCallbackInterfacePrivateStateProviderDelegateINSTANCE.handleMap.tryGet(handle)
-	if !ok {
-		panic(fmt.Errorf("no callback in handle map: %d", handle))
-	}
-
-	result := make(chan C.UniffiForeignFutureResultVoid, 1)
-	cancel := make(chan struct{}, 1)
-	guardHandle := cgo.NewHandle(cancel)
-	*uniffiOutDroppedCallback = C.UniffiForeignFutureDroppedCallbackStruct{
-		handle: C.uint64_t(guardHandle),
-		free:   C.UniffiForeignFutureDroppedCallback(C.moonproof_uniffiFreeGorutine),
-	}
-
-	// Wait for compleation or cancel
-	go func() {
-		select {
-		case <-cancel:
-		case res := <-result:
-			C.call_UniffiForeignFutureCompleteVoid(uniffiFutureCallback, uniffiCallbackData, res)
-		}
-	}()
-
-	// Eval callback asynchroniously
-	go func() {
-		asyncResult := &C.UniffiForeignFutureResultVoid{}
-		callStatus := &asyncResult.callStatus
-		defer func() {
-			result <- *asyncResult
-		}()
-
-		err :=
-			uniffiObj.Set(
-				FfiConverterStringINSTANCE.Lift(GoRustBuffer{
-					inner: privateStateId,
-				}),
-				FfiConverterBytesINSTANCE.Lift(GoRustBuffer{
-					inner: state,
-				}),
-			)
-
-		if err != nil {
-			var actualError *RuntimeError
-			if errors.As(err, &actualError) {
-				*callStatus = C.RustCallStatus{
-					code:     C.int8_t(uniffiCallbackResultError),
-					errorBuf: FfiConverterRuntimeErrorINSTANCE.Lower(actualError),
-				}
-			} else {
-				*callStatus = C.RustCallStatus{
-					code: C.int8_t(uniffiCallbackUnexpectedResultError),
-				}
-			}
-			return
-		}
-
-	}()
-}
-
-//export moonproof_ffi_providers_cgo_dispatchCallbackInterfacePrivateStateProviderDelegateMethod2
-func moonproof_ffi_providers_cgo_dispatchCallbackInterfacePrivateStateProviderDelegateMethod2(uniffiHandle C.uint64_t, privateStateId C.RustBuffer, uniffiFutureCallback C.UniffiForeignFutureCompleteRustBuffer, uniffiCallbackData C.uint64_t, uniffiOutDroppedCallback *C.UniffiForeignFutureDroppedCallbackStruct) {
-	handle := uint64(uniffiHandle)
-	uniffiObj, ok := FfiConverterCallbackInterfacePrivateStateProviderDelegateINSTANCE.handleMap.tryGet(handle)
-	if !ok {
-		panic(fmt.Errorf("no callback in handle map: %d", handle))
-	}
-
-	result := make(chan C.UniffiForeignFutureResultRustBuffer, 1)
-	cancel := make(chan struct{}, 1)
-	guardHandle := cgo.NewHandle(cancel)
-	*uniffiOutDroppedCallback = C.UniffiForeignFutureDroppedCallbackStruct{
-		handle: C.uint64_t(guardHandle),
-		free:   C.UniffiForeignFutureDroppedCallback(C.moonproof_uniffiFreeGorutine),
-	}
-
-	// Wait for compleation or cancel
-	go func() {
-		select {
-		case <-cancel:
-		case res := <-result:
-			C.call_UniffiForeignFutureCompleteRustBuffer(uniffiFutureCallback, uniffiCallbackData, res)
-		}
-	}()
-
-	// Eval callback asynchroniously
-	go func() {
-		asyncResult := &C.UniffiForeignFutureResultRustBuffer{}
-		uniffiOutReturn := &asyncResult.returnValue
-		callStatus := &asyncResult.callStatus
-		defer func() {
-			result <- *asyncResult
-		}()
-
-		res, err :=
-			uniffiObj.Get(
-				FfiConverterStringINSTANCE.Lift(GoRustBuffer{
-					inner: privateStateId,
-				}),
-			)
-
-		if err != nil {
-			var actualError *RuntimeError
-			if errors.As(err, &actualError) {
-				*callStatus = C.RustCallStatus{
-					code:     C.int8_t(uniffiCallbackResultError),
-					errorBuf: FfiConverterRuntimeErrorINSTANCE.Lower(actualError),
-				}
-			} else {
-				*callStatus = C.RustCallStatus{
-					code: C.int8_t(uniffiCallbackUnexpectedResultError),
-				}
-			}
-			return
-		}
-
-		*uniffiOutReturn = FfiConverterOptionalBytesINSTANCE.Lower(res)
-	}()
-}
-
-//export moonproof_ffi_providers_cgo_dispatchCallbackInterfacePrivateStateProviderDelegateMethod3
-func moonproof_ffi_providers_cgo_dispatchCallbackInterfacePrivateStateProviderDelegateMethod3(uniffiHandle C.uint64_t, privateStateId C.RustBuffer, uniffiFutureCallback C.UniffiForeignFutureCompleteVoid, uniffiCallbackData C.uint64_t, uniffiOutDroppedCallback *C.UniffiForeignFutureDroppedCallbackStruct) {
-	handle := uint64(uniffiHandle)
-	uniffiObj, ok := FfiConverterCallbackInterfacePrivateStateProviderDelegateINSTANCE.handleMap.tryGet(handle)
-	if !ok {
-		panic(fmt.Errorf("no callback in handle map: %d", handle))
-	}
-
-	result := make(chan C.UniffiForeignFutureResultVoid, 1)
-	cancel := make(chan struct{}, 1)
-	guardHandle := cgo.NewHandle(cancel)
-	*uniffiOutDroppedCallback = C.UniffiForeignFutureDroppedCallbackStruct{
-		handle: C.uint64_t(guardHandle),
-		free:   C.UniffiForeignFutureDroppedCallback(C.moonproof_uniffiFreeGorutine),
-	}
-
-	// Wait for compleation or cancel
-	go func() {
-		select {
-		case <-cancel:
-		case res := <-result:
-			C.call_UniffiForeignFutureCompleteVoid(uniffiFutureCallback, uniffiCallbackData, res)
-		}
-	}()
-
-	// Eval callback asynchroniously
-	go func() {
-		asyncResult := &C.UniffiForeignFutureResultVoid{}
-		callStatus := &asyncResult.callStatus
-		defer func() {
-			result <- *asyncResult
-		}()
-
-		err :=
-			uniffiObj.Remove(
-				FfiConverterStringINSTANCE.Lift(GoRustBuffer{
-					inner: privateStateId,
-				}),
-			)
-
-		if err != nil {
-			var actualError *RuntimeError
-			if errors.As(err, &actualError) {
-				*callStatus = C.RustCallStatus{
-					code:     C.int8_t(uniffiCallbackResultError),
-					errorBuf: FfiConverterRuntimeErrorINSTANCE.Lower(actualError),
-				}
-			} else {
-				*callStatus = C.RustCallStatus{
-					code: C.int8_t(uniffiCallbackUnexpectedResultError),
-				}
-			}
-			return
-		}
-
-	}()
-}
-
-//export moonproof_ffi_providers_cgo_dispatchCallbackInterfacePrivateStateProviderDelegateMethod4
-func moonproof_ffi_providers_cgo_dispatchCallbackInterfacePrivateStateProviderDelegateMethod4(uniffiHandle C.uint64_t, uniffiFutureCallback C.UniffiForeignFutureCompleteVoid, uniffiCallbackData C.uint64_t, uniffiOutDroppedCallback *C.UniffiForeignFutureDroppedCallbackStruct) {
-	handle := uint64(uniffiHandle)
-	uniffiObj, ok := FfiConverterCallbackInterfacePrivateStateProviderDelegateINSTANCE.handleMap.tryGet(handle)
-	if !ok {
-		panic(fmt.Errorf("no callback in handle map: %d", handle))
-	}
-
-	result := make(chan C.UniffiForeignFutureResultVoid, 1)
-	cancel := make(chan struct{}, 1)
-	guardHandle := cgo.NewHandle(cancel)
-	*uniffiOutDroppedCallback = C.UniffiForeignFutureDroppedCallbackStruct{
-		handle: C.uint64_t(guardHandle),
-		free:   C.UniffiForeignFutureDroppedCallback(C.moonproof_uniffiFreeGorutine),
-	}
-
-	// Wait for compleation or cancel
-	go func() {
-		select {
-		case <-cancel:
-		case res := <-result:
-			C.call_UniffiForeignFutureCompleteVoid(uniffiFutureCallback, uniffiCallbackData, res)
-		}
-	}()
-
-	// Eval callback asynchroniously
-	go func() {
-		asyncResult := &C.UniffiForeignFutureResultVoid{}
-		callStatus := &asyncResult.callStatus
-		defer func() {
-			result <- *asyncResult
-		}()
-
-		err :=
-			uniffiObj.Clear()
-
-		if err != nil {
-			var actualError *RuntimeError
-			if errors.As(err, &actualError) {
-				*callStatus = C.RustCallStatus{
-					code:     C.int8_t(uniffiCallbackResultError),
-					errorBuf: FfiConverterRuntimeErrorINSTANCE.Lower(actualError),
-				}
-			} else {
-				*callStatus = C.RustCallStatus{
-					code: C.int8_t(uniffiCallbackUnexpectedResultError),
-				}
-			}
-			return
-		}
-
-	}()
-}
-
-//export moonproof_ffi_providers_cgo_dispatchCallbackInterfacePrivateStateProviderDelegateMethod5
-func moonproof_ffi_providers_cgo_dispatchCallbackInterfacePrivateStateProviderDelegateMethod5(uniffiHandle C.uint64_t, address C.RustBuffer, signingKey C.RustBuffer, uniffiFutureCallback C.UniffiForeignFutureCompleteVoid, uniffiCallbackData C.uint64_t, uniffiOutDroppedCallback *C.UniffiForeignFutureDroppedCallbackStruct) {
-	handle := uint64(uniffiHandle)
-	uniffiObj, ok := FfiConverterCallbackInterfacePrivateStateProviderDelegateINSTANCE.handleMap.tryGet(handle)
-	if !ok {
-		panic(fmt.Errorf("no callback in handle map: %d", handle))
-	}
-
-	result := make(chan C.UniffiForeignFutureResultVoid, 1)
-	cancel := make(chan struct{}, 1)
-	guardHandle := cgo.NewHandle(cancel)
-	*uniffiOutDroppedCallback = C.UniffiForeignFutureDroppedCallbackStruct{
-		handle: C.uint64_t(guardHandle),
-		free:   C.UniffiForeignFutureDroppedCallback(C.moonproof_uniffiFreeGorutine),
-	}
-
-	// Wait for compleation or cancel
-	go func() {
-		select {
-		case <-cancel:
-		case res := <-result:
-			C.call_UniffiForeignFutureCompleteVoid(uniffiFutureCallback, uniffiCallbackData, res)
-		}
-	}()
-
-	// Eval callback asynchroniously
-	go func() {
-		asyncResult := &C.UniffiForeignFutureResultVoid{}
-		callStatus := &asyncResult.callStatus
-		defer func() {
-			result <- *asyncResult
-		}()
-
-		err :=
-			uniffiObj.SetSigningKey(
-				FfiConverterContractAddressBytesINSTANCE.Lift(GoRustBuffer{
-					inner: address,
-				}),
-				FfiConverterSigningKeyBytesINSTANCE.Lift(GoRustBuffer{
-					inner: signingKey,
-				}),
-			)
-
-		if err != nil {
-			var actualError *RuntimeError
-			if errors.As(err, &actualError) {
-				*callStatus = C.RustCallStatus{
-					code:     C.int8_t(uniffiCallbackResultError),
-					errorBuf: FfiConverterRuntimeErrorINSTANCE.Lower(actualError),
-				}
-			} else {
-				*callStatus = C.RustCallStatus{
-					code: C.int8_t(uniffiCallbackUnexpectedResultError),
-				}
-			}
-			return
-		}
-
-	}()
-}
-
-//export moonproof_ffi_providers_cgo_dispatchCallbackInterfacePrivateStateProviderDelegateMethod6
-func moonproof_ffi_providers_cgo_dispatchCallbackInterfacePrivateStateProviderDelegateMethod6(uniffiHandle C.uint64_t, address C.RustBuffer, uniffiFutureCallback C.UniffiForeignFutureCompleteRustBuffer, uniffiCallbackData C.uint64_t, uniffiOutDroppedCallback *C.UniffiForeignFutureDroppedCallbackStruct) {
-	handle := uint64(uniffiHandle)
-	uniffiObj, ok := FfiConverterCallbackInterfacePrivateStateProviderDelegateINSTANCE.handleMap.tryGet(handle)
-	if !ok {
-		panic(fmt.Errorf("no callback in handle map: %d", handle))
-	}
-
-	result := make(chan C.UniffiForeignFutureResultRustBuffer, 1)
-	cancel := make(chan struct{}, 1)
-	guardHandle := cgo.NewHandle(cancel)
-	*uniffiOutDroppedCallback = C.UniffiForeignFutureDroppedCallbackStruct{
-		handle: C.uint64_t(guardHandle),
-		free:   C.UniffiForeignFutureDroppedCallback(C.moonproof_uniffiFreeGorutine),
-	}
-
-	// Wait for compleation or cancel
-	go func() {
-		select {
-		case <-cancel:
-		case res := <-result:
-			C.call_UniffiForeignFutureCompleteRustBuffer(uniffiFutureCallback, uniffiCallbackData, res)
-		}
-	}()
-
-	// Eval callback asynchroniously
-	go func() {
-		asyncResult := &C.UniffiForeignFutureResultRustBuffer{}
-		uniffiOutReturn := &asyncResult.returnValue
-		callStatus := &asyncResult.callStatus
-		defer func() {
-			result <- *asyncResult
-		}()
-
-		res, err :=
-			uniffiObj.GetSigningKey(
-				FfiConverterContractAddressBytesINSTANCE.Lift(GoRustBuffer{
-					inner: address,
-				}),
-			)
-
-		if err != nil {
-			var actualError *RuntimeError
-			if errors.As(err, &actualError) {
-				*callStatus = C.RustCallStatus{
-					code:     C.int8_t(uniffiCallbackResultError),
-					errorBuf: FfiConverterRuntimeErrorINSTANCE.Lower(actualError),
-				}
-			} else {
-				*callStatus = C.RustCallStatus{
-					code: C.int8_t(uniffiCallbackUnexpectedResultError),
-				}
-			}
-			return
-		}
-
-		*uniffiOutReturn = FfiConverterOptionalSigningKeyBytesINSTANCE.Lower(res)
-	}()
-}
-
-//export moonproof_ffi_providers_cgo_dispatchCallbackInterfacePrivateStateProviderDelegateMethod7
-func moonproof_ffi_providers_cgo_dispatchCallbackInterfacePrivateStateProviderDelegateMethod7(uniffiHandle C.uint64_t, address C.RustBuffer, uniffiFutureCallback C.UniffiForeignFutureCompleteVoid, uniffiCallbackData C.uint64_t, uniffiOutDroppedCallback *C.UniffiForeignFutureDroppedCallbackStruct) {
-	handle := uint64(uniffiHandle)
-	uniffiObj, ok := FfiConverterCallbackInterfacePrivateStateProviderDelegateINSTANCE.handleMap.tryGet(handle)
-	if !ok {
-		panic(fmt.Errorf("no callback in handle map: %d", handle))
-	}
-
-	result := make(chan C.UniffiForeignFutureResultVoid, 1)
-	cancel := make(chan struct{}, 1)
-	guardHandle := cgo.NewHandle(cancel)
-	*uniffiOutDroppedCallback = C.UniffiForeignFutureDroppedCallbackStruct{
-		handle: C.uint64_t(guardHandle),
-		free:   C.UniffiForeignFutureDroppedCallback(C.moonproof_uniffiFreeGorutine),
-	}
-
-	// Wait for compleation or cancel
-	go func() {
-		select {
-		case <-cancel:
-		case res := <-result:
-			C.call_UniffiForeignFutureCompleteVoid(uniffiFutureCallback, uniffiCallbackData, res)
-		}
-	}()
-
-	// Eval callback asynchroniously
-	go func() {
-		asyncResult := &C.UniffiForeignFutureResultVoid{}
-		callStatus := &asyncResult.callStatus
-		defer func() {
-			result <- *asyncResult
-		}()
-
-		err :=
-			uniffiObj.RemoveSigningKey(
-				FfiConverterContractAddressBytesINSTANCE.Lift(GoRustBuffer{
-					inner: address,
-				}),
-			)
-
-		if err != nil {
-			var actualError *RuntimeError
-			if errors.As(err, &actualError) {
-				*callStatus = C.RustCallStatus{
-					code:     C.int8_t(uniffiCallbackResultError),
-					errorBuf: FfiConverterRuntimeErrorINSTANCE.Lower(actualError),
-				}
-			} else {
-				*callStatus = C.RustCallStatus{
-					code: C.int8_t(uniffiCallbackUnexpectedResultError),
-				}
-			}
-			return
-		}
-
-	}()
-}
-
-//export moonproof_ffi_providers_cgo_dispatchCallbackInterfacePrivateStateProviderDelegateMethod8
-func moonproof_ffi_providers_cgo_dispatchCallbackInterfacePrivateStateProviderDelegateMethod8(uniffiHandle C.uint64_t, uniffiFutureCallback C.UniffiForeignFutureCompleteVoid, uniffiCallbackData C.uint64_t, uniffiOutDroppedCallback *C.UniffiForeignFutureDroppedCallbackStruct) {
-	handle := uint64(uniffiHandle)
-	uniffiObj, ok := FfiConverterCallbackInterfacePrivateStateProviderDelegateINSTANCE.handleMap.tryGet(handle)
-	if !ok {
-		panic(fmt.Errorf("no callback in handle map: %d", handle))
-	}
-
-	result := make(chan C.UniffiForeignFutureResultVoid, 1)
-	cancel := make(chan struct{}, 1)
-	guardHandle := cgo.NewHandle(cancel)
-	*uniffiOutDroppedCallback = C.UniffiForeignFutureDroppedCallbackStruct{
-		handle: C.uint64_t(guardHandle),
-		free:   C.UniffiForeignFutureDroppedCallback(C.moonproof_uniffiFreeGorutine),
-	}
-
-	// Wait for compleation or cancel
-	go func() {
-		select {
-		case <-cancel:
-		case res := <-result:
-			C.call_UniffiForeignFutureCompleteVoid(uniffiFutureCallback, uniffiCallbackData, res)
-		}
-	}()
-
-	// Eval callback asynchroniously
-	go func() {
-		asyncResult := &C.UniffiForeignFutureResultVoid{}
-		callStatus := &asyncResult.callStatus
-		defer func() {
-			result <- *asyncResult
-		}()
-
-		err :=
-			uniffiObj.ClearSigningKeys()
-
-		if err != nil {
-			var actualError *RuntimeError
-			if errors.As(err, &actualError) {
-				*callStatus = C.RustCallStatus{
-					code:     C.int8_t(uniffiCallbackResultError),
-					errorBuf: FfiConverterRuntimeErrorINSTANCE.Lower(actualError),
-				}
-			} else {
-				*callStatus = C.RustCallStatus{
-					code: C.int8_t(uniffiCallbackUnexpectedResultError),
-				}
-			}
-			return
-		}
-
-	}()
-}
-
-//export moonproof_ffi_providers_cgo_dispatchCallbackInterfacePrivateStateProviderDelegateMethod9
-func moonproof_ffi_providers_cgo_dispatchCallbackInterfacePrivateStateProviderDelegateMethod9(uniffiHandle C.uint64_t, options C.RustBuffer, uniffiFutureCallback C.UniffiForeignFutureCompleteRustBuffer, uniffiCallbackData C.uint64_t, uniffiOutDroppedCallback *C.UniffiForeignFutureDroppedCallbackStruct) {
-	handle := uint64(uniffiHandle)
-	uniffiObj, ok := FfiConverterCallbackInterfacePrivateStateProviderDelegateINSTANCE.handleMap.tryGet(handle)
-	if !ok {
-		panic(fmt.Errorf("no callback in handle map: %d", handle))
-	}
-
-	result := make(chan C.UniffiForeignFutureResultRustBuffer, 1)
-	cancel := make(chan struct{}, 1)
-	guardHandle := cgo.NewHandle(cancel)
-	*uniffiOutDroppedCallback = C.UniffiForeignFutureDroppedCallbackStruct{
-		handle: C.uint64_t(guardHandle),
-		free:   C.UniffiForeignFutureDroppedCallback(C.moonproof_uniffiFreeGorutine),
-	}
-
-	// Wait for compleation or cancel
-	go func() {
-		select {
-		case <-cancel:
-		case res := <-result:
-			C.call_UniffiForeignFutureCompleteRustBuffer(uniffiFutureCallback, uniffiCallbackData, res)
-		}
-	}()
-
-	// Eval callback asynchroniously
-	go func() {
-		asyncResult := &C.UniffiForeignFutureResultRustBuffer{}
-		uniffiOutReturn := &asyncResult.returnValue
-		callStatus := &asyncResult.callStatus
-		defer func() {
-			result <- *asyncResult
-		}()
-
-		res, err :=
-			uniffiObj.ExportPrivateStates(
-				FfiConverterExportPrivateStatesOptionsINSTANCE.Lift(GoRustBuffer{
-					inner: options,
-				}),
-			)
-
-		if err != nil {
-			var actualError *RuntimeError
-			if errors.As(err, &actualError) {
-				*callStatus = C.RustCallStatus{
-					code:     C.int8_t(uniffiCallbackResultError),
-					errorBuf: FfiConverterRuntimeErrorINSTANCE.Lower(actualError),
-				}
-			} else {
-				*callStatus = C.RustCallStatus{
-					code: C.int8_t(uniffiCallbackUnexpectedResultError),
-				}
-			}
-			return
-		}
-
-		*uniffiOutReturn = FfiConverterPrivateStateExportINSTANCE.Lower(res)
-	}()
-}
-
-//export moonproof_ffi_providers_cgo_dispatchCallbackInterfacePrivateStateProviderDelegateMethod10
-func moonproof_ffi_providers_cgo_dispatchCallbackInterfacePrivateStateProviderDelegateMethod10(uniffiHandle C.uint64_t, export C.RustBuffer, options C.RustBuffer, uniffiFutureCallback C.UniffiForeignFutureCompleteRustBuffer, uniffiCallbackData C.uint64_t, uniffiOutDroppedCallback *C.UniffiForeignFutureDroppedCallbackStruct) {
-	handle := uint64(uniffiHandle)
-	uniffiObj, ok := FfiConverterCallbackInterfacePrivateStateProviderDelegateINSTANCE.handleMap.tryGet(handle)
-	if !ok {
-		panic(fmt.Errorf("no callback in handle map: %d", handle))
-	}
-
-	result := make(chan C.UniffiForeignFutureResultRustBuffer, 1)
-	cancel := make(chan struct{}, 1)
-	guardHandle := cgo.NewHandle(cancel)
-	*uniffiOutDroppedCallback = C.UniffiForeignFutureDroppedCallbackStruct{
-		handle: C.uint64_t(guardHandle),
-		free:   C.UniffiForeignFutureDroppedCallback(C.moonproof_uniffiFreeGorutine),
-	}
-
-	// Wait for compleation or cancel
-	go func() {
-		select {
-		case <-cancel:
-		case res := <-result:
-			C.call_UniffiForeignFutureCompleteRustBuffer(uniffiFutureCallback, uniffiCallbackData, res)
-		}
-	}()
-
-	// Eval callback asynchroniously
-	go func() {
-		asyncResult := &C.UniffiForeignFutureResultRustBuffer{}
-		uniffiOutReturn := &asyncResult.returnValue
-		callStatus := &asyncResult.callStatus
-		defer func() {
-			result <- *asyncResult
-		}()
-
-		res, err :=
-			uniffiObj.ImportPrivateStates(
-				FfiConverterPrivateStateExportINSTANCE.Lift(GoRustBuffer{
-					inner: export,
-				}),
-				FfiConverterImportPrivateStatesOptionsINSTANCE.Lift(GoRustBuffer{
-					inner: options,
-				}),
-			)
-
-		if err != nil {
-			var actualError *RuntimeError
-			if errors.As(err, &actualError) {
-				*callStatus = C.RustCallStatus{
-					code:     C.int8_t(uniffiCallbackResultError),
-					errorBuf: FfiConverterRuntimeErrorINSTANCE.Lower(actualError),
-				}
-			} else {
-				*callStatus = C.RustCallStatus{
-					code: C.int8_t(uniffiCallbackUnexpectedResultError),
-				}
-			}
-			return
-		}
-
-		*uniffiOutReturn = FfiConverterImportPrivateStatesResultINSTANCE.Lower(res)
-	}()
-}
-
-//export moonproof_ffi_providers_cgo_dispatchCallbackInterfacePrivateStateProviderDelegateMethod11
-func moonproof_ffi_providers_cgo_dispatchCallbackInterfacePrivateStateProviderDelegateMethod11(uniffiHandle C.uint64_t, options C.RustBuffer, uniffiFutureCallback C.UniffiForeignFutureCompleteRustBuffer, uniffiCallbackData C.uint64_t, uniffiOutDroppedCallback *C.UniffiForeignFutureDroppedCallbackStruct) {
-	handle := uint64(uniffiHandle)
-	uniffiObj, ok := FfiConverterCallbackInterfacePrivateStateProviderDelegateINSTANCE.handleMap.tryGet(handle)
-	if !ok {
-		panic(fmt.Errorf("no callback in handle map: %d", handle))
-	}
-
-	result := make(chan C.UniffiForeignFutureResultRustBuffer, 1)
-	cancel := make(chan struct{}, 1)
-	guardHandle := cgo.NewHandle(cancel)
-	*uniffiOutDroppedCallback = C.UniffiForeignFutureDroppedCallbackStruct{
-		handle: C.uint64_t(guardHandle),
-		free:   C.UniffiForeignFutureDroppedCallback(C.moonproof_uniffiFreeGorutine),
-	}
-
-	// Wait for compleation or cancel
-	go func() {
-		select {
-		case <-cancel:
-		case res := <-result:
-			C.call_UniffiForeignFutureCompleteRustBuffer(uniffiFutureCallback, uniffiCallbackData, res)
-		}
-	}()
-
-	// Eval callback asynchroniously
-	go func() {
-		asyncResult := &C.UniffiForeignFutureResultRustBuffer{}
-		uniffiOutReturn := &asyncResult.returnValue
-		callStatus := &asyncResult.callStatus
-		defer func() {
-			result <- *asyncResult
-		}()
-
-		res, err :=
-			uniffiObj.ExportSigningKeys(
-				FfiConverterExportPrivateStatesOptionsINSTANCE.Lift(GoRustBuffer{
-					inner: options,
-				}),
-			)
-
-		if err != nil {
-			var actualError *RuntimeError
-			if errors.As(err, &actualError) {
-				*callStatus = C.RustCallStatus{
-					code:     C.int8_t(uniffiCallbackResultError),
-					errorBuf: FfiConverterRuntimeErrorINSTANCE.Lower(actualError),
-				}
-			} else {
-				*callStatus = C.RustCallStatus{
-					code: C.int8_t(uniffiCallbackUnexpectedResultError),
-				}
-			}
-			return
-		}
-
-		*uniffiOutReturn = FfiConverterSigningKeyExportINSTANCE.Lower(res)
-	}()
-}
-
-//export moonproof_ffi_providers_cgo_dispatchCallbackInterfacePrivateStateProviderDelegateMethod12
-func moonproof_ffi_providers_cgo_dispatchCallbackInterfacePrivateStateProviderDelegateMethod12(uniffiHandle C.uint64_t, export C.RustBuffer, options C.RustBuffer, uniffiFutureCallback C.UniffiForeignFutureCompleteRustBuffer, uniffiCallbackData C.uint64_t, uniffiOutDroppedCallback *C.UniffiForeignFutureDroppedCallbackStruct) {
-	handle := uint64(uniffiHandle)
-	uniffiObj, ok := FfiConverterCallbackInterfacePrivateStateProviderDelegateINSTANCE.handleMap.tryGet(handle)
-	if !ok {
-		panic(fmt.Errorf("no callback in handle map: %d", handle))
-	}
-
-	result := make(chan C.UniffiForeignFutureResultRustBuffer, 1)
-	cancel := make(chan struct{}, 1)
-	guardHandle := cgo.NewHandle(cancel)
-	*uniffiOutDroppedCallback = C.UniffiForeignFutureDroppedCallbackStruct{
-		handle: C.uint64_t(guardHandle),
-		free:   C.UniffiForeignFutureDroppedCallback(C.moonproof_uniffiFreeGorutine),
-	}
-
-	// Wait for compleation or cancel
-	go func() {
-		select {
-		case <-cancel:
-		case res := <-result:
-			C.call_UniffiForeignFutureCompleteRustBuffer(uniffiFutureCallback, uniffiCallbackData, res)
-		}
-	}()
-
-	// Eval callback asynchroniously
-	go func() {
-		asyncResult := &C.UniffiForeignFutureResultRustBuffer{}
-		uniffiOutReturn := &asyncResult.returnValue
-		callStatus := &asyncResult.callStatus
-		defer func() {
-			result <- *asyncResult
-		}()
-
-		res, err :=
-			uniffiObj.ImportSigningKeys(
-				FfiConverterSigningKeyExportINSTANCE.Lift(GoRustBuffer{
-					inner: export,
-				}),
-				FfiConverterImportPrivateStatesOptionsINSTANCE.Lift(GoRustBuffer{
-					inner: options,
-				}),
-			)
-
-		if err != nil {
-			var actualError *RuntimeError
-			if errors.As(err, &actualError) {
-				*callStatus = C.RustCallStatus{
-					code:     C.int8_t(uniffiCallbackResultError),
-					errorBuf: FfiConverterRuntimeErrorINSTANCE.Lower(actualError),
-				}
-			} else {
-				*callStatus = C.RustCallStatus{
-					code: C.int8_t(uniffiCallbackUnexpectedResultError),
-				}
-			}
-			return
-		}
-
-		*uniffiOutReturn = FfiConverterImportPrivateStatesResultINSTANCE.Lower(res)
-	}()
-}
-
-var UniffiVTableCallbackInterfacePrivateStateProviderDelegateINSTANCE = C.UniffiVTableCallbackInterfacePrivateStateProviderDelegate{
-	uniffiFree:          (C.UniffiCallbackInterfaceFree)(C.moonproof_ffi_providers_cgo_dispatchCallbackInterfacePrivateStateProviderDelegateFree),
-	uniffiClone:         (C.UniffiCallbackInterfaceClone)(C.moonproof_ffi_providers_cgo_dispatchCallbackInterfacePrivateStateProviderDelegateClone),
-	setContractAddress:  (C.UniffiCallbackInterfacePrivateStateProviderDelegateMethod0)(C.moonproof_ffi_providers_cgo_dispatchCallbackInterfacePrivateStateProviderDelegateMethod0),
-	set:                 (C.UniffiCallbackInterfacePrivateStateProviderDelegateMethod1)(C.moonproof_ffi_providers_cgo_dispatchCallbackInterfacePrivateStateProviderDelegateMethod1),
-	get:                 (C.UniffiCallbackInterfacePrivateStateProviderDelegateMethod2)(C.moonproof_ffi_providers_cgo_dispatchCallbackInterfacePrivateStateProviderDelegateMethod2),
-	remove:              (C.UniffiCallbackInterfacePrivateStateProviderDelegateMethod3)(C.moonproof_ffi_providers_cgo_dispatchCallbackInterfacePrivateStateProviderDelegateMethod3),
-	clear:               (C.UniffiCallbackInterfacePrivateStateProviderDelegateMethod4)(C.moonproof_ffi_providers_cgo_dispatchCallbackInterfacePrivateStateProviderDelegateMethod4),
-	setSigningKey:       (C.UniffiCallbackInterfacePrivateStateProviderDelegateMethod5)(C.moonproof_ffi_providers_cgo_dispatchCallbackInterfacePrivateStateProviderDelegateMethod5),
-	getSigningKey:       (C.UniffiCallbackInterfacePrivateStateProviderDelegateMethod6)(C.moonproof_ffi_providers_cgo_dispatchCallbackInterfacePrivateStateProviderDelegateMethod6),
-	removeSigningKey:    (C.UniffiCallbackInterfacePrivateStateProviderDelegateMethod7)(C.moonproof_ffi_providers_cgo_dispatchCallbackInterfacePrivateStateProviderDelegateMethod7),
-	clearSigningKeys:    (C.UniffiCallbackInterfacePrivateStateProviderDelegateMethod8)(C.moonproof_ffi_providers_cgo_dispatchCallbackInterfacePrivateStateProviderDelegateMethod8),
-	exportPrivateStates: (C.UniffiCallbackInterfacePrivateStateProviderDelegateMethod9)(C.moonproof_ffi_providers_cgo_dispatchCallbackInterfacePrivateStateProviderDelegateMethod9),
-	importPrivateStates: (C.UniffiCallbackInterfacePrivateStateProviderDelegateMethod10)(C.moonproof_ffi_providers_cgo_dispatchCallbackInterfacePrivateStateProviderDelegateMethod10),
-	exportSigningKeys:   (C.UniffiCallbackInterfacePrivateStateProviderDelegateMethod11)(C.moonproof_ffi_providers_cgo_dispatchCallbackInterfacePrivateStateProviderDelegateMethod11),
-	importSigningKeys:   (C.UniffiCallbackInterfacePrivateStateProviderDelegateMethod12)(C.moonproof_ffi_providers_cgo_dispatchCallbackInterfacePrivateStateProviderDelegateMethod12),
-}
-
-//export moonproof_ffi_providers_cgo_dispatchCallbackInterfacePrivateStateProviderDelegateFree
-func moonproof_ffi_providers_cgo_dispatchCallbackInterfacePrivateStateProviderDelegateFree(handle C.uint64_t) {
-	FfiConverterCallbackInterfacePrivateStateProviderDelegateINSTANCE.handleMap.remove(uint64(handle))
-}
-
-//export moonproof_ffi_providers_cgo_dispatchCallbackInterfacePrivateStateProviderDelegateClone
-func moonproof_ffi_providers_cgo_dispatchCallbackInterfacePrivateStateProviderDelegateClone(handle C.uint64_t) C.uint64_t {
-	val, ok := FfiConverterCallbackInterfacePrivateStateProviderDelegateINSTANCE.handleMap.tryGet(uint64(handle))
-	if !ok {
-		panic(fmt.Errorf("no callback in handle map: %d", handle))
-	}
-	return C.uint64_t(FfiConverterCallbackInterfacePrivateStateProviderDelegateINSTANCE.handleMap.insert(val))
-}
-
-func (c FfiConverterCallbackInterfacePrivateStateProviderDelegate) register() {
-	C.uniffi_moonproof_ffi_fn_init_callback_vtable_privatestateproviderdelegate(&UniffiVTableCallbackInterfacePrivateStateProviderDelegateINSTANCE)
-}
-
-// Computes ZK proofs for an unproven transaction. The host receives an
-// opaque [`UnprovenTx`] handle (call `to_bytes()` to inspect the wire
-// form) and returns an opaque [`ProvenTx`] handle.
-type ProofProviderDelegate interface {
-	ProveTx(unproven *UnprovenTx, config ProveTxConfig) (*ProvenTx, error)
-}
-
-type FfiConverterCallbackInterfaceProofProviderDelegate struct {
-	handleMap *concurrentHandleMap[ProofProviderDelegate]
-}
-
-var FfiConverterCallbackInterfaceProofProviderDelegateINSTANCE = FfiConverterCallbackInterfaceProofProviderDelegate{
-	handleMap: newConcurrentHandleMap[ProofProviderDelegate](),
-}
-
-func (c FfiConverterCallbackInterfaceProofProviderDelegate) Lift(handle uint64) ProofProviderDelegate {
-	val, ok := c.handleMap.tryGet(handle)
-	if !ok {
-		panic(fmt.Errorf("no callback in handle map: %d", handle))
-	}
-	return val
-}
-
-func (c FfiConverterCallbackInterfaceProofProviderDelegate) Read(reader io.Reader) ProofProviderDelegate {
-	return c.Lift(readUint64(reader))
-}
-
-func (c FfiConverterCallbackInterfaceProofProviderDelegate) Lower(value ProofProviderDelegate) C.uint64_t {
-	return C.uint64_t(c.handleMap.insert(value))
-}
-
-func (c FfiConverterCallbackInterfaceProofProviderDelegate) Write(writer io.Writer, value ProofProviderDelegate) {
-	writeUint64(writer, uint64(c.Lower(value)))
-}
-
-func LiftFromExternalCallbackInterfaceProofProviderDelegate(handle uint64) ProofProviderDelegate {
-	return FfiConverterCallbackInterfaceProofProviderDelegateINSTANCE.Lift(handle)
-}
-
-func LowerToExternalCallbackInterfaceProofProviderDelegate(value ProofProviderDelegate) uint64 {
-	return uint64(FfiConverterCallbackInterfaceProofProviderDelegateINSTANCE.Lower(value))
-}
-
-type FfiDestroyerCallbackInterfaceProofProviderDelegate struct{}
-
-func (FfiDestroyerCallbackInterfaceProofProviderDelegate) Destroy(value ProofProviderDelegate) {}
-
-//export moonproof_ffi_providers_cgo_dispatchCallbackInterfaceProofProviderDelegateMethod0
-func moonproof_ffi_providers_cgo_dispatchCallbackInterfaceProofProviderDelegateMethod0(uniffiHandle C.uint64_t, unproven C.uint64_t, config C.RustBuffer, uniffiFutureCallback C.UniffiForeignFutureCompleteU64, uniffiCallbackData C.uint64_t, uniffiOutDroppedCallback *C.UniffiForeignFutureDroppedCallbackStruct) {
-	handle := uint64(uniffiHandle)
-	uniffiObj, ok := FfiConverterCallbackInterfaceProofProviderDelegateINSTANCE.handleMap.tryGet(handle)
-	if !ok {
-		panic(fmt.Errorf("no callback in handle map: %d", handle))
-	}
-
-	result := make(chan C.UniffiForeignFutureResultU64, 1)
-	cancel := make(chan struct{}, 1)
-	guardHandle := cgo.NewHandle(cancel)
-	*uniffiOutDroppedCallback = C.UniffiForeignFutureDroppedCallbackStruct{
-		handle: C.uint64_t(guardHandle),
-		free:   C.UniffiForeignFutureDroppedCallback(C.moonproof_uniffiFreeGorutine),
-	}
-
-	// Wait for compleation or cancel
-	go func() {
-		select {
-		case <-cancel:
-		case res := <-result:
-			C.call_UniffiForeignFutureCompleteU64(uniffiFutureCallback, uniffiCallbackData, res)
-		}
-	}()
-
-	// Eval callback asynchroniously
-	go func() {
-		asyncResult := &C.UniffiForeignFutureResultU64{}
-		uniffiOutReturn := &asyncResult.returnValue
-		callStatus := &asyncResult.callStatus
-		defer func() {
-			result <- *asyncResult
-		}()
-
-		res, err :=
-			uniffiObj.ProveTx(
-				FfiConverterUnprovenTxINSTANCE.Lift(unproven),
-				FfiConverterProveTxConfigINSTANCE.Lift(GoRustBuffer{
-					inner: config,
-				}),
-			)
-
-		if err != nil {
-			var actualError *RuntimeError
-			if errors.As(err, &actualError) {
-				*callStatus = C.RustCallStatus{
-					code:     C.int8_t(uniffiCallbackResultError),
-					errorBuf: FfiConverterRuntimeErrorINSTANCE.Lower(actualError),
-				}
-			} else {
-				*callStatus = C.RustCallStatus{
-					code: C.int8_t(uniffiCallbackUnexpectedResultError),
-				}
-			}
-			return
-		}
-
-		*uniffiOutReturn = FfiConverterProvenTxINSTANCE.Lower(res)
-	}()
-}
-
-var UniffiVTableCallbackInterfaceProofProviderDelegateINSTANCE = C.UniffiVTableCallbackInterfaceProofProviderDelegate{
-	uniffiFree:  (C.UniffiCallbackInterfaceFree)(C.moonproof_ffi_providers_cgo_dispatchCallbackInterfaceProofProviderDelegateFree),
-	uniffiClone: (C.UniffiCallbackInterfaceClone)(C.moonproof_ffi_providers_cgo_dispatchCallbackInterfaceProofProviderDelegateClone),
-	proveTx:     (C.UniffiCallbackInterfaceProofProviderDelegateMethod0)(C.moonproof_ffi_providers_cgo_dispatchCallbackInterfaceProofProviderDelegateMethod0),
-}
-
-//export moonproof_ffi_providers_cgo_dispatchCallbackInterfaceProofProviderDelegateFree
-func moonproof_ffi_providers_cgo_dispatchCallbackInterfaceProofProviderDelegateFree(handle C.uint64_t) {
-	FfiConverterCallbackInterfaceProofProviderDelegateINSTANCE.handleMap.remove(uint64(handle))
-}
-
-//export moonproof_ffi_providers_cgo_dispatchCallbackInterfaceProofProviderDelegateClone
-func moonproof_ffi_providers_cgo_dispatchCallbackInterfaceProofProviderDelegateClone(handle C.uint64_t) C.uint64_t {
-	val, ok := FfiConverterCallbackInterfaceProofProviderDelegateINSTANCE.handleMap.tryGet(uint64(handle))
-	if !ok {
-		panic(fmt.Errorf("no callback in handle map: %d", handle))
-	}
-	return C.uint64_t(FfiConverterCallbackInterfaceProofProviderDelegateINSTANCE.handleMap.insert(val))
-}
-
-func (c FfiConverterCallbackInterfaceProofProviderDelegate) register() {
-	C.uniffi_moonproof_ffi_fn_init_callback_vtable_proofproviderdelegate(&UniffiVTableCallbackInterfaceProofProviderDelegateINSTANCE)
-}
-
-// Read-only chain queries + contract-event watch helpers. Hosts that
-// don't need a custom impl can use the built-in
-// [`crate::indexer::IndexerClient`] wrapped via
-// [`indexer_public_data_provider`].
-type PublicDataProviderDelegate interface {
-	QueryContractState(address ContractAddressBytes, at *ContractStateQueryAt) (*ContractStateBytes, error)
-
-	QueryZswapAndContractState(address ContractAddressBytes, at *ContractStateQueryAt) (*ZSwapAndContractState, error)
-
-	QueryDeployContractState(address ContractAddressBytes) (*ContractStateBytes, error)
-
-	QueryUnshieldedBalances(address ContractAddressBytes, at *ContractStateQueryAt) (*[]UnshieldedBalance, error)
-
-	WatchForDeployTxData(address ContractAddressBytes) (FinalizedTxData, error)
-
-	WatchForTxData(txId TransactionId) (FinalizedTxData, error)
-
-	WatchForContractState(address ContractAddressBytes) (ContractStateBytes, error)
-
-	WatchForUnshieldedBalances(address ContractAddressBytes) ([]UnshieldedBalance, error)
-}
-
-type FfiConverterCallbackInterfacePublicDataProviderDelegate struct {
-	handleMap *concurrentHandleMap[PublicDataProviderDelegate]
-}
-
-var FfiConverterCallbackInterfacePublicDataProviderDelegateINSTANCE = FfiConverterCallbackInterfacePublicDataProviderDelegate{
-	handleMap: newConcurrentHandleMap[PublicDataProviderDelegate](),
-}
-
-func (c FfiConverterCallbackInterfacePublicDataProviderDelegate) Lift(handle uint64) PublicDataProviderDelegate {
-	val, ok := c.handleMap.tryGet(handle)
-	if !ok {
-		panic(fmt.Errorf("no callback in handle map: %d", handle))
-	}
-	return val
-}
-
-func (c FfiConverterCallbackInterfacePublicDataProviderDelegate) Read(reader io.Reader) PublicDataProviderDelegate {
-	return c.Lift(readUint64(reader))
-}
-
-func (c FfiConverterCallbackInterfacePublicDataProviderDelegate) Lower(value PublicDataProviderDelegate) C.uint64_t {
-	return C.uint64_t(c.handleMap.insert(value))
-}
-
-func (c FfiConverterCallbackInterfacePublicDataProviderDelegate) Write(writer io.Writer, value PublicDataProviderDelegate) {
-	writeUint64(writer, uint64(c.Lower(value)))
-}
-
-func LiftFromExternalCallbackInterfacePublicDataProviderDelegate(handle uint64) PublicDataProviderDelegate {
-	return FfiConverterCallbackInterfacePublicDataProviderDelegateINSTANCE.Lift(handle)
-}
-
-func LowerToExternalCallbackInterfacePublicDataProviderDelegate(value PublicDataProviderDelegate) uint64 {
-	return uint64(FfiConverterCallbackInterfacePublicDataProviderDelegateINSTANCE.Lower(value))
-}
-
-type FfiDestroyerCallbackInterfacePublicDataProviderDelegate struct{}
-
-func (FfiDestroyerCallbackInterfacePublicDataProviderDelegate) Destroy(value PublicDataProviderDelegate) {
-}
-
-//export moonproof_ffi_providers_cgo_dispatchCallbackInterfacePublicDataProviderDelegateMethod0
-func moonproof_ffi_providers_cgo_dispatchCallbackInterfacePublicDataProviderDelegateMethod0(uniffiHandle C.uint64_t, address C.RustBuffer, at C.RustBuffer, uniffiFutureCallback C.UniffiForeignFutureCompleteRustBuffer, uniffiCallbackData C.uint64_t, uniffiOutDroppedCallback *C.UniffiForeignFutureDroppedCallbackStruct) {
-	handle := uint64(uniffiHandle)
-	uniffiObj, ok := FfiConverterCallbackInterfacePublicDataProviderDelegateINSTANCE.handleMap.tryGet(handle)
-	if !ok {
-		panic(fmt.Errorf("no callback in handle map: %d", handle))
-	}
-
-	result := make(chan C.UniffiForeignFutureResultRustBuffer, 1)
-	cancel := make(chan struct{}, 1)
-	guardHandle := cgo.NewHandle(cancel)
-	*uniffiOutDroppedCallback = C.UniffiForeignFutureDroppedCallbackStruct{
-		handle: C.uint64_t(guardHandle),
-		free:   C.UniffiForeignFutureDroppedCallback(C.moonproof_uniffiFreeGorutine),
-	}
-
-	// Wait for compleation or cancel
-	go func() {
-		select {
-		case <-cancel:
-		case res := <-result:
-			C.call_UniffiForeignFutureCompleteRustBuffer(uniffiFutureCallback, uniffiCallbackData, res)
-		}
-	}()
-
-	// Eval callback asynchroniously
-	go func() {
-		asyncResult := &C.UniffiForeignFutureResultRustBuffer{}
-		uniffiOutReturn := &asyncResult.returnValue
-		callStatus := &asyncResult.callStatus
-		defer func() {
-			result <- *asyncResult
-		}()
-
-		res, err :=
-			uniffiObj.QueryContractState(
-				FfiConverterContractAddressBytesINSTANCE.Lift(GoRustBuffer{
-					inner: address,
-				}),
-				FfiConverterOptionalContractStateQueryAtINSTANCE.Lift(GoRustBuffer{
-					inner: at,
-				}),
-			)
-
-		if err != nil {
-			var actualError *RuntimeError
-			if errors.As(err, &actualError) {
-				*callStatus = C.RustCallStatus{
-					code:     C.int8_t(uniffiCallbackResultError),
-					errorBuf: FfiConverterRuntimeErrorINSTANCE.Lower(actualError),
-				}
-			} else {
-				*callStatus = C.RustCallStatus{
-					code: C.int8_t(uniffiCallbackUnexpectedResultError),
-				}
-			}
-			return
-		}
-
-		*uniffiOutReturn = FfiConverterOptionalContractStateBytesINSTANCE.Lower(res)
-	}()
-}
-
-//export moonproof_ffi_providers_cgo_dispatchCallbackInterfacePublicDataProviderDelegateMethod1
-func moonproof_ffi_providers_cgo_dispatchCallbackInterfacePublicDataProviderDelegateMethod1(uniffiHandle C.uint64_t, address C.RustBuffer, at C.RustBuffer, uniffiFutureCallback C.UniffiForeignFutureCompleteRustBuffer, uniffiCallbackData C.uint64_t, uniffiOutDroppedCallback *C.UniffiForeignFutureDroppedCallbackStruct) {
-	handle := uint64(uniffiHandle)
-	uniffiObj, ok := FfiConverterCallbackInterfacePublicDataProviderDelegateINSTANCE.handleMap.tryGet(handle)
-	if !ok {
-		panic(fmt.Errorf("no callback in handle map: %d", handle))
-	}
-
-	result := make(chan C.UniffiForeignFutureResultRustBuffer, 1)
-	cancel := make(chan struct{}, 1)
-	guardHandle := cgo.NewHandle(cancel)
-	*uniffiOutDroppedCallback = C.UniffiForeignFutureDroppedCallbackStruct{
-		handle: C.uint64_t(guardHandle),
-		free:   C.UniffiForeignFutureDroppedCallback(C.moonproof_uniffiFreeGorutine),
-	}
-
-	// Wait for compleation or cancel
-	go func() {
-		select {
-		case <-cancel:
-		case res := <-result:
-			C.call_UniffiForeignFutureCompleteRustBuffer(uniffiFutureCallback, uniffiCallbackData, res)
-		}
-	}()
-
-	// Eval callback asynchroniously
-	go func() {
-		asyncResult := &C.UniffiForeignFutureResultRustBuffer{}
-		uniffiOutReturn := &asyncResult.returnValue
-		callStatus := &asyncResult.callStatus
-		defer func() {
-			result <- *asyncResult
-		}()
-
-		res, err :=
-			uniffiObj.QueryZswapAndContractState(
-				FfiConverterContractAddressBytesINSTANCE.Lift(GoRustBuffer{
-					inner: address,
-				}),
-				FfiConverterOptionalContractStateQueryAtINSTANCE.Lift(GoRustBuffer{
-					inner: at,
-				}),
-			)
-
-		if err != nil {
-			var actualError *RuntimeError
-			if errors.As(err, &actualError) {
-				*callStatus = C.RustCallStatus{
-					code:     C.int8_t(uniffiCallbackResultError),
-					errorBuf: FfiConverterRuntimeErrorINSTANCE.Lower(actualError),
-				}
-			} else {
-				*callStatus = C.RustCallStatus{
-					code: C.int8_t(uniffiCallbackUnexpectedResultError),
-				}
-			}
-			return
-		}
-
-		*uniffiOutReturn = FfiConverterOptionalZSwapAndContractStateINSTANCE.Lower(res)
-	}()
-}
-
-//export moonproof_ffi_providers_cgo_dispatchCallbackInterfacePublicDataProviderDelegateMethod2
-func moonproof_ffi_providers_cgo_dispatchCallbackInterfacePublicDataProviderDelegateMethod2(uniffiHandle C.uint64_t, address C.RustBuffer, uniffiFutureCallback C.UniffiForeignFutureCompleteRustBuffer, uniffiCallbackData C.uint64_t, uniffiOutDroppedCallback *C.UniffiForeignFutureDroppedCallbackStruct) {
-	handle := uint64(uniffiHandle)
-	uniffiObj, ok := FfiConverterCallbackInterfacePublicDataProviderDelegateINSTANCE.handleMap.tryGet(handle)
-	if !ok {
-		panic(fmt.Errorf("no callback in handle map: %d", handle))
-	}
-
-	result := make(chan C.UniffiForeignFutureResultRustBuffer, 1)
-	cancel := make(chan struct{}, 1)
-	guardHandle := cgo.NewHandle(cancel)
-	*uniffiOutDroppedCallback = C.UniffiForeignFutureDroppedCallbackStruct{
-		handle: C.uint64_t(guardHandle),
-		free:   C.UniffiForeignFutureDroppedCallback(C.moonproof_uniffiFreeGorutine),
-	}
-
-	// Wait for compleation or cancel
-	go func() {
-		select {
-		case <-cancel:
-		case res := <-result:
-			C.call_UniffiForeignFutureCompleteRustBuffer(uniffiFutureCallback, uniffiCallbackData, res)
-		}
-	}()
-
-	// Eval callback asynchroniously
-	go func() {
-		asyncResult := &C.UniffiForeignFutureResultRustBuffer{}
-		uniffiOutReturn := &asyncResult.returnValue
-		callStatus := &asyncResult.callStatus
-		defer func() {
-			result <- *asyncResult
-		}()
-
-		res, err :=
-			uniffiObj.QueryDeployContractState(
-				FfiConverterContractAddressBytesINSTANCE.Lift(GoRustBuffer{
-					inner: address,
-				}),
-			)
-
-		if err != nil {
-			var actualError *RuntimeError
-			if errors.As(err, &actualError) {
-				*callStatus = C.RustCallStatus{
-					code:     C.int8_t(uniffiCallbackResultError),
-					errorBuf: FfiConverterRuntimeErrorINSTANCE.Lower(actualError),
-				}
-			} else {
-				*callStatus = C.RustCallStatus{
-					code: C.int8_t(uniffiCallbackUnexpectedResultError),
-				}
-			}
-			return
-		}
-
-		*uniffiOutReturn = FfiConverterOptionalContractStateBytesINSTANCE.Lower(res)
-	}()
-}
-
-//export moonproof_ffi_providers_cgo_dispatchCallbackInterfacePublicDataProviderDelegateMethod3
-func moonproof_ffi_providers_cgo_dispatchCallbackInterfacePublicDataProviderDelegateMethod3(uniffiHandle C.uint64_t, address C.RustBuffer, at C.RustBuffer, uniffiFutureCallback C.UniffiForeignFutureCompleteRustBuffer, uniffiCallbackData C.uint64_t, uniffiOutDroppedCallback *C.UniffiForeignFutureDroppedCallbackStruct) {
-	handle := uint64(uniffiHandle)
-	uniffiObj, ok := FfiConverterCallbackInterfacePublicDataProviderDelegateINSTANCE.handleMap.tryGet(handle)
-	if !ok {
-		panic(fmt.Errorf("no callback in handle map: %d", handle))
-	}
-
-	result := make(chan C.UniffiForeignFutureResultRustBuffer, 1)
-	cancel := make(chan struct{}, 1)
-	guardHandle := cgo.NewHandle(cancel)
-	*uniffiOutDroppedCallback = C.UniffiForeignFutureDroppedCallbackStruct{
-		handle: C.uint64_t(guardHandle),
-		free:   C.UniffiForeignFutureDroppedCallback(C.moonproof_uniffiFreeGorutine),
-	}
-
-	// Wait for compleation or cancel
-	go func() {
-		select {
-		case <-cancel:
-		case res := <-result:
-			C.call_UniffiForeignFutureCompleteRustBuffer(uniffiFutureCallback, uniffiCallbackData, res)
-		}
-	}()
-
-	// Eval callback asynchroniously
-	go func() {
-		asyncResult := &C.UniffiForeignFutureResultRustBuffer{}
-		uniffiOutReturn := &asyncResult.returnValue
-		callStatus := &asyncResult.callStatus
-		defer func() {
-			result <- *asyncResult
-		}()
-
-		res, err :=
-			uniffiObj.QueryUnshieldedBalances(
-				FfiConverterContractAddressBytesINSTANCE.Lift(GoRustBuffer{
-					inner: address,
-				}),
-				FfiConverterOptionalContractStateQueryAtINSTANCE.Lift(GoRustBuffer{
-					inner: at,
-				}),
-			)
-
-		if err != nil {
-			var actualError *RuntimeError
-			if errors.As(err, &actualError) {
-				*callStatus = C.RustCallStatus{
-					code:     C.int8_t(uniffiCallbackResultError),
-					errorBuf: FfiConverterRuntimeErrorINSTANCE.Lower(actualError),
-				}
-			} else {
-				*callStatus = C.RustCallStatus{
-					code: C.int8_t(uniffiCallbackUnexpectedResultError),
-				}
-			}
-			return
-		}
-
-		*uniffiOutReturn = FfiConverterOptionalSequenceUnshieldedBalanceINSTANCE.Lower(res)
-	}()
-}
-
-//export moonproof_ffi_providers_cgo_dispatchCallbackInterfacePublicDataProviderDelegateMethod4
-func moonproof_ffi_providers_cgo_dispatchCallbackInterfacePublicDataProviderDelegateMethod4(uniffiHandle C.uint64_t, address C.RustBuffer, uniffiFutureCallback C.UniffiForeignFutureCompleteRustBuffer, uniffiCallbackData C.uint64_t, uniffiOutDroppedCallback *C.UniffiForeignFutureDroppedCallbackStruct) {
-	handle := uint64(uniffiHandle)
-	uniffiObj, ok := FfiConverterCallbackInterfacePublicDataProviderDelegateINSTANCE.handleMap.tryGet(handle)
-	if !ok {
-		panic(fmt.Errorf("no callback in handle map: %d", handle))
-	}
-
-	result := make(chan C.UniffiForeignFutureResultRustBuffer, 1)
-	cancel := make(chan struct{}, 1)
-	guardHandle := cgo.NewHandle(cancel)
-	*uniffiOutDroppedCallback = C.UniffiForeignFutureDroppedCallbackStruct{
-		handle: C.uint64_t(guardHandle),
-		free:   C.UniffiForeignFutureDroppedCallback(C.moonproof_uniffiFreeGorutine),
-	}
-
-	// Wait for compleation or cancel
-	go func() {
-		select {
-		case <-cancel:
-		case res := <-result:
-			C.call_UniffiForeignFutureCompleteRustBuffer(uniffiFutureCallback, uniffiCallbackData, res)
-		}
-	}()
-
-	// Eval callback asynchroniously
-	go func() {
-		asyncResult := &C.UniffiForeignFutureResultRustBuffer{}
-		uniffiOutReturn := &asyncResult.returnValue
-		callStatus := &asyncResult.callStatus
-		defer func() {
-			result <- *asyncResult
-		}()
-
-		res, err :=
-			uniffiObj.WatchForDeployTxData(
-				FfiConverterContractAddressBytesINSTANCE.Lift(GoRustBuffer{
-					inner: address,
-				}),
-			)
-
-		if err != nil {
-			var actualError *RuntimeError
-			if errors.As(err, &actualError) {
-				*callStatus = C.RustCallStatus{
-					code:     C.int8_t(uniffiCallbackResultError),
-					errorBuf: FfiConverterRuntimeErrorINSTANCE.Lower(actualError),
-				}
-			} else {
-				*callStatus = C.RustCallStatus{
-					code: C.int8_t(uniffiCallbackUnexpectedResultError),
-				}
-			}
-			return
-		}
-
-		*uniffiOutReturn = FfiConverterFinalizedTxDataINSTANCE.Lower(res)
-	}()
-}
-
-//export moonproof_ffi_providers_cgo_dispatchCallbackInterfacePublicDataProviderDelegateMethod5
-func moonproof_ffi_providers_cgo_dispatchCallbackInterfacePublicDataProviderDelegateMethod5(uniffiHandle C.uint64_t, txId C.RustBuffer, uniffiFutureCallback C.UniffiForeignFutureCompleteRustBuffer, uniffiCallbackData C.uint64_t, uniffiOutDroppedCallback *C.UniffiForeignFutureDroppedCallbackStruct) {
-	handle := uint64(uniffiHandle)
-	uniffiObj, ok := FfiConverterCallbackInterfacePublicDataProviderDelegateINSTANCE.handleMap.tryGet(handle)
-	if !ok {
-		panic(fmt.Errorf("no callback in handle map: %d", handle))
-	}
-
-	result := make(chan C.UniffiForeignFutureResultRustBuffer, 1)
-	cancel := make(chan struct{}, 1)
-	guardHandle := cgo.NewHandle(cancel)
-	*uniffiOutDroppedCallback = C.UniffiForeignFutureDroppedCallbackStruct{
-		handle: C.uint64_t(guardHandle),
-		free:   C.UniffiForeignFutureDroppedCallback(C.moonproof_uniffiFreeGorutine),
-	}
-
-	// Wait for compleation or cancel
-	go func() {
-		select {
-		case <-cancel:
-		case res := <-result:
-			C.call_UniffiForeignFutureCompleteRustBuffer(uniffiFutureCallback, uniffiCallbackData, res)
-		}
-	}()
-
-	// Eval callback asynchroniously
-	go func() {
-		asyncResult := &C.UniffiForeignFutureResultRustBuffer{}
-		uniffiOutReturn := &asyncResult.returnValue
-		callStatus := &asyncResult.callStatus
-		defer func() {
-			result <- *asyncResult
-		}()
-
-		res, err :=
-			uniffiObj.WatchForTxData(
-				FfiConverterTransactionIdINSTANCE.Lift(GoRustBuffer{
-					inner: txId,
-				}),
-			)
-
-		if err != nil {
-			var actualError *RuntimeError
-			if errors.As(err, &actualError) {
-				*callStatus = C.RustCallStatus{
-					code:     C.int8_t(uniffiCallbackResultError),
-					errorBuf: FfiConverterRuntimeErrorINSTANCE.Lower(actualError),
-				}
-			} else {
-				*callStatus = C.RustCallStatus{
-					code: C.int8_t(uniffiCallbackUnexpectedResultError),
-				}
-			}
-			return
-		}
-
-		*uniffiOutReturn = FfiConverterFinalizedTxDataINSTANCE.Lower(res)
-	}()
-}
-
-//export moonproof_ffi_providers_cgo_dispatchCallbackInterfacePublicDataProviderDelegateMethod6
-func moonproof_ffi_providers_cgo_dispatchCallbackInterfacePublicDataProviderDelegateMethod6(uniffiHandle C.uint64_t, address C.RustBuffer, uniffiFutureCallback C.UniffiForeignFutureCompleteRustBuffer, uniffiCallbackData C.uint64_t, uniffiOutDroppedCallback *C.UniffiForeignFutureDroppedCallbackStruct) {
-	handle := uint64(uniffiHandle)
-	uniffiObj, ok := FfiConverterCallbackInterfacePublicDataProviderDelegateINSTANCE.handleMap.tryGet(handle)
-	if !ok {
-		panic(fmt.Errorf("no callback in handle map: %d", handle))
-	}
-
-	result := make(chan C.UniffiForeignFutureResultRustBuffer, 1)
-	cancel := make(chan struct{}, 1)
-	guardHandle := cgo.NewHandle(cancel)
-	*uniffiOutDroppedCallback = C.UniffiForeignFutureDroppedCallbackStruct{
-		handle: C.uint64_t(guardHandle),
-		free:   C.UniffiForeignFutureDroppedCallback(C.moonproof_uniffiFreeGorutine),
-	}
-
-	// Wait for compleation or cancel
-	go func() {
-		select {
-		case <-cancel:
-		case res := <-result:
-			C.call_UniffiForeignFutureCompleteRustBuffer(uniffiFutureCallback, uniffiCallbackData, res)
-		}
-	}()
-
-	// Eval callback asynchroniously
-	go func() {
-		asyncResult := &C.UniffiForeignFutureResultRustBuffer{}
-		uniffiOutReturn := &asyncResult.returnValue
-		callStatus := &asyncResult.callStatus
-		defer func() {
-			result <- *asyncResult
-		}()
-
-		res, err :=
-			uniffiObj.WatchForContractState(
-				FfiConverterContractAddressBytesINSTANCE.Lift(GoRustBuffer{
-					inner: address,
-				}),
-			)
-
-		if err != nil {
-			var actualError *RuntimeError
-			if errors.As(err, &actualError) {
-				*callStatus = C.RustCallStatus{
-					code:     C.int8_t(uniffiCallbackResultError),
-					errorBuf: FfiConverterRuntimeErrorINSTANCE.Lower(actualError),
-				}
-			} else {
-				*callStatus = C.RustCallStatus{
-					code: C.int8_t(uniffiCallbackUnexpectedResultError),
-				}
-			}
-			return
-		}
-
-		*uniffiOutReturn = FfiConverterContractStateBytesINSTANCE.Lower(res)
-	}()
-}
-
-//export moonproof_ffi_providers_cgo_dispatchCallbackInterfacePublicDataProviderDelegateMethod7
-func moonproof_ffi_providers_cgo_dispatchCallbackInterfacePublicDataProviderDelegateMethod7(uniffiHandle C.uint64_t, address C.RustBuffer, uniffiFutureCallback C.UniffiForeignFutureCompleteRustBuffer, uniffiCallbackData C.uint64_t, uniffiOutDroppedCallback *C.UniffiForeignFutureDroppedCallbackStruct) {
-	handle := uint64(uniffiHandle)
-	uniffiObj, ok := FfiConverterCallbackInterfacePublicDataProviderDelegateINSTANCE.handleMap.tryGet(handle)
-	if !ok {
-		panic(fmt.Errorf("no callback in handle map: %d", handle))
-	}
-
-	result := make(chan C.UniffiForeignFutureResultRustBuffer, 1)
-	cancel := make(chan struct{}, 1)
-	guardHandle := cgo.NewHandle(cancel)
-	*uniffiOutDroppedCallback = C.UniffiForeignFutureDroppedCallbackStruct{
-		handle: C.uint64_t(guardHandle),
-		free:   C.UniffiForeignFutureDroppedCallback(C.moonproof_uniffiFreeGorutine),
-	}
-
-	// Wait for compleation or cancel
-	go func() {
-		select {
-		case <-cancel:
-		case res := <-result:
-			C.call_UniffiForeignFutureCompleteRustBuffer(uniffiFutureCallback, uniffiCallbackData, res)
-		}
-	}()
-
-	// Eval callback asynchroniously
-	go func() {
-		asyncResult := &C.UniffiForeignFutureResultRustBuffer{}
-		uniffiOutReturn := &asyncResult.returnValue
-		callStatus := &asyncResult.callStatus
-		defer func() {
-			result <- *asyncResult
-		}()
-
-		res, err :=
-			uniffiObj.WatchForUnshieldedBalances(
-				FfiConverterContractAddressBytesINSTANCE.Lift(GoRustBuffer{
-					inner: address,
-				}),
-			)
-
-		if err != nil {
-			var actualError *RuntimeError
-			if errors.As(err, &actualError) {
-				*callStatus = C.RustCallStatus{
-					code:     C.int8_t(uniffiCallbackResultError),
-					errorBuf: FfiConverterRuntimeErrorINSTANCE.Lower(actualError),
-				}
-			} else {
-				*callStatus = C.RustCallStatus{
-					code: C.int8_t(uniffiCallbackUnexpectedResultError),
-				}
-			}
-			return
-		}
-
-		*uniffiOutReturn = FfiConverterSequenceUnshieldedBalanceINSTANCE.Lower(res)
-	}()
-}
-
-var UniffiVTableCallbackInterfacePublicDataProviderDelegateINSTANCE = C.UniffiVTableCallbackInterfacePublicDataProviderDelegate{
-	uniffiFree:                 (C.UniffiCallbackInterfaceFree)(C.moonproof_ffi_providers_cgo_dispatchCallbackInterfacePublicDataProviderDelegateFree),
-	uniffiClone:                (C.UniffiCallbackInterfaceClone)(C.moonproof_ffi_providers_cgo_dispatchCallbackInterfacePublicDataProviderDelegateClone),
-	queryContractState:         (C.UniffiCallbackInterfacePublicDataProviderDelegateMethod0)(C.moonproof_ffi_providers_cgo_dispatchCallbackInterfacePublicDataProviderDelegateMethod0),
-	queryZswapAndContractState: (C.UniffiCallbackInterfacePublicDataProviderDelegateMethod1)(C.moonproof_ffi_providers_cgo_dispatchCallbackInterfacePublicDataProviderDelegateMethod1),
-	queryDeployContractState:   (C.UniffiCallbackInterfacePublicDataProviderDelegateMethod2)(C.moonproof_ffi_providers_cgo_dispatchCallbackInterfacePublicDataProviderDelegateMethod2),
-	queryUnshieldedBalances:    (C.UniffiCallbackInterfacePublicDataProviderDelegateMethod3)(C.moonproof_ffi_providers_cgo_dispatchCallbackInterfacePublicDataProviderDelegateMethod3),
-	watchForDeployTxData:       (C.UniffiCallbackInterfacePublicDataProviderDelegateMethod4)(C.moonproof_ffi_providers_cgo_dispatchCallbackInterfacePublicDataProviderDelegateMethod4),
-	watchForTxData:             (C.UniffiCallbackInterfacePublicDataProviderDelegateMethod5)(C.moonproof_ffi_providers_cgo_dispatchCallbackInterfacePublicDataProviderDelegateMethod5),
-	watchForContractState:      (C.UniffiCallbackInterfacePublicDataProviderDelegateMethod6)(C.moonproof_ffi_providers_cgo_dispatchCallbackInterfacePublicDataProviderDelegateMethod6),
-	watchForUnshieldedBalances: (C.UniffiCallbackInterfacePublicDataProviderDelegateMethod7)(C.moonproof_ffi_providers_cgo_dispatchCallbackInterfacePublicDataProviderDelegateMethod7),
-}
-
-//export moonproof_ffi_providers_cgo_dispatchCallbackInterfacePublicDataProviderDelegateFree
-func moonproof_ffi_providers_cgo_dispatchCallbackInterfacePublicDataProviderDelegateFree(handle C.uint64_t) {
-	FfiConverterCallbackInterfacePublicDataProviderDelegateINSTANCE.handleMap.remove(uint64(handle))
-}
-
-//export moonproof_ffi_providers_cgo_dispatchCallbackInterfacePublicDataProviderDelegateClone
-func moonproof_ffi_providers_cgo_dispatchCallbackInterfacePublicDataProviderDelegateClone(handle C.uint64_t) C.uint64_t {
-	val, ok := FfiConverterCallbackInterfacePublicDataProviderDelegateINSTANCE.handleMap.tryGet(uint64(handle))
-	if !ok {
-		panic(fmt.Errorf("no callback in handle map: %d", handle))
-	}
-	return C.uint64_t(FfiConverterCallbackInterfacePublicDataProviderDelegateINSTANCE.handleMap.insert(val))
-}
-
-func (c FfiConverterCallbackInterfacePublicDataProviderDelegate) register() {
-	C.uniffi_moonproof_ffi_fn_init_callback_vtable_publicdataproviderdelegate(&UniffiVTableCallbackInterfacePublicDataProviderDelegateINSTANCE)
-}
-
-// Host-implemented signing trait.
-//
-// `Send + Sync` is **load-bearing** per RFC 0001 §"Schnorr nonce-reuse
-// defense" — the proc-macro callback-interface codegen requires the
-// bound and there is no opt-out.
-type SigningProvider interface {
-
-	// Sign `payload` and return the signature. The payload is delivered
-	// as an opaque `SecretBytes` handle; hosts call `.expose()` to read
-	// the bytes for the duration of the signing call only.
-	Sign(payload *SecretBytes) ([]byte, error)
-}
-
-type FfiConverterCallbackInterfaceSigningProvider struct {
-	handleMap *concurrentHandleMap[SigningProvider]
-}
-
-var FfiConverterCallbackInterfaceSigningProviderINSTANCE = FfiConverterCallbackInterfaceSigningProvider{
-	handleMap: newConcurrentHandleMap[SigningProvider](),
-}
-
-func (c FfiConverterCallbackInterfaceSigningProvider) Lift(handle uint64) SigningProvider {
-	val, ok := c.handleMap.tryGet(handle)
-	if !ok {
-		panic(fmt.Errorf("no callback in handle map: %d", handle))
-	}
-	return val
-}
-
-func (c FfiConverterCallbackInterfaceSigningProvider) Read(reader io.Reader) SigningProvider {
-	return c.Lift(readUint64(reader))
-}
-
-func (c FfiConverterCallbackInterfaceSigningProvider) Lower(value SigningProvider) C.uint64_t {
-	return C.uint64_t(c.handleMap.insert(value))
-}
-
-func (c FfiConverterCallbackInterfaceSigningProvider) Write(writer io.Writer, value SigningProvider) {
-	writeUint64(writer, uint64(c.Lower(value)))
-}
-
-func LiftFromExternalCallbackInterfaceSigningProvider(handle uint64) SigningProvider {
-	return FfiConverterCallbackInterfaceSigningProviderINSTANCE.Lift(handle)
-}
-
-func LowerToExternalCallbackInterfaceSigningProvider(value SigningProvider) uint64 {
-	return uint64(FfiConverterCallbackInterfaceSigningProviderINSTANCE.Lower(value))
-}
-
-type FfiDestroyerCallbackInterfaceSigningProvider struct{}
-
-func (FfiDestroyerCallbackInterfaceSigningProvider) Destroy(value SigningProvider) {}
-
-//export moonproof_ffi_keystore_cgo_dispatchCallbackInterfaceSigningProviderMethod0
-func moonproof_ffi_keystore_cgo_dispatchCallbackInterfaceSigningProviderMethod0(uniffiHandle C.uint64_t, payload C.uint64_t, uniffiOutReturn *C.RustBuffer, callStatus *C.RustCallStatus) {
-	handle := uint64(uniffiHandle)
-	uniffiObj, ok := FfiConverterCallbackInterfaceSigningProviderINSTANCE.handleMap.tryGet(handle)
-	if !ok {
-		panic(fmt.Errorf("no callback in handle map: %d", handle))
-	}
-
-	res, err :=
-		uniffiObj.Sign(
-			FfiConverterSecretBytesINSTANCE.Lift(payload),
-		)
-
-	if err != nil {
-		var actualError *SigningError
-		if errors.As(err, &actualError) {
-			*callStatus = C.RustCallStatus{
-				code:     C.int8_t(uniffiCallbackResultError),
-				errorBuf: FfiConverterSigningErrorINSTANCE.Lower(actualError),
-			}
-		} else {
-			*callStatus = C.RustCallStatus{
-				code: C.int8_t(uniffiCallbackUnexpectedResultError),
-			}
-		}
-		return
-	}
-
-	*uniffiOutReturn = FfiConverterBytesINSTANCE.Lower(res)
-}
-
-var UniffiVTableCallbackInterfaceSigningProviderINSTANCE = C.UniffiVTableCallbackInterfaceSigningProvider{
-	uniffiFree:  (C.UniffiCallbackInterfaceFree)(C.moonproof_ffi_keystore_cgo_dispatchCallbackInterfaceSigningProviderFree),
-	uniffiClone: (C.UniffiCallbackInterfaceClone)(C.moonproof_ffi_keystore_cgo_dispatchCallbackInterfaceSigningProviderClone),
-	sign:        (C.UniffiCallbackInterfaceSigningProviderMethod0)(C.moonproof_ffi_keystore_cgo_dispatchCallbackInterfaceSigningProviderMethod0),
-}
-
-//export moonproof_ffi_keystore_cgo_dispatchCallbackInterfaceSigningProviderFree
-func moonproof_ffi_keystore_cgo_dispatchCallbackInterfaceSigningProviderFree(handle C.uint64_t) {
-	FfiConverterCallbackInterfaceSigningProviderINSTANCE.handleMap.remove(uint64(handle))
-}
-
-//export moonproof_ffi_keystore_cgo_dispatchCallbackInterfaceSigningProviderClone
-func moonproof_ffi_keystore_cgo_dispatchCallbackInterfaceSigningProviderClone(handle C.uint64_t) C.uint64_t {
-	val, ok := FfiConverterCallbackInterfaceSigningProviderINSTANCE.handleMap.tryGet(uint64(handle))
-	if !ok {
-		panic(fmt.Errorf("no callback in handle map: %d", handle))
-	}
-	return C.uint64_t(FfiConverterCallbackInterfaceSigningProviderINSTANCE.handleMap.insert(val))
-}
-
-func (c FfiConverterCallbackInterfaceSigningProvider) register() {
-	C.uniffi_moonproof_ffi_fn_init_callback_vtable_signingprovider(&UniffiVTableCallbackInterfaceSigningProviderINSTANCE)
-}
-
-// Balances a proven, not-yet-sealed transaction (attaches dust /
-// zswap fee coins) and exposes the caller's Zswap public keys. The
-// host receives an opaque [`ProvenTx`] handle and returns an opaque
-// [`FinalizedTx`] handle.
-type WalletProviderDelegate interface {
-	BalanceTx(proven *ProvenTx, ttlMs *int64) (*FinalizedTx, error)
-
-	CoinPublicKey() (CoinPublicKey, error)
-
-	EncryptionPublicKey() (EncPublicKey, error)
-}
-
-type FfiConverterCallbackInterfaceWalletProviderDelegate struct {
-	handleMap *concurrentHandleMap[WalletProviderDelegate]
-}
-
-var FfiConverterCallbackInterfaceWalletProviderDelegateINSTANCE = FfiConverterCallbackInterfaceWalletProviderDelegate{
-	handleMap: newConcurrentHandleMap[WalletProviderDelegate](),
-}
-
-func (c FfiConverterCallbackInterfaceWalletProviderDelegate) Lift(handle uint64) WalletProviderDelegate {
-	val, ok := c.handleMap.tryGet(handle)
-	if !ok {
-		panic(fmt.Errorf("no callback in handle map: %d", handle))
-	}
-	return val
-}
-
-func (c FfiConverterCallbackInterfaceWalletProviderDelegate) Read(reader io.Reader) WalletProviderDelegate {
-	return c.Lift(readUint64(reader))
-}
-
-func (c FfiConverterCallbackInterfaceWalletProviderDelegate) Lower(value WalletProviderDelegate) C.uint64_t {
-	return C.uint64_t(c.handleMap.insert(value))
-}
-
-func (c FfiConverterCallbackInterfaceWalletProviderDelegate) Write(writer io.Writer, value WalletProviderDelegate) {
-	writeUint64(writer, uint64(c.Lower(value)))
-}
-
-func LiftFromExternalCallbackInterfaceWalletProviderDelegate(handle uint64) WalletProviderDelegate {
-	return FfiConverterCallbackInterfaceWalletProviderDelegateINSTANCE.Lift(handle)
-}
-
-func LowerToExternalCallbackInterfaceWalletProviderDelegate(value WalletProviderDelegate) uint64 {
-	return uint64(FfiConverterCallbackInterfaceWalletProviderDelegateINSTANCE.Lower(value))
-}
-
-type FfiDestroyerCallbackInterfaceWalletProviderDelegate struct{}
-
-func (FfiDestroyerCallbackInterfaceWalletProviderDelegate) Destroy(value WalletProviderDelegate) {}
-
-//export moonproof_ffi_providers_cgo_dispatchCallbackInterfaceWalletProviderDelegateMethod0
-func moonproof_ffi_providers_cgo_dispatchCallbackInterfaceWalletProviderDelegateMethod0(uniffiHandle C.uint64_t, proven C.uint64_t, ttlMs C.RustBuffer, uniffiFutureCallback C.UniffiForeignFutureCompleteU64, uniffiCallbackData C.uint64_t, uniffiOutDroppedCallback *C.UniffiForeignFutureDroppedCallbackStruct) {
-	handle := uint64(uniffiHandle)
-	uniffiObj, ok := FfiConverterCallbackInterfaceWalletProviderDelegateINSTANCE.handleMap.tryGet(handle)
-	if !ok {
-		panic(fmt.Errorf("no callback in handle map: %d", handle))
-	}
-
-	result := make(chan C.UniffiForeignFutureResultU64, 1)
-	cancel := make(chan struct{}, 1)
-	guardHandle := cgo.NewHandle(cancel)
-	*uniffiOutDroppedCallback = C.UniffiForeignFutureDroppedCallbackStruct{
-		handle: C.uint64_t(guardHandle),
-		free:   C.UniffiForeignFutureDroppedCallback(C.moonproof_uniffiFreeGorutine),
-	}
-
-	// Wait for compleation or cancel
-	go func() {
-		select {
-		case <-cancel:
-		case res := <-result:
-			C.call_UniffiForeignFutureCompleteU64(uniffiFutureCallback, uniffiCallbackData, res)
-		}
-	}()
-
-	// Eval callback asynchroniously
-	go func() {
-		asyncResult := &C.UniffiForeignFutureResultU64{}
-		uniffiOutReturn := &asyncResult.returnValue
-		callStatus := &asyncResult.callStatus
-		defer func() {
-			result <- *asyncResult
-		}()
-
-		res, err :=
-			uniffiObj.BalanceTx(
-				FfiConverterProvenTxINSTANCE.Lift(proven),
-				FfiConverterOptionalInt64INSTANCE.Lift(GoRustBuffer{
-					inner: ttlMs,
-				}),
-			)
-
-		if err != nil {
-			var actualError *RuntimeError
-			if errors.As(err, &actualError) {
-				*callStatus = C.RustCallStatus{
-					code:     C.int8_t(uniffiCallbackResultError),
-					errorBuf: FfiConverterRuntimeErrorINSTANCE.Lower(actualError),
-				}
-			} else {
-				*callStatus = C.RustCallStatus{
-					code: C.int8_t(uniffiCallbackUnexpectedResultError),
-				}
-			}
-			return
-		}
-
-		*uniffiOutReturn = FfiConverterFinalizedTxINSTANCE.Lower(res)
-	}()
-}
-
-//export moonproof_ffi_providers_cgo_dispatchCallbackInterfaceWalletProviderDelegateMethod1
-func moonproof_ffi_providers_cgo_dispatchCallbackInterfaceWalletProviderDelegateMethod1(uniffiHandle C.uint64_t, uniffiFutureCallback C.UniffiForeignFutureCompleteRustBuffer, uniffiCallbackData C.uint64_t, uniffiOutDroppedCallback *C.UniffiForeignFutureDroppedCallbackStruct) {
-	handle := uint64(uniffiHandle)
-	uniffiObj, ok := FfiConverterCallbackInterfaceWalletProviderDelegateINSTANCE.handleMap.tryGet(handle)
-	if !ok {
-		panic(fmt.Errorf("no callback in handle map: %d", handle))
-	}
-
-	result := make(chan C.UniffiForeignFutureResultRustBuffer, 1)
-	cancel := make(chan struct{}, 1)
-	guardHandle := cgo.NewHandle(cancel)
-	*uniffiOutDroppedCallback = C.UniffiForeignFutureDroppedCallbackStruct{
-		handle: C.uint64_t(guardHandle),
-		free:   C.UniffiForeignFutureDroppedCallback(C.moonproof_uniffiFreeGorutine),
-	}
-
-	// Wait for compleation or cancel
-	go func() {
-		select {
-		case <-cancel:
-		case res := <-result:
-			C.call_UniffiForeignFutureCompleteRustBuffer(uniffiFutureCallback, uniffiCallbackData, res)
-		}
-	}()
-
-	// Eval callback asynchroniously
-	go func() {
-		asyncResult := &C.UniffiForeignFutureResultRustBuffer{}
-		uniffiOutReturn := &asyncResult.returnValue
-		callStatus := &asyncResult.callStatus
-		defer func() {
-			result <- *asyncResult
-		}()
-
-		res, err :=
-			uniffiObj.CoinPublicKey()
-
-		if err != nil {
-			var actualError *RuntimeError
-			if errors.As(err, &actualError) {
-				*callStatus = C.RustCallStatus{
-					code:     C.int8_t(uniffiCallbackResultError),
-					errorBuf: FfiConverterRuntimeErrorINSTANCE.Lower(actualError),
-				}
-			} else {
-				*callStatus = C.RustCallStatus{
-					code: C.int8_t(uniffiCallbackUnexpectedResultError),
-				}
-			}
-			return
-		}
-
-		*uniffiOutReturn = FfiConverterCoinPublicKeyINSTANCE.Lower(res)
-	}()
-}
-
-//export moonproof_ffi_providers_cgo_dispatchCallbackInterfaceWalletProviderDelegateMethod2
-func moonproof_ffi_providers_cgo_dispatchCallbackInterfaceWalletProviderDelegateMethod2(uniffiHandle C.uint64_t, uniffiFutureCallback C.UniffiForeignFutureCompleteRustBuffer, uniffiCallbackData C.uint64_t, uniffiOutDroppedCallback *C.UniffiForeignFutureDroppedCallbackStruct) {
-	handle := uint64(uniffiHandle)
-	uniffiObj, ok := FfiConverterCallbackInterfaceWalletProviderDelegateINSTANCE.handleMap.tryGet(handle)
-	if !ok {
-		panic(fmt.Errorf("no callback in handle map: %d", handle))
-	}
-
-	result := make(chan C.UniffiForeignFutureResultRustBuffer, 1)
-	cancel := make(chan struct{}, 1)
-	guardHandle := cgo.NewHandle(cancel)
-	*uniffiOutDroppedCallback = C.UniffiForeignFutureDroppedCallbackStruct{
-		handle: C.uint64_t(guardHandle),
-		free:   C.UniffiForeignFutureDroppedCallback(C.moonproof_uniffiFreeGorutine),
-	}
-
-	// Wait for compleation or cancel
-	go func() {
-		select {
-		case <-cancel:
-		case res := <-result:
-			C.call_UniffiForeignFutureCompleteRustBuffer(uniffiFutureCallback, uniffiCallbackData, res)
-		}
-	}()
-
-	// Eval callback asynchroniously
-	go func() {
-		asyncResult := &C.UniffiForeignFutureResultRustBuffer{}
-		uniffiOutReturn := &asyncResult.returnValue
-		callStatus := &asyncResult.callStatus
-		defer func() {
-			result <- *asyncResult
-		}()
-
-		res, err :=
-			uniffiObj.EncryptionPublicKey()
-
-		if err != nil {
-			var actualError *RuntimeError
-			if errors.As(err, &actualError) {
-				*callStatus = C.RustCallStatus{
-					code:     C.int8_t(uniffiCallbackResultError),
-					errorBuf: FfiConverterRuntimeErrorINSTANCE.Lower(actualError),
-				}
-			} else {
-				*callStatus = C.RustCallStatus{
-					code: C.int8_t(uniffiCallbackUnexpectedResultError),
-				}
-			}
-			return
-		}
-
-		*uniffiOutReturn = FfiConverterEncPublicKeyINSTANCE.Lower(res)
-	}()
-}
-
-var UniffiVTableCallbackInterfaceWalletProviderDelegateINSTANCE = C.UniffiVTableCallbackInterfaceWalletProviderDelegate{
-	uniffiFree:          (C.UniffiCallbackInterfaceFree)(C.moonproof_ffi_providers_cgo_dispatchCallbackInterfaceWalletProviderDelegateFree),
-	uniffiClone:         (C.UniffiCallbackInterfaceClone)(C.moonproof_ffi_providers_cgo_dispatchCallbackInterfaceWalletProviderDelegateClone),
-	balanceTx:           (C.UniffiCallbackInterfaceWalletProviderDelegateMethod0)(C.moonproof_ffi_providers_cgo_dispatchCallbackInterfaceWalletProviderDelegateMethod0),
-	coinPublicKey:       (C.UniffiCallbackInterfaceWalletProviderDelegateMethod1)(C.moonproof_ffi_providers_cgo_dispatchCallbackInterfaceWalletProviderDelegateMethod1),
-	encryptionPublicKey: (C.UniffiCallbackInterfaceWalletProviderDelegateMethod2)(C.moonproof_ffi_providers_cgo_dispatchCallbackInterfaceWalletProviderDelegateMethod2),
-}
-
-//export moonproof_ffi_providers_cgo_dispatchCallbackInterfaceWalletProviderDelegateFree
-func moonproof_ffi_providers_cgo_dispatchCallbackInterfaceWalletProviderDelegateFree(handle C.uint64_t) {
-	FfiConverterCallbackInterfaceWalletProviderDelegateINSTANCE.handleMap.remove(uint64(handle))
-}
-
-//export moonproof_ffi_providers_cgo_dispatchCallbackInterfaceWalletProviderDelegateClone
-func moonproof_ffi_providers_cgo_dispatchCallbackInterfaceWalletProviderDelegateClone(handle C.uint64_t) C.uint64_t {
-	val, ok := FfiConverterCallbackInterfaceWalletProviderDelegateINSTANCE.handleMap.tryGet(uint64(handle))
-	if !ok {
-		panic(fmt.Errorf("no callback in handle map: %d", handle))
-	}
-	return C.uint64_t(FfiConverterCallbackInterfaceWalletProviderDelegateINSTANCE.handleMap.insert(val))
-}
-
-func (c FfiConverterCallbackInterfaceWalletProviderDelegate) register() {
-	C.uniffi_moonproof_ffi_fn_init_callback_vtable_walletproviderdelegate(&UniffiVTableCallbackInterfaceWalletProviderDelegateINSTANCE)
-}
-
-// Retrieves the ZK artifacts (`zkir`, prover key, verifier key) for
-// a given circuit id. Hosts implement against any storage they
-// like (filesystem, embedded resources, HTTP, etc.).
-type ZkConfigProviderDelegate interface {
-	GetZkir(circuitId CircuitId) (Zkir, error)
-
-	GetProverKey(circuitId CircuitId) (ProverKey, error)
-
-	GetVerifierKey(circuitId CircuitId) (VerifierKey, error)
-
-	Get(circuitId CircuitId) (ZkConfig, error)
-}
-
-type FfiConverterCallbackInterfaceZkConfigProviderDelegate struct {
-	handleMap *concurrentHandleMap[ZkConfigProviderDelegate]
-}
-
-var FfiConverterCallbackInterfaceZkConfigProviderDelegateINSTANCE = FfiConverterCallbackInterfaceZkConfigProviderDelegate{
-	handleMap: newConcurrentHandleMap[ZkConfigProviderDelegate](),
-}
-
-func (c FfiConverterCallbackInterfaceZkConfigProviderDelegate) Lift(handle uint64) ZkConfigProviderDelegate {
-	val, ok := c.handleMap.tryGet(handle)
-	if !ok {
-		panic(fmt.Errorf("no callback in handle map: %d", handle))
-	}
-	return val
-}
-
-func (c FfiConverterCallbackInterfaceZkConfigProviderDelegate) Read(reader io.Reader) ZkConfigProviderDelegate {
-	return c.Lift(readUint64(reader))
-}
-
-func (c FfiConverterCallbackInterfaceZkConfigProviderDelegate) Lower(value ZkConfigProviderDelegate) C.uint64_t {
-	return C.uint64_t(c.handleMap.insert(value))
-}
-
-func (c FfiConverterCallbackInterfaceZkConfigProviderDelegate) Write(writer io.Writer, value ZkConfigProviderDelegate) {
-	writeUint64(writer, uint64(c.Lower(value)))
-}
-
-func LiftFromExternalCallbackInterfaceZkConfigProviderDelegate(handle uint64) ZkConfigProviderDelegate {
-	return FfiConverterCallbackInterfaceZkConfigProviderDelegateINSTANCE.Lift(handle)
-}
-
-func LowerToExternalCallbackInterfaceZkConfigProviderDelegate(value ZkConfigProviderDelegate) uint64 {
-	return uint64(FfiConverterCallbackInterfaceZkConfigProviderDelegateINSTANCE.Lower(value))
-}
-
-type FfiDestroyerCallbackInterfaceZkConfigProviderDelegate struct{}
-
-func (FfiDestroyerCallbackInterfaceZkConfigProviderDelegate) Destroy(value ZkConfigProviderDelegate) {
-}
-
-//export moonproof_ffi_providers_cgo_dispatchCallbackInterfaceZkConfigProviderDelegateMethod0
-func moonproof_ffi_providers_cgo_dispatchCallbackInterfaceZkConfigProviderDelegateMethod0(uniffiHandle C.uint64_t, circuitId C.RustBuffer, uniffiFutureCallback C.UniffiForeignFutureCompleteRustBuffer, uniffiCallbackData C.uint64_t, uniffiOutDroppedCallback *C.UniffiForeignFutureDroppedCallbackStruct) {
-	handle := uint64(uniffiHandle)
-	uniffiObj, ok := FfiConverterCallbackInterfaceZkConfigProviderDelegateINSTANCE.handleMap.tryGet(handle)
-	if !ok {
-		panic(fmt.Errorf("no callback in handle map: %d", handle))
-	}
-
-	result := make(chan C.UniffiForeignFutureResultRustBuffer, 1)
-	cancel := make(chan struct{}, 1)
-	guardHandle := cgo.NewHandle(cancel)
-	*uniffiOutDroppedCallback = C.UniffiForeignFutureDroppedCallbackStruct{
-		handle: C.uint64_t(guardHandle),
-		free:   C.UniffiForeignFutureDroppedCallback(C.moonproof_uniffiFreeGorutine),
-	}
-
-	// Wait for compleation or cancel
-	go func() {
-		select {
-		case <-cancel:
-		case res := <-result:
-			C.call_UniffiForeignFutureCompleteRustBuffer(uniffiFutureCallback, uniffiCallbackData, res)
-		}
-	}()
-
-	// Eval callback asynchroniously
-	go func() {
-		asyncResult := &C.UniffiForeignFutureResultRustBuffer{}
-		uniffiOutReturn := &asyncResult.returnValue
-		callStatus := &asyncResult.callStatus
-		defer func() {
-			result <- *asyncResult
-		}()
-
-		res, err :=
-			uniffiObj.GetZkir(
-				FfiConverterCircuitIdINSTANCE.Lift(GoRustBuffer{
-					inner: circuitId,
-				}),
-			)
-
-		if err != nil {
-			var actualError *RuntimeError
-			if errors.As(err, &actualError) {
-				*callStatus = C.RustCallStatus{
-					code:     C.int8_t(uniffiCallbackResultError),
-					errorBuf: FfiConverterRuntimeErrorINSTANCE.Lower(actualError),
-				}
-			} else {
-				*callStatus = C.RustCallStatus{
-					code: C.int8_t(uniffiCallbackUnexpectedResultError),
-				}
-			}
-			return
-		}
-
-		*uniffiOutReturn = FfiConverterZkirINSTANCE.Lower(res)
-	}()
-}
-
-//export moonproof_ffi_providers_cgo_dispatchCallbackInterfaceZkConfigProviderDelegateMethod1
-func moonproof_ffi_providers_cgo_dispatchCallbackInterfaceZkConfigProviderDelegateMethod1(uniffiHandle C.uint64_t, circuitId C.RustBuffer, uniffiFutureCallback C.UniffiForeignFutureCompleteRustBuffer, uniffiCallbackData C.uint64_t, uniffiOutDroppedCallback *C.UniffiForeignFutureDroppedCallbackStruct) {
-	handle := uint64(uniffiHandle)
-	uniffiObj, ok := FfiConverterCallbackInterfaceZkConfigProviderDelegateINSTANCE.handleMap.tryGet(handle)
-	if !ok {
-		panic(fmt.Errorf("no callback in handle map: %d", handle))
-	}
-
-	result := make(chan C.UniffiForeignFutureResultRustBuffer, 1)
-	cancel := make(chan struct{}, 1)
-	guardHandle := cgo.NewHandle(cancel)
-	*uniffiOutDroppedCallback = C.UniffiForeignFutureDroppedCallbackStruct{
-		handle: C.uint64_t(guardHandle),
-		free:   C.UniffiForeignFutureDroppedCallback(C.moonproof_uniffiFreeGorutine),
-	}
-
-	// Wait for compleation or cancel
-	go func() {
-		select {
-		case <-cancel:
-		case res := <-result:
-			C.call_UniffiForeignFutureCompleteRustBuffer(uniffiFutureCallback, uniffiCallbackData, res)
-		}
-	}()
-
-	// Eval callback asynchroniously
-	go func() {
-		asyncResult := &C.UniffiForeignFutureResultRustBuffer{}
-		uniffiOutReturn := &asyncResult.returnValue
-		callStatus := &asyncResult.callStatus
-		defer func() {
-			result <- *asyncResult
-		}()
-
-		res, err :=
-			uniffiObj.GetProverKey(
-				FfiConverterCircuitIdINSTANCE.Lift(GoRustBuffer{
-					inner: circuitId,
-				}),
-			)
-
-		if err != nil {
-			var actualError *RuntimeError
-			if errors.As(err, &actualError) {
-				*callStatus = C.RustCallStatus{
-					code:     C.int8_t(uniffiCallbackResultError),
-					errorBuf: FfiConverterRuntimeErrorINSTANCE.Lower(actualError),
-				}
-			} else {
-				*callStatus = C.RustCallStatus{
-					code: C.int8_t(uniffiCallbackUnexpectedResultError),
-				}
-			}
-			return
-		}
-
-		*uniffiOutReturn = FfiConverterProverKeyINSTANCE.Lower(res)
-	}()
-}
-
-//export moonproof_ffi_providers_cgo_dispatchCallbackInterfaceZkConfigProviderDelegateMethod2
-func moonproof_ffi_providers_cgo_dispatchCallbackInterfaceZkConfigProviderDelegateMethod2(uniffiHandle C.uint64_t, circuitId C.RustBuffer, uniffiFutureCallback C.UniffiForeignFutureCompleteRustBuffer, uniffiCallbackData C.uint64_t, uniffiOutDroppedCallback *C.UniffiForeignFutureDroppedCallbackStruct) {
-	handle := uint64(uniffiHandle)
-	uniffiObj, ok := FfiConverterCallbackInterfaceZkConfigProviderDelegateINSTANCE.handleMap.tryGet(handle)
-	if !ok {
-		panic(fmt.Errorf("no callback in handle map: %d", handle))
-	}
-
-	result := make(chan C.UniffiForeignFutureResultRustBuffer, 1)
-	cancel := make(chan struct{}, 1)
-	guardHandle := cgo.NewHandle(cancel)
-	*uniffiOutDroppedCallback = C.UniffiForeignFutureDroppedCallbackStruct{
-		handle: C.uint64_t(guardHandle),
-		free:   C.UniffiForeignFutureDroppedCallback(C.moonproof_uniffiFreeGorutine),
-	}
-
-	// Wait for compleation or cancel
-	go func() {
-		select {
-		case <-cancel:
-		case res := <-result:
-			C.call_UniffiForeignFutureCompleteRustBuffer(uniffiFutureCallback, uniffiCallbackData, res)
-		}
-	}()
-
-	// Eval callback asynchroniously
-	go func() {
-		asyncResult := &C.UniffiForeignFutureResultRustBuffer{}
-		uniffiOutReturn := &asyncResult.returnValue
-		callStatus := &asyncResult.callStatus
-		defer func() {
-			result <- *asyncResult
-		}()
-
-		res, err :=
-			uniffiObj.GetVerifierKey(
-				FfiConverterCircuitIdINSTANCE.Lift(GoRustBuffer{
-					inner: circuitId,
-				}),
-			)
-
-		if err != nil {
-			var actualError *RuntimeError
-			if errors.As(err, &actualError) {
-				*callStatus = C.RustCallStatus{
-					code:     C.int8_t(uniffiCallbackResultError),
-					errorBuf: FfiConverterRuntimeErrorINSTANCE.Lower(actualError),
-				}
-			} else {
-				*callStatus = C.RustCallStatus{
-					code: C.int8_t(uniffiCallbackUnexpectedResultError),
-				}
-			}
-			return
-		}
-
-		*uniffiOutReturn = FfiConverterVerifierKeyINSTANCE.Lower(res)
-	}()
-}
-
-//export moonproof_ffi_providers_cgo_dispatchCallbackInterfaceZkConfigProviderDelegateMethod3
-func moonproof_ffi_providers_cgo_dispatchCallbackInterfaceZkConfigProviderDelegateMethod3(uniffiHandle C.uint64_t, circuitId C.RustBuffer, uniffiFutureCallback C.UniffiForeignFutureCompleteRustBuffer, uniffiCallbackData C.uint64_t, uniffiOutDroppedCallback *C.UniffiForeignFutureDroppedCallbackStruct) {
-	handle := uint64(uniffiHandle)
-	uniffiObj, ok := FfiConverterCallbackInterfaceZkConfigProviderDelegateINSTANCE.handleMap.tryGet(handle)
-	if !ok {
-		panic(fmt.Errorf("no callback in handle map: %d", handle))
-	}
-
-	result := make(chan C.UniffiForeignFutureResultRustBuffer, 1)
-	cancel := make(chan struct{}, 1)
-	guardHandle := cgo.NewHandle(cancel)
-	*uniffiOutDroppedCallback = C.UniffiForeignFutureDroppedCallbackStruct{
-		handle: C.uint64_t(guardHandle),
-		free:   C.UniffiForeignFutureDroppedCallback(C.moonproof_uniffiFreeGorutine),
-	}
-
-	// Wait for compleation or cancel
-	go func() {
-		select {
-		case <-cancel:
-		case res := <-result:
-			C.call_UniffiForeignFutureCompleteRustBuffer(uniffiFutureCallback, uniffiCallbackData, res)
-		}
-	}()
-
-	// Eval callback asynchroniously
-	go func() {
-		asyncResult := &C.UniffiForeignFutureResultRustBuffer{}
-		uniffiOutReturn := &asyncResult.returnValue
-		callStatus := &asyncResult.callStatus
-		defer func() {
-			result <- *asyncResult
-		}()
-
-		res, err :=
-			uniffiObj.Get(
-				FfiConverterCircuitIdINSTANCE.Lift(GoRustBuffer{
-					inner: circuitId,
-				}),
-			)
-
-		if err != nil {
-			var actualError *RuntimeError
-			if errors.As(err, &actualError) {
-				*callStatus = C.RustCallStatus{
-					code:     C.int8_t(uniffiCallbackResultError),
-					errorBuf: FfiConverterRuntimeErrorINSTANCE.Lower(actualError),
-				}
-			} else {
-				*callStatus = C.RustCallStatus{
-					code: C.int8_t(uniffiCallbackUnexpectedResultError),
-				}
-			}
-			return
-		}
-
-		*uniffiOutReturn = FfiConverterZkConfigINSTANCE.Lower(res)
-	}()
-}
-
-var UniffiVTableCallbackInterfaceZkConfigProviderDelegateINSTANCE = C.UniffiVTableCallbackInterfaceZkConfigProviderDelegate{
-	uniffiFree:     (C.UniffiCallbackInterfaceFree)(C.moonproof_ffi_providers_cgo_dispatchCallbackInterfaceZkConfigProviderDelegateFree),
-	uniffiClone:    (C.UniffiCallbackInterfaceClone)(C.moonproof_ffi_providers_cgo_dispatchCallbackInterfaceZkConfigProviderDelegateClone),
-	getZkir:        (C.UniffiCallbackInterfaceZkConfigProviderDelegateMethod0)(C.moonproof_ffi_providers_cgo_dispatchCallbackInterfaceZkConfigProviderDelegateMethod0),
-	getProverKey:   (C.UniffiCallbackInterfaceZkConfigProviderDelegateMethod1)(C.moonproof_ffi_providers_cgo_dispatchCallbackInterfaceZkConfigProviderDelegateMethod1),
-	getVerifierKey: (C.UniffiCallbackInterfaceZkConfigProviderDelegateMethod2)(C.moonproof_ffi_providers_cgo_dispatchCallbackInterfaceZkConfigProviderDelegateMethod2),
-	get:            (C.UniffiCallbackInterfaceZkConfigProviderDelegateMethod3)(C.moonproof_ffi_providers_cgo_dispatchCallbackInterfaceZkConfigProviderDelegateMethod3),
-}
-
-//export moonproof_ffi_providers_cgo_dispatchCallbackInterfaceZkConfigProviderDelegateFree
-func moonproof_ffi_providers_cgo_dispatchCallbackInterfaceZkConfigProviderDelegateFree(handle C.uint64_t) {
-	FfiConverterCallbackInterfaceZkConfigProviderDelegateINSTANCE.handleMap.remove(uint64(handle))
-}
-
-//export moonproof_ffi_providers_cgo_dispatchCallbackInterfaceZkConfigProviderDelegateClone
-func moonproof_ffi_providers_cgo_dispatchCallbackInterfaceZkConfigProviderDelegateClone(handle C.uint64_t) C.uint64_t {
-	val, ok := FfiConverterCallbackInterfaceZkConfigProviderDelegateINSTANCE.handleMap.tryGet(uint64(handle))
-	if !ok {
-		panic(fmt.Errorf("no callback in handle map: %d", handle))
-	}
-	return C.uint64_t(FfiConverterCallbackInterfaceZkConfigProviderDelegateINSTANCE.handleMap.insert(val))
-}
-
-func (c FfiConverterCallbackInterfaceZkConfigProviderDelegate) register() {
-	C.uniffi_moonproof_ffi_fn_init_callback_vtable_zkconfigproviderdelegate(&UniffiVTableCallbackInterfaceZkConfigProviderDelegateINSTANCE)
 }
 
 type FfiConverterOptionalUint16 struct{}
@@ -35499,7 +37100,7 @@ func SignPayloads(provider SigningProvider, payloads [][]byte) ([][]byte, error)
 		func(ffi RustBufferI) [][]byte {
 			return FfiConverterSequenceBytesINSTANCE.Lift(ffi)
 		},
-		C.uniffi_moonproof_ffi_fn_func_sign_payloads(FfiConverterCallbackInterfaceSigningProviderINSTANCE.Lower(provider), FfiConverterSequenceBytesINSTANCE.Lower(payloads)),
+		C.uniffi_moonproof_ffi_fn_func_sign_payloads(FfiConverterSigningProviderINSTANCE.Lower(provider), FfiConverterSequenceBytesINSTANCE.Lower(payloads)),
 		// pollFn
 		func(handle C.uint64_t, continuation C.UniffiRustFutureContinuationCallback, data C.uint64_t) {
 			C.ffi_moonproof_ffi_rust_future_poll_rust_buffer(handle, continuation, data)
@@ -35543,7 +37144,7 @@ func SignPayloadsParallel(provider ParallelSigningProvider, payloads [][]byte) (
 		func(ffi RustBufferI) [][]byte {
 			return FfiConverterSequenceBytesINSTANCE.Lift(ffi)
 		},
-		C.uniffi_moonproof_ffi_fn_func_sign_payloads_parallel(FfiConverterCallbackInterfaceParallelSigningProviderINSTANCE.Lower(provider), FfiConverterSequenceBytesINSTANCE.Lower(payloads)),
+		C.uniffi_moonproof_ffi_fn_func_sign_payloads_parallel(FfiConverterParallelSigningProviderINSTANCE.Lower(provider), FfiConverterSequenceBytesINSTANCE.Lower(payloads)),
 		// pollFn
 		func(handle C.uint64_t, continuation C.UniffiRustFutureContinuationCallback, data C.uint64_t) {
 			C.ffi_moonproof_ffi_rust_future_poll_rust_buffer(handle, continuation, data)
@@ -36567,7 +38168,7 @@ func BuildDustGenerationRecipe(state *DustState, nightUtxos []UtxoWithMeta, dust
 func ComputeFeeBalancingRecipe(state *DustState, initialFee string, currentTimeSecs uint64, estimator DustFeeEstimator) (DustBalancingRecipe, error) {
 	_uniffiRV, _uniffiErr := rustCallWithError[*WalletError](FfiConverterWalletError{}, func(_uniffiStatus *C.RustCallStatus) RustBufferI {
 		return GoRustBuffer{
-			inner: C.uniffi_moonproof_ffi_fn_func_compute_fee_balancing_recipe(FfiConverterDustStateINSTANCE.Lower(state), FfiConverterStringINSTANCE.Lower(initialFee), FfiConverterUint64INSTANCE.Lower(currentTimeSecs), FfiConverterCallbackInterfaceDustFeeEstimatorINSTANCE.Lower(estimator), _uniffiStatus),
+			inner: C.uniffi_moonproof_ffi_fn_func_compute_fee_balancing_recipe(FfiConverterDustStateINSTANCE.Lower(state), FfiConverterStringINSTANCE.Lower(initialFee), FfiConverterUint64INSTANCE.Lower(currentTimeSecs), FfiConverterDustFeeEstimatorINSTANCE.Lower(estimator), _uniffiStatus),
 		}
 	})
 	if _uniffiErr != nil {
@@ -37390,6 +38991,14 @@ func UnshieldedSynthesizeClaimRewardsUtxo(txBytes []byte, targetOwner []byte) (*
 	} else {
 		return FfiConverterOptionalUnshieldedUtxoINSTANCE.Lift(_uniffiRV), nil
 	}
+}
+
+// A [`Witnesses`] dispatcher that errors on any witness call — the
+// right choice for contracts that declare no witnesses.
+func RejectingWitnesses() Witnesses {
+	return FfiConverterWitnessesINSTANCE.Lift(rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint64_t {
+		return C.uniffi_moonproof_ffi_fn_func_rejecting_witnesses(_uniffiStatus)
+	}))
 }
 
 // Empty zswap local state pinned to `coin_public_key_bytes` (32 raw

@@ -281,7 +281,7 @@ pub fn build_dust_generation_recipe(
 /// `await` points only in the async wallet flow; serial here, but the
 /// trait is marked `Send + Sync` to keep the host-callback contract
 /// uniform across moonproof.
-#[uniffi::export(callback_interface)]
+#[uniffi::export(with_foreign)]
 pub trait DustFeeEstimator: Send + Sync {
     /// Estimate the merged fee for a candidate `picked` set of dust
     /// coins. Return value is a decimal-string `u128`. Errors should
@@ -301,7 +301,7 @@ pub fn compute_fee_balancing_recipe(
     state: Arc<DustState>,
     initial_fee: String,
     current_time_secs: u64,
-    estimator: Box<dyn DustFeeEstimator>,
+    estimator: std::sync::Arc<dyn DustFeeEstimator>,
 ) -> Result<DustBalancingRecipe, WalletError> {
     let snap = state.snapshot();
     let initial_fee = parse_u128(&initial_fee, "compute_fee_balancing_recipe.initial_fee")?;

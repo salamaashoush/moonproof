@@ -1349,6 +1349,8 @@ external fun uniffi_moonproof_ffi_checksum_func_unshielded_decode_and_extract_fo
 ): Short
 external fun uniffi_moonproof_ffi_checksum_func_unshielded_synthesize_claim_rewards_utxo(
 ): Short
+external fun uniffi_moonproof_ffi_checksum_func_rejecting_witnesses(
+): Short
 external fun uniffi_moonproof_ffi_checksum_func_empty_compact_zswap_local_state(
 ): Short
 external fun uniffi_moonproof_ffi_checksum_method_contractprovidersbuilder_build(
@@ -1455,7 +1457,11 @@ external fun uniffi_moonproof_ffi_checksum_method_irexecutable_circuit_names(
 ): Short
 external fun uniffi_moonproof_ffi_checksum_method_irexecutable_execute_circuit(
 ): Short
+external fun uniffi_moonproof_ffi_checksum_method_irexecutable_execute_circuit_blocking(
+): Short
 external fun uniffi_moonproof_ffi_checksum_method_irexecutable_initialize(
+): Short
+external fun uniffi_moonproof_ffi_checksum_method_irexecutable_initialize_blocking(
 ): Short
 external fun uniffi_moonproof_ffi_checksum_method_irexecutable_ledger_field_names(
 ): Short
@@ -1465,11 +1471,15 @@ external fun uniffi_moonproof_ffi_checksum_method_irexecutable_provable_circuit_
 ): Short
 external fun uniffi_moonproof_ffi_checksum_method_irexecutable_witness_names(
 ): Short
+external fun uniffi_moonproof_ffi_checksum_method_parallelsigningprovider_sign(
+): Short
 external fun uniffi_moonproof_ffi_checksum_method_secretbytes_expose(
 ): Short
 external fun uniffi_moonproof_ffi_checksum_method_secretbytes_is_empty(
 ): Short
 external fun uniffi_moonproof_ffi_checksum_method_secretbytes_len(
+): Short
+external fun uniffi_moonproof_ffi_checksum_method_signingprovider_sign(
 ): Short
 external fun uniffi_moonproof_ffi_checksum_method_statevaluehandle_as_cell_atoms(
 ): Short
@@ -1525,7 +1535,53 @@ external fun uniffi_moonproof_ffi_checksum_method_contractproviders_zk_config(
 ): Short
 external fun uniffi_moonproof_ffi_checksum_method_finalizedtx_to_bytes(
 ): Short
+external fun uniffi_moonproof_ffi_checksum_method_midnightproviderdelegate_submit_tx(
+): Short
+external fun uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_set_contract_address(
+): Short
+external fun uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_set(
+): Short
+external fun uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_get(
+): Short
+external fun uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_remove(
+): Short
+external fun uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_clear(
+): Short
+external fun uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_set_signing_key(
+): Short
+external fun uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_get_signing_key(
+): Short
+external fun uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_remove_signing_key(
+): Short
+external fun uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_clear_signing_keys(
+): Short
+external fun uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_export_private_states(
+): Short
+external fun uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_import_private_states(
+): Short
+external fun uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_export_signing_keys(
+): Short
+external fun uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_import_signing_keys(
+): Short
+external fun uniffi_moonproof_ffi_checksum_method_proofproviderdelegate_prove_tx(
+): Short
 external fun uniffi_moonproof_ffi_checksum_method_proventx_to_bytes(
+): Short
+external fun uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_query_contract_state(
+): Short
+external fun uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_query_zswap_and_contract_state(
+): Short
+external fun uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_query_deploy_contract_state(
+): Short
+external fun uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_query_unshielded_balances(
+): Short
+external fun uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_watch_for_deploy_tx_data(
+): Short
+external fun uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_watch_for_tx_data(
+): Short
+external fun uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_watch_for_contract_state(
+): Short
+external fun uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_watch_for_unshielded_balances(
 ): Short
 external fun uniffi_moonproof_ffi_checksum_method_unproventx_to_bytes(
 ): Short
@@ -1533,7 +1589,21 @@ external fun uniffi_moonproof_ffi_checksum_method_walletprovider_coin_public_key
 ): Short
 external fun uniffi_moonproof_ffi_checksum_method_walletprovider_encryption_public_key(
 ): Short
+external fun uniffi_moonproof_ffi_checksum_method_walletproviderdelegate_balance_tx(
+): Short
+external fun uniffi_moonproof_ffi_checksum_method_walletproviderdelegate_coin_public_key(
+): Short
+external fun uniffi_moonproof_ffi_checksum_method_walletproviderdelegate_encryption_public_key(
+): Short
 external fun uniffi_moonproof_ffi_checksum_method_zkconfigprovider_root(
+): Short
+external fun uniffi_moonproof_ffi_checksum_method_zkconfigproviderdelegate_get_zkir(
+): Short
+external fun uniffi_moonproof_ffi_checksum_method_zkconfigproviderdelegate_get_prover_key(
+): Short
+external fun uniffi_moonproof_ffi_checksum_method_zkconfigproviderdelegate_get_verifier_key(
+): Short
+external fun uniffi_moonproof_ffi_checksum_method_zkconfigproviderdelegate_get(
 ): Short
 external fun uniffi_moonproof_ffi_checksum_method_runtimeirhandle_circuit_names(
 ): Short
@@ -1584,6 +1654,8 @@ external fun uniffi_moonproof_ffi_checksum_method_contractruntimestate_current_s
 external fun uniffi_moonproof_ffi_checksum_method_contractruntimestate_last_observed_block_height(
 ): Short
 external fun uniffi_moonproof_ffi_checksum_method_contractruntimestate_last_observed_tx_id(
+): Short
+external fun uniffi_moonproof_ffi_checksum_method_loggerproviderdelegate_log(
 ): Short
 external fun uniffi_moonproof_ffi_checksum_method_walletseed_as_bytes(
 ): Short
@@ -1660,6 +1732,8 @@ external fun uniffi_moonproof_ffi_checksum_method_duststate_set_protocol_version
 external fun uniffi_moonproof_ffi_checksum_method_duststate_sync_time_seconds(
 ): Short
 external fun uniffi_moonproof_ffi_checksum_method_duststate_update_progress(
+): Short
+external fun uniffi_moonproof_ffi_checksum_method_dustfeeestimator_estimate(
 ): Short
 external fun uniffi_moonproof_ffi_checksum_method_facadestate_is_synced(
 ): Short
@@ -1931,74 +2005,6 @@ external fun uniffi_moonproof_ffi_checksum_constructor_unshieldedstate_empty(
 ): Short
 external fun uniffi_moonproof_ffi_checksum_constructor_unshieldedstate_restore(
 ): Short
-external fun uniffi_moonproof_ffi_checksum_method_parallelsigningprovider_sign(
-): Short
-external fun uniffi_moonproof_ffi_checksum_method_signingprovider_sign(
-): Short
-external fun uniffi_moonproof_ffi_checksum_method_midnightproviderdelegate_submit_tx(
-): Short
-external fun uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_set_contract_address(
-): Short
-external fun uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_set(
-): Short
-external fun uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_get(
-): Short
-external fun uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_remove(
-): Short
-external fun uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_clear(
-): Short
-external fun uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_set_signing_key(
-): Short
-external fun uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_get_signing_key(
-): Short
-external fun uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_remove_signing_key(
-): Short
-external fun uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_clear_signing_keys(
-): Short
-external fun uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_export_private_states(
-): Short
-external fun uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_import_private_states(
-): Short
-external fun uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_export_signing_keys(
-): Short
-external fun uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_import_signing_keys(
-): Short
-external fun uniffi_moonproof_ffi_checksum_method_proofproviderdelegate_prove_tx(
-): Short
-external fun uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_query_contract_state(
-): Short
-external fun uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_query_zswap_and_contract_state(
-): Short
-external fun uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_query_deploy_contract_state(
-): Short
-external fun uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_query_unshielded_balances(
-): Short
-external fun uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_watch_for_deploy_tx_data(
-): Short
-external fun uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_watch_for_tx_data(
-): Short
-external fun uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_watch_for_contract_state(
-): Short
-external fun uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_watch_for_unshielded_balances(
-): Short
-external fun uniffi_moonproof_ffi_checksum_method_walletproviderdelegate_balance_tx(
-): Short
-external fun uniffi_moonproof_ffi_checksum_method_walletproviderdelegate_coin_public_key(
-): Short
-external fun uniffi_moonproof_ffi_checksum_method_walletproviderdelegate_encryption_public_key(
-): Short
-external fun uniffi_moonproof_ffi_checksum_method_zkconfigproviderdelegate_get_zkir(
-): Short
-external fun uniffi_moonproof_ffi_checksum_method_zkconfigproviderdelegate_get_prover_key(
-): Short
-external fun uniffi_moonproof_ffi_checksum_method_zkconfigproviderdelegate_get_verifier_key(
-): Short
-external fun uniffi_moonproof_ffi_checksum_method_zkconfigproviderdelegate_get(
-): Short
-external fun uniffi_moonproof_ffi_checksum_method_loggerproviderdelegate_log(
-): Short
-external fun uniffi_moonproof_ffi_checksum_method_dustfeeestimator_estimate(
-): Short
 external fun ffi_moonproof_ffi_uniffi_contract_version(
 ): Int
 
@@ -2015,7 +2021,6 @@ internal object UniffiLib {
 
     init {
         Native.register(UniffiLib::class.java, findLibraryName(componentName = "moonproof"))
-        uniffiCallbackInterfaceWitnesses.register(this)
         uniffiCallbackInterfaceDustFeeEstimator.register(this)
         uniffiCallbackInterfaceLoggerProviderDelegate.register(this)
         uniffiCallbackInterfaceMidnightProviderDelegate.register(this)
@@ -2025,6 +2030,7 @@ internal object UniffiLib {
         uniffiCallbackInterfacePublicDataProviderDelegate.register(this)
         uniffiCallbackInterfaceSigningProvider.register(this)
         uniffiCallbackInterfaceWalletProviderDelegate.register(this)
+        uniffiCallbackInterfaceWitnesses.register(this)
         uniffiCallbackInterfaceZkConfigProviderDelegate.register(this)
         
     }
@@ -2218,8 +2224,12 @@ external fun uniffi_moonproof_ffi_fn_method_irexecutable_circuit_names(`ptr`: Lo
 ): RustBuffer.ByValue
 external fun uniffi_moonproof_ffi_fn_method_irexecutable_execute_circuit(`ptr`: Long,`circuitName`: RustBuffer.ByValue,`ctx`: RustBuffer.ByValue,`contractStateBytes`: RustBuffer.ByValue,`args`: RustBuffer.ByValue,
 ): Long
+external fun uniffi_moonproof_ffi_fn_method_irexecutable_execute_circuit_blocking(`ptr`: Long,`circuitName`: RustBuffer.ByValue,`ctx`: RustBuffer.ByValue,`contractStateBytes`: RustBuffer.ByValue,`args`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
 external fun uniffi_moonproof_ffi_fn_method_irexecutable_initialize(`ptr`: Long,`ctx`: RustBuffer.ByValue,`args`: RustBuffer.ByValue,
 ): Long
+external fun uniffi_moonproof_ffi_fn_method_irexecutable_initialize_blocking(`ptr`: Long,`ctx`: RustBuffer.ByValue,`args`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
 external fun uniffi_moonproof_ffi_fn_method_irexecutable_ledger_field_names(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 external fun uniffi_moonproof_ffi_fn_method_irexecutable_ledger_schemas(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
@@ -2227,6 +2237,14 @@ external fun uniffi_moonproof_ffi_fn_method_irexecutable_ledger_schemas(`ptr`: L
 external fun uniffi_moonproof_ffi_fn_method_irexecutable_provable_circuit_ids(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 external fun uniffi_moonproof_ffi_fn_method_irexecutable_witness_names(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_moonproof_ffi_fn_clone_parallelsigningprovider(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Long
+external fun uniffi_moonproof_ffi_fn_free_parallelsigningprovider(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Unit
+external fun uniffi_moonproof_ffi_fn_init_callback_vtable_parallelsigningprovider(`vtable`: UniffiVTableCallbackInterfaceParallelSigningProvider,
+): Unit
+external fun uniffi_moonproof_ffi_fn_method_parallelsigningprovider_sign(`ptr`: Long,`payload`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 external fun uniffi_moonproof_ffi_fn_clone_secretbytes(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): Long
@@ -2240,6 +2258,14 @@ external fun uniffi_moonproof_ffi_fn_method_secretbytes_is_empty(`ptr`: Long,uni
 ): Byte
 external fun uniffi_moonproof_ffi_fn_method_secretbytes_len(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): Int
+external fun uniffi_moonproof_ffi_fn_clone_signingprovider(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Long
+external fun uniffi_moonproof_ffi_fn_free_signingprovider(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Unit
+external fun uniffi_moonproof_ffi_fn_init_callback_vtable_signingprovider(`vtable`: UniffiVTableCallbackInterfaceSigningProvider,
+): Unit
+external fun uniffi_moonproof_ffi_fn_method_signingprovider_sign(`ptr`: Long,`payload`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
 external fun uniffi_moonproof_ffi_fn_clone_statevaluehandle(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): Long
 external fun uniffi_moonproof_ffi_fn_free_statevaluehandle(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
@@ -2350,6 +2376,14 @@ external fun uniffi_moonproof_ffi_fn_constructor_midnightprovider_node_client(`c
 ): Long
 external fun uniffi_moonproof_ffi_fn_constructor_midnightprovider_node_client_with_wait(`client`: Long,`stage`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): Long
+external fun uniffi_moonproof_ffi_fn_clone_midnightproviderdelegate(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Long
+external fun uniffi_moonproof_ffi_fn_free_midnightproviderdelegate(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Unit
+external fun uniffi_moonproof_ffi_fn_init_callback_vtable_midnightproviderdelegate(`vtable`: UniffiVTableCallbackInterfaceMidnightProviderDelegate,
+): Unit
+external fun uniffi_moonproof_ffi_fn_method_midnightproviderdelegate_submit_tx(`ptr`: Long,`finalized`: Long,
+): Long
 external fun uniffi_moonproof_ffi_fn_clone_privatestateprovider(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): Long
 external fun uniffi_moonproof_ffi_fn_free_privatestateprovider(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
@@ -2357,6 +2391,38 @@ external fun uniffi_moonproof_ffi_fn_free_privatestateprovider(`handle`: Long,un
 external fun uniffi_moonproof_ffi_fn_constructor_privatestateprovider_from_delegate(`delegate`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): Long
 external fun uniffi_moonproof_ffi_fn_constructor_privatestateprovider_in_memory(uniffi_out_err: UniffiRustCallStatus, 
+): Long
+external fun uniffi_moonproof_ffi_fn_clone_privatestateproviderdelegate(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Long
+external fun uniffi_moonproof_ffi_fn_free_privatestateproviderdelegate(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Unit
+external fun uniffi_moonproof_ffi_fn_init_callback_vtable_privatestateproviderdelegate(`vtable`: UniffiVTableCallbackInterfacePrivateStateProviderDelegate,
+): Unit
+external fun uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_set_contract_address(`ptr`: Long,`address`: RustBuffer.ByValue,
+): Long
+external fun uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_set(`ptr`: Long,`privateStateId`: RustBuffer.ByValue,`state`: RustBuffer.ByValue,
+): Long
+external fun uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_get(`ptr`: Long,`privateStateId`: RustBuffer.ByValue,
+): Long
+external fun uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_remove(`ptr`: Long,`privateStateId`: RustBuffer.ByValue,
+): Long
+external fun uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_clear(`ptr`: Long,
+): Long
+external fun uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_set_signing_key(`ptr`: Long,`address`: RustBuffer.ByValue,`signingKey`: RustBuffer.ByValue,
+): Long
+external fun uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_get_signing_key(`ptr`: Long,`address`: RustBuffer.ByValue,
+): Long
+external fun uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_remove_signing_key(`ptr`: Long,`address`: RustBuffer.ByValue,
+): Long
+external fun uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_clear_signing_keys(`ptr`: Long,
+): Long
+external fun uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_export_private_states(`ptr`: Long,`options`: RustBuffer.ByValue,
+): Long
+external fun uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_import_private_states(`ptr`: Long,`export`: RustBuffer.ByValue,`options`: RustBuffer.ByValue,
+): Long
+external fun uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_export_signing_keys(`ptr`: Long,`options`: RustBuffer.ByValue,
+): Long
+external fun uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_import_signing_keys(`ptr`: Long,`export`: RustBuffer.ByValue,`options`: RustBuffer.ByValue,
 ): Long
 external fun uniffi_moonproof_ffi_fn_clone_proofprovider(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): Long
@@ -2367,6 +2433,14 @@ external fun uniffi_moonproof_ffi_fn_constructor_proofprovider_from_delegate(`de
 external fun uniffi_moonproof_ffi_fn_constructor_proofprovider_in_process(`prover`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): Long
 external fun uniffi_moonproof_ffi_fn_constructor_proofprovider_in_process_with_zk_config(`prover`: Long,`zkConfig`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Long
+external fun uniffi_moonproof_ffi_fn_clone_proofproviderdelegate(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Long
+external fun uniffi_moonproof_ffi_fn_free_proofproviderdelegate(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Unit
+external fun uniffi_moonproof_ffi_fn_init_callback_vtable_proofproviderdelegate(`vtable`: UniffiVTableCallbackInterfaceProofProviderDelegate,
+): Unit
+external fun uniffi_moonproof_ffi_fn_method_proofproviderdelegate_prove_tx(`ptr`: Long,`unproven`: Long,`config`: RustBuffer.ByValue,
 ): Long
 external fun uniffi_moonproof_ffi_fn_clone_proventx(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): Long
@@ -2385,6 +2459,28 @@ external fun uniffi_moonproof_ffi_fn_constructor_publicdataprovider_from_delegat
 external fun uniffi_moonproof_ffi_fn_constructor_publicdataprovider_indexer(`baseUrl`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): Long
 external fun uniffi_moonproof_ffi_fn_constructor_publicdataprovider_indexer_with_poll_interval_ms(`baseUrl`: RustBuffer.ByValue,`intervalMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Long
+external fun uniffi_moonproof_ffi_fn_clone_publicdataproviderdelegate(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Long
+external fun uniffi_moonproof_ffi_fn_free_publicdataproviderdelegate(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Unit
+external fun uniffi_moonproof_ffi_fn_init_callback_vtable_publicdataproviderdelegate(`vtable`: UniffiVTableCallbackInterfacePublicDataProviderDelegate,
+): Unit
+external fun uniffi_moonproof_ffi_fn_method_publicdataproviderdelegate_query_contract_state(`ptr`: Long,`address`: RustBuffer.ByValue,`at`: RustBuffer.ByValue,
+): Long
+external fun uniffi_moonproof_ffi_fn_method_publicdataproviderdelegate_query_zswap_and_contract_state(`ptr`: Long,`address`: RustBuffer.ByValue,`at`: RustBuffer.ByValue,
+): Long
+external fun uniffi_moonproof_ffi_fn_method_publicdataproviderdelegate_query_deploy_contract_state(`ptr`: Long,`address`: RustBuffer.ByValue,
+): Long
+external fun uniffi_moonproof_ffi_fn_method_publicdataproviderdelegate_query_unshielded_balances(`ptr`: Long,`address`: RustBuffer.ByValue,`at`: RustBuffer.ByValue,
+): Long
+external fun uniffi_moonproof_ffi_fn_method_publicdataproviderdelegate_watch_for_deploy_tx_data(`ptr`: Long,`address`: RustBuffer.ByValue,
+): Long
+external fun uniffi_moonproof_ffi_fn_method_publicdataproviderdelegate_watch_for_tx_data(`ptr`: Long,`txId`: RustBuffer.ByValue,
+): Long
+external fun uniffi_moonproof_ffi_fn_method_publicdataproviderdelegate_watch_for_contract_state(`ptr`: Long,`address`: RustBuffer.ByValue,
+): Long
+external fun uniffi_moonproof_ffi_fn_method_publicdataproviderdelegate_watch_for_unshielded_balances(`ptr`: Long,`address`: RustBuffer.ByValue,
 ): Long
 external fun uniffi_moonproof_ffi_fn_clone_unproventx(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): Long
@@ -2408,6 +2504,18 @@ external fun uniffi_moonproof_ffi_fn_method_walletprovider_coin_public_key(`ptr`
 ): RustBuffer.ByValue
 external fun uniffi_moonproof_ffi_fn_method_walletprovider_encryption_public_key(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
+external fun uniffi_moonproof_ffi_fn_clone_walletproviderdelegate(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Long
+external fun uniffi_moonproof_ffi_fn_free_walletproviderdelegate(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Unit
+external fun uniffi_moonproof_ffi_fn_init_callback_vtable_walletproviderdelegate(`vtable`: UniffiVTableCallbackInterfaceWalletProviderDelegate,
+): Unit
+external fun uniffi_moonproof_ffi_fn_method_walletproviderdelegate_balance_tx(`ptr`: Long,`proven`: Long,`ttlMs`: RustBuffer.ByValue,
+): Long
+external fun uniffi_moonproof_ffi_fn_method_walletproviderdelegate_coin_public_key(`ptr`: Long,
+): Long
+external fun uniffi_moonproof_ffi_fn_method_walletproviderdelegate_encryption_public_key(`ptr`: Long,
+): Long
 external fun uniffi_moonproof_ffi_fn_clone_zkconfigprovider(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): Long
 external fun uniffi_moonproof_ffi_fn_free_zkconfigprovider(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
@@ -2418,6 +2526,20 @@ external fun uniffi_moonproof_ffi_fn_constructor_zkconfigprovider_from_delegate(
 ): Long
 external fun uniffi_moonproof_ffi_fn_method_zkconfigprovider_root(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
+external fun uniffi_moonproof_ffi_fn_clone_zkconfigproviderdelegate(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Long
+external fun uniffi_moonproof_ffi_fn_free_zkconfigproviderdelegate(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Unit
+external fun uniffi_moonproof_ffi_fn_init_callback_vtable_zkconfigproviderdelegate(`vtable`: UniffiVTableCallbackInterfaceZkConfigProviderDelegate,
+): Unit
+external fun uniffi_moonproof_ffi_fn_method_zkconfigproviderdelegate_get_zkir(`ptr`: Long,`circuitId`: RustBuffer.ByValue,
+): Long
+external fun uniffi_moonproof_ffi_fn_method_zkconfigproviderdelegate_get_prover_key(`ptr`: Long,`circuitId`: RustBuffer.ByValue,
+): Long
+external fun uniffi_moonproof_ffi_fn_method_zkconfigproviderdelegate_get_verifier_key(`ptr`: Long,`circuitId`: RustBuffer.ByValue,
+): Long
+external fun uniffi_moonproof_ffi_fn_method_zkconfigproviderdelegate_get(`ptr`: Long,`circuitId`: RustBuffer.ByValue,
+): Long
 external fun uniffi_moonproof_ffi_fn_clone_runtimeirhandle(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): Long
 external fun uniffi_moonproof_ffi_fn_free_runtimeirhandle(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
@@ -2484,6 +2606,14 @@ external fun uniffi_moonproof_ffi_fn_method_contractruntimestate_last_observed_b
 ): RustBuffer.ByValue
 external fun uniffi_moonproof_ffi_fn_method_contractruntimestate_last_observed_tx_id(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
+external fun uniffi_moonproof_ffi_fn_clone_loggerproviderdelegate(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Long
+external fun uniffi_moonproof_ffi_fn_free_loggerproviderdelegate(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Unit
+external fun uniffi_moonproof_ffi_fn_init_callback_vtable_loggerproviderdelegate(`vtable`: UniffiVTableCallbackInterfaceLoggerProviderDelegate,
+): Unit
+external fun uniffi_moonproof_ffi_fn_method_loggerproviderdelegate_log(`ptr`: Long,`level`: RustBuffer.ByValue,`message`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): Unit
 external fun uniffi_moonproof_ffi_fn_clone_walletseed(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): Long
 external fun uniffi_moonproof_ffi_fn_free_walletseed(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
@@ -2644,6 +2774,14 @@ external fun uniffi_moonproof_ffi_fn_method_duststate_sync_time_seconds(`ptr`: L
 ): Long
 external fun uniffi_moonproof_ffi_fn_method_duststate_update_progress(`ptr`: Long,`appliedIndex`: RustBuffer.ByValue,`highestRelevantWalletIndex`: RustBuffer.ByValue,`highestIndex`: RustBuffer.ByValue,`highestRelevantIndex`: RustBuffer.ByValue,`isConnected`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): Unit
+external fun uniffi_moonproof_ffi_fn_clone_dustfeeestimator(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Long
+external fun uniffi_moonproof_ffi_fn_free_dustfeeestimator(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Unit
+external fun uniffi_moonproof_ffi_fn_init_callback_vtable_dustfeeestimator(`vtable`: UniffiVTableCallbackInterfaceDustFeeEstimator,
+): Unit
+external fun uniffi_moonproof_ffi_fn_method_dustfeeestimator_estimate(`ptr`: Long,`picked`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
 external fun uniffi_moonproof_ffi_fn_clone_facadestate(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): Long
 external fun uniffi_moonproof_ffi_fn_free_facadestate(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
@@ -2850,26 +2988,6 @@ external fun uniffi_moonproof_ffi_fn_init_callback_vtable_witnesses(`vtable`: Un
 ): Unit
 external fun uniffi_moonproof_ffi_fn_method_witnesses_invoke(`ptr`: Long,`witnessName`: RustBuffer.ByValue,`args`: RustBuffer.ByValue,`privateState`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
-external fun uniffi_moonproof_ffi_fn_init_callback_vtable_parallelsigningprovider(`vtable`: UniffiVTableCallbackInterfaceParallelSigningProvider,
-): Unit
-external fun uniffi_moonproof_ffi_fn_init_callback_vtable_signingprovider(`vtable`: UniffiVTableCallbackInterfaceSigningProvider,
-): Unit
-external fun uniffi_moonproof_ffi_fn_init_callback_vtable_midnightproviderdelegate(`vtable`: UniffiVTableCallbackInterfaceMidnightProviderDelegate,
-): Unit
-external fun uniffi_moonproof_ffi_fn_init_callback_vtable_privatestateproviderdelegate(`vtable`: UniffiVTableCallbackInterfacePrivateStateProviderDelegate,
-): Unit
-external fun uniffi_moonproof_ffi_fn_init_callback_vtable_proofproviderdelegate(`vtable`: UniffiVTableCallbackInterfaceProofProviderDelegate,
-): Unit
-external fun uniffi_moonproof_ffi_fn_init_callback_vtable_publicdataproviderdelegate(`vtable`: UniffiVTableCallbackInterfacePublicDataProviderDelegate,
-): Unit
-external fun uniffi_moonproof_ffi_fn_init_callback_vtable_walletproviderdelegate(`vtable`: UniffiVTableCallbackInterfaceWalletProviderDelegate,
-): Unit
-external fun uniffi_moonproof_ffi_fn_init_callback_vtable_zkconfigproviderdelegate(`vtable`: UniffiVTableCallbackInterfaceZkConfigProviderDelegate,
-): Unit
-external fun uniffi_moonproof_ffi_fn_init_callback_vtable_loggerproviderdelegate(`vtable`: UniffiVTableCallbackInterfaceLoggerProviderDelegate,
-): Unit
-external fun uniffi_moonproof_ffi_fn_init_callback_vtable_dustfeeestimator(`vtable`: UniffiVTableCallbackInterfaceDustFeeEstimator,
-): Unit
 external fun uniffi_moonproof_ffi_fn_func_moonproof_version(uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 external fun uniffi_moonproof_ffi_fn_func_proof_versions(uniffi_out_err: UniffiRustCallStatus, 
@@ -3190,6 +3308,8 @@ external fun uniffi_moonproof_ffi_fn_func_unshielded_decode_and_extract_for_owne
 ): RustBuffer.ByValue
 external fun uniffi_moonproof_ffi_fn_func_unshielded_synthesize_claim_rewards_utxo(`txBytes`: RustBuffer.ByValue,`targetOwner`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
+external fun uniffi_moonproof_ffi_fn_func_rejecting_witnesses(uniffi_out_err: UniffiRustCallStatus, 
+): Long
 external fun uniffi_moonproof_ffi_fn_func_empty_compact_zswap_local_state(`coinPublicKeyBytes`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 external fun ffi_moonproof_ffi_rustbuffer_alloc(`size`: Long,uniffi_out_err: UniffiRustCallStatus, 
@@ -3449,10 +3569,10 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_moonproof_ffi_checksum_func_ir_executable_with_verifier_keys() != 51508.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_moonproof_ffi_checksum_func_sign_payloads() != 15977.toShort()) {
+    if (lib.uniffi_moonproof_ffi_checksum_func_sign_payloads() != 14124.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_moonproof_ffi_checksum_func_sign_payloads_parallel() != 54841.toShort()) {
+    if (lib.uniffi_moonproof_ffi_checksum_func_sign_payloads_parallel() != 14924.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_moonproof_ffi_checksum_func_field_at() != 5390.toShort()) {
@@ -3641,7 +3761,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_moonproof_ffi_checksum_func_build_dust_generation_recipe() != 59399.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_moonproof_ffi_checksum_func_compute_fee_balancing_recipe() != 20973.toShort()) {
+    if (lib.uniffi_moonproof_ffi_checksum_func_compute_fee_balancing_recipe() != 29914.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_moonproof_ffi_checksum_func_find_available_segment_id() != 60300.toShort()) {
@@ -3789,6 +3909,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_moonproof_ffi_checksum_func_unshielded_synthesize_claim_rewards_utxo() != 64077.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_moonproof_ffi_checksum_func_rejecting_witnesses() != 60047.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_moonproof_ffi_checksum_func_empty_compact_zswap_local_state() != 16382.toShort()) {
@@ -3950,7 +4073,13 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_moonproof_ffi_checksum_method_irexecutable_execute_circuit() != 38646.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_moonproof_ffi_checksum_method_irexecutable_execute_circuit_blocking() != 20465.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_moonproof_ffi_checksum_method_irexecutable_initialize() != 56040.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_moonproof_ffi_checksum_method_irexecutable_initialize_blocking() != 50132.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_moonproof_ffi_checksum_method_irexecutable_ledger_field_names() != 12165.toShort()) {
@@ -3965,6 +4094,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_moonproof_ffi_checksum_method_irexecutable_witness_names() != 60477.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_moonproof_ffi_checksum_method_parallelsigningprovider_sign() != 10239.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_moonproof_ffi_checksum_method_secretbytes_expose() != 46093.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -3972,6 +4104,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_moonproof_ffi_checksum_method_secretbytes_len() != 40852.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_moonproof_ffi_checksum_method_signingprovider_sign() != 49936.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_moonproof_ffi_checksum_method_statevaluehandle_as_cell_atoms() != 52226.toShort()) {
@@ -4055,7 +4190,76 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_moonproof_ffi_checksum_method_finalizedtx_to_bytes() != 33567.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_moonproof_ffi_checksum_method_midnightproviderdelegate_submit_tx() != 65114.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_set_contract_address() != 32106.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_set() != 46679.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_get() != 54224.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_remove() != 31839.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_clear() != 20254.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_set_signing_key() != 1710.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_get_signing_key() != 44178.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_remove_signing_key() != 25966.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_clear_signing_keys() != 57938.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_export_private_states() != 58484.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_import_private_states() != 7169.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_export_signing_keys() != 39034.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_import_signing_keys() != 22566.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_moonproof_ffi_checksum_method_proofproviderdelegate_prove_tx() != 19313.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_moonproof_ffi_checksum_method_proventx_to_bytes() != 59382.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_query_contract_state() != 6252.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_query_zswap_and_contract_state() != 28980.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_query_deploy_contract_state() != 41305.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_query_unshielded_balances() != 2010.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_watch_for_deploy_tx_data() != 18220.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_watch_for_tx_data() != 879.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_watch_for_contract_state() != 33384.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_watch_for_unshielded_balances() != 42925.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_moonproof_ffi_checksum_method_unproventx_to_bytes() != 25560.toShort()) {
@@ -4067,7 +4271,28 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_moonproof_ffi_checksum_method_walletprovider_encryption_public_key() != 13300.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_moonproof_ffi_checksum_method_walletproviderdelegate_balance_tx() != 30615.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_moonproof_ffi_checksum_method_walletproviderdelegate_coin_public_key() != 48624.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_moonproof_ffi_checksum_method_walletproviderdelegate_encryption_public_key() != 44203.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_moonproof_ffi_checksum_method_zkconfigprovider_root() != 60230.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_moonproof_ffi_checksum_method_zkconfigproviderdelegate_get_zkir() != 16012.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_moonproof_ffi_checksum_method_zkconfigproviderdelegate_get_prover_key() != 34098.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_moonproof_ffi_checksum_method_zkconfigproviderdelegate_get_verifier_key() != 12809.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_moonproof_ffi_checksum_method_zkconfigproviderdelegate_get() != 7012.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_moonproof_ffi_checksum_method_runtimeirhandle_circuit_names() != 30401.toShort()) {
@@ -4143,6 +4368,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_moonproof_ffi_checksum_method_contractruntimestate_last_observed_tx_id() != 5285.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_moonproof_ffi_checksum_method_loggerproviderdelegate_log() != 44851.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_moonproof_ffi_checksum_method_walletseed_as_bytes() != 60828.toShort()) {
@@ -4257,6 +4485,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_moonproof_ffi_checksum_method_duststate_update_progress() != 7794.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_moonproof_ffi_checksum_method_dustfeeestimator_estimate() != 62464.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_moonproof_ffi_checksum_method_facadestate_is_synced() != 7648.toShort()) {
@@ -4487,10 +4718,10 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_moonproof_ffi_checksum_constructor_finalizedtx_from_bytes() != 64308.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_moonproof_ffi_checksum_constructor_loggerprovider_from_delegate() != 59465.toShort()) {
+    if (lib.uniffi_moonproof_ffi_checksum_constructor_loggerprovider_from_delegate() != 40545.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_moonproof_ffi_checksum_constructor_midnightprovider_from_delegate() != 51047.toShort()) {
+    if (lib.uniffi_moonproof_ffi_checksum_constructor_midnightprovider_from_delegate() != 20450.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_moonproof_ffi_checksum_constructor_midnightprovider_node_client() != 60456.toShort()) {
@@ -4499,13 +4730,13 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_moonproof_ffi_checksum_constructor_midnightprovider_node_client_with_wait() != 57403.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_moonproof_ffi_checksum_constructor_privatestateprovider_from_delegate() != 33566.toShort()) {
+    if (lib.uniffi_moonproof_ffi_checksum_constructor_privatestateprovider_from_delegate() != 28192.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_moonproof_ffi_checksum_constructor_privatestateprovider_in_memory() != 37933.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_moonproof_ffi_checksum_constructor_proofprovider_from_delegate() != 54108.toShort()) {
+    if (lib.uniffi_moonproof_ffi_checksum_constructor_proofprovider_from_delegate() != 8632.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_moonproof_ffi_checksum_constructor_proofprovider_in_process() != 42029.toShort()) {
@@ -4517,7 +4748,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_moonproof_ffi_checksum_constructor_proventx_from_bytes() != 25032.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_moonproof_ffi_checksum_constructor_publicdataprovider_from_delegate() != 41375.toShort()) {
+    if (lib.uniffi_moonproof_ffi_checksum_constructor_publicdataprovider_from_delegate() != 64387.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_moonproof_ffi_checksum_constructor_publicdataprovider_indexer() != 3761.toShort()) {
@@ -4529,7 +4760,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_moonproof_ffi_checksum_constructor_unproventx_from_bytes() != 49925.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_moonproof_ffi_checksum_constructor_walletprovider_from_delegate() != 37609.toShort()) {
+    if (lib.uniffi_moonproof_ffi_checksum_constructor_walletprovider_from_delegate() != 37616.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_moonproof_ffi_checksum_constructor_walletprovider_stateless() != 50158.toShort()) {
@@ -4541,7 +4772,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_moonproof_ffi_checksum_constructor_zkconfigprovider_filesystem() != 12464.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_moonproof_ffi_checksum_constructor_zkconfigprovider_from_delegate() != 32427.toShort()) {
+    if (lib.uniffi_moonproof_ffi_checksum_constructor_zkconfigprovider_from_delegate() != 1590.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_moonproof_ffi_checksum_constructor_runtimeirhandle_from_cbor() != 41302.toShort()) {
@@ -4662,108 +4893,6 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_moonproof_ffi_checksum_constructor_unshieldedstate_restore() != 34572.toShort()) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if (lib.uniffi_moonproof_ffi_checksum_method_parallelsigningprovider_sign() != 10239.toShort()) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if (lib.uniffi_moonproof_ffi_checksum_method_signingprovider_sign() != 49936.toShort()) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if (lib.uniffi_moonproof_ffi_checksum_method_midnightproviderdelegate_submit_tx() != 65114.toShort()) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if (lib.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_set_contract_address() != 32106.toShort()) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if (lib.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_set() != 46679.toShort()) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if (lib.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_get() != 54224.toShort()) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if (lib.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_remove() != 31839.toShort()) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if (lib.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_clear() != 20254.toShort()) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if (lib.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_set_signing_key() != 1710.toShort()) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if (lib.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_get_signing_key() != 44178.toShort()) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if (lib.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_remove_signing_key() != 25966.toShort()) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if (lib.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_clear_signing_keys() != 57938.toShort()) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if (lib.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_export_private_states() != 58484.toShort()) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if (lib.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_import_private_states() != 7169.toShort()) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if (lib.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_export_signing_keys() != 39034.toShort()) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if (lib.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_import_signing_keys() != 22566.toShort()) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if (lib.uniffi_moonproof_ffi_checksum_method_proofproviderdelegate_prove_tx() != 19313.toShort()) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if (lib.uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_query_contract_state() != 6252.toShort()) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if (lib.uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_query_zswap_and_contract_state() != 28980.toShort()) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if (lib.uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_query_deploy_contract_state() != 41305.toShort()) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if (lib.uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_query_unshielded_balances() != 2010.toShort()) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if (lib.uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_watch_for_deploy_tx_data() != 18220.toShort()) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if (lib.uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_watch_for_tx_data() != 879.toShort()) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if (lib.uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_watch_for_contract_state() != 33384.toShort()) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if (lib.uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_watch_for_unshielded_balances() != 42925.toShort()) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if (lib.uniffi_moonproof_ffi_checksum_method_walletproviderdelegate_balance_tx() != 30615.toShort()) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if (lib.uniffi_moonproof_ffi_checksum_method_walletproviderdelegate_coin_public_key() != 48624.toShort()) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if (lib.uniffi_moonproof_ffi_checksum_method_walletproviderdelegate_encryption_public_key() != 44203.toShort()) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if (lib.uniffi_moonproof_ffi_checksum_method_zkconfigproviderdelegate_get_zkir() != 16012.toShort()) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if (lib.uniffi_moonproof_ffi_checksum_method_zkconfigproviderdelegate_get_prover_key() != 34098.toShort()) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if (lib.uniffi_moonproof_ffi_checksum_method_zkconfigproviderdelegate_get_verifier_key() != 12809.toShort()) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if (lib.uniffi_moonproof_ffi_checksum_method_zkconfigproviderdelegate_get() != 7012.toShort()) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if (lib.uniffi_moonproof_ffi_checksum_method_loggerproviderdelegate_log() != 44851.toShort()) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if (lib.uniffi_moonproof_ffi_checksum_method_dustfeeestimator_estimate() != 62464.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
 }
@@ -9112,6 +9241,348 @@ public object FfiConverterTypeDustAddress: FfiConverter<DustAddress, Long> {
 
 
 /**
+ * Host-supplied estimator that returns the merged-tx fee for a given
+ * candidate set of dust coins. The wallet crate's pure logic loop calls
+ * this on each iteration of its convergence search.
+ *
+ * **`Send + Sync` mandated**: the inner loop holds the closure across
+ * `await` points only in the async wallet flow; serial here, but the
+ * trait is marked `Send + Sync` to keep the host-callback contract
+ * uniform across moonproof.
+ */
+public interface DustFeeEstimator {
+    
+    /**
+     * Estimate the merged fee for a candidate `picked` set of dust
+     * coins. Return value is a decimal-string `u128`. Errors should
+     * surface as [`WalletError::Dust`].
+     */
+    fun `estimate`(`picked`: List<CoinWithFee>): kotlin.String
+    
+    companion object
+}
+
+/**
+ * Host-supplied estimator that returns the merged-tx fee for a given
+ * candidate set of dust coins. The wallet crate's pure logic loop calls
+ * this on each iteration of its convergence search.
+ *
+ * **`Send + Sync` mandated**: the inner loop holds the closure across
+ * `await` points only in the async wallet flow; serial here, but the
+ * trait is marked `Send + Sync` to keep the host-callback contract
+ * uniform across moonproof.
+ */
+open class DustFeeEstimatorImpl: Disposable, AutoCloseable, DustFeeEstimator
+{
+
+    @Suppress("UNUSED_PARAMETER")
+    /**
+     * @suppress
+     */
+    constructor(withHandle: UniffiWithHandle, handle: Long) {
+        this.handle = handle
+        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(handle))
+    }
+
+    /**
+     * @suppress
+     *
+     * This constructor can be used to instantiate a fake object. Only used for tests. Any
+     * attempt to actually use an object constructed this way will fail as there is no
+     * connected Rust object.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    constructor(noHandle: NoHandle) {
+        this.handle = 0
+        this.cleanable = null
+    }
+
+    protected val handle: Long
+    protected val cleanable: UniffiCleaner.Cleanable?
+
+    private val wasDestroyed = AtomicBoolean(false)
+    private val callCounter = AtomicLong(1)
+
+    override fun destroy() {
+        // Only allow a single call to this method.
+        // TODO: maybe we should log a warning if called more than once?
+        if (this.wasDestroyed.compareAndSet(false, true)) {
+            // This decrement always matches the initial count of 1 given at creation time.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    @Synchronized
+    override fun close() {
+        this.destroy()
+    }
+
+    internal inline fun <R> callWithHandle(block: (handle: Long) -> R): R {
+        // Check and increment the call counter, to keep the object alive.
+        // This needs a compare-and-set retry loop in case of concurrent updates.
+        do {
+            val c = this.callCounter.get()
+            if (c == 0L) {
+                throw IllegalStateException("${this.javaClass.simpleName} object has already been destroyed")
+            }
+            if (c == Long.MAX_VALUE) {
+                throw IllegalStateException("${this.javaClass.simpleName} call counter would overflow")
+            }
+        } while (! this.callCounter.compareAndSet(c, c + 1L))
+        // Now we can safely do the method call without the handle being freed concurrently.
+        try {
+            return block(this.uniffiCloneHandle())
+        } finally {
+            // This decrement always matches the increment we performed above.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    // Use a static inner class instead of a closure so as not to accidentally
+    // capture `this` as part of the cleanable's action.
+    private class UniffiCleanAction(private val handle: Long) : Runnable {
+        override fun run() {
+            if (handle == 0.toLong()) {
+                // Fake object created with `NoHandle`, don't try to free.
+                return;
+            }
+            uniffiRustCall { status ->
+                UniffiLib.uniffi_moonproof_ffi_fn_free_dustfeeestimator(handle, status)
+            }
+        }
+    }
+
+    /**
+     * @suppress
+     */
+    fun uniffiCloneHandle(): Long {
+        if (handle == 0.toLong()) {
+            throw InternalException("uniffiCloneHandle() called on NoHandle object");
+        }
+        return uniffiRustCall() { status ->
+            UniffiLib.uniffi_moonproof_ffi_fn_clone_dustfeeestimator(handle, status)
+        }
+    }
+
+    
+    /**
+     * Estimate the merged fee for a candidate `picked` set of dust
+     * coins. Return value is a decimal-string `u128`. Errors should
+     * surface as [`WalletError::Dust`].
+     */
+    @Throws(WalletException::class)override fun `estimate`(`picked`: List<CoinWithFee>): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(WalletException) { _status ->
+    UniffiLib.uniffi_moonproof_ffi_fn_method_dustfeeestimator_estimate(
+        it,
+        FfiConverterSequenceTypeCoinWithFee.lower(`picked`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+
+    
+
+
+    
+    
+    /**
+     * @suppress
+     */
+    companion object
+    
+}
+
+
+
+// Put the implementation in an object so we don't pollute the top-level namespace
+internal object uniffiCallbackInterfaceDustFeeEstimator {
+    internal object `estimate`: UniffiCallbackInterfaceDustFeeEstimatorMethod0 {
+        override fun callback(`uniffiHandle`: Long,`picked`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,) {
+            val uniffiObj = FfiConverterTypeDustFeeEstimator.handleMap.get(uniffiHandle)
+            val makeCall = { ->
+                uniffiObj.`estimate`(
+                    FfiConverterSequenceTypeCoinWithFee.lift(`picked`),
+                )
+            }
+            val writeReturn = { value: kotlin.String -> uniffiOutReturn.setValue(FfiConverterString.lower(value)) }
+            uniffiTraitInterfaceCallWithError(
+                uniffiCallStatus,
+                makeCall,
+                writeReturn,
+                { e: WalletException -> FfiConverterTypeWalletError.lower(e) }
+            )
+        }
+    }
+
+    internal object uniffiFree: UniffiCallbackInterfaceFree {
+        override fun callback(handle: Long) {
+            FfiConverterTypeDustFeeEstimator.handleMap.remove(handle)
+        }
+    }
+
+    internal object uniffiClone: UniffiCallbackInterfaceClone {
+        override fun callback(handle: Long): Long {
+            return FfiConverterTypeDustFeeEstimator.handleMap.clone(handle)
+        }
+    }
+
+    internal var vtable = UniffiVTableCallbackInterfaceDustFeeEstimator.UniffiByValue(
+        uniffiFree,
+        uniffiClone,
+        `estimate`,
+    )
+
+    // Registers the foreign callback with the Rust side.
+    // This method is generated for each callback interface.
+    internal fun register(lib: UniffiLib) {
+        lib.uniffi_moonproof_ffi_fn_init_callback_vtable_dustfeeestimator(vtable)
+    }
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeDustFeeEstimator: FfiConverter<DustFeeEstimator, Long> {
+    internal val handleMap = UniffiHandleMap<DustFeeEstimator>()
+
+    override fun lower(value: DustFeeEstimator): Long {
+        if (value is DustFeeEstimatorImpl) {
+             // Rust-implemented object.  Clone the handle and return it
+            return value.uniffiCloneHandle()
+         } else {
+            // Kotlin object, generate a new vtable handle and return that.
+            return handleMap.insert(value)
+         }
+    }
+
+    override fun lift(value: Long): DustFeeEstimator {
+        if ((value and 1.toLong()) == 0.toLong()) {
+            // Rust-generated handle, construct a new class that uses the handle to implement the
+            // interface
+            return DustFeeEstimatorImpl(UniffiWithHandle, value)
+        } else {
+            // Kotlin-generated handle, get the object from the handle map
+            return handleMap.remove(value)
+        }
+    }
+
+    override fun read(buf: ByteBuffer): DustFeeEstimator {
+        return lift(buf.getLong())
+    }
+
+    override fun allocationSize(value: DustFeeEstimator) = 8UL
+
+    override fun write(value: DustFeeEstimator, buf: ByteBuffer) {
+        buf.putLong(lower(value))
+    }
+}
+
+
+// This template implements a class for working with a Rust struct via a handle
+// to the live Rust struct on the other side of the FFI.
+//
+// There's some subtlety here, because we have to be careful not to operate on a Rust
+// struct after it has been dropped, and because we must expose a public API for freeing
+// theq Kotlin wrapper object in lieu of reliable finalizers. The core requirements are:
+//
+//   * Each instance holds an opaque handle to the underlying Rust struct.
+//     Method calls need to read this handle from the object's state and pass it in to
+//     the Rust FFI.
+//
+//   * When an instance is no longer needed, its handle should be passed to a
+//     special destructor function provided by the Rust FFI, which will drop the
+//     underlying Rust struct.
+//
+//   * Given an instance, calling code is expected to call the special
+//     `destroy` method in order to free it after use, either by calling it explicitly
+//     or by using a higher-level helper like the `use` method. Failing to do so risks
+//     leaking the underlying Rust struct.
+//
+//   * We can't assume that calling code will do the right thing, and must be prepared
+//     to handle Kotlin method calls executing concurrently with or even after a call to
+//     `destroy`, and to handle multiple (possibly concurrent!) calls to `destroy`.
+//
+//   * We must never allow Rust code to operate on the underlying Rust struct after
+//     the destructor has been called, and must never call the destructor more than once.
+//     Doing so may trigger memory unsafety.
+//
+//   * To mitigate many of the risks of leaking memory and use-after-free unsafety, a `Cleaner`
+//     is implemented to call the destructor when the Kotlin object becomes unreachable.
+//     This is done in a background thread. This is not a panacea, and client code should be aware that
+//      1. the thread may starve if some there are objects that have poorly performing
+//     `drop` methods or do significant work in their `drop` methods.
+//      2. the thread is shared across the whole library. This can be tuned by using `android_cleaner = true`,
+//         or `android = true` in the [`kotlin` section of the `uniffi.toml` file](https://mozilla.github.io/uniffi-rs/kotlin/configuration.html).
+//
+// If we try to implement this with mutual exclusion on access to the handle, there is the
+// possibility of a race between a method call and a concurrent call to `destroy`:
+//
+//    * Thread A starts a method call, reads the value of the handle, but is interrupted
+//      before it can pass the handle over the FFI to Rust.
+//    * Thread B calls `destroy` and frees the underlying Rust struct.
+//    * Thread A resumes, passing the already-read handle value to Rust and triggering
+//      a use-after-free.
+//
+// One possible solution would be to use a `ReadWriteLock`, with each method call taking
+// a read lock (and thus allowed to run concurrently) and the special `destroy` method
+// taking a write lock (and thus blocking on live method calls). However, we aim not to
+// generate methods with any hidden blocking semantics, and a `destroy` method that might
+// block if called incorrectly seems to meet that bar.
+//
+// So, we achieve our goals by giving each instance an associated `AtomicLong` counter to track
+// the number of in-flight method calls, and an `AtomicBoolean` flag to indicate whether `destroy`
+// has been called. These are updated according to the following rules:
+//
+//    * The initial value of the counter is 1, indicating a live object with no in-flight calls.
+//      The initial value for the flag is false.
+//
+//    * At the start of each method call, we atomically check the counter.
+//      If it is 0 then the underlying Rust struct has already been destroyed and the call is aborted.
+//      If it is nonzero them we atomically increment it by 1 and proceed with the method call.
+//
+//    * At the end of each method call, we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+//    * When `destroy` is called, we atomically flip the flag from false to true.
+//      If the flag was already true we silently fail.
+//      Otherwise we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+// Astute readers may observe that this all sounds very similar to the way that Rust's `Arc<T>` works,
+// and indeed it is, with the addition of a flag to guard against multiple calls to `destroy`.
+//
+// The overall effect is that the underlying Rust struct is destroyed only when `destroy` has been
+// called *and* all in-flight method calls have completed, avoiding violating any of the expectations
+// of the underlying Rust code.
+//
+// This makes a cleaner a better alternative to _not_ calling `destroy()` as
+// and when the object is finished with, but the abstraction is not perfect: if the Rust object's `drop`
+// method is slow, and/or there are many objects to cleanup, and it's on a low end Android device, then the cleaner
+// thread may be starved, and the app will leak memory.
+//
+// In this case, `destroy`ing manually may be a better solution.
+//
+// The cleaner can live side by side with the manual calling of `destroy`. In the order of responsiveness, uniffi objects
+// with Rust peers are reclaimed:
+//
+// 1. By calling the `destroy` method of the object, which calls `rustObject.free()`. If that doesn't happen:
+// 2. When the object becomes unreachable, AND the Cleaner thread gets to call `rustObject.free()`. If the thread is starved then:
+// 3. The memory is reclaimed when the process terminates.
+//
+// [1] https://stackoverflow.com/questions/24376768/can-java-finalize-an-object-when-it-is-still-in-scope/24380219
+//
+
+
+/**
  * Stream of dust-generation ticks for a dust address.
  */
 public interface DustGenerationsStreamInterface {
@@ -13117,9 +13588,22 @@ public interface IrExecutableInterface {
     suspend fun `executeCircuit`(`circuitName`: kotlin.String, `ctx`: CircuitCallContextRecord, `contractStateBytes`: kotlin.ByteArray, `args`: RuntimeValue): ExecuteCircuitResultRecord
     
     /**
+     * Synchronous [`Self::execute_circuit`]. For hosts whose bindgen
+     * has no async support yet (Ruby).
+     */
+    fun `executeCircuitBlocking`(`circuitName`: kotlin.String, `ctx`: CircuitCallContextRecord, `contractStateBytes`: kotlin.ByteArray, `args`: RuntimeValue): ExecuteCircuitResultRecord
+    
+    /**
      * Run the contract's constructor off-chain.
      */
     suspend fun `initialize`(`ctx`: ConstructorContextRecord, `args`: RuntimeValue): InitializeResultRecord
+    
+    /**
+     * Synchronous [`Self::initialize`]. For hosts whose bindgen has
+     * no async support yet (Ruby) — blocks the calling thread on the
+     * same execution path.
+     */
+    fun `initializeBlocking`(`ctx`: ConstructorContextRecord, `args`: RuntimeValue): InitializeResultRecord
     
     /**
      * All ledger field names declared by the IR.
@@ -13285,6 +13769,24 @@ open class IrExecutable: Disposable, AutoCloseable, IrExecutableInterface
 
     
     /**
+     * Synchronous [`Self::execute_circuit`]. For hosts whose bindgen
+     * has no async support yet (Ruby).
+     */
+    @Throws(RuntimeException::class)override fun `executeCircuitBlocking`(`circuitName`: kotlin.String, `ctx`: CircuitCallContextRecord, `contractStateBytes`: kotlin.ByteArray, `args`: RuntimeValue): ExecuteCircuitResultRecord {
+            return FfiConverterTypeExecuteCircuitResultRecord.lift(
+    callWithHandle {
+    uniffiRustCallWithError(RuntimeException) { _status ->
+    UniffiLib.uniffi_moonproof_ffi_fn_method_irexecutable_execute_circuit_blocking(
+        it,
+        FfiConverterString.lower(`circuitName`),FfiConverterTypeCircuitCallContextRecord.lower(`ctx`),FfiConverterByteArray.lower(`contractStateBytes`),FfiConverterTypeRuntimeValue.lower(`args`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
      * Run the contract's constructor off-chain.
      */
     @Throws(RuntimeException::class)
@@ -13306,6 +13808,25 @@ open class IrExecutable: Disposable, AutoCloseable, IrExecutableInterface
         RuntimeException.ErrorHandler,
     )
     }
+
+    
+    /**
+     * Synchronous [`Self::initialize`]. For hosts whose bindgen has
+     * no async support yet (Ruby) — blocks the calling thread on the
+     * same execution path.
+     */
+    @Throws(RuntimeException::class)override fun `initializeBlocking`(`ctx`: ConstructorContextRecord, `args`: RuntimeValue): InitializeResultRecord {
+            return FfiConverterTypeInitializeResultRecord.lift(
+    callWithHandle {
+    uniffiRustCallWithError(RuntimeException) { _status ->
+    UniffiLib.uniffi_moonproof_ffi_fn_method_irexecutable_initialize_blocking(
+        it,
+        FfiConverterTypeConstructorContextRecord.lower(`ctx`),FfiConverterTypeRuntimeValue.lower(`args`),_status)
+}
+    }
+    )
+    }
+    
 
     
     /**
@@ -14325,6 +14846,324 @@ public object FfiConverterTypeLoggerProvider: FfiConverter<LoggerProvider, Long>
 
 
 /**
+ * Optional logger attached to the contract runtime's provider
+ * bundle. Hosts implement this trait in their host language;
+ * moonproof's runtime calls it from the deploy / call / submit
+ * flows.
+ */
+public interface LoggerProviderDelegate {
+    
+    fun `log`(`level`: LogLevel, `message`: kotlin.String)
+    
+    companion object
+}
+
+/**
+ * Optional logger attached to the contract runtime's provider
+ * bundle. Hosts implement this trait in their host language;
+ * moonproof's runtime calls it from the deploy / call / submit
+ * flows.
+ */
+open class LoggerProviderDelegateImpl: Disposable, AutoCloseable, LoggerProviderDelegate
+{
+
+    @Suppress("UNUSED_PARAMETER")
+    /**
+     * @suppress
+     */
+    constructor(withHandle: UniffiWithHandle, handle: Long) {
+        this.handle = handle
+        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(handle))
+    }
+
+    /**
+     * @suppress
+     *
+     * This constructor can be used to instantiate a fake object. Only used for tests. Any
+     * attempt to actually use an object constructed this way will fail as there is no
+     * connected Rust object.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    constructor(noHandle: NoHandle) {
+        this.handle = 0
+        this.cleanable = null
+    }
+
+    protected val handle: Long
+    protected val cleanable: UniffiCleaner.Cleanable?
+
+    private val wasDestroyed = AtomicBoolean(false)
+    private val callCounter = AtomicLong(1)
+
+    override fun destroy() {
+        // Only allow a single call to this method.
+        // TODO: maybe we should log a warning if called more than once?
+        if (this.wasDestroyed.compareAndSet(false, true)) {
+            // This decrement always matches the initial count of 1 given at creation time.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    @Synchronized
+    override fun close() {
+        this.destroy()
+    }
+
+    internal inline fun <R> callWithHandle(block: (handle: Long) -> R): R {
+        // Check and increment the call counter, to keep the object alive.
+        // This needs a compare-and-set retry loop in case of concurrent updates.
+        do {
+            val c = this.callCounter.get()
+            if (c == 0L) {
+                throw IllegalStateException("${this.javaClass.simpleName} object has already been destroyed")
+            }
+            if (c == Long.MAX_VALUE) {
+                throw IllegalStateException("${this.javaClass.simpleName} call counter would overflow")
+            }
+        } while (! this.callCounter.compareAndSet(c, c + 1L))
+        // Now we can safely do the method call without the handle being freed concurrently.
+        try {
+            return block(this.uniffiCloneHandle())
+        } finally {
+            // This decrement always matches the increment we performed above.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    // Use a static inner class instead of a closure so as not to accidentally
+    // capture `this` as part of the cleanable's action.
+    private class UniffiCleanAction(private val handle: Long) : Runnable {
+        override fun run() {
+            if (handle == 0.toLong()) {
+                // Fake object created with `NoHandle`, don't try to free.
+                return;
+            }
+            uniffiRustCall { status ->
+                UniffiLib.uniffi_moonproof_ffi_fn_free_loggerproviderdelegate(handle, status)
+            }
+        }
+    }
+
+    /**
+     * @suppress
+     */
+    fun uniffiCloneHandle(): Long {
+        if (handle == 0.toLong()) {
+            throw InternalException("uniffiCloneHandle() called on NoHandle object");
+        }
+        return uniffiRustCall() { status ->
+            UniffiLib.uniffi_moonproof_ffi_fn_clone_loggerproviderdelegate(handle, status)
+        }
+    }
+
+    override fun `log`(`level`: LogLevel, `message`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_moonproof_ffi_fn_method_loggerproviderdelegate_log(
+        it,
+        FfiConverterTypeLogLevel.lower(`level`),FfiConverterString.lower(`message`),_status)
+}
+    }
+    
+    
+
+    
+
+    
+
+
+    
+    
+    /**
+     * @suppress
+     */
+    companion object
+    
+}
+
+
+
+// Put the implementation in an object so we don't pollute the top-level namespace
+internal object uniffiCallbackInterfaceLoggerProviderDelegate {
+    internal object `log`: UniffiCallbackInterfaceLoggerProviderDelegateMethod0 {
+        override fun callback(`uniffiHandle`: Long,`level`: RustBuffer.ByValue,`message`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
+            val uniffiObj = FfiConverterTypeLoggerProviderDelegate.handleMap.get(uniffiHandle)
+            val makeCall = { ->
+                uniffiObj.`log`(
+                    FfiConverterTypeLogLevel.lift(`level`),
+                    FfiConverterString.lift(`message`),
+                )
+            }
+            val writeReturn = { _: Unit -> Unit }
+            uniffiTraitInterfaceCall(uniffiCallStatus, makeCall, writeReturn)
+        }
+    }
+
+    internal object uniffiFree: UniffiCallbackInterfaceFree {
+        override fun callback(handle: Long) {
+            FfiConverterTypeLoggerProviderDelegate.handleMap.remove(handle)
+        }
+    }
+
+    internal object uniffiClone: UniffiCallbackInterfaceClone {
+        override fun callback(handle: Long): Long {
+            return FfiConverterTypeLoggerProviderDelegate.handleMap.clone(handle)
+        }
+    }
+
+    internal var vtable = UniffiVTableCallbackInterfaceLoggerProviderDelegate.UniffiByValue(
+        uniffiFree,
+        uniffiClone,
+        `log`,
+    )
+
+    // Registers the foreign callback with the Rust side.
+    // This method is generated for each callback interface.
+    internal fun register(lib: UniffiLib) {
+        lib.uniffi_moonproof_ffi_fn_init_callback_vtable_loggerproviderdelegate(vtable)
+    }
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeLoggerProviderDelegate: FfiConverter<LoggerProviderDelegate, Long> {
+    internal val handleMap = UniffiHandleMap<LoggerProviderDelegate>()
+
+    override fun lower(value: LoggerProviderDelegate): Long {
+        if (value is LoggerProviderDelegateImpl) {
+             // Rust-implemented object.  Clone the handle and return it
+            return value.uniffiCloneHandle()
+         } else {
+            // Kotlin object, generate a new vtable handle and return that.
+            return handleMap.insert(value)
+         }
+    }
+
+    override fun lift(value: Long): LoggerProviderDelegate {
+        if ((value and 1.toLong()) == 0.toLong()) {
+            // Rust-generated handle, construct a new class that uses the handle to implement the
+            // interface
+            return LoggerProviderDelegateImpl(UniffiWithHandle, value)
+        } else {
+            // Kotlin-generated handle, get the object from the handle map
+            return handleMap.remove(value)
+        }
+    }
+
+    override fun read(buf: ByteBuffer): LoggerProviderDelegate {
+        return lift(buf.getLong())
+    }
+
+    override fun allocationSize(value: LoggerProviderDelegate) = 8UL
+
+    override fun write(value: LoggerProviderDelegate, buf: ByteBuffer) {
+        buf.putLong(lower(value))
+    }
+}
+
+
+// This template implements a class for working with a Rust struct via a handle
+// to the live Rust struct on the other side of the FFI.
+//
+// There's some subtlety here, because we have to be careful not to operate on a Rust
+// struct after it has been dropped, and because we must expose a public API for freeing
+// theq Kotlin wrapper object in lieu of reliable finalizers. The core requirements are:
+//
+//   * Each instance holds an opaque handle to the underlying Rust struct.
+//     Method calls need to read this handle from the object's state and pass it in to
+//     the Rust FFI.
+//
+//   * When an instance is no longer needed, its handle should be passed to a
+//     special destructor function provided by the Rust FFI, which will drop the
+//     underlying Rust struct.
+//
+//   * Given an instance, calling code is expected to call the special
+//     `destroy` method in order to free it after use, either by calling it explicitly
+//     or by using a higher-level helper like the `use` method. Failing to do so risks
+//     leaking the underlying Rust struct.
+//
+//   * We can't assume that calling code will do the right thing, and must be prepared
+//     to handle Kotlin method calls executing concurrently with or even after a call to
+//     `destroy`, and to handle multiple (possibly concurrent!) calls to `destroy`.
+//
+//   * We must never allow Rust code to operate on the underlying Rust struct after
+//     the destructor has been called, and must never call the destructor more than once.
+//     Doing so may trigger memory unsafety.
+//
+//   * To mitigate many of the risks of leaking memory and use-after-free unsafety, a `Cleaner`
+//     is implemented to call the destructor when the Kotlin object becomes unreachable.
+//     This is done in a background thread. This is not a panacea, and client code should be aware that
+//      1. the thread may starve if some there are objects that have poorly performing
+//     `drop` methods or do significant work in their `drop` methods.
+//      2. the thread is shared across the whole library. This can be tuned by using `android_cleaner = true`,
+//         or `android = true` in the [`kotlin` section of the `uniffi.toml` file](https://mozilla.github.io/uniffi-rs/kotlin/configuration.html).
+//
+// If we try to implement this with mutual exclusion on access to the handle, there is the
+// possibility of a race between a method call and a concurrent call to `destroy`:
+//
+//    * Thread A starts a method call, reads the value of the handle, but is interrupted
+//      before it can pass the handle over the FFI to Rust.
+//    * Thread B calls `destroy` and frees the underlying Rust struct.
+//    * Thread A resumes, passing the already-read handle value to Rust and triggering
+//      a use-after-free.
+//
+// One possible solution would be to use a `ReadWriteLock`, with each method call taking
+// a read lock (and thus allowed to run concurrently) and the special `destroy` method
+// taking a write lock (and thus blocking on live method calls). However, we aim not to
+// generate methods with any hidden blocking semantics, and a `destroy` method that might
+// block if called incorrectly seems to meet that bar.
+//
+// So, we achieve our goals by giving each instance an associated `AtomicLong` counter to track
+// the number of in-flight method calls, and an `AtomicBoolean` flag to indicate whether `destroy`
+// has been called. These are updated according to the following rules:
+//
+//    * The initial value of the counter is 1, indicating a live object with no in-flight calls.
+//      The initial value for the flag is false.
+//
+//    * At the start of each method call, we atomically check the counter.
+//      If it is 0 then the underlying Rust struct has already been destroyed and the call is aborted.
+//      If it is nonzero them we atomically increment it by 1 and proceed with the method call.
+//
+//    * At the end of each method call, we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+//    * When `destroy` is called, we atomically flip the flag from false to true.
+//      If the flag was already true we silently fail.
+//      Otherwise we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+// Astute readers may observe that this all sounds very similar to the way that Rust's `Arc<T>` works,
+// and indeed it is, with the addition of a flag to guard against multiple calls to `destroy`.
+//
+// The overall effect is that the underlying Rust struct is destroyed only when `destroy` has been
+// called *and* all in-flight method calls have completed, avoiding violating any of the expectations
+// of the underlying Rust code.
+//
+// This makes a cleaner a better alternative to _not_ calling `destroy()` as
+// and when the object is finished with, but the abstraction is not perfect: if the Rust object's `drop`
+// method is slow, and/or there are many objects to cleanup, and it's on a low end Android device, then the cleaner
+// thread may be starved, and the app will leak memory.
+//
+// In this case, `destroy`ing manually may be a better solution.
+//
+// The cleaner can live side by side with the manual calling of `destroy`. In the order of responsiveness, uniffi objects
+// with Rust peers are reclaimed:
+//
+// 1. By calling the `destroy` method of the object, which calls `rustObject.free()`. If that doesn't happen:
+// 2. When the object becomes unreachable, AND the Cleaner thread gets to call `rustObject.free()`. If the thread is starved then:
+// 3. The memory is reclaimed when the process terminates.
+//
+// [1] https://stackoverflow.com/questions/24376768/can-java-finalize-an-object-when-it-is-still-in-scope/24380219
+//
+
+
+/**
  * Fee-balancing config used by the maintenance flows when the host
  * wants the dust fee balanced into the unproven tx before proving.
  * Construct via [`Self::new`]; pass `None` to the maintenance
@@ -15187,6 +16026,354 @@ public object FfiConverterTypeMidnightProvider: FfiConverter<MidnightProvider, L
 
 
 /**
+ * Submits a finalized transaction to a Midnight node. The host
+ * receives an opaque [`FinalizedTx`] handle (call `to_bytes()` to
+ * inspect the wire form) and returns the chain-assigned
+ * [`TransactionId`].
+ */
+public interface MidnightProviderDelegate {
+    
+    suspend fun `submitTx`(`finalized`: FinalizedTx): TransactionId
+    
+    companion object
+}
+
+/**
+ * Submits a finalized transaction to a Midnight node. The host
+ * receives an opaque [`FinalizedTx`] handle (call `to_bytes()` to
+ * inspect the wire form) and returns the chain-assigned
+ * [`TransactionId`].
+ */
+open class MidnightProviderDelegateImpl: Disposable, AutoCloseable, MidnightProviderDelegate
+{
+
+    @Suppress("UNUSED_PARAMETER")
+    /**
+     * @suppress
+     */
+    constructor(withHandle: UniffiWithHandle, handle: Long) {
+        this.handle = handle
+        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(handle))
+    }
+
+    /**
+     * @suppress
+     *
+     * This constructor can be used to instantiate a fake object. Only used for tests. Any
+     * attempt to actually use an object constructed this way will fail as there is no
+     * connected Rust object.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    constructor(noHandle: NoHandle) {
+        this.handle = 0
+        this.cleanable = null
+    }
+
+    protected val handle: Long
+    protected val cleanable: UniffiCleaner.Cleanable?
+
+    private val wasDestroyed = AtomicBoolean(false)
+    private val callCounter = AtomicLong(1)
+
+    override fun destroy() {
+        // Only allow a single call to this method.
+        // TODO: maybe we should log a warning if called more than once?
+        if (this.wasDestroyed.compareAndSet(false, true)) {
+            // This decrement always matches the initial count of 1 given at creation time.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    @Synchronized
+    override fun close() {
+        this.destroy()
+    }
+
+    internal inline fun <R> callWithHandle(block: (handle: Long) -> R): R {
+        // Check and increment the call counter, to keep the object alive.
+        // This needs a compare-and-set retry loop in case of concurrent updates.
+        do {
+            val c = this.callCounter.get()
+            if (c == 0L) {
+                throw IllegalStateException("${this.javaClass.simpleName} object has already been destroyed")
+            }
+            if (c == Long.MAX_VALUE) {
+                throw IllegalStateException("${this.javaClass.simpleName} call counter would overflow")
+            }
+        } while (! this.callCounter.compareAndSet(c, c + 1L))
+        // Now we can safely do the method call without the handle being freed concurrently.
+        try {
+            return block(this.uniffiCloneHandle())
+        } finally {
+            // This decrement always matches the increment we performed above.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    // Use a static inner class instead of a closure so as not to accidentally
+    // capture `this` as part of the cleanable's action.
+    private class UniffiCleanAction(private val handle: Long) : Runnable {
+        override fun run() {
+            if (handle == 0.toLong()) {
+                // Fake object created with `NoHandle`, don't try to free.
+                return;
+            }
+            uniffiRustCall { status ->
+                UniffiLib.uniffi_moonproof_ffi_fn_free_midnightproviderdelegate(handle, status)
+            }
+        }
+    }
+
+    /**
+     * @suppress
+     */
+    fun uniffiCloneHandle(): Long {
+        if (handle == 0.toLong()) {
+            throw InternalException("uniffiCloneHandle() called on NoHandle object");
+        }
+        return uniffiRustCall() { status ->
+            UniffiLib.uniffi_moonproof_ffi_fn_clone_midnightproviderdelegate(handle, status)
+        }
+    }
+
+    
+    @Throws(RuntimeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `submitTx`(`finalized`: FinalizedTx) : TransactionId {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_moonproof_ffi_fn_method_midnightproviderdelegate_submit_tx(
+                uniffiHandle,
+                FfiConverterTypeFinalizedTx.lower(`finalized`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_moonproof_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_moonproof_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_moonproof_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypeTransactionId.lift(it) },
+        // Error FFI converter
+        RuntimeException.ErrorHandler,
+    )
+    }
+
+    
+
+    
+
+
+    
+    
+    /**
+     * @suppress
+     */
+    companion object
+    
+}
+
+
+
+// Put the implementation in an object so we don't pollute the top-level namespace
+internal object uniffiCallbackInterfaceMidnightProviderDelegate {
+    internal object `submitTx`: UniffiCallbackInterfaceMidnightProviderDelegateMethod0 {
+        override fun callback(`uniffiHandle`: Long,`finalized`: Long,`uniffiFutureCallback`: UniffiForeignFutureCompleteRustBuffer,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,) {
+            val uniffiObj = FfiConverterTypeMidnightProviderDelegate.handleMap.get(uniffiHandle)
+            val makeCall = suspend { ->
+                uniffiObj.`submitTx`(
+                    FfiConverterTypeFinalizedTx.lift(`finalized`),
+                )
+            }
+            val uniffiHandleSuccess = { returnValue: TransactionId ->
+                val uniffiResult = UniffiForeignFutureResultRustBuffer.UniffiByValue(
+                    FfiConverterTypeTransactionId.lower(returnValue),
+                    UniffiRustCallStatus.ByValue()
+                )
+                uniffiResult.write()
+                uniffiFutureCallback.callback(uniffiCallbackData, uniffiResult)
+            }
+            val uniffiHandleError = { callStatus: UniffiRustCallStatus.ByValue ->
+                uniffiFutureCallback.callback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureResultRustBuffer.UniffiByValue(
+                        RustBuffer.ByValue(),
+                        callStatus,
+                    ),
+                )
+            }
+            uniffiTraitInterfaceCallAsyncWithError(
+                makeCall,
+                uniffiHandleSuccess,
+                uniffiHandleError,
+                { e: RuntimeException -> FfiConverterTypeRuntimeError.lower(e) },
+                uniffiOutDroppedCallback
+            )
+        }
+    }
+
+    internal object uniffiFree: UniffiCallbackInterfaceFree {
+        override fun callback(handle: Long) {
+            FfiConverterTypeMidnightProviderDelegate.handleMap.remove(handle)
+        }
+    }
+
+    internal object uniffiClone: UniffiCallbackInterfaceClone {
+        override fun callback(handle: Long): Long {
+            return FfiConverterTypeMidnightProviderDelegate.handleMap.clone(handle)
+        }
+    }
+
+    internal var vtable = UniffiVTableCallbackInterfaceMidnightProviderDelegate.UniffiByValue(
+        uniffiFree,
+        uniffiClone,
+        `submitTx`,
+    )
+
+    // Registers the foreign callback with the Rust side.
+    // This method is generated for each callback interface.
+    internal fun register(lib: UniffiLib) {
+        lib.uniffi_moonproof_ffi_fn_init_callback_vtable_midnightproviderdelegate(vtable)
+    }
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeMidnightProviderDelegate: FfiConverter<MidnightProviderDelegate, Long> {
+    internal val handleMap = UniffiHandleMap<MidnightProviderDelegate>()
+
+    override fun lower(value: MidnightProviderDelegate): Long {
+        if (value is MidnightProviderDelegateImpl) {
+             // Rust-implemented object.  Clone the handle and return it
+            return value.uniffiCloneHandle()
+         } else {
+            // Kotlin object, generate a new vtable handle and return that.
+            return handleMap.insert(value)
+         }
+    }
+
+    override fun lift(value: Long): MidnightProviderDelegate {
+        if ((value and 1.toLong()) == 0.toLong()) {
+            // Rust-generated handle, construct a new class that uses the handle to implement the
+            // interface
+            return MidnightProviderDelegateImpl(UniffiWithHandle, value)
+        } else {
+            // Kotlin-generated handle, get the object from the handle map
+            return handleMap.remove(value)
+        }
+    }
+
+    override fun read(buf: ByteBuffer): MidnightProviderDelegate {
+        return lift(buf.getLong())
+    }
+
+    override fun allocationSize(value: MidnightProviderDelegate) = 8UL
+
+    override fun write(value: MidnightProviderDelegate, buf: ByteBuffer) {
+        buf.putLong(lower(value))
+    }
+}
+
+
+// This template implements a class for working with a Rust struct via a handle
+// to the live Rust struct on the other side of the FFI.
+//
+// There's some subtlety here, because we have to be careful not to operate on a Rust
+// struct after it has been dropped, and because we must expose a public API for freeing
+// theq Kotlin wrapper object in lieu of reliable finalizers. The core requirements are:
+//
+//   * Each instance holds an opaque handle to the underlying Rust struct.
+//     Method calls need to read this handle from the object's state and pass it in to
+//     the Rust FFI.
+//
+//   * When an instance is no longer needed, its handle should be passed to a
+//     special destructor function provided by the Rust FFI, which will drop the
+//     underlying Rust struct.
+//
+//   * Given an instance, calling code is expected to call the special
+//     `destroy` method in order to free it after use, either by calling it explicitly
+//     or by using a higher-level helper like the `use` method. Failing to do so risks
+//     leaking the underlying Rust struct.
+//
+//   * We can't assume that calling code will do the right thing, and must be prepared
+//     to handle Kotlin method calls executing concurrently with or even after a call to
+//     `destroy`, and to handle multiple (possibly concurrent!) calls to `destroy`.
+//
+//   * We must never allow Rust code to operate on the underlying Rust struct after
+//     the destructor has been called, and must never call the destructor more than once.
+//     Doing so may trigger memory unsafety.
+//
+//   * To mitigate many of the risks of leaking memory and use-after-free unsafety, a `Cleaner`
+//     is implemented to call the destructor when the Kotlin object becomes unreachable.
+//     This is done in a background thread. This is not a panacea, and client code should be aware that
+//      1. the thread may starve if some there are objects that have poorly performing
+//     `drop` methods or do significant work in their `drop` methods.
+//      2. the thread is shared across the whole library. This can be tuned by using `android_cleaner = true`,
+//         or `android = true` in the [`kotlin` section of the `uniffi.toml` file](https://mozilla.github.io/uniffi-rs/kotlin/configuration.html).
+//
+// If we try to implement this with mutual exclusion on access to the handle, there is the
+// possibility of a race between a method call and a concurrent call to `destroy`:
+//
+//    * Thread A starts a method call, reads the value of the handle, but is interrupted
+//      before it can pass the handle over the FFI to Rust.
+//    * Thread B calls `destroy` and frees the underlying Rust struct.
+//    * Thread A resumes, passing the already-read handle value to Rust and triggering
+//      a use-after-free.
+//
+// One possible solution would be to use a `ReadWriteLock`, with each method call taking
+// a read lock (and thus allowed to run concurrently) and the special `destroy` method
+// taking a write lock (and thus blocking on live method calls). However, we aim not to
+// generate methods with any hidden blocking semantics, and a `destroy` method that might
+// block if called incorrectly seems to meet that bar.
+//
+// So, we achieve our goals by giving each instance an associated `AtomicLong` counter to track
+// the number of in-flight method calls, and an `AtomicBoolean` flag to indicate whether `destroy`
+// has been called. These are updated according to the following rules:
+//
+//    * The initial value of the counter is 1, indicating a live object with no in-flight calls.
+//      The initial value for the flag is false.
+//
+//    * At the start of each method call, we atomically check the counter.
+//      If it is 0 then the underlying Rust struct has already been destroyed and the call is aborted.
+//      If it is nonzero them we atomically increment it by 1 and proceed with the method call.
+//
+//    * At the end of each method call, we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+//    * When `destroy` is called, we atomically flip the flag from false to true.
+//      If the flag was already true we silently fail.
+//      Otherwise we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+// Astute readers may observe that this all sounds very similar to the way that Rust's `Arc<T>` works,
+// and indeed it is, with the addition of a flag to guard against multiple calls to `destroy`.
+//
+// The overall effect is that the underlying Rust struct is destroyed only when `destroy` has been
+// called *and* all in-flight method calls have completed, avoiding violating any of the expectations
+// of the underlying Rust code.
+//
+// This makes a cleaner a better alternative to _not_ calling `destroy()` as
+// and when the object is finished with, but the abstraction is not perfect: if the Rust object's `drop`
+// method is slow, and/or there are many objects to cleanup, and it's on a low end Android device, then the cleaner
+// thread may be starved, and the app will leak memory.
+//
+// In this case, `destroy`ing manually may be a better solution.
+//
+// The cleaner can live side by side with the manual calling of `destroy`. In the order of responsiveness, uniffi objects
+// with Rust peers are reclaimed:
+//
+// 1. By calling the `destroy` method of the object, which calls `rustObject.free()`. If that doesn't happen:
+// 2. When the object becomes unreachable, AND the Cleaner thread gets to call `rustObject.free()`. If the thread is starved then:
+// 3. The memory is reclaimed when the process terminates.
+//
+// [1] https://stackoverflow.com/questions/24376768/can-java-finalize-an-object-when-it-is-still-in-scope/24380219
+//
+
+
+/**
  * Polkadot-backed Midnight node client. Construction connects to the
  * configured WebSocket URL on the shared FFI Tokio runtime.
  */
@@ -15399,6 +16586,360 @@ public object FfiConverterTypeNodeClient: FfiConverter<NodeClient, Long> {
     override fun allocationSize(value: NodeClient) = 8UL
 
     override fun write(value: NodeClient, buf: ByteBuffer) {
+        buf.putLong(lower(value))
+    }
+}
+
+
+// This template implements a class for working with a Rust struct via a handle
+// to the live Rust struct on the other side of the FFI.
+//
+// There's some subtlety here, because we have to be careful not to operate on a Rust
+// struct after it has been dropped, and because we must expose a public API for freeing
+// theq Kotlin wrapper object in lieu of reliable finalizers. The core requirements are:
+//
+//   * Each instance holds an opaque handle to the underlying Rust struct.
+//     Method calls need to read this handle from the object's state and pass it in to
+//     the Rust FFI.
+//
+//   * When an instance is no longer needed, its handle should be passed to a
+//     special destructor function provided by the Rust FFI, which will drop the
+//     underlying Rust struct.
+//
+//   * Given an instance, calling code is expected to call the special
+//     `destroy` method in order to free it after use, either by calling it explicitly
+//     or by using a higher-level helper like the `use` method. Failing to do so risks
+//     leaking the underlying Rust struct.
+//
+//   * We can't assume that calling code will do the right thing, and must be prepared
+//     to handle Kotlin method calls executing concurrently with or even after a call to
+//     `destroy`, and to handle multiple (possibly concurrent!) calls to `destroy`.
+//
+//   * We must never allow Rust code to operate on the underlying Rust struct after
+//     the destructor has been called, and must never call the destructor more than once.
+//     Doing so may trigger memory unsafety.
+//
+//   * To mitigate many of the risks of leaking memory and use-after-free unsafety, a `Cleaner`
+//     is implemented to call the destructor when the Kotlin object becomes unreachable.
+//     This is done in a background thread. This is not a panacea, and client code should be aware that
+//      1. the thread may starve if some there are objects that have poorly performing
+//     `drop` methods or do significant work in their `drop` methods.
+//      2. the thread is shared across the whole library. This can be tuned by using `android_cleaner = true`,
+//         or `android = true` in the [`kotlin` section of the `uniffi.toml` file](https://mozilla.github.io/uniffi-rs/kotlin/configuration.html).
+//
+// If we try to implement this with mutual exclusion on access to the handle, there is the
+// possibility of a race between a method call and a concurrent call to `destroy`:
+//
+//    * Thread A starts a method call, reads the value of the handle, but is interrupted
+//      before it can pass the handle over the FFI to Rust.
+//    * Thread B calls `destroy` and frees the underlying Rust struct.
+//    * Thread A resumes, passing the already-read handle value to Rust and triggering
+//      a use-after-free.
+//
+// One possible solution would be to use a `ReadWriteLock`, with each method call taking
+// a read lock (and thus allowed to run concurrently) and the special `destroy` method
+// taking a write lock (and thus blocking on live method calls). However, we aim not to
+// generate methods with any hidden blocking semantics, and a `destroy` method that might
+// block if called incorrectly seems to meet that bar.
+//
+// So, we achieve our goals by giving each instance an associated `AtomicLong` counter to track
+// the number of in-flight method calls, and an `AtomicBoolean` flag to indicate whether `destroy`
+// has been called. These are updated according to the following rules:
+//
+//    * The initial value of the counter is 1, indicating a live object with no in-flight calls.
+//      The initial value for the flag is false.
+//
+//    * At the start of each method call, we atomically check the counter.
+//      If it is 0 then the underlying Rust struct has already been destroyed and the call is aborted.
+//      If it is nonzero them we atomically increment it by 1 and proceed with the method call.
+//
+//    * At the end of each method call, we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+//    * When `destroy` is called, we atomically flip the flag from false to true.
+//      If the flag was already true we silently fail.
+//      Otherwise we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+// Astute readers may observe that this all sounds very similar to the way that Rust's `Arc<T>` works,
+// and indeed it is, with the addition of a flag to guard against multiple calls to `destroy`.
+//
+// The overall effect is that the underlying Rust struct is destroyed only when `destroy` has been
+// called *and* all in-flight method calls have completed, avoiding violating any of the expectations
+// of the underlying Rust code.
+//
+// This makes a cleaner a better alternative to _not_ calling `destroy()` as
+// and when the object is finished with, but the abstraction is not perfect: if the Rust object's `drop`
+// method is slow, and/or there are many objects to cleanup, and it's on a low end Android device, then the cleaner
+// thread may be starved, and the app will leak memory.
+//
+// In this case, `destroy`ing manually may be a better solution.
+//
+// The cleaner can live side by side with the manual calling of `destroy`. In the order of responsiveness, uniffi objects
+// with Rust peers are reclaimed:
+//
+// 1. By calling the `destroy` method of the object, which calls `rustObject.free()`. If that doesn't happen:
+// 2. When the object becomes unreachable, AND the Cleaner thread gets to call `rustObject.free()`. If the thread is starved then:
+// 3. The memory is reclaimed when the process terminates.
+//
+// [1] https://stackoverflow.com/questions/24376768/can-java-finalize-an-object-when-it-is-still-in-scope/24380219
+//
+
+
+/**
+ * Opt-in parallel-signing trait. Hosts that implement this commit to
+ * safely handling concurrent `sign` calls — their per-key nonce
+ * counter / keystream / hardware token must be thread-safe.
+ *
+ * **Why a separate trait, not a flag on `SigningProvider`?** RFC 0001
+ * §"`Send + Sync` is load-bearing" is explicit: serial-by-default is
+ * the safe baseline, and opting into parallelism must be a
+ * trait-level affirmative act so a host can't accidentally upgrade
+ * their existing serial implementation by changing one constructor
+ * argument. The two traits are intentionally distinct types.
+ *
+ * `Send + Sync` is mandated by UniFFI's callback-interface codegen
+ * and is doubly load-bearing here — without it, the parallel
+ * dispatch in [`sign_payloads_parallel`] couldn't share the
+ * `Arc<dyn ParallelSigningProvider>` across worker threads.
+ */
+public interface ParallelSigningProvider {
+    
+    /**
+     * Sign `payload`. Implementations MUST be safe to call
+     * concurrently from multiple threads.
+     */
+    fun `sign`(`payload`: SecretBytes): kotlin.ByteArray
+    
+    companion object
+}
+
+/**
+ * Opt-in parallel-signing trait. Hosts that implement this commit to
+ * safely handling concurrent `sign` calls — their per-key nonce
+ * counter / keystream / hardware token must be thread-safe.
+ *
+ * **Why a separate trait, not a flag on `SigningProvider`?** RFC 0001
+ * §"`Send + Sync` is load-bearing" is explicit: serial-by-default is
+ * the safe baseline, and opting into parallelism must be a
+ * trait-level affirmative act so a host can't accidentally upgrade
+ * their existing serial implementation by changing one constructor
+ * argument. The two traits are intentionally distinct types.
+ *
+ * `Send + Sync` is mandated by UniFFI's callback-interface codegen
+ * and is doubly load-bearing here — without it, the parallel
+ * dispatch in [`sign_payloads_parallel`] couldn't share the
+ * `Arc<dyn ParallelSigningProvider>` across worker threads.
+ */
+open class ParallelSigningProviderImpl: Disposable, AutoCloseable, ParallelSigningProvider
+{
+
+    @Suppress("UNUSED_PARAMETER")
+    /**
+     * @suppress
+     */
+    constructor(withHandle: UniffiWithHandle, handle: Long) {
+        this.handle = handle
+        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(handle))
+    }
+
+    /**
+     * @suppress
+     *
+     * This constructor can be used to instantiate a fake object. Only used for tests. Any
+     * attempt to actually use an object constructed this way will fail as there is no
+     * connected Rust object.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    constructor(noHandle: NoHandle) {
+        this.handle = 0
+        this.cleanable = null
+    }
+
+    protected val handle: Long
+    protected val cleanable: UniffiCleaner.Cleanable?
+
+    private val wasDestroyed = AtomicBoolean(false)
+    private val callCounter = AtomicLong(1)
+
+    override fun destroy() {
+        // Only allow a single call to this method.
+        // TODO: maybe we should log a warning if called more than once?
+        if (this.wasDestroyed.compareAndSet(false, true)) {
+            // This decrement always matches the initial count of 1 given at creation time.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    @Synchronized
+    override fun close() {
+        this.destroy()
+    }
+
+    internal inline fun <R> callWithHandle(block: (handle: Long) -> R): R {
+        // Check and increment the call counter, to keep the object alive.
+        // This needs a compare-and-set retry loop in case of concurrent updates.
+        do {
+            val c = this.callCounter.get()
+            if (c == 0L) {
+                throw IllegalStateException("${this.javaClass.simpleName} object has already been destroyed")
+            }
+            if (c == Long.MAX_VALUE) {
+                throw IllegalStateException("${this.javaClass.simpleName} call counter would overflow")
+            }
+        } while (! this.callCounter.compareAndSet(c, c + 1L))
+        // Now we can safely do the method call without the handle being freed concurrently.
+        try {
+            return block(this.uniffiCloneHandle())
+        } finally {
+            // This decrement always matches the increment we performed above.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    // Use a static inner class instead of a closure so as not to accidentally
+    // capture `this` as part of the cleanable's action.
+    private class UniffiCleanAction(private val handle: Long) : Runnable {
+        override fun run() {
+            if (handle == 0.toLong()) {
+                // Fake object created with `NoHandle`, don't try to free.
+                return;
+            }
+            uniffiRustCall { status ->
+                UniffiLib.uniffi_moonproof_ffi_fn_free_parallelsigningprovider(handle, status)
+            }
+        }
+    }
+
+    /**
+     * @suppress
+     */
+    fun uniffiCloneHandle(): Long {
+        if (handle == 0.toLong()) {
+            throw InternalException("uniffiCloneHandle() called on NoHandle object");
+        }
+        return uniffiRustCall() { status ->
+            UniffiLib.uniffi_moonproof_ffi_fn_clone_parallelsigningprovider(handle, status)
+        }
+    }
+
+    
+    /**
+     * Sign `payload`. Implementations MUST be safe to call
+     * concurrently from multiple threads.
+     */
+    @Throws(SigningException::class)override fun `sign`(`payload`: SecretBytes): kotlin.ByteArray {
+            return FfiConverterByteArray.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SigningException) { _status ->
+    UniffiLib.uniffi_moonproof_ffi_fn_method_parallelsigningprovider_sign(
+        it,
+        FfiConverterTypeSecretBytes.lower(`payload`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+
+    
+
+
+    
+    
+    /**
+     * @suppress
+     */
+    companion object
+    
+}
+
+
+
+// Put the implementation in an object so we don't pollute the top-level namespace
+internal object uniffiCallbackInterfaceParallelSigningProvider {
+    internal object `sign`: UniffiCallbackInterfaceParallelSigningProviderMethod0 {
+        override fun callback(`uniffiHandle`: Long,`payload`: Long,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,) {
+            val uniffiObj = FfiConverterTypeParallelSigningProvider.handleMap.get(uniffiHandle)
+            val makeCall = { ->
+                uniffiObj.`sign`(
+                    FfiConverterTypeSecretBytes.lift(`payload`),
+                )
+            }
+            val writeReturn = { value: kotlin.ByteArray -> uniffiOutReturn.setValue(FfiConverterByteArray.lower(value)) }
+            uniffiTraitInterfaceCallWithError(
+                uniffiCallStatus,
+                makeCall,
+                writeReturn,
+                { e: SigningException -> FfiConverterTypeSigningError.lower(e) }
+            )
+        }
+    }
+
+    internal object uniffiFree: UniffiCallbackInterfaceFree {
+        override fun callback(handle: Long) {
+            FfiConverterTypeParallelSigningProvider.handleMap.remove(handle)
+        }
+    }
+
+    internal object uniffiClone: UniffiCallbackInterfaceClone {
+        override fun callback(handle: Long): Long {
+            return FfiConverterTypeParallelSigningProvider.handleMap.clone(handle)
+        }
+    }
+
+    internal var vtable = UniffiVTableCallbackInterfaceParallelSigningProvider.UniffiByValue(
+        uniffiFree,
+        uniffiClone,
+        `sign`,
+    )
+
+    // Registers the foreign callback with the Rust side.
+    // This method is generated for each callback interface.
+    internal fun register(lib: UniffiLib) {
+        lib.uniffi_moonproof_ffi_fn_init_callback_vtable_parallelsigningprovider(vtable)
+    }
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeParallelSigningProvider: FfiConverter<ParallelSigningProvider, Long> {
+    internal val handleMap = UniffiHandleMap<ParallelSigningProvider>()
+
+    override fun lower(value: ParallelSigningProvider): Long {
+        if (value is ParallelSigningProviderImpl) {
+             // Rust-implemented object.  Clone the handle and return it
+            return value.uniffiCloneHandle()
+         } else {
+            // Kotlin object, generate a new vtable handle and return that.
+            return handleMap.insert(value)
+         }
+    }
+
+    override fun lift(value: Long): ParallelSigningProvider {
+        if ((value and 1.toLong()) == 0.toLong()) {
+            // Rust-generated handle, construct a new class that uses the handle to implement the
+            // interface
+            return ParallelSigningProviderImpl(UniffiWithHandle, value)
+        } else {
+            // Kotlin-generated handle, get the object from the handle map
+            return handleMap.remove(value)
+        }
+    }
+
+    override fun read(buf: ByteBuffer): ParallelSigningProvider {
+        return lift(buf.getLong())
+    }
+
+    override fun allocationSize(value: ParallelSigningProvider) = 8UL
+
+    override fun write(value: ParallelSigningProvider, buf: ByteBuffer) {
         buf.putLong(lower(value))
     }
 }
@@ -15769,6 +17310,1041 @@ public object FfiConverterTypePrivateStateProvider: FfiConverter<PrivateStatePro
 
 
 /**
+ * Manages per-`PrivateStateId` state blobs and per-contract-address
+ * signing keys. Mirrors TS `PrivateStateProviderDelegate`.
+ */
+public interface PrivateStateProviderDelegate {
+    
+    suspend fun `setContractAddress`(`address`: ContractAddressBytes)
+    
+    suspend fun `set`(`privateStateId`: kotlin.String, `state`: kotlin.ByteArray)
+    
+    suspend fun `get`(`privateStateId`: kotlin.String): kotlin.ByteArray?
+    
+    suspend fun `remove`(`privateStateId`: kotlin.String)
+    
+    suspend fun `clear`()
+    
+    suspend fun `setSigningKey`(`address`: ContractAddressBytes, `signingKey`: SigningKeyBytes)
+    
+    suspend fun `getSigningKey`(`address`: ContractAddressBytes): SigningKeyBytes?
+    
+    suspend fun `removeSigningKey`(`address`: ContractAddressBytes)
+    
+    suspend fun `clearSigningKeys`()
+    
+    suspend fun `exportPrivateStates`(`options`: ExportPrivateStatesOptions): PrivateStateExport
+    
+    suspend fun `importPrivateStates`(`export`: PrivateStateExport, `options`: ImportPrivateStatesOptions): ImportPrivateStatesResult
+    
+    suspend fun `exportSigningKeys`(`options`: ExportPrivateStatesOptions): SigningKeyExport
+    
+    suspend fun `importSigningKeys`(`export`: SigningKeyExport, `options`: ImportPrivateStatesOptions): ImportPrivateStatesResult
+    
+    companion object
+}
+
+/**
+ * Manages per-`PrivateStateId` state blobs and per-contract-address
+ * signing keys. Mirrors TS `PrivateStateProviderDelegate`.
+ */
+open class PrivateStateProviderDelegateImpl: Disposable, AutoCloseable, PrivateStateProviderDelegate
+{
+
+    @Suppress("UNUSED_PARAMETER")
+    /**
+     * @suppress
+     */
+    constructor(withHandle: UniffiWithHandle, handle: Long) {
+        this.handle = handle
+        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(handle))
+    }
+
+    /**
+     * @suppress
+     *
+     * This constructor can be used to instantiate a fake object. Only used for tests. Any
+     * attempt to actually use an object constructed this way will fail as there is no
+     * connected Rust object.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    constructor(noHandle: NoHandle) {
+        this.handle = 0
+        this.cleanable = null
+    }
+
+    protected val handle: Long
+    protected val cleanable: UniffiCleaner.Cleanable?
+
+    private val wasDestroyed = AtomicBoolean(false)
+    private val callCounter = AtomicLong(1)
+
+    override fun destroy() {
+        // Only allow a single call to this method.
+        // TODO: maybe we should log a warning if called more than once?
+        if (this.wasDestroyed.compareAndSet(false, true)) {
+            // This decrement always matches the initial count of 1 given at creation time.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    @Synchronized
+    override fun close() {
+        this.destroy()
+    }
+
+    internal inline fun <R> callWithHandle(block: (handle: Long) -> R): R {
+        // Check and increment the call counter, to keep the object alive.
+        // This needs a compare-and-set retry loop in case of concurrent updates.
+        do {
+            val c = this.callCounter.get()
+            if (c == 0L) {
+                throw IllegalStateException("${this.javaClass.simpleName} object has already been destroyed")
+            }
+            if (c == Long.MAX_VALUE) {
+                throw IllegalStateException("${this.javaClass.simpleName} call counter would overflow")
+            }
+        } while (! this.callCounter.compareAndSet(c, c + 1L))
+        // Now we can safely do the method call without the handle being freed concurrently.
+        try {
+            return block(this.uniffiCloneHandle())
+        } finally {
+            // This decrement always matches the increment we performed above.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    // Use a static inner class instead of a closure so as not to accidentally
+    // capture `this` as part of the cleanable's action.
+    private class UniffiCleanAction(private val handle: Long) : Runnable {
+        override fun run() {
+            if (handle == 0.toLong()) {
+                // Fake object created with `NoHandle`, don't try to free.
+                return;
+            }
+            uniffiRustCall { status ->
+                UniffiLib.uniffi_moonproof_ffi_fn_free_privatestateproviderdelegate(handle, status)
+            }
+        }
+    }
+
+    /**
+     * @suppress
+     */
+    fun uniffiCloneHandle(): Long {
+        if (handle == 0.toLong()) {
+            throw InternalException("uniffiCloneHandle() called on NoHandle object");
+        }
+        return uniffiRustCall() { status ->
+            UniffiLib.uniffi_moonproof_ffi_fn_clone_privatestateproviderdelegate(handle, status)
+        }
+    }
+
+    
+    @Throws(RuntimeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `setContractAddress`(`address`: ContractAddressBytes) {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_set_contract_address(
+                uniffiHandle,
+                FfiConverterTypeContractAddressBytes.lower(`address`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_moonproof_ffi_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_moonproof_ffi_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.ffi_moonproof_ffi_rust_future_free_void(future) },
+        // lift function
+        { Unit },
+        
+        // Error FFI converter
+        RuntimeException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(RuntimeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `set`(`privateStateId`: kotlin.String, `state`: kotlin.ByteArray) {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_set(
+                uniffiHandle,
+                FfiConverterString.lower(`privateStateId`),FfiConverterByteArray.lower(`state`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_moonproof_ffi_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_moonproof_ffi_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.ffi_moonproof_ffi_rust_future_free_void(future) },
+        // lift function
+        { Unit },
+        
+        // Error FFI converter
+        RuntimeException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(RuntimeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `get`(`privateStateId`: kotlin.String) : kotlin.ByteArray? {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_get(
+                uniffiHandle,
+                FfiConverterString.lower(`privateStateId`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_moonproof_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_moonproof_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_moonproof_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterOptionalByteArray.lift(it) },
+        // Error FFI converter
+        RuntimeException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(RuntimeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `remove`(`privateStateId`: kotlin.String) {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_remove(
+                uniffiHandle,
+                FfiConverterString.lower(`privateStateId`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_moonproof_ffi_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_moonproof_ffi_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.ffi_moonproof_ffi_rust_future_free_void(future) },
+        // lift function
+        { Unit },
+        
+        // Error FFI converter
+        RuntimeException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(RuntimeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `clear`() {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_clear(
+                uniffiHandle,
+                
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_moonproof_ffi_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_moonproof_ffi_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.ffi_moonproof_ffi_rust_future_free_void(future) },
+        // lift function
+        { Unit },
+        
+        // Error FFI converter
+        RuntimeException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(RuntimeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `setSigningKey`(`address`: ContractAddressBytes, `signingKey`: SigningKeyBytes) {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_set_signing_key(
+                uniffiHandle,
+                FfiConverterTypeContractAddressBytes.lower(`address`),FfiConverterTypeSigningKeyBytes.lower(`signingKey`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_moonproof_ffi_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_moonproof_ffi_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.ffi_moonproof_ffi_rust_future_free_void(future) },
+        // lift function
+        { Unit },
+        
+        // Error FFI converter
+        RuntimeException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(RuntimeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `getSigningKey`(`address`: ContractAddressBytes) : SigningKeyBytes? {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_get_signing_key(
+                uniffiHandle,
+                FfiConverterTypeContractAddressBytes.lower(`address`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_moonproof_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_moonproof_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_moonproof_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterOptionalTypeSigningKeyBytes.lift(it) },
+        // Error FFI converter
+        RuntimeException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(RuntimeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `removeSigningKey`(`address`: ContractAddressBytes) {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_remove_signing_key(
+                uniffiHandle,
+                FfiConverterTypeContractAddressBytes.lower(`address`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_moonproof_ffi_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_moonproof_ffi_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.ffi_moonproof_ffi_rust_future_free_void(future) },
+        // lift function
+        { Unit },
+        
+        // Error FFI converter
+        RuntimeException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(RuntimeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `clearSigningKeys`() {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_clear_signing_keys(
+                uniffiHandle,
+                
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_moonproof_ffi_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_moonproof_ffi_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.ffi_moonproof_ffi_rust_future_free_void(future) },
+        // lift function
+        { Unit },
+        
+        // Error FFI converter
+        RuntimeException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(RuntimeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `exportPrivateStates`(`options`: ExportPrivateStatesOptions) : PrivateStateExport {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_export_private_states(
+                uniffiHandle,
+                FfiConverterTypeExportPrivateStatesOptions.lower(`options`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_moonproof_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_moonproof_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_moonproof_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypePrivateStateExport.lift(it) },
+        // Error FFI converter
+        RuntimeException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(RuntimeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `importPrivateStates`(`export`: PrivateStateExport, `options`: ImportPrivateStatesOptions) : ImportPrivateStatesResult {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_import_private_states(
+                uniffiHandle,
+                FfiConverterTypePrivateStateExport.lower(`export`),FfiConverterTypeImportPrivateStatesOptions.lower(`options`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_moonproof_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_moonproof_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_moonproof_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypeImportPrivateStatesResult.lift(it) },
+        // Error FFI converter
+        RuntimeException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(RuntimeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `exportSigningKeys`(`options`: ExportPrivateStatesOptions) : SigningKeyExport {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_export_signing_keys(
+                uniffiHandle,
+                FfiConverterTypeExportPrivateStatesOptions.lower(`options`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_moonproof_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_moonproof_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_moonproof_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypeSigningKeyExport.lift(it) },
+        // Error FFI converter
+        RuntimeException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(RuntimeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `importSigningKeys`(`export`: SigningKeyExport, `options`: ImportPrivateStatesOptions) : ImportPrivateStatesResult {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_import_signing_keys(
+                uniffiHandle,
+                FfiConverterTypeSigningKeyExport.lower(`export`),FfiConverterTypeImportPrivateStatesOptions.lower(`options`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_moonproof_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_moonproof_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_moonproof_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypeImportPrivateStatesResult.lift(it) },
+        // Error FFI converter
+        RuntimeException.ErrorHandler,
+    )
+    }
+
+    
+
+    
+
+
+    
+    
+    /**
+     * @suppress
+     */
+    companion object
+    
+}
+
+
+
+// Put the implementation in an object so we don't pollute the top-level namespace
+internal object uniffiCallbackInterfacePrivateStateProviderDelegate {
+    internal object `setContractAddress`: UniffiCallbackInterfacePrivateStateProviderDelegateMethod0 {
+        override fun callback(`uniffiHandle`: Long,`address`: RustBuffer.ByValue,`uniffiFutureCallback`: UniffiForeignFutureCompleteVoid,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,) {
+            val uniffiObj = FfiConverterTypePrivateStateProviderDelegate.handleMap.get(uniffiHandle)
+            val makeCall = suspend { ->
+                uniffiObj.`setContractAddress`(
+                    FfiConverterTypeContractAddressBytes.lift(`address`),
+                )
+            }
+            val uniffiHandleSuccess = { _: Unit ->
+                val uniffiResult = UniffiForeignFutureResultVoid.UniffiByValue(
+                    UniffiRustCallStatus.ByValue()
+                )
+                uniffiResult.write()
+                uniffiFutureCallback.callback(uniffiCallbackData, uniffiResult)
+            }
+            val uniffiHandleError = { callStatus: UniffiRustCallStatus.ByValue ->
+                uniffiFutureCallback.callback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureResultVoid.UniffiByValue(
+                        callStatus,
+                    ),
+                )
+            }
+            uniffiTraitInterfaceCallAsyncWithError(
+                makeCall,
+                uniffiHandleSuccess,
+                uniffiHandleError,
+                { e: RuntimeException -> FfiConverterTypeRuntimeError.lower(e) },
+                uniffiOutDroppedCallback
+            )
+        }
+    }
+    internal object `set`: UniffiCallbackInterfacePrivateStateProviderDelegateMethod1 {
+        override fun callback(`uniffiHandle`: Long,`privateStateId`: RustBuffer.ByValue,`state`: RustBuffer.ByValue,`uniffiFutureCallback`: UniffiForeignFutureCompleteVoid,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,) {
+            val uniffiObj = FfiConverterTypePrivateStateProviderDelegate.handleMap.get(uniffiHandle)
+            val makeCall = suspend { ->
+                uniffiObj.`set`(
+                    FfiConverterString.lift(`privateStateId`),
+                    FfiConverterByteArray.lift(`state`),
+                )
+            }
+            val uniffiHandleSuccess = { _: Unit ->
+                val uniffiResult = UniffiForeignFutureResultVoid.UniffiByValue(
+                    UniffiRustCallStatus.ByValue()
+                )
+                uniffiResult.write()
+                uniffiFutureCallback.callback(uniffiCallbackData, uniffiResult)
+            }
+            val uniffiHandleError = { callStatus: UniffiRustCallStatus.ByValue ->
+                uniffiFutureCallback.callback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureResultVoid.UniffiByValue(
+                        callStatus,
+                    ),
+                )
+            }
+            uniffiTraitInterfaceCallAsyncWithError(
+                makeCall,
+                uniffiHandleSuccess,
+                uniffiHandleError,
+                { e: RuntimeException -> FfiConverterTypeRuntimeError.lower(e) },
+                uniffiOutDroppedCallback
+            )
+        }
+    }
+    internal object `get`: UniffiCallbackInterfacePrivateStateProviderDelegateMethod2 {
+        override fun callback(`uniffiHandle`: Long,`privateStateId`: RustBuffer.ByValue,`uniffiFutureCallback`: UniffiForeignFutureCompleteRustBuffer,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,) {
+            val uniffiObj = FfiConverterTypePrivateStateProviderDelegate.handleMap.get(uniffiHandle)
+            val makeCall = suspend { ->
+                uniffiObj.`get`(
+                    FfiConverterString.lift(`privateStateId`),
+                )
+            }
+            val uniffiHandleSuccess = { returnValue: kotlin.ByteArray? ->
+                val uniffiResult = UniffiForeignFutureResultRustBuffer.UniffiByValue(
+                    FfiConverterOptionalByteArray.lower(returnValue),
+                    UniffiRustCallStatus.ByValue()
+                )
+                uniffiResult.write()
+                uniffiFutureCallback.callback(uniffiCallbackData, uniffiResult)
+            }
+            val uniffiHandleError = { callStatus: UniffiRustCallStatus.ByValue ->
+                uniffiFutureCallback.callback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureResultRustBuffer.UniffiByValue(
+                        RustBuffer.ByValue(),
+                        callStatus,
+                    ),
+                )
+            }
+            uniffiTraitInterfaceCallAsyncWithError(
+                makeCall,
+                uniffiHandleSuccess,
+                uniffiHandleError,
+                { e: RuntimeException -> FfiConverterTypeRuntimeError.lower(e) },
+                uniffiOutDroppedCallback
+            )
+        }
+    }
+    internal object `remove`: UniffiCallbackInterfacePrivateStateProviderDelegateMethod3 {
+        override fun callback(`uniffiHandle`: Long,`privateStateId`: RustBuffer.ByValue,`uniffiFutureCallback`: UniffiForeignFutureCompleteVoid,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,) {
+            val uniffiObj = FfiConverterTypePrivateStateProviderDelegate.handleMap.get(uniffiHandle)
+            val makeCall = suspend { ->
+                uniffiObj.`remove`(
+                    FfiConverterString.lift(`privateStateId`),
+                )
+            }
+            val uniffiHandleSuccess = { _: Unit ->
+                val uniffiResult = UniffiForeignFutureResultVoid.UniffiByValue(
+                    UniffiRustCallStatus.ByValue()
+                )
+                uniffiResult.write()
+                uniffiFutureCallback.callback(uniffiCallbackData, uniffiResult)
+            }
+            val uniffiHandleError = { callStatus: UniffiRustCallStatus.ByValue ->
+                uniffiFutureCallback.callback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureResultVoid.UniffiByValue(
+                        callStatus,
+                    ),
+                )
+            }
+            uniffiTraitInterfaceCallAsyncWithError(
+                makeCall,
+                uniffiHandleSuccess,
+                uniffiHandleError,
+                { e: RuntimeException -> FfiConverterTypeRuntimeError.lower(e) },
+                uniffiOutDroppedCallback
+            )
+        }
+    }
+    internal object `clear`: UniffiCallbackInterfacePrivateStateProviderDelegateMethod4 {
+        override fun callback(`uniffiHandle`: Long,`uniffiFutureCallback`: UniffiForeignFutureCompleteVoid,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,) {
+            val uniffiObj = FfiConverterTypePrivateStateProviderDelegate.handleMap.get(uniffiHandle)
+            val makeCall = suspend { ->
+                uniffiObj.`clear`(
+                )
+            }
+            val uniffiHandleSuccess = { _: Unit ->
+                val uniffiResult = UniffiForeignFutureResultVoid.UniffiByValue(
+                    UniffiRustCallStatus.ByValue()
+                )
+                uniffiResult.write()
+                uniffiFutureCallback.callback(uniffiCallbackData, uniffiResult)
+            }
+            val uniffiHandleError = { callStatus: UniffiRustCallStatus.ByValue ->
+                uniffiFutureCallback.callback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureResultVoid.UniffiByValue(
+                        callStatus,
+                    ),
+                )
+            }
+            uniffiTraitInterfaceCallAsyncWithError(
+                makeCall,
+                uniffiHandleSuccess,
+                uniffiHandleError,
+                { e: RuntimeException -> FfiConverterTypeRuntimeError.lower(e) },
+                uniffiOutDroppedCallback
+            )
+        }
+    }
+    internal object `setSigningKey`: UniffiCallbackInterfacePrivateStateProviderDelegateMethod5 {
+        override fun callback(`uniffiHandle`: Long,`address`: RustBuffer.ByValue,`signingKey`: RustBuffer.ByValue,`uniffiFutureCallback`: UniffiForeignFutureCompleteVoid,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,) {
+            val uniffiObj = FfiConverterTypePrivateStateProviderDelegate.handleMap.get(uniffiHandle)
+            val makeCall = suspend { ->
+                uniffiObj.`setSigningKey`(
+                    FfiConverterTypeContractAddressBytes.lift(`address`),
+                    FfiConverterTypeSigningKeyBytes.lift(`signingKey`),
+                )
+            }
+            val uniffiHandleSuccess = { _: Unit ->
+                val uniffiResult = UniffiForeignFutureResultVoid.UniffiByValue(
+                    UniffiRustCallStatus.ByValue()
+                )
+                uniffiResult.write()
+                uniffiFutureCallback.callback(uniffiCallbackData, uniffiResult)
+            }
+            val uniffiHandleError = { callStatus: UniffiRustCallStatus.ByValue ->
+                uniffiFutureCallback.callback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureResultVoid.UniffiByValue(
+                        callStatus,
+                    ),
+                )
+            }
+            uniffiTraitInterfaceCallAsyncWithError(
+                makeCall,
+                uniffiHandleSuccess,
+                uniffiHandleError,
+                { e: RuntimeException -> FfiConverterTypeRuntimeError.lower(e) },
+                uniffiOutDroppedCallback
+            )
+        }
+    }
+    internal object `getSigningKey`: UniffiCallbackInterfacePrivateStateProviderDelegateMethod6 {
+        override fun callback(`uniffiHandle`: Long,`address`: RustBuffer.ByValue,`uniffiFutureCallback`: UniffiForeignFutureCompleteRustBuffer,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,) {
+            val uniffiObj = FfiConverterTypePrivateStateProviderDelegate.handleMap.get(uniffiHandle)
+            val makeCall = suspend { ->
+                uniffiObj.`getSigningKey`(
+                    FfiConverterTypeContractAddressBytes.lift(`address`),
+                )
+            }
+            val uniffiHandleSuccess = { returnValue: SigningKeyBytes? ->
+                val uniffiResult = UniffiForeignFutureResultRustBuffer.UniffiByValue(
+                    FfiConverterOptionalTypeSigningKeyBytes.lower(returnValue),
+                    UniffiRustCallStatus.ByValue()
+                )
+                uniffiResult.write()
+                uniffiFutureCallback.callback(uniffiCallbackData, uniffiResult)
+            }
+            val uniffiHandleError = { callStatus: UniffiRustCallStatus.ByValue ->
+                uniffiFutureCallback.callback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureResultRustBuffer.UniffiByValue(
+                        RustBuffer.ByValue(),
+                        callStatus,
+                    ),
+                )
+            }
+            uniffiTraitInterfaceCallAsyncWithError(
+                makeCall,
+                uniffiHandleSuccess,
+                uniffiHandleError,
+                { e: RuntimeException -> FfiConverterTypeRuntimeError.lower(e) },
+                uniffiOutDroppedCallback
+            )
+        }
+    }
+    internal object `removeSigningKey`: UniffiCallbackInterfacePrivateStateProviderDelegateMethod7 {
+        override fun callback(`uniffiHandle`: Long,`address`: RustBuffer.ByValue,`uniffiFutureCallback`: UniffiForeignFutureCompleteVoid,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,) {
+            val uniffiObj = FfiConverterTypePrivateStateProviderDelegate.handleMap.get(uniffiHandle)
+            val makeCall = suspend { ->
+                uniffiObj.`removeSigningKey`(
+                    FfiConverterTypeContractAddressBytes.lift(`address`),
+                )
+            }
+            val uniffiHandleSuccess = { _: Unit ->
+                val uniffiResult = UniffiForeignFutureResultVoid.UniffiByValue(
+                    UniffiRustCallStatus.ByValue()
+                )
+                uniffiResult.write()
+                uniffiFutureCallback.callback(uniffiCallbackData, uniffiResult)
+            }
+            val uniffiHandleError = { callStatus: UniffiRustCallStatus.ByValue ->
+                uniffiFutureCallback.callback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureResultVoid.UniffiByValue(
+                        callStatus,
+                    ),
+                )
+            }
+            uniffiTraitInterfaceCallAsyncWithError(
+                makeCall,
+                uniffiHandleSuccess,
+                uniffiHandleError,
+                { e: RuntimeException -> FfiConverterTypeRuntimeError.lower(e) },
+                uniffiOutDroppedCallback
+            )
+        }
+    }
+    internal object `clearSigningKeys`: UniffiCallbackInterfacePrivateStateProviderDelegateMethod8 {
+        override fun callback(`uniffiHandle`: Long,`uniffiFutureCallback`: UniffiForeignFutureCompleteVoid,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,) {
+            val uniffiObj = FfiConverterTypePrivateStateProviderDelegate.handleMap.get(uniffiHandle)
+            val makeCall = suspend { ->
+                uniffiObj.`clearSigningKeys`(
+                )
+            }
+            val uniffiHandleSuccess = { _: Unit ->
+                val uniffiResult = UniffiForeignFutureResultVoid.UniffiByValue(
+                    UniffiRustCallStatus.ByValue()
+                )
+                uniffiResult.write()
+                uniffiFutureCallback.callback(uniffiCallbackData, uniffiResult)
+            }
+            val uniffiHandleError = { callStatus: UniffiRustCallStatus.ByValue ->
+                uniffiFutureCallback.callback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureResultVoid.UniffiByValue(
+                        callStatus,
+                    ),
+                )
+            }
+            uniffiTraitInterfaceCallAsyncWithError(
+                makeCall,
+                uniffiHandleSuccess,
+                uniffiHandleError,
+                { e: RuntimeException -> FfiConverterTypeRuntimeError.lower(e) },
+                uniffiOutDroppedCallback
+            )
+        }
+    }
+    internal object `exportPrivateStates`: UniffiCallbackInterfacePrivateStateProviderDelegateMethod9 {
+        override fun callback(`uniffiHandle`: Long,`options`: RustBuffer.ByValue,`uniffiFutureCallback`: UniffiForeignFutureCompleteRustBuffer,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,) {
+            val uniffiObj = FfiConverterTypePrivateStateProviderDelegate.handleMap.get(uniffiHandle)
+            val makeCall = suspend { ->
+                uniffiObj.`exportPrivateStates`(
+                    FfiConverterTypeExportPrivateStatesOptions.lift(`options`),
+                )
+            }
+            val uniffiHandleSuccess = { returnValue: PrivateStateExport ->
+                val uniffiResult = UniffiForeignFutureResultRustBuffer.UniffiByValue(
+                    FfiConverterTypePrivateStateExport.lower(returnValue),
+                    UniffiRustCallStatus.ByValue()
+                )
+                uniffiResult.write()
+                uniffiFutureCallback.callback(uniffiCallbackData, uniffiResult)
+            }
+            val uniffiHandleError = { callStatus: UniffiRustCallStatus.ByValue ->
+                uniffiFutureCallback.callback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureResultRustBuffer.UniffiByValue(
+                        RustBuffer.ByValue(),
+                        callStatus,
+                    ),
+                )
+            }
+            uniffiTraitInterfaceCallAsyncWithError(
+                makeCall,
+                uniffiHandleSuccess,
+                uniffiHandleError,
+                { e: RuntimeException -> FfiConverterTypeRuntimeError.lower(e) },
+                uniffiOutDroppedCallback
+            )
+        }
+    }
+    internal object `importPrivateStates`: UniffiCallbackInterfacePrivateStateProviderDelegateMethod10 {
+        override fun callback(`uniffiHandle`: Long,`export`: RustBuffer.ByValue,`options`: RustBuffer.ByValue,`uniffiFutureCallback`: UniffiForeignFutureCompleteRustBuffer,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,) {
+            val uniffiObj = FfiConverterTypePrivateStateProviderDelegate.handleMap.get(uniffiHandle)
+            val makeCall = suspend { ->
+                uniffiObj.`importPrivateStates`(
+                    FfiConverterTypePrivateStateExport.lift(`export`),
+                    FfiConverterTypeImportPrivateStatesOptions.lift(`options`),
+                )
+            }
+            val uniffiHandleSuccess = { returnValue: ImportPrivateStatesResult ->
+                val uniffiResult = UniffiForeignFutureResultRustBuffer.UniffiByValue(
+                    FfiConverterTypeImportPrivateStatesResult.lower(returnValue),
+                    UniffiRustCallStatus.ByValue()
+                )
+                uniffiResult.write()
+                uniffiFutureCallback.callback(uniffiCallbackData, uniffiResult)
+            }
+            val uniffiHandleError = { callStatus: UniffiRustCallStatus.ByValue ->
+                uniffiFutureCallback.callback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureResultRustBuffer.UniffiByValue(
+                        RustBuffer.ByValue(),
+                        callStatus,
+                    ),
+                )
+            }
+            uniffiTraitInterfaceCallAsyncWithError(
+                makeCall,
+                uniffiHandleSuccess,
+                uniffiHandleError,
+                { e: RuntimeException -> FfiConverterTypeRuntimeError.lower(e) },
+                uniffiOutDroppedCallback
+            )
+        }
+    }
+    internal object `exportSigningKeys`: UniffiCallbackInterfacePrivateStateProviderDelegateMethod11 {
+        override fun callback(`uniffiHandle`: Long,`options`: RustBuffer.ByValue,`uniffiFutureCallback`: UniffiForeignFutureCompleteRustBuffer,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,) {
+            val uniffiObj = FfiConverterTypePrivateStateProviderDelegate.handleMap.get(uniffiHandle)
+            val makeCall = suspend { ->
+                uniffiObj.`exportSigningKeys`(
+                    FfiConverterTypeExportPrivateStatesOptions.lift(`options`),
+                )
+            }
+            val uniffiHandleSuccess = { returnValue: SigningKeyExport ->
+                val uniffiResult = UniffiForeignFutureResultRustBuffer.UniffiByValue(
+                    FfiConverterTypeSigningKeyExport.lower(returnValue),
+                    UniffiRustCallStatus.ByValue()
+                )
+                uniffiResult.write()
+                uniffiFutureCallback.callback(uniffiCallbackData, uniffiResult)
+            }
+            val uniffiHandleError = { callStatus: UniffiRustCallStatus.ByValue ->
+                uniffiFutureCallback.callback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureResultRustBuffer.UniffiByValue(
+                        RustBuffer.ByValue(),
+                        callStatus,
+                    ),
+                )
+            }
+            uniffiTraitInterfaceCallAsyncWithError(
+                makeCall,
+                uniffiHandleSuccess,
+                uniffiHandleError,
+                { e: RuntimeException -> FfiConverterTypeRuntimeError.lower(e) },
+                uniffiOutDroppedCallback
+            )
+        }
+    }
+    internal object `importSigningKeys`: UniffiCallbackInterfacePrivateStateProviderDelegateMethod12 {
+        override fun callback(`uniffiHandle`: Long,`export`: RustBuffer.ByValue,`options`: RustBuffer.ByValue,`uniffiFutureCallback`: UniffiForeignFutureCompleteRustBuffer,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,) {
+            val uniffiObj = FfiConverterTypePrivateStateProviderDelegate.handleMap.get(uniffiHandle)
+            val makeCall = suspend { ->
+                uniffiObj.`importSigningKeys`(
+                    FfiConverterTypeSigningKeyExport.lift(`export`),
+                    FfiConverterTypeImportPrivateStatesOptions.lift(`options`),
+                )
+            }
+            val uniffiHandleSuccess = { returnValue: ImportPrivateStatesResult ->
+                val uniffiResult = UniffiForeignFutureResultRustBuffer.UniffiByValue(
+                    FfiConverterTypeImportPrivateStatesResult.lower(returnValue),
+                    UniffiRustCallStatus.ByValue()
+                )
+                uniffiResult.write()
+                uniffiFutureCallback.callback(uniffiCallbackData, uniffiResult)
+            }
+            val uniffiHandleError = { callStatus: UniffiRustCallStatus.ByValue ->
+                uniffiFutureCallback.callback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureResultRustBuffer.UniffiByValue(
+                        RustBuffer.ByValue(),
+                        callStatus,
+                    ),
+                )
+            }
+            uniffiTraitInterfaceCallAsyncWithError(
+                makeCall,
+                uniffiHandleSuccess,
+                uniffiHandleError,
+                { e: RuntimeException -> FfiConverterTypeRuntimeError.lower(e) },
+                uniffiOutDroppedCallback
+            )
+        }
+    }
+
+    internal object uniffiFree: UniffiCallbackInterfaceFree {
+        override fun callback(handle: Long) {
+            FfiConverterTypePrivateStateProviderDelegate.handleMap.remove(handle)
+        }
+    }
+
+    internal object uniffiClone: UniffiCallbackInterfaceClone {
+        override fun callback(handle: Long): Long {
+            return FfiConverterTypePrivateStateProviderDelegate.handleMap.clone(handle)
+        }
+    }
+
+    internal var vtable = UniffiVTableCallbackInterfacePrivateStateProviderDelegate.UniffiByValue(
+        uniffiFree,
+        uniffiClone,
+        `setContractAddress`,
+        `set`,
+        `get`,
+        `remove`,
+        `clear`,
+        `setSigningKey`,
+        `getSigningKey`,
+        `removeSigningKey`,
+        `clearSigningKeys`,
+        `exportPrivateStates`,
+        `importPrivateStates`,
+        `exportSigningKeys`,
+        `importSigningKeys`,
+    )
+
+    // Registers the foreign callback with the Rust side.
+    // This method is generated for each callback interface.
+    internal fun register(lib: UniffiLib) {
+        lib.uniffi_moonproof_ffi_fn_init_callback_vtable_privatestateproviderdelegate(vtable)
+    }
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePrivateStateProviderDelegate: FfiConverter<PrivateStateProviderDelegate, Long> {
+    internal val handleMap = UniffiHandleMap<PrivateStateProviderDelegate>()
+
+    override fun lower(value: PrivateStateProviderDelegate): Long {
+        if (value is PrivateStateProviderDelegateImpl) {
+             // Rust-implemented object.  Clone the handle and return it
+            return value.uniffiCloneHandle()
+         } else {
+            // Kotlin object, generate a new vtable handle and return that.
+            return handleMap.insert(value)
+         }
+    }
+
+    override fun lift(value: Long): PrivateStateProviderDelegate {
+        if ((value and 1.toLong()) == 0.toLong()) {
+            // Rust-generated handle, construct a new class that uses the handle to implement the
+            // interface
+            return PrivateStateProviderDelegateImpl(UniffiWithHandle, value)
+        } else {
+            // Kotlin-generated handle, get the object from the handle map
+            return handleMap.remove(value)
+        }
+    }
+
+    override fun read(buf: ByteBuffer): PrivateStateProviderDelegate {
+        return lift(buf.getLong())
+    }
+
+    override fun allocationSize(value: PrivateStateProviderDelegate) = 8UL
+
+    override fun write(value: PrivateStateProviderDelegate, buf: ByteBuffer) {
+        buf.putLong(lower(value))
+    }
+}
+
+
+// This template implements a class for working with a Rust struct via a handle
+// to the live Rust struct on the other side of the FFI.
+//
+// There's some subtlety here, because we have to be careful not to operate on a Rust
+// struct after it has been dropped, and because we must expose a public API for freeing
+// theq Kotlin wrapper object in lieu of reliable finalizers. The core requirements are:
+//
+//   * Each instance holds an opaque handle to the underlying Rust struct.
+//     Method calls need to read this handle from the object's state and pass it in to
+//     the Rust FFI.
+//
+//   * When an instance is no longer needed, its handle should be passed to a
+//     special destructor function provided by the Rust FFI, which will drop the
+//     underlying Rust struct.
+//
+//   * Given an instance, calling code is expected to call the special
+//     `destroy` method in order to free it after use, either by calling it explicitly
+//     or by using a higher-level helper like the `use` method. Failing to do so risks
+//     leaking the underlying Rust struct.
+//
+//   * We can't assume that calling code will do the right thing, and must be prepared
+//     to handle Kotlin method calls executing concurrently with or even after a call to
+//     `destroy`, and to handle multiple (possibly concurrent!) calls to `destroy`.
+//
+//   * We must never allow Rust code to operate on the underlying Rust struct after
+//     the destructor has been called, and must never call the destructor more than once.
+//     Doing so may trigger memory unsafety.
+//
+//   * To mitigate many of the risks of leaking memory and use-after-free unsafety, a `Cleaner`
+//     is implemented to call the destructor when the Kotlin object becomes unreachable.
+//     This is done in a background thread. This is not a panacea, and client code should be aware that
+//      1. the thread may starve if some there are objects that have poorly performing
+//     `drop` methods or do significant work in their `drop` methods.
+//      2. the thread is shared across the whole library. This can be tuned by using `android_cleaner = true`,
+//         or `android = true` in the [`kotlin` section of the `uniffi.toml` file](https://mozilla.github.io/uniffi-rs/kotlin/configuration.html).
+//
+// If we try to implement this with mutual exclusion on access to the handle, there is the
+// possibility of a race between a method call and a concurrent call to `destroy`:
+//
+//    * Thread A starts a method call, reads the value of the handle, but is interrupted
+//      before it can pass the handle over the FFI to Rust.
+//    * Thread B calls `destroy` and frees the underlying Rust struct.
+//    * Thread A resumes, passing the already-read handle value to Rust and triggering
+//      a use-after-free.
+//
+// One possible solution would be to use a `ReadWriteLock`, with each method call taking
+// a read lock (and thus allowed to run concurrently) and the special `destroy` method
+// taking a write lock (and thus blocking on live method calls). However, we aim not to
+// generate methods with any hidden blocking semantics, and a `destroy` method that might
+// block if called incorrectly seems to meet that bar.
+//
+// So, we achieve our goals by giving each instance an associated `AtomicLong` counter to track
+// the number of in-flight method calls, and an `AtomicBoolean` flag to indicate whether `destroy`
+// has been called. These are updated according to the following rules:
+//
+//    * The initial value of the counter is 1, indicating a live object with no in-flight calls.
+//      The initial value for the flag is false.
+//
+//    * At the start of each method call, we atomically check the counter.
+//      If it is 0 then the underlying Rust struct has already been destroyed and the call is aborted.
+//      If it is nonzero them we atomically increment it by 1 and proceed with the method call.
+//
+//    * At the end of each method call, we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+//    * When `destroy` is called, we atomically flip the flag from false to true.
+//      If the flag was already true we silently fail.
+//      Otherwise we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+// Astute readers may observe that this all sounds very similar to the way that Rust's `Arc<T>` works,
+// and indeed it is, with the addition of a flag to guard against multiple calls to `destroy`.
+//
+// The overall effect is that the underlying Rust struct is destroyed only when `destroy` has been
+// called *and* all in-flight method calls have completed, avoiding violating any of the expectations
+// of the underlying Rust code.
+//
+// This makes a cleaner a better alternative to _not_ calling `destroy()` as
+// and when the object is finished with, but the abstraction is not perfect: if the Rust object's `drop`
+// method is slow, and/or there are many objects to cleanup, and it's on a low end Android device, then the cleaner
+// thread may be starved, and the app will leak memory.
+//
+// In this case, `destroy`ing manually may be a better solution.
+//
+// The cleaner can live side by side with the manual calling of `destroy`. In the order of responsiveness, uniffi objects
+// with Rust peers are reclaimed:
+//
+// 1. By calling the `destroy` method of the object, which calls `rustObject.free()`. If that doesn't happen:
+// 2. When the object becomes unreachable, AND the Cleaner thread gets to call `rustObject.free()`. If the thread is starved then:
+// 3. The memory is reclaimed when the process terminates.
+//
+// [1] https://stackoverflow.com/questions/24376768/can-java-finalize-an-object-when-it-is-still-in-scope/24380219
+//
+
+
+/**
  * ZK-proof provider. Construct via a static factory:
  * [`Self::in_process`] for in-process proving via a [`Prover`] engine,
  * [`Self::from`] to plug a host-implemented
@@ -15963,6 +18539,353 @@ public object FfiConverterTypeProofProvider: FfiConverter<ProofProvider, Long> {
     override fun allocationSize(value: ProofProvider) = 8UL
 
     override fun write(value: ProofProvider, buf: ByteBuffer) {
+        buf.putLong(lower(value))
+    }
+}
+
+
+// This template implements a class for working with a Rust struct via a handle
+// to the live Rust struct on the other side of the FFI.
+//
+// There's some subtlety here, because we have to be careful not to operate on a Rust
+// struct after it has been dropped, and because we must expose a public API for freeing
+// theq Kotlin wrapper object in lieu of reliable finalizers. The core requirements are:
+//
+//   * Each instance holds an opaque handle to the underlying Rust struct.
+//     Method calls need to read this handle from the object's state and pass it in to
+//     the Rust FFI.
+//
+//   * When an instance is no longer needed, its handle should be passed to a
+//     special destructor function provided by the Rust FFI, which will drop the
+//     underlying Rust struct.
+//
+//   * Given an instance, calling code is expected to call the special
+//     `destroy` method in order to free it after use, either by calling it explicitly
+//     or by using a higher-level helper like the `use` method. Failing to do so risks
+//     leaking the underlying Rust struct.
+//
+//   * We can't assume that calling code will do the right thing, and must be prepared
+//     to handle Kotlin method calls executing concurrently with or even after a call to
+//     `destroy`, and to handle multiple (possibly concurrent!) calls to `destroy`.
+//
+//   * We must never allow Rust code to operate on the underlying Rust struct after
+//     the destructor has been called, and must never call the destructor more than once.
+//     Doing so may trigger memory unsafety.
+//
+//   * To mitigate many of the risks of leaking memory and use-after-free unsafety, a `Cleaner`
+//     is implemented to call the destructor when the Kotlin object becomes unreachable.
+//     This is done in a background thread. This is not a panacea, and client code should be aware that
+//      1. the thread may starve if some there are objects that have poorly performing
+//     `drop` methods or do significant work in their `drop` methods.
+//      2. the thread is shared across the whole library. This can be tuned by using `android_cleaner = true`,
+//         or `android = true` in the [`kotlin` section of the `uniffi.toml` file](https://mozilla.github.io/uniffi-rs/kotlin/configuration.html).
+//
+// If we try to implement this with mutual exclusion on access to the handle, there is the
+// possibility of a race between a method call and a concurrent call to `destroy`:
+//
+//    * Thread A starts a method call, reads the value of the handle, but is interrupted
+//      before it can pass the handle over the FFI to Rust.
+//    * Thread B calls `destroy` and frees the underlying Rust struct.
+//    * Thread A resumes, passing the already-read handle value to Rust and triggering
+//      a use-after-free.
+//
+// One possible solution would be to use a `ReadWriteLock`, with each method call taking
+// a read lock (and thus allowed to run concurrently) and the special `destroy` method
+// taking a write lock (and thus blocking on live method calls). However, we aim not to
+// generate methods with any hidden blocking semantics, and a `destroy` method that might
+// block if called incorrectly seems to meet that bar.
+//
+// So, we achieve our goals by giving each instance an associated `AtomicLong` counter to track
+// the number of in-flight method calls, and an `AtomicBoolean` flag to indicate whether `destroy`
+// has been called. These are updated according to the following rules:
+//
+//    * The initial value of the counter is 1, indicating a live object with no in-flight calls.
+//      The initial value for the flag is false.
+//
+//    * At the start of each method call, we atomically check the counter.
+//      If it is 0 then the underlying Rust struct has already been destroyed and the call is aborted.
+//      If it is nonzero them we atomically increment it by 1 and proceed with the method call.
+//
+//    * At the end of each method call, we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+//    * When `destroy` is called, we atomically flip the flag from false to true.
+//      If the flag was already true we silently fail.
+//      Otherwise we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+// Astute readers may observe that this all sounds very similar to the way that Rust's `Arc<T>` works,
+// and indeed it is, with the addition of a flag to guard against multiple calls to `destroy`.
+//
+// The overall effect is that the underlying Rust struct is destroyed only when `destroy` has been
+// called *and* all in-flight method calls have completed, avoiding violating any of the expectations
+// of the underlying Rust code.
+//
+// This makes a cleaner a better alternative to _not_ calling `destroy()` as
+// and when the object is finished with, but the abstraction is not perfect: if the Rust object's `drop`
+// method is slow, and/or there are many objects to cleanup, and it's on a low end Android device, then the cleaner
+// thread may be starved, and the app will leak memory.
+//
+// In this case, `destroy`ing manually may be a better solution.
+//
+// The cleaner can live side by side with the manual calling of `destroy`. In the order of responsiveness, uniffi objects
+// with Rust peers are reclaimed:
+//
+// 1. By calling the `destroy` method of the object, which calls `rustObject.free()`. If that doesn't happen:
+// 2. When the object becomes unreachable, AND the Cleaner thread gets to call `rustObject.free()`. If the thread is starved then:
+// 3. The memory is reclaimed when the process terminates.
+//
+// [1] https://stackoverflow.com/questions/24376768/can-java-finalize-an-object-when-it-is-still-in-scope/24380219
+//
+
+
+/**
+ * Computes ZK proofs for an unproven transaction. The host receives an
+ * opaque [`UnprovenTx`] handle (call `to_bytes()` to inspect the wire
+ * form) and returns an opaque [`ProvenTx`] handle.
+ */
+public interface ProofProviderDelegate {
+    
+    suspend fun `proveTx`(`unproven`: UnprovenTx, `config`: ProveTxConfig): ProvenTx
+    
+    companion object
+}
+
+/**
+ * Computes ZK proofs for an unproven transaction. The host receives an
+ * opaque [`UnprovenTx`] handle (call `to_bytes()` to inspect the wire
+ * form) and returns an opaque [`ProvenTx`] handle.
+ */
+open class ProofProviderDelegateImpl: Disposable, AutoCloseable, ProofProviderDelegate
+{
+
+    @Suppress("UNUSED_PARAMETER")
+    /**
+     * @suppress
+     */
+    constructor(withHandle: UniffiWithHandle, handle: Long) {
+        this.handle = handle
+        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(handle))
+    }
+
+    /**
+     * @suppress
+     *
+     * This constructor can be used to instantiate a fake object. Only used for tests. Any
+     * attempt to actually use an object constructed this way will fail as there is no
+     * connected Rust object.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    constructor(noHandle: NoHandle) {
+        this.handle = 0
+        this.cleanable = null
+    }
+
+    protected val handle: Long
+    protected val cleanable: UniffiCleaner.Cleanable?
+
+    private val wasDestroyed = AtomicBoolean(false)
+    private val callCounter = AtomicLong(1)
+
+    override fun destroy() {
+        // Only allow a single call to this method.
+        // TODO: maybe we should log a warning if called more than once?
+        if (this.wasDestroyed.compareAndSet(false, true)) {
+            // This decrement always matches the initial count of 1 given at creation time.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    @Synchronized
+    override fun close() {
+        this.destroy()
+    }
+
+    internal inline fun <R> callWithHandle(block: (handle: Long) -> R): R {
+        // Check and increment the call counter, to keep the object alive.
+        // This needs a compare-and-set retry loop in case of concurrent updates.
+        do {
+            val c = this.callCounter.get()
+            if (c == 0L) {
+                throw IllegalStateException("${this.javaClass.simpleName} object has already been destroyed")
+            }
+            if (c == Long.MAX_VALUE) {
+                throw IllegalStateException("${this.javaClass.simpleName} call counter would overflow")
+            }
+        } while (! this.callCounter.compareAndSet(c, c + 1L))
+        // Now we can safely do the method call without the handle being freed concurrently.
+        try {
+            return block(this.uniffiCloneHandle())
+        } finally {
+            // This decrement always matches the increment we performed above.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    // Use a static inner class instead of a closure so as not to accidentally
+    // capture `this` as part of the cleanable's action.
+    private class UniffiCleanAction(private val handle: Long) : Runnable {
+        override fun run() {
+            if (handle == 0.toLong()) {
+                // Fake object created with `NoHandle`, don't try to free.
+                return;
+            }
+            uniffiRustCall { status ->
+                UniffiLib.uniffi_moonproof_ffi_fn_free_proofproviderdelegate(handle, status)
+            }
+        }
+    }
+
+    /**
+     * @suppress
+     */
+    fun uniffiCloneHandle(): Long {
+        if (handle == 0.toLong()) {
+            throw InternalException("uniffiCloneHandle() called on NoHandle object");
+        }
+        return uniffiRustCall() { status ->
+            UniffiLib.uniffi_moonproof_ffi_fn_clone_proofproviderdelegate(handle, status)
+        }
+    }
+
+    
+    @Throws(RuntimeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `proveTx`(`unproven`: UnprovenTx, `config`: ProveTxConfig) : ProvenTx {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_moonproof_ffi_fn_method_proofproviderdelegate_prove_tx(
+                uniffiHandle,
+                FfiConverterTypeUnprovenTx.lower(`unproven`),FfiConverterTypeProveTxConfig.lower(`config`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_moonproof_ffi_rust_future_poll_u64(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_moonproof_ffi_rust_future_complete_u64(future, continuation) },
+        { future -> UniffiLib.ffi_moonproof_ffi_rust_future_free_u64(future) },
+        // lift function
+        { FfiConverterTypeProvenTx.lift(it) },
+        // Error FFI converter
+        RuntimeException.ErrorHandler,
+    )
+    }
+
+    
+
+    
+
+
+    
+    
+    /**
+     * @suppress
+     */
+    companion object
+    
+}
+
+
+
+// Put the implementation in an object so we don't pollute the top-level namespace
+internal object uniffiCallbackInterfaceProofProviderDelegate {
+    internal object `proveTx`: UniffiCallbackInterfaceProofProviderDelegateMethod0 {
+        override fun callback(`uniffiHandle`: Long,`unproven`: Long,`config`: RustBuffer.ByValue,`uniffiFutureCallback`: UniffiForeignFutureCompleteU64,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,) {
+            val uniffiObj = FfiConverterTypeProofProviderDelegate.handleMap.get(uniffiHandle)
+            val makeCall = suspend { ->
+                uniffiObj.`proveTx`(
+                    FfiConverterTypeUnprovenTx.lift(`unproven`),
+                    FfiConverterTypeProveTxConfig.lift(`config`),
+                )
+            }
+            val uniffiHandleSuccess = { returnValue: ProvenTx ->
+                val uniffiResult = UniffiForeignFutureResultU64.UniffiByValue(
+                    FfiConverterTypeProvenTx.lower(returnValue),
+                    UniffiRustCallStatus.ByValue()
+                )
+                uniffiResult.write()
+                uniffiFutureCallback.callback(uniffiCallbackData, uniffiResult)
+            }
+            val uniffiHandleError = { callStatus: UniffiRustCallStatus.ByValue ->
+                uniffiFutureCallback.callback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureResultU64.UniffiByValue(
+                        0.toLong(),
+                        callStatus,
+                    ),
+                )
+            }
+            uniffiTraitInterfaceCallAsyncWithError(
+                makeCall,
+                uniffiHandleSuccess,
+                uniffiHandleError,
+                { e: RuntimeException -> FfiConverterTypeRuntimeError.lower(e) },
+                uniffiOutDroppedCallback
+            )
+        }
+    }
+
+    internal object uniffiFree: UniffiCallbackInterfaceFree {
+        override fun callback(handle: Long) {
+            FfiConverterTypeProofProviderDelegate.handleMap.remove(handle)
+        }
+    }
+
+    internal object uniffiClone: UniffiCallbackInterfaceClone {
+        override fun callback(handle: Long): Long {
+            return FfiConverterTypeProofProviderDelegate.handleMap.clone(handle)
+        }
+    }
+
+    internal var vtable = UniffiVTableCallbackInterfaceProofProviderDelegate.UniffiByValue(
+        uniffiFree,
+        uniffiClone,
+        `proveTx`,
+    )
+
+    // Registers the foreign callback with the Rust side.
+    // This method is generated for each callback interface.
+    internal fun register(lib: UniffiLib) {
+        lib.uniffi_moonproof_ffi_fn_init_callback_vtable_proofproviderdelegate(vtable)
+    }
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeProofProviderDelegate: FfiConverter<ProofProviderDelegate, Long> {
+    internal val handleMap = UniffiHandleMap<ProofProviderDelegate>()
+
+    override fun lower(value: ProofProviderDelegate): Long {
+        if (value is ProofProviderDelegateImpl) {
+             // Rust-implemented object.  Clone the handle and return it
+            return value.uniffiCloneHandle()
+         } else {
+            // Kotlin object, generate a new vtable handle and return that.
+            return handleMap.insert(value)
+         }
+    }
+
+    override fun lift(value: Long): ProofProviderDelegate {
+        if ((value and 1.toLong()) == 0.toLong()) {
+            // Rust-generated handle, construct a new class that uses the handle to implement the
+            // interface
+            return ProofProviderDelegateImpl(UniffiWithHandle, value)
+        } else {
+            // Kotlin-generated handle, get the object from the handle map
+            return handleMap.remove(value)
+        }
+    }
+
+    override fun read(buf: ByteBuffer): ProofProviderDelegate {
+        return lift(buf.getLong())
+    }
+
+    override fun allocationSize(value: ProofProviderDelegate) = 8UL
+
+    override fun write(value: ProofProviderDelegate, buf: ByteBuffer) {
         buf.putLong(lower(value))
     }
 }
@@ -16942,6 +19865,763 @@ public object FfiConverterTypePublicDataProvider: FfiConverter<PublicDataProvide
     override fun allocationSize(value: PublicDataProvider) = 8UL
 
     override fun write(value: PublicDataProvider, buf: ByteBuffer) {
+        buf.putLong(lower(value))
+    }
+}
+
+
+// This template implements a class for working with a Rust struct via a handle
+// to the live Rust struct on the other side of the FFI.
+//
+// There's some subtlety here, because we have to be careful not to operate on a Rust
+// struct after it has been dropped, and because we must expose a public API for freeing
+// theq Kotlin wrapper object in lieu of reliable finalizers. The core requirements are:
+//
+//   * Each instance holds an opaque handle to the underlying Rust struct.
+//     Method calls need to read this handle from the object's state and pass it in to
+//     the Rust FFI.
+//
+//   * When an instance is no longer needed, its handle should be passed to a
+//     special destructor function provided by the Rust FFI, which will drop the
+//     underlying Rust struct.
+//
+//   * Given an instance, calling code is expected to call the special
+//     `destroy` method in order to free it after use, either by calling it explicitly
+//     or by using a higher-level helper like the `use` method. Failing to do so risks
+//     leaking the underlying Rust struct.
+//
+//   * We can't assume that calling code will do the right thing, and must be prepared
+//     to handle Kotlin method calls executing concurrently with or even after a call to
+//     `destroy`, and to handle multiple (possibly concurrent!) calls to `destroy`.
+//
+//   * We must never allow Rust code to operate on the underlying Rust struct after
+//     the destructor has been called, and must never call the destructor more than once.
+//     Doing so may trigger memory unsafety.
+//
+//   * To mitigate many of the risks of leaking memory and use-after-free unsafety, a `Cleaner`
+//     is implemented to call the destructor when the Kotlin object becomes unreachable.
+//     This is done in a background thread. This is not a panacea, and client code should be aware that
+//      1. the thread may starve if some there are objects that have poorly performing
+//     `drop` methods or do significant work in their `drop` methods.
+//      2. the thread is shared across the whole library. This can be tuned by using `android_cleaner = true`,
+//         or `android = true` in the [`kotlin` section of the `uniffi.toml` file](https://mozilla.github.io/uniffi-rs/kotlin/configuration.html).
+//
+// If we try to implement this with mutual exclusion on access to the handle, there is the
+// possibility of a race between a method call and a concurrent call to `destroy`:
+//
+//    * Thread A starts a method call, reads the value of the handle, but is interrupted
+//      before it can pass the handle over the FFI to Rust.
+//    * Thread B calls `destroy` and frees the underlying Rust struct.
+//    * Thread A resumes, passing the already-read handle value to Rust and triggering
+//      a use-after-free.
+//
+// One possible solution would be to use a `ReadWriteLock`, with each method call taking
+// a read lock (and thus allowed to run concurrently) and the special `destroy` method
+// taking a write lock (and thus blocking on live method calls). However, we aim not to
+// generate methods with any hidden blocking semantics, and a `destroy` method that might
+// block if called incorrectly seems to meet that bar.
+//
+// So, we achieve our goals by giving each instance an associated `AtomicLong` counter to track
+// the number of in-flight method calls, and an `AtomicBoolean` flag to indicate whether `destroy`
+// has been called. These are updated according to the following rules:
+//
+//    * The initial value of the counter is 1, indicating a live object with no in-flight calls.
+//      The initial value for the flag is false.
+//
+//    * At the start of each method call, we atomically check the counter.
+//      If it is 0 then the underlying Rust struct has already been destroyed and the call is aborted.
+//      If it is nonzero them we atomically increment it by 1 and proceed with the method call.
+//
+//    * At the end of each method call, we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+//    * When `destroy` is called, we atomically flip the flag from false to true.
+//      If the flag was already true we silently fail.
+//      Otherwise we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+// Astute readers may observe that this all sounds very similar to the way that Rust's `Arc<T>` works,
+// and indeed it is, with the addition of a flag to guard against multiple calls to `destroy`.
+//
+// The overall effect is that the underlying Rust struct is destroyed only when `destroy` has been
+// called *and* all in-flight method calls have completed, avoiding violating any of the expectations
+// of the underlying Rust code.
+//
+// This makes a cleaner a better alternative to _not_ calling `destroy()` as
+// and when the object is finished with, but the abstraction is not perfect: if the Rust object's `drop`
+// method is slow, and/or there are many objects to cleanup, and it's on a low end Android device, then the cleaner
+// thread may be starved, and the app will leak memory.
+//
+// In this case, `destroy`ing manually may be a better solution.
+//
+// The cleaner can live side by side with the manual calling of `destroy`. In the order of responsiveness, uniffi objects
+// with Rust peers are reclaimed:
+//
+// 1. By calling the `destroy` method of the object, which calls `rustObject.free()`. If that doesn't happen:
+// 2. When the object becomes unreachable, AND the Cleaner thread gets to call `rustObject.free()`. If the thread is starved then:
+// 3. The memory is reclaimed when the process terminates.
+//
+// [1] https://stackoverflow.com/questions/24376768/can-java-finalize-an-object-when-it-is-still-in-scope/24380219
+//
+
+
+/**
+ * Read-only chain queries + contract-event watch helpers. Hosts that
+ * don't need a custom impl can use the built-in
+ * [`crate::indexer::IndexerClient`] wrapped via
+ * [`indexer_public_data_provider`].
+ */
+public interface PublicDataProviderDelegate {
+    
+    suspend fun `queryContractState`(`address`: ContractAddressBytes, `at`: ContractStateQueryAt?): ContractStateBytes?
+    
+    suspend fun `queryZswapAndContractState`(`address`: ContractAddressBytes, `at`: ContractStateQueryAt?): ZSwapAndContractState?
+    
+    suspend fun `queryDeployContractState`(`address`: ContractAddressBytes): ContractStateBytes?
+    
+    suspend fun `queryUnshieldedBalances`(`address`: ContractAddressBytes, `at`: ContractStateQueryAt?): List<UnshieldedBalance>?
+    
+    suspend fun `watchForDeployTxData`(`address`: ContractAddressBytes): FinalizedTxData
+    
+    suspend fun `watchForTxData`(`txId`: TransactionId): FinalizedTxData
+    
+    suspend fun `watchForContractState`(`address`: ContractAddressBytes): ContractStateBytes
+    
+    suspend fun `watchForUnshieldedBalances`(`address`: ContractAddressBytes): List<UnshieldedBalance>
+    
+    companion object
+}
+
+/**
+ * Read-only chain queries + contract-event watch helpers. Hosts that
+ * don't need a custom impl can use the built-in
+ * [`crate::indexer::IndexerClient`] wrapped via
+ * [`indexer_public_data_provider`].
+ */
+open class PublicDataProviderDelegateImpl: Disposable, AutoCloseable, PublicDataProviderDelegate
+{
+
+    @Suppress("UNUSED_PARAMETER")
+    /**
+     * @suppress
+     */
+    constructor(withHandle: UniffiWithHandle, handle: Long) {
+        this.handle = handle
+        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(handle))
+    }
+
+    /**
+     * @suppress
+     *
+     * This constructor can be used to instantiate a fake object. Only used for tests. Any
+     * attempt to actually use an object constructed this way will fail as there is no
+     * connected Rust object.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    constructor(noHandle: NoHandle) {
+        this.handle = 0
+        this.cleanable = null
+    }
+
+    protected val handle: Long
+    protected val cleanable: UniffiCleaner.Cleanable?
+
+    private val wasDestroyed = AtomicBoolean(false)
+    private val callCounter = AtomicLong(1)
+
+    override fun destroy() {
+        // Only allow a single call to this method.
+        // TODO: maybe we should log a warning if called more than once?
+        if (this.wasDestroyed.compareAndSet(false, true)) {
+            // This decrement always matches the initial count of 1 given at creation time.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    @Synchronized
+    override fun close() {
+        this.destroy()
+    }
+
+    internal inline fun <R> callWithHandle(block: (handle: Long) -> R): R {
+        // Check and increment the call counter, to keep the object alive.
+        // This needs a compare-and-set retry loop in case of concurrent updates.
+        do {
+            val c = this.callCounter.get()
+            if (c == 0L) {
+                throw IllegalStateException("${this.javaClass.simpleName} object has already been destroyed")
+            }
+            if (c == Long.MAX_VALUE) {
+                throw IllegalStateException("${this.javaClass.simpleName} call counter would overflow")
+            }
+        } while (! this.callCounter.compareAndSet(c, c + 1L))
+        // Now we can safely do the method call without the handle being freed concurrently.
+        try {
+            return block(this.uniffiCloneHandle())
+        } finally {
+            // This decrement always matches the increment we performed above.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    // Use a static inner class instead of a closure so as not to accidentally
+    // capture `this` as part of the cleanable's action.
+    private class UniffiCleanAction(private val handle: Long) : Runnable {
+        override fun run() {
+            if (handle == 0.toLong()) {
+                // Fake object created with `NoHandle`, don't try to free.
+                return;
+            }
+            uniffiRustCall { status ->
+                UniffiLib.uniffi_moonproof_ffi_fn_free_publicdataproviderdelegate(handle, status)
+            }
+        }
+    }
+
+    /**
+     * @suppress
+     */
+    fun uniffiCloneHandle(): Long {
+        if (handle == 0.toLong()) {
+            throw InternalException("uniffiCloneHandle() called on NoHandle object");
+        }
+        return uniffiRustCall() { status ->
+            UniffiLib.uniffi_moonproof_ffi_fn_clone_publicdataproviderdelegate(handle, status)
+        }
+    }
+
+    
+    @Throws(RuntimeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `queryContractState`(`address`: ContractAddressBytes, `at`: ContractStateQueryAt?) : ContractStateBytes? {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_moonproof_ffi_fn_method_publicdataproviderdelegate_query_contract_state(
+                uniffiHandle,
+                FfiConverterTypeContractAddressBytes.lower(`address`),FfiConverterOptionalTypeContractStateQueryAt.lower(`at`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_moonproof_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_moonproof_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_moonproof_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterOptionalTypeContractStateBytes.lift(it) },
+        // Error FFI converter
+        RuntimeException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(RuntimeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `queryZswapAndContractState`(`address`: ContractAddressBytes, `at`: ContractStateQueryAt?) : ZSwapAndContractState? {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_moonproof_ffi_fn_method_publicdataproviderdelegate_query_zswap_and_contract_state(
+                uniffiHandle,
+                FfiConverterTypeContractAddressBytes.lower(`address`),FfiConverterOptionalTypeContractStateQueryAt.lower(`at`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_moonproof_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_moonproof_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_moonproof_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterOptionalTypeZSwapAndContractState.lift(it) },
+        // Error FFI converter
+        RuntimeException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(RuntimeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `queryDeployContractState`(`address`: ContractAddressBytes) : ContractStateBytes? {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_moonproof_ffi_fn_method_publicdataproviderdelegate_query_deploy_contract_state(
+                uniffiHandle,
+                FfiConverterTypeContractAddressBytes.lower(`address`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_moonproof_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_moonproof_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_moonproof_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterOptionalTypeContractStateBytes.lift(it) },
+        // Error FFI converter
+        RuntimeException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(RuntimeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `queryUnshieldedBalances`(`address`: ContractAddressBytes, `at`: ContractStateQueryAt?) : List<UnshieldedBalance>? {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_moonproof_ffi_fn_method_publicdataproviderdelegate_query_unshielded_balances(
+                uniffiHandle,
+                FfiConverterTypeContractAddressBytes.lower(`address`),FfiConverterOptionalTypeContractStateQueryAt.lower(`at`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_moonproof_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_moonproof_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_moonproof_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterOptionalSequenceTypeUnshieldedBalance.lift(it) },
+        // Error FFI converter
+        RuntimeException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(RuntimeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `watchForDeployTxData`(`address`: ContractAddressBytes) : FinalizedTxData {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_moonproof_ffi_fn_method_publicdataproviderdelegate_watch_for_deploy_tx_data(
+                uniffiHandle,
+                FfiConverterTypeContractAddressBytes.lower(`address`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_moonproof_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_moonproof_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_moonproof_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypeFinalizedTxData.lift(it) },
+        // Error FFI converter
+        RuntimeException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(RuntimeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `watchForTxData`(`txId`: TransactionId) : FinalizedTxData {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_moonproof_ffi_fn_method_publicdataproviderdelegate_watch_for_tx_data(
+                uniffiHandle,
+                FfiConverterTypeTransactionId.lower(`txId`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_moonproof_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_moonproof_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_moonproof_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypeFinalizedTxData.lift(it) },
+        // Error FFI converter
+        RuntimeException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(RuntimeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `watchForContractState`(`address`: ContractAddressBytes) : ContractStateBytes {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_moonproof_ffi_fn_method_publicdataproviderdelegate_watch_for_contract_state(
+                uniffiHandle,
+                FfiConverterTypeContractAddressBytes.lower(`address`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_moonproof_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_moonproof_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_moonproof_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypeContractStateBytes.lift(it) },
+        // Error FFI converter
+        RuntimeException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(RuntimeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `watchForUnshieldedBalances`(`address`: ContractAddressBytes) : List<UnshieldedBalance> {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_moonproof_ffi_fn_method_publicdataproviderdelegate_watch_for_unshielded_balances(
+                uniffiHandle,
+                FfiConverterTypeContractAddressBytes.lower(`address`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_moonproof_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_moonproof_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_moonproof_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterSequenceTypeUnshieldedBalance.lift(it) },
+        // Error FFI converter
+        RuntimeException.ErrorHandler,
+    )
+    }
+
+    
+
+    
+
+
+    
+    
+    /**
+     * @suppress
+     */
+    companion object
+    
+}
+
+
+
+// Put the implementation in an object so we don't pollute the top-level namespace
+internal object uniffiCallbackInterfacePublicDataProviderDelegate {
+    internal object `queryContractState`: UniffiCallbackInterfacePublicDataProviderDelegateMethod0 {
+        override fun callback(`uniffiHandle`: Long,`address`: RustBuffer.ByValue,`at`: RustBuffer.ByValue,`uniffiFutureCallback`: UniffiForeignFutureCompleteRustBuffer,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,) {
+            val uniffiObj = FfiConverterTypePublicDataProviderDelegate.handleMap.get(uniffiHandle)
+            val makeCall = suspend { ->
+                uniffiObj.`queryContractState`(
+                    FfiConverterTypeContractAddressBytes.lift(`address`),
+                    FfiConverterOptionalTypeContractStateQueryAt.lift(`at`),
+                )
+            }
+            val uniffiHandleSuccess = { returnValue: ContractStateBytes? ->
+                val uniffiResult = UniffiForeignFutureResultRustBuffer.UniffiByValue(
+                    FfiConverterOptionalTypeContractStateBytes.lower(returnValue),
+                    UniffiRustCallStatus.ByValue()
+                )
+                uniffiResult.write()
+                uniffiFutureCallback.callback(uniffiCallbackData, uniffiResult)
+            }
+            val uniffiHandleError = { callStatus: UniffiRustCallStatus.ByValue ->
+                uniffiFutureCallback.callback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureResultRustBuffer.UniffiByValue(
+                        RustBuffer.ByValue(),
+                        callStatus,
+                    ),
+                )
+            }
+            uniffiTraitInterfaceCallAsyncWithError(
+                makeCall,
+                uniffiHandleSuccess,
+                uniffiHandleError,
+                { e: RuntimeException -> FfiConverterTypeRuntimeError.lower(e) },
+                uniffiOutDroppedCallback
+            )
+        }
+    }
+    internal object `queryZswapAndContractState`: UniffiCallbackInterfacePublicDataProviderDelegateMethod1 {
+        override fun callback(`uniffiHandle`: Long,`address`: RustBuffer.ByValue,`at`: RustBuffer.ByValue,`uniffiFutureCallback`: UniffiForeignFutureCompleteRustBuffer,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,) {
+            val uniffiObj = FfiConverterTypePublicDataProviderDelegate.handleMap.get(uniffiHandle)
+            val makeCall = suspend { ->
+                uniffiObj.`queryZswapAndContractState`(
+                    FfiConverterTypeContractAddressBytes.lift(`address`),
+                    FfiConverterOptionalTypeContractStateQueryAt.lift(`at`),
+                )
+            }
+            val uniffiHandleSuccess = { returnValue: ZSwapAndContractState? ->
+                val uniffiResult = UniffiForeignFutureResultRustBuffer.UniffiByValue(
+                    FfiConverterOptionalTypeZSwapAndContractState.lower(returnValue),
+                    UniffiRustCallStatus.ByValue()
+                )
+                uniffiResult.write()
+                uniffiFutureCallback.callback(uniffiCallbackData, uniffiResult)
+            }
+            val uniffiHandleError = { callStatus: UniffiRustCallStatus.ByValue ->
+                uniffiFutureCallback.callback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureResultRustBuffer.UniffiByValue(
+                        RustBuffer.ByValue(),
+                        callStatus,
+                    ),
+                )
+            }
+            uniffiTraitInterfaceCallAsyncWithError(
+                makeCall,
+                uniffiHandleSuccess,
+                uniffiHandleError,
+                { e: RuntimeException -> FfiConverterTypeRuntimeError.lower(e) },
+                uniffiOutDroppedCallback
+            )
+        }
+    }
+    internal object `queryDeployContractState`: UniffiCallbackInterfacePublicDataProviderDelegateMethod2 {
+        override fun callback(`uniffiHandle`: Long,`address`: RustBuffer.ByValue,`uniffiFutureCallback`: UniffiForeignFutureCompleteRustBuffer,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,) {
+            val uniffiObj = FfiConverterTypePublicDataProviderDelegate.handleMap.get(uniffiHandle)
+            val makeCall = suspend { ->
+                uniffiObj.`queryDeployContractState`(
+                    FfiConverterTypeContractAddressBytes.lift(`address`),
+                )
+            }
+            val uniffiHandleSuccess = { returnValue: ContractStateBytes? ->
+                val uniffiResult = UniffiForeignFutureResultRustBuffer.UniffiByValue(
+                    FfiConverterOptionalTypeContractStateBytes.lower(returnValue),
+                    UniffiRustCallStatus.ByValue()
+                )
+                uniffiResult.write()
+                uniffiFutureCallback.callback(uniffiCallbackData, uniffiResult)
+            }
+            val uniffiHandleError = { callStatus: UniffiRustCallStatus.ByValue ->
+                uniffiFutureCallback.callback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureResultRustBuffer.UniffiByValue(
+                        RustBuffer.ByValue(),
+                        callStatus,
+                    ),
+                )
+            }
+            uniffiTraitInterfaceCallAsyncWithError(
+                makeCall,
+                uniffiHandleSuccess,
+                uniffiHandleError,
+                { e: RuntimeException -> FfiConverterTypeRuntimeError.lower(e) },
+                uniffiOutDroppedCallback
+            )
+        }
+    }
+    internal object `queryUnshieldedBalances`: UniffiCallbackInterfacePublicDataProviderDelegateMethod3 {
+        override fun callback(`uniffiHandle`: Long,`address`: RustBuffer.ByValue,`at`: RustBuffer.ByValue,`uniffiFutureCallback`: UniffiForeignFutureCompleteRustBuffer,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,) {
+            val uniffiObj = FfiConverterTypePublicDataProviderDelegate.handleMap.get(uniffiHandle)
+            val makeCall = suspend { ->
+                uniffiObj.`queryUnshieldedBalances`(
+                    FfiConverterTypeContractAddressBytes.lift(`address`),
+                    FfiConverterOptionalTypeContractStateQueryAt.lift(`at`),
+                )
+            }
+            val uniffiHandleSuccess = { returnValue: List<UnshieldedBalance>? ->
+                val uniffiResult = UniffiForeignFutureResultRustBuffer.UniffiByValue(
+                    FfiConverterOptionalSequenceTypeUnshieldedBalance.lower(returnValue),
+                    UniffiRustCallStatus.ByValue()
+                )
+                uniffiResult.write()
+                uniffiFutureCallback.callback(uniffiCallbackData, uniffiResult)
+            }
+            val uniffiHandleError = { callStatus: UniffiRustCallStatus.ByValue ->
+                uniffiFutureCallback.callback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureResultRustBuffer.UniffiByValue(
+                        RustBuffer.ByValue(),
+                        callStatus,
+                    ),
+                )
+            }
+            uniffiTraitInterfaceCallAsyncWithError(
+                makeCall,
+                uniffiHandleSuccess,
+                uniffiHandleError,
+                { e: RuntimeException -> FfiConverterTypeRuntimeError.lower(e) },
+                uniffiOutDroppedCallback
+            )
+        }
+    }
+    internal object `watchForDeployTxData`: UniffiCallbackInterfacePublicDataProviderDelegateMethod4 {
+        override fun callback(`uniffiHandle`: Long,`address`: RustBuffer.ByValue,`uniffiFutureCallback`: UniffiForeignFutureCompleteRustBuffer,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,) {
+            val uniffiObj = FfiConverterTypePublicDataProviderDelegate.handleMap.get(uniffiHandle)
+            val makeCall = suspend { ->
+                uniffiObj.`watchForDeployTxData`(
+                    FfiConverterTypeContractAddressBytes.lift(`address`),
+                )
+            }
+            val uniffiHandleSuccess = { returnValue: FinalizedTxData ->
+                val uniffiResult = UniffiForeignFutureResultRustBuffer.UniffiByValue(
+                    FfiConverterTypeFinalizedTxData.lower(returnValue),
+                    UniffiRustCallStatus.ByValue()
+                )
+                uniffiResult.write()
+                uniffiFutureCallback.callback(uniffiCallbackData, uniffiResult)
+            }
+            val uniffiHandleError = { callStatus: UniffiRustCallStatus.ByValue ->
+                uniffiFutureCallback.callback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureResultRustBuffer.UniffiByValue(
+                        RustBuffer.ByValue(),
+                        callStatus,
+                    ),
+                )
+            }
+            uniffiTraitInterfaceCallAsyncWithError(
+                makeCall,
+                uniffiHandleSuccess,
+                uniffiHandleError,
+                { e: RuntimeException -> FfiConverterTypeRuntimeError.lower(e) },
+                uniffiOutDroppedCallback
+            )
+        }
+    }
+    internal object `watchForTxData`: UniffiCallbackInterfacePublicDataProviderDelegateMethod5 {
+        override fun callback(`uniffiHandle`: Long,`txId`: RustBuffer.ByValue,`uniffiFutureCallback`: UniffiForeignFutureCompleteRustBuffer,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,) {
+            val uniffiObj = FfiConverterTypePublicDataProviderDelegate.handleMap.get(uniffiHandle)
+            val makeCall = suspend { ->
+                uniffiObj.`watchForTxData`(
+                    FfiConverterTypeTransactionId.lift(`txId`),
+                )
+            }
+            val uniffiHandleSuccess = { returnValue: FinalizedTxData ->
+                val uniffiResult = UniffiForeignFutureResultRustBuffer.UniffiByValue(
+                    FfiConverterTypeFinalizedTxData.lower(returnValue),
+                    UniffiRustCallStatus.ByValue()
+                )
+                uniffiResult.write()
+                uniffiFutureCallback.callback(uniffiCallbackData, uniffiResult)
+            }
+            val uniffiHandleError = { callStatus: UniffiRustCallStatus.ByValue ->
+                uniffiFutureCallback.callback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureResultRustBuffer.UniffiByValue(
+                        RustBuffer.ByValue(),
+                        callStatus,
+                    ),
+                )
+            }
+            uniffiTraitInterfaceCallAsyncWithError(
+                makeCall,
+                uniffiHandleSuccess,
+                uniffiHandleError,
+                { e: RuntimeException -> FfiConverterTypeRuntimeError.lower(e) },
+                uniffiOutDroppedCallback
+            )
+        }
+    }
+    internal object `watchForContractState`: UniffiCallbackInterfacePublicDataProviderDelegateMethod6 {
+        override fun callback(`uniffiHandle`: Long,`address`: RustBuffer.ByValue,`uniffiFutureCallback`: UniffiForeignFutureCompleteRustBuffer,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,) {
+            val uniffiObj = FfiConverterTypePublicDataProviderDelegate.handleMap.get(uniffiHandle)
+            val makeCall = suspend { ->
+                uniffiObj.`watchForContractState`(
+                    FfiConverterTypeContractAddressBytes.lift(`address`),
+                )
+            }
+            val uniffiHandleSuccess = { returnValue: ContractStateBytes ->
+                val uniffiResult = UniffiForeignFutureResultRustBuffer.UniffiByValue(
+                    FfiConverterTypeContractStateBytes.lower(returnValue),
+                    UniffiRustCallStatus.ByValue()
+                )
+                uniffiResult.write()
+                uniffiFutureCallback.callback(uniffiCallbackData, uniffiResult)
+            }
+            val uniffiHandleError = { callStatus: UniffiRustCallStatus.ByValue ->
+                uniffiFutureCallback.callback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureResultRustBuffer.UniffiByValue(
+                        RustBuffer.ByValue(),
+                        callStatus,
+                    ),
+                )
+            }
+            uniffiTraitInterfaceCallAsyncWithError(
+                makeCall,
+                uniffiHandleSuccess,
+                uniffiHandleError,
+                { e: RuntimeException -> FfiConverterTypeRuntimeError.lower(e) },
+                uniffiOutDroppedCallback
+            )
+        }
+    }
+    internal object `watchForUnshieldedBalances`: UniffiCallbackInterfacePublicDataProviderDelegateMethod7 {
+        override fun callback(`uniffiHandle`: Long,`address`: RustBuffer.ByValue,`uniffiFutureCallback`: UniffiForeignFutureCompleteRustBuffer,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,) {
+            val uniffiObj = FfiConverterTypePublicDataProviderDelegate.handleMap.get(uniffiHandle)
+            val makeCall = suspend { ->
+                uniffiObj.`watchForUnshieldedBalances`(
+                    FfiConverterTypeContractAddressBytes.lift(`address`),
+                )
+            }
+            val uniffiHandleSuccess = { returnValue: List<UnshieldedBalance> ->
+                val uniffiResult = UniffiForeignFutureResultRustBuffer.UniffiByValue(
+                    FfiConverterSequenceTypeUnshieldedBalance.lower(returnValue),
+                    UniffiRustCallStatus.ByValue()
+                )
+                uniffiResult.write()
+                uniffiFutureCallback.callback(uniffiCallbackData, uniffiResult)
+            }
+            val uniffiHandleError = { callStatus: UniffiRustCallStatus.ByValue ->
+                uniffiFutureCallback.callback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureResultRustBuffer.UniffiByValue(
+                        RustBuffer.ByValue(),
+                        callStatus,
+                    ),
+                )
+            }
+            uniffiTraitInterfaceCallAsyncWithError(
+                makeCall,
+                uniffiHandleSuccess,
+                uniffiHandleError,
+                { e: RuntimeException -> FfiConverterTypeRuntimeError.lower(e) },
+                uniffiOutDroppedCallback
+            )
+        }
+    }
+
+    internal object uniffiFree: UniffiCallbackInterfaceFree {
+        override fun callback(handle: Long) {
+            FfiConverterTypePublicDataProviderDelegate.handleMap.remove(handle)
+        }
+    }
+
+    internal object uniffiClone: UniffiCallbackInterfaceClone {
+        override fun callback(handle: Long): Long {
+            return FfiConverterTypePublicDataProviderDelegate.handleMap.clone(handle)
+        }
+    }
+
+    internal var vtable = UniffiVTableCallbackInterfacePublicDataProviderDelegate.UniffiByValue(
+        uniffiFree,
+        uniffiClone,
+        `queryContractState`,
+        `queryZswapAndContractState`,
+        `queryDeployContractState`,
+        `queryUnshieldedBalances`,
+        `watchForDeployTxData`,
+        `watchForTxData`,
+        `watchForContractState`,
+        `watchForUnshieldedBalances`,
+    )
+
+    // Registers the foreign callback with the Rust side.
+    // This method is generated for each callback interface.
+    internal fun register(lib: UniffiLib) {
+        lib.uniffi_moonproof_ffi_fn_init_callback_vtable_publicdataproviderdelegate(vtable)
+    }
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePublicDataProviderDelegate: FfiConverter<PublicDataProviderDelegate, Long> {
+    internal val handleMap = UniffiHandleMap<PublicDataProviderDelegate>()
+
+    override fun lower(value: PublicDataProviderDelegate): Long {
+        if (value is PublicDataProviderDelegateImpl) {
+             // Rust-implemented object.  Clone the handle and return it
+            return value.uniffiCloneHandle()
+         } else {
+            // Kotlin object, generate a new vtable handle and return that.
+            return handleMap.insert(value)
+         }
+    }
+
+    override fun lift(value: Long): PublicDataProviderDelegate {
+        if ((value and 1.toLong()) == 0.toLong()) {
+            // Rust-generated handle, construct a new class that uses the handle to implement the
+            // interface
+            return PublicDataProviderDelegateImpl(UniffiWithHandle, value)
+        } else {
+            // Kotlin-generated handle, get the object from the handle map
+            return handleMap.remove(value)
+        }
+    }
+
+    override fun read(buf: ByteBuffer): PublicDataProviderDelegate {
+        return lift(buf.getLong())
+    }
+
+    override fun allocationSize(value: PublicDataProviderDelegate) = 8UL
+
+    override fun write(value: PublicDataProviderDelegate, buf: ByteBuffer) {
         buf.putLong(lower(value))
     }
 }
@@ -20988,6 +24668,342 @@ public object FfiConverterTypeShieldedTxStream: FfiConverter<ShieldedTxStream, L
 
 
 /**
+ * Host-implemented signing trait.
+ *
+ * `Send + Sync` is **load-bearing** per RFC 0001 §"Schnorr nonce-reuse
+ * defense" — the proc-macro callback-interface codegen requires the
+ * bound and there is no opt-out.
+ */
+public interface SigningProvider {
+    
+    /**
+     * Sign `payload` and return the signature. The payload is delivered
+     * as an opaque `SecretBytes` handle; hosts call `.expose()` to read
+     * the bytes for the duration of the signing call only.
+     */
+    fun `sign`(`payload`: SecretBytes): kotlin.ByteArray
+    
+    companion object
+}
+
+/**
+ * Host-implemented signing trait.
+ *
+ * `Send + Sync` is **load-bearing** per RFC 0001 §"Schnorr nonce-reuse
+ * defense" — the proc-macro callback-interface codegen requires the
+ * bound and there is no opt-out.
+ */
+open class SigningProviderImpl: Disposable, AutoCloseable, SigningProvider
+{
+
+    @Suppress("UNUSED_PARAMETER")
+    /**
+     * @suppress
+     */
+    constructor(withHandle: UniffiWithHandle, handle: Long) {
+        this.handle = handle
+        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(handle))
+    }
+
+    /**
+     * @suppress
+     *
+     * This constructor can be used to instantiate a fake object. Only used for tests. Any
+     * attempt to actually use an object constructed this way will fail as there is no
+     * connected Rust object.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    constructor(noHandle: NoHandle) {
+        this.handle = 0
+        this.cleanable = null
+    }
+
+    protected val handle: Long
+    protected val cleanable: UniffiCleaner.Cleanable?
+
+    private val wasDestroyed = AtomicBoolean(false)
+    private val callCounter = AtomicLong(1)
+
+    override fun destroy() {
+        // Only allow a single call to this method.
+        // TODO: maybe we should log a warning if called more than once?
+        if (this.wasDestroyed.compareAndSet(false, true)) {
+            // This decrement always matches the initial count of 1 given at creation time.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    @Synchronized
+    override fun close() {
+        this.destroy()
+    }
+
+    internal inline fun <R> callWithHandle(block: (handle: Long) -> R): R {
+        // Check and increment the call counter, to keep the object alive.
+        // This needs a compare-and-set retry loop in case of concurrent updates.
+        do {
+            val c = this.callCounter.get()
+            if (c == 0L) {
+                throw IllegalStateException("${this.javaClass.simpleName} object has already been destroyed")
+            }
+            if (c == Long.MAX_VALUE) {
+                throw IllegalStateException("${this.javaClass.simpleName} call counter would overflow")
+            }
+        } while (! this.callCounter.compareAndSet(c, c + 1L))
+        // Now we can safely do the method call without the handle being freed concurrently.
+        try {
+            return block(this.uniffiCloneHandle())
+        } finally {
+            // This decrement always matches the increment we performed above.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    // Use a static inner class instead of a closure so as not to accidentally
+    // capture `this` as part of the cleanable's action.
+    private class UniffiCleanAction(private val handle: Long) : Runnable {
+        override fun run() {
+            if (handle == 0.toLong()) {
+                // Fake object created with `NoHandle`, don't try to free.
+                return;
+            }
+            uniffiRustCall { status ->
+                UniffiLib.uniffi_moonproof_ffi_fn_free_signingprovider(handle, status)
+            }
+        }
+    }
+
+    /**
+     * @suppress
+     */
+    fun uniffiCloneHandle(): Long {
+        if (handle == 0.toLong()) {
+            throw InternalException("uniffiCloneHandle() called on NoHandle object");
+        }
+        return uniffiRustCall() { status ->
+            UniffiLib.uniffi_moonproof_ffi_fn_clone_signingprovider(handle, status)
+        }
+    }
+
+    
+    /**
+     * Sign `payload` and return the signature. The payload is delivered
+     * as an opaque `SecretBytes` handle; hosts call `.expose()` to read
+     * the bytes for the duration of the signing call only.
+     */
+    @Throws(SigningException::class)override fun `sign`(`payload`: SecretBytes): kotlin.ByteArray {
+            return FfiConverterByteArray.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SigningException) { _status ->
+    UniffiLib.uniffi_moonproof_ffi_fn_method_signingprovider_sign(
+        it,
+        FfiConverterTypeSecretBytes.lower(`payload`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+
+    
+
+
+    
+    
+    /**
+     * @suppress
+     */
+    companion object
+    
+}
+
+
+
+// Put the implementation in an object so we don't pollute the top-level namespace
+internal object uniffiCallbackInterfaceSigningProvider {
+    internal object `sign`: UniffiCallbackInterfaceSigningProviderMethod0 {
+        override fun callback(`uniffiHandle`: Long,`payload`: Long,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,) {
+            val uniffiObj = FfiConverterTypeSigningProvider.handleMap.get(uniffiHandle)
+            val makeCall = { ->
+                uniffiObj.`sign`(
+                    FfiConverterTypeSecretBytes.lift(`payload`),
+                )
+            }
+            val writeReturn = { value: kotlin.ByteArray -> uniffiOutReturn.setValue(FfiConverterByteArray.lower(value)) }
+            uniffiTraitInterfaceCallWithError(
+                uniffiCallStatus,
+                makeCall,
+                writeReturn,
+                { e: SigningException -> FfiConverterTypeSigningError.lower(e) }
+            )
+        }
+    }
+
+    internal object uniffiFree: UniffiCallbackInterfaceFree {
+        override fun callback(handle: Long) {
+            FfiConverterTypeSigningProvider.handleMap.remove(handle)
+        }
+    }
+
+    internal object uniffiClone: UniffiCallbackInterfaceClone {
+        override fun callback(handle: Long): Long {
+            return FfiConverterTypeSigningProvider.handleMap.clone(handle)
+        }
+    }
+
+    internal var vtable = UniffiVTableCallbackInterfaceSigningProvider.UniffiByValue(
+        uniffiFree,
+        uniffiClone,
+        `sign`,
+    )
+
+    // Registers the foreign callback with the Rust side.
+    // This method is generated for each callback interface.
+    internal fun register(lib: UniffiLib) {
+        lib.uniffi_moonproof_ffi_fn_init_callback_vtable_signingprovider(vtable)
+    }
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeSigningProvider: FfiConverter<SigningProvider, Long> {
+    internal val handleMap = UniffiHandleMap<SigningProvider>()
+
+    override fun lower(value: SigningProvider): Long {
+        if (value is SigningProviderImpl) {
+             // Rust-implemented object.  Clone the handle and return it
+            return value.uniffiCloneHandle()
+         } else {
+            // Kotlin object, generate a new vtable handle and return that.
+            return handleMap.insert(value)
+         }
+    }
+
+    override fun lift(value: Long): SigningProvider {
+        if ((value and 1.toLong()) == 0.toLong()) {
+            // Rust-generated handle, construct a new class that uses the handle to implement the
+            // interface
+            return SigningProviderImpl(UniffiWithHandle, value)
+        } else {
+            // Kotlin-generated handle, get the object from the handle map
+            return handleMap.remove(value)
+        }
+    }
+
+    override fun read(buf: ByteBuffer): SigningProvider {
+        return lift(buf.getLong())
+    }
+
+    override fun allocationSize(value: SigningProvider) = 8UL
+
+    override fun write(value: SigningProvider, buf: ByteBuffer) {
+        buf.putLong(lower(value))
+    }
+}
+
+
+// This template implements a class for working with a Rust struct via a handle
+// to the live Rust struct on the other side of the FFI.
+//
+// There's some subtlety here, because we have to be careful not to operate on a Rust
+// struct after it has been dropped, and because we must expose a public API for freeing
+// theq Kotlin wrapper object in lieu of reliable finalizers. The core requirements are:
+//
+//   * Each instance holds an opaque handle to the underlying Rust struct.
+//     Method calls need to read this handle from the object's state and pass it in to
+//     the Rust FFI.
+//
+//   * When an instance is no longer needed, its handle should be passed to a
+//     special destructor function provided by the Rust FFI, which will drop the
+//     underlying Rust struct.
+//
+//   * Given an instance, calling code is expected to call the special
+//     `destroy` method in order to free it after use, either by calling it explicitly
+//     or by using a higher-level helper like the `use` method. Failing to do so risks
+//     leaking the underlying Rust struct.
+//
+//   * We can't assume that calling code will do the right thing, and must be prepared
+//     to handle Kotlin method calls executing concurrently with or even after a call to
+//     `destroy`, and to handle multiple (possibly concurrent!) calls to `destroy`.
+//
+//   * We must never allow Rust code to operate on the underlying Rust struct after
+//     the destructor has been called, and must never call the destructor more than once.
+//     Doing so may trigger memory unsafety.
+//
+//   * To mitigate many of the risks of leaking memory and use-after-free unsafety, a `Cleaner`
+//     is implemented to call the destructor when the Kotlin object becomes unreachable.
+//     This is done in a background thread. This is not a panacea, and client code should be aware that
+//      1. the thread may starve if some there are objects that have poorly performing
+//     `drop` methods or do significant work in their `drop` methods.
+//      2. the thread is shared across the whole library. This can be tuned by using `android_cleaner = true`,
+//         or `android = true` in the [`kotlin` section of the `uniffi.toml` file](https://mozilla.github.io/uniffi-rs/kotlin/configuration.html).
+//
+// If we try to implement this with mutual exclusion on access to the handle, there is the
+// possibility of a race between a method call and a concurrent call to `destroy`:
+//
+//    * Thread A starts a method call, reads the value of the handle, but is interrupted
+//      before it can pass the handle over the FFI to Rust.
+//    * Thread B calls `destroy` and frees the underlying Rust struct.
+//    * Thread A resumes, passing the already-read handle value to Rust and triggering
+//      a use-after-free.
+//
+// One possible solution would be to use a `ReadWriteLock`, with each method call taking
+// a read lock (and thus allowed to run concurrently) and the special `destroy` method
+// taking a write lock (and thus blocking on live method calls). However, we aim not to
+// generate methods with any hidden blocking semantics, and a `destroy` method that might
+// block if called incorrectly seems to meet that bar.
+//
+// So, we achieve our goals by giving each instance an associated `AtomicLong` counter to track
+// the number of in-flight method calls, and an `AtomicBoolean` flag to indicate whether `destroy`
+// has been called. These are updated according to the following rules:
+//
+//    * The initial value of the counter is 1, indicating a live object with no in-flight calls.
+//      The initial value for the flag is false.
+//
+//    * At the start of each method call, we atomically check the counter.
+//      If it is 0 then the underlying Rust struct has already been destroyed and the call is aborted.
+//      If it is nonzero them we atomically increment it by 1 and proceed with the method call.
+//
+//    * At the end of each method call, we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+//    * When `destroy` is called, we atomically flip the flag from false to true.
+//      If the flag was already true we silently fail.
+//      Otherwise we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+// Astute readers may observe that this all sounds very similar to the way that Rust's `Arc<T>` works,
+// and indeed it is, with the addition of a flag to guard against multiple calls to `destroy`.
+//
+// The overall effect is that the underlying Rust struct is destroyed only when `destroy` has been
+// called *and* all in-flight method calls have completed, avoiding violating any of the expectations
+// of the underlying Rust code.
+//
+// This makes a cleaner a better alternative to _not_ calling `destroy()` as
+// and when the object is finished with, but the abstraction is not perfect: if the Rust object's `drop`
+// method is slow, and/or there are many objects to cleanup, and it's on a low end Android device, then the cleaner
+// thread may be starved, and the app will leak memory.
+//
+// In this case, `destroy`ing manually may be a better solution.
+//
+// The cleaner can live side by side with the manual calling of `destroy`. In the order of responsiveness, uniffi objects
+// with Rust peers are reclaimed:
+//
+// 1. By calling the `destroy` method of the object, which calls `rustObject.free()`. If that doesn't happen:
+// 2. When the object becomes unreachable, AND the Cleaner thread gets to call `rustObject.free()`. If the thread is starved then:
+// 3. The memory is reclaimed when the process terminates.
+//
+// [1] https://stackoverflow.com/questions/24376768/can-java-finalize-an-object-when-it-is-still-in-scope/24380219
+//
+
+
+/**
  * Opaque handle around an on-chain `StateValue` enum. Callers obtain
  * instances via [`field_at`] from a [`ContractStateHandle`].
  */
@@ -24125,6 +28141,469 @@ public object FfiConverterTypeWalletProvider: FfiConverter<WalletProvider, Long>
 
 
 /**
+ * Balances a proven, not-yet-sealed transaction (attaches dust /
+ * zswap fee coins) and exposes the caller's Zswap public keys. The
+ * host receives an opaque [`ProvenTx`] handle and returns an opaque
+ * [`FinalizedTx`] handle.
+ */
+public interface WalletProviderDelegate {
+    
+    suspend fun `balanceTx`(`proven`: ProvenTx, `ttlMs`: kotlin.Long?): FinalizedTx
+    
+    suspend fun `coinPublicKey`(): CoinPublicKey
+    
+    suspend fun `encryptionPublicKey`(): EncPublicKey
+    
+    companion object
+}
+
+/**
+ * Balances a proven, not-yet-sealed transaction (attaches dust /
+ * zswap fee coins) and exposes the caller's Zswap public keys. The
+ * host receives an opaque [`ProvenTx`] handle and returns an opaque
+ * [`FinalizedTx`] handle.
+ */
+open class WalletProviderDelegateImpl: Disposable, AutoCloseable, WalletProviderDelegate
+{
+
+    @Suppress("UNUSED_PARAMETER")
+    /**
+     * @suppress
+     */
+    constructor(withHandle: UniffiWithHandle, handle: Long) {
+        this.handle = handle
+        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(handle))
+    }
+
+    /**
+     * @suppress
+     *
+     * This constructor can be used to instantiate a fake object. Only used for tests. Any
+     * attempt to actually use an object constructed this way will fail as there is no
+     * connected Rust object.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    constructor(noHandle: NoHandle) {
+        this.handle = 0
+        this.cleanable = null
+    }
+
+    protected val handle: Long
+    protected val cleanable: UniffiCleaner.Cleanable?
+
+    private val wasDestroyed = AtomicBoolean(false)
+    private val callCounter = AtomicLong(1)
+
+    override fun destroy() {
+        // Only allow a single call to this method.
+        // TODO: maybe we should log a warning if called more than once?
+        if (this.wasDestroyed.compareAndSet(false, true)) {
+            // This decrement always matches the initial count of 1 given at creation time.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    @Synchronized
+    override fun close() {
+        this.destroy()
+    }
+
+    internal inline fun <R> callWithHandle(block: (handle: Long) -> R): R {
+        // Check and increment the call counter, to keep the object alive.
+        // This needs a compare-and-set retry loop in case of concurrent updates.
+        do {
+            val c = this.callCounter.get()
+            if (c == 0L) {
+                throw IllegalStateException("${this.javaClass.simpleName} object has already been destroyed")
+            }
+            if (c == Long.MAX_VALUE) {
+                throw IllegalStateException("${this.javaClass.simpleName} call counter would overflow")
+            }
+        } while (! this.callCounter.compareAndSet(c, c + 1L))
+        // Now we can safely do the method call without the handle being freed concurrently.
+        try {
+            return block(this.uniffiCloneHandle())
+        } finally {
+            // This decrement always matches the increment we performed above.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    // Use a static inner class instead of a closure so as not to accidentally
+    // capture `this` as part of the cleanable's action.
+    private class UniffiCleanAction(private val handle: Long) : Runnable {
+        override fun run() {
+            if (handle == 0.toLong()) {
+                // Fake object created with `NoHandle`, don't try to free.
+                return;
+            }
+            uniffiRustCall { status ->
+                UniffiLib.uniffi_moonproof_ffi_fn_free_walletproviderdelegate(handle, status)
+            }
+        }
+    }
+
+    /**
+     * @suppress
+     */
+    fun uniffiCloneHandle(): Long {
+        if (handle == 0.toLong()) {
+            throw InternalException("uniffiCloneHandle() called on NoHandle object");
+        }
+        return uniffiRustCall() { status ->
+            UniffiLib.uniffi_moonproof_ffi_fn_clone_walletproviderdelegate(handle, status)
+        }
+    }
+
+    
+    @Throws(RuntimeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `balanceTx`(`proven`: ProvenTx, `ttlMs`: kotlin.Long?) : FinalizedTx {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_moonproof_ffi_fn_method_walletproviderdelegate_balance_tx(
+                uniffiHandle,
+                FfiConverterTypeProvenTx.lower(`proven`),FfiConverterOptionalLong.lower(`ttlMs`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_moonproof_ffi_rust_future_poll_u64(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_moonproof_ffi_rust_future_complete_u64(future, continuation) },
+        { future -> UniffiLib.ffi_moonproof_ffi_rust_future_free_u64(future) },
+        // lift function
+        { FfiConverterTypeFinalizedTx.lift(it) },
+        // Error FFI converter
+        RuntimeException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(RuntimeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `coinPublicKey`() : CoinPublicKey {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_moonproof_ffi_fn_method_walletproviderdelegate_coin_public_key(
+                uniffiHandle,
+                
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_moonproof_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_moonproof_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_moonproof_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypeCoinPublicKey.lift(it) },
+        // Error FFI converter
+        RuntimeException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(RuntimeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `encryptionPublicKey`() : EncPublicKey {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_moonproof_ffi_fn_method_walletproviderdelegate_encryption_public_key(
+                uniffiHandle,
+                
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_moonproof_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_moonproof_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_moonproof_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypeEncPublicKey.lift(it) },
+        // Error FFI converter
+        RuntimeException.ErrorHandler,
+    )
+    }
+
+    
+
+    
+
+
+    
+    
+    /**
+     * @suppress
+     */
+    companion object
+    
+}
+
+
+
+// Put the implementation in an object so we don't pollute the top-level namespace
+internal object uniffiCallbackInterfaceWalletProviderDelegate {
+    internal object `balanceTx`: UniffiCallbackInterfaceWalletProviderDelegateMethod0 {
+        override fun callback(`uniffiHandle`: Long,`proven`: Long,`ttlMs`: RustBuffer.ByValue,`uniffiFutureCallback`: UniffiForeignFutureCompleteU64,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,) {
+            val uniffiObj = FfiConverterTypeWalletProviderDelegate.handleMap.get(uniffiHandle)
+            val makeCall = suspend { ->
+                uniffiObj.`balanceTx`(
+                    FfiConverterTypeProvenTx.lift(`proven`),
+                    FfiConverterOptionalLong.lift(`ttlMs`),
+                )
+            }
+            val uniffiHandleSuccess = { returnValue: FinalizedTx ->
+                val uniffiResult = UniffiForeignFutureResultU64.UniffiByValue(
+                    FfiConverterTypeFinalizedTx.lower(returnValue),
+                    UniffiRustCallStatus.ByValue()
+                )
+                uniffiResult.write()
+                uniffiFutureCallback.callback(uniffiCallbackData, uniffiResult)
+            }
+            val uniffiHandleError = { callStatus: UniffiRustCallStatus.ByValue ->
+                uniffiFutureCallback.callback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureResultU64.UniffiByValue(
+                        0.toLong(),
+                        callStatus,
+                    ),
+                )
+            }
+            uniffiTraitInterfaceCallAsyncWithError(
+                makeCall,
+                uniffiHandleSuccess,
+                uniffiHandleError,
+                { e: RuntimeException -> FfiConverterTypeRuntimeError.lower(e) },
+                uniffiOutDroppedCallback
+            )
+        }
+    }
+    internal object `coinPublicKey`: UniffiCallbackInterfaceWalletProviderDelegateMethod1 {
+        override fun callback(`uniffiHandle`: Long,`uniffiFutureCallback`: UniffiForeignFutureCompleteRustBuffer,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,) {
+            val uniffiObj = FfiConverterTypeWalletProviderDelegate.handleMap.get(uniffiHandle)
+            val makeCall = suspend { ->
+                uniffiObj.`coinPublicKey`(
+                )
+            }
+            val uniffiHandleSuccess = { returnValue: CoinPublicKey ->
+                val uniffiResult = UniffiForeignFutureResultRustBuffer.UniffiByValue(
+                    FfiConverterTypeCoinPublicKey.lower(returnValue),
+                    UniffiRustCallStatus.ByValue()
+                )
+                uniffiResult.write()
+                uniffiFutureCallback.callback(uniffiCallbackData, uniffiResult)
+            }
+            val uniffiHandleError = { callStatus: UniffiRustCallStatus.ByValue ->
+                uniffiFutureCallback.callback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureResultRustBuffer.UniffiByValue(
+                        RustBuffer.ByValue(),
+                        callStatus,
+                    ),
+                )
+            }
+            uniffiTraitInterfaceCallAsyncWithError(
+                makeCall,
+                uniffiHandleSuccess,
+                uniffiHandleError,
+                { e: RuntimeException -> FfiConverterTypeRuntimeError.lower(e) },
+                uniffiOutDroppedCallback
+            )
+        }
+    }
+    internal object `encryptionPublicKey`: UniffiCallbackInterfaceWalletProviderDelegateMethod2 {
+        override fun callback(`uniffiHandle`: Long,`uniffiFutureCallback`: UniffiForeignFutureCompleteRustBuffer,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,) {
+            val uniffiObj = FfiConverterTypeWalletProviderDelegate.handleMap.get(uniffiHandle)
+            val makeCall = suspend { ->
+                uniffiObj.`encryptionPublicKey`(
+                )
+            }
+            val uniffiHandleSuccess = { returnValue: EncPublicKey ->
+                val uniffiResult = UniffiForeignFutureResultRustBuffer.UniffiByValue(
+                    FfiConverterTypeEncPublicKey.lower(returnValue),
+                    UniffiRustCallStatus.ByValue()
+                )
+                uniffiResult.write()
+                uniffiFutureCallback.callback(uniffiCallbackData, uniffiResult)
+            }
+            val uniffiHandleError = { callStatus: UniffiRustCallStatus.ByValue ->
+                uniffiFutureCallback.callback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureResultRustBuffer.UniffiByValue(
+                        RustBuffer.ByValue(),
+                        callStatus,
+                    ),
+                )
+            }
+            uniffiTraitInterfaceCallAsyncWithError(
+                makeCall,
+                uniffiHandleSuccess,
+                uniffiHandleError,
+                { e: RuntimeException -> FfiConverterTypeRuntimeError.lower(e) },
+                uniffiOutDroppedCallback
+            )
+        }
+    }
+
+    internal object uniffiFree: UniffiCallbackInterfaceFree {
+        override fun callback(handle: Long) {
+            FfiConverterTypeWalletProviderDelegate.handleMap.remove(handle)
+        }
+    }
+
+    internal object uniffiClone: UniffiCallbackInterfaceClone {
+        override fun callback(handle: Long): Long {
+            return FfiConverterTypeWalletProviderDelegate.handleMap.clone(handle)
+        }
+    }
+
+    internal var vtable = UniffiVTableCallbackInterfaceWalletProviderDelegate.UniffiByValue(
+        uniffiFree,
+        uniffiClone,
+        `balanceTx`,
+        `coinPublicKey`,
+        `encryptionPublicKey`,
+    )
+
+    // Registers the foreign callback with the Rust side.
+    // This method is generated for each callback interface.
+    internal fun register(lib: UniffiLib) {
+        lib.uniffi_moonproof_ffi_fn_init_callback_vtable_walletproviderdelegate(vtable)
+    }
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeWalletProviderDelegate: FfiConverter<WalletProviderDelegate, Long> {
+    internal val handleMap = UniffiHandleMap<WalletProviderDelegate>()
+
+    override fun lower(value: WalletProviderDelegate): Long {
+        if (value is WalletProviderDelegateImpl) {
+             // Rust-implemented object.  Clone the handle and return it
+            return value.uniffiCloneHandle()
+         } else {
+            // Kotlin object, generate a new vtable handle and return that.
+            return handleMap.insert(value)
+         }
+    }
+
+    override fun lift(value: Long): WalletProviderDelegate {
+        if ((value and 1.toLong()) == 0.toLong()) {
+            // Rust-generated handle, construct a new class that uses the handle to implement the
+            // interface
+            return WalletProviderDelegateImpl(UniffiWithHandle, value)
+        } else {
+            // Kotlin-generated handle, get the object from the handle map
+            return handleMap.remove(value)
+        }
+    }
+
+    override fun read(buf: ByteBuffer): WalletProviderDelegate {
+        return lift(buf.getLong())
+    }
+
+    override fun allocationSize(value: WalletProviderDelegate) = 8UL
+
+    override fun write(value: WalletProviderDelegate, buf: ByteBuffer) {
+        buf.putLong(lower(value))
+    }
+}
+
+
+// This template implements a class for working with a Rust struct via a handle
+// to the live Rust struct on the other side of the FFI.
+//
+// There's some subtlety here, because we have to be careful not to operate on a Rust
+// struct after it has been dropped, and because we must expose a public API for freeing
+// theq Kotlin wrapper object in lieu of reliable finalizers. The core requirements are:
+//
+//   * Each instance holds an opaque handle to the underlying Rust struct.
+//     Method calls need to read this handle from the object's state and pass it in to
+//     the Rust FFI.
+//
+//   * When an instance is no longer needed, its handle should be passed to a
+//     special destructor function provided by the Rust FFI, which will drop the
+//     underlying Rust struct.
+//
+//   * Given an instance, calling code is expected to call the special
+//     `destroy` method in order to free it after use, either by calling it explicitly
+//     or by using a higher-level helper like the `use` method. Failing to do so risks
+//     leaking the underlying Rust struct.
+//
+//   * We can't assume that calling code will do the right thing, and must be prepared
+//     to handle Kotlin method calls executing concurrently with or even after a call to
+//     `destroy`, and to handle multiple (possibly concurrent!) calls to `destroy`.
+//
+//   * We must never allow Rust code to operate on the underlying Rust struct after
+//     the destructor has been called, and must never call the destructor more than once.
+//     Doing so may trigger memory unsafety.
+//
+//   * To mitigate many of the risks of leaking memory and use-after-free unsafety, a `Cleaner`
+//     is implemented to call the destructor when the Kotlin object becomes unreachable.
+//     This is done in a background thread. This is not a panacea, and client code should be aware that
+//      1. the thread may starve if some there are objects that have poorly performing
+//     `drop` methods or do significant work in their `drop` methods.
+//      2. the thread is shared across the whole library. This can be tuned by using `android_cleaner = true`,
+//         or `android = true` in the [`kotlin` section of the `uniffi.toml` file](https://mozilla.github.io/uniffi-rs/kotlin/configuration.html).
+//
+// If we try to implement this with mutual exclusion on access to the handle, there is the
+// possibility of a race between a method call and a concurrent call to `destroy`:
+//
+//    * Thread A starts a method call, reads the value of the handle, but is interrupted
+//      before it can pass the handle over the FFI to Rust.
+//    * Thread B calls `destroy` and frees the underlying Rust struct.
+//    * Thread A resumes, passing the already-read handle value to Rust and triggering
+//      a use-after-free.
+//
+// One possible solution would be to use a `ReadWriteLock`, with each method call taking
+// a read lock (and thus allowed to run concurrently) and the special `destroy` method
+// taking a write lock (and thus blocking on live method calls). However, we aim not to
+// generate methods with any hidden blocking semantics, and a `destroy` method that might
+// block if called incorrectly seems to meet that bar.
+//
+// So, we achieve our goals by giving each instance an associated `AtomicLong` counter to track
+// the number of in-flight method calls, and an `AtomicBoolean` flag to indicate whether `destroy`
+// has been called. These are updated according to the following rules:
+//
+//    * The initial value of the counter is 1, indicating a live object with no in-flight calls.
+//      The initial value for the flag is false.
+//
+//    * At the start of each method call, we atomically check the counter.
+//      If it is 0 then the underlying Rust struct has already been destroyed and the call is aborted.
+//      If it is nonzero them we atomically increment it by 1 and proceed with the method call.
+//
+//    * At the end of each method call, we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+//    * When `destroy` is called, we atomically flip the flag from false to true.
+//      If the flag was already true we silently fail.
+//      Otherwise we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+// Astute readers may observe that this all sounds very similar to the way that Rust's `Arc<T>` works,
+// and indeed it is, with the addition of a flag to guard against multiple calls to `destroy`.
+//
+// The overall effect is that the underlying Rust struct is destroyed only when `destroy` has been
+// called *and* all in-flight method calls have completed, avoiding violating any of the expectations
+// of the underlying Rust code.
+//
+// This makes a cleaner a better alternative to _not_ calling `destroy()` as
+// and when the object is finished with, but the abstraction is not perfect: if the Rust object's `drop`
+// method is slow, and/or there are many objects to cleanup, and it's on a low end Android device, then the cleaner
+// thread may be starved, and the app will leak memory.
+//
+// In this case, `destroy`ing manually may be a better solution.
+//
+// The cleaner can live side by side with the manual calling of `destroy`. In the order of responsiveness, uniffi objects
+// with Rust peers are reclaimed:
+//
+// 1. By calling the `destroy` method of the object, which calls `rustObject.free()`. If that doesn't happen:
+// 2. When the object becomes unreachable, AND the Cleaner thread gets to call `rustObject.free()`. If the thread is starved then:
+// 3. The memory is reclaimed when the process terminates.
+//
+// [1] https://stackoverflow.com/questions/24376768/can-java-finalize-an-object-when-it-is-still-in-scope/24380219
+//
+
+
+/**
  * Opaque BIP32-compatible seed. Bytes zeroize on drop.
  */
 public interface WalletSeedInterface {
@@ -24943,6 +29422,526 @@ public object FfiConverterTypeZkConfigProvider: FfiConverter<ZkConfigProvider, L
     override fun allocationSize(value: ZkConfigProvider) = 8UL
 
     override fun write(value: ZkConfigProvider, buf: ByteBuffer) {
+        buf.putLong(lower(value))
+    }
+}
+
+
+// This template implements a class for working with a Rust struct via a handle
+// to the live Rust struct on the other side of the FFI.
+//
+// There's some subtlety here, because we have to be careful not to operate on a Rust
+// struct after it has been dropped, and because we must expose a public API for freeing
+// theq Kotlin wrapper object in lieu of reliable finalizers. The core requirements are:
+//
+//   * Each instance holds an opaque handle to the underlying Rust struct.
+//     Method calls need to read this handle from the object's state and pass it in to
+//     the Rust FFI.
+//
+//   * When an instance is no longer needed, its handle should be passed to a
+//     special destructor function provided by the Rust FFI, which will drop the
+//     underlying Rust struct.
+//
+//   * Given an instance, calling code is expected to call the special
+//     `destroy` method in order to free it after use, either by calling it explicitly
+//     or by using a higher-level helper like the `use` method. Failing to do so risks
+//     leaking the underlying Rust struct.
+//
+//   * We can't assume that calling code will do the right thing, and must be prepared
+//     to handle Kotlin method calls executing concurrently with or even after a call to
+//     `destroy`, and to handle multiple (possibly concurrent!) calls to `destroy`.
+//
+//   * We must never allow Rust code to operate on the underlying Rust struct after
+//     the destructor has been called, and must never call the destructor more than once.
+//     Doing so may trigger memory unsafety.
+//
+//   * To mitigate many of the risks of leaking memory and use-after-free unsafety, a `Cleaner`
+//     is implemented to call the destructor when the Kotlin object becomes unreachable.
+//     This is done in a background thread. This is not a panacea, and client code should be aware that
+//      1. the thread may starve if some there are objects that have poorly performing
+//     `drop` methods or do significant work in their `drop` methods.
+//      2. the thread is shared across the whole library. This can be tuned by using `android_cleaner = true`,
+//         or `android = true` in the [`kotlin` section of the `uniffi.toml` file](https://mozilla.github.io/uniffi-rs/kotlin/configuration.html).
+//
+// If we try to implement this with mutual exclusion on access to the handle, there is the
+// possibility of a race between a method call and a concurrent call to `destroy`:
+//
+//    * Thread A starts a method call, reads the value of the handle, but is interrupted
+//      before it can pass the handle over the FFI to Rust.
+//    * Thread B calls `destroy` and frees the underlying Rust struct.
+//    * Thread A resumes, passing the already-read handle value to Rust and triggering
+//      a use-after-free.
+//
+// One possible solution would be to use a `ReadWriteLock`, with each method call taking
+// a read lock (and thus allowed to run concurrently) and the special `destroy` method
+// taking a write lock (and thus blocking on live method calls). However, we aim not to
+// generate methods with any hidden blocking semantics, and a `destroy` method that might
+// block if called incorrectly seems to meet that bar.
+//
+// So, we achieve our goals by giving each instance an associated `AtomicLong` counter to track
+// the number of in-flight method calls, and an `AtomicBoolean` flag to indicate whether `destroy`
+// has been called. These are updated according to the following rules:
+//
+//    * The initial value of the counter is 1, indicating a live object with no in-flight calls.
+//      The initial value for the flag is false.
+//
+//    * At the start of each method call, we atomically check the counter.
+//      If it is 0 then the underlying Rust struct has already been destroyed and the call is aborted.
+//      If it is nonzero them we atomically increment it by 1 and proceed with the method call.
+//
+//    * At the end of each method call, we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+//    * When `destroy` is called, we atomically flip the flag from false to true.
+//      If the flag was already true we silently fail.
+//      Otherwise we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+// Astute readers may observe that this all sounds very similar to the way that Rust's `Arc<T>` works,
+// and indeed it is, with the addition of a flag to guard against multiple calls to `destroy`.
+//
+// The overall effect is that the underlying Rust struct is destroyed only when `destroy` has been
+// called *and* all in-flight method calls have completed, avoiding violating any of the expectations
+// of the underlying Rust code.
+//
+// This makes a cleaner a better alternative to _not_ calling `destroy()` as
+// and when the object is finished with, but the abstraction is not perfect: if the Rust object's `drop`
+// method is slow, and/or there are many objects to cleanup, and it's on a low end Android device, then the cleaner
+// thread may be starved, and the app will leak memory.
+//
+// In this case, `destroy`ing manually may be a better solution.
+//
+// The cleaner can live side by side with the manual calling of `destroy`. In the order of responsiveness, uniffi objects
+// with Rust peers are reclaimed:
+//
+// 1. By calling the `destroy` method of the object, which calls `rustObject.free()`. If that doesn't happen:
+// 2. When the object becomes unreachable, AND the Cleaner thread gets to call `rustObject.free()`. If the thread is starved then:
+// 3. The memory is reclaimed when the process terminates.
+//
+// [1] https://stackoverflow.com/questions/24376768/can-java-finalize-an-object-when-it-is-still-in-scope/24380219
+//
+
+
+/**
+ * Retrieves the ZK artifacts (`zkir`, prover key, verifier key) for
+ * a given circuit id. Hosts implement against any storage they
+ * like (filesystem, embedded resources, HTTP, etc.).
+ */
+public interface ZkConfigProviderDelegate {
+    
+    suspend fun `getZkir`(`circuitId`: CircuitId): Zkir
+    
+    suspend fun `getProverKey`(`circuitId`: CircuitId): ProverKey
+    
+    suspend fun `getVerifierKey`(`circuitId`: CircuitId): VerifierKey
+    
+    suspend fun `get`(`circuitId`: CircuitId): ZkConfig
+    
+    companion object
+}
+
+/**
+ * Retrieves the ZK artifacts (`zkir`, prover key, verifier key) for
+ * a given circuit id. Hosts implement against any storage they
+ * like (filesystem, embedded resources, HTTP, etc.).
+ */
+open class ZkConfigProviderDelegateImpl: Disposable, AutoCloseable, ZkConfigProviderDelegate
+{
+
+    @Suppress("UNUSED_PARAMETER")
+    /**
+     * @suppress
+     */
+    constructor(withHandle: UniffiWithHandle, handle: Long) {
+        this.handle = handle
+        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(handle))
+    }
+
+    /**
+     * @suppress
+     *
+     * This constructor can be used to instantiate a fake object. Only used for tests. Any
+     * attempt to actually use an object constructed this way will fail as there is no
+     * connected Rust object.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    constructor(noHandle: NoHandle) {
+        this.handle = 0
+        this.cleanable = null
+    }
+
+    protected val handle: Long
+    protected val cleanable: UniffiCleaner.Cleanable?
+
+    private val wasDestroyed = AtomicBoolean(false)
+    private val callCounter = AtomicLong(1)
+
+    override fun destroy() {
+        // Only allow a single call to this method.
+        // TODO: maybe we should log a warning if called more than once?
+        if (this.wasDestroyed.compareAndSet(false, true)) {
+            // This decrement always matches the initial count of 1 given at creation time.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    @Synchronized
+    override fun close() {
+        this.destroy()
+    }
+
+    internal inline fun <R> callWithHandle(block: (handle: Long) -> R): R {
+        // Check and increment the call counter, to keep the object alive.
+        // This needs a compare-and-set retry loop in case of concurrent updates.
+        do {
+            val c = this.callCounter.get()
+            if (c == 0L) {
+                throw IllegalStateException("${this.javaClass.simpleName} object has already been destroyed")
+            }
+            if (c == Long.MAX_VALUE) {
+                throw IllegalStateException("${this.javaClass.simpleName} call counter would overflow")
+            }
+        } while (! this.callCounter.compareAndSet(c, c + 1L))
+        // Now we can safely do the method call without the handle being freed concurrently.
+        try {
+            return block(this.uniffiCloneHandle())
+        } finally {
+            // This decrement always matches the increment we performed above.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    // Use a static inner class instead of a closure so as not to accidentally
+    // capture `this` as part of the cleanable's action.
+    private class UniffiCleanAction(private val handle: Long) : Runnable {
+        override fun run() {
+            if (handle == 0.toLong()) {
+                // Fake object created with `NoHandle`, don't try to free.
+                return;
+            }
+            uniffiRustCall { status ->
+                UniffiLib.uniffi_moonproof_ffi_fn_free_zkconfigproviderdelegate(handle, status)
+            }
+        }
+    }
+
+    /**
+     * @suppress
+     */
+    fun uniffiCloneHandle(): Long {
+        if (handle == 0.toLong()) {
+            throw InternalException("uniffiCloneHandle() called on NoHandle object");
+        }
+        return uniffiRustCall() { status ->
+            UniffiLib.uniffi_moonproof_ffi_fn_clone_zkconfigproviderdelegate(handle, status)
+        }
+    }
+
+    
+    @Throws(RuntimeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `getZkir`(`circuitId`: CircuitId) : Zkir {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_moonproof_ffi_fn_method_zkconfigproviderdelegate_get_zkir(
+                uniffiHandle,
+                FfiConverterTypeCircuitId.lower(`circuitId`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_moonproof_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_moonproof_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_moonproof_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypeZkir.lift(it) },
+        // Error FFI converter
+        RuntimeException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(RuntimeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `getProverKey`(`circuitId`: CircuitId) : ProverKey {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_moonproof_ffi_fn_method_zkconfigproviderdelegate_get_prover_key(
+                uniffiHandle,
+                FfiConverterTypeCircuitId.lower(`circuitId`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_moonproof_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_moonproof_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_moonproof_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypeProverKey.lift(it) },
+        // Error FFI converter
+        RuntimeException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(RuntimeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `getVerifierKey`(`circuitId`: CircuitId) : VerifierKey {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_moonproof_ffi_fn_method_zkconfigproviderdelegate_get_verifier_key(
+                uniffiHandle,
+                FfiConverterTypeCircuitId.lower(`circuitId`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_moonproof_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_moonproof_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_moonproof_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypeVerifierKey.lift(it) },
+        // Error FFI converter
+        RuntimeException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(RuntimeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `get`(`circuitId`: CircuitId) : ZkConfig {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_moonproof_ffi_fn_method_zkconfigproviderdelegate_get(
+                uniffiHandle,
+                FfiConverterTypeCircuitId.lower(`circuitId`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_moonproof_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_moonproof_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_moonproof_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypeZkConfig.lift(it) },
+        // Error FFI converter
+        RuntimeException.ErrorHandler,
+    )
+    }
+
+    
+
+    
+
+
+    
+    
+    /**
+     * @suppress
+     */
+    companion object
+    
+}
+
+
+
+// Put the implementation in an object so we don't pollute the top-level namespace
+internal object uniffiCallbackInterfaceZkConfigProviderDelegate {
+    internal object `getZkir`: UniffiCallbackInterfaceZkConfigProviderDelegateMethod0 {
+        override fun callback(`uniffiHandle`: Long,`circuitId`: RustBuffer.ByValue,`uniffiFutureCallback`: UniffiForeignFutureCompleteRustBuffer,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,) {
+            val uniffiObj = FfiConverterTypeZkConfigProviderDelegate.handleMap.get(uniffiHandle)
+            val makeCall = suspend { ->
+                uniffiObj.`getZkir`(
+                    FfiConverterTypeCircuitId.lift(`circuitId`),
+                )
+            }
+            val uniffiHandleSuccess = { returnValue: Zkir ->
+                val uniffiResult = UniffiForeignFutureResultRustBuffer.UniffiByValue(
+                    FfiConverterTypeZkir.lower(returnValue),
+                    UniffiRustCallStatus.ByValue()
+                )
+                uniffiResult.write()
+                uniffiFutureCallback.callback(uniffiCallbackData, uniffiResult)
+            }
+            val uniffiHandleError = { callStatus: UniffiRustCallStatus.ByValue ->
+                uniffiFutureCallback.callback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureResultRustBuffer.UniffiByValue(
+                        RustBuffer.ByValue(),
+                        callStatus,
+                    ),
+                )
+            }
+            uniffiTraitInterfaceCallAsyncWithError(
+                makeCall,
+                uniffiHandleSuccess,
+                uniffiHandleError,
+                { e: RuntimeException -> FfiConverterTypeRuntimeError.lower(e) },
+                uniffiOutDroppedCallback
+            )
+        }
+    }
+    internal object `getProverKey`: UniffiCallbackInterfaceZkConfigProviderDelegateMethod1 {
+        override fun callback(`uniffiHandle`: Long,`circuitId`: RustBuffer.ByValue,`uniffiFutureCallback`: UniffiForeignFutureCompleteRustBuffer,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,) {
+            val uniffiObj = FfiConverterTypeZkConfigProviderDelegate.handleMap.get(uniffiHandle)
+            val makeCall = suspend { ->
+                uniffiObj.`getProverKey`(
+                    FfiConverterTypeCircuitId.lift(`circuitId`),
+                )
+            }
+            val uniffiHandleSuccess = { returnValue: ProverKey ->
+                val uniffiResult = UniffiForeignFutureResultRustBuffer.UniffiByValue(
+                    FfiConverterTypeProverKey.lower(returnValue),
+                    UniffiRustCallStatus.ByValue()
+                )
+                uniffiResult.write()
+                uniffiFutureCallback.callback(uniffiCallbackData, uniffiResult)
+            }
+            val uniffiHandleError = { callStatus: UniffiRustCallStatus.ByValue ->
+                uniffiFutureCallback.callback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureResultRustBuffer.UniffiByValue(
+                        RustBuffer.ByValue(),
+                        callStatus,
+                    ),
+                )
+            }
+            uniffiTraitInterfaceCallAsyncWithError(
+                makeCall,
+                uniffiHandleSuccess,
+                uniffiHandleError,
+                { e: RuntimeException -> FfiConverterTypeRuntimeError.lower(e) },
+                uniffiOutDroppedCallback
+            )
+        }
+    }
+    internal object `getVerifierKey`: UniffiCallbackInterfaceZkConfigProviderDelegateMethod2 {
+        override fun callback(`uniffiHandle`: Long,`circuitId`: RustBuffer.ByValue,`uniffiFutureCallback`: UniffiForeignFutureCompleteRustBuffer,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,) {
+            val uniffiObj = FfiConverterTypeZkConfigProviderDelegate.handleMap.get(uniffiHandle)
+            val makeCall = suspend { ->
+                uniffiObj.`getVerifierKey`(
+                    FfiConverterTypeCircuitId.lift(`circuitId`),
+                )
+            }
+            val uniffiHandleSuccess = { returnValue: VerifierKey ->
+                val uniffiResult = UniffiForeignFutureResultRustBuffer.UniffiByValue(
+                    FfiConverterTypeVerifierKey.lower(returnValue),
+                    UniffiRustCallStatus.ByValue()
+                )
+                uniffiResult.write()
+                uniffiFutureCallback.callback(uniffiCallbackData, uniffiResult)
+            }
+            val uniffiHandleError = { callStatus: UniffiRustCallStatus.ByValue ->
+                uniffiFutureCallback.callback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureResultRustBuffer.UniffiByValue(
+                        RustBuffer.ByValue(),
+                        callStatus,
+                    ),
+                )
+            }
+            uniffiTraitInterfaceCallAsyncWithError(
+                makeCall,
+                uniffiHandleSuccess,
+                uniffiHandleError,
+                { e: RuntimeException -> FfiConverterTypeRuntimeError.lower(e) },
+                uniffiOutDroppedCallback
+            )
+        }
+    }
+    internal object `get`: UniffiCallbackInterfaceZkConfigProviderDelegateMethod3 {
+        override fun callback(`uniffiHandle`: Long,`circuitId`: RustBuffer.ByValue,`uniffiFutureCallback`: UniffiForeignFutureCompleteRustBuffer,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,) {
+            val uniffiObj = FfiConverterTypeZkConfigProviderDelegate.handleMap.get(uniffiHandle)
+            val makeCall = suspend { ->
+                uniffiObj.`get`(
+                    FfiConverterTypeCircuitId.lift(`circuitId`),
+                )
+            }
+            val uniffiHandleSuccess = { returnValue: ZkConfig ->
+                val uniffiResult = UniffiForeignFutureResultRustBuffer.UniffiByValue(
+                    FfiConverterTypeZkConfig.lower(returnValue),
+                    UniffiRustCallStatus.ByValue()
+                )
+                uniffiResult.write()
+                uniffiFutureCallback.callback(uniffiCallbackData, uniffiResult)
+            }
+            val uniffiHandleError = { callStatus: UniffiRustCallStatus.ByValue ->
+                uniffiFutureCallback.callback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureResultRustBuffer.UniffiByValue(
+                        RustBuffer.ByValue(),
+                        callStatus,
+                    ),
+                )
+            }
+            uniffiTraitInterfaceCallAsyncWithError(
+                makeCall,
+                uniffiHandleSuccess,
+                uniffiHandleError,
+                { e: RuntimeException -> FfiConverterTypeRuntimeError.lower(e) },
+                uniffiOutDroppedCallback
+            )
+        }
+    }
+
+    internal object uniffiFree: UniffiCallbackInterfaceFree {
+        override fun callback(handle: Long) {
+            FfiConverterTypeZkConfigProviderDelegate.handleMap.remove(handle)
+        }
+    }
+
+    internal object uniffiClone: UniffiCallbackInterfaceClone {
+        override fun callback(handle: Long): Long {
+            return FfiConverterTypeZkConfigProviderDelegate.handleMap.clone(handle)
+        }
+    }
+
+    internal var vtable = UniffiVTableCallbackInterfaceZkConfigProviderDelegate.UniffiByValue(
+        uniffiFree,
+        uniffiClone,
+        `getZkir`,
+        `getProverKey`,
+        `getVerifierKey`,
+        `get`,
+    )
+
+    // Registers the foreign callback with the Rust side.
+    // This method is generated for each callback interface.
+    internal fun register(lib: UniffiLib) {
+        lib.uniffi_moonproof_ffi_fn_init_callback_vtable_zkconfigproviderdelegate(vtable)
+    }
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeZkConfigProviderDelegate: FfiConverter<ZkConfigProviderDelegate, Long> {
+    internal val handleMap = UniffiHandleMap<ZkConfigProviderDelegate>()
+
+    override fun lower(value: ZkConfigProviderDelegate): Long {
+        if (value is ZkConfigProviderDelegateImpl) {
+             // Rust-implemented object.  Clone the handle and return it
+            return value.uniffiCloneHandle()
+         } else {
+            // Kotlin object, generate a new vtable handle and return that.
+            return handleMap.insert(value)
+         }
+    }
+
+    override fun lift(value: Long): ZkConfigProviderDelegate {
+        if ((value and 1.toLong()) == 0.toLong()) {
+            // Rust-generated handle, construct a new class that uses the handle to implement the
+            // interface
+            return ZkConfigProviderDelegateImpl(UniffiWithHandle, value)
+        } else {
+            // Kotlin-generated handle, get the object from the handle map
+            return handleMap.remove(value)
+        }
+    }
+
+    override fun read(buf: ByteBuffer): ZkConfigProviderDelegate {
+        return lift(buf.getLong())
+    }
+
+    override fun allocationSize(value: ZkConfigProviderDelegate) = 8UL
+
+    override fun write(value: ZkConfigProviderDelegate, buf: ByteBuffer) {
         buf.putLong(lower(value))
     }
 }
@@ -28652,7 +33651,7 @@ public object FfiConverterTypeFindDeployedContractOptions: FfiConverterRustBuffe
 data class FirstValidEpoch (
     var `idKey`: kotlin.String
     , 
-    var `firstValidEpoch`: kotlin.Long
+    var `epoch`: kotlin.Long
     
 ){
     
@@ -28676,12 +33675,12 @@ public object FfiConverterTypeFirstValidEpoch: FfiConverterRustBuffer<FirstValid
 
     override fun allocationSize(value: FirstValidEpoch) = (
             FfiConverterString.allocationSize(value.`idKey`) +
-            FfiConverterLong.allocationSize(value.`firstValidEpoch`)
+            FfiConverterLong.allocationSize(value.`epoch`)
     )
 
     override fun write(value: FirstValidEpoch, buf: ByteBuffer) {
             FfiConverterString.write(value.`idKey`, buf)
-            FfiConverterLong.write(value.`firstValidEpoch`, buf)
+            FfiConverterLong.write(value.`epoch`, buf)
     }
 }
 
@@ -31360,7 +36359,7 @@ data class StakeShare (
     , 
     var `livePledge`: kotlin.String?
     , 
-    var `stakeShare`: kotlin.Double?
+    var `share`: kotlin.Double?
     
 ){
     
@@ -31404,7 +36403,7 @@ public object FfiConverterTypeStakeShare: FfiConverterRustBuffer<StakeShare> {
             FfiConverterOptionalDouble.allocationSize(value.`liveSaturation`) +
             FfiConverterOptionalString.allocationSize(value.`declaredPledge`) +
             FfiConverterOptionalString.allocationSize(value.`livePledge`) +
-            FfiConverterOptionalDouble.allocationSize(value.`stakeShare`)
+            FfiConverterOptionalDouble.allocationSize(value.`share`)
     )
 
     override fun write(value: StakeShare, buf: ByteBuffer) {
@@ -31419,7 +36418,7 @@ public object FfiConverterTypeStakeShare: FfiConverterRustBuffer<StakeShare> {
             FfiConverterOptionalDouble.write(value.`liveSaturation`, buf)
             FfiConverterOptionalString.write(value.`declaredPledge`, buf)
             FfiConverterOptionalString.write(value.`livePledge`, buf)
-            FfiConverterOptionalDouble.write(value.`stakeShare`, buf)
+            FfiConverterOptionalDouble.write(value.`share`, buf)
     }
 }
 
@@ -36221,1719 +41220,6 @@ public object FfiConverterTypeWalletError : FfiConverterRustBuffer<WalletExcepti
     }
 
 }
-
-
-
-
-
-/**
- * Host-supplied estimator that returns the merged-tx fee for a given
- * candidate set of dust coins. The wallet crate's pure logic loop calls
- * this on each iteration of its convergence search.
- *
- * **`Send + Sync` mandated**: the inner loop holds the closure across
- * `await` points only in the async wallet flow; serial here, but the
- * trait is marked `Send + Sync` to keep the host-callback contract
- * uniform across moonproof.
- */
-public interface DustFeeEstimator {
-    
-    /**
-     * Estimate the merged fee for a candidate `picked` set of dust
-     * coins. Return value is a decimal-string `u128`. Errors should
-     * surface as [`WalletError::Dust`].
-     */
-    fun `estimate`(`picked`: List<CoinWithFee>): kotlin.String
-    
-    companion object
-}
-
-
-
-// Put the implementation in an object so we don't pollute the top-level namespace
-internal object uniffiCallbackInterfaceDustFeeEstimator {
-    internal object `estimate`: UniffiCallbackInterfaceDustFeeEstimatorMethod0 {
-        override fun callback(`uniffiHandle`: Long,`picked`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,) {
-            val uniffiObj = FfiConverterTypeDustFeeEstimator.handleMap.get(uniffiHandle)
-            val makeCall = { ->
-                uniffiObj.`estimate`(
-                    FfiConverterSequenceTypeCoinWithFee.lift(`picked`),
-                )
-            }
-            val writeReturn = { value: kotlin.String -> uniffiOutReturn.setValue(FfiConverterString.lower(value)) }
-            uniffiTraitInterfaceCallWithError(
-                uniffiCallStatus,
-                makeCall,
-                writeReturn,
-                { e: WalletException -> FfiConverterTypeWalletError.lower(e) }
-            )
-        }
-    }
-
-    internal object uniffiFree: UniffiCallbackInterfaceFree {
-        override fun callback(handle: Long) {
-            FfiConverterTypeDustFeeEstimator.handleMap.remove(handle)
-        }
-    }
-
-    internal object uniffiClone: UniffiCallbackInterfaceClone {
-        override fun callback(handle: Long): Long {
-            return FfiConverterTypeDustFeeEstimator.handleMap.clone(handle)
-        }
-    }
-
-    internal var vtable = UniffiVTableCallbackInterfaceDustFeeEstimator.UniffiByValue(
-        uniffiFree,
-        uniffiClone,
-        `estimate`,
-    )
-
-    // Registers the foreign callback with the Rust side.
-    // This method is generated for each callback interface.
-    internal fun register(lib: UniffiLib) {
-        lib.uniffi_moonproof_ffi_fn_init_callback_vtable_dustfeeestimator(vtable)
-    }
-}
-
-/**
- * The ffiConverter which transforms the Callbacks in to handles to pass to Rust.
- *
- * @suppress
- */
-public object FfiConverterTypeDustFeeEstimator: FfiConverterCallbackInterface<DustFeeEstimator>()
-
-
-
-
-
-/**
- * Optional logger attached to the contract runtime's provider
- * bundle. Hosts implement this trait in their host language;
- * moonproof's runtime calls it from the deploy / call / submit
- * flows.
- */
-public interface LoggerProviderDelegate {
-    
-    fun `log`(`level`: LogLevel, `message`: kotlin.String)
-    
-    companion object
-}
-
-
-
-// Put the implementation in an object so we don't pollute the top-level namespace
-internal object uniffiCallbackInterfaceLoggerProviderDelegate {
-    internal object `log`: UniffiCallbackInterfaceLoggerProviderDelegateMethod0 {
-        override fun callback(`uniffiHandle`: Long,`level`: RustBuffer.ByValue,`message`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
-            val uniffiObj = FfiConverterTypeLoggerProviderDelegate.handleMap.get(uniffiHandle)
-            val makeCall = { ->
-                uniffiObj.`log`(
-                    FfiConverterTypeLogLevel.lift(`level`),
-                    FfiConverterString.lift(`message`),
-                )
-            }
-            val writeReturn = { _: Unit -> Unit }
-            uniffiTraitInterfaceCall(uniffiCallStatus, makeCall, writeReturn)
-        }
-    }
-
-    internal object uniffiFree: UniffiCallbackInterfaceFree {
-        override fun callback(handle: Long) {
-            FfiConverterTypeLoggerProviderDelegate.handleMap.remove(handle)
-        }
-    }
-
-    internal object uniffiClone: UniffiCallbackInterfaceClone {
-        override fun callback(handle: Long): Long {
-            return FfiConverterTypeLoggerProviderDelegate.handleMap.clone(handle)
-        }
-    }
-
-    internal var vtable = UniffiVTableCallbackInterfaceLoggerProviderDelegate.UniffiByValue(
-        uniffiFree,
-        uniffiClone,
-        `log`,
-    )
-
-    // Registers the foreign callback with the Rust side.
-    // This method is generated for each callback interface.
-    internal fun register(lib: UniffiLib) {
-        lib.uniffi_moonproof_ffi_fn_init_callback_vtable_loggerproviderdelegate(vtable)
-    }
-}
-
-/**
- * The ffiConverter which transforms the Callbacks in to handles to pass to Rust.
- *
- * @suppress
- */
-public object FfiConverterTypeLoggerProviderDelegate: FfiConverterCallbackInterface<LoggerProviderDelegate>()
-
-
-
-
-
-/**
- * Submits a finalized transaction to a Midnight node. The host
- * receives an opaque [`FinalizedTx`] handle (call `to_bytes()` to
- * inspect the wire form) and returns the chain-assigned
- * [`TransactionId`].
- */
-public interface MidnightProviderDelegate {
-    
-    suspend fun `submitTx`(`finalized`: FinalizedTx): TransactionId
-    
-    companion object
-}
-
-
-
-// Put the implementation in an object so we don't pollute the top-level namespace
-internal object uniffiCallbackInterfaceMidnightProviderDelegate {
-    internal object `submitTx`: UniffiCallbackInterfaceMidnightProviderDelegateMethod0 {
-        override fun callback(`uniffiHandle`: Long,`finalized`: Long,`uniffiFutureCallback`: UniffiForeignFutureCompleteRustBuffer,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,) {
-            val uniffiObj = FfiConverterTypeMidnightProviderDelegate.handleMap.get(uniffiHandle)
-            val makeCall = suspend { ->
-                uniffiObj.`submitTx`(
-                    FfiConverterTypeFinalizedTx.lift(`finalized`),
-                )
-            }
-            val uniffiHandleSuccess = { returnValue: TransactionId ->
-                val uniffiResult = UniffiForeignFutureResultRustBuffer.UniffiByValue(
-                    FfiConverterTypeTransactionId.lower(returnValue),
-                    UniffiRustCallStatus.ByValue()
-                )
-                uniffiResult.write()
-                uniffiFutureCallback.callback(uniffiCallbackData, uniffiResult)
-            }
-            val uniffiHandleError = { callStatus: UniffiRustCallStatus.ByValue ->
-                uniffiFutureCallback.callback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultRustBuffer.UniffiByValue(
-                        RustBuffer.ByValue(),
-                        callStatus,
-                    ),
-                )
-            }
-            uniffiTraitInterfaceCallAsyncWithError(
-                makeCall,
-                uniffiHandleSuccess,
-                uniffiHandleError,
-                { e: RuntimeException -> FfiConverterTypeRuntimeError.lower(e) },
-                uniffiOutDroppedCallback
-            )
-        }
-    }
-
-    internal object uniffiFree: UniffiCallbackInterfaceFree {
-        override fun callback(handle: Long) {
-            FfiConverterTypeMidnightProviderDelegate.handleMap.remove(handle)
-        }
-    }
-
-    internal object uniffiClone: UniffiCallbackInterfaceClone {
-        override fun callback(handle: Long): Long {
-            return FfiConverterTypeMidnightProviderDelegate.handleMap.clone(handle)
-        }
-    }
-
-    internal var vtable = UniffiVTableCallbackInterfaceMidnightProviderDelegate.UniffiByValue(
-        uniffiFree,
-        uniffiClone,
-        `submitTx`,
-    )
-
-    // Registers the foreign callback with the Rust side.
-    // This method is generated for each callback interface.
-    internal fun register(lib: UniffiLib) {
-        lib.uniffi_moonproof_ffi_fn_init_callback_vtable_midnightproviderdelegate(vtable)
-    }
-}
-
-/**
- * The ffiConverter which transforms the Callbacks in to handles to pass to Rust.
- *
- * @suppress
- */
-public object FfiConverterTypeMidnightProviderDelegate: FfiConverterCallbackInterface<MidnightProviderDelegate>()
-
-
-
-
-
-/**
- * Opt-in parallel-signing trait. Hosts that implement this commit to
- * safely handling concurrent `sign` calls — their per-key nonce
- * counter / keystream / hardware token must be thread-safe.
- *
- * **Why a separate trait, not a flag on `SigningProvider`?** RFC 0001
- * §"`Send + Sync` is load-bearing" is explicit: serial-by-default is
- * the safe baseline, and opting into parallelism must be a
- * trait-level affirmative act so a host can't accidentally upgrade
- * their existing serial implementation by changing one constructor
- * argument. The two traits are intentionally distinct types.
- *
- * `Send + Sync` is mandated by UniFFI's callback-interface codegen
- * and is doubly load-bearing here — without it, the parallel
- * dispatch in [`sign_payloads_parallel`] couldn't share the
- * `Arc<dyn ParallelSigningProvider>` across worker threads.
- */
-public interface ParallelSigningProvider {
-    
-    /**
-     * Sign `payload`. Implementations MUST be safe to call
-     * concurrently from multiple threads.
-     */
-    fun `sign`(`payload`: SecretBytes): kotlin.ByteArray
-    
-    companion object
-}
-
-
-
-// Put the implementation in an object so we don't pollute the top-level namespace
-internal object uniffiCallbackInterfaceParallelSigningProvider {
-    internal object `sign`: UniffiCallbackInterfaceParallelSigningProviderMethod0 {
-        override fun callback(`uniffiHandle`: Long,`payload`: Long,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,) {
-            val uniffiObj = FfiConverterTypeParallelSigningProvider.handleMap.get(uniffiHandle)
-            val makeCall = { ->
-                uniffiObj.`sign`(
-                    FfiConverterTypeSecretBytes.lift(`payload`),
-                )
-            }
-            val writeReturn = { value: kotlin.ByteArray -> uniffiOutReturn.setValue(FfiConverterByteArray.lower(value)) }
-            uniffiTraitInterfaceCallWithError(
-                uniffiCallStatus,
-                makeCall,
-                writeReturn,
-                { e: SigningException -> FfiConverterTypeSigningError.lower(e) }
-            )
-        }
-    }
-
-    internal object uniffiFree: UniffiCallbackInterfaceFree {
-        override fun callback(handle: Long) {
-            FfiConverterTypeParallelSigningProvider.handleMap.remove(handle)
-        }
-    }
-
-    internal object uniffiClone: UniffiCallbackInterfaceClone {
-        override fun callback(handle: Long): Long {
-            return FfiConverterTypeParallelSigningProvider.handleMap.clone(handle)
-        }
-    }
-
-    internal var vtable = UniffiVTableCallbackInterfaceParallelSigningProvider.UniffiByValue(
-        uniffiFree,
-        uniffiClone,
-        `sign`,
-    )
-
-    // Registers the foreign callback with the Rust side.
-    // This method is generated for each callback interface.
-    internal fun register(lib: UniffiLib) {
-        lib.uniffi_moonproof_ffi_fn_init_callback_vtable_parallelsigningprovider(vtable)
-    }
-}
-
-/**
- * The ffiConverter which transforms the Callbacks in to handles to pass to Rust.
- *
- * @suppress
- */
-public object FfiConverterTypeParallelSigningProvider: FfiConverterCallbackInterface<ParallelSigningProvider>()
-
-
-
-
-
-/**
- * Manages per-`PrivateStateId` state blobs and per-contract-address
- * signing keys. Mirrors TS `PrivateStateProviderDelegate`.
- */
-public interface PrivateStateProviderDelegate {
-    
-    suspend fun `setContractAddress`(`address`: ContractAddressBytes)
-    
-    suspend fun `set`(`privateStateId`: kotlin.String, `state`: kotlin.ByteArray)
-    
-    suspend fun `get`(`privateStateId`: kotlin.String): kotlin.ByteArray?
-    
-    suspend fun `remove`(`privateStateId`: kotlin.String)
-    
-    suspend fun `clear`()
-    
-    suspend fun `setSigningKey`(`address`: ContractAddressBytes, `signingKey`: SigningKeyBytes)
-    
-    suspend fun `getSigningKey`(`address`: ContractAddressBytes): SigningKeyBytes?
-    
-    suspend fun `removeSigningKey`(`address`: ContractAddressBytes)
-    
-    suspend fun `clearSigningKeys`()
-    
-    suspend fun `exportPrivateStates`(`options`: ExportPrivateStatesOptions): PrivateStateExport
-    
-    suspend fun `importPrivateStates`(`export`: PrivateStateExport, `options`: ImportPrivateStatesOptions): ImportPrivateStatesResult
-    
-    suspend fun `exportSigningKeys`(`options`: ExportPrivateStatesOptions): SigningKeyExport
-    
-    suspend fun `importSigningKeys`(`export`: SigningKeyExport, `options`: ImportPrivateStatesOptions): ImportPrivateStatesResult
-    
-    companion object
-}
-
-
-
-// Put the implementation in an object so we don't pollute the top-level namespace
-internal object uniffiCallbackInterfacePrivateStateProviderDelegate {
-    internal object `setContractAddress`: UniffiCallbackInterfacePrivateStateProviderDelegateMethod0 {
-        override fun callback(`uniffiHandle`: Long,`address`: RustBuffer.ByValue,`uniffiFutureCallback`: UniffiForeignFutureCompleteVoid,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,) {
-            val uniffiObj = FfiConverterTypePrivateStateProviderDelegate.handleMap.get(uniffiHandle)
-            val makeCall = suspend { ->
-                uniffiObj.`setContractAddress`(
-                    FfiConverterTypeContractAddressBytes.lift(`address`),
-                )
-            }
-            val uniffiHandleSuccess = { _: Unit ->
-                val uniffiResult = UniffiForeignFutureResultVoid.UniffiByValue(
-                    UniffiRustCallStatus.ByValue()
-                )
-                uniffiResult.write()
-                uniffiFutureCallback.callback(uniffiCallbackData, uniffiResult)
-            }
-            val uniffiHandleError = { callStatus: UniffiRustCallStatus.ByValue ->
-                uniffiFutureCallback.callback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultVoid.UniffiByValue(
-                        callStatus,
-                    ),
-                )
-            }
-            uniffiTraitInterfaceCallAsyncWithError(
-                makeCall,
-                uniffiHandleSuccess,
-                uniffiHandleError,
-                { e: RuntimeException -> FfiConverterTypeRuntimeError.lower(e) },
-                uniffiOutDroppedCallback
-            )
-        }
-    }
-    internal object `set`: UniffiCallbackInterfacePrivateStateProviderDelegateMethod1 {
-        override fun callback(`uniffiHandle`: Long,`privateStateId`: RustBuffer.ByValue,`state`: RustBuffer.ByValue,`uniffiFutureCallback`: UniffiForeignFutureCompleteVoid,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,) {
-            val uniffiObj = FfiConverterTypePrivateStateProviderDelegate.handleMap.get(uniffiHandle)
-            val makeCall = suspend { ->
-                uniffiObj.`set`(
-                    FfiConverterString.lift(`privateStateId`),
-                    FfiConverterByteArray.lift(`state`),
-                )
-            }
-            val uniffiHandleSuccess = { _: Unit ->
-                val uniffiResult = UniffiForeignFutureResultVoid.UniffiByValue(
-                    UniffiRustCallStatus.ByValue()
-                )
-                uniffiResult.write()
-                uniffiFutureCallback.callback(uniffiCallbackData, uniffiResult)
-            }
-            val uniffiHandleError = { callStatus: UniffiRustCallStatus.ByValue ->
-                uniffiFutureCallback.callback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultVoid.UniffiByValue(
-                        callStatus,
-                    ),
-                )
-            }
-            uniffiTraitInterfaceCallAsyncWithError(
-                makeCall,
-                uniffiHandleSuccess,
-                uniffiHandleError,
-                { e: RuntimeException -> FfiConverterTypeRuntimeError.lower(e) },
-                uniffiOutDroppedCallback
-            )
-        }
-    }
-    internal object `get`: UniffiCallbackInterfacePrivateStateProviderDelegateMethod2 {
-        override fun callback(`uniffiHandle`: Long,`privateStateId`: RustBuffer.ByValue,`uniffiFutureCallback`: UniffiForeignFutureCompleteRustBuffer,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,) {
-            val uniffiObj = FfiConverterTypePrivateStateProviderDelegate.handleMap.get(uniffiHandle)
-            val makeCall = suspend { ->
-                uniffiObj.`get`(
-                    FfiConverterString.lift(`privateStateId`),
-                )
-            }
-            val uniffiHandleSuccess = { returnValue: kotlin.ByteArray? ->
-                val uniffiResult = UniffiForeignFutureResultRustBuffer.UniffiByValue(
-                    FfiConverterOptionalByteArray.lower(returnValue),
-                    UniffiRustCallStatus.ByValue()
-                )
-                uniffiResult.write()
-                uniffiFutureCallback.callback(uniffiCallbackData, uniffiResult)
-            }
-            val uniffiHandleError = { callStatus: UniffiRustCallStatus.ByValue ->
-                uniffiFutureCallback.callback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultRustBuffer.UniffiByValue(
-                        RustBuffer.ByValue(),
-                        callStatus,
-                    ),
-                )
-            }
-            uniffiTraitInterfaceCallAsyncWithError(
-                makeCall,
-                uniffiHandleSuccess,
-                uniffiHandleError,
-                { e: RuntimeException -> FfiConverterTypeRuntimeError.lower(e) },
-                uniffiOutDroppedCallback
-            )
-        }
-    }
-    internal object `remove`: UniffiCallbackInterfacePrivateStateProviderDelegateMethod3 {
-        override fun callback(`uniffiHandle`: Long,`privateStateId`: RustBuffer.ByValue,`uniffiFutureCallback`: UniffiForeignFutureCompleteVoid,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,) {
-            val uniffiObj = FfiConverterTypePrivateStateProviderDelegate.handleMap.get(uniffiHandle)
-            val makeCall = suspend { ->
-                uniffiObj.`remove`(
-                    FfiConverterString.lift(`privateStateId`),
-                )
-            }
-            val uniffiHandleSuccess = { _: Unit ->
-                val uniffiResult = UniffiForeignFutureResultVoid.UniffiByValue(
-                    UniffiRustCallStatus.ByValue()
-                )
-                uniffiResult.write()
-                uniffiFutureCallback.callback(uniffiCallbackData, uniffiResult)
-            }
-            val uniffiHandleError = { callStatus: UniffiRustCallStatus.ByValue ->
-                uniffiFutureCallback.callback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultVoid.UniffiByValue(
-                        callStatus,
-                    ),
-                )
-            }
-            uniffiTraitInterfaceCallAsyncWithError(
-                makeCall,
-                uniffiHandleSuccess,
-                uniffiHandleError,
-                { e: RuntimeException -> FfiConverterTypeRuntimeError.lower(e) },
-                uniffiOutDroppedCallback
-            )
-        }
-    }
-    internal object `clear`: UniffiCallbackInterfacePrivateStateProviderDelegateMethod4 {
-        override fun callback(`uniffiHandle`: Long,`uniffiFutureCallback`: UniffiForeignFutureCompleteVoid,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,) {
-            val uniffiObj = FfiConverterTypePrivateStateProviderDelegate.handleMap.get(uniffiHandle)
-            val makeCall = suspend { ->
-                uniffiObj.`clear`(
-                )
-            }
-            val uniffiHandleSuccess = { _: Unit ->
-                val uniffiResult = UniffiForeignFutureResultVoid.UniffiByValue(
-                    UniffiRustCallStatus.ByValue()
-                )
-                uniffiResult.write()
-                uniffiFutureCallback.callback(uniffiCallbackData, uniffiResult)
-            }
-            val uniffiHandleError = { callStatus: UniffiRustCallStatus.ByValue ->
-                uniffiFutureCallback.callback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultVoid.UniffiByValue(
-                        callStatus,
-                    ),
-                )
-            }
-            uniffiTraitInterfaceCallAsyncWithError(
-                makeCall,
-                uniffiHandleSuccess,
-                uniffiHandleError,
-                { e: RuntimeException -> FfiConverterTypeRuntimeError.lower(e) },
-                uniffiOutDroppedCallback
-            )
-        }
-    }
-    internal object `setSigningKey`: UniffiCallbackInterfacePrivateStateProviderDelegateMethod5 {
-        override fun callback(`uniffiHandle`: Long,`address`: RustBuffer.ByValue,`signingKey`: RustBuffer.ByValue,`uniffiFutureCallback`: UniffiForeignFutureCompleteVoid,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,) {
-            val uniffiObj = FfiConverterTypePrivateStateProviderDelegate.handleMap.get(uniffiHandle)
-            val makeCall = suspend { ->
-                uniffiObj.`setSigningKey`(
-                    FfiConverterTypeContractAddressBytes.lift(`address`),
-                    FfiConverterTypeSigningKeyBytes.lift(`signingKey`),
-                )
-            }
-            val uniffiHandleSuccess = { _: Unit ->
-                val uniffiResult = UniffiForeignFutureResultVoid.UniffiByValue(
-                    UniffiRustCallStatus.ByValue()
-                )
-                uniffiResult.write()
-                uniffiFutureCallback.callback(uniffiCallbackData, uniffiResult)
-            }
-            val uniffiHandleError = { callStatus: UniffiRustCallStatus.ByValue ->
-                uniffiFutureCallback.callback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultVoid.UniffiByValue(
-                        callStatus,
-                    ),
-                )
-            }
-            uniffiTraitInterfaceCallAsyncWithError(
-                makeCall,
-                uniffiHandleSuccess,
-                uniffiHandleError,
-                { e: RuntimeException -> FfiConverterTypeRuntimeError.lower(e) },
-                uniffiOutDroppedCallback
-            )
-        }
-    }
-    internal object `getSigningKey`: UniffiCallbackInterfacePrivateStateProviderDelegateMethod6 {
-        override fun callback(`uniffiHandle`: Long,`address`: RustBuffer.ByValue,`uniffiFutureCallback`: UniffiForeignFutureCompleteRustBuffer,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,) {
-            val uniffiObj = FfiConverterTypePrivateStateProviderDelegate.handleMap.get(uniffiHandle)
-            val makeCall = suspend { ->
-                uniffiObj.`getSigningKey`(
-                    FfiConverterTypeContractAddressBytes.lift(`address`),
-                )
-            }
-            val uniffiHandleSuccess = { returnValue: SigningKeyBytes? ->
-                val uniffiResult = UniffiForeignFutureResultRustBuffer.UniffiByValue(
-                    FfiConverterOptionalTypeSigningKeyBytes.lower(returnValue),
-                    UniffiRustCallStatus.ByValue()
-                )
-                uniffiResult.write()
-                uniffiFutureCallback.callback(uniffiCallbackData, uniffiResult)
-            }
-            val uniffiHandleError = { callStatus: UniffiRustCallStatus.ByValue ->
-                uniffiFutureCallback.callback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultRustBuffer.UniffiByValue(
-                        RustBuffer.ByValue(),
-                        callStatus,
-                    ),
-                )
-            }
-            uniffiTraitInterfaceCallAsyncWithError(
-                makeCall,
-                uniffiHandleSuccess,
-                uniffiHandleError,
-                { e: RuntimeException -> FfiConverterTypeRuntimeError.lower(e) },
-                uniffiOutDroppedCallback
-            )
-        }
-    }
-    internal object `removeSigningKey`: UniffiCallbackInterfacePrivateStateProviderDelegateMethod7 {
-        override fun callback(`uniffiHandle`: Long,`address`: RustBuffer.ByValue,`uniffiFutureCallback`: UniffiForeignFutureCompleteVoid,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,) {
-            val uniffiObj = FfiConverterTypePrivateStateProviderDelegate.handleMap.get(uniffiHandle)
-            val makeCall = suspend { ->
-                uniffiObj.`removeSigningKey`(
-                    FfiConverterTypeContractAddressBytes.lift(`address`),
-                )
-            }
-            val uniffiHandleSuccess = { _: Unit ->
-                val uniffiResult = UniffiForeignFutureResultVoid.UniffiByValue(
-                    UniffiRustCallStatus.ByValue()
-                )
-                uniffiResult.write()
-                uniffiFutureCallback.callback(uniffiCallbackData, uniffiResult)
-            }
-            val uniffiHandleError = { callStatus: UniffiRustCallStatus.ByValue ->
-                uniffiFutureCallback.callback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultVoid.UniffiByValue(
-                        callStatus,
-                    ),
-                )
-            }
-            uniffiTraitInterfaceCallAsyncWithError(
-                makeCall,
-                uniffiHandleSuccess,
-                uniffiHandleError,
-                { e: RuntimeException -> FfiConverterTypeRuntimeError.lower(e) },
-                uniffiOutDroppedCallback
-            )
-        }
-    }
-    internal object `clearSigningKeys`: UniffiCallbackInterfacePrivateStateProviderDelegateMethod8 {
-        override fun callback(`uniffiHandle`: Long,`uniffiFutureCallback`: UniffiForeignFutureCompleteVoid,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,) {
-            val uniffiObj = FfiConverterTypePrivateStateProviderDelegate.handleMap.get(uniffiHandle)
-            val makeCall = suspend { ->
-                uniffiObj.`clearSigningKeys`(
-                )
-            }
-            val uniffiHandleSuccess = { _: Unit ->
-                val uniffiResult = UniffiForeignFutureResultVoid.UniffiByValue(
-                    UniffiRustCallStatus.ByValue()
-                )
-                uniffiResult.write()
-                uniffiFutureCallback.callback(uniffiCallbackData, uniffiResult)
-            }
-            val uniffiHandleError = { callStatus: UniffiRustCallStatus.ByValue ->
-                uniffiFutureCallback.callback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultVoid.UniffiByValue(
-                        callStatus,
-                    ),
-                )
-            }
-            uniffiTraitInterfaceCallAsyncWithError(
-                makeCall,
-                uniffiHandleSuccess,
-                uniffiHandleError,
-                { e: RuntimeException -> FfiConverterTypeRuntimeError.lower(e) },
-                uniffiOutDroppedCallback
-            )
-        }
-    }
-    internal object `exportPrivateStates`: UniffiCallbackInterfacePrivateStateProviderDelegateMethod9 {
-        override fun callback(`uniffiHandle`: Long,`options`: RustBuffer.ByValue,`uniffiFutureCallback`: UniffiForeignFutureCompleteRustBuffer,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,) {
-            val uniffiObj = FfiConverterTypePrivateStateProviderDelegate.handleMap.get(uniffiHandle)
-            val makeCall = suspend { ->
-                uniffiObj.`exportPrivateStates`(
-                    FfiConverterTypeExportPrivateStatesOptions.lift(`options`),
-                )
-            }
-            val uniffiHandleSuccess = { returnValue: PrivateStateExport ->
-                val uniffiResult = UniffiForeignFutureResultRustBuffer.UniffiByValue(
-                    FfiConverterTypePrivateStateExport.lower(returnValue),
-                    UniffiRustCallStatus.ByValue()
-                )
-                uniffiResult.write()
-                uniffiFutureCallback.callback(uniffiCallbackData, uniffiResult)
-            }
-            val uniffiHandleError = { callStatus: UniffiRustCallStatus.ByValue ->
-                uniffiFutureCallback.callback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultRustBuffer.UniffiByValue(
-                        RustBuffer.ByValue(),
-                        callStatus,
-                    ),
-                )
-            }
-            uniffiTraitInterfaceCallAsyncWithError(
-                makeCall,
-                uniffiHandleSuccess,
-                uniffiHandleError,
-                { e: RuntimeException -> FfiConverterTypeRuntimeError.lower(e) },
-                uniffiOutDroppedCallback
-            )
-        }
-    }
-    internal object `importPrivateStates`: UniffiCallbackInterfacePrivateStateProviderDelegateMethod10 {
-        override fun callback(`uniffiHandle`: Long,`export`: RustBuffer.ByValue,`options`: RustBuffer.ByValue,`uniffiFutureCallback`: UniffiForeignFutureCompleteRustBuffer,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,) {
-            val uniffiObj = FfiConverterTypePrivateStateProviderDelegate.handleMap.get(uniffiHandle)
-            val makeCall = suspend { ->
-                uniffiObj.`importPrivateStates`(
-                    FfiConverterTypePrivateStateExport.lift(`export`),
-                    FfiConverterTypeImportPrivateStatesOptions.lift(`options`),
-                )
-            }
-            val uniffiHandleSuccess = { returnValue: ImportPrivateStatesResult ->
-                val uniffiResult = UniffiForeignFutureResultRustBuffer.UniffiByValue(
-                    FfiConverterTypeImportPrivateStatesResult.lower(returnValue),
-                    UniffiRustCallStatus.ByValue()
-                )
-                uniffiResult.write()
-                uniffiFutureCallback.callback(uniffiCallbackData, uniffiResult)
-            }
-            val uniffiHandleError = { callStatus: UniffiRustCallStatus.ByValue ->
-                uniffiFutureCallback.callback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultRustBuffer.UniffiByValue(
-                        RustBuffer.ByValue(),
-                        callStatus,
-                    ),
-                )
-            }
-            uniffiTraitInterfaceCallAsyncWithError(
-                makeCall,
-                uniffiHandleSuccess,
-                uniffiHandleError,
-                { e: RuntimeException -> FfiConverterTypeRuntimeError.lower(e) },
-                uniffiOutDroppedCallback
-            )
-        }
-    }
-    internal object `exportSigningKeys`: UniffiCallbackInterfacePrivateStateProviderDelegateMethod11 {
-        override fun callback(`uniffiHandle`: Long,`options`: RustBuffer.ByValue,`uniffiFutureCallback`: UniffiForeignFutureCompleteRustBuffer,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,) {
-            val uniffiObj = FfiConverterTypePrivateStateProviderDelegate.handleMap.get(uniffiHandle)
-            val makeCall = suspend { ->
-                uniffiObj.`exportSigningKeys`(
-                    FfiConverterTypeExportPrivateStatesOptions.lift(`options`),
-                )
-            }
-            val uniffiHandleSuccess = { returnValue: SigningKeyExport ->
-                val uniffiResult = UniffiForeignFutureResultRustBuffer.UniffiByValue(
-                    FfiConverterTypeSigningKeyExport.lower(returnValue),
-                    UniffiRustCallStatus.ByValue()
-                )
-                uniffiResult.write()
-                uniffiFutureCallback.callback(uniffiCallbackData, uniffiResult)
-            }
-            val uniffiHandleError = { callStatus: UniffiRustCallStatus.ByValue ->
-                uniffiFutureCallback.callback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultRustBuffer.UniffiByValue(
-                        RustBuffer.ByValue(),
-                        callStatus,
-                    ),
-                )
-            }
-            uniffiTraitInterfaceCallAsyncWithError(
-                makeCall,
-                uniffiHandleSuccess,
-                uniffiHandleError,
-                { e: RuntimeException -> FfiConverterTypeRuntimeError.lower(e) },
-                uniffiOutDroppedCallback
-            )
-        }
-    }
-    internal object `importSigningKeys`: UniffiCallbackInterfacePrivateStateProviderDelegateMethod12 {
-        override fun callback(`uniffiHandle`: Long,`export`: RustBuffer.ByValue,`options`: RustBuffer.ByValue,`uniffiFutureCallback`: UniffiForeignFutureCompleteRustBuffer,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,) {
-            val uniffiObj = FfiConverterTypePrivateStateProviderDelegate.handleMap.get(uniffiHandle)
-            val makeCall = suspend { ->
-                uniffiObj.`importSigningKeys`(
-                    FfiConverterTypeSigningKeyExport.lift(`export`),
-                    FfiConverterTypeImportPrivateStatesOptions.lift(`options`),
-                )
-            }
-            val uniffiHandleSuccess = { returnValue: ImportPrivateStatesResult ->
-                val uniffiResult = UniffiForeignFutureResultRustBuffer.UniffiByValue(
-                    FfiConverterTypeImportPrivateStatesResult.lower(returnValue),
-                    UniffiRustCallStatus.ByValue()
-                )
-                uniffiResult.write()
-                uniffiFutureCallback.callback(uniffiCallbackData, uniffiResult)
-            }
-            val uniffiHandleError = { callStatus: UniffiRustCallStatus.ByValue ->
-                uniffiFutureCallback.callback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultRustBuffer.UniffiByValue(
-                        RustBuffer.ByValue(),
-                        callStatus,
-                    ),
-                )
-            }
-            uniffiTraitInterfaceCallAsyncWithError(
-                makeCall,
-                uniffiHandleSuccess,
-                uniffiHandleError,
-                { e: RuntimeException -> FfiConverterTypeRuntimeError.lower(e) },
-                uniffiOutDroppedCallback
-            )
-        }
-    }
-
-    internal object uniffiFree: UniffiCallbackInterfaceFree {
-        override fun callback(handle: Long) {
-            FfiConverterTypePrivateStateProviderDelegate.handleMap.remove(handle)
-        }
-    }
-
-    internal object uniffiClone: UniffiCallbackInterfaceClone {
-        override fun callback(handle: Long): Long {
-            return FfiConverterTypePrivateStateProviderDelegate.handleMap.clone(handle)
-        }
-    }
-
-    internal var vtable = UniffiVTableCallbackInterfacePrivateStateProviderDelegate.UniffiByValue(
-        uniffiFree,
-        uniffiClone,
-        `setContractAddress`,
-        `set`,
-        `get`,
-        `remove`,
-        `clear`,
-        `setSigningKey`,
-        `getSigningKey`,
-        `removeSigningKey`,
-        `clearSigningKeys`,
-        `exportPrivateStates`,
-        `importPrivateStates`,
-        `exportSigningKeys`,
-        `importSigningKeys`,
-    )
-
-    // Registers the foreign callback with the Rust side.
-    // This method is generated for each callback interface.
-    internal fun register(lib: UniffiLib) {
-        lib.uniffi_moonproof_ffi_fn_init_callback_vtable_privatestateproviderdelegate(vtable)
-    }
-}
-
-/**
- * The ffiConverter which transforms the Callbacks in to handles to pass to Rust.
- *
- * @suppress
- */
-public object FfiConverterTypePrivateStateProviderDelegate: FfiConverterCallbackInterface<PrivateStateProviderDelegate>()
-
-
-
-
-
-/**
- * Computes ZK proofs for an unproven transaction. The host receives an
- * opaque [`UnprovenTx`] handle (call `to_bytes()` to inspect the wire
- * form) and returns an opaque [`ProvenTx`] handle.
- */
-public interface ProofProviderDelegate {
-    
-    suspend fun `proveTx`(`unproven`: UnprovenTx, `config`: ProveTxConfig): ProvenTx
-    
-    companion object
-}
-
-
-
-// Put the implementation in an object so we don't pollute the top-level namespace
-internal object uniffiCallbackInterfaceProofProviderDelegate {
-    internal object `proveTx`: UniffiCallbackInterfaceProofProviderDelegateMethod0 {
-        override fun callback(`uniffiHandle`: Long,`unproven`: Long,`config`: RustBuffer.ByValue,`uniffiFutureCallback`: UniffiForeignFutureCompleteU64,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,) {
-            val uniffiObj = FfiConverterTypeProofProviderDelegate.handleMap.get(uniffiHandle)
-            val makeCall = suspend { ->
-                uniffiObj.`proveTx`(
-                    FfiConverterTypeUnprovenTx.lift(`unproven`),
-                    FfiConverterTypeProveTxConfig.lift(`config`),
-                )
-            }
-            val uniffiHandleSuccess = { returnValue: ProvenTx ->
-                val uniffiResult = UniffiForeignFutureResultU64.UniffiByValue(
-                    FfiConverterTypeProvenTx.lower(returnValue),
-                    UniffiRustCallStatus.ByValue()
-                )
-                uniffiResult.write()
-                uniffiFutureCallback.callback(uniffiCallbackData, uniffiResult)
-            }
-            val uniffiHandleError = { callStatus: UniffiRustCallStatus.ByValue ->
-                uniffiFutureCallback.callback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultU64.UniffiByValue(
-                        0.toLong(),
-                        callStatus,
-                    ),
-                )
-            }
-            uniffiTraitInterfaceCallAsyncWithError(
-                makeCall,
-                uniffiHandleSuccess,
-                uniffiHandleError,
-                { e: RuntimeException -> FfiConverterTypeRuntimeError.lower(e) },
-                uniffiOutDroppedCallback
-            )
-        }
-    }
-
-    internal object uniffiFree: UniffiCallbackInterfaceFree {
-        override fun callback(handle: Long) {
-            FfiConverterTypeProofProviderDelegate.handleMap.remove(handle)
-        }
-    }
-
-    internal object uniffiClone: UniffiCallbackInterfaceClone {
-        override fun callback(handle: Long): Long {
-            return FfiConverterTypeProofProviderDelegate.handleMap.clone(handle)
-        }
-    }
-
-    internal var vtable = UniffiVTableCallbackInterfaceProofProviderDelegate.UniffiByValue(
-        uniffiFree,
-        uniffiClone,
-        `proveTx`,
-    )
-
-    // Registers the foreign callback with the Rust side.
-    // This method is generated for each callback interface.
-    internal fun register(lib: UniffiLib) {
-        lib.uniffi_moonproof_ffi_fn_init_callback_vtable_proofproviderdelegate(vtable)
-    }
-}
-
-/**
- * The ffiConverter which transforms the Callbacks in to handles to pass to Rust.
- *
- * @suppress
- */
-public object FfiConverterTypeProofProviderDelegate: FfiConverterCallbackInterface<ProofProviderDelegate>()
-
-
-
-
-
-/**
- * Read-only chain queries + contract-event watch helpers. Hosts that
- * don't need a custom impl can use the built-in
- * [`crate::indexer::IndexerClient`] wrapped via
- * [`indexer_public_data_provider`].
- */
-public interface PublicDataProviderDelegate {
-    
-    suspend fun `queryContractState`(`address`: ContractAddressBytes, `at`: ContractStateQueryAt?): ContractStateBytes?
-    
-    suspend fun `queryZswapAndContractState`(`address`: ContractAddressBytes, `at`: ContractStateQueryAt?): ZSwapAndContractState?
-    
-    suspend fun `queryDeployContractState`(`address`: ContractAddressBytes): ContractStateBytes?
-    
-    suspend fun `queryUnshieldedBalances`(`address`: ContractAddressBytes, `at`: ContractStateQueryAt?): List<UnshieldedBalance>?
-    
-    suspend fun `watchForDeployTxData`(`address`: ContractAddressBytes): FinalizedTxData
-    
-    suspend fun `watchForTxData`(`txId`: TransactionId): FinalizedTxData
-    
-    suspend fun `watchForContractState`(`address`: ContractAddressBytes): ContractStateBytes
-    
-    suspend fun `watchForUnshieldedBalances`(`address`: ContractAddressBytes): List<UnshieldedBalance>
-    
-    companion object
-}
-
-
-
-// Put the implementation in an object so we don't pollute the top-level namespace
-internal object uniffiCallbackInterfacePublicDataProviderDelegate {
-    internal object `queryContractState`: UniffiCallbackInterfacePublicDataProviderDelegateMethod0 {
-        override fun callback(`uniffiHandle`: Long,`address`: RustBuffer.ByValue,`at`: RustBuffer.ByValue,`uniffiFutureCallback`: UniffiForeignFutureCompleteRustBuffer,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,) {
-            val uniffiObj = FfiConverterTypePublicDataProviderDelegate.handleMap.get(uniffiHandle)
-            val makeCall = suspend { ->
-                uniffiObj.`queryContractState`(
-                    FfiConverterTypeContractAddressBytes.lift(`address`),
-                    FfiConverterOptionalTypeContractStateQueryAt.lift(`at`),
-                )
-            }
-            val uniffiHandleSuccess = { returnValue: ContractStateBytes? ->
-                val uniffiResult = UniffiForeignFutureResultRustBuffer.UniffiByValue(
-                    FfiConverterOptionalTypeContractStateBytes.lower(returnValue),
-                    UniffiRustCallStatus.ByValue()
-                )
-                uniffiResult.write()
-                uniffiFutureCallback.callback(uniffiCallbackData, uniffiResult)
-            }
-            val uniffiHandleError = { callStatus: UniffiRustCallStatus.ByValue ->
-                uniffiFutureCallback.callback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultRustBuffer.UniffiByValue(
-                        RustBuffer.ByValue(),
-                        callStatus,
-                    ),
-                )
-            }
-            uniffiTraitInterfaceCallAsyncWithError(
-                makeCall,
-                uniffiHandleSuccess,
-                uniffiHandleError,
-                { e: RuntimeException -> FfiConverterTypeRuntimeError.lower(e) },
-                uniffiOutDroppedCallback
-            )
-        }
-    }
-    internal object `queryZswapAndContractState`: UniffiCallbackInterfacePublicDataProviderDelegateMethod1 {
-        override fun callback(`uniffiHandle`: Long,`address`: RustBuffer.ByValue,`at`: RustBuffer.ByValue,`uniffiFutureCallback`: UniffiForeignFutureCompleteRustBuffer,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,) {
-            val uniffiObj = FfiConverterTypePublicDataProviderDelegate.handleMap.get(uniffiHandle)
-            val makeCall = suspend { ->
-                uniffiObj.`queryZswapAndContractState`(
-                    FfiConverterTypeContractAddressBytes.lift(`address`),
-                    FfiConverterOptionalTypeContractStateQueryAt.lift(`at`),
-                )
-            }
-            val uniffiHandleSuccess = { returnValue: ZSwapAndContractState? ->
-                val uniffiResult = UniffiForeignFutureResultRustBuffer.UniffiByValue(
-                    FfiConverterOptionalTypeZSwapAndContractState.lower(returnValue),
-                    UniffiRustCallStatus.ByValue()
-                )
-                uniffiResult.write()
-                uniffiFutureCallback.callback(uniffiCallbackData, uniffiResult)
-            }
-            val uniffiHandleError = { callStatus: UniffiRustCallStatus.ByValue ->
-                uniffiFutureCallback.callback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultRustBuffer.UniffiByValue(
-                        RustBuffer.ByValue(),
-                        callStatus,
-                    ),
-                )
-            }
-            uniffiTraitInterfaceCallAsyncWithError(
-                makeCall,
-                uniffiHandleSuccess,
-                uniffiHandleError,
-                { e: RuntimeException -> FfiConverterTypeRuntimeError.lower(e) },
-                uniffiOutDroppedCallback
-            )
-        }
-    }
-    internal object `queryDeployContractState`: UniffiCallbackInterfacePublicDataProviderDelegateMethod2 {
-        override fun callback(`uniffiHandle`: Long,`address`: RustBuffer.ByValue,`uniffiFutureCallback`: UniffiForeignFutureCompleteRustBuffer,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,) {
-            val uniffiObj = FfiConverterTypePublicDataProviderDelegate.handleMap.get(uniffiHandle)
-            val makeCall = suspend { ->
-                uniffiObj.`queryDeployContractState`(
-                    FfiConverterTypeContractAddressBytes.lift(`address`),
-                )
-            }
-            val uniffiHandleSuccess = { returnValue: ContractStateBytes? ->
-                val uniffiResult = UniffiForeignFutureResultRustBuffer.UniffiByValue(
-                    FfiConverterOptionalTypeContractStateBytes.lower(returnValue),
-                    UniffiRustCallStatus.ByValue()
-                )
-                uniffiResult.write()
-                uniffiFutureCallback.callback(uniffiCallbackData, uniffiResult)
-            }
-            val uniffiHandleError = { callStatus: UniffiRustCallStatus.ByValue ->
-                uniffiFutureCallback.callback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultRustBuffer.UniffiByValue(
-                        RustBuffer.ByValue(),
-                        callStatus,
-                    ),
-                )
-            }
-            uniffiTraitInterfaceCallAsyncWithError(
-                makeCall,
-                uniffiHandleSuccess,
-                uniffiHandleError,
-                { e: RuntimeException -> FfiConverterTypeRuntimeError.lower(e) },
-                uniffiOutDroppedCallback
-            )
-        }
-    }
-    internal object `queryUnshieldedBalances`: UniffiCallbackInterfacePublicDataProviderDelegateMethod3 {
-        override fun callback(`uniffiHandle`: Long,`address`: RustBuffer.ByValue,`at`: RustBuffer.ByValue,`uniffiFutureCallback`: UniffiForeignFutureCompleteRustBuffer,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,) {
-            val uniffiObj = FfiConverterTypePublicDataProviderDelegate.handleMap.get(uniffiHandle)
-            val makeCall = suspend { ->
-                uniffiObj.`queryUnshieldedBalances`(
-                    FfiConverterTypeContractAddressBytes.lift(`address`),
-                    FfiConverterOptionalTypeContractStateQueryAt.lift(`at`),
-                )
-            }
-            val uniffiHandleSuccess = { returnValue: List<UnshieldedBalance>? ->
-                val uniffiResult = UniffiForeignFutureResultRustBuffer.UniffiByValue(
-                    FfiConverterOptionalSequenceTypeUnshieldedBalance.lower(returnValue),
-                    UniffiRustCallStatus.ByValue()
-                )
-                uniffiResult.write()
-                uniffiFutureCallback.callback(uniffiCallbackData, uniffiResult)
-            }
-            val uniffiHandleError = { callStatus: UniffiRustCallStatus.ByValue ->
-                uniffiFutureCallback.callback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultRustBuffer.UniffiByValue(
-                        RustBuffer.ByValue(),
-                        callStatus,
-                    ),
-                )
-            }
-            uniffiTraitInterfaceCallAsyncWithError(
-                makeCall,
-                uniffiHandleSuccess,
-                uniffiHandleError,
-                { e: RuntimeException -> FfiConverterTypeRuntimeError.lower(e) },
-                uniffiOutDroppedCallback
-            )
-        }
-    }
-    internal object `watchForDeployTxData`: UniffiCallbackInterfacePublicDataProviderDelegateMethod4 {
-        override fun callback(`uniffiHandle`: Long,`address`: RustBuffer.ByValue,`uniffiFutureCallback`: UniffiForeignFutureCompleteRustBuffer,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,) {
-            val uniffiObj = FfiConverterTypePublicDataProviderDelegate.handleMap.get(uniffiHandle)
-            val makeCall = suspend { ->
-                uniffiObj.`watchForDeployTxData`(
-                    FfiConverterTypeContractAddressBytes.lift(`address`),
-                )
-            }
-            val uniffiHandleSuccess = { returnValue: FinalizedTxData ->
-                val uniffiResult = UniffiForeignFutureResultRustBuffer.UniffiByValue(
-                    FfiConverterTypeFinalizedTxData.lower(returnValue),
-                    UniffiRustCallStatus.ByValue()
-                )
-                uniffiResult.write()
-                uniffiFutureCallback.callback(uniffiCallbackData, uniffiResult)
-            }
-            val uniffiHandleError = { callStatus: UniffiRustCallStatus.ByValue ->
-                uniffiFutureCallback.callback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultRustBuffer.UniffiByValue(
-                        RustBuffer.ByValue(),
-                        callStatus,
-                    ),
-                )
-            }
-            uniffiTraitInterfaceCallAsyncWithError(
-                makeCall,
-                uniffiHandleSuccess,
-                uniffiHandleError,
-                { e: RuntimeException -> FfiConverterTypeRuntimeError.lower(e) },
-                uniffiOutDroppedCallback
-            )
-        }
-    }
-    internal object `watchForTxData`: UniffiCallbackInterfacePublicDataProviderDelegateMethod5 {
-        override fun callback(`uniffiHandle`: Long,`txId`: RustBuffer.ByValue,`uniffiFutureCallback`: UniffiForeignFutureCompleteRustBuffer,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,) {
-            val uniffiObj = FfiConverterTypePublicDataProviderDelegate.handleMap.get(uniffiHandle)
-            val makeCall = suspend { ->
-                uniffiObj.`watchForTxData`(
-                    FfiConverterTypeTransactionId.lift(`txId`),
-                )
-            }
-            val uniffiHandleSuccess = { returnValue: FinalizedTxData ->
-                val uniffiResult = UniffiForeignFutureResultRustBuffer.UniffiByValue(
-                    FfiConverterTypeFinalizedTxData.lower(returnValue),
-                    UniffiRustCallStatus.ByValue()
-                )
-                uniffiResult.write()
-                uniffiFutureCallback.callback(uniffiCallbackData, uniffiResult)
-            }
-            val uniffiHandleError = { callStatus: UniffiRustCallStatus.ByValue ->
-                uniffiFutureCallback.callback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultRustBuffer.UniffiByValue(
-                        RustBuffer.ByValue(),
-                        callStatus,
-                    ),
-                )
-            }
-            uniffiTraitInterfaceCallAsyncWithError(
-                makeCall,
-                uniffiHandleSuccess,
-                uniffiHandleError,
-                { e: RuntimeException -> FfiConverterTypeRuntimeError.lower(e) },
-                uniffiOutDroppedCallback
-            )
-        }
-    }
-    internal object `watchForContractState`: UniffiCallbackInterfacePublicDataProviderDelegateMethod6 {
-        override fun callback(`uniffiHandle`: Long,`address`: RustBuffer.ByValue,`uniffiFutureCallback`: UniffiForeignFutureCompleteRustBuffer,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,) {
-            val uniffiObj = FfiConverterTypePublicDataProviderDelegate.handleMap.get(uniffiHandle)
-            val makeCall = suspend { ->
-                uniffiObj.`watchForContractState`(
-                    FfiConverterTypeContractAddressBytes.lift(`address`),
-                )
-            }
-            val uniffiHandleSuccess = { returnValue: ContractStateBytes ->
-                val uniffiResult = UniffiForeignFutureResultRustBuffer.UniffiByValue(
-                    FfiConverterTypeContractStateBytes.lower(returnValue),
-                    UniffiRustCallStatus.ByValue()
-                )
-                uniffiResult.write()
-                uniffiFutureCallback.callback(uniffiCallbackData, uniffiResult)
-            }
-            val uniffiHandleError = { callStatus: UniffiRustCallStatus.ByValue ->
-                uniffiFutureCallback.callback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultRustBuffer.UniffiByValue(
-                        RustBuffer.ByValue(),
-                        callStatus,
-                    ),
-                )
-            }
-            uniffiTraitInterfaceCallAsyncWithError(
-                makeCall,
-                uniffiHandleSuccess,
-                uniffiHandleError,
-                { e: RuntimeException -> FfiConverterTypeRuntimeError.lower(e) },
-                uniffiOutDroppedCallback
-            )
-        }
-    }
-    internal object `watchForUnshieldedBalances`: UniffiCallbackInterfacePublicDataProviderDelegateMethod7 {
-        override fun callback(`uniffiHandle`: Long,`address`: RustBuffer.ByValue,`uniffiFutureCallback`: UniffiForeignFutureCompleteRustBuffer,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,) {
-            val uniffiObj = FfiConverterTypePublicDataProviderDelegate.handleMap.get(uniffiHandle)
-            val makeCall = suspend { ->
-                uniffiObj.`watchForUnshieldedBalances`(
-                    FfiConverterTypeContractAddressBytes.lift(`address`),
-                )
-            }
-            val uniffiHandleSuccess = { returnValue: List<UnshieldedBalance> ->
-                val uniffiResult = UniffiForeignFutureResultRustBuffer.UniffiByValue(
-                    FfiConverterSequenceTypeUnshieldedBalance.lower(returnValue),
-                    UniffiRustCallStatus.ByValue()
-                )
-                uniffiResult.write()
-                uniffiFutureCallback.callback(uniffiCallbackData, uniffiResult)
-            }
-            val uniffiHandleError = { callStatus: UniffiRustCallStatus.ByValue ->
-                uniffiFutureCallback.callback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultRustBuffer.UniffiByValue(
-                        RustBuffer.ByValue(),
-                        callStatus,
-                    ),
-                )
-            }
-            uniffiTraitInterfaceCallAsyncWithError(
-                makeCall,
-                uniffiHandleSuccess,
-                uniffiHandleError,
-                { e: RuntimeException -> FfiConverterTypeRuntimeError.lower(e) },
-                uniffiOutDroppedCallback
-            )
-        }
-    }
-
-    internal object uniffiFree: UniffiCallbackInterfaceFree {
-        override fun callback(handle: Long) {
-            FfiConverterTypePublicDataProviderDelegate.handleMap.remove(handle)
-        }
-    }
-
-    internal object uniffiClone: UniffiCallbackInterfaceClone {
-        override fun callback(handle: Long): Long {
-            return FfiConverterTypePublicDataProviderDelegate.handleMap.clone(handle)
-        }
-    }
-
-    internal var vtable = UniffiVTableCallbackInterfacePublicDataProviderDelegate.UniffiByValue(
-        uniffiFree,
-        uniffiClone,
-        `queryContractState`,
-        `queryZswapAndContractState`,
-        `queryDeployContractState`,
-        `queryUnshieldedBalances`,
-        `watchForDeployTxData`,
-        `watchForTxData`,
-        `watchForContractState`,
-        `watchForUnshieldedBalances`,
-    )
-
-    // Registers the foreign callback with the Rust side.
-    // This method is generated for each callback interface.
-    internal fun register(lib: UniffiLib) {
-        lib.uniffi_moonproof_ffi_fn_init_callback_vtable_publicdataproviderdelegate(vtable)
-    }
-}
-
-/**
- * The ffiConverter which transforms the Callbacks in to handles to pass to Rust.
- *
- * @suppress
- */
-public object FfiConverterTypePublicDataProviderDelegate: FfiConverterCallbackInterface<PublicDataProviderDelegate>()
-
-
-
-
-
-/**
- * Host-implemented signing trait.
- *
- * `Send + Sync` is **load-bearing** per RFC 0001 §"Schnorr nonce-reuse
- * defense" — the proc-macro callback-interface codegen requires the
- * bound and there is no opt-out.
- */
-public interface SigningProvider {
-    
-    /**
-     * Sign `payload` and return the signature. The payload is delivered
-     * as an opaque `SecretBytes` handle; hosts call `.expose()` to read
-     * the bytes for the duration of the signing call only.
-     */
-    fun `sign`(`payload`: SecretBytes): kotlin.ByteArray
-    
-    companion object
-}
-
-
-
-// Put the implementation in an object so we don't pollute the top-level namespace
-internal object uniffiCallbackInterfaceSigningProvider {
-    internal object `sign`: UniffiCallbackInterfaceSigningProviderMethod0 {
-        override fun callback(`uniffiHandle`: Long,`payload`: Long,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,) {
-            val uniffiObj = FfiConverterTypeSigningProvider.handleMap.get(uniffiHandle)
-            val makeCall = { ->
-                uniffiObj.`sign`(
-                    FfiConverterTypeSecretBytes.lift(`payload`),
-                )
-            }
-            val writeReturn = { value: kotlin.ByteArray -> uniffiOutReturn.setValue(FfiConverterByteArray.lower(value)) }
-            uniffiTraitInterfaceCallWithError(
-                uniffiCallStatus,
-                makeCall,
-                writeReturn,
-                { e: SigningException -> FfiConverterTypeSigningError.lower(e) }
-            )
-        }
-    }
-
-    internal object uniffiFree: UniffiCallbackInterfaceFree {
-        override fun callback(handle: Long) {
-            FfiConverterTypeSigningProvider.handleMap.remove(handle)
-        }
-    }
-
-    internal object uniffiClone: UniffiCallbackInterfaceClone {
-        override fun callback(handle: Long): Long {
-            return FfiConverterTypeSigningProvider.handleMap.clone(handle)
-        }
-    }
-
-    internal var vtable = UniffiVTableCallbackInterfaceSigningProvider.UniffiByValue(
-        uniffiFree,
-        uniffiClone,
-        `sign`,
-    )
-
-    // Registers the foreign callback with the Rust side.
-    // This method is generated for each callback interface.
-    internal fun register(lib: UniffiLib) {
-        lib.uniffi_moonproof_ffi_fn_init_callback_vtable_signingprovider(vtable)
-    }
-}
-
-/**
- * The ffiConverter which transforms the Callbacks in to handles to pass to Rust.
- *
- * @suppress
- */
-public object FfiConverterTypeSigningProvider: FfiConverterCallbackInterface<SigningProvider>()
-
-
-
-
-
-/**
- * Balances a proven, not-yet-sealed transaction (attaches dust /
- * zswap fee coins) and exposes the caller's Zswap public keys. The
- * host receives an opaque [`ProvenTx`] handle and returns an opaque
- * [`FinalizedTx`] handle.
- */
-public interface WalletProviderDelegate {
-    
-    suspend fun `balanceTx`(`proven`: ProvenTx, `ttlMs`: kotlin.Long?): FinalizedTx
-    
-    suspend fun `coinPublicKey`(): CoinPublicKey
-    
-    suspend fun `encryptionPublicKey`(): EncPublicKey
-    
-    companion object
-}
-
-
-
-// Put the implementation in an object so we don't pollute the top-level namespace
-internal object uniffiCallbackInterfaceWalletProviderDelegate {
-    internal object `balanceTx`: UniffiCallbackInterfaceWalletProviderDelegateMethod0 {
-        override fun callback(`uniffiHandle`: Long,`proven`: Long,`ttlMs`: RustBuffer.ByValue,`uniffiFutureCallback`: UniffiForeignFutureCompleteU64,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,) {
-            val uniffiObj = FfiConverterTypeWalletProviderDelegate.handleMap.get(uniffiHandle)
-            val makeCall = suspend { ->
-                uniffiObj.`balanceTx`(
-                    FfiConverterTypeProvenTx.lift(`proven`),
-                    FfiConverterOptionalLong.lift(`ttlMs`),
-                )
-            }
-            val uniffiHandleSuccess = { returnValue: FinalizedTx ->
-                val uniffiResult = UniffiForeignFutureResultU64.UniffiByValue(
-                    FfiConverterTypeFinalizedTx.lower(returnValue),
-                    UniffiRustCallStatus.ByValue()
-                )
-                uniffiResult.write()
-                uniffiFutureCallback.callback(uniffiCallbackData, uniffiResult)
-            }
-            val uniffiHandleError = { callStatus: UniffiRustCallStatus.ByValue ->
-                uniffiFutureCallback.callback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultU64.UniffiByValue(
-                        0.toLong(),
-                        callStatus,
-                    ),
-                )
-            }
-            uniffiTraitInterfaceCallAsyncWithError(
-                makeCall,
-                uniffiHandleSuccess,
-                uniffiHandleError,
-                { e: RuntimeException -> FfiConverterTypeRuntimeError.lower(e) },
-                uniffiOutDroppedCallback
-            )
-        }
-    }
-    internal object `coinPublicKey`: UniffiCallbackInterfaceWalletProviderDelegateMethod1 {
-        override fun callback(`uniffiHandle`: Long,`uniffiFutureCallback`: UniffiForeignFutureCompleteRustBuffer,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,) {
-            val uniffiObj = FfiConverterTypeWalletProviderDelegate.handleMap.get(uniffiHandle)
-            val makeCall = suspend { ->
-                uniffiObj.`coinPublicKey`(
-                )
-            }
-            val uniffiHandleSuccess = { returnValue: CoinPublicKey ->
-                val uniffiResult = UniffiForeignFutureResultRustBuffer.UniffiByValue(
-                    FfiConverterTypeCoinPublicKey.lower(returnValue),
-                    UniffiRustCallStatus.ByValue()
-                )
-                uniffiResult.write()
-                uniffiFutureCallback.callback(uniffiCallbackData, uniffiResult)
-            }
-            val uniffiHandleError = { callStatus: UniffiRustCallStatus.ByValue ->
-                uniffiFutureCallback.callback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultRustBuffer.UniffiByValue(
-                        RustBuffer.ByValue(),
-                        callStatus,
-                    ),
-                )
-            }
-            uniffiTraitInterfaceCallAsyncWithError(
-                makeCall,
-                uniffiHandleSuccess,
-                uniffiHandleError,
-                { e: RuntimeException -> FfiConverterTypeRuntimeError.lower(e) },
-                uniffiOutDroppedCallback
-            )
-        }
-    }
-    internal object `encryptionPublicKey`: UniffiCallbackInterfaceWalletProviderDelegateMethod2 {
-        override fun callback(`uniffiHandle`: Long,`uniffiFutureCallback`: UniffiForeignFutureCompleteRustBuffer,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,) {
-            val uniffiObj = FfiConverterTypeWalletProviderDelegate.handleMap.get(uniffiHandle)
-            val makeCall = suspend { ->
-                uniffiObj.`encryptionPublicKey`(
-                )
-            }
-            val uniffiHandleSuccess = { returnValue: EncPublicKey ->
-                val uniffiResult = UniffiForeignFutureResultRustBuffer.UniffiByValue(
-                    FfiConverterTypeEncPublicKey.lower(returnValue),
-                    UniffiRustCallStatus.ByValue()
-                )
-                uniffiResult.write()
-                uniffiFutureCallback.callback(uniffiCallbackData, uniffiResult)
-            }
-            val uniffiHandleError = { callStatus: UniffiRustCallStatus.ByValue ->
-                uniffiFutureCallback.callback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultRustBuffer.UniffiByValue(
-                        RustBuffer.ByValue(),
-                        callStatus,
-                    ),
-                )
-            }
-            uniffiTraitInterfaceCallAsyncWithError(
-                makeCall,
-                uniffiHandleSuccess,
-                uniffiHandleError,
-                { e: RuntimeException -> FfiConverterTypeRuntimeError.lower(e) },
-                uniffiOutDroppedCallback
-            )
-        }
-    }
-
-    internal object uniffiFree: UniffiCallbackInterfaceFree {
-        override fun callback(handle: Long) {
-            FfiConverterTypeWalletProviderDelegate.handleMap.remove(handle)
-        }
-    }
-
-    internal object uniffiClone: UniffiCallbackInterfaceClone {
-        override fun callback(handle: Long): Long {
-            return FfiConverterTypeWalletProviderDelegate.handleMap.clone(handle)
-        }
-    }
-
-    internal var vtable = UniffiVTableCallbackInterfaceWalletProviderDelegate.UniffiByValue(
-        uniffiFree,
-        uniffiClone,
-        `balanceTx`,
-        `coinPublicKey`,
-        `encryptionPublicKey`,
-    )
-
-    // Registers the foreign callback with the Rust side.
-    // This method is generated for each callback interface.
-    internal fun register(lib: UniffiLib) {
-        lib.uniffi_moonproof_ffi_fn_init_callback_vtable_walletproviderdelegate(vtable)
-    }
-}
-
-/**
- * The ffiConverter which transforms the Callbacks in to handles to pass to Rust.
- *
- * @suppress
- */
-public object FfiConverterTypeWalletProviderDelegate: FfiConverterCallbackInterface<WalletProviderDelegate>()
-
-
-
-
-
-/**
- * Retrieves the ZK artifacts (`zkir`, prover key, verifier key) for
- * a given circuit id. Hosts implement against any storage they
- * like (filesystem, embedded resources, HTTP, etc.).
- */
-public interface ZkConfigProviderDelegate {
-    
-    suspend fun `getZkir`(`circuitId`: CircuitId): Zkir
-    
-    suspend fun `getProverKey`(`circuitId`: CircuitId): ProverKey
-    
-    suspend fun `getVerifierKey`(`circuitId`: CircuitId): VerifierKey
-    
-    suspend fun `get`(`circuitId`: CircuitId): ZkConfig
-    
-    companion object
-}
-
-
-
-// Put the implementation in an object so we don't pollute the top-level namespace
-internal object uniffiCallbackInterfaceZkConfigProviderDelegate {
-    internal object `getZkir`: UniffiCallbackInterfaceZkConfigProviderDelegateMethod0 {
-        override fun callback(`uniffiHandle`: Long,`circuitId`: RustBuffer.ByValue,`uniffiFutureCallback`: UniffiForeignFutureCompleteRustBuffer,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,) {
-            val uniffiObj = FfiConverterTypeZkConfigProviderDelegate.handleMap.get(uniffiHandle)
-            val makeCall = suspend { ->
-                uniffiObj.`getZkir`(
-                    FfiConverterTypeCircuitId.lift(`circuitId`),
-                )
-            }
-            val uniffiHandleSuccess = { returnValue: Zkir ->
-                val uniffiResult = UniffiForeignFutureResultRustBuffer.UniffiByValue(
-                    FfiConverterTypeZkir.lower(returnValue),
-                    UniffiRustCallStatus.ByValue()
-                )
-                uniffiResult.write()
-                uniffiFutureCallback.callback(uniffiCallbackData, uniffiResult)
-            }
-            val uniffiHandleError = { callStatus: UniffiRustCallStatus.ByValue ->
-                uniffiFutureCallback.callback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultRustBuffer.UniffiByValue(
-                        RustBuffer.ByValue(),
-                        callStatus,
-                    ),
-                )
-            }
-            uniffiTraitInterfaceCallAsyncWithError(
-                makeCall,
-                uniffiHandleSuccess,
-                uniffiHandleError,
-                { e: RuntimeException -> FfiConverterTypeRuntimeError.lower(e) },
-                uniffiOutDroppedCallback
-            )
-        }
-    }
-    internal object `getProverKey`: UniffiCallbackInterfaceZkConfigProviderDelegateMethod1 {
-        override fun callback(`uniffiHandle`: Long,`circuitId`: RustBuffer.ByValue,`uniffiFutureCallback`: UniffiForeignFutureCompleteRustBuffer,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,) {
-            val uniffiObj = FfiConverterTypeZkConfigProviderDelegate.handleMap.get(uniffiHandle)
-            val makeCall = suspend { ->
-                uniffiObj.`getProverKey`(
-                    FfiConverterTypeCircuitId.lift(`circuitId`),
-                )
-            }
-            val uniffiHandleSuccess = { returnValue: ProverKey ->
-                val uniffiResult = UniffiForeignFutureResultRustBuffer.UniffiByValue(
-                    FfiConverterTypeProverKey.lower(returnValue),
-                    UniffiRustCallStatus.ByValue()
-                )
-                uniffiResult.write()
-                uniffiFutureCallback.callback(uniffiCallbackData, uniffiResult)
-            }
-            val uniffiHandleError = { callStatus: UniffiRustCallStatus.ByValue ->
-                uniffiFutureCallback.callback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultRustBuffer.UniffiByValue(
-                        RustBuffer.ByValue(),
-                        callStatus,
-                    ),
-                )
-            }
-            uniffiTraitInterfaceCallAsyncWithError(
-                makeCall,
-                uniffiHandleSuccess,
-                uniffiHandleError,
-                { e: RuntimeException -> FfiConverterTypeRuntimeError.lower(e) },
-                uniffiOutDroppedCallback
-            )
-        }
-    }
-    internal object `getVerifierKey`: UniffiCallbackInterfaceZkConfigProviderDelegateMethod2 {
-        override fun callback(`uniffiHandle`: Long,`circuitId`: RustBuffer.ByValue,`uniffiFutureCallback`: UniffiForeignFutureCompleteRustBuffer,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,) {
-            val uniffiObj = FfiConverterTypeZkConfigProviderDelegate.handleMap.get(uniffiHandle)
-            val makeCall = suspend { ->
-                uniffiObj.`getVerifierKey`(
-                    FfiConverterTypeCircuitId.lift(`circuitId`),
-                )
-            }
-            val uniffiHandleSuccess = { returnValue: VerifierKey ->
-                val uniffiResult = UniffiForeignFutureResultRustBuffer.UniffiByValue(
-                    FfiConverterTypeVerifierKey.lower(returnValue),
-                    UniffiRustCallStatus.ByValue()
-                )
-                uniffiResult.write()
-                uniffiFutureCallback.callback(uniffiCallbackData, uniffiResult)
-            }
-            val uniffiHandleError = { callStatus: UniffiRustCallStatus.ByValue ->
-                uniffiFutureCallback.callback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultRustBuffer.UniffiByValue(
-                        RustBuffer.ByValue(),
-                        callStatus,
-                    ),
-                )
-            }
-            uniffiTraitInterfaceCallAsyncWithError(
-                makeCall,
-                uniffiHandleSuccess,
-                uniffiHandleError,
-                { e: RuntimeException -> FfiConverterTypeRuntimeError.lower(e) },
-                uniffiOutDroppedCallback
-            )
-        }
-    }
-    internal object `get`: UniffiCallbackInterfaceZkConfigProviderDelegateMethod3 {
-        override fun callback(`uniffiHandle`: Long,`circuitId`: RustBuffer.ByValue,`uniffiFutureCallback`: UniffiForeignFutureCompleteRustBuffer,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,) {
-            val uniffiObj = FfiConverterTypeZkConfigProviderDelegate.handleMap.get(uniffiHandle)
-            val makeCall = suspend { ->
-                uniffiObj.`get`(
-                    FfiConverterTypeCircuitId.lift(`circuitId`),
-                )
-            }
-            val uniffiHandleSuccess = { returnValue: ZkConfig ->
-                val uniffiResult = UniffiForeignFutureResultRustBuffer.UniffiByValue(
-                    FfiConverterTypeZkConfig.lower(returnValue),
-                    UniffiRustCallStatus.ByValue()
-                )
-                uniffiResult.write()
-                uniffiFutureCallback.callback(uniffiCallbackData, uniffiResult)
-            }
-            val uniffiHandleError = { callStatus: UniffiRustCallStatus.ByValue ->
-                uniffiFutureCallback.callback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultRustBuffer.UniffiByValue(
-                        RustBuffer.ByValue(),
-                        callStatus,
-                    ),
-                )
-            }
-            uniffiTraitInterfaceCallAsyncWithError(
-                makeCall,
-                uniffiHandleSuccess,
-                uniffiHandleError,
-                { e: RuntimeException -> FfiConverterTypeRuntimeError.lower(e) },
-                uniffiOutDroppedCallback
-            )
-        }
-    }
-
-    internal object uniffiFree: UniffiCallbackInterfaceFree {
-        override fun callback(handle: Long) {
-            FfiConverterTypeZkConfigProviderDelegate.handleMap.remove(handle)
-        }
-    }
-
-    internal object uniffiClone: UniffiCallbackInterfaceClone {
-        override fun callback(handle: Long): Long {
-            return FfiConverterTypeZkConfigProviderDelegate.handleMap.clone(handle)
-        }
-    }
-
-    internal var vtable = UniffiVTableCallbackInterfaceZkConfigProviderDelegate.UniffiByValue(
-        uniffiFree,
-        uniffiClone,
-        `getZkir`,
-        `getProverKey`,
-        `getVerifierKey`,
-        `get`,
-    )
-
-    // Registers the foreign callback with the Rust side.
-    // This method is generated for each callback interface.
-    internal fun register(lib: UniffiLib) {
-        lib.uniffi_moonproof_ffi_fn_init_callback_vtable_zkconfigproviderdelegate(vtable)
-    }
-}
-
-/**
- * The ffiConverter which transforms the Callbacks in to handles to pass to Rust.
- *
- * @suppress
- */
-public object FfiConverterTypeZkConfigProviderDelegate: FfiConverterCallbackInterface<ZkConfigProviderDelegate>()
 
 
 
@@ -44215,6 +47501,20 @@ public object FfiConverterMapStringTypeSegmentStatus: FfiConverterRustBuffer<Map
     UniffiLib.uniffi_moonproof_ffi_fn_func_unshielded_synthesize_claim_rewards_utxo(
     
         FfiConverterByteArray.lower(`txBytes`),FfiConverterByteArray.lower(`targetOwner`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * A [`Witnesses`] dispatcher that errors on any witness call — the
+         * right choice for contracts that declare no witnesses.
+         */ fun `rejectingWitnesses`(): Witnesses {
+            return FfiConverterTypeWitnesses.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_moonproof_ffi_fn_func_rejecting_witnesses(
+    
+        _status)
 }
     )
     }

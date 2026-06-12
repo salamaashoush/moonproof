@@ -2051,12 +2051,71 @@ static class _UniFFILib {
     
     
     
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
 
     static _UniFFILib() {
         _UniFFILib.uniffiCheckContractApiVersion();
         _UniFFILib.uniffiCheckApiChecksums();
         
-        UniffiCallbackInterfaceWitnesses.Register();
         UniffiCallbackInterfaceDustFeeEstimator.Register();
         UniffiCallbackInterfaceLoggerProviderDelegate.Register();
         UniffiCallbackInterfaceMidnightProviderDelegate.Register();
@@ -2066,6 +2125,7 @@ static class _UniFFILib {
         UniffiCallbackInterfacePublicDataProviderDelegate.Register();
         UniffiCallbackInterfaceSigningProvider.Register();
         UniffiCallbackInterfaceWalletProviderDelegate.Register();
+        UniffiCallbackInterfaceWitnesses.Register();
         UniffiCallbackInterfaceZkConfigProviderDelegate.Register();
         }
 
@@ -3122,7 +3182,29 @@ static class _UniFFILib {
     [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
     public static extern
 #endif
+     RustBuffer uniffi_moonproof_ffi_fn_method_irexecutable_execute_circuit_blocking(ulong @ptr,RustBuffer @circuitName,RustBuffer @ctx,RustBuffer @contractStateBytes,RustBuffer @args,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
      ulong uniffi_moonproof_ffi_fn_method_irexecutable_initialize(ulong @ptr,RustBuffer @ctx,RustBuffer @args
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     RustBuffer uniffi_moonproof_ffi_fn_method_irexecutable_initialize_blocking(ulong @ptr,RustBuffer @ctx,RustBuffer @args,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     #if NET8_0_OR_GREATER
@@ -3167,6 +3249,50 @@ static class _UniFFILib {
     public static extern
 #endif
      RustBuffer uniffi_moonproof_ffi_fn_method_irexecutable_witness_names(ulong @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ulong uniffi_moonproof_ffi_fn_clone_parallelsigningprovider(ulong @handle,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     void uniffi_moonproof_ffi_fn_free_parallelsigningprovider(ulong @handle,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     void uniffi_moonproof_ffi_fn_init_callback_vtable_parallelsigningprovider(IntPtr /*_UniFFILib.UniffiVTableCallbackInterfaceParallelSigningProvider*/ @vtable
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     RustBuffer uniffi_moonproof_ffi_fn_method_parallelsigningprovider_sign(ulong @ptr,ulong @payload,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     #if NET8_0_OR_GREATER
@@ -3233,6 +3359,50 @@ static class _UniFFILib {
     public static extern
 #endif
      uint uniffi_moonproof_ffi_fn_method_secretbytes_len(ulong @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ulong uniffi_moonproof_ffi_fn_clone_signingprovider(ulong @handle,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     void uniffi_moonproof_ffi_fn_free_signingprovider(ulong @handle,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     void uniffi_moonproof_ffi_fn_init_callback_vtable_signingprovider(IntPtr /*_UniFFILib.UniffiVTableCallbackInterfaceSigningProvider*/ @vtable
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     RustBuffer uniffi_moonproof_ffi_fn_method_signingprovider_sign(ulong @ptr,ulong @payload,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     #if NET8_0_OR_GREATER
@@ -3848,6 +4018,50 @@ static class _UniFFILib {
     [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
     public static extern
 #endif
+     ulong uniffi_moonproof_ffi_fn_clone_midnightproviderdelegate(ulong @handle,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     void uniffi_moonproof_ffi_fn_free_midnightproviderdelegate(ulong @handle,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     void uniffi_moonproof_ffi_fn_init_callback_vtable_midnightproviderdelegate(IntPtr /*_UniFFILib.UniffiVTableCallbackInterfaceMidnightProviderDelegate*/ @vtable
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ulong uniffi_moonproof_ffi_fn_method_midnightproviderdelegate_submit_tx(ulong @ptr,ulong @finalized
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
      ulong uniffi_moonproof_ffi_fn_clone_privatestateprovider(ulong @handle,ref UniffiRustCallStatus _uniffi_out_err
     );
 
@@ -3882,6 +4096,182 @@ static class _UniFFILib {
     public static extern
 #endif
      ulong uniffi_moonproof_ffi_fn_constructor_privatestateprovider_in_memory(ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ulong uniffi_moonproof_ffi_fn_clone_privatestateproviderdelegate(ulong @handle,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     void uniffi_moonproof_ffi_fn_free_privatestateproviderdelegate(ulong @handle,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     void uniffi_moonproof_ffi_fn_init_callback_vtable_privatestateproviderdelegate(IntPtr /*_UniFFILib.UniffiVTableCallbackInterfacePrivateStateProviderDelegate*/ @vtable
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ulong uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_set_contract_address(ulong @ptr,RustBuffer @address
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ulong uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_set(ulong @ptr,RustBuffer @privateStateId,RustBuffer @state
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ulong uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_get(ulong @ptr,RustBuffer @privateStateId
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ulong uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_remove(ulong @ptr,RustBuffer @privateStateId
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ulong uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_clear(ulong @ptr
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ulong uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_set_signing_key(ulong @ptr,RustBuffer @address,RustBuffer @signingKey
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ulong uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_get_signing_key(ulong @ptr,RustBuffer @address
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ulong uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_remove_signing_key(ulong @ptr,RustBuffer @address
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ulong uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_clear_signing_keys(ulong @ptr
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ulong uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_export_private_states(ulong @ptr,RustBuffer @options
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ulong uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_import_private_states(ulong @ptr,RustBuffer @export,RustBuffer @options
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ulong uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_export_signing_keys(ulong @ptr,RustBuffer @options
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ulong uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_import_signing_keys(ulong @ptr,RustBuffer @export,RustBuffer @options
     );
 
     #if NET8_0_OR_GREATER
@@ -3937,6 +4327,50 @@ static class _UniFFILib {
     public static extern
 #endif
      ulong uniffi_moonproof_ffi_fn_constructor_proofprovider_in_process_with_zk_config(ulong @prover,ulong @zkConfig,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ulong uniffi_moonproof_ffi_fn_clone_proofproviderdelegate(ulong @handle,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     void uniffi_moonproof_ffi_fn_free_proofproviderdelegate(ulong @handle,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     void uniffi_moonproof_ffi_fn_init_callback_vtable_proofproviderdelegate(IntPtr /*_UniFFILib.UniffiVTableCallbackInterfaceProofProviderDelegate*/ @vtable
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ulong uniffi_moonproof_ffi_fn_method_proofproviderdelegate_prove_tx(ulong @ptr,ulong @unproven,RustBuffer @config
     );
 
     #if NET8_0_OR_GREATER
@@ -4036,6 +4470,127 @@ static class _UniFFILib {
     public static extern
 #endif
      ulong uniffi_moonproof_ffi_fn_constructor_publicdataprovider_indexer_with_poll_interval_ms(RustBuffer @baseUrl,ulong @intervalMs,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ulong uniffi_moonproof_ffi_fn_clone_publicdataproviderdelegate(ulong @handle,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     void uniffi_moonproof_ffi_fn_free_publicdataproviderdelegate(ulong @handle,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     void uniffi_moonproof_ffi_fn_init_callback_vtable_publicdataproviderdelegate(IntPtr /*_UniFFILib.UniffiVTableCallbackInterfacePublicDataProviderDelegate*/ @vtable
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ulong uniffi_moonproof_ffi_fn_method_publicdataproviderdelegate_query_contract_state(ulong @ptr,RustBuffer @address,RustBuffer @at
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ulong uniffi_moonproof_ffi_fn_method_publicdataproviderdelegate_query_zswap_and_contract_state(ulong @ptr,RustBuffer @address,RustBuffer @at
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ulong uniffi_moonproof_ffi_fn_method_publicdataproviderdelegate_query_deploy_contract_state(ulong @ptr,RustBuffer @address
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ulong uniffi_moonproof_ffi_fn_method_publicdataproviderdelegate_query_unshielded_balances(ulong @ptr,RustBuffer @address,RustBuffer @at
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ulong uniffi_moonproof_ffi_fn_method_publicdataproviderdelegate_watch_for_deploy_tx_data(ulong @ptr,RustBuffer @address
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ulong uniffi_moonproof_ffi_fn_method_publicdataproviderdelegate_watch_for_tx_data(ulong @ptr,RustBuffer @txId
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ulong uniffi_moonproof_ffi_fn_method_publicdataproviderdelegate_watch_for_contract_state(ulong @ptr,RustBuffer @address
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ulong uniffi_moonproof_ffi_fn_method_publicdataproviderdelegate_watch_for_unshielded_balances(ulong @ptr,RustBuffer @address
     );
 
     #if NET8_0_OR_GREATER
@@ -4167,6 +4722,72 @@ static class _UniFFILib {
     [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
     public static extern
 #endif
+     ulong uniffi_moonproof_ffi_fn_clone_walletproviderdelegate(ulong @handle,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     void uniffi_moonproof_ffi_fn_free_walletproviderdelegate(ulong @handle,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     void uniffi_moonproof_ffi_fn_init_callback_vtable_walletproviderdelegate(IntPtr /*_UniFFILib.UniffiVTableCallbackInterfaceWalletProviderDelegate*/ @vtable
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ulong uniffi_moonproof_ffi_fn_method_walletproviderdelegate_balance_tx(ulong @ptr,ulong @proven,RustBuffer @ttlMs
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ulong uniffi_moonproof_ffi_fn_method_walletproviderdelegate_coin_public_key(ulong @ptr
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ulong uniffi_moonproof_ffi_fn_method_walletproviderdelegate_encryption_public_key(ulong @ptr
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
      ulong uniffi_moonproof_ffi_fn_clone_zkconfigprovider(ulong @handle,ref UniffiRustCallStatus _uniffi_out_err
     );
 
@@ -4212,6 +4833,83 @@ static class _UniFFILib {
     public static extern
 #endif
      RustBuffer uniffi_moonproof_ffi_fn_method_zkconfigprovider_root(ulong @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ulong uniffi_moonproof_ffi_fn_clone_zkconfigproviderdelegate(ulong @handle,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     void uniffi_moonproof_ffi_fn_free_zkconfigproviderdelegate(ulong @handle,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     void uniffi_moonproof_ffi_fn_init_callback_vtable_zkconfigproviderdelegate(IntPtr /*_UniFFILib.UniffiVTableCallbackInterfaceZkConfigProviderDelegate*/ @vtable
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ulong uniffi_moonproof_ffi_fn_method_zkconfigproviderdelegate_get_zkir(ulong @ptr,RustBuffer @circuitId
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ulong uniffi_moonproof_ffi_fn_method_zkconfigproviderdelegate_get_prover_key(ulong @ptr,RustBuffer @circuitId
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ulong uniffi_moonproof_ffi_fn_method_zkconfigproviderdelegate_get_verifier_key(ulong @ptr,RustBuffer @circuitId
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ulong uniffi_moonproof_ffi_fn_method_zkconfigproviderdelegate_get(ulong @ptr,RustBuffer @circuitId
     );
 
     #if NET8_0_OR_GREATER
@@ -4575,6 +5273,50 @@ static class _UniFFILib {
     public static extern
 #endif
      RustBuffer uniffi_moonproof_ffi_fn_method_contractruntimestate_last_observed_tx_id(ulong @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ulong uniffi_moonproof_ffi_fn_clone_loggerproviderdelegate(ulong @handle,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     void uniffi_moonproof_ffi_fn_free_loggerproviderdelegate(ulong @handle,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     void uniffi_moonproof_ffi_fn_init_callback_vtable_loggerproviderdelegate(IntPtr /*_UniFFILib.UniffiVTableCallbackInterfaceLoggerProviderDelegate*/ @vtable
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     void uniffi_moonproof_ffi_fn_method_loggerproviderdelegate_log(ulong @ptr,RustBuffer @level,RustBuffer @message,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     #if NET8_0_OR_GREATER
@@ -5455,6 +6197,50 @@ static class _UniFFILib {
     public static extern
 #endif
      void uniffi_moonproof_ffi_fn_method_duststate_update_progress(ulong @ptr,RustBuffer @appliedIndex,RustBuffer @highestRelevantWalletIndex,RustBuffer @highestIndex,RustBuffer @highestRelevantIndex,RustBuffer @isConnected,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ulong uniffi_moonproof_ffi_fn_clone_dustfeeestimator(ulong @handle,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     void uniffi_moonproof_ffi_fn_free_dustfeeestimator(ulong @handle,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     void uniffi_moonproof_ffi_fn_init_callback_vtable_dustfeeestimator(IntPtr /*_UniFFILib.UniffiVTableCallbackInterfaceDustFeeEstimator*/ @vtable
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     RustBuffer uniffi_moonproof_ffi_fn_method_dustfeeestimator_estimate(ulong @ptr,RustBuffer @picked,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     #if NET8_0_OR_GREATER
@@ -6588,116 +7374,6 @@ static class _UniFFILib {
     public static extern
 #endif
      RustBuffer uniffi_moonproof_ffi_fn_method_witnesses_invoke(ulong @ptr,RustBuffer @witnessName,RustBuffer @args,RustBuffer @privateState,ref UniffiRustCallStatus _uniffi_out_err
-    );
-
-    #if NET8_0_OR_GREATER
-    [LibraryImport("moonproof_ffi")]
-    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    public static partial
-#else
-    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
-    public static extern
-#endif
-     void uniffi_moonproof_ffi_fn_init_callback_vtable_parallelsigningprovider(IntPtr /*_UniFFILib.UniffiVTableCallbackInterfaceParallelSigningProvider*/ @vtable
-    );
-
-    #if NET8_0_OR_GREATER
-    [LibraryImport("moonproof_ffi")]
-    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    public static partial
-#else
-    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
-    public static extern
-#endif
-     void uniffi_moonproof_ffi_fn_init_callback_vtable_signingprovider(IntPtr /*_UniFFILib.UniffiVTableCallbackInterfaceSigningProvider*/ @vtable
-    );
-
-    #if NET8_0_OR_GREATER
-    [LibraryImport("moonproof_ffi")]
-    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    public static partial
-#else
-    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
-    public static extern
-#endif
-     void uniffi_moonproof_ffi_fn_init_callback_vtable_midnightproviderdelegate(IntPtr /*_UniFFILib.UniffiVTableCallbackInterfaceMidnightProviderDelegate*/ @vtable
-    );
-
-    #if NET8_0_OR_GREATER
-    [LibraryImport("moonproof_ffi")]
-    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    public static partial
-#else
-    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
-    public static extern
-#endif
-     void uniffi_moonproof_ffi_fn_init_callback_vtable_privatestateproviderdelegate(IntPtr /*_UniFFILib.UniffiVTableCallbackInterfacePrivateStateProviderDelegate*/ @vtable
-    );
-
-    #if NET8_0_OR_GREATER
-    [LibraryImport("moonproof_ffi")]
-    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    public static partial
-#else
-    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
-    public static extern
-#endif
-     void uniffi_moonproof_ffi_fn_init_callback_vtable_proofproviderdelegate(IntPtr /*_UniFFILib.UniffiVTableCallbackInterfaceProofProviderDelegate*/ @vtable
-    );
-
-    #if NET8_0_OR_GREATER
-    [LibraryImport("moonproof_ffi")]
-    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    public static partial
-#else
-    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
-    public static extern
-#endif
-     void uniffi_moonproof_ffi_fn_init_callback_vtable_publicdataproviderdelegate(IntPtr /*_UniFFILib.UniffiVTableCallbackInterfacePublicDataProviderDelegate*/ @vtable
-    );
-
-    #if NET8_0_OR_GREATER
-    [LibraryImport("moonproof_ffi")]
-    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    public static partial
-#else
-    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
-    public static extern
-#endif
-     void uniffi_moonproof_ffi_fn_init_callback_vtable_walletproviderdelegate(IntPtr /*_UniFFILib.UniffiVTableCallbackInterfaceWalletProviderDelegate*/ @vtable
-    );
-
-    #if NET8_0_OR_GREATER
-    [LibraryImport("moonproof_ffi")]
-    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    public static partial
-#else
-    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
-    public static extern
-#endif
-     void uniffi_moonproof_ffi_fn_init_callback_vtable_zkconfigproviderdelegate(IntPtr /*_UniFFILib.UniffiVTableCallbackInterfaceZkConfigProviderDelegate*/ @vtable
-    );
-
-    #if NET8_0_OR_GREATER
-    [LibraryImport("moonproof_ffi")]
-    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    public static partial
-#else
-    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
-    public static extern
-#endif
-     void uniffi_moonproof_ffi_fn_init_callback_vtable_loggerproviderdelegate(IntPtr /*_UniFFILib.UniffiVTableCallbackInterfaceLoggerProviderDelegate*/ @vtable
-    );
-
-    #if NET8_0_OR_GREATER
-    [LibraryImport("moonproof_ffi")]
-    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    public static partial
-#else
-    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
-    public static extern
-#endif
-     void uniffi_moonproof_ffi_fn_init_callback_vtable_dustfeeestimator(IntPtr /*_UniFFILib.UniffiVTableCallbackInterfaceDustFeeEstimator*/ @vtable
     );
 
     #if NET8_0_OR_GREATER
@@ -8458,6 +9134,17 @@ static class _UniFFILib {
     public static extern
 #endif
      RustBuffer uniffi_moonproof_ffi_fn_func_unshielded_synthesize_claim_rewards_utxo(RustBuffer @txBytes,RustBuffer @targetOwner,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ulong uniffi_moonproof_ffi_fn_func_rejecting_witnesses(ref UniffiRustCallStatus _uniffi_out_err
     );
 
     #if NET8_0_OR_GREATER
@@ -10811,6 +11498,17 @@ static class _UniFFILib {
     [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
     public static extern
 #endif
+     ushort uniffi_moonproof_ffi_checksum_func_rejecting_witnesses(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
      ushort uniffi_moonproof_ffi_checksum_func_empty_compact_zswap_local_state(
     );
 
@@ -11394,7 +12092,29 @@ static class _UniFFILib {
     [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
     public static extern
 #endif
+     ushort uniffi_moonproof_ffi_checksum_method_irexecutable_execute_circuit_blocking(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
      ushort uniffi_moonproof_ffi_checksum_method_irexecutable_initialize(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_moonproof_ffi_checksum_method_irexecutable_initialize_blocking(
     );
 
     #if NET8_0_OR_GREATER
@@ -11449,6 +12169,17 @@ static class _UniFFILib {
     [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
     public static extern
 #endif
+     ushort uniffi_moonproof_ffi_checksum_method_parallelsigningprovider_sign(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
      ushort uniffi_moonproof_ffi_checksum_method_secretbytes_expose(
     );
 
@@ -11472,6 +12203,17 @@ static class _UniFFILib {
     public static extern
 #endif
      ushort uniffi_moonproof_ffi_checksum_method_secretbytes_len(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_moonproof_ffi_checksum_method_signingprovider_sign(
     );
 
     #if NET8_0_OR_GREATER
@@ -11779,7 +12521,260 @@ static class _UniFFILib {
     [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
     public static extern
 #endif
+     ushort uniffi_moonproof_ffi_checksum_method_midnightproviderdelegate_submit_tx(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_set_contract_address(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_set(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_get(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_remove(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_clear(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_set_signing_key(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_get_signing_key(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_remove_signing_key(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_clear_signing_keys(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_export_private_states(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_import_private_states(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_export_signing_keys(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_import_signing_keys(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_moonproof_ffi_checksum_method_proofproviderdelegate_prove_tx(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
      ushort uniffi_moonproof_ffi_checksum_method_proventx_to_bytes(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_query_contract_state(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_query_zswap_and_contract_state(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_query_deploy_contract_state(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_query_unshielded_balances(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_watch_for_deploy_tx_data(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_watch_for_tx_data(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_watch_for_contract_state(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_watch_for_unshielded_balances(
     );
 
     #if NET8_0_OR_GREATER
@@ -11823,7 +12818,84 @@ static class _UniFFILib {
     [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
     public static extern
 #endif
+     ushort uniffi_moonproof_ffi_checksum_method_walletproviderdelegate_balance_tx(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_moonproof_ffi_checksum_method_walletproviderdelegate_coin_public_key(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_moonproof_ffi_checksum_method_walletproviderdelegate_encryption_public_key(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
      ushort uniffi_moonproof_ffi_checksum_method_zkconfigprovider_root(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_moonproof_ffi_checksum_method_zkconfigproviderdelegate_get_zkir(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_moonproof_ffi_checksum_method_zkconfigproviderdelegate_get_prover_key(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_moonproof_ffi_checksum_method_zkconfigproviderdelegate_get_verifier_key(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_moonproof_ffi_checksum_method_zkconfigproviderdelegate_get(
     );
 
     #if NET8_0_OR_GREATER
@@ -12099,6 +13171,17 @@ static class _UniFFILib {
     public static extern
 #endif
      ushort uniffi_moonproof_ffi_checksum_method_contractruntimestate_last_observed_tx_id(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_moonproof_ffi_checksum_method_loggerproviderdelegate_log(
     );
 
     #if NET8_0_OR_GREATER
@@ -12517,6 +13600,17 @@ static class _UniFFILib {
     public static extern
 #endif
      ushort uniffi_moonproof_ffi_checksum_method_duststate_update_progress(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("moonproof_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_moonproof_ffi_checksum_method_dustfeeestimator_estimate(
     );
 
     #if NET8_0_OR_GREATER
@@ -14012,380 +15106,6 @@ static class _UniFFILib {
     [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
     public static extern
 #endif
-     ushort uniffi_moonproof_ffi_checksum_method_parallelsigningprovider_sign(
-    );
-
-    #if NET8_0_OR_GREATER
-    [LibraryImport("moonproof_ffi")]
-    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    public static partial
-#else
-    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
-    public static extern
-#endif
-     ushort uniffi_moonproof_ffi_checksum_method_signingprovider_sign(
-    );
-
-    #if NET8_0_OR_GREATER
-    [LibraryImport("moonproof_ffi")]
-    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    public static partial
-#else
-    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
-    public static extern
-#endif
-     ushort uniffi_moonproof_ffi_checksum_method_midnightproviderdelegate_submit_tx(
-    );
-
-    #if NET8_0_OR_GREATER
-    [LibraryImport("moonproof_ffi")]
-    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    public static partial
-#else
-    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
-    public static extern
-#endif
-     ushort uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_set_contract_address(
-    );
-
-    #if NET8_0_OR_GREATER
-    [LibraryImport("moonproof_ffi")]
-    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    public static partial
-#else
-    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
-    public static extern
-#endif
-     ushort uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_set(
-    );
-
-    #if NET8_0_OR_GREATER
-    [LibraryImport("moonproof_ffi")]
-    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    public static partial
-#else
-    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
-    public static extern
-#endif
-     ushort uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_get(
-    );
-
-    #if NET8_0_OR_GREATER
-    [LibraryImport("moonproof_ffi")]
-    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    public static partial
-#else
-    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
-    public static extern
-#endif
-     ushort uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_remove(
-    );
-
-    #if NET8_0_OR_GREATER
-    [LibraryImport("moonproof_ffi")]
-    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    public static partial
-#else
-    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
-    public static extern
-#endif
-     ushort uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_clear(
-    );
-
-    #if NET8_0_OR_GREATER
-    [LibraryImport("moonproof_ffi")]
-    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    public static partial
-#else
-    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
-    public static extern
-#endif
-     ushort uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_set_signing_key(
-    );
-
-    #if NET8_0_OR_GREATER
-    [LibraryImport("moonproof_ffi")]
-    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    public static partial
-#else
-    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
-    public static extern
-#endif
-     ushort uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_get_signing_key(
-    );
-
-    #if NET8_0_OR_GREATER
-    [LibraryImport("moonproof_ffi")]
-    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    public static partial
-#else
-    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
-    public static extern
-#endif
-     ushort uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_remove_signing_key(
-    );
-
-    #if NET8_0_OR_GREATER
-    [LibraryImport("moonproof_ffi")]
-    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    public static partial
-#else
-    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
-    public static extern
-#endif
-     ushort uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_clear_signing_keys(
-    );
-
-    #if NET8_0_OR_GREATER
-    [LibraryImport("moonproof_ffi")]
-    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    public static partial
-#else
-    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
-    public static extern
-#endif
-     ushort uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_export_private_states(
-    );
-
-    #if NET8_0_OR_GREATER
-    [LibraryImport("moonproof_ffi")]
-    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    public static partial
-#else
-    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
-    public static extern
-#endif
-     ushort uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_import_private_states(
-    );
-
-    #if NET8_0_OR_GREATER
-    [LibraryImport("moonproof_ffi")]
-    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    public static partial
-#else
-    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
-    public static extern
-#endif
-     ushort uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_export_signing_keys(
-    );
-
-    #if NET8_0_OR_GREATER
-    [LibraryImport("moonproof_ffi")]
-    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    public static partial
-#else
-    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
-    public static extern
-#endif
-     ushort uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_import_signing_keys(
-    );
-
-    #if NET8_0_OR_GREATER
-    [LibraryImport("moonproof_ffi")]
-    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    public static partial
-#else
-    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
-    public static extern
-#endif
-     ushort uniffi_moonproof_ffi_checksum_method_proofproviderdelegate_prove_tx(
-    );
-
-    #if NET8_0_OR_GREATER
-    [LibraryImport("moonproof_ffi")]
-    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    public static partial
-#else
-    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
-    public static extern
-#endif
-     ushort uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_query_contract_state(
-    );
-
-    #if NET8_0_OR_GREATER
-    [LibraryImport("moonproof_ffi")]
-    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    public static partial
-#else
-    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
-    public static extern
-#endif
-     ushort uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_query_zswap_and_contract_state(
-    );
-
-    #if NET8_0_OR_GREATER
-    [LibraryImport("moonproof_ffi")]
-    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    public static partial
-#else
-    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
-    public static extern
-#endif
-     ushort uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_query_deploy_contract_state(
-    );
-
-    #if NET8_0_OR_GREATER
-    [LibraryImport("moonproof_ffi")]
-    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    public static partial
-#else
-    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
-    public static extern
-#endif
-     ushort uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_query_unshielded_balances(
-    );
-
-    #if NET8_0_OR_GREATER
-    [LibraryImport("moonproof_ffi")]
-    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    public static partial
-#else
-    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
-    public static extern
-#endif
-     ushort uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_watch_for_deploy_tx_data(
-    );
-
-    #if NET8_0_OR_GREATER
-    [LibraryImport("moonproof_ffi")]
-    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    public static partial
-#else
-    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
-    public static extern
-#endif
-     ushort uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_watch_for_tx_data(
-    );
-
-    #if NET8_0_OR_GREATER
-    [LibraryImport("moonproof_ffi")]
-    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    public static partial
-#else
-    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
-    public static extern
-#endif
-     ushort uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_watch_for_contract_state(
-    );
-
-    #if NET8_0_OR_GREATER
-    [LibraryImport("moonproof_ffi")]
-    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    public static partial
-#else
-    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
-    public static extern
-#endif
-     ushort uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_watch_for_unshielded_balances(
-    );
-
-    #if NET8_0_OR_GREATER
-    [LibraryImport("moonproof_ffi")]
-    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    public static partial
-#else
-    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
-    public static extern
-#endif
-     ushort uniffi_moonproof_ffi_checksum_method_walletproviderdelegate_balance_tx(
-    );
-
-    #if NET8_0_OR_GREATER
-    [LibraryImport("moonproof_ffi")]
-    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    public static partial
-#else
-    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
-    public static extern
-#endif
-     ushort uniffi_moonproof_ffi_checksum_method_walletproviderdelegate_coin_public_key(
-    );
-
-    #if NET8_0_OR_GREATER
-    [LibraryImport("moonproof_ffi")]
-    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    public static partial
-#else
-    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
-    public static extern
-#endif
-     ushort uniffi_moonproof_ffi_checksum_method_walletproviderdelegate_encryption_public_key(
-    );
-
-    #if NET8_0_OR_GREATER
-    [LibraryImport("moonproof_ffi")]
-    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    public static partial
-#else
-    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
-    public static extern
-#endif
-     ushort uniffi_moonproof_ffi_checksum_method_zkconfigproviderdelegate_get_zkir(
-    );
-
-    #if NET8_0_OR_GREATER
-    [LibraryImport("moonproof_ffi")]
-    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    public static partial
-#else
-    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
-    public static extern
-#endif
-     ushort uniffi_moonproof_ffi_checksum_method_zkconfigproviderdelegate_get_prover_key(
-    );
-
-    #if NET8_0_OR_GREATER
-    [LibraryImport("moonproof_ffi")]
-    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    public static partial
-#else
-    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
-    public static extern
-#endif
-     ushort uniffi_moonproof_ffi_checksum_method_zkconfigproviderdelegate_get_verifier_key(
-    );
-
-    #if NET8_0_OR_GREATER
-    [LibraryImport("moonproof_ffi")]
-    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    public static partial
-#else
-    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
-    public static extern
-#endif
-     ushort uniffi_moonproof_ffi_checksum_method_zkconfigproviderdelegate_get(
-    );
-
-    #if NET8_0_OR_GREATER
-    [LibraryImport("moonproof_ffi")]
-    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    public static partial
-#else
-    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
-    public static extern
-#endif
-     ushort uniffi_moonproof_ffi_checksum_method_loggerproviderdelegate_log(
-    );
-
-    #if NET8_0_OR_GREATER
-    [LibraryImport("moonproof_ffi")]
-    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    public static partial
-#else
-    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
-    public static extern
-#endif
-     ushort uniffi_moonproof_ffi_checksum_method_dustfeeestimator_estimate(
-    );
-
-    #if NET8_0_OR_GREATER
-    [LibraryImport("moonproof_ffi")]
-    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    public static partial
-#else
-    [DllImport("moonproof_ffi", CallingConvention = CallingConvention.Cdecl)]
-    public static extern
-#endif
      uint ffi_moonproof_ffi_uniffi_contract_version(
     );
 
@@ -14676,14 +15396,14 @@ static class _UniFFILib {
         }
         {
             var checksum = _UniFFILib.uniffi_moonproof_ffi_checksum_func_sign_payloads();
-            if (checksum != 15977) {
-                throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_func_sign_payloads` checksum `15977`, library returned `{checksum}`");
+            if (checksum != 14124) {
+                throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_func_sign_payloads` checksum `14124`, library returned `{checksum}`");
             }
         }
         {
             var checksum = _UniFFILib.uniffi_moonproof_ffi_checksum_func_sign_payloads_parallel();
-            if (checksum != 54841) {
-                throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_func_sign_payloads_parallel` checksum `54841`, library returned `{checksum}`");
+            if (checksum != 14924) {
+                throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_func_sign_payloads_parallel` checksum `14924`, library returned `{checksum}`");
             }
         }
         {
@@ -15060,8 +15780,8 @@ static class _UniFFILib {
         }
         {
             var checksum = _UniFFILib.uniffi_moonproof_ffi_checksum_func_compute_fee_balancing_recipe();
-            if (checksum != 20973) {
-                throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_func_compute_fee_balancing_recipe` checksum `20973`, library returned `{checksum}`");
+            if (checksum != 29914) {
+                throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_func_compute_fee_balancing_recipe` checksum `29914`, library returned `{checksum}`");
             }
         }
         {
@@ -15356,6 +16076,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_moonproof_ffi_checksum_func_unshielded_synthesize_claim_rewards_utxo();
             if (checksum != 64077) {
                 throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_func_unshielded_synthesize_claim_rewards_utxo` checksum `64077`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_moonproof_ffi_checksum_func_rejecting_witnesses();
+            if (checksum != 60047) {
+                throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_func_rejecting_witnesses` checksum `60047`, library returned `{checksum}`");
             }
         }
         {
@@ -15677,9 +16403,21 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_moonproof_ffi_checksum_method_irexecutable_execute_circuit_blocking();
+            if (checksum != 20465) {
+                throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_method_irexecutable_execute_circuit_blocking` checksum `20465`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_moonproof_ffi_checksum_method_irexecutable_initialize();
             if (checksum != 56040) {
                 throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_method_irexecutable_initialize` checksum `56040`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_moonproof_ffi_checksum_method_irexecutable_initialize_blocking();
+            if (checksum != 50132) {
+                throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_method_irexecutable_initialize_blocking` checksum `50132`, library returned `{checksum}`");
             }
         }
         {
@@ -15707,6 +16445,12 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_moonproof_ffi_checksum_method_parallelsigningprovider_sign();
+            if (checksum != 10239) {
+                throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_method_parallelsigningprovider_sign` checksum `10239`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_moonproof_ffi_checksum_method_secretbytes_expose();
             if (checksum != 46093) {
                 throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_method_secretbytes_expose` checksum `46093`, library returned `{checksum}`");
@@ -15722,6 +16466,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_moonproof_ffi_checksum_method_secretbytes_len();
             if (checksum != 40852) {
                 throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_method_secretbytes_len` checksum `40852`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_moonproof_ffi_checksum_method_signingprovider_sign();
+            if (checksum != 49936) {
+                throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_method_signingprovider_sign` checksum `49936`, library returned `{checksum}`");
             }
         }
         {
@@ -15887,9 +16637,147 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_moonproof_ffi_checksum_method_midnightproviderdelegate_submit_tx();
+            if (checksum != 65114) {
+                throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_method_midnightproviderdelegate_submit_tx` checksum `65114`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_set_contract_address();
+            if (checksum != 32106) {
+                throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_set_contract_address` checksum `32106`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_set();
+            if (checksum != 46679) {
+                throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_set` checksum `46679`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_get();
+            if (checksum != 54224) {
+                throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_get` checksum `54224`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_remove();
+            if (checksum != 31839) {
+                throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_remove` checksum `31839`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_clear();
+            if (checksum != 20254) {
+                throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_clear` checksum `20254`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_set_signing_key();
+            if (checksum != 1710) {
+                throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_set_signing_key` checksum `1710`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_get_signing_key();
+            if (checksum != 44178) {
+                throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_get_signing_key` checksum `44178`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_remove_signing_key();
+            if (checksum != 25966) {
+                throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_remove_signing_key` checksum `25966`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_clear_signing_keys();
+            if (checksum != 57938) {
+                throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_clear_signing_keys` checksum `57938`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_export_private_states();
+            if (checksum != 58484) {
+                throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_export_private_states` checksum `58484`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_import_private_states();
+            if (checksum != 7169) {
+                throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_import_private_states` checksum `7169`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_export_signing_keys();
+            if (checksum != 39034) {
+                throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_export_signing_keys` checksum `39034`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_import_signing_keys();
+            if (checksum != 22566) {
+                throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_import_signing_keys` checksum `22566`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_moonproof_ffi_checksum_method_proofproviderdelegate_prove_tx();
+            if (checksum != 19313) {
+                throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_method_proofproviderdelegate_prove_tx` checksum `19313`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_moonproof_ffi_checksum_method_proventx_to_bytes();
             if (checksum != 59382) {
                 throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_method_proventx_to_bytes` checksum `59382`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_query_contract_state();
+            if (checksum != 6252) {
+                throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_query_contract_state` checksum `6252`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_query_zswap_and_contract_state();
+            if (checksum != 28980) {
+                throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_query_zswap_and_contract_state` checksum `28980`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_query_deploy_contract_state();
+            if (checksum != 41305) {
+                throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_query_deploy_contract_state` checksum `41305`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_query_unshielded_balances();
+            if (checksum != 2010) {
+                throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_query_unshielded_balances` checksum `2010`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_watch_for_deploy_tx_data();
+            if (checksum != 18220) {
+                throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_watch_for_deploy_tx_data` checksum `18220`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_watch_for_tx_data();
+            if (checksum != 879) {
+                throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_watch_for_tx_data` checksum `879`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_watch_for_contract_state();
+            if (checksum != 33384) {
+                throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_watch_for_contract_state` checksum `33384`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_watch_for_unshielded_balances();
+            if (checksum != 42925) {
+                throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_watch_for_unshielded_balances` checksum `42925`, library returned `{checksum}`");
             }
         }
         {
@@ -15911,9 +16799,51 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_moonproof_ffi_checksum_method_walletproviderdelegate_balance_tx();
+            if (checksum != 30615) {
+                throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_method_walletproviderdelegate_balance_tx` checksum `30615`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_moonproof_ffi_checksum_method_walletproviderdelegate_coin_public_key();
+            if (checksum != 48624) {
+                throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_method_walletproviderdelegate_coin_public_key` checksum `48624`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_moonproof_ffi_checksum_method_walletproviderdelegate_encryption_public_key();
+            if (checksum != 44203) {
+                throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_method_walletproviderdelegate_encryption_public_key` checksum `44203`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_moonproof_ffi_checksum_method_zkconfigprovider_root();
             if (checksum != 60230) {
                 throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_method_zkconfigprovider_root` checksum `60230`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_moonproof_ffi_checksum_method_zkconfigproviderdelegate_get_zkir();
+            if (checksum != 16012) {
+                throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_method_zkconfigproviderdelegate_get_zkir` checksum `16012`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_moonproof_ffi_checksum_method_zkconfigproviderdelegate_get_prover_key();
+            if (checksum != 34098) {
+                throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_method_zkconfigproviderdelegate_get_prover_key` checksum `34098`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_moonproof_ffi_checksum_method_zkconfigproviderdelegate_get_verifier_key();
+            if (checksum != 12809) {
+                throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_method_zkconfigproviderdelegate_get_verifier_key` checksum `12809`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_moonproof_ffi_checksum_method_zkconfigproviderdelegate_get();
+            if (checksum != 7012) {
+                throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_method_zkconfigproviderdelegate_get` checksum `7012`, library returned `{checksum}`");
             }
         }
         {
@@ -16064,6 +16994,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_moonproof_ffi_checksum_method_contractruntimestate_last_observed_tx_id();
             if (checksum != 5285) {
                 throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_method_contractruntimestate_last_observed_tx_id` checksum `5285`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_moonproof_ffi_checksum_method_loggerproviderdelegate_log();
+            if (checksum != 44851) {
+                throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_method_loggerproviderdelegate_log` checksum `44851`, library returned `{checksum}`");
             }
         }
         {
@@ -16292,6 +17228,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_moonproof_ffi_checksum_method_duststate_update_progress();
             if (checksum != 7794) {
                 throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_method_duststate_update_progress` checksum `7794`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_moonproof_ffi_checksum_method_dustfeeestimator_estimate();
+            if (checksum != 62464) {
+                throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_method_dustfeeestimator_estimate` checksum `62464`, library returned `{checksum}`");
             }
         }
         {
@@ -16752,14 +17694,14 @@ static class _UniFFILib {
         }
         {
             var checksum = _UniFFILib.uniffi_moonproof_ffi_checksum_constructor_loggerprovider_from_delegate();
-            if (checksum != 59465) {
-                throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_constructor_loggerprovider_from_delegate` checksum `59465`, library returned `{checksum}`");
+            if (checksum != 40545) {
+                throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_constructor_loggerprovider_from_delegate` checksum `40545`, library returned `{checksum}`");
             }
         }
         {
             var checksum = _UniFFILib.uniffi_moonproof_ffi_checksum_constructor_midnightprovider_from_delegate();
-            if (checksum != 51047) {
-                throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_constructor_midnightprovider_from_delegate` checksum `51047`, library returned `{checksum}`");
+            if (checksum != 20450) {
+                throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_constructor_midnightprovider_from_delegate` checksum `20450`, library returned `{checksum}`");
             }
         }
         {
@@ -16776,8 +17718,8 @@ static class _UniFFILib {
         }
         {
             var checksum = _UniFFILib.uniffi_moonproof_ffi_checksum_constructor_privatestateprovider_from_delegate();
-            if (checksum != 33566) {
-                throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_constructor_privatestateprovider_from_delegate` checksum `33566`, library returned `{checksum}`");
+            if (checksum != 28192) {
+                throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_constructor_privatestateprovider_from_delegate` checksum `28192`, library returned `{checksum}`");
             }
         }
         {
@@ -16788,8 +17730,8 @@ static class _UniFFILib {
         }
         {
             var checksum = _UniFFILib.uniffi_moonproof_ffi_checksum_constructor_proofprovider_from_delegate();
-            if (checksum != 54108) {
-                throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_constructor_proofprovider_from_delegate` checksum `54108`, library returned `{checksum}`");
+            if (checksum != 8632) {
+                throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_constructor_proofprovider_from_delegate` checksum `8632`, library returned `{checksum}`");
             }
         }
         {
@@ -16812,8 +17754,8 @@ static class _UniFFILib {
         }
         {
             var checksum = _UniFFILib.uniffi_moonproof_ffi_checksum_constructor_publicdataprovider_from_delegate();
-            if (checksum != 41375) {
-                throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_constructor_publicdataprovider_from_delegate` checksum `41375`, library returned `{checksum}`");
+            if (checksum != 64387) {
+                throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_constructor_publicdataprovider_from_delegate` checksum `64387`, library returned `{checksum}`");
             }
         }
         {
@@ -16836,8 +17778,8 @@ static class _UniFFILib {
         }
         {
             var checksum = _UniFFILib.uniffi_moonproof_ffi_checksum_constructor_walletprovider_from_delegate();
-            if (checksum != 37609) {
-                throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_constructor_walletprovider_from_delegate` checksum `37609`, library returned `{checksum}`");
+            if (checksum != 37616) {
+                throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_constructor_walletprovider_from_delegate` checksum `37616`, library returned `{checksum}`");
             }
         }
         {
@@ -16860,8 +17802,8 @@ static class _UniFFILib {
         }
         {
             var checksum = _UniFFILib.uniffi_moonproof_ffi_checksum_constructor_zkconfigprovider_from_delegate();
-            if (checksum != 32427) {
-                throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_constructor_zkconfigprovider_from_delegate` checksum `32427`, library returned `{checksum}`");
+            if (checksum != 1590) {
+                throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_constructor_zkconfigprovider_from_delegate` checksum `1590`, library returned `{checksum}`");
             }
         }
         {
@@ -17102,210 +18044,6 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_moonproof_ffi_checksum_constructor_unshieldedstate_restore();
             if (checksum != 34572) {
                 throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_constructor_unshieldedstate_restore` checksum `34572`, library returned `{checksum}`");
-            }
-        }
-        {
-            var checksum = _UniFFILib.uniffi_moonproof_ffi_checksum_method_parallelsigningprovider_sign();
-            if (checksum != 10239) {
-                throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_method_parallelsigningprovider_sign` checksum `10239`, library returned `{checksum}`");
-            }
-        }
-        {
-            var checksum = _UniFFILib.uniffi_moonproof_ffi_checksum_method_signingprovider_sign();
-            if (checksum != 49936) {
-                throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_method_signingprovider_sign` checksum `49936`, library returned `{checksum}`");
-            }
-        }
-        {
-            var checksum = _UniFFILib.uniffi_moonproof_ffi_checksum_method_midnightproviderdelegate_submit_tx();
-            if (checksum != 65114) {
-                throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_method_midnightproviderdelegate_submit_tx` checksum `65114`, library returned `{checksum}`");
-            }
-        }
-        {
-            var checksum = _UniFFILib.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_set_contract_address();
-            if (checksum != 32106) {
-                throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_set_contract_address` checksum `32106`, library returned `{checksum}`");
-            }
-        }
-        {
-            var checksum = _UniFFILib.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_set();
-            if (checksum != 46679) {
-                throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_set` checksum `46679`, library returned `{checksum}`");
-            }
-        }
-        {
-            var checksum = _UniFFILib.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_get();
-            if (checksum != 54224) {
-                throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_get` checksum `54224`, library returned `{checksum}`");
-            }
-        }
-        {
-            var checksum = _UniFFILib.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_remove();
-            if (checksum != 31839) {
-                throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_remove` checksum `31839`, library returned `{checksum}`");
-            }
-        }
-        {
-            var checksum = _UniFFILib.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_clear();
-            if (checksum != 20254) {
-                throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_clear` checksum `20254`, library returned `{checksum}`");
-            }
-        }
-        {
-            var checksum = _UniFFILib.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_set_signing_key();
-            if (checksum != 1710) {
-                throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_set_signing_key` checksum `1710`, library returned `{checksum}`");
-            }
-        }
-        {
-            var checksum = _UniFFILib.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_get_signing_key();
-            if (checksum != 44178) {
-                throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_get_signing_key` checksum `44178`, library returned `{checksum}`");
-            }
-        }
-        {
-            var checksum = _UniFFILib.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_remove_signing_key();
-            if (checksum != 25966) {
-                throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_remove_signing_key` checksum `25966`, library returned `{checksum}`");
-            }
-        }
-        {
-            var checksum = _UniFFILib.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_clear_signing_keys();
-            if (checksum != 57938) {
-                throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_clear_signing_keys` checksum `57938`, library returned `{checksum}`");
-            }
-        }
-        {
-            var checksum = _UniFFILib.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_export_private_states();
-            if (checksum != 58484) {
-                throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_export_private_states` checksum `58484`, library returned `{checksum}`");
-            }
-        }
-        {
-            var checksum = _UniFFILib.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_import_private_states();
-            if (checksum != 7169) {
-                throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_import_private_states` checksum `7169`, library returned `{checksum}`");
-            }
-        }
-        {
-            var checksum = _UniFFILib.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_export_signing_keys();
-            if (checksum != 39034) {
-                throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_export_signing_keys` checksum `39034`, library returned `{checksum}`");
-            }
-        }
-        {
-            var checksum = _UniFFILib.uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_import_signing_keys();
-            if (checksum != 22566) {
-                throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_method_privatestateproviderdelegate_import_signing_keys` checksum `22566`, library returned `{checksum}`");
-            }
-        }
-        {
-            var checksum = _UniFFILib.uniffi_moonproof_ffi_checksum_method_proofproviderdelegate_prove_tx();
-            if (checksum != 19313) {
-                throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_method_proofproviderdelegate_prove_tx` checksum `19313`, library returned `{checksum}`");
-            }
-        }
-        {
-            var checksum = _UniFFILib.uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_query_contract_state();
-            if (checksum != 6252) {
-                throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_query_contract_state` checksum `6252`, library returned `{checksum}`");
-            }
-        }
-        {
-            var checksum = _UniFFILib.uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_query_zswap_and_contract_state();
-            if (checksum != 28980) {
-                throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_query_zswap_and_contract_state` checksum `28980`, library returned `{checksum}`");
-            }
-        }
-        {
-            var checksum = _UniFFILib.uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_query_deploy_contract_state();
-            if (checksum != 41305) {
-                throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_query_deploy_contract_state` checksum `41305`, library returned `{checksum}`");
-            }
-        }
-        {
-            var checksum = _UniFFILib.uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_query_unshielded_balances();
-            if (checksum != 2010) {
-                throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_query_unshielded_balances` checksum `2010`, library returned `{checksum}`");
-            }
-        }
-        {
-            var checksum = _UniFFILib.uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_watch_for_deploy_tx_data();
-            if (checksum != 18220) {
-                throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_watch_for_deploy_tx_data` checksum `18220`, library returned `{checksum}`");
-            }
-        }
-        {
-            var checksum = _UniFFILib.uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_watch_for_tx_data();
-            if (checksum != 879) {
-                throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_watch_for_tx_data` checksum `879`, library returned `{checksum}`");
-            }
-        }
-        {
-            var checksum = _UniFFILib.uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_watch_for_contract_state();
-            if (checksum != 33384) {
-                throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_watch_for_contract_state` checksum `33384`, library returned `{checksum}`");
-            }
-        }
-        {
-            var checksum = _UniFFILib.uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_watch_for_unshielded_balances();
-            if (checksum != 42925) {
-                throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_method_publicdataproviderdelegate_watch_for_unshielded_balances` checksum `42925`, library returned `{checksum}`");
-            }
-        }
-        {
-            var checksum = _UniFFILib.uniffi_moonproof_ffi_checksum_method_walletproviderdelegate_balance_tx();
-            if (checksum != 30615) {
-                throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_method_walletproviderdelegate_balance_tx` checksum `30615`, library returned `{checksum}`");
-            }
-        }
-        {
-            var checksum = _UniFFILib.uniffi_moonproof_ffi_checksum_method_walletproviderdelegate_coin_public_key();
-            if (checksum != 48624) {
-                throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_method_walletproviderdelegate_coin_public_key` checksum `48624`, library returned `{checksum}`");
-            }
-        }
-        {
-            var checksum = _UniFFILib.uniffi_moonproof_ffi_checksum_method_walletproviderdelegate_encryption_public_key();
-            if (checksum != 44203) {
-                throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_method_walletproviderdelegate_encryption_public_key` checksum `44203`, library returned `{checksum}`");
-            }
-        }
-        {
-            var checksum = _UniFFILib.uniffi_moonproof_ffi_checksum_method_zkconfigproviderdelegate_get_zkir();
-            if (checksum != 16012) {
-                throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_method_zkconfigproviderdelegate_get_zkir` checksum `16012`, library returned `{checksum}`");
-            }
-        }
-        {
-            var checksum = _UniFFILib.uniffi_moonproof_ffi_checksum_method_zkconfigproviderdelegate_get_prover_key();
-            if (checksum != 34098) {
-                throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_method_zkconfigproviderdelegate_get_prover_key` checksum `34098`, library returned `{checksum}`");
-            }
-        }
-        {
-            var checksum = _UniFFILib.uniffi_moonproof_ffi_checksum_method_zkconfigproviderdelegate_get_verifier_key();
-            if (checksum != 12809) {
-                throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_method_zkconfigproviderdelegate_get_verifier_key` checksum `12809`, library returned `{checksum}`");
-            }
-        }
-        {
-            var checksum = _UniFFILib.uniffi_moonproof_ffi_checksum_method_zkconfigproviderdelegate_get();
-            if (checksum != 7012) {
-                throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_method_zkconfigproviderdelegate_get` checksum `7012`, library returned `{checksum}`");
-            }
-        }
-        {
-            var checksum = _UniFFILib.uniffi_moonproof_ffi_checksum_method_loggerproviderdelegate_log();
-            if (checksum != 44851) {
-                throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_method_loggerproviderdelegate_log` checksum `44851`, library returned `{checksum}`");
-            }
-        }
-        {
-            var checksum = _UniFFILib.uniffi_moonproof_ffi_checksum_method_dustfeeestimator_estimate();
-            if (checksum != 62464) {
-                throw new UniffiContractChecksumException($"uniffi.moonproof: uniffi bindings expected function `uniffi_moonproof_ffi_checksum_method_dustfeeestimator_estimate` checksum `62464`, library returned `{checksum}`");
             }
         }
     }
@@ -19864,6 +20602,287 @@ class FfiConverterTypeDustAddress: FfiConverter<DustAddress, ulong> {
 
 
 /// <summary>
+/// Host-supplied estimator that returns the merged-tx fee for a given
+/// candidate set of dust coins. The wallet crate's pure logic loop calls
+/// this on each iteration of its convergence search.
+///
+/// **`Send + Sync` mandated**: the inner loop holds the closure across
+/// `await` points only in the async wallet flow; serial here, but the
+/// trait is marked `Send + Sync` to keep the host-callback contract
+/// uniform across moonproof.
+/// </summary>
+public interface DustFeeEstimator {
+    /// <summary>
+    /// Estimate the merged fee for a candidate `picked` set of dust
+    /// coins. Return value is a decimal-string `u128`. Errors should
+    /// surface as [`WalletError::Dust`].
+    /// </summary>
+    /// <exception cref="WalletException"></exception>
+    string Estimate(CoinWithFee[] @picked);
+}
+/// <summary>
+/// Host-supplied estimator that returns the merged-tx fee for a given
+/// candidate set of dust coins. The wallet crate's pure logic loop calls
+/// this on each iteration of its convergence search.
+///
+/// **`Send + Sync` mandated**: the inner loop holds the closure across
+/// `await` points only in the async wallet flow; serial here, but the
+/// trait is marked `Send + Sync` to keep the host-callback contract
+/// uniform across moonproof.
+/// </summary>
+public class DustFeeEstimatorImpl : DustFeeEstimator, IDisposable {
+    protected ulong pointer;
+    private int _wasDestroyed = 0;
+    private long _callCounter = 1;
+
+    public DustFeeEstimatorImpl(ulong pointer) {
+        this.pointer = pointer;
+    }
+
+    ~DustFeeEstimatorImpl() {
+        Destroy();
+    }
+
+    protected void FreeRustArcPtr() {
+        _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
+            _UniFFILib.uniffi_moonproof_ffi_fn_free_dustfeeestimator(this.pointer, ref status);
+        });
+    }
+
+    protected ulong CloneRustArcPtr() {
+        return _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
+            return _UniFFILib.uniffi_moonproof_ffi_fn_clone_dustfeeestimator(this.pointer, ref status);
+        });
+    }
+
+    public void Destroy()
+    {
+        // Only allow a single call to this method.
+        if (Interlocked.CompareExchange(ref _wasDestroyed, 1, 0) == 0)
+        {
+            // This decrement always matches the initial count of 1 given at creation time.
+            if (Interlocked.Decrement(ref _callCounter) == 0)
+            {
+                FreeRustArcPtr();
+            }
+        }
+    }
+
+    public void Dispose()
+    {
+        Destroy();
+        GC.SuppressFinalize(this); // Suppress finalization to avoid unnecessary GC overhead.
+    }
+
+    private void IncrementCallCounter() 
+    {
+        // Check and increment the call counter, to keep the object alive.
+        // This needs a compare-and-set retry loop in case of concurrent updates.
+        long count;
+        do
+        {
+            count = Interlocked.Read(ref _callCounter);
+            if (count == 0L) throw new System.ObjectDisposedException(String.Format("'{0}' object has already been destroyed", this.GetType().Name));
+            if (count == long.MaxValue) throw new System.OverflowException(String.Format("'{0}' call counter would overflow", this.GetType().Name));
+
+        } while (Interlocked.CompareExchange(ref _callCounter, count + 1, count) != count);
+    }
+
+    private void DecrementCallCounter() 
+    {
+        // This decrement always matches the increment we performed above.
+        if (Interlocked.Decrement(ref _callCounter) == 0) {
+            FreeRustArcPtr();
+        }
+    }
+
+    internal void CallWithPointer(Action<ulong> action)
+    {
+        IncrementCallCounter();
+        try {
+            action(CloneRustArcPtr());
+        }
+        finally {
+            DecrementCallCounter();
+        }
+    }
+
+    internal T CallWithPointer<T>(Func<ulong, T> func)
+    {   
+        IncrementCallCounter();
+        try {
+            return func(CloneRustArcPtr());
+        }
+        finally {
+            DecrementCallCounter();
+        }
+    }
+
+    
+    /// <summary>
+    /// Estimate the merged fee for a candidate `picked` set of dust
+    /// coins. Return value is a decimal-string `u128`. Errors should
+    /// surface as [`WalletError::Dust`].
+    /// </summary>
+    /// <exception cref="WalletException"></exception>
+    public string Estimate(CoinWithFee[] @picked) {
+        return CallWithPointer(thisPtr => FfiConverterString.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeWalletError.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_moonproof_ffi_fn_method_dustfeeestimator_estimate(thisPtr, FfiConverterSequenceTypeCoinWithFee.INSTANCE.Lower(@picked), ref _status)
+)));
+    }
+    
+    
+
+    
+}
+class UniffiCallbackInterfaceDustFeeEstimator {
+    static void Estimate(ulong @uniffiHandle,RustBuffer @picked,IntPtr /*RustBuffer*/ @uniffiOutReturn,ref UniffiRustCallStatus _uniffi_out_err) {
+        var handle = @uniffiHandle;
+        try {
+            if (!FfiConverterTypeDustFeeEstimator.INSTANCE.handleMap.TryGet(handle, out var uniffiObject)) {
+                throw new InternalException($"No callback in handlemap '{handle}'");
+            }
+            var result =
+            uniffiObject.Estimate(
+                FfiConverterSequenceTypeCoinWithFee.INSTANCE.Lift(@picked));
+            unsafe {
+                *(RustBuffer*)uniffiOutReturn = FfiConverterString.INSTANCE.Lower(result);
+            }
+
+            _uniffi_out_err.code = UniffiCallbackResponseStatus.SUCCESS;
+        }
+        catch (WalletException e) {
+            _uniffi_out_err.code = UniffiCallbackResponseStatus.ERROR;
+            _uniffi_out_err.error_buf = FfiConverterTypeWalletError.INSTANCE.Lower(e);
+        }
+        catch (System.Exception e){
+            _uniffi_out_err.code = UniffiCallbackResponseStatus.UNEXPECTED_ERROR;
+            try {
+                _uniffi_out_err.error_buf = FfiConverterString.INSTANCE.Lower(e.Message);
+            }
+            catch {
+            }
+        }
+    }
+
+    static void UniffiFree(ulong @handle) {
+        FfiConverterTypeDustFeeEstimator.INSTANCE.handleMap.Remove(@handle);
+    }
+    static _UniFFILib.UniffiCallbackInterfaceDustFeeEstimatorMethod0 _m0 = new _UniFFILib.UniffiCallbackInterfaceDustFeeEstimatorMethod0(Estimate);
+    static _UniFFILib.UniffiCallbackInterfaceFree _callback_interface_free = new _UniFFILib.UniffiCallbackInterfaceFree(UniffiFree);
+
+    static int _registered = 0;
+
+    public static void Register() {
+        if (Interlocked.CompareExchange(ref _registered, 1, 0) != 0) {
+            return;
+        }
+        _UniFFILib.UniffiVTableCallbackInterfaceDustFeeEstimator _vtable = new _UniFFILib.UniffiVTableCallbackInterfaceDustFeeEstimator {
+            @estimate = Marshal.GetFunctionPointerForDelegate(_m0),
+            @uniffiFree = Marshal.GetFunctionPointerForDelegate(_callback_interface_free)
+        };
+
+        // Pin vtable to ensure GC does not move the vtable across the heap
+        _UniFFILib.uniffi_moonproof_ffi_fn_init_callback_vtable_dustfeeestimator(GCHandle.Alloc(_vtable, GCHandleType.Pinned).AddrOfPinnedObject());
+    }
+}
+
+
+
+class ConcurrentHandleMap<T> where T: notnull {
+    readonly ConcurrentDictionary<ulong, T> _map = new();
+
+    // Handles are odd numbers (1, 3, 5, ...) — the lowest bit must always be set.
+    // Rust uses (handle & 1) to distinguish foreign-language handles from Rust Arc
+    // pointers, which are always even due to memory alignment. See uniffi_core/src/ffi/handle.rs.
+    const long HANDLE_INITIAL = 1;
+    const long HANDLE_DELTA = 2;
+    long _currentHandle = HANDLE_INITIAL - HANDLE_DELTA;
+
+    public ulong Insert(T obj) {
+        var handle = (ulong)Interlocked.Add(ref _currentHandle, HANDLE_DELTA);
+        if (!_map.TryAdd(handle, obj)) {
+            throw new InternalException("ConcurrentHandleMap: Duplicate handle");
+        }
+        return handle;
+    }
+
+    public bool TryGet(ulong handle, [NotNullWhen(true)] out T? result) {
+        return _map.TryGetValue(handle, out result);
+    }
+
+    public T Get(ulong handle) {
+        if (_map.TryGetValue(handle, out var result)) {
+            return result;
+        } else {
+            throw new InternalException("ConcurrentHandleMap: Invalid handle");
+        }
+    }
+
+    public bool Remove(ulong handle) {
+        return _map.TryRemove(handle, out _);
+    }
+
+    public bool Remove(ulong handle, [NotNullWhen(true)] out T? result) {
+        return _map.TryRemove(handle, out result);
+    }
+}
+static class UniffiCallbackResponseStatus {
+    public static sbyte SUCCESS = 0;
+    public static sbyte ERROR = 1;
+    public static sbyte UNEXPECTED_ERROR = 2;
+}
+
+class FfiConverterTypeDustFeeEstimator: FfiConverter<DustFeeEstimator, ulong> {
+    public ConcurrentHandleMap<DustFeeEstimator> handleMap = new ConcurrentHandleMap<DustFeeEstimator>();
+    
+    public static FfiConverterTypeDustFeeEstimator INSTANCE = new FfiConverterTypeDustFeeEstimator();
+
+    static FfiConverterTypeDustFeeEstimator() {
+        UniffiCallbackInterfaceDustFeeEstimator.Register();
+    }
+
+    public override ulong Lower(DustFeeEstimator value) {
+        if (value is DustFeeEstimatorImpl rustObj) {
+            // Rust-implemented object. Clone the handle and return it.
+            return rustObj.CallWithPointer(thisPtr => thisPtr);
+        } else {
+            // C# object, generate a new handle map entry and return it.
+            return handleMap.Insert(value);
+        }
+    }
+
+    public override DustFeeEstimator Lift(ulong value) {
+        if ((value & 1UL) == 0UL) {
+            // Rust-generated handle, construct a new wrapper.
+            return new DustFeeEstimatorImpl(value);
+        } else {
+            // C#-generated handle, retrieve and remove from the handle map.
+            if (handleMap.Remove(value, out var obj)) {
+                return obj;
+            } else {
+                throw new InternalException($"No callback in handlemap '{value}'");
+            }
+        }
+    }
+
+    public override DustFeeEstimator Read(BigEndianStream stream) {
+        return Lift(stream.ReadULong());
+    }
+
+    public override int AllocationSize(DustFeeEstimator value) {
+        return 8;
+    }
+
+    public override void Write(DustFeeEstimator value, BigEndianStream stream) {
+        stream.WriteULong(Lower(value));
+    }
+}
+
+
+
+/// <summary>
 /// Stream of dust-generation ticks for a dust address.
 /// </summary>
 public interface IDustGenerationsStream {
@@ -22302,10 +23321,23 @@ public interface IIrExecutable {
     /// <exception cref="RuntimeException"></exception>
     Task<ExecuteCircuitResultRecord> ExecuteCircuit(string @circuitName, CircuitCallContextRecord @ctx, byte[] @contractStateBytes, RuntimeValue @args);
     /// <summary>
+    /// Synchronous [`Self::execute_circuit`]. For hosts whose bindgen
+    /// has no async support yet (Ruby).
+    /// </summary>
+    /// <exception cref="RuntimeException"></exception>
+    ExecuteCircuitResultRecord ExecuteCircuitBlocking(string @circuitName, CircuitCallContextRecord @ctx, byte[] @contractStateBytes, RuntimeValue @args);
+    /// <summary>
     /// Run the contract's constructor off-chain.
     /// </summary>
     /// <exception cref="RuntimeException"></exception>
     Task<InitializeResultRecord> Initialize(ConstructorContextRecord @ctx, RuntimeValue @args);
+    /// <summary>
+    /// Synchronous [`Self::initialize`]. For hosts whose bindgen has
+    /// no async support yet (Ruby) — blocks the calling thread on the
+    /// same execution path.
+    /// </summary>
+    /// <exception cref="RuntimeException"></exception>
+    InitializeResultRecord InitializeBlocking(ConstructorContextRecord @ctx, RuntimeValue @args);
     /// <summary>
     /// All ledger field names declared by the IR.
     /// </summary>
@@ -22452,6 +23484,19 @@ public class IrExecutable : IIrExecutable, IDisposable {
     }
     
     /// <summary>
+    /// Synchronous [`Self::execute_circuit`]. For hosts whose bindgen
+    /// has no async support yet (Ruby).
+    /// </summary>
+    /// <exception cref="RuntimeException"></exception>
+    public ExecuteCircuitResultRecord ExecuteCircuitBlocking(string @circuitName, CircuitCallContextRecord @ctx, byte[] @contractStateBytes, RuntimeValue @args) {
+        return CallWithPointer(thisPtr => FfiConverterTypeExecuteCircuitResultRecord.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeRuntimeError.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_moonproof_ffi_fn_method_irexecutable_execute_circuit_blocking(thisPtr, FfiConverterString.INSTANCE.Lower(@circuitName), FfiConverterTypeCircuitCallContextRecord.INSTANCE.Lower(@ctx), FfiConverterByteArray.INSTANCE.Lower(@contractStateBytes), FfiConverterTypeRuntimeValue.INSTANCE.Lower(@args), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
     /// Run the contract's constructor off-chain.
     /// </summary>
     /// <exception cref="RuntimeException"></exception>
@@ -22475,6 +23520,20 @@ public class IrExecutable : IIrExecutable, IDisposable {
         FfiConverterTypeRuntimeError.INSTANCE
     );
     }
+    
+    /// <summary>
+    /// Synchronous [`Self::initialize`]. For hosts whose bindgen has
+    /// no async support yet (Ruby) — blocks the calling thread on the
+    /// same execution path.
+    /// </summary>
+    /// <exception cref="RuntimeException"></exception>
+    public InitializeResultRecord InitializeBlocking(ConstructorContextRecord @ctx, RuntimeValue @args) {
+        return CallWithPointer(thisPtr => FfiConverterTypeInitializeResultRecord.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeRuntimeError.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_moonproof_ffi_fn_method_irexecutable_initialize_blocking(thisPtr, FfiConverterTypeConstructorContextRecord.INSTANCE.Lower(@ctx), FfiConverterTypeRuntimeValue.INSTANCE.Lower(@args), ref _status)
+)));
+    }
+    
     
     /// <summary>
     /// All ledger field names declared by the IR.
@@ -23010,6 +24069,218 @@ class FfiConverterTypeLoggerProvider: FfiConverter<LoggerProvider, ulong> {
 
 
 /// <summary>
+/// Optional logger attached to the contract runtime's provider
+/// bundle. Hosts implement this trait in their host language;
+/// moonproof's runtime calls it from the deploy / call / submit
+/// flows.
+/// </summary>
+public interface LoggerProviderDelegate {
+    void Log(LogLevel @level, string @message);
+}
+/// <summary>
+/// Optional logger attached to the contract runtime's provider
+/// bundle. Hosts implement this trait in their host language;
+/// moonproof's runtime calls it from the deploy / call / submit
+/// flows.
+/// </summary>
+public class LoggerProviderDelegateImpl : LoggerProviderDelegate, IDisposable {
+    protected ulong pointer;
+    private int _wasDestroyed = 0;
+    private long _callCounter = 1;
+
+    public LoggerProviderDelegateImpl(ulong pointer) {
+        this.pointer = pointer;
+    }
+
+    ~LoggerProviderDelegateImpl() {
+        Destroy();
+    }
+
+    protected void FreeRustArcPtr() {
+        _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
+            _UniFFILib.uniffi_moonproof_ffi_fn_free_loggerproviderdelegate(this.pointer, ref status);
+        });
+    }
+
+    protected ulong CloneRustArcPtr() {
+        return _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
+            return _UniFFILib.uniffi_moonproof_ffi_fn_clone_loggerproviderdelegate(this.pointer, ref status);
+        });
+    }
+
+    public void Destroy()
+    {
+        // Only allow a single call to this method.
+        if (Interlocked.CompareExchange(ref _wasDestroyed, 1, 0) == 0)
+        {
+            // This decrement always matches the initial count of 1 given at creation time.
+            if (Interlocked.Decrement(ref _callCounter) == 0)
+            {
+                FreeRustArcPtr();
+            }
+        }
+    }
+
+    public void Dispose()
+    {
+        Destroy();
+        GC.SuppressFinalize(this); // Suppress finalization to avoid unnecessary GC overhead.
+    }
+
+    private void IncrementCallCounter() 
+    {
+        // Check and increment the call counter, to keep the object alive.
+        // This needs a compare-and-set retry loop in case of concurrent updates.
+        long count;
+        do
+        {
+            count = Interlocked.Read(ref _callCounter);
+            if (count == 0L) throw new System.ObjectDisposedException(String.Format("'{0}' object has already been destroyed", this.GetType().Name));
+            if (count == long.MaxValue) throw new System.OverflowException(String.Format("'{0}' call counter would overflow", this.GetType().Name));
+
+        } while (Interlocked.CompareExchange(ref _callCounter, count + 1, count) != count);
+    }
+
+    private void DecrementCallCounter() 
+    {
+        // This decrement always matches the increment we performed above.
+        if (Interlocked.Decrement(ref _callCounter) == 0) {
+            FreeRustArcPtr();
+        }
+    }
+
+    internal void CallWithPointer(Action<ulong> action)
+    {
+        IncrementCallCounter();
+        try {
+            action(CloneRustArcPtr());
+        }
+        finally {
+            DecrementCallCounter();
+        }
+    }
+
+    internal T CallWithPointer<T>(Func<ulong, T> func)
+    {   
+        IncrementCallCounter();
+        try {
+            return func(CloneRustArcPtr());
+        }
+        finally {
+            DecrementCallCounter();
+        }
+    }
+
+    
+    public void Log(LogLevel @level, string @message) {
+        CallWithPointer(thisPtr =>
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_moonproof_ffi_fn_method_loggerproviderdelegate_log(thisPtr, FfiConverterTypeLogLevel.INSTANCE.Lower(@level), FfiConverterString.INSTANCE.Lower(@message), ref _status)
+));
+    }
+    
+    
+    
+
+    
+}
+class UniffiCallbackInterfaceLoggerProviderDelegate {
+    static void Log(ulong @uniffiHandle,RustBuffer @level,RustBuffer @message,IntPtr @uniffiOutReturn,ref UniffiRustCallStatus _uniffi_out_err) {
+        var handle = @uniffiHandle;
+        try {
+            if (!FfiConverterTypeLoggerProviderDelegate.INSTANCE.handleMap.TryGet(handle, out var uniffiObject)) {
+                throw new InternalException($"No callback in handlemap '{handle}'");
+            }
+            uniffiObject.Log(
+                FfiConverterTypeLogLevel.INSTANCE.Lift(@level), 
+                FfiConverterString.INSTANCE.Lift(@message));
+
+            _uniffi_out_err.code = UniffiCallbackResponseStatus.SUCCESS;
+        }
+        catch (System.Exception e){
+            _uniffi_out_err.code = UniffiCallbackResponseStatus.UNEXPECTED_ERROR;
+            try {
+                _uniffi_out_err.error_buf = FfiConverterString.INSTANCE.Lower(e.Message);
+            }
+            catch {
+            }
+        }
+    }
+
+    static void UniffiFree(ulong @handle) {
+        FfiConverterTypeLoggerProviderDelegate.INSTANCE.handleMap.Remove(@handle);
+    }
+    static _UniFFILib.UniffiCallbackInterfaceLoggerProviderDelegateMethod0 _m0 = new _UniFFILib.UniffiCallbackInterfaceLoggerProviderDelegateMethod0(Log);
+    static _UniFFILib.UniffiCallbackInterfaceFree _callback_interface_free = new _UniFFILib.UniffiCallbackInterfaceFree(UniffiFree);
+
+    static int _registered = 0;
+
+    public static void Register() {
+        if (Interlocked.CompareExchange(ref _registered, 1, 0) != 0) {
+            return;
+        }
+        _UniFFILib.UniffiVTableCallbackInterfaceLoggerProviderDelegate _vtable = new _UniFFILib.UniffiVTableCallbackInterfaceLoggerProviderDelegate {
+            @log = Marshal.GetFunctionPointerForDelegate(_m0),
+            @uniffiFree = Marshal.GetFunctionPointerForDelegate(_callback_interface_free)
+        };
+
+        // Pin vtable to ensure GC does not move the vtable across the heap
+        _UniFFILib.uniffi_moonproof_ffi_fn_init_callback_vtable_loggerproviderdelegate(GCHandle.Alloc(_vtable, GCHandleType.Pinned).AddrOfPinnedObject());
+    }
+}
+
+
+
+
+class FfiConverterTypeLoggerProviderDelegate: FfiConverter<LoggerProviderDelegate, ulong> {
+    public ConcurrentHandleMap<LoggerProviderDelegate> handleMap = new ConcurrentHandleMap<LoggerProviderDelegate>();
+    
+    public static FfiConverterTypeLoggerProviderDelegate INSTANCE = new FfiConverterTypeLoggerProviderDelegate();
+
+    static FfiConverterTypeLoggerProviderDelegate() {
+        UniffiCallbackInterfaceLoggerProviderDelegate.Register();
+    }
+
+    public override ulong Lower(LoggerProviderDelegate value) {
+        if (value is LoggerProviderDelegateImpl rustObj) {
+            // Rust-implemented object. Clone the handle and return it.
+            return rustObj.CallWithPointer(thisPtr => thisPtr);
+        } else {
+            // C# object, generate a new handle map entry and return it.
+            return handleMap.Insert(value);
+        }
+    }
+
+    public override LoggerProviderDelegate Lift(ulong value) {
+        if ((value & 1UL) == 0UL) {
+            // Rust-generated handle, construct a new wrapper.
+            return new LoggerProviderDelegateImpl(value);
+        } else {
+            // C#-generated handle, retrieve and remove from the handle map.
+            if (handleMap.Remove(value, out var obj)) {
+                return obj;
+            } else {
+                throw new InternalException($"No callback in handlemap '{value}'");
+            }
+        }
+    }
+
+    public override LoggerProviderDelegate Read(BigEndianStream stream) {
+        return Lift(stream.ReadULong());
+    }
+
+    public override int AllocationSize(LoggerProviderDelegate value) {
+        return 8;
+    }
+
+    public override void Write(LoggerProviderDelegate value, BigEndianStream stream) {
+        stream.WriteULong(Lower(value));
+    }
+}
+
+
+
+/// <summary>
 /// Fee-balancing config used by the maintenance flows when the host
 /// wants the dust fee balanced into the unproven tx before proving.
 /// Construct via [`Self::new`]; pass `None` to the maintenance
@@ -23491,6 +24762,257 @@ class FfiConverterTypeMidnightProvider: FfiConverter<MidnightProvider, ulong> {
 
 
 /// <summary>
+/// Submits a finalized transaction to a Midnight node. The host
+/// receives an opaque [`FinalizedTx`] handle (call `to_bytes()` to
+/// inspect the wire form) and returns the chain-assigned
+/// [`TransactionId`].
+/// </summary>
+public interface MidnightProviderDelegate {
+    /// <exception cref="RuntimeException"></exception>
+    Task<TransactionId> SubmitTx(FinalizedTx @finalized);
+}
+/// <summary>
+/// Submits a finalized transaction to a Midnight node. The host
+/// receives an opaque [`FinalizedTx`] handle (call `to_bytes()` to
+/// inspect the wire form) and returns the chain-assigned
+/// [`TransactionId`].
+/// </summary>
+public class MidnightProviderDelegateImpl : MidnightProviderDelegate, IDisposable {
+    protected ulong pointer;
+    private int _wasDestroyed = 0;
+    private long _callCounter = 1;
+
+    public MidnightProviderDelegateImpl(ulong pointer) {
+        this.pointer = pointer;
+    }
+
+    ~MidnightProviderDelegateImpl() {
+        Destroy();
+    }
+
+    protected void FreeRustArcPtr() {
+        _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
+            _UniFFILib.uniffi_moonproof_ffi_fn_free_midnightproviderdelegate(this.pointer, ref status);
+        });
+    }
+
+    protected ulong CloneRustArcPtr() {
+        return _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
+            return _UniFFILib.uniffi_moonproof_ffi_fn_clone_midnightproviderdelegate(this.pointer, ref status);
+        });
+    }
+
+    public void Destroy()
+    {
+        // Only allow a single call to this method.
+        if (Interlocked.CompareExchange(ref _wasDestroyed, 1, 0) == 0)
+        {
+            // This decrement always matches the initial count of 1 given at creation time.
+            if (Interlocked.Decrement(ref _callCounter) == 0)
+            {
+                FreeRustArcPtr();
+            }
+        }
+    }
+
+    public void Dispose()
+    {
+        Destroy();
+        GC.SuppressFinalize(this); // Suppress finalization to avoid unnecessary GC overhead.
+    }
+
+    private void IncrementCallCounter() 
+    {
+        // Check and increment the call counter, to keep the object alive.
+        // This needs a compare-and-set retry loop in case of concurrent updates.
+        long count;
+        do
+        {
+            count = Interlocked.Read(ref _callCounter);
+            if (count == 0L) throw new System.ObjectDisposedException(String.Format("'{0}' object has already been destroyed", this.GetType().Name));
+            if (count == long.MaxValue) throw new System.OverflowException(String.Format("'{0}' call counter would overflow", this.GetType().Name));
+
+        } while (Interlocked.CompareExchange(ref _callCounter, count + 1, count) != count);
+    }
+
+    private void DecrementCallCounter() 
+    {
+        // This decrement always matches the increment we performed above.
+        if (Interlocked.Decrement(ref _callCounter) == 0) {
+            FreeRustArcPtr();
+        }
+    }
+
+    internal void CallWithPointer(Action<ulong> action)
+    {
+        IncrementCallCounter();
+        try {
+            action(CloneRustArcPtr());
+        }
+        finally {
+            DecrementCallCounter();
+        }
+    }
+
+    internal T CallWithPointer<T>(Func<ulong, T> func)
+    {   
+        IncrementCallCounter();
+        try {
+            return func(CloneRustArcPtr());
+        }
+        finally {
+            DecrementCallCounter();
+        }
+    }
+
+    
+    /// <exception cref="RuntimeException"></exception>
+    public async Task<TransactionId> SubmitTx(FinalizedTx @finalized) {
+    return await _UniFFIAsync.UniffiRustCallAsync(
+        // Get rust future
+        CallWithPointer(thisPtr => {
+            return _UniFFILib.uniffi_moonproof_ffi_fn_method_midnightproviderdelegate_submit_tx(thisPtr, FfiConverterTypeFinalizedTx.INSTANCE.Lower(@finalized));
+        }),
+        // Poll
+        (ulong future, IntPtr continuation, ulong data) => _UniFFILib.ffi_moonproof_ffi_rust_future_poll_rust_buffer(future, continuation, data),
+        // Complete
+        (ulong future, ref UniffiRustCallStatus status) => {
+            return _UniFFILib.ffi_moonproof_ffi_rust_future_complete_rust_buffer(future, ref status);
+        },
+        // Free
+        (ulong future) => _UniFFILib.ffi_moonproof_ffi_rust_future_free_rust_buffer(future),
+        // Lift
+        (result) => FfiConverterTypeTransactionId.INSTANCE.Lift(result),
+        // Error
+        FfiConverterTypeRuntimeError.INSTANCE
+    );
+    }
+    
+
+    
+}
+class UniffiCallbackInterfaceMidnightProviderDelegate {
+    static void SubmitTx(ulong @uniffiHandle,ulong @finalized,IntPtr @uniffiFutureCallback,ulong @uniffiCallbackData,IntPtr /*_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*/ @uniffiOutDroppedCallback) {
+        var handle = @uniffiHandle;
+        if (!FfiConverterTypeMidnightProviderDelegate.INSTANCE.handleMap.TryGet(handle, out var uniffiObject)) {
+            throw new InternalException($"No callback in handlemap '{handle}'");
+        }
+        CancellationTokenSource cts = new CancellationTokenSource();
+
+        Task.Run(async () => {
+            var ret = new _UniFFILib.UniffiForeignFutureResultRustBuffer();
+            ret.@callStatus = new UniffiRustCallStatus();
+
+            try {
+            var result =
+
+            await uniffiObject.SubmitTx(
+                FfiConverterTypeFinalizedTx.INSTANCE.Lift(@finalized))
+            #if NET6_0_OR_GREATER
+                .WaitAsync(cts.Token)
+            #endif
+                ;
+            ret.@returnValue = FfiConverterTypeTransactionId.INSTANCE.Lower(result);
+
+            ret.@callStatus.code = UniffiCallbackResponseStatus.SUCCESS;
+            } catch (RuntimeException e) {
+                ret.@callStatus.code = UniffiCallbackResponseStatus.ERROR;
+                ret.@callStatus.error_buf = FfiConverterTypeRuntimeError.INSTANCE.Lower(e);
+            } catch (System.Exception e){
+                ret.@callStatus.code = UniffiCallbackResponseStatus.UNEXPECTED_ERROR;
+                try {
+                    ret.@callStatus.error_buf = FfiConverterString.INSTANCE.Lower(e.Message);
+                }
+                catch {
+                }
+            }
+
+            
+            var cb = Marshal.GetDelegateForFunctionPointer<_UniFFILib.UniffiForeignFutureCompleteRustBuffer>(@uniffiFutureCallback);
+            cb(@uniffiCallbackData, ret);
+        }, cts.Token);
+
+        var foreignHandle = _UniFFIAsync._foreign_futures_map.Insert(cts);
+        unsafe {
+            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).handle = foreignHandle;
+            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).free = Marshal.GetFunctionPointerForDelegate(_UniFFIAsync.UniffiForeignFutureDroppedCallbackImpl.callback);
+        }
+    }
+
+    static void UniffiFree(ulong @handle) {
+        FfiConverterTypeMidnightProviderDelegate.INSTANCE.handleMap.Remove(@handle);
+    }
+    static _UniFFILib.UniffiCallbackInterfaceMidnightProviderDelegateMethod0 _m0 = new _UniFFILib.UniffiCallbackInterfaceMidnightProviderDelegateMethod0(SubmitTx);
+    static _UniFFILib.UniffiCallbackInterfaceFree _callback_interface_free = new _UniFFILib.UniffiCallbackInterfaceFree(UniffiFree);
+
+    static int _registered = 0;
+
+    public static void Register() {
+        if (Interlocked.CompareExchange(ref _registered, 1, 0) != 0) {
+            return;
+        }
+        _UniFFILib.UniffiVTableCallbackInterfaceMidnightProviderDelegate _vtable = new _UniFFILib.UniffiVTableCallbackInterfaceMidnightProviderDelegate {
+            @submitTx = Marshal.GetFunctionPointerForDelegate(_m0),
+            @uniffiFree = Marshal.GetFunctionPointerForDelegate(_callback_interface_free)
+        };
+
+        // Pin vtable to ensure GC does not move the vtable across the heap
+        _UniFFILib.uniffi_moonproof_ffi_fn_init_callback_vtable_midnightproviderdelegate(GCHandle.Alloc(_vtable, GCHandleType.Pinned).AddrOfPinnedObject());
+    }
+}
+
+
+
+
+class FfiConverterTypeMidnightProviderDelegate: FfiConverter<MidnightProviderDelegate, ulong> {
+    public ConcurrentHandleMap<MidnightProviderDelegate> handleMap = new ConcurrentHandleMap<MidnightProviderDelegate>();
+    
+    public static FfiConverterTypeMidnightProviderDelegate INSTANCE = new FfiConverterTypeMidnightProviderDelegate();
+
+    static FfiConverterTypeMidnightProviderDelegate() {
+        UniffiCallbackInterfaceMidnightProviderDelegate.Register();
+    }
+
+    public override ulong Lower(MidnightProviderDelegate value) {
+        if (value is MidnightProviderDelegateImpl rustObj) {
+            // Rust-implemented object. Clone the handle and return it.
+            return rustObj.CallWithPointer(thisPtr => thisPtr);
+        } else {
+            // C# object, generate a new handle map entry and return it.
+            return handleMap.Insert(value);
+        }
+    }
+
+    public override MidnightProviderDelegate Lift(ulong value) {
+        if ((value & 1UL) == 0UL) {
+            // Rust-generated handle, construct a new wrapper.
+            return new MidnightProviderDelegateImpl(value);
+        } else {
+            // C#-generated handle, retrieve and remove from the handle map.
+            if (handleMap.Remove(value, out var obj)) {
+                return obj;
+            } else {
+                throw new InternalException($"No callback in handlemap '{value}'");
+            }
+        }
+    }
+
+    public override MidnightProviderDelegate Read(BigEndianStream stream) {
+        return Lift(stream.ReadULong());
+    }
+
+    public override int AllocationSize(MidnightProviderDelegate value) {
+        return 8;
+    }
+
+    public override void Write(MidnightProviderDelegate value, BigEndianStream stream) {
+        stream.WriteULong(Lower(value));
+    }
+}
+
+
+
+/// <summary>
 /// Polkadot-backed Midnight node client. Construction connects to the
 /// configured WebSocket URL on the shared FFI Tokio runtime.
 /// </summary>
@@ -23715,6 +25237,256 @@ class FfiConverterTypeNodeClient: FfiConverter<NodeClient, ulong> {
 
 
 /// <summary>
+/// Opt-in parallel-signing trait. Hosts that implement this commit to
+/// safely handling concurrent `sign` calls — their per-key nonce
+/// counter / keystream / hardware token must be thread-safe.
+///
+/// **Why a separate trait, not a flag on `SigningProvider`?** RFC 0001
+/// §"`Send + Sync` is load-bearing" is explicit: serial-by-default is
+/// the safe baseline, and opting into parallelism must be a
+/// trait-level affirmative act so a host can't accidentally upgrade
+/// their existing serial implementation by changing one constructor
+/// argument. The two traits are intentionally distinct types.
+///
+/// `Send + Sync` is mandated by UniFFI's callback-interface codegen
+/// and is doubly load-bearing here — without it, the parallel
+/// dispatch in [`sign_payloads_parallel`] couldn't share the
+/// `Arc<dyn ParallelSigningProvider>` across worker threads.
+/// </summary>
+public interface ParallelSigningProvider {
+    /// <summary>
+    /// Sign `payload`. Implementations MUST be safe to call
+    /// concurrently from multiple threads.
+    /// </summary>
+    /// <exception cref="SigningException"></exception>
+    byte[] Sign(SecretBytes @payload);
+}
+/// <summary>
+/// Opt-in parallel-signing trait. Hosts that implement this commit to
+/// safely handling concurrent `sign` calls — their per-key nonce
+/// counter / keystream / hardware token must be thread-safe.
+///
+/// **Why a separate trait, not a flag on `SigningProvider`?** RFC 0001
+/// §"`Send + Sync` is load-bearing" is explicit: serial-by-default is
+/// the safe baseline, and opting into parallelism must be a
+/// trait-level affirmative act so a host can't accidentally upgrade
+/// their existing serial implementation by changing one constructor
+/// argument. The two traits are intentionally distinct types.
+///
+/// `Send + Sync` is mandated by UniFFI's callback-interface codegen
+/// and is doubly load-bearing here — without it, the parallel
+/// dispatch in [`sign_payloads_parallel`] couldn't share the
+/// `Arc<dyn ParallelSigningProvider>` across worker threads.
+/// </summary>
+public class ParallelSigningProviderImpl : ParallelSigningProvider, IDisposable {
+    protected ulong pointer;
+    private int _wasDestroyed = 0;
+    private long _callCounter = 1;
+
+    public ParallelSigningProviderImpl(ulong pointer) {
+        this.pointer = pointer;
+    }
+
+    ~ParallelSigningProviderImpl() {
+        Destroy();
+    }
+
+    protected void FreeRustArcPtr() {
+        _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
+            _UniFFILib.uniffi_moonproof_ffi_fn_free_parallelsigningprovider(this.pointer, ref status);
+        });
+    }
+
+    protected ulong CloneRustArcPtr() {
+        return _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
+            return _UniFFILib.uniffi_moonproof_ffi_fn_clone_parallelsigningprovider(this.pointer, ref status);
+        });
+    }
+
+    public void Destroy()
+    {
+        // Only allow a single call to this method.
+        if (Interlocked.CompareExchange(ref _wasDestroyed, 1, 0) == 0)
+        {
+            // This decrement always matches the initial count of 1 given at creation time.
+            if (Interlocked.Decrement(ref _callCounter) == 0)
+            {
+                FreeRustArcPtr();
+            }
+        }
+    }
+
+    public void Dispose()
+    {
+        Destroy();
+        GC.SuppressFinalize(this); // Suppress finalization to avoid unnecessary GC overhead.
+    }
+
+    private void IncrementCallCounter() 
+    {
+        // Check and increment the call counter, to keep the object alive.
+        // This needs a compare-and-set retry loop in case of concurrent updates.
+        long count;
+        do
+        {
+            count = Interlocked.Read(ref _callCounter);
+            if (count == 0L) throw new System.ObjectDisposedException(String.Format("'{0}' object has already been destroyed", this.GetType().Name));
+            if (count == long.MaxValue) throw new System.OverflowException(String.Format("'{0}' call counter would overflow", this.GetType().Name));
+
+        } while (Interlocked.CompareExchange(ref _callCounter, count + 1, count) != count);
+    }
+
+    private void DecrementCallCounter() 
+    {
+        // This decrement always matches the increment we performed above.
+        if (Interlocked.Decrement(ref _callCounter) == 0) {
+            FreeRustArcPtr();
+        }
+    }
+
+    internal void CallWithPointer(Action<ulong> action)
+    {
+        IncrementCallCounter();
+        try {
+            action(CloneRustArcPtr());
+        }
+        finally {
+            DecrementCallCounter();
+        }
+    }
+
+    internal T CallWithPointer<T>(Func<ulong, T> func)
+    {   
+        IncrementCallCounter();
+        try {
+            return func(CloneRustArcPtr());
+        }
+        finally {
+            DecrementCallCounter();
+        }
+    }
+
+    
+    /// <summary>
+    /// Sign `payload`. Implementations MUST be safe to call
+    /// concurrently from multiple threads.
+    /// </summary>
+    /// <exception cref="SigningException"></exception>
+    public byte[] Sign(SecretBytes @payload) {
+        return CallWithPointer(thisPtr => FfiConverterByteArray.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeSigningError.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_moonproof_ffi_fn_method_parallelsigningprovider_sign(thisPtr, FfiConverterTypeSecretBytes.INSTANCE.Lower(@payload), ref _status)
+)));
+    }
+    
+    
+
+    
+}
+class UniffiCallbackInterfaceParallelSigningProvider {
+    static void Sign(ulong @uniffiHandle,ulong @payload,IntPtr /*RustBuffer*/ @uniffiOutReturn,ref UniffiRustCallStatus _uniffi_out_err) {
+        var handle = @uniffiHandle;
+        try {
+            if (!FfiConverterTypeParallelSigningProvider.INSTANCE.handleMap.TryGet(handle, out var uniffiObject)) {
+                throw new InternalException($"No callback in handlemap '{handle}'");
+            }
+            var result =
+            uniffiObject.Sign(
+                FfiConverterTypeSecretBytes.INSTANCE.Lift(@payload));
+            unsafe {
+                *(RustBuffer*)uniffiOutReturn = FfiConverterByteArray.INSTANCE.Lower(result);
+            }
+
+            _uniffi_out_err.code = UniffiCallbackResponseStatus.SUCCESS;
+        }
+        catch (SigningException e) {
+            _uniffi_out_err.code = UniffiCallbackResponseStatus.ERROR;
+            _uniffi_out_err.error_buf = FfiConverterTypeSigningError.INSTANCE.Lower(e);
+        }
+        catch (System.Exception e){
+            _uniffi_out_err.code = UniffiCallbackResponseStatus.UNEXPECTED_ERROR;
+            try {
+                _uniffi_out_err.error_buf = FfiConverterString.INSTANCE.Lower(e.Message);
+            }
+            catch {
+            }
+        }
+    }
+
+    static void UniffiFree(ulong @handle) {
+        FfiConverterTypeParallelSigningProvider.INSTANCE.handleMap.Remove(@handle);
+    }
+    static _UniFFILib.UniffiCallbackInterfaceParallelSigningProviderMethod0 _m0 = new _UniFFILib.UniffiCallbackInterfaceParallelSigningProviderMethod0(Sign);
+    static _UniFFILib.UniffiCallbackInterfaceFree _callback_interface_free = new _UniFFILib.UniffiCallbackInterfaceFree(UniffiFree);
+
+    static int _registered = 0;
+
+    public static void Register() {
+        if (Interlocked.CompareExchange(ref _registered, 1, 0) != 0) {
+            return;
+        }
+        _UniFFILib.UniffiVTableCallbackInterfaceParallelSigningProvider _vtable = new _UniFFILib.UniffiVTableCallbackInterfaceParallelSigningProvider {
+            @sign = Marshal.GetFunctionPointerForDelegate(_m0),
+            @uniffiFree = Marshal.GetFunctionPointerForDelegate(_callback_interface_free)
+        };
+
+        // Pin vtable to ensure GC does not move the vtable across the heap
+        _UniFFILib.uniffi_moonproof_ffi_fn_init_callback_vtable_parallelsigningprovider(GCHandle.Alloc(_vtable, GCHandleType.Pinned).AddrOfPinnedObject());
+    }
+}
+
+
+
+
+class FfiConverterTypeParallelSigningProvider: FfiConverter<ParallelSigningProvider, ulong> {
+    public ConcurrentHandleMap<ParallelSigningProvider> handleMap = new ConcurrentHandleMap<ParallelSigningProvider>();
+    
+    public static FfiConverterTypeParallelSigningProvider INSTANCE = new FfiConverterTypeParallelSigningProvider();
+
+    static FfiConverterTypeParallelSigningProvider() {
+        UniffiCallbackInterfaceParallelSigningProvider.Register();
+    }
+
+    public override ulong Lower(ParallelSigningProvider value) {
+        if (value is ParallelSigningProviderImpl rustObj) {
+            // Rust-implemented object. Clone the handle and return it.
+            return rustObj.CallWithPointer(thisPtr => thisPtr);
+        } else {
+            // C# object, generate a new handle map entry and return it.
+            return handleMap.Insert(value);
+        }
+    }
+
+    public override ParallelSigningProvider Lift(ulong value) {
+        if ((value & 1UL) == 0UL) {
+            // Rust-generated handle, construct a new wrapper.
+            return new ParallelSigningProviderImpl(value);
+        } else {
+            // C#-generated handle, retrieve and remove from the handle map.
+            if (handleMap.Remove(value, out var obj)) {
+                return obj;
+            } else {
+                throw new InternalException($"No callback in handlemap '{value}'");
+            }
+        }
+    }
+
+    public override ParallelSigningProvider Read(BigEndianStream stream) {
+        return Lift(stream.ReadULong());
+    }
+
+    public override int AllocationSize(ParallelSigningProvider value) {
+        return 8;
+    }
+
+    public override void Write(ParallelSigningProvider value, BigEndianStream stream) {
+        stream.WriteULong(Lower(value));
+    }
+}
+
+
+
+/// <summary>
 /// Per-`PrivateStateId` state + per-contract-address signing-key store.
 /// </summary>
 public interface IPrivateStateProvider {
@@ -23858,6 +25630,1077 @@ class FfiConverterTypePrivateStateProvider: FfiConverter<PrivateStateProvider, u
     }
 
     public override void Write(PrivateStateProvider value, BigEndianStream stream) {
+        stream.WriteULong(Lower(value));
+    }
+}
+
+
+
+/// <summary>
+/// Manages per-`PrivateStateId` state blobs and per-contract-address
+/// signing keys. Mirrors TS `PrivateStateProviderDelegate`.
+/// </summary>
+public interface PrivateStateProviderDelegate {
+    /// <exception cref="RuntimeException"></exception>
+    Task SetContractAddress(ContractAddressBytes @address);
+    /// <exception cref="RuntimeException"></exception>
+    Task Set(string @privateStateId, byte[] @state);
+    /// <exception cref="RuntimeException"></exception>
+    Task<byte[]?> Get(string @privateStateId);
+    /// <exception cref="RuntimeException"></exception>
+    Task Remove(string @privateStateId);
+    /// <exception cref="RuntimeException"></exception>
+    Task Clear();
+    /// <exception cref="RuntimeException"></exception>
+    Task SetSigningKey(ContractAddressBytes @address, SigningKeyBytes @signingKey);
+    /// <exception cref="RuntimeException"></exception>
+    Task<SigningKeyBytes?> GetSigningKey(ContractAddressBytes @address);
+    /// <exception cref="RuntimeException"></exception>
+    Task RemoveSigningKey(ContractAddressBytes @address);
+    /// <exception cref="RuntimeException"></exception>
+    Task ClearSigningKeys();
+    /// <exception cref="RuntimeException"></exception>
+    Task<PrivateStateExport> ExportPrivateStates(ExportPrivateStatesOptions @options);
+    /// <exception cref="RuntimeException"></exception>
+    Task<ImportPrivateStatesResult> ImportPrivateStates(PrivateStateExport @export, ImportPrivateStatesOptions @options);
+    /// <exception cref="RuntimeException"></exception>
+    Task<SigningKeyExport> ExportSigningKeys(ExportPrivateStatesOptions @options);
+    /// <exception cref="RuntimeException"></exception>
+    Task<ImportPrivateStatesResult> ImportSigningKeys(SigningKeyExport @export, ImportPrivateStatesOptions @options);
+}
+/// <summary>
+/// Manages per-`PrivateStateId` state blobs and per-contract-address
+/// signing keys. Mirrors TS `PrivateStateProviderDelegate`.
+/// </summary>
+public class PrivateStateProviderDelegateImpl : PrivateStateProviderDelegate, IDisposable {
+    protected ulong pointer;
+    private int _wasDestroyed = 0;
+    private long _callCounter = 1;
+
+    public PrivateStateProviderDelegateImpl(ulong pointer) {
+        this.pointer = pointer;
+    }
+
+    ~PrivateStateProviderDelegateImpl() {
+        Destroy();
+    }
+
+    protected void FreeRustArcPtr() {
+        _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
+            _UniFFILib.uniffi_moonproof_ffi_fn_free_privatestateproviderdelegate(this.pointer, ref status);
+        });
+    }
+
+    protected ulong CloneRustArcPtr() {
+        return _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
+            return _UniFFILib.uniffi_moonproof_ffi_fn_clone_privatestateproviderdelegate(this.pointer, ref status);
+        });
+    }
+
+    public void Destroy()
+    {
+        // Only allow a single call to this method.
+        if (Interlocked.CompareExchange(ref _wasDestroyed, 1, 0) == 0)
+        {
+            // This decrement always matches the initial count of 1 given at creation time.
+            if (Interlocked.Decrement(ref _callCounter) == 0)
+            {
+                FreeRustArcPtr();
+            }
+        }
+    }
+
+    public void Dispose()
+    {
+        Destroy();
+        GC.SuppressFinalize(this); // Suppress finalization to avoid unnecessary GC overhead.
+    }
+
+    private void IncrementCallCounter() 
+    {
+        // Check and increment the call counter, to keep the object alive.
+        // This needs a compare-and-set retry loop in case of concurrent updates.
+        long count;
+        do
+        {
+            count = Interlocked.Read(ref _callCounter);
+            if (count == 0L) throw new System.ObjectDisposedException(String.Format("'{0}' object has already been destroyed", this.GetType().Name));
+            if (count == long.MaxValue) throw new System.OverflowException(String.Format("'{0}' call counter would overflow", this.GetType().Name));
+
+        } while (Interlocked.CompareExchange(ref _callCounter, count + 1, count) != count);
+    }
+
+    private void DecrementCallCounter() 
+    {
+        // This decrement always matches the increment we performed above.
+        if (Interlocked.Decrement(ref _callCounter) == 0) {
+            FreeRustArcPtr();
+        }
+    }
+
+    internal void CallWithPointer(Action<ulong> action)
+    {
+        IncrementCallCounter();
+        try {
+            action(CloneRustArcPtr());
+        }
+        finally {
+            DecrementCallCounter();
+        }
+    }
+
+    internal T CallWithPointer<T>(Func<ulong, T> func)
+    {   
+        IncrementCallCounter();
+        try {
+            return func(CloneRustArcPtr());
+        }
+        finally {
+            DecrementCallCounter();
+        }
+    }
+
+    
+    /// <exception cref="RuntimeException"></exception>
+    public async Task SetContractAddress(ContractAddressBytes @address) {await _UniFFIAsync.UniffiRustCallAsync(
+        // Get rust future
+        CallWithPointer(thisPtr => {
+            return _UniFFILib.uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_set_contract_address(thisPtr, FfiConverterTypeContractAddressBytes.INSTANCE.Lower(@address));
+        }),
+        // Poll
+        (ulong future, IntPtr continuation, ulong data) => _UniFFILib.ffi_moonproof_ffi_rust_future_poll_void(future, continuation, data),
+        // Complete
+        (ulong future, ref UniffiRustCallStatus status) => {_UniFFILib.ffi_moonproof_ffi_rust_future_complete_void(future, ref status);
+        },
+        // Free
+        (ulong future) => _UniFFILib.ffi_moonproof_ffi_rust_future_free_void(future),
+        // Error
+        FfiConverterTypeRuntimeError.INSTANCE
+    );
+    }
+    
+    /// <exception cref="RuntimeException"></exception>
+    public async Task Set(string @privateStateId, byte[] @state) {await _UniFFIAsync.UniffiRustCallAsync(
+        // Get rust future
+        CallWithPointer(thisPtr => {
+            return _UniFFILib.uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_set(thisPtr, FfiConverterString.INSTANCE.Lower(@privateStateId), FfiConverterByteArray.INSTANCE.Lower(@state));
+        }),
+        // Poll
+        (ulong future, IntPtr continuation, ulong data) => _UniFFILib.ffi_moonproof_ffi_rust_future_poll_void(future, continuation, data),
+        // Complete
+        (ulong future, ref UniffiRustCallStatus status) => {_UniFFILib.ffi_moonproof_ffi_rust_future_complete_void(future, ref status);
+        },
+        // Free
+        (ulong future) => _UniFFILib.ffi_moonproof_ffi_rust_future_free_void(future),
+        // Error
+        FfiConverterTypeRuntimeError.INSTANCE
+    );
+    }
+    
+    /// <exception cref="RuntimeException"></exception>
+    public async Task<byte[]?> Get(string @privateStateId) {
+    return await _UniFFIAsync.UniffiRustCallAsync(
+        // Get rust future
+        CallWithPointer(thisPtr => {
+            return _UniFFILib.uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_get(thisPtr, FfiConverterString.INSTANCE.Lower(@privateStateId));
+        }),
+        // Poll
+        (ulong future, IntPtr continuation, ulong data) => _UniFFILib.ffi_moonproof_ffi_rust_future_poll_rust_buffer(future, continuation, data),
+        // Complete
+        (ulong future, ref UniffiRustCallStatus status) => {
+            return _UniFFILib.ffi_moonproof_ffi_rust_future_complete_rust_buffer(future, ref status);
+        },
+        // Free
+        (ulong future) => _UniFFILib.ffi_moonproof_ffi_rust_future_free_rust_buffer(future),
+        // Lift
+        (result) => FfiConverterOptionalByteArray.INSTANCE.Lift(result),
+        // Error
+        FfiConverterTypeRuntimeError.INSTANCE
+    );
+    }
+    
+    /// <exception cref="RuntimeException"></exception>
+    public async Task Remove(string @privateStateId) {await _UniFFIAsync.UniffiRustCallAsync(
+        // Get rust future
+        CallWithPointer(thisPtr => {
+            return _UniFFILib.uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_remove(thisPtr, FfiConverterString.INSTANCE.Lower(@privateStateId));
+        }),
+        // Poll
+        (ulong future, IntPtr continuation, ulong data) => _UniFFILib.ffi_moonproof_ffi_rust_future_poll_void(future, continuation, data),
+        // Complete
+        (ulong future, ref UniffiRustCallStatus status) => {_UniFFILib.ffi_moonproof_ffi_rust_future_complete_void(future, ref status);
+        },
+        // Free
+        (ulong future) => _UniFFILib.ffi_moonproof_ffi_rust_future_free_void(future),
+        // Error
+        FfiConverterTypeRuntimeError.INSTANCE
+    );
+    }
+    
+    /// <exception cref="RuntimeException"></exception>
+    public async Task Clear() {await _UniFFIAsync.UniffiRustCallAsync(
+        // Get rust future
+        CallWithPointer(thisPtr => {
+            return _UniFFILib.uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_clear(thisPtr);
+        }),
+        // Poll
+        (ulong future, IntPtr continuation, ulong data) => _UniFFILib.ffi_moonproof_ffi_rust_future_poll_void(future, continuation, data),
+        // Complete
+        (ulong future, ref UniffiRustCallStatus status) => {_UniFFILib.ffi_moonproof_ffi_rust_future_complete_void(future, ref status);
+        },
+        // Free
+        (ulong future) => _UniFFILib.ffi_moonproof_ffi_rust_future_free_void(future),
+        // Error
+        FfiConverterTypeRuntimeError.INSTANCE
+    );
+    }
+    
+    /// <exception cref="RuntimeException"></exception>
+    public async Task SetSigningKey(ContractAddressBytes @address, SigningKeyBytes @signingKey) {await _UniFFIAsync.UniffiRustCallAsync(
+        // Get rust future
+        CallWithPointer(thisPtr => {
+            return _UniFFILib.uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_set_signing_key(thisPtr, FfiConverterTypeContractAddressBytes.INSTANCE.Lower(@address), FfiConverterTypeSigningKeyBytes.INSTANCE.Lower(@signingKey));
+        }),
+        // Poll
+        (ulong future, IntPtr continuation, ulong data) => _UniFFILib.ffi_moonproof_ffi_rust_future_poll_void(future, continuation, data),
+        // Complete
+        (ulong future, ref UniffiRustCallStatus status) => {_UniFFILib.ffi_moonproof_ffi_rust_future_complete_void(future, ref status);
+        },
+        // Free
+        (ulong future) => _UniFFILib.ffi_moonproof_ffi_rust_future_free_void(future),
+        // Error
+        FfiConverterTypeRuntimeError.INSTANCE
+    );
+    }
+    
+    /// <exception cref="RuntimeException"></exception>
+    public async Task<SigningKeyBytes?> GetSigningKey(ContractAddressBytes @address) {
+    return await _UniFFIAsync.UniffiRustCallAsync(
+        // Get rust future
+        CallWithPointer(thisPtr => {
+            return _UniFFILib.uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_get_signing_key(thisPtr, FfiConverterTypeContractAddressBytes.INSTANCE.Lower(@address));
+        }),
+        // Poll
+        (ulong future, IntPtr continuation, ulong data) => _UniFFILib.ffi_moonproof_ffi_rust_future_poll_rust_buffer(future, continuation, data),
+        // Complete
+        (ulong future, ref UniffiRustCallStatus status) => {
+            return _UniFFILib.ffi_moonproof_ffi_rust_future_complete_rust_buffer(future, ref status);
+        },
+        // Free
+        (ulong future) => _UniFFILib.ffi_moonproof_ffi_rust_future_free_rust_buffer(future),
+        // Lift
+        (result) => FfiConverterOptionalTypeSigningKeyBytes.INSTANCE.Lift(result),
+        // Error
+        FfiConverterTypeRuntimeError.INSTANCE
+    );
+    }
+    
+    /// <exception cref="RuntimeException"></exception>
+    public async Task RemoveSigningKey(ContractAddressBytes @address) {await _UniFFIAsync.UniffiRustCallAsync(
+        // Get rust future
+        CallWithPointer(thisPtr => {
+            return _UniFFILib.uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_remove_signing_key(thisPtr, FfiConverterTypeContractAddressBytes.INSTANCE.Lower(@address));
+        }),
+        // Poll
+        (ulong future, IntPtr continuation, ulong data) => _UniFFILib.ffi_moonproof_ffi_rust_future_poll_void(future, continuation, data),
+        // Complete
+        (ulong future, ref UniffiRustCallStatus status) => {_UniFFILib.ffi_moonproof_ffi_rust_future_complete_void(future, ref status);
+        },
+        // Free
+        (ulong future) => _UniFFILib.ffi_moonproof_ffi_rust_future_free_void(future),
+        // Error
+        FfiConverterTypeRuntimeError.INSTANCE
+    );
+    }
+    
+    /// <exception cref="RuntimeException"></exception>
+    public async Task ClearSigningKeys() {await _UniFFIAsync.UniffiRustCallAsync(
+        // Get rust future
+        CallWithPointer(thisPtr => {
+            return _UniFFILib.uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_clear_signing_keys(thisPtr);
+        }),
+        // Poll
+        (ulong future, IntPtr continuation, ulong data) => _UniFFILib.ffi_moonproof_ffi_rust_future_poll_void(future, continuation, data),
+        // Complete
+        (ulong future, ref UniffiRustCallStatus status) => {_UniFFILib.ffi_moonproof_ffi_rust_future_complete_void(future, ref status);
+        },
+        // Free
+        (ulong future) => _UniFFILib.ffi_moonproof_ffi_rust_future_free_void(future),
+        // Error
+        FfiConverterTypeRuntimeError.INSTANCE
+    );
+    }
+    
+    /// <exception cref="RuntimeException"></exception>
+    public async Task<PrivateStateExport> ExportPrivateStates(ExportPrivateStatesOptions @options) {
+    return await _UniFFIAsync.UniffiRustCallAsync(
+        // Get rust future
+        CallWithPointer(thisPtr => {
+            return _UniFFILib.uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_export_private_states(thisPtr, FfiConverterTypeExportPrivateStatesOptions.INSTANCE.Lower(@options));
+        }),
+        // Poll
+        (ulong future, IntPtr continuation, ulong data) => _UniFFILib.ffi_moonproof_ffi_rust_future_poll_rust_buffer(future, continuation, data),
+        // Complete
+        (ulong future, ref UniffiRustCallStatus status) => {
+            return _UniFFILib.ffi_moonproof_ffi_rust_future_complete_rust_buffer(future, ref status);
+        },
+        // Free
+        (ulong future) => _UniFFILib.ffi_moonproof_ffi_rust_future_free_rust_buffer(future),
+        // Lift
+        (result) => FfiConverterTypePrivateStateExport.INSTANCE.Lift(result),
+        // Error
+        FfiConverterTypeRuntimeError.INSTANCE
+    );
+    }
+    
+    /// <exception cref="RuntimeException"></exception>
+    public async Task<ImportPrivateStatesResult> ImportPrivateStates(PrivateStateExport @export, ImportPrivateStatesOptions @options) {
+    return await _UniFFIAsync.UniffiRustCallAsync(
+        // Get rust future
+        CallWithPointer(thisPtr => {
+            return _UniFFILib.uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_import_private_states(thisPtr, FfiConverterTypePrivateStateExport.INSTANCE.Lower(@export), FfiConverterTypeImportPrivateStatesOptions.INSTANCE.Lower(@options));
+        }),
+        // Poll
+        (ulong future, IntPtr continuation, ulong data) => _UniFFILib.ffi_moonproof_ffi_rust_future_poll_rust_buffer(future, continuation, data),
+        // Complete
+        (ulong future, ref UniffiRustCallStatus status) => {
+            return _UniFFILib.ffi_moonproof_ffi_rust_future_complete_rust_buffer(future, ref status);
+        },
+        // Free
+        (ulong future) => _UniFFILib.ffi_moonproof_ffi_rust_future_free_rust_buffer(future),
+        // Lift
+        (result) => FfiConverterTypeImportPrivateStatesResult.INSTANCE.Lift(result),
+        // Error
+        FfiConverterTypeRuntimeError.INSTANCE
+    );
+    }
+    
+    /// <exception cref="RuntimeException"></exception>
+    public async Task<SigningKeyExport> ExportSigningKeys(ExportPrivateStatesOptions @options) {
+    return await _UniFFIAsync.UniffiRustCallAsync(
+        // Get rust future
+        CallWithPointer(thisPtr => {
+            return _UniFFILib.uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_export_signing_keys(thisPtr, FfiConverterTypeExportPrivateStatesOptions.INSTANCE.Lower(@options));
+        }),
+        // Poll
+        (ulong future, IntPtr continuation, ulong data) => _UniFFILib.ffi_moonproof_ffi_rust_future_poll_rust_buffer(future, continuation, data),
+        // Complete
+        (ulong future, ref UniffiRustCallStatus status) => {
+            return _UniFFILib.ffi_moonproof_ffi_rust_future_complete_rust_buffer(future, ref status);
+        },
+        // Free
+        (ulong future) => _UniFFILib.ffi_moonproof_ffi_rust_future_free_rust_buffer(future),
+        // Lift
+        (result) => FfiConverterTypeSigningKeyExport.INSTANCE.Lift(result),
+        // Error
+        FfiConverterTypeRuntimeError.INSTANCE
+    );
+    }
+    
+    /// <exception cref="RuntimeException"></exception>
+    public async Task<ImportPrivateStatesResult> ImportSigningKeys(SigningKeyExport @export, ImportPrivateStatesOptions @options) {
+    return await _UniFFIAsync.UniffiRustCallAsync(
+        // Get rust future
+        CallWithPointer(thisPtr => {
+            return _UniFFILib.uniffi_moonproof_ffi_fn_method_privatestateproviderdelegate_import_signing_keys(thisPtr, FfiConverterTypeSigningKeyExport.INSTANCE.Lower(@export), FfiConverterTypeImportPrivateStatesOptions.INSTANCE.Lower(@options));
+        }),
+        // Poll
+        (ulong future, IntPtr continuation, ulong data) => _UniFFILib.ffi_moonproof_ffi_rust_future_poll_rust_buffer(future, continuation, data),
+        // Complete
+        (ulong future, ref UniffiRustCallStatus status) => {
+            return _UniFFILib.ffi_moonproof_ffi_rust_future_complete_rust_buffer(future, ref status);
+        },
+        // Free
+        (ulong future) => _UniFFILib.ffi_moonproof_ffi_rust_future_free_rust_buffer(future),
+        // Lift
+        (result) => FfiConverterTypeImportPrivateStatesResult.INSTANCE.Lift(result),
+        // Error
+        FfiConverterTypeRuntimeError.INSTANCE
+    );
+    }
+    
+
+    
+}
+class UniffiCallbackInterfacePrivateStateProviderDelegate {
+    static void SetContractAddress(ulong @uniffiHandle,RustBuffer @address,IntPtr @uniffiFutureCallback,ulong @uniffiCallbackData,IntPtr /*_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*/ @uniffiOutDroppedCallback) {
+        var handle = @uniffiHandle;
+        if (!FfiConverterTypePrivateStateProviderDelegate.INSTANCE.handleMap.TryGet(handle, out var uniffiObject)) {
+            throw new InternalException($"No callback in handlemap '{handle}'");
+        }
+        CancellationTokenSource cts = new CancellationTokenSource();
+
+        Task.Run(async () => {
+            var ret = new _UniFFILib.UniffiForeignFutureResultVoid();
+            ret.@callStatus = new UniffiRustCallStatus();
+
+            try {
+
+            await uniffiObject.SetContractAddress(
+                FfiConverterTypeContractAddressBytes.INSTANCE.Lift(@address))
+            #if NET6_0_OR_GREATER
+                .WaitAsync(cts.Token)
+            #endif
+                ;
+
+            ret.@callStatus.code = UniffiCallbackResponseStatus.SUCCESS;
+            } catch (RuntimeException e) {
+                ret.@callStatus.code = UniffiCallbackResponseStatus.ERROR;
+                ret.@callStatus.error_buf = FfiConverterTypeRuntimeError.INSTANCE.Lower(e);
+            } catch (System.Exception e){
+                ret.@callStatus.code = UniffiCallbackResponseStatus.UNEXPECTED_ERROR;
+                try {
+                    ret.@callStatus.error_buf = FfiConverterString.INSTANCE.Lower(e.Message);
+                }
+                catch {
+                }
+            }
+
+            
+            var cb = Marshal.GetDelegateForFunctionPointer<_UniFFILib.UniffiForeignFutureCompleteVoid>(@uniffiFutureCallback);
+            cb(@uniffiCallbackData, ret);
+        }, cts.Token);
+
+        var foreignHandle = _UniFFIAsync._foreign_futures_map.Insert(cts);
+        unsafe {
+            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).handle = foreignHandle;
+            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).free = Marshal.GetFunctionPointerForDelegate(_UniFFIAsync.UniffiForeignFutureDroppedCallbackImpl.callback);
+        }
+    }
+    static void Set(ulong @uniffiHandle,RustBuffer @privateStateId,RustBuffer @state,IntPtr @uniffiFutureCallback,ulong @uniffiCallbackData,IntPtr /*_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*/ @uniffiOutDroppedCallback) {
+        var handle = @uniffiHandle;
+        if (!FfiConverterTypePrivateStateProviderDelegate.INSTANCE.handleMap.TryGet(handle, out var uniffiObject)) {
+            throw new InternalException($"No callback in handlemap '{handle}'");
+        }
+        CancellationTokenSource cts = new CancellationTokenSource();
+
+        Task.Run(async () => {
+            var ret = new _UniFFILib.UniffiForeignFutureResultVoid();
+            ret.@callStatus = new UniffiRustCallStatus();
+
+            try {
+
+            await uniffiObject.Set(
+                FfiConverterString.INSTANCE.Lift(@privateStateId), 
+                FfiConverterByteArray.INSTANCE.Lift(@state))
+            #if NET6_0_OR_GREATER
+                .WaitAsync(cts.Token)
+            #endif
+                ;
+
+            ret.@callStatus.code = UniffiCallbackResponseStatus.SUCCESS;
+            } catch (RuntimeException e) {
+                ret.@callStatus.code = UniffiCallbackResponseStatus.ERROR;
+                ret.@callStatus.error_buf = FfiConverterTypeRuntimeError.INSTANCE.Lower(e);
+            } catch (System.Exception e){
+                ret.@callStatus.code = UniffiCallbackResponseStatus.UNEXPECTED_ERROR;
+                try {
+                    ret.@callStatus.error_buf = FfiConverterString.INSTANCE.Lower(e.Message);
+                }
+                catch {
+                }
+            }
+
+            
+            var cb = Marshal.GetDelegateForFunctionPointer<_UniFFILib.UniffiForeignFutureCompleteVoid>(@uniffiFutureCallback);
+            cb(@uniffiCallbackData, ret);
+        }, cts.Token);
+
+        var foreignHandle = _UniFFIAsync._foreign_futures_map.Insert(cts);
+        unsafe {
+            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).handle = foreignHandle;
+            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).free = Marshal.GetFunctionPointerForDelegate(_UniFFIAsync.UniffiForeignFutureDroppedCallbackImpl.callback);
+        }
+    }
+    static void Get(ulong @uniffiHandle,RustBuffer @privateStateId,IntPtr @uniffiFutureCallback,ulong @uniffiCallbackData,IntPtr /*_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*/ @uniffiOutDroppedCallback) {
+        var handle = @uniffiHandle;
+        if (!FfiConverterTypePrivateStateProviderDelegate.INSTANCE.handleMap.TryGet(handle, out var uniffiObject)) {
+            throw new InternalException($"No callback in handlemap '{handle}'");
+        }
+        CancellationTokenSource cts = new CancellationTokenSource();
+
+        Task.Run(async () => {
+            var ret = new _UniFFILib.UniffiForeignFutureResultRustBuffer();
+            ret.@callStatus = new UniffiRustCallStatus();
+
+            try {
+            var result =
+
+            await uniffiObject.Get(
+                FfiConverterString.INSTANCE.Lift(@privateStateId))
+            #if NET6_0_OR_GREATER
+                .WaitAsync(cts.Token)
+            #endif
+                ;
+            ret.@returnValue = FfiConverterOptionalByteArray.INSTANCE.Lower(result);
+
+            ret.@callStatus.code = UniffiCallbackResponseStatus.SUCCESS;
+            } catch (RuntimeException e) {
+                ret.@callStatus.code = UniffiCallbackResponseStatus.ERROR;
+                ret.@callStatus.error_buf = FfiConverterTypeRuntimeError.INSTANCE.Lower(e);
+            } catch (System.Exception e){
+                ret.@callStatus.code = UniffiCallbackResponseStatus.UNEXPECTED_ERROR;
+                try {
+                    ret.@callStatus.error_buf = FfiConverterString.INSTANCE.Lower(e.Message);
+                }
+                catch {
+                }
+            }
+
+            
+            var cb = Marshal.GetDelegateForFunctionPointer<_UniFFILib.UniffiForeignFutureCompleteRustBuffer>(@uniffiFutureCallback);
+            cb(@uniffiCallbackData, ret);
+        }, cts.Token);
+
+        var foreignHandle = _UniFFIAsync._foreign_futures_map.Insert(cts);
+        unsafe {
+            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).handle = foreignHandle;
+            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).free = Marshal.GetFunctionPointerForDelegate(_UniFFIAsync.UniffiForeignFutureDroppedCallbackImpl.callback);
+        }
+    }
+    static void Remove(ulong @uniffiHandle,RustBuffer @privateStateId,IntPtr @uniffiFutureCallback,ulong @uniffiCallbackData,IntPtr /*_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*/ @uniffiOutDroppedCallback) {
+        var handle = @uniffiHandle;
+        if (!FfiConverterTypePrivateStateProviderDelegate.INSTANCE.handleMap.TryGet(handle, out var uniffiObject)) {
+            throw new InternalException($"No callback in handlemap '{handle}'");
+        }
+        CancellationTokenSource cts = new CancellationTokenSource();
+
+        Task.Run(async () => {
+            var ret = new _UniFFILib.UniffiForeignFutureResultVoid();
+            ret.@callStatus = new UniffiRustCallStatus();
+
+            try {
+
+            await uniffiObject.Remove(
+                FfiConverterString.INSTANCE.Lift(@privateStateId))
+            #if NET6_0_OR_GREATER
+                .WaitAsync(cts.Token)
+            #endif
+                ;
+
+            ret.@callStatus.code = UniffiCallbackResponseStatus.SUCCESS;
+            } catch (RuntimeException e) {
+                ret.@callStatus.code = UniffiCallbackResponseStatus.ERROR;
+                ret.@callStatus.error_buf = FfiConverterTypeRuntimeError.INSTANCE.Lower(e);
+            } catch (System.Exception e){
+                ret.@callStatus.code = UniffiCallbackResponseStatus.UNEXPECTED_ERROR;
+                try {
+                    ret.@callStatus.error_buf = FfiConverterString.INSTANCE.Lower(e.Message);
+                }
+                catch {
+                }
+            }
+
+            
+            var cb = Marshal.GetDelegateForFunctionPointer<_UniFFILib.UniffiForeignFutureCompleteVoid>(@uniffiFutureCallback);
+            cb(@uniffiCallbackData, ret);
+        }, cts.Token);
+
+        var foreignHandle = _UniFFIAsync._foreign_futures_map.Insert(cts);
+        unsafe {
+            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).handle = foreignHandle;
+            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).free = Marshal.GetFunctionPointerForDelegate(_UniFFIAsync.UniffiForeignFutureDroppedCallbackImpl.callback);
+        }
+    }
+    static void Clear(ulong @uniffiHandle,IntPtr @uniffiFutureCallback,ulong @uniffiCallbackData,IntPtr /*_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*/ @uniffiOutDroppedCallback) {
+        var handle = @uniffiHandle;
+        if (!FfiConverterTypePrivateStateProviderDelegate.INSTANCE.handleMap.TryGet(handle, out var uniffiObject)) {
+            throw new InternalException($"No callback in handlemap '{handle}'");
+        }
+        CancellationTokenSource cts = new CancellationTokenSource();
+
+        Task.Run(async () => {
+            var ret = new _UniFFILib.UniffiForeignFutureResultVoid();
+            ret.@callStatus = new UniffiRustCallStatus();
+
+            try {
+
+            await uniffiObject.Clear()
+            #if NET6_0_OR_GREATER
+                .WaitAsync(cts.Token)
+            #endif
+                ;
+
+            ret.@callStatus.code = UniffiCallbackResponseStatus.SUCCESS;
+            } catch (RuntimeException e) {
+                ret.@callStatus.code = UniffiCallbackResponseStatus.ERROR;
+                ret.@callStatus.error_buf = FfiConverterTypeRuntimeError.INSTANCE.Lower(e);
+            } catch (System.Exception e){
+                ret.@callStatus.code = UniffiCallbackResponseStatus.UNEXPECTED_ERROR;
+                try {
+                    ret.@callStatus.error_buf = FfiConverterString.INSTANCE.Lower(e.Message);
+                }
+                catch {
+                }
+            }
+
+            
+            var cb = Marshal.GetDelegateForFunctionPointer<_UniFFILib.UniffiForeignFutureCompleteVoid>(@uniffiFutureCallback);
+            cb(@uniffiCallbackData, ret);
+        }, cts.Token);
+
+        var foreignHandle = _UniFFIAsync._foreign_futures_map.Insert(cts);
+        unsafe {
+            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).handle = foreignHandle;
+            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).free = Marshal.GetFunctionPointerForDelegate(_UniFFIAsync.UniffiForeignFutureDroppedCallbackImpl.callback);
+        }
+    }
+    static void SetSigningKey(ulong @uniffiHandle,RustBuffer @address,RustBuffer @signingKey,IntPtr @uniffiFutureCallback,ulong @uniffiCallbackData,IntPtr /*_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*/ @uniffiOutDroppedCallback) {
+        var handle = @uniffiHandle;
+        if (!FfiConverterTypePrivateStateProviderDelegate.INSTANCE.handleMap.TryGet(handle, out var uniffiObject)) {
+            throw new InternalException($"No callback in handlemap '{handle}'");
+        }
+        CancellationTokenSource cts = new CancellationTokenSource();
+
+        Task.Run(async () => {
+            var ret = new _UniFFILib.UniffiForeignFutureResultVoid();
+            ret.@callStatus = new UniffiRustCallStatus();
+
+            try {
+
+            await uniffiObject.SetSigningKey(
+                FfiConverterTypeContractAddressBytes.INSTANCE.Lift(@address), 
+                FfiConverterTypeSigningKeyBytes.INSTANCE.Lift(@signingKey))
+            #if NET6_0_OR_GREATER
+                .WaitAsync(cts.Token)
+            #endif
+                ;
+
+            ret.@callStatus.code = UniffiCallbackResponseStatus.SUCCESS;
+            } catch (RuntimeException e) {
+                ret.@callStatus.code = UniffiCallbackResponseStatus.ERROR;
+                ret.@callStatus.error_buf = FfiConverterTypeRuntimeError.INSTANCE.Lower(e);
+            } catch (System.Exception e){
+                ret.@callStatus.code = UniffiCallbackResponseStatus.UNEXPECTED_ERROR;
+                try {
+                    ret.@callStatus.error_buf = FfiConverterString.INSTANCE.Lower(e.Message);
+                }
+                catch {
+                }
+            }
+
+            
+            var cb = Marshal.GetDelegateForFunctionPointer<_UniFFILib.UniffiForeignFutureCompleteVoid>(@uniffiFutureCallback);
+            cb(@uniffiCallbackData, ret);
+        }, cts.Token);
+
+        var foreignHandle = _UniFFIAsync._foreign_futures_map.Insert(cts);
+        unsafe {
+            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).handle = foreignHandle;
+            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).free = Marshal.GetFunctionPointerForDelegate(_UniFFIAsync.UniffiForeignFutureDroppedCallbackImpl.callback);
+        }
+    }
+    static void GetSigningKey(ulong @uniffiHandle,RustBuffer @address,IntPtr @uniffiFutureCallback,ulong @uniffiCallbackData,IntPtr /*_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*/ @uniffiOutDroppedCallback) {
+        var handle = @uniffiHandle;
+        if (!FfiConverterTypePrivateStateProviderDelegate.INSTANCE.handleMap.TryGet(handle, out var uniffiObject)) {
+            throw new InternalException($"No callback in handlemap '{handle}'");
+        }
+        CancellationTokenSource cts = new CancellationTokenSource();
+
+        Task.Run(async () => {
+            var ret = new _UniFFILib.UniffiForeignFutureResultRustBuffer();
+            ret.@callStatus = new UniffiRustCallStatus();
+
+            try {
+            var result =
+
+            await uniffiObject.GetSigningKey(
+                FfiConverterTypeContractAddressBytes.INSTANCE.Lift(@address))
+            #if NET6_0_OR_GREATER
+                .WaitAsync(cts.Token)
+            #endif
+                ;
+            ret.@returnValue = FfiConverterOptionalTypeSigningKeyBytes.INSTANCE.Lower(result);
+
+            ret.@callStatus.code = UniffiCallbackResponseStatus.SUCCESS;
+            } catch (RuntimeException e) {
+                ret.@callStatus.code = UniffiCallbackResponseStatus.ERROR;
+                ret.@callStatus.error_buf = FfiConverterTypeRuntimeError.INSTANCE.Lower(e);
+            } catch (System.Exception e){
+                ret.@callStatus.code = UniffiCallbackResponseStatus.UNEXPECTED_ERROR;
+                try {
+                    ret.@callStatus.error_buf = FfiConverterString.INSTANCE.Lower(e.Message);
+                }
+                catch {
+                }
+            }
+
+            
+            var cb = Marshal.GetDelegateForFunctionPointer<_UniFFILib.UniffiForeignFutureCompleteRustBuffer>(@uniffiFutureCallback);
+            cb(@uniffiCallbackData, ret);
+        }, cts.Token);
+
+        var foreignHandle = _UniFFIAsync._foreign_futures_map.Insert(cts);
+        unsafe {
+            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).handle = foreignHandle;
+            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).free = Marshal.GetFunctionPointerForDelegate(_UniFFIAsync.UniffiForeignFutureDroppedCallbackImpl.callback);
+        }
+    }
+    static void RemoveSigningKey(ulong @uniffiHandle,RustBuffer @address,IntPtr @uniffiFutureCallback,ulong @uniffiCallbackData,IntPtr /*_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*/ @uniffiOutDroppedCallback) {
+        var handle = @uniffiHandle;
+        if (!FfiConverterTypePrivateStateProviderDelegate.INSTANCE.handleMap.TryGet(handle, out var uniffiObject)) {
+            throw new InternalException($"No callback in handlemap '{handle}'");
+        }
+        CancellationTokenSource cts = new CancellationTokenSource();
+
+        Task.Run(async () => {
+            var ret = new _UniFFILib.UniffiForeignFutureResultVoid();
+            ret.@callStatus = new UniffiRustCallStatus();
+
+            try {
+
+            await uniffiObject.RemoveSigningKey(
+                FfiConverterTypeContractAddressBytes.INSTANCE.Lift(@address))
+            #if NET6_0_OR_GREATER
+                .WaitAsync(cts.Token)
+            #endif
+                ;
+
+            ret.@callStatus.code = UniffiCallbackResponseStatus.SUCCESS;
+            } catch (RuntimeException e) {
+                ret.@callStatus.code = UniffiCallbackResponseStatus.ERROR;
+                ret.@callStatus.error_buf = FfiConverterTypeRuntimeError.INSTANCE.Lower(e);
+            } catch (System.Exception e){
+                ret.@callStatus.code = UniffiCallbackResponseStatus.UNEXPECTED_ERROR;
+                try {
+                    ret.@callStatus.error_buf = FfiConverterString.INSTANCE.Lower(e.Message);
+                }
+                catch {
+                }
+            }
+
+            
+            var cb = Marshal.GetDelegateForFunctionPointer<_UniFFILib.UniffiForeignFutureCompleteVoid>(@uniffiFutureCallback);
+            cb(@uniffiCallbackData, ret);
+        }, cts.Token);
+
+        var foreignHandle = _UniFFIAsync._foreign_futures_map.Insert(cts);
+        unsafe {
+            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).handle = foreignHandle;
+            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).free = Marshal.GetFunctionPointerForDelegate(_UniFFIAsync.UniffiForeignFutureDroppedCallbackImpl.callback);
+        }
+    }
+    static void ClearSigningKeys(ulong @uniffiHandle,IntPtr @uniffiFutureCallback,ulong @uniffiCallbackData,IntPtr /*_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*/ @uniffiOutDroppedCallback) {
+        var handle = @uniffiHandle;
+        if (!FfiConverterTypePrivateStateProviderDelegate.INSTANCE.handleMap.TryGet(handle, out var uniffiObject)) {
+            throw new InternalException($"No callback in handlemap '{handle}'");
+        }
+        CancellationTokenSource cts = new CancellationTokenSource();
+
+        Task.Run(async () => {
+            var ret = new _UniFFILib.UniffiForeignFutureResultVoid();
+            ret.@callStatus = new UniffiRustCallStatus();
+
+            try {
+
+            await uniffiObject.ClearSigningKeys()
+            #if NET6_0_OR_GREATER
+                .WaitAsync(cts.Token)
+            #endif
+                ;
+
+            ret.@callStatus.code = UniffiCallbackResponseStatus.SUCCESS;
+            } catch (RuntimeException e) {
+                ret.@callStatus.code = UniffiCallbackResponseStatus.ERROR;
+                ret.@callStatus.error_buf = FfiConverterTypeRuntimeError.INSTANCE.Lower(e);
+            } catch (System.Exception e){
+                ret.@callStatus.code = UniffiCallbackResponseStatus.UNEXPECTED_ERROR;
+                try {
+                    ret.@callStatus.error_buf = FfiConverterString.INSTANCE.Lower(e.Message);
+                }
+                catch {
+                }
+            }
+
+            
+            var cb = Marshal.GetDelegateForFunctionPointer<_UniFFILib.UniffiForeignFutureCompleteVoid>(@uniffiFutureCallback);
+            cb(@uniffiCallbackData, ret);
+        }, cts.Token);
+
+        var foreignHandle = _UniFFIAsync._foreign_futures_map.Insert(cts);
+        unsafe {
+            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).handle = foreignHandle;
+            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).free = Marshal.GetFunctionPointerForDelegate(_UniFFIAsync.UniffiForeignFutureDroppedCallbackImpl.callback);
+        }
+    }
+    static void ExportPrivateStates(ulong @uniffiHandle,RustBuffer @options,IntPtr @uniffiFutureCallback,ulong @uniffiCallbackData,IntPtr /*_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*/ @uniffiOutDroppedCallback) {
+        var handle = @uniffiHandle;
+        if (!FfiConverterTypePrivateStateProviderDelegate.INSTANCE.handleMap.TryGet(handle, out var uniffiObject)) {
+            throw new InternalException($"No callback in handlemap '{handle}'");
+        }
+        CancellationTokenSource cts = new CancellationTokenSource();
+
+        Task.Run(async () => {
+            var ret = new _UniFFILib.UniffiForeignFutureResultRustBuffer();
+            ret.@callStatus = new UniffiRustCallStatus();
+
+            try {
+            var result =
+
+            await uniffiObject.ExportPrivateStates(
+                FfiConverterTypeExportPrivateStatesOptions.INSTANCE.Lift(@options))
+            #if NET6_0_OR_GREATER
+                .WaitAsync(cts.Token)
+            #endif
+                ;
+            ret.@returnValue = FfiConverterTypePrivateStateExport.INSTANCE.Lower(result);
+
+            ret.@callStatus.code = UniffiCallbackResponseStatus.SUCCESS;
+            } catch (RuntimeException e) {
+                ret.@callStatus.code = UniffiCallbackResponseStatus.ERROR;
+                ret.@callStatus.error_buf = FfiConverterTypeRuntimeError.INSTANCE.Lower(e);
+            } catch (System.Exception e){
+                ret.@callStatus.code = UniffiCallbackResponseStatus.UNEXPECTED_ERROR;
+                try {
+                    ret.@callStatus.error_buf = FfiConverterString.INSTANCE.Lower(e.Message);
+                }
+                catch {
+                }
+            }
+
+            
+            var cb = Marshal.GetDelegateForFunctionPointer<_UniFFILib.UniffiForeignFutureCompleteRustBuffer>(@uniffiFutureCallback);
+            cb(@uniffiCallbackData, ret);
+        }, cts.Token);
+
+        var foreignHandle = _UniFFIAsync._foreign_futures_map.Insert(cts);
+        unsafe {
+            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).handle = foreignHandle;
+            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).free = Marshal.GetFunctionPointerForDelegate(_UniFFIAsync.UniffiForeignFutureDroppedCallbackImpl.callback);
+        }
+    }
+    static void ImportPrivateStates(ulong @uniffiHandle,RustBuffer @export,RustBuffer @options,IntPtr @uniffiFutureCallback,ulong @uniffiCallbackData,IntPtr /*_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*/ @uniffiOutDroppedCallback) {
+        var handle = @uniffiHandle;
+        if (!FfiConverterTypePrivateStateProviderDelegate.INSTANCE.handleMap.TryGet(handle, out var uniffiObject)) {
+            throw new InternalException($"No callback in handlemap '{handle}'");
+        }
+        CancellationTokenSource cts = new CancellationTokenSource();
+
+        Task.Run(async () => {
+            var ret = new _UniFFILib.UniffiForeignFutureResultRustBuffer();
+            ret.@callStatus = new UniffiRustCallStatus();
+
+            try {
+            var result =
+
+            await uniffiObject.ImportPrivateStates(
+                FfiConverterTypePrivateStateExport.INSTANCE.Lift(@export), 
+                FfiConverterTypeImportPrivateStatesOptions.INSTANCE.Lift(@options))
+            #if NET6_0_OR_GREATER
+                .WaitAsync(cts.Token)
+            #endif
+                ;
+            ret.@returnValue = FfiConverterTypeImportPrivateStatesResult.INSTANCE.Lower(result);
+
+            ret.@callStatus.code = UniffiCallbackResponseStatus.SUCCESS;
+            } catch (RuntimeException e) {
+                ret.@callStatus.code = UniffiCallbackResponseStatus.ERROR;
+                ret.@callStatus.error_buf = FfiConverterTypeRuntimeError.INSTANCE.Lower(e);
+            } catch (System.Exception e){
+                ret.@callStatus.code = UniffiCallbackResponseStatus.UNEXPECTED_ERROR;
+                try {
+                    ret.@callStatus.error_buf = FfiConverterString.INSTANCE.Lower(e.Message);
+                }
+                catch {
+                }
+            }
+
+            
+            var cb = Marshal.GetDelegateForFunctionPointer<_UniFFILib.UniffiForeignFutureCompleteRustBuffer>(@uniffiFutureCallback);
+            cb(@uniffiCallbackData, ret);
+        }, cts.Token);
+
+        var foreignHandle = _UniFFIAsync._foreign_futures_map.Insert(cts);
+        unsafe {
+            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).handle = foreignHandle;
+            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).free = Marshal.GetFunctionPointerForDelegate(_UniFFIAsync.UniffiForeignFutureDroppedCallbackImpl.callback);
+        }
+    }
+    static void ExportSigningKeys(ulong @uniffiHandle,RustBuffer @options,IntPtr @uniffiFutureCallback,ulong @uniffiCallbackData,IntPtr /*_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*/ @uniffiOutDroppedCallback) {
+        var handle = @uniffiHandle;
+        if (!FfiConverterTypePrivateStateProviderDelegate.INSTANCE.handleMap.TryGet(handle, out var uniffiObject)) {
+            throw new InternalException($"No callback in handlemap '{handle}'");
+        }
+        CancellationTokenSource cts = new CancellationTokenSource();
+
+        Task.Run(async () => {
+            var ret = new _UniFFILib.UniffiForeignFutureResultRustBuffer();
+            ret.@callStatus = new UniffiRustCallStatus();
+
+            try {
+            var result =
+
+            await uniffiObject.ExportSigningKeys(
+                FfiConverterTypeExportPrivateStatesOptions.INSTANCE.Lift(@options))
+            #if NET6_0_OR_GREATER
+                .WaitAsync(cts.Token)
+            #endif
+                ;
+            ret.@returnValue = FfiConverterTypeSigningKeyExport.INSTANCE.Lower(result);
+
+            ret.@callStatus.code = UniffiCallbackResponseStatus.SUCCESS;
+            } catch (RuntimeException e) {
+                ret.@callStatus.code = UniffiCallbackResponseStatus.ERROR;
+                ret.@callStatus.error_buf = FfiConverterTypeRuntimeError.INSTANCE.Lower(e);
+            } catch (System.Exception e){
+                ret.@callStatus.code = UniffiCallbackResponseStatus.UNEXPECTED_ERROR;
+                try {
+                    ret.@callStatus.error_buf = FfiConverterString.INSTANCE.Lower(e.Message);
+                }
+                catch {
+                }
+            }
+
+            
+            var cb = Marshal.GetDelegateForFunctionPointer<_UniFFILib.UniffiForeignFutureCompleteRustBuffer>(@uniffiFutureCallback);
+            cb(@uniffiCallbackData, ret);
+        }, cts.Token);
+
+        var foreignHandle = _UniFFIAsync._foreign_futures_map.Insert(cts);
+        unsafe {
+            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).handle = foreignHandle;
+            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).free = Marshal.GetFunctionPointerForDelegate(_UniFFIAsync.UniffiForeignFutureDroppedCallbackImpl.callback);
+        }
+    }
+    static void ImportSigningKeys(ulong @uniffiHandle,RustBuffer @export,RustBuffer @options,IntPtr @uniffiFutureCallback,ulong @uniffiCallbackData,IntPtr /*_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*/ @uniffiOutDroppedCallback) {
+        var handle = @uniffiHandle;
+        if (!FfiConverterTypePrivateStateProviderDelegate.INSTANCE.handleMap.TryGet(handle, out var uniffiObject)) {
+            throw new InternalException($"No callback in handlemap '{handle}'");
+        }
+        CancellationTokenSource cts = new CancellationTokenSource();
+
+        Task.Run(async () => {
+            var ret = new _UniFFILib.UniffiForeignFutureResultRustBuffer();
+            ret.@callStatus = new UniffiRustCallStatus();
+
+            try {
+            var result =
+
+            await uniffiObject.ImportSigningKeys(
+                FfiConverterTypeSigningKeyExport.INSTANCE.Lift(@export), 
+                FfiConverterTypeImportPrivateStatesOptions.INSTANCE.Lift(@options))
+            #if NET6_0_OR_GREATER
+                .WaitAsync(cts.Token)
+            #endif
+                ;
+            ret.@returnValue = FfiConverterTypeImportPrivateStatesResult.INSTANCE.Lower(result);
+
+            ret.@callStatus.code = UniffiCallbackResponseStatus.SUCCESS;
+            } catch (RuntimeException e) {
+                ret.@callStatus.code = UniffiCallbackResponseStatus.ERROR;
+                ret.@callStatus.error_buf = FfiConverterTypeRuntimeError.INSTANCE.Lower(e);
+            } catch (System.Exception e){
+                ret.@callStatus.code = UniffiCallbackResponseStatus.UNEXPECTED_ERROR;
+                try {
+                    ret.@callStatus.error_buf = FfiConverterString.INSTANCE.Lower(e.Message);
+                }
+                catch {
+                }
+            }
+
+            
+            var cb = Marshal.GetDelegateForFunctionPointer<_UniFFILib.UniffiForeignFutureCompleteRustBuffer>(@uniffiFutureCallback);
+            cb(@uniffiCallbackData, ret);
+        }, cts.Token);
+
+        var foreignHandle = _UniFFIAsync._foreign_futures_map.Insert(cts);
+        unsafe {
+            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).handle = foreignHandle;
+            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).free = Marshal.GetFunctionPointerForDelegate(_UniFFIAsync.UniffiForeignFutureDroppedCallbackImpl.callback);
+        }
+    }
+
+    static void UniffiFree(ulong @handle) {
+        FfiConverterTypePrivateStateProviderDelegate.INSTANCE.handleMap.Remove(@handle);
+    }
+    static _UniFFILib.UniffiCallbackInterfacePrivateStateProviderDelegateMethod0 _m0 = new _UniFFILib.UniffiCallbackInterfacePrivateStateProviderDelegateMethod0(SetContractAddress);
+    static _UniFFILib.UniffiCallbackInterfacePrivateStateProviderDelegateMethod1 _m1 = new _UniFFILib.UniffiCallbackInterfacePrivateStateProviderDelegateMethod1(Set);
+    static _UniFFILib.UniffiCallbackInterfacePrivateStateProviderDelegateMethod2 _m2 = new _UniFFILib.UniffiCallbackInterfacePrivateStateProviderDelegateMethod2(Get);
+    static _UniFFILib.UniffiCallbackInterfacePrivateStateProviderDelegateMethod3 _m3 = new _UniFFILib.UniffiCallbackInterfacePrivateStateProviderDelegateMethod3(Remove);
+    static _UniFFILib.UniffiCallbackInterfacePrivateStateProviderDelegateMethod4 _m4 = new _UniFFILib.UniffiCallbackInterfacePrivateStateProviderDelegateMethod4(Clear);
+    static _UniFFILib.UniffiCallbackInterfacePrivateStateProviderDelegateMethod5 _m5 = new _UniFFILib.UniffiCallbackInterfacePrivateStateProviderDelegateMethod5(SetSigningKey);
+    static _UniFFILib.UniffiCallbackInterfacePrivateStateProviderDelegateMethod6 _m6 = new _UniFFILib.UniffiCallbackInterfacePrivateStateProviderDelegateMethod6(GetSigningKey);
+    static _UniFFILib.UniffiCallbackInterfacePrivateStateProviderDelegateMethod7 _m7 = new _UniFFILib.UniffiCallbackInterfacePrivateStateProviderDelegateMethod7(RemoveSigningKey);
+    static _UniFFILib.UniffiCallbackInterfacePrivateStateProviderDelegateMethod8 _m8 = new _UniFFILib.UniffiCallbackInterfacePrivateStateProviderDelegateMethod8(ClearSigningKeys);
+    static _UniFFILib.UniffiCallbackInterfacePrivateStateProviderDelegateMethod9 _m9 = new _UniFFILib.UniffiCallbackInterfacePrivateStateProviderDelegateMethod9(ExportPrivateStates);
+    static _UniFFILib.UniffiCallbackInterfacePrivateStateProviderDelegateMethod10 _m10 = new _UniFFILib.UniffiCallbackInterfacePrivateStateProviderDelegateMethod10(ImportPrivateStates);
+    static _UniFFILib.UniffiCallbackInterfacePrivateStateProviderDelegateMethod11 _m11 = new _UniFFILib.UniffiCallbackInterfacePrivateStateProviderDelegateMethod11(ExportSigningKeys);
+    static _UniFFILib.UniffiCallbackInterfacePrivateStateProviderDelegateMethod12 _m12 = new _UniFFILib.UniffiCallbackInterfacePrivateStateProviderDelegateMethod12(ImportSigningKeys);
+    static _UniFFILib.UniffiCallbackInterfaceFree _callback_interface_free = new _UniFFILib.UniffiCallbackInterfaceFree(UniffiFree);
+
+    static int _registered = 0;
+
+    public static void Register() {
+        if (Interlocked.CompareExchange(ref _registered, 1, 0) != 0) {
+            return;
+        }
+        _UniFFILib.UniffiVTableCallbackInterfacePrivateStateProviderDelegate _vtable = new _UniFFILib.UniffiVTableCallbackInterfacePrivateStateProviderDelegate {
+            @setContractAddress = Marshal.GetFunctionPointerForDelegate(_m0),
+            @set = Marshal.GetFunctionPointerForDelegate(_m1),
+            @get = Marshal.GetFunctionPointerForDelegate(_m2),
+            @remove = Marshal.GetFunctionPointerForDelegate(_m3),
+            @clear = Marshal.GetFunctionPointerForDelegate(_m4),
+            @setSigningKey = Marshal.GetFunctionPointerForDelegate(_m5),
+            @getSigningKey = Marshal.GetFunctionPointerForDelegate(_m6),
+            @removeSigningKey = Marshal.GetFunctionPointerForDelegate(_m7),
+            @clearSigningKeys = Marshal.GetFunctionPointerForDelegate(_m8),
+            @exportPrivateStates = Marshal.GetFunctionPointerForDelegate(_m9),
+            @importPrivateStates = Marshal.GetFunctionPointerForDelegate(_m10),
+            @exportSigningKeys = Marshal.GetFunctionPointerForDelegate(_m11),
+            @importSigningKeys = Marshal.GetFunctionPointerForDelegate(_m12),
+            @uniffiFree = Marshal.GetFunctionPointerForDelegate(_callback_interface_free)
+        };
+
+        // Pin vtable to ensure GC does not move the vtable across the heap
+        _UniFFILib.uniffi_moonproof_ffi_fn_init_callback_vtable_privatestateproviderdelegate(GCHandle.Alloc(_vtable, GCHandleType.Pinned).AddrOfPinnedObject());
+    }
+}
+
+
+
+
+class FfiConverterTypePrivateStateProviderDelegate: FfiConverter<PrivateStateProviderDelegate, ulong> {
+    public ConcurrentHandleMap<PrivateStateProviderDelegate> handleMap = new ConcurrentHandleMap<PrivateStateProviderDelegate>();
+    
+    public static FfiConverterTypePrivateStateProviderDelegate INSTANCE = new FfiConverterTypePrivateStateProviderDelegate();
+
+    static FfiConverterTypePrivateStateProviderDelegate() {
+        UniffiCallbackInterfacePrivateStateProviderDelegate.Register();
+    }
+
+    public override ulong Lower(PrivateStateProviderDelegate value) {
+        if (value is PrivateStateProviderDelegateImpl rustObj) {
+            // Rust-implemented object. Clone the handle and return it.
+            return rustObj.CallWithPointer(thisPtr => thisPtr);
+        } else {
+            // C# object, generate a new handle map entry and return it.
+            return handleMap.Insert(value);
+        }
+    }
+
+    public override PrivateStateProviderDelegate Lift(ulong value) {
+        if ((value & 1UL) == 0UL) {
+            // Rust-generated handle, construct a new wrapper.
+            return new PrivateStateProviderDelegateImpl(value);
+        } else {
+            // C#-generated handle, retrieve and remove from the handle map.
+            if (handleMap.Remove(value, out var obj)) {
+                return obj;
+            } else {
+                throw new InternalException($"No callback in handlemap '{value}'");
+            }
+        }
+    }
+
+    public override PrivateStateProviderDelegate Read(BigEndianStream stream) {
+        return Lift(stream.ReadULong());
+    }
+
+    public override int AllocationSize(PrivateStateProviderDelegate value) {
+        return 8;
+    }
+
+    public override void Write(PrivateStateProviderDelegate value, BigEndianStream stream) {
         stream.WriteULong(Lower(value));
     }
 }
@@ -24030,6 +26873,256 @@ class FfiConverterTypeProofProvider: FfiConverter<ProofProvider, ulong> {
     }
 
     public override void Write(ProofProvider value, BigEndianStream stream) {
+        stream.WriteULong(Lower(value));
+    }
+}
+
+
+
+/// <summary>
+/// Computes ZK proofs for an unproven transaction. The host receives an
+/// opaque [`UnprovenTx`] handle (call `to_bytes()` to inspect the wire
+/// form) and returns an opaque [`ProvenTx`] handle.
+/// </summary>
+public interface ProofProviderDelegate {
+    /// <exception cref="RuntimeException"></exception>
+    Task<ProvenTx> ProveTx(UnprovenTx @unproven, ProveTxConfig @config);
+}
+/// <summary>
+/// Computes ZK proofs for an unproven transaction. The host receives an
+/// opaque [`UnprovenTx`] handle (call `to_bytes()` to inspect the wire
+/// form) and returns an opaque [`ProvenTx`] handle.
+/// </summary>
+public class ProofProviderDelegateImpl : ProofProviderDelegate, IDisposable {
+    protected ulong pointer;
+    private int _wasDestroyed = 0;
+    private long _callCounter = 1;
+
+    public ProofProviderDelegateImpl(ulong pointer) {
+        this.pointer = pointer;
+    }
+
+    ~ProofProviderDelegateImpl() {
+        Destroy();
+    }
+
+    protected void FreeRustArcPtr() {
+        _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
+            _UniFFILib.uniffi_moonproof_ffi_fn_free_proofproviderdelegate(this.pointer, ref status);
+        });
+    }
+
+    protected ulong CloneRustArcPtr() {
+        return _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
+            return _UniFFILib.uniffi_moonproof_ffi_fn_clone_proofproviderdelegate(this.pointer, ref status);
+        });
+    }
+
+    public void Destroy()
+    {
+        // Only allow a single call to this method.
+        if (Interlocked.CompareExchange(ref _wasDestroyed, 1, 0) == 0)
+        {
+            // This decrement always matches the initial count of 1 given at creation time.
+            if (Interlocked.Decrement(ref _callCounter) == 0)
+            {
+                FreeRustArcPtr();
+            }
+        }
+    }
+
+    public void Dispose()
+    {
+        Destroy();
+        GC.SuppressFinalize(this); // Suppress finalization to avoid unnecessary GC overhead.
+    }
+
+    private void IncrementCallCounter() 
+    {
+        // Check and increment the call counter, to keep the object alive.
+        // This needs a compare-and-set retry loop in case of concurrent updates.
+        long count;
+        do
+        {
+            count = Interlocked.Read(ref _callCounter);
+            if (count == 0L) throw new System.ObjectDisposedException(String.Format("'{0}' object has already been destroyed", this.GetType().Name));
+            if (count == long.MaxValue) throw new System.OverflowException(String.Format("'{0}' call counter would overflow", this.GetType().Name));
+
+        } while (Interlocked.CompareExchange(ref _callCounter, count + 1, count) != count);
+    }
+
+    private void DecrementCallCounter() 
+    {
+        // This decrement always matches the increment we performed above.
+        if (Interlocked.Decrement(ref _callCounter) == 0) {
+            FreeRustArcPtr();
+        }
+    }
+
+    internal void CallWithPointer(Action<ulong> action)
+    {
+        IncrementCallCounter();
+        try {
+            action(CloneRustArcPtr());
+        }
+        finally {
+            DecrementCallCounter();
+        }
+    }
+
+    internal T CallWithPointer<T>(Func<ulong, T> func)
+    {   
+        IncrementCallCounter();
+        try {
+            return func(CloneRustArcPtr());
+        }
+        finally {
+            DecrementCallCounter();
+        }
+    }
+
+    
+    /// <exception cref="RuntimeException"></exception>
+    public async Task<ProvenTx> ProveTx(UnprovenTx @unproven, ProveTxConfig @config) {
+    return await _UniFFIAsync.UniffiRustCallAsync(
+        // Get rust future
+        CallWithPointer(thisPtr => {
+            return _UniFFILib.uniffi_moonproof_ffi_fn_method_proofproviderdelegate_prove_tx(thisPtr, FfiConverterTypeUnprovenTx.INSTANCE.Lower(@unproven), FfiConverterTypeProveTxConfig.INSTANCE.Lower(@config));
+        }),
+        // Poll
+        (ulong future, IntPtr continuation, ulong data) => _UniFFILib.ffi_moonproof_ffi_rust_future_poll_u64(future, continuation, data),
+        // Complete
+        (ulong future, ref UniffiRustCallStatus status) => {
+            return _UniFFILib.ffi_moonproof_ffi_rust_future_complete_u64(future, ref status);
+        },
+        // Free
+        (ulong future) => _UniFFILib.ffi_moonproof_ffi_rust_future_free_u64(future),
+        // Lift
+        (result) => FfiConverterTypeProvenTx.INSTANCE.Lift(result),
+        // Error
+        FfiConverterTypeRuntimeError.INSTANCE
+    );
+    }
+    
+
+    
+}
+class UniffiCallbackInterfaceProofProviderDelegate {
+    static void ProveTx(ulong @uniffiHandle,ulong @unproven,RustBuffer @config,IntPtr @uniffiFutureCallback,ulong @uniffiCallbackData,IntPtr /*_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*/ @uniffiOutDroppedCallback) {
+        var handle = @uniffiHandle;
+        if (!FfiConverterTypeProofProviderDelegate.INSTANCE.handleMap.TryGet(handle, out var uniffiObject)) {
+            throw new InternalException($"No callback in handlemap '{handle}'");
+        }
+        CancellationTokenSource cts = new CancellationTokenSource();
+
+        Task.Run(async () => {
+            var ret = new _UniFFILib.UniffiForeignFutureResultU64();
+            ret.@callStatus = new UniffiRustCallStatus();
+
+            try {
+            var result =
+
+            await uniffiObject.ProveTx(
+                FfiConverterTypeUnprovenTx.INSTANCE.Lift(@unproven), 
+                FfiConverterTypeProveTxConfig.INSTANCE.Lift(@config))
+            #if NET6_0_OR_GREATER
+                .WaitAsync(cts.Token)
+            #endif
+                ;
+            ret.@returnValue = FfiConverterTypeProvenTx.INSTANCE.Lower(result);
+
+            ret.@callStatus.code = UniffiCallbackResponseStatus.SUCCESS;
+            } catch (RuntimeException e) {
+                ret.@callStatus.code = UniffiCallbackResponseStatus.ERROR;
+                ret.@callStatus.error_buf = FfiConverterTypeRuntimeError.INSTANCE.Lower(e);
+            } catch (System.Exception e){
+                ret.@callStatus.code = UniffiCallbackResponseStatus.UNEXPECTED_ERROR;
+                try {
+                    ret.@callStatus.error_buf = FfiConverterString.INSTANCE.Lower(e.Message);
+                }
+                catch {
+                }
+            }
+
+            
+            var cb = Marshal.GetDelegateForFunctionPointer<_UniFFILib.UniffiForeignFutureCompleteU64>(@uniffiFutureCallback);
+            cb(@uniffiCallbackData, ret);
+        }, cts.Token);
+
+        var foreignHandle = _UniFFIAsync._foreign_futures_map.Insert(cts);
+        unsafe {
+            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).handle = foreignHandle;
+            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).free = Marshal.GetFunctionPointerForDelegate(_UniFFIAsync.UniffiForeignFutureDroppedCallbackImpl.callback);
+        }
+    }
+
+    static void UniffiFree(ulong @handle) {
+        FfiConverterTypeProofProviderDelegate.INSTANCE.handleMap.Remove(@handle);
+    }
+    static _UniFFILib.UniffiCallbackInterfaceProofProviderDelegateMethod0 _m0 = new _UniFFILib.UniffiCallbackInterfaceProofProviderDelegateMethod0(ProveTx);
+    static _UniFFILib.UniffiCallbackInterfaceFree _callback_interface_free = new _UniFFILib.UniffiCallbackInterfaceFree(UniffiFree);
+
+    static int _registered = 0;
+
+    public static void Register() {
+        if (Interlocked.CompareExchange(ref _registered, 1, 0) != 0) {
+            return;
+        }
+        _UniFFILib.UniffiVTableCallbackInterfaceProofProviderDelegate _vtable = new _UniFFILib.UniffiVTableCallbackInterfaceProofProviderDelegate {
+            @proveTx = Marshal.GetFunctionPointerForDelegate(_m0),
+            @uniffiFree = Marshal.GetFunctionPointerForDelegate(_callback_interface_free)
+        };
+
+        // Pin vtable to ensure GC does not move the vtable across the heap
+        _UniFFILib.uniffi_moonproof_ffi_fn_init_callback_vtable_proofproviderdelegate(GCHandle.Alloc(_vtable, GCHandleType.Pinned).AddrOfPinnedObject());
+    }
+}
+
+
+
+
+class FfiConverterTypeProofProviderDelegate: FfiConverter<ProofProviderDelegate, ulong> {
+    public ConcurrentHandleMap<ProofProviderDelegate> handleMap = new ConcurrentHandleMap<ProofProviderDelegate>();
+    
+    public static FfiConverterTypeProofProviderDelegate INSTANCE = new FfiConverterTypeProofProviderDelegate();
+
+    static FfiConverterTypeProofProviderDelegate() {
+        UniffiCallbackInterfaceProofProviderDelegate.Register();
+    }
+
+    public override ulong Lower(ProofProviderDelegate value) {
+        if (value is ProofProviderDelegateImpl rustObj) {
+            // Rust-implemented object. Clone the handle and return it.
+            return rustObj.CallWithPointer(thisPtr => thisPtr);
+        } else {
+            // C# object, generate a new handle map entry and return it.
+            return handleMap.Insert(value);
+        }
+    }
+
+    public override ProofProviderDelegate Lift(ulong value) {
+        if ((value & 1UL) == 0UL) {
+            // Rust-generated handle, construct a new wrapper.
+            return new ProofProviderDelegateImpl(value);
+        } else {
+            // C#-generated handle, retrieve and remove from the handle map.
+            if (handleMap.Remove(value, out var obj)) {
+                return obj;
+            } else {
+                throw new InternalException($"No callback in handlemap '{value}'");
+            }
+        }
+    }
+
+    public override ProofProviderDelegate Read(BigEndianStream stream) {
+        return Lift(stream.ReadULong());
+    }
+
+    public override int AllocationSize(ProofProviderDelegate value) {
+        return 8;
+    }
+
+    public override void Write(ProofProviderDelegate value, BigEndianStream stream) {
         stream.WriteULong(Lower(value));
     }
 }
@@ -24631,6 +27724,764 @@ class FfiConverterTypePublicDataProvider: FfiConverter<PublicDataProvider, ulong
     }
 
     public override void Write(PublicDataProvider value, BigEndianStream stream) {
+        stream.WriteULong(Lower(value));
+    }
+}
+
+
+
+/// <summary>
+/// Read-only chain queries + contract-event watch helpers. Hosts that
+/// don't need a custom impl can use the built-in
+/// [`crate::indexer::IndexerClient`] wrapped via
+/// [`indexer_public_data_provider`].
+/// </summary>
+public interface PublicDataProviderDelegate {
+    /// <exception cref="RuntimeException"></exception>
+    Task<ContractStateBytes?> QueryContractState(ContractAddressBytes @address, ContractStateQueryAt? @at);
+    /// <exception cref="RuntimeException"></exception>
+    Task<ZSwapAndContractState?> QueryZswapAndContractState(ContractAddressBytes @address, ContractStateQueryAt? @at);
+    /// <exception cref="RuntimeException"></exception>
+    Task<ContractStateBytes?> QueryDeployContractState(ContractAddressBytes @address);
+    /// <exception cref="RuntimeException"></exception>
+    Task<UnshieldedBalance[]?> QueryUnshieldedBalances(ContractAddressBytes @address, ContractStateQueryAt? @at);
+    /// <exception cref="RuntimeException"></exception>
+    Task<FinalizedTxData> WatchForDeployTxData(ContractAddressBytes @address);
+    /// <exception cref="RuntimeException"></exception>
+    Task<FinalizedTxData> WatchForTxData(TransactionId @txId);
+    /// <exception cref="RuntimeException"></exception>
+    Task<ContractStateBytes> WatchForContractState(ContractAddressBytes @address);
+    /// <exception cref="RuntimeException"></exception>
+    Task<UnshieldedBalance[]> WatchForUnshieldedBalances(ContractAddressBytes @address);
+}
+/// <summary>
+/// Read-only chain queries + contract-event watch helpers. Hosts that
+/// don't need a custom impl can use the built-in
+/// [`crate::indexer::IndexerClient`] wrapped via
+/// [`indexer_public_data_provider`].
+/// </summary>
+public class PublicDataProviderDelegateImpl : PublicDataProviderDelegate, IDisposable {
+    protected ulong pointer;
+    private int _wasDestroyed = 0;
+    private long _callCounter = 1;
+
+    public PublicDataProviderDelegateImpl(ulong pointer) {
+        this.pointer = pointer;
+    }
+
+    ~PublicDataProviderDelegateImpl() {
+        Destroy();
+    }
+
+    protected void FreeRustArcPtr() {
+        _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
+            _UniFFILib.uniffi_moonproof_ffi_fn_free_publicdataproviderdelegate(this.pointer, ref status);
+        });
+    }
+
+    protected ulong CloneRustArcPtr() {
+        return _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
+            return _UniFFILib.uniffi_moonproof_ffi_fn_clone_publicdataproviderdelegate(this.pointer, ref status);
+        });
+    }
+
+    public void Destroy()
+    {
+        // Only allow a single call to this method.
+        if (Interlocked.CompareExchange(ref _wasDestroyed, 1, 0) == 0)
+        {
+            // This decrement always matches the initial count of 1 given at creation time.
+            if (Interlocked.Decrement(ref _callCounter) == 0)
+            {
+                FreeRustArcPtr();
+            }
+        }
+    }
+
+    public void Dispose()
+    {
+        Destroy();
+        GC.SuppressFinalize(this); // Suppress finalization to avoid unnecessary GC overhead.
+    }
+
+    private void IncrementCallCounter() 
+    {
+        // Check and increment the call counter, to keep the object alive.
+        // This needs a compare-and-set retry loop in case of concurrent updates.
+        long count;
+        do
+        {
+            count = Interlocked.Read(ref _callCounter);
+            if (count == 0L) throw new System.ObjectDisposedException(String.Format("'{0}' object has already been destroyed", this.GetType().Name));
+            if (count == long.MaxValue) throw new System.OverflowException(String.Format("'{0}' call counter would overflow", this.GetType().Name));
+
+        } while (Interlocked.CompareExchange(ref _callCounter, count + 1, count) != count);
+    }
+
+    private void DecrementCallCounter() 
+    {
+        // This decrement always matches the increment we performed above.
+        if (Interlocked.Decrement(ref _callCounter) == 0) {
+            FreeRustArcPtr();
+        }
+    }
+
+    internal void CallWithPointer(Action<ulong> action)
+    {
+        IncrementCallCounter();
+        try {
+            action(CloneRustArcPtr());
+        }
+        finally {
+            DecrementCallCounter();
+        }
+    }
+
+    internal T CallWithPointer<T>(Func<ulong, T> func)
+    {   
+        IncrementCallCounter();
+        try {
+            return func(CloneRustArcPtr());
+        }
+        finally {
+            DecrementCallCounter();
+        }
+    }
+
+    
+    /// <exception cref="RuntimeException"></exception>
+    public async Task<ContractStateBytes?> QueryContractState(ContractAddressBytes @address, ContractStateQueryAt? @at) {
+    return await _UniFFIAsync.UniffiRustCallAsync(
+        // Get rust future
+        CallWithPointer(thisPtr => {
+            return _UniFFILib.uniffi_moonproof_ffi_fn_method_publicdataproviderdelegate_query_contract_state(thisPtr, FfiConverterTypeContractAddressBytes.INSTANCE.Lower(@address), FfiConverterOptionalTypeContractStateQueryAt.INSTANCE.Lower(@at));
+        }),
+        // Poll
+        (ulong future, IntPtr continuation, ulong data) => _UniFFILib.ffi_moonproof_ffi_rust_future_poll_rust_buffer(future, continuation, data),
+        // Complete
+        (ulong future, ref UniffiRustCallStatus status) => {
+            return _UniFFILib.ffi_moonproof_ffi_rust_future_complete_rust_buffer(future, ref status);
+        },
+        // Free
+        (ulong future) => _UniFFILib.ffi_moonproof_ffi_rust_future_free_rust_buffer(future),
+        // Lift
+        (result) => FfiConverterOptionalTypeContractStateBytes.INSTANCE.Lift(result),
+        // Error
+        FfiConverterTypeRuntimeError.INSTANCE
+    );
+    }
+    
+    /// <exception cref="RuntimeException"></exception>
+    public async Task<ZSwapAndContractState?> QueryZswapAndContractState(ContractAddressBytes @address, ContractStateQueryAt? @at) {
+    return await _UniFFIAsync.UniffiRustCallAsync(
+        // Get rust future
+        CallWithPointer(thisPtr => {
+            return _UniFFILib.uniffi_moonproof_ffi_fn_method_publicdataproviderdelegate_query_zswap_and_contract_state(thisPtr, FfiConverterTypeContractAddressBytes.INSTANCE.Lower(@address), FfiConverterOptionalTypeContractStateQueryAt.INSTANCE.Lower(@at));
+        }),
+        // Poll
+        (ulong future, IntPtr continuation, ulong data) => _UniFFILib.ffi_moonproof_ffi_rust_future_poll_rust_buffer(future, continuation, data),
+        // Complete
+        (ulong future, ref UniffiRustCallStatus status) => {
+            return _UniFFILib.ffi_moonproof_ffi_rust_future_complete_rust_buffer(future, ref status);
+        },
+        // Free
+        (ulong future) => _UniFFILib.ffi_moonproof_ffi_rust_future_free_rust_buffer(future),
+        // Lift
+        (result) => FfiConverterOptionalTypeZSwapAndContractState.INSTANCE.Lift(result),
+        // Error
+        FfiConverterTypeRuntimeError.INSTANCE
+    );
+    }
+    
+    /// <exception cref="RuntimeException"></exception>
+    public async Task<ContractStateBytes?> QueryDeployContractState(ContractAddressBytes @address) {
+    return await _UniFFIAsync.UniffiRustCallAsync(
+        // Get rust future
+        CallWithPointer(thisPtr => {
+            return _UniFFILib.uniffi_moonproof_ffi_fn_method_publicdataproviderdelegate_query_deploy_contract_state(thisPtr, FfiConverterTypeContractAddressBytes.INSTANCE.Lower(@address));
+        }),
+        // Poll
+        (ulong future, IntPtr continuation, ulong data) => _UniFFILib.ffi_moonproof_ffi_rust_future_poll_rust_buffer(future, continuation, data),
+        // Complete
+        (ulong future, ref UniffiRustCallStatus status) => {
+            return _UniFFILib.ffi_moonproof_ffi_rust_future_complete_rust_buffer(future, ref status);
+        },
+        // Free
+        (ulong future) => _UniFFILib.ffi_moonproof_ffi_rust_future_free_rust_buffer(future),
+        // Lift
+        (result) => FfiConverterOptionalTypeContractStateBytes.INSTANCE.Lift(result),
+        // Error
+        FfiConverterTypeRuntimeError.INSTANCE
+    );
+    }
+    
+    /// <exception cref="RuntimeException"></exception>
+    public async Task<UnshieldedBalance[]?> QueryUnshieldedBalances(ContractAddressBytes @address, ContractStateQueryAt? @at) {
+    return await _UniFFIAsync.UniffiRustCallAsync(
+        // Get rust future
+        CallWithPointer(thisPtr => {
+            return _UniFFILib.uniffi_moonproof_ffi_fn_method_publicdataproviderdelegate_query_unshielded_balances(thisPtr, FfiConverterTypeContractAddressBytes.INSTANCE.Lower(@address), FfiConverterOptionalTypeContractStateQueryAt.INSTANCE.Lower(@at));
+        }),
+        // Poll
+        (ulong future, IntPtr continuation, ulong data) => _UniFFILib.ffi_moonproof_ffi_rust_future_poll_rust_buffer(future, continuation, data),
+        // Complete
+        (ulong future, ref UniffiRustCallStatus status) => {
+            return _UniFFILib.ffi_moonproof_ffi_rust_future_complete_rust_buffer(future, ref status);
+        },
+        // Free
+        (ulong future) => _UniFFILib.ffi_moonproof_ffi_rust_future_free_rust_buffer(future),
+        // Lift
+        (result) => FfiConverterOptionalSequenceTypeUnshieldedBalance.INSTANCE.Lift(result),
+        // Error
+        FfiConverterTypeRuntimeError.INSTANCE
+    );
+    }
+    
+    /// <exception cref="RuntimeException"></exception>
+    public async Task<FinalizedTxData> WatchForDeployTxData(ContractAddressBytes @address) {
+    return await _UniFFIAsync.UniffiRustCallAsync(
+        // Get rust future
+        CallWithPointer(thisPtr => {
+            return _UniFFILib.uniffi_moonproof_ffi_fn_method_publicdataproviderdelegate_watch_for_deploy_tx_data(thisPtr, FfiConverterTypeContractAddressBytes.INSTANCE.Lower(@address));
+        }),
+        // Poll
+        (ulong future, IntPtr continuation, ulong data) => _UniFFILib.ffi_moonproof_ffi_rust_future_poll_rust_buffer(future, continuation, data),
+        // Complete
+        (ulong future, ref UniffiRustCallStatus status) => {
+            return _UniFFILib.ffi_moonproof_ffi_rust_future_complete_rust_buffer(future, ref status);
+        },
+        // Free
+        (ulong future) => _UniFFILib.ffi_moonproof_ffi_rust_future_free_rust_buffer(future),
+        // Lift
+        (result) => FfiConverterTypeFinalizedTxData.INSTANCE.Lift(result),
+        // Error
+        FfiConverterTypeRuntimeError.INSTANCE
+    );
+    }
+    
+    /// <exception cref="RuntimeException"></exception>
+    public async Task<FinalizedTxData> WatchForTxData(TransactionId @txId) {
+    return await _UniFFIAsync.UniffiRustCallAsync(
+        // Get rust future
+        CallWithPointer(thisPtr => {
+            return _UniFFILib.uniffi_moonproof_ffi_fn_method_publicdataproviderdelegate_watch_for_tx_data(thisPtr, FfiConverterTypeTransactionId.INSTANCE.Lower(@txId));
+        }),
+        // Poll
+        (ulong future, IntPtr continuation, ulong data) => _UniFFILib.ffi_moonproof_ffi_rust_future_poll_rust_buffer(future, continuation, data),
+        // Complete
+        (ulong future, ref UniffiRustCallStatus status) => {
+            return _UniFFILib.ffi_moonproof_ffi_rust_future_complete_rust_buffer(future, ref status);
+        },
+        // Free
+        (ulong future) => _UniFFILib.ffi_moonproof_ffi_rust_future_free_rust_buffer(future),
+        // Lift
+        (result) => FfiConverterTypeFinalizedTxData.INSTANCE.Lift(result),
+        // Error
+        FfiConverterTypeRuntimeError.INSTANCE
+    );
+    }
+    
+    /// <exception cref="RuntimeException"></exception>
+    public async Task<ContractStateBytes> WatchForContractState(ContractAddressBytes @address) {
+    return await _UniFFIAsync.UniffiRustCallAsync(
+        // Get rust future
+        CallWithPointer(thisPtr => {
+            return _UniFFILib.uniffi_moonproof_ffi_fn_method_publicdataproviderdelegate_watch_for_contract_state(thisPtr, FfiConverterTypeContractAddressBytes.INSTANCE.Lower(@address));
+        }),
+        // Poll
+        (ulong future, IntPtr continuation, ulong data) => _UniFFILib.ffi_moonproof_ffi_rust_future_poll_rust_buffer(future, continuation, data),
+        // Complete
+        (ulong future, ref UniffiRustCallStatus status) => {
+            return _UniFFILib.ffi_moonproof_ffi_rust_future_complete_rust_buffer(future, ref status);
+        },
+        // Free
+        (ulong future) => _UniFFILib.ffi_moonproof_ffi_rust_future_free_rust_buffer(future),
+        // Lift
+        (result) => FfiConverterTypeContractStateBytes.INSTANCE.Lift(result),
+        // Error
+        FfiConverterTypeRuntimeError.INSTANCE
+    );
+    }
+    
+    /// <exception cref="RuntimeException"></exception>
+    public async Task<UnshieldedBalance[]> WatchForUnshieldedBalances(ContractAddressBytes @address) {
+    return await _UniFFIAsync.UniffiRustCallAsync(
+        // Get rust future
+        CallWithPointer(thisPtr => {
+            return _UniFFILib.uniffi_moonproof_ffi_fn_method_publicdataproviderdelegate_watch_for_unshielded_balances(thisPtr, FfiConverterTypeContractAddressBytes.INSTANCE.Lower(@address));
+        }),
+        // Poll
+        (ulong future, IntPtr continuation, ulong data) => _UniFFILib.ffi_moonproof_ffi_rust_future_poll_rust_buffer(future, continuation, data),
+        // Complete
+        (ulong future, ref UniffiRustCallStatus status) => {
+            return _UniFFILib.ffi_moonproof_ffi_rust_future_complete_rust_buffer(future, ref status);
+        },
+        // Free
+        (ulong future) => _UniFFILib.ffi_moonproof_ffi_rust_future_free_rust_buffer(future),
+        // Lift
+        (result) => FfiConverterSequenceTypeUnshieldedBalance.INSTANCE.Lift(result),
+        // Error
+        FfiConverterTypeRuntimeError.INSTANCE
+    );
+    }
+    
+
+    
+}
+class UniffiCallbackInterfacePublicDataProviderDelegate {
+    static void QueryContractState(ulong @uniffiHandle,RustBuffer @address,RustBuffer @at,IntPtr @uniffiFutureCallback,ulong @uniffiCallbackData,IntPtr /*_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*/ @uniffiOutDroppedCallback) {
+        var handle = @uniffiHandle;
+        if (!FfiConverterTypePublicDataProviderDelegate.INSTANCE.handleMap.TryGet(handle, out var uniffiObject)) {
+            throw new InternalException($"No callback in handlemap '{handle}'");
+        }
+        CancellationTokenSource cts = new CancellationTokenSource();
+
+        Task.Run(async () => {
+            var ret = new _UniFFILib.UniffiForeignFutureResultRustBuffer();
+            ret.@callStatus = new UniffiRustCallStatus();
+
+            try {
+            var result =
+
+            await uniffiObject.QueryContractState(
+                FfiConverterTypeContractAddressBytes.INSTANCE.Lift(@address), 
+                FfiConverterOptionalTypeContractStateQueryAt.INSTANCE.Lift(@at))
+            #if NET6_0_OR_GREATER
+                .WaitAsync(cts.Token)
+            #endif
+                ;
+            ret.@returnValue = FfiConverterOptionalTypeContractStateBytes.INSTANCE.Lower(result);
+
+            ret.@callStatus.code = UniffiCallbackResponseStatus.SUCCESS;
+            } catch (RuntimeException e) {
+                ret.@callStatus.code = UniffiCallbackResponseStatus.ERROR;
+                ret.@callStatus.error_buf = FfiConverterTypeRuntimeError.INSTANCE.Lower(e);
+            } catch (System.Exception e){
+                ret.@callStatus.code = UniffiCallbackResponseStatus.UNEXPECTED_ERROR;
+                try {
+                    ret.@callStatus.error_buf = FfiConverterString.INSTANCE.Lower(e.Message);
+                }
+                catch {
+                }
+            }
+
+            
+            var cb = Marshal.GetDelegateForFunctionPointer<_UniFFILib.UniffiForeignFutureCompleteRustBuffer>(@uniffiFutureCallback);
+            cb(@uniffiCallbackData, ret);
+        }, cts.Token);
+
+        var foreignHandle = _UniFFIAsync._foreign_futures_map.Insert(cts);
+        unsafe {
+            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).handle = foreignHandle;
+            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).free = Marshal.GetFunctionPointerForDelegate(_UniFFIAsync.UniffiForeignFutureDroppedCallbackImpl.callback);
+        }
+    }
+    static void QueryZswapAndContractState(ulong @uniffiHandle,RustBuffer @address,RustBuffer @at,IntPtr @uniffiFutureCallback,ulong @uniffiCallbackData,IntPtr /*_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*/ @uniffiOutDroppedCallback) {
+        var handle = @uniffiHandle;
+        if (!FfiConverterTypePublicDataProviderDelegate.INSTANCE.handleMap.TryGet(handle, out var uniffiObject)) {
+            throw new InternalException($"No callback in handlemap '{handle}'");
+        }
+        CancellationTokenSource cts = new CancellationTokenSource();
+
+        Task.Run(async () => {
+            var ret = new _UniFFILib.UniffiForeignFutureResultRustBuffer();
+            ret.@callStatus = new UniffiRustCallStatus();
+
+            try {
+            var result =
+
+            await uniffiObject.QueryZswapAndContractState(
+                FfiConverterTypeContractAddressBytes.INSTANCE.Lift(@address), 
+                FfiConverterOptionalTypeContractStateQueryAt.INSTANCE.Lift(@at))
+            #if NET6_0_OR_GREATER
+                .WaitAsync(cts.Token)
+            #endif
+                ;
+            ret.@returnValue = FfiConverterOptionalTypeZSwapAndContractState.INSTANCE.Lower(result);
+
+            ret.@callStatus.code = UniffiCallbackResponseStatus.SUCCESS;
+            } catch (RuntimeException e) {
+                ret.@callStatus.code = UniffiCallbackResponseStatus.ERROR;
+                ret.@callStatus.error_buf = FfiConverterTypeRuntimeError.INSTANCE.Lower(e);
+            } catch (System.Exception e){
+                ret.@callStatus.code = UniffiCallbackResponseStatus.UNEXPECTED_ERROR;
+                try {
+                    ret.@callStatus.error_buf = FfiConverterString.INSTANCE.Lower(e.Message);
+                }
+                catch {
+                }
+            }
+
+            
+            var cb = Marshal.GetDelegateForFunctionPointer<_UniFFILib.UniffiForeignFutureCompleteRustBuffer>(@uniffiFutureCallback);
+            cb(@uniffiCallbackData, ret);
+        }, cts.Token);
+
+        var foreignHandle = _UniFFIAsync._foreign_futures_map.Insert(cts);
+        unsafe {
+            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).handle = foreignHandle;
+            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).free = Marshal.GetFunctionPointerForDelegate(_UniFFIAsync.UniffiForeignFutureDroppedCallbackImpl.callback);
+        }
+    }
+    static void QueryDeployContractState(ulong @uniffiHandle,RustBuffer @address,IntPtr @uniffiFutureCallback,ulong @uniffiCallbackData,IntPtr /*_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*/ @uniffiOutDroppedCallback) {
+        var handle = @uniffiHandle;
+        if (!FfiConverterTypePublicDataProviderDelegate.INSTANCE.handleMap.TryGet(handle, out var uniffiObject)) {
+            throw new InternalException($"No callback in handlemap '{handle}'");
+        }
+        CancellationTokenSource cts = new CancellationTokenSource();
+
+        Task.Run(async () => {
+            var ret = new _UniFFILib.UniffiForeignFutureResultRustBuffer();
+            ret.@callStatus = new UniffiRustCallStatus();
+
+            try {
+            var result =
+
+            await uniffiObject.QueryDeployContractState(
+                FfiConverterTypeContractAddressBytes.INSTANCE.Lift(@address))
+            #if NET6_0_OR_GREATER
+                .WaitAsync(cts.Token)
+            #endif
+                ;
+            ret.@returnValue = FfiConverterOptionalTypeContractStateBytes.INSTANCE.Lower(result);
+
+            ret.@callStatus.code = UniffiCallbackResponseStatus.SUCCESS;
+            } catch (RuntimeException e) {
+                ret.@callStatus.code = UniffiCallbackResponseStatus.ERROR;
+                ret.@callStatus.error_buf = FfiConverterTypeRuntimeError.INSTANCE.Lower(e);
+            } catch (System.Exception e){
+                ret.@callStatus.code = UniffiCallbackResponseStatus.UNEXPECTED_ERROR;
+                try {
+                    ret.@callStatus.error_buf = FfiConverterString.INSTANCE.Lower(e.Message);
+                }
+                catch {
+                }
+            }
+
+            
+            var cb = Marshal.GetDelegateForFunctionPointer<_UniFFILib.UniffiForeignFutureCompleteRustBuffer>(@uniffiFutureCallback);
+            cb(@uniffiCallbackData, ret);
+        }, cts.Token);
+
+        var foreignHandle = _UniFFIAsync._foreign_futures_map.Insert(cts);
+        unsafe {
+            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).handle = foreignHandle;
+            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).free = Marshal.GetFunctionPointerForDelegate(_UniFFIAsync.UniffiForeignFutureDroppedCallbackImpl.callback);
+        }
+    }
+    static void QueryUnshieldedBalances(ulong @uniffiHandle,RustBuffer @address,RustBuffer @at,IntPtr @uniffiFutureCallback,ulong @uniffiCallbackData,IntPtr /*_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*/ @uniffiOutDroppedCallback) {
+        var handle = @uniffiHandle;
+        if (!FfiConverterTypePublicDataProviderDelegate.INSTANCE.handleMap.TryGet(handle, out var uniffiObject)) {
+            throw new InternalException($"No callback in handlemap '{handle}'");
+        }
+        CancellationTokenSource cts = new CancellationTokenSource();
+
+        Task.Run(async () => {
+            var ret = new _UniFFILib.UniffiForeignFutureResultRustBuffer();
+            ret.@callStatus = new UniffiRustCallStatus();
+
+            try {
+            var result =
+
+            await uniffiObject.QueryUnshieldedBalances(
+                FfiConverterTypeContractAddressBytes.INSTANCE.Lift(@address), 
+                FfiConverterOptionalTypeContractStateQueryAt.INSTANCE.Lift(@at))
+            #if NET6_0_OR_GREATER
+                .WaitAsync(cts.Token)
+            #endif
+                ;
+            ret.@returnValue = FfiConverterOptionalSequenceTypeUnshieldedBalance.INSTANCE.Lower(result);
+
+            ret.@callStatus.code = UniffiCallbackResponseStatus.SUCCESS;
+            } catch (RuntimeException e) {
+                ret.@callStatus.code = UniffiCallbackResponseStatus.ERROR;
+                ret.@callStatus.error_buf = FfiConverterTypeRuntimeError.INSTANCE.Lower(e);
+            } catch (System.Exception e){
+                ret.@callStatus.code = UniffiCallbackResponseStatus.UNEXPECTED_ERROR;
+                try {
+                    ret.@callStatus.error_buf = FfiConverterString.INSTANCE.Lower(e.Message);
+                }
+                catch {
+                }
+            }
+
+            
+            var cb = Marshal.GetDelegateForFunctionPointer<_UniFFILib.UniffiForeignFutureCompleteRustBuffer>(@uniffiFutureCallback);
+            cb(@uniffiCallbackData, ret);
+        }, cts.Token);
+
+        var foreignHandle = _UniFFIAsync._foreign_futures_map.Insert(cts);
+        unsafe {
+            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).handle = foreignHandle;
+            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).free = Marshal.GetFunctionPointerForDelegate(_UniFFIAsync.UniffiForeignFutureDroppedCallbackImpl.callback);
+        }
+    }
+    static void WatchForDeployTxData(ulong @uniffiHandle,RustBuffer @address,IntPtr @uniffiFutureCallback,ulong @uniffiCallbackData,IntPtr /*_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*/ @uniffiOutDroppedCallback) {
+        var handle = @uniffiHandle;
+        if (!FfiConverterTypePublicDataProviderDelegate.INSTANCE.handleMap.TryGet(handle, out var uniffiObject)) {
+            throw new InternalException($"No callback in handlemap '{handle}'");
+        }
+        CancellationTokenSource cts = new CancellationTokenSource();
+
+        Task.Run(async () => {
+            var ret = new _UniFFILib.UniffiForeignFutureResultRustBuffer();
+            ret.@callStatus = new UniffiRustCallStatus();
+
+            try {
+            var result =
+
+            await uniffiObject.WatchForDeployTxData(
+                FfiConverterTypeContractAddressBytes.INSTANCE.Lift(@address))
+            #if NET6_0_OR_GREATER
+                .WaitAsync(cts.Token)
+            #endif
+                ;
+            ret.@returnValue = FfiConverterTypeFinalizedTxData.INSTANCE.Lower(result);
+
+            ret.@callStatus.code = UniffiCallbackResponseStatus.SUCCESS;
+            } catch (RuntimeException e) {
+                ret.@callStatus.code = UniffiCallbackResponseStatus.ERROR;
+                ret.@callStatus.error_buf = FfiConverterTypeRuntimeError.INSTANCE.Lower(e);
+            } catch (System.Exception e){
+                ret.@callStatus.code = UniffiCallbackResponseStatus.UNEXPECTED_ERROR;
+                try {
+                    ret.@callStatus.error_buf = FfiConverterString.INSTANCE.Lower(e.Message);
+                }
+                catch {
+                }
+            }
+
+            
+            var cb = Marshal.GetDelegateForFunctionPointer<_UniFFILib.UniffiForeignFutureCompleteRustBuffer>(@uniffiFutureCallback);
+            cb(@uniffiCallbackData, ret);
+        }, cts.Token);
+
+        var foreignHandle = _UniFFIAsync._foreign_futures_map.Insert(cts);
+        unsafe {
+            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).handle = foreignHandle;
+            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).free = Marshal.GetFunctionPointerForDelegate(_UniFFIAsync.UniffiForeignFutureDroppedCallbackImpl.callback);
+        }
+    }
+    static void WatchForTxData(ulong @uniffiHandle,RustBuffer @txId,IntPtr @uniffiFutureCallback,ulong @uniffiCallbackData,IntPtr /*_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*/ @uniffiOutDroppedCallback) {
+        var handle = @uniffiHandle;
+        if (!FfiConverterTypePublicDataProviderDelegate.INSTANCE.handleMap.TryGet(handle, out var uniffiObject)) {
+            throw new InternalException($"No callback in handlemap '{handle}'");
+        }
+        CancellationTokenSource cts = new CancellationTokenSource();
+
+        Task.Run(async () => {
+            var ret = new _UniFFILib.UniffiForeignFutureResultRustBuffer();
+            ret.@callStatus = new UniffiRustCallStatus();
+
+            try {
+            var result =
+
+            await uniffiObject.WatchForTxData(
+                FfiConverterTypeTransactionId.INSTANCE.Lift(@txId))
+            #if NET6_0_OR_GREATER
+                .WaitAsync(cts.Token)
+            #endif
+                ;
+            ret.@returnValue = FfiConverterTypeFinalizedTxData.INSTANCE.Lower(result);
+
+            ret.@callStatus.code = UniffiCallbackResponseStatus.SUCCESS;
+            } catch (RuntimeException e) {
+                ret.@callStatus.code = UniffiCallbackResponseStatus.ERROR;
+                ret.@callStatus.error_buf = FfiConverterTypeRuntimeError.INSTANCE.Lower(e);
+            } catch (System.Exception e){
+                ret.@callStatus.code = UniffiCallbackResponseStatus.UNEXPECTED_ERROR;
+                try {
+                    ret.@callStatus.error_buf = FfiConverterString.INSTANCE.Lower(e.Message);
+                }
+                catch {
+                }
+            }
+
+            
+            var cb = Marshal.GetDelegateForFunctionPointer<_UniFFILib.UniffiForeignFutureCompleteRustBuffer>(@uniffiFutureCallback);
+            cb(@uniffiCallbackData, ret);
+        }, cts.Token);
+
+        var foreignHandle = _UniFFIAsync._foreign_futures_map.Insert(cts);
+        unsafe {
+            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).handle = foreignHandle;
+            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).free = Marshal.GetFunctionPointerForDelegate(_UniFFIAsync.UniffiForeignFutureDroppedCallbackImpl.callback);
+        }
+    }
+    static void WatchForContractState(ulong @uniffiHandle,RustBuffer @address,IntPtr @uniffiFutureCallback,ulong @uniffiCallbackData,IntPtr /*_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*/ @uniffiOutDroppedCallback) {
+        var handle = @uniffiHandle;
+        if (!FfiConverterTypePublicDataProviderDelegate.INSTANCE.handleMap.TryGet(handle, out var uniffiObject)) {
+            throw new InternalException($"No callback in handlemap '{handle}'");
+        }
+        CancellationTokenSource cts = new CancellationTokenSource();
+
+        Task.Run(async () => {
+            var ret = new _UniFFILib.UniffiForeignFutureResultRustBuffer();
+            ret.@callStatus = new UniffiRustCallStatus();
+
+            try {
+            var result =
+
+            await uniffiObject.WatchForContractState(
+                FfiConverterTypeContractAddressBytes.INSTANCE.Lift(@address))
+            #if NET6_0_OR_GREATER
+                .WaitAsync(cts.Token)
+            #endif
+                ;
+            ret.@returnValue = FfiConverterTypeContractStateBytes.INSTANCE.Lower(result);
+
+            ret.@callStatus.code = UniffiCallbackResponseStatus.SUCCESS;
+            } catch (RuntimeException e) {
+                ret.@callStatus.code = UniffiCallbackResponseStatus.ERROR;
+                ret.@callStatus.error_buf = FfiConverterTypeRuntimeError.INSTANCE.Lower(e);
+            } catch (System.Exception e){
+                ret.@callStatus.code = UniffiCallbackResponseStatus.UNEXPECTED_ERROR;
+                try {
+                    ret.@callStatus.error_buf = FfiConverterString.INSTANCE.Lower(e.Message);
+                }
+                catch {
+                }
+            }
+
+            
+            var cb = Marshal.GetDelegateForFunctionPointer<_UniFFILib.UniffiForeignFutureCompleteRustBuffer>(@uniffiFutureCallback);
+            cb(@uniffiCallbackData, ret);
+        }, cts.Token);
+
+        var foreignHandle = _UniFFIAsync._foreign_futures_map.Insert(cts);
+        unsafe {
+            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).handle = foreignHandle;
+            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).free = Marshal.GetFunctionPointerForDelegate(_UniFFIAsync.UniffiForeignFutureDroppedCallbackImpl.callback);
+        }
+    }
+    static void WatchForUnshieldedBalances(ulong @uniffiHandle,RustBuffer @address,IntPtr @uniffiFutureCallback,ulong @uniffiCallbackData,IntPtr /*_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*/ @uniffiOutDroppedCallback) {
+        var handle = @uniffiHandle;
+        if (!FfiConverterTypePublicDataProviderDelegate.INSTANCE.handleMap.TryGet(handle, out var uniffiObject)) {
+            throw new InternalException($"No callback in handlemap '{handle}'");
+        }
+        CancellationTokenSource cts = new CancellationTokenSource();
+
+        Task.Run(async () => {
+            var ret = new _UniFFILib.UniffiForeignFutureResultRustBuffer();
+            ret.@callStatus = new UniffiRustCallStatus();
+
+            try {
+            var result =
+
+            await uniffiObject.WatchForUnshieldedBalances(
+                FfiConverterTypeContractAddressBytes.INSTANCE.Lift(@address))
+            #if NET6_0_OR_GREATER
+                .WaitAsync(cts.Token)
+            #endif
+                ;
+            ret.@returnValue = FfiConverterSequenceTypeUnshieldedBalance.INSTANCE.Lower(result);
+
+            ret.@callStatus.code = UniffiCallbackResponseStatus.SUCCESS;
+            } catch (RuntimeException e) {
+                ret.@callStatus.code = UniffiCallbackResponseStatus.ERROR;
+                ret.@callStatus.error_buf = FfiConverterTypeRuntimeError.INSTANCE.Lower(e);
+            } catch (System.Exception e){
+                ret.@callStatus.code = UniffiCallbackResponseStatus.UNEXPECTED_ERROR;
+                try {
+                    ret.@callStatus.error_buf = FfiConverterString.INSTANCE.Lower(e.Message);
+                }
+                catch {
+                }
+            }
+
+            
+            var cb = Marshal.GetDelegateForFunctionPointer<_UniFFILib.UniffiForeignFutureCompleteRustBuffer>(@uniffiFutureCallback);
+            cb(@uniffiCallbackData, ret);
+        }, cts.Token);
+
+        var foreignHandle = _UniFFIAsync._foreign_futures_map.Insert(cts);
+        unsafe {
+            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).handle = foreignHandle;
+            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).free = Marshal.GetFunctionPointerForDelegate(_UniFFIAsync.UniffiForeignFutureDroppedCallbackImpl.callback);
+        }
+    }
+
+    static void UniffiFree(ulong @handle) {
+        FfiConverterTypePublicDataProviderDelegate.INSTANCE.handleMap.Remove(@handle);
+    }
+    static _UniFFILib.UniffiCallbackInterfacePublicDataProviderDelegateMethod0 _m0 = new _UniFFILib.UniffiCallbackInterfacePublicDataProviderDelegateMethod0(QueryContractState);
+    static _UniFFILib.UniffiCallbackInterfacePublicDataProviderDelegateMethod1 _m1 = new _UniFFILib.UniffiCallbackInterfacePublicDataProviderDelegateMethod1(QueryZswapAndContractState);
+    static _UniFFILib.UniffiCallbackInterfacePublicDataProviderDelegateMethod2 _m2 = new _UniFFILib.UniffiCallbackInterfacePublicDataProviderDelegateMethod2(QueryDeployContractState);
+    static _UniFFILib.UniffiCallbackInterfacePublicDataProviderDelegateMethod3 _m3 = new _UniFFILib.UniffiCallbackInterfacePublicDataProviderDelegateMethod3(QueryUnshieldedBalances);
+    static _UniFFILib.UniffiCallbackInterfacePublicDataProviderDelegateMethod4 _m4 = new _UniFFILib.UniffiCallbackInterfacePublicDataProviderDelegateMethod4(WatchForDeployTxData);
+    static _UniFFILib.UniffiCallbackInterfacePublicDataProviderDelegateMethod5 _m5 = new _UniFFILib.UniffiCallbackInterfacePublicDataProviderDelegateMethod5(WatchForTxData);
+    static _UniFFILib.UniffiCallbackInterfacePublicDataProviderDelegateMethod6 _m6 = new _UniFFILib.UniffiCallbackInterfacePublicDataProviderDelegateMethod6(WatchForContractState);
+    static _UniFFILib.UniffiCallbackInterfacePublicDataProviderDelegateMethod7 _m7 = new _UniFFILib.UniffiCallbackInterfacePublicDataProviderDelegateMethod7(WatchForUnshieldedBalances);
+    static _UniFFILib.UniffiCallbackInterfaceFree _callback_interface_free = new _UniFFILib.UniffiCallbackInterfaceFree(UniffiFree);
+
+    static int _registered = 0;
+
+    public static void Register() {
+        if (Interlocked.CompareExchange(ref _registered, 1, 0) != 0) {
+            return;
+        }
+        _UniFFILib.UniffiVTableCallbackInterfacePublicDataProviderDelegate _vtable = new _UniFFILib.UniffiVTableCallbackInterfacePublicDataProviderDelegate {
+            @queryContractState = Marshal.GetFunctionPointerForDelegate(_m0),
+            @queryZswapAndContractState = Marshal.GetFunctionPointerForDelegate(_m1),
+            @queryDeployContractState = Marshal.GetFunctionPointerForDelegate(_m2),
+            @queryUnshieldedBalances = Marshal.GetFunctionPointerForDelegate(_m3),
+            @watchForDeployTxData = Marshal.GetFunctionPointerForDelegate(_m4),
+            @watchForTxData = Marshal.GetFunctionPointerForDelegate(_m5),
+            @watchForContractState = Marshal.GetFunctionPointerForDelegate(_m6),
+            @watchForUnshieldedBalances = Marshal.GetFunctionPointerForDelegate(_m7),
+            @uniffiFree = Marshal.GetFunctionPointerForDelegate(_callback_interface_free)
+        };
+
+        // Pin vtable to ensure GC does not move the vtable across the heap
+        _UniFFILib.uniffi_moonproof_ffi_fn_init_callback_vtable_publicdataproviderdelegate(GCHandle.Alloc(_vtable, GCHandleType.Pinned).AddrOfPinnedObject());
+    }
+}
+
+
+
+
+class FfiConverterTypePublicDataProviderDelegate: FfiConverter<PublicDataProviderDelegate, ulong> {
+    public ConcurrentHandleMap<PublicDataProviderDelegate> handleMap = new ConcurrentHandleMap<PublicDataProviderDelegate>();
+    
+    public static FfiConverterTypePublicDataProviderDelegate INSTANCE = new FfiConverterTypePublicDataProviderDelegate();
+
+    static FfiConverterTypePublicDataProviderDelegate() {
+        UniffiCallbackInterfacePublicDataProviderDelegate.Register();
+    }
+
+    public override ulong Lower(PublicDataProviderDelegate value) {
+        if (value is PublicDataProviderDelegateImpl rustObj) {
+            // Rust-implemented object. Clone the handle and return it.
+            return rustObj.CallWithPointer(thisPtr => thisPtr);
+        } else {
+            // C# object, generate a new handle map entry and return it.
+            return handleMap.Insert(value);
+        }
+    }
+
+    public override PublicDataProviderDelegate Lift(ulong value) {
+        if ((value & 1UL) == 0UL) {
+            // Rust-generated handle, construct a new wrapper.
+            return new PublicDataProviderDelegateImpl(value);
+        } else {
+            // C#-generated handle, retrieve and remove from the handle map.
+            if (handleMap.Remove(value, out var obj)) {
+                return obj;
+            } else {
+                throw new InternalException($"No callback in handlemap '{value}'");
+            }
+        }
+    }
+
+    public override PublicDataProviderDelegate Read(BigEndianStream stream) {
+        return Lift(stream.ReadULong());
+    }
+
+    public override int AllocationSize(PublicDataProviderDelegate value) {
+        return 8;
+    }
+
+    public override void Write(PublicDataProviderDelegate value, BigEndianStream stream) {
         stream.WriteULong(Lower(value));
     }
 }
@@ -27010,6 +30861,238 @@ class FfiConverterTypeShieldedTxStream: FfiConverter<ShieldedTxStream, ulong> {
 
 
 /// <summary>
+/// Host-implemented signing trait.
+///
+/// `Send + Sync` is **load-bearing** per RFC 0001 §"Schnorr nonce-reuse
+/// defense" — the proc-macro callback-interface codegen requires the
+/// bound and there is no opt-out.
+/// </summary>
+public interface SigningProvider {
+    /// <summary>
+    /// Sign `payload` and return the signature. The payload is delivered
+    /// as an opaque `SecretBytes` handle; hosts call `.expose()` to read
+    /// the bytes for the duration of the signing call only.
+    /// </summary>
+    /// <exception cref="SigningException"></exception>
+    byte[] Sign(SecretBytes @payload);
+}
+/// <summary>
+/// Host-implemented signing trait.
+///
+/// `Send + Sync` is **load-bearing** per RFC 0001 §"Schnorr nonce-reuse
+/// defense" — the proc-macro callback-interface codegen requires the
+/// bound and there is no opt-out.
+/// </summary>
+public class SigningProviderImpl : SigningProvider, IDisposable {
+    protected ulong pointer;
+    private int _wasDestroyed = 0;
+    private long _callCounter = 1;
+
+    public SigningProviderImpl(ulong pointer) {
+        this.pointer = pointer;
+    }
+
+    ~SigningProviderImpl() {
+        Destroy();
+    }
+
+    protected void FreeRustArcPtr() {
+        _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
+            _UniFFILib.uniffi_moonproof_ffi_fn_free_signingprovider(this.pointer, ref status);
+        });
+    }
+
+    protected ulong CloneRustArcPtr() {
+        return _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
+            return _UniFFILib.uniffi_moonproof_ffi_fn_clone_signingprovider(this.pointer, ref status);
+        });
+    }
+
+    public void Destroy()
+    {
+        // Only allow a single call to this method.
+        if (Interlocked.CompareExchange(ref _wasDestroyed, 1, 0) == 0)
+        {
+            // This decrement always matches the initial count of 1 given at creation time.
+            if (Interlocked.Decrement(ref _callCounter) == 0)
+            {
+                FreeRustArcPtr();
+            }
+        }
+    }
+
+    public void Dispose()
+    {
+        Destroy();
+        GC.SuppressFinalize(this); // Suppress finalization to avoid unnecessary GC overhead.
+    }
+
+    private void IncrementCallCounter() 
+    {
+        // Check and increment the call counter, to keep the object alive.
+        // This needs a compare-and-set retry loop in case of concurrent updates.
+        long count;
+        do
+        {
+            count = Interlocked.Read(ref _callCounter);
+            if (count == 0L) throw new System.ObjectDisposedException(String.Format("'{0}' object has already been destroyed", this.GetType().Name));
+            if (count == long.MaxValue) throw new System.OverflowException(String.Format("'{0}' call counter would overflow", this.GetType().Name));
+
+        } while (Interlocked.CompareExchange(ref _callCounter, count + 1, count) != count);
+    }
+
+    private void DecrementCallCounter() 
+    {
+        // This decrement always matches the increment we performed above.
+        if (Interlocked.Decrement(ref _callCounter) == 0) {
+            FreeRustArcPtr();
+        }
+    }
+
+    internal void CallWithPointer(Action<ulong> action)
+    {
+        IncrementCallCounter();
+        try {
+            action(CloneRustArcPtr());
+        }
+        finally {
+            DecrementCallCounter();
+        }
+    }
+
+    internal T CallWithPointer<T>(Func<ulong, T> func)
+    {   
+        IncrementCallCounter();
+        try {
+            return func(CloneRustArcPtr());
+        }
+        finally {
+            DecrementCallCounter();
+        }
+    }
+
+    
+    /// <summary>
+    /// Sign `payload` and return the signature. The payload is delivered
+    /// as an opaque `SecretBytes` handle; hosts call `.expose()` to read
+    /// the bytes for the duration of the signing call only.
+    /// </summary>
+    /// <exception cref="SigningException"></exception>
+    public byte[] Sign(SecretBytes @payload) {
+        return CallWithPointer(thisPtr => FfiConverterByteArray.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeSigningError.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_moonproof_ffi_fn_method_signingprovider_sign(thisPtr, FfiConverterTypeSecretBytes.INSTANCE.Lower(@payload), ref _status)
+)));
+    }
+    
+    
+
+    
+}
+class UniffiCallbackInterfaceSigningProvider {
+    static void Sign(ulong @uniffiHandle,ulong @payload,IntPtr /*RustBuffer*/ @uniffiOutReturn,ref UniffiRustCallStatus _uniffi_out_err) {
+        var handle = @uniffiHandle;
+        try {
+            if (!FfiConverterTypeSigningProvider.INSTANCE.handleMap.TryGet(handle, out var uniffiObject)) {
+                throw new InternalException($"No callback in handlemap '{handle}'");
+            }
+            var result =
+            uniffiObject.Sign(
+                FfiConverterTypeSecretBytes.INSTANCE.Lift(@payload));
+            unsafe {
+                *(RustBuffer*)uniffiOutReturn = FfiConverterByteArray.INSTANCE.Lower(result);
+            }
+
+            _uniffi_out_err.code = UniffiCallbackResponseStatus.SUCCESS;
+        }
+        catch (SigningException e) {
+            _uniffi_out_err.code = UniffiCallbackResponseStatus.ERROR;
+            _uniffi_out_err.error_buf = FfiConverterTypeSigningError.INSTANCE.Lower(e);
+        }
+        catch (System.Exception e){
+            _uniffi_out_err.code = UniffiCallbackResponseStatus.UNEXPECTED_ERROR;
+            try {
+                _uniffi_out_err.error_buf = FfiConverterString.INSTANCE.Lower(e.Message);
+            }
+            catch {
+            }
+        }
+    }
+
+    static void UniffiFree(ulong @handle) {
+        FfiConverterTypeSigningProvider.INSTANCE.handleMap.Remove(@handle);
+    }
+    static _UniFFILib.UniffiCallbackInterfaceSigningProviderMethod0 _m0 = new _UniFFILib.UniffiCallbackInterfaceSigningProviderMethod0(Sign);
+    static _UniFFILib.UniffiCallbackInterfaceFree _callback_interface_free = new _UniFFILib.UniffiCallbackInterfaceFree(UniffiFree);
+
+    static int _registered = 0;
+
+    public static void Register() {
+        if (Interlocked.CompareExchange(ref _registered, 1, 0) != 0) {
+            return;
+        }
+        _UniFFILib.UniffiVTableCallbackInterfaceSigningProvider _vtable = new _UniFFILib.UniffiVTableCallbackInterfaceSigningProvider {
+            @sign = Marshal.GetFunctionPointerForDelegate(_m0),
+            @uniffiFree = Marshal.GetFunctionPointerForDelegate(_callback_interface_free)
+        };
+
+        // Pin vtable to ensure GC does not move the vtable across the heap
+        _UniFFILib.uniffi_moonproof_ffi_fn_init_callback_vtable_signingprovider(GCHandle.Alloc(_vtable, GCHandleType.Pinned).AddrOfPinnedObject());
+    }
+}
+
+
+
+
+class FfiConverterTypeSigningProvider: FfiConverter<SigningProvider, ulong> {
+    public ConcurrentHandleMap<SigningProvider> handleMap = new ConcurrentHandleMap<SigningProvider>();
+    
+    public static FfiConverterTypeSigningProvider INSTANCE = new FfiConverterTypeSigningProvider();
+
+    static FfiConverterTypeSigningProvider() {
+        UniffiCallbackInterfaceSigningProvider.Register();
+    }
+
+    public override ulong Lower(SigningProvider value) {
+        if (value is SigningProviderImpl rustObj) {
+            // Rust-implemented object. Clone the handle and return it.
+            return rustObj.CallWithPointer(thisPtr => thisPtr);
+        } else {
+            // C# object, generate a new handle map entry and return it.
+            return handleMap.Insert(value);
+        }
+    }
+
+    public override SigningProvider Lift(ulong value) {
+        if ((value & 1UL) == 0UL) {
+            // Rust-generated handle, construct a new wrapper.
+            return new SigningProviderImpl(value);
+        } else {
+            // C#-generated handle, retrieve and remove from the handle map.
+            if (handleMap.Remove(value, out var obj)) {
+                return obj;
+            } else {
+                throw new InternalException($"No callback in handlemap '{value}'");
+            }
+        }
+    }
+
+    public override SigningProvider Read(BigEndianStream stream) {
+        return Lift(stream.ReadULong());
+    }
+
+    public override int AllocationSize(SigningProvider value) {
+        return 8;
+    }
+
+    public override void Write(SigningProvider value, BigEndianStream stream) {
+        stream.WriteULong(Lower(value));
+    }
+}
+
+
+
+/// <summary>
 /// Opaque handle around an on-chain `StateValue` enum. Callers obtain
 /// instances via [`field_at`] from a [`ContractStateHandle`].
 /// </summary>
@@ -28903,6 +32986,400 @@ class FfiConverterTypeWalletProvider: FfiConverter<WalletProvider, ulong> {
 
 
 /// <summary>
+/// Balances a proven, not-yet-sealed transaction (attaches dust /
+/// zswap fee coins) and exposes the caller's Zswap public keys. The
+/// host receives an opaque [`ProvenTx`] handle and returns an opaque
+/// [`FinalizedTx`] handle.
+/// </summary>
+public interface WalletProviderDelegate {
+    /// <exception cref="RuntimeException"></exception>
+    Task<FinalizedTx> BalanceTx(ProvenTx @proven, long? @ttlMs);
+    /// <exception cref="RuntimeException"></exception>
+    Task<CoinPublicKey> CoinPublicKey();
+    /// <exception cref="RuntimeException"></exception>
+    Task<EncPublicKey> EncryptionPublicKey();
+}
+/// <summary>
+/// Balances a proven, not-yet-sealed transaction (attaches dust /
+/// zswap fee coins) and exposes the caller's Zswap public keys. The
+/// host receives an opaque [`ProvenTx`] handle and returns an opaque
+/// [`FinalizedTx`] handle.
+/// </summary>
+public class WalletProviderDelegateImpl : WalletProviderDelegate, IDisposable {
+    protected ulong pointer;
+    private int _wasDestroyed = 0;
+    private long _callCounter = 1;
+
+    public WalletProviderDelegateImpl(ulong pointer) {
+        this.pointer = pointer;
+    }
+
+    ~WalletProviderDelegateImpl() {
+        Destroy();
+    }
+
+    protected void FreeRustArcPtr() {
+        _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
+            _UniFFILib.uniffi_moonproof_ffi_fn_free_walletproviderdelegate(this.pointer, ref status);
+        });
+    }
+
+    protected ulong CloneRustArcPtr() {
+        return _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
+            return _UniFFILib.uniffi_moonproof_ffi_fn_clone_walletproviderdelegate(this.pointer, ref status);
+        });
+    }
+
+    public void Destroy()
+    {
+        // Only allow a single call to this method.
+        if (Interlocked.CompareExchange(ref _wasDestroyed, 1, 0) == 0)
+        {
+            // This decrement always matches the initial count of 1 given at creation time.
+            if (Interlocked.Decrement(ref _callCounter) == 0)
+            {
+                FreeRustArcPtr();
+            }
+        }
+    }
+
+    public void Dispose()
+    {
+        Destroy();
+        GC.SuppressFinalize(this); // Suppress finalization to avoid unnecessary GC overhead.
+    }
+
+    private void IncrementCallCounter() 
+    {
+        // Check and increment the call counter, to keep the object alive.
+        // This needs a compare-and-set retry loop in case of concurrent updates.
+        long count;
+        do
+        {
+            count = Interlocked.Read(ref _callCounter);
+            if (count == 0L) throw new System.ObjectDisposedException(String.Format("'{0}' object has already been destroyed", this.GetType().Name));
+            if (count == long.MaxValue) throw new System.OverflowException(String.Format("'{0}' call counter would overflow", this.GetType().Name));
+
+        } while (Interlocked.CompareExchange(ref _callCounter, count + 1, count) != count);
+    }
+
+    private void DecrementCallCounter() 
+    {
+        // This decrement always matches the increment we performed above.
+        if (Interlocked.Decrement(ref _callCounter) == 0) {
+            FreeRustArcPtr();
+        }
+    }
+
+    internal void CallWithPointer(Action<ulong> action)
+    {
+        IncrementCallCounter();
+        try {
+            action(CloneRustArcPtr());
+        }
+        finally {
+            DecrementCallCounter();
+        }
+    }
+
+    internal T CallWithPointer<T>(Func<ulong, T> func)
+    {   
+        IncrementCallCounter();
+        try {
+            return func(CloneRustArcPtr());
+        }
+        finally {
+            DecrementCallCounter();
+        }
+    }
+
+    
+    /// <exception cref="RuntimeException"></exception>
+    public async Task<FinalizedTx> BalanceTx(ProvenTx @proven, long? @ttlMs) {
+    return await _UniFFIAsync.UniffiRustCallAsync(
+        // Get rust future
+        CallWithPointer(thisPtr => {
+            return _UniFFILib.uniffi_moonproof_ffi_fn_method_walletproviderdelegate_balance_tx(thisPtr, FfiConverterTypeProvenTx.INSTANCE.Lower(@proven), FfiConverterOptionalInt64.INSTANCE.Lower(@ttlMs));
+        }),
+        // Poll
+        (ulong future, IntPtr continuation, ulong data) => _UniFFILib.ffi_moonproof_ffi_rust_future_poll_u64(future, continuation, data),
+        // Complete
+        (ulong future, ref UniffiRustCallStatus status) => {
+            return _UniFFILib.ffi_moonproof_ffi_rust_future_complete_u64(future, ref status);
+        },
+        // Free
+        (ulong future) => _UniFFILib.ffi_moonproof_ffi_rust_future_free_u64(future),
+        // Lift
+        (result) => FfiConverterTypeFinalizedTx.INSTANCE.Lift(result),
+        // Error
+        FfiConverterTypeRuntimeError.INSTANCE
+    );
+    }
+    
+    /// <exception cref="RuntimeException"></exception>
+    public async Task<CoinPublicKey> CoinPublicKey() {
+    return await _UniFFIAsync.UniffiRustCallAsync(
+        // Get rust future
+        CallWithPointer(thisPtr => {
+            return _UniFFILib.uniffi_moonproof_ffi_fn_method_walletproviderdelegate_coin_public_key(thisPtr);
+        }),
+        // Poll
+        (ulong future, IntPtr continuation, ulong data) => _UniFFILib.ffi_moonproof_ffi_rust_future_poll_rust_buffer(future, continuation, data),
+        // Complete
+        (ulong future, ref UniffiRustCallStatus status) => {
+            return _UniFFILib.ffi_moonproof_ffi_rust_future_complete_rust_buffer(future, ref status);
+        },
+        // Free
+        (ulong future) => _UniFFILib.ffi_moonproof_ffi_rust_future_free_rust_buffer(future),
+        // Lift
+        (result) => FfiConverterTypeCoinPublicKey.INSTANCE.Lift(result),
+        // Error
+        FfiConverterTypeRuntimeError.INSTANCE
+    );
+    }
+    
+    /// <exception cref="RuntimeException"></exception>
+    public async Task<EncPublicKey> EncryptionPublicKey() {
+    return await _UniFFIAsync.UniffiRustCallAsync(
+        // Get rust future
+        CallWithPointer(thisPtr => {
+            return _UniFFILib.uniffi_moonproof_ffi_fn_method_walletproviderdelegate_encryption_public_key(thisPtr);
+        }),
+        // Poll
+        (ulong future, IntPtr continuation, ulong data) => _UniFFILib.ffi_moonproof_ffi_rust_future_poll_rust_buffer(future, continuation, data),
+        // Complete
+        (ulong future, ref UniffiRustCallStatus status) => {
+            return _UniFFILib.ffi_moonproof_ffi_rust_future_complete_rust_buffer(future, ref status);
+        },
+        // Free
+        (ulong future) => _UniFFILib.ffi_moonproof_ffi_rust_future_free_rust_buffer(future),
+        // Lift
+        (result) => FfiConverterTypeEncPublicKey.INSTANCE.Lift(result),
+        // Error
+        FfiConverterTypeRuntimeError.INSTANCE
+    );
+    }
+    
+
+    
+}
+class UniffiCallbackInterfaceWalletProviderDelegate {
+    static void BalanceTx(ulong @uniffiHandle,ulong @proven,RustBuffer @ttlMs,IntPtr @uniffiFutureCallback,ulong @uniffiCallbackData,IntPtr /*_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*/ @uniffiOutDroppedCallback) {
+        var handle = @uniffiHandle;
+        if (!FfiConverterTypeWalletProviderDelegate.INSTANCE.handleMap.TryGet(handle, out var uniffiObject)) {
+            throw new InternalException($"No callback in handlemap '{handle}'");
+        }
+        CancellationTokenSource cts = new CancellationTokenSource();
+
+        Task.Run(async () => {
+            var ret = new _UniFFILib.UniffiForeignFutureResultU64();
+            ret.@callStatus = new UniffiRustCallStatus();
+
+            try {
+            var result =
+
+            await uniffiObject.BalanceTx(
+                FfiConverterTypeProvenTx.INSTANCE.Lift(@proven), 
+                FfiConverterOptionalInt64.INSTANCE.Lift(@ttlMs))
+            #if NET6_0_OR_GREATER
+                .WaitAsync(cts.Token)
+            #endif
+                ;
+            ret.@returnValue = FfiConverterTypeFinalizedTx.INSTANCE.Lower(result);
+
+            ret.@callStatus.code = UniffiCallbackResponseStatus.SUCCESS;
+            } catch (RuntimeException e) {
+                ret.@callStatus.code = UniffiCallbackResponseStatus.ERROR;
+                ret.@callStatus.error_buf = FfiConverterTypeRuntimeError.INSTANCE.Lower(e);
+            } catch (System.Exception e){
+                ret.@callStatus.code = UniffiCallbackResponseStatus.UNEXPECTED_ERROR;
+                try {
+                    ret.@callStatus.error_buf = FfiConverterString.INSTANCE.Lower(e.Message);
+                }
+                catch {
+                }
+            }
+
+            
+            var cb = Marshal.GetDelegateForFunctionPointer<_UniFFILib.UniffiForeignFutureCompleteU64>(@uniffiFutureCallback);
+            cb(@uniffiCallbackData, ret);
+        }, cts.Token);
+
+        var foreignHandle = _UniFFIAsync._foreign_futures_map.Insert(cts);
+        unsafe {
+            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).handle = foreignHandle;
+            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).free = Marshal.GetFunctionPointerForDelegate(_UniFFIAsync.UniffiForeignFutureDroppedCallbackImpl.callback);
+        }
+    }
+    static void CoinPublicKey(ulong @uniffiHandle,IntPtr @uniffiFutureCallback,ulong @uniffiCallbackData,IntPtr /*_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*/ @uniffiOutDroppedCallback) {
+        var handle = @uniffiHandle;
+        if (!FfiConverterTypeWalletProviderDelegate.INSTANCE.handleMap.TryGet(handle, out var uniffiObject)) {
+            throw new InternalException($"No callback in handlemap '{handle}'");
+        }
+        CancellationTokenSource cts = new CancellationTokenSource();
+
+        Task.Run(async () => {
+            var ret = new _UniFFILib.UniffiForeignFutureResultRustBuffer();
+            ret.@callStatus = new UniffiRustCallStatus();
+
+            try {
+            var result =
+
+            await uniffiObject.CoinPublicKey()
+            #if NET6_0_OR_GREATER
+                .WaitAsync(cts.Token)
+            #endif
+                ;
+            ret.@returnValue = FfiConverterTypeCoinPublicKey.INSTANCE.Lower(result);
+
+            ret.@callStatus.code = UniffiCallbackResponseStatus.SUCCESS;
+            } catch (RuntimeException e) {
+                ret.@callStatus.code = UniffiCallbackResponseStatus.ERROR;
+                ret.@callStatus.error_buf = FfiConverterTypeRuntimeError.INSTANCE.Lower(e);
+            } catch (System.Exception e){
+                ret.@callStatus.code = UniffiCallbackResponseStatus.UNEXPECTED_ERROR;
+                try {
+                    ret.@callStatus.error_buf = FfiConverterString.INSTANCE.Lower(e.Message);
+                }
+                catch {
+                }
+            }
+
+            
+            var cb = Marshal.GetDelegateForFunctionPointer<_UniFFILib.UniffiForeignFutureCompleteRustBuffer>(@uniffiFutureCallback);
+            cb(@uniffiCallbackData, ret);
+        }, cts.Token);
+
+        var foreignHandle = _UniFFIAsync._foreign_futures_map.Insert(cts);
+        unsafe {
+            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).handle = foreignHandle;
+            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).free = Marshal.GetFunctionPointerForDelegate(_UniFFIAsync.UniffiForeignFutureDroppedCallbackImpl.callback);
+        }
+    }
+    static void EncryptionPublicKey(ulong @uniffiHandle,IntPtr @uniffiFutureCallback,ulong @uniffiCallbackData,IntPtr /*_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*/ @uniffiOutDroppedCallback) {
+        var handle = @uniffiHandle;
+        if (!FfiConverterTypeWalletProviderDelegate.INSTANCE.handleMap.TryGet(handle, out var uniffiObject)) {
+            throw new InternalException($"No callback in handlemap '{handle}'");
+        }
+        CancellationTokenSource cts = new CancellationTokenSource();
+
+        Task.Run(async () => {
+            var ret = new _UniFFILib.UniffiForeignFutureResultRustBuffer();
+            ret.@callStatus = new UniffiRustCallStatus();
+
+            try {
+            var result =
+
+            await uniffiObject.EncryptionPublicKey()
+            #if NET6_0_OR_GREATER
+                .WaitAsync(cts.Token)
+            #endif
+                ;
+            ret.@returnValue = FfiConverterTypeEncPublicKey.INSTANCE.Lower(result);
+
+            ret.@callStatus.code = UniffiCallbackResponseStatus.SUCCESS;
+            } catch (RuntimeException e) {
+                ret.@callStatus.code = UniffiCallbackResponseStatus.ERROR;
+                ret.@callStatus.error_buf = FfiConverterTypeRuntimeError.INSTANCE.Lower(e);
+            } catch (System.Exception e){
+                ret.@callStatus.code = UniffiCallbackResponseStatus.UNEXPECTED_ERROR;
+                try {
+                    ret.@callStatus.error_buf = FfiConverterString.INSTANCE.Lower(e.Message);
+                }
+                catch {
+                }
+            }
+
+            
+            var cb = Marshal.GetDelegateForFunctionPointer<_UniFFILib.UniffiForeignFutureCompleteRustBuffer>(@uniffiFutureCallback);
+            cb(@uniffiCallbackData, ret);
+        }, cts.Token);
+
+        var foreignHandle = _UniFFIAsync._foreign_futures_map.Insert(cts);
+        unsafe {
+            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).handle = foreignHandle;
+            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).free = Marshal.GetFunctionPointerForDelegate(_UniFFIAsync.UniffiForeignFutureDroppedCallbackImpl.callback);
+        }
+    }
+
+    static void UniffiFree(ulong @handle) {
+        FfiConverterTypeWalletProviderDelegate.INSTANCE.handleMap.Remove(@handle);
+    }
+    static _UniFFILib.UniffiCallbackInterfaceWalletProviderDelegateMethod0 _m0 = new _UniFFILib.UniffiCallbackInterfaceWalletProviderDelegateMethod0(BalanceTx);
+    static _UniFFILib.UniffiCallbackInterfaceWalletProviderDelegateMethod1 _m1 = new _UniFFILib.UniffiCallbackInterfaceWalletProviderDelegateMethod1(CoinPublicKey);
+    static _UniFFILib.UniffiCallbackInterfaceWalletProviderDelegateMethod2 _m2 = new _UniFFILib.UniffiCallbackInterfaceWalletProviderDelegateMethod2(EncryptionPublicKey);
+    static _UniFFILib.UniffiCallbackInterfaceFree _callback_interface_free = new _UniFFILib.UniffiCallbackInterfaceFree(UniffiFree);
+
+    static int _registered = 0;
+
+    public static void Register() {
+        if (Interlocked.CompareExchange(ref _registered, 1, 0) != 0) {
+            return;
+        }
+        _UniFFILib.UniffiVTableCallbackInterfaceWalletProviderDelegate _vtable = new _UniFFILib.UniffiVTableCallbackInterfaceWalletProviderDelegate {
+            @balanceTx = Marshal.GetFunctionPointerForDelegate(_m0),
+            @coinPublicKey = Marshal.GetFunctionPointerForDelegate(_m1),
+            @encryptionPublicKey = Marshal.GetFunctionPointerForDelegate(_m2),
+            @uniffiFree = Marshal.GetFunctionPointerForDelegate(_callback_interface_free)
+        };
+
+        // Pin vtable to ensure GC does not move the vtable across the heap
+        _UniFFILib.uniffi_moonproof_ffi_fn_init_callback_vtable_walletproviderdelegate(GCHandle.Alloc(_vtable, GCHandleType.Pinned).AddrOfPinnedObject());
+    }
+}
+
+
+
+
+class FfiConverterTypeWalletProviderDelegate: FfiConverter<WalletProviderDelegate, ulong> {
+    public ConcurrentHandleMap<WalletProviderDelegate> handleMap = new ConcurrentHandleMap<WalletProviderDelegate>();
+    
+    public static FfiConverterTypeWalletProviderDelegate INSTANCE = new FfiConverterTypeWalletProviderDelegate();
+
+    static FfiConverterTypeWalletProviderDelegate() {
+        UniffiCallbackInterfaceWalletProviderDelegate.Register();
+    }
+
+    public override ulong Lower(WalletProviderDelegate value) {
+        if (value is WalletProviderDelegateImpl rustObj) {
+            // Rust-implemented object. Clone the handle and return it.
+            return rustObj.CallWithPointer(thisPtr => thisPtr);
+        } else {
+            // C# object, generate a new handle map entry and return it.
+            return handleMap.Insert(value);
+        }
+    }
+
+    public override WalletProviderDelegate Lift(ulong value) {
+        if ((value & 1UL) == 0UL) {
+            // Rust-generated handle, construct a new wrapper.
+            return new WalletProviderDelegateImpl(value);
+        } else {
+            // C#-generated handle, retrieve and remove from the handle map.
+            if (handleMap.Remove(value, out var obj)) {
+                return obj;
+            } else {
+                throw new InternalException($"No callback in handlemap '{value}'");
+            }
+        }
+    }
+
+    public override WalletProviderDelegate Read(BigEndianStream stream) {
+        return Lift(stream.ReadULong());
+    }
+
+    public override int AllocationSize(WalletProviderDelegate value) {
+        return 8;
+    }
+
+    public override void Write(WalletProviderDelegate value, BigEndianStream stream) {
+        stream.WriteULong(Lower(value));
+    }
+}
+
+
+
+/// <summary>
 /// Opaque BIP32-compatible seed. Bytes zeroize on drop.
 /// </summary>
 public interface IWalletSeed {
@@ -29249,49 +33726,6 @@ class UniffiCallbackInterfaceWitnesses {
 
 
 
-class ConcurrentHandleMap<T> where T: notnull {
-    readonly ConcurrentDictionary<ulong, T> _map = new();
-
-    // Handles are odd numbers (1, 3, 5, ...) — the lowest bit must always be set.
-    // Rust uses (handle & 1) to distinguish foreign-language handles from Rust Arc
-    // pointers, which are always even due to memory alignment. See uniffi_core/src/ffi/handle.rs.
-    const long HANDLE_INITIAL = 1;
-    const long HANDLE_DELTA = 2;
-    long _currentHandle = HANDLE_INITIAL - HANDLE_DELTA;
-
-    public ulong Insert(T obj) {
-        var handle = (ulong)Interlocked.Add(ref _currentHandle, HANDLE_DELTA);
-        if (!_map.TryAdd(handle, obj)) {
-            throw new InternalException("ConcurrentHandleMap: Duplicate handle");
-        }
-        return handle;
-    }
-
-    public bool TryGet(ulong handle, [NotNullWhen(true)] out T? result) {
-        return _map.TryGetValue(handle, out result);
-    }
-
-    public T Get(ulong handle) {
-        if (_map.TryGetValue(handle, out var result)) {
-            return result;
-        } else {
-            throw new InternalException("ConcurrentHandleMap: Invalid handle");
-        }
-    }
-
-    public bool Remove(ulong handle) {
-        return _map.TryRemove(handle, out _);
-    }
-
-    public bool Remove(ulong handle, [NotNullWhen(true)] out T? result) {
-        return _map.TryRemove(handle, out result);
-    }
-}
-static class UniffiCallbackResponseStatus {
-    public static sbyte SUCCESS = 0;
-    public static sbyte ERROR = 1;
-    public static sbyte UNEXPECTED_ERROR = 2;
-}
 
 class FfiConverterTypeWitnesses: FfiConverter<Witnesses, ulong> {
     public ConcurrentHandleMap<Witnesses> handleMap = new ConcurrentHandleMap<Witnesses>();
@@ -29504,6 +33938,471 @@ class FfiConverterTypeZkConfigProvider: FfiConverter<ZkConfigProvider, ulong> {
     }
 
     public override void Write(ZkConfigProvider value, BigEndianStream stream) {
+        stream.WriteULong(Lower(value));
+    }
+}
+
+
+
+/// <summary>
+/// Retrieves the ZK artifacts (`zkir`, prover key, verifier key) for
+/// a given circuit id. Hosts implement against any storage they
+/// like (filesystem, embedded resources, HTTP, etc.).
+/// </summary>
+public interface ZkConfigProviderDelegate {
+    /// <exception cref="RuntimeException"></exception>
+    Task<Zkir> GetZkir(CircuitId @circuitId);
+    /// <exception cref="RuntimeException"></exception>
+    Task<ProverKey> GetProverKey(CircuitId @circuitId);
+    /// <exception cref="RuntimeException"></exception>
+    Task<VerifierKey> GetVerifierKey(CircuitId @circuitId);
+    /// <exception cref="RuntimeException"></exception>
+    Task<ZkConfig> Get(CircuitId @circuitId);
+}
+/// <summary>
+/// Retrieves the ZK artifacts (`zkir`, prover key, verifier key) for
+/// a given circuit id. Hosts implement against any storage they
+/// like (filesystem, embedded resources, HTTP, etc.).
+/// </summary>
+public class ZkConfigProviderDelegateImpl : ZkConfigProviderDelegate, IDisposable {
+    protected ulong pointer;
+    private int _wasDestroyed = 0;
+    private long _callCounter = 1;
+
+    public ZkConfigProviderDelegateImpl(ulong pointer) {
+        this.pointer = pointer;
+    }
+
+    ~ZkConfigProviderDelegateImpl() {
+        Destroy();
+    }
+
+    protected void FreeRustArcPtr() {
+        _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
+            _UniFFILib.uniffi_moonproof_ffi_fn_free_zkconfigproviderdelegate(this.pointer, ref status);
+        });
+    }
+
+    protected ulong CloneRustArcPtr() {
+        return _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
+            return _UniFFILib.uniffi_moonproof_ffi_fn_clone_zkconfigproviderdelegate(this.pointer, ref status);
+        });
+    }
+
+    public void Destroy()
+    {
+        // Only allow a single call to this method.
+        if (Interlocked.CompareExchange(ref _wasDestroyed, 1, 0) == 0)
+        {
+            // This decrement always matches the initial count of 1 given at creation time.
+            if (Interlocked.Decrement(ref _callCounter) == 0)
+            {
+                FreeRustArcPtr();
+            }
+        }
+    }
+
+    public void Dispose()
+    {
+        Destroy();
+        GC.SuppressFinalize(this); // Suppress finalization to avoid unnecessary GC overhead.
+    }
+
+    private void IncrementCallCounter() 
+    {
+        // Check and increment the call counter, to keep the object alive.
+        // This needs a compare-and-set retry loop in case of concurrent updates.
+        long count;
+        do
+        {
+            count = Interlocked.Read(ref _callCounter);
+            if (count == 0L) throw new System.ObjectDisposedException(String.Format("'{0}' object has already been destroyed", this.GetType().Name));
+            if (count == long.MaxValue) throw new System.OverflowException(String.Format("'{0}' call counter would overflow", this.GetType().Name));
+
+        } while (Interlocked.CompareExchange(ref _callCounter, count + 1, count) != count);
+    }
+
+    private void DecrementCallCounter() 
+    {
+        // This decrement always matches the increment we performed above.
+        if (Interlocked.Decrement(ref _callCounter) == 0) {
+            FreeRustArcPtr();
+        }
+    }
+
+    internal void CallWithPointer(Action<ulong> action)
+    {
+        IncrementCallCounter();
+        try {
+            action(CloneRustArcPtr());
+        }
+        finally {
+            DecrementCallCounter();
+        }
+    }
+
+    internal T CallWithPointer<T>(Func<ulong, T> func)
+    {   
+        IncrementCallCounter();
+        try {
+            return func(CloneRustArcPtr());
+        }
+        finally {
+            DecrementCallCounter();
+        }
+    }
+
+    
+    /// <exception cref="RuntimeException"></exception>
+    public async Task<Zkir> GetZkir(CircuitId @circuitId) {
+    return await _UniFFIAsync.UniffiRustCallAsync(
+        // Get rust future
+        CallWithPointer(thisPtr => {
+            return _UniFFILib.uniffi_moonproof_ffi_fn_method_zkconfigproviderdelegate_get_zkir(thisPtr, FfiConverterTypeCircuitId.INSTANCE.Lower(@circuitId));
+        }),
+        // Poll
+        (ulong future, IntPtr continuation, ulong data) => _UniFFILib.ffi_moonproof_ffi_rust_future_poll_rust_buffer(future, continuation, data),
+        // Complete
+        (ulong future, ref UniffiRustCallStatus status) => {
+            return _UniFFILib.ffi_moonproof_ffi_rust_future_complete_rust_buffer(future, ref status);
+        },
+        // Free
+        (ulong future) => _UniFFILib.ffi_moonproof_ffi_rust_future_free_rust_buffer(future),
+        // Lift
+        (result) => FfiConverterTypeZkir.INSTANCE.Lift(result),
+        // Error
+        FfiConverterTypeRuntimeError.INSTANCE
+    );
+    }
+    
+    /// <exception cref="RuntimeException"></exception>
+    public async Task<ProverKey> GetProverKey(CircuitId @circuitId) {
+    return await _UniFFIAsync.UniffiRustCallAsync(
+        // Get rust future
+        CallWithPointer(thisPtr => {
+            return _UniFFILib.uniffi_moonproof_ffi_fn_method_zkconfigproviderdelegate_get_prover_key(thisPtr, FfiConverterTypeCircuitId.INSTANCE.Lower(@circuitId));
+        }),
+        // Poll
+        (ulong future, IntPtr continuation, ulong data) => _UniFFILib.ffi_moonproof_ffi_rust_future_poll_rust_buffer(future, continuation, data),
+        // Complete
+        (ulong future, ref UniffiRustCallStatus status) => {
+            return _UniFFILib.ffi_moonproof_ffi_rust_future_complete_rust_buffer(future, ref status);
+        },
+        // Free
+        (ulong future) => _UniFFILib.ffi_moonproof_ffi_rust_future_free_rust_buffer(future),
+        // Lift
+        (result) => FfiConverterTypeProverKey.INSTANCE.Lift(result),
+        // Error
+        FfiConverterTypeRuntimeError.INSTANCE
+    );
+    }
+    
+    /// <exception cref="RuntimeException"></exception>
+    public async Task<VerifierKey> GetVerifierKey(CircuitId @circuitId) {
+    return await _UniFFIAsync.UniffiRustCallAsync(
+        // Get rust future
+        CallWithPointer(thisPtr => {
+            return _UniFFILib.uniffi_moonproof_ffi_fn_method_zkconfigproviderdelegate_get_verifier_key(thisPtr, FfiConverterTypeCircuitId.INSTANCE.Lower(@circuitId));
+        }),
+        // Poll
+        (ulong future, IntPtr continuation, ulong data) => _UniFFILib.ffi_moonproof_ffi_rust_future_poll_rust_buffer(future, continuation, data),
+        // Complete
+        (ulong future, ref UniffiRustCallStatus status) => {
+            return _UniFFILib.ffi_moonproof_ffi_rust_future_complete_rust_buffer(future, ref status);
+        },
+        // Free
+        (ulong future) => _UniFFILib.ffi_moonproof_ffi_rust_future_free_rust_buffer(future),
+        // Lift
+        (result) => FfiConverterTypeVerifierKey.INSTANCE.Lift(result),
+        // Error
+        FfiConverterTypeRuntimeError.INSTANCE
+    );
+    }
+    
+    /// <exception cref="RuntimeException"></exception>
+    public async Task<ZkConfig> Get(CircuitId @circuitId) {
+    return await _UniFFIAsync.UniffiRustCallAsync(
+        // Get rust future
+        CallWithPointer(thisPtr => {
+            return _UniFFILib.uniffi_moonproof_ffi_fn_method_zkconfigproviderdelegate_get(thisPtr, FfiConverterTypeCircuitId.INSTANCE.Lower(@circuitId));
+        }),
+        // Poll
+        (ulong future, IntPtr continuation, ulong data) => _UniFFILib.ffi_moonproof_ffi_rust_future_poll_rust_buffer(future, continuation, data),
+        // Complete
+        (ulong future, ref UniffiRustCallStatus status) => {
+            return _UniFFILib.ffi_moonproof_ffi_rust_future_complete_rust_buffer(future, ref status);
+        },
+        // Free
+        (ulong future) => _UniFFILib.ffi_moonproof_ffi_rust_future_free_rust_buffer(future),
+        // Lift
+        (result) => FfiConverterTypeZkConfig.INSTANCE.Lift(result),
+        // Error
+        FfiConverterTypeRuntimeError.INSTANCE
+    );
+    }
+    
+
+    
+}
+class UniffiCallbackInterfaceZkConfigProviderDelegate {
+    static void GetZkir(ulong @uniffiHandle,RustBuffer @circuitId,IntPtr @uniffiFutureCallback,ulong @uniffiCallbackData,IntPtr /*_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*/ @uniffiOutDroppedCallback) {
+        var handle = @uniffiHandle;
+        if (!FfiConverterTypeZkConfigProviderDelegate.INSTANCE.handleMap.TryGet(handle, out var uniffiObject)) {
+            throw new InternalException($"No callback in handlemap '{handle}'");
+        }
+        CancellationTokenSource cts = new CancellationTokenSource();
+
+        Task.Run(async () => {
+            var ret = new _UniFFILib.UniffiForeignFutureResultRustBuffer();
+            ret.@callStatus = new UniffiRustCallStatus();
+
+            try {
+            var result =
+
+            await uniffiObject.GetZkir(
+                FfiConverterTypeCircuitId.INSTANCE.Lift(@circuitId))
+            #if NET6_0_OR_GREATER
+                .WaitAsync(cts.Token)
+            #endif
+                ;
+            ret.@returnValue = FfiConverterTypeZkir.INSTANCE.Lower(result);
+
+            ret.@callStatus.code = UniffiCallbackResponseStatus.SUCCESS;
+            } catch (RuntimeException e) {
+                ret.@callStatus.code = UniffiCallbackResponseStatus.ERROR;
+                ret.@callStatus.error_buf = FfiConverterTypeRuntimeError.INSTANCE.Lower(e);
+            } catch (System.Exception e){
+                ret.@callStatus.code = UniffiCallbackResponseStatus.UNEXPECTED_ERROR;
+                try {
+                    ret.@callStatus.error_buf = FfiConverterString.INSTANCE.Lower(e.Message);
+                }
+                catch {
+                }
+            }
+
+            
+            var cb = Marshal.GetDelegateForFunctionPointer<_UniFFILib.UniffiForeignFutureCompleteRustBuffer>(@uniffiFutureCallback);
+            cb(@uniffiCallbackData, ret);
+        }, cts.Token);
+
+        var foreignHandle = _UniFFIAsync._foreign_futures_map.Insert(cts);
+        unsafe {
+            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).handle = foreignHandle;
+            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).free = Marshal.GetFunctionPointerForDelegate(_UniFFIAsync.UniffiForeignFutureDroppedCallbackImpl.callback);
+        }
+    }
+    static void GetProverKey(ulong @uniffiHandle,RustBuffer @circuitId,IntPtr @uniffiFutureCallback,ulong @uniffiCallbackData,IntPtr /*_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*/ @uniffiOutDroppedCallback) {
+        var handle = @uniffiHandle;
+        if (!FfiConverterTypeZkConfigProviderDelegate.INSTANCE.handleMap.TryGet(handle, out var uniffiObject)) {
+            throw new InternalException($"No callback in handlemap '{handle}'");
+        }
+        CancellationTokenSource cts = new CancellationTokenSource();
+
+        Task.Run(async () => {
+            var ret = new _UniFFILib.UniffiForeignFutureResultRustBuffer();
+            ret.@callStatus = new UniffiRustCallStatus();
+
+            try {
+            var result =
+
+            await uniffiObject.GetProverKey(
+                FfiConverterTypeCircuitId.INSTANCE.Lift(@circuitId))
+            #if NET6_0_OR_GREATER
+                .WaitAsync(cts.Token)
+            #endif
+                ;
+            ret.@returnValue = FfiConverterTypeProverKey.INSTANCE.Lower(result);
+
+            ret.@callStatus.code = UniffiCallbackResponseStatus.SUCCESS;
+            } catch (RuntimeException e) {
+                ret.@callStatus.code = UniffiCallbackResponseStatus.ERROR;
+                ret.@callStatus.error_buf = FfiConverterTypeRuntimeError.INSTANCE.Lower(e);
+            } catch (System.Exception e){
+                ret.@callStatus.code = UniffiCallbackResponseStatus.UNEXPECTED_ERROR;
+                try {
+                    ret.@callStatus.error_buf = FfiConverterString.INSTANCE.Lower(e.Message);
+                }
+                catch {
+                }
+            }
+
+            
+            var cb = Marshal.GetDelegateForFunctionPointer<_UniFFILib.UniffiForeignFutureCompleteRustBuffer>(@uniffiFutureCallback);
+            cb(@uniffiCallbackData, ret);
+        }, cts.Token);
+
+        var foreignHandle = _UniFFIAsync._foreign_futures_map.Insert(cts);
+        unsafe {
+            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).handle = foreignHandle;
+            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).free = Marshal.GetFunctionPointerForDelegate(_UniFFIAsync.UniffiForeignFutureDroppedCallbackImpl.callback);
+        }
+    }
+    static void GetVerifierKey(ulong @uniffiHandle,RustBuffer @circuitId,IntPtr @uniffiFutureCallback,ulong @uniffiCallbackData,IntPtr /*_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*/ @uniffiOutDroppedCallback) {
+        var handle = @uniffiHandle;
+        if (!FfiConverterTypeZkConfigProviderDelegate.INSTANCE.handleMap.TryGet(handle, out var uniffiObject)) {
+            throw new InternalException($"No callback in handlemap '{handle}'");
+        }
+        CancellationTokenSource cts = new CancellationTokenSource();
+
+        Task.Run(async () => {
+            var ret = new _UniFFILib.UniffiForeignFutureResultRustBuffer();
+            ret.@callStatus = new UniffiRustCallStatus();
+
+            try {
+            var result =
+
+            await uniffiObject.GetVerifierKey(
+                FfiConverterTypeCircuitId.INSTANCE.Lift(@circuitId))
+            #if NET6_0_OR_GREATER
+                .WaitAsync(cts.Token)
+            #endif
+                ;
+            ret.@returnValue = FfiConverterTypeVerifierKey.INSTANCE.Lower(result);
+
+            ret.@callStatus.code = UniffiCallbackResponseStatus.SUCCESS;
+            } catch (RuntimeException e) {
+                ret.@callStatus.code = UniffiCallbackResponseStatus.ERROR;
+                ret.@callStatus.error_buf = FfiConverterTypeRuntimeError.INSTANCE.Lower(e);
+            } catch (System.Exception e){
+                ret.@callStatus.code = UniffiCallbackResponseStatus.UNEXPECTED_ERROR;
+                try {
+                    ret.@callStatus.error_buf = FfiConverterString.INSTANCE.Lower(e.Message);
+                }
+                catch {
+                }
+            }
+
+            
+            var cb = Marshal.GetDelegateForFunctionPointer<_UniFFILib.UniffiForeignFutureCompleteRustBuffer>(@uniffiFutureCallback);
+            cb(@uniffiCallbackData, ret);
+        }, cts.Token);
+
+        var foreignHandle = _UniFFIAsync._foreign_futures_map.Insert(cts);
+        unsafe {
+            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).handle = foreignHandle;
+            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).free = Marshal.GetFunctionPointerForDelegate(_UniFFIAsync.UniffiForeignFutureDroppedCallbackImpl.callback);
+        }
+    }
+    static void Get(ulong @uniffiHandle,RustBuffer @circuitId,IntPtr @uniffiFutureCallback,ulong @uniffiCallbackData,IntPtr /*_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*/ @uniffiOutDroppedCallback) {
+        var handle = @uniffiHandle;
+        if (!FfiConverterTypeZkConfigProviderDelegate.INSTANCE.handleMap.TryGet(handle, out var uniffiObject)) {
+            throw new InternalException($"No callback in handlemap '{handle}'");
+        }
+        CancellationTokenSource cts = new CancellationTokenSource();
+
+        Task.Run(async () => {
+            var ret = new _UniFFILib.UniffiForeignFutureResultRustBuffer();
+            ret.@callStatus = new UniffiRustCallStatus();
+
+            try {
+            var result =
+
+            await uniffiObject.Get(
+                FfiConverterTypeCircuitId.INSTANCE.Lift(@circuitId))
+            #if NET6_0_OR_GREATER
+                .WaitAsync(cts.Token)
+            #endif
+                ;
+            ret.@returnValue = FfiConverterTypeZkConfig.INSTANCE.Lower(result);
+
+            ret.@callStatus.code = UniffiCallbackResponseStatus.SUCCESS;
+            } catch (RuntimeException e) {
+                ret.@callStatus.code = UniffiCallbackResponseStatus.ERROR;
+                ret.@callStatus.error_buf = FfiConverterTypeRuntimeError.INSTANCE.Lower(e);
+            } catch (System.Exception e){
+                ret.@callStatus.code = UniffiCallbackResponseStatus.UNEXPECTED_ERROR;
+                try {
+                    ret.@callStatus.error_buf = FfiConverterString.INSTANCE.Lower(e.Message);
+                }
+                catch {
+                }
+            }
+
+            
+            var cb = Marshal.GetDelegateForFunctionPointer<_UniFFILib.UniffiForeignFutureCompleteRustBuffer>(@uniffiFutureCallback);
+            cb(@uniffiCallbackData, ret);
+        }, cts.Token);
+
+        var foreignHandle = _UniFFIAsync._foreign_futures_map.Insert(cts);
+        unsafe {
+            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).handle = foreignHandle;
+            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).free = Marshal.GetFunctionPointerForDelegate(_UniFFIAsync.UniffiForeignFutureDroppedCallbackImpl.callback);
+        }
+    }
+
+    static void UniffiFree(ulong @handle) {
+        FfiConverterTypeZkConfigProviderDelegate.INSTANCE.handleMap.Remove(@handle);
+    }
+    static _UniFFILib.UniffiCallbackInterfaceZkConfigProviderDelegateMethod0 _m0 = new _UniFFILib.UniffiCallbackInterfaceZkConfigProviderDelegateMethod0(GetZkir);
+    static _UniFFILib.UniffiCallbackInterfaceZkConfigProviderDelegateMethod1 _m1 = new _UniFFILib.UniffiCallbackInterfaceZkConfigProviderDelegateMethod1(GetProverKey);
+    static _UniFFILib.UniffiCallbackInterfaceZkConfigProviderDelegateMethod2 _m2 = new _UniFFILib.UniffiCallbackInterfaceZkConfigProviderDelegateMethod2(GetVerifierKey);
+    static _UniFFILib.UniffiCallbackInterfaceZkConfigProviderDelegateMethod3 _m3 = new _UniFFILib.UniffiCallbackInterfaceZkConfigProviderDelegateMethod3(Get);
+    static _UniFFILib.UniffiCallbackInterfaceFree _callback_interface_free = new _UniFFILib.UniffiCallbackInterfaceFree(UniffiFree);
+
+    static int _registered = 0;
+
+    public static void Register() {
+        if (Interlocked.CompareExchange(ref _registered, 1, 0) != 0) {
+            return;
+        }
+        _UniFFILib.UniffiVTableCallbackInterfaceZkConfigProviderDelegate _vtable = new _UniFFILib.UniffiVTableCallbackInterfaceZkConfigProviderDelegate {
+            @getZkir = Marshal.GetFunctionPointerForDelegate(_m0),
+            @getProverKey = Marshal.GetFunctionPointerForDelegate(_m1),
+            @getVerifierKey = Marshal.GetFunctionPointerForDelegate(_m2),
+            @get = Marshal.GetFunctionPointerForDelegate(_m3),
+            @uniffiFree = Marshal.GetFunctionPointerForDelegate(_callback_interface_free)
+        };
+
+        // Pin vtable to ensure GC does not move the vtable across the heap
+        _UniFFILib.uniffi_moonproof_ffi_fn_init_callback_vtable_zkconfigproviderdelegate(GCHandle.Alloc(_vtable, GCHandleType.Pinned).AddrOfPinnedObject());
+    }
+}
+
+
+
+
+class FfiConverterTypeZkConfigProviderDelegate: FfiConverter<ZkConfigProviderDelegate, ulong> {
+    public ConcurrentHandleMap<ZkConfigProviderDelegate> handleMap = new ConcurrentHandleMap<ZkConfigProviderDelegate>();
+    
+    public static FfiConverterTypeZkConfigProviderDelegate INSTANCE = new FfiConverterTypeZkConfigProviderDelegate();
+
+    static FfiConverterTypeZkConfigProviderDelegate() {
+        UniffiCallbackInterfaceZkConfigProviderDelegate.Register();
+    }
+
+    public override ulong Lower(ZkConfigProviderDelegate value) {
+        if (value is ZkConfigProviderDelegateImpl rustObj) {
+            // Rust-implemented object. Clone the handle and return it.
+            return rustObj.CallWithPointer(thisPtr => thisPtr);
+        } else {
+            // C# object, generate a new handle map entry and return it.
+            return handleMap.Insert(value);
+        }
+    }
+
+    public override ZkConfigProviderDelegate Lift(ulong value) {
+        if ((value & 1UL) == 0UL) {
+            // Rust-generated handle, construct a new wrapper.
+            return new ZkConfigProviderDelegateImpl(value);
+        } else {
+            // C#-generated handle, retrieve and remove from the handle map.
+            if (handleMap.Remove(value, out var obj)) {
+                return obj;
+            } else {
+                throw new InternalException($"No callback in handlemap '{value}'");
+            }
+        }
+    }
+
+    public override ZkConfigProviderDelegate Read(BigEndianStream stream) {
+        return Lift(stream.ReadULong());
+    }
+
+    public override int AllocationSize(ZkConfigProviderDelegate value) {
+        return 8;
+    }
+
+    public override void Write(ZkConfigProviderDelegate value, BigEndianStream stream) {
         stream.WriteULong(Lower(value));
     }
 }
@@ -32394,7 +37293,7 @@ class FfiConverterTypeFindDeployedContractOptions: FfiConverterRustBuffer<FindDe
 
 public record FirstValidEpoch (
     string IdKey, 
-    long FirstValidEpoch
+    long Epoch
 ) {
 }
 
@@ -32404,19 +37303,19 @@ class FfiConverterTypeFirstValidEpoch: FfiConverterRustBuffer<FirstValidEpoch> {
     public override FirstValidEpoch Read(BigEndianStream stream) {
         return new FirstValidEpoch(
             IdKey: FfiConverterString.INSTANCE.Read(stream),
-            FirstValidEpoch: FfiConverterInt64.INSTANCE.Read(stream)
+            Epoch: FfiConverterInt64.INSTANCE.Read(stream)
         );
     }
 
     public override int AllocationSize(FirstValidEpoch value) {
         return 0
             + FfiConverterString.INSTANCE.AllocationSize(value.IdKey)
-            + FfiConverterInt64.INSTANCE.AllocationSize(value.FirstValidEpoch);
+            + FfiConverterInt64.INSTANCE.AllocationSize(value.Epoch);
     }
 
     public override void Write(FirstValidEpoch value, BigEndianStream stream) {
             FfiConverterString.INSTANCE.Write(value.IdKey, stream);
-            FfiConverterInt64.INSTANCE.Write(value.FirstValidEpoch, stream);
+            FfiConverterInt64.INSTANCE.Write(value.Epoch, stream);
     }
 }
 
@@ -34596,7 +39495,7 @@ public record StakeShare (
     double? LiveSaturation, 
     string? DeclaredPledge, 
     string? LivePledge, 
-    double? StakeShare
+    double? Share
 ) {
 }
 
@@ -34616,7 +39515,7 @@ class FfiConverterTypeStakeShare: FfiConverterRustBuffer<StakeShare> {
             LiveSaturation: FfiConverterOptionalDouble.INSTANCE.Read(stream),
             DeclaredPledge: FfiConverterOptionalString.INSTANCE.Read(stream),
             LivePledge: FfiConverterOptionalString.INSTANCE.Read(stream),
-            StakeShare: FfiConverterOptionalDouble.INSTANCE.Read(stream)
+            Share: FfiConverterOptionalDouble.INSTANCE.Read(stream)
         );
     }
 
@@ -34633,7 +39532,7 @@ class FfiConverterTypeStakeShare: FfiConverterRustBuffer<StakeShare> {
             + FfiConverterOptionalDouble.INSTANCE.AllocationSize(value.LiveSaturation)
             + FfiConverterOptionalString.INSTANCE.AllocationSize(value.DeclaredPledge)
             + FfiConverterOptionalString.INSTANCE.AllocationSize(value.LivePledge)
-            + FfiConverterOptionalDouble.INSTANCE.AllocationSize(value.StakeShare);
+            + FfiConverterOptionalDouble.INSTANCE.AllocationSize(value.Share);
     }
 
     public override void Write(StakeShare value, BigEndianStream stream) {
@@ -34648,7 +39547,7 @@ class FfiConverterTypeStakeShare: FfiConverterRustBuffer<StakeShare> {
             FfiConverterOptionalDouble.INSTANCE.Write(value.LiveSaturation, stream);
             FfiConverterOptionalString.INSTANCE.Write(value.DeclaredPledge, stream);
             FfiConverterOptionalString.INSTANCE.Write(value.LivePledge, stream);
-            FfiConverterOptionalDouble.INSTANCE.Write(value.StakeShare, stream);
+            FfiConverterOptionalDouble.INSTANCE.Write(value.Share, stream);
     }
 }
 
@@ -39073,2313 +43972,6 @@ class FfiConverterTypeWalletError : FfiConverterRustBuffer<WalletException>, Cal
             default:
                 throw new InternalException(String.Format("invalid error value '{0}' in FfiConverterTypeWalletError.Write()", value));
         }
-    }
-}
-
-
-
-/// <summary>
-/// Host-supplied estimator that returns the merged-tx fee for a given
-/// candidate set of dust coins. The wallet crate's pure logic loop calls
-/// this on each iteration of its convergence search.
-///
-/// **`Send + Sync` mandated**: the inner loop holds the closure across
-/// `await` points only in the async wallet flow; serial here, but the
-/// trait is marked `Send + Sync` to keep the host-callback contract
-/// uniform across moonproof.
-/// </summary>
-public interface DustFeeEstimator {
-    /// <summary>
-    /// Estimate the merged fee for a candidate `picked` set of dust
-    /// coins. Return value is a decimal-string `u128`. Errors should
-    /// surface as [`WalletError::Dust`].
-    /// </summary>
-    /// <exception cref="WalletException"></exception>
-    string Estimate(CoinWithFee[] @picked);
-}
-
-class UniffiCallbackInterfaceDustFeeEstimator {
-    static void Estimate(ulong @uniffiHandle,RustBuffer @picked,IntPtr /*RustBuffer*/ @uniffiOutReturn,ref UniffiRustCallStatus _uniffi_out_err) {
-        var handle = @uniffiHandle;
-        try {
-            if (!FfiConverterTypeDustFeeEstimator.INSTANCE.handleMap.TryGet(handle, out var uniffiObject)) {
-                throw new InternalException($"No callback in handlemap '{handle}'");
-            }
-            var result =
-            uniffiObject.Estimate(
-                FfiConverterSequenceTypeCoinWithFee.INSTANCE.Lift(@picked));
-            unsafe {
-                *(RustBuffer*)uniffiOutReturn = FfiConverterString.INSTANCE.Lower(result);
-            }
-
-            _uniffi_out_err.code = UniffiCallbackResponseStatus.SUCCESS;
-        }
-        catch (WalletException e) {
-            _uniffi_out_err.code = UniffiCallbackResponseStatus.ERROR;
-            _uniffi_out_err.error_buf = FfiConverterTypeWalletError.INSTANCE.Lower(e);
-        }
-        catch (System.Exception e){
-            _uniffi_out_err.code = UniffiCallbackResponseStatus.UNEXPECTED_ERROR;
-            try {
-                _uniffi_out_err.error_buf = FfiConverterString.INSTANCE.Lower(e.Message);
-            }
-            catch {
-            }
-        }
-    }
-
-    static void UniffiFree(ulong @handle) {
-        FfiConverterTypeDustFeeEstimator.INSTANCE.handleMap.Remove(@handle);
-    }
-    static _UniFFILib.UniffiCallbackInterfaceDustFeeEstimatorMethod0 _m0 = new _UniFFILib.UniffiCallbackInterfaceDustFeeEstimatorMethod0(Estimate);
-    static _UniFFILib.UniffiCallbackInterfaceFree _callback_interface_free = new _UniFFILib.UniffiCallbackInterfaceFree(UniffiFree);
-
-    static int _registered = 0;
-
-    public static void Register() {
-        if (Interlocked.CompareExchange(ref _registered, 1, 0) != 0) {
-            return;
-        }
-        _UniFFILib.UniffiVTableCallbackInterfaceDustFeeEstimator _vtable = new _UniFFILib.UniffiVTableCallbackInterfaceDustFeeEstimator {
-            @estimate = Marshal.GetFunctionPointerForDelegate(_m0),
-            @uniffiFree = Marshal.GetFunctionPointerForDelegate(_callback_interface_free)
-        };
-
-        // Pin vtable to ensure GC does not move the vtable across the heap
-        _UniFFILib.uniffi_moonproof_ffi_fn_init_callback_vtable_dustfeeestimator(GCHandle.Alloc(_vtable, GCHandleType.Pinned).AddrOfPinnedObject());
-    }
-}
-
-
-
-
-// The ffiConverter which transforms the Callbacks in to Handles to pass to Rust.
-class FfiConverterTypeDustFeeEstimator: FfiConverter<DustFeeEstimator, ulong> {
-    public static FfiConverterTypeDustFeeEstimator INSTANCE = new FfiConverterTypeDustFeeEstimator();
-
-    public ConcurrentHandleMap<DustFeeEstimator> handleMap = new ConcurrentHandleMap<DustFeeEstimator>();
-
-    public override ulong Lower(DustFeeEstimator value) {
-        return handleMap.Insert(value);
-    }
-
-    public override DustFeeEstimator Lift(ulong value) {
-        if (handleMap.TryGet(value, out var uniffiCallback)) {
-            return uniffiCallback;
-        } else {
-            throw new InternalException($"No callback in handlemap '{value}'");
-        }
-    }
-
-    public override DustFeeEstimator Read(BigEndianStream stream) {
-        return Lift(stream.ReadULong());
-    }
-
-    public override int AllocationSize(DustFeeEstimator value) {
-        return 8;
-    }
-
-    public override void Write(DustFeeEstimator value, BigEndianStream stream) {
-        stream.WriteULong(Lower(value));
-    }
-}
-
-
-
-/// <summary>
-/// Optional logger attached to the contract runtime's provider
-/// bundle. Hosts implement this trait in their host language;
-/// moonproof's runtime calls it from the deploy / call / submit
-/// flows.
-/// </summary>
-public interface LoggerProviderDelegate {
-    void Log(LogLevel @level, string @message);
-}
-
-class UniffiCallbackInterfaceLoggerProviderDelegate {
-    static void Log(ulong @uniffiHandle,RustBuffer @level,RustBuffer @message,IntPtr @uniffiOutReturn,ref UniffiRustCallStatus _uniffi_out_err) {
-        var handle = @uniffiHandle;
-        try {
-            if (!FfiConverterTypeLoggerProviderDelegate.INSTANCE.handleMap.TryGet(handle, out var uniffiObject)) {
-                throw new InternalException($"No callback in handlemap '{handle}'");
-            }
-            uniffiObject.Log(
-                FfiConverterTypeLogLevel.INSTANCE.Lift(@level), 
-                FfiConverterString.INSTANCE.Lift(@message));
-
-            _uniffi_out_err.code = UniffiCallbackResponseStatus.SUCCESS;
-        }
-        catch (System.Exception e){
-            _uniffi_out_err.code = UniffiCallbackResponseStatus.UNEXPECTED_ERROR;
-            try {
-                _uniffi_out_err.error_buf = FfiConverterString.INSTANCE.Lower(e.Message);
-            }
-            catch {
-            }
-        }
-    }
-
-    static void UniffiFree(ulong @handle) {
-        FfiConverterTypeLoggerProviderDelegate.INSTANCE.handleMap.Remove(@handle);
-    }
-    static _UniFFILib.UniffiCallbackInterfaceLoggerProviderDelegateMethod0 _m0 = new _UniFFILib.UniffiCallbackInterfaceLoggerProviderDelegateMethod0(Log);
-    static _UniFFILib.UniffiCallbackInterfaceFree _callback_interface_free = new _UniFFILib.UniffiCallbackInterfaceFree(UniffiFree);
-
-    static int _registered = 0;
-
-    public static void Register() {
-        if (Interlocked.CompareExchange(ref _registered, 1, 0) != 0) {
-            return;
-        }
-        _UniFFILib.UniffiVTableCallbackInterfaceLoggerProviderDelegate _vtable = new _UniFFILib.UniffiVTableCallbackInterfaceLoggerProviderDelegate {
-            @log = Marshal.GetFunctionPointerForDelegate(_m0),
-            @uniffiFree = Marshal.GetFunctionPointerForDelegate(_callback_interface_free)
-        };
-
-        // Pin vtable to ensure GC does not move the vtable across the heap
-        _UniFFILib.uniffi_moonproof_ffi_fn_init_callback_vtable_loggerproviderdelegate(GCHandle.Alloc(_vtable, GCHandleType.Pinned).AddrOfPinnedObject());
-    }
-}
-
-
-
-
-// The ffiConverter which transforms the Callbacks in to Handles to pass to Rust.
-class FfiConverterTypeLoggerProviderDelegate: FfiConverter<LoggerProviderDelegate, ulong> {
-    public static FfiConverterTypeLoggerProviderDelegate INSTANCE = new FfiConverterTypeLoggerProviderDelegate();
-
-    public ConcurrentHandleMap<LoggerProviderDelegate> handleMap = new ConcurrentHandleMap<LoggerProviderDelegate>();
-
-    public override ulong Lower(LoggerProviderDelegate value) {
-        return handleMap.Insert(value);
-    }
-
-    public override LoggerProviderDelegate Lift(ulong value) {
-        if (handleMap.TryGet(value, out var uniffiCallback)) {
-            return uniffiCallback;
-        } else {
-            throw new InternalException($"No callback in handlemap '{value}'");
-        }
-    }
-
-    public override LoggerProviderDelegate Read(BigEndianStream stream) {
-        return Lift(stream.ReadULong());
-    }
-
-    public override int AllocationSize(LoggerProviderDelegate value) {
-        return 8;
-    }
-
-    public override void Write(LoggerProviderDelegate value, BigEndianStream stream) {
-        stream.WriteULong(Lower(value));
-    }
-}
-
-
-
-/// <summary>
-/// Submits a finalized transaction to a Midnight node. The host
-/// receives an opaque [`FinalizedTx`] handle (call `to_bytes()` to
-/// inspect the wire form) and returns the chain-assigned
-/// [`TransactionId`].
-/// </summary>
-public interface MidnightProviderDelegate {
-    /// <exception cref="RuntimeException"></exception>
-    TransactionId SubmitTx(FinalizedTx @finalized);
-}
-
-class UniffiCallbackInterfaceMidnightProviderDelegate {
-    static void SubmitTx(ulong @uniffiHandle,ulong @finalized,IntPtr @uniffiFutureCallback,ulong @uniffiCallbackData,IntPtr /*_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*/ @uniffiOutDroppedCallback) {
-        var handle = @uniffiHandle;
-        if (!FfiConverterTypeMidnightProviderDelegate.INSTANCE.handleMap.TryGet(handle, out var uniffiObject)) {
-            throw new InternalException($"No callback in handlemap '{handle}'");
-        }
-        CancellationTokenSource cts = new CancellationTokenSource();
-
-        Task.Run(async () => {
-            var ret = new _UniFFILib.UniffiForeignFutureResultRustBuffer();
-            ret.@callStatus = new UniffiRustCallStatus();
-
-            try {
-            var result =
-
-            await uniffiObject.SubmitTx(
-                FfiConverterTypeFinalizedTx.INSTANCE.Lift(@finalized))
-            #if NET6_0_OR_GREATER
-                .WaitAsync(cts.Token)
-            #endif
-                ;
-            ret.@returnValue = FfiConverterTypeTransactionId.INSTANCE.Lower(result);
-
-            ret.@callStatus.code = UniffiCallbackResponseStatus.SUCCESS;
-            } catch (RuntimeException e) {
-                ret.@callStatus.code = UniffiCallbackResponseStatus.ERROR;
-                ret.@callStatus.error_buf = FfiConverterTypeRuntimeError.INSTANCE.Lower(e);
-            } catch (System.Exception e){
-                ret.@callStatus.code = UniffiCallbackResponseStatus.UNEXPECTED_ERROR;
-                try {
-                    ret.@callStatus.error_buf = FfiConverterString.INSTANCE.Lower(e.Message);
-                }
-                catch {
-                }
-            }
-
-            
-            var cb = Marshal.GetDelegateForFunctionPointer<_UniFFILib.UniffiForeignFutureCompleteRustBuffer>(@uniffiFutureCallback);
-            cb(@uniffiCallbackData, ret);
-        }, cts.Token);
-
-        var foreignHandle = _UniFFIAsync._foreign_futures_map.Insert(cts);
-        unsafe {
-            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).handle = foreignHandle;
-            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).free = Marshal.GetFunctionPointerForDelegate(_UniFFIAsync.UniffiForeignFutureDroppedCallbackImpl.callback);
-        }
-    }
-
-    static void UniffiFree(ulong @handle) {
-        FfiConverterTypeMidnightProviderDelegate.INSTANCE.handleMap.Remove(@handle);
-    }
-    static _UniFFILib.UniffiCallbackInterfaceMidnightProviderDelegateMethod0 _m0 = new _UniFFILib.UniffiCallbackInterfaceMidnightProviderDelegateMethod0(SubmitTx);
-    static _UniFFILib.UniffiCallbackInterfaceFree _callback_interface_free = new _UniFFILib.UniffiCallbackInterfaceFree(UniffiFree);
-
-    static int _registered = 0;
-
-    public static void Register() {
-        if (Interlocked.CompareExchange(ref _registered, 1, 0) != 0) {
-            return;
-        }
-        _UniFFILib.UniffiVTableCallbackInterfaceMidnightProviderDelegate _vtable = new _UniFFILib.UniffiVTableCallbackInterfaceMidnightProviderDelegate {
-            @submitTx = Marshal.GetFunctionPointerForDelegate(_m0),
-            @uniffiFree = Marshal.GetFunctionPointerForDelegate(_callback_interface_free)
-        };
-
-        // Pin vtable to ensure GC does not move the vtable across the heap
-        _UniFFILib.uniffi_moonproof_ffi_fn_init_callback_vtable_midnightproviderdelegate(GCHandle.Alloc(_vtable, GCHandleType.Pinned).AddrOfPinnedObject());
-    }
-}
-
-
-
-
-// The ffiConverter which transforms the Callbacks in to Handles to pass to Rust.
-class FfiConverterTypeMidnightProviderDelegate: FfiConverter<MidnightProviderDelegate, ulong> {
-    public static FfiConverterTypeMidnightProviderDelegate INSTANCE = new FfiConverterTypeMidnightProviderDelegate();
-
-    public ConcurrentHandleMap<MidnightProviderDelegate> handleMap = new ConcurrentHandleMap<MidnightProviderDelegate>();
-
-    public override ulong Lower(MidnightProviderDelegate value) {
-        return handleMap.Insert(value);
-    }
-
-    public override MidnightProviderDelegate Lift(ulong value) {
-        if (handleMap.TryGet(value, out var uniffiCallback)) {
-            return uniffiCallback;
-        } else {
-            throw new InternalException($"No callback in handlemap '{value}'");
-        }
-    }
-
-    public override MidnightProviderDelegate Read(BigEndianStream stream) {
-        return Lift(stream.ReadULong());
-    }
-
-    public override int AllocationSize(MidnightProviderDelegate value) {
-        return 8;
-    }
-
-    public override void Write(MidnightProviderDelegate value, BigEndianStream stream) {
-        stream.WriteULong(Lower(value));
-    }
-}
-
-
-
-/// <summary>
-/// Opt-in parallel-signing trait. Hosts that implement this commit to
-/// safely handling concurrent `sign` calls — their per-key nonce
-/// counter / keystream / hardware token must be thread-safe.
-///
-/// **Why a separate trait, not a flag on `SigningProvider`?** RFC 0001
-/// §"`Send + Sync` is load-bearing" is explicit: serial-by-default is
-/// the safe baseline, and opting into parallelism must be a
-/// trait-level affirmative act so a host can't accidentally upgrade
-/// their existing serial implementation by changing one constructor
-/// argument. The two traits are intentionally distinct types.
-///
-/// `Send + Sync` is mandated by UniFFI's callback-interface codegen
-/// and is doubly load-bearing here — without it, the parallel
-/// dispatch in [`sign_payloads_parallel`] couldn't share the
-/// `Arc<dyn ParallelSigningProvider>` across worker threads.
-/// </summary>
-public interface ParallelSigningProvider {
-    /// <summary>
-    /// Sign `payload`. Implementations MUST be safe to call
-    /// concurrently from multiple threads.
-    /// </summary>
-    /// <exception cref="SigningException"></exception>
-    byte[] Sign(SecretBytes @payload);
-}
-
-class UniffiCallbackInterfaceParallelSigningProvider {
-    static void Sign(ulong @uniffiHandle,ulong @payload,IntPtr /*RustBuffer*/ @uniffiOutReturn,ref UniffiRustCallStatus _uniffi_out_err) {
-        var handle = @uniffiHandle;
-        try {
-            if (!FfiConverterTypeParallelSigningProvider.INSTANCE.handleMap.TryGet(handle, out var uniffiObject)) {
-                throw new InternalException($"No callback in handlemap '{handle}'");
-            }
-            var result =
-            uniffiObject.Sign(
-                FfiConverterTypeSecretBytes.INSTANCE.Lift(@payload));
-            unsafe {
-                *(RustBuffer*)uniffiOutReturn = FfiConverterByteArray.INSTANCE.Lower(result);
-            }
-
-            _uniffi_out_err.code = UniffiCallbackResponseStatus.SUCCESS;
-        }
-        catch (SigningException e) {
-            _uniffi_out_err.code = UniffiCallbackResponseStatus.ERROR;
-            _uniffi_out_err.error_buf = FfiConverterTypeSigningError.INSTANCE.Lower(e);
-        }
-        catch (System.Exception e){
-            _uniffi_out_err.code = UniffiCallbackResponseStatus.UNEXPECTED_ERROR;
-            try {
-                _uniffi_out_err.error_buf = FfiConverterString.INSTANCE.Lower(e.Message);
-            }
-            catch {
-            }
-        }
-    }
-
-    static void UniffiFree(ulong @handle) {
-        FfiConverterTypeParallelSigningProvider.INSTANCE.handleMap.Remove(@handle);
-    }
-    static _UniFFILib.UniffiCallbackInterfaceParallelSigningProviderMethod0 _m0 = new _UniFFILib.UniffiCallbackInterfaceParallelSigningProviderMethod0(Sign);
-    static _UniFFILib.UniffiCallbackInterfaceFree _callback_interface_free = new _UniFFILib.UniffiCallbackInterfaceFree(UniffiFree);
-
-    static int _registered = 0;
-
-    public static void Register() {
-        if (Interlocked.CompareExchange(ref _registered, 1, 0) != 0) {
-            return;
-        }
-        _UniFFILib.UniffiVTableCallbackInterfaceParallelSigningProvider _vtable = new _UniFFILib.UniffiVTableCallbackInterfaceParallelSigningProvider {
-            @sign = Marshal.GetFunctionPointerForDelegate(_m0),
-            @uniffiFree = Marshal.GetFunctionPointerForDelegate(_callback_interface_free)
-        };
-
-        // Pin vtable to ensure GC does not move the vtable across the heap
-        _UniFFILib.uniffi_moonproof_ffi_fn_init_callback_vtable_parallelsigningprovider(GCHandle.Alloc(_vtable, GCHandleType.Pinned).AddrOfPinnedObject());
-    }
-}
-
-
-
-
-// The ffiConverter which transforms the Callbacks in to Handles to pass to Rust.
-class FfiConverterTypeParallelSigningProvider: FfiConverter<ParallelSigningProvider, ulong> {
-    public static FfiConverterTypeParallelSigningProvider INSTANCE = new FfiConverterTypeParallelSigningProvider();
-
-    public ConcurrentHandleMap<ParallelSigningProvider> handleMap = new ConcurrentHandleMap<ParallelSigningProvider>();
-
-    public override ulong Lower(ParallelSigningProvider value) {
-        return handleMap.Insert(value);
-    }
-
-    public override ParallelSigningProvider Lift(ulong value) {
-        if (handleMap.TryGet(value, out var uniffiCallback)) {
-            return uniffiCallback;
-        } else {
-            throw new InternalException($"No callback in handlemap '{value}'");
-        }
-    }
-
-    public override ParallelSigningProvider Read(BigEndianStream stream) {
-        return Lift(stream.ReadULong());
-    }
-
-    public override int AllocationSize(ParallelSigningProvider value) {
-        return 8;
-    }
-
-    public override void Write(ParallelSigningProvider value, BigEndianStream stream) {
-        stream.WriteULong(Lower(value));
-    }
-}
-
-
-
-/// <summary>
-/// Manages per-`PrivateStateId` state blobs and per-contract-address
-/// signing keys. Mirrors TS `PrivateStateProviderDelegate`.
-/// </summary>
-public interface PrivateStateProviderDelegate {
-    /// <exception cref="RuntimeException"></exception>
-    void SetContractAddress(ContractAddressBytes @address);
-    /// <exception cref="RuntimeException"></exception>
-    void Set(string @privateStateId, byte[] @state);
-    /// <exception cref="RuntimeException"></exception>
-    byte[]? Get(string @privateStateId);
-    /// <exception cref="RuntimeException"></exception>
-    void Remove(string @privateStateId);
-    /// <exception cref="RuntimeException"></exception>
-    void Clear();
-    /// <exception cref="RuntimeException"></exception>
-    void SetSigningKey(ContractAddressBytes @address, SigningKeyBytes @signingKey);
-    /// <exception cref="RuntimeException"></exception>
-    SigningKeyBytes? GetSigningKey(ContractAddressBytes @address);
-    /// <exception cref="RuntimeException"></exception>
-    void RemoveSigningKey(ContractAddressBytes @address);
-    /// <exception cref="RuntimeException"></exception>
-    void ClearSigningKeys();
-    /// <exception cref="RuntimeException"></exception>
-    PrivateStateExport ExportPrivateStates(ExportPrivateStatesOptions @options);
-    /// <exception cref="RuntimeException"></exception>
-    ImportPrivateStatesResult ImportPrivateStates(PrivateStateExport @export, ImportPrivateStatesOptions @options);
-    /// <exception cref="RuntimeException"></exception>
-    SigningKeyExport ExportSigningKeys(ExportPrivateStatesOptions @options);
-    /// <exception cref="RuntimeException"></exception>
-    ImportPrivateStatesResult ImportSigningKeys(SigningKeyExport @export, ImportPrivateStatesOptions @options);
-}
-
-class UniffiCallbackInterfacePrivateStateProviderDelegate {
-    static void SetContractAddress(ulong @uniffiHandle,RustBuffer @address,IntPtr @uniffiFutureCallback,ulong @uniffiCallbackData,IntPtr /*_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*/ @uniffiOutDroppedCallback) {
-        var handle = @uniffiHandle;
-        if (!FfiConverterTypePrivateStateProviderDelegate.INSTANCE.handleMap.TryGet(handle, out var uniffiObject)) {
-            throw new InternalException($"No callback in handlemap '{handle}'");
-        }
-        CancellationTokenSource cts = new CancellationTokenSource();
-
-        Task.Run(async () => {
-            var ret = new _UniFFILib.UniffiForeignFutureResultVoid();
-            ret.@callStatus = new UniffiRustCallStatus();
-
-            try {
-
-            await uniffiObject.SetContractAddress(
-                FfiConverterTypeContractAddressBytes.INSTANCE.Lift(@address))
-            #if NET6_0_OR_GREATER
-                .WaitAsync(cts.Token)
-            #endif
-                ;
-
-            ret.@callStatus.code = UniffiCallbackResponseStatus.SUCCESS;
-            } catch (RuntimeException e) {
-                ret.@callStatus.code = UniffiCallbackResponseStatus.ERROR;
-                ret.@callStatus.error_buf = FfiConverterTypeRuntimeError.INSTANCE.Lower(e);
-            } catch (System.Exception e){
-                ret.@callStatus.code = UniffiCallbackResponseStatus.UNEXPECTED_ERROR;
-                try {
-                    ret.@callStatus.error_buf = FfiConverterString.INSTANCE.Lower(e.Message);
-                }
-                catch {
-                }
-            }
-
-            
-            var cb = Marshal.GetDelegateForFunctionPointer<_UniFFILib.UniffiForeignFutureCompleteVoid>(@uniffiFutureCallback);
-            cb(@uniffiCallbackData, ret);
-        }, cts.Token);
-
-        var foreignHandle = _UniFFIAsync._foreign_futures_map.Insert(cts);
-        unsafe {
-            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).handle = foreignHandle;
-            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).free = Marshal.GetFunctionPointerForDelegate(_UniFFIAsync.UniffiForeignFutureDroppedCallbackImpl.callback);
-        }
-    }
-    static void Set(ulong @uniffiHandle,RustBuffer @privateStateId,RustBuffer @state,IntPtr @uniffiFutureCallback,ulong @uniffiCallbackData,IntPtr /*_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*/ @uniffiOutDroppedCallback) {
-        var handle = @uniffiHandle;
-        if (!FfiConverterTypePrivateStateProviderDelegate.INSTANCE.handleMap.TryGet(handle, out var uniffiObject)) {
-            throw new InternalException($"No callback in handlemap '{handle}'");
-        }
-        CancellationTokenSource cts = new CancellationTokenSource();
-
-        Task.Run(async () => {
-            var ret = new _UniFFILib.UniffiForeignFutureResultVoid();
-            ret.@callStatus = new UniffiRustCallStatus();
-
-            try {
-
-            await uniffiObject.Set(
-                FfiConverterString.INSTANCE.Lift(@privateStateId), 
-                FfiConverterByteArray.INSTANCE.Lift(@state))
-            #if NET6_0_OR_GREATER
-                .WaitAsync(cts.Token)
-            #endif
-                ;
-
-            ret.@callStatus.code = UniffiCallbackResponseStatus.SUCCESS;
-            } catch (RuntimeException e) {
-                ret.@callStatus.code = UniffiCallbackResponseStatus.ERROR;
-                ret.@callStatus.error_buf = FfiConverterTypeRuntimeError.INSTANCE.Lower(e);
-            } catch (System.Exception e){
-                ret.@callStatus.code = UniffiCallbackResponseStatus.UNEXPECTED_ERROR;
-                try {
-                    ret.@callStatus.error_buf = FfiConverterString.INSTANCE.Lower(e.Message);
-                }
-                catch {
-                }
-            }
-
-            
-            var cb = Marshal.GetDelegateForFunctionPointer<_UniFFILib.UniffiForeignFutureCompleteVoid>(@uniffiFutureCallback);
-            cb(@uniffiCallbackData, ret);
-        }, cts.Token);
-
-        var foreignHandle = _UniFFIAsync._foreign_futures_map.Insert(cts);
-        unsafe {
-            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).handle = foreignHandle;
-            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).free = Marshal.GetFunctionPointerForDelegate(_UniFFIAsync.UniffiForeignFutureDroppedCallbackImpl.callback);
-        }
-    }
-    static void Get(ulong @uniffiHandle,RustBuffer @privateStateId,IntPtr @uniffiFutureCallback,ulong @uniffiCallbackData,IntPtr /*_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*/ @uniffiOutDroppedCallback) {
-        var handle = @uniffiHandle;
-        if (!FfiConverterTypePrivateStateProviderDelegate.INSTANCE.handleMap.TryGet(handle, out var uniffiObject)) {
-            throw new InternalException($"No callback in handlemap '{handle}'");
-        }
-        CancellationTokenSource cts = new CancellationTokenSource();
-
-        Task.Run(async () => {
-            var ret = new _UniFFILib.UniffiForeignFutureResultRustBuffer();
-            ret.@callStatus = new UniffiRustCallStatus();
-
-            try {
-            var result =
-
-            await uniffiObject.Get(
-                FfiConverterString.INSTANCE.Lift(@privateStateId))
-            #if NET6_0_OR_GREATER
-                .WaitAsync(cts.Token)
-            #endif
-                ;
-            ret.@returnValue = FfiConverterOptionalByteArray.INSTANCE.Lower(result);
-
-            ret.@callStatus.code = UniffiCallbackResponseStatus.SUCCESS;
-            } catch (RuntimeException e) {
-                ret.@callStatus.code = UniffiCallbackResponseStatus.ERROR;
-                ret.@callStatus.error_buf = FfiConverterTypeRuntimeError.INSTANCE.Lower(e);
-            } catch (System.Exception e){
-                ret.@callStatus.code = UniffiCallbackResponseStatus.UNEXPECTED_ERROR;
-                try {
-                    ret.@callStatus.error_buf = FfiConverterString.INSTANCE.Lower(e.Message);
-                }
-                catch {
-                }
-            }
-
-            
-            var cb = Marshal.GetDelegateForFunctionPointer<_UniFFILib.UniffiForeignFutureCompleteRustBuffer>(@uniffiFutureCallback);
-            cb(@uniffiCallbackData, ret);
-        }, cts.Token);
-
-        var foreignHandle = _UniFFIAsync._foreign_futures_map.Insert(cts);
-        unsafe {
-            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).handle = foreignHandle;
-            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).free = Marshal.GetFunctionPointerForDelegate(_UniFFIAsync.UniffiForeignFutureDroppedCallbackImpl.callback);
-        }
-    }
-    static void Remove(ulong @uniffiHandle,RustBuffer @privateStateId,IntPtr @uniffiFutureCallback,ulong @uniffiCallbackData,IntPtr /*_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*/ @uniffiOutDroppedCallback) {
-        var handle = @uniffiHandle;
-        if (!FfiConverterTypePrivateStateProviderDelegate.INSTANCE.handleMap.TryGet(handle, out var uniffiObject)) {
-            throw new InternalException($"No callback in handlemap '{handle}'");
-        }
-        CancellationTokenSource cts = new CancellationTokenSource();
-
-        Task.Run(async () => {
-            var ret = new _UniFFILib.UniffiForeignFutureResultVoid();
-            ret.@callStatus = new UniffiRustCallStatus();
-
-            try {
-
-            await uniffiObject.Remove(
-                FfiConverterString.INSTANCE.Lift(@privateStateId))
-            #if NET6_0_OR_GREATER
-                .WaitAsync(cts.Token)
-            #endif
-                ;
-
-            ret.@callStatus.code = UniffiCallbackResponseStatus.SUCCESS;
-            } catch (RuntimeException e) {
-                ret.@callStatus.code = UniffiCallbackResponseStatus.ERROR;
-                ret.@callStatus.error_buf = FfiConverterTypeRuntimeError.INSTANCE.Lower(e);
-            } catch (System.Exception e){
-                ret.@callStatus.code = UniffiCallbackResponseStatus.UNEXPECTED_ERROR;
-                try {
-                    ret.@callStatus.error_buf = FfiConverterString.INSTANCE.Lower(e.Message);
-                }
-                catch {
-                }
-            }
-
-            
-            var cb = Marshal.GetDelegateForFunctionPointer<_UniFFILib.UniffiForeignFutureCompleteVoid>(@uniffiFutureCallback);
-            cb(@uniffiCallbackData, ret);
-        }, cts.Token);
-
-        var foreignHandle = _UniFFIAsync._foreign_futures_map.Insert(cts);
-        unsafe {
-            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).handle = foreignHandle;
-            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).free = Marshal.GetFunctionPointerForDelegate(_UniFFIAsync.UniffiForeignFutureDroppedCallbackImpl.callback);
-        }
-    }
-    static void Clear(ulong @uniffiHandle,IntPtr @uniffiFutureCallback,ulong @uniffiCallbackData,IntPtr /*_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*/ @uniffiOutDroppedCallback) {
-        var handle = @uniffiHandle;
-        if (!FfiConverterTypePrivateStateProviderDelegate.INSTANCE.handleMap.TryGet(handle, out var uniffiObject)) {
-            throw new InternalException($"No callback in handlemap '{handle}'");
-        }
-        CancellationTokenSource cts = new CancellationTokenSource();
-
-        Task.Run(async () => {
-            var ret = new _UniFFILib.UniffiForeignFutureResultVoid();
-            ret.@callStatus = new UniffiRustCallStatus();
-
-            try {
-
-            await uniffiObject.Clear()
-            #if NET6_0_OR_GREATER
-                .WaitAsync(cts.Token)
-            #endif
-                ;
-
-            ret.@callStatus.code = UniffiCallbackResponseStatus.SUCCESS;
-            } catch (RuntimeException e) {
-                ret.@callStatus.code = UniffiCallbackResponseStatus.ERROR;
-                ret.@callStatus.error_buf = FfiConverterTypeRuntimeError.INSTANCE.Lower(e);
-            } catch (System.Exception e){
-                ret.@callStatus.code = UniffiCallbackResponseStatus.UNEXPECTED_ERROR;
-                try {
-                    ret.@callStatus.error_buf = FfiConverterString.INSTANCE.Lower(e.Message);
-                }
-                catch {
-                }
-            }
-
-            
-            var cb = Marshal.GetDelegateForFunctionPointer<_UniFFILib.UniffiForeignFutureCompleteVoid>(@uniffiFutureCallback);
-            cb(@uniffiCallbackData, ret);
-        }, cts.Token);
-
-        var foreignHandle = _UniFFIAsync._foreign_futures_map.Insert(cts);
-        unsafe {
-            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).handle = foreignHandle;
-            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).free = Marshal.GetFunctionPointerForDelegate(_UniFFIAsync.UniffiForeignFutureDroppedCallbackImpl.callback);
-        }
-    }
-    static void SetSigningKey(ulong @uniffiHandle,RustBuffer @address,RustBuffer @signingKey,IntPtr @uniffiFutureCallback,ulong @uniffiCallbackData,IntPtr /*_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*/ @uniffiOutDroppedCallback) {
-        var handle = @uniffiHandle;
-        if (!FfiConverterTypePrivateStateProviderDelegate.INSTANCE.handleMap.TryGet(handle, out var uniffiObject)) {
-            throw new InternalException($"No callback in handlemap '{handle}'");
-        }
-        CancellationTokenSource cts = new CancellationTokenSource();
-
-        Task.Run(async () => {
-            var ret = new _UniFFILib.UniffiForeignFutureResultVoid();
-            ret.@callStatus = new UniffiRustCallStatus();
-
-            try {
-
-            await uniffiObject.SetSigningKey(
-                FfiConverterTypeContractAddressBytes.INSTANCE.Lift(@address), 
-                FfiConverterTypeSigningKeyBytes.INSTANCE.Lift(@signingKey))
-            #if NET6_0_OR_GREATER
-                .WaitAsync(cts.Token)
-            #endif
-                ;
-
-            ret.@callStatus.code = UniffiCallbackResponseStatus.SUCCESS;
-            } catch (RuntimeException e) {
-                ret.@callStatus.code = UniffiCallbackResponseStatus.ERROR;
-                ret.@callStatus.error_buf = FfiConverterTypeRuntimeError.INSTANCE.Lower(e);
-            } catch (System.Exception e){
-                ret.@callStatus.code = UniffiCallbackResponseStatus.UNEXPECTED_ERROR;
-                try {
-                    ret.@callStatus.error_buf = FfiConverterString.INSTANCE.Lower(e.Message);
-                }
-                catch {
-                }
-            }
-
-            
-            var cb = Marshal.GetDelegateForFunctionPointer<_UniFFILib.UniffiForeignFutureCompleteVoid>(@uniffiFutureCallback);
-            cb(@uniffiCallbackData, ret);
-        }, cts.Token);
-
-        var foreignHandle = _UniFFIAsync._foreign_futures_map.Insert(cts);
-        unsafe {
-            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).handle = foreignHandle;
-            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).free = Marshal.GetFunctionPointerForDelegate(_UniFFIAsync.UniffiForeignFutureDroppedCallbackImpl.callback);
-        }
-    }
-    static void GetSigningKey(ulong @uniffiHandle,RustBuffer @address,IntPtr @uniffiFutureCallback,ulong @uniffiCallbackData,IntPtr /*_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*/ @uniffiOutDroppedCallback) {
-        var handle = @uniffiHandle;
-        if (!FfiConverterTypePrivateStateProviderDelegate.INSTANCE.handleMap.TryGet(handle, out var uniffiObject)) {
-            throw new InternalException($"No callback in handlemap '{handle}'");
-        }
-        CancellationTokenSource cts = new CancellationTokenSource();
-
-        Task.Run(async () => {
-            var ret = new _UniFFILib.UniffiForeignFutureResultRustBuffer();
-            ret.@callStatus = new UniffiRustCallStatus();
-
-            try {
-            var result =
-
-            await uniffiObject.GetSigningKey(
-                FfiConverterTypeContractAddressBytes.INSTANCE.Lift(@address))
-            #if NET6_0_OR_GREATER
-                .WaitAsync(cts.Token)
-            #endif
-                ;
-            ret.@returnValue = FfiConverterOptionalTypeSigningKeyBytes.INSTANCE.Lower(result);
-
-            ret.@callStatus.code = UniffiCallbackResponseStatus.SUCCESS;
-            } catch (RuntimeException e) {
-                ret.@callStatus.code = UniffiCallbackResponseStatus.ERROR;
-                ret.@callStatus.error_buf = FfiConverterTypeRuntimeError.INSTANCE.Lower(e);
-            } catch (System.Exception e){
-                ret.@callStatus.code = UniffiCallbackResponseStatus.UNEXPECTED_ERROR;
-                try {
-                    ret.@callStatus.error_buf = FfiConverterString.INSTANCE.Lower(e.Message);
-                }
-                catch {
-                }
-            }
-
-            
-            var cb = Marshal.GetDelegateForFunctionPointer<_UniFFILib.UniffiForeignFutureCompleteRustBuffer>(@uniffiFutureCallback);
-            cb(@uniffiCallbackData, ret);
-        }, cts.Token);
-
-        var foreignHandle = _UniFFIAsync._foreign_futures_map.Insert(cts);
-        unsafe {
-            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).handle = foreignHandle;
-            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).free = Marshal.GetFunctionPointerForDelegate(_UniFFIAsync.UniffiForeignFutureDroppedCallbackImpl.callback);
-        }
-    }
-    static void RemoveSigningKey(ulong @uniffiHandle,RustBuffer @address,IntPtr @uniffiFutureCallback,ulong @uniffiCallbackData,IntPtr /*_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*/ @uniffiOutDroppedCallback) {
-        var handle = @uniffiHandle;
-        if (!FfiConverterTypePrivateStateProviderDelegate.INSTANCE.handleMap.TryGet(handle, out var uniffiObject)) {
-            throw new InternalException($"No callback in handlemap '{handle}'");
-        }
-        CancellationTokenSource cts = new CancellationTokenSource();
-
-        Task.Run(async () => {
-            var ret = new _UniFFILib.UniffiForeignFutureResultVoid();
-            ret.@callStatus = new UniffiRustCallStatus();
-
-            try {
-
-            await uniffiObject.RemoveSigningKey(
-                FfiConverterTypeContractAddressBytes.INSTANCE.Lift(@address))
-            #if NET6_0_OR_GREATER
-                .WaitAsync(cts.Token)
-            #endif
-                ;
-
-            ret.@callStatus.code = UniffiCallbackResponseStatus.SUCCESS;
-            } catch (RuntimeException e) {
-                ret.@callStatus.code = UniffiCallbackResponseStatus.ERROR;
-                ret.@callStatus.error_buf = FfiConverterTypeRuntimeError.INSTANCE.Lower(e);
-            } catch (System.Exception e){
-                ret.@callStatus.code = UniffiCallbackResponseStatus.UNEXPECTED_ERROR;
-                try {
-                    ret.@callStatus.error_buf = FfiConverterString.INSTANCE.Lower(e.Message);
-                }
-                catch {
-                }
-            }
-
-            
-            var cb = Marshal.GetDelegateForFunctionPointer<_UniFFILib.UniffiForeignFutureCompleteVoid>(@uniffiFutureCallback);
-            cb(@uniffiCallbackData, ret);
-        }, cts.Token);
-
-        var foreignHandle = _UniFFIAsync._foreign_futures_map.Insert(cts);
-        unsafe {
-            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).handle = foreignHandle;
-            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).free = Marshal.GetFunctionPointerForDelegate(_UniFFIAsync.UniffiForeignFutureDroppedCallbackImpl.callback);
-        }
-    }
-    static void ClearSigningKeys(ulong @uniffiHandle,IntPtr @uniffiFutureCallback,ulong @uniffiCallbackData,IntPtr /*_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*/ @uniffiOutDroppedCallback) {
-        var handle = @uniffiHandle;
-        if (!FfiConverterTypePrivateStateProviderDelegate.INSTANCE.handleMap.TryGet(handle, out var uniffiObject)) {
-            throw new InternalException($"No callback in handlemap '{handle}'");
-        }
-        CancellationTokenSource cts = new CancellationTokenSource();
-
-        Task.Run(async () => {
-            var ret = new _UniFFILib.UniffiForeignFutureResultVoid();
-            ret.@callStatus = new UniffiRustCallStatus();
-
-            try {
-
-            await uniffiObject.ClearSigningKeys()
-            #if NET6_0_OR_GREATER
-                .WaitAsync(cts.Token)
-            #endif
-                ;
-
-            ret.@callStatus.code = UniffiCallbackResponseStatus.SUCCESS;
-            } catch (RuntimeException e) {
-                ret.@callStatus.code = UniffiCallbackResponseStatus.ERROR;
-                ret.@callStatus.error_buf = FfiConverterTypeRuntimeError.INSTANCE.Lower(e);
-            } catch (System.Exception e){
-                ret.@callStatus.code = UniffiCallbackResponseStatus.UNEXPECTED_ERROR;
-                try {
-                    ret.@callStatus.error_buf = FfiConverterString.INSTANCE.Lower(e.Message);
-                }
-                catch {
-                }
-            }
-
-            
-            var cb = Marshal.GetDelegateForFunctionPointer<_UniFFILib.UniffiForeignFutureCompleteVoid>(@uniffiFutureCallback);
-            cb(@uniffiCallbackData, ret);
-        }, cts.Token);
-
-        var foreignHandle = _UniFFIAsync._foreign_futures_map.Insert(cts);
-        unsafe {
-            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).handle = foreignHandle;
-            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).free = Marshal.GetFunctionPointerForDelegate(_UniFFIAsync.UniffiForeignFutureDroppedCallbackImpl.callback);
-        }
-    }
-    static void ExportPrivateStates(ulong @uniffiHandle,RustBuffer @options,IntPtr @uniffiFutureCallback,ulong @uniffiCallbackData,IntPtr /*_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*/ @uniffiOutDroppedCallback) {
-        var handle = @uniffiHandle;
-        if (!FfiConverterTypePrivateStateProviderDelegate.INSTANCE.handleMap.TryGet(handle, out var uniffiObject)) {
-            throw new InternalException($"No callback in handlemap '{handle}'");
-        }
-        CancellationTokenSource cts = new CancellationTokenSource();
-
-        Task.Run(async () => {
-            var ret = new _UniFFILib.UniffiForeignFutureResultRustBuffer();
-            ret.@callStatus = new UniffiRustCallStatus();
-
-            try {
-            var result =
-
-            await uniffiObject.ExportPrivateStates(
-                FfiConverterTypeExportPrivateStatesOptions.INSTANCE.Lift(@options))
-            #if NET6_0_OR_GREATER
-                .WaitAsync(cts.Token)
-            #endif
-                ;
-            ret.@returnValue = FfiConverterTypePrivateStateExport.INSTANCE.Lower(result);
-
-            ret.@callStatus.code = UniffiCallbackResponseStatus.SUCCESS;
-            } catch (RuntimeException e) {
-                ret.@callStatus.code = UniffiCallbackResponseStatus.ERROR;
-                ret.@callStatus.error_buf = FfiConverterTypeRuntimeError.INSTANCE.Lower(e);
-            } catch (System.Exception e){
-                ret.@callStatus.code = UniffiCallbackResponseStatus.UNEXPECTED_ERROR;
-                try {
-                    ret.@callStatus.error_buf = FfiConverterString.INSTANCE.Lower(e.Message);
-                }
-                catch {
-                }
-            }
-
-            
-            var cb = Marshal.GetDelegateForFunctionPointer<_UniFFILib.UniffiForeignFutureCompleteRustBuffer>(@uniffiFutureCallback);
-            cb(@uniffiCallbackData, ret);
-        }, cts.Token);
-
-        var foreignHandle = _UniFFIAsync._foreign_futures_map.Insert(cts);
-        unsafe {
-            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).handle = foreignHandle;
-            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).free = Marshal.GetFunctionPointerForDelegate(_UniFFIAsync.UniffiForeignFutureDroppedCallbackImpl.callback);
-        }
-    }
-    static void ImportPrivateStates(ulong @uniffiHandle,RustBuffer @export,RustBuffer @options,IntPtr @uniffiFutureCallback,ulong @uniffiCallbackData,IntPtr /*_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*/ @uniffiOutDroppedCallback) {
-        var handle = @uniffiHandle;
-        if (!FfiConverterTypePrivateStateProviderDelegate.INSTANCE.handleMap.TryGet(handle, out var uniffiObject)) {
-            throw new InternalException($"No callback in handlemap '{handle}'");
-        }
-        CancellationTokenSource cts = new CancellationTokenSource();
-
-        Task.Run(async () => {
-            var ret = new _UniFFILib.UniffiForeignFutureResultRustBuffer();
-            ret.@callStatus = new UniffiRustCallStatus();
-
-            try {
-            var result =
-
-            await uniffiObject.ImportPrivateStates(
-                FfiConverterTypePrivateStateExport.INSTANCE.Lift(@export), 
-                FfiConverterTypeImportPrivateStatesOptions.INSTANCE.Lift(@options))
-            #if NET6_0_OR_GREATER
-                .WaitAsync(cts.Token)
-            #endif
-                ;
-            ret.@returnValue = FfiConverterTypeImportPrivateStatesResult.INSTANCE.Lower(result);
-
-            ret.@callStatus.code = UniffiCallbackResponseStatus.SUCCESS;
-            } catch (RuntimeException e) {
-                ret.@callStatus.code = UniffiCallbackResponseStatus.ERROR;
-                ret.@callStatus.error_buf = FfiConverterTypeRuntimeError.INSTANCE.Lower(e);
-            } catch (System.Exception e){
-                ret.@callStatus.code = UniffiCallbackResponseStatus.UNEXPECTED_ERROR;
-                try {
-                    ret.@callStatus.error_buf = FfiConverterString.INSTANCE.Lower(e.Message);
-                }
-                catch {
-                }
-            }
-
-            
-            var cb = Marshal.GetDelegateForFunctionPointer<_UniFFILib.UniffiForeignFutureCompleteRustBuffer>(@uniffiFutureCallback);
-            cb(@uniffiCallbackData, ret);
-        }, cts.Token);
-
-        var foreignHandle = _UniFFIAsync._foreign_futures_map.Insert(cts);
-        unsafe {
-            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).handle = foreignHandle;
-            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).free = Marshal.GetFunctionPointerForDelegate(_UniFFIAsync.UniffiForeignFutureDroppedCallbackImpl.callback);
-        }
-    }
-    static void ExportSigningKeys(ulong @uniffiHandle,RustBuffer @options,IntPtr @uniffiFutureCallback,ulong @uniffiCallbackData,IntPtr /*_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*/ @uniffiOutDroppedCallback) {
-        var handle = @uniffiHandle;
-        if (!FfiConverterTypePrivateStateProviderDelegate.INSTANCE.handleMap.TryGet(handle, out var uniffiObject)) {
-            throw new InternalException($"No callback in handlemap '{handle}'");
-        }
-        CancellationTokenSource cts = new CancellationTokenSource();
-
-        Task.Run(async () => {
-            var ret = new _UniFFILib.UniffiForeignFutureResultRustBuffer();
-            ret.@callStatus = new UniffiRustCallStatus();
-
-            try {
-            var result =
-
-            await uniffiObject.ExportSigningKeys(
-                FfiConverterTypeExportPrivateStatesOptions.INSTANCE.Lift(@options))
-            #if NET6_0_OR_GREATER
-                .WaitAsync(cts.Token)
-            #endif
-                ;
-            ret.@returnValue = FfiConverterTypeSigningKeyExport.INSTANCE.Lower(result);
-
-            ret.@callStatus.code = UniffiCallbackResponseStatus.SUCCESS;
-            } catch (RuntimeException e) {
-                ret.@callStatus.code = UniffiCallbackResponseStatus.ERROR;
-                ret.@callStatus.error_buf = FfiConverterTypeRuntimeError.INSTANCE.Lower(e);
-            } catch (System.Exception e){
-                ret.@callStatus.code = UniffiCallbackResponseStatus.UNEXPECTED_ERROR;
-                try {
-                    ret.@callStatus.error_buf = FfiConverterString.INSTANCE.Lower(e.Message);
-                }
-                catch {
-                }
-            }
-
-            
-            var cb = Marshal.GetDelegateForFunctionPointer<_UniFFILib.UniffiForeignFutureCompleteRustBuffer>(@uniffiFutureCallback);
-            cb(@uniffiCallbackData, ret);
-        }, cts.Token);
-
-        var foreignHandle = _UniFFIAsync._foreign_futures_map.Insert(cts);
-        unsafe {
-            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).handle = foreignHandle;
-            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).free = Marshal.GetFunctionPointerForDelegate(_UniFFIAsync.UniffiForeignFutureDroppedCallbackImpl.callback);
-        }
-    }
-    static void ImportSigningKeys(ulong @uniffiHandle,RustBuffer @export,RustBuffer @options,IntPtr @uniffiFutureCallback,ulong @uniffiCallbackData,IntPtr /*_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*/ @uniffiOutDroppedCallback) {
-        var handle = @uniffiHandle;
-        if (!FfiConverterTypePrivateStateProviderDelegate.INSTANCE.handleMap.TryGet(handle, out var uniffiObject)) {
-            throw new InternalException($"No callback in handlemap '{handle}'");
-        }
-        CancellationTokenSource cts = new CancellationTokenSource();
-
-        Task.Run(async () => {
-            var ret = new _UniFFILib.UniffiForeignFutureResultRustBuffer();
-            ret.@callStatus = new UniffiRustCallStatus();
-
-            try {
-            var result =
-
-            await uniffiObject.ImportSigningKeys(
-                FfiConverterTypeSigningKeyExport.INSTANCE.Lift(@export), 
-                FfiConverterTypeImportPrivateStatesOptions.INSTANCE.Lift(@options))
-            #if NET6_0_OR_GREATER
-                .WaitAsync(cts.Token)
-            #endif
-                ;
-            ret.@returnValue = FfiConverterTypeImportPrivateStatesResult.INSTANCE.Lower(result);
-
-            ret.@callStatus.code = UniffiCallbackResponseStatus.SUCCESS;
-            } catch (RuntimeException e) {
-                ret.@callStatus.code = UniffiCallbackResponseStatus.ERROR;
-                ret.@callStatus.error_buf = FfiConverterTypeRuntimeError.INSTANCE.Lower(e);
-            } catch (System.Exception e){
-                ret.@callStatus.code = UniffiCallbackResponseStatus.UNEXPECTED_ERROR;
-                try {
-                    ret.@callStatus.error_buf = FfiConverterString.INSTANCE.Lower(e.Message);
-                }
-                catch {
-                }
-            }
-
-            
-            var cb = Marshal.GetDelegateForFunctionPointer<_UniFFILib.UniffiForeignFutureCompleteRustBuffer>(@uniffiFutureCallback);
-            cb(@uniffiCallbackData, ret);
-        }, cts.Token);
-
-        var foreignHandle = _UniFFIAsync._foreign_futures_map.Insert(cts);
-        unsafe {
-            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).handle = foreignHandle;
-            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).free = Marshal.GetFunctionPointerForDelegate(_UniFFIAsync.UniffiForeignFutureDroppedCallbackImpl.callback);
-        }
-    }
-
-    static void UniffiFree(ulong @handle) {
-        FfiConverterTypePrivateStateProviderDelegate.INSTANCE.handleMap.Remove(@handle);
-    }
-    static _UniFFILib.UniffiCallbackInterfacePrivateStateProviderDelegateMethod0 _m0 = new _UniFFILib.UniffiCallbackInterfacePrivateStateProviderDelegateMethod0(SetContractAddress);
-    static _UniFFILib.UniffiCallbackInterfacePrivateStateProviderDelegateMethod1 _m1 = new _UniFFILib.UniffiCallbackInterfacePrivateStateProviderDelegateMethod1(Set);
-    static _UniFFILib.UniffiCallbackInterfacePrivateStateProviderDelegateMethod2 _m2 = new _UniFFILib.UniffiCallbackInterfacePrivateStateProviderDelegateMethod2(Get);
-    static _UniFFILib.UniffiCallbackInterfacePrivateStateProviderDelegateMethod3 _m3 = new _UniFFILib.UniffiCallbackInterfacePrivateStateProviderDelegateMethod3(Remove);
-    static _UniFFILib.UniffiCallbackInterfacePrivateStateProviderDelegateMethod4 _m4 = new _UniFFILib.UniffiCallbackInterfacePrivateStateProviderDelegateMethod4(Clear);
-    static _UniFFILib.UniffiCallbackInterfacePrivateStateProviderDelegateMethod5 _m5 = new _UniFFILib.UniffiCallbackInterfacePrivateStateProviderDelegateMethod5(SetSigningKey);
-    static _UniFFILib.UniffiCallbackInterfacePrivateStateProviderDelegateMethod6 _m6 = new _UniFFILib.UniffiCallbackInterfacePrivateStateProviderDelegateMethod6(GetSigningKey);
-    static _UniFFILib.UniffiCallbackInterfacePrivateStateProviderDelegateMethod7 _m7 = new _UniFFILib.UniffiCallbackInterfacePrivateStateProviderDelegateMethod7(RemoveSigningKey);
-    static _UniFFILib.UniffiCallbackInterfacePrivateStateProviderDelegateMethod8 _m8 = new _UniFFILib.UniffiCallbackInterfacePrivateStateProviderDelegateMethod8(ClearSigningKeys);
-    static _UniFFILib.UniffiCallbackInterfacePrivateStateProviderDelegateMethod9 _m9 = new _UniFFILib.UniffiCallbackInterfacePrivateStateProviderDelegateMethod9(ExportPrivateStates);
-    static _UniFFILib.UniffiCallbackInterfacePrivateStateProviderDelegateMethod10 _m10 = new _UniFFILib.UniffiCallbackInterfacePrivateStateProviderDelegateMethod10(ImportPrivateStates);
-    static _UniFFILib.UniffiCallbackInterfacePrivateStateProviderDelegateMethod11 _m11 = new _UniFFILib.UniffiCallbackInterfacePrivateStateProviderDelegateMethod11(ExportSigningKeys);
-    static _UniFFILib.UniffiCallbackInterfacePrivateStateProviderDelegateMethod12 _m12 = new _UniFFILib.UniffiCallbackInterfacePrivateStateProviderDelegateMethod12(ImportSigningKeys);
-    static _UniFFILib.UniffiCallbackInterfaceFree _callback_interface_free = new _UniFFILib.UniffiCallbackInterfaceFree(UniffiFree);
-
-    static int _registered = 0;
-
-    public static void Register() {
-        if (Interlocked.CompareExchange(ref _registered, 1, 0) != 0) {
-            return;
-        }
-        _UniFFILib.UniffiVTableCallbackInterfacePrivateStateProviderDelegate _vtable = new _UniFFILib.UniffiVTableCallbackInterfacePrivateStateProviderDelegate {
-            @setContractAddress = Marshal.GetFunctionPointerForDelegate(_m0),
-            @set = Marshal.GetFunctionPointerForDelegate(_m1),
-            @get = Marshal.GetFunctionPointerForDelegate(_m2),
-            @remove = Marshal.GetFunctionPointerForDelegate(_m3),
-            @clear = Marshal.GetFunctionPointerForDelegate(_m4),
-            @setSigningKey = Marshal.GetFunctionPointerForDelegate(_m5),
-            @getSigningKey = Marshal.GetFunctionPointerForDelegate(_m6),
-            @removeSigningKey = Marshal.GetFunctionPointerForDelegate(_m7),
-            @clearSigningKeys = Marshal.GetFunctionPointerForDelegate(_m8),
-            @exportPrivateStates = Marshal.GetFunctionPointerForDelegate(_m9),
-            @importPrivateStates = Marshal.GetFunctionPointerForDelegate(_m10),
-            @exportSigningKeys = Marshal.GetFunctionPointerForDelegate(_m11),
-            @importSigningKeys = Marshal.GetFunctionPointerForDelegate(_m12),
-            @uniffiFree = Marshal.GetFunctionPointerForDelegate(_callback_interface_free)
-        };
-
-        // Pin vtable to ensure GC does not move the vtable across the heap
-        _UniFFILib.uniffi_moonproof_ffi_fn_init_callback_vtable_privatestateproviderdelegate(GCHandle.Alloc(_vtable, GCHandleType.Pinned).AddrOfPinnedObject());
-    }
-}
-
-
-
-
-// The ffiConverter which transforms the Callbacks in to Handles to pass to Rust.
-class FfiConverterTypePrivateStateProviderDelegate: FfiConverter<PrivateStateProviderDelegate, ulong> {
-    public static FfiConverterTypePrivateStateProviderDelegate INSTANCE = new FfiConverterTypePrivateStateProviderDelegate();
-
-    public ConcurrentHandleMap<PrivateStateProviderDelegate> handleMap = new ConcurrentHandleMap<PrivateStateProviderDelegate>();
-
-    public override ulong Lower(PrivateStateProviderDelegate value) {
-        return handleMap.Insert(value);
-    }
-
-    public override PrivateStateProviderDelegate Lift(ulong value) {
-        if (handleMap.TryGet(value, out var uniffiCallback)) {
-            return uniffiCallback;
-        } else {
-            throw new InternalException($"No callback in handlemap '{value}'");
-        }
-    }
-
-    public override PrivateStateProviderDelegate Read(BigEndianStream stream) {
-        return Lift(stream.ReadULong());
-    }
-
-    public override int AllocationSize(PrivateStateProviderDelegate value) {
-        return 8;
-    }
-
-    public override void Write(PrivateStateProviderDelegate value, BigEndianStream stream) {
-        stream.WriteULong(Lower(value));
-    }
-}
-
-
-
-/// <summary>
-/// Computes ZK proofs for an unproven transaction. The host receives an
-/// opaque [`UnprovenTx`] handle (call `to_bytes()` to inspect the wire
-/// form) and returns an opaque [`ProvenTx`] handle.
-/// </summary>
-public interface ProofProviderDelegate {
-    /// <exception cref="RuntimeException"></exception>
-    ProvenTx ProveTx(UnprovenTx @unproven, ProveTxConfig @config);
-}
-
-class UniffiCallbackInterfaceProofProviderDelegate {
-    static void ProveTx(ulong @uniffiHandle,ulong @unproven,RustBuffer @config,IntPtr @uniffiFutureCallback,ulong @uniffiCallbackData,IntPtr /*_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*/ @uniffiOutDroppedCallback) {
-        var handle = @uniffiHandle;
-        if (!FfiConverterTypeProofProviderDelegate.INSTANCE.handleMap.TryGet(handle, out var uniffiObject)) {
-            throw new InternalException($"No callback in handlemap '{handle}'");
-        }
-        CancellationTokenSource cts = new CancellationTokenSource();
-
-        Task.Run(async () => {
-            var ret = new _UniFFILib.UniffiForeignFutureResultU64();
-            ret.@callStatus = new UniffiRustCallStatus();
-
-            try {
-            var result =
-
-            await uniffiObject.ProveTx(
-                FfiConverterTypeUnprovenTx.INSTANCE.Lift(@unproven), 
-                FfiConverterTypeProveTxConfig.INSTANCE.Lift(@config))
-            #if NET6_0_OR_GREATER
-                .WaitAsync(cts.Token)
-            #endif
-                ;
-            ret.@returnValue = FfiConverterTypeProvenTx.INSTANCE.Lower(result);
-
-            ret.@callStatus.code = UniffiCallbackResponseStatus.SUCCESS;
-            } catch (RuntimeException e) {
-                ret.@callStatus.code = UniffiCallbackResponseStatus.ERROR;
-                ret.@callStatus.error_buf = FfiConverterTypeRuntimeError.INSTANCE.Lower(e);
-            } catch (System.Exception e){
-                ret.@callStatus.code = UniffiCallbackResponseStatus.UNEXPECTED_ERROR;
-                try {
-                    ret.@callStatus.error_buf = FfiConverterString.INSTANCE.Lower(e.Message);
-                }
-                catch {
-                }
-            }
-
-            
-            var cb = Marshal.GetDelegateForFunctionPointer<_UniFFILib.UniffiForeignFutureCompleteU64>(@uniffiFutureCallback);
-            cb(@uniffiCallbackData, ret);
-        }, cts.Token);
-
-        var foreignHandle = _UniFFIAsync._foreign_futures_map.Insert(cts);
-        unsafe {
-            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).handle = foreignHandle;
-            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).free = Marshal.GetFunctionPointerForDelegate(_UniFFIAsync.UniffiForeignFutureDroppedCallbackImpl.callback);
-        }
-    }
-
-    static void UniffiFree(ulong @handle) {
-        FfiConverterTypeProofProviderDelegate.INSTANCE.handleMap.Remove(@handle);
-    }
-    static _UniFFILib.UniffiCallbackInterfaceProofProviderDelegateMethod0 _m0 = new _UniFFILib.UniffiCallbackInterfaceProofProviderDelegateMethod0(ProveTx);
-    static _UniFFILib.UniffiCallbackInterfaceFree _callback_interface_free = new _UniFFILib.UniffiCallbackInterfaceFree(UniffiFree);
-
-    static int _registered = 0;
-
-    public static void Register() {
-        if (Interlocked.CompareExchange(ref _registered, 1, 0) != 0) {
-            return;
-        }
-        _UniFFILib.UniffiVTableCallbackInterfaceProofProviderDelegate _vtable = new _UniFFILib.UniffiVTableCallbackInterfaceProofProviderDelegate {
-            @proveTx = Marshal.GetFunctionPointerForDelegate(_m0),
-            @uniffiFree = Marshal.GetFunctionPointerForDelegate(_callback_interface_free)
-        };
-
-        // Pin vtable to ensure GC does not move the vtable across the heap
-        _UniFFILib.uniffi_moonproof_ffi_fn_init_callback_vtable_proofproviderdelegate(GCHandle.Alloc(_vtable, GCHandleType.Pinned).AddrOfPinnedObject());
-    }
-}
-
-
-
-
-// The ffiConverter which transforms the Callbacks in to Handles to pass to Rust.
-class FfiConverterTypeProofProviderDelegate: FfiConverter<ProofProviderDelegate, ulong> {
-    public static FfiConverterTypeProofProviderDelegate INSTANCE = new FfiConverterTypeProofProviderDelegate();
-
-    public ConcurrentHandleMap<ProofProviderDelegate> handleMap = new ConcurrentHandleMap<ProofProviderDelegate>();
-
-    public override ulong Lower(ProofProviderDelegate value) {
-        return handleMap.Insert(value);
-    }
-
-    public override ProofProviderDelegate Lift(ulong value) {
-        if (handleMap.TryGet(value, out var uniffiCallback)) {
-            return uniffiCallback;
-        } else {
-            throw new InternalException($"No callback in handlemap '{value}'");
-        }
-    }
-
-    public override ProofProviderDelegate Read(BigEndianStream stream) {
-        return Lift(stream.ReadULong());
-    }
-
-    public override int AllocationSize(ProofProviderDelegate value) {
-        return 8;
-    }
-
-    public override void Write(ProofProviderDelegate value, BigEndianStream stream) {
-        stream.WriteULong(Lower(value));
-    }
-}
-
-
-
-/// <summary>
-/// Read-only chain queries + contract-event watch helpers. Hosts that
-/// don't need a custom impl can use the built-in
-/// [`crate::indexer::IndexerClient`] wrapped via
-/// [`indexer_public_data_provider`].
-/// </summary>
-public interface PublicDataProviderDelegate {
-    /// <exception cref="RuntimeException"></exception>
-    ContractStateBytes? QueryContractState(ContractAddressBytes @address, ContractStateQueryAt? @at);
-    /// <exception cref="RuntimeException"></exception>
-    ZSwapAndContractState? QueryZswapAndContractState(ContractAddressBytes @address, ContractStateQueryAt? @at);
-    /// <exception cref="RuntimeException"></exception>
-    ContractStateBytes? QueryDeployContractState(ContractAddressBytes @address);
-    /// <exception cref="RuntimeException"></exception>
-    UnshieldedBalance[]? QueryUnshieldedBalances(ContractAddressBytes @address, ContractStateQueryAt? @at);
-    /// <exception cref="RuntimeException"></exception>
-    FinalizedTxData WatchForDeployTxData(ContractAddressBytes @address);
-    /// <exception cref="RuntimeException"></exception>
-    FinalizedTxData WatchForTxData(TransactionId @txId);
-    /// <exception cref="RuntimeException"></exception>
-    ContractStateBytes WatchForContractState(ContractAddressBytes @address);
-    /// <exception cref="RuntimeException"></exception>
-    UnshieldedBalance[] WatchForUnshieldedBalances(ContractAddressBytes @address);
-}
-
-class UniffiCallbackInterfacePublicDataProviderDelegate {
-    static void QueryContractState(ulong @uniffiHandle,RustBuffer @address,RustBuffer @at,IntPtr @uniffiFutureCallback,ulong @uniffiCallbackData,IntPtr /*_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*/ @uniffiOutDroppedCallback) {
-        var handle = @uniffiHandle;
-        if (!FfiConverterTypePublicDataProviderDelegate.INSTANCE.handleMap.TryGet(handle, out var uniffiObject)) {
-            throw new InternalException($"No callback in handlemap '{handle}'");
-        }
-        CancellationTokenSource cts = new CancellationTokenSource();
-
-        Task.Run(async () => {
-            var ret = new _UniFFILib.UniffiForeignFutureResultRustBuffer();
-            ret.@callStatus = new UniffiRustCallStatus();
-
-            try {
-            var result =
-
-            await uniffiObject.QueryContractState(
-                FfiConverterTypeContractAddressBytes.INSTANCE.Lift(@address), 
-                FfiConverterOptionalTypeContractStateQueryAt.INSTANCE.Lift(@at))
-            #if NET6_0_OR_GREATER
-                .WaitAsync(cts.Token)
-            #endif
-                ;
-            ret.@returnValue = FfiConverterOptionalTypeContractStateBytes.INSTANCE.Lower(result);
-
-            ret.@callStatus.code = UniffiCallbackResponseStatus.SUCCESS;
-            } catch (RuntimeException e) {
-                ret.@callStatus.code = UniffiCallbackResponseStatus.ERROR;
-                ret.@callStatus.error_buf = FfiConverterTypeRuntimeError.INSTANCE.Lower(e);
-            } catch (System.Exception e){
-                ret.@callStatus.code = UniffiCallbackResponseStatus.UNEXPECTED_ERROR;
-                try {
-                    ret.@callStatus.error_buf = FfiConverterString.INSTANCE.Lower(e.Message);
-                }
-                catch {
-                }
-            }
-
-            
-            var cb = Marshal.GetDelegateForFunctionPointer<_UniFFILib.UniffiForeignFutureCompleteRustBuffer>(@uniffiFutureCallback);
-            cb(@uniffiCallbackData, ret);
-        }, cts.Token);
-
-        var foreignHandle = _UniFFIAsync._foreign_futures_map.Insert(cts);
-        unsafe {
-            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).handle = foreignHandle;
-            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).free = Marshal.GetFunctionPointerForDelegate(_UniFFIAsync.UniffiForeignFutureDroppedCallbackImpl.callback);
-        }
-    }
-    static void QueryZswapAndContractState(ulong @uniffiHandle,RustBuffer @address,RustBuffer @at,IntPtr @uniffiFutureCallback,ulong @uniffiCallbackData,IntPtr /*_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*/ @uniffiOutDroppedCallback) {
-        var handle = @uniffiHandle;
-        if (!FfiConverterTypePublicDataProviderDelegate.INSTANCE.handleMap.TryGet(handle, out var uniffiObject)) {
-            throw new InternalException($"No callback in handlemap '{handle}'");
-        }
-        CancellationTokenSource cts = new CancellationTokenSource();
-
-        Task.Run(async () => {
-            var ret = new _UniFFILib.UniffiForeignFutureResultRustBuffer();
-            ret.@callStatus = new UniffiRustCallStatus();
-
-            try {
-            var result =
-
-            await uniffiObject.QueryZswapAndContractState(
-                FfiConverterTypeContractAddressBytes.INSTANCE.Lift(@address), 
-                FfiConverterOptionalTypeContractStateQueryAt.INSTANCE.Lift(@at))
-            #if NET6_0_OR_GREATER
-                .WaitAsync(cts.Token)
-            #endif
-                ;
-            ret.@returnValue = FfiConverterOptionalTypeZSwapAndContractState.INSTANCE.Lower(result);
-
-            ret.@callStatus.code = UniffiCallbackResponseStatus.SUCCESS;
-            } catch (RuntimeException e) {
-                ret.@callStatus.code = UniffiCallbackResponseStatus.ERROR;
-                ret.@callStatus.error_buf = FfiConverterTypeRuntimeError.INSTANCE.Lower(e);
-            } catch (System.Exception e){
-                ret.@callStatus.code = UniffiCallbackResponseStatus.UNEXPECTED_ERROR;
-                try {
-                    ret.@callStatus.error_buf = FfiConverterString.INSTANCE.Lower(e.Message);
-                }
-                catch {
-                }
-            }
-
-            
-            var cb = Marshal.GetDelegateForFunctionPointer<_UniFFILib.UniffiForeignFutureCompleteRustBuffer>(@uniffiFutureCallback);
-            cb(@uniffiCallbackData, ret);
-        }, cts.Token);
-
-        var foreignHandle = _UniFFIAsync._foreign_futures_map.Insert(cts);
-        unsafe {
-            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).handle = foreignHandle;
-            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).free = Marshal.GetFunctionPointerForDelegate(_UniFFIAsync.UniffiForeignFutureDroppedCallbackImpl.callback);
-        }
-    }
-    static void QueryDeployContractState(ulong @uniffiHandle,RustBuffer @address,IntPtr @uniffiFutureCallback,ulong @uniffiCallbackData,IntPtr /*_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*/ @uniffiOutDroppedCallback) {
-        var handle = @uniffiHandle;
-        if (!FfiConverterTypePublicDataProviderDelegate.INSTANCE.handleMap.TryGet(handle, out var uniffiObject)) {
-            throw new InternalException($"No callback in handlemap '{handle}'");
-        }
-        CancellationTokenSource cts = new CancellationTokenSource();
-
-        Task.Run(async () => {
-            var ret = new _UniFFILib.UniffiForeignFutureResultRustBuffer();
-            ret.@callStatus = new UniffiRustCallStatus();
-
-            try {
-            var result =
-
-            await uniffiObject.QueryDeployContractState(
-                FfiConverterTypeContractAddressBytes.INSTANCE.Lift(@address))
-            #if NET6_0_OR_GREATER
-                .WaitAsync(cts.Token)
-            #endif
-                ;
-            ret.@returnValue = FfiConverterOptionalTypeContractStateBytes.INSTANCE.Lower(result);
-
-            ret.@callStatus.code = UniffiCallbackResponseStatus.SUCCESS;
-            } catch (RuntimeException e) {
-                ret.@callStatus.code = UniffiCallbackResponseStatus.ERROR;
-                ret.@callStatus.error_buf = FfiConverterTypeRuntimeError.INSTANCE.Lower(e);
-            } catch (System.Exception e){
-                ret.@callStatus.code = UniffiCallbackResponseStatus.UNEXPECTED_ERROR;
-                try {
-                    ret.@callStatus.error_buf = FfiConverterString.INSTANCE.Lower(e.Message);
-                }
-                catch {
-                }
-            }
-
-            
-            var cb = Marshal.GetDelegateForFunctionPointer<_UniFFILib.UniffiForeignFutureCompleteRustBuffer>(@uniffiFutureCallback);
-            cb(@uniffiCallbackData, ret);
-        }, cts.Token);
-
-        var foreignHandle = _UniFFIAsync._foreign_futures_map.Insert(cts);
-        unsafe {
-            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).handle = foreignHandle;
-            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).free = Marshal.GetFunctionPointerForDelegate(_UniFFIAsync.UniffiForeignFutureDroppedCallbackImpl.callback);
-        }
-    }
-    static void QueryUnshieldedBalances(ulong @uniffiHandle,RustBuffer @address,RustBuffer @at,IntPtr @uniffiFutureCallback,ulong @uniffiCallbackData,IntPtr /*_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*/ @uniffiOutDroppedCallback) {
-        var handle = @uniffiHandle;
-        if (!FfiConverterTypePublicDataProviderDelegate.INSTANCE.handleMap.TryGet(handle, out var uniffiObject)) {
-            throw new InternalException($"No callback in handlemap '{handle}'");
-        }
-        CancellationTokenSource cts = new CancellationTokenSource();
-
-        Task.Run(async () => {
-            var ret = new _UniFFILib.UniffiForeignFutureResultRustBuffer();
-            ret.@callStatus = new UniffiRustCallStatus();
-
-            try {
-            var result =
-
-            await uniffiObject.QueryUnshieldedBalances(
-                FfiConverterTypeContractAddressBytes.INSTANCE.Lift(@address), 
-                FfiConverterOptionalTypeContractStateQueryAt.INSTANCE.Lift(@at))
-            #if NET6_0_OR_GREATER
-                .WaitAsync(cts.Token)
-            #endif
-                ;
-            ret.@returnValue = FfiConverterOptionalSequenceTypeUnshieldedBalance.INSTANCE.Lower(result);
-
-            ret.@callStatus.code = UniffiCallbackResponseStatus.SUCCESS;
-            } catch (RuntimeException e) {
-                ret.@callStatus.code = UniffiCallbackResponseStatus.ERROR;
-                ret.@callStatus.error_buf = FfiConverterTypeRuntimeError.INSTANCE.Lower(e);
-            } catch (System.Exception e){
-                ret.@callStatus.code = UniffiCallbackResponseStatus.UNEXPECTED_ERROR;
-                try {
-                    ret.@callStatus.error_buf = FfiConverterString.INSTANCE.Lower(e.Message);
-                }
-                catch {
-                }
-            }
-
-            
-            var cb = Marshal.GetDelegateForFunctionPointer<_UniFFILib.UniffiForeignFutureCompleteRustBuffer>(@uniffiFutureCallback);
-            cb(@uniffiCallbackData, ret);
-        }, cts.Token);
-
-        var foreignHandle = _UniFFIAsync._foreign_futures_map.Insert(cts);
-        unsafe {
-            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).handle = foreignHandle;
-            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).free = Marshal.GetFunctionPointerForDelegate(_UniFFIAsync.UniffiForeignFutureDroppedCallbackImpl.callback);
-        }
-    }
-    static void WatchForDeployTxData(ulong @uniffiHandle,RustBuffer @address,IntPtr @uniffiFutureCallback,ulong @uniffiCallbackData,IntPtr /*_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*/ @uniffiOutDroppedCallback) {
-        var handle = @uniffiHandle;
-        if (!FfiConverterTypePublicDataProviderDelegate.INSTANCE.handleMap.TryGet(handle, out var uniffiObject)) {
-            throw new InternalException($"No callback in handlemap '{handle}'");
-        }
-        CancellationTokenSource cts = new CancellationTokenSource();
-
-        Task.Run(async () => {
-            var ret = new _UniFFILib.UniffiForeignFutureResultRustBuffer();
-            ret.@callStatus = new UniffiRustCallStatus();
-
-            try {
-            var result =
-
-            await uniffiObject.WatchForDeployTxData(
-                FfiConverterTypeContractAddressBytes.INSTANCE.Lift(@address))
-            #if NET6_0_OR_GREATER
-                .WaitAsync(cts.Token)
-            #endif
-                ;
-            ret.@returnValue = FfiConverterTypeFinalizedTxData.INSTANCE.Lower(result);
-
-            ret.@callStatus.code = UniffiCallbackResponseStatus.SUCCESS;
-            } catch (RuntimeException e) {
-                ret.@callStatus.code = UniffiCallbackResponseStatus.ERROR;
-                ret.@callStatus.error_buf = FfiConverterTypeRuntimeError.INSTANCE.Lower(e);
-            } catch (System.Exception e){
-                ret.@callStatus.code = UniffiCallbackResponseStatus.UNEXPECTED_ERROR;
-                try {
-                    ret.@callStatus.error_buf = FfiConverterString.INSTANCE.Lower(e.Message);
-                }
-                catch {
-                }
-            }
-
-            
-            var cb = Marshal.GetDelegateForFunctionPointer<_UniFFILib.UniffiForeignFutureCompleteRustBuffer>(@uniffiFutureCallback);
-            cb(@uniffiCallbackData, ret);
-        }, cts.Token);
-
-        var foreignHandle = _UniFFIAsync._foreign_futures_map.Insert(cts);
-        unsafe {
-            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).handle = foreignHandle;
-            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).free = Marshal.GetFunctionPointerForDelegate(_UniFFIAsync.UniffiForeignFutureDroppedCallbackImpl.callback);
-        }
-    }
-    static void WatchForTxData(ulong @uniffiHandle,RustBuffer @txId,IntPtr @uniffiFutureCallback,ulong @uniffiCallbackData,IntPtr /*_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*/ @uniffiOutDroppedCallback) {
-        var handle = @uniffiHandle;
-        if (!FfiConverterTypePublicDataProviderDelegate.INSTANCE.handleMap.TryGet(handle, out var uniffiObject)) {
-            throw new InternalException($"No callback in handlemap '{handle}'");
-        }
-        CancellationTokenSource cts = new CancellationTokenSource();
-
-        Task.Run(async () => {
-            var ret = new _UniFFILib.UniffiForeignFutureResultRustBuffer();
-            ret.@callStatus = new UniffiRustCallStatus();
-
-            try {
-            var result =
-
-            await uniffiObject.WatchForTxData(
-                FfiConverterTypeTransactionId.INSTANCE.Lift(@txId))
-            #if NET6_0_OR_GREATER
-                .WaitAsync(cts.Token)
-            #endif
-                ;
-            ret.@returnValue = FfiConverterTypeFinalizedTxData.INSTANCE.Lower(result);
-
-            ret.@callStatus.code = UniffiCallbackResponseStatus.SUCCESS;
-            } catch (RuntimeException e) {
-                ret.@callStatus.code = UniffiCallbackResponseStatus.ERROR;
-                ret.@callStatus.error_buf = FfiConverterTypeRuntimeError.INSTANCE.Lower(e);
-            } catch (System.Exception e){
-                ret.@callStatus.code = UniffiCallbackResponseStatus.UNEXPECTED_ERROR;
-                try {
-                    ret.@callStatus.error_buf = FfiConverterString.INSTANCE.Lower(e.Message);
-                }
-                catch {
-                }
-            }
-
-            
-            var cb = Marshal.GetDelegateForFunctionPointer<_UniFFILib.UniffiForeignFutureCompleteRustBuffer>(@uniffiFutureCallback);
-            cb(@uniffiCallbackData, ret);
-        }, cts.Token);
-
-        var foreignHandle = _UniFFIAsync._foreign_futures_map.Insert(cts);
-        unsafe {
-            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).handle = foreignHandle;
-            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).free = Marshal.GetFunctionPointerForDelegate(_UniFFIAsync.UniffiForeignFutureDroppedCallbackImpl.callback);
-        }
-    }
-    static void WatchForContractState(ulong @uniffiHandle,RustBuffer @address,IntPtr @uniffiFutureCallback,ulong @uniffiCallbackData,IntPtr /*_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*/ @uniffiOutDroppedCallback) {
-        var handle = @uniffiHandle;
-        if (!FfiConverterTypePublicDataProviderDelegate.INSTANCE.handleMap.TryGet(handle, out var uniffiObject)) {
-            throw new InternalException($"No callback in handlemap '{handle}'");
-        }
-        CancellationTokenSource cts = new CancellationTokenSource();
-
-        Task.Run(async () => {
-            var ret = new _UniFFILib.UniffiForeignFutureResultRustBuffer();
-            ret.@callStatus = new UniffiRustCallStatus();
-
-            try {
-            var result =
-
-            await uniffiObject.WatchForContractState(
-                FfiConverterTypeContractAddressBytes.INSTANCE.Lift(@address))
-            #if NET6_0_OR_GREATER
-                .WaitAsync(cts.Token)
-            #endif
-                ;
-            ret.@returnValue = FfiConverterTypeContractStateBytes.INSTANCE.Lower(result);
-
-            ret.@callStatus.code = UniffiCallbackResponseStatus.SUCCESS;
-            } catch (RuntimeException e) {
-                ret.@callStatus.code = UniffiCallbackResponseStatus.ERROR;
-                ret.@callStatus.error_buf = FfiConverterTypeRuntimeError.INSTANCE.Lower(e);
-            } catch (System.Exception e){
-                ret.@callStatus.code = UniffiCallbackResponseStatus.UNEXPECTED_ERROR;
-                try {
-                    ret.@callStatus.error_buf = FfiConverterString.INSTANCE.Lower(e.Message);
-                }
-                catch {
-                }
-            }
-
-            
-            var cb = Marshal.GetDelegateForFunctionPointer<_UniFFILib.UniffiForeignFutureCompleteRustBuffer>(@uniffiFutureCallback);
-            cb(@uniffiCallbackData, ret);
-        }, cts.Token);
-
-        var foreignHandle = _UniFFIAsync._foreign_futures_map.Insert(cts);
-        unsafe {
-            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).handle = foreignHandle;
-            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).free = Marshal.GetFunctionPointerForDelegate(_UniFFIAsync.UniffiForeignFutureDroppedCallbackImpl.callback);
-        }
-    }
-    static void WatchForUnshieldedBalances(ulong @uniffiHandle,RustBuffer @address,IntPtr @uniffiFutureCallback,ulong @uniffiCallbackData,IntPtr /*_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*/ @uniffiOutDroppedCallback) {
-        var handle = @uniffiHandle;
-        if (!FfiConverterTypePublicDataProviderDelegate.INSTANCE.handleMap.TryGet(handle, out var uniffiObject)) {
-            throw new InternalException($"No callback in handlemap '{handle}'");
-        }
-        CancellationTokenSource cts = new CancellationTokenSource();
-
-        Task.Run(async () => {
-            var ret = new _UniFFILib.UniffiForeignFutureResultRustBuffer();
-            ret.@callStatus = new UniffiRustCallStatus();
-
-            try {
-            var result =
-
-            await uniffiObject.WatchForUnshieldedBalances(
-                FfiConverterTypeContractAddressBytes.INSTANCE.Lift(@address))
-            #if NET6_0_OR_GREATER
-                .WaitAsync(cts.Token)
-            #endif
-                ;
-            ret.@returnValue = FfiConverterSequenceTypeUnshieldedBalance.INSTANCE.Lower(result);
-
-            ret.@callStatus.code = UniffiCallbackResponseStatus.SUCCESS;
-            } catch (RuntimeException e) {
-                ret.@callStatus.code = UniffiCallbackResponseStatus.ERROR;
-                ret.@callStatus.error_buf = FfiConverterTypeRuntimeError.INSTANCE.Lower(e);
-            } catch (System.Exception e){
-                ret.@callStatus.code = UniffiCallbackResponseStatus.UNEXPECTED_ERROR;
-                try {
-                    ret.@callStatus.error_buf = FfiConverterString.INSTANCE.Lower(e.Message);
-                }
-                catch {
-                }
-            }
-
-            
-            var cb = Marshal.GetDelegateForFunctionPointer<_UniFFILib.UniffiForeignFutureCompleteRustBuffer>(@uniffiFutureCallback);
-            cb(@uniffiCallbackData, ret);
-        }, cts.Token);
-
-        var foreignHandle = _UniFFIAsync._foreign_futures_map.Insert(cts);
-        unsafe {
-            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).handle = foreignHandle;
-            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).free = Marshal.GetFunctionPointerForDelegate(_UniFFIAsync.UniffiForeignFutureDroppedCallbackImpl.callback);
-        }
-    }
-
-    static void UniffiFree(ulong @handle) {
-        FfiConverterTypePublicDataProviderDelegate.INSTANCE.handleMap.Remove(@handle);
-    }
-    static _UniFFILib.UniffiCallbackInterfacePublicDataProviderDelegateMethod0 _m0 = new _UniFFILib.UniffiCallbackInterfacePublicDataProviderDelegateMethod0(QueryContractState);
-    static _UniFFILib.UniffiCallbackInterfacePublicDataProviderDelegateMethod1 _m1 = new _UniFFILib.UniffiCallbackInterfacePublicDataProviderDelegateMethod1(QueryZswapAndContractState);
-    static _UniFFILib.UniffiCallbackInterfacePublicDataProviderDelegateMethod2 _m2 = new _UniFFILib.UniffiCallbackInterfacePublicDataProviderDelegateMethod2(QueryDeployContractState);
-    static _UniFFILib.UniffiCallbackInterfacePublicDataProviderDelegateMethod3 _m3 = new _UniFFILib.UniffiCallbackInterfacePublicDataProviderDelegateMethod3(QueryUnshieldedBalances);
-    static _UniFFILib.UniffiCallbackInterfacePublicDataProviderDelegateMethod4 _m4 = new _UniFFILib.UniffiCallbackInterfacePublicDataProviderDelegateMethod4(WatchForDeployTxData);
-    static _UniFFILib.UniffiCallbackInterfacePublicDataProviderDelegateMethod5 _m5 = new _UniFFILib.UniffiCallbackInterfacePublicDataProviderDelegateMethod5(WatchForTxData);
-    static _UniFFILib.UniffiCallbackInterfacePublicDataProviderDelegateMethod6 _m6 = new _UniFFILib.UniffiCallbackInterfacePublicDataProviderDelegateMethod6(WatchForContractState);
-    static _UniFFILib.UniffiCallbackInterfacePublicDataProviderDelegateMethod7 _m7 = new _UniFFILib.UniffiCallbackInterfacePublicDataProviderDelegateMethod7(WatchForUnshieldedBalances);
-    static _UniFFILib.UniffiCallbackInterfaceFree _callback_interface_free = new _UniFFILib.UniffiCallbackInterfaceFree(UniffiFree);
-
-    static int _registered = 0;
-
-    public static void Register() {
-        if (Interlocked.CompareExchange(ref _registered, 1, 0) != 0) {
-            return;
-        }
-        _UniFFILib.UniffiVTableCallbackInterfacePublicDataProviderDelegate _vtable = new _UniFFILib.UniffiVTableCallbackInterfacePublicDataProviderDelegate {
-            @queryContractState = Marshal.GetFunctionPointerForDelegate(_m0),
-            @queryZswapAndContractState = Marshal.GetFunctionPointerForDelegate(_m1),
-            @queryDeployContractState = Marshal.GetFunctionPointerForDelegate(_m2),
-            @queryUnshieldedBalances = Marshal.GetFunctionPointerForDelegate(_m3),
-            @watchForDeployTxData = Marshal.GetFunctionPointerForDelegate(_m4),
-            @watchForTxData = Marshal.GetFunctionPointerForDelegate(_m5),
-            @watchForContractState = Marshal.GetFunctionPointerForDelegate(_m6),
-            @watchForUnshieldedBalances = Marshal.GetFunctionPointerForDelegate(_m7),
-            @uniffiFree = Marshal.GetFunctionPointerForDelegate(_callback_interface_free)
-        };
-
-        // Pin vtable to ensure GC does not move the vtable across the heap
-        _UniFFILib.uniffi_moonproof_ffi_fn_init_callback_vtable_publicdataproviderdelegate(GCHandle.Alloc(_vtable, GCHandleType.Pinned).AddrOfPinnedObject());
-    }
-}
-
-
-
-
-// The ffiConverter which transforms the Callbacks in to Handles to pass to Rust.
-class FfiConverterTypePublicDataProviderDelegate: FfiConverter<PublicDataProviderDelegate, ulong> {
-    public static FfiConverterTypePublicDataProviderDelegate INSTANCE = new FfiConverterTypePublicDataProviderDelegate();
-
-    public ConcurrentHandleMap<PublicDataProviderDelegate> handleMap = new ConcurrentHandleMap<PublicDataProviderDelegate>();
-
-    public override ulong Lower(PublicDataProviderDelegate value) {
-        return handleMap.Insert(value);
-    }
-
-    public override PublicDataProviderDelegate Lift(ulong value) {
-        if (handleMap.TryGet(value, out var uniffiCallback)) {
-            return uniffiCallback;
-        } else {
-            throw new InternalException($"No callback in handlemap '{value}'");
-        }
-    }
-
-    public override PublicDataProviderDelegate Read(BigEndianStream stream) {
-        return Lift(stream.ReadULong());
-    }
-
-    public override int AllocationSize(PublicDataProviderDelegate value) {
-        return 8;
-    }
-
-    public override void Write(PublicDataProviderDelegate value, BigEndianStream stream) {
-        stream.WriteULong(Lower(value));
-    }
-}
-
-
-
-/// <summary>
-/// Host-implemented signing trait.
-///
-/// `Send + Sync` is **load-bearing** per RFC 0001 §"Schnorr nonce-reuse
-/// defense" — the proc-macro callback-interface codegen requires the
-/// bound and there is no opt-out.
-/// </summary>
-public interface SigningProvider {
-    /// <summary>
-    /// Sign `payload` and return the signature. The payload is delivered
-    /// as an opaque `SecretBytes` handle; hosts call `.expose()` to read
-    /// the bytes for the duration of the signing call only.
-    /// </summary>
-    /// <exception cref="SigningException"></exception>
-    byte[] Sign(SecretBytes @payload);
-}
-
-class UniffiCallbackInterfaceSigningProvider {
-    static void Sign(ulong @uniffiHandle,ulong @payload,IntPtr /*RustBuffer*/ @uniffiOutReturn,ref UniffiRustCallStatus _uniffi_out_err) {
-        var handle = @uniffiHandle;
-        try {
-            if (!FfiConverterTypeSigningProvider.INSTANCE.handleMap.TryGet(handle, out var uniffiObject)) {
-                throw new InternalException($"No callback in handlemap '{handle}'");
-            }
-            var result =
-            uniffiObject.Sign(
-                FfiConverterTypeSecretBytes.INSTANCE.Lift(@payload));
-            unsafe {
-                *(RustBuffer*)uniffiOutReturn = FfiConverterByteArray.INSTANCE.Lower(result);
-            }
-
-            _uniffi_out_err.code = UniffiCallbackResponseStatus.SUCCESS;
-        }
-        catch (SigningException e) {
-            _uniffi_out_err.code = UniffiCallbackResponseStatus.ERROR;
-            _uniffi_out_err.error_buf = FfiConverterTypeSigningError.INSTANCE.Lower(e);
-        }
-        catch (System.Exception e){
-            _uniffi_out_err.code = UniffiCallbackResponseStatus.UNEXPECTED_ERROR;
-            try {
-                _uniffi_out_err.error_buf = FfiConverterString.INSTANCE.Lower(e.Message);
-            }
-            catch {
-            }
-        }
-    }
-
-    static void UniffiFree(ulong @handle) {
-        FfiConverterTypeSigningProvider.INSTANCE.handleMap.Remove(@handle);
-    }
-    static _UniFFILib.UniffiCallbackInterfaceSigningProviderMethod0 _m0 = new _UniFFILib.UniffiCallbackInterfaceSigningProviderMethod0(Sign);
-    static _UniFFILib.UniffiCallbackInterfaceFree _callback_interface_free = new _UniFFILib.UniffiCallbackInterfaceFree(UniffiFree);
-
-    static int _registered = 0;
-
-    public static void Register() {
-        if (Interlocked.CompareExchange(ref _registered, 1, 0) != 0) {
-            return;
-        }
-        _UniFFILib.UniffiVTableCallbackInterfaceSigningProvider _vtable = new _UniFFILib.UniffiVTableCallbackInterfaceSigningProvider {
-            @sign = Marshal.GetFunctionPointerForDelegate(_m0),
-            @uniffiFree = Marshal.GetFunctionPointerForDelegate(_callback_interface_free)
-        };
-
-        // Pin vtable to ensure GC does not move the vtable across the heap
-        _UniFFILib.uniffi_moonproof_ffi_fn_init_callback_vtable_signingprovider(GCHandle.Alloc(_vtable, GCHandleType.Pinned).AddrOfPinnedObject());
-    }
-}
-
-
-
-
-// The ffiConverter which transforms the Callbacks in to Handles to pass to Rust.
-class FfiConverterTypeSigningProvider: FfiConverter<SigningProvider, ulong> {
-    public static FfiConverterTypeSigningProvider INSTANCE = new FfiConverterTypeSigningProvider();
-
-    public ConcurrentHandleMap<SigningProvider> handleMap = new ConcurrentHandleMap<SigningProvider>();
-
-    public override ulong Lower(SigningProvider value) {
-        return handleMap.Insert(value);
-    }
-
-    public override SigningProvider Lift(ulong value) {
-        if (handleMap.TryGet(value, out var uniffiCallback)) {
-            return uniffiCallback;
-        } else {
-            throw new InternalException($"No callback in handlemap '{value}'");
-        }
-    }
-
-    public override SigningProvider Read(BigEndianStream stream) {
-        return Lift(stream.ReadULong());
-    }
-
-    public override int AllocationSize(SigningProvider value) {
-        return 8;
-    }
-
-    public override void Write(SigningProvider value, BigEndianStream stream) {
-        stream.WriteULong(Lower(value));
-    }
-}
-
-
-
-/// <summary>
-/// Balances a proven, not-yet-sealed transaction (attaches dust /
-/// zswap fee coins) and exposes the caller's Zswap public keys. The
-/// host receives an opaque [`ProvenTx`] handle and returns an opaque
-/// [`FinalizedTx`] handle.
-/// </summary>
-public interface WalletProviderDelegate {
-    /// <exception cref="RuntimeException"></exception>
-    FinalizedTx BalanceTx(ProvenTx @proven, long? @ttlMs);
-    /// <exception cref="RuntimeException"></exception>
-    CoinPublicKey CoinPublicKey();
-    /// <exception cref="RuntimeException"></exception>
-    EncPublicKey EncryptionPublicKey();
-}
-
-class UniffiCallbackInterfaceWalletProviderDelegate {
-    static void BalanceTx(ulong @uniffiHandle,ulong @proven,RustBuffer @ttlMs,IntPtr @uniffiFutureCallback,ulong @uniffiCallbackData,IntPtr /*_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*/ @uniffiOutDroppedCallback) {
-        var handle = @uniffiHandle;
-        if (!FfiConverterTypeWalletProviderDelegate.INSTANCE.handleMap.TryGet(handle, out var uniffiObject)) {
-            throw new InternalException($"No callback in handlemap '{handle}'");
-        }
-        CancellationTokenSource cts = new CancellationTokenSource();
-
-        Task.Run(async () => {
-            var ret = new _UniFFILib.UniffiForeignFutureResultU64();
-            ret.@callStatus = new UniffiRustCallStatus();
-
-            try {
-            var result =
-
-            await uniffiObject.BalanceTx(
-                FfiConverterTypeProvenTx.INSTANCE.Lift(@proven), 
-                FfiConverterOptionalInt64.INSTANCE.Lift(@ttlMs))
-            #if NET6_0_OR_GREATER
-                .WaitAsync(cts.Token)
-            #endif
-                ;
-            ret.@returnValue = FfiConverterTypeFinalizedTx.INSTANCE.Lower(result);
-
-            ret.@callStatus.code = UniffiCallbackResponseStatus.SUCCESS;
-            } catch (RuntimeException e) {
-                ret.@callStatus.code = UniffiCallbackResponseStatus.ERROR;
-                ret.@callStatus.error_buf = FfiConverterTypeRuntimeError.INSTANCE.Lower(e);
-            } catch (System.Exception e){
-                ret.@callStatus.code = UniffiCallbackResponseStatus.UNEXPECTED_ERROR;
-                try {
-                    ret.@callStatus.error_buf = FfiConverterString.INSTANCE.Lower(e.Message);
-                }
-                catch {
-                }
-            }
-
-            
-            var cb = Marshal.GetDelegateForFunctionPointer<_UniFFILib.UniffiForeignFutureCompleteU64>(@uniffiFutureCallback);
-            cb(@uniffiCallbackData, ret);
-        }, cts.Token);
-
-        var foreignHandle = _UniFFIAsync._foreign_futures_map.Insert(cts);
-        unsafe {
-            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).handle = foreignHandle;
-            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).free = Marshal.GetFunctionPointerForDelegate(_UniFFIAsync.UniffiForeignFutureDroppedCallbackImpl.callback);
-        }
-    }
-    static void CoinPublicKey(ulong @uniffiHandle,IntPtr @uniffiFutureCallback,ulong @uniffiCallbackData,IntPtr /*_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*/ @uniffiOutDroppedCallback) {
-        var handle = @uniffiHandle;
-        if (!FfiConverterTypeWalletProviderDelegate.INSTANCE.handleMap.TryGet(handle, out var uniffiObject)) {
-            throw new InternalException($"No callback in handlemap '{handle}'");
-        }
-        CancellationTokenSource cts = new CancellationTokenSource();
-
-        Task.Run(async () => {
-            var ret = new _UniFFILib.UniffiForeignFutureResultRustBuffer();
-            ret.@callStatus = new UniffiRustCallStatus();
-
-            try {
-            var result =
-
-            await uniffiObject.CoinPublicKey()
-            #if NET6_0_OR_GREATER
-                .WaitAsync(cts.Token)
-            #endif
-                ;
-            ret.@returnValue = FfiConverterTypeCoinPublicKey.INSTANCE.Lower(result);
-
-            ret.@callStatus.code = UniffiCallbackResponseStatus.SUCCESS;
-            } catch (RuntimeException e) {
-                ret.@callStatus.code = UniffiCallbackResponseStatus.ERROR;
-                ret.@callStatus.error_buf = FfiConverterTypeRuntimeError.INSTANCE.Lower(e);
-            } catch (System.Exception e){
-                ret.@callStatus.code = UniffiCallbackResponseStatus.UNEXPECTED_ERROR;
-                try {
-                    ret.@callStatus.error_buf = FfiConverterString.INSTANCE.Lower(e.Message);
-                }
-                catch {
-                }
-            }
-
-            
-            var cb = Marshal.GetDelegateForFunctionPointer<_UniFFILib.UniffiForeignFutureCompleteRustBuffer>(@uniffiFutureCallback);
-            cb(@uniffiCallbackData, ret);
-        }, cts.Token);
-
-        var foreignHandle = _UniFFIAsync._foreign_futures_map.Insert(cts);
-        unsafe {
-            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).handle = foreignHandle;
-            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).free = Marshal.GetFunctionPointerForDelegate(_UniFFIAsync.UniffiForeignFutureDroppedCallbackImpl.callback);
-        }
-    }
-    static void EncryptionPublicKey(ulong @uniffiHandle,IntPtr @uniffiFutureCallback,ulong @uniffiCallbackData,IntPtr /*_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*/ @uniffiOutDroppedCallback) {
-        var handle = @uniffiHandle;
-        if (!FfiConverterTypeWalletProviderDelegate.INSTANCE.handleMap.TryGet(handle, out var uniffiObject)) {
-            throw new InternalException($"No callback in handlemap '{handle}'");
-        }
-        CancellationTokenSource cts = new CancellationTokenSource();
-
-        Task.Run(async () => {
-            var ret = new _UniFFILib.UniffiForeignFutureResultRustBuffer();
-            ret.@callStatus = new UniffiRustCallStatus();
-
-            try {
-            var result =
-
-            await uniffiObject.EncryptionPublicKey()
-            #if NET6_0_OR_GREATER
-                .WaitAsync(cts.Token)
-            #endif
-                ;
-            ret.@returnValue = FfiConverterTypeEncPublicKey.INSTANCE.Lower(result);
-
-            ret.@callStatus.code = UniffiCallbackResponseStatus.SUCCESS;
-            } catch (RuntimeException e) {
-                ret.@callStatus.code = UniffiCallbackResponseStatus.ERROR;
-                ret.@callStatus.error_buf = FfiConverterTypeRuntimeError.INSTANCE.Lower(e);
-            } catch (System.Exception e){
-                ret.@callStatus.code = UniffiCallbackResponseStatus.UNEXPECTED_ERROR;
-                try {
-                    ret.@callStatus.error_buf = FfiConverterString.INSTANCE.Lower(e.Message);
-                }
-                catch {
-                }
-            }
-
-            
-            var cb = Marshal.GetDelegateForFunctionPointer<_UniFFILib.UniffiForeignFutureCompleteRustBuffer>(@uniffiFutureCallback);
-            cb(@uniffiCallbackData, ret);
-        }, cts.Token);
-
-        var foreignHandle = _UniFFIAsync._foreign_futures_map.Insert(cts);
-        unsafe {
-            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).handle = foreignHandle;
-            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).free = Marshal.GetFunctionPointerForDelegate(_UniFFIAsync.UniffiForeignFutureDroppedCallbackImpl.callback);
-        }
-    }
-
-    static void UniffiFree(ulong @handle) {
-        FfiConverterTypeWalletProviderDelegate.INSTANCE.handleMap.Remove(@handle);
-    }
-    static _UniFFILib.UniffiCallbackInterfaceWalletProviderDelegateMethod0 _m0 = new _UniFFILib.UniffiCallbackInterfaceWalletProviderDelegateMethod0(BalanceTx);
-    static _UniFFILib.UniffiCallbackInterfaceWalletProviderDelegateMethod1 _m1 = new _UniFFILib.UniffiCallbackInterfaceWalletProviderDelegateMethod1(CoinPublicKey);
-    static _UniFFILib.UniffiCallbackInterfaceWalletProviderDelegateMethod2 _m2 = new _UniFFILib.UniffiCallbackInterfaceWalletProviderDelegateMethod2(EncryptionPublicKey);
-    static _UniFFILib.UniffiCallbackInterfaceFree _callback_interface_free = new _UniFFILib.UniffiCallbackInterfaceFree(UniffiFree);
-
-    static int _registered = 0;
-
-    public static void Register() {
-        if (Interlocked.CompareExchange(ref _registered, 1, 0) != 0) {
-            return;
-        }
-        _UniFFILib.UniffiVTableCallbackInterfaceWalletProviderDelegate _vtable = new _UniFFILib.UniffiVTableCallbackInterfaceWalletProviderDelegate {
-            @balanceTx = Marshal.GetFunctionPointerForDelegate(_m0),
-            @coinPublicKey = Marshal.GetFunctionPointerForDelegate(_m1),
-            @encryptionPublicKey = Marshal.GetFunctionPointerForDelegate(_m2),
-            @uniffiFree = Marshal.GetFunctionPointerForDelegate(_callback_interface_free)
-        };
-
-        // Pin vtable to ensure GC does not move the vtable across the heap
-        _UniFFILib.uniffi_moonproof_ffi_fn_init_callback_vtable_walletproviderdelegate(GCHandle.Alloc(_vtable, GCHandleType.Pinned).AddrOfPinnedObject());
-    }
-}
-
-
-
-
-// The ffiConverter which transforms the Callbacks in to Handles to pass to Rust.
-class FfiConverterTypeWalletProviderDelegate: FfiConverter<WalletProviderDelegate, ulong> {
-    public static FfiConverterTypeWalletProviderDelegate INSTANCE = new FfiConverterTypeWalletProviderDelegate();
-
-    public ConcurrentHandleMap<WalletProviderDelegate> handleMap = new ConcurrentHandleMap<WalletProviderDelegate>();
-
-    public override ulong Lower(WalletProviderDelegate value) {
-        return handleMap.Insert(value);
-    }
-
-    public override WalletProviderDelegate Lift(ulong value) {
-        if (handleMap.TryGet(value, out var uniffiCallback)) {
-            return uniffiCallback;
-        } else {
-            throw new InternalException($"No callback in handlemap '{value}'");
-        }
-    }
-
-    public override WalletProviderDelegate Read(BigEndianStream stream) {
-        return Lift(stream.ReadULong());
-    }
-
-    public override int AllocationSize(WalletProviderDelegate value) {
-        return 8;
-    }
-
-    public override void Write(WalletProviderDelegate value, BigEndianStream stream) {
-        stream.WriteULong(Lower(value));
-    }
-}
-
-
-
-/// <summary>
-/// Retrieves the ZK artifacts (`zkir`, prover key, verifier key) for
-/// a given circuit id. Hosts implement against any storage they
-/// like (filesystem, embedded resources, HTTP, etc.).
-/// </summary>
-public interface ZkConfigProviderDelegate {
-    /// <exception cref="RuntimeException"></exception>
-    Zkir GetZkir(CircuitId @circuitId);
-    /// <exception cref="RuntimeException"></exception>
-    ProverKey GetProverKey(CircuitId @circuitId);
-    /// <exception cref="RuntimeException"></exception>
-    VerifierKey GetVerifierKey(CircuitId @circuitId);
-    /// <exception cref="RuntimeException"></exception>
-    ZkConfig Get(CircuitId @circuitId);
-}
-
-class UniffiCallbackInterfaceZkConfigProviderDelegate {
-    static void GetZkir(ulong @uniffiHandle,RustBuffer @circuitId,IntPtr @uniffiFutureCallback,ulong @uniffiCallbackData,IntPtr /*_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*/ @uniffiOutDroppedCallback) {
-        var handle = @uniffiHandle;
-        if (!FfiConverterTypeZkConfigProviderDelegate.INSTANCE.handleMap.TryGet(handle, out var uniffiObject)) {
-            throw new InternalException($"No callback in handlemap '{handle}'");
-        }
-        CancellationTokenSource cts = new CancellationTokenSource();
-
-        Task.Run(async () => {
-            var ret = new _UniFFILib.UniffiForeignFutureResultRustBuffer();
-            ret.@callStatus = new UniffiRustCallStatus();
-
-            try {
-            var result =
-
-            await uniffiObject.GetZkir(
-                FfiConverterTypeCircuitId.INSTANCE.Lift(@circuitId))
-            #if NET6_0_OR_GREATER
-                .WaitAsync(cts.Token)
-            #endif
-                ;
-            ret.@returnValue = FfiConverterTypeZkir.INSTANCE.Lower(result);
-
-            ret.@callStatus.code = UniffiCallbackResponseStatus.SUCCESS;
-            } catch (RuntimeException e) {
-                ret.@callStatus.code = UniffiCallbackResponseStatus.ERROR;
-                ret.@callStatus.error_buf = FfiConverterTypeRuntimeError.INSTANCE.Lower(e);
-            } catch (System.Exception e){
-                ret.@callStatus.code = UniffiCallbackResponseStatus.UNEXPECTED_ERROR;
-                try {
-                    ret.@callStatus.error_buf = FfiConverterString.INSTANCE.Lower(e.Message);
-                }
-                catch {
-                }
-            }
-
-            
-            var cb = Marshal.GetDelegateForFunctionPointer<_UniFFILib.UniffiForeignFutureCompleteRustBuffer>(@uniffiFutureCallback);
-            cb(@uniffiCallbackData, ret);
-        }, cts.Token);
-
-        var foreignHandle = _UniFFIAsync._foreign_futures_map.Insert(cts);
-        unsafe {
-            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).handle = foreignHandle;
-            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).free = Marshal.GetFunctionPointerForDelegate(_UniFFIAsync.UniffiForeignFutureDroppedCallbackImpl.callback);
-        }
-    }
-    static void GetProverKey(ulong @uniffiHandle,RustBuffer @circuitId,IntPtr @uniffiFutureCallback,ulong @uniffiCallbackData,IntPtr /*_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*/ @uniffiOutDroppedCallback) {
-        var handle = @uniffiHandle;
-        if (!FfiConverterTypeZkConfigProviderDelegate.INSTANCE.handleMap.TryGet(handle, out var uniffiObject)) {
-            throw new InternalException($"No callback in handlemap '{handle}'");
-        }
-        CancellationTokenSource cts = new CancellationTokenSource();
-
-        Task.Run(async () => {
-            var ret = new _UniFFILib.UniffiForeignFutureResultRustBuffer();
-            ret.@callStatus = new UniffiRustCallStatus();
-
-            try {
-            var result =
-
-            await uniffiObject.GetProverKey(
-                FfiConverterTypeCircuitId.INSTANCE.Lift(@circuitId))
-            #if NET6_0_OR_GREATER
-                .WaitAsync(cts.Token)
-            #endif
-                ;
-            ret.@returnValue = FfiConverterTypeProverKey.INSTANCE.Lower(result);
-
-            ret.@callStatus.code = UniffiCallbackResponseStatus.SUCCESS;
-            } catch (RuntimeException e) {
-                ret.@callStatus.code = UniffiCallbackResponseStatus.ERROR;
-                ret.@callStatus.error_buf = FfiConverterTypeRuntimeError.INSTANCE.Lower(e);
-            } catch (System.Exception e){
-                ret.@callStatus.code = UniffiCallbackResponseStatus.UNEXPECTED_ERROR;
-                try {
-                    ret.@callStatus.error_buf = FfiConverterString.INSTANCE.Lower(e.Message);
-                }
-                catch {
-                }
-            }
-
-            
-            var cb = Marshal.GetDelegateForFunctionPointer<_UniFFILib.UniffiForeignFutureCompleteRustBuffer>(@uniffiFutureCallback);
-            cb(@uniffiCallbackData, ret);
-        }, cts.Token);
-
-        var foreignHandle = _UniFFIAsync._foreign_futures_map.Insert(cts);
-        unsafe {
-            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).handle = foreignHandle;
-            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).free = Marshal.GetFunctionPointerForDelegate(_UniFFIAsync.UniffiForeignFutureDroppedCallbackImpl.callback);
-        }
-    }
-    static void GetVerifierKey(ulong @uniffiHandle,RustBuffer @circuitId,IntPtr @uniffiFutureCallback,ulong @uniffiCallbackData,IntPtr /*_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*/ @uniffiOutDroppedCallback) {
-        var handle = @uniffiHandle;
-        if (!FfiConverterTypeZkConfigProviderDelegate.INSTANCE.handleMap.TryGet(handle, out var uniffiObject)) {
-            throw new InternalException($"No callback in handlemap '{handle}'");
-        }
-        CancellationTokenSource cts = new CancellationTokenSource();
-
-        Task.Run(async () => {
-            var ret = new _UniFFILib.UniffiForeignFutureResultRustBuffer();
-            ret.@callStatus = new UniffiRustCallStatus();
-
-            try {
-            var result =
-
-            await uniffiObject.GetVerifierKey(
-                FfiConverterTypeCircuitId.INSTANCE.Lift(@circuitId))
-            #if NET6_0_OR_GREATER
-                .WaitAsync(cts.Token)
-            #endif
-                ;
-            ret.@returnValue = FfiConverterTypeVerifierKey.INSTANCE.Lower(result);
-
-            ret.@callStatus.code = UniffiCallbackResponseStatus.SUCCESS;
-            } catch (RuntimeException e) {
-                ret.@callStatus.code = UniffiCallbackResponseStatus.ERROR;
-                ret.@callStatus.error_buf = FfiConverterTypeRuntimeError.INSTANCE.Lower(e);
-            } catch (System.Exception e){
-                ret.@callStatus.code = UniffiCallbackResponseStatus.UNEXPECTED_ERROR;
-                try {
-                    ret.@callStatus.error_buf = FfiConverterString.INSTANCE.Lower(e.Message);
-                }
-                catch {
-                }
-            }
-
-            
-            var cb = Marshal.GetDelegateForFunctionPointer<_UniFFILib.UniffiForeignFutureCompleteRustBuffer>(@uniffiFutureCallback);
-            cb(@uniffiCallbackData, ret);
-        }, cts.Token);
-
-        var foreignHandle = _UniFFIAsync._foreign_futures_map.Insert(cts);
-        unsafe {
-            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).handle = foreignHandle;
-            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).free = Marshal.GetFunctionPointerForDelegate(_UniFFIAsync.UniffiForeignFutureDroppedCallbackImpl.callback);
-        }
-    }
-    static void Get(ulong @uniffiHandle,RustBuffer @circuitId,IntPtr @uniffiFutureCallback,ulong @uniffiCallbackData,IntPtr /*_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*/ @uniffiOutDroppedCallback) {
-        var handle = @uniffiHandle;
-        if (!FfiConverterTypeZkConfigProviderDelegate.INSTANCE.handleMap.TryGet(handle, out var uniffiObject)) {
-            throw new InternalException($"No callback in handlemap '{handle}'");
-        }
-        CancellationTokenSource cts = new CancellationTokenSource();
-
-        Task.Run(async () => {
-            var ret = new _UniFFILib.UniffiForeignFutureResultRustBuffer();
-            ret.@callStatus = new UniffiRustCallStatus();
-
-            try {
-            var result =
-
-            await uniffiObject.Get(
-                FfiConverterTypeCircuitId.INSTANCE.Lift(@circuitId))
-            #if NET6_0_OR_GREATER
-                .WaitAsync(cts.Token)
-            #endif
-                ;
-            ret.@returnValue = FfiConverterTypeZkConfig.INSTANCE.Lower(result);
-
-            ret.@callStatus.code = UniffiCallbackResponseStatus.SUCCESS;
-            } catch (RuntimeException e) {
-                ret.@callStatus.code = UniffiCallbackResponseStatus.ERROR;
-                ret.@callStatus.error_buf = FfiConverterTypeRuntimeError.INSTANCE.Lower(e);
-            } catch (System.Exception e){
-                ret.@callStatus.code = UniffiCallbackResponseStatus.UNEXPECTED_ERROR;
-                try {
-                    ret.@callStatus.error_buf = FfiConverterString.INSTANCE.Lower(e.Message);
-                }
-                catch {
-                }
-            }
-
-            
-            var cb = Marshal.GetDelegateForFunctionPointer<_UniFFILib.UniffiForeignFutureCompleteRustBuffer>(@uniffiFutureCallback);
-            cb(@uniffiCallbackData, ret);
-        }, cts.Token);
-
-        var foreignHandle = _UniFFIAsync._foreign_futures_map.Insert(cts);
-        unsafe {
-            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).handle = foreignHandle;
-            (*(_UniFFILib.UniffiForeignFutureDroppedCallbackStruct*)@uniffiOutDroppedCallback).free = Marshal.GetFunctionPointerForDelegate(_UniFFIAsync.UniffiForeignFutureDroppedCallbackImpl.callback);
-        }
-    }
-
-    static void UniffiFree(ulong @handle) {
-        FfiConverterTypeZkConfigProviderDelegate.INSTANCE.handleMap.Remove(@handle);
-    }
-    static _UniFFILib.UniffiCallbackInterfaceZkConfigProviderDelegateMethod0 _m0 = new _UniFFILib.UniffiCallbackInterfaceZkConfigProviderDelegateMethod0(GetZkir);
-    static _UniFFILib.UniffiCallbackInterfaceZkConfigProviderDelegateMethod1 _m1 = new _UniFFILib.UniffiCallbackInterfaceZkConfigProviderDelegateMethod1(GetProverKey);
-    static _UniFFILib.UniffiCallbackInterfaceZkConfigProviderDelegateMethod2 _m2 = new _UniFFILib.UniffiCallbackInterfaceZkConfigProviderDelegateMethod2(GetVerifierKey);
-    static _UniFFILib.UniffiCallbackInterfaceZkConfigProviderDelegateMethod3 _m3 = new _UniFFILib.UniffiCallbackInterfaceZkConfigProviderDelegateMethod3(Get);
-    static _UniFFILib.UniffiCallbackInterfaceFree _callback_interface_free = new _UniFFILib.UniffiCallbackInterfaceFree(UniffiFree);
-
-    static int _registered = 0;
-
-    public static void Register() {
-        if (Interlocked.CompareExchange(ref _registered, 1, 0) != 0) {
-            return;
-        }
-        _UniFFILib.UniffiVTableCallbackInterfaceZkConfigProviderDelegate _vtable = new _UniFFILib.UniffiVTableCallbackInterfaceZkConfigProviderDelegate {
-            @getZkir = Marshal.GetFunctionPointerForDelegate(_m0),
-            @getProverKey = Marshal.GetFunctionPointerForDelegate(_m1),
-            @getVerifierKey = Marshal.GetFunctionPointerForDelegate(_m2),
-            @get = Marshal.GetFunctionPointerForDelegate(_m3),
-            @uniffiFree = Marshal.GetFunctionPointerForDelegate(_callback_interface_free)
-        };
-
-        // Pin vtable to ensure GC does not move the vtable across the heap
-        _UniFFILib.uniffi_moonproof_ffi_fn_init_callback_vtable_zkconfigproviderdelegate(GCHandle.Alloc(_vtable, GCHandleType.Pinned).AddrOfPinnedObject());
-    }
-}
-
-
-
-
-// The ffiConverter which transforms the Callbacks in to Handles to pass to Rust.
-class FfiConverterTypeZkConfigProviderDelegate: FfiConverter<ZkConfigProviderDelegate, ulong> {
-    public static FfiConverterTypeZkConfigProviderDelegate INSTANCE = new FfiConverterTypeZkConfigProviderDelegate();
-
-    public ConcurrentHandleMap<ZkConfigProviderDelegate> handleMap = new ConcurrentHandleMap<ZkConfigProviderDelegate>();
-
-    public override ulong Lower(ZkConfigProviderDelegate value) {
-        return handleMap.Insert(value);
-    }
-
-    public override ZkConfigProviderDelegate Lift(ulong value) {
-        if (handleMap.TryGet(value, out var uniffiCallback)) {
-            return uniffiCallback;
-        } else {
-            throw new InternalException($"No callback in handlemap '{value}'");
-        }
-    }
-
-    public override ZkConfigProviderDelegate Read(BigEndianStream stream) {
-        return Lift(stream.ReadULong());
-    }
-
-    public override int AllocationSize(ZkConfigProviderDelegate value) {
-        return 8;
-    }
-
-    public override void Write(ZkConfigProviderDelegate value, BigEndianStream stream) {
-        stream.WriteULong(Lower(value));
     }
 }
 
@@ -49313,6 +51905,18 @@ public static class MoonproofMethods {
         return FfiConverterOptionalTypeUnshieldedUtxo.INSTANCE.Lift(
     _UniffiHelpers.RustCallWithError(FfiConverterTypeWalletError.INSTANCE, (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_moonproof_ffi_fn_func_unshielded_synthesize_claim_rewards_utxo(FfiConverterByteArray.INSTANCE.Lower(@txBytes), FfiConverterByteArray.INSTANCE.Lower(@targetOwner), ref _status)
+));
+    }
+
+
+    /// <summary>
+    /// A [`Witnesses`] dispatcher that errors on any witness call — the
+    /// right choice for contracts that declare no witnesses.
+    /// </summary>
+    public static Witnesses RejectingWitnesses() {
+        return FfiConverterTypeWitnesses.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_moonproof_ffi_fn_func_rejecting_witnesses( ref _status)
 ));
     }
 

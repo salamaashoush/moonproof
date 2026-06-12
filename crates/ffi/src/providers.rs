@@ -515,7 +515,7 @@ impl ZSwapAndContractState {
 /// Retrieves the ZK artifacts (`zkir`, prover key, verifier key) for
 /// a given circuit id. Hosts implement against any storage they
 /// like (filesystem, embedded resources, HTTP, etc.).
-#[uniffi::export(callback_interface, async_runtime = "tokio")]
+#[uniffi::export(with_foreign)]
 #[async_trait]
 pub trait ZkConfigProviderDelegate: Send + Sync {
     async fn get_zkir(&self, circuit_id: CircuitId) -> Result<Zkir, RuntimeError>;
@@ -525,11 +525,11 @@ pub trait ZkConfigProviderDelegate: Send + Sync {
 }
 
 pub(crate) struct ZkConfigProviderAdapter {
-    inner: Box<dyn ZkConfigProviderDelegate>,
+    inner: std::sync::Arc<dyn ZkConfigProviderDelegate>,
 }
 
 impl ZkConfigProviderAdapter {
-    pub(crate) fn new(inner: Box<dyn ZkConfigProviderDelegate>) -> Self {
+    pub(crate) fn new(inner: std::sync::Arc<dyn ZkConfigProviderDelegate>) -> Self {
         Self { inner }
     }
 }
@@ -579,7 +579,7 @@ impl moonproof_contracts::providers::ZkConfigProvider for ZkConfigProviderAdapte
 /// Computes ZK proofs for an unproven transaction. The host receives an
 /// opaque [`UnprovenTx`] handle (call `to_bytes()` to inspect the wire
 /// form) and returns an opaque [`ProvenTx`] handle.
-#[uniffi::export(callback_interface, async_runtime = "tokio")]
+#[uniffi::export(with_foreign)]
 #[async_trait]
 pub trait ProofProviderDelegate: Send + Sync {
     async fn prove_tx(
@@ -590,11 +590,11 @@ pub trait ProofProviderDelegate: Send + Sync {
 }
 
 pub(crate) struct ProofProviderAdapter {
-    inner: Box<dyn ProofProviderDelegate>,
+    inner: std::sync::Arc<dyn ProofProviderDelegate>,
 }
 
 impl ProofProviderAdapter {
-    pub(crate) fn new(inner: Box<dyn ProofProviderDelegate>) -> Self {
+    pub(crate) fn new(inner: std::sync::Arc<dyn ProofProviderDelegate>) -> Self {
         Self { inner }
     }
 }
@@ -624,7 +624,7 @@ impl moonproof_contracts::providers::ProofProvider for ProofProviderAdapter {
 /// receives an opaque [`FinalizedTx`] handle (call `to_bytes()` to
 /// inspect the wire form) and returns the chain-assigned
 /// [`TransactionId`].
-#[uniffi::export(callback_interface, async_runtime = "tokio")]
+#[uniffi::export(with_foreign)]
 #[async_trait]
 pub trait MidnightProviderDelegate: Send + Sync {
     async fn submit_tx(
@@ -634,11 +634,11 @@ pub trait MidnightProviderDelegate: Send + Sync {
 }
 
 pub(crate) struct MidnightProviderAdapter {
-    inner: Box<dyn MidnightProviderDelegate>,
+    inner: std::sync::Arc<dyn MidnightProviderDelegate>,
 }
 
 impl MidnightProviderAdapter {
-    pub(crate) fn new(inner: Box<dyn MidnightProviderDelegate>) -> Self {
+    pub(crate) fn new(inner: std::sync::Arc<dyn MidnightProviderDelegate>) -> Self {
         Self { inner }
     }
 }
@@ -666,7 +666,7 @@ impl moonproof_contracts::providers::MidnightProvider for MidnightProviderAdapte
 /// zswap fee coins) and exposes the caller's Zswap public keys. The
 /// host receives an opaque [`ProvenTx`] handle and returns an opaque
 /// [`FinalizedTx`] handle.
-#[uniffi::export(callback_interface, async_runtime = "tokio")]
+#[uniffi::export(with_foreign)]
 #[async_trait]
 pub trait WalletProviderDelegate: Send + Sync {
     async fn balance_tx(
@@ -680,7 +680,7 @@ pub trait WalletProviderDelegate: Send + Sync {
 }
 
 pub(crate) struct WalletProviderAdapter {
-    inner: Box<dyn WalletProviderDelegate>,
+    inner: std::sync::Arc<dyn WalletProviderDelegate>,
     /// Cached coin / encryption keys — the runtime interface exposes them
     /// as synchronous getters but UniFFI callback interfaces only
     /// permit `async fn`. The bundle constructor primes the cache once
@@ -692,7 +692,7 @@ pub(crate) struct WalletProviderAdapter {
 
 impl WalletProviderAdapter {
     pub(crate) fn new(
-        inner: Box<dyn WalletProviderDelegate>,
+        inner: std::sync::Arc<dyn WalletProviderDelegate>,
         coin_pk: RustCoinPublicKey,
         enc_pk: RustEncPublicKey,
     ) -> Self {
@@ -734,7 +734,7 @@ impl moonproof_contracts::providers::WalletProvider for WalletProviderAdapter {
 
 /// Manages per-`PrivateStateId` state blobs and per-contract-address
 /// signing keys. Mirrors TS `PrivateStateProviderDelegate`.
-#[uniffi::export(callback_interface, async_runtime = "tokio")]
+#[uniffi::export(with_foreign)]
 #[async_trait]
 pub trait PrivateStateProviderDelegate: Send + Sync {
     async fn set_contract_address(&self, address: ContractAddressBytes)
@@ -778,11 +778,11 @@ pub trait PrivateStateProviderDelegate: Send + Sync {
 }
 
 pub(crate) struct PrivateStateProviderAdapter {
-    inner: Box<dyn PrivateStateProviderDelegate>,
+    inner: std::sync::Arc<dyn PrivateStateProviderDelegate>,
 }
 
 impl PrivateStateProviderAdapter {
-    pub(crate) fn new(inner: Box<dyn PrivateStateProviderDelegate>) -> Self {
+    pub(crate) fn new(inner: std::sync::Arc<dyn PrivateStateProviderDelegate>) -> Self {
         Self { inner }
     }
 }
@@ -927,7 +927,7 @@ impl moonproof_contracts::providers::PrivateStateProvider for PrivateStateProvid
 /// don't need a custom impl can use the built-in
 /// [`crate::indexer::IndexerClient`] wrapped via
 /// [`indexer_public_data_provider`].
-#[uniffi::export(callback_interface, async_runtime = "tokio")]
+#[uniffi::export(with_foreign)]
 #[async_trait]
 pub trait PublicDataProviderDelegate: Send + Sync {
     async fn query_contract_state(
@@ -975,11 +975,11 @@ pub trait PublicDataProviderDelegate: Send + Sync {
 }
 
 pub(crate) struct PublicDataProviderAdapter {
-    inner: Box<dyn PublicDataProviderDelegate>,
+    inner: std::sync::Arc<dyn PublicDataProviderDelegate>,
 }
 
 impl PublicDataProviderAdapter {
-    pub(crate) fn new(inner: Box<dyn PublicDataProviderDelegate>) -> Self {
+    pub(crate) fn new(inner: std::sync::Arc<dyn PublicDataProviderDelegate>) -> Self {
         Self { inner }
     }
 }
@@ -1265,7 +1265,7 @@ impl ProofProvider {
     /// server, dApp connector, custom). Builder accepts the result via
     /// [`crate::builtin_providers::ContractProvidersBuilder::with_proof`].
     #[uniffi::constructor]
-    pub fn from_delegate(delegate: Box<dyn ProofProviderDelegate>) -> Arc<Self> {
+    pub fn from_delegate(delegate: std::sync::Arc<dyn ProofProviderDelegate>) -> Arc<Self> {
         Arc::new(Self {
             inner: Arc::new(ProofProviderAdapter::new(delegate)),
         })
@@ -1312,7 +1312,7 @@ impl WalletProvider {
     /// values cached.
     #[uniffi::constructor]
     pub async fn from_delegate(
-        delegate: Box<dyn WalletProviderDelegate>,
+        delegate: std::sync::Arc<dyn WalletProviderDelegate>,
     ) -> Result<Arc<Self>, RuntimeError> {
         let coin_pk_ffi = delegate.coin_public_key().await?;
         let enc_pk_ffi = delegate.encryption_public_key().await?;
@@ -1370,7 +1370,7 @@ pub struct MidnightProvider {
 impl MidnightProvider {
     /// Wrap a host-implemented [`MidnightProviderDelegate`].
     #[uniffi::constructor]
-    pub fn from_delegate(delegate: Box<dyn MidnightProviderDelegate>) -> Arc<Self> {
+    pub fn from_delegate(delegate: std::sync::Arc<dyn MidnightProviderDelegate>) -> Arc<Self> {
         Arc::new(Self {
             inner: Arc::new(MidnightProviderAdapter::new(delegate)),
         })
@@ -1414,7 +1414,7 @@ pub struct PublicDataProvider {
 impl PublicDataProvider {
     /// Wrap a host-implemented [`PublicDataProviderDelegate`].
     #[uniffi::constructor]
-    pub fn from_delegate(delegate: Box<dyn PublicDataProviderDelegate>) -> Arc<Self> {
+    pub fn from_delegate(delegate: std::sync::Arc<dyn PublicDataProviderDelegate>) -> Arc<Self> {
         Arc::new(Self {
             inner: Arc::new(PublicDataProviderAdapter::new(delegate)),
         })
@@ -1463,7 +1463,7 @@ pub struct PrivateStateProvider {
 impl PrivateStateProvider {
     /// Wrap a host-implemented [`PrivateStateProviderDelegate`].
     #[uniffi::constructor]
-    pub fn from_delegate(delegate: Box<dyn PrivateStateProviderDelegate>) -> Arc<Self> {
+    pub fn from_delegate(delegate: std::sync::Arc<dyn PrivateStateProviderDelegate>) -> Arc<Self> {
         Arc::new(Self {
             inner: Arc::new(PrivateStateProviderAdapter::new(delegate)),
         })
@@ -1492,7 +1492,7 @@ pub struct ZkConfigProvider {
 impl ZkConfigProvider {
     /// Wrap a host-implemented [`ZkConfigProviderDelegate`].
     #[uniffi::constructor]
-    pub fn from_delegate(delegate: Box<dyn ZkConfigProviderDelegate>) -> Arc<Self> {
+    pub fn from_delegate(delegate: std::sync::Arc<dyn ZkConfigProviderDelegate>) -> Arc<Self> {
         Arc::new(Self {
             inner: Arc::new(ZkConfigProviderAdapter::new(delegate)),
             root: None,
@@ -1530,7 +1530,7 @@ impl LoggerProvider {
     /// Wrap a host-implemented [`crate::types::LoggerProviderDelegate`].
     #[uniffi::constructor]
     pub fn from_delegate(
-        delegate: Box<dyn crate::types::LoggerProviderDelegate>,
+        delegate: std::sync::Arc<dyn crate::types::LoggerProviderDelegate>,
     ) -> Arc<Self> {
         Arc::new(Self {
             inner: Arc::new(crate::types::LoggerProviderAdapter::new(delegate)),

@@ -176,13 +176,6 @@ EOF
 # gem is self-contained without LD_LIBRARY_PATH.
 # ---------------------------------------------------------------------------
 gen_ruby() {
-  # BLOCKED upstream: UniFFI 0.31's Ruby bindgen panics on
-  # `callback_interface` traits ("No support for coercing callback
-  # interfaces yet" — mozilla/uniffi-rs#3010). The merged moonproof
-  # module carries SigningProvider + provider delegate callbacks, so
-  # Ruby is gated until upstream lands callback-interface support.
-  echo "==> [ruby] skip: uniffi Ruby bindgen lacks callback-interface support (uniffi-rs#3010)"
-  return 0
   local out="$REPO_ROOT/bindings/ffi/ruby"
   local lib_dst="$out/lib/moonproof"
   echo "==> [ruby] generating bindings"

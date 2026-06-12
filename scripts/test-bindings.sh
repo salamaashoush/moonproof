@@ -12,7 +12,8 @@
 #   Go       ✓ (Phase D, NordSecurity bindgen)
 #   C#       ◐ binding generated, runtime BLOCKED on uniffi-bindgen-cs
 #               catching up to UniFFI 0.31 — exits 0 with diagnostic
-#   Ruby     ✗ (Phase F) UDL upstream gap on callback interfaces
+#   Ruby     ◐ contract scenarios run; foreign callback traits still
+#               blocked upstream (uniffi-rs#3010), reported as skips
 
 set -euo pipefail
 
@@ -75,6 +76,13 @@ run_step "go: smoke + concurrent signing (RFC mandate)" \
   "$REPO_ROOT/tests/bindings/go/run.sh"
 run_step "go: cross-binding contract" \
   "$REPO_ROOT/tests/contract/go/run.sh"
+
+# -----------------------------------------------------------------------------
+# Ruby — contract scenarios via the with_foreign surface. Foreign
+# callback traits (SigningProvider) skip until uniffi-rs#3010 lands.
+# -----------------------------------------------------------------------------
+run_step "ruby: cross-binding contract" \
+  "$REPO_ROOT/tests/contract/ruby/run.sh"
 
 # -----------------------------------------------------------------------------
 # .NET — runtime currently blocked on bindgen catching up to UniFFI 0.31.

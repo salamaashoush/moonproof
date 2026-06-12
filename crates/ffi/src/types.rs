@@ -496,7 +496,7 @@ impl From<LogLevel> for moonproof_contracts::providers::logger::LogLevel {
 /// bundle. Hosts implement this trait in their host language;
 /// moonproof's runtime calls it from the deploy / call / submit
 /// flows.
-#[uniffi::export(callback_interface)]
+#[uniffi::export(with_foreign)]
 pub trait LoggerProviderDelegate: Send + Sync {
     fn log(&self, level: LogLevel, message: String);
 }
@@ -506,7 +506,7 @@ pub trait LoggerProviderDelegate: Send + Sync {
 /// by the [`crate::runtime_providers::ContractProviders`] bundle to
 /// thread a host-supplied logger through the runtime's pipeline.
 pub struct LoggerProviderAdapter {
-    inner: Box<dyn LoggerProviderDelegate>,
+    inner: std::sync::Arc<dyn LoggerProviderDelegate>,
 }
 
 impl std::fmt::Debug for LoggerProviderAdapter {
@@ -523,7 +523,7 @@ impl moonproof_contracts::providers::logger::LoggerProvider for LoggerProviderAd
 }
 
 impl LoggerProviderAdapter {
-    pub fn new(inner: Box<dyn LoggerProviderDelegate>) -> Self {
+    pub fn new(inner: std::sync::Arc<dyn LoggerProviderDelegate>) -> Self {
         Self { inner }
     }
 }

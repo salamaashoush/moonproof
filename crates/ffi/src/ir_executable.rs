@@ -226,6 +226,40 @@ impl IrExecutable {
         let res = inner.execute_circuit(&circuit_name, rt_ctx, args_value).await?;
         ser_execute_circuit_result(res)
     }
+
+    /// Synchronous [`Self::initialize`]. For hosts whose bindgen has
+    /// no async support yet (Ruby) — blocks the calling thread on the
+    /// same execution path.
+    pub fn initialize_blocking(
+        &self,
+        ctx: ConstructorContextRecord,
+        args: RuntimeValue,
+    ) -> Result<InitializeResultRecord, RuntimeError> {
+        blocking_runtime().block_on(self.initialize(ctx, args))
+    }
+
+    /// Synchronous [`Self::execute_circuit`]. For hosts whose bindgen
+    /// has no async support yet (Ruby).
+    pub fn execute_circuit_blocking(
+        &self,
+        circuit_name: String,
+        ctx: CircuitCallContextRecord,
+        contract_state_bytes: Vec<u8>,
+        args: RuntimeValue,
+    ) -> Result<ExecuteCircuitResultRecord, RuntimeError> {
+        blocking_runtime().block_on(self.execute_circuit(circuit_name, ctx, contract_state_bytes, args))
+    }
+}
+
+fn blocking_runtime() -> &'static tokio::runtime::Runtime {
+    use std::sync::OnceLock;
+    static RT: OnceLock<tokio::runtime::Runtime> = OnceLock::new();
+    RT.get_or_init(|| {
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("blocking runtime")
+    })
 }
 
 /// Attach per-circuit verifier keys before exposing the executable to
