@@ -68,6 +68,9 @@ class _LockViewState extends ConsumerState<LockView> {
       _busy = true;
       _error = null;
     });
+    // The password is captured in the parameter — drop it from the
+    // text field immediately so it doesn't linger in the controller.
+    _password.clear();
     try {
       // Verify password against the on-disk keystore first — fast
       // failure path that doesn't trigger a full session re-open.

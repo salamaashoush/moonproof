@@ -306,6 +306,44 @@ class WalletSyncErrorNotifier extends Notifier<String?> {
   }
 }
 
+/// One-time informational notices pushed by the Rust sync loop
+/// (`kind == 'notice'`), e.g. "the on-disk activity database was
+/// unreadable and was set aside". Sticky until dismissed — the Rust
+/// side emits each notice exactly once, so the provider must hold it
+/// until the user has seen it.
+final walletNoticeProvider =
+    NotifierProvider<WalletNoticeNotifier, String?>(
+  WalletNoticeNotifier.new,
+);
+
+class WalletNoticeNotifier extends Notifier<String?> {
+  String? _last;
+
+  @override
+  String? build() {
+    final session = ref.watch(activeSessionProvider);
+    if (session == null) {
+      _last = null;
+      return null;
+    }
+    final ev = ref.watch(_syncEventsStreamProvider);
+    final value = ev.value;
+    if (value == null) return _last;
+    if (value.kind == 'notice') {
+      _last = value.error;
+      return _last;
+    }
+    return _last;
+  }
+
+  /// Dismiss the notice. It does not come back — the Rust side only
+  /// emits it once per occurrence.
+  void dismiss() {
+    _last = null;
+    state = null;
+  }
+}
+
 /// Auto-resubscribes the sync stream when it terminates with an error.
 /// The Rust sync loop already retries internally (1s→60s backoff,
 /// emitting `reconnecting` frames), so the Dart stream rarely ends —

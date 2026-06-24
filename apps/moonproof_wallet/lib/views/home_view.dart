@@ -28,6 +28,7 @@ class HomeView extends ConsumerWidget {
           : Column(
               children: [
                 const _SyncErrorBanner(),
+                const _NoticeBanner(),
                 Expanded(
                   child: RefreshIndicator(
                     onRefresh: () async =>
@@ -117,6 +118,32 @@ class _SyncErrorBanner extends ConsumerWidget {
         TextButton(
           onPressed: () =>
               ref.read(walletSyncErrorProvider.notifier).dismiss(),
+          child: const Text('Dismiss'),
+        ),
+      ],
+    );
+  }
+}
+
+class _NoticeBanner extends ConsumerWidget {
+  const _NoticeBanner();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final notice = ref.watch(walletNoticeProvider);
+    if (notice == null) return const SizedBox.shrink();
+    return MaterialBanner(
+      backgroundColor: theme.colorScheme.surfaceContainerHighest,
+      content: Text(notice),
+      leading: Icon(
+        Icons.info_outline,
+        color: theme.colorScheme.primary,
+      ),
+      actions: [
+        TextButton(
+          onPressed: () =>
+              ref.read(walletNoticeProvider.notifier).dismiss(),
           child: const Text('Dismiss'),
         ),
       ],

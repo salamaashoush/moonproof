@@ -74,6 +74,8 @@ pub fn keystore_create(
     network: String,
     data_dir: Option<String>,
 ) -> anyhow::Result<KeystoreSummary> {
+    // Take ownership of the FFI copy so it's wiped on return.
+    let password = zeroize::Zeroizing::new(password);
     let dir = resolve_data_dir(data_dir)?;
     std::fs::create_dir_all(&dir)
         .map_err(|e| anyhow::anyhow!("creating keystore dir {}: {e}", dir.display()))?;
@@ -163,6 +165,7 @@ pub fn keystore_verify_password(
     password: String,
     data_dir: Option<String>,
 ) -> anyhow::Result<bool> {
+    let password = zeroize::Zeroizing::new(password);
     let dir = resolve_data_dir(data_dir)?;
     let path = ks_format::keystore_path(&dir, &name).map_err(|e| anyhow::anyhow!("{e}"))?;
     let file =
@@ -184,6 +187,8 @@ pub fn keystore_change_password(
     new_password: String,
     data_dir: Option<String>,
 ) -> anyhow::Result<KeystoreSummary> {
+    let old_password = zeroize::Zeroizing::new(old_password);
+    let new_password = zeroize::Zeroizing::new(new_password);
     let dir = resolve_data_dir(data_dir)?;
     let path = ks_format::keystore_path(&dir, &name).map_err(|e| anyhow::anyhow!("{e}"))?;
     let file =
@@ -232,6 +237,7 @@ pub fn keystore_export_seed_hex(
     password: String,
     data_dir: Option<String>,
 ) -> anyhow::Result<String> {
+    let password = zeroize::Zeroizing::new(password);
     let dir = resolve_data_dir(data_dir)?;
     let path = ks_format::keystore_path(&dir, &name).map_err(|e| anyhow::anyhow!("{e}"))?;
     let file =

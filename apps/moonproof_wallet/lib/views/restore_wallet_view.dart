@@ -54,6 +54,8 @@ class _RestoreWalletViewState extends ConsumerState<RestoreWalletView> {
       _password.text == _passwordConfirm.text;
 
   Future<void> _saveAndConnect(MidnightConfig cfg) async {
+    final name = _name.text.trim();
+    final password = _password.text;
     setState(() {
       _step = _Step.saving;
       _error = null;
@@ -61,17 +63,22 @@ class _RestoreWalletViewState extends ConsumerState<RestoreWalletView> {
     try {
       final phrase = _mnemonic.text.trim().split(RegExp(r'\s+')).join(' ');
       await ref.read(walletListProvider.notifier).create(
-            name: _name.text.trim(),
-            password: _password.text,
+            name: name,
+            password: password,
             mnemonic: phrase,
             network: cfg.network.networkId,
           );
       ref.read(selectedNetworkProvider.notifier).state = cfg.network;
       await ref.read(walletActionsProvider).unlock(
-            name: _name.text.trim(),
-            password: _password.text,
+            name: name,
+            password: password,
             network: cfg.network,
           );
+      // Password no longer needed — clear the controllers so it
+      // doesn't linger after the flow leaves this screen. (Kept on
+      // the failure path so a retry from the Midnight step works.)
+      _password.clear();
+      _passwordConfirm.clear();
       try {
         await ref.read(walletActionsProvider).connect(network: cfg.network);
       } on Object {

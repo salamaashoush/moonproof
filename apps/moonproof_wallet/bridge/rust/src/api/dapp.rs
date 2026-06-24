@@ -120,6 +120,7 @@ pub async fn dapp_bridge_set_session(session: &super::wallet::Session) {
     let rt = cell.lock().await;
     let cloned = super::wallet::Session {
         inner: session.inner.clone(),
+        submit_lock: session.submit_lock.clone(),
     };
     let imp: Arc<dyn DappSession> = Arc::new(LiveDappSession {
         inner: Arc::new(cloned),

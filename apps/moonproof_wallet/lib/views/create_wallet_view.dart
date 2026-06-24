@@ -105,23 +105,31 @@ class _CreateWalletViewState extends ConsumerState<CreateWalletView> {
       _password.text == _passwordConfirm.text;
 
   Future<void> _saveAndConnect(MidnightConfig cfg) async {
+    final name = _name.text.trim();
+    final password = _password.text;
     setState(() {
       _step = _Step.saving;
       _error = null;
     });
     try {
       await ref.read(walletListProvider.notifier).create(
-            name: _name.text.trim(),
-            password: _password.text,
+            name: name,
+            password: password,
             mnemonic: _mnemonic!,
             network: cfg.network.networkId,
           );
       ref.read(selectedNetworkProvider.notifier).state = cfg.network;
       await ref.read(walletActionsProvider).unlock(
-            name: _name.text.trim(),
-            password: _password.text,
+            name: name,
+            password: password,
             network: cfg.network,
           );
+      // The keystore is sealed + the session is open — the password
+      // is no longer needed; don't leave it sitting in the
+      // controllers while the app navigates away. (Kept on the
+      // failure path so a retry from the Midnight step still works.)
+      _password.clear();
+      _passwordConfirm.clear();
       // Best-effort connect — failures here surface on Home as offline.
       try {
         await ref.read(walletActionsProvider).connect(network: cfg.network);

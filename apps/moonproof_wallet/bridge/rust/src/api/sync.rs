@@ -42,6 +42,9 @@ use crate::frb_generated::StreamSink;
 /// - `"status"` — populates `status` (`"online"` | `"offline"` |
 ///   `"reconnecting"`).
 /// - `"failed"` — populates `error`.
+/// - `"notice"` — one-time informational message for the UI
+///   (populates `error` with the text), e.g. "the on-disk activity
+///   store was unreadable and has been set aside".
 ///
 /// One struct (rather than a Rust enum) so flutter_rust_bridge can
 /// codegen Dart bindings without freezed.
@@ -112,6 +115,14 @@ impl SyncEvent {
             ..Default::default()
         }
     }
+
+    fn notice(msg: String) -> Self {
+        Self {
+            kind: "notice".to_owned(),
+            error: Some(msg),
+            ..Default::default()
+        }
+    }
 }
 
 const BACKOFF_INITIAL: Duration = Duration::from_secs(1);
@@ -134,6 +145,19 @@ pub async fn session_subscribe_sync_events(
     let mut last_status: Option<&'static str> = None;
 
     loop {
+        // Surface a pending corrupt-store quarantine exactly once —
+        // the unreadable wallet.redb was renamed aside (never
+        // deleted) when the session opened its activity stores.
+        if let Some(quarantined) = session.take_corruption_notice().await {
+            let msg = format!(
+                "The local activity database could not be read and was set aside as {quarantined}. \
+                 Transaction history recorded on this device starts fresh; on-chain funds are unaffected."
+            );
+            if sink.add(SyncEvent::notice(msg)).is_err() {
+                return Ok(());
+            }
+        }
+
         if !session.is_online().await {
             if last_status != Some("offline") {
                 tracing::info!("sync: waiting for sessionConnect (node WS not open)");

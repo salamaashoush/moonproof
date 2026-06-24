@@ -241,6 +241,14 @@ pub struct TransferOutcome {
 #[frb(opaque)]
 pub struct Session {
     pub(crate) inner: Arc<RwLock<SessionState>>,
+    /// Serializes build→submit→post-state-update of outgoing
+    /// transactions against the background sync loop's facade writes
+    /// ([`Session::store_last_sync`] takes the same lock). Without it
+    /// a facade snapshot taken for UTXO selection can go stale between
+    /// build and submission — the sync loop folds new ticks
+    /// concurrently and a second submit could select already-spent
+    /// inputs.
+    pub(crate) submit_lock: Arc<tokio::sync::Mutex<()>>,
 }
 
 pub(crate) struct SessionState {
@@ -281,6 +289,12 @@ pub(crate) struct SessionState {
     /// `<owner>:<network_id>` account id and reopened on network
     /// switch — per-network isolation, no cross-network bleed.
     activity: Option<ActivityStores>,
+    /// Path the corrupt `wallet.redb` was quarantined to (renamed,
+    /// never deleted) during the last store open, if that happened.
+    /// Consumed once by the sync loop via
+    /// [`Session::take_corruption_notice`] so the UI can show a
+    /// one-time "history was reset" notice.
+    activity_quarantined: Option<String>,
     /// Per-account redb store holding the serialized [`FacadeState`]
     /// snapshot. Lets the wallet resume sync from the saved cursor on
     /// next launch instead of replaying from genesis. Shares the same
@@ -346,6 +360,12 @@ impl Session {
     /// on-disk store (throttled to [`SNAPSHOT_SAVE_THROTTLE`]) so the
     /// next launch resumes from the saved cursor instead of genesis.
     pub(crate) async fn store_last_sync(&self, facade: FacadeState, block_ts_secs: u64) {
+        // Serialize against an in-flight submit: a transfer holds
+        // `submit_lock` across build→submit→post-spend-store, and a
+        // sync tick must not interleave a facade write inside that
+        // critical section (the submit path re-reads `last_sync`
+        // under the same lock).
+        let _submit_guard = self.submit_lock.lock().await;
         // Decide (under a brief write lock) whether this tick is due to
         // persist, and grab the store handle. The actual save runs
         // without the lock held since it awaits redb I/O.
@@ -405,6 +425,13 @@ impl Session {
                 None
             }
         }
+    }
+
+    /// Take (and clear) the pending corrupt-store notice, if any —
+    /// the quarantine path the unreadable `wallet.redb` was renamed
+    /// to. One-shot so the UI shows the notice exactly once.
+    pub(crate) async fn take_corruption_notice(&self) -> Option<String> {
+        self.inner.write().await.activity_quarantined.take()
     }
 
     /// Whether the node WebSocket is open.
@@ -483,6 +510,9 @@ pub async fn open_session_with_keystore(
     network: NetworkInfo,
     data_dir: Option<String>,
 ) -> anyhow::Result<Session> {
+    // Take ownership of the FFI copy so it's wiped when this call
+    // returns, success or error.
+    let password = zeroize::Zeroizing::new(password);
     let dir = resolve_keystore_dir(data_dir.clone())?;
     let path =
         ks_format::keystore_path(&dir, &keystore_name).map_err(|e| anyhow::anyhow!("{e}"))?;
@@ -498,7 +528,8 @@ pub async fn open_session_with_keystore(
         seed.expose(|b| moonproof_wallet::derive_addresses(&b.0, &net_cfg.network_id))?;
     let seed_bytes = zeroize::Zeroizing::new(seed.expose(|b| b.0.to_vec()));
 
-    let activity = open_activity_stores(&wallet, &net_cfg, data_dir.as_deref());
+    let (activity, activity_quarantined) =
+        open_activity_stores(&wallet, &net_cfg, data_dir.as_deref());
     let snapshot_store = open_snapshot_store(&wallet, &net_cfg, data_dir.as_deref());
 
     Ok(Session {
@@ -511,51 +542,46 @@ pub async fn open_session_with_keystore(
             last_sync: None,
             data_dir,
             activity,
+            activity_quarantined,
             snapshot_store,
             last_snapshot_save: None,
         })),
+        submit_lock: Arc::new(tokio::sync::Mutex::new(())),
     })
 }
 
-/// Best-effort opener for the activity stores. Layered robustness:
-///
-/// 1. **Magic + min-size pre-check** via
-///    [`wallet_disk::validate_or_clear`] catches the easy cases
-///    (zero-length, missing magic, smaller than redb's header).
-/// 2. **Open in catch_unwind** as defense-in-depth. redb v4 panics
-///    on deeper consistency mismatches (`raw_file_len() >=
-///    header.layout().len()` etc.) that prefix validation can't
-///    detect — a process killed mid-grow can leave a magic-valid
-///    file whose page count doesn't match the header layout. We
-///    catch that, delete the file, retry once. Tx history +
-///    pending list are derivable from the indexer on next sync,
-///    so blowing the cache is a soft degrade.
+/// Best-effort opener for the activity stores. Opens run inside
+/// `catch_unwind` ([`try_open_activity_stores`]) because redb v4
+/// panics on consistency mismatches (truncated file, `raw_file_len()
+/// >= header.layout().len()`, …) that a process killed mid-grow can
+/// leave behind. When the open fails or panics, the unreadable file
+/// is **quarantined** — renamed to `wallet.redb.corrupt-<unix-ts>`,
+/// never deleted, so the user's history is recoverable — and a fresh
+/// store is opened in its place. The quarantine path is returned so
+/// the session can surface a one-time notice to the UI.
 ///
 /// Errors at any other step (missing dir, password derivation)
-/// demote to `None` — the UI only loses the Activity tab in that
-/// case, never the wallet itself.
+/// demote to `(None, None)` — the UI only loses the Activity tab in
+/// that case, never the wallet itself.
 fn open_activity_stores(
     wallet: &Wallet,
     network: &NetworkConfig,
     data_dir: Option<&str>,
-) -> Option<ActivityStores> {
+) -> (Option<ActivityStores>, Option<String>) {
     let dir = match resolve_keystore_dir(data_dir.map(|s| s.to_owned())) {
         Ok(d) => d,
         Err(e) => {
             tracing::warn!("activity stores disabled — keystore dir: {e}");
-            return None;
+            return (None, None);
         }
     };
     let db_path = dir.join(wallet_disk::WALLET_DB_FILENAME);
-    if let Err(e) = wallet_disk::validate_or_clear(&db_path) {
-        tracing::warn!("redb pre-validation errored: {e}");
-    }
 
     let password: Arc<dyn PrivateStoragePassword> = match wallet_disk::derive_password_for(wallet) {
         Ok(p) => p,
         Err(e) => {
             tracing::warn!("activity stores disabled — derive password: {e}");
-            return None;
+            return (None, None);
         }
     };
     let account_id = wallet_disk::default_account_id_for(wallet, network);
@@ -563,26 +589,54 @@ fn open_activity_stores(
     if let Some(stores) =
         try_open_activity_stores(db_path.clone(), account_id.clone(), password.clone())
     {
-        return Some(stores);
+        return (Some(stores), None);
     }
+    let Some(quarantined) = quarantine_corrupt_db(&db_path) else {
+        return (None, None);
+    };
     tracing::warn!(
-        "redb open failed magic-valid file at {} — wiping + retrying once",
-        db_path.display()
+        "unreadable wallet.redb quarantined to {quarantined} — reopening a fresh store"
     );
-    if let Err(e) = std::fs::remove_file(&db_path) {
-        tracing::warn!("could not remove corrupt wallet.redb: {e}");
+    (
+        try_open_activity_stores(db_path, account_id, password),
+        Some(quarantined),
+    )
+}
+
+/// Set an unreadable `wallet.redb` aside as
+/// `wallet.redb.corrupt-<unix-ts>` so a fresh store can be created
+/// without destroying the user's data. Returns the quarantine path,
+/// or `None` when there was nothing to rename / the rename failed.
+fn quarantine_corrupt_db(db_path: &std::path::Path) -> Option<String> {
+    if !db_path.exists() {
         return None;
     }
-    try_open_activity_stores(db_path, account_id, password)
+    let ts = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let mut renamed = db_path.as_os_str().to_owned();
+    renamed.push(format!(".corrupt-{ts}"));
+    let renamed = std::path::PathBuf::from(renamed);
+    match std::fs::rename(db_path, &renamed) {
+        Ok(()) => Some(renamed.display().to_string()),
+        Err(e) => {
+            tracing::warn!(
+                "could not quarantine corrupt {}: {e}",
+                db_path.display()
+            );
+            None
+        }
+    }
 }
 
 /// Best-effort opener for the per-account wallet snapshot store.
 /// Shares the same `wallet.redb` file as the activity stores (a
 /// distinct table; `open_or_share_database` returns the same
 /// `redb::Database` handle for that path). Opened after the activity
-/// stores, which already pre-validate / wipe a corrupt file, so this
-/// rides the now-valid shared handle; `catch_unwind` is defense in
-/// depth against a redb panic. Any failure demotes to `None` — the
+/// stores, which already quarantine a corrupt file, so this rides
+/// the now-valid shared handle; `catch_unwind` is defense in depth
+/// against a redb panic. Any failure demotes to `None` — the
 /// wallet still works, it just won't resume sync across launches.
 fn open_snapshot_store(
     wallet: &Wallet,
@@ -721,7 +775,12 @@ pub async fn session_connect(
         // account_id rolls over with the network. Reopen all stores
         // so subsequent submits land in the right keyspace and the
         // Activity stream reflects the new chain's records.
-        state.activity = open_activity_stores(&state.wallet, &net_cfg, state.data_dir.as_deref());
+        let (activity, quarantined) =
+            open_activity_stores(&state.wallet, &net_cfg, state.data_dir.as_deref());
+        state.activity = activity;
+        if quarantined.is_some() {
+            state.activity_quarantined = quarantined;
+        }
         state.snapshot_store =
             open_snapshot_store(&state.wallet, &net_cfg, state.data_dir.as_deref());
         state.last_snapshot_save = None;
@@ -870,6 +929,14 @@ pub async fn session_send_native(
         state.require_session()?
     };
 
+    // Critical section: hold the submit lock across facade snapshot →
+    // build → submit → post-spend store. `store_last_sync` (the sync
+    // loop's write path) takes the same lock, so the snapshot below
+    // cannot be invalidated by a concurrent fold between UTXO
+    // selection and submission, and a second submit cannot build
+    // against inputs this one is about to spend.
+    let _submit_guard = session.submit_lock.lock().await;
+
     // Build against the most recent synced facade. The reactive sync
     // loop keeps `last_sync` current (it's a consistent snapshot), so a
     // blocking full re-sync here is wasteful — on a long chain it
@@ -880,8 +947,11 @@ pub async fn session_send_native(
         None => sync_wallet_fresh(&session_view).await?,
     };
 
-    // Build the recipe under the freshly synced facade snapshot.
-    let recipe = {
+    // Build the recipe under the freshly snapshotted facade. The
+    // post-spend facade is stored back only after the submission is
+    // accepted — a build or submit failure must not leave the cached
+    // state projecting a spend that never happened.
+    let (recipe, updated_facade) = {
         // ThreadRng is !Send (internal Rc); use OsRng so the future
         // returned by this fn is Send for frb's wrap_async.
         let mut rng = rand::rngs::OsRng;
@@ -912,20 +982,8 @@ pub async fn session_send_native(
             current_time: synced.chain_tip_ts(),
             pay_fees: true,
         };
-        let (recipe, updated_facade) = build_facade_transfer_recipe(
-            &mut rng,
-            synced.clone(),
-            &outputs,
-            &keys,
-            &options,
-        )
-        .map_err(|e| anyhow::anyhow!("build transfer recipe: {e}"))?;
-        // Keep the projected facade so subsequent UI reads see the
-        // pending spend even before the next sync confirms it.
-        drop(state);
-        let mut state = session.inner.write().await;
-        state.last_sync = Some((updated_facade, synced.chain_tip_ts().to_secs()));
-        recipe
+        build_facade_transfer_recipe(&mut rng, synced.clone(), &outputs, &keys, &options)
+            .map_err(|e| anyhow::anyhow!("build transfer recipe: {e}"))?
     };
 
     // Resolve the persisted proving backend for the active network
@@ -945,6 +1003,16 @@ pub async fn session_send_native(
     };
     tracing::info!(?backend, "send: proving backend");
     let outcome = submit_signed_recipe_with_backend(&session_view, recipe, stage, &backend).await?;
+
+    // Submission accepted — store the post-spend facade so UI reads
+    // and the next build see the inputs as spent before the indexer
+    // confirms. Direct write (not `store_last_sync`) because the
+    // submit lock is still held and is not reentrant.
+    {
+        let mut state = session.inner.write().await;
+        state.last_sync = Some((updated_facade, synced.chain_tip_ts().to_secs()));
+    }
+    drop(_submit_guard);
 
     let activity = {
         let state = session.inner.read().await;
@@ -1013,6 +1081,12 @@ async fn dust_designation(session: &Session, register: bool) -> anyhow::Result<T
         state.require_session()?
     };
 
+    // Same critical section as `session_send_native`: snapshot →
+    // build → submit → post-spend store all under the submit lock so
+    // the sync loop (and any concurrent send) can't invalidate the
+    // UTXO selection mid-flight.
+    let _submit_guard = session.submit_lock.lock().await;
+
     // Build against the most recent synced facade (the resumable sync
     // loop keeps it current); fall back to a one-shot sync if none yet.
     let synced = match session.last_sync_clone().await {
@@ -1036,7 +1110,7 @@ async fn dust_designation(session: &Session, register: bool) -> anyhow::Result<T
         });
     }
 
-    let recipe = {
+    let (recipe, updated_facade) = {
         let mut rng = rand::rngs::OsRng;
         let state = session.inner.read().await;
         let dust_sk = state.wallet.dust_secret_key();
@@ -1063,10 +1137,7 @@ async fn dust_designation(session: &Session, register: bool) -> anyhow::Result<T
                 if register { "registration" } else { "deregistration" }
             )
         })?;
-        drop(state);
-        let mut state = session.inner.write().await;
-        state.last_sync = Some((updated_facade, block_ts.to_secs()));
-        signed.recipe
+        (signed.recipe, updated_facade)
     };
 
     // Return as soon as the tx is in a block — don't block on finality.
@@ -1089,6 +1160,14 @@ async fn dust_designation(session: &Session, register: bool) -> anyhow::Result<T
         }
     };
     let outcome = submit_signed_recipe_with_backend(&session_view, recipe, stage, &backend).await?;
+
+    // Submission accepted — store the post-spend facade (see
+    // `session_send_native` for the rationale).
+    {
+        let mut state = session.inner.write().await;
+        state.last_sync = Some((updated_facade, synced.chain_tip_ts().to_secs()));
+    }
+    drop(_submit_guard);
 
     let event = outcome.event;
     let block = event.block().map(|(h, n)| (h.to_owned(), n as i64));
