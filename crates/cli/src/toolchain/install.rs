@@ -19,7 +19,7 @@ use super::paths;
 
 /// The compactc fork moonproof targets by default — the patched build
 /// that emits `runtime-ir.cbor` next to the existing artifacts.
-pub const DEFAULT_FORK_VERSION: &str = "0.31.103-runtime-ir.1";
+pub const DEFAULT_FORK_VERSION: &str = "0.32.0-runtime-ir.1";
 
 const TARGET_TRIPLE: &str = if cfg!(target_os = "linux") && cfg!(target_arch = "x86_64") {
     "x86_64-unknown-linux-musl"

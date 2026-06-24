@@ -1,5 +1,5 @@
 import * as __compactRuntime from '@midnight-ntwrk/compact-runtime';
-__compactRuntime.checkRuntimeVersion('0.16.101');
+__compactRuntime.checkRuntimeVersion('0.17.0');
 
 const _descriptor_0 = __compactRuntime.CompactTypeField;
 
@@ -32,15 +32,15 @@ class _JubjubSchnorrHashInput_0 {
   }
   fromValue(value_0) {
     return {
-      ann_x: _descriptor_0.fromValue(value_0),
-      ann_y: _descriptor_0.fromValue(value_0),
-      pk_x: _descriptor_0.fromValue(value_0),
-      pk_y: _descriptor_0.fromValue(value_0),
+      annX: _descriptor_0.fromValue(value_0),
+      annY: _descriptor_0.fromValue(value_0),
+      pkX: _descriptor_0.fromValue(value_0),
+      pkY: _descriptor_0.fromValue(value_0),
       msg: _descriptor_1.fromValue(value_0)
     }
   }
   toValue(value_0) {
-    return _descriptor_0.toValue(value_0.ann_x).concat(_descriptor_0.toValue(value_0.ann_y).concat(_descriptor_0.toValue(value_0.pk_x).concat(_descriptor_0.toValue(value_0.pk_y).concat(_descriptor_1.toValue(value_0.msg)))));
+    return _descriptor_0.toValue(value_0.annX).concat(_descriptor_0.toValue(value_0.annY).concat(_descriptor_0.toValue(value_0.pkX).concat(_descriptor_0.toValue(value_0.pkY).concat(_descriptor_1.toValue(value_0.msg)))));
   }
 }
 
@@ -142,12 +142,12 @@ export class Contract {
     const __compact_pattern_tmp1_0 = signature_0;
     const announcement_0 = __compact_pattern_tmp1_0.announcement;
     const response_0 = __compact_pattern_tmp1_0.response;
-    const cNative_0 = this._transientHash_0({ ann_x:
+    const cNative_0 = this._transientHash_0({ annX:
                                                 this._jubjubPointX_0(announcement_0),
-                                              ann_y:
+                                              annY:
                                                 this._jubjubPointY_0(announcement_0),
-                                              pk_x: this._jubjubPointX_0(pk_0),
-                                              pk_y: this._jubjubPointY_0(pk_0),
+                                              pkX: this._jubjubPointX_0(pk_0),
+                                              pkY: this._jubjubPointY_0(pk_0),
                                               msg: msg_0 });
     const c_0 = this._jubjubScalarFromNative_0(cNative_0);
     const lhs_0 = this._ecMulGenerator_0(this._jubjubScalarFromNative_0(response_0));
