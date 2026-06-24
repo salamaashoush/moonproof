@@ -151,7 +151,7 @@ where
 /// [`ContractExecutable::embedded_verifier_key`] or by the executable's
 /// own knowledge of its circuit set). The parameter is kept in the
 /// signature to preserve the TS call-site shape and to give a future
-/// "load VKs from zk_config + populate ContractOperation" slice a
+/// "load VKs from `zk_config` + populate `ContractOperation`" slice a
 /// natural home.
 pub async fn create_unproven_deploy_tx_from_keys<W, R, Z: ZkConfigProvider + ?Sized>(
     rng: &mut R,

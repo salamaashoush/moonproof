@@ -3,7 +3,7 @@
 //! fully-proven one.
 //!
 //! Port of the TS reference's local-prover path — no HTTP proof
-//! server, just an in-process prover that resolves ZSwap / Dust keys
+//! server, just an in-process prover that resolves `ZSwap` / Dust keys
 //! via [`moonproof_prover::ProverEngine`]'s built-in
 //! [`MidnightDataProvider`](midnight_base_crypto::data_provider::MidnightDataProvider).
 //!

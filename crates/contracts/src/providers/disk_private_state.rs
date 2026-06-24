@@ -2,10 +2,10 @@
 //!
 //! Mirrors the behavior of
 //! `@midnight-ntwrk/midnight-js-level-private-state-provider`, but uses
-//! redb (pure Rust embedded ACID kv store) instead of LevelDB. Every
+//! redb (pure Rust embedded ACID kv store) instead of `LevelDB`. Every
 //! value is encrypted at rest with the AES-256-GCM envelope from
 //! [`crate::providers::storage_encryption`] (same wire format as TS),
-//! so an export from this provider can be decrypted by the TS LevelDB
+//! so an export from this provider can be decrypted by the TS `LevelDB`
 //! provider and vice versa — the only thing that differs is the on-disk
 //! container, not the byte layout of individual ciphertexts.
 //!
@@ -272,14 +272,11 @@ impl DiskPrivateStateProvider {
         let new_password = new_password.to_owned();
         run_blocking(move || {
             let mut cache = inner.cipher_cache.blocking_write();
-            let old_cached = match cache.as_ref() {
-                Some(c) => c.clone(),
-                None => {
-                    let pw = inner.password.password()?;
-                    let (cipher, salt) =
-                        Inner::derive_or_init(&inner.db, &inner.account_hash, &pw)?;
-                    CachedCipher { cipher, salt }
-                }
+            let old_cached = if let Some(c) = cache.as_ref() { c.clone() } else {
+                let pw = inner.password.password()?;
+                let (cipher, salt) =
+                    Inner::derive_or_init(&inner.db, &inner.account_hash, &pw)?;
+                CachedCipher { cipher, salt }
             };
             let new_salt = random_salt();
             let new_cipher = Cipher::derive_with_salt(
@@ -1132,7 +1129,7 @@ impl PrivateStateProvider for DiskPrivateStateProvider {
 // Internal helpers
 // =====================================================================
 
-/// Run a blocking body on tokio's blocking pool. Wraps the JoinError +
+/// Run a blocking body on tokio's blocking pool. Wraps the `JoinError` +
 /// inner result into a single `Result<T>` so call sites stay flat.
 async fn run_blocking<T, F>(f: F) -> Result<T>
 where
@@ -1310,8 +1307,7 @@ fn parse_salt_hex(salt_hex: &str) -> Result<Salt> {
 fn now_unix_secs() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0)
+        .map_or(0, |d| d.as_secs())
 }
 
 fn map_storage_err(err: StorageEncryptionError) -> ContractRuntimeError {

@@ -256,7 +256,7 @@ pub const DEFAULT_SEGMENT_NUMBER: u16 = 0;
 ///
 /// Walks the state's outputs and inputs, classifying each as a pure
 /// output (recipient ≠ caller and no matching input), pure input
-/// (matching coin_info on-chain but no co-located output), or
+/// (matching `coin_info` on-chain but no co-located output), or
 /// transient (matching co-located input + output that cancels out).
 /// Returns `Ok(None)` when the state has no outputs / inputs /
 /// transients — the empty case (matches TS `undefined` return).
@@ -295,8 +295,7 @@ pub fn zswap_state_to_offer<R: Rng + CryptoRng>(
             .post_block_update(midnight_base_crypto::time::Timestamp::from_secs(
                 std::time::SystemTime::now()
                     .duration_since(std::time::UNIX_EPOCH)
-                    .map(|d| d.as_secs())
-                    .unwrap_or(0),
+                    .map_or(0, |d| d.as_secs()),
             ))
     });
 
@@ -353,7 +352,7 @@ pub fn zswap_state_to_offer<R: Rng + CryptoRng>(
 /// Equality key for matching an [`Input`] against an [`Output`]
 /// produced by the same circuit execution. Mirrors the TS
 /// `serializeCoinInfo` / `serializeQualifiedShieldedCoinInfo` pattern
-/// of "drop mt_index, hash the rest".
+/// of "drop `mt_index`, hash the rest".
 #[derive(Debug, Clone, Hash, PartialEq, Eq)]
 struct CoinInfoKey {
     nonce: HashOutput,

@@ -108,14 +108,12 @@ where
     let finalized = providers.wallet().balance_tx(proven, ttl_ms).await?;
     if let Some(logger) = providers.logger() {
         let circuit_summary = circuit_ids
-            .as_ref()
-            .map(|ids| ids.iter().map(|c| c.as_str()).collect::<Vec<_>>().join(","))
-            .unwrap_or_else(|| "deploy".to_owned());
+            .as_ref().map_or_else(|| "deploy".to_owned(), |ids| ids.iter().map(moonproof_runtime::CircuitId::as_str).collect::<Vec<_>>().join(","));
         // `as_bytes()` reuses the cached form populated either by
         // `from_tagged_bytes` at the FFI boundary or by the wallet
         // provider's seal step — so the only `tagged_serialize` cost
         // here is paid once across the whole pipeline.
-        let size = finalized.as_bytes().map(<[u8]>::len).unwrap_or(0);
+        let size = finalized.as_bytes().map_or(0, <[u8]>::len);
         logger.debug(&format!(
             "submit_tx: submitting {size} bytes (circuits={circuit_summary})"
         ));

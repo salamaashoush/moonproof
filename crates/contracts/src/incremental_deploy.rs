@@ -162,7 +162,7 @@ impl<'a> IncrementalDeployOptions<'a> {
             max_tx_bytes: DEFAULT_MAX_TX_BYTES,
             network_id,
             pass_fees,
-            sync_timeout: Duration::from_secs(60),
+            sync_timeout: Duration::from_mins(1),
         }
     }
 }

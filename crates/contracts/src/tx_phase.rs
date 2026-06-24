@@ -17,7 +17,7 @@
 //! between phases (`Vec<u8>` in / `Vec<u8>` out at every provider
 //! boundary). Phase 3 (this module) replaces those bytes with the
 //! typed values: wrong-phase tx is now a compile-time error rather
-//! than a runtime "BAD_REQUEST" from a downstream call.
+//! than a runtime "`BAD_REQUEST`" from a downstream call.
 //!
 //! # Lazy bytes cache
 //!

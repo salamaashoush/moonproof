@@ -206,12 +206,9 @@ pub fn build_contract_call_prototype(
         .public_transcript_ops
         .into_iter()
         .map(|op| {
-            op.translate::<ResultModeVerify, _>(|()| match popeq_iter.next() {
-                Some(v) => v,
-                None => {
-                    popeq_drained = true;
-                    AlignedValue::from(())
-                }
+            op.translate::<ResultModeVerify, _>(|()| if let Some(v) = popeq_iter.next() { v } else {
+                popeq_drained = true;
+                AlignedValue::from(())
             })
         })
         .filter(|op| match op {

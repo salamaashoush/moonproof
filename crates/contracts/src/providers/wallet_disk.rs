@@ -6,7 +6,7 @@
 //!
 //! Both the CLI and the Flutter SDK need the same recipe: derive a
 //! stable per-wallet password from the signing key, compute a
-//! per-(owner, network) account_id, and open the disk artefacts under
+//! per-(owner, network) `account_id`, and open the disk artefacts under
 //! that scope. Centralising the recipe here keeps the two surfaces
 //! byte-compatible — same redb file written by either binary opens
 //! cleanly under the other.

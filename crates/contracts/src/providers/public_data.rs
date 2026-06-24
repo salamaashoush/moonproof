@@ -4,7 +4,7 @@
 //! The TS interface exposes a mix of one-shot queries (`queryContractState`)
 //! and reactive observables (`contractStateObservable`). The Rust port
 //! keeps both kinds — one-shots are `async fn`, reactive streams return
-//! `impl Stream<Item = _>`. RxJS is not dropped; it's swapped for
+//! `impl Stream<Item = _>`. `RxJS` is not dropped; it's swapped for
 //! Rust-native async streams with the same semantics.
 //!
 //! # Stream lifecycle

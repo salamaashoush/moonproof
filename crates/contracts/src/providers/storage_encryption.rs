@@ -269,7 +269,7 @@ pub fn parse_envelope(base64_envelope: &str) -> Result<EnvelopeParts, StorageEnc
         return Err(StorageEncryptionError::UnsupportedVersion(version));
     }
     let mut salt = [0u8; SALT_LENGTH];
-    salt.copy_from_slice(&bytes[1..1 + SALT_LENGTH]);
+    salt.copy_from_slice(&bytes[1..=SALT_LENGTH]);
     let mut iv = [0u8; IV_LENGTH];
     iv.copy_from_slice(&bytes[1 + SALT_LENGTH..1 + SALT_LENGTH + IV_LENGTH]);
     let mut tag = [0u8; AUTH_TAG_LENGTH];

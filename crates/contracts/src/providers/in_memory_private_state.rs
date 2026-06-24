@@ -76,7 +76,7 @@ pub struct InMemoryPrivateStateProvider {
 /// don't block readers on the other.
 #[derive(Debug, Default)]
 struct InnerState {
-    /// Nested: contract_address → private_state_id → blob. Matches
+    /// Nested: `contract_address` → `private_state_id` → blob. Matches
     /// TS scoping semantics where each contract's private states live
     /// in a separate namespace addressed by [`PrivateStateId`].
     states: RwLock<HashMap<ContractAddress, HashMap<PrivateStateId, Vec<u8>>>>,
@@ -559,8 +559,7 @@ fn build_private_state_payload(scope: &HashMap<PrivateStateId, Vec<u8>>) -> Priv
 fn now_unix_secs() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0)
+        .map_or(0, |d| d.as_secs())
 }
 
 /// Decrypt an envelope using the salt that was stored alongside it

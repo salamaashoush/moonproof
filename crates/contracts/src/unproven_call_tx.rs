@@ -177,7 +177,7 @@ where
                 options.circuit_id.as_str(),
                 declared
                     .iter()
-                    .map(|c| c.as_str())
+                    .map(moonproof_runtime::CircuitId::as_str)
                     .collect::<Vec<_>>()
                     .join(", ")
             ),
@@ -348,8 +348,8 @@ where
                 input: input_for_result,
                 output: output_for_result,
                 private_transcript_outputs: priv_outputs_for_result,
-                result: exec.result.into(),
-                next_private_state: exec.next_private_state.into(),
+                result: exec.result,
+                next_private_state: exec.next_private_state,
                 next_zswap_local_state: exec.next_zswap_local_state,
             },
         },
@@ -396,59 +396,56 @@ where
         .await?;
 
     // Fetch current states. Two paths: with or without private state.
-    let fetched_initial: InitialStates = match &options.private_state_id {
-        Some(psi) => {
-            // Public + private path.
-            let states = query_with_private_state(
-                providers.public_data(),
-                providers.private_state(),
-                &options.contract_address,
-                psi,
-            )
-            .await?;
-            // The provider stores opaque bytes; deserialization back
-            // into [`RuntimeValue`] is a caller-side concern. Use the
-            // explicitly-supplied `initial_private_state` when set;
-            // otherwise raise a clear error so the call doesn't
-            // silently run against a stale or empty state.
-            let ps =
-                options
-                    .initial_private_state
-                    .ok_or_else(|| ContractRuntimeError::Provider {
-                        provider: "unproven_call_tx",
-                        message: "private_state_id was set but initial_private_state was None — \
-                              callers must supply the typed initial private state alongside \
-                              the id; opaque-bytes → typed-state deserialization is a \
-                              caller-side concern"
-                            .to_owned(),
-                    })?;
-            let _ = states.private_state; // bytes form, not used here
-            InitialStates {
-                contract_state: states.contract_state,
-                initial_private_state: ps,
-                zswap_chain_state_bytes: states.zswap_chain_state_bytes,
-                ledger_parameters_bytes: states.ledger_parameters_bytes,
-            }
-        }
-        None => {
-            // Public-only path.
-            let pub_states =
-                query_public(providers.public_data(), &options.contract_address).await?;
-            // Stateless contracts pass `RuntimeValue::Null`; stateful
-            // contracts without a `private_state_id` must still
-            // supply an explicit `initial_private_state`. Anything
-            // else is ambiguous — fail fast.
-            let ps = options
+    let fetched_initial: InitialStates = if let Some(psi) = &options.private_state_id {
+        // Public + private path.
+        let states = query_with_private_state(
+            providers.public_data(),
+            providers.private_state(),
+            &options.contract_address,
+            psi,
+        )
+        .await?;
+        // The provider stores opaque bytes; deserialization back
+        // into [`RuntimeValue`] is a caller-side concern. Use the
+        // explicitly-supplied `initial_private_state` when set;
+        // otherwise raise a clear error so the call doesn't
+        // silently run against a stale or empty state.
+        let ps =
+            options
                 .initial_private_state
-                .ok_or(ContractRuntimeError::Contracts(
-                    ContractsError::IncompleteCallTxPrivateStateConfig,
-                ))?;
-            InitialStates {
-                contract_state: pub_states.contract_state,
-                initial_private_state: ps,
-                zswap_chain_state_bytes: pub_states.zswap_chain_state_bytes,
-                ledger_parameters_bytes: pub_states.ledger_parameters_bytes,
-            }
+                .ok_or_else(|| ContractRuntimeError::Provider {
+                    provider: "unproven_call_tx",
+                    message: "private_state_id was set but initial_private_state was None — \
+                          callers must supply the typed initial private state alongside \
+                          the id; opaque-bytes → typed-state deserialization is a \
+                          caller-side concern"
+                        .to_owned(),
+                })?;
+        let _ = states.private_state; // bytes form, not used here
+        InitialStates {
+            contract_state: states.contract_state,
+            initial_private_state: ps,
+            zswap_chain_state_bytes: states.zswap_chain_state_bytes,
+            ledger_parameters_bytes: states.ledger_parameters_bytes,
+        }
+    } else {
+        // Public-only path.
+        let pub_states =
+            query_public(providers.public_data(), &options.contract_address).await?;
+        // Stateless contracts pass `RuntimeValue::Null`; stateful
+        // contracts without a `private_state_id` must still
+        // supply an explicit `initial_private_state`. Anything
+        // else is ambiguous — fail fast.
+        let ps = options
+            .initial_private_state
+            .ok_or(ContractRuntimeError::Contracts(
+                ContractsError::IncompleteCallTxPrivateStateConfig,
+            ))?;
+        InitialStates {
+            contract_state: pub_states.contract_state,
+            initial_private_state: ps,
+            zswap_chain_state_bytes: pub_states.zswap_chain_state_bytes,
+            ledger_parameters_bytes: pub_states.ledger_parameters_bytes,
         }
     };
 

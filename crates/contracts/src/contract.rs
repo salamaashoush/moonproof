@@ -63,6 +63,11 @@ use crate::utils::zswap_utils::CompactZswapLocalState;
 /// (address, finalized tx, call / maintenance interfaces). Reach into
 /// the `Deployed` variant directly when the deploy-only fields are
 /// required.
+// Both variants are inherently large deploy-state bundles that differ by
+// a few deploy-only fields; the size gap is not a memory concern (a
+// contract handle is never held in bulk) and boxing would churn the wide
+// field access across consumers.
+#[allow(clippy::large_enum_variant)]
 pub enum Contract<W: Witnesses + 'static> {
     Deployed {
         contract_address: ContractAddress,
@@ -516,23 +521,19 @@ where
                 .await?;
             k
         }
-        None => match providers
+        None => if let Some(k) = providers
             .private_state
             .get_signing_key(&options.contract_address)
-            .await?
-        {
-            Some(k) => k,
-            None => {
-                let mut bytes = [0u8; 32];
-                rng.fill_bytes(&mut bytes);
-                let k = SigningKey::from_bytes(&bytes)
-                    .expect("32 random bytes parse into a SigningKey");
-                providers
-                    .private_state
-                    .set_signing_key(&options.contract_address, k.clone())
-                    .await?;
-                k
-            }
+            .await? { k } else {
+            let mut bytes = [0u8; 32];
+            rng.fill_bytes(&mut bytes);
+            let k = SigningKey::from_bytes(&bytes)
+                .expect("32 random bytes parse into a SigningKey");
+            providers
+                .private_state
+                .set_signing_key(&options.contract_address, k.clone())
+                .await?;
+            k
         },
     };
 

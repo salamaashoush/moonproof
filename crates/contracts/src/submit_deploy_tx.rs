@@ -9,7 +9,7 @@
 //!   returned, **no** local state persisted.
 //! - **Fallible phase failure**: tx recorded on chain with partial
 //!   success, error returned, **no** local state persisted.
-//! - **SucceedEntirely**: private state + signing key persisted in
+//! - **`SucceedEntirely`**: private state + signing key persisted in
 //!   this order:
 //!   1. `set_contract_address` on the private-state provider (scopes
 //!      the namespace).

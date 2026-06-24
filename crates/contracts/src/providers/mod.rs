@@ -8,12 +8,12 @@
 //!
 //! # Reactivity
 //!
-//! The TS `PublicDataProvider` exposes RxJS observables
+//! The TS `PublicDataProvider` exposes `RxJS` observables
 //! (`contractStateObservable`, `unshieldedBalancesObservable`). The
 //! Rust equivalents return `impl Stream<Item = _> + Send + Unpin`
 //! (see [`public_data`]), composable with `StreamExt` and directly
 //! driveable from any async runtime. No reactive behavior is dropped
-//! — only the RxJS library surface.
+//! — only the `RxJS` library surface.
 //!
 //! # Async
 //!
