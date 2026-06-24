@@ -13,6 +13,12 @@ use serde::{Deserialize, Serialize};
 #[serde(default, deny_unknown_fields)]
 pub struct Config {
     pub project: Option<ProjectSection>,
+    /// Compat spelling of `[dev] default_network`. Earlier `config set`
+    /// builds wrote the key at the top level, so both layers keep
+    /// accepting it; [`Config::normalize`] folds it into the canonical
+    /// home and the canonical spelling wins when a file carries both.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub default_network: Option<String>,
     #[serde(default)]
     pub networks: BTreeMap<String, NetworkSection>,
     pub wallet: Option<WalletSection>,
@@ -28,6 +34,21 @@ pub struct Config {
     /// `[project] language`.
     #[serde(default)]
     pub scripts: BTreeMap<String, String>,
+}
+
+impl Config {
+    /// Fold the top-level `default_network` compat spelling into
+    /// `[dev] default_network`. The dev-section spelling wins when a
+    /// file carries both. Layers are normalized at load so the rest of
+    /// the resolver only ever sees the canonical location.
+    pub fn normalize(&mut self) {
+        if let Some(net) = self.default_network.take() {
+            let dev = self.dev.get_or_insert_with(DevSection::default);
+            if dev.default_network.is_none() {
+                dev.default_network = Some(net);
+            }
+        }
+    }
 }
 
 #[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -177,6 +198,7 @@ pub fn defaults() -> Config {
     }
     Config {
         project: None,
+        default_network: None,
         networks,
         wallet: Some(WalletSection {
             default_wallet: None,
@@ -297,6 +319,67 @@ source = "contracts/counter.compact"
         let written = toml::to_string(&parsed).unwrap();
         let reparsed: Config = toml::from_str(&written).unwrap();
         assert_eq!(parsed, reparsed);
+    }
+
+    #[test]
+    fn top_level_default_network_parses_and_normalizes_into_dev() {
+        let mut c: Config = toml::from_str("default_network = \"preview\"\n").unwrap();
+        assert_eq!(c.default_network.as_deref(), Some("preview"));
+        c.normalize();
+        assert!(c.default_network.is_none());
+        assert_eq!(
+            c.dev.unwrap().default_network.as_deref(),
+            Some("preview")
+        );
+    }
+
+    #[test]
+    fn dev_section_spelling_wins_over_top_level_compat() {
+        let raw = r#"
+default_network = "preview"
+
+[dev]
+default_network = "localdev"
+"#;
+        let mut c: Config = toml::from_str(raw).unwrap();
+        c.normalize();
+        assert_eq!(
+            c.dev.unwrap().default_network.as_deref(),
+            Some("localdev")
+        );
+    }
+
+    #[test]
+    fn every_scaffold_template_manifest_parses_against_schema() {
+        let templates_root =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../templates");
+        let mut checked = 0;
+        for lang in std::fs::read_dir(&templates_root).unwrap() {
+            let manifest = lang.unwrap().path().join("counter/moonproof.toml.tmpl");
+            if !manifest.is_file() {
+                continue;
+            }
+            let raw = std::fs::read_to_string(&manifest)
+                .unwrap()
+                .replace("{{name}}", "demo")
+                .replace("{{language}}", "rust");
+            let c: Config = toml::from_str(&raw)
+                .unwrap_or_else(|e| panic!("{} does not parse: {e}", manifest.display()));
+            assert_eq!(
+                c.wallet.as_ref().and_then(|w| w.default_wallet.as_deref()),
+                Some("dev"),
+                "{} must set [wallet] default_wallet",
+                manifest.display()
+            );
+            assert_eq!(
+                c.dev.as_ref().and_then(|d| d.default_network.as_deref()),
+                Some("localdev"),
+                "{} must set [dev] default_network",
+                manifest.display()
+            );
+            checked += 1;
+        }
+        assert!(checked >= 8, "expected >= 8 templates, found {checked}");
     }
 
     #[test]

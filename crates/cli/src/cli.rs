@@ -1279,6 +1279,41 @@ pub enum WalletCommand {
     VerifyFile(WalletNameArgs),
     /// Print the wallet file path on disk.
     Path(WalletNameArgs),
+    /// Run the HTTP wallet host: keeps this wallet continuously
+    /// synced and exposes balance / transfer / sign endpoints to
+    /// local web services.
+    Serve(WalletServeArgs),
+}
+
+#[derive(Debug, Args)]
+#[command(
+    long_about = "Run the HTTP wallet host.\n\n\
+                  Keeps the wallet continuously synced in the background and exposes\n\
+                  it as a JSON API (balance, transfer, register-dust, off-chain sign)\n\
+                  for web services. Binds loopback by default — the API can move\n\
+                  funds, so pass --bind explicitly to expose it further, and set\n\
+                  --token (or MOONPROOF_WALLET_SERVER_TOKEN) to require a bearer token.\n\n\
+                  Headless usage: set MOONPROOF_WALLET_PASSWORD=<pwd> to skip the\n\
+                  password prompt."
+)]
+pub struct WalletServeArgs {
+    /// Wallet name; defaults to `[wallet] default_wallet`.
+    #[arg(long = "wallet")]
+    pub keystore: Option<String>,
+    /// Network preset name from `[networks.<name>]`. Defaults to
+    /// `[dev] default_network`.
+    #[arg(long)]
+    pub network: Option<String>,
+    /// Bind address (`host:port`).
+    #[arg(long, default_value = "127.0.0.1:6310")]
+    pub bind: std::net::SocketAddr,
+    /// Require `Authorization: Bearer <token>` on every route. Also
+    /// settable via `MOONPROOF_WALLET_SERVER_TOKEN`.
+    #[arg(long)]
+    pub token: Option<String>,
+    /// Interval between background delta-sync rounds.
+    #[arg(long, value_parser = parse_humantime, default_value = "3s")]
+    pub sync_interval: Duration,
 }
 
 /// A single positional wallet name — used by the file-level wallet

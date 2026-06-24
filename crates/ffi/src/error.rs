@@ -196,6 +196,17 @@ pub enum WalletError {
     ShieldedOffer { details: String },
     #[error("shielded sync error: {details}")]
     ShieldedSync { details: String },
+    #[error("transaction submission failed: {details}")]
+    Submission { details: String },
+    #[error(
+        "stale snapshot: chain reports highest {scope} index {chain_highest} below the \
+         snapshot's applied index {snapshot_applied}"
+    )]
+    StaleSnapshot {
+        scope: String,
+        snapshot_applied: i64,
+        chain_highest: i64,
+    },
     #[error("I/O error: {details}")]
     Io { details: String },
     #[error("operation refused: {details}")]
@@ -231,6 +242,16 @@ impl From<RustWalletError> for WalletError {
             RustWalletError::UnshieldedSync(s) => Self::UnshieldedSync { details: s },
             RustWalletError::ShieldedOffer(s) => Self::ShieldedOffer { details: s },
             RustWalletError::ShieldedSync(s) => Self::ShieldedSync { details: s },
+            RustWalletError::Submission(s) => Self::Submission { details: s },
+            RustWalletError::StaleSnapshot {
+                scope,
+                snapshot_applied,
+                chain_highest,
+            } => Self::StaleSnapshot {
+                scope: scope.to_string(),
+                snapshot_applied,
+                chain_highest,
+            },
             RustWalletError::Io(e) => Self::Io {
                 details: e.to_string(),
             },

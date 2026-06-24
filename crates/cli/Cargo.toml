@@ -17,6 +17,7 @@ moonproof-keystore = { workspace = true }
 moonproof-wallet = { workspace = true }
 moonproof-prover = { workspace = true }
 moonproof-server = { workspace = true }
+moonproof-wallet-server = { workspace = true }
 moonproof-indexer-client = { workspace = true }
 moonproof-node-client = { workspace = true }
 moonproof-runtime = { workspace = true }

@@ -91,8 +91,9 @@ pub fn resolve() -> Result<ResolvedConfig> {
 fn load_layer(path: &std::path::Path) -> Result<Config> {
     let raw = std::fs::read_to_string(path)
         .with_context(|| format!("reading config layer {}", path.display()))?;
-    let cfg: Config =
+    let mut cfg: Config =
         toml::from_str(&raw).with_context(|| format!("parsing config layer {}", path.display()))?;
+    cfg.normalize();
     Ok(cfg)
 }
 
@@ -261,7 +262,11 @@ fn read_dotted(cfg: &Config, key: &str) -> Option<String> {
         ["dev", "docker_socket"] => cfg.dev.as_ref().and_then(|d| d.docker_socket.clone()),
         ["dev", "log_level"] => cfg.dev.as_ref().and_then(|d| d.log_level.clone()),
         ["dev", "log_format"] => cfg.dev.as_ref().and_then(|d| d.log_format.clone()),
-        ["dev", "default_network"] => cfg.dev.as_ref().and_then(|d| d.default_network.clone()),
+        ["dev", "default_network"] | ["default_network"] => cfg
+            .dev
+            .as_ref()
+            .and_then(|d| d.default_network.clone())
+            .or_else(|| cfg.default_network.clone()),
 
         ["dev", "harness", svc, "image"] => cfg
             .dev
@@ -307,6 +312,7 @@ mod tests {
     fn cfg_with_default_wallet(name: &str) -> Config {
         Config {
             project: None,
+            default_network: None,
             networks: BTreeMap::new(),
             wallet: Some(WalletSection {
                 default_wallet: Some(name.to_owned()),
@@ -387,6 +393,38 @@ mod tests {
         );
         assert!(read_dotted(&cfg, "wallet.unknown").is_none());
         assert!(read_dotted(&cfg, "nope.key").is_none());
+    }
+
+    #[test]
+    fn load_layer_folds_top_level_default_network_into_dev() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.toml");
+        std::fs::write(&path, "default_network = \"preview\"\n").unwrap();
+        let cfg = load_layer(&path).unwrap();
+        assert!(cfg.default_network.is_none());
+        assert_eq!(
+            cfg.dev.unwrap().default_network.as_deref(),
+            Some("preview")
+        );
+    }
+
+    #[test]
+    fn read_dotted_accepts_bare_default_network_spelling() {
+        let cfg = Config {
+            dev: Some(DevSection {
+                default_network: Some("localdev".to_owned()),
+                ..Default::default()
+            }),
+            ..Config::default()
+        };
+        assert_eq!(
+            read_dotted(&cfg, "default_network"),
+            Some("localdev".to_owned())
+        );
+        assert_eq!(
+            read_dotted(&cfg, "dev.default_network"),
+            Some("localdev".to_owned())
+        );
     }
 
     #[test]

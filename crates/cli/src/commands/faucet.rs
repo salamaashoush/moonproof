@@ -378,11 +378,11 @@ async fn register_dust_for_recipient(
                 break;
             }
             Err(e) => {
+                if attempt < MAX_REGISTRATION_ATTEMPTS {
+                    eprintln!("   register-dust attempt {attempt} rejected: {e:#}; retrying");
+                }
                 last_err = Some(e);
                 if attempt < MAX_REGISTRATION_ATTEMPTS {
-                    eprintln!(
-                        "   register-dust attempt {attempt} rejected; chain time still catching up — retrying"
-                    );
                     tokio::time::sleep(RETRY_BACKOFF).await;
                     synced = chain::sync_wallet(&recipient_session).await?;
                 }

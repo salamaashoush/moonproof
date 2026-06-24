@@ -27,10 +27,12 @@ use std::sync::Arc;
 
 use midnight_base_crypto::signatures::SigningKey;
 use midnight_base_crypto::time::Timestamp;
+use midnight_onchain_runtime::state::EntryPointBuf;
 use midnight_storage::db::InMemoryDB;
+use midnight_storage::storage::HashMap as StorageHashMap;
 use rand::{CryptoRng, Rng};
 
-use crate::error::Result;
+use crate::error::{ContractRuntimeError, Result};
 use moonproof_runtime::executable::ConstructorContext;
 use moonproof_runtime_ir::RuntimeValue;
 use crate::fee_balancing::{apply_fee_balancing, FeeBalancingConfig};
@@ -40,7 +42,7 @@ use crate::providers::{HasWallet, HasZkConfig, WalletProvider, ZkConfigProvider}
 use crate::tx_model::{
     UnsubmittedDeployTxData, UnsubmittedDeployTxPrivateData, UnsubmittedDeployTxPublicData,
 };
-use crate::types::{CoinPublicKey, EncPublicKey, PrivateStateId};
+use crate::types::{CircuitId, CoinPublicKey, EncPublicKey, PrivateStateId};
 use crate::utils::ledger_utils::{build_contract_deploy, ttl_one_hour};
 
 // =====================================================================
@@ -86,6 +88,24 @@ pub struct DeployOptions {
     /// balancing entirely — used by offline tests where the ledger
     /// acceptance check is lenient about fees.
     pub fee_balancing: Option<FeeBalancingConfig>,
+    /// Restrict the deploy's on-chain operations table to this subset
+    /// of circuits. `None` registers every circuit the constructor's
+    /// `register_operations` lists (the default — a complete deploy).
+    ///
+    /// `Some(subset)` registers only the named circuits, leaving the
+    /// rest absent from the deployed contract. The omitted circuits can
+    /// then be installed after deploy with
+    /// [`submit_insert_verifier_key_tx`](crate::submit_insert_verifier_key_tx)
+    /// — this is the mechanism that lets a contract whose full verifier-
+    /// key set would blow the ledger's per-transaction byte limit deploy
+    /// across several transactions
+    /// ([`deploy_contract_incremental`](crate::deploy_contract_incremental)).
+    ///
+    /// Every id MUST appear in the IR's `register_operations`; an unknown
+    /// circuit is a [`ContractRuntimeError::Provider`] error. The ledger
+    /// state (constructor output) is unaffected — only the operations
+    /// table is filtered.
+    pub register_circuits: Option<Vec<CircuitId>>,
 }
 
 // =====================================================================

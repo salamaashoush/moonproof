@@ -58,6 +58,16 @@ pub trait NodeClient: Send + Sync {
     /// Corresponds to TS `getGenesis()` — used for initial-state bootstrap.
     async fn get_genesis(&self) -> Result<Genesis, NodeClientError>;
 
+    /// The chain's genesis block hash, `0x`-prefixed hex. Identifies
+    /// the chain *instance*: two runs of a local-dev chain have
+    /// different genesis hashes even though both call themselves
+    /// `localdev`. Snapshot stores use this to refuse resuming state
+    /// captured against a chain that no longer exists. `None` when
+    /// the client can't know it (offline test doubles).
+    fn genesis_hash_hex(&self) -> Option<String> {
+        None
+    }
+
     /// Submit a transaction and return the first event matching `stage`, or
     /// propagate the first error the stream reports.
     ///

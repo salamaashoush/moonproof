@@ -170,6 +170,10 @@ async fn translate_status(
 
 #[async_trait]
 impl NodeClient for PolkadotNodeClient {
+    fn genesis_hash_hex(&self) -> Option<String> {
+        Some(format_hash(self.api.genesis_hash()))
+    }
+
     async fn send_midnight_transaction(
         &self,
         tx: SerializedTransaction,
