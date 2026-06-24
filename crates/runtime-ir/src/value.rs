@@ -11,7 +11,7 @@
 //! `From<serde_json::Value>` / `Into<serde_json::Value>`
 //! conversions exist as a migration aid — call sites that haven't
 //! crossed over yet stage at the boundary. Long-term every IR
-//! interpreter / witness call should be RuntimeValue end-to-end and
+//! interpreter / witness call should be `RuntimeValue` end-to-end and
 //! the conversions become display-only (`runtime::ledger`'s
 //! human-surface projector).
 
@@ -40,7 +40,7 @@ pub enum RuntimeValue {
     /// representable.
     Int(i128),
     /// Raw byte buffer — `Bytes<N>`, `Opaque<Uint8Array>`, `Field`
-    /// (32-byte LE), JubjubPoint coords.
+    /// (32-byte LE), `JubjubPoint` coords.
     #[serde(with = "byte_buf_serde")]
     Bytes(Vec<u8>),
     /// `Opaque<string>` and enum variant names.
@@ -691,7 +691,7 @@ tuple_impls!(
 
 // Empty tuple — `()`.
 impl From<()> for RuntimeValue {
-    fn from(_: ()) -> Self {
+    fn from((): ()) -> Self {
         RuntimeValue::Array(::std::vec::Vec::new())
     }
 }

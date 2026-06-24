@@ -103,7 +103,7 @@ impl Serialize for IntLit {
 impl<'de> Deserialize<'de> for IntLit {
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         struct V;
-        impl<'de> Visitor<'de> for V {
+        impl Visitor<'_> for V {
             type Value = IntLit;
             fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
                 f.write_str("an integer (JSON number or decimal string)")
@@ -784,7 +784,10 @@ pub enum PathElement {
     Expr {
         #[serde(rename = "type")]
         of_type: TypeDescriptor,
-        value: Expression,
+        // Boxed to keep the enum small — `Expression` is large and this
+        // variant is rare. `Box` is serde-transparent, so the wire shape
+        // is unchanged.
+        value: Box<Expression>,
     },
 }
 
@@ -829,7 +832,8 @@ pub enum StateValue {
     CellExpr {
         #[serde(default)]
         descriptor: Option<String>,
-        value: Expression,
+        // Boxed to keep the enum small (serde-transparent; wire-compatible).
+        value: Box<Expression>,
     },
     Array {
         items: Vec<StateValue>,

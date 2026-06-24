@@ -13,11 +13,13 @@
 
 #![allow(clippy::manual_strip)]
 
+pub mod de;
 pub mod error;
 pub mod ir;
 pub mod loader;
 pub mod value;
 
+pub use de::{from_runtime_value, FromValueError};
 pub use error::{IrError, Result};
 pub use ir::{
     AdtOpInvocation, Argument, CircuitBody, Constructor, Expression, LedgerField, PathElement,
