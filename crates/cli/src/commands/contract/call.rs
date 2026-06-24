@@ -563,7 +563,6 @@ fn apply_coin_overrides(
             .coins
             .iter()
             .nth(idx as usize)
-            .map(|(nullifier, qcoin)| (nullifier, qcoin))
             .ok_or_else(|| {
                 anyhow!(
                     "--coin {idx} out of range — wallet tracks {} live shielded coin(s); \
@@ -773,6 +772,6 @@ fn build_call_sentinels(
         named_wallets: std::collections::BTreeMap::new(),
         contracts,
         current_network: network_name.to_owned(),
-        block_ts_secs: block_ts.to_secs() as u64,
+        block_ts_secs: block_ts.to_secs(),
     })
 }

@@ -9,7 +9,7 @@ use anyhow::{Context, Result};
 use super::paths::{project_path, user_path};
 use super::schema::{
     defaults, AccountSection, Config, ContractSection, DevSection, HarnessOverrideSection,
-    NetworkSection, ProjectSection, WalletSection,
+    NetworkSection, ProjectSection, ToolchainSection, WalletSection,
 };
 
 /// Identifies which layer a value resolved against.
@@ -121,6 +121,12 @@ fn merge_into(base: &mut Config, incoming: &Config) {
     for (key, val) in &incoming.contracts {
         let dst = base.contracts.entry(key.clone()).or_default();
         merge_contract(dst, val);
+    }
+    if let Some(t) = &incoming.toolchain {
+        let dst = base.toolchain.get_or_insert_with(ToolchainSection::default);
+        if t.ir_source.is_some() {
+            dst.ir_source.clone_from(&t.ir_source);
+        }
     }
     for (key, val) in &incoming.scripts {
         base.scripts.insert(key.clone(), val.clone());
@@ -323,6 +329,7 @@ mod tests {
             contracts: BTreeMap::new(),
             codegen: None,
             private_state: None,
+            toolchain: None,
             scripts: BTreeMap::new(),
         }
     }

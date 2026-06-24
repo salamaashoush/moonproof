@@ -17,8 +17,10 @@
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::str::FromStr;
 
 use anyhow::{anyhow, bail, Context, Result};
+use serde::{Deserialize, Serialize};
 
 const COMPACT_DIR: &str = ".compact";
 
@@ -31,6 +33,46 @@ pub enum CompileOutcome {
     UpToDate,
     /// Source file is missing — caller may treat as skip.
     NoSource,
+}
+
+/// Where a contract's `runtime-ir.cbor` comes from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum IrSource {
+    /// Use a fresh `runtime-ir.cbor` if present; otherwise fork-compile
+    /// when the patched compactc is reachable and a `.compact` source
+    /// exists; otherwise lift the stock compactc output (`contract/
+    /// index.js` + `compiler/contract-info.json`).
+    #[default]
+    Auto,
+    /// Always fork-compile the `.compact` source with the patched
+    /// compactc (the only toolchain that emits `runtime-ir.cbor`).
+    Fork,
+    /// Always lift the stock (upstream) compactc output into
+    /// `runtime-ir.cbor`, ignoring any fork toolchain.
+    Lift,
+}
+
+impl FromStr for IrSource {
+    type Err = String;
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "auto" => Ok(Self::Auto),
+            "fork" => Ok(Self::Fork),
+            "lift" => Ok(Self::Lift),
+            other => Err(format!("invalid ir-source `{other}` (expected auto|fork|lift)")),
+        }
+    }
+}
+
+impl std::fmt::Display for IrSource {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::Auto => "auto",
+            Self::Fork => "fork",
+            Self::Lift => "lift",
+        })
+    }
 }
 
 /// Compile `<source>.compact` into `<out_dir>/`. Returns whether a
@@ -61,6 +103,66 @@ pub fn compile_if_stale(source: &Path, out_dir: &Path) -> Result<CompileOutcome>
         bail!("compactc exited with status {status}");
     }
     Ok(CompileOutcome::Compiled)
+}
+
+/// Ensure `<out_dir>/runtime-ir.cbor` exists and is current, producing it
+/// via the strategy `mode` selects:
+///
+/// - [`IrSource::Fork`]: fork-compile `source` (the only path that needs
+///   the patched compactc).
+/// - [`IrSource::Lift`]: lift the stock compactc output under `out_dir`.
+/// - [`IrSource::Auto`]: reuse a fresh `runtime-ir.cbor` if present; else
+///   fork-compile when the patched compactc and `source` are both
+///   available; else lift the stock output.
+///
+/// `out_dir` is both the compactc output directory and — for the lift
+/// path — the directory holding `contract/index.js` +
+/// `compiler/contract-info.json`.
+pub fn ensure_runtime_ir(out_dir: &Path, source: &Path, mode: IrSource) -> Result<CompileOutcome> {
+    match mode {
+        IrSource::Fork => compile_if_stale(source, out_dir),
+        IrSource::Lift => lift_stock_output(out_dir, source),
+        IrSource::Auto => {
+            let cbor = out_dir.join("runtime-ir.cbor");
+            // A `runtime-ir.cbor` that is current (newer than the source,
+            // or with no source at all) is used as-is.
+            if cbor.is_file() && (!source.exists() || up_to_date(source, &cbor)?) {
+                return Ok(CompileOutcome::UpToDate);
+            }
+            // Prefer a fork compile when both the toolchain and source are
+            // present (it is the source of truth).
+            if source.exists() && resolve_compactc().is_some() {
+                return compile_if_stale(source, out_dir);
+            }
+            // Otherwise lift the stock compactc output, if any.
+            if stock_index_js(out_dir).is_file() {
+                return lift_stock_output(out_dir, source);
+            }
+            Ok(CompileOutcome::NoSource)
+        }
+    }
+}
+
+/// Lift the stock compactc output under `out_dir` into
+/// `<out_dir>/runtime-ir.cbor`. Skips when already current relative to
+/// the lifted `contract/index.js`, or when no stock output is present.
+fn lift_stock_output(out_dir: &Path, _source: &Path) -> Result<CompileOutcome> {
+    let index_js = stock_index_js(out_dir);
+    if !index_js.is_file() {
+        return Ok(CompileOutcome::NoSource);
+    }
+    let cbor = out_dir.join("runtime-ir.cbor");
+    if up_to_date(&index_js, &cbor)? {
+        return Ok(CompileOutcome::UpToDate);
+    }
+    moonproof_compact_lift::lift_to_cbor(out_dir, &cbor)
+        .map_err(|e| anyhow!("lifting stock compactc output in {}: {e}", out_dir.display()))?;
+    Ok(CompileOutcome::Compiled)
+}
+
+/// The stock compactc emit's entry module (`<out_dir>/contract/index.js`).
+fn stock_index_js(out_dir: &Path) -> PathBuf {
+    out_dir.join("contract").join("index.js")
 }
 
 /// Returns the resolved compactc binary path, or `None` if no fork
@@ -118,7 +220,7 @@ fn latest_installed_compactc() -> Option<PathBuf> {
     let dir = compact_root()?.join("versions");
     let mut entries: Vec<_> = std::fs::read_dir(&dir)
         .ok()?
-        .filter_map(|e| e.ok())
+        .filter_map(std::result::Result::ok)
         .map(|e| e.file_name().to_string_lossy().into_owned())
         .collect();
     entries.sort();
@@ -139,4 +241,54 @@ fn compactc_in_version(version: &str) -> Option<PathBuf> {
         }
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ir_source_parses_and_defaults() {
+        assert_eq!("auto".parse::<IrSource>().unwrap(), IrSource::Auto);
+        assert_eq!("FORK".parse::<IrSource>().unwrap(), IrSource::Fork);
+        assert_eq!(" lift ".parse::<IrSource>().unwrap(), IrSource::Lift);
+        assert_eq!(IrSource::default(), IrSource::Auto);
+        assert!("nope".parse::<IrSource>().is_err());
+        for s in [IrSource::Auto, IrSource::Fork, IrSource::Lift] {
+            assert_eq!(s.to_string().parse::<IrSource>().unwrap(), s);
+        }
+    }
+
+    #[test]
+    fn lift_produces_runtime_ir_from_stock_output() {
+        // The predicate_registry fixture ships both stock `contract/
+        // index.js` + `compiler/contract-info.json` and the fork's
+        // `runtime-ir.cbor`; `Lift` must regenerate a byte-decodable cbor.
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../test-fixtures/contracts/predicate_registry");
+        if !dir.join("contract/index.js").is_file() {
+            return; // fixture not present in this checkout
+        }
+        let tmp = std::env::temp_dir().join("moonproof-irsource-lift-test");
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(tmp.join("contract")).unwrap();
+        std::fs::create_dir_all(tmp.join("compiler")).unwrap();
+        std::fs::copy(dir.join("contract/index.js"), tmp.join("contract/index.js")).unwrap();
+        std::fs::copy(
+            dir.join("compiler/contract-info.json"),
+            tmp.join("compiler/contract-info.json"),
+        )
+        .unwrap();
+
+        let outcome = ensure_runtime_ir(&tmp, &tmp.join("missing.compact"), IrSource::Lift).unwrap();
+        assert_eq!(outcome, CompileOutcome::Compiled);
+        let cbor = std::fs::read(tmp.join("runtime-ir.cbor")).unwrap();
+        assert!(!cbor.is_empty(), "lifted runtime-ir.cbor is empty");
+        // Second call is a no-op (already current).
+        assert_eq!(
+            ensure_runtime_ir(&tmp, &tmp.join("missing.compact"), IrSource::Lift).unwrap(),
+            CompileOutcome::UpToDate
+        );
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
 }

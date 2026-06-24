@@ -5,19 +5,38 @@
 
 use std::collections::BTreeMap;
 use std::path::Path;
+use std::str::FromStr;
 
 use anyhow::{Context, Result};
-use moonproof_compactc_runner::{compile_if_stale, CompileOutcome};
+use moonproof_compactc_runner::{ensure_runtime_ir, CompileOutcome, IrSource};
 use moonproof_config::paths::managed_dir;
 
-use crate::config::schema::ContractSection;
+use crate::config::schema::{ContractSection, ToolchainSection};
+
+/// Resolve the effective [`IrSource`]: an explicit CLI `--ir-source`
+/// wins, then `[toolchain] ir_source`, then the default ([`IrSource::Auto`]).
+pub fn resolve_ir_source(
+    arg: Option<IrSource>,
+    toolchain: Option<&ToolchainSection>,
+) -> Result<IrSource> {
+    if let Some(src) = arg {
+        return Ok(src);
+    }
+    match toolchain.and_then(|t| t.ir_source.as_deref()) {
+        Some(s) => IrSource::from_str(s)
+            .map_err(|e| anyhow::anyhow!("[toolchain] ir_source: {e}")),
+        None => Ok(IrSource::default()),
+    }
+}
 
 /// Ensure compactc has produced fresh artifacts for every requested
-/// contract. Returns `(fresh_compiles, up_to_date_count)`.
+/// contract, using `ir_source` to pick the fork-compile vs lift strategy.
+/// Returns `(fresh_compiles, up_to_date_count)`.
 pub fn ensure_outputs(
     project_root: &Path,
     contracts: &BTreeMap<String, ContractSection>,
     contract_filter: Option<&str>,
+    ir_source: IrSource,
 ) -> Result<(usize, usize)> {
     let mut compiled = 0usize;
     let mut up_to_date_count = 0usize;
@@ -36,7 +55,7 @@ pub fn ensure_outputs(
             || managed_dir(project_root, name),
             |d| project_root.join(d),
         );
-        match compile_if_stale(&source, &out_dir)
+        match ensure_runtime_ir(&out_dir, &source, ir_source)
             .with_context(|| format!("compactc step failed for `{name}`"))?
         {
             CompileOutcome::Compiled => compiled += 1,

@@ -237,10 +237,11 @@ fn circuit_info(args: ProveCircuitInfoArgs) -> Result<()> {
 // ---------------- serve ----------------------------------------------------
 
 async fn serve(args: ProveServeArgs) -> Result<()> {
-    let mut config = ServerConfig::default();
-    config.addr = args.bind;
-    config.max_concurrent = args.max_concurrent;
-    config.body_limit_bytes = args.body_limit_bytes;
+    let config = ServerConfig {
+        addr: args.bind,
+        max_concurrent: args.max_concurrent,
+        body_limit_bytes: args.body_limit_bytes,
+    };
     eprintln!(
         "moonproof proof-server listening on {} (max_concurrent={:?}, body_limit={} bytes)",
         config.addr, config.max_concurrent, config.body_limit_bytes

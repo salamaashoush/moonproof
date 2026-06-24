@@ -13,3 +13,5 @@ workspace = true
 [dependencies]
 anyhow = { workspace = true }
 dirs = { workspace = true }
+moonproof-compact-lift = { workspace = true }
+serde = { workspace = true }

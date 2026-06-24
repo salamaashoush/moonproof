@@ -64,11 +64,16 @@ async fn run_async(args: DeployArgs, no_keychain: bool) -> Result<()> {
     // reconciliation so those see the freshly-emitted artifacts. A
     // target with no `source` (pre-compiled only) is skipped.
     if args.build {
+        let ir_source = crate::commands::compactc::resolve_ir_source(
+            args.ir_source,
+            cfg.merged.toolchain.as_ref(),
+        )?;
         for (name, _) in &target_sections {
             let (compiled, up_to_date) = crate::commands::compactc::ensure_outputs(
                 &project_root,
                 &cfg.merged.contracts,
                 Some(name),
+                ir_source,
             )
             .with_context(|| format!("compiling `{name}` before deploy (run `moonproof toolchain use <runtime-ir fork>` if compactc can't emit runtime-ir.cbor)"))?;
             if compiled > 0 {
@@ -844,7 +849,7 @@ fn resolve_targets(
         all.keys().cloned().collect()
     } else {
         let mut out = std::collections::BTreeSet::new();
-        let mut stack: Vec<String> = requested.iter().cloned().collect();
+        let mut stack: Vec<String> = requested.to_vec();
         while let Some(n) = stack.pop() {
             if !out.insert(n.clone()) {
                 continue;
@@ -1027,7 +1032,7 @@ fn build_deploy_sentinels(
         named_wallets: BTreeMap::new(),
         contracts,
         current_network: network_name.to_owned(),
-        block_ts_secs: synced.chain_tip_ts().to_secs() as u64,
+        block_ts_secs: synced.chain_tip_ts().to_secs(),
     })
 }
 

@@ -219,7 +219,7 @@ fn ref_pin(git_ref: &str) -> Option<RefPin> {
 
 fn looks_like_tag(s: &str) -> bool {
     let mut chars = s.chars();
-    matches!(chars.next(), Some('v')) && chars.next().map_or(false, |c| c.is_ascii_digit())
+    matches!(chars.next(), Some('v')) && chars.next().is_some_and(|c| c.is_ascii_digit())
 }
 
 /// Strip any trailing `.git` and trailing slash so emitted URLs match

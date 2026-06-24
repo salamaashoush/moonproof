@@ -29,9 +29,14 @@ pub fn run(args: BuildArgs) -> Result<()> {
         return Ok(());
     }
 
-    println!("step 1/3: compactc");
-    let (compiled, up_to_date) =
-        compactc::ensure_outputs(&project_root, &cfg.merged.contracts, args.contract.as_deref())?;
+    let ir_source = compactc::resolve_ir_source(args.ir_source, cfg.merged.toolchain.as_ref())?;
+    println!("step 1/3: compactc ({ir_source})");
+    let (compiled, up_to_date) = compactc::ensure_outputs(
+        &project_root,
+        &cfg.merged.contracts,
+        args.contract.as_deref(),
+        ir_source,
+    )?;
     println!("  compiled {compiled}, up-to-date {up_to_date}");
 
     if !args.no_codegen {

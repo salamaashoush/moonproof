@@ -46,6 +46,7 @@ pub fn run(args: TestArgs) -> Result<()> {
             // Skip the trailing `cargo build` — `cargo test` below
             // does its own.
             no_cargo: true,
+            ir_source: None,
         })
         .context("preflight `moonproof build` failed")?;
     }

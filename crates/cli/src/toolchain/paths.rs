@@ -1,9 +1,9 @@
 //! Filesystem layout for installed compactc toolchains.
 //!
-//! - `~/.compact/versions/<version>/`  installed binary tree per version
-//! - `~/.compact/active-version`       text file holding the active label
-//! - `~/.compact/cache/`               downloaded installer scripts +
-//!                                     archives, kept for re-verify
+//! - `~/.compact/versions/<version>/` — installed binary tree per version
+//! - `~/.compact/active-version` — text file holding the active label
+//! - `~/.compact/cache/` — downloaded installer scripts + archives, kept
+//!   for re-verify
 
 use std::path::PathBuf;
 

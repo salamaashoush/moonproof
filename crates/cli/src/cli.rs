@@ -8,6 +8,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use clap::{ArgGroup, Args, Parser, Subcommand, ValueEnum};
+use moonproof_compactc_runner::IrSource;
 
 use crate::logging::LogFormat;
 
@@ -67,6 +68,9 @@ pub struct Cli {
     pub command: Command,
 }
 
+// clap subcommand enum — constructed once at startup, so the per-variant
+// size gap (large arg structs) is irrelevant.
+#[allow(clippy::large_enum_variant)]
 #[derive(Debug, Subcommand)]
 pub enum Command {
     /// Scaffold a new moonproof project.
@@ -273,6 +277,7 @@ pub struct ContractArgs {
     pub command: ContractCommand,
 }
 
+#[allow(clippy::large_enum_variant)] // clap subcommand enum, constructed once
 #[derive(Debug, Subcommand)]
 pub enum ContractCommand {
     /// Scaffold a new `.compact` source + register it in moonproof.toml.
@@ -504,6 +509,11 @@ pub struct BuildArgs {
     /// Skip the trailing `cargo build`.
     #[arg(long = "no-cargo")]
     pub no_cargo: bool,
+    /// Where `runtime-ir.cbor` comes from: `auto` (default), `fork`
+    /// (fork-compile the `.compact` source), or `lift` (lift the stock
+    /// compactc output). Overrides `[toolchain] ir_source`.
+    #[arg(long = "ir-source")]
+    pub ir_source: Option<IrSource>,
 }
 
 // ---------- deploy ----------
@@ -567,6 +577,11 @@ pub struct DeployArgs {
     /// whatever artifacts already exist and errors if none do.
     #[arg(long)]
     pub build: bool,
+    /// With `--build`, where `runtime-ir.cbor` comes from: `auto`
+    /// (default), `fork` (fork-compile the `.compact` source), or `lift`
+    /// (lift the stock compactc output). Overrides `[toolchain] ir_source`.
+    #[arg(long = "ir-source")]
+    pub ir_source: Option<IrSource>,
     /// Emit one JSON object per contract for tooling consumers.
     #[arg(long)]
     pub json: bool,

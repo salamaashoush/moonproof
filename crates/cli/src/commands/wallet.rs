@@ -1310,8 +1310,8 @@ async fn coins(args: WalletCoinsArgs, no_keychain: bool) -> Result<()> {
         println!("no shielded coins (network: {})", session.network.name);
     } else {
         println!(
-            "{:>3}  {:<12}  {:<64}  {:>20}  {:>10}  {}",
-            "idx", "color", "nonce", "value", "mt_index", "status"
+            "{:>3}  {:<12}  {:<64}  {:>20}  {:>10}  status",
+            "idx", "color", "nonce", "value", "mt_index"
         );
         for r in &rows {
             let color_short = if r.color.len() > 12 {
@@ -1483,10 +1483,10 @@ fn config_path_for(scope: Scope) -> Result<std::path::PathBuf> {
     }
 }
 
-fn scopes_for_listing<'a>(
+fn scopes_for_listing(
     scope: ScopeQuery,
-    resolved: &'a resolver::ResolvedConfig,
-) -> Vec<(&'static str, &'a crate::config::schema::Config)> {
+    resolved: &resolver::ResolvedConfig,
+) -> Vec<(&'static str, &crate::config::schema::Config)> {
     let mut out: Vec<(&'static str, &crate::config::schema::Config)> = Vec::new();
     match scope {
         ScopeQuery::Project => {
@@ -1722,7 +1722,7 @@ async fn sync_wallet_cmd(args: WalletSyncArgs, no_keychain: bool) -> Result<()> 
             let zswap = session.wallet.zswap_secret_keys();
             let dust_sk = session.wallet.dust_secret_key();
             match moonproof_wallet::fetch_chain_parameters(&session.network.indexer_http).await {
-                Ok(params) => match snap.restore(&zswap, &dust_sk, params.dust.clone()) {
+                Ok(params) => match snap.restore(&zswap, &dust_sk, params.dust) {
                     Ok(facade) => Some(facade),
                     Err(e) => {
                         eprintln!("note: prior snapshot unusable ({e}); syncing from genesis");

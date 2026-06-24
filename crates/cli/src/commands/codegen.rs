@@ -39,8 +39,13 @@ fn run_once(args: &CodegenArgs, cfg: &ResolvedConfig, project_root: &Path) -> Re
     // mirrors `moonproof build`'s step 1. Users can call
     // `moonproof codegen --lang <lang>` directly without chaining
     // `moonproof build` for the compile step.
-    let (compiled, up_to_date) =
-        compactc::ensure_outputs(project_root, &cfg.merged.contracts, args.contract.as_deref())?;
+    let ir_source = compactc::resolve_ir_source(None, cfg.merged.toolchain.as_ref())?;
+    let (compiled, up_to_date) = compactc::ensure_outputs(
+        project_root,
+        &cfg.merged.contracts,
+        args.contract.as_deref(),
+        ir_source,
+    )?;
     if compiled + up_to_date > 0 {
         println!("compactc: compiled {compiled}, up-to-date {up_to_date}");
     }

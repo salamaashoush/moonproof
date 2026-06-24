@@ -27,6 +27,7 @@ pub struct Config {
     pub contracts: BTreeMap<String, ContractSection>,
     pub codegen: Option<CodegenSection>,
     pub private_state: Option<PrivateStateSection>,
+    pub toolchain: Option<ToolchainSection>,
     /// Anchor-style script table. `moonproof test` /
     /// `moonproof build` / etc. consult `[scripts.<verb>]` first; if
     /// present, the value runs as a shell command. When absent, the
@@ -161,6 +162,17 @@ pub struct ContractSection {
     pub runtime_ir_sha256: Option<String>,
 }
 
+/// `[toolchain]` — how the compact dev loop produces `runtime-ir.cbor`.
+#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct ToolchainSection {
+    /// `auto` (default) | `fork` | `lift`. Selects whether `build` /
+    /// `deploy` fork-compile the `.compact` source with the patched
+    /// compactc, lift the stock compactc output, or pick automatically.
+    /// Parsed into `moonproof_compactc_runner::IrSource` at the use site.
+    pub ir_source: Option<String>,
+}
+
 #[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct CodegenSection {
@@ -216,6 +228,7 @@ pub fn defaults() -> Config {
         contracts: BTreeMap::new(),
         codegen: None,
         private_state: None,
+        toolchain: None,
         scripts: BTreeMap::new(),
     }
 }
@@ -380,6 +393,19 @@ default_network = "localdev"
             checked += 1;
         }
         assert!(checked >= 8, "expected >= 8 templates, found {checked}");
+    }
+
+    #[test]
+    fn toolchain_ir_source_parses() {
+        let c: Config = toml::from_str("[toolchain]\nir_source = \"lift\"\n").unwrap();
+        assert_eq!(
+            c.toolchain.as_ref().unwrap().ir_source.as_deref(),
+            Some("lift")
+        );
+        // Round-trips through toml.
+        let written = toml::to_string(&c).unwrap();
+        let reparsed: Config = toml::from_str(&written).unwrap();
+        assert_eq!(c, reparsed);
     }
 
     #[test]
