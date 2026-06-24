@@ -13,8 +13,12 @@ use moonproof_contracts::providers::{
     ErasedProviders, FacadeWalletProvider, FileSystemZkConfigProvider, InProcessProofProvider,
     IndexerPublicDataProvider, NodeClientMidnightProvider,
 };
-use moonproof_contracts::types::{CircuitId, CoinPublicKey, EncPublicKey};
-use moonproof_contracts::{deploy_contract, DeployOptions, FeeBalancingConfig};
+use moonproof_contracts::types::{CircuitId, CoinPublicKey, EncPublicKey, VerifierKey};
+use moonproof_contracts::{
+    deploy_contract, deploy_contract_incremental, measure_deploy_tx_bytes, plan_deploy,
+    DeployOptions, FeeBalancingConfig, IncrementalDeployOptions, PassFee, PassFees, PlannedCircuit,
+    DEFAULT_MAX_TX_BYTES,
+};
 use moonproof_runtime::IrExecutable;
 use moonproof_wallet::TokenType;
 use url::Url;
@@ -53,6 +57,26 @@ async fn run_async(args: DeployArgs, no_keychain: bool) -> Result<()> {
     if target_sections.is_empty() {
         println!("no contracts matched — nothing to deploy");
         return Ok(());
+    }
+
+    // `--build` compiles each target's `.compact` source first (the
+    // compactc step of `moonproof build`). Runs before plan_hash /
+    // reconciliation so those see the freshly-emitted artifacts. A
+    // target with no `source` (pre-compiled only) is skipped.
+    if args.build {
+        for (name, _) in &target_sections {
+            let (compiled, up_to_date) = crate::commands::compactc::ensure_outputs(
+                &project_root,
+                &cfg.merged.contracts,
+                Some(name),
+            )
+            .with_context(|| format!("compiling `{name}` before deploy (run `moonproof toolchain use <runtime-ir fork>` if compactc can't emit runtime-ir.cbor)"))?;
+            if compiled > 0 {
+                println!("built `{name}` (compactc)");
+            } else if up_to_date > 0 {
+                println!("`{name}` already up-to-date");
+            }
+        }
     }
 
     let cache_path = deployment_cache_path(&project_root, &network.name);
@@ -187,6 +211,12 @@ struct DeployReport {
 enum ContractOutcome {
     AlreadyDeployed { address: String, cached: bool },
     Deployed { address: String, tx_hash: String },
+    DeployedIncremental {
+        address: String,
+        tx_hash: String,
+        maintenance_passes: usize,
+        circuits: usize,
+    },
 }
 
 fn emit_line(name: &str, outcome: &ContractOutcome, json: bool) {
@@ -214,6 +244,25 @@ fn emit_line(name: &str, outcome: &ContractOutcome, json: bool) {
                     })
                 );
             }
+            ContractOutcome::DeployedIncremental {
+                address,
+                tx_hash,
+                maintenance_passes,
+                circuits,
+            } => {
+                println!(
+                    "{}",
+                    serde_json::json!({
+                        "name": name,
+                        "status": "deployed-incremental",
+                        "address": address,
+                        "tx_hash": tx_hash,
+                        "transactions": maintenance_passes + 1,
+                        "maintenance_passes": maintenance_passes,
+                        "circuits": circuits,
+                    })
+                );
+            }
         }
     } else {
         match outcome {
@@ -229,6 +278,20 @@ fn emit_line(name: &str, outcome: &ContractOutcome, json: bool) {
                 println!(
                     "{name}: deployed at {address} (tx 0x{})",
                     tx_hash.trim_start_matches("0x")
+                );
+            }
+            ContractOutcome::DeployedIncremental {
+                address,
+                tx_hash,
+                maintenance_passes,
+                circuits,
+            } => {
+                println!(
+                    "{name}: deployed at {address} across {} transaction(s) — \
+                     {circuits} circuit(s), 1 deploy (tx 0x{}) + {maintenance_passes} \
+                     maintenance pass(es)",
+                    maintenance_passes + 1,
+                    tx_hash.trim_start_matches("0x"),
                 );
             }
         }
@@ -343,7 +406,8 @@ async fn deploy_one(
         IrExecutable::from_path(&ir_path, Arc::new(moonproof_runtime::NoWitnesses))
             .with_context(|| format!("loading IrExecutable for `{name}`"))?,
     );
-    let executable = attach_verifier_keys(executable, &typed, &providers).await?;
+    let planned = load_planned_circuits(&typed, &providers).await?;
+    let executable = attach_verifier_keys(executable, &planned)?;
 
     let dust_sk = session.wallet.dust_secret_key();
     let block_ts = synced.chain_tip_ts();
@@ -359,7 +423,129 @@ async fn deploy_one(
         network_id: session.network.network_id.to_string(),
         persistent_state: None,
         fee_balancing: Some(fee_balancing),
+        register_circuits: None,
     };
+
+    let max_tx_bytes = args.max_tx_bytes.unwrap_or(DEFAULT_MAX_TX_BYTES);
+
+    // ── Incremental deploy ──────────────────────────────────────────
+    // Split the contract across a deploy + maintenance transactions.
+    if args.incremental {
+        let pass_fees = CliPassFees { session };
+        let opts = IncrementalDeployOptions {
+            deploy: deploy_opts,
+            circuits: planned,
+            max_tx_bytes,
+            network_id: session.network.network_id.to_string(),
+            pass_fees: &pass_fees,
+            sync_timeout: Duration::from_secs(180),
+        };
+        let mut rng = rand::rngs::StdRng::from_entropy_compat();
+        match deploy_contract_incremental(&mut rng, executable, providers, opts).await {
+            Ok(outcome) => {
+                let address = moonproof_runtime::state::contract_address_to_hex(
+                    outcome.contract.contract_address(),
+                );
+                let tx_hash = outcome.contract.finalized_deploy_tx().tx_hash.0.clone();
+                update_cache(
+                    cache_path,
+                    name,
+                    DeploymentEntry {
+                        address: address.clone(),
+                        tx_hash: tx_hash.clone(),
+                        runtime_ir_hash: runtime_ir_hash.clone(),
+                        manifest_hash: manifest_hash.clone(),
+                    },
+                )?;
+                write_journal(
+                    cache_path,
+                    name,
+                    JournalEntry {
+                        state: JournalState::Completed,
+                        plan_hash: plan_hash.clone(),
+                        started_at: started_at.clone(),
+                        finished_at: Some(chrono::Utc::now().to_rfc3339()),
+                        retry_count: 0,
+                        last_step: Some("incremental-deploy".to_owned()),
+                        last_error: None,
+                    },
+                )?;
+                return Ok(ContractOutcome::DeployedIncremental {
+                    address,
+                    tx_hash,
+                    maintenance_passes: outcome.maintenance_passes.len(),
+                    circuits: outcome.plan.total_circuits(),
+                });
+            }
+            Err(e) => {
+                write_journal(
+                    cache_path,
+                    name,
+                    JournalEntry {
+                        state: JournalState::Failed,
+                        plan_hash: plan_hash.clone(),
+                        started_at: started_at.clone(),
+                        finished_at: Some(chrono::Utc::now().to_rfc3339()),
+                        retry_count: 0,
+                        last_step: Some("incremental-deploy".to_owned()),
+                        last_error: Some(format!("{e}")),
+                    },
+                )?;
+                return Err(anyhow!(e)).with_context(|| {
+                    format!("incremental deploy of `{name}` failed (re-run with --incremental to resume; already-installed circuits are skipped)")
+                });
+            }
+        }
+    }
+
+    // ── Single-shot oversize guard ──────────────────────────────────
+    // Before attempting a one-transaction deploy, measure it. If it
+    // would overflow the budget (and thus risk the ledger's per-tx
+    // limit), stop with a hint to use --incremental rather than submit a
+    // doomed transaction.
+    {
+        let mut rng = rand::rngs::StdRng::from_entropy_compat();
+        let single_shot_bytes =
+            measure_deploy_tx_bytes(&mut rng, executable.as_ref(), &providers, &deploy_opts, None)
+                .await
+                .with_context(|| format!("measuring single-shot deploy size for `{name}`"))?;
+        if single_shot_bytes > max_tx_bytes {
+            let mut rng = rand::rngs::StdRng::from_entropy_compat();
+            let plan = plan_deploy(
+                &mut rng,
+                executable.as_ref(),
+                &providers,
+                &deploy_opts,
+                &planned,
+                max_tx_bytes,
+            )
+            .await
+            .with_context(|| format!("planning incremental deploy for `{name}`"))?;
+            write_journal(
+                cache_path,
+                name,
+                JournalEntry {
+                    state: JournalState::Failed,
+                    plan_hash: plan_hash.clone(),
+                    started_at: started_at.clone(),
+                    finished_at: Some(chrono::Utc::now().to_rfc3339()),
+                    retry_count: 0,
+                    last_step: Some("oversize-precheck".to_owned()),
+                    last_error: Some("deploy exceeds per-transaction budget".to_owned()),
+                },
+            )?;
+            bail!(
+                "contract `{name}`: a single-shot deploy is ~{single_shot_bytes} bytes, over the \
+                 {max_tx_bytes}-byte budget ({} circuit(s)) — one transaction would risk the \
+                 ledger's per-transaction limit. Re-run with `--incremental` to deploy across {} \
+                 transaction(s) (1 deploy + {} maintenance pass(es)); tune the threshold with \
+                 `--max-tx-bytes`.",
+                planned.len(),
+                plan.total_transactions(),
+                plan.maintenance_batches.len(),
+            );
+        }
+    }
 
     // Submit with dust-accrual retry.
     let mut last_err: Option<anyhow::Error> = None;
@@ -380,6 +566,7 @@ async fn deploy_one(
                 network_id: deploy_opts.network_id.clone(),
                 persistent_state: None,
                 fee_balancing: deploy_opts.fee_balancing.clone(),
+                register_circuits: deploy_opts.register_circuits.clone(),
             },
         )
         .await
@@ -527,22 +714,38 @@ pub(crate) async fn build_providers(
     ))
 }
 
-async fn attach_verifier_keys(
-    exec: Arc<IrExecutable<moonproof_runtime::NoWitnesses>>,
+/// Load every provable circuit's verifier key from the contract's
+/// `keys/` dir, paired with its id. Drives both the executable's
+/// verifier-key table and the incremental planner (key sizes).
+async fn load_planned_circuits(
     typed: &TypedContractIR,
     providers: &ErasedProviders,
-) -> Result<Arc<IrExecutable<moonproof_runtime::NoWitnesses>>> {
+) -> Result<Vec<PlannedCircuit>> {
     use moonproof_contracts::providers::ZkConfigProvider;
-    let mut keys = std::collections::HashMap::new();
-    for circuit in &typed.runtime_ir.constructor.register_operations {
+    let ops = &typed.runtime_ir.constructor.register_operations;
+    let mut out = Vec::with_capacity(ops.len());
+    for circuit in ops {
         let id = CircuitId::new(circuit.clone());
         let vk = providers
             .zk_config
             .get_verifier_key(&id)
             .await
             .with_context(|| format!("loading verifier key for `{circuit}`"))?;
-        keys.insert(circuit.clone(), vk);
+        out.push(PlannedCircuit { id, vk });
     }
+    Ok(out)
+}
+
+/// Attach the loaded verifier keys to the executable so its deploy
+/// embeds them (or the subset an incremental deploy registers).
+fn attach_verifier_keys(
+    exec: Arc<IrExecutable<moonproof_runtime::NoWitnesses>>,
+    planned: &[PlannedCircuit],
+) -> Result<Arc<IrExecutable<moonproof_runtime::NoWitnesses>>> {
+    let keys: std::collections::HashMap<String, VerifierKey> = planned
+        .iter()
+        .map(|c| (c.id.as_str().to_owned(), c.vk.clone()))
+        .collect();
     let exec_with_keys = Arc::try_unwrap(exec)
         .map(|e| e.with_verifier_keys(keys.clone()))
         .unwrap_or_else(|arc| {
@@ -551,6 +754,32 @@ async fn attach_verifier_keys(
             (*arc).clone_with_verifier_keys(keys)
         });
     Ok(Arc::new(exec_with_keys))
+}
+
+/// Fee source for incremental maintenance passes. Re-syncs the wallet
+/// before each pass so the returned dust reflects prior passes' spends
+/// (reusing one snapshot would double-spend).
+struct CliPassFees<'a> {
+    session: &'a chain::WalletSession,
+}
+
+#[async_trait::async_trait]
+impl PassFees for CliPassFees<'_> {
+    async fn next_pass(&self) -> moonproof_contracts::error::Result<PassFee> {
+        let synced = chain::sync_wallet(self.session).await.map_err(|e| {
+            moonproof_contracts::error::ContractRuntimeError::Provider {
+                provider: "moonproof-deploy-incremental",
+                message: format!("re-syncing wallet for maintenance pass: {e:#}"),
+            }
+        })?;
+        let dust_sk = self.session.wallet.dust_secret_key();
+        let block_ts = synced.chain_tip_ts();
+        let ttl = chain::ttl_from(block_ts);
+        Ok(PassFee {
+            fee_balancing: FeeBalancingConfig::new(synced.dust.clone(), dust_sk, block_ts, ttl),
+            current_time: block_ts,
+        })
+    }
 }
 
 fn encode_enc_pk(keys: &midnight_zswap::keys::SecretKeys) -> Result<EncPublicKey> {

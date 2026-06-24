@@ -14,6 +14,7 @@ pub mod error;
 pub mod chain_state;
 pub mod fee_balancing;
 pub mod get_unshielded_balances;
+pub mod incremental_deploy;
 pub mod maintenance;
 pub mod providers;
 pub mod state_fold;
@@ -72,6 +73,13 @@ pub use contract::{
 };
 pub use maintenance::build_unproven_maintenance_tx;
 
+pub use incremental_deploy::{
+    deploy_contract_incremental, measure_deploy_tx_bytes, plan_deploy, plan_incremental_deploy,
+    CircuitWeight, DeployPlan, IncrementalDeployOptions, IncrementalDeployOutcome,
+    MaintenancePassResult, PackBudget, PassFee, PassFees, PlannedCircuit, DEFAULT_MAX_TX_BYTES,
+    LEDGER_TX_BYTE_LIMIT,
+};
+
 pub use tx_interfaces::{
     CallOptions, ContractCalls, CircuitMaintenanceTx, CircuitMaintenanceTxInterfaces,
     ContractMaintenanceTx, MaintenanceOptions,
@@ -86,6 +94,14 @@ pub use submit_call_tx::{
     submit_call_tx, CallTxOutcome, PreSubmitTxHook, PrivateStateSerializer,
 };
 pub use submit_deploy_tx::submit_deploy_tx;
+pub use submit_insert_vk_tx::{
+    submit_insert_verifier_key_tx, submit_insert_verifier_keys_tx,
+    SubmitInsertVerifierKeyTxOptions, SubmitInsertVerifierKeysTxOptions,
+};
+pub use submit_remove_vk_tx::{submit_remove_verifier_key_tx, SubmitRemoveVerifierKeyTxOptions};
+pub use submit_replace_authority_tx::{
+    submit_replace_authority_tx, SubmitReplaceAuthorityTxOptions,
+};
 pub use submit_tx::{submit_tx, submit_tx_async};
 pub use unproven_call_tx::{
     create_unproven_call_tx, create_unproven_call_tx_from_initial_states, BuildCallOptions,

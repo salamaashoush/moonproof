@@ -237,6 +237,7 @@ async fn mint_then_genesis_wallet_observes_shielded_coin() {
         network_id: "undeployed".to_owned(),
         persistent_state: None,
         fee_balancing: Some(fee_balancing.clone()),
+        register_circuits: None,
     };
     let deployed = deploy_contract(&mut rng, mint_exec.clone(), providers.clone(), deploy_opts)
         .await

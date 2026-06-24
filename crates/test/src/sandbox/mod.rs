@@ -358,6 +358,7 @@ impl SandboxRuntime {
             network_id: inner.network.network_id.to_string(),
             persistent_state: None,
             fee_balancing: Some(fee_balancing),
+            register_circuits: None,
         };
 
         let mut rng = OsRng;

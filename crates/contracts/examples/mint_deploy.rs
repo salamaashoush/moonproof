@@ -268,6 +268,7 @@ async fn main() -> anyhow::Result<()> {
             network_id: "undeployed".to_owned(),
             persistent_state: None,
             fee_balancing: Some(fee_balancing),
+            register_circuits: None,
         },
     )
     .await

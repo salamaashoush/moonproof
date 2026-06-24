@@ -167,6 +167,7 @@ async fn contract_deploy_and_call_reaches_in_block() {
         network_id: "undeployed".to_owned(),
         persistent_state: None,
         fee_balancing: Some(fee_balancing.clone()),
+        register_circuits: None,
     };
     let deployed = deploy_contract(&mut rng, counter.clone(), providers.clone(), deploy_opts)
         .await

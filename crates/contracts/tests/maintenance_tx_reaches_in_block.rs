@@ -263,6 +263,7 @@ impl Harness {
                 network_id: "undeployed".to_owned(),
                 persistent_state: None,
                 fee_balancing: Some(self.fee_balancing.clone()),
+                register_circuits: None,
             };
             match deploy_contract(rng, counter.clone(), self.providers.clone(), opts).await {
                 Ok(d) => return d,

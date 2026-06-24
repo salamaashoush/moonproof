@@ -209,6 +209,33 @@ where
             counter: 0,
         };
 
+    // (1b) Optionally restrict the operations table to a subset of
+    // circuits. `initialize` registered one ContractOperation per
+    // circuit in `register_operations`; here we drop the ones the
+    // caller didn't ask for, so the deploy tx only carries the subset's
+    // verifier keys. The omitted circuits are installed later via
+    // maintenance `VerifierKeyInsert` txs — the mechanism that lets a
+    // contract too large to deploy in one transaction land across
+    // several. The ledger state (`data`) is untouched; only the
+    // operations registry shrinks.
+    if let Some(subset) = options.register_circuits.as_ref() {
+        let full = &init.initial_contract_state.operations;
+        let mut pruned = StorageHashMap::new();
+        for id in subset {
+            let entry: EntryPointBuf = id.as_str().as_bytes().into();
+            let op = full.get(&entry).ok_or_else(|| ContractRuntimeError::Provider {
+                provider: "create_unproven_deploy_tx",
+                message: format!(
+                    "register_circuits names circuit '{}', which is not in the contract's \
+                     register_operations — only declared circuits can be deployed",
+                    id.as_str(),
+                ),
+            })?;
+            pruned = pruned.insert(entry, (*op).clone());
+        }
+        init.initial_contract_state.operations = pruned;
+    }
+
     // (2) Build the ContractDeploy + derive the on-chain address.
     let (deploy, contract_address, initial_contract_state) =
         build_contract_deploy(rng, init.initial_contract_state)?;
@@ -301,6 +328,7 @@ mod tests {
             network_id: "local-test".to_owned(),
             persistent_state: None,
             fee_balancing: None,
+            register_circuits: None,
         }
     }
 
@@ -425,6 +453,7 @@ mod tests {
             network_id: "local-test".to_owned(),
             persistent_state: None,
             fee_balancing: None,
+            register_circuits: None,
         };
         let data = create_unproven_deploy_tx_from_keys(
             &mut rng,
@@ -443,5 +472,101 @@ mod tests {
         expected_sk.serialize(&mut expected_bytes).unwrap();
         data.private.signing_key.serialize(&mut got_bytes).unwrap();
         assert_eq!(expected_bytes, got_bytes);
+    }
+
+    /// `register_circuits: None` keeps the default: every circuit the
+    /// constructor registers lands in the deployed operations table.
+    /// The counter fixture declares exactly one provable circuit.
+    #[tokio::test]
+    async fn register_circuits_none_registers_every_operation() {
+        let mut rng = StdRng::seed_from_u64(0x5A);
+        let c = counter_ir_executable().await;
+        let zk = fixture_zk_cfg_arc().await;
+        let data = create_unproven_deploy_tx_from_keys(
+            &mut rng,
+            &c,
+            &zk,
+            crate::types::CoinPublicKey([0u8; 32]),
+            crate::types::EncPublicKey([0u8; 32]),
+            fixture_options(),
+        )
+        .await
+        .unwrap();
+        assert_eq!(data.public.initial_contract_state.operations.size(), 1);
+        let entry: EntryPointBuf = "increment".as_bytes().into();
+        assert!(data
+            .public
+            .initial_contract_state
+            .operations
+            .get(&entry)
+            .is_some());
+    }
+
+    /// An empty subset deploys a contract with zero operations — and it
+    /// must still be well-formed. This is the floor of the incremental-
+    /// deploy strategy: deploy bare ledger + authority, then install
+    /// every circuit via maintenance txs.
+    #[tokio::test]
+    async fn register_circuits_empty_subset_deploys_zero_operations_and_is_well_formed() {
+        use midnight_ledger::structure::LedgerState;
+        use midnight_ledger::verify::WellFormedStrictness;
+
+        let mut rng = StdRng::seed_from_u64(0x5B);
+        let c = counter_ir_executable().await;
+        let zk = fixture_zk_cfg_arc().await;
+        let mut opts = fixture_options();
+        opts.register_circuits = Some(Vec::new());
+        let data = create_unproven_deploy_tx_from_keys(
+            &mut rng,
+            &c,
+            &zk,
+            crate::types::CoinPublicKey([0u8; 32]),
+            crate::types::EncPublicKey([0u8; 32]),
+            opts,
+        )
+        .await
+        .unwrap();
+        assert_eq!(data.public.initial_contract_state.operations.size(), 0);
+
+        let bytes = data
+            .private
+            .unproven_tx
+            .as_ref()
+            .unwrap()
+            .to_tagged_bytes()
+            .unwrap();
+        let tx: midnight_ledger::structure::Transaction<
+            midnight_base_crypto::signatures::Signature,
+            midnight_ledger::structure::ProofPreimageMarker,
+            midnight_transient_crypto::commitment::PedersenRandomness,
+            InMemoryDB,
+        > = midnight_serialize::tagged_deserialize(&mut bytes.as_slice()).unwrap();
+        let ledger_state: LedgerState<InMemoryDB> = LedgerState::new("local-test");
+        let mut strictness = WellFormedStrictness::default();
+        strictness.enforce_balancing = false;
+        tx.well_formed(&ledger_state, strictness, Timestamp::from_secs(0))
+            .expect("zero-operation subset deploy must be well-formed");
+    }
+
+    /// A subset naming a circuit the contract doesn't declare is a
+    /// caller error, surfaced before the tx is built.
+    #[tokio::test]
+    async fn register_circuits_unknown_circuit_errors() {
+        let mut rng = StdRng::seed_from_u64(0x5C);
+        let c = counter_ir_executable().await;
+        let zk = fixture_zk_cfg_arc().await;
+        let mut opts = fixture_options();
+        opts.register_circuits = Some(vec![CircuitId::new("does_not_exist")]);
+        let err = create_unproven_deploy_tx_from_keys(
+            &mut rng,
+            &c,
+            &zk,
+            crate::types::CoinPublicKey([0u8; 32]),
+            crate::types::EncPublicKey([0u8; 32]),
+            opts,
+        )
+        .await
+        .unwrap_err();
+        assert!(format!("{err}").contains("does_not_exist"), "{err}");
     }
 }

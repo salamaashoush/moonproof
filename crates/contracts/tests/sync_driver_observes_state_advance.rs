@@ -161,6 +161,7 @@ async fn sync_driver_observes_state_advance() {
             network_id: "undeployed".to_owned(),
             persistent_state: None,
             fee_balancing: Some(fee_balancing.clone()),
+            register_circuits: None,
         },
     )
     .await

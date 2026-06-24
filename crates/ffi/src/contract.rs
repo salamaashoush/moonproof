@@ -478,6 +478,7 @@ pub async fn deploy_contract(
             )
         }),
         fee_balancing: None,
+        register_circuits: None,
     };
     let providers_arc = providers.inner.clone();
     let mut rng = OsRng;

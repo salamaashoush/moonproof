@@ -392,6 +392,7 @@ async fn deploy_registry_with_dust_retry(
             network_id: "undeployed".to_owned(),
             persistent_state: Some((psi.clone(), encode_state(initial_state))),
             fee_balancing: Some(fee.clone()),
+            register_circuits: None,
         };
         match deploy_contract(rng, executable.clone(), providers.clone(), opts).await {
             Ok(d) => return d,

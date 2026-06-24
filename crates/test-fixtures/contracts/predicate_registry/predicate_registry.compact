@@ -1,0 +1,186 @@
+// OwlID predicate registry — every predicate attestation circuit on one
+// contract, sharing one attestation ledger.
+//
+// OwlID ships one predicate per contract address specifically because a
+// single deploy must stay under Midnight's per-transaction byte limit
+// (see the header note on each `predicate_*.compact`). This merged
+// contract is the counter-example: it declares all attestation circuits
+// at once, so its full verifier-key set overflows a one-shot deploy —
+// which is exactly the case `moonproof deploy --incremental` exists to
+// handle (deploy the ledger + a subset, then install the rest via
+// maintenance transactions).
+//
+// The ledger is shared: every predicate records into the same
+// `attestations` set / `attestTree` / `attestCount`, with per-predicate
+// domain tags keeping the attestation keys distinct. `nullifiers` (from
+// the personhood predicate) is the one extra slot.
+
+pragma language_version >= 0.23;
+
+import CompactStandardLibrary;
+import "./lib/access/Ownable" prefix Ownable_;
+import "./lib/security/Pausable" prefix Pausable_;
+
+export { ZswapCoinPublicKey, ContractAddress, Either, Maybe };
+
+// ── Witnesses (union across the merged predicates) ──────────────────
+witness ageValue(): Uint<16>;
+witness emailVerifiedFlag(): Uint<8>;
+witness kycLevel(): Uint<8>;
+witness personhoodSecret(): Bytes<32>;
+witness residentCountry(): Bytes<32>;
+witness nationalityCode(): Bytes<32>;
+witness verifierIdHash(): Bytes<32>;
+witness allowedCountryPath(): MerkleTreePath<8, Bytes<32>>;
+
+// ── Shared attestation ledger ───────────────────────────────────────
+export ledger attestations: Set<Bytes<32>>;
+export ledger attestTree: HistoricMerkleTree<32, Bytes<32>>;
+export ledger attestCount: Counter;
+// Anti-replay nullifier set for unique-personhood.
+export ledger nullifiers: Set<Bytes<32>>;
+
+constructor(initialOwner: Either<ZswapCoinPublicKey, ContractAddress>) {
+  Ownable_initialize(initialOwner);
+}
+
+// ── Shared helpers ──────────────────────────────────────────────────
+circuit keyOf(tag: Bytes<32>, dRootHash: Bytes<32>, dParam: Bytes<32>): Bytes<32> {
+  return persistentHash<Vector<3, Bytes<32>>>([tag, dRootHash, dParam]);
+}
+
+circuit record(key: Bytes<32>): [] {
+  if (!attestations.member(key)) {
+    attestations.insert(key);
+    attestTree.insert(key);
+    attestCount.increment(1);
+  }
+}
+
+// ── Predicate attestation circuits ──────────────────────────────────
+
+export circuit attestAgeGte(rootHash: Bytes<32>, threshold: Uint<16>): [] {
+  Pausable_assertNotPaused();
+  assert(rootHash != pad(32, "") as Bytes<32>, "zero rootHash");
+  const age = ageValue();
+  assert(age >= threshold, "age below threshold");
+  record(keyOf(
+    pad(32, "owlid:attest:age:"),
+    disclose(rootHash),
+    disclose(threshold) as Field as Bytes<32>
+  ));
+}
+
+export circuit attestAgeRange(rootHash: Bytes<32>, minAge: Uint<16>, maxAge: Uint<16>): [] {
+  Pausable_assertNotPaused();
+  assert(rootHash != pad(32, "") as Bytes<32>, "zero rootHash");
+  assert(minAge <= maxAge, "min must be <= max");
+  const age = ageValue();
+  assert(age >= minAge, "age below minimum");
+  assert(age <= maxAge, "age above maximum");
+  const minBytes = disclose(minAge) as Field as Bytes<32>;
+  const maxBytes = disclose(maxAge) as Field as Bytes<32>;
+  const param = persistentHash<Vector<2, Bytes<32>>>([minBytes, maxBytes]);
+  record(keyOf(
+    pad(32, "owlid:attest:agerng:"),
+    disclose(rootHash),
+    param
+  ));
+}
+
+export circuit attestEmailVerified(rootHash: Bytes<32>): [] {
+  Pausable_assertNotPaused();
+  assert(rootHash != pad(32, "") as Bytes<32>, "zero rootHash");
+  const flag = emailVerifiedFlag();
+  assert(flag >= 1, "email not verified by provider");
+  record(keyOf(
+    pad(32, "owlid:attest:email:"),
+    disclose(rootHash),
+    pad(32, "")
+  ));
+}
+
+export circuit attestKycGte(rootHash: Bytes<32>, threshold: Uint<8>): [] {
+  Pausable_assertNotPaused();
+  assert(rootHash != pad(32, "") as Bytes<32>, "zero rootHash");
+  const lvl = kycLevel();
+  assert(lvl >= threshold, "kyc below threshold");
+  record(keyOf(
+    pad(32, "owlid:attest:kyc:"),
+    disclose(rootHash),
+    disclose(threshold) as Field as Bytes<32>
+  ));
+}
+
+export circuit attestUniquePersonhood(rootHash: Bytes<32>, epoch: Bytes<32>, appId: Bytes<32>): [] {
+  Pausable_assertNotPaused();
+  assert(rootHash != pad(32, "") as Bytes<32>, "zero rootHash");
+  const secret = personhoodSecret();
+  const nullifier = persistentHash<Vector<3, Bytes<32>>>([secret, disclose(epoch), disclose(appId)]);
+  assert(!nullifiers.member(disclose(nullifier)), "personhood replay");
+  nullifiers.insert(disclose(nullifier));
+  const param = persistentHash<Vector<2, Bytes<32>>>([disclose(epoch), disclose(appId)]);
+  record(keyOf(
+    pad(32, "owlid:attest:uniq:"),
+    disclose(rootHash),
+    param
+  ));
+}
+
+export circuit attestResidencyIn(rootHash: Bytes<32>, setHash: Bytes<32>): [] {
+  Pausable_assertNotPaused();
+  assert(rootHash != pad(32, "") as Bytes<32>, "zero rootHash");
+  assert(setHash  != pad(32, "") as Bytes<32>, "zero setHash");
+  const country = residentCountry();
+  const vId     = verifierIdHash();
+  const path    = allowedCountryPath();
+  assert(country != pad(32, "") as Bytes<32>, "no residence country in credential");
+  assert(vId     != pad(32, "") as Bytes<32>, "missing verifierIdHash");
+  assert(path.leaf == country, "merkle path leaf != residence country");
+  const rootDigest = merkleTreePathRoot<8, Bytes<32>>(path);
+  const computed = persistentHash<Vector<2, Bytes<32>>>(
+    [disclose(vId), disclose(rootDigest.field) as Bytes<32>]
+  );
+  assert(setHash == computed, "setHash mismatch");
+  record(keyOf(
+    pad(32, "owlid:attest:resin:"),
+    disclose(rootHash),
+    disclose(setHash)
+  ));
+}
+
+export circuit attestNationalityIn(rootHash: Bytes<32>, setHash: Bytes<32>): [] {
+  Pausable_assertNotPaused();
+  assert(rootHash != pad(32, "") as Bytes<32>, "zero rootHash");
+  assert(setHash  != pad(32, "") as Bytes<32>, "zero setHash");
+  const country = nationalityCode();
+  const vId     = verifierIdHash();
+  const path    = allowedCountryPath();
+  assert(country != pad(32, "") as Bytes<32>, "no nationality in credential");
+  assert(vId     != pad(32, "") as Bytes<32>, "missing verifierIdHash");
+  assert(path.leaf == country, "merkle path leaf != nationality");
+  const rootDigest = merkleTreePathRoot<8, Bytes<32>>(path);
+  const computed = persistentHash<Vector<2, Bytes<32>>>(
+    [disclose(vId), disclose(rootDigest.field) as Bytes<32>]
+  );
+  assert(setHash == computed, "setHash mismatch");
+  record(keyOf(
+    pad(32, "owlid:attest:nat:"),
+    disclose(rootHash),
+    disclose(setHash)
+  ));
+}
+
+// ── Shared query + ownership/pause control ──────────────────────────
+
+export circuit isAttested(key: Bytes<32>): Boolean {
+  return attestations.member(disclose(key));
+}
+
+export circuit pause(): [] { Ownable_assertOnlyOwner(); Pausable__pause(); }
+export circuit unpause(): [] { Ownable_assertOnlyOwner(); Pausable__unpause(); }
+export circuit transferOwnership(newOwner: Either<ZswapCoinPublicKey, ContractAddress>): [] {
+  Ownable_transferOwnership(newOwner);
+}
+export circuit owner(): Either<ZswapCoinPublicKey, ContractAddress> { return Ownable_owner(); }
+export circuit isPaused(): Boolean { return Pausable_isPaused(); }

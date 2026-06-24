@@ -38,8 +38,22 @@ pub struct SubmitInsertVerifierKeyTxOptions {
     pub fee_balancing: Option<FeeBalancingConfig>,
 }
 
+/// Options for [`submit_insert_verifier_keys_tx`] — install several
+/// circuits' verifier keys in a single maintenance transaction.
+pub struct SubmitInsertVerifierKeysTxOptions {
+    pub contract_address: ContractAddress,
+    /// The circuits to install, each with its tagged-serialized
+    /// verifier key. Order is preserved in the on-chain
+    /// [`MaintenanceUpdate`]; every id must be absent on-chain.
+    pub circuits: Vec<(CircuitId, VerifierKey)>,
+    pub current_time: midnight_base_crypto::time::Timestamp,
+    pub network_id: String,
+    pub fee_balancing: Option<FeeBalancingConfig>,
+}
+
 /// Construct + submit an insert-verifier-key transaction. Port of TS
-/// `submitInsertVerifierKeyTx`.
+/// `submitInsertVerifierKeyTx`. Thin wrapper over
+/// [`submit_insert_verifier_keys_tx`] for the single-circuit case.
 pub async fn submit_insert_verifier_key_tx<R, C>(
     rng: &mut R,
     providers: &C,
@@ -49,6 +63,57 @@ where
     R: Rng + CryptoRng,
     C: Providers + ?Sized,
 {
+    submit_insert_verifier_keys_tx(
+        rng,
+        providers,
+        SubmitInsertVerifierKeysTxOptions {
+            contract_address: options.contract_address,
+            circuits: vec![(options.circuit_id, options.new_vk)],
+            current_time: options.current_time,
+            network_id: options.network_id,
+            fee_balancing: options.fee_balancing,
+        },
+    )
+    .await
+}
+
+/// Construct + submit a maintenance transaction that installs verifier
+/// keys for several circuits at once. One signed
+/// [`MaintenanceUpdate`](midnight_ledger::structure::MaintenanceUpdate)
+/// carrying one [`SingleUpdate::VerifierKeyInsert`] per circuit, so the
+/// authority counter advances by exactly one and the whole batch lands
+/// (or fails) atomically.
+///
+/// Batching is what keeps an incremental deploy cheap: a contract whose
+/// full verifier-key set overflows the ledger's per-tx byte limit is
+/// split into batches that each fit, and each batch is one of these
+/// transactions. See
+/// [`deploy_contract_incremental`](crate::deploy_contract_incremental).
+///
+/// # Pre-conditions
+///
+/// - A contract state MUST exist on-chain at `contract_address`.
+/// - `circuits` MUST be non-empty.
+/// - Every circuit MUST be absent on-chain — insert is for new circuits
+///   only.
+/// - A signing key for `contract_address` MUST be stored locally (the
+///   current maintenance authority).
+pub async fn submit_insert_verifier_keys_tx<R, C>(
+    rng: &mut R,
+    providers: &C,
+    options: SubmitInsertVerifierKeysTxOptions,
+) -> Result<FinalizedTxData>
+where
+    R: Rng + CryptoRng,
+    C: Providers + ?Sized,
+{
+    if options.circuits.is_empty() {
+        return Err(ContractRuntimeError::Provider {
+            provider: "submit_insert_verifier_keys_tx",
+            message: "no circuits supplied — nothing to insert".to_owned(),
+        });
+    }
+
     // Pre-condition: contract state exists on-chain.
     let on_chain_state = providers
         .public_data()
@@ -61,21 +126,43 @@ where
             ))
         })?;
 
-    // Pre-condition: circuit NOT already present — insert is for new
-    // circuits only. Duplicate-insertion would fail the ledger's
-    // apply step anyway, but we catch it locally for a cleaner error.
-    let entry: midnight_onchain_runtime::state::EntryPointBuf =
-        options.circuit_id.as_str().as_bytes().into();
-    if on_chain_state.operations.get(&entry).is_some() {
-        return Err(ContractRuntimeError::Provider {
-            provider: "submit_insert_verifier_key_tx",
-            message: format!(
-                "Circuit '{}' is already defined for contract at address {} — use \
-                 replace-verifier-key, not insert",
-                options.circuit_id.as_str(),
-                moonproof_runtime::state::contract_address_to_hex(&options.contract_address),
-            ),
-        });
+    // Build one VerifierKeyInsert update per circuit, validating each
+    // before we sign anything. A duplicate-insert or a malformed VK
+    // anywhere in the batch aborts the whole tx with a clear error.
+    let mut updates = Vec::with_capacity(options.circuits.len());
+    let mut circuit_ids = Vec::with_capacity(options.circuits.len());
+    for (circuit_id, new_vk) in &options.circuits {
+        let entry: midnight_onchain_runtime::state::EntryPointBuf =
+            circuit_id.as_str().as_bytes().into();
+
+        // Pre-condition: circuit NOT already present — insert is for
+        // new circuits only. Duplicate-insertion would fail the
+        // ledger's apply step anyway, but we catch it locally for a
+        // cleaner error.
+        if on_chain_state.operations.get(&entry).is_some() {
+            return Err(ContractRuntimeError::Provider {
+                provider: "submit_insert_verifier_keys_tx",
+                message: format!(
+                    "Circuit '{}' is already defined for contract at address {} — use \
+                     replace-verifier-key, not insert",
+                    circuit_id.as_str(),
+                    moonproof_runtime::state::contract_address_to_hex(&options.contract_address),
+                ),
+            });
+        }
+
+        let ledger_vk: midnight_transient_crypto::proofs::VerifierKey =
+            tagged_deserialize(&mut new_vk.as_bytes()).map_err(|e| {
+                ContractRuntimeError::Deserialize {
+                    context: "submit_insert_verifier_keys_tx::tagged_deserialize(VerifierKey)",
+                    source: e,
+                }
+            })?;
+        updates.push(SingleUpdate::VerifierKeyInsert(
+            entry,
+            ContractOperationVersionedVerifierKey::V3(ledger_vk),
+        ));
+        circuit_ids.push(circuit_id.clone());
     }
 
     // Pre-condition: signing key available locally.
@@ -84,7 +171,7 @@ where
         .get_signing_key(&options.contract_address)
         .await?
         .ok_or_else(|| ContractRuntimeError::Provider {
-            provider: "submit_insert_verifier_key_tx",
+            provider: "submit_insert_verifier_keys_tx",
             message: format!(
                 "Signing key for contract address {} not found — the caller is not \
                  the maintenance authority for this contract",
@@ -92,26 +179,14 @@ where
             ),
         })?;
 
-    // Decode the tagged-serialized verifier-key bytes the caller
-    // supplied into the ledger-typed `VerifierKey`, then wrap in the
-    // version the ledger expects.
-    let ledger_vk: midnight_transient_crypto::proofs::VerifierKey =
-        tagged_deserialize(&mut options.new_vk.as_bytes()).map_err(|e| {
-            ContractRuntimeError::Deserialize {
-                context: "submit_insert_verifier_key_tx::tagged_deserialize(VerifierKey)",
-                source: e,
-            }
-        })?;
-    let versioned_vk = ContractOperationVersionedVerifierKey::V3(ledger_vk);
-
-    // Build + sign the unproven maintenance tx.
+    // Build + sign the unproven maintenance tx carrying the whole batch.
     let unproven_tx = build_unproven_maintenance_tx(
         rng,
         MaintenanceTxOptions {
             contract_address: options.contract_address,
             on_chain_state: &on_chain_state,
             signing_key: &signing_key,
-            updates: vec![SingleUpdate::VerifierKeyInsert(entry, versioned_vk)],
+            updates,
             current_time: options.current_time,
             network_id: options.network_id,
             fee_balancing: options.fee_balancing,
@@ -121,7 +196,7 @@ where
     // Drive the standard prove→balance→submit pipeline.
     let submit_opts = SubmitTxOptions {
         unproven_tx,
-        circuit_ids: Some(vec![options.circuit_id]),
+        circuit_ids: Some(circuit_ids),
         prove_config: crate::providers::ProveTxConfig::default(),
         ttl_ms: None,
     };
@@ -179,6 +254,84 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(finalized.status, TxStatus::SucceedEntirely);
+    }
+
+    /// Batched insert: several new circuits in one maintenance tx.
+    #[tokio::test]
+    async fn plural_inserts_multiple_circuits_in_one_tx() {
+        let sk = SigningKey::from_bytes(&[0x33u8; 32]).unwrap();
+        let state = contract_state_with_committee(&sk, "increment", /*circuit_present*/ false);
+        let providers = providers(Some(sk.clone()), Some(state), TxStatus::SucceedEntirely);
+        let vk = counter_vk_bytes().await;
+        let mut rng = StdRng::seed_from_u64(0x200);
+        let finalized = submit_insert_verifier_keys_tx(
+            &mut rng,
+            &providers,
+            SubmitInsertVerifierKeysTxOptions {
+                contract_address: dummy_address(),
+                circuits: vec![
+                    (CircuitId::new("alpha"), vk.clone()),
+                    (CircuitId::new("beta"), vk.clone()),
+                    (CircuitId::new("gamma"), vk),
+                ],
+                current_time: Timestamp::from_secs(0),
+                network_id: "local-test".into(),
+                fee_balancing: None,
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(finalized.status, TxStatus::SucceedEntirely);
+    }
+
+    /// Empty batch is a caller error, caught before any tx is built.
+    #[tokio::test]
+    async fn plural_empty_batch_rejected() {
+        let sk = SigningKey::from_bytes(&[0x33u8; 32]).unwrap();
+        let state = contract_state_with_committee(&sk, "increment", /*circuit_present*/ false);
+        let providers = providers(Some(sk.clone()), Some(state), TxStatus::SucceedEntirely);
+        let mut rng = StdRng::seed_from_u64(0x201);
+        let err = submit_insert_verifier_keys_tx(
+            &mut rng,
+            &providers,
+            SubmitInsertVerifierKeysTxOptions {
+                contract_address: dummy_address(),
+                circuits: Vec::new(),
+                current_time: Timestamp::from_secs(0),
+                network_id: "local-test".into(),
+                fee_balancing: None,
+            },
+        )
+        .await
+        .unwrap_err();
+        assert!(format!("{err}").contains("nothing to insert"), "{err}");
+    }
+
+    /// A duplicate anywhere in the batch aborts the whole insert.
+    #[tokio::test]
+    async fn plural_rejects_batch_with_already_present_circuit() {
+        let sk = SigningKey::from_bytes(&[0x33u8; 32]).unwrap();
+        let state = contract_state_with_committee(&sk, "increment", /*circuit_present*/ true);
+        let providers = providers(Some(sk.clone()), Some(state), TxStatus::SucceedEntirely);
+        let vk = counter_vk_bytes().await;
+        let mut rng = StdRng::seed_from_u64(0x202);
+        let err = submit_insert_verifier_keys_tx(
+            &mut rng,
+            &providers,
+            SubmitInsertVerifierKeysTxOptions {
+                contract_address: dummy_address(),
+                circuits: vec![
+                    (CircuitId::new("brand-new"), vk.clone()),
+                    (CircuitId::new("increment"), vk),
+                ],
+                current_time: Timestamp::from_secs(0),
+                network_id: "local-test".into(),
+                fee_balancing: None,
+            },
+        )
+        .await
+        .unwrap_err();
+        assert!(format!("{err}").contains("already defined"), "{err}");
     }
 
     /// ports: submit-insert-vk-tx.test.ts::should throw InsertVerifierKeyTxFailedError when transaction fails

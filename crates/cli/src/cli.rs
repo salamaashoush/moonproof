@@ -547,6 +547,26 @@ pub struct DeployArgs {
     /// matches the current build (suggesting `--force`).
     #[arg(long)]
     pub resume: bool,
+    /// Deploy a contract too large for one transaction across several:
+    /// the ledger + a subset of circuits in the deploy, then the
+    /// remaining circuits via maintenance transactions. Without this
+    /// flag, a deploy that would exceed the per-transaction byte limit
+    /// is rejected up front with a hint to re-run with `--incremental`.
+    #[arg(long)]
+    pub incremental: bool,
+    /// Per-transaction byte budget the incremental planner packs
+    /// against, and the threshold for the single-shot oversize hint.
+    /// Defaults to a value well under the ledger's 1 MiB hard cap to
+    /// leave proving headroom.
+    #[arg(long = "max-tx-bytes")]
+    pub max_tx_bytes: Option<usize>,
+    /// Compile each target's `.compact` source before deploying (the
+    /// `compactc` step of `moonproof build`), refreshing
+    /// `runtime-ir.cbor` + `keys/` when stale. Requires the runtime-ir
+    /// compactc fork to be the active toolchain. Without it, deploy uses
+    /// whatever artifacts already exist and errors if none do.
+    #[arg(long)]
+    pub build: bool,
     /// Emit one JSON object per contract for tooling consumers.
     #[arg(long)]
     pub json: bool,

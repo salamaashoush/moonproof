@@ -241,6 +241,7 @@ mod tests {
             network_id: "local-test".to_owned(),
             persistent_state,
             fee_balancing: None,
+            register_circuits: None,
         }
     }
 

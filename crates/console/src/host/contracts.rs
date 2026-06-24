@@ -948,6 +948,7 @@ fn deploy_handle(
         network_id: session_handle.network.network_id.to_string(),
         persistent_state: None,
         fee_balancing: Some(fee_balancing),
+        register_circuits: None,
     };
 
     let runtime = session.runtime().clone();
@@ -1081,6 +1082,7 @@ fn clone_deploy_opts(o: &DeployOptions) -> DeployOptions {
         network_id: o.network_id.clone(),
         persistent_state: None,
         fee_balancing: o.fee_balancing.clone(),
+        register_circuits: o.register_circuits.clone(),
     }
 }
 
