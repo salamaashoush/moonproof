@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "crates/prover",
     "crates/proof-server",
+    "crates/wallet-server",
     "crates/proof-backend",
     "crates/dapp-bridge",
     "crates/indexer-client",
@@ -50,6 +51,7 @@ repository = "https://github.com/salamaashoush/moonproof"
 # Internal crates
 moonproof-prover = { path = "crates/prover" }
 moonproof-backend = { path = "crates/proof-backend" }
+moonproof-wallet-server = { path = "crates/wallet-server" }
 moonproof-server = { path = "crates/proof-server" }
 moonproof-indexer-client = { path = "crates/indexer-client" }
 moonproof-node-client = { path = "crates/node-client" }
@@ -316,6 +318,13 @@ inherits = "release"
 opt-level = 3
 lto = "thin"
 codegen-units = 16
+panic = "unwind"
+
+# NAPI cdylibs must keep unwinding: napi-rs converts Rust panics into
+# JS exceptions via `catch_unwind`; with `panic = "abort"` any panic
+# crossing the binding boundary kills the whole Node process instead.
+[profile.release-napi]
+inherits = "release"
 panic = "unwind"
 
 [workspace.lints.rust]
