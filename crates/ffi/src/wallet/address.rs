@@ -47,7 +47,7 @@ impl MidnightBech32m {
     }
 
     /// Decode any Midnight-style Bech32m string. Use the getters to
-    /// inspect the parsed type_tag, network, and payload bytes.
+    /// inspect the parsed `type_tag`, network, and payload bytes.
     #[uniffi::constructor]
     pub fn from_string(encoded: String) -> Result<Arc<Self>, WalletError> {
         let inner = RustMidnightBech32m::parse(&encoded).map_err(WalletError::from)?;
@@ -220,6 +220,7 @@ impl ShieldedAddress {
 
     /// Sibling-module helper: clone the inner Rust address. Cheap —
     /// the wrapped type is `Copy`/`Clone`.
+    #[allow(clippy::wrong_self_convention)] // FFI converter named by convention
     pub(crate) fn into_rust(&self) -> RustShieldedAddress {
         self.inner.clone()
     }

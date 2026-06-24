@@ -1,6 +1,6 @@
-//! UniFFI Records for the named scalar/tuple shapes that descriptor
-//! walking can return (JubjubPoint / MerkleTreeDigest / Recipient /
-//! ShieldedCoinInfo / etc.). Generic-erased Compact storage views
+//! `UniFFI` Records for the named scalar/tuple shapes that descriptor
+//! walking can return (`JubjubPoint` / `MerkleTreeDigest` / Recipient /
+//! `ShieldedCoinInfo` / etc.). Generic-erased Compact storage views
 //! (`Map<K,V>` / `Set<T>` / `List<T>`) come back as
 //! `Vec<MapEntry>` / `Vec<RuntimeValue>` from `ContractStateHandle`
 //! readers — no separate erased Record needed. Merkle tree views ride
@@ -103,7 +103,7 @@ impl From<rt_ct::ContractAddress> for CompactContractAddress {
 }
 
 /// Shielded coin descriptor. `value` is the on-chain `u128` rendered
-/// as a decimal string — UniFFI bindings have no native 128-bit
+/// as a decimal string — `UniFFI` bindings have no native 128-bit
 /// integer type.
 #[derive(Clone, uniffi::Record)]
 pub struct CompactShieldedCoinInfo {

@@ -2,7 +2,7 @@
 //!
 //! Hosts implement these traits in their host language; the
 //! contract runtime's deploy / call / submit pipelines invoke them
-//! over UniFFI's async-callback bridge.
+//! over `UniFFI`'s async-callback bridge.
 //!
 //! Each provider also has a paired *adapter* struct that implements
 //! the runtime crate's Rust trait by delegating to the FFI callback
@@ -43,7 +43,7 @@ use moonproof_contracts::types::{
 };
 
 use crate::types::{
-    CircuitId, ContractStateQueryAt, FinalizedTxData, LoggerProviderDelegate, LoggerProviderAdapter,
+    CircuitId, ContractStateQueryAt, FinalizedTxData, LoggerProviderDelegate,
     ProverKey, TransactionId, UnshieldedBalance, VerifierKey, ZkConfig, Zkir,
 };
 
@@ -276,6 +276,7 @@ pub struct ContractAddressBytes {
 }
 
 impl ContractAddressBytes {
+    #[allow(clippy::wrong_self_convention)] // FFI converter named by convention
     pub(crate) fn into_rust(&self) -> RuntimeResult<ContractAddress> {
         de(&self.bytes, "ContractAddress")
     }
@@ -294,6 +295,7 @@ pub struct SigningKeyBytes {
 }
 
 impl SigningKeyBytes {
+    #[allow(clippy::wrong_self_convention)] // FFI converter named by convention
     pub(crate) fn into_rust(&self) -> RuntimeResult<SigningKey> {
         de(&self.bytes, "SigningKey")
     }
@@ -476,6 +478,7 @@ pub struct ContractStateBytes {
 }
 
 impl ContractStateBytes {
+    #[allow(clippy::wrong_self_convention)] // FFI converter named by convention
     pub(crate) fn into_rust(&self) -> RuntimeResult<ContractState<InMemoryDB>> {
         de(&self.bytes, "ContractState")
     }
@@ -682,7 +685,7 @@ pub trait WalletProviderDelegate: Send + Sync {
 pub(crate) struct WalletProviderAdapter {
     inner: std::sync::Arc<dyn WalletProviderDelegate>,
     /// Cached coin / encryption keys — the runtime interface exposes them
-    /// as synchronous getters but UniFFI callback interfaces only
+    /// as synchronous getters but `UniFFI` callback interfaces only
     /// permit `async fn`. The bundle constructor primes the cache once
     /// during construction; the synchronous getters return the cached
     /// value.
@@ -1005,7 +1008,7 @@ fn map_query_at(
 }
 
 fn unshielded_balances_to_ffi(v: moonproof_contracts::UnshieldedBalances) -> Vec<UnshieldedBalance> {
-    v.into_iter().map(|b| UnshieldedBalance::from(b)).collect()
+    v.into_iter().map(UnshieldedBalance::from).collect()
 }
 
 fn unshielded_balances_from_ffi(

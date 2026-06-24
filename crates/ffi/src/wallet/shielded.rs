@@ -176,7 +176,7 @@ impl ShieldedState {
     /// owns (confirmed unspent + pending output). Order: confirmed
     /// coins first, then pending outputs.
     pub fn all_coin_nonces(&self) -> Result<Vec<Vec<u8>>, WalletError> {
-        let nonces = self.read(|s| s.all_coin_nonces());
+        let nonces = self.read(moonproof_wallet::shielded::ShieldedState::all_coin_nonces);
         nonces
             .iter()
             .map(|n| ser_tagged(n, "all_coin_nonces(nonce)"))

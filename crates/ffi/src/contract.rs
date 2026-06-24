@@ -10,7 +10,7 @@
 //! let finalized = calls.call(circuit_id, args, options).await?;
 //! ```
 //!
-//! `Witnesses` and `RuntimeValue` are runtime-ffi types — UniFFI binds
+//! `Witnesses` and `RuntimeValue` are runtime-ffi types — `UniFFI` binds
 //! them once per host language so the same `Witnesses` impl + same
 //! `RuntimeValue` cases work both inside `IrExecutable` (runtime-ffi)
 //! and across `compile_contract` / `ContractCalls.call` (sdk-ffi).

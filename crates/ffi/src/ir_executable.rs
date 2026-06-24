@@ -1,5 +1,5 @@
 //! `IrExecutable` Object — the canonical IR-driven off-chain contract
-//! executor exposed to UniFFI hosts.
+//! executor exposed to `UniFFI` hosts.
 //!
 //! Wraps [`moonproof_runtime::IrExecutable`] with a host-supplied
 //! [`crate::witnesses::Witnesses`] dispatcher. Every codegen-emitted
@@ -99,7 +99,7 @@ impl IrExecutable {
         }))
     }
 
-    /// Build from a path on disk. (Available everywhere UniFFI runs;
+    /// Build from a path on disk. (Available everywhere `UniFFI` runs;
     /// browser hosts route through the `from_cbor_slice` ctor over a
     /// fetched buffer.)
     #[uniffi::constructor]
@@ -170,7 +170,7 @@ impl IrExecutable {
         let coin_pk = de_coin_pk(&ctx.coin_public_key_bytes)?;
         let signing_key = match &ctx.signing_key_bytes {
             Some(b) => de_signing_key(b)?,
-            None => SigningKey::sample(&mut OsRng),
+            None => SigningKey::sample(OsRng),
         };
         let initial_private_state =
             crate::runtime_value::into_ir_value(ctx.initial_private_state).map_err(
@@ -263,7 +263,7 @@ fn blocking_runtime() -> &'static tokio::runtime::Runtime {
 }
 
 /// Attach per-circuit verifier keys before exposing the executable to
-/// other code. UniFFI Objects are Arc-shared and don't admit mutable
+/// other code. `UniFFI` Objects are Arc-shared and don't admit mutable
 /// methods; this is a free fn that consumes a fresh Arc and returns a
 /// new one with the keys attached.
 #[uniffi::export]

@@ -2,7 +2,7 @@
 //!
 //! Mirrors `moonproof_wallet::dust::ledger_adapter`. Three shapes
 //! ride the wire as tagged-serialized bytes (the storage-bound
-//! `Intent` / `Transaction` types can't surface as UniFFI Records):
+//! `Intent` / `Transaction` types can't surface as `UniFFI` Records):
 //!
 //! - `intent_bytes` — `Intent<Signature, ProofPreimageMarker,
 //!   PedersenRandomness, InMemoryDB>` (pre-prove, pre-bind).
@@ -253,7 +253,7 @@ pub fn finalize_dust_only_transaction(tx_bytes: Vec<u8>) -> Result<Vec<u8>, Wall
 
 /// Tagged-serialize a [`FinalizedDustTransaction`] in the byte form
 /// `pallet_midnight.send_mn_transaction` accepts. Round-trip helper —
-/// the wire form is what every other "serialize_finalized_*" returns.
+/// the wire form is what every other "`serialize_finalized`_*" returns.
 #[uniffi::export]
 pub fn serialize_finalized_dust_transaction(tx_bytes: Vec<u8>) -> Result<Vec<u8>, WalletError> {
     let tx: FinalizedDustTransaction = de(&tx_bytes, "FinalizedDustTransaction")?;

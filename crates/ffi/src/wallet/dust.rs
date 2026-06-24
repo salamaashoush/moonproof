@@ -67,7 +67,7 @@ impl DustState {
         network_id: NetworkId,
     ) -> Arc<Self> {
         let st = RustDustState::init_empty(
-            parameters.inner.clone(),
+            parameters.inner,
             &secret_key.inner,
             RustNetworkId::from(network_id),
         );
@@ -205,6 +205,7 @@ pub struct PendingDustSpend {
 }
 
 #[uniffi::export]
+#[allow(clippy::too_many_arguments)] // FFI surface — the binding mirrors the wallet API shape
 pub fn dust_state_restore(
     local_bytes: Vec<u8>,
     public_key: Arc<DustPublicKey>,
@@ -255,7 +256,7 @@ pub fn dust_state_restore(
 
     let inner = RustDustState::restore(
         local,
-        public_key.inner.clone(),
+        public_key.inner,
         pending,
         progress,
         moonproof_wallet::ProtocolVersion::MIN_SUPPORTED,

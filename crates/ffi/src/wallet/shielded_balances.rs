@@ -6,7 +6,7 @@
 //! tagged-serialized bytes (the storage-bound midnight types
 //! `QualifiedInfo`, `Info`, `Commitment`, `Nullifier` aren't directly
 //! FFI-marshalable); aggregate totals come back as decimal strings
-//! since `u128` doesn't fit in UniFFI's lift/lower types.
+//! since `u128` doesn't fit in `UniFFI`'s lift/lower types.
 
 use std::sync::Arc;
 
@@ -60,7 +60,7 @@ pub struct ShieldedCoinTotals {
 }
 
 /// Running totals for one shielded token type. `available` and
-/// `pending` are decimal-string `u128` (UniFFI doesn't carry 128-bit
+/// `pending` are decimal-string `u128` (`UniFFI` doesn't carry 128-bit
 /// integers in its native types).
 #[derive(Clone, uniffi::Record)]
 pub struct ShieldedBalanceSummary {
@@ -69,8 +69,8 @@ pub struct ShieldedBalanceSummary {
 }
 
 /// One entry in the wallet-balance map. The map structure itself can't
-/// be expressed in UniFFI when the key is bytes / hex, so we surface a
-/// list of (token_type_hex, summary) pairs in insertion order.
+/// be expressed in `UniFFI` when the key is bytes / hex, so we surface a
+/// list of (`token_type_hex`, summary) pairs in insertion order.
 #[derive(Clone, uniffi::Record)]
 pub struct ShieldedBalanceEntry {
     pub token_type_hex: String,

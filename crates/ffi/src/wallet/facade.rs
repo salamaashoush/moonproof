@@ -191,7 +191,7 @@ impl FacadeState {
     }
 
     pub fn is_synced(&self) -> bool {
-        self.read(|s| s.is_synced())
+        self.read(moonproof_wallet::FacadeState::is_synced)
     }
 
     pub fn set_protocol_version(&self, v: ProtocolVersion) {

@@ -5,7 +5,7 @@
 //! Codegen-emitted host code reaches for the `read_*_field` methods to
 //! produce typed `Ledger` accessors. Decoding happens entirely on the
 //! native side via [`moonproof_runtime::ledger`] +
-//! [`moonproof_runtime::walker`] — no host-side AtomCursor, no
+//! [`moonproof_runtime::walker`] — no host-side `AtomCursor`, no
 //! descriptor format duplication.
 //!
 //! Schemas are bound to the handle by
@@ -15,7 +15,7 @@
 //! / `read_map_field` / `read_set_field` / `read_list_field` dispatch by
 //! looking up the matching variant — no descriptor JSON crosses the FFI.
 //!
-//! `Counter` cells project as decimal strings (UniFFI bindings have no
+//! `Counter` cells project as decimal strings (`UniFFI` bindings have no
 //! native u128). Map / Set / List entries project through the walker
 //! as `RuntimeValue`.
 
@@ -175,7 +175,7 @@ impl ContractStateHandle {
     }
 
     /// Read a `Counter`-storage ledger field at `index`. Returns the
-    /// counter value as a decimal string (UniFFI bindings have no
+    /// counter value as a decimal string (`UniFFI` bindings have no
     /// native u128). Schema-independent — works on schema-less
     /// handles too.
     pub fn read_counter_field(&self, index: u32) -> Result<String, RuntimeError> {

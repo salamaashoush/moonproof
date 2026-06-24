@@ -2,7 +2,7 @@
 //! `TransactionCostModel`, `Amount`.
 //!
 //! `Amount` is a 256-bit signed newtype in Rust (`moonproof_wallet::Amount`,
-//! wrapping `ethnum::I256`). UniFFI's `Lift`/`Lower` traits don't cover
+//! wrapping `ethnum::I256`). `UniFFI`'s `Lift`/`Lower` traits don't cover
 //! 128-bit integers (and definitely not 256-bit), so we surface amounts
 //! as **decimal strings** on the FFI wire. Hosts parse into their
 //! native bignum type — `int` in Python, `BigInteger` in

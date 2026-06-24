@@ -2,7 +2,7 @@
 //! helpers.
 //!
 //! This module mirrors the runtime crate's
-//! [`moonproof_contracts::types`] surface as UniFFI Records and Enums.
+//! [`moonproof_contracts::types`] surface as `UniFFI` Records and Enums.
 //! Hosts use these to inspect chain-observed transactions
 //! ([`FinalizedTxData`]), describe contract-state subscription
 //! starts ([`ContractStateStreamStart`]), and pass ZK artifacts
@@ -350,7 +350,7 @@ pub struct FinalizedTxData {
     pub protocol_version: u64,
     pub status: TxStatus,
     /// Per-segment status keyed by segment id (u16 → "Success"|"Fail")
-    /// — UniFFI does not support `BTreeMap<u16, ...>` directly, so we
+    /// — `UniFFI` does not support `BTreeMap<u16, ...>` directly, so we
     /// surface this as a `HashMap<String, SegmentStatus>` keyed by the
     /// segment id's decimal-string form. Hosts parse with their
     /// language's standard integer parser.

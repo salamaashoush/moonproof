@@ -1,4 +1,4 @@
-//! Network identity + endpoints surface for UniFFI hosts (Swift,
+//! Network identity + endpoints surface for `UniFFI` hosts (Swift,
 //! Kotlin, Python, Ruby, C#, Go).
 //!
 //! Mirrors `moonproof_wallet::session::{NetworkConfig, presets}` —
@@ -7,7 +7,7 @@
 //! [`NetworkConfig`] with any URLs + a `NetworkId::Custom { label }`
 //! and the wallet treats it uniformly with the canonical presets.
 //!
-//! UniFFI doesn't render `Option<String>` distinct from `String?` so
+//! `UniFFI` doesn't render `Option<String>` distinct from `String?` so
 //! all optional fields use the standard `Option<String>` shape on the
 //! Rust side; bindings translate to the host's idiomatic optional.
 //!
@@ -20,7 +20,6 @@ use moonproof_wallet::session::{
 };
 
 use super::abstractions::NetworkId;
-use crate::error::WalletError;
 
 /// Resolved Midnight network endpoints + identity. Built-in presets
 /// come from [`list_network_presets`] / [`network_preset`]; consumers

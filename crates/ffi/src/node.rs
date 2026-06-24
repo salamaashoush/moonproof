@@ -42,7 +42,7 @@ impl From<SubmissionStage> for RustSubmissionStage {
 }
 
 /// Stable `_tag` string for a `SubmissionStage` ("Submitted" /
-/// "InBlock" / "Finalized").
+/// "`InBlock`" / "Finalized").
 #[uniffi::export]
 #[must_use]
 pub fn submission_stage_as_tag(stage: SubmissionStage) -> String {
@@ -181,7 +181,7 @@ impl NodeClient {
 #[uniffi::export(async_runtime = "tokio")]
 impl NodeClient {
     /// Build a client for the given WebSocket URL. The initial connect
-    /// handshake runs on UniFFI's Tokio executor — hosts await the
+    /// handshake runs on `UniFFI`'s Tokio executor — hosts await the
     /// constructor like any other async method.
     #[uniffi::constructor]
     pub async fn new(node_url: String) -> Result<Arc<Self>, NodeClientError> {

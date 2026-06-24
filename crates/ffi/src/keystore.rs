@@ -62,7 +62,7 @@ impl SecretBytes {
 }
 
 impl SecretBytes {
-    /// Internal constructor — bypasses the UniFFI `Arc` wrapping for
+    /// Internal constructor — bypasses the `UniFFI` `Arc` wrapping for
     /// the host-side `from_plaintext` constructor. Used by
     /// `sign_payloads` to wrap each input payload before handing it to
     /// the host signer.
@@ -119,7 +119,7 @@ pub async fn sign_payloads(
     // UniFFI's callback-interface codegen materializes the trait as a
     // `Box<dyn Trait>`. We promote to `Arc` so each task can hold a
     // reference; `Arc::from(Box<T>)` is allocation-free for unsized T.
-    let provider: Arc<dyn SigningProvider> = Arc::from(provider);
+    let provider: Arc<dyn SigningProvider> = provider;
     let mut signatures = Vec::with_capacity(payloads.len());
     for payload in payloads {
         let provider = Arc::clone(&provider);
@@ -148,7 +148,7 @@ pub async fn sign_payloads(
 /// their existing serial implementation by changing one constructor
 /// argument. The two traits are intentionally distinct types.
 ///
-/// `Send + Sync` is mandated by UniFFI's callback-interface codegen
+/// `Send + Sync` is mandated by `UniFFI`'s callback-interface codegen
 /// and is doubly load-bearing here — without it, the parallel
 /// dispatch in [`sign_payloads_parallel`] couldn't share the
 /// `Arc<dyn ParallelSigningProvider>` across worker threads.
@@ -176,7 +176,7 @@ pub async fn sign_payloads_parallel(
     provider: std::sync::Arc<dyn ParallelSigningProvider>,
     payloads: Vec<Vec<u8>>,
 ) -> Result<Vec<Vec<u8>>, SigningError> {
-    let provider: Arc<dyn ParallelSigningProvider> = Arc::from(provider);
+    let provider: Arc<dyn ParallelSigningProvider> = provider;
     let mut handles = Vec::with_capacity(payloads.len());
     for payload in payloads {
         let provider = Arc::clone(&provider);

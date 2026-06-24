@@ -1,5 +1,5 @@
 //! FFI-facing error enums for every Moonproof crate exposed through
-//! UniFFI.
+//! `UniFFI`.
 //!
 //! Each error type mirrors the corresponding Rust crate's error enum
 //! variant-for-variant (with `String` payloads where Rust uses
@@ -8,7 +8,7 @@
 //!
 //! UDL-mode would have required the variant fields to be named exactly
 //! "details" (or whatever the UDL specified) to avoid the `Throwable.message`
-//! collision UniFFI Kotlin's bindgen produces. With proc-macros we
+//! collision `UniFFI` Kotlin's bindgen produces. With proc-macros we
 //! deliberately keep the field name `details` everywhere for the same
 //! reason — `message` collides with `kotlin.Throwable.message` when the
 //! Kotlin bindgen emits a `data class Refused(val message: String)`.
@@ -297,9 +297,7 @@ impl From<RustNodeClientError> for NodeClientError {
             RustNodeClientError::TransactionUsurped { .. } => Self::TransactionUsurped,
             RustNodeClientError::TransactionDropped { .. } => Self::TransactionDropped,
             RustNodeClientError::TransactionInvalid { source, .. } => Self::TransactionInvalid {
-                details: source
-                    .map(|e| e.to_string())
-                    .unwrap_or_else(|| "node rejected as invalid".to_owned()),
+                details: source.map_or_else(|| "node rejected as invalid".to_owned(), |e| e.to_string()),
             },
         }
     }

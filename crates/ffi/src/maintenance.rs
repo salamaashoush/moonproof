@@ -14,7 +14,7 @@
 //! that the host drives by passing in a fully-populated
 //! [`crate::providers::ContractProviders`] bundle.
 //!
-//! The RNG comes from `OsRng` internally; UniFFI doesn't pass a
+//! The RNG comes from `OsRng` internally; `UniFFI` doesn't pass a
 //! host-controlled RNG across the FFI boundary.
 
 use std::sync::Arc;

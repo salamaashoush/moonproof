@@ -4,12 +4,12 @@
 //! The Rust [`moonproof_wallet::UnshieldedState`] uses
 //! consume-and-return semantics (`fn spend(self, ...) -> Result<Self>`)
 //! because the wallet crate prefers value-style state transitions.
-//! UniFFI Object methods take `&self`, so this module wraps the state
+//! `UniFFI` Object methods take `&self`, so this module wraps the state
 //! in a `Mutex` and exposes mutation as in-place operations on the
 //! handle. Hosts always work with one logical state per `Arc<UnshieldedState>`.
 //!
 //! `u128` values (UTXO `value`, balance summaries) are surfaced as
-//! decimal strings — UniFFI does not support 128-bit integers across
+//! decimal strings — `UniFFI` does not support 128-bit integers across
 //! every binding, so the wallet's wire-shape convention (decimal
 //! strings) extends here. `[u8; 32]` slots (intent hashes, owner
 //! addresses) are surfaced as `Vec<u8>` of length 32; constructors

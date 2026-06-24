@@ -2,16 +2,16 @@
 //!
 //! Each sub-module mirrors a Rust file in `moonproof_wallet`:
 //!
-//! - [`abstractions`] ↔ `moonproof_wallet::abstractions` (NetworkId,
-//!   ProtocolVersion, SyncProgress, WalletSeed)
-//! - [`hd`] ↔ `moonproof_wallet::hd` (HDWallet, Role, SecretKey;
+//! - [`abstractions`] ↔ `moonproof_wallet::abstractions` (`NetworkId`,
+//!   `ProtocolVersion`, `SyncProgress`, `WalletSeed`)
+//! - [`hd`] ↔ `moonproof_wallet::hd` (`HDWallet`, Role, `SecretKey`;
 //!   the `AccountKey<'_>`/`RoleKey<'_>` lifetime-borrowed intermediates
-//!   collapse to a flat `derive(account, role, index)` API since UniFFI
+//!   collapse to a flat `derive(account, role, index)` API since `UniFFI`
 //!   can't model lifetimes)
-//! - [`address`] ↔ `moonproof_wallet::address` (MidnightBech32m and
+//! - [`address`] ↔ `moonproof_wallet::address` (`MidnightBech32m` and
 //!   the specific shielded / unshielded / dust address types)
-//! - [`types`] ↔ `moonproof_wallet::types` (TokenType, SimpleCoin,
-//!   TransactionCostModel; `Amount` (i128) marshals natively under
+//! - [`types`] ↔ `moonproof_wallet::types` (`TokenType`, `SimpleCoin`,
+//!   `TransactionCostModel`; `Amount` (i128) marshals natively under
 //!   proc-macros)
 
 pub mod abstractions;

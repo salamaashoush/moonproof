@@ -10,10 +10,10 @@
 //! # Naming constraint — Go bindgen
 //!
 //! Go has a single namespace for types and functions; the
-//! `uniffi-bindgen-go` PascalCase mapping turns
+//! `uniffi-bindgen-go` `PascalCase` mapping turns
 //! `pub fn dust_generation_status` and `pub struct DustGenerationStatus`
 //! into the same identifier (`DustGenerationStatus`), so any free
-//! function whose snake_case name PascalCase-matches its return record
+//! function whose `snake_case` name PascalCase-matches its return record
 //! cannot coexist with that record under Go. To stay portable across
 //! every binding, the functions in this module that read a record of
 //! the same name use a `query_` prefix
@@ -21,7 +21,7 @@
 //! `query_pool_metadata`) — matching the existing
 //! `query_contract_state` / `query_unshielded_balances` convention on
 //! [`moonproof_contracts::providers::PublicDataProvider`]. Functions
-//! whose snake_case names already differ from their record names keep
+//! whose `snake_case` names already differ from their record names keep
 //! the bare name.
 
 use std::sync::Arc;

@@ -2,12 +2,12 @@
 //!
 //! Rust's `HDWallet` exposes lifetime-borrowed `AccountKey<'_>` /
 //! `RoleKey<'_>` / `CompositeRoleKey<'_>` intermediates for cheap
-//! repeated derivation; UniFFI can't model lifetimes, so we collapse
+//! repeated derivation; `UniFFI` can't model lifetimes, so we collapse
 //! the API to a flat `derive(account, role, index)` plus a
 //! `derive_composite(account, roles, index)` helper that preserves the
 //! per-prefix optimization for batched derivation.
 //!
-//! The inner `RustHDWallet` is wrapped in a `Mutex` because UniFFI
+//! The inner `RustHDWallet` is wrapped in a `Mutex` because `UniFFI`
 //! requires `Sync` for opaque interfaces; each derive call holds the
 //! lock just long enough to walk the BIP32 path.
 

@@ -14,7 +14,7 @@
 //! ## Numbers
 //!
 //! `u128` quantities (`fee`, `total_fee`, `allow_fee_payment`,
-//! `*_change_value`) ride as decimal strings — UniFFI doesn't support
+//! `*_change_value`) ride as decimal strings — `UniFFI` doesn't support
 //! 128-bit integers, so the wallet's wire-shape convention extends here.
 //! Timestamps ride as `u64` seconds since UNIX epoch.
 

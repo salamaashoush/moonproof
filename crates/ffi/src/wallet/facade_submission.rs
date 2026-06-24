@@ -63,7 +63,7 @@ fn de<T: midnight_serialize::Deserializable + Tagged>(
 
 /// Chain parameters needed to build recipes that match the live chain.
 ///
-/// `dust_parameters` is the per-network DustParameters Object the
+/// `dust_parameters` is the per-network `DustParameters` Object the
 /// dust sub-wallet was constructed with. `cost_model_bytes` is a
 /// tagged-serialized
 /// `midnight_ledger::structure::TransactionCostModel` — moonproof's

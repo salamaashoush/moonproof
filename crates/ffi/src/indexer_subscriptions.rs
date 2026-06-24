@@ -1,5 +1,5 @@
 //! Indexer subscription streams — GraphQL-WS subscriptions wrapped as
-//! UniFFI Objects with async `next()` methods (mirrors the
+//! `UniFFI` Objects with async `next()` methods (mirrors the
 //! [`crate::node::SubmissionStream`] pattern).
 //!
 //! Each subscription returns an Object whose `next()` resolves to

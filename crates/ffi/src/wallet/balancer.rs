@@ -5,7 +5,7 @@
 //! The Rust balancer is generic over `(TInput, TOutput)` and threads a
 //! `FnMut(OutputRecipe) -> TOutput` callback so callers can mint
 //! domain-specific output types (shielded `CoinInfo`, unshielded
-//! `UnshieldedOutputSpec`, etc.). UniFFI cannot model either generics
+//! `UnshieldedOutputSpec`, etc.). `UniFFI` cannot model either generics
 //! or closures-with-return-values directly, so the FFI surface fixes
 //! both type parameters to [`super::types::SimpleCoin`] and pins the
 //! default [`moonproof_wallet::SmallestFirstSelector`]. Hosts that
@@ -19,7 +19,7 @@
 //! NOT mirrored in FFI: every public observation it offers
 //! (`inputs()`, `outputs()`, `imbalance_for()`, `target_for()`) is
 //! reachable from the resulting [`BalanceRecipeSimple`] plus the
-//! caller's own `Imbalances` snapshot, so a CounterOffer wrapper would
+//! caller's own `Imbalances` snapshot, so a `CounterOffer` wrapper would
 //! add a stateful handle without exposing capability the recipe
 //! doesn't already give.
 

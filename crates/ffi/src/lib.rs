@@ -1,7 +1,7 @@
 #![recursion_limit = "256"]
 //! UniFFI-driven Moonproof bindings.
 //!
-//! Surface is declared via UniFFI proc-macros (`#[uniffi::export]`,
+//! Surface is declared via `UniFFI` proc-macros (`#[uniffi::export]`,
 //! `#[derive(uniffi::Record)]`, `#[derive(uniffi::Enum)]`,
 //! `#[derive(uniffi::Object)]`, `#[derive(uniffi::Error)]`,
 //! `#[uniffi::export(callback_interface)]`) — there is no `.udl` file.
@@ -22,10 +22,10 @@
 //!   raw `bytes`.
 //! - [`prover`] — `Prover`, `IrSource`, `ProofResult`. Sync helpers plus
 //!   async `prove_preimage` / `fetch_srs`.
-//! - [`wallet`] — abstractions (NetworkId / ProtocolVersion / etc), HD
+//! - [`wallet`] — abstractions (`NetworkId` / `ProtocolVersion` / etc), HD
 //!   derivation, addresses (Bech32m + the specific shielded / unshielded
-//!   / dust variants), value types (TokenType / SimpleCoin /
-//!   TransactionCostModel).
+//!   / dust variants), value types (`TokenType` / `SimpleCoin` /
+//!   `TransactionCostModel`).
 //! - [`indexer`] — read-only HTTP indexer client + the offset enums and
 //!   record types for blocks / transactions / contract actions.
 //! - [`node`] — Polkadot-backed Midnight node client + the lifecycle
