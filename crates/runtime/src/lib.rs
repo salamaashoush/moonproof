@@ -10,7 +10,7 @@
 //!
 //! - [`ir`] — descriptor walker, interpreter, witnesses, vm-decode.
 //! - [`walker`] — storage-shape readers (Cell / Map / Set / List /
-//!   MerkleTree / HistoricMerkleTree).
+//!   `MerkleTree` / `HistoricMerkleTree`).
 //! - [`ir_executable`] — IR-driven circuit executor.
 //! - [`executable`] — executor inputs/outputs (`CircuitCallContext`,
 //!   `ConstructorContext`, `ExecuteCircuitResult`, `InitializeResult`).

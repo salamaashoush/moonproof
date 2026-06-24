@@ -7,8 +7,8 @@
 //!
 //! The shape mirrors the FFI `SigningProvider` — `Send + Sync`
 //! always (Schnorr-nonce-reuse defense), payloads cross via JSON so
-//! the same trait works through every FFI binding (UniFFI / NAPI /
-//! PyO3).
+//! the same trait works through every FFI binding (`UniFFI` / NAPI /
+//! `PyO3`).
 
 use moonproof_runtime_ir::RuntimeValue as Value;
 

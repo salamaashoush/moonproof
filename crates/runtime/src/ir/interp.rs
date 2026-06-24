@@ -113,9 +113,9 @@ pub fn run_statement(state: &mut InterpState<'_>, stmt: &Statement) -> Result<Va
 }
 
 /// Evaluate an expression, possibly with side effects on
-/// `InterpState` (witness calls update private_transcript_outputs;
-/// adt-op invocations append to public_transcript and update
-/// contract_state).
+/// `InterpState` (witness calls update `private_transcript_outputs`;
+/// adt-op invocations append to `public_transcript` and update
+/// `contract_state`).
 pub fn eval_expression(state: &mut InterpState<'_>, expr: &Expression) -> Result<Value> {
     match expr {
         Expression::Var { name } => {
@@ -197,8 +197,7 @@ pub fn eval_expression(state: &mut InterpState<'_>, expr: &Expression) -> Result
             })? as usize;
             if start_u
                 .checked_add(length_u)
-                .map(|end| end > arr.len())
-                .unwrap_or(true)
+                .is_none_or(|end| end > arr.len())
             {
                 return Err(IrDriverError::TypeMismatch(format!(
                     "tuple-slice [{start_u}..{}] out of bounds (input len={})",
@@ -226,8 +225,7 @@ pub fn eval_expression(state: &mut InterpState<'_>, expr: &Expression) -> Result
             })? as usize;
             if start_u
                 .checked_add(length_u)
-                .map(|end| end > arr.len())
-                .unwrap_or(true)
+                .is_none_or(|end| end > arr.len())
             {
                 return Err(IrDriverError::TypeMismatch(format!(
                     "vector-slice [{start_u}..{}] out of bounds (input len={})",
@@ -256,8 +254,7 @@ pub fn eval_expression(state: &mut InterpState<'_>, expr: &Expression) -> Result
             })? as usize;
             if start_u
                 .checked_add(length_u)
-                .map(|end| end > bytes.len())
-                .unwrap_or(true)
+                .is_none_or(|end| end > bytes.len())
             {
                 return Err(IrDriverError::TypeMismatch(format!(
                     "bytes-slice [{start_u}..{}] out of bounds (input len={})",
@@ -497,14 +494,10 @@ pub fn eval_expression(state: &mut InterpState<'_>, expr: &Expression) -> Result
             // resolve it back to the index by walking the source
             // enum's element list.
             let v = eval_expression(state, value)?;
-            let from_descriptor = match value.as_ref() {
-                // The IR carries the source enum's descriptor on the
-                // expression itself via `from`; we need the enum's
-                // elements list to look up the variant index. Read it
-                // from the IR-driver's typed `from` field rather than
-                // re-deriving from the inner expression.
-                _ => None::<&TypeDescriptor>,
-            };
+            // The enum's element list is read from the IR-driver's typed
+            // `from` field (`from_desc` below), not re-derived from the
+            // inner `value` expression.
+            let from_descriptor: Option<&TypeDescriptor> = None;
             let _ = from_descriptor; // silence the placeholder
             let variant = v.as_str().ok_or_else(|| {
                 IrDriverError::TypeMismatch(format!("cast-from-enum input not a string: {v}"))
@@ -713,7 +706,7 @@ fn eval_cast_from_bytes(
 /// `+`, `-`, `*` (arithmetic), and `<`, `<=`, `>`, `>=` (comparison).
 /// Equality is `Expression::Eq` / `Expression::Neq`, not a binop.
 ///
-/// Both operands must be u128-shaped (the IR's IntLit / Uint
+/// Both operands must be u128-shaped (the IR's `IntLit` / Uint
 /// descriptor surface). Arithmetic uses `checked_*` so an overflow
 /// surfaces as a `VmOp` error — matching Compact's semantics where
 /// `Uint<N>` overflow is a runtime failure (the JS path's
@@ -723,7 +716,7 @@ fn eval_cast_from_bytes(
 /// descriptor first so a Field returned from `Map.lookup` (decoded as
 /// 32-byte LE bytes) compares equal to a Field literal expressed as
 /// `SafeCast(Int(n))`. Without typed normalization the structural
-/// `RuntimeValue` PartialEq treats `Bytes(...)` and `Int(_)` as
+/// `RuntimeValue` `PartialEq` treats `Bytes(...)` and `Int(_)` as
 /// distinct even when they encode the same Field element.
 fn values_equal_typed(
     of_type: Option<&TypeDescriptor>,
@@ -850,7 +843,7 @@ fn eval_new(
                 });
             }
             let mut obj = std::collections::BTreeMap::<String, Value>::new();
-            for (field, v) in elements.iter().zip(arg_values.into_iter()) {
+            for (field, v) in elements.iter().zip(arg_values) {
                 obj.insert(field.name.clone(), v);
             }
             Ok(Value::Object(obj))
@@ -941,7 +934,7 @@ fn invoke_function(
             // as a separate execution).
             let saved_args = std::mem::take(&mut state.args);
             let saved_locals = std::mem::take(&mut state.locals);
-            for (def, v) in arg_defs.iter().zip(arg_values.into_iter()) {
+            for (def, v) in arg_defs.iter().zip(arg_values) {
                 let name = def
                     .get("name")
                     .and_then(Value::as_str)
@@ -1034,26 +1027,20 @@ fn eval_map(
     Ok(Value::Array(out))
 }
 
-/// Round-trip a `RuntimeValue` (typically holding a nested
-/// IR-fragment as `Object`/`Array`/`Bytes` etc.) into any typed
-/// `serde::Deserialize` target — going through CBOR so byte-string
-/// payloads survive intact.
+/// Deserialize a `RuntimeValue` (typically holding a nested IR-fragment
+/// as `Object`/`Array`/`Bytes`) into any typed `serde::Deserialize`
+/// target, straight off the in-memory tree.
 ///
-/// Why not `serde_json::from_value(serde_json::Value::from(rv))`?
-/// JSON has no native bytes type; the `From<RuntimeValue> for
-/// JsonValue` impl falls back to `JsonValue::String(hex::encode(b))`
-/// for `RuntimeValue::Bytes(b)`. The downstream `RuntimeValue`
-/// deserializer then sees a String and produces
-/// `RuntimeValue::String("hex...")`, breaking any consumer that
-/// expects `RuntimeValue::Bytes`. CBOR has a first-class byte-string
-/// type so the round-trip is lossless.
+/// Byte-string fidelity is preserved without a CBOR detour: the
+/// [`from_runtime_value`](moonproof_runtime_ir::from_runtime_value)
+/// deserializer drives `Bytes` through `visit_bytes`, so a
+/// `RuntimeValue::Bytes` reaches the target as bytes (not the
+/// `hex::encode` string the JSON bridge would force). This replaced a
+/// `ciborium` serialize+parse round-trip that ran on every vm-op `ref`
+/// decode, lambda-body decode, and fold/map argument.
 pub(crate) fn decode_value_as<T: serde::de::DeserializeOwned>(v: &Value) -> Result<T> {
-    let mut buf = Vec::new();
-    ciborium::ser::into_writer(v, &mut buf).map_err(|e| {
-        IrDriverError::InvalidIr(format!("RuntimeValue → CBOR re-encode: {e}"))
-    })?;
-    ciborium::de::from_reader(buf.as_slice())
-        .map_err(|e| IrDriverError::InvalidIr(format!("CBOR → typed decode: {e}")))
+    moonproof_runtime_ir::from_runtime_value(v)
+        .map_err(|e| IrDriverError::InvalidIr(format!("RuntimeValue → typed decode: {e}")))
 }
 
 /// Helper for [`eval_fold`] / [`eval_map`]: evaluate each
@@ -1110,11 +1097,14 @@ fn eval_call(
         .map(|e| eval_expression(state, e))
         .collect();
     let arg_values = arg_values?;
-    let args_json = Value::Array(arg_values.clone());
 
     // Contract witness — appears in `witnesses[]`. Witnesses trait
-    // takes RuntimeValue end-to-end; no JSON intermediate.
+    // takes RuntimeValue end-to-end; no JSON intermediate. The
+    // `Value::Array` wrapper is built only on the witness paths that
+    // actually pass it to the host callback — circuit-helper and
+    // native-circuit calls (the common case) skip the clone.
     if let Some(witness_def) = state.ir.witnesses.iter().find(|w| w.name == function) {
+        let args_json = Value::Array(arg_values.clone());
         let result = state
             .witnesses
             .invoke(function, &args_json, &state.private_state)?;
@@ -1191,6 +1181,7 @@ fn eval_call(
                     )?;
                     return Ok(observed);
                 }
+                let args_json = Value::Array(arg_values.clone());
                 let result = state
                     .witnesses
                     .invoke(function, &args_json, &state.private_state)?;
@@ -1249,7 +1240,23 @@ fn eval_call(
                             .collect::<Vec<_>>()
                     ))
                 })?,
-            None => circuit_candidates[0],
+            None => {
+                // No call-site uniq (e.g. a lifted IR whose producer
+                // doesn't thread `function-uniq`). For an overloaded
+                // name, prefer the unique candidate whose arity matches
+                // this call; fall back to the first by name when arity
+                // doesn't pin exactly one (single candidate, or
+                // same-arity overloads).
+                let arity = arg_values.len();
+                let mut by_arity = circuit_candidates
+                    .iter()
+                    .copied()
+                    .filter(|c| c.arguments.len() == arity);
+                match (by_arity.next(), by_arity.next()) {
+                    (Some(only), None) => only,
+                    _ => circuit_candidates[0],
+                }
+            }
         };
         return eval_circuit_call(state, callee, &arg_values);
     }
@@ -1385,7 +1392,7 @@ fn eval_native_circuit(
             use midnight_transient_crypto::repr::FieldRepr;
             let repr = ValueReprAlignedValue(av).field_vec();
             let fr = midnight_transient_crypto::hash::transient_hash(&repr);
-            Ok(Value::Bytes(fr.as_le_bytes().to_vec()))
+            Ok(Value::Bytes(fr.as_le_bytes().clone()))
         }
         // `transientCommit(value, opening) -> Field` — commits to a
         // value with a Field opening via Poseidon. Mirrors
@@ -1416,7 +1423,7 @@ fn eval_native_circuit(
             let mut preimage = vec![opening_fr];
             ValueReprAlignedValue(value_av).field_repr(&mut preimage);
             let fr = midnight_transient_crypto::hash::transient_hash(&preimage);
-            Ok(Value::Bytes(fr.as_le_bytes().to_vec()))
+            Ok(Value::Bytes(fr.as_le_bytes().clone()))
         }
         // `degradeToTransient(persistent) -> Field` — extracts the
         // 2nd field-element of a 32-byte `HashOutput`'s `field_vec`
@@ -1439,7 +1446,7 @@ fn eval_native_circuit(
             let mut arr = [0u8; 32];
             arr.copy_from_slice(&buf);
             let fr = midnight_transient_crypto::hash::degrade_to_transient(HashOutput(arr));
-            Ok(Value::Bytes(fr.as_le_bytes().to_vec()))
+            Ok(Value::Bytes(fr.as_le_bytes().clone()))
         }
         // `upgradeFromTransient(transient) -> Bytes<32>` — converts a
         // Field to a 32-byte HashOutput by taking its LE byte repr.
@@ -1459,7 +1466,7 @@ fn eval_native_circuit(
                 ))
             })?;
             let fr =
-                midnight_transient_crypto::curve::Fr::from_le_bytes(&bytes).ok_or_else(|| {
+                midnight_transient_crypto::curve::Fr::from_le_bytes(bytes).ok_or_else(|| {
                     IrDriverError::TypeMismatch("upgradeFromTransient: input not a valid Fr".into())
                 })?;
             let HashOutput(out) = midnight_transient_crypto::hash::upgrade_from_transient(fr);
@@ -1877,9 +1884,9 @@ fn bridge_zswap_kernel_witness(
 }
 
 /// Run an ADT-Op invocation: decode the IR's pre-expanded vm-ops into
-/// typed Op<ResultModeGather>, execute against a QueryContext seeded
+/// typed Op<ResultModeGather>, execute against a `QueryContext` seeded
 /// from the current contract state, fold the resulting state back in,
-/// append the executed ops to the public_transcript.
+/// append the executed ops to the `public_transcript`.
 ///
 /// Returns the JSON-decoded read result if the op produced one
 /// (Cell.read, Map.lookup, Map.member, etc.). Pure-write ops (like
@@ -1892,12 +1899,11 @@ fn execute_adt_op(state: &mut InterpState<'_>, invocation: &AdtOpInvocation) -> 
         locals: &state.locals,
         args: &state.args,
     };
-    let ops: Result<Vec<Op<ResultModeGather, InMemoryDB>>> = invocation
+    let ops: Vec<Op<ResultModeGather, InMemoryDB>> = invocation
         .vm_ops
         .iter()
         .map(|i| decode_op(i, &scope))
-        .collect();
-    let ops = ops?;
+        .collect::<Result<Vec<_>>>()?;
     let mut qctx = QueryContext::new(state.contract_state.data.clone(), state.contract_address);
     // Pre-register coin commitments into call_context.com_indices so
     // `update-with-coin-check` op-classes (e.g. `Cell.writeCoin`) can
@@ -1920,13 +1926,15 @@ fn execute_adt_op(state: &mut InterpState<'_>, invocation: &AdtOpInvocation) -> 
                 invocation.adt, invocation.operation
             ))
         })?;
-    state.contract_state.data = result.context.state.clone();
+    // Move the post-query state in rather than clone it — `result`
+    // owns it and is only read for its `events` afterward.
+    state.contract_state.data = result.context.state;
     state.public_transcript.extend(ops);
 
     // Each `popeq` op fires a `GatherEvent::Read(av)` carrying the
     // value that landed at the top of the stack. Capture them all
     // for the transcript (so consumers can audit reads), then use
-    // the first one as the op's return value.
+    // the last one as the op's return value.
     let mut reads: Vec<AlignedValue> = result
         .events
         .into_iter()
@@ -1935,26 +1943,34 @@ fn execute_adt_op(state: &mut InterpState<'_>, invocation: &AdtOpInvocation) -> 
             GatherEvent::Log(_) => None,
         })
         .collect();
-    state.popeq_read_results.extend(reads.iter().cloned());
 
     let return_is_unit = matches!(
         &invocation.result_type,
         TypeDescriptor::Tuple { types } if types.is_empty()
     );
     if return_is_unit {
+        // No return value needed — move every read into the
+        // transcript without cloning.
+        state.popeq_read_results.append(&mut reads);
         return Ok(Value::Null);
     }
-    let av = reads.pop().ok_or_else(|| {
-        IrDriverError::VmOp(format!(
-            "{}.{} declared a non-unit return-type {:?} but produced no popeq read",
-            invocation.adt, invocation.operation, invocation.result_type
-        ))
-    })?;
+    // Clone only the return read; move the remainder into the
+    // transcript (the previous code cloned the entire `reads` vec).
+    let av = reads
+        .last()
+        .cloned()
+        .ok_or_else(|| {
+            IrDriverError::VmOp(format!(
+                "{}.{} declared a non-unit return-type {:?} but produced no popeq read",
+                invocation.adt, invocation.operation, invocation.result_type
+            ))
+        })?;
+    state.popeq_read_results.append(&mut reads);
     decode_aligned_value_full(&invocation.result_type, &av)
 }
 
 /// Encode the circuit's input arguments as a single concatenated
-/// AlignedValue (matching the JS-emit
+/// `AlignedValue` (matching the JS-emit
 /// `partialProofData.input = _descriptor_N.toValue(arg)` shape).
 pub fn encode_input(circuit: &CircuitBody, args: &HashMap<String, Value>) -> Result<AlignedValue> {
     if circuit.arguments.is_empty() {
@@ -1974,10 +1990,10 @@ pub fn encode_input(circuit: &CircuitBody, args: &HashMap<String, Value>) -> Res
         .collect();
     let avs = avs?;
     let refs: Vec<&AlignedValue> = avs.iter().collect();
-    Ok(AlignedValue::concat(refs.into_iter()))
+    Ok(AlignedValue::concat(refs))
 }
 
-/// Encode the circuit's result value as an AlignedValue.
+/// Encode the circuit's result value as an `AlignedValue`.
 pub fn encode_output(result_type: &TypeDescriptor, result: &Value) -> Result<AlignedValue> {
     if matches!(result_type, TypeDescriptor::Tuple { types } if types.is_empty()) {
         return Ok(AlignedValue::concat(std::iter::empty::<&AlignedValue>()));

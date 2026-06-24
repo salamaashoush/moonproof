@@ -6,7 +6,7 @@
 //! covered by [`crate::ir::descriptor`] — bidirectional, fully
 //! typed. This module re-exports those primitives under the `walker`
 //! name and adds the storage-shape helpers (Map / Set / List /
-//! MerkleTree / HistoricMerkleTree) that the descriptor module can't
+//! `MerkleTree` / `HistoricMerkleTree`) that the descriptor module can't
 //! cover because they aren't atom-flat.
 //!
 //! Convention is the one [`crate::ir::descriptor::decode_aligned_value`]

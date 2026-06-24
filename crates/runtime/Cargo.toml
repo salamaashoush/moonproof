@@ -16,11 +16,6 @@ futures.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 hex.workspace = true
-# CBOR — used by the interpreter's `decode_value_as` helper to round-
-# trip a `RuntimeValue` (typically an Object/Array/Bytes blob holding
-# a nested IR fragment) into a typed `Expression` without losing the
-# byte-string distinction the JSON bridge can't preserve.
-ciborium = "0.2"
 
 # Logging
 tracing.workspace = true
@@ -56,6 +51,19 @@ tokio = { workspace = true, features = ["full", "test-util"] }
 moonproof-test-fixtures.workspace = true
 midnight-ledger = { git = "https://github.com/midnightntwrk/midnight-ledger.git", branch = "ledger-8", package = "midnight-ledger", features = ["test-utilities"] }
 serde_json = { workspace = true }
+criterion = { workspace = true }
+# Heap allocation profiler — drives `examples/dhat_exec.rs`, gated on
+# the `dhat-heap` feature so a normal build never swaps in the global
+# allocator shim.
+dhat = "0.3"
+
+[features]
+# Swaps the global allocator for dhat's inside `examples/dhat_exec.rs`.
+dhat-heap = []
+
+[[bench]]
+name = "exec"
+harness = false
 
 [lints]
 workspace = true

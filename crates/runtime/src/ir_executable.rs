@@ -52,7 +52,7 @@ pub struct IrExecutable<W: Witnesses + 'static> {
     witnesses: Arc<W>,
     /// Eagerly-parsed ledger field schemas, indexed parallel to
     /// `ir.ledger`. Generated code reaches for these to avoid the
-    /// per-call serde_json reparse the previous design paid.
+    /// per-call `serde_json` reparse the previous design paid.
     ledger_schemas: Arc<Vec<LedgerFieldSchema>>,
     /// Optional per-circuit verifier keys to bake into the
     /// `ContractState`'s operations table during `initialize`. When
@@ -355,9 +355,11 @@ impl<W: Witnesses + 'static> IrExecutable<W> {
 
         let mut state = InterpState {
             ir: &self.ir,
-            contract_state: ctx.contract_state.clone(),
+            // `ctx` is owned here, so move the state in rather than
+            // clone it — the caller already handed us ownership.
+            contract_state: ctx.contract_state,
             contract_address: ctx.contract_address,
-            private_state: ctx.private_state.clone(),
+            private_state: ctx.private_state,
             locals: std::collections::HashMap::new(),
             args: args_map,
             public_transcript: Vec::new(),

@@ -68,7 +68,7 @@ impl AtomBuffer {
     /// without a separate enum.
     pub fn from_inline(sv: &StateValue<InMemoryDB>) -> Result<Self> {
         match sv {
-            StateValue::Cell(av) => Ok(Self::from_aligned(&**av)),
+            StateValue::Cell(av) => Ok(Self::from_aligned(av)),
             StateValue::Null => Ok(Self::default()),
             other => Err(ContractRuntimeError::Provider {
                 provider: "runtime::ledger",
@@ -107,7 +107,7 @@ pub fn merkle_root_bytes<A: Storable<InMemoryDB>>(
     tree: &MerkleTree<A, InMemoryDB>,
 ) -> Vec<u8> {
     match tree.root() {
-        Some(d) => d.0.as_le_bytes().to_vec(),
+        Some(d) => d.0.as_le_bytes().clone(),
         None => Vec::new(),
     }
 }
@@ -115,9 +115,9 @@ pub fn merkle_root_bytes<A: Storable<InMemoryDB>>(
 /// Pull the cell at `index` from the contract's root state array.
 ///
 /// Pure-compute helper used by codegen-emitted ledger views: the
-/// caller hands in a ContractState already fetched from the indexer
+/// caller hands in a `ContractState` already fetched from the indexer
 /// (or built locally), and this returns a clone of the inline
-/// StateValue at that index.
+/// `StateValue` at that index.
 pub fn field_at(state: &ContractState<InMemoryDB>, index: usize) -> Result<StateValue<InMemoryDB>> {
     match state.data.get_ref() {
         StateValue::Array(arr) => {
@@ -141,7 +141,7 @@ pub fn field_at(state: &ContractState<InMemoryDB>, index: usize) -> Result<State
 /// Decode a `Counter`-storage cell into its [`AtomBuffer`].
 pub fn counter_atoms(sv: &StateValue<InMemoryDB>) -> Result<AtomBuffer> {
     match sv {
-        StateValue::Cell(av) => Ok(AtomBuffer::from_aligned(&**av)),
+        StateValue::Cell(av) => Ok(AtomBuffer::from_aligned(av)),
         other => Err(ContractRuntimeError::Provider {
             provider: "runtime::ledger",
             message: format!("expected Counter cell, got {other:?}"),
@@ -152,7 +152,7 @@ pub fn counter_atoms(sv: &StateValue<InMemoryDB>) -> Result<AtomBuffer> {
 /// Decode a `Cell<T>`-storage cell into its [`AtomBuffer`].
 pub fn cell_atoms(sv: &StateValue<InMemoryDB>) -> Result<AtomBuffer> {
     match sv {
-        StateValue::Cell(av) => Ok(AtomBuffer::from_aligned(&**av)),
+        StateValue::Cell(av) => Ok(AtomBuffer::from_aligned(av)),
         other => Err(ContractRuntimeError::Provider {
             provider: "runtime::ledger",
             message: format!("expected Cell, got {other:?}"),
@@ -171,7 +171,7 @@ pub fn map_entries(sv: &StateValue<InMemoryDB>) -> Result<Vec<(AtomBuffer, AtomB
     let mut out = Vec::with_capacity(map.size());
     for entry in map.iter() {
         let (k_sp, v_sp) = &*entry;
-        out.push((AtomBuffer::from_aligned(&**k_sp), AtomBuffer::from_inline(&v_sp)?));
+        out.push((AtomBuffer::from_aligned(k_sp), AtomBuffer::from_inline(v_sp)?));
     }
     Ok(out)
 }
@@ -187,7 +187,7 @@ pub fn set_entries(sv: &StateValue<InMemoryDB>) -> Result<Vec<AtomBuffer>> {
     let mut out = Vec::with_capacity(map.size());
     for entry in map.iter() {
         let (k_sp, _) = &*entry;
-        out.push(AtomBuffer::from_aligned(&**k_sp));
+        out.push(AtomBuffer::from_aligned(k_sp));
     }
     Ok(out)
 }
@@ -200,7 +200,7 @@ pub fn list_entries(sv: &StateValue<InMemoryDB>) -> Result<Vec<AtomBuffer>> {
             message: format!("expected List, got {sv:?}"),
         });
     };
-    let mut out = Vec::with_capacity(arr.len() as usize);
+    let mut out = Vec::with_capacity(arr.len());
     for item in arr.iter() {
         out.push(AtomBuffer::from_inline(&item)?);
     }
@@ -238,7 +238,7 @@ pub fn historic_merkle_tree_snapshot(
                 provider: "runtime::ledger",
                 message: "HistoricMerkleTree array empty".to_owned(),
             })?;
-            let live = match &*live_sp {
+            let live = match live_sp {
                 StateValue::BoundedMerkleTree(mt) => MerkleTreeSnapshot {
                     root: merkle_root_bytes(mt),
                     height: mt.height(),
@@ -254,13 +254,11 @@ pub fn historic_merkle_tree_snapshot(
             };
             let mut history = Vec::new();
             for i in 1..arr.len() {
-                if let Some(slot) = arr.get(i) {
-                    if let StateValue::BoundedMerkleTree(mt) = &*slot {
-                        history.push(MerkleTreeSnapshot {
-                            root: merkle_root_bytes(mt),
-                            height: mt.height(),
-                        });
-                    }
+                if let Some(StateValue::BoundedMerkleTree(mt)) = arr.get(i) {
+                    history.push(MerkleTreeSnapshot {
+                        root: merkle_root_bytes(mt),
+                        height: mt.height(),
+                    });
                 }
             }
             Ok(HistoricMerkleTreeSnapshot { live, history })

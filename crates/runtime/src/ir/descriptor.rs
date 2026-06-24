@@ -1,4 +1,4 @@
-//! Descriptor → AlignedValue helpers.
+//! Descriptor → `AlignedValue` helpers.
 //!
 //! The IR's `descriptors` table assigns numeric IDs to every type that
 //! appears at a runtime boundary. Encoding a JSON literal into an
@@ -16,11 +16,11 @@ use super::error::{IrDriverError, Result};
 /// Convert a JSON literal to an `AlignedValue` typed by `descriptor`.
 ///
 /// Compound shapes (`Struct`, `Tuple`, `Vector`, `Cell`) recursively
-/// concat their elements' AlignedValues. `Enum` looks up the variant
+/// concat their elements' `AlignedValues`. `Enum` looks up the variant
 /// name in the descriptor's element list and encodes the index as a
 /// 1-byte aligned value (Compact's enums fit in a u8). `Counter` is
-/// a u64 cell. Container types (Map, Set, List, MerkleTree,
-/// HistoricMerkleTree) have no flat AlignedValue encoding — they
+/// a u64 cell. Container types (Map, Set, List, `MerkleTree`,
+/// `HistoricMerkleTree`) have no flat `AlignedValue` encoding — they
 /// live as `StateValue::{Map,BoundedMerkleTree}` slots, not as
 /// circuit-arg-shaped values.
 pub fn encode_literal(descriptor: &TypeDescriptor, value: &Value) -> Result<AlignedValue> {
@@ -197,7 +197,7 @@ fn encode_enum(name: &str, elements: &[String], value: &Value) -> Result<Aligned
     Ok(AlignedValue::from(index_u8))
 }
 
-/// Produce the wire-format zero AlignedValue for any descriptor —
+/// Produce the wire-format zero `AlignedValue` for any descriptor —
 /// the value `{vm: null, type: ...}` carries in IR pushdowns. Recurses
 /// through compound types so a default `Either` is `(false, default
 /// ZswapCoinPublicKey, default ContractAddress)`, etc.
@@ -363,7 +363,7 @@ pub fn encode_bytes(length: u32, value: &Value) -> Result<AlignedValue> {
     bytes_aligned_value(length, bytes)
 }
 
-/// Build a `Bytes<length>`-shaped AlignedValue from a length-N byte
+/// Build a `Bytes<length>`-shaped `AlignedValue` from a length-N byte
 /// slice. Mirrors `ValueAtom::from([u8; N])`'s trailing-zero strip
 /// (`base-crypto/src/fab/conversions.rs:272-279`).
 fn bytes_aligned_value(length: u32, bytes: &[u8]) -> Result<AlignedValue> {

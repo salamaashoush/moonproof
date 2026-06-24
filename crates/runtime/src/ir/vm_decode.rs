@@ -45,7 +45,7 @@ impl EvalScope<'_> {
     /// expressions (`Var`, `Literal`, `EnumRef`, `Default`) are
     /// supported. Side-effecting expressions (`Call`, `AdtOp`)
     /// don't reach this decoder; they live in the `arguments` slot
-    /// of an AdtOpInvocation, where they're evaluated by the
+    /// of an `AdtOpInvocation`, where they're evaluated by the
     /// interpreter before the vm-op is decoded.
     pub fn resolve_expr(&self, expr: &moonproof_runtime_ir::ir::Expression) -> Result<Value> {
         use moonproof_runtime_ir::ir::Expression as E;
