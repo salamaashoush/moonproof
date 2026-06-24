@@ -242,65 +242,20 @@ unsafe fn i128_to_bigint(env: sys::napi_env, n: i128) -> Result<sys::napi_value>
 
 /// Decode a JS BigInt into an `i128`. Rejects values outside `i128`
 /// range so we surface overflow loudly rather than truncating.
+///
+/// Goes through napi-rs's [`BigInt`] rather than a hand-rolled
+/// `napi_get_value_bigint_words` dance: the manual probe passed a
+/// non-null `sign_bit` pointer on the count-only first call, which
+/// recent Node (v24) rejects with `InvalidArg`. `BigInt::from_napi_value`
+/// performs the count-probe with all-null out params, then reads.
 unsafe fn bigint_to_i128(env: sys::napi_env, napi_val: sys::napi_value) -> Result<i128> {
-    let mut sign_bit: i32 = 0;
-    let mut word_count: usize = 0;
-    // First call probes word count.
-    check_status!(
-        unsafe {
-            sys::napi_get_value_bigint_words(
-                env,
-                napi_val,
-                &mut sign_bit,
-                &mut word_count,
-                ptr::null_mut(),
-            )
-        },
-        "napi_get_value_bigint_words probe"
-    )?;
-    if word_count > 2 {
+    let bigint = unsafe { BigInt::from_napi_value(env, napi_val)? };
+    let (value, lossless) = bigint.get_i128();
+    if !lossless {
         return Err(Error::new(
             Status::InvalidArg,
-            format!(
-                "JS BigInt has {word_count} u64 words, exceeds i128 capacity (max 2 words)"
-            ),
+            "JS BigInt is outside i128 range".to_owned(),
         ));
     }
-    let mut words = [0u64; 2];
-    let mut probed_word_count = word_count;
-    check_status!(
-        unsafe {
-            sys::napi_get_value_bigint_words(
-                env,
-                napi_val,
-                &mut sign_bit,
-                &mut probed_word_count,
-                words.as_mut_ptr(),
-            )
-        },
-        "napi_get_value_bigint_words read"
-    )?;
-    let abs: u128 = u128::from(words[0]) | (u128::from(words[1]) << 64);
-    if sign_bit != 0 {
-        // Range check: -i128::MIN == 1 << 127. abs may equal that.
-        if abs > (i128::MAX as u128) + 1 {
-            return Err(Error::new(
-                Status::InvalidArg,
-                "JS BigInt below i128::MIN".to_owned(),
-            ));
-        }
-        // -(i128::MAX + 1) == i128::MIN
-        if abs == (i128::MAX as u128) + 1 {
-            return Ok(i128::MIN);
-        }
-        Ok(-(abs as i128))
-    } else {
-        if abs > i128::MAX as u128 {
-            return Err(Error::new(
-                Status::InvalidArg,
-                "JS BigInt above i128::MAX".to_owned(),
-            ));
-        }
-        Ok(abs as i128)
-    }
+    Ok(value)
 }

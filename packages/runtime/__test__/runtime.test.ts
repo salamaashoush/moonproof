@@ -97,6 +97,26 @@ describe("@moonproof/runtime", () => {
     expect(nextHandle.readCounterField(0)).toBe(1n);
   });
 
+  test("bigint RuntimeValue round-trips (regression: bigint_to_i128 probe)", async () => {
+    // A `bigint` reaches Rust as `RuntimeValue::Int` via
+    // `napi_get_value_bigint_words`. The hand-rolled probe passed a
+    // non-null `sign_bit` on the count-only first call, which Node v24
+    // rejected with `InvalidArg`; this drives that exact path.
+    const witnesses = new Witnesses(() => {
+      throw new Error("counter has no witnesses");
+    });
+    const exec = IrExecutable.fromCborSlice(Buffer.from(CBOR), witnesses);
+    const init = await exec.initialize(
+      {
+        initialPrivateState: 42n,
+        coinPublicKeyBytes: Buffer.alloc(32, 1),
+        signingKeyBytes: undefined,
+      },
+      null,
+    );
+    expect(init.initialPrivateState).toBe(42n);
+  });
+
   test("ContractStateHandle round-trips through bytes + hex", async () => {
     const witnesses = new Witnesses(() => {
       throw new Error("counter has no witnesses");

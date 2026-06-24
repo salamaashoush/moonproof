@@ -207,7 +207,7 @@ impl IrExecutable {
         let coin_pk = de_coin_pk(&ctx.coin_public_key_bytes)?;
         let signing_key = match &ctx.signing_key_bytes {
             Some(b) => de_signing_key(b)?,
-            None => SigningKey::sample(&mut OsRng),
+            None => SigningKey::sample(OsRng),
         };
         let rt_ctx = RtConstructorContext {
             initial_private_state: ctx.initial_private_state.0,

@@ -179,6 +179,7 @@ pub struct ContractProvidersBuilder {
 #[napi]
 impl ContractProvidersBuilder {
     #[napi(constructor)]
+    #[allow(clippy::new_without_default)] // napi constructor, not a Rust `Default`
     pub fn new() -> Self {
         Self {
             state: std::sync::Mutex::new(BuilderState::default()),
