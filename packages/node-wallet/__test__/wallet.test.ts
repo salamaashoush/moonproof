@@ -125,4 +125,63 @@ describe('@moonproof/node-wallet', () => {
       expect(m).toBeDefined();
     });
   });
+
+  describe('facade sync folds', () => {
+    const network = w.networkIdUndeployed();
+
+    function emptyFacade() {
+      const zswap = w.ZswapSecretKeys.fromSeed(Buffer.alloc(32, 1));
+      const dustSk = w.DustSecretKey.derive(Buffer.alloc(32, 2));
+      const params = w.DustParameters.new('1000', 1, 60);
+      const shielded = w.ShieldedState.initEmpty(zswap, network);
+      const unshielded = w.UnshieldedState.empty();
+      const dust = w.DustState.initEmpty(params, dustSk, network);
+      return { facade: w.FacadeState.new(shielded, unshielded, dust, network), zswap, dustSk };
+    }
+
+    it('foldUnshieldedTicks drains an empty batch and flips is_connected', () => {
+      const { facade } = emptyFacade();
+      const owner = w.Wallet.genesis(network).ownerBytes();
+      w.foldUnshieldedTicks(facade, owner, []);
+      expect(facade.progress().unshielded.isConnected).toBe(true);
+    });
+
+    it('foldUnshieldedTicks applies a progress sentinel tick', () => {
+      const { facade } = emptyFacade();
+      const owner = w.Wallet.genesis(network).ownerBytes();
+      const tick = JSON.stringify({
+        kind: 'UnshieldedTransactionsProgress',
+        status: null,
+        transaction_id: null,
+        transaction_hash: null,
+        block: null,
+        block_time_secs: null,
+        created_utxos: [],
+        spent_utxos: [],
+        highest_transaction_id: 42,
+      });
+      w.foldUnshieldedTicks(facade, owner, [tick]);
+      const p = facade.progress().unshielded;
+      expect(p.isConnected).toBe(true);
+      expect(p.highestIndex).toBe('42');
+    });
+
+    it('foldShieldedTicks drains an empty batch and flips is_connected', () => {
+      const { facade, zswap } = emptyFacade();
+      w.foldShieldedTicks(facade, zswap, []);
+      expect(facade.progress().shielded.isConnected).toBe(true);
+    });
+
+    it('foldShieldedTicks rejects malformed tick JSON', () => {
+      const { facade, zswap } = emptyFacade();
+      expect(() => w.foldShieldedTicks(facade, zswap, ['not json'])).toThrow();
+    });
+
+    it('foldDustEvents drains an empty batch and flips is_connected', () => {
+      const { facade, dustSk } = emptyFacade();
+      const changes = w.foldDustEvents(facade, dustSk, [], 0);
+      expect(changes).toEqual([]);
+      expect(facade.progress().dust.isConnected).toBe(true);
+    });
+  });
 });

@@ -13,7 +13,10 @@ use midnight_serialize::{tagged_deserialize, tagged_serialize, Serializable, Tag
 use midnight_storage::db::InMemoryDB;
 use midnight_transient_crypto::commitment::PedersenRandomness;
 use midnight_transient_crypto::hash::HashOutput;
-use moonproof_indexer_client::{HttpIndexerClient, PublicDataProvider};
+use moonproof_indexer_client::{
+    HttpIndexerClient, PublicDataProvider, ShieldedTxRaw as RustShieldedTxRaw,
+    UnshieldedTxRaw as RustUnshieldedTxRaw,
+};
 use moonproof_wallet::address::ShieldedAddress as RustShieldedAddress;
 use moonproof_wallet::facade::{
     registration as rust_reg, swap as rust_swap, sync as rust_sync, transfer as rust_xfer,
@@ -23,7 +26,7 @@ use napi::bindgen_prelude::*;
 use napi_derive::napi;
 use rand::rngs::OsRng;
 
-use crate::midnight_keys::DustSecretKey;
+use crate::midnight_keys::{DustSecretKey, ZswapSecretKeys};
 use crate::state::{DustState, FacadeState, UtxoWithMeta};
 use crate::types::TokenType;
 
@@ -216,7 +219,10 @@ pub fn build_transfer_recipe(
         pay_fees: options.pay_fees,
     };
 
-    let mut g = state.inner.lock().expect("FacadeState mutex poisoned");
+    let mut g = state
+        .inner
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let snap = g.clone();
     let mut rng = OsRng;
     let rust_keys = rust_xfer::TransferSigningKeys {
@@ -275,7 +281,10 @@ pub fn balance_dust_fee(
         &network_id_label,
     )
     .map_err(|e| Error::from_reason(e.to_string()))?;
-    let mut g = dust_state.inner.lock().expect("DustState mutex poisoned");
+    let mut g = dust_state
+        .inner
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     *g = next_state;
     drop(g);
     ser(&merged, "balance_dust_fee.merged_tx")
@@ -457,7 +466,10 @@ pub fn build_init_swap_recipe(
         pay_fees: options.pay_fees,
     };
 
-    let mut g = state.inner.lock().expect("FacadeState mutex poisoned");
+    let mut g = state
+        .inner
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let snap = g.clone();
     let mut rng = OsRng;
     let rust_keys = rust_swap::SwapSigningKeys {
@@ -506,7 +518,10 @@ pub fn build_registration_recipe(
     let ttl = Timestamp::from_secs(u64::try_from(params.ttl_secs).unwrap_or(0));
     let current = Timestamp::from_secs(u64::try_from(params.current_time_secs).unwrap_or(0));
 
-    let mut g = state.inner.lock().expect("FacadeState mutex poisoned");
+    let mut g = state
+        .inner
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let snap = g.clone();
     let mut rng = OsRng;
     let rust_params = rust_reg::RegistrationParams {
@@ -545,7 +560,10 @@ pub fn build_deregistration_recipe(
     let ttl = Timestamp::from_secs(u64::try_from(params.ttl_secs).unwrap_or(0));
     let current = Timestamp::from_secs(u64::try_from(params.current_time_secs).unwrap_or(0));
 
-    let mut g = state.inner.lock().expect("FacadeState mutex poisoned");
+    let mut g = state
+        .inner
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let snap = g.clone();
     let mut rng = OsRng;
     let rust_params = rust_reg::RegistrationParams {
@@ -570,10 +588,11 @@ pub fn build_deregistration_recipe(
 }
 
 // ============================================================================
-// Sync helpers — fold_dust_events lives here; the shielded /
-// unshielded fold variants need indexer-side tick records that
-// aren't yet in this NAPI package's surface. They'll land alongside
-// node-indexer's subscription stream wiring.
+// Sync helpers — one drain per sub-wallet. The shielded / unshielded
+// variants consume the JSON tick strings yielded by
+// `@moonproof/node-indexer`'s `ShieldedTxStream.next()` /
+// `UnshieldedTxStream.next()` verbatim; dust consumes the hex event
+// blobs from the `dustLedgerEvents` subscription.
 // ============================================================================
 
 #[napi(object)]
@@ -593,7 +612,10 @@ pub fn fold_dust_events(
     current_time_secs: i64,
 ) -> Result<Vec<DustStateChangesBytes>> {
     let dsk = secret_key.inner.clone();
-    let mut g = state.inner.lock().expect("FacadeState mutex poisoned");
+    let mut g = state
+        .inner
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let snap = g.clone();
     let (next, changes) = rust_sync::fold_dust_events(
         snap,
@@ -625,4 +647,63 @@ pub fn fold_dust_events(
             })
         })
         .collect()
+}
+
+fn parse_ticks<T: serde::de::DeserializeOwned>(
+    tick_json_blobs: &[String],
+    context: &'static str,
+) -> Result<Vec<T>> {
+    tick_json_blobs
+        .iter()
+        .map(|s| {
+            serde_json::from_str::<T>(s).map_err(|e| Error::from_reason(format!("{context}: {e}")))
+        })
+        .collect()
+}
+
+/// Fold a batch of shielded subscription ticks into the facade.
+/// Mutates `state` in place. Each entry in `tick_json_blobs` is one
+/// JSON tick string as yielded by `ShieldedTxStream.next()`.
+#[napi]
+pub fn fold_shielded_ticks(
+    state: &FacadeState,
+    secret_keys: &ZswapSecretKeys,
+    tick_json_blobs: Vec<String>,
+) -> Result<()> {
+    let ticks: Vec<RustShieldedTxRaw> =
+        parse_ticks(&tick_json_blobs, "fold_shielded_ticks.tick_json_blobs")?;
+    let mut g = state
+        .inner
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let snap = g.clone();
+    let next = rust_sync::fold_shielded_ticks(snap, &secret_keys.inner, ticks)
+        .map_err(|e| Error::from_reason(e.to_string()))?;
+    *g = next;
+    Ok(())
+}
+
+/// Fold a batch of unshielded subscription ticks into the facade.
+/// Mutates `state` in place and advances the facade-owned unshielded
+/// sync progress. Each entry in `tick_json_blobs` is one JSON tick
+/// string as yielded by `UnshieldedTxStream.next()`; `owner_bytes`
+/// is the wallet's 32-byte owner used to filter relevant outputs.
+#[napi]
+pub fn fold_unshielded_ticks(
+    state: &FacadeState,
+    owner_bytes: Buffer,
+    tick_json_blobs: Vec<String>,
+) -> Result<()> {
+    let owner = bytes32("fold_unshielded_ticks.owner_bytes", &owner_bytes)?;
+    let ticks: Vec<RustUnshieldedTxRaw> =
+        parse_ticks(&tick_json_blobs, "fold_unshielded_ticks.tick_json_blobs")?;
+    let mut g = state
+        .inner
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let snap = g.clone();
+    let next = rust_sync::fold_unshielded_ticks(snap, owner, ticks)
+        .map_err(|e| Error::from_reason(e.to_string()))?;
+    *g = next;
+    Ok(())
 }

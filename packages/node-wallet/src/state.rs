@@ -233,7 +233,7 @@ impl ShieldedState {
     pub(crate) fn snapshot(&self) -> RustShieldedState {
         self.inner
             .lock()
-            .expect("ShieldedState mutex poisoned")
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .clone()
     }
 
@@ -244,12 +244,18 @@ impl ShieldedState {
     }
 
     fn read<R, F: FnOnce(&RustShieldedState) -> R>(&self, f: F) -> R {
-        let g = self.inner.lock().expect("ShieldedState mutex poisoned");
+        let g = self
+            .inner
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         f(&g)
     }
 
     fn mutate<F: FnOnce(RustShieldedState) -> RustShieldedState>(&self, f: F) {
-        let mut g = self.inner.lock().expect("ShieldedState mutex poisoned");
+        let mut g = self
+            .inner
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let next = f(g.clone());
         *g = next;
     }
@@ -347,12 +353,15 @@ impl UnshieldedState {
     pub(crate) fn snapshot(&self) -> RustUnshieldedState {
         self.inner
             .lock()
-            .expect("UnshieldedState mutex poisoned")
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .clone()
     }
 
     fn read<R, F: FnOnce(&RustUnshieldedState) -> R>(&self, f: F) -> R {
-        let g = self.inner.lock().expect("UnshieldedState mutex poisoned");
+        let g = self
+            .inner
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         f(&g)
     }
 
@@ -360,7 +369,10 @@ impl UnshieldedState {
         &self,
         f: F,
     ) -> Result<()> {
-        let mut g = self.inner.lock().expect("UnshieldedState mutex poisoned");
+        let mut g = self
+            .inner
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let next = f(std::mem::take(&mut *g))?;
         *g = next;
         Ok(())
@@ -505,16 +517,25 @@ pub struct DustState {
 
 impl DustState {
     pub(crate) fn snapshot(&self) -> RustDustState {
-        self.inner.lock().expect("DustState mutex poisoned").clone()
+        self.inner
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
     }
 
     fn read<R, F: FnOnce(&RustDustState) -> R>(&self, f: F) -> R {
-        let g = self.inner.lock().expect("DustState mutex poisoned");
+        let g = self
+            .inner
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         f(&g)
     }
 
     fn mutate<F: FnOnce(RustDustState) -> RustDustState>(&self, f: F) {
-        let mut g = self.inner.lock().expect("DustState mutex poisoned");
+        let mut g = self
+            .inner
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let next = f(g.clone());
         *g = next;
     }
@@ -528,11 +549,7 @@ impl DustState {
         secret_key: &DustSecretKey,
         network_id: NetworkId,
     ) -> Self {
-        let st = RustDustState::init_empty(
-            parameters.inner.clone(),
-            &secret_key.inner,
-            network_id.into(),
-        );
+        let st = RustDustState::init_empty(parameters.inner, &secret_key.inner, network_id.into());
         Self {
             inner: Mutex::new(st),
         }
@@ -657,12 +674,18 @@ pub struct FacadeState {
 
 impl FacadeState {
     fn read<R, F: FnOnce(&RustFacadeState) -> R>(&self, f: F) -> R {
-        let g = self.inner.lock().expect("FacadeState mutex poisoned");
+        let g = self
+            .inner
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         f(&g)
     }
 
     fn mutate<F: FnOnce(RustFacadeState) -> RustFacadeState>(&self, f: F) {
-        let mut g = self.inner.lock().expect("FacadeState mutex poisoned");
+        let mut g = self
+            .inner
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let next = f(g.clone());
         *g = next;
     }
@@ -735,21 +758,18 @@ impl FacadeState {
 // ============================================================================
 
 #[napi]
-#[must_use]
 pub fn facade_progress_is_connected(progress: FacadeSyncProgress) -> Result<bool> {
     let p = build_rust_progress(progress)?;
     Ok(p.is_connected())
 }
 
 #[napi]
-#[must_use]
 pub fn facade_progress_is_strictly_complete(progress: FacadeSyncProgress) -> Result<bool> {
     let p = build_rust_progress(progress)?;
     Ok(p.is_strictly_complete())
 }
 
 #[napi]
-#[must_use]
 pub fn facade_progress_is_complete_within(
     progress: FacadeSyncProgress,
     max_gap: String,
@@ -762,14 +782,12 @@ pub fn facade_progress_is_complete_within(
 }
 
 #[napi]
-#[must_use]
 pub fn facade_progress_min_applied_index(progress: FacadeSyncProgress) -> Result<String> {
     let p = build_rust_progress(progress)?;
     Ok(p.min_applied_index().to_string())
 }
 
 #[napi]
-#[must_use]
 pub fn facade_progress_max_highest_index(progress: FacadeSyncProgress) -> Result<String> {
     let p = build_rust_progress(progress)?;
     Ok(p.max_highest_index().to_string())

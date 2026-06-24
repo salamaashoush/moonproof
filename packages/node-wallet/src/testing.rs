@@ -40,8 +40,8 @@ impl Wallet {
     /// Derive the genesis wallet for the given network.
     #[napi(factory)]
     pub fn genesis(network: NetworkId) -> Result<Self> {
-        let inner = RustWallet::genesis(network.into())
-            .map_err(|e| Error::from_reason(e.to_string()))?;
+        let inner =
+            RustWallet::genesis(network.into()).map_err(|e| Error::from_reason(e.to_string()))?;
         Ok(Self { inner })
     }
 
@@ -113,9 +113,7 @@ impl Wallet {
     /// `verifyingKey`.
     #[napi]
     pub fn sign_data(&self, data: String, encoding: Option<String>) -> Result<SignedDataOutput> {
-        let enc = moonproof_wallet::DataEncoding::from_label(
-            encoding.as_deref().unwrap_or("text"),
-        );
+        let enc = moonproof_wallet::DataEncoding::from_label(encoding.as_deref().unwrap_or("text"));
         let bytes = enc
             .decode(&data)
             .map_err(|e| Error::from_reason(format!("decode signData payload: {e}")))?;

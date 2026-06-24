@@ -470,6 +470,22 @@ export declare function finalizeUnprovenTransaction(txBytes: Buffer): Promise<Bu
 export declare function foldDustEvents(state: FacadeState, secretKey: DustSecretKey, eventHexBlobs: Array<string>, currentTimeSecs: number): Array<DustStateChangesBytes>
 
 /**
+ * Fold a batch of shielded subscription ticks into the facade.
+ * Mutates `state` in place. Each entry in `tick_json_blobs` is one
+ * JSON tick string as yielded by `ShieldedTxStream.next()`.
+ */
+export declare function foldShieldedTicks(state: FacadeState, secretKeys: ZswapSecretKeys, tickJsonBlobs: Array<string>): void
+
+/**
+ * Fold a batch of unshielded subscription ticks into the facade.
+ * Mutates `state` in place and advances the facade-owned unshielded
+ * sync progress. Each entry in `tick_json_blobs` is one JSON tick
+ * string as yielded by `UnshieldedTxStream.next()`; `owner_bytes`
+ * is the wallet's 32-byte owner used to filter relevant outputs.
+ */
+export declare function foldUnshieldedTicks(state: FacadeState, ownerBytes: Buffer, tickJsonBlobs: Array<string>): void
+
+/**
  * 32-byte hex seed (no `0x` prefix) of the protocol-level genesis
  * mint wallet. **Tests + local-dev funding only — never use for a
  * real wallet.**

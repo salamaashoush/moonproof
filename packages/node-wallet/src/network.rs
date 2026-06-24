@@ -7,9 +7,7 @@
 //! (e.g. `"custom-stage"`) and it round-trips through every API in
 //! this crate.
 
-use moonproof_wallet::session::{
-    self as wallet_session, NetworkConfig as RustNetworkConfig,
-};
+use moonproof_wallet::session::{self as wallet_session, NetworkConfig as RustNetworkConfig};
 use napi_derive::napi;
 
 use crate::abstractions::NetworkId;
@@ -81,7 +79,10 @@ impl From<NetworkConfig> for RustNetworkConfig {
 #[napi]
 #[must_use]
 pub fn list_network_presets() -> Vec<NetworkConfig> {
-    wallet_session::all_presets().into_iter().map(Into::into).collect()
+    wallet_session::all_presets()
+        .into_iter()
+        .map(Into::into)
+        .collect()
 }
 
 /// Look up a single preset by name. Accepts canonical NetworkId

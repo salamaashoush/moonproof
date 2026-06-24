@@ -68,27 +68,15 @@ fn de<T: midnight_serialize::Deserializable + Tagged>(
 /// (which lives in `crates/sdk-ffi`).
 #[napi]
 pub async fn finalize_unproven_transaction(tx_bytes: Buffer) -> Result<Buffer> {
-    let bytes_vec = tx_bytes.to_vec();
-    let bytes = bytes_vec.clone();
-    tokio::task::spawn_blocking(move || -> Result<Buffer> {
-        let unproven: UnprovenTransaction = de(&bytes_vec, "finalize_unproven_transaction.input")?;
-        let engine = ProverEngine::from_env()
-            .map_err(|e| Error::from_reason(format!("ProverEngine::from_env: {e}")))?;
-        let prover = EngineProvingProvider::new(Arc::new(engine));
-
-        let rt = tokio::runtime::Handle::current();
-        let proven = rt
-            .block_on(unproven.prove(prover, &INITIAL_COST_MODEL))
-            .map_err(|e| Error::from_reason(format!("prove: {e:?}")))?;
-        let sealed: FinalizedTransaction = proven.seal(OsRng);
-        ser(&sealed, "finalize_unproven_transaction.output")
-    })
-    .await
-    .map_err(|e| Error::from_reason(format!("finalize_unproven_transaction: {e}")))?
-    .map(|b| {
-        // touch the original to keep it from being dropped before the
-        // closure runs — unused otherwise.
-        let _ = bytes;
-        b
-    })
+    let bytes = tx_bytes.to_vec();
+    let unproven: UnprovenTransaction = de(&bytes, "finalize_unproven_transaction.input")?;
+    let engine = ProverEngine::from_env()
+        .map_err(|e| Error::from_reason(format!("ProverEngine::from_env: {e}")))?;
+    let prover = EngineProvingProvider::new(Arc::new(engine));
+    let proven = unproven
+        .prove(prover, &INITIAL_COST_MODEL)
+        .await
+        .map_err(|e| Error::from_reason(format!("prove: {e:?}")))?;
+    let sealed: FinalizedTransaction = proven.seal(OsRng);
+    ser(&sealed, "finalize_unproven_transaction.output")
 }

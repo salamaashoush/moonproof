@@ -58,7 +58,7 @@
     "node": ">= 18"
   },
   "scripts": {
-    "build": "napi build --platform --release && napi artifacts -o . --npm-dir npm",
+    "build": "napi build --platform --profile release-napi && napi artifacts -o . --npm-dir npm",
     "build:debug": "napi build --platform && napi artifacts -o . --npm-dir npm",
     "build:wasm": "RUSTFLAGS='-C target-feature=-extended-const,-multivalue,-reference-types,-relaxed-simd,-tail-call,-wide-arithmetic' napi build --platform --target wasm32-wasip1-threads --release && napi artifacts -o . --npm-dir npm",
     "artifacts": "napi artifacts -d ../../artifacts",
