@@ -148,7 +148,7 @@ fn parse_derive(line: &str) -> Option<DeriveLine> {
 }
 
 /// Find the next `pub struct X` / `pub enum X` after `start_idx`,
-/// returning (type_name, body_start_line_idx, body_end_line_idx).
+/// returning (`type_name`, `body_start_line_idx`, `body_end_line_idx`).
 /// Body bracket matching is naive: counts `{` / `}` on raw lines.
 /// Tuple structs return their definition line as both start and end.
 fn find_type_body(lines: &[&str], start_idx: usize) -> Option<(String, usize, usize)> {
@@ -163,11 +163,11 @@ fn find_type_body(lines: &[&str], start_idx: usize) -> Option<(String, usize, us
         let head = line.split_whitespace().collect::<Vec<_>>();
         let (head_kind_idx, head_name_idx) = match head.first().copied() {
             Some("pub") => (1, 2),
-            Some("pub(crate)") | Some("pub(super)") => (1, 2),
+            Some("pub(crate)" | "pub(super)") => (1, 2),
             _ => (0, 1),
         };
         match head.get(head_kind_idx).copied() {
-            Some("struct") | Some("enum") => {
+            Some("struct" | "enum") => {
                 let name = head
                     .get(head_name_idx)
                     .map(|n| n.trim_end_matches('{').trim_end_matches('('))

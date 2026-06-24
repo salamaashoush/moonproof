@@ -151,7 +151,7 @@ impl PermissionStore {
             tokio::fs::create_dir_all(parent).await?;
         }
         let bytes = serde_json::to_vec_pretty(store)
-            .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))?;
+            .map_err(std::io::Error::other)?;
         // Atomic replace: write to a tmp sibling, then rename.
         let tmp = path.with_extension("json.tmp");
         tokio::fs::write(&tmp, &bytes).await?;

@@ -6,7 +6,7 @@ use crate::{BackendError, BackendHealth, CircuitInfo, ProofOutput, ProverBackend
 ///
 /// When the `local` feature is enabled, delegates to `moonproof-prover`
 /// for ZKIR parsing and circuit analysis. Full proving requires the standard
-/// Midnight binary protocol (ProofPreimage + ProvingKeyMaterial).
+/// Midnight binary protocol (`ProofPreimage` + `ProvingKeyMaterial`).
 #[derive(Debug)]
 pub struct LocalBackend {
     #[cfg(feature = "local")]

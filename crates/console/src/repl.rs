@@ -552,7 +552,7 @@ impl Hinter for ConsoleHelper {
                     continue;
                 }
             }
-            if best.map_or(true, |(n, _)| name.len() > n.len()) {
+            if best.is_none_or(|(n, _)| name.len() > n.len()) {
                 best = Some((name, sig));
             }
         }

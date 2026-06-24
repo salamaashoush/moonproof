@@ -11,7 +11,7 @@
 //!
 //! Pre-funding test accounts with NIGHT / DUST / shielded balances
 //! requires building real ledger transactions (claim-rewards for
-//! Night, ZswapOffer for shielded mints). That logic lives in the
+//! Night, `ZswapOffer` for shielded mints). That logic lives in the
 //! wallet's testing helpers, not the simulator itself —
 //! [`Simulator::with_genesis_settings`] gives you a custom-pool
 //! starting point, but per-account mints still need to be authored

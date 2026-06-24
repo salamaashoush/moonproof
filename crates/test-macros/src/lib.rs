@@ -50,7 +50,7 @@ pub fn test(attr: TokenStream, item: TokenStream) -> TokenStream {
 fn expand(args: TestArgs, item: ItemFn) -> syn::Result<TokenStream2> {
     if item.sig.asyncness.is_none() {
         return Err(syn::Error::new_spanned(
-            &item.sig.fn_token,
+            item.sig.fn_token,
             "#[moonproof_test::test] requires an `async fn`",
         ));
     }

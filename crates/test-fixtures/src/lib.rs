@@ -143,8 +143,7 @@ async fn check_health(client: &reqwest::Client, url: String) -> bool {
         .get(&url)
         .send()
         .await
-        .map(|r| r.status().is_success())
-        .unwrap_or(false)
+        .is_ok_and(|r| r.status().is_success())
 }
 
 #[derive(Debug, Error)]

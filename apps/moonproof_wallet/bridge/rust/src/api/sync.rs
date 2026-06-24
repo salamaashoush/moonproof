@@ -254,7 +254,7 @@ async fn run_live_sync(
         // restore it). Falls back to a fresh empty facade (full
         // replay) when there's no snapshot or it's stale.
         None => match session
-            .restore_persisted_facade(&zswap_keys, &dust_sk, params.dust.clone())
+            .restore_persisted_facade(&zswap_keys, &dust_sk, params.dust)
             .await
         {
             Some(restored) => {
@@ -269,7 +269,7 @@ async fn run_live_sync(
                 ShieldedState::init_empty(&zswap_keys, session_view.network.network_id.clone()),
                 UnshieldedState::empty(),
                 DustState::init_empty(
-                    params.dust.clone(),
+                    params.dust,
                     &dust_sk,
                     session_view.network.network_id.clone(),
                 ),

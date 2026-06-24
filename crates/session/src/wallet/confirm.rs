@@ -104,6 +104,6 @@ fn env_assume_yes() -> bool {
     }
     matches!(
         std::env::var(ASSUME_YES_ENV).ok().as_deref(),
-        Some("1") | Some("true") | Some("TRUE")
+        Some("1" | "true" | "TRUE")
     )
 }

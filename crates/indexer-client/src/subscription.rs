@@ -371,7 +371,7 @@ pub async fn subscribe_dust_ledger_events(
     // Inline GraphQL query — `dustLedgerEvents` is the indexer's
     // top-level subscription. The interface returns `DustLedgerEvent!`,
     // so we ask for `__typename` plus all interface fields.
-    const QUERY: &str = r#"
+    const QUERY: &str = r"
         subscription DustLedgerEventsSub($id: Int) {
             dustLedgerEvents(id: $id) {
                 __typename
@@ -380,7 +380,7 @@ pub async fn subscribe_dust_ledger_events(
                 maxId
             }
         }
-    "#;
+    ";
     let variables = match start_id {
         Some(id) => json!({ "id": id }),
         None => json!({ "id": null }),
@@ -451,7 +451,7 @@ pub async fn subscribe_unshielded_transactions(
     // inline-fragment it there — `SystemTransaction` has no
     // `transactionResult` (always applied) and we treat it as SUCCESS
     // client-side (mirrors `UnshieldedUpdateSchema` in the TS reference).
-    const QUERY: &str = r#"
+    const QUERY: &str = r"
         subscription UnshieldedTransactionsSub($address: UnshieldedAddress!, $id: Int) {
             unshieldedTransactions(address: $address, transactionId: $id) {
                 __typename
@@ -497,7 +497,7 @@ pub async fn subscribe_unshielded_transactions(
                 }
             }
         }
-    "#;
+    ";
     let variables = match start_id {
         Some(id) => json!({ "address": address, "id": id }),
         None => json!({ "address": address, "id": null }),
@@ -548,7 +548,7 @@ fn parse_unshielded_tx_event(data: &Value) -> Result<crate::UnshieldedTxRaw, Sub
     if kind == "UnshieldedTransactionsProgress" {
         let highest = ev
             .get("highestTransactionId")
-            .and_then(|v| v.as_i64())
+            .and_then(serde_json::Value::as_i64)
             .ok_or_else(|| {
                 SubscriptionError::MalformedMessage(
                     "progress event missing highestTransactionId".to_owned(),
@@ -595,7 +595,7 @@ fn parse_unshielded_tx_event(data: &Value) -> Result<crate::UnshieldedTxRaw, Sub
         .and_then(|v| v.as_str())
         .unwrap_or("")
         .to_owned();
-    let transaction_id = tx_obj.get("id").and_then(|v| v.as_i64());
+    let transaction_id = tx_obj.get("id").and_then(serde_json::Value::as_i64);
     let transaction_hash = tx_obj
         .get("hash")
         .and_then(|v| v.as_str())
@@ -613,13 +613,13 @@ fn parse_unshielded_tx_event(data: &Value) -> Result<crate::UnshieldedTxRaw, Sub
         .to_owned();
     let block_height = block_obj
         .get("height")
-        .and_then(|v| v.as_i64())
+        .and_then(serde_json::Value::as_i64)
         .ok_or_else(|| SubscriptionError::MalformedMessage("block missing height".to_owned()))?;
     // Block.timestamp is in milliseconds (see Lessons learned). Divide
     // here so downstream UtxoMeta.ctime is seconds as the ledger expects.
     let block_ts_ms = block_obj
         .get("timestamp")
-        .and_then(|v| v.as_i64())
+        .and_then(serde_json::Value::as_i64)
         .ok_or_else(|| SubscriptionError::MalformedMessage("block missing timestamp".to_owned()))?;
     let block_time_secs = block_ts_ms / 1000;
     let block = crate::types::BlockRef {
@@ -677,11 +677,11 @@ fn parse_unshielded_utxo(v: &Value) -> Result<crate::UnshieldedUtxoRaw, Subscrip
         .to_owned();
     let output_index = v
         .get("outputIndex")
-        .and_then(|x| x.as_i64())
+        .and_then(serde_json::Value::as_i64)
         .ok_or_else(|| {
             SubscriptionError::MalformedMessage("utxo missing outputIndex".to_owned())
         })?;
-    let ctime = v.get("ctime").and_then(|x| x.as_i64());
+    let ctime = v.get("ctime").and_then(serde_json::Value::as_i64);
     let initial_nonce = v
         .get("initialNonce")
         .and_then(|x| x.as_str())
@@ -689,7 +689,7 @@ fn parse_unshielded_utxo(v: &Value) -> Result<crate::UnshieldedUtxoRaw, Subscrip
         .to_owned();
     let registered_for_dust_generation = v
         .get("registeredForDustGeneration")
-        .and_then(|x| x.as_bool())
+        .and_then(serde_json::Value::as_bool)
         .ok_or_else(|| {
             SubscriptionError::MalformedMessage(
                 "utxo missing registeredForDustGeneration".to_owned(),
@@ -736,7 +736,7 @@ pub async fn subscribe_shielded_transactions(
     // `RelevantTransaction`), the zswap collapsed update, and the
     // zswap ledger events. `ShieldedTransactionsProgress` has only the
     // three progress indices.
-    const QUERY: &str = r#"
+    const QUERY: &str = r"
         subscription ShieldedTransactionsSub($sessionId: HexEncoded!, $index: Int) {
             shieldedTransactions(sessionId: $sessionId, index: $index) {
                 __typename
@@ -773,7 +773,7 @@ pub async fn subscribe_shielded_transactions(
                 }
             }
         }
-    "#;
+    ";
     let variables = match start_index {
         Some(i) => json!({ "sessionId": session_id, "index": i }),
         None => json!({ "sessionId": session_id, "index": null }),
@@ -825,7 +825,7 @@ fn parse_shielded_tx_event(data: &Value) -> Result<crate::ShieldedTxRaw, Subscri
     if kind == "ShieldedTransactionsProgress" {
         let highest = ev
             .get("highestEndIndex")
-            .and_then(|v| v.as_i64())
+            .and_then(serde_json::Value::as_i64)
             .ok_or_else(|| {
                 SubscriptionError::MalformedMessage(
                     "progress event missing highestEndIndex".to_owned(),
@@ -833,7 +833,7 @@ fn parse_shielded_tx_event(data: &Value) -> Result<crate::ShieldedTxRaw, Subscri
             })?;
         let highest_checked = ev
             .get("highestCheckedEndIndex")
-            .and_then(|v| v.as_i64())
+            .and_then(serde_json::Value::as_i64)
             .ok_or_else(|| {
                 SubscriptionError::MalformedMessage(
                     "progress event missing highestCheckedEndIndex".to_owned(),
@@ -841,7 +841,7 @@ fn parse_shielded_tx_event(data: &Value) -> Result<crate::ShieldedTxRaw, Subscri
             })?;
         let highest_relevant = ev
             .get("highestRelevantEndIndex")
-            .and_then(|v| v.as_i64())
+            .and_then(serde_json::Value::as_i64)
             .ok_or_else(|| {
                 SubscriptionError::MalformedMessage(
                     "progress event missing highestRelevantEndIndex".to_owned(),
@@ -870,7 +870,7 @@ fn parse_shielded_tx_event(data: &Value) -> Result<crate::ShieldedTxRaw, Subscri
     })?;
     let transaction_id = tx_obj
         .get("id")
-        .and_then(|v| v.as_i64())
+        .and_then(serde_json::Value::as_i64)
         .ok_or_else(|| SubscriptionError::MalformedMessage("transaction missing id".to_owned()))?;
     let transaction_hash = tx_obj
         .get("hash")
@@ -879,7 +879,7 @@ fn parse_shielded_tx_event(data: &Value) -> Result<crate::ShieldedTxRaw, Subscri
         .to_owned();
     let zswap_end_index = tx_obj
         .get("endIndex")
-        .and_then(|v| v.as_i64())
+        .and_then(serde_json::Value::as_i64)
         .ok_or_else(|| {
             SubscriptionError::MalformedMessage("transaction missing zswapEndIndex".to_owned())
         })?;
@@ -899,11 +899,11 @@ fn parse_shielded_tx_event(data: &Value) -> Result<crate::ShieldedTxRaw, Subscri
         .to_owned();
     let block_height = block_obj
         .get("height")
-        .and_then(|v| v.as_i64())
+        .and_then(serde_json::Value::as_i64)
         .ok_or_else(|| SubscriptionError::MalformedMessage("block missing height".to_owned()))?;
     let block_ts_ms = block_obj
         .get("timestamp")
-        .and_then(|v| v.as_i64())
+        .and_then(serde_json::Value::as_i64)
         .ok_or_else(|| SubscriptionError::MalformedMessage("block missing timestamp".to_owned()))?;
     let block_time_secs = block_ts_ms / 1000;
     let block = crate::BlockRef {
@@ -914,7 +914,7 @@ fn parse_shielded_tx_event(data: &Value) -> Result<crate::ShieldedTxRaw, Subscri
     let mut zswap_ledger_events = Vec::new();
     if let Some(evts) = tx_obj.get("zswapLedgerEvents").and_then(|v| v.as_array()) {
         for evt in evts {
-            let id = evt.get("id").and_then(|v| v.as_i64()).ok_or_else(|| {
+            let id = evt.get("id").and_then(serde_json::Value::as_i64).ok_or_else(|| {
                 SubscriptionError::MalformedMessage("zswap ledger event missing id".to_owned())
             })?;
             let raw = evt
@@ -924,7 +924,7 @@ fn parse_shielded_tx_event(data: &Value) -> Result<crate::ShieldedTxRaw, Subscri
                     SubscriptionError::MalformedMessage("zswap ledger event missing raw".to_owned())
                 })?
                 .to_owned();
-            let max_id = evt.get("maxId").and_then(|v| v.as_i64()).ok_or_else(|| {
+            let max_id = evt.get("maxId").and_then(serde_json::Value::as_i64).ok_or_else(|| {
                 SubscriptionError::MalformedMessage("zswap ledger event missing maxId".to_owned())
             })?;
             zswap_ledger_events.push(crate::ZswapLedgerEventRaw { id, raw, max_id });
@@ -958,13 +958,13 @@ fn parse_collapsed_update(
 ) -> Result<crate::MerkleTreeCollapsedUpdate, SubscriptionError> {
     let start_index = v
         .get("startIndex")
-        .and_then(|x| x.as_i64())
+        .and_then(serde_json::Value::as_i64)
         .ok_or_else(|| {
             SubscriptionError::MalformedMessage(
                 "zswap collapsed update missing startIndex".to_owned(),
             )
         })?;
-    let end_index = v.get("endIndex").and_then(|x| x.as_i64()).ok_or_else(|| {
+    let end_index = v.get("endIndex").and_then(serde_json::Value::as_i64).ok_or_else(|| {
         SubscriptionError::MalformedMessage("zswap collapsed update missing endIndex".to_owned())
     })?;
     let update = v
@@ -976,7 +976,7 @@ fn parse_collapsed_update(
         .to_owned();
     let protocol_version = v
         .get("protocolVersion")
-        .and_then(|x| x.as_i64())
+        .and_then(serde_json::Value::as_i64)
         .ok_or_else(|| {
             SubscriptionError::MalformedMessage(
                 "zswap collapsed update missing protocolVersion".to_owned(),
@@ -1002,7 +1002,7 @@ pub async fn subscribe_blocks(
     let ws_url = graphql_ws_url(http_url);
     // The `blocks` subscription exposes the full Block type. We ask
     // for the fields moonproof consumers already know how to use.
-    const QUERY: &str = r#"
+    const QUERY: &str = r"
         subscription BlocksSub($offset: BlockOffset) {
             blocks(offset: $offset) {
                 hash
@@ -1020,7 +1020,7 @@ pub async fn subscribe_blocks(
                 }
             }
         }
-    "#;
+    ";
     let variables = match start_offset {
         None => json!({ "offset": null }),
         Some(crate::BlockOffset::Hash(h)) => json!({ "offset": { "hash": h } }),
@@ -1123,7 +1123,7 @@ pub async fn subscribe_contract_actions(
     start_offset: Option<crate::BlockOffset>,
 ) -> Result<ContractActionStream, SubscriptionError> {
     let ws_url = graphql_ws_url(http_url);
-    const QUERY: &str = r#"
+    const QUERY: &str = r"
         subscription ContractActionsSub($address: HexEncoded!, $offset: BlockOffset) {
             contractActions(address: $address, offset: $offset) {
                 __typename
@@ -1140,7 +1140,7 @@ pub async fn subscribe_contract_actions(
                 }
             }
         }
-    "#;
+    ";
     let variables = match start_offset {
         None => json!({ "address": address, "offset": null }),
         Some(crate::BlockOffset::Hash(h)) => {
@@ -1261,7 +1261,7 @@ pub async fn subscribe_zswap_ledger_events(
     start_id: Option<i64>,
 ) -> Result<ZswapLedgerEventStream, SubscriptionError> {
     let ws_url = graphql_ws_url(http_url);
-    const QUERY: &str = r#"
+    const QUERY: &str = r"
         subscription ZswapLedgerEventsSub($id: Int) {
             zswapLedgerEvents(id: $id) {
                 id
@@ -1269,7 +1269,7 @@ pub async fn subscribe_zswap_ledger_events(
                 maxId
             }
         }
-    "#;
+    ";
     let variables = match start_id {
         Some(id) => json!({ "id": id }),
         None => json!({ "id": null }),
@@ -1329,7 +1329,7 @@ pub async fn subscribe_dust_generations(
     end_index: i64,
 ) -> Result<DustGenerationsStream, SubscriptionError> {
     let ws_url = graphql_ws_url(http_url);
-    const QUERY: &str = r#"
+    const QUERY: &str = r"
         subscription DustGenerationsSub($dustAddress: DustAddress!, $startIndex: Int!, $endIndex: Int!) {
             dustGenerations(dustAddress: $dustAddress, startIndex: $startIndex, endIndex: $endIndex) {
                 __typename
@@ -1360,7 +1360,7 @@ pub async fn subscribe_dust_generations(
                 }
             }
         }
-    "#;
+    ";
     let variables = json!({
         "dustAddress": dust_address_hex,
         "startIndex": start_index,
@@ -1461,7 +1461,7 @@ pub async fn subscribe_dust_nullifier_transactions(
     to_block: Option<i64>,
 ) -> Result<DustNullifierStream, SubscriptionError> {
     let ws_url = graphql_ws_url(http_url);
-    const QUERY: &str = r#"
+    const QUERY: &str = r"
         subscription DustNullifierTxSub(
             $prefixes: [HexEncoded!]!, $from: Int, $to: Int
         ) {
@@ -1475,7 +1475,7 @@ pub async fn subscribe_dust_nullifier_transactions(
                 blockHash
             }
         }
-    "#;
+    ";
     let variables = json!({
         "prefixes": nullifier_prefixes_hex,
         "from": from_block,
@@ -1538,7 +1538,7 @@ pub async fn subscribe_shielded_nullifier_transactions(
     to_block: Option<i64>,
 ) -> Result<ShieldedNullifierStream, SubscriptionError> {
     let ws_url = graphql_ws_url(http_url);
-    const QUERY: &str = r#"
+    const QUERY: &str = r"
         subscription ShieldedNullifierTxSub(
             $prefixes: [HexEncoded!]!, $from: Int, $to: Int
         ) {
@@ -1551,7 +1551,7 @@ pub async fn subscribe_shielded_nullifier_transactions(
                 blockHash
             }
         }
-    "#;
+    ";
     let variables = json!({
         "prefixes": nullifier_prefixes_hex,
         "from": from_block,
@@ -1621,7 +1621,7 @@ fn required_str(obj: &Value, field: &str) -> Result<String, SubscriptionError> {
 /// Extract a required `Int` field as `i64`.
 fn required_i64(obj: &Value, field: &str) -> Result<i64, SubscriptionError> {
     obj.get(field)
-        .and_then(|v| v.as_i64())
+        .and_then(serde_json::Value::as_i64)
         .ok_or_else(|| SubscriptionError::MalformedMessage(format!("missing i64 field `{field}`")))
 }
 
@@ -1650,7 +1650,7 @@ fn parse_dust_ledger_event(data: &Value) -> Result<crate::DustLedgerEventRaw, Su
         .to_owned();
     let id = ev
         .get("id")
-        .and_then(|v| v.as_i64())
+        .and_then(serde_json::Value::as_i64)
         .ok_or_else(|| SubscriptionError::MalformedMessage("event missing id".to_owned()))?;
     let raw = ev
         .get("raw")
@@ -1659,7 +1659,7 @@ fn parse_dust_ledger_event(data: &Value) -> Result<crate::DustLedgerEventRaw, Su
         .to_owned();
     let max_id = ev
         .get("maxId")
-        .and_then(|v| v.as_i64())
+        .and_then(serde_json::Value::as_i64)
         .ok_or_else(|| SubscriptionError::MalformedMessage("event missing maxId".to_owned()))?;
     Ok(crate::DustLedgerEventRaw {
         kind,

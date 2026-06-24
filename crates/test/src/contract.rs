@@ -67,8 +67,8 @@ pub trait Contract: Sized + Send + Sync + 'static {
     /// Decode an on-chain `ContractState` into a typed ledger view.
     /// The codegen-emitted `ledger(state, exec)` function returns the
     /// per-contract `<Name>Ledger`; this trait method delegates to it.
-    fn ledger<'a>(
-        state: &'a ContractState<InMemoryDB>,
+    fn ledger(
+        state: &ContractState<InMemoryDB>,
         executable: Arc<IrExecutable<Self::Witnesses>>,
-    ) -> Self::Ledger<'a>;
+    ) -> Self::Ledger<'_>;
 }

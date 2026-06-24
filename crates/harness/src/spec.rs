@@ -13,7 +13,7 @@ pub struct ImagePin {
     pub image: String,
     pub tag: String,
     /// Optional `sha256:...` digest. When set, the orchestrator
-    /// refuses to use a pulled image whose RepoDigest doesn't match.
+    /// refuses to use a pulled image whose `RepoDigest` doesn't match.
     /// When unset, the pull proceeds with a `tracing::warn`.
     pub digest: Option<String>,
 }
@@ -172,7 +172,7 @@ pub struct SpecOverrides {
     /// `indexer`, `proof-server`). Used for ergonomic builder shims
     /// like `SandboxBuilder::with_in_memory_storage()` that need to
     /// inject `APP__INFRA__STORAGE__CNN_URL=sqlite::memory:` without
-    /// the caller hand-crafting the full HarnessSpec.
+    /// the caller hand-crafting the full `HarnessSpec`.
     pub extra_env: ExtraEnv,
 }
 
@@ -186,7 +186,7 @@ pub struct ExtraEnv {
 
 /// Build a fresh harness spec from defaults + the supplied overrides.
 /// Service order is `node` → `indexer` → `proof-server` so the
-/// orchestrator's start loop satisfies depends_on naturally.
+/// orchestrator's start loop satisfies `depends_on` naturally.
 pub fn default_spec_with_overrides(overrides: &SpecOverrides) -> HarnessSpec {
     let node_pin =
         default_node().with_override(overrides.node.as_ref().unwrap_or(&ImageOverride::default()));

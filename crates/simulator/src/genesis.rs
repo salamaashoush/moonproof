@@ -4,7 +4,7 @@
 //! Three flavors:
 //!
 //! - **NIGHT (unshielded)**: uses [`SystemTransaction::DistributeReserve`]
-//!   + [`SystemTransaction::DistributeNight`] to seed
+//!   and [`SystemTransaction::DistributeNight`] to seed
 //!   `unclaimed_block_rewards`. Recipient submits a
 //!   [`ClaimRewardsTransaction`] to convert into a spendable UTXO.
 //! - **Custom unshielded token**: builds an `UnshieldedOffer` with a
@@ -251,7 +251,7 @@ impl Simulator {
             &coin,
             Some(0u16),
             coin_public_key,
-            encryption_public_key.cloned(),
+            encryption_public_key.copied(),
         )
         .map_err(|e| SimulatorError::Genesis(format!("ZswapOutput::new: {e:?}")))?;
         let offer: ZswapOffer<_, InMemoryDB> = ZswapOffer {

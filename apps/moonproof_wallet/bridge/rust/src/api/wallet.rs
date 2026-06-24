@@ -556,9 +556,9 @@ pub async fn open_session_with_keystore(
 /// >= header.layout().len()`, …) that a process killed mid-grow can
 /// leave behind. When the open fails or panics, the unreadable file
 /// is **quarantined** — renamed to `wallet.redb.corrupt-<unix-ts>`,
-/// never deleted, so the user's history is recoverable — and a fresh
-/// store is opened in its place. The quarantine path is returned so
-/// the session can surface a one-time notice to the UI.
+/// > never deleted, so the user's history is recoverable — and a fresh
+/// > store is opened in its place. The quarantine path is returned so
+/// > the session can surface a one-time notice to the UI.
 ///
 /// Errors at any other step (missing dir, password derivation)
 /// demote to `(None, None)` — the UI only loses the Activity tab in

@@ -73,7 +73,7 @@ pub struct EncryptedSeed {
     /// export-pubkeys` and `wallet address` can read them without
     /// asking for the password. Cryptographically bound to the seed
     /// (re-derive matches), and carried inside `checksum_sha256` so
-    /// hand-edits surface as ChecksumMismatch on `keystore verify`.
+    /// hand-edits surface as `ChecksumMismatch` on `keystore verify`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub addresses: Option<KeystoreAddresses>,
 }

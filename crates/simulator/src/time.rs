@@ -23,6 +23,6 @@ pub fn advance_time(mut state: SimulatorState, seconds: i64) -> SimulatorState {
 /// code that already has a `Duration` value.
 #[must_use]
 pub fn advance_time_by(mut state: SimulatorState, dur: Duration) -> SimulatorState {
-    state.current_time = state.current_time + dur;
+    state.current_time += dur;
     state
 }

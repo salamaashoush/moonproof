@@ -58,7 +58,7 @@ pub fn sha256_dir(path: &Path) -> io::Result<String> {
         return Ok(String::new());
     }
     let mut h = Sha256Builder::new();
-    let mut entries: Vec<_> = std::fs::read_dir(path)?.filter_map(|e| e.ok()).collect();
+    let mut entries: Vec<_> = std::fs::read_dir(path)?.filter_map(std::result::Result::ok).collect();
     entries.sort_by_key(std::fs::DirEntry::file_name);
     for e in entries {
         let bytes = std::fs::read(e.path())?;
@@ -95,6 +95,7 @@ impl Sha256Builder {
 
     /// Feed bytes into the running hash. Returns `self` for chaining.
     #[must_use]
+    #[allow(clippy::should_implement_trait)] // a builder `add`, not `std::ops::Add`
     pub fn add(mut self, bytes: impl AsRef<[u8]>) -> Self {
         self.inner.update(bytes.as_ref());
         self

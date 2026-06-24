@@ -41,7 +41,7 @@ pub(crate) struct SimulatorRuntime;
 
 impl SimulatorRuntime {
     pub fn new() -> Self {
-        Self::default()
+        Self
     }
 
     pub async fn deploy<C: TestContract>(

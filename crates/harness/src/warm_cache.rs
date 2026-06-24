@@ -21,7 +21,7 @@
 //! `docker commit` captures the container's writable filesystem
 //! layer, so any state held in tmpfs / `:memory:` is invisible to
 //! the snapshot. When warm-cache is enabled, the indexer must be
-//! configured for *file-backed* SQLite (the default before
+//! configured for *file-backed* `SQLite` (the default before
 //! `SandboxBuilder::with_in_memory_storage`). moonproof-test
 //! handles this toggle automatically.
 

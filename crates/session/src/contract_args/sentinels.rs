@@ -166,7 +166,7 @@ impl CallSentinels {
         keystore: Option<&str>,
     ) -> std::result::Result<ResolvedSentinel, SentinelError> {
         let keys = match keystore {
-            None | Some("") | Some("primary") => &self.primary,
+            None | Some("" | "primary") => &self.primary,
             Some(name) => self
                 .named_wallets
                 .get(name)
@@ -219,7 +219,7 @@ impl CallSentinels {
     ) -> std::result::Result<ResolvedSentinel, SentinelError> {
         match descriptor {
             TypeDescriptor::Uint { .. } | TypeDescriptor::Counter | TypeDescriptor::Field => {
-                Ok(ResolvedSentinel(Value::Int(self.block_ts_secs as i128)))
+                Ok(ResolvedSentinel(Value::Int(i128::from(self.block_ts_secs))))
             }
             TypeDescriptor::Alias { of, .. } | TypeDescriptor::Cell { of } => {
                 self.resolve_now(raw, of)

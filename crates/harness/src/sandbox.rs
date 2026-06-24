@@ -206,7 +206,7 @@ impl SandboxBuilder {
         self
     }
 
-    /// Force the indexer to use in-memory SQLite for both its
+    /// Force the indexer to use in-memory `SQLite` for both its
     /// transaction store + ledger DB. Saves disk I/O + cleanup —
     /// state is gone when the container dies, which matches every
     /// test workflow's "fresh sandbox" expectation. Tradeoff:
@@ -332,7 +332,7 @@ impl Sandbox {
                 .await
                 .unwrap_or(false)
             {
-                for svc in spec.services.iter_mut() {
+                for svc in &mut spec.services {
                     if crate::warm_cache::WARM_SERVICE_KEYS.contains(&svc.key) {
                         svc.image_ref =
                             crate::warm_cache::warm_image_ref(svc.key, cache_key);
@@ -364,7 +364,7 @@ impl Sandbox {
 
         let deadline = builder
             .readiness_timeout
-            .unwrap_or(Duration::from_secs(180));
+            .unwrap_or(Duration::from_mins(3));
         await_readiness(&docker, &spec, deadline).await?;
 
         let ports = resolve_ports(&docker, &spec).await?;
@@ -534,9 +534,9 @@ impl Drop for Sandbox {
 // Internal helpers
 // ---------------------------------------------------------------------------
 
-/// Build a spec where every container_name + the docker_network are
+/// Build a spec where every `container_name` + the `docker_network` are
 /// prefixed with [`SANDBOX_PREFIX`] and suffixed with a fresh UUID,
-/// and every PortMapping's `host` is `0` so Docker assigns ephemeral
+/// and every `PortMapping`'s `host` is `0` so Docker assigns ephemeral
 /// ports. Filters services per `services` config — disabled services
 /// drop out of the spec entirely (no container created), and the
 /// `Shared` proof-server mode also drops the local proof-server

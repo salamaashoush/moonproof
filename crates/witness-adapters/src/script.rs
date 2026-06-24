@@ -100,7 +100,7 @@ pub const HANDSHAKE_BOOTSTRAP: Duration = Duration::from_millis(500);
 /// 1 MiB easily fits any structured private-state shape; anything
 /// larger is almost certainly a runaway loop or an unrelated stdout
 /// dump that would otherwise OOM the host.
-pub const MAX_RESPONSE_BYTES: usize = 1 * 1024 * 1024;
+pub const MAX_RESPONSE_BYTES: usize = 1024 * 1024;
 
 /// Time the host waits for the child to exit on its own after stdin
 /// is closed (the canonical "EOF, please exit" signal). Exceeding
@@ -199,9 +199,7 @@ impl ScriptWitnesses {
         let reader = thread::Builder::new()
             .name(format!(
                 "witness-script-reader({})",
-                path.file_name()
-                    .map(|n| n.to_string_lossy().into_owned())
-                    .unwrap_or_else(|| path.display().to_string())
+                path.file_name().map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned())
             ))
             .spawn(move || reader_loop(stdout, tx))
             .map_err(|e| {
@@ -375,7 +373,7 @@ fn read_line_bounded<R: BufRead>(
             return Ok(total);
         }
         let nl = chunk.iter().position(|&b| b == b'\n');
-        let take = nl.map(|i| i + 1).unwrap_or(chunk.len());
+        let take = nl.map_or(chunk.len(), |i| i + 1);
         if total + take > max_bytes {
             // Drain through the newline so the next read isn't stuck
             // mid-line, then surface the cap as an io error.
@@ -414,7 +412,6 @@ fn recv_line(
     let result = if timeout.is_zero() {
         rx.recv()
             .map_err(|_| RecvTimeoutError::Disconnected)
-            .and_then(|r| Ok(r))
     } else {
         rx.recv_timeout(timeout)
     };
@@ -424,10 +421,9 @@ fn recv_line(
             "reading witness `{witness_name}` response: {e}"
         ))),
         Err(RecvTimeoutError::Timeout) => Err(IrDriverError::Witness(format!(
-            "witness `{witness_name}` timed out after {:?}; the script wrote no response \
+            "witness `{witness_name}` timed out after {timeout:?}; the script wrote no response \
              to stdout. Either the script is hung or the timeout is too tight \
-             (configure via `ScriptWitnesses::with_timeout`)",
-            timeout
+             (configure via `ScriptWitnesses::with_timeout`)"
         ))),
         Err(RecvTimeoutError::Disconnected) => Err(IrDriverError::Witness(format!(
             "witness `{witness_name}` lost: reader thread exited"
@@ -450,21 +446,18 @@ fn perform_handshake(
                 if trimmed.is_empty() {
                     continue;
                 }
-                let parsed: JsonValue = match serde_json::from_str(trimmed) {
-                    Ok(v) => v,
-                    Err(_) => {
-                        // Not a handshake line — must be a normal
-                        // response or noise. Legacy mode accepts it
-                        // by ignoring; unexpected non-JSON is logged.
-                        tracing::debug!(
-                            target: "moonproof::witnesses",
-                            "ignoring non-JSON line during handshake bootstrap: {}",
-                            truncate_for_error(trimmed),
-                        );
-                        return Ok(None);
-                    }
+                let parsed: JsonValue = if let Ok(v) = serde_json::from_str(trimmed) { v } else {
+                    // Not a handshake line — must be a normal
+                    // response or noise. Legacy mode accepts it
+                    // by ignoring; unexpected non-JSON is logged.
+                    tracing::debug!(
+                        target: "moonproof::witnesses",
+                        "ignoring non-JSON line during handshake bootstrap: {}",
+                        truncate_for_error(trimmed),
+                    );
+                    return Ok(None);
                 };
-                let Some(protocol) = parsed.get("protocol").and_then(|v| v.as_u64()) else {
+                let Some(protocol) = parsed.get("protocol").and_then(serde_json::Value::as_u64) else {
                     // First line is something the script shipped on
                     // its own (e.g. an error or a banner); not a
                     // handshake. Treat as legacy.

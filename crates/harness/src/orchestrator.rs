@@ -117,8 +117,7 @@ async fn pull_one(docker: &Docker, image_ref: &str, expected_digest: Option<&str
         let matched = inspected
             .repo_digests
             .as_ref()
-            .map(|digests| digests.iter().any(|d| d.contains(expected)))
-            .unwrap_or(false);
+            .is_some_and(|digests| digests.iter().any(|d| d.contains(expected)));
         if !matched {
             anyhow::bail!(
                 "image {image_ref}: expected digest {expected} not present in repo digests \
@@ -413,8 +412,7 @@ pub fn tail_logs(
         let secs: i64 = i64::try_from(d.as_secs()).unwrap_or(i64::MAX);
         let unix_now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX))
-            .unwrap_or(0);
+            .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX));
         let cutoff_i32: i32 = i32::try_from(unix_now.saturating_sub(secs)).unwrap_or(i32::MAX);
         builder = builder.since(cutoff_i32);
     }

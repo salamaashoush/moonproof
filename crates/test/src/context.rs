@@ -14,10 +14,12 @@ use crate::signer::{Signer, SignerRegistry};
 
 /// Which backend a test runs against.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Default)]
 pub enum Layer {
     /// In-process layer-2 simulator. No docker, no proving. Cheap.
     /// The default — runs on every plain `cargo test`.
     #[cfg(feature = "simulator")]
+    #[default]
     Simulator,
     /// Full ZK proving + docker harness. Slow (`~30 s` cold start).
     /// Opt in via `cargo test -- --ignored`.
@@ -25,22 +27,6 @@ pub enum Layer {
     Sandbox,
 }
 
-impl Default for Layer {
-    fn default() -> Self {
-        #[cfg(feature = "simulator")]
-        {
-            return Layer::Simulator;
-        }
-        #[cfg(all(not(feature = "simulator"), feature = "sandbox"))]
-        {
-            return Layer::Sandbox;
-        }
-        #[cfg(all(not(feature = "simulator"), not(feature = "sandbox")))]
-        {
-            unreachable!("Layer::default requires either `simulator` or `sandbox` feature");
-        }
-    }
-}
 
 enum BackendKind {
     #[cfg(feature = "simulator")]

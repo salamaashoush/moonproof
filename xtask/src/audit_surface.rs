@@ -155,17 +155,14 @@ fn scan_file(base: &Path, path: &Path, out: &mut BTreeMap<String, Vec<Export>>) 
         if line.starts_with("#[derive(") {
             let kind = parse_derive_kind(line);
             if let Some(kind) = kind {
-                if let Some((next_line, item)) = next_pub_item(&lines, i + 1) {
-                    match item {
-                        PubItem::Struct { name } | PubItem::Enum { name } => {
-                            out.entry(module.clone())
-                                .or_default()
-                                .push(Export { kind, name });
-                            i = next_line + 1;
-                            continue;
-                        }
-                        _ => {}
-                    }
+                if let Some((next_line, PubItem::Struct { name } | PubItem::Enum { name })) =
+                    next_pub_item(&lines, i + 1)
+                {
+                    out.entry(module.clone())
+                        .or_default()
+                        .push(Export { kind, name });
+                    i = next_line + 1;
+                    continue;
                 }
             }
         }
@@ -276,8 +273,6 @@ fn parse_derive_kind(line: &str) -> Option<Kind> {
 
 fn module_label(base: &Path, path: &Path) -> String {
     let rel = path
-        .strip_prefix(base)
-        .map(PathBuf::from)
-        .unwrap_or_else(|_| path.to_path_buf());
+        .strip_prefix(base).map_or_else(|_| path.to_path_buf(), PathBuf::from);
     rel.with_extension("").display().to_string()
 }

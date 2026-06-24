@@ -82,9 +82,7 @@ pub async fn sync_wallet(session: &WalletSession) -> Result<FacadeState> {
     let project_root = cfg
         .project_path
         .as_ref()
-        .and_then(|p| p.parent().map(std::path::Path::to_path_buf))
-        .map(Ok)
-        .unwrap_or_else(|| std::env::current_dir().context("resolving current directory"))?;
+        .and_then(|p| p.parent().map(std::path::Path::to_path_buf)).map_or_else(|| std::env::current_dir().context("resolving current directory"), Ok)?;
     let private_state_cfg = cfg.merged.private_state.clone();
     sync_wallet_persisted(session, &project_root, private_state_cfg.as_ref()).await
 }
@@ -105,7 +103,7 @@ pub async fn sync_wallet_persisted(
     use moonproof_contracts::providers::{WalletStore, WalletStoreConfig};
     use moonproof_wallet::WalletSnapshot;
 
-    if private_state_cfg.map(|c| c.disabled).unwrap_or(None) == Some(true) {
+    if private_state_cfg.and_then(|c| c.disabled) == Some(true) {
         return sync_wallet_fresh(session).await;
     }
     let account_id = private_state_cfg
@@ -173,7 +171,7 @@ pub async fn sync_wallet_persisted(
                 match moonproof_wallet::fetch_chain_parameters(&session.network.indexer_http)
                     .await
                 {
-                    Ok(params) => match snap.restore(&zswap, &dust_sk, params.dust.clone()) {
+                    Ok(params) => match snap.restore(&zswap, &dust_sk, params.dust) {
                         Ok(facade) => Some(facade),
                         Err(e) => {
                             tracing::warn!(
@@ -523,9 +521,7 @@ async fn record_submission(
     let project_root = cfg
         .project_path
         .as_ref()
-        .and_then(|p| p.parent().map(std::path::Path::to_path_buf))
-        .map(Ok)
-        .unwrap_or_else(|| std::env::current_dir().context("resolving current directory"))?;
+        .and_then(|p| p.parent().map(std::path::Path::to_path_buf)).map_or_else(|| std::env::current_dir().context("resolving current directory"), Ok)?;
     let account_id = private_state_cfg
         .as_ref()
         .and_then(|c| c.account_id.clone())
@@ -539,8 +535,7 @@ async fn record_submission(
 
     let now_ms = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_millis() as i64)
-        .unwrap_or(0);
+        .map_or(0, |d| d.as_millis() as i64);
     let tx_hash = event.tx_hash().to_owned();
     let stage = event.stage();
     let block = event.block().map(|(h, n)| (h.to_owned(), n));

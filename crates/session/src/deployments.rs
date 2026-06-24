@@ -18,7 +18,7 @@
 //!   verify`).
 //! - REPL (the `deploy()` host fn writes the same entry shape so
 //!   `moonproof contract list` sees REPL-deployed contracts).
-//! - Native + UniFFI bindings (when they grow deploy paths).
+//! - Native + `UniFFI` bindings (when they grow deploy paths).
 //!
 //! Never duplicate the cache layout in another crate — extend this
 //! module instead. The file format is the canonical contract.
@@ -73,8 +73,8 @@ pub enum JournalState {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct JournalEntry {
     pub state: JournalState,
-    /// sha256 hex of the deploy's typed plan (network + ir_hash +
-    /// manifest_hash + serialized constructor args). Lets `--resume`
+    /// sha256 hex of the deploy's typed plan (network + `ir_hash` +
+    /// `manifest_hash` + serialized constructor args). Lets `--resume`
     /// reconcile a saved attempt against a fresh build: matching plan
     /// hashes mean retry is safe; divergence means the user changed
     /// inputs and needs to confirm with `--force`.

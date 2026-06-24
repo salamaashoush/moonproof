@@ -379,7 +379,7 @@ fn parse_tuple(
         ));
     }
     let mut out = Vec::with_capacity(types.len());
-    for (t, p) in types.iter().zip(parts.into_iter()) {
+    for (t, p) in types.iter().zip(parts) {
         out.push(coerce_element(t, p, sentinels)?);
     }
     Ok(Value::Array(out))
@@ -539,7 +539,7 @@ fn descend_json(
                 ));
             }
             let mut out = Vec::with_capacity(types.len());
-            for (t, v) in types.iter().zip(arr.into_iter()) {
+            for (t, v) in types.iter().zip(arr) {
                 out.push(coerce_json(t, v, sentinels)?);
             }
             Ok(Value::Array(out))
@@ -557,7 +557,7 @@ fn descend_json(
             }
             Ok(Value::Array(out))
         }
-        (TypeDescriptor::Alias { of, .. }, raw) | (TypeDescriptor::Cell { of }, raw) => {
+        (TypeDescriptor::Alias { of, .. } | TypeDescriptor::Cell { of }, raw) => {
             coerce_json(of, raw, sentinels)
         }
         (_, raw) => Ok(raw),

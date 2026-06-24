@@ -33,8 +33,7 @@ impl BuiltinResolver {
             ZSWAP_EXPECTED_FILES.to_vec(),
         )
         .map_err(|e| {
-            std::io::Error::new(
-                std::io::ErrorKind::Other,
+            std::io::Error::other(
                 format!("Failed to init ZSwap data provider: {e}"),
             )
         })?;
@@ -45,8 +44,7 @@ impl BuiltinResolver {
             DUST_EXPECTED_FILES.to_vec(),
         )
         .map_err(|e| {
-            std::io::Error::new(
-                std::io::ErrorKind::Other,
+            std::io::Error::other(
                 format!("Failed to init Dust data provider: {e}"),
             )
         })?;

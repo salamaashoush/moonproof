@@ -99,7 +99,7 @@ fn migrate_legacy_dir(base: &Path, new_dir: &Path) {
 /// name (no path separators, no empty / `.` / `..`).
 pub fn keystore_path(scope: Scope, name: &str) -> Result<PathBuf> {
     let dir = wallets_dir(scope)?;
-    Ok(format::keystore_path(&dir, name).map_err(|e| anyhow::anyhow!("{e}"))?)
+    format::keystore_path(&dir, name).map_err(|e| anyhow::anyhow!("{e}"))
 }
 
 fn project_root() -> Result<PathBuf> {

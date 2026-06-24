@@ -222,7 +222,7 @@ fn build_history<'js>(ctx: &Ctx<'js>, session: ReplSession) -> Result<Function<'
                     obj.set("timestampMs", ts)?;
                 }
                 if let Some(fees) = entry.fees {
-                    obj.set("fees", u128_to_bigint(&ctx, fees as u128)?)?;
+                    obj.set("fees", u128_to_bigint(&ctx, fees)?)?;
                 }
                 arr.set(i, obj)?;
             }

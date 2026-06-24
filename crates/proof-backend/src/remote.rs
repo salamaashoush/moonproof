@@ -43,7 +43,7 @@ struct HealthResponse {
 impl RemoteBackend {
     pub fn new(base_url: String) -> Self {
         let client = Client::builder()
-            .timeout(std::time::Duration::from_secs(300))
+            .timeout(std::time::Duration::from_mins(5))
             .build()
             .expect("failed to build HTTP client");
         Self { client, base_url }

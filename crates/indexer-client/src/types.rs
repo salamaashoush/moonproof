@@ -145,7 +145,7 @@ pub struct Transaction {
 /// - `intent_hash`: 32-byte intent hash (hex)
 /// - `output_index`: 0-based index within the producing offer
 /// - `ctime`: creation time in seconds since the UNIX epoch (optional on
-///   UTXOs that haven't yet been stamped — genesis ClaimRewards outputs
+///   UTXOs that haven't yet been stamped — genesis `ClaimRewards` outputs
 ///   get a ctime once the block applies)
 /// - `initial_nonce`: hex-encoded nonce used for DUST generation tracking
 /// - `registered_for_dust_generation`: whether this UTXO is currently

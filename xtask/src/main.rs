@@ -3,18 +3,17 @@
 //! Run via `cargo xtask <subcommand>` — the alias is wired up in
 //! `.cargo/config.toml`. Subcommands:
 //!
-//! - `gen-bindings`   — regenerate every UniFFI host-language binding
-//! - `test-bindings`  — run per-binding smoke + concurrent-signing +
-//!                      cross-binding contract suite
-//! - `test`           — `cargo test --workspace --lib`
-//! - `test-all`       — Rust tests + bindings tests, in dep order
-//! - `check-debug-secrets` — "Send + Sync is load-bearing"
-//!                           gate: refuse `#[derive(Debug)]` on any
-//!                           type that holds a `Secret<T>` field, since
-//!                           `Secret<T>`'s redaction semantics depend
-//!                           on a hand-written `Debug` impl.
-//! - `audit-surface`  — print the FFI audit-surface enumeration from
-//!                      `crates/sdk-ffi/README.md`
+//! - `gen-bindings` — regenerate every `UniFFI` host-language binding
+//! - `test-bindings` — run per-binding smoke + concurrent-signing +
+//!   cross-binding contract suite
+//! - `test` — `cargo test --workspace --lib`
+//! - `test-all` — Rust tests + bindings tests, in dep order
+//! - `check-debug-secrets` — "Send + Sync is load-bearing" gate: refuse
+//!   `#[derive(Debug)]` on any type that holds a `Secret<T>` field, since
+//!   `Secret<T>`'s redaction semantics depend on a hand-written `Debug`
+//!   impl.
+//! - `audit-surface` — print the FFI audit-surface enumeration from
+//!   `crates/sdk-ffi/README.md`
 
 mod audit_surface;
 mod check_debug_secrets;
@@ -38,7 +37,7 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Cmd {
-    /// Regenerate every UniFFI host-language binding (Python /
+    /// Regenerate every `UniFFI` host-language binding (Python /
     /// Kotlin / Swift / Go / .NET). Wraps
     /// `scripts/generate-bindings.sh`.
     GenBindings,
@@ -99,7 +98,7 @@ enum Cmd {
     ///   cargo xtask release-bindings --dry-run 0.3.0
     ///
     /// The resulting tag triggers every publish workflow that keys
-    /// off `tags: ['v*']` (npm / PyPI / Maven Central / SwiftPM /
+    /// off `tags: ['v*']` (npm / `PyPI` / Maven Central / `SwiftPM` /
     /// GitHub Releases for Go).
     ReleaseBindings {
         /// Pass-through args forwarded verbatim to
@@ -209,9 +208,7 @@ fn require_success(status: &ExitStatus, what: &str) -> Result<()> {
         bail!(
             "{what} exited with {}",
             status
-                .code()
-                .map(|c| format!("status {c}"))
-                .unwrap_or_else(|| "no exit code (signal?)".to_owned())
+                .code().map_or_else(|| "no exit code (signal?)".to_owned(), |c| format!("status {c}"))
         )
     }
 }

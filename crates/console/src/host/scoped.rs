@@ -18,7 +18,6 @@ use moonproof_contracts::tx_model::FinalizedCallTxData;
 use moonproof_contracts::transaction::{
     with_contract_scoped_transaction, ScopedTransactionOptions, TransactionContextImpl,
 };
-use moonproof_runtime_ir::RuntimeValue as JsonValue;
 use rquickjs::{Ctx, Function, Object, Promise, Value};
 
 use crate::session::ReplSession;
