@@ -1874,7 +1874,7 @@ dependencies = [
  "libc",
  "option-ext",
  "redox_users",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -2072,7 +2072,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "39cab71617ae0d63f51a36d69f866391735b51691dbda63cf6f96d042b63efeb"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -3778,7 +3778,7 @@ dependencies = [
  "libc",
  "percent-encoding",
  "pin-project-lite",
- "socket2 0.6.3",
+ "socket2 0.5.10",
  "tokio",
  "tower-service",
  "tracing",
@@ -4108,7 +4108,7 @@ checksum = "3640c1c38b8e4e43584d8df18be5fc6b0aa314ce6ebf51b53313d4306cca8e46"
 dependencies = [
  "hermit-abi",
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -4159,7 +4159,7 @@ dependencies = [
  "portable-atomic",
  "portable-atomic-util",
  "serde_core",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -4714,7 +4714,7 @@ dependencies = [
 [[package]]
 name = "midnight-base-crypto"
 version = "1.0.0"
-source = "git+https://github.com/midnightntwrk/midnight-ledger.git?branch=ledger-8#02716c2c95d50654aeb3cb63bfd8386046e4ca7d"
+source = "git+https://github.com/midnightntwrk/midnight-ledger.git?branch=ledger-8#7942bc13caf4721daa891f0f2c7c188509aab74a"
 dependencies = [
  "anyhow",
  "atomic-write-file",
@@ -4746,7 +4746,7 @@ dependencies = [
 [[package]]
 name = "midnight-base-crypto-derive"
 version = "1.0.0"
-source = "git+https://github.com/midnightntwrk/midnight-ledger.git?branch=ledger-8#02716c2c95d50654aeb3cb63bfd8386046e4ca7d"
+source = "git+https://github.com/midnightntwrk/midnight-ledger.git?branch=ledger-8#7942bc13caf4721daa891f0f2c7c188509aab74a"
 dependencies = [
  "proc-macro2",
  "quote 1.0.45",
@@ -4779,7 +4779,7 @@ dependencies = [
 [[package]]
 name = "midnight-coin-structure"
 version = "2.0.1"
-source = "git+https://github.com/midnightntwrk/midnight-ledger.git?branch=ledger-8#02716c2c95d50654aeb3cb63bfd8386046e4ca7d"
+source = "git+https://github.com/midnightntwrk/midnight-ledger.git?branch=ledger-8#7942bc13caf4721daa891f0f2c7c188509aab74a"
 dependencies = [
  "fake",
  "lazy_static",
@@ -4822,7 +4822,7 @@ dependencies = [
 [[package]]
 name = "midnight-ledger"
 version = "8.1.0"
-source = "git+https://github.com/midnightntwrk/midnight-ledger.git?branch=ledger-8#02716c2c95d50654aeb3cb63bfd8386046e4ca7d"
+source = "git+https://github.com/midnightntwrk/midnight-ledger.git?branch=ledger-8#7942bc13caf4721daa891f0f2c7c188509aab74a"
 dependencies = [
  "anyhow",
  "derive-where",
@@ -4857,7 +4857,7 @@ dependencies = [
 [[package]]
 name = "midnight-ledger-static"
 version = "9.0.0"
-source = "git+https://github.com/midnightntwrk/midnight-ledger.git?branch=ledger-8#02716c2c95d50654aeb3cb63bfd8386046e4ca7d"
+source = "git+https://github.com/midnightntwrk/midnight-ledger.git?branch=ledger-8#7942bc13caf4721daa891f0f2c7c188509aab74a"
 dependencies = [
  "proc-macro2",
  "quote 1.0.45",
@@ -4866,7 +4866,7 @@ dependencies = [
 [[package]]
 name = "midnight-onchain-runtime"
 version = "3.1.0"
-source = "git+https://github.com/midnightntwrk/midnight-ledger.git?branch=ledger-8#02716c2c95d50654aeb3cb63bfd8386046e4ca7d"
+source = "git+https://github.com/midnightntwrk/midnight-ledger.git?branch=ledger-8#7942bc13caf4721daa891f0f2c7c188509aab74a"
 dependencies = [
  "derive-where",
  "enum_index",
@@ -4891,7 +4891,7 @@ dependencies = [
 [[package]]
 name = "midnight-onchain-state"
 version = "3.0.0"
-source = "git+https://github.com/midnightntwrk/midnight-ledger.git?branch=ledger-8#02716c2c95d50654aeb3cb63bfd8386046e4ca7d"
+source = "git+https://github.com/midnightntwrk/midnight-ledger.git?branch=ledger-8#7942bc13caf4721daa891f0f2c7c188509aab74a"
 dependencies = [
  "derive-where",
  "fake",
@@ -4909,7 +4909,7 @@ dependencies = [
 [[package]]
 name = "midnight-onchain-vm"
 version = "3.1.0"
-source = "git+https://github.com/midnightntwrk/midnight-ledger.git?branch=ledger-8#02716c2c95d50654aeb3cb63bfd8386046e4ca7d"
+source = "git+https://github.com/midnightntwrk/midnight-ledger.git?branch=ledger-8#7942bc13caf4721daa891f0f2c7c188509aab74a"
 dependencies = [
  "derive-where",
  "fake",
@@ -4950,7 +4950,7 @@ dependencies = [
 [[package]]
 name = "midnight-serialize"
 version = "1.1.0"
-source = "git+https://github.com/midnightntwrk/midnight-ledger.git?branch=ledger-8#02716c2c95d50654aeb3cb63bfd8386046e4ca7d"
+source = "git+https://github.com/midnightntwrk/midnight-ledger.git?branch=ledger-8#7942bc13caf4721daa891f0f2c7c188509aab74a"
 dependencies = [
  "crypto",
  "konst 0.4.3",
@@ -4963,7 +4963,7 @@ dependencies = [
 [[package]]
 name = "midnight-serialize-macros"
 version = "1.0.0"
-source = "git+https://github.com/midnightntwrk/midnight-ledger.git?branch=ledger-8#02716c2c95d50654aeb3cb63bfd8386046e4ca7d"
+source = "git+https://github.com/midnightntwrk/midnight-ledger.git?branch=ledger-8#7942bc13caf4721daa891f0f2c7c188509aab74a"
 dependencies = [
  "proc-macro2",
  "quote 1.0.45",
@@ -4973,7 +4973,7 @@ dependencies = [
 [[package]]
 name = "midnight-storage"
 version = "2.0.1"
-source = "git+https://github.com/midnightntwrk/midnight-ledger.git?branch=ledger-8#02716c2c95d50654aeb3cb63bfd8386046e4ca7d"
+source = "git+https://github.com/midnightntwrk/midnight-ledger.git?branch=ledger-8#7942bc13caf4721daa891f0f2c7c188509aab74a"
 dependencies = [
  "crypto",
  "derive-where",
@@ -4992,7 +4992,7 @@ dependencies = [
 [[package]]
 name = "midnight-storage-core"
 version = "1.2.0"
-source = "git+https://github.com/midnightntwrk/midnight-ledger.git?branch=ledger-8#02716c2c95d50654aeb3cb63bfd8386046e4ca7d"
+source = "git+https://github.com/midnightntwrk/midnight-ledger.git?branch=ledger-8#7942bc13caf4721daa891f0f2c7c188509aab74a"
 dependencies = [
  "archery",
  "crypto",
@@ -5017,7 +5017,7 @@ dependencies = [
 [[package]]
 name = "midnight-storage-macros"
 version = "1.0.0"
-source = "git+https://github.com/midnightntwrk/midnight-ledger.git?branch=ledger-8#02716c2c95d50654aeb3cb63bfd8386046e4ca7d"
+source = "git+https://github.com/midnightntwrk/midnight-ledger.git?branch=ledger-8#7942bc13caf4721daa891f0f2c7c188509aab74a"
 dependencies = [
  "midnight-serialize-macros",
  "proc-macro2",
@@ -5028,7 +5028,7 @@ dependencies = [
 [[package]]
 name = "midnight-transient-crypto"
 version = "2.1.0"
-source = "git+https://github.com/midnightntwrk/midnight-ledger.git?branch=ledger-8#02716c2c95d50654aeb3cb63bfd8386046e4ca7d"
+source = "git+https://github.com/midnightntwrk/midnight-ledger.git?branch=ledger-8#7942bc13caf4721daa891f0f2c7c188509aab74a"
 dependencies = [
  "anyhow",
  "blake2b_simd",
@@ -5086,7 +5086,7 @@ dependencies = [
 [[package]]
 name = "midnight-zkir"
 version = "2.1.0"
-source = "git+https://github.com/midnightntwrk/midnight-ledger.git?branch=ledger-8#02716c2c95d50654aeb3cb63bfd8386046e4ca7d"
+source = "git+https://github.com/midnightntwrk/midnight-ledger.git?branch=ledger-8#7942bc13caf4721daa891f0f2c7c188509aab74a"
 dependencies = [
  "anyhow",
  "const-hex",
@@ -5111,7 +5111,7 @@ dependencies = [
 [[package]]
 name = "midnight-zkir-v3"
 version = "3.0.0-rc.1"
-source = "git+https://github.com/midnightntwrk/midnight-ledger.git?branch=ledger-8#02716c2c95d50654aeb3cb63bfd8386046e4ca7d"
+source = "git+https://github.com/midnightntwrk/midnight-ledger.git?branch=ledger-8#7942bc13caf4721daa891f0f2c7c188509aab74a"
 dependencies = [
  "anyhow",
  "const-hex",
@@ -5139,7 +5139,7 @@ dependencies = [
 [[package]]
 name = "midnight-zswap"
 version = "8.1.0"
-source = "git+https://github.com/midnightntwrk/midnight-ledger.git?branch=ledger-8#02716c2c95d50654aeb3cb63bfd8386046e4ca7d"
+source = "git+https://github.com/midnightntwrk/midnight-ledger.git?branch=ledger-8#7942bc13caf4721daa891f0f2c7c188509aab74a"
 dependencies = [
  "derive-where",
  "fake",
@@ -5249,6 +5249,7 @@ dependencies = [
  "moonproof-test-fixtures",
  "moonproof-utils",
  "moonproof-wallet",
+ "moonproof-wallet-server",
  "moonproof-witness-adapters",
  "notify",
  "rand 0.8.6",
@@ -5671,6 +5672,8 @@ dependencies = [
  "napi-build",
  "napi-derive",
  "rand 0.8.6",
+ "serde",
+ "serde_json",
  "tokio",
  "url",
 ]
@@ -5822,6 +5825,7 @@ dependencies = [
  "midnight-zswap",
  "moonproof-config",
  "moonproof-contracts",
+ "moonproof-indexer-client",
  "moonproof-keystore",
  "moonproof-node-client",
  "moonproof-runtime",
@@ -5969,6 +5973,34 @@ dependencies = [
  "tracing",
  "url",
  "zeroize",
+]
+
+[[package]]
+name = "moonproof-wallet-server"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "axum",
+ "base64 0.22.1",
+ "chrono",
+ "hex",
+ "midnight-base-crypto",
+ "midnight-ledger",
+ "midnight-serialize",
+ "moonproof-contracts",
+ "moonproof-indexer-client",
+ "moonproof-keystore",
+ "moonproof-node-client",
+ "moonproof-wallet",
+ "rand 0.8.6",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.18",
+ "tokio",
+ "tower",
+ "tower-http",
+ "tracing",
+ "tracing-subscriber",
 ]
 
 [[package]]
@@ -6191,7 +6223,7 @@ version = "0.50.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7957b9740744892f114936ab4a57b3f487491bbeafaf8083688b16841a4240e5"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -6892,7 +6924,7 @@ dependencies = [
  "quinn-udp",
  "rustc-hash",
  "rustls 0.23.40",
- "socket2 0.6.3",
+ "socket2 0.5.10",
  "thiserror 2.0.18",
  "tokio",
  "tracing",
@@ -6930,9 +6962,9 @@ dependencies = [
  "cfg_aliases 0.2.1",
  "libc",
  "once_cell",
- "socket2 0.6.3",
+ "socket2 0.5.10",
  "tracing",
- "windows-sys 0.60.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -7428,7 +7460,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -7529,7 +7561,7 @@ dependencies = [
  "security-framework",
  "security-framework-sys",
  "webpki-root-certs 1.0.7",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -8802,7 +8834,7 @@ dependencies = [
  "getrandom 0.4.2",
  "once_cell",
  "rustix",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -9912,7 +9944,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.48.0",
 ]
 
 [[package]]
