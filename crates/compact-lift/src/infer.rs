@@ -1,0 +1,926 @@
+//! Bidirectional type-inference pass over lifted circuit bodies, plus a
+//! call-graph fixed-point that recovers the signatures of helper
+//! circuits (which `contract-info.json` omits — it lists exported
+//! circuits only).
+//!
+//! The TS backend erases types and the `default<T>` abstraction; this
+//! pass refills them. Types flow top-down from anchors (circuit
+//! argument + result types, struct field types, call signatures, ledger
+//! op result types, native catalog) and bottom-up from leaves (literals,
+//! `var`s bound by `const`, vm-op `ref` forms that carry a var's
+//! descriptor). Where a typed value equals its type's default, the
+//! erased literal is rewritten to a `default` node.
+
+use std::collections::HashMap;
+
+use moonproof_runtime_ir::ir::{Expression, IntLit, Statement, TypeDescriptor, VmInstr};
+use moonproof_runtime_ir::RuntimeValue;
+
+use crate::contract_info::ContractInfo;
+use crate::types;
+
+/// Signature of a callable (circuit / witness / native).
+#[derive(Clone)]
+pub struct Sig {
+    pub args: Vec<TypeDescriptor>,
+    pub result: TypeDescriptor,
+}
+
+impl Default for Sig {
+    fn default() -> Self {
+        Self {
+            args: Vec::new(),
+            result: TypeDescriptor::Unknown,
+        }
+    }
+}
+
+/// Callable signatures keyed by source name.
+#[derive(Default)]
+pub struct Sigs(pub HashMap<String, Sig>);
+
+const UNKNOWN: TypeDescriptor = TypeDescriptor::Unknown;
+
+impl Sigs {
+    pub fn from_contract_info(ci: &ContractInfo) -> Self {
+        let mut map = HashMap::new();
+        for c in &ci.circuits {
+            map.insert(
+                c.name.clone(),
+                Sig {
+                    args: c.arguments.iter().map(|a| a.arg_type.clone()).collect(),
+                    result: c.result_type.clone(),
+                },
+            );
+        }
+        for w in &ci.witnesses {
+            map.insert(
+                w.name.clone(),
+                Sig {
+                    args: w.arguments.iter().map(|a| a.arg_type.clone()).collect(),
+                    result: w.result_type.clone(),
+                },
+            );
+        }
+        let mut s = Self(map);
+        s.add_native_catalog();
+        s
+    }
+
+    /// Add natives whose result is a struct (looked up by name in the
+    /// descriptor table), e.g. `ownPublicKey → ZswapCoinPublicKey`.
+    #[must_use]
+    pub fn with_struct_natives(mut self, descriptors: &crate::descriptors::Descriptors) -> Self {
+        if let Some(zk) = descriptors.find_struct("ZswapCoinPublicKey") {
+            self.0.entry("ownPublicKey".to_owned()).or_insert(Sig {
+                args: Vec::new(),
+                result: zk.clone(),
+            });
+        }
+        self
+    }
+
+    /// The Compact stdlib native catalog (signatures fixed by the runtime
+    /// version). Both argument and result types are seeded: the result
+    /// types the `const` bindings that capture native results, and the
+    /// fixed argument types back-propagate to callers (e.g. a value passed
+    /// as `createZswapOutput`'s `recipient` is inferred to be `Either`).
+    fn add_native_catalog(&mut self) {
+        for &name in crate::natives::NAMES {
+            if let Some((args, result)) = crate::natives::inference_sig(name) {
+                self.0.entry(name.to_owned()).or_insert(Sig { args, result });
+            }
+        }
+    }
+
+    fn get(&self, name: &str) -> Option<&Sig> {
+        self.0.get(name)
+    }
+}
+
+type Env = HashMap<String, TypeDescriptor>;
+
+/// Infer types over a single circuit body with fixed signatures.
+pub fn infer_body(
+    body: Statement,
+    result: &TypeDescriptor,
+    args: &[(String, TypeDescriptor)],
+    sigs: &Sigs,
+) -> Statement {
+    let mut env: Env = args.iter().cloned().collect();
+    seed_env_from_refs(&body, &mut env);
+    let mut inf = Inferrer { sigs, obs: Vec::new(), obs_result: Vec::new(), var_obs: Vec::new(), assign_types: Vec::new() };
+    let mut typed = inf.stmt(body, result, &mut env).0;
+    // Back-fill the type of each uninitialized `let t;` destructure from
+    // the value later assigned to it (the JS declares the temp before the
+    // comma-sequence that assigns it; the fork carries the typed binding).
+    let mut assigns: Env = HashMap::new();
+    for (name, ty) in inf.assign_types {
+        if !matches!(ty, TypeDescriptor::Unknown) {
+            assigns.entry(name).or_insert(ty);
+        }
+    }
+    backfill_destructure_types(&mut typed, &assigns);
+    typed
+}
+
+/// Fill the type of single-binding destructures (lifted from an
+/// uninitialized `let t;`) whose value is assigned later in the body.
+fn backfill_destructure_types(s: &mut Statement, assigns: &Env) {
+    match s {
+        Statement::Seq { items } => items.iter_mut().for_each(|i| backfill_destructure_types(i, assigns)),
+        Statement::If { then, r#else, .. } => {
+            backfill_destructure_types(then, assigns);
+            if let Some(e) = r#else {
+                backfill_destructure_types(e, assigns);
+            }
+        }
+        Statement::ConstDestructure { bindings } => {
+            for b in bindings {
+                if matches!(b.binding_type, TypeDescriptor::Unknown)
+                    && let Some(t) = assigns.get(&b.name) {
+                        b.binding_type = t.clone();
+                    }
+            }
+        }
+        _ => {}
+    }
+}
+
+/// A circuit awaiting signature inference.
+pub struct CircuitDef {
+    pub name: String,
+    pub params: Vec<String>,
+    pub body: Statement,
+    /// Result type when known up front (exported circuits from
+    /// contract-info); `None` for helpers.
+    pub known: Option<Sig>,
+}
+
+/// Call-graph fixed-point: starting from the exported-circuit + witness +
+/// native signatures, repeatedly infer every body, propagating result
+/// types (bottom-up from the body) and argument types (from call sites +
+/// vm-op ref anchors) until the signature table stops changing.
+pub fn infer_signatures(circuits: &[CircuitDef], mut sigs: Sigs) -> Sigs {
+    // Ref-anchored type seeds (`{vm:"ref", type:T, value:var(P)}` ⇒ P:T)
+    // depend only on each body, which is constant across fixed-point
+    // iterations — compute them once instead of re-walking + re-parsing
+    // every vm-op `type` (a serde round-trip) on each of the ≤16 passes.
+    let ref_seeds: Vec<Vec<(String, TypeDescriptor)>> = circuits
+        .iter()
+        .map(|c| {
+            let mut e = Env::default();
+            seed_env_from_refs(&c.body, &mut e);
+            e.into_iter().collect()
+        })
+        .collect();
+    for _ in 0..16 {
+        let mut changed = false;
+        let mut callsites: HashMap<String, Vec<Vec<TypeDescriptor>>> = HashMap::new();
+        let mut results: HashMap<String, TypeDescriptor> = HashMap::new();
+        let mut result_obs: HashMap<String, Vec<TypeDescriptor>> = HashMap::new();
+        // (circuit, param-var) -> expected types observed at use sites.
+        let mut var_uses: HashMap<(String, String), Vec<TypeDescriptor>> = HashMap::new();
+
+        for (ci, c) in circuits.iter().enumerate() {
+            let arg_types = sigs.get(&c.name).map_or_else(
+                || vec![UNKNOWN; c.params.len()],
+                |s| {
+                    let mut a = s.args.clone();
+                    a.resize(c.params.len(), UNKNOWN);
+                    a
+                },
+            );
+            let mut env: Env = c.params.iter().cloned().zip(arg_types).collect();
+            // Params take priority over ref seeds (`or_insert`), matching
+            // the original in-loop `seed_env_from_refs(&body, &mut env)`
+            // where params were already present.
+            for (name, td) in &ref_seeds[ci] {
+                env.entry(name.clone()).or_insert_with(|| td.clone());
+            }
+
+            let result_expect = sigs.get(&c.name).map_or(UNKNOWN, |s| s.result.clone());
+            let mut inf = Inferrer { sigs: &sigs, obs: Vec::new(), obs_result: Vec::new(), var_obs: Vec::new(), assign_types: Vec::new() };
+            let (_, rty) = inf.infer_stmt_collect(c.body.clone(), &result_expect, &mut env);
+            results.insert(c.name.clone(), rty);
+            for (callee, atypes) in inf.obs {
+                callsites.entry(callee).or_default().push(atypes);
+            }
+            for (callee, rt) in inf.obs_result {
+                result_obs.entry(callee).or_default().push(rt);
+            }
+            for (var, t) in inf.var_obs {
+                var_uses.entry((c.name.clone(), var)).or_default().push(t);
+            }
+        }
+
+        for c in circuits {
+            // Result type: helpers learn it from their body; exported
+            // circuits keep their contract-info result.
+            if c.known.is_none() {
+                let body_rty = results.get(&c.name).cloned().unwrap_or(UNKNOWN);
+                let caller_rty = result_obs
+                    .get(&c.name)
+                    .and_then(|v| v.iter().find(|t| !matches!(t, TypeDescriptor::Unknown)))
+                    .cloned()
+                    .unwrap_or(UNKNOWN);
+                let rty = pick_type(body_rty, caller_rty);
+                if !matches!(rty, TypeDescriptor::Unknown) {
+                    let entry = sigs.0.entry(c.name.clone()).or_default();
+                    if type_differs(&entry.result, &rty) {
+                        entry.result = rty;
+                        changed = true;
+                    }
+                }
+            }
+            // Argument types: merge observations across call sites.
+            if let Some(arglists) = callsites.get(&c.name) {
+                let merged = merge_positional(arglists, c.params.len());
+                let entry = sigs.0.entry(c.name.clone()).or_default();
+                if entry.args.len() != merged.len() {
+                    entry.args = vec![UNKNOWN; c.params.len()];
+                }
+                for (i, t) in merged.into_iter().enumerate() {
+                    if !matches!(t, TypeDescriptor::Unknown)
+                        && c.known.is_none()
+                        && type_differs(&entry.args[i], &t)
+                    {
+                        entry.args[i] = t;
+                        changed = true;
+                    }
+                }
+            }
+        }
+
+        // Parameter types from use sites (param Var passed to a typed
+        // position) — a strictly lower-priority fallback that fills only
+        // params the call-site merge and ref anchors left `Unknown`. A
+        // use site is often a coercion target (e.g. a `Uint<64>` argument
+        // flowing into a `Uint<128>` struct field), so it must never
+        // override a type a caller or ledger op already pinned.
+        for c in circuits {
+            if c.known.is_some() {
+                continue;
+            }
+            for (i, pname) in c.params.iter().enumerate() {
+                let key = (c.name.clone(), pname.clone());
+                if let Some(types) = var_uses.get(&key)
+                    && let Some(t) = types.iter().find(|t| !matches!(t, TypeDescriptor::Unknown)) {
+                        let entry = sigs.0.entry(c.name.clone()).or_default();
+                        if entry.args.len() < c.params.len() {
+                            entry.args.resize(c.params.len(), UNKNOWN);
+                        }
+                        if matches!(entry.args[i], TypeDescriptor::Unknown) {
+                            entry.args[i] = t.clone();
+                            changed = true;
+                        }
+                    }
+            }
+        }
+
+        if !changed {
+            break;
+        }
+    }
+    sigs
+}
+
+fn merge_positional(lists: &[Vec<TypeDescriptor>], arity: usize) -> Vec<TypeDescriptor> {
+    let mut out = vec![UNKNOWN; arity];
+    for list in lists {
+        for (i, t) in list.iter().enumerate() {
+            if i < arity && matches!(out[i], TypeDescriptor::Unknown) && !matches!(t, TypeDescriptor::Unknown) {
+                out[i] = t.clone();
+            }
+        }
+    }
+    out
+}
+
+fn type_differs(a: &TypeDescriptor, b: &TypeDescriptor) -> bool {
+    // Structural inequality. `TypeDescriptor`'s `Serialize` is injective
+    // over its `PartialEq` (no `skip_serializing_if`, `IntLit` renders
+    // deterministically from its value), so this is identical to the
+    // former `serde_json::to_value(a) != serde_json::to_value(b)` but
+    // avoids serializing both sides to a `serde_json::Value` on every
+    // signature-table comparison.
+    a != b
+}
+
+/// Seed `env` from vm-op `ref` forms in the body: a
+/// `{vm:"ref", type:T, value:{expr:"var", name:P}}` proves `P : T`.
+fn seed_env_from_refs(body: &Statement, env: &mut Env) {
+    fn walk_stmt(s: &Statement, env: &mut Env) {
+        match s {
+            Statement::Seq { items } => items.iter().for_each(|i| walk_stmt(i, env)),
+            Statement::If { cond, then, r#else } => {
+                walk_expr(cond, env);
+                walk_stmt(then, env);
+                if let Some(e) = r#else {
+                    walk_stmt(e, env);
+                }
+            }
+            Statement::Const { value, .. } => walk_expr(value, env),
+            Statement::Expr { value } => walk_expr(value, env),
+            _ => {}
+        }
+    }
+    fn walk_expr(e: &Expression, env: &mut Env) {
+        if let Expression::AdtOp(inv) = e {
+            for instr in &inv.vm_ops {
+                scan_ref(&instr_as_value(instr), env);
+            }
+        }
+        for child in child_exprs(e) {
+            walk_expr(child, env);
+        }
+    }
+    fn scan_ref(v: &RuntimeValue, env: &mut Env) {
+        if let RuntimeValue::Object(map) = v {
+            if map.get("vm").and_then(RuntimeValue::as_str) == Some("ref")
+                && let (Some(ty), Some(RuntimeValue::Object(val))) =
+                    (map.get("type"), map.get("value"))
+                    && val.get("expr").and_then(RuntimeValue::as_str) == Some("var")
+                        && let Some(RuntimeValue::String(name)) = val.get("name")
+                            && let Ok(td) =
+                                moonproof_runtime_ir::from_runtime_value::<TypeDescriptor>(ty)
+                            {
+                                env.entry(name.clone()).or_insert(td);
+                            }
+            map.values().for_each(|c| scan_ref(c, env));
+        } else if let RuntimeValue::Array(items) = v {
+            items.iter().for_each(|c| scan_ref(c, env));
+        }
+    }
+    walk_stmt(body, env);
+}
+
+fn instr_as_value(instr: &VmInstr) -> RuntimeValue {
+    RuntimeValue::Object(instr.0.clone().into_iter().collect())
+}
+
+/// Immediate child expressions, for the ref-scan walk.
+pub fn child_exprs(e: &Expression) -> Vec<&Expression> {
+    match e {
+        Expression::If { cond, then, r#else } => vec![cond, then, r#else],
+        Expression::Not { value } | Expression::Assert { cond: value, .. } => vec![value],
+        Expression::And { left, right }
+        | Expression::Or { left, right }
+        | Expression::Eq { left, right, .. }
+        | Expression::Neq { left, right, .. }
+        | Expression::Binop { left, right, .. } => vec![left, right],
+        Expression::EltRef { value, .. }
+        | Expression::FieldToBytes { value, .. }
+        | Expression::CastFromBytes { value, .. }
+        | Expression::Cast { value, .. }
+        | Expression::SafeCast { value, .. } => vec![value],
+        Expression::Call { arguments, .. } | Expression::New { arguments, .. } => {
+            arguments.iter().collect()
+        }
+        Expression::Tuple { items } | Expression::Vector { items } => {
+            items.iter().map(|i| &i.value).collect()
+        }
+        _ => Vec::new(),
+    }
+}
+
+/// Carries the signature table and accumulates call-site observations:
+/// `obs` = argument types seen at each call; `obs_result` = the result
+/// type expected where a call's value is consumed (lets a helper learn
+/// its result type from its callers).
+struct Inferrer<'a> {
+    sigs: &'a Sigs,
+    obs: Vec<(String, Vec<TypeDescriptor>)>,
+    obs_result: Vec<(String, TypeDescriptor)>,
+    /// `var name → expected type` seen at a typed use site. Lets a
+    /// circuit's parameter learn its type from how it is used (e.g.
+    /// passed to a call whose parameter type is known).
+    var_obs: Vec<(String, TypeDescriptor)>,
+    /// `temp name → assigned value type` seen at an `assign` expression.
+    /// Back-fills the type of the uninitialized `let t;` destructure that
+    /// declared the temp (the compiler types it, the JS does not).
+    assign_types: Vec<(String, TypeDescriptor)>,
+}
+
+impl Inferrer<'_> {
+    fn infer_stmt_collect(
+        &mut self,
+        body: Statement,
+        result: &TypeDescriptor,
+        env: &mut Env,
+    ) -> (Statement, TypeDescriptor) {
+        self.stmt(body, result, env)
+    }
+
+    /// Returns the retyped statement and the type of the value it
+    /// produces (a circuit body's result is its final statement's value).
+    fn stmt(
+        &mut self,
+        stmt: Statement,
+        result: &TypeDescriptor,
+        env: &mut Env,
+    ) -> (Statement, TypeDescriptor) {
+        match stmt {
+            Statement::Seq { items } => {
+                let n = items.len();
+                let mut last_ty = UNKNOWN;
+                let items = items
+                    .into_iter()
+                    .enumerate()
+                    .map(|(i, s)| {
+                        let expected = if i + 1 == n { result } else { &UNKNOWN };
+                        let (s, t) = self.stmt(s, expected, env);
+                        if i + 1 == n {
+                            last_ty = t;
+                        }
+                        s
+                    })
+                    .collect();
+                (Statement::Seq { items }, last_ty)
+            }
+            Statement::If { cond, then, r#else } => {
+                let (cond, _) = self.expr(cond, Some(&TypeDescriptor::Boolean), env);
+                let (then, tt) = self.stmt(*then, result, &mut env.clone());
+                let r#else = r#else.map(|e| Box::new(self.stmt(*e, result, &mut env.clone()).0));
+                (
+                    Statement::If { cond, then: Box::new(then), r#else },
+                    tt,
+                )
+            }
+            Statement::Const { binding, value } => {
+                // A binding pre-seeded from a vm-op `ref` (its later use)
+                // anchors the value's expected type — lets a helper call
+                // whose result feeds a ledger write learn its result type.
+                let seeded = env.get(&binding.name).cloned();
+                let (value, vt) = self.expr(value, seeded.as_ref(), env);
+                let ty = pick_type(vt.clone(), seeded.unwrap_or(UNKNOWN));
+                // A narrower value bound to a wider integer type is
+                // widened with a `safe-cast`, as the compiler does.
+                let value = coerce(value, &vt, &ty);
+                env.insert(binding.name.clone(), ty.clone());
+                (
+                    Statement::Const {
+                        binding: moonproof_runtime_ir::ir::BindingTarget {
+                            name: binding.name,
+                            binding_type: ty,
+                        },
+                        value,
+                    },
+                    UNKNOWN,
+                )
+            }
+            Statement::Expr { value } => {
+                let (value, t) = self.expr(value, Some(result), env);
+                (Statement::Expr { value }, t)
+            }
+            other => (other, UNKNOWN),
+        }
+    }
+
+    fn expr(
+        &mut self,
+        expr: Expression,
+        expected: Option<&TypeDescriptor>,
+        env: &Env,
+    ) -> (Expression, TypeDescriptor) {
+        match expr {
+            Expression::Literal { value } => {
+                let ty = literal_type(&value, expected);
+                let lit = Expression::Literal { value };
+                if let Some(t) = expected
+                    && types::is_composite(t) && types::is_default(&lit, t) {
+                        return (types::default_node(t), t.clone());
+                    }
+                (lit, ty)
+            }
+            Expression::Var { name } => {
+                // Record the expected type so a parameter can learn its
+                // type from this use site.
+                if let Some(t) = expected
+                    && !matches!(t, TypeDescriptor::Unknown) {
+                        self.var_obs.push((name.clone(), t.clone()));
+                    }
+                let ty = pick_type(env.get(&name).cloned().unwrap_or(UNKNOWN), expected.cloned().unwrap_or(UNKNOWN));
+                (Expression::Var { name }, ty)
+            }
+            Expression::EltRef { value, field, .. } => {
+                let (value, obj_ty) = self.expr(*value, None, env);
+                let (index, field_ty) = struct_field(&obj_ty, &field);
+                (
+                    Expression::EltRef { value: Box::new(value), field, index },
+                    field_ty,
+                )
+            }
+            Expression::New { of_type, arguments } => {
+                let struct_ty = if matches!(of_type, TypeDescriptor::Unknown) {
+                    expected.cloned().unwrap_or(of_type)
+                } else {
+                    of_type
+                };
+                let fields = types::struct_fields(&struct_ty).map(<[_]>::to_vec);
+                let typed: Vec<(Expression, TypeDescriptor)> = arguments
+                    .into_iter()
+                    .enumerate()
+                    .map(|(i, a)| {
+                        let ft = fields.as_ref().and_then(|f| f.get(i)).map(|f| &f.field_type);
+                        self.expr(a, ft, env)
+                    })
+                    .collect();
+                // `default<T>` recognition runs on the uncoerced node — its
+                // leaf zeros must stay bare for the all-zero check.
+                let uncoerced = Expression::New {
+                    of_type: struct_ty.clone(),
+                    arguments: typed.iter().map(|(e, _)| e.clone()).collect(),
+                };
+                if types::is_composite(&struct_ty) && types::is_default(&uncoerced, &struct_ty) {
+                    return (types::default_node(&struct_ty), struct_ty);
+                }
+                // Otherwise widen each field value to its declared type,
+                // inserting a `safe-cast` where the value is narrower
+                // (e.g. a `Uint<64>` argument for a `Uint<128>` field).
+                let arguments = typed
+                    .into_iter()
+                    .enumerate()
+                    .map(|(i, (e, vt))| {
+                        match fields.as_ref().and_then(|f| f.get(i)).map(|f| &f.field_type) {
+                            Some(ft) => coerce(e, &vt, ft),
+                            None => e,
+                        }
+                    })
+                    .collect();
+                (Expression::New { of_type: struct_ty.clone(), arguments }, struct_ty)
+            }
+            Expression::Call { function, function_uniq, arguments } => {
+                let sig = self.sigs.get(&function).cloned();
+                let mut arg_types = Vec::with_capacity(arguments.len());
+                let arguments = arguments
+                    .into_iter()
+                    .enumerate()
+                    .map(|(i, a)| {
+                        let at = sig.as_ref().and_then(|s| s.args.get(i));
+                        let (e, t) = self.expr(a, at, env);
+                        arg_types.push(t);
+                        e
+                    })
+                    .collect();
+                self.obs.push((function.clone(), arg_types));
+                if let Some(e) = expected {
+                    self.obs_result.push((function.clone(), e.clone()));
+                }
+                let result = sig.map_or(UNKNOWN, |s| s.result);
+                (Expression::Call { function, function_uniq, arguments }, result)
+            }
+            Expression::Eq { left, right, .. } => {
+                let (left, right, of_type) = self.eq_operands(*left, *right, env);
+                (
+                    Expression::Eq { of_type: opt(of_type), left: Box::new(left), right: Box::new(right) },
+                    TypeDescriptor::Boolean,
+                )
+            }
+            Expression::Neq { left, right, .. } => {
+                let (left, right, of_type) = self.eq_operands(*left, *right, env);
+                (
+                    Expression::Neq { of_type: opt(of_type), left: Box::new(left), right: Box::new(right) },
+                    TypeDescriptor::Boolean,
+                )
+            }
+            Expression::Assert { cond, message } => {
+                let (cond, _) = self.expr(*cond, Some(&TypeDescriptor::Boolean), env);
+                (
+                    Expression::Assert { cond: Box::new(cond), message },
+                    TypeDescriptor::Tuple { types: Vec::new() },
+                )
+            }
+            Expression::Not { value } => {
+                let (value, _) = self.expr(*value, Some(&TypeDescriptor::Boolean), env);
+                (Expression::Not { value: Box::new(value) }, TypeDescriptor::Boolean)
+            }
+            Expression::And { left, right } => {
+                let (left, _) = self.expr(*left, Some(&TypeDescriptor::Boolean), env);
+                let (right, _) = self.expr(*right, Some(&TypeDescriptor::Boolean), env);
+                (Expression::And { left: Box::new(left), right: Box::new(right) }, TypeDescriptor::Boolean)
+            }
+            Expression::Or { left, right } => {
+                let (left, _) = self.expr(*left, Some(&TypeDescriptor::Boolean), env);
+                let (right, _) = self.expr(*right, Some(&TypeDescriptor::Boolean), env);
+                (Expression::Or { left: Box::new(left), right: Box::new(right) }, TypeDescriptor::Boolean)
+            }
+            Expression::If { cond, then, r#else } => {
+                let (cond, _) = self.expr(*cond, Some(&TypeDescriptor::Boolean), env);
+                let (then, tt) = self.expr(*then, expected, env);
+                let (r#else, _) = self.expr(*r#else, expected, env);
+                (
+                    Expression::If { cond: Box::new(cond), then: Box::new(then), r#else: Box::new(r#else) },
+                    expected.cloned().unwrap_or(tt),
+                )
+            }
+            Expression::Binop { op, left, right, .. } => self.binop(op, *left, *right, env),
+            // `(e1, e2, …)` — items thread a local env so an `assign` in
+            // one is visible (typed) to a later item; the seq's type is
+            // its last item's.
+            Expression::Seq { items } => {
+                let mut local = env.clone();
+                let last = items.len().saturating_sub(1);
+                let mut out = Vec::with_capacity(items.len());
+                let mut result_ty = UNKNOWN;
+                for (i, item) in items.into_iter().enumerate() {
+                    let exp = if i == last { expected } else { None };
+                    let (e, t) = self.expr(item, exp, &local);
+                    if let Expression::Assign { name, value } = &e {
+                        let vt = self.probe(value, &local);
+                        local.insert(name.clone(), vt);
+                    }
+                    result_ty = t;
+                    out.push(e);
+                }
+                (Expression::Seq { items: out }, result_ty)
+            }
+            // `t = expr` — the temp learns the assigned value's type, both
+            // for later uses in the enclosing seq and to back-fill the
+            // `let t;` destructure that declared it.
+            Expression::Assign { name, value } => {
+                let want = env.get(&name).cloned();
+                let (value, vt) = self.expr(*value, want.as_ref(), env);
+                self.assign_types.push((name.clone(), vt.clone()));
+                (Expression::Assign { name, value: Box::new(value) }, vt)
+            }
+            Expression::Tuple { items } => {
+                let items = items
+                    .into_iter()
+                    .map(|mut it| {
+                        it.value = self.expr(it.value, None, env).0;
+                        it
+                    })
+                    .collect();
+                (Expression::Tuple { items }, expected.cloned().unwrap_or(UNKNOWN))
+            }
+            Expression::FieldToBytes { length, value } => {
+                let (value, vt) = self.expr(*value, None, env);
+                let value = coerce(value, &vt, &TypeDescriptor::Field);
+                (
+                    Expression::FieldToBytes { length, value: Box::new(value) },
+                    TypeDescriptor::Bytes { length },
+                )
+            }
+            Expression::CastFromBytes { to, length, value } => {
+                let (value, _) = self.expr(*value, None, env);
+                (
+                    Expression::CastFromBytes { to: to.clone(), length, value: Box::new(value) },
+                    to,
+                )
+            }
+            Expression::Fold { length, function, initial, arguments } => {
+                // Type the collection args; element type = the vector's
+                // element. Each map-arg becomes {value, type:collection,
+                // cast-to:element}.
+                let mut elt_types = Vec::new();
+                let new_args = arguments
+                    .into_iter()
+                    .map(|a| {
+                        let (value, coll_ty) = self.type_maparg_value(&a, env);
+                        let elt = vector_elt(&coll_ty);
+                        elt_types.push(elt.clone());
+                        maparg(&value, &coll_ty, Some(&elt))
+                    })
+                    .collect();
+                // Initial accumulator.
+                let (init_v, acc_ty) = self.expr(rv_to_expr(rv_get(&initial, "value")), None, env);
+                let new_initial = obj2([
+                    ("value", expr_to_rv(&init_v)),
+                    ("type", td_to_rv(&acc_ty)),
+                ]);
+                // The per-element function: params [acc, elt…], result acc.
+                if let Some(name) = fref_name(&function) {
+                    let mut params = vec![acc_ty.clone()];
+                    params.extend(elt_types);
+                    self.obs.push((name.clone(), params));
+                    self.obs_result.push((name, acc_ty.clone()));
+                }
+                (
+                    Expression::Fold { length, function, initial: new_initial, arguments: new_args },
+                    acc_ty,
+                )
+            }
+            Expression::Map { length, function, arguments } => {
+                let mut elt_types = Vec::new();
+                let new_args = arguments
+                    .into_iter()
+                    .map(|a| {
+                        let (value, coll_ty) = self.type_maparg_value(&a, env);
+                        let elt = vector_elt(&coll_ty);
+                        elt_types.push(elt.clone());
+                        maparg(&value, &coll_ty, Some(&elt))
+                    })
+                    .collect();
+                let fres = fref_name(&function)
+                    .and_then(|n| self.sigs.get(&n).map(|s| s.result.clone()))
+                    .unwrap_or(UNKNOWN);
+                if let Some(name) = fref_name(&function) {
+                    self.obs.push((name, elt_types));
+                }
+                let result = TypeDescriptor::Vector {
+                    length: length.as_u32().unwrap_or(0),
+                    elt_type: Box::new(fres),
+                };
+                (Expression::Map { length, function, arguments: new_args }, result)
+            }
+            Expression::AdtOp(inv) => {
+                let result = inv.result_type.clone();
+                (Expression::AdtOp(inv), result)
+            }
+            other => {
+                let ty = expected.cloned().unwrap_or(UNKNOWN);
+                (other, ty)
+            }
+        }
+    }
+
+    fn eq_operands(
+        &mut self,
+        left: Expression,
+        right: Expression,
+        env: &Env,
+    ) -> (Expression, Expression, TypeDescriptor) {
+        // Probe both sides for the common type, then type each side with
+        // it — so an untyped `default`/literal operand opposite a typed
+        // one is recognized (e.g. `keyOrAddress.left == default<…>`).
+        let lt = self.probe(&left, env);
+        let rt = self.probe(&right, env);
+        let common = pick_type(lt, rt);
+        let expect = opt_ref(&common);
+        let (mut left, _) = self.expr(left, expect, env);
+        let (mut right, _) = self.expr(right, expect, env);
+        // A literal operand opposite a wider Uint is widened with a
+        // `safe-cast` from its tightest `Uint<value>`, as the compiler does
+        // (`change == 0` ⇒ `change == safe-cast<Uint<0>,Uint<128>>(0)`).
+        if let TypeDescriptor::Uint { .. } = types::unwrap_alias(&common) {
+            left = widen_literal(left, &common);
+            right = widen_literal(right, &common);
+        }
+        (left, right, common)
+    }
+
+    /// Infer a clone's type only, on a throwaway collector (so probing
+    /// does not pollute the real call-site observations).
+    fn probe(&self, expr: &Expression, env: &Env) -> TypeDescriptor {
+        let mut scratch = Inferrer { sigs: self.sigs, obs: Vec::new(), obs_result: Vec::new(), var_obs: Vec::new(), assign_types: Vec::new() };
+        scratch.expr(expr.clone(), None, env).1
+    }
+
+    /// Decode a fold/map argument's `value` (a serialized expression),
+    /// infer it, and return the typed expression + its (collection) type.
+    fn type_maparg_value(&mut self, arg: &RuntimeValue, env: &Env) -> (Expression, TypeDescriptor) {
+        let value = rv_to_expr(rv_get(arg, "value"));
+        self.expr(value, None, env)
+    }
+
+    fn binop(
+        &mut self,
+        op: String,
+        left: Expression,
+        right: Expression,
+        env: &Env,
+    ) -> (Expression, TypeDescriptor) {
+        let is_cmp = matches!(op.as_str(), "<" | "<=" | ">" | ">=");
+        let (mut left, lt) = self.expr(left, None, env);
+        let (mut right, rt) = self.expr(right, opt_ref(&lt), env);
+        let common = pick_type(lt, rt);
+        if let TypeDescriptor::Uint { .. } = types::unwrap_alias(&common) {
+            left = widen_literal(left, &common);
+            right = widen_literal(right, &common);
+        }
+        // Every Uint binop — arithmetic (`mbits`) and comparison (`bits`)
+        // alike — carries the operand bit-width.
+        let bits = uint_bits(&common);
+        let result = if is_cmp { TypeDescriptor::Boolean } else { common.clone() };
+        (
+            Expression::Binop { op, bits, left: Box::new(left), right: Box::new(right) },
+            result,
+        )
+    }
+}
+
+// --- coercion + type helpers (free fns) ---
+
+fn coerce(expr: Expression, from_ty: &TypeDescriptor, target: &TypeDescriptor) -> Expression {
+    let from = match &expr {
+        Expression::Literal { value: RuntimeValue::Int(v) } if *v >= 0 => {
+            TypeDescriptor::Uint { maxval: IntLit::from_i128(*v), alignment_bytes: None }
+        }
+        _ => from_ty.clone(),
+    };
+    if !is_widening(&from, target) {
+        return expr;
+    }
+    Expression::SafeCast { to: target.clone(), from, value: Box::new(expr) }
+}
+
+fn is_widening(from: &TypeDescriptor, to: &TypeDescriptor) -> bool {
+    match (types::unwrap_alias(from), types::unwrap_alias(to)) {
+        (TypeDescriptor::Uint { .. }, TypeDescriptor::Field) => true,
+        (TypeDescriptor::Uint { maxval: a, .. }, TypeDescriptor::Uint { maxval: b, .. }) => a.0 < b.0,
+        _ => false,
+    }
+}
+
+fn widen_literal(expr: Expression, common: &TypeDescriptor) -> Expression {
+    coerce(expr, common, common)
+}
+
+fn uint_bits(ty: &TypeDescriptor) -> Option<u32> {
+    match types::unwrap_alias(ty) {
+        TypeDescriptor::Uint { maxval, .. } => {
+            let m = maxval.0;
+            if m <= ethnum::I256::ZERO {
+                Some(0)
+            } else {
+                Some(255 - m.leading_zeros() + 1)
+            }
+        }
+        _ => None,
+    }
+}
+
+fn opt_ref(t: &TypeDescriptor) -> Option<&TypeDescriptor> {
+    if matches!(t, TypeDescriptor::Unknown) { None } else { Some(t) }
+}
+
+fn opt(t: TypeDescriptor) -> Option<TypeDescriptor> {
+    if matches!(t, TypeDescriptor::Unknown) { None } else { Some(t) }
+}
+
+fn pick_type(a: TypeDescriptor, b: TypeDescriptor) -> TypeDescriptor {
+    if matches!(a, TypeDescriptor::Unknown) { b } else { a }
+}
+
+fn struct_field(obj: &TypeDescriptor, field: &str) -> (IntLit, TypeDescriptor) {
+    if let Some(fields) = types::struct_fields(obj)
+        && let Some((i, f)) = fields.iter().enumerate().find(|(_, f)| f.name == field) {
+            return (IntLit::from_i128(i as i128), f.field_type.clone());
+        }
+    (IntLit::ZERO, UNKNOWN)
+}
+
+// --- fold/map RuntimeValue <-> typed helpers ---
+
+fn rv_get(rv: &RuntimeValue, key: &str) -> RuntimeValue {
+    match rv {
+        RuntimeValue::Object(m) => m.get(key).cloned().unwrap_or(RuntimeValue::Null),
+        _ => RuntimeValue::Null,
+    }
+}
+
+fn rv_to_expr(rv: RuntimeValue) -> Expression {
+    let json: serde_json::Value = rv.into();
+    serde_json::from_value(json).unwrap_or(Expression::Unimplemented)
+}
+
+fn expr_to_rv(e: &Expression) -> RuntimeValue {
+    serde_json::to_value(e).map_or(RuntimeValue::Null, RuntimeValue::from)
+}
+
+fn td_to_rv(t: &TypeDescriptor) -> RuntimeValue {
+    serde_json::to_value(t).map_or(RuntimeValue::Null, RuntimeValue::from)
+}
+
+fn obj2<const N: usize>(fields: [(&str, RuntimeValue); N]) -> RuntimeValue {
+    RuntimeValue::Object(fields.into_iter().map(|(k, v)| (k.to_owned(), v)).collect())
+}
+
+/// Build a `map`/`fold` argument: `{value, type:<collection>, cast-to:<element>}`.
+fn maparg(value: &Expression, coll_ty: &TypeDescriptor, elt: Option<&TypeDescriptor>) -> RuntimeValue {
+    let mut m = vec![
+        ("value", expr_to_rv(value)),
+        ("type", td_to_rv(coll_ty)),
+    ];
+    if let Some(e) = elt {
+        m.push(("cast-to", td_to_rv(e)));
+    }
+    RuntimeValue::Object(m.into_iter().map(|(k, v)| (k.to_owned(), v)).collect())
+}
+
+fn fref_name(function: &RuntimeValue) -> Option<String> {
+    match function {
+        RuntimeValue::Object(m) => m.get("name").and_then(RuntimeValue::as_str).map(str::to_owned),
+        _ => None,
+    }
+}
+
+fn vector_elt(ty: &TypeDescriptor) -> TypeDescriptor {
+    match types::unwrap_alias(ty) {
+        TypeDescriptor::Vector { elt_type, .. } => (**elt_type).clone(),
+        _ => UNKNOWN,
+    }
+}
+
+fn literal_type(value: &RuntimeValue, expected: Option<&TypeDescriptor>) -> TypeDescriptor {
+    if let Some(t) = expected {
+        return t.clone();
+    }
+    match value {
+        RuntimeValue::Bool(_) => TypeDescriptor::Boolean,
+        RuntimeValue::Bytes(b) => TypeDescriptor::Bytes { length: b.len() as u32 },
+        RuntimeValue::Int(_) => TypeDescriptor::Field,
+        _ => UNKNOWN,
+    }
+}

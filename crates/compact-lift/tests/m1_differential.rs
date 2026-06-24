@@ -1,0 +1,831 @@
+//! M1 go/no-go gate: lift the descriptor table and a pure-read ledger
+//! op-array from `predicate_registry/contract/index.js` (stock compactc
+//! emit) and assert they are byte-for-byte structurally equal to the
+//! patched fork's `runtime-ir.cbor` for the same contract.
+//!
+//! Pure reads (`owner`, here) lower to `dup`/`idx`/`popeq` with `align`
+//! path units and carry no temporaries, so equality is exact. Write/ref
+//! ops, whose temporaries the two backends name differently, are
+//! compared modulo alpha-renaming in the full-circuit suite — not here.
+
+use std::path::{Path, PathBuf};
+
+use oxc_allocator::Allocator;
+use serde_json::Value;
+
+fn fixture_dir() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../test-fixtures/contracts/predicate_registry")
+}
+
+fn lift_module<'a>(
+    allocator: &'a Allocator,
+    source: &'a str,
+) -> moonproof_compact_lift::Module<'a> {
+    let path = fixture_dir().join("contract/index.js");
+    moonproof_compact_lift::parse_and_resolve(allocator, source, &path).expect("parse + resolve")
+}
+
+fn fork_ir_json() -> Value {
+    let ir = moonproof_runtime_ir::from_path(fixture_dir().join("runtime-ir.cbor"))
+        .expect("decode fork runtime-ir.cbor");
+    serde_json::to_value(&ir).expect("fork ir → json")
+}
+
+/// Recursively collect every object that carries a `vm-ops` array and
+/// matches the given `(field, operation)`.
+fn find_vm_ops<'a>(node: &'a Value, field: &str, operation: &str, out: &mut Vec<&'a Value>) {
+    match node {
+        Value::Object(map) => {
+            let is_match = map.get("vm-ops").is_some()
+                && map.get("field").and_then(Value::as_str) == Some(field)
+                && map.get("operation").and_then(Value::as_str) == Some(operation);
+            if is_match {
+                out.push(&map["vm-ops"]);
+            }
+            for v in map.values() {
+                find_vm_ops(v, field, operation, out);
+            }
+        }
+        Value::Array(items) => {
+            for v in items {
+                find_vm_ops(v, field, operation, out);
+            }
+        }
+        _ => {}
+    }
+}
+
+#[test]
+fn descriptor_table_matches_fork() {
+    let source = std::fs::read_to_string(fixture_dir().join("contract/index.js")).unwrap();
+    let allocator = Allocator::default();
+    let module = lift_module(&allocator, &source);
+
+    let lifted = serde_json::to_value(module.descriptors.table()).unwrap();
+    let fork = fork_ir_json();
+
+    assert_eq!(
+        lifted, fork["descriptors"],
+        "lifted descriptor table diverges from the fork's"
+    );
+}
+
+#[test]
+fn owner_read_op_array_matches_fork() {
+    let source = std::fs::read_to_string(fixture_dir().join("contract/index.js")).unwrap();
+    let allocator = Allocator::default();
+    let module = lift_module(&allocator, &source);
+
+    let class = moonproof_compact_lift::circuit::find_contract_class(&module.program)
+        .expect("Contract class");
+    let owner = moonproof_compact_lift::circuit::find_method(class, "_owner_0")
+        .expect("_owner_0 method");
+    let op_arrays =
+        moonproof_compact_lift::circuit::method_op_arrays(owner, &module.descriptors)
+            .expect("lift owner op-arrays");
+    assert_eq!(op_arrays.len(), 1, "owner reads the ledger exactly once");
+    let lifted = serde_json::to_value(&op_arrays[0]).unwrap();
+
+    let fork = fork_ir_json();
+    let mut hits = Vec::new();
+    find_vm_ops(&fork, "_owner", "read", &mut hits);
+    assert!(!hits.is_empty(), "fork IR has a Cell read on _owner");
+    // All `_owner` reads share the same recipe; compare against the first.
+    assert_eq!(
+        &lifted, hits[0],
+        "lifted owner read op-array diverges from the fork's vm-ops"
+    );
+}
+
+#[test]
+fn contract_info_sections_match_fork() {
+    let ci = moonproof_compact_lift::contract_info::ContractInfo::load(
+        &fixture_dir().join("compiler/contract-info.json"),
+    )
+    .expect("load contract-info.json");
+    let fork = fork_ir_json();
+
+    assert_eq!(ci.compiler_version, fork["compiler-version"].as_str().unwrap());
+    assert_eq!(ci.language_version, fork["language-version"].as_str().unwrap());
+    assert_eq!(ci.runtime_version, fork["runtime-version"].as_str().unwrap());
+
+    let ledger = serde_json::to_value(&ci.ledger).unwrap();
+    assert_eq!(ledger, fork["ledger"], "lifted ledger diverges from fork");
+
+    let witnesses = serde_json::to_value(ci.witnesses()).unwrap();
+    assert_eq!(witnesses, fork["witnesses"], "lifted witnesses diverge from fork");
+}
+
+#[test]
+fn circuit_body_is_paused_matches_fork() {
+    let source = std::fs::read_to_string(fixture_dir().join("contract/index.js")).unwrap();
+    let allocator = Allocator::default();
+    let module = lift_module(&allocator, &source);
+    let ci = moonproof_compact_lift::contract_info::ContractInfo::load(
+        &fixture_dir().join("compiler/contract-info.json"),
+    )
+    .unwrap();
+    let ctx = moonproof_compact_lift::lift_ctx::LiftCtx::new(&module.descriptors, &ci.ledger);
+
+    let class = moonproof_compact_lift::circuit::find_contract_class(&module.program).unwrap();
+    let func = moonproof_compact_lift::circuit::find_method(class, "_isPaused_0").unwrap();
+    let body = func.body.as_ref().unwrap();
+    let lifted = serde_json::to_value(
+        moonproof_compact_lift::stmt::lift_body(body, &ctx).expect("lift _isPaused_0 body"),
+    )
+    .unwrap();
+
+    // Fork: the internal `isPaused` read circuit (exported=false) whose
+    // body is the Cell read on _isPaused.
+    let fork = fork_ir_json();
+    let fork_body = fork["circuits"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["name"] == "isPaused" && c["exported"] == false)
+        .map(|c| &c["body"])
+        .expect("fork internal isPaused circuit");
+
+    assert_eq!(&lifted, fork_body, "lifted _isPaused_0 body diverges from fork");
+}
+
+/// Project away fork-internal metadata that the executor never reads, so
+/// two IRs can be compared for execution-equivalence: `function-uniq`
+/// disambiguators and the adt-op inspection fields (`arguments`,
+/// `field`, `field-path`, `op-class*`). `vm-ops`, `result-type`, `adt`,
+/// `operation`, and all control flow are preserved.
+fn project(v: &mut Value) {
+    match v {
+        Value::Object(map) => {
+            map.remove("function-uniq");
+            let expr = map.get("expr").and_then(Value::as_str).map(str::to_owned);
+            let stmt = map.get("stmt").and_then(Value::as_str).map(str::to_owned);
+            if expr.as_deref() == Some("adt-op") {
+                for k in [
+                    "arguments",
+                    "field",
+                    "field-path",
+                    "op-class",
+                    "op-class-coin-index",
+                    "op-class-recipient-index",
+                ] {
+                    map.remove(k);
+                }
+            }
+            // Best-effort fields pending the type-inference pass — not
+            // execution-critical (executor resolves elt-ref by name,
+            // binds const by value, compares eq by value).
+            match expr.as_deref() {
+                Some("elt-ref") => {
+                    map.remove("index");
+                }
+                Some("eq" | "neq" | "new") => {
+                    map.remove("type");
+                }
+                Some("cast-from-bytes") => {
+                    map.remove("to");
+                }
+                _ => {}
+            }
+            if stmt.as_deref() == Some("const") {
+                if let Some(Value::Object(b)) = map.get_mut("binding") {
+                    b.remove("type");
+                }
+            }
+            for val in map.values_mut() {
+                project(val);
+            }
+        }
+        Value::Array(items) => items.iter_mut().for_each(project),
+        _ => {}
+    }
+}
+
+/// Canonicalize `{expr:"var", name}` references to first-occurrence order
+/// (`v0`, `v1`, …) so the two backends' differing temp names
+/// (`tmp_0` ⇄ `tmp@284`) compare equal. Mutates in place over a stable
+/// pre-order walk.
+fn normalize_vars(v: &mut Value) {
+    fn rename(o: &mut serde_json::Map<String, Value>, map: &mut std::collections::HashMap<String, String>) {
+        if let Some(Value::String(name)) = o.get("name") {
+            let n = map.len();
+            let canon = map.entry(name.clone()).or_insert_with(|| format!("v{n}")).clone();
+            o.insert("name".into(), Value::String(canon));
+        }
+    }
+    fn walk(v: &mut Value, map: &mut std::collections::HashMap<String, String>) {
+        match v {
+            Value::Object(o) => {
+                let expr = o.get("expr").and_then(Value::as_str).map(str::to_owned);
+                let stmt = o.get("stmt").and_then(Value::as_str).map(str::to_owned);
+                // Declaration sites first (pre-order ⇒ before uses).
+                if stmt.as_deref() == Some("const") {
+                    if let Some(Value::Object(b)) = o.get_mut("binding") {
+                        rename(b, map);
+                    }
+                }
+                if stmt.as_deref() == Some("const-destructure") {
+                    if let Some(Value::Array(bs)) = o.get_mut("bindings") {
+                        for b in bs {
+                            if let Value::Object(b) = b {
+                                rename(b, map);
+                            }
+                        }
+                    }
+                }
+                // Use sites: `var` reads and `assign` writes both refer to
+                // an existing binding by `name`.
+                if expr.as_deref() == Some("var") || expr.as_deref() == Some("assign") {
+                    rename(o, map);
+                }
+                for val in o.values_mut() {
+                    walk(val, map);
+                }
+            }
+            Value::Array(items) => items.iter_mut().for_each(|i| walk(i, map)),
+            _ => {}
+        }
+    }
+    walk(v, &mut std::collections::HashMap::new());
+}
+
+#[test]
+fn circuit_body_pause_matches_fork_projection() {
+    let source = std::fs::read_to_string(fixture_dir().join("contract/index.js")).unwrap();
+    let allocator = Allocator::default();
+    let module = lift_module(&allocator, &source);
+    let ci = moonproof_compact_lift::contract_info::ContractInfo::load(
+        &fixture_dir().join("compiler/contract-info.json"),
+    )
+    .unwrap();
+    let ctx = moonproof_compact_lift::lift_ctx::LiftCtx::new(&module.descriptors, &ci.ledger);
+
+    let class = moonproof_compact_lift::circuit::find_contract_class(&module.program).unwrap();
+    // `__pause_0` is the internal `_pause` circuit (assertNotPaused +
+    // the Cell write); `_pause_0` is the exported `pause` wrapper.
+    let func = moonproof_compact_lift::circuit::find_method(class, "__pause_0").unwrap();
+    let body = func.body.as_ref().unwrap();
+    let mut lifted = serde_json::to_value(
+        moonproof_compact_lift::stmt::lift_body(body, &ctx).expect("lift __pause_0 body"),
+    )
+    .unwrap();
+    project(&mut lifted);
+
+    let fork = fork_ir_json();
+    let mut fork_body = fork["circuits"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["name"] == "_pause" && c["exported"] == false)
+        .map(|c| c["body"].clone())
+        .expect("fork _pause circuit");
+    project(&mut fork_body);
+
+    assert_eq!(lifted, fork_body, "lifted _pause body (projected) diverges from fork");
+}
+
+fn source_name(method: &str) -> &str {
+    let s = method.strip_prefix('_').unwrap_or(method);
+    match s.rsplit_once('_') {
+        Some((h, suf)) if !suf.is_empty() && suf.bytes().all(|b| b.is_ascii_digit()) => h,
+        _ => s,
+    }
+}
+
+#[test]
+fn discover_unhandled_circuit_body_forms() {
+    use oxc_ast::ast::ClassElement;
+    let _ = |e: &ClassElement| matches!(e, ClassElement::MethodDefinition(_));
+    let source = std::fs::read_to_string(fixture_dir().join("contract/index.js")).unwrap();
+    let allocator = Allocator::default();
+    let module = lift_module(&allocator, &source);
+    let ci = moonproof_compact_lift::contract_info::ContractInfo::load(
+        &fixture_dir().join("compiler/contract-info.json"),
+    )
+    .unwrap();
+    let class = moonproof_compact_lift::circuit::find_contract_class(&module.program).unwrap();
+    let folders = moonproof_compact_lift::circuit::folder_lengths(class);
+    let ctx = moonproof_compact_lift::lift_ctx::LiftCtx::new(&module.descriptors, &ci.ledger)
+        .with_folders(folders);
+
+    // Witness + native wrapper methods are glue, not circuits.
+    let witness_names: std::collections::HashSet<&str> =
+        ci.witnesses.iter().map(|w| w.name.as_str()).collect();
+    let natives: std::collections::HashSet<&str> = [
+        "transientHash",
+        "persistentHash",
+        "degradeToTransient",
+        "ownPublicKey",
+        // compactc-generated JS helpers (not Compact circuits): `==`/`!=`
+        // on composite types → `_equal_N`; map → `_mapper_N`; fold →
+        // `_folder_N`.
+        "equal",
+        "mapper",
+        "folder",
+    ]
+    .into_iter()
+    .collect();
+
+    let mut ok = 0usize;
+    let mut fails: Vec<(String, String)> = Vec::new();
+    for el in &class.body.body {
+        let ClassElement::MethodDefinition(m) = el else { continue };
+        let Some(name) = moonproof_compact_lift::ast_util::key_name(&m.key) else { continue };
+        if name == "constructor" || name == "initialState" {
+            continue;
+        }
+        let src = source_name(name);
+        if witness_names.contains(src) || natives.contains(src) {
+            continue;
+        }
+        let Some(body) = m.value.body.as_ref() else { continue };
+        match moonproof_compact_lift::stmt::lift_body(body, &ctx) {
+            Ok(_) => ok += 1,
+            Err(e) => fails.push((name.to_owned(), format!("{e}"))),
+        }
+    }
+    eprintln!("CIRCUITS lifted OK: {ok}, failed: {}", fails.len());
+    for (n, e) in &fails {
+        let short: String = e.chars().take(140).collect();
+        eprintln!("  FAIL {n}: {short}");
+    }
+}
+
+#[test]
+fn all_circuit_bodies_match_fork_projection() {
+    use oxc_ast::ast::ClassElement;
+    let source = std::fs::read_to_string(fixture_dir().join("contract/index.js")).unwrap();
+    let allocator = Allocator::default();
+    let module = lift_module(&allocator, &source);
+    let ci = moonproof_compact_lift::contract_info::ContractInfo::load(
+        &fixture_dir().join("compiler/contract-info.json"),
+    )
+    .unwrap();
+    let class = moonproof_compact_lift::circuit::find_contract_class(&module.program).unwrap();
+    let folders = moonproof_compact_lift::circuit::folder_lengths(class);
+    let ctx = moonproof_compact_lift::lift_ctx::LiftCtx::new(&module.descriptors, &ci.ledger)
+        .with_folders(folders);
+
+    let skip: std::collections::HashSet<&str> = ci
+        .witnesses
+        .iter()
+        .map(|w| w.name.as_str())
+        .chain(["transientHash", "persistentHash", "degradeToTransient", "ownPublicKey",
+                "equal", "mapper", "folder",
+                // fold-using circuit: fold/map lowering pending.
+                "merkleTreePathRoot"])
+        .collect();
+
+    let fork = fork_ir_json();
+    let fork_circuits = fork["circuits"].as_array().unwrap();
+
+    let mut matched = 0usize;
+    let mut mismatched: Vec<String> = Vec::new();
+    let mut total = 0usize;
+    for el in &class.body.body {
+        let ClassElement::MethodDefinition(m) = el else { continue };
+        let Some(name) = moonproof_compact_lift::ast_util::key_name(&m.key) else { continue };
+        if name == "constructor" || name == "initialState" { continue; }
+        let internal = source_name(name);
+        if skip.contains(internal) { continue; }
+        let Some(body) = m.value.body.as_ref() else { continue };
+        let lifted_stmt = match moonproof_compact_lift::stmt::lift_body(body, &ctx) {
+            Ok(s) => s,
+            Err(_) => continue, // counted by the discovery test
+        };
+        total += 1;
+        let mut lifted = serde_json::to_value(&lifted_stmt).unwrap();
+        project(&mut lifted);
+        normalize_vars(&mut lifted);
+
+        // Match against any fork circuit whose internal-name equals this
+        // method's source name (handles monomorphized duplicates).
+        let hit = fork_circuits.iter().any(|c| {
+            if c["internal-name"].as_str() != Some(internal) { return false; }
+            let mut fb = c["body"].clone();
+            project(&mut fb);
+            normalize_vars(&mut fb);
+            fb == lifted
+        });
+        if hit { matched += 1; } else { mismatched.push(internal.to_owned()); }
+    }
+    eprintln!("circuit bodies matched: {matched}/{total}; mismatched: {mismatched:?}");
+    // Ratchet: remaining mismatches differ only in type-erased fields
+    // (binding/struct/eq types, `default<T>` recognition) that the
+    // type-inference pass will fill. Floor rises as that lands; this
+    // catches structural regressions meanwhile.
+    assert!(
+        matched >= 22,
+        "circuit-body match regressed below 22/{total}: matched {matched}, mismatched {mismatched:?}"
+    );
+}
+
+/// Like `project` but keeps the now-inferred type fields (binding/struct/
+/// eq types, `default`, elt-ref index); strips only what the lifter does
+/// not reconstruct exactly: `function-uniq` and adt-op operand metadata.
+fn typed_project(v: &mut Value) {
+    match v {
+        Value::Object(map) => {
+            map.remove("function-uniq");
+            if map.get("expr") == Some(&Value::String("adt-op".into())) {
+                for k in ["arguments", "op-class", "op-class-coin-index", "op-class-recipient-index"] {
+                    map.remove(k);
+                }
+            }
+            for val in map.values_mut() { typed_project(val); }
+        }
+        Value::Array(items) => items.iter_mut().for_each(typed_project),
+        _ => {}
+    }
+}
+
+
+/// Flatten nested `seq` statements (`seq[a, seq[b,c]]` → `seq[a,b,c]`).
+/// The compiler nests sequences around `const` scopes; nesting is
+/// execution-irrelevant (items run in the same order), so the gate
+/// normalizes it away.
+fn flatten_seq(v: &mut Value) {
+    if let Value::Object(map) = v {
+        for val in map.values_mut() { flatten_seq(val); }
+        if map.get("stmt") == Some(&Value::String("seq".into())) {
+            if let Some(Value::Array(items)) = map.get("items") {
+                let mut out = Vec::new();
+                for it in items {
+                    if it.get("stmt") == Some(&Value::String("seq".into())) {
+                        if let Some(Value::Array(inner)) = it.get("items") {
+                            out.extend(inner.iter().cloned());
+                            continue;
+                        }
+                    }
+                    out.push(it.clone());
+                }
+                map.insert("items".into(), Value::Array(out));
+            }
+        }
+    } else if let Value::Array(a) = v {
+        a.iter_mut().for_each(flatten_seq);
+    }
+}
+
+#[test]
+fn exported_circuit_bodies_typed_match_fork() {
+    let source = std::fs::read_to_string(fixture_dir().join("contract/index.js")).unwrap();
+    let allocator = Allocator::default();
+    let module = lift_module(&allocator, &source);
+    let ci = moonproof_compact_lift::contract_info::ContractInfo::load(
+        &fixture_dir().join("compiler/contract-info.json"),
+    ).unwrap();
+    let ctx = moonproof_compact_lift::lift_ctx::LiftCtx::new(&module.descriptors, &ci.ledger);
+    let sigs = moonproof_compact_lift::infer::Sigs::from_contract_info(&ci);
+    let class = moonproof_compact_lift::circuit::find_contract_class(&module.program).unwrap();
+
+    let fork = fork_ir_json();
+    let fork_circuits = fork["circuits"].as_array().unwrap();
+
+    let mut matched = 0usize; let mut total = 0usize; let mut miss: Vec<String> = Vec::new();
+    for c in &ci.circuits {
+        let method = format!("_{}_0", c.name);
+        let Some(func) = moonproof_compact_lift::circuit::find_method(class, &method) else { continue };
+        let Some(body) = func.body.as_ref() else { continue };
+        let Ok(lifted_stmt) = moonproof_compact_lift::stmt::lift_body(body, &ctx) else { continue };
+        let args: Vec<(String, _)> = c.arguments.iter().map(|a| (format!("{}_0", a.name), a.arg_type.clone())).collect();
+        let typed = moonproof_compact_lift::infer::infer_body(lifted_stmt, &c.result_type, &args, &sigs);
+        total += 1;
+        let mut lifted = serde_json::to_value(&typed).unwrap();
+        typed_project(&mut lifted); flatten_seq(&mut lifted); normalize_vars(&mut lifted);
+        let hit = fork_circuits.iter().any(|fc| {
+            if fc["name"].as_str() != Some(c.name.as_str()) || fc["exported"] != true { return false; }
+            let mut fb = fc["body"].clone();
+            typed_project(&mut fb); flatten_seq(&mut fb); normalize_vars(&mut fb);
+            fb == lifted
+        });
+        if hit { matched += 1; } else { miss.push(c.name.clone()); }
+    }
+    eprintln!("EXPORTED typed-match: {matched}/{total}; miss: {miss:?}");
+    // Ratchet: rises as the type-coercion long tail (comparison bits,
+    // safe-cast widening, seq const-scope nesting) is closed.
+    assert!(matched >= 6, "exported typed-match regressed below 6/{total}: {miss:?}");
+}
+
+
+
+
+#[test]
+fn all_circuits_fixedpoint_typed_match_fork() {
+    use oxc_ast::ast::ClassElement;
+    let source = std::fs::read_to_string(fixture_dir().join("contract/index.js")).unwrap();
+    let allocator = Allocator::default();
+    let module = lift_module(&allocator, &source);
+    let ci = moonproof_compact_lift::contract_info::ContractInfo::load(
+        &fixture_dir().join("compiler/contract-info.json"),
+    ).unwrap();
+    let class = moonproof_compact_lift::circuit::find_contract_class(&module.program).unwrap();
+    let folders = moonproof_compact_lift::circuit::folder_lengths(class);
+    let ctx = moonproof_compact_lift::lift_ctx::LiftCtx::new(&module.descriptors, &ci.ledger)
+        .with_folders(folders);
+
+    let skip: std::collections::HashSet<&str> = ci.witnesses.iter().map(|w| w.name.as_str())
+        .chain(["transientHash","persistentHash","degradeToTransient","ownPublicKey","equal","mapper","folder"])
+        .collect();
+    let exported: std::collections::HashMap<&str, &_> =
+        ci.circuits.iter().map(|c| (c.name.as_str(), c)).collect();
+
+    // Build circuit defs (classified) + lift bodies.
+    let mut defs = Vec::new();
+    for el in &class.body.body {
+        let ClassElement::MethodDefinition(m) = el else { continue };
+        let Some(name) = moonproof_compact_lift::ast_util::key_name(&m.key) else { continue };
+        if name == "constructor" || name == "initialState" { continue; }
+        let internal = source_name(name);
+        if skip.contains(internal) { continue; }
+        let Some(body) = m.value.body.as_ref() else { continue };
+        let Ok(stmt) = moonproof_compact_lift::stmt::lift_body(body, &ctx) else { continue };
+        let params = moonproof_compact_lift::circuit::circuit_params(&m.value);
+        let known = exported.get(internal).map(|c| moonproof_compact_lift::infer::Sig {
+            args: c.arguments.iter().map(|a| a.arg_type.clone()).collect(),
+            result: c.result_type.clone(),
+        });
+        defs.push(moonproof_compact_lift::infer::CircuitDef {
+            name: internal.to_owned(), params, body: stmt, known,
+        });
+    }
+
+    let sigs = moonproof_compact_lift::infer::infer_signatures(
+        &defs,
+        moonproof_compact_lift::infer::Sigs::from_contract_info(&ci)
+            .with_struct_natives(&module.descriptors),
+    );
+
+    let fork = fork_ir_json();
+    let fork_circuits = fork["circuits"].as_array().unwrap();
+    let mut matched = 0usize; let mut miss: Vec<String> = Vec::new();
+    let total = defs.len();
+    for d in &defs {
+        let args: Vec<(String,_)> = {
+            let s = sigs.0.get(&d.name);
+            d.params.iter().enumerate().map(|(i,p)| {
+                let t = s.and_then(|s| s.args.get(i)).cloned()
+                    .unwrap_or(moonproof_runtime_ir::TypeDescriptor::Unknown);
+                (p.clone(), t)
+            }).collect()
+        };
+        let result = sigs.0.get(&d.name).map(|s| s.result.clone())
+            .unwrap_or(moonproof_runtime_ir::TypeDescriptor::Unknown);
+        let typed = moonproof_compact_lift::infer::infer_body(d.body.clone(), &result, &args, &sigs);
+        let mut l = serde_json::to_value(&typed).unwrap();
+        typed_project(&mut l); flatten_seq(&mut l); normalize_vars(&mut l);
+        let hit = fork_circuits.iter().any(|fc| {
+            if fc["internal-name"].as_str() != Some(d.name.as_str()) { return false; }
+            let mut fb = fc["body"].clone();
+            typed_project(&mut fb); flatten_seq(&mut fb); normalize_vars(&mut fb);
+            fb == l
+        });
+        if hit { matched += 1; } else { miss.push(d.name.clone()); }
+    }
+    eprintln!("FIXEDPOINT typed-match: {matched}/{total}; miss: {miss:?}");
+    assert_eq!(matched, total, "circuit bodies diverge from fork (typed): {miss:?}");
+}
+
+
+#[test]
+fn full_assembly_produces_complete_ir() {
+    let ir = moonproof_compact_lift::lift_index_js(&fixture_dir()).expect("lift_index_js");
+    let lifted = serde_json::to_value(&ir).unwrap();
+    let fork = fork_ir_json();
+
+    // Sections that lift byte-exact.
+    for k in ["schema-version", "compiler-version", "language-version", "runtime-version", "ledger", "witnesses", "descriptors"] {
+        assert_eq!(lifted[k], fork[k], "section `{k}` diverges");
+    }
+    // Natives reconstructed (6 in predicate_registry).
+    assert_eq!(ir.natives.len(), fork["natives"].as_array().unwrap().len(), "native count");
+    // Circuit count matches the fork (35).
+    assert_eq!(ir.circuits.len(), fork["circuits"].as_array().unwrap().len(), "circuit count");
+    // Round-trips through CBOR back into a typed RuntimeIr.
+    let mut buf = Vec::new();
+    ciborium::ser::into_writer(&ir, &mut buf).unwrap();
+    let _back = moonproof_runtime_ir::from_cbor_slice(&buf).expect("cbor round-trip");
+}
+
+
+#[test]
+fn full_assembly_all_circuit_bodies_match_fork() {
+    let ir = moonproof_compact_lift::lift_index_js(&fixture_dir()).expect("lift");
+    let fork = fork_ir_json();
+    let fork_circuits = fork["circuits"].as_array().unwrap();
+
+    // Every assembled circuit body must match SOME fork circuit of the
+    // same internal-name + exported flag (typed; uniq/seq normalized).
+    let mut miss = Vec::new();
+    for c in &ir.circuits {
+        let mut mine = serde_json::to_value(&c.body).unwrap();
+        typed_project(&mut mine); flatten_seq(&mut mine); normalize_vars(&mut mine);
+        let hit = fork_circuits.iter().any(|fc| {
+            if fc["internal-name"].as_str() != Some(c.internal_name.as_str()) { return false; }
+            if fc["exported"].as_bool() != Some(c.exported) { return false; }
+            let mut fb = fc["body"].clone();
+            typed_project(&mut fb); flatten_seq(&mut fb); normalize_vars(&mut fb);
+            fb == mine
+        });
+        if !hit { miss.push(format!("{}(exp={})", c.internal_name, c.exported)); }
+    }
+    assert!(miss.is_empty(), "assembled circuit bodies diverge: {miss:?}");
+}
+
+
+#[test]
+fn full_assembly_constructor_matches_fork() {
+    let ir = moonproof_compact_lift::lift_index_js(&fixture_dir()).expect("lift");
+    let fork = fork_ir_json();
+    let mut mine = serde_json::to_value(&ir.constructor).unwrap();
+    let mut fk = fork["constructor"].clone();
+    // Normalize: drop function-uniq + adt-op operand metadata, flatten
+    // seq, canonicalize var names — the same execution-equivalence lens.
+    typed_project(&mut mine); flatten_seq(&mut mine); normalize_vars(&mut mine);
+    typed_project(&mut fk); flatten_seq(&mut fk); normalize_vars(&mut fk);
+    assert_eq!(mine["register-operations"], fk["register-operations"], "register-operations");
+    assert_eq!(mine["initial-state"], fk["initial-state"], "initial-state");
+    assert_eq!(mine["arguments"], fk["arguments"], "arguments");
+    assert_eq!(mine["init-ops"], fk["init-ops"], "init-ops");
+    assert_eq!(mine["body"], fk["body"], "body");
+}
+
+/// Normalize an IR fragment to the execution-equivalence lens the
+/// whole-contract gate compares under: drop fork-internal `function-uniq`
+/// + adt-op operand metadata, flatten `seq` nesting, canonicalize var
+/// names. Both accepted divergences (gensym uniq, seq const-scope
+/// nesting) are normalized away; everything else must match exactly.
+fn norm(v: &mut Value) {
+    typed_project(v);
+    flatten_seq(v);
+    normalize_vars(v);
+}
+
+/// Every fixture under `test-fixtures/contracts` that carries both the
+/// stock `contract/index.js` and the fork's `runtime-ir.cbor`.
+fn differential_fixtures() -> Vec<PathBuf> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../test-fixtures/contracts");
+    let mut dirs: Vec<PathBuf> = std::fs::read_dir(&root)
+        .expect("read contracts dir")
+        .filter_map(|e| e.ok().map(|e| e.path()))
+        .filter(|p| p.join("contract/index.js").is_file() && p.join("runtime-ir.cbor").is_file())
+        .collect();
+    dirs.sort();
+    dirs
+}
+
+/// Every divergence between the lifted IR and the fork cbor for a single
+/// contract, under the [`norm`] lens.
+fn contract_divergences(dir: &Path) -> Vec<String> {
+    let ir = moonproof_compact_lift::lift_index_js(dir)
+        .unwrap_or_else(|e| panic!("lift {}: {e}", dir.display()));
+    let lifted = serde_json::to_value(&ir).unwrap();
+    let fork = serde_json::to_value(
+        &moonproof_runtime_ir::from_path(dir.join("runtime-ir.cbor")).unwrap(),
+    )
+    .unwrap();
+
+    let mut miss = Vec::new();
+    for k in [
+        "schema-version", "compiler-version", "language-version", "runtime-version",
+        "ledger", "witnesses", "descriptors",
+    ] {
+        if lifted[k] != fork[k] {
+            miss.push(format!("section {k}"));
+        }
+    }
+    // Natives compare order-independently under the lens.
+    let (mut ln, mut fk_n) = (lifted["natives"].clone(), fork["natives"].clone());
+    norm(&mut ln);
+    norm(&mut fk_n);
+    if ln != fk_n {
+        miss.push("natives".to_owned());
+    }
+
+    // Each lifted circuit must match a fork circuit of the same
+    // internal-name + exported flag.
+    let fork_circuits = fork["circuits"].as_array().unwrap();
+    for c in &ir.circuits {
+        let mut mine = serde_json::to_value(&c.body).unwrap();
+        norm(&mut mine);
+        let hit = fork_circuits.iter().any(|fc| {
+            fc["internal-name"].as_str() == Some(c.internal_name.as_str())
+                && fc["exported"].as_bool() == Some(c.exported)
+                && {
+                    let mut fb = fc["body"].clone();
+                    norm(&mut fb);
+                    fb == mine
+                }
+        });
+        if !hit {
+            miss.push(format!("circuit {}(exp={})", c.internal_name, c.exported));
+        }
+    }
+    if ir.circuits.len() != fork_circuits.len() {
+        miss.push(format!("circuit count {} vs fork {}", ir.circuits.len(), fork_circuits.len()));
+    }
+
+    let (mut mc, mut fc) = (serde_json::to_value(&ir.constructor).unwrap(), fork["constructor"].clone());
+    norm(&mut mc);
+    norm(&mut fc);
+    for k in ["register-operations", "initial-state", "arguments", "init-ops", "body"] {
+        if mc[k] != fc[k] {
+            miss.push(format!("constructor.{k}"));
+        }
+    }
+    miss
+}
+
+/// CI differential gate: for every fixture carrying both the stock
+/// `index.js` and the fork's `runtime-ir.cbor`, the lifted IR must equal
+/// the fork's (sections + natives + every circuit body + constructor),
+/// modulo gensym uniq and seq const-scope nesting. Turns any future
+/// compactc emit-shape drift into a red test.
+#[test]
+fn corpus_full_ir_matches_fork() {
+    let fixtures = differential_fixtures();
+    assert!(!fixtures.is_empty(), "no differential fixtures found");
+    let mut report = String::new();
+    for dir in &fixtures {
+        let name = dir.file_name().unwrap().to_string_lossy();
+        let miss = contract_divergences(dir);
+        if !miss.is_empty() {
+            report.push_str(&format!("\n{name}: {} divergence(s)\n", miss.len()));
+            for m in &miss {
+                report.push_str(&format!("    {m}\n"));
+            }
+        }
+    }
+    assert!(report.is_empty(), "lift diverges from fork:\n{report}");
+}
+
+/// Binding-consistency gate: every `var`/`assign` reference in a lifted
+/// circuit or constructor body must resolve to either a declared argument
+/// name or a local `const` binding — never a stray JS-gensym parameter
+/// name (`X_0`). The differential gate alpha-renames before comparing, so
+/// it cannot catch an argument-name↔body-ref disagreement *within* the
+/// lifted IR; this proves the bodies are bindable, not just structurally
+/// faithful to the fork.
+#[test]
+fn corpus_bodies_are_bindable() {
+    let mut unbound: Vec<String> = Vec::new();
+    let mut check = |label: String, args: &std::collections::HashSet<String>, body: &Value| {
+        let mut locals = std::collections::HashSet::new();
+        let mut refs = Vec::new();
+        collect_binds_refs(body, &mut locals, &mut refs);
+        for r in refs {
+            if !args.contains(&r) && !locals.contains(&r) {
+                unbound.push(format!("{label}: unbound `{r}` (args={args:?})"));
+            }
+        }
+    };
+    for dir in differential_fixtures() {
+        let name = dir.file_name().unwrap().to_string_lossy().into_owned();
+        let ir = moonproof_compact_lift::lift_index_js(&dir).expect("lift");
+        let cargs = ir.constructor.arguments.iter().map(|a| a.name.clone()).collect();
+        check(
+            format!("{name}/<constructor>"),
+            &cargs,
+            &serde_json::to_value(&ir.constructor.body).unwrap(),
+        );
+        for c in &ir.circuits {
+            let args = c.arguments.iter().map(|a| a.name.clone()).collect();
+            check(format!("{name}/{}", c.internal_name), &args, &serde_json::to_value(&c.body).unwrap());
+        }
+    }
+    assert!(unbound.is_empty(), "lifted bodies have unbound parameter refs:\n  {}", unbound.join("\n  "));
+}
+
+/// Collect local `const` / `const-destructure` binding names and every
+/// `var`/`assign` reference name from a serialized body.
+fn collect_binds_refs(
+    v: &Value,
+    locals: &mut std::collections::HashSet<String>,
+    refs: &mut Vec<String>,
+) {
+    match v {
+        Value::Object(o) => {
+            if let Some(Value::String(n)) = o.get("binding").and_then(|b| b.get("name")) {
+                locals.insert(n.clone());
+            }
+            if let Some(Value::Array(bs)) = o.get("bindings") {
+                for b in bs {
+                    if let Some(Value::String(n)) = b.get("name") {
+                        locals.insert(n.clone());
+                    }
+                }
+            }
+            if matches!(o.get("expr").and_then(Value::as_str), Some("var" | "assign")) {
+                if let Some(Value::String(n)) = o.get("name") {
+                    refs.push(n.clone());
+                }
+            }
+            for x in o.values() {
+                collect_binds_refs(x, locals, refs);
+            }
+        }
+        Value::Array(a) => a.iter().for_each(|x| collect_binds_refs(x, locals, refs)),
+        _ => {}
+    }
+}
