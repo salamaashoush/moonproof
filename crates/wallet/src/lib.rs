@@ -5,7 +5,7 @@
 //! derivation, coin balancing, Zswap / unshielded / dust sub-wallets, and
 //! the orchestrating facade — without the WASM boundary.
 //!
-//! Current phase: **1/6 — foundations.** What's shipped here:
+//! Crate layout:
 //!
 //! - [`hd`] — BIP32/BIP44 derivation with Midnight's role scheme. Verified
 //!   against BIP32 Test Vector 1 for byte-for-byte interop with `@scure/bip32`.
@@ -20,14 +20,14 @@
 //! - [`types`] — value types: `TokenType`, `Amount` (i128),
 //!   `CoinRecipe` trait, `TransactionCostModel`.
 //! - [`error`] — `WalletError` enum and crate-wide `Result` alias.
-//!
-//! Forthcoming phases (not yet in this crate):
-//!
-//! 2. Shielded Zswap wallet (local state + transacting)
-//! 3. Unshielded wallet (UTXO selection + transacting)
-//! 4. Dust wallet (fee accounting + generation lifecycle)
-//! 5. `WalletFacade` orchestrator
-//! 6. Integration tests against `midnight-local-dev`
+//! - [`shielded`] / [`unshielded`] / [`dust`] — the three sub-wallet state
+//!   machines (pure `(state, input) -> state` transitions, no I/O).
+//! - [`facade`] — composite state over the three sub-wallets plus
+//!   transfer / swap / registration / submission orchestration.
+//! - [`session`] — network connect, indexer-driven sync, and submit
+//!   helpers for long-lived hosts.
+//! - [`snapshot`] — persistence envelope for capture/restore of the
+//!   facade state across process restarts.
 
 pub mod abstractions;
 pub mod address;
@@ -77,15 +77,16 @@ pub use dust::{
 };
 pub use error::{Result, WalletError};
 pub use facade::{
-    balance_dust_fee, build_combined_outputs, build_deregistration_recipe,
-    build_dust_balancing_tx, build_init_swap_recipe, build_registration_recipe,
+    balance_dust_fee, balance_unbound_transaction, build_combined_outputs,
+    build_deregistration_recipe, build_dust_balancing_tx, build_init_swap_recipe,
+    build_registration_recipe,
     build_transfer_recipe as build_facade_transfer_recipe, fetch_chain_parameters,
     finalize_recipe, finalized_tx_handles, fold_dust_events, fold_shielded_ticks,
     fold_unshielded_ticks, has_dust_balancing_intent, parse_shielded_token_label,
     parse_unshielded_token_label,
     serialize_finalized, sign_recipe, submit_finalized, ChainParameters, CombinedTokenTransfer,
     FacadeState, FacadeSyncProgress, FinalizedTransaction, FinalizedTransactionRecipe,
-    FinalizedTxHandles, RegistrationParams, ShieldedTokenTransfer,
+    FinalizedTxHandles, ProvenTransaction, RegistrationParams, ShieldedTokenTransfer,
     SignedRegistrationRecipe, SubmissionOptions, SwapInputs, SwapOptions, SwapSigningKeys,
     TransferOptions, TransferSigningKeys, UnprovenTransaction, UnprovenTransactionRecipe,
     UnshieldedTokenTransfer, UnsignedRegistrationRecipe,

@@ -27,6 +27,7 @@ use midnight_ledger::error::TransactionProvingError;
 use midnight_ledger::structure::{
     LedgerParameters, ProofMarker, Transaction, TransactionCostModel as LedgerTransactionCostModel,
 };
+use midnight_transient_crypto::commitment::PedersenRandomness;
 use midnight_onchain_runtime::cost_model::INITIAL_COST_MODEL;
 use midnight_serialize::{tagged_deserialize, tagged_serialize, Serializable};
 use midnight_storage::db::InMemoryDB;
@@ -118,6 +119,85 @@ pub async fn finalize_recipe<P: ProvingProvider>(
     })
 }
 
+/// A proven, not-yet-bound transaction — the input the wallet's
+/// `balanceTx` operates on. Matches the TS `UnboundTransaction`
+/// (`Transaction<Signature, Proof, PreBinding>`): every circuit is
+/// proven, the binding commitment is not yet sealed.
+pub type ProvenTransaction =
+    Transaction<Signature, ProofMarker, PedersenRandomness, InMemoryDB>;
+
+/// Balance a proven, unbound transaction and return the sealed,
+/// submittable [`FinalizedTransaction`].
+///
+/// This is moonproof's `WalletProvider.balanceTx` — the operation a
+/// contract layer (midnight-js-contracts, or our own runtime) calls
+/// after proving a contract deploy/call it built unbalanced: the
+/// wallet adds the dust intent that pays the transaction's fee, then
+/// seals.
+///
+/// Faithful port of the TS `balanceUnboundTransaction` +
+/// `finalizeRecipe` (UNBOUND case): build a standalone dust fee leg
+/// (unproven), prove **only that leg**, `bind`/seal the already-proven
+/// base, and merge the two sealed transactions. The base is never
+/// re-proven.
+///
+/// Returns the post-spend [`FacadeState`] (dust spends marked pending,
+/// so a later sync doesn't double-count them) alongside the finalized
+/// transaction.
+///
+/// # Scope
+/// Balances the **dust fee** only. A base carrying an unclosed
+/// **shielded** imbalance (a contract that sends/receives shielded
+/// coins) is not handled here — contract calls that move shielded
+/// value must balance their zswap offer at build time. Such a base
+/// surfaces its imbalance as a node rejection at submit, never as a
+/// silently-wrong balance.
+///
+/// # Errors
+/// - [`WalletError::InsufficientFunds`] if dust can't cover the fee.
+/// - proving / merge / seal errors.
+pub async fn balance_unbound_transaction<P: ProvingProvider>(
+    facade: crate::facade::FacadeState,
+    base: ProvenTransaction,
+    dust_sk: &midnight_ledger::dust::DustSecretKey,
+    current_time: midnight_base_crypto::time::Timestamp,
+    ttl: midnight_base_crypto::time::Timestamp,
+    network_id: &str,
+    prover: P,
+) -> Result<(crate::facade::FacadeState, FinalizedTransaction)> {
+    use crate::facade::transfer::{build_dust_balancing_tx, UnprovenTransactionRecipe};
+
+    let mut rng = OsRng;
+    let (dust_after, leg_opt) = build_dust_balancing_tx(
+        &mut rng,
+        facade.dust.clone(),
+        dust_sk,
+        &base,
+        current_time,
+        ttl,
+        network_id,
+    )?;
+
+    // Bind/seal the already-proven base. `.seal` consumes the base.
+    let sealed_base = base.seal(OsRng);
+
+    let finalized = match leg_opt {
+        Some(leg) => {
+            let leg_recipe = UnprovenTransactionRecipe { transaction: leg };
+            let leg_final = finalize_recipe(&leg_recipe, prover).await?;
+            sealed_base.merge(&leg_final.transaction).map_err(|e| {
+                WalletError::Serialization(format!("balance_unbound_transaction merge: {e:?}"))
+            })?
+        }
+        // Fee already zero / no dust needed — the sealed base is
+        // already submittable.
+        None => sealed_base,
+    };
+
+    let post = facade.with_dust(dust_after);
+    Ok((post, finalized))
+}
+
 /// Indexer-resolvable handles for a submitted transaction: the ledger
 /// transaction hash plus its identifiers, all hex-encoded.
 ///
@@ -176,7 +256,7 @@ pub fn serialize_finalized(recipe: &FinalizedTransactionRecipe) -> Result<Vec<u8
 ///
 /// # Errors
 ///
-/// - [`WalletError::Serialization`] wrapping any
+/// - [`WalletError::Submission`] wrapping any
 ///   [`moonproof_node_client::NodeClientError`] from the submission.
 pub async fn submit_finalized<C: NodeClient>(
     client: &C,
@@ -186,7 +266,7 @@ pub async fn submit_finalized<C: NodeClient>(
     client
         .send_and_wait_for(bytes, options.stage)
         .await
-        .map_err(|e| WalletError::Serialization(format_node_error_chain("submit_finalized", &e)))
+        .map_err(|e| WalletError::Submission(format_node_error_chain("submit_finalized", &e)))
 }
 
 /// Render a [`moonproof_node_client::NodeClientError`] including its

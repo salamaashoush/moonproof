@@ -130,8 +130,12 @@ fn collect_owned_outputs(
             continue;
         }
         // `output_no` is a u32 on the ledger side; `outputs` is bounded by
-        // the serialized Array length (u32), so the cast is safe.
-        let output_no = u32::try_from(idx).expect("output index fits in u32 by ledger invariant");
+        // the serialized Array length (u32). Skip defensively rather than
+        // panic on externally-decoded data.
+        let Ok(output_no) = u32::try_from(idx) else {
+            tracing::warn!(idx, "skipping transaction output with index beyond u32");
+            continue;
+        };
         let token_type = token_type_from_ledger(&output.type_);
         if let Some(wanted) = token_type_filter {
             if token_type != *wanted {

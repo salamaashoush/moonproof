@@ -83,6 +83,16 @@ pub struct WalletSnapshot {
     pub format_version: u32,
     pub network_id: NetworkId,
     pub protocol_version: ProtocolVersion,
+    /// Identity of the chain instance this snapshot was synced
+    /// against — the node's genesis block hash. A snapshot whose
+    /// `chain_id` differs from the connected node's genesis hash is
+    /// stale by definition (chain reset, or a different chain behind
+    /// the same network name) and must be discarded, never resumed:
+    /// applied indexes from one chain instance silently corrupt
+    /// state on another. `None` on snapshots written before this
+    /// field existed or by hosts without node access.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chain_id: Option<String>,
     pub shielded: ShieldedSnapshot,
     pub unshielded: UnshieldedSnapshot,
     pub dust: DustSnapshot,
@@ -120,6 +130,14 @@ pub struct DustSnapshot {
 }
 
 impl WalletSnapshot {
+    /// Like [`WalletSnapshot::capture`] but stamps the chain identity
+    /// (node genesis hash) so restore-time mismatch detection works.
+    pub fn capture_for_chain(state: &FacadeState, chain_id: Option<String>) -> Result<Self> {
+        let mut snap = Self::capture(state)?;
+        snap.chain_id = chain_id;
+        Ok(snap)
+    }
+
     /// Take a snapshot of `state`. Allocates one fresh `Vec<u8>` per
     /// tagged-serialized inner blob; each is hex-encoded into the
     /// returned struct.
@@ -128,6 +146,7 @@ impl WalletSnapshot {
             format_version: SNAPSHOT_FORMAT_VERSION,
             network_id: state.network_id().clone(),
             protocol_version: state.protocol_version(),
+            chain_id: None,
             shielded: ShieldedSnapshot::capture(&state.shielded)?,
             unshielded: UnshieldedSnapshot::capture(&state.unshielded, state.unshielded_progress()),
             dust: DustSnapshot::capture(&state.dust)?,
@@ -159,6 +178,7 @@ impl WalletSnapshot {
             format_version: _,
             network_id,
             protocol_version,
+            chain_id: _,
             shielded,
             unshielded,
             dust,

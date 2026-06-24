@@ -73,13 +73,9 @@ impl CoinRecipe for UnshieldedUtxo {
         &self.token_type
     }
 
-    /// The balancer works in signed `i128`. UTXO values are `u128` on chain,
-    /// so we truncate into `i128` — in practice no Midnight value approaches
-    /// `i128::MAX` (supply is vastly smaller), but we clamp rather than panic
-    /// to be defensive.
     #[inline]
     fn value(&self) -> Amount {
-        Amount::try_from(self.value).unwrap_or(Amount::MAX)
+        Amount::from(self.value)
     }
 }
 

@@ -19,23 +19,18 @@ use crate::{SubmissionOptions, TokenType, UnprovenTransactionRecipe, WalletError
 
 /// Where to compute the ZK proof for a wallet-built transaction.
 /// Mirrors the proof-server picker in the Flutter app's Settings.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub enum ProvingBackend {
     /// In-process `ProverEngine` — moonproof's differentiator. SRS
-    /// + key files cached at the platform default data dir; no
+    /// and key files cached at the platform default data dir; no
     /// proof-server required.
+    #[default]
     InProcess,
     /// HTTP proof-server. Use the LOCAL preset URL
     /// (`http://127.0.0.1:6300` for the dev-loop harness),
     /// REMOTE preset URL (network's published proof-server), or
     /// any custom URL.
     HttpServer { base_url: String },
-}
-
-impl Default for ProvingBackend {
-    fn default() -> Self {
-        Self::InProcess
-    }
 }
 
 impl ProvingBackend {
@@ -178,7 +173,138 @@ pub async fn submit_signed_recipe_with_backend(
 }
 
 fn translate_submission_error(err: WalletError, network: &str) -> anyhow::Error {
-    anyhow!("submission to {network} failed: {err}")
+    let rendered = err.to_string();
+    match extract_custom_error_code(&rendered).and_then(describe_node_error_code) {
+        Some(name) => anyhow!("submission to {network} failed: {rendered} [{name}]"),
+        None => anyhow!("submission to {network} failed: {rendered}"),
+    }
+}
+
+/// Pull the numeric code out of the node's `custom error: N`
+/// rejection string.
+fn extract_custom_error_code(s: &str) -> Option<u16> {
+    let idx = s.find("custom error:")?;
+    s[idx + "custom error:".len()..]
+        .trim_start()
+        .split(|c: char| !c.is_ascii_digit())
+        .next()?
+        .parse()
+        .ok()
+}
+
+/// Human name for the midnight-node ledger error codes embedded in
+/// `Invalid transaction with custom error: N` rejections. Source:
+/// midnight-node `ledger/src/versions/common/types.rs`.
+#[must_use]
+pub fn describe_node_error_code(code: u16) -> Option<&'static str> {
+    Some(match code {
+        100 => "EffectsMismatch",
+        101 => "ContractAlreadyDeployed",
+        102 => "ContractNotPresent",
+        103 => "Zswap::Unknown",
+        104 => "Transcript",
+        105 => "InsufficientClaimable",
+        106 => "VerifierKeyNotFound",
+        107 => "VerifierKeyAlreadyPresent",
+        108 => "ReplayCounterMismatch",
+        109 => "UnknownError",
+        110 => "VerifierKeyNotSet",
+        111 => "TransactionTooLarge",
+        112 => "VerifierKeyTooLarge",
+        113 => "VerifierKeyNotPresent",
+        114 => "ContractNotPresent",
+        115 => "InvalidProof",
+        116 => "BindingCommitmentOpeningInvalid",
+        117 => "NotNormalized",
+        118 => "FallibleWithoutCheckpoint",
+        119 => "ClaimReceiveFailed",
+        120 => "ClaimSpendFailed",
+        121 => "ClaimNullifierFailed",
+        122 => "ClaimCallFailed",
+        123 => "InvalidSchnorrProof",
+        124 => "UnclaimedCoinCom",
+        125 => "UnclaimedNullifier",
+        126 => "Unbalanced — transaction inputs/outputs don't balance",
+        127 => "Zswap::Unknown",
+        128 => "BuiltinDecode",
+        129 => "GuaranteedLimit",
+        130 => "MergingContracts",
+        131 => "CantMergeTypes",
+        132 => "ClaimOverflow",
+        133 => "ClaimCoinMismatch",
+        134 => "KeyNotInCommittee",
+        135 => "InvalidCommitteeSignature",
+        136 => "ThresholdMissed",
+        137 => "TooManyZswapEntries",
+        138 => "BalanceCheckOverspend — spending more than available",
+        139 => "UnknownError",
+        166 => "InvalidNetworkId",
+        167 => "IllegallyDeclaredGuaranteed",
+        169 => "InvalidDustRegistrationSignature",
+        170 => "InvalidDustSpendProof",
+        171 => "OutOfDustValidityWindow",
+        172 => "MultipleDustRegistrationsForKey",
+        173 => "InsufficientDustForRegistrationFee",
+        174 => "MalformedContractDeploy::Unknown",
+        175 => "IntentSignatureVerificationFailure",
+        176 => "IntentSignatureKeyMismatch",
+        177 => "IntentSegmentIdCollision",
+        178 => "IntentAtGuaranteedSegmentId",
+        179 => "UnsupportedProofVersion",
+        180 => "GuaranteedTranscriptVersion",
+        181 => "FallibleTranscriptVersion",
+        183 => "BalanceCheckOutOfBounds",
+        184 => "BalanceCheckConversionFailure",
+        185 => "PedersenCheckFailure",
+        189 => "InputsNotSorted",
+        190 => "OutputsNotSorted",
+        191 => "DuplicateInputs",
+        192 => "InputsSignaturesLengthMismatch",
+        194 => "BalanceCheckOutOfBounds",
+        195 => "InputNotInUtxos — spending a UTXO the chain doesn't have (stale wallet state?)",
+        196 => "DustDoubleSpend",
+        197 => "DustDeregistrationNotRegistered",
+        198 => "GenerationInfoAlreadyPresent",
+        199 => "InvariantViolation",
+        200 => "RewardTooSmall",
+        212 => "EffectsCheck::RealCallsSubsetCheckFailure",
+        213 => "EffectsCheck::AllCommitmentsSubsetCheckFailure",
+        214 => "EffectsCheck::RealUnshieldedSpendsSubsetCheckFailure",
+        215 => "EffectsCheck::ClaimedUnshieldedSpendsUniquenessFailure",
+        216 => "EffectsCheck::ClaimedCallsUniquenessFailure",
+        217 => "EffectsCheck::NullifiersNeqClaimedNullifiers",
+        218 => "EffectsCheck::CommitmentsNeqClaimedShieldedReceives",
+        219 => "SequencingCheck::CallSequencingViolation",
+        220 => "SequencingCheck::SequencingCorrelationViolation",
+        221 => "SequencingCheck::GuaranteedInFallibleContextViolation",
+        222 => "SequencingCheck::FallibleInGuaranteedContextViolation",
+        223 => "SequencingCheck::CausalityConstraintViolation",
+        224 => "SequencingCheck::CallHasEmptyTranscripts",
+        225 => "DisjointCheck::ShieldedInputsDisjointFailure",
+        226 => "DisjointCheck::ShieldedOutputsDisjointFailure",
+        227 => "DisjointCheck::UnshieldedInputsDisjointFailure",
+        228 | 242 => "IntentTtlExpired",
+        229 | 243 => "IntentTtlTooFarInFuture",
+        230 | 244 => "IntentAlreadyExists",
+        231 => "FeeCalculation::OutsideTimeToDismiss",
+        232 => "FeeCalculation::BlockLimitExceeded",
+        233 => "MalformedContractDeploy::NonZeroBalance",
+        234 => "MalformedContractDeploy::IncorrectChargedState",
+        235 => "MalformedZswap::InvalidProof",
+        236 => "MalformedZswap::ContractSentCiphertext",
+        237 => "MalformedZswap::NonDisjointCoinMerge",
+        238 => "MalformedZswap::NotNormalized",
+        239 => "Zswap::NullifierAlreadyPresent — double spend of a shielded coin",
+        240 => "Zswap::CommitmentAlreadyPresent",
+        241 => "Zswap::UnknownMerkleRoot — wallet state out of sync with chain",
+        248 => "DivideByZero",
+        249 | 250 => "MerkleTreeError",
+        168 | 182 | 186 | 187 | 188 | 193 | 205 => {
+            "retired error code — node and wallet ledger versions likely disagree, \
+             or wallet state is stale for this chain"
+        }
+        _ => return None,
+    })
 }
 
 /// Poll budget for [`wait_for_native_balance`] / [`wait_for_dust_balance`].

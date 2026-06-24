@@ -48,9 +48,9 @@ pub use registration::{
 };
 pub use state::{FacadeState, FacadeSyncProgress};
 pub use submission::{
-    fetch_chain_parameters, finalize_recipe, finalized_tx_handles, serialize_finalized,
-    submit_finalized, ChainParameters, FinalizedTransaction, FinalizedTransactionRecipe,
-    FinalizedTxHandles, SubmissionOptions,
+    balance_unbound_transaction, fetch_chain_parameters, finalize_recipe, finalized_tx_handles,
+    serialize_finalized, submit_finalized, ChainParameters, FinalizedTransaction,
+    FinalizedTransactionRecipe, FinalizedTxHandles, ProvenTransaction, SubmissionOptions,
 };
 pub use swap::{build_init_swap_recipe, SwapInputs, SwapOptions, SwapSigningKeys};
 pub use sync::{fold_dust_events, fold_shielded_ticks, fold_unshielded_ticks};

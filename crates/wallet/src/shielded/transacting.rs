@@ -113,7 +113,7 @@ impl CoinRecipe for ShieldedOutputSpec {
 
     #[inline]
     fn value(&self) -> Amount {
-        Amount::try_from(self.coin.value).unwrap_or(Amount::MAX)
+        Amount::from(self.coin.value)
     }
 }
 
@@ -145,7 +145,7 @@ impl CoinRecipe for ShieldedInputCoin {
 
     #[inline]
     fn value(&self) -> Amount {
-        Amount::try_from(self.qci.value).unwrap_or(Amount::MAX)
+        Amount::from(self.qci.value)
     }
 }
 
@@ -251,7 +251,7 @@ fn initial_imbalances(transfers: &[ShieldedTransfer]) -> Result<Imbalances> {
             ));
         }
         let token = token_type_to_wallet_string(&t.token_type);
-        let amount = Amount::try_from(t.amount).map_err(|_| WalletError::AmountOverflow)?;
+        let amount = Amount::from(t.amount);
         let cur = imb.get(&token);
         imb.set(
             token,

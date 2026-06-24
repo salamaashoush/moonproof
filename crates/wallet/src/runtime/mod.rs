@@ -37,8 +37,8 @@
 //! - The subscription drivers (`subscribe_blocks`, etc.) — those are
 //!   indexer-client concerns. Callers wire them up and feed batches
 //!   into [`apply`].
-//! - Protocol version dispatch — punted to a future
-//!   `ProtocolVersion` plumbing pass (task #10).
+//! - Protocol version dispatch — surfaced via the facade's protocol
+//!   version field; the runtime does not gate on it.
 //!
 //! ## Example
 //!

@@ -32,6 +32,7 @@ pub struct ExponentialBackoff {
     initial: Duration,
     max: Duration,
     multiplier: u32,
+    jitter: bool,
 }
 
 impl ExponentialBackoff {
@@ -43,7 +44,17 @@ impl ExponentialBackoff {
             initial: Duration::from_millis(100),
             max: Duration::from_secs(30),
             multiplier: 2,
+            jitter: false,
         }
+    }
+
+    /// Add up to +25% random jitter to every returned delay so many
+    /// clients recovering from the same outage don't reconnect in
+    /// lockstep.
+    #[must_use]
+    pub fn with_jitter(mut self) -> Self {
+        self.jitter = true;
+        self
     }
 
     #[must_use]
@@ -81,7 +92,22 @@ impl ExponentialBackoff {
             let clamped = next_nanos.min(max_nanos);
             self.current = Duration::from_nanos(u64::try_from(clamped).unwrap_or(u64::MAX));
         }
-        self.current
+        if self.jitter {
+            // Stdlib-only jitter source; cryptographic quality is
+            // irrelevant here, spread is all that matters.
+            let nanos = self.current.as_nanos() as u64;
+            let seed = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.subsec_nanos() as u64)
+                .unwrap_or(0);
+            let jitter = nanos / 4;
+            let extra = if jitter == 0 { 0 } else { seed % jitter };
+            self.current
+                .checked_add(Duration::from_nanos(extra))
+                .unwrap_or(self.current)
+        } else {
+            self.current
+        }
     }
 
     /// Reset state — call after a successful operation so the next
@@ -145,5 +171,41 @@ mod tests {
         assert_eq!(b.next_delay(), Duration::from_millis(100));
         assert_eq!(b.next_delay(), Duration::from_millis(300));
         assert_eq!(b.next_delay(), Duration::from_millis(900));
+    }
+
+    #[test]
+    fn jitter_stays_within_base_and_plus_25pct() {
+        // Jitter only adds (never subtracts) and is capped at +25%, so
+        // every sample sits in [base, base * 1.25].
+        let base = Duration::from_secs(4);
+        for _ in 0..64 {
+            let mut b = ExponentialBackoff::new()
+                .with_initial(base)
+                .with_max(base)
+                .with_jitter();
+            let d = b.next_delay();
+            assert!(d >= base, "jitter must not shrink the delay: {d:?}");
+            assert!(
+                d <= base + base / 4,
+                "jitter must not exceed +25%: {d:?} > {:?}",
+                base + base / 4
+            );
+        }
+    }
+
+    #[test]
+    fn jitter_still_respects_the_cap_ladder() {
+        // With jitter on, the pre-jitter ladder still doubles toward
+        // the cap — jitter rides on top of the capped value.
+        let mut b = ExponentialBackoff::new()
+            .with_initial(Duration::from_secs(1))
+            .with_max(Duration::from_secs(2))
+            .with_jitter();
+        // current (pre-jitter) advances 1s -> 2s -> capped 2s.
+        b.next_delay();
+        b.next_delay();
+        let third = b.next_delay();
+        assert!(third >= Duration::from_secs(2));
+        assert!(third <= Duration::from_secs(2) + Duration::from_millis(500));
     }
 }

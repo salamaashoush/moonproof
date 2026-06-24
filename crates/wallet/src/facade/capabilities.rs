@@ -180,7 +180,7 @@ impl ProvingCapability for MockProvingCapability {
     ) -> Result<FinalizedTransactionRecipe> {
         self.canned
             .lock()
-            .expect("MockProvingCapability mutex poisoned")
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .take()
             .ok_or_else(|| {
                 WalletError::Serialization(
@@ -294,7 +294,7 @@ impl ProvingCapability for QueueProvingCapability {
     ) -> Result<FinalizedTransactionRecipe> {
         self.queue
             .lock()
-            .expect("QueueProvingCapability mutex poisoned")
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .pop()
             .ok_or_else(|| WalletError::Serialization("QueueProvingCapability empty".to_owned()))
     }
@@ -309,7 +309,7 @@ impl SubmissionCapability for MockSubmissionCapability {
     ) -> Result<SubmissionEvent> {
         self.canned
             .lock()
-            .expect("MockSubmissionCapability mutex poisoned")
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .take()
             .ok_or_else(|| {
                 WalletError::Serialization(

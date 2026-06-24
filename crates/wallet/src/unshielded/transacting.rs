@@ -85,7 +85,7 @@ impl CoinRecipe for UnshieldedOutputSpec {
     }
     #[inline]
     fn value(&self) -> Amount {
-        Amount::try_from(self.value).unwrap_or(Amount::MAX)
+        Amount::from(self.value)
     }
 }
 
@@ -131,11 +131,10 @@ impl TransferRecipe {
     }
 }
 
-/// Convert a caller-facing `u128` amount into the balancer's signed `Amount`,
-/// returning a typed error on overflow.
+/// Convert a caller-facing `u128` amount into the balancer's signed `Amount`.
 #[inline]
 fn checked_amount(x: u128) -> Result<Amount> {
-    Amount::try_from(x).map_err(|_| WalletError::AmountOverflow)
+    Ok(Amount::from(x))
 }
 
 /// Compute the initial imbalances the balancer should start from for a

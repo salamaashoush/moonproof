@@ -251,7 +251,7 @@ impl TransactionHistoryStorage for InMemoryTransactionHistoryStorage {
 #[derive(Debug, Clone)]
 pub enum TxHistoryEvent {
     /// New entry inserted, or existing entry merged with new fields.
-    Upserted(TransactionHistoryEntry),
+    Upserted(Box<TransactionHistoryEntry>),
     /// Entry removed by hash.
     Removed(TransactionHash),
     /// All entries cleared.
@@ -325,7 +325,7 @@ impl<S: TransactionHistoryStorage> WatchedTransactionHistoryStorage<S> {
 impl<S: TransactionHistoryStorage> TransactionHistoryStorage for WatchedTransactionHistoryStorage<S> {
     async fn upsert(&self, entry: TransactionHistoryEntry) -> Result<()> {
         self.inner.upsert(entry.clone()).await?;
-        self.events.publish(TxHistoryEvent::Upserted(entry));
+        self.events.publish(TxHistoryEvent::Upserted(Box::new(entry)));
         Ok(())
     }
 

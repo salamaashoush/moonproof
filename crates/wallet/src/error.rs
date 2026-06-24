@@ -50,6 +50,9 @@ pub enum WalletError {
     #[error("serialization failed: {0}")]
     Serialization(String),
 
+    #[error("transaction submission failed: {0}")]
+    Submission(String),
+
     #[error("invalid amount `{0}`: not a valid signed 128-bit integer")]
     InvalidAmount(String),
 
@@ -70,6 +73,17 @@ pub enum WalletError {
 
     #[error("shielded sync error: {0}")]
     ShieldedSync(String),
+
+    #[error(
+        "stale snapshot: chain reports highest {scope} index {chain_highest} below the \
+         snapshot's applied index {snapshot_applied} — the chain was reset or the snapshot \
+         belongs to a different chain instance"
+    )]
+    StaleSnapshot {
+        scope: &'static str,
+        snapshot_applied: i64,
+        chain_highest: i64,
+    },
 
     #[error("I/O error: {0}")]
     Io(#[from] std::io::Error),

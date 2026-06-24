@@ -42,5 +42,6 @@ pub use submit::{
     wait_for_native_balance, ProvingBackend, SubmissionOutcome, TRANSACTION_TTL_SECS,
 };
 pub use sync::{
-    resolve_indexer_sync_timeout, sync_wallet_fresh, sync_wallet_resumable, INDEXER_SYNC_TIMEOUT,
+    chain_instance_id, resolve_indexer_sync_timeout, sync_wallet_fresh, sync_wallet_resumable,
+    INDEXER_SYNC_TIMEOUT,
 };

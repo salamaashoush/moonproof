@@ -177,7 +177,7 @@ pub fn split_night_utxos<U: Clone>(
 ) -> (Vec<UtxoWithDustEstimate<U>>, Vec<UtxoWithDustEstimate<U>>) {
     let mut sorted: Vec<UtxoWithDustEstimate<U>> = utxos.to_vec();
     // Descending by generated_now: the highest-yielding UTXO goes first.
-    sorted.sort_by(|a, b| b.dust.generated_now.cmp(&a.dust.generated_now));
+    sorted.sort_by_key(|u| std::cmp::Reverse(u.dust.generated_now));
     if sorted.is_empty() {
         return (Vec::new(), Vec::new());
     }

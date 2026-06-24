@@ -29,7 +29,7 @@ use midnight_ledger::dust::DustSecretKey;
 use midnight_ledger::structure::{ProofPreimageMarker, Transaction, INITIAL_PARAMETERS};
 use midnight_storage::db::InMemoryDB;
 use midnight_storage::storage::HashMap as StorageHashMap;
-use midnight_transient_crypto::commitment::PedersenRandomness;
+use midnight_transient_crypto::commitment::{Pedersen, PedersenRandomness};
 use midnight_zswap::keys::SecretKeys as ZswapSecretKeys;
 use rand::rngs::StdRng;
 use rand::{CryptoRng, Rng, SeedableRng};
@@ -209,8 +209,9 @@ where
     };
 
     // --- Merge the two legs ------------------------------------------
-    let base_tx = merge_unproven(shielded_tx_opt, unshielded_tx_opt)?
-        .expect("at least one leg must have produced a tx");
+    let base_tx = merge_unproven(shielded_tx_opt, unshielded_tx_opt)?.ok_or_else(|| {
+        WalletError::SigningFailed("transfer produced no transaction legs".into())
+    })?;
 
     // --- Dust fee balancing ------------------------------------------
     let final_tx = if options.pay_fees {
@@ -446,18 +447,17 @@ where
 /// Returns `(new_dust_state, Some(balancing_tx))` when the wallet
 /// has dust to cover the fee, `(unchanged_state, None)` when the
 /// fee is already zero or no dust UTXOs are available.
-pub fn build_dust_balancing_tx<R, S, P, B>(
+pub fn build_dust_balancing_tx<R, P, B>(
     rng: &mut R,
     dust_state: crate::dust::DustState,
     dust_sk: &DustSecretKey,
-    base_tx: &Transaction<S, P, B, InMemoryDB>,
+    base_tx: &Transaction<Signature, P, B, InMemoryDB>,
     current_time: Timestamp,
     ttl: Timestamp,
     network_id: &str,
 ) -> Result<(crate::dust::DustState, Option<UnprovenTransaction>)>
 where
     R: Rng + CryptoRng,
-    S: midnight_ledger::structure::SignatureKind<InMemoryDB>,
     P: midnight_ledger::structure::ProofKind<InMemoryDB>,
     B: midnight_storage::Storable<InMemoryDB>
         + midnight_ledger::structure::PedersenDowngradeable<InMemoryDB>
@@ -470,24 +470,29 @@ where
         return Ok((dust_state, None));
     }
 
+    // Converging estimator. The dust leg is submitted alongside
+    // `base_tx`, so the real fee is computed on the *combined* tx —
+    // and the combination grows the tx, which raises the fee, which
+    // may need more dust. `base_tx` and the leg can be at different
+    // proof phases (proven base + unproven leg), so they can't be
+    // merged directly; mirror the TS `dryRunFee` and erase proofs on
+    // both to normalize the phase, merge the proof-erased copies, and
+    // measure `fees_with_margin` on the result. Pure sizing — the
+    // erased txs are thrown away.
+    let base_erased = base_tx.erase_proofs();
     let dust_state_for_estimator = dust_state.clone();
     let dust_sk_for_estimator = dust_sk.clone();
-    // Build a synthetic UnprovenTransaction with the same fee
-    // exposure as `base_tx` so the iterative fee estimator can
-    // converge against the merged-tx fee (which depends on input /
-    // output counts of the dust balancing intent). The estimator
-    // doesn't actually merge — it just pays the same target fee.
-    //
-    // Approximation: use the input fee target as the floor; the
-    // recipe's fee margin already accounts for the merged-tx growth.
     let balance_recipe =
-        compute_fee_balancing_recipe(&dust_state, initial_fee, current_time, |_picked| {
-            // Hold the fee target steady — picking more dust doesn't
-            // change the underlying tx's fee profile (we're not
-            // merging into it). Future enhancement: fold the
-            // balancing intent's incremental size into the estimate.
-            let _ = (&dust_state_for_estimator, &dust_sk_for_estimator);
-            Ok(initial_fee)
+        compute_fee_balancing_recipe(&dust_state, initial_fee, current_time, |picked| {
+            Ok(estimate_combined_fee_erased(
+                &base_erased,
+                &dust_state_for_estimator,
+                &dust_sk_for_estimator,
+                picked,
+                current_time,
+                ttl,
+                network_id,
+            ))
         })?;
 
     if balance_recipe.inputs.is_empty() {
@@ -609,6 +614,61 @@ fn estimate_merged_fee(
     match base_tx.merge(&bal_tx) {
         Ok(merged) => standalone_fee_with_margin(&merged),
         Err(_) => standalone_fee_with_margin(base_tx).saturating_mul(2),
+    }
+}
+
+/// Estimate the fee of `base + dust-leg(picked)` when the two are
+/// submitted together, working on proof-erased copies so a base at
+/// any proof phase (proven, finalized) can be co-measured with the
+/// unproven dust leg. Mirrors TS `dryRunFee`'s `eraseProofs()`-then-
+/// merge sizing. Pure sizing — nothing here is submitted.
+fn estimate_combined_fee_erased(
+    base_erased: &Transaction<Signature, (), Pedersen, InMemoryDB>,
+    state: &crate::dust::DustState,
+    sk: &DustSecretKey,
+    picked: &[CoinWithFee],
+    current_time: Timestamp,
+    ttl: Timestamp,
+    network_id: &str,
+) -> u128 {
+    let base_fee = base_erased
+        .fees_with_margin(&INITIAL_PARAMETERS, FEE_BLOCKS_MARGIN)
+        .unwrap_or(0);
+    if picked.is_empty() {
+        return base_fee;
+    }
+    let dry = state.clone();
+    let (spends, _after) = match dry.spend_coins(sk, picked, current_time) {
+        Ok(v) => v,
+        // Dry-run spend failed — saturate so the convergence loop
+        // errors cleanly rather than spinning.
+        Err(_) => return base_fee.saturating_mul(2),
+    };
+    let mut est_rng = StdRng::seed_from_u64(FEE_ESTIMATOR_RNG_SEED);
+    let bal_intent = match build_dust_balancing_intent(
+        &DustBalancingRecipe {
+            inputs: picked.to_vec(),
+            total_fee: 0,
+        },
+        spends,
+        current_time,
+        ttl,
+        &mut est_rng,
+    ) {
+        Ok(Some(i)) => i,
+        _ => return base_fee,
+    };
+    let used = used_intent_segments_generic(base_erased);
+    let bal_segment = find_available_segment_id(&used).unwrap_or(u16::MAX);
+    let mut intents: StorageHashMap<u16, _, InMemoryDB> = StorageHashMap::new();
+    intents = intents.insert(bal_segment, bal_intent);
+    let leg: UnprovenTransaction = Transaction::from_intents(network_id.to_owned(), intents);
+    let leg_erased = leg.erase_proofs();
+    match base_erased.merge(&leg_erased) {
+        Ok(merged) => merged
+            .fees_with_margin(&INITIAL_PARAMETERS, FEE_BLOCKS_MARGIN)
+            .unwrap_or(base_fee),
+        Err(_) => base_fee.saturating_mul(2),
     }
 }
 

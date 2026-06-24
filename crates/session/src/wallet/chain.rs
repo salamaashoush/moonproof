@@ -83,7 +83,8 @@ pub async fn sync_wallet(session: &WalletSession) -> Result<FacadeState> {
         .project_path
         .as_ref()
         .and_then(|p| p.parent().map(std::path::Path::to_path_buf))
-        .unwrap_or_else(|| std::env::current_dir().expect("current dir"));
+        .map(Ok)
+        .unwrap_or_else(|| std::env::current_dir().context("resolving current directory"))?;
     let private_state_cfg = cfg.merged.private_state.clone();
     sync_wallet_persisted(session, &project_root, private_state_cfg.as_ref()).await
 }
@@ -129,36 +130,65 @@ pub async fn sync_wallet_persisted(
     }) {
         Ok(s) => s,
         Err(e) => {
-            tracing::warn!("WalletStore open failed: {e}; falling back to fresh sync");
+            eprintln!(
+                "note: wallet snapshot store unavailable ({e}); another moonproof process \
+                 may be using this wallet — syncing from genesis without persistence"
+            );
             return sync_wallet_fresh(session).await;
         }
     };
+
+    // The chain instance we're talking to right now. Snapshots from a
+    // different instance (chain reset behind the same network name)
+    // must never be resumed — applied indexes from one chain corrupt
+    // state on another, even when every watermark looks plausible.
+    let current_chain_id = moonproof_wallet::session::chain_instance_id(session).await;
 
     // Try to restore the prior facade. Failure here (corrupt
     // snapshot, key material change) reverts to fresh-sync — never
     // block a balance / transfer / deploy on a bad cache.
     let prior_facade = match store.load().await {
         Ok(Some(snap)) => {
-            let zswap = session.wallet.zswap_secret_keys();
-            let dust_sk = session.wallet.dust_secret_key();
-            // Need DustParameters for the restore call. Pull them
-            // from chain params — same source as fresh sync.
-            match moonproof_wallet::fetch_chain_parameters(&session.network.indexer_http).await {
-                Ok(params) => match snap.restore(&zswap, &dust_sk, params.dust.clone()) {
-                    Ok(facade) => Some(facade),
+            let snapshot_chain_mismatch = match (&snap.chain_id, &current_chain_id) {
+                (Some(stored), Some(current)) => stored != current,
+                // Legacy snapshot with no chain identity but the node
+                // can tell us the current one: unverifiable, so replay
+                // once — the re-save below stamps it for good.
+                (None, Some(_)) => true,
+                _ => false,
+            };
+            if snapshot_chain_mismatch {
+                eprintln!(
+                    "note: wallet snapshot can't be verified against this chain instance \
+                     (stored genesis {} vs current {}); replaying from genesis",
+                    snap.chain_id.as_deref().unwrap_or("unrecorded"),
+                    current_chain_id.as_deref().unwrap_or("?")
+                );
+                None
+            } else {
+                let zswap = session.wallet.zswap_secret_keys();
+                let dust_sk = session.wallet.dust_secret_key();
+                // Need DustParameters for the restore call. Pull them
+                // from chain params — same source as fresh sync.
+                match moonproof_wallet::fetch_chain_parameters(&session.network.indexer_http)
+                    .await
+                {
+                    Ok(params) => match snap.restore(&zswap, &dust_sk, params.dust.clone()) {
+                        Ok(facade) => Some(facade),
+                        Err(e) => {
+                            tracing::warn!(
+                                "restore wallet snapshot failed: {e}; falling back to fresh sync"
+                            );
+                            None
+                        }
+                    },
                     Err(e) => {
                         tracing::warn!(
-                            "restore wallet snapshot failed: {e}; falling back to fresh sync"
+                            "fetch chain parameters for snapshot restore failed: {e}; \
+                             falling back to fresh sync"
                         );
                         None
                     }
-                },
-                Err(e) => {
-                    tracing::warn!(
-                        "fetch chain parameters for snapshot restore failed: {e}; \
-                         falling back to fresh sync"
-                    );
-                    None
                 }
             }
         }
@@ -169,6 +199,7 @@ pub async fn sync_wallet_persisted(
         }
     };
 
+    let mut replayed_from_genesis = prior_facade.is_none();
     let synced = match sync_wallet_resumable(session, prior_facade.clone()).await {
         Ok(s) => s,
         Err(e) if prior_facade.is_some() && is_stale_snapshot_error(&e) => {
@@ -177,10 +208,10 @@ pub async fn sync_wallet_persisted(
             // tree shape shifted). Don't crash — drop the prior,
             // re-sync from genesis, and let the post-sync `save`
             // below overwrite the bad row.
-            tracing::warn!(
-                "stale snapshot detected ({e}); replaying from genesis and \
-                 overwriting the snapshot"
+            eprintln!(
+                "note: wallet snapshot is stale for this chain ({e}); replaying from genesis"
             );
+            replayed_from_genesis = true;
             sync_wallet_resumable(session, None).await?
         }
         Err(e) => return Err(e),
@@ -189,32 +220,251 @@ pub async fn sync_wallet_persisted(
     // Persist the updated snapshot. Failure here is logged but does
     // not propagate — the caller already has a valid FacadeState,
     // and the next run will simply re-do the sync from scratch.
-    if let Ok(snap) = WalletSnapshot::capture(&synced) {
-        if let Err(e) = store.save(&snap).await {
-            tracing::warn!("save wallet snapshot failed: {e}");
+    //
+    // Guard against checkpoint regression: a partial sync (indexer
+    // lagging or mid-restart) must never overwrite a snapshot that is
+    // further ahead. A deliberate genesis replay (stale snapshot) is
+    // the one case where lower indexes are correct.
+    if replayed_from_genesis || !regresses_checkpoint(prior_facade.as_ref(), &synced) {
+        if let Ok(snap) = WalletSnapshot::capture_for_chain(&synced, current_chain_id.clone()) {
+            if let Err(e) = store.save(&snap).await {
+                tracing::warn!("save wallet snapshot failed: {e}");
+            }
         }
+    } else {
+        tracing::warn!(
+            "skipping snapshot save: synced state is behind the stored checkpoint \
+             (indexer lagging?); keeping the further-ahead snapshot"
+        );
+    }
+
+    // Reconcile the pending-tx store against the chain while we're
+    // already synced — without this, Submitted-stage entries stay
+    // "PENDING" forever. Best-effort.
+    if let Err(e) = reconcile_pending_transactions(
+        session,
+        project_root,
+        private_state_cfg,
+        synced.chain_tip_ts().to_secs() as i64,
+    )
+    .await
+    {
+        tracing::debug!("pending-tx reconciliation skipped: {e}");
     }
 
     Ok(synced)
+}
+
+/// Resolve still-pending entries in the disk pending-tx store:
+///
+/// - found on chain (indexer knows the hash) → mark `Success`;
+/// - not found and past its TTL → mark `Failure` (the ledger's
+///   replay protection guarantees an expired intent can never land);
+/// - otherwise leave it pending.
+///
+/// Resolved entries get their `raw_tx_hex` payload dropped (it's only
+/// useful for re-broadcast while in flight) so the store doesn't grow
+/// by tens of KB per transaction forever.
+pub async fn reconcile_pending_transactions(
+    session: &WalletSession,
+    project_root: &std::path::Path,
+    private_state_cfg: Option<&moonproof_config::schema::PrivateStateSection>,
+    chain_time_secs: i64,
+) -> Result<()> {
+    use moonproof_contracts::providers::{
+        DiskPendingTransactionsConfig, DiskPendingTransactionsStorage,
+    };
+    use moonproof_indexer_client::{
+        HttpIndexerClient, PublicDataProvider, TransactionOffset,
+    };
+    use moonproof_wallet::pending_tx::{
+        PendingTransactionResult, PendingTransactionStatus, PendingTransactionsStorage,
+    };
+
+    let account_id = private_state_cfg
+        .and_then(|c| c.account_id.clone())
+        .unwrap_or_else(|| crate::wallet::private_state::default_account_id(session));
+    let db_path = crate::wallet::private_state::resolve_wallet_disk_path(
+        project_root,
+        private_state_cfg,
+        &account_id,
+    );
+    if !db_path.exists() {
+        return Ok(());
+    }
+    let password = crate::wallet::private_state::session_password(session)?;
+    let store = DiskPendingTransactionsStorage::open(DiskPendingTransactionsConfig {
+        db_path,
+        account_id,
+        password,
+    })
+    .map_err(|e| anyhow!("open pending-tx store: {e}"))?;
+
+    let pending = store
+        .get_pending()
+        .await
+        .map_err(|e| anyhow!("read pending entries: {e}"))?;
+    if pending.is_empty() {
+        return Ok(());
+    }
+
+    let indexer = HttpIndexerClient::new(&session.network.indexer_http)
+        .map_err(|e| anyhow!("indexer URL parse: {e}"))?;
+
+    for mut entry in pending {
+        // The entry's primary hash is the node-reported extrinsic
+        // hash, which is NOT what the indexer indexes by — the
+        // indexer uses the ledger transaction hash. Derive that (plus
+        // the ledger identifiers) from the raw tx bytes we stored at
+        // submit time; fall back to the stored hash for entries
+        // without raw bytes.
+        let ledger_lookup = entry
+            .raw_tx_hex
+            .as_ref()
+            .and_then(|h| hex::decode(h).ok())
+            .and_then(|bytes| moonproof_wallet::finalized_tx_handles(&bytes).ok());
+        let lookup = match &ledger_lookup {
+            Some(handles) => TransactionOffset::Hash(handles.tx_hash.clone()),
+            None => {
+                TransactionOffset::Hash(entry.hash.trim_start_matches("0x").to_owned())
+            }
+        };
+        let on_chain = match indexer.transactions(lookup).await {
+            Ok(txs) => !txs.is_empty(),
+            Err(e) => {
+                tracing::debug!(hash = %entry.hash, "pending lookup failed: {e}");
+                continue;
+            }
+        };
+        let status = if on_chain {
+            Some(PendingTransactionStatus::Success)
+        } else if entry.ttl_expired(chain_time_secs) {
+            Some(PendingTransactionStatus::Failure)
+        } else {
+            None
+        };
+        if let Some(status) = status {
+            entry.result = Some(PendingTransactionResult {
+                status,
+                segments: Vec::new(),
+            });
+            entry.raw_tx_hex = None;
+            store
+                .upsert(entry)
+                .await
+                .map_err(|e| anyhow!("update pending entry: {e}"))?;
+        }
+    }
+    Ok(())
+}
+
+/// Persist `facade` into the wallet's snapshot store. Used after a
+/// successful submission so the pending spend-markers created by
+/// recipe building survive the process — without this, a second
+/// transfer issued before the next sync re-selects the same UTXOs
+/// and is rejected by the node.
+///
+/// Best-effort like the rest of snapshot persistence: failures are
+/// logged, never propagated.
+pub async fn persist_wallet_state(session: &WalletSession, facade: &FacadeState) {
+    use moonproof_contracts::providers::{WalletStore, WalletStoreConfig};
+    use moonproof_wallet::WalletSnapshot;
+
+    let cfg = match resolver::resolve() {
+        Ok(c) => c,
+        Err(e) => {
+            tracing::warn!("persist wallet state: resolve config failed: {e}");
+            return;
+        }
+    };
+    let private_state_cfg = cfg.merged.private_state.clone();
+    if private_state_cfg
+        .as_ref()
+        .and_then(|c| c.disabled)
+        .unwrap_or(false)
+    {
+        return;
+    }
+    let Some(project_root) = cfg
+        .project_path
+        .as_ref()
+        .and_then(|p| p.parent().map(std::path::Path::to_path_buf))
+        .or_else(|| std::env::current_dir().ok())
+    else {
+        return;
+    };
+    let account_id = private_state_cfg
+        .as_ref()
+        .and_then(|c| c.account_id.clone())
+        .unwrap_or_else(|| crate::wallet::private_state::default_account_id(session));
+    let db_path = crate::wallet::private_state::resolve_wallet_disk_path(
+        &project_root,
+        private_state_cfg.as_ref(),
+        &account_id,
+    );
+    let password = match crate::wallet::private_state::session_password(session) {
+        Ok(p) => p,
+        Err(e) => {
+            tracing::warn!("persist wallet state: session password failed: {e}");
+            return;
+        }
+    };
+    let store = match WalletStore::open(WalletStoreConfig {
+        db_path,
+        account_id,
+        password,
+    }) {
+        Ok(s) => s,
+        Err(e) => {
+            tracing::warn!("persist wallet state: store open failed: {e}");
+            return;
+        }
+    };
+    let chain_id = moonproof_wallet::session::chain_instance_id(session).await;
+    match WalletSnapshot::capture_for_chain(facade, chain_id) {
+        Ok(snap) => {
+            if let Err(e) = store.save(&snap).await {
+                tracing::warn!("persist wallet state: save failed: {e}");
+            }
+        }
+        Err(e) => tracing::warn!("persist wallet state: capture failed: {e}"),
+    }
+}
+
+/// `true` when `synced` has a lower applied index than `prior` on any
+/// sub-wallet — saving it would regress the on-disk checkpoint.
+fn regresses_checkpoint(prior: Option<&FacadeState>, synced: &FacadeState) -> bool {
+    let Some(prior) = prior else { return false };
+    synced.unshielded_progress().applied_index < prior.unshielded_progress().applied_index
+        || synced.shielded.progress().applied_index < prior.shielded.progress().applied_index
+        || synced.dust.progress().applied_index < prior.dust.progress().applied_index
 }
 
 /// `true` for sync errors that mean "the snapshot's notion of
 /// applied indexes / sub-wallet state no longer matches the chain"
 /// — the recovery is to drop the snapshot and replay from genesis.
 ///
-/// We match on substrings rather than typed variants because the
-/// underlying replay errors (dust tree non-linearity, shielded
-/// merkle index mismatch, unshielded UTXO id collision) come back as
-/// `WalletError::Serialization`/anyhow-wrapped strings. A future
-/// pass should add a typed `WalletError::StaleSnapshot` variant and
-/// match on that instead — fix at the source, not here.
+/// The drains return a typed [`moonproof_wallet::WalletError::StaleSnapshot`]
+/// when the indexer's watermark proves the chain lost events the
+/// snapshot already applied. The substring fallbacks cover replay
+/// errors that surface from the ledger crates as stringly-typed
+/// serialization failures (dust tree non-linearity, shielded merkle
+/// index mismatch).
 fn is_stale_snapshot_error(err: &anyhow::Error) -> bool {
+    if let Some(we) = err.downcast_ref::<moonproof_wallet::error::WalletError>() {
+        if matches!(
+            we,
+            moonproof_wallet::error::WalletError::StaleSnapshot { .. }
+        ) {
+            return true;
+        }
+    }
     let s = err.to_string().to_lowercase();
     s.contains("non-linearly")
         || s.contains("non-monotonic")
-        || s.contains("inserted") && s.contains("expected to insert")
+        || (s.contains("inserted") && s.contains("expected to insert"))
         || s.contains("merkle tree index mismatch")
-        || s.contains("snapshot")
+        || s.contains("stale snapshot")
 }
 
 /// Sign + prove + serialize + submit through
@@ -274,7 +524,8 @@ async fn record_submission(
         .project_path
         .as_ref()
         .and_then(|p| p.parent().map(std::path::Path::to_path_buf))
-        .unwrap_or_else(|| std::env::current_dir().expect("current dir"));
+        .map(Ok)
+        .unwrap_or_else(|| std::env::current_dir().context("resolving current directory"))?;
     let account_id = private_state_cfg
         .as_ref()
         .and_then(|c| c.account_id.clone())

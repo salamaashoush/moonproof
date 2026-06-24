@@ -180,7 +180,7 @@ fn group_shielded_imbalances_by_segment(
         };
         let wallet_token = shielded_token_type_to_wallet_string(stt);
         let amount = Amount::from(*value);
-        let imb = by_segment.entry(*segment).or_insert_with(Imbalances::new);
+        let imb = by_segment.entry(*segment).or_default();
         let existing = imb.get(&wallet_token);
         imb.set(wallet_token, existing + amount);
     }

@@ -67,7 +67,7 @@ pub fn network_id_for_chain_kind(chain_kind: &str, fallback: &str) -> NetworkId 
         "preview" => NetworkId::Preview,
         "preprod" => NetworkId::PreProd,
         "localdev" | "undeployed" => NetworkId::Undeployed,
-        other => NetworkId::from_label(other.is_empty().then_some(fallback).unwrap_or(other)),
+        other => NetworkId::from_label(if other.is_empty() { fallback } else { other }),
     }
 }
 
