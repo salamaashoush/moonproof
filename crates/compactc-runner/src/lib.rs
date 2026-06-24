@@ -45,11 +45,14 @@ pub enum IrSource {
     /// index.js` + `compiler/contract-info.json`).
     #[default]
     Auto,
-    /// Always fork-compile the `.compact` source with the patched
-    /// compactc (the only toolchain that emits `runtime-ir.cbor`).
+    /// Always compile the `.compact` source with the patched runtime-ir
+    /// fork, which emits `runtime-ir.cbor` directly. Errors if the active
+    /// compactc is the upstream build (use `lift`/`auto` for that).
     Fork,
-    /// Always lift the stock (upstream) compactc output into
-    /// `runtime-ir.cbor`, ignoring any fork toolchain.
+    /// Always go through the upstream compactc + lifter: compile the
+    /// `.compact` source with whatever compactc is reachable, then lift
+    /// its stock `contract/index.js` into `runtime-ir.cbor`. No fork
+    /// required.
     Lift,
 }
 
@@ -82,14 +85,33 @@ pub fn compile_if_stale(source: &Path, out_dir: &Path) -> Result<CompileOutcome>
     if !source.exists() {
         return Ok(CompileOutcome::NoSource);
     }
-    if up_to_date(source, &out_dir.join("runtime-ir.cbor"))? {
+    let cbor = out_dir.join("runtime-ir.cbor");
+    if up_to_date(source, &cbor)? {
         return Ok(CompileOutcome::UpToDate);
     }
+    run_compactc(source, out_dir)?;
+    if !cbor.is_file() {
+        bail!(
+            "compactc ran but emitted no runtime-ir.cbor at {} — the active compactc \
+             is the upstream build, not the runtime-ir fork. Re-run with \
+             `--ir-source lift` (or `auto`) to lift its output, or install the fork \
+             via `moonproof toolchain install <version>`",
+            cbor.display()
+        );
+    }
+    Ok(CompileOutcome::Compiled)
+}
+
+/// Run the resolved compactc on `source`, emitting into `out_dir`.
+/// Works with either toolchain: the runtime-ir fork writes
+/// `runtime-ir.cbor` directly; the upstream build writes the stock
+/// `contract/index.js` that [`lift_stock_output`] turns into cbor.
+fn run_compactc(source: &Path, out_dir: &Path) -> Result<()> {
     let compactc = resolve_compactc().ok_or_else(|| {
         anyhow!(
-            "compactc not on PATH and no `moonproof toolchain` version active — \
-             run `moonproof toolchain install <version>` (the upstream binary does \
-             not yet emit runtime-ir.cbor), then `moonproof toolchain use <version>`",
+            "no `compactc` on PATH and no `moonproof toolchain` version active — \
+             install the upstream compactc (its output is lifted into runtime-ir.cbor) \
+             or the runtime-ir fork via `moonproof toolchain install <version>`",
         )
     })?;
     std::fs::create_dir_all(out_dir)
@@ -102,7 +124,7 @@ pub fn compile_if_stale(source: &Path, out_dir: &Path) -> Result<CompileOutcome>
     if !status.success() {
         bail!("compactc exited with status {status}");
     }
-    Ok(CompileOutcome::Compiled)
+    Ok(())
 }
 
 /// Ensure `<out_dir>/runtime-ir.cbor` exists and is current, producing it
@@ -129,12 +151,19 @@ pub fn ensure_runtime_ir(out_dir: &Path, source: &Path, mode: IrSource) -> Resul
             if cbor.is_file() && (!source.exists() || up_to_date(source, &cbor)?) {
                 return Ok(CompileOutcome::UpToDate);
             }
-            // Prefer a fork compile when both the toolchain and source are
-            // present (it is the source of truth).
+            // Compile from source with whatever compactc is reachable.
+            // The fork emits runtime-ir.cbor directly; the upstream build
+            // emits stock JS, which we then lift — no fork required.
             if source.exists() && resolve_compactc().is_some() {
-                return compile_if_stale(source, out_dir);
+                run_compactc(source, out_dir)?;
+                if cbor.is_file() {
+                    return Ok(CompileOutcome::Compiled);
+                }
+                if stock_index_js(out_dir).is_file() {
+                    return lift_stock_output(out_dir, source);
+                }
             }
-            // Otherwise lift the stock compactc output, if any.
+            // No source / no compactc — lift a pre-existing stock output.
             if stock_index_js(out_dir).is_file() {
                 return lift_stock_output(out_dir, source);
             }
@@ -144,10 +173,16 @@ pub fn ensure_runtime_ir(out_dir: &Path, source: &Path, mode: IrSource) -> Resul
 }
 
 /// Lift the stock compactc output under `out_dir` into
-/// `<out_dir>/runtime-ir.cbor`. Skips when already current relative to
-/// the lifted `contract/index.js`, or when no stock output is present.
-fn lift_stock_output(out_dir: &Path, _source: &Path) -> Result<CompileOutcome> {
+/// `<out_dir>/runtime-ir.cbor`. When `source` is present and the stock
+/// `contract/index.js` is missing or stale, runs the (upstream) compactc
+/// to produce it first — so `lift` works straight from `.compact` source
+/// without the runtime-ir fork. Skips when already current, or when no
+/// stock output exists and none can be produced.
+fn lift_stock_output(out_dir: &Path, source: &Path) -> Result<CompileOutcome> {
     let index_js = stock_index_js(out_dir);
+    if source.exists() && !up_to_date(source, &index_js)? && resolve_compactc().is_some() {
+        run_compactc(source, out_dir)?;
+    }
     if !index_js.is_file() {
         return Ok(CompileOutcome::NoSource);
     }

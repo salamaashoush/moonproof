@@ -572,9 +572,9 @@ pub struct DeployArgs {
     pub max_tx_bytes: Option<usize>,
     /// Compile each target's `.compact` source before deploying (the
     /// `compactc` step of `moonproof build`), refreshing
-    /// `runtime-ir.cbor` + `keys/` when stale. Requires the runtime-ir
-    /// compactc fork to be the active toolchain. Without it, deploy uses
-    /// whatever artifacts already exist and errors if none do.
+    /// `runtime-ir.cbor` + `keys/` when stale. Uses whatever compactc is
+    /// reachable: the runtime-ir fork emits `runtime-ir.cbor` directly,
+    /// the upstream compactc's output is lifted. See `--ir-source`.
     #[arg(long)]
     pub build: bool,
     /// With `--build`, where `runtime-ir.cbor` comes from: `auto`

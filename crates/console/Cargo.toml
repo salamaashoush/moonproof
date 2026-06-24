@@ -11,6 +11,9 @@ description = "moonproof console — embedded JS REPL (QuickJS) for Compact cont
 moonproof-runtime = { workspace = true }
 moonproof-contracts = { workspace = true }
 moonproof-runtime-ir = { workspace = true }
+# Lift stock compactc output (`contract/index.js`) into runtime-ir.cbor
+# so the REPL works with the upstream toolchain, not just the fork.
+moonproof-compact-lift = { workspace = true }
 moonproof-codegen-core = { workspace = true }
 moonproof-config = { workspace = true }
 moonproof-utils = { workspace = true }

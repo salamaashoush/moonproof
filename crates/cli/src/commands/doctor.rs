@@ -174,12 +174,26 @@ fn check_compactc_active() -> CheckResult {
         Err(e) => return fail("toolchain", "active-version", e.to_string()),
     };
     if !active_path.is_file() {
-        return CheckResult {
-            area: "toolchain".to_owned(),
-            name: "active-version".to_owned(),
-            status: Status::Warn,
-            detail: "no active compactc version selected; run `moonproof toolchain use <version>`"
-                .to_owned(),
+        // No runtime-ir fork selected is fine: the upstream compactc's
+        // output is lifted into runtime-ir.cbor. Only flag when neither a
+        // fork nor a stock compactc is reachable.
+        return if moonproof_compactc_runner::resolve_compactc().is_some() {
+            CheckResult {
+                area: "toolchain".to_owned(),
+                name: "active-version".to_owned(),
+                status: Status::Ok,
+                detail: "no runtime-ir fork active; stock compactc on PATH will be lifted"
+                    .to_owned(),
+            }
+        } else {
+            CheckResult {
+                area: "toolchain".to_owned(),
+                name: "active-version".to_owned(),
+                status: Status::Warn,
+                detail: "no compactc found; install upstream compactc (lifted) or the \
+                         runtime-ir fork via `moonproof toolchain install <version>`"
+                    .to_owned(),
+            }
         };
     }
     let version = std::fs::read_to_string(&active_path)

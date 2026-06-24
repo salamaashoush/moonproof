@@ -5451,6 +5451,7 @@ dependencies = [
  "midnight-ledger",
  "midnight-serialize",
  "moonproof-codegen-core",
+ "moonproof-compact-lift",
  "moonproof-config",
  "moonproof-contracts",
  "moonproof-indexer-client",

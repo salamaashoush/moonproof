@@ -75,7 +75,7 @@ async fn run_async(args: DeployArgs, no_keychain: bool) -> Result<()> {
                 Some(name),
                 ir_source,
             )
-            .with_context(|| format!("compiling `{name}` before deploy (run `moonproof toolchain use <runtime-ir fork>` if compactc can't emit runtime-ir.cbor)"))?;
+            .with_context(|| format!("compiling `{name}` before deploy (set `--ir-source fork|lift|auto` to choose how runtime-ir.cbor is produced)"))?;
             if compiled > 0 {
                 println!("built `{name}` (compactc)");
             } else if up_to_date > 0 {

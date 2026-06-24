@@ -743,9 +743,10 @@ fn compile_and_resolve(source_path: &Path) -> Result<(String, PathBuf, PathBuf)>
 
     let compactc = resolve_compactc().ok_or_else(|| {
         anyhow!(
-            "compactc not on PATH and no `moonproof toolchain` install found — \
-             run `moonproof toolchain install <version>` then `moonproof toolchain use <version>`, \
-             or add a compactc binary to PATH"
+            "no `compactc` on PATH and no `moonproof toolchain` install found — \
+             add the upstream compactc to PATH (its output is lifted into \
+             runtime-ir.cbor) or install the runtime-ir fork via \
+             `moonproof toolchain install <version>`"
         )
     })?;
     std::fs::create_dir_all(&out_dir)
@@ -769,9 +770,16 @@ fn compile_and_resolve(source_path: &Path) -> Result<(String, PathBuf, PathBuf)>
         nested_ir
     } else if ir_path.exists() {
         ir_path
+    } else if out_dir.join("contract").join("index.js").is_file() {
+        // Upstream compactc emitted stock JS but no runtime-ir.cbor (it
+        // is not the runtime-ir fork) — lift its output instead.
+        moonproof_compact_lift::lift_to_cbor(&out_dir, &ir_path)
+            .with_context(|| format!("lifting stock compactc output in {}", out_dir.display()))?;
+        ir_path
     } else {
         bail!(
-            "compactc finished without emitting a `runtime-ir.cbor` under {}",
+            "compactc emitted neither a `runtime-ir.cbor` nor a liftable \
+             `contract/index.js` under {}",
             out_dir.display()
         );
     };
