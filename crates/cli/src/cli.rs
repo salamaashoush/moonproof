@@ -1848,14 +1848,35 @@ pub enum ToolchainCommand {
 // clap rejects the collision otherwise.
 #[command(disable_version_flag = true)]
 pub struct ToolchainInstallArgs {
-    /// Compactc fork release tag.  Defaults to the bundled
-    /// runtime-ir-emitting build.
+    /// compactc version to install, or `latest`. Plain semver (e.g.
+    /// `0.31.0`) installs the official upstream compiler — moonproof
+    /// lifts its output into runtime-ir.cbor; a `…-runtime-ir.N` tag
+    /// installs the runtime-ir fork. Defaults to the latest upstream
+    /// release (or the pinned fork version with `--source fork`).
     #[arg(default_value = "")]
     pub version: String,
-    /// Override the default release URL — point at any tarball that
-    /// unpacks into `<triple>/compactc`.
+    /// Force the release source, overriding the version-based guess:
+    /// `upstream` (midnightntwrk/compact) or `fork`
+    /// (salamaashoush/compact, the runtime-ir build).
+    #[arg(long, value_enum)]
+    pub source: Option<ToolchainSource>,
+    /// Override release discovery — point at any `.zip` or `.tar.gz`
+    /// that unpacks to a `compactc` binary.
     #[arg(long = "from-url")]
     pub from_url: Option<String>,
+    /// Reinstall even if the version is already present (wipes the
+    /// existing install dir first).
+    #[arg(long)]
+    pub force: bool,
+}
+
+/// Which compactc release line to install.
+#[derive(Debug, Clone, Copy, clap::ValueEnum)]
+pub enum ToolchainSource {
+    /// Official Midnight compiler (`midnightntwrk/compact`).
+    Upstream,
+    /// runtime-ir fork (`salamaashoush/compact`).
+    Fork,
 }
 
 #[derive(Debug, Args)]

@@ -82,10 +82,11 @@ moonproof-utils = { path = "crates/utils" }
 # emission on .compact / runtime-ir.cbor edits.
 notify = "8"
 
-# tar + gzip extraction for `moonproof toolchain install` — extracts
-# the compactc fork's release tarball into ~/.compact/versions/...
+# Archive extraction for `moonproof toolchain install` — the fork ships
+# `.tar.gz`, the upstream Midnight compactc ships `.zip`.
 tar    = "0.4"
 flate2 = "1"
+zip = { version = "2", default-features = false, features = ["deflate"] }
 moonproof-keystore = { path = "crates/keystore" }
 moonproof-test-fixtures = { path = "crates/test-fixtures" }
 
