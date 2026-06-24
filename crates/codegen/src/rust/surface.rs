@@ -160,17 +160,14 @@ pub fn emit_args_struct(typed: &TypedContractIR) -> Result<TokenStream> {
         "Constructor arguments parsed from `[contracts.{}.constructor_args]` in moonproof.toml.",
         typed.contract_name
     );
-    let from_body: TokenStream = match encodes.len() {
-        1 => {
-            let only = &encodes[0];
-            quote! { #only }
-        }
-        _ => quote! {
-            ::moonproof_runtime::runtime_ir::RuntimeValue::Array(::std::vec![
-                #( #encodes ),*
-            ])
-        },
-    };
+    let from_body: TokenStream = if encodes.len() == 1 {
+        let only = &encodes[0];
+        quote! { #only }
+    } else { quote! {
+        ::moonproof_runtime::runtime_ir::RuntimeValue::Array(::std::vec![
+            #( #encodes ),*
+        ])
+    } };
     Ok(quote! {
         #[doc = #field_doc]
         #[derive(Debug, Clone)]

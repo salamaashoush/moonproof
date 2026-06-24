@@ -1,7 +1,7 @@
 //! In-process Ruby emitter — turns a [`TypedContractIR`] into a single
 //! `<name>.rb` source file.
 //!
-//! Generated code depends ONLY on `moonproof-ffi` (the UniFFI
+//! Generated code depends ONLY on `moonproof-ffi` (the `UniFFI`
 //! bindgen output of `crates/runtime-ffi`).
 //!
 //! Everything emitted lives inside a `module <Cap> ... end` namespace

@@ -101,7 +101,7 @@ impl TypedContractIR {
 }
 
 #[must_use]
-/// Convert a contract name to PascalCase for use as a class /
+/// Convert a contract name to `PascalCase` for use as a class /
 /// type / namespace identifier in emitted source. Splits on `_`,
 /// `-`, and whitespace; uppercases the first character of each
 /// segment. Mirrors `moonproof_codegen::pascal_case` (kept in sync

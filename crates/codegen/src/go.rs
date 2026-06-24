@@ -1,5 +1,5 @@
 //! In-process Go emitter — turns a [`TypedContractIR`] into a single
-//! `<name>.go` source file. Targets the NordSecurity uniffi-bindgen-go
+//! `<name>.go` source file. Targets the `NordSecurity` uniffi-bindgen-go
 //! output of `moonproof-ffi`.
 
 use std::fmt::Write as _;
@@ -441,7 +441,7 @@ fn render_nominal(d: &TypeDescriptor, out: &mut String) {
             let _ = writeln!(out, "type {name} string\n");
             let _ = writeln!(out, "const (");
             for v in elements {
-                let _ = writeln!(out, "    {n}{v} {n} = \"{v}\"", n = name);
+                let _ = writeln!(out, "    {name}{v} {name} = \"{v}\"");
             }
             let _ = writeln!(out, ")\n");
         }

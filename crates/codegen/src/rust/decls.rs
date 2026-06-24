@@ -29,7 +29,7 @@ pub fn emit_types_module(typed: &TypedContractIR) -> Result<TokenStream> {
     let mut decl_items: Vec<TokenStream> = Vec::new();
     let mut impl_items: Vec<TokenStream> = Vec::new();
 
-    for (descriptor_id, binding) in typed.descriptor_bindings.iter() {
+    for (descriptor_id, binding) in &typed.descriptor_bindings {
         let descriptor = typed.runtime_ir.descriptors.get(descriptor_id);
         match &binding.kind {
             BindingKind::Struct(decl) => {

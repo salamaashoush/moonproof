@@ -1,7 +1,7 @@
 //! In-process Kotlin emitter — turns a [`TypedContractIR`] into a
 //! single `<name>.kt` source file.
 //!
-//! Generated code depends ONLY on the UniFFI bindgen output of
+//! Generated code depends ONLY on the `UniFFI` bindgen output of
 //! `moonproof-ffi`. Lifecycle helpers come from the SDK module.
 
 use std::fmt::Write as _;

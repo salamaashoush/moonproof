@@ -39,7 +39,7 @@ pub struct BindingModel<'a> {
 pub struct ContractMeta {
     /// Raw contract name as compactc knows it (`counter`).
     pub name: String,
-    /// PascalCase form (`Counter`).
+    /// `PascalCase` form (`Counter`).
     pub pascal: String,
     /// The full `runtime-ir.cbor`, base64-encoded for embedding.
     pub cbor_base64: String,

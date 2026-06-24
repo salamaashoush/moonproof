@@ -220,12 +220,12 @@ pub fn emit(typed: &TypedContractIR) -> Result<EmittedContract> {
     } else {
         writeln!(s, "export type ImpureCircuits<PS> = {{").map_err(render_err)?;
         for c in &model.circuits {
-            let params = circuit_method_params(&c.arguments);
+            let params = circuit_method_params(c.arguments);
             writeln!(
                 s,
                 "  {n}(context: CircuitContext<PS>{params}): Promise<CircuitResults<PS, {ret}>>;",
                 n = c.name,
-                ret = descriptor_ts(&c.result_type),
+                ret = descriptor_ts(c.result_type),
             )
             .map_err(render_err)?;
         }
@@ -461,7 +461,7 @@ fn emit_circuit_dispatcher(s: &mut String, c: &CircuitModel<'_>) -> Result<()> {
            }};\n      \
          }},",
         n = c.name,
-        ret = descriptor_ts(&c.result_type),
+        ret = descriptor_ts(c.result_type),
     )
     .map_err(render_err)?;
     Ok(())

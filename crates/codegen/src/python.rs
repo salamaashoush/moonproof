@@ -1,14 +1,14 @@
 //! In-process Python emitter — turns a [`TypedContractIR`] into a
 //! single `<name>.py` source file.
 //!
-//! Generated code depends ONLY on `moonproof-ffi` (the UniFFI
+//! Generated code depends ONLY on `moonproof-ffi` (the `UniFFI`
 //! bindgen output of `crates/ffi`).
 //! Lifecycle (deploy / call / find / submit) lives in the SDK module
 //! and is invoked by the user against the codegen-emitted contract
 //! class's `runtime_ir_cbor_bytes` + `witnesses_callback`.
 //!
 //! The emitted module exports a single per-contract class named
-//! `<Cap>` (PascalCase of the contract name — `counter` → `Counter`,
+//! `<Cap>` (`PascalCase` of the contract name — `counter` → `Counter`,
 //! `identity_registry` → `IdentityRegistry`). All metadata
 //! (`CONTRACT_NAME`, `PROVABLE_CIRCUITS`, `VERIFIER_KEY_DIGESTS`,
 //! `RUNTIME_IR_CBOR_BASE64`) lives as class attributes on `<Cap>` so
@@ -355,7 +355,7 @@ fn emit_circuit_dispatcher(
         let names: Vec<String> = c.arguments.iter().map(|a| a.name.clone()).collect();
         format!("RuntimeValue.ARRAY(items=[{}])", names.join(", "))
     };
-    let ret = descriptor_py(&c.result_type);
+    let ret = descriptor_py(c.result_type);
     writeln!(
         s,
         "    async def {n}(self, ctx: CircuitContext{args_decl}) -> CircuitResults:\n        \

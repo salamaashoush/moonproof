@@ -1,5 +1,5 @@
 //! In-process C# emitter — turns a [`TypedContractIR`] into a single
-//! `<Name>.cs` source file. Targets the NordSecurity uniffi-bindgen-cs
+//! `<Name>.cs` source file. Targets the `NordSecurity` uniffi-bindgen-cs
 //! output of `moonproof-ffi`.
 
 use std::fmt::Write as _;
@@ -173,7 +173,6 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
                  var handle = ContractStateHandle.FromBytesWithSchemas(state, _ledgerSchemas);\n{ledger_body}    \
              }}\n\
          }}\n\n",
-        cap = cap,
     )
     .map_err(render_err)?;
 

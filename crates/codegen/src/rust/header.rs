@@ -13,7 +13,7 @@ use crate::rust::error::Result;
 /// wrapping module. Outer-only — the surrounding pipeline puts
 /// everything inside an inner module so the emitted file works both
 /// as `mod x;` (file-as-module) and as
-/// `pub mod x { include!("..."); }` (build.rs OUT_DIR include).
+/// `pub mod x { include!("..."); }` (build.rs `OUT_DIR` include).
 /// Inner attrs (`#![...]`) would forbid the latter.
 pub fn emit_header(typed: &TypedContractIR, ir_json_bytes: &[u8]) -> TokenStream {
     let ir_sha = hex::encode(Sha256::digest(ir_json_bytes));
@@ -80,7 +80,7 @@ pub fn emit_use_block() -> TokenStream {
     }
 }
 
-/// Helper: build a doc-comment attribute as a TokenStream.  Used by
+/// Helper: build a doc-comment attribute as a `TokenStream`.  Used by
 /// every emitter section so the generated source has discoverable
 /// per-item documentation.
 pub fn doc(s: &str) -> TokenStream {

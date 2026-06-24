@@ -77,19 +77,19 @@ pub enum Lang {
     /// compactc's emit shape; depends only on `@moonproof/runtime`.
     Ts,
     /// Python — pure-compute `Contract` class targeting
-    /// `moonproof-ffi`. Snake_case fields/methods.
+    /// `moonproof-ffi`. `Snake_case` fields/methods.
     Python,
-    /// Kotlin — `class Contract` against the UniFFI bindgen output of
+    /// Kotlin — `class Contract` against the `UniFFI` bindgen output of
     /// `moonproof-ffi`.
     Kotlin,
-    /// Swift — `final class Contract` against the UniFFI bindgen
+    /// Swift — `final class Contract` against the `UniFFI` bindgen
     /// output.
     Swift,
-    /// C# — `sealed class Contract` (NordSecurity bindgen).
+    /// C# — `sealed class Contract` (`NordSecurity` bindgen).
     Csharp,
-    /// Go — `type Contract struct` (NordSecurity bindgen).
+    /// Go — `type Contract struct` (`NordSecurity` bindgen).
     Go,
-    /// Ruby — `class Contract` against the UniFFI bindgen output.
+    /// Ruby — `class Contract` against the `UniFFI` bindgen output.
     Ruby,
 }
 
@@ -140,7 +140,7 @@ impl RenderError {
 
 pub type Result<T> = std::result::Result<T, CodegenError>;
 
-/// Convert a contract name to PascalCase for use as a class /
+/// Convert a contract name to `PascalCase` for use as a class /
 /// type / namespace identifier in emitted source. Splits on `_`,
 /// `-`, and whitespace; uppercases the first character of each
 /// segment. Empty input yields the empty string. Used by every
@@ -164,7 +164,7 @@ pub fn pascal_case(s: &str) -> String {
     out
 }
 
-/// snake_case form of a contract name: lowercases letters, drops
+/// `snake_case` form of a contract name: lowercases letters, drops
 /// non-alphanumeric runs to single underscores, no leading/trailing
 /// underscore. Mainly for go-package and python-module names where
 /// ASCII-lowercase is required and the source `name` is already snake.

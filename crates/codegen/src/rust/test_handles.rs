@@ -36,7 +36,7 @@ pub fn emit_test_handles(typed: &TypedContractIR) -> TokenStream {
         .circuits
         .iter()
         .filter(|c| c.exported && c.proof)
-        .map(|c| emit_one_call_entry(c))
+        .map(emit_one_call_entry)
         .collect::<Result<Vec<_>, _>>()
         // On any render failure, fall back to no entries — the
         // contract still compiles, just without a typed test
