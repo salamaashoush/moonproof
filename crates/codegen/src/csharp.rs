@@ -4,12 +4,103 @@
 
 use std::fmt::Write as _;
 
-use moonproof_codegen_core::{BindingModel, CircuitModel, PayloadShape, TypedContractIR};
-use moonproof_runtime_ir::ir::{Storage, TypeDescriptor};
+use moonproof_codegen_core::{
+    value_conv, BindingModel, CircuitModel, PayloadShape, TypedContractIR, ValueConv,
+};
+use moonproof_runtime_ir::ir::{Argument, Storage, TypeDescriptor};
 
 use crate::{pascal_case, EmittedContract, RenderError};
 
 const LANG: &str = "csharp";
+
+/// C# expression lowering `expr` (a host-typed value) into a
+/// `RuntimeValue`. See [`moonproof_codegen_core::convert`].
+fn conv_cs(conv: &ValueConv, expr: &str) -> String {
+    match conv {
+        ValueConv::Identity => expr.to_owned(),
+        ValueConv::Bool => format!("new RuntimeValue.Bool({expr})"),
+        ValueConv::Int => format!("new RuntimeValue.Int({expr}.ToString())"),
+        ValueConv::Field | ValueConv::Bytes => format!("new RuntimeValue.Bytes({expr})"),
+        ValueConv::Str => format!("new RuntimeValue.Str({expr})"),
+        ValueConv::Struct { .. } | ValueConv::EnumName { .. } => {
+            format!("{expr}.ToRuntimeValue()")
+        }
+        // `System.Array.ConvertAll` rather than LINQ so the emit needs
+        // no `using System.Linq`.
+        ValueConv::Vector(inner) => format!(
+            "new RuntimeValue.Array(System.Array.ConvertAll({expr}, __e => {}))",
+            conv_cs(inner, "__e")
+        ),
+        ValueConv::Tuple(parts) => {
+            let items: Vec<String> = parts
+                .iter()
+                .enumerate()
+                .map(|(i, c)| conv_cs(c, &format!("{expr}.Item{}", i + 1)))
+                .collect();
+            format!(
+                "new RuntimeValue.Array(new RuntimeValue[] {{ {} }})",
+                items.join(", ")
+            )
+        }
+        ValueConv::JubjubPoint => format!(
+            "new RuntimeValue.Object(new RuntimeValueEntry[] {{ \
+             new RuntimeValueEntry(\"x\", new RuntimeValue.Bytes({expr}.X)), \
+             new RuntimeValueEntry(\"y\", new RuntimeValue.Bytes({expr}.Y)) }})"
+        ),
+        ValueConv::Secp256k1Point => format!(
+            "new RuntimeValue.Object(new RuntimeValueEntry[] {{ \
+             new RuntimeValueEntry(\"x\", new RuntimeValue.Bytes({expr}.X)), \
+             new RuntimeValueEntry(\"y\", new RuntimeValue.Bytes({expr}.Y)), \
+             new RuntimeValueEntry(\"identity\", new RuntimeValue.Bool({expr}.Identity)) }})"
+        ),
+    }
+}
+
+fn arg_conv_cs(a: &Argument, expr: &str) -> Result<String, RenderError> {
+    let conv = value_conv(&a.arg_type).map_err(|e| RenderError::new(LANG, e.to_string()))?;
+    Ok(conv_cs(&conv, expr))
+}
+
+/// The single `RuntimeValue` an argument list lowers into.
+fn payload_cs(
+    payload: &PayloadShape<'_>,
+    arguments: &[Argument],
+    prefix: &str,
+) -> Result<String, RenderError> {
+    // Constructor args arrive as fields on an `<Cap>Args` record, which
+    // pascal-cases its members; circuit args arrive as bare parameters,
+    // which keep the IR spelling.
+    let named = |n: &str| -> String {
+        if prefix.is_empty() {
+            n.to_owned()
+        } else {
+            format!("{prefix}.{}", pascal(n))
+        }
+    };
+    Ok(match payload {
+        PayloadShape::Null => "new RuntimeValue.Null()".to_owned(),
+        PayloadShape::Single(n) => arg_conv_cs(argument_named(arguments, n)?, &named(n))?,
+        PayloadShape::Array(names) => {
+            let mut items = Vec::with_capacity(names.len());
+            for n in names {
+                items.push(arg_conv_cs(argument_named(arguments, n)?, &named(n))?);
+            }
+            format!(
+                "new RuntimeValue.Array(new RuntimeValue[] {{ {} }})",
+                items.join(", ")
+            )
+        }
+    })
+}
+
+fn argument_named<'a>(arguments: &'a [Argument], name: &str) -> Result<&'a Argument, RenderError> {
+    arguments.iter().find(|a| a.name == name).ok_or_else(|| {
+        RenderError::new(
+            LANG,
+            format!("payload names argument `{name}`, which the circuit does not declare"),
+        )
+    })
+}
 
 pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
     let name = &typed.contract_name;
@@ -122,14 +213,11 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
     } else {
         format!(", {cap}Args args")
     };
-    let ctor_args_payload = match &model.constructor.payload {
-        PayloadShape::Null => "new RuntimeValue.Null()".to_owned(),
-        PayloadShape::Single(n) => format!("args.{}", pascal(n)),
-        PayloadShape::Array(names) => {
-            let parts: Vec<String> = names.iter().map(|n| format!("args.{}", pascal(n))).collect();
-            format!("RuntimeValue.Array(new[] {{ {} }})", parts.join(", "))
-        }
-    };
+    let ctor_args_payload = payload_cs(
+        &model.constructor.payload,
+        model.constructor.arguments,
+        "args",
+    )?;
 
     let ledger_body = build_cs_ledger_body(model.ledger, &cap)?;
 
@@ -210,13 +298,7 @@ fn emit_circuit_dispatcher(
             .collect();
         format!(", {}", parts.join(", "))
     };
-    let args_payload = match &c.payload {
-        PayloadShape::Null => "new RuntimeValue.Null()".to_owned(),
-        PayloadShape::Single(n) => (*n).to_owned(),
-        PayloadShape::Array(names) => {
-            format!("RuntimeValue.Array(new[] {{ {} }})", names.join(", "))
-        }
-    };
+    let args_payload = payload_cs(&c.payload, c.arguments, "")?;
     let n_pas = pascal(c.name);
     writeln!(
         s,
@@ -317,7 +399,17 @@ pub(crate) fn descriptor_cs(d: &TypeDescriptor) -> String {
     let leaves = moonproof_codegen_core::host_leaves("csharp");
     match d {
         TypeDescriptor::Boolean => leaves.boolean.clone(),
-        TypeDescriptor::Field => leaves.field.clone(),
+        // JubjubScalar and the secp field elements share Field's
+        // 32-byte scalar surface; only range (and, for secp, atom
+        // layout) differ, neither of which is visible in the host type.
+        TypeDescriptor::Field
+        | TypeDescriptor::JubjubScalar
+        | TypeDescriptor::Secp256k1Base
+        | TypeDescriptor::Secp256k1Scalar => leaves.field.clone(),
+        // Curve points render by name, as they did when they were
+        // `Opaque<'JubjubPoint'>` before compactc 0.33 promoted them.
+        TypeDescriptor::JubjubPoint => "JubjubPoint".to_owned(),
+        TypeDescriptor::Secp256k1Point => "Secp256k1Point".to_owned(),
         TypeDescriptor::Uint { maxval, .. } => leaves.uint_for(maxval).to_owned(),
         TypeDescriptor::Bytes { .. } => leaves.bytes.clone(),
         TypeDescriptor::Opaque { ts_type } => match ts_type.as_str() {
@@ -373,7 +465,23 @@ fn render_nominal(d: &TypeDescriptor, out: &mut String) {
                 .map(|f| format!("    {} {}", descriptor_cs(&f.field_type), pascal(&f.name)))
                 .collect();
             let _ = writeln!(out, "public sealed record {name}(");
-            let _ = writeln!(out, "{}\n);\n", parts.join(",\n"));
+            let _ = writeln!(out, "{}\n) {{", parts.join(",\n"));
+            // Object keys are the descriptor's field names, not the
+            // pascal-cased C# members — `encode_struct` looks each one
+            // up by the name the IR declares.
+            let _ = writeln!(out, "    public RuntimeValue ToRuntimeValue() =>");
+            let _ = writeln!(out, "        new RuntimeValue.Object(new RuntimeValueEntry[] {{");
+            for f in elements {
+                let member = format!("this.{}", pascal(&f.name));
+                let inner = value_conv(&f.field_type)
+                    .map_or_else(|_| member.clone(), |c| conv_cs(&c, &member));
+                let _ = writeln!(
+                    out,
+                    "            new RuntimeValueEntry(\"{}\", {inner}),",
+                    f.name
+                );
+            }
+            let _ = writeln!(out, "        }});\n}}\n");
         }
         TypeDescriptor::Enum { name, elements } => {
             let _ = writeln!(out, "public enum {name} {{");
@@ -381,6 +489,14 @@ fn render_nominal(d: &TypeDescriptor, out: &mut String) {
                 let _ = writeln!(out, "    {v},");
             }
             let _ = writeln!(out, "}}\n");
+            // C# enums cannot carry members, so the lowering is an
+            // extension. `encode_enum` resolves by variant name.
+            let _ = writeln!(out, "public static class {name}RuntimeValueExt {{");
+            let _ = writeln!(
+                out,
+                "    public static RuntimeValue ToRuntimeValue(this {name} self) =>\n        \
+                 new RuntimeValue.Str(self.ToString());\n}}\n"
+            );
         }
         _ => {}
     }

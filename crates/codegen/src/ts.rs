@@ -522,7 +522,17 @@ pub(crate) fn descriptor_ts(d: &TypeDescriptor) -> String {
     let leaves = moonproof_codegen_core::host_leaves("ts");
     match d {
         TypeDescriptor::Boolean => leaves.boolean.clone(),
-        TypeDescriptor::Field => leaves.field.clone(),
+        // JubjubScalar and the secp field elements share Field's
+        // 32-byte scalar surface; only range (and, for secp, atom
+        // layout) differ, neither of which is visible in the host type.
+        TypeDescriptor::Field
+        | TypeDescriptor::JubjubScalar
+        | TypeDescriptor::Secp256k1Base
+        | TypeDescriptor::Secp256k1Scalar => leaves.field.clone(),
+        // Curve points render by name, as they did when they were
+        // `Opaque<'JubjubPoint'>` before compactc 0.33 promoted them.
+        TypeDescriptor::JubjubPoint => "JubjubPoint".to_owned(),
+        TypeDescriptor::Secp256k1Point => "Secp256k1Point".to_owned(),
         TypeDescriptor::Uint { maxval, .. } => leaves.uint_for(maxval).to_owned(),
         TypeDescriptor::Bytes { .. } => leaves.bytes.clone(),
         TypeDescriptor::Opaque { ts_type } => match ts_type.as_str() {

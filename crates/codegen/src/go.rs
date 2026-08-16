@@ -4,12 +4,112 @@
 
 use std::fmt::Write as _;
 
-use moonproof_codegen_core::{BindingModel, CircuitModel, PayloadShape, TypedContractIR};
-use moonproof_runtime_ir::ir::{Storage, TypeDescriptor};
+use moonproof_codegen_core::{
+    value_conv, BindingModel, CircuitModel, PayloadShape, TypedContractIR, ValueConv,
+};
+use moonproof_runtime_ir::ir::{Argument, Storage, TypeDescriptor};
 
 use crate::{pascal_case, snake_case, EmittedContract, RenderError};
 
 const LANG: &str = "go";
+
+/// Go expression lowering `expr` (a host-typed value) into a
+/// `runtimeffi.RuntimeValue`. See [`moonproof_codegen_core::convert`].
+fn conv_go(conv: &ValueConv, expr: &str) -> Result<String, RenderError> {
+    Ok(match conv {
+        ValueConv::Identity => expr.to_owned(),
+        ValueConv::Bool => format!("runtimeffi.RuntimeValueBool{{Value: {expr}}}"),
+        // `%d` renders both rungs of the uint ladder — `uint64` and
+        // `*big.Int` — in decimal, which is what RuntimeValue::Int
+        // carries over the FFI.
+        ValueConv::Int => {
+            format!("runtimeffi.RuntimeValueInt{{Value: fmt.Sprintf(\"%d\", {expr})}}")
+        }
+        ValueConv::Field | ValueConv::Bytes => {
+            format!("runtimeffi.RuntimeValueBytes{{Value: {expr}}}")
+        }
+        ValueConv::Str => format!("runtimeffi.RuntimeValueStr{{Value: {expr}}}"),
+        ValueConv::Struct { .. } => format!("{expr}.ToRuntimeValue()"),
+        // A Go enum is a defined string type, so the variant name is
+        // the value itself — which is what `encode_enum` looks up.
+        ValueConv::EnumName { .. } => {
+            format!("runtimeffi.RuntimeValueStr{{Value: string({expr})}}")
+        }
+        ValueConv::Vector(inner) => format!(
+            "func() runtimeffi.RuntimeValue {{ \
+             __items := make([]runtimeffi.RuntimeValue, 0, len({expr})); \
+             for _, __e := range {expr} {{ __items = append(__items, {}) }}; \
+             return runtimeffi.RuntimeValueArray{{Items: __items}} }}()",
+            conv_go(inner, "__e")?
+        ),
+        // `descriptor_go` renders every tuple as `interface{}`, which
+        // has no member accessors — there is nothing correct to emit.
+        ValueConv::Tuple(_) => {
+            return Err(RenderError::new(
+                LANG,
+                "tuple arguments have no Go host representation \
+                 (`descriptor_go` renders them as `interface{}`)"
+                    .to_owned(),
+            ))
+        }
+        ValueConv::JubjubPoint => format!(
+            "runtimeffi.RuntimeValueObject{{Entries: []runtimeffi.RuntimeValueEntry{{\
+             {{Key: \"x\", Value: runtimeffi.RuntimeValueBytes{{Value: {expr}.X}}}}, \
+             {{Key: \"y\", Value: runtimeffi.RuntimeValueBytes{{Value: {expr}.Y}}}}}}}}"
+        ),
+        ValueConv::Secp256k1Point => format!(
+            "runtimeffi.RuntimeValueObject{{Entries: []runtimeffi.RuntimeValueEntry{{\
+             {{Key: \"x\", Value: runtimeffi.RuntimeValueBytes{{Value: {expr}.X}}}}, \
+             {{Key: \"y\", Value: runtimeffi.RuntimeValueBytes{{Value: {expr}.Y}}}}, \
+             {{Key: \"identity\", Value: runtimeffi.RuntimeValueBool{{Value: {expr}.Identity}}}}}}}}"
+        ),
+    })
+}
+
+fn arg_conv_go(a: &Argument, expr: &str) -> Result<String, RenderError> {
+    let conv = value_conv(&a.arg_type).map_err(|e| RenderError::new(LANG, e.to_string()))?;
+    conv_go(&conv, expr)
+}
+
+/// The single `RuntimeValue` an argument list lowers into.
+fn payload_go(
+    payload: &PayloadShape<'_>,
+    arguments: &[Argument],
+    prefix: &str,
+) -> Result<String, RenderError> {
+    // Go exports by capitalisation, so both constructor-arg fields and
+    // circuit parameters carry the pascal-cased spelling.
+    let named = |n: &str| -> String {
+        if prefix.is_empty() {
+            pascal(n)
+        } else {
+            format!("{prefix}.{}", pascal(n))
+        }
+    };
+    Ok(match payload {
+        PayloadShape::Null => "runtimeffi.RuntimeValueNull{}".to_owned(),
+        PayloadShape::Single(n) => arg_conv_go(argument_named(arguments, n)?, &named(n))?,
+        PayloadShape::Array(names) => {
+            let mut items = Vec::with_capacity(names.len());
+            for n in names {
+                items.push(arg_conv_go(argument_named(arguments, n)?, &named(n))?);
+            }
+            format!(
+                "runtimeffi.RuntimeValueArray{{Items: []runtimeffi.RuntimeValue{{ {} }}}}",
+                items.join(", ")
+            )
+        }
+    })
+}
+
+fn argument_named<'a>(arguments: &'a [Argument], name: &str) -> Result<&'a Argument, RenderError> {
+    arguments.iter().find(|a| a.name == name).ok_or_else(|| {
+        RenderError::new(
+            LANG,
+            format!("payload names argument `{name}`, which the circuit does not declare"),
+        )
+    })
+}
 
 pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
     let name = &typed.contract_name;
@@ -131,17 +231,11 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
     } else {
         format!(", args {cap}Args")
     };
-    let ctor_args_payload = match &model.constructor.payload {
-        PayloadShape::Null => "runtimeffi.RuntimeValueNull{}".to_owned(),
-        PayloadShape::Single(n) => format!("args.{}", pascal(n)),
-        PayloadShape::Array(names) => {
-            let parts: Vec<String> = names.iter().map(|n| format!("args.{}", pascal(n))).collect();
-            format!(
-                "runtimeffi.RuntimeValueArray{{ Items: []runtimeffi.RuntimeValue{{ {} }} }}",
-                parts.join(", ")
-            )
-        }
-    };
+    let ctor_args_payload = payload_go(
+        &model.constructor.payload,
+        model.constructor.arguments,
+        "args",
+    )?;
 
     let ledger_body = build_go_ledger_body(model.ledger, &cap)?;
 
@@ -343,17 +437,7 @@ fn emit_circuit_dispatcher(
             .collect();
         format!(", {}", parts.join(", "))
     };
-    let args_payload = match &c.payload {
-        PayloadShape::Null => "runtimeffi.RuntimeValueNull{}".to_owned(),
-        PayloadShape::Single(n) => pascal(n),
-        PayloadShape::Array(names) => {
-            let parts: Vec<String> = names.iter().map(|n| pascal(n)).collect();
-            format!(
-                "runtimeffi.RuntimeValueArray{{ Items: []runtimeffi.RuntimeValue{{ {} }} }}",
-                parts.join(", ")
-            )
-        }
-    };
+    let args_payload = payload_go(&c.payload, c.arguments, "")?;
     writeln!(
         s,
         "func (cs *{cap}Circuits) {n_pas}(ctx CircuitContext{args_decl}) (CircuitResults, error) {{\n    \
@@ -392,7 +476,17 @@ pub(crate) fn descriptor_go(d: &TypeDescriptor) -> String {
     let leaves = moonproof_codegen_core::host_leaves("go");
     match d {
         TypeDescriptor::Boolean => leaves.boolean.clone(),
-        TypeDescriptor::Field => leaves.field.clone(),
+        // JubjubScalar and the secp field elements share Field's
+        // 32-byte scalar surface; only range (and, for secp, atom
+        // layout) differ, neither of which is visible in the host type.
+        TypeDescriptor::Field
+        | TypeDescriptor::JubjubScalar
+        | TypeDescriptor::Secp256k1Base
+        | TypeDescriptor::Secp256k1Scalar => leaves.field.clone(),
+        // Curve points render by name, as they did when they were
+        // `Opaque<'JubjubPoint'>` before compactc 0.33 promoted them.
+        TypeDescriptor::JubjubPoint => "JubjubPoint".to_owned(),
+        TypeDescriptor::Secp256k1Point => "Secp256k1Point".to_owned(),
         TypeDescriptor::Uint { maxval, .. } => leaves.uint_for(maxval).to_owned(),
         TypeDescriptor::Bytes { .. } => leaves.bytes.clone(),
         TypeDescriptor::Opaque { ts_type } => match ts_type.as_str() {
@@ -436,6 +530,27 @@ fn render_nominal(d: &TypeDescriptor, out: &mut String) {
                 );
             }
             let _ = writeln!(out, "}}\n");
+
+            // Object keys are the descriptor's field names, not the
+            // exported Go spelling — `encode_struct` looks each one up
+            // by the name the IR declares.
+            let _ = writeln!(
+                out,
+                "func (v {name}) ToRuntimeValue() runtimeffi.RuntimeValue {{"
+            );
+            let _ = writeln!(
+                out,
+                "    return runtimeffi.RuntimeValueObject{{Entries: []runtimeffi.RuntimeValueEntry{{"
+            );
+            for f in elements {
+                let member = format!("v.{}", pascal(&f.name));
+                let inner = value_conv(&f.field_type)
+                    .ok()
+                    .and_then(|c| conv_go(&c, &member).ok())
+                    .unwrap_or_else(|| member.clone());
+                let _ = writeln!(out, "        {{Key: \"{}\", Value: {inner}}},", f.name);
+            }
+            let _ = writeln!(out, "    }}}}\n}}\n");
         }
         TypeDescriptor::Enum { name, elements } => {
             let _ = writeln!(out, "type {name} string\n");

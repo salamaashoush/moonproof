@@ -272,8 +272,23 @@ impl<'a> Resolver<'a> {
                 rendered: self.table.primitives.boolean.clone(),
                 kind: BindingKind::Primitive,
             }),
-            TypeDescriptor::Field => Ok(RustBinding {
+            // A `JubjubScalar` and the secp field elements are all
+            // 32-byte little-endian scalars at the binding surface —
+            // they differ in their valid range and (for secp) in their
+            // atom layout, neither of which changes the host type.
+            TypeDescriptor::Field
+            | TypeDescriptor::JubjubScalar
+            | TypeDescriptor::Secp256k1Base
+            | TypeDescriptor::Secp256k1Scalar => Ok(RustBinding {
                 rendered: self.table.primitives.field.clone(),
+                kind: BindingKind::Primitive,
+            }),
+            TypeDescriptor::JubjubPoint => Ok(RustBinding {
+                rendered: "::moonproof_runtime::JubjubPoint".to_owned(),
+                kind: BindingKind::Primitive,
+            }),
+            TypeDescriptor::Secp256k1Point => Ok(RustBinding {
+                rendered: "::moonproof_runtime::Secp256k1Point".to_owned(),
                 kind: BindingKind::Primitive,
             }),
             TypeDescriptor::Counter => Ok(RustBinding {

@@ -28,6 +28,32 @@ fn fixture_dir(name: &str) -> PathBuf {
     p
 }
 
+/// The workspace's `[patch.crates-io]` block, verbatim.
+///
+/// The scratch crate declares its own `[workspace]`, so it is not a
+/// member of ours and inherits none of our patches. It still depends on
+/// `moonproof-runtime`, whose ledger-9 side needs entries that do not
+/// exist on crates.io at the required versions (`midnight-zkir ^2.2.0`
+/// resolves to nothing there — 2.1.0 is the newest published). Without
+/// the patches the scratch build fails at resolution, before it ever
+/// type-checks the emitted code the test is actually about.
+///
+/// Copied from the root manifest rather than restated so the two cannot
+/// drift as ledger pins move.
+fn workspace_patch_section(workspace: &std::path::Path) -> String {
+    let manifest = std::fs::read_to_string(workspace.join("Cargo.toml"))
+        .expect("read workspace Cargo.toml");
+    let Some(start) = manifest.find("[patch.crates-io]") else {
+        return String::new();
+    };
+    // Runs to the next top-level table, or to EOF.
+    let rest = &manifest[start + "[patch.crates-io]".len()..];
+    let end = rest
+        .find("\n[")
+        .map_or(manifest.len(), |i| start + "[patch.crates-io]".len() + i);
+    manifest[start..end].to_owned()
+}
+
 fn check_one(name: &str) {
     let typed = load_typed_contract_ir(name, &fixture_dir(name)).unwrap();
     let out = emit(&typed, Lang::Rust).unwrap();
@@ -38,14 +64,18 @@ fn check_one(name: &str) {
     let workspace = workspace_root();
     let runtime_path = workspace.join("crates/runtime");
     let runtime_ir_path = workspace.join("crates/runtime-ir");
+    let test_path = workspace.join("crates/test");
 
     std::fs::create_dir_all(crate_dir.join("src")).unwrap();
 
-    // Generated code depends on `moonproof-runtime` + `moonproof-runtime-ir`
-    // ONLY — no host dep. That's the load-bearing invariant: emit
-    // mirrors upstream compactc TS (pure compute Contract + circuits +
-    // initial_state + ledger). Lifecycle (deploy/call/submit) lives in
-    // moonproof-contracts and is invoked by the user with `contract.executable()`.
+    // Mirrors `templates/rust/counter/Cargo.toml.tmpl`'s
+    // `[dependencies]`, minus the lifecycle crates the emit does not
+    // name. `moonproof-runtime` + `moonproof-runtime-ir` back the
+    // compute surface (Contract + circuits + initial_state + ledger);
+    // `moonproof-test` + `anyhow` back the `Contract` impl and
+    // `impl_calls!` expansion that `rust/test_handles.rs` emits.
+    // Deploy/call/submit stay out — they live in moonproof-contracts
+    // and are reached through `contract.executable()`.
     let cargo_toml = format!(
         r#"[package]
 name = "emit_{name}"
@@ -56,13 +86,18 @@ publish = false
 [dependencies]
 moonproof-runtime = {{ path = "{rt}" }}
 moonproof-runtime-ir = {{ path = "{rt_ir}" }}
+moonproof-test = {{ path = "{test}" }}
+anyhow = "1"
 serde = {{ version = "1", features = ["derive"] }}
 serde_json = "1"
 
 [workspace]
+{patches}
 "#,
         rt = runtime_path.display(),
         rt_ir = runtime_ir_path.display(),
+        test = test_path.display(),
+        patches = workspace_patch_section(&workspace),
     );
     std::fs::write(crate_dir.join("Cargo.toml"), cargo_toml).unwrap();
 
@@ -71,9 +106,7 @@ serde_json = "1"
         std::fs::write(crate_dir.join("src").join(&runtime_ir_filename), &out.runtime_ir_cbor)
             .unwrap();
     }
-    let lib_rs = format!(
-        "#![allow(unused, clippy::all, clippy::pedantic)]\n\npub mod contract;\n",
-    );
+    let lib_rs = "#![allow(unused, clippy::all, clippy::pedantic)]\n\npub mod contract;\n";
     std::fs::write(crate_dir.join("src/lib.rs"), lib_rs).unwrap();
     std::fs::write(crate_dir.join("src/contract.rs"), &out.source).unwrap();
 

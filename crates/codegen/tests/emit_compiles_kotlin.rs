@@ -30,15 +30,24 @@ const STUBS: &str = r#"package uniffi.moonproof
 
 interface Witnesses
 
+// Variant names and field types are copied from the checked-in
+// uniffi-bindgen output at
+// `bindings/ffi/kotlin/src/main/kotlin/uniffi/moonproof/moonproof.kt`.
+// `Int` and `Object` are nested in the sealed class, so they do not
+// collide with `kotlin.Int` / `kotlin.Any`.
 sealed class RuntimeValue {
     object Null : RuntimeValue()
     data class Bool(val value: Boolean) : RuntimeValue()
-    data class IntValue(val value: String) : RuntimeValue()
+    data class Int(val value: String) : RuntimeValue()
     data class Bytes(val value: ByteArray) : RuntimeValue()
     data class Str(val value: String) : RuntimeValue()
     data class Array(val items: List<RuntimeValue>) : RuntimeValue()
-    data class ObjectValue(val entries: List<Pair<String, RuntimeValue>>) : RuntimeValue()
+    data class Object(val entries: List<RuntimeValueEntry>) : RuntimeValue()
 }
+
+data class RuntimeValueEntry(val key: String, val value: RuntimeValue)
+
+data class JubjubPoint(val x: ByteArray, val y: ByteArray)
 
 data class MapEntry(val key: RuntimeValue, val value: RuntimeValue)
 data class MerkleTreeSnapshot(val root: ByteArray, val height: UInt)
@@ -89,7 +98,10 @@ class ContractStateHandle {
         fun fromBytes(state: ByteArray): ContractStateHandle = ContractStateHandle()
         fun fromBytesWithSchemas(state: ByteArray, schemas: LedgerSchemasHandle): ContractStateHandle = ContractStateHandle()
     }
-    fun readCounterField(index: UInt): ULong = 0u
+    // Decimal string, not a ULong — the ledger counter is u128 and the
+    // FFI has no 128-bit type. Matches `read_counter_field` in
+    // crates/ffi/src/contract_state.rs.
+    fun readCounterField(index: UInt): String = "0"
     fun readCellField(index: UInt): RuntimeValue = RuntimeValue.Null
     fun readMapField(index: UInt): List<MapEntry> = emptyList()
     fun readSetField(index: UInt): List<RuntimeValue> = emptyList()
@@ -114,8 +126,14 @@ fn check_one(name: &str) {
     std::fs::write(root.join("Stubs.kt"), STUBS).unwrap();
     std::fs::write(root.join(out.source_filename), out.source).unwrap();
 
+    // `-d` wants a directory (or a .jar); `/dev/null` makes kotlinc
+    // exit non-zero with "directory not found" before it reports any
+    // real diagnostic, so classes go to a scratch subdir instead.
+    let classes = root.join("classes");
     let status = Command::new("kotlinc")
-        .args(["-d", "/dev/null", "-Werror"])
+        .arg("-d")
+        .arg(&classes)
+        .arg("-Werror")
         .arg(root.join("Stubs.kt"))
         .arg(root.join(format!("{name}.kt")))
         .status()

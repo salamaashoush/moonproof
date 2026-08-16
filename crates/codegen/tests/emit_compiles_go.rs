@@ -38,12 +38,40 @@ go 1.21
 const RUNTIMEFFI_STUB: &str = r#"package runtimeffi
 
 type Witnesses interface{}
-type RuntimeValue interface{}
-type RuntimeValueNull struct{}
-type RuntimeValueArray struct{ Items []RuntimeValue }
 
-func (RuntimeValueNull) isRuntimeValue()  {}
-func (RuntimeValueArray) isRuntimeValue() {}
+// The shape uniffi-bindgen-go gives a Rust enum: an interface with a
+// `Destroy()` marker, one struct per variant. Copied from the
+// checked-in output at `bindings/ffi/go/moonproof/moonproof.go`.
+// Spelled out here (rather than as a bare `interface{}`) so the gate
+// rejects an emit that hands a host-typed value straight to an FFI
+// parameter declared `RuntimeValue`.
+type RuntimeValue interface{ Destroy() }
+
+type RuntimeValueNull struct{}
+type RuntimeValueBool struct{ Value bool }
+type RuntimeValueInt struct{ Value string }
+type RuntimeValueBytes struct{ Value []byte }
+type RuntimeValueStr struct{ Value string }
+type RuntimeValueArray struct{ Items []RuntimeValue }
+type RuntimeValueObject struct{ Entries []RuntimeValueEntry }
+
+type RuntimeValueEntry struct {
+    Key   string
+    Value RuntimeValue
+}
+
+func (RuntimeValueNull) Destroy()   {}
+func (RuntimeValueBool) Destroy()   {}
+func (RuntimeValueInt) Destroy()    {}
+func (RuntimeValueBytes) Destroy()  {}
+func (RuntimeValueStr) Destroy()    {}
+func (RuntimeValueArray) Destroy()  {}
+func (RuntimeValueObject) Destroy() {}
+
+type JubjubPoint struct {
+    X []byte
+    Y []byte
+}
 
 type MapEntry struct {
     Key   RuntimeValue
@@ -62,10 +90,12 @@ type HistoricMerkleTreeSnapshot struct {
 
 type LedgerSchemasHandle struct{}
 
+// `Option<Vec<u8>>` crosses uniffi-bindgen-go as `*[]byte`, so the
+// optional fields are pointers here and the required ones are not.
 type ConstructorContextRecord struct {
     InitialPrivateState RuntimeValue
     CoinPublicKeyBytes  []byte
-    SigningKeyBytes     []byte
+    SigningKeyBytes     *[]byte
 }
 
 type CircuitCallContextRecord struct {
@@ -73,7 +103,7 @@ type CircuitCallContextRecord struct {
     PrivateState          RuntimeValue
     CoinPublicKeyBytes    []byte
     CurrentTimeSecs       int64
-    LedgerParametersBytes []byte
+    LedgerParametersBytes *[]byte
 }
 
 type InitializeResultRecord struct {
@@ -110,16 +140,22 @@ func ContractStateHandleFromBytes(_ []byte) (*ContractStateHandle, error) {
 func ContractStateHandleFromBytesWithSchemas(_ []byte, _ *LedgerSchemasHandle) (*ContractStateHandle, error) {
     return &ContractStateHandle{}, nil
 }
-func (h *ContractStateHandle) ReadCounterField(_ uint32) uint64       { return 0 }
-func (h *ContractStateHandle) ReadCellField(_ uint32) RuntimeValue    { return RuntimeValueNull{} }
-func (h *ContractStateHandle) ReadMapField(_ uint32) []MapEntry       { return nil }
-func (h *ContractStateHandle) ReadSetField(_ uint32) []RuntimeValue   { return nil }
-func (h *ContractStateHandle) ReadListField(_ uint32) []RuntimeValue  { return nil }
-func (h *ContractStateHandle) ReadMerkleTreeField(_ uint32) MerkleTreeSnapshot {
-    return MerkleTreeSnapshot{}
+// Every reader is `Result<T, RuntimeError>` in crates/ffi, so
+// uniffi-bindgen-go gives each a `(T, error)` return. The counter
+// reader hands back a decimal string, not a uint64 — the ledger
+// counter is u128 and the FFI has no 128-bit type.
+func (h *ContractStateHandle) ReadCounterField(_ uint32) (string, error) { return "0", nil }
+func (h *ContractStateHandle) ReadCellField(_ uint32) (RuntimeValue, error) {
+    return RuntimeValueNull{}, nil
 }
-func (h *ContractStateHandle) ReadHistoricMerkleTreeField(_ uint32) HistoricMerkleTreeSnapshot {
-    return HistoricMerkleTreeSnapshot{}
+func (h *ContractStateHandle) ReadMapField(_ uint32) ([]MapEntry, error)      { return nil, nil }
+func (h *ContractStateHandle) ReadSetField(_ uint32) ([]RuntimeValue, error)  { return nil, nil }
+func (h *ContractStateHandle) ReadListField(_ uint32) ([]RuntimeValue, error) { return nil, nil }
+func (h *ContractStateHandle) ReadMerkleTreeField(_ uint32) (MerkleTreeSnapshot, error) {
+    return MerkleTreeSnapshot{}, nil
+}
+func (h *ContractStateHandle) ReadHistoricMerkleTreeField(_ uint32) (HistoricMerkleTreeSnapshot, error) {
+    return HistoricMerkleTreeSnapshot{}, nil
 }
 "#;
 

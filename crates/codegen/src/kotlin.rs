@@ -6,12 +6,123 @@
 
 use std::fmt::Write as _;
 
-use moonproof_codegen_core::{BindingModel, CircuitModel, PayloadShape, TypedContractIR};
-use moonproof_runtime_ir::ir::{Storage, TypeDescriptor};
+use moonproof_codegen_core::{
+    value_conv, BindingModel, CircuitModel, PayloadShape, TypedContractIR, ValueConv,
+};
+use moonproof_runtime_ir::ir::{Argument, Storage, TypeDescriptor};
 
 use crate::{pascal_case, snake_case, EmittedContract, RenderError};
 
 const LANG: &str = "kotlin";
+
+/// Kotlin expression lowering `expr` (a host-typed value) into a
+/// `RuntimeValue`. See [`moonproof_codegen_core::convert`] for why each
+/// descriptor lands on the variant it does.
+fn conv_kt(conv: &ValueConv, expr: &str) -> String {
+    match conv {
+        ValueConv::Identity => expr.to_owned(),
+        ValueConv::Bool => format!("RuntimeValue.Bool({expr})"),
+        ValueConv::Int => format!("RuntimeValue.Int({expr}.toString())"),
+        ValueConv::Field | ValueConv::Bytes => format!("RuntimeValue.Bytes({expr})"),
+        ValueConv::Str => format!("RuntimeValue.Str({expr})"),
+        // Nominals carry their own converter, emitted next to the
+        // declaration — keeps a deeply nested record from inlining its
+        // whole shape at every call site.
+        ValueConv::Struct { .. } | ValueConv::EnumName { .. } => {
+            format!("{expr}.toRuntimeValue()")
+        }
+        ValueConv::Vector(inner) => {
+            format!(
+                "RuntimeValue.Array({expr}.map {{ {} }})",
+                conv_kt(inner, "it")
+            )
+        }
+        ValueConv::Tuple(parts) => {
+            let items: Vec<String> = parts
+                .iter()
+                .zip(TUPLE_ACCESSORS_KT)
+                .map(|(c, acc)| conv_kt(c, &format!("{expr}.{acc}")))
+                .collect();
+            format!("RuntimeValue.Array(listOf({}))", items.join(", "))
+        }
+        ValueConv::JubjubPoint => format!(
+            "RuntimeValue.Object(listOf(\
+             RuntimeValueEntry(\"x\", RuntimeValue.Bytes({expr}.x)), \
+             RuntimeValueEntry(\"y\", RuntimeValue.Bytes({expr}.y))))"
+        ),
+        ValueConv::Secp256k1Point => format!(
+            "RuntimeValue.Object(listOf(\
+             RuntimeValueEntry(\"x\", RuntimeValue.Bytes({expr}.x)), \
+             RuntimeValueEntry(\"y\", RuntimeValue.Bytes({expr}.y)), \
+             RuntimeValueEntry(\"identity\", RuntimeValue.Bool({expr}.identity))))"
+        ),
+    }
+}
+
+/// `descriptor_kt` renders a tuple as `Pair`/`Triple`, which only
+/// reach three members. Beyond that the host type itself is
+/// unrepresentable, so codegen refuses rather than emitting an
+/// accessor that does not exist.
+const TUPLE_ACCESSORS_KT: [&str; 3] = ["first", "second", "third"];
+
+/// Lower one circuit/constructor argument.
+fn arg_conv_kt(a: &Argument, expr: &str) -> Result<String, RenderError> {
+    let conv = value_conv(&a.arg_type).map_err(|e| RenderError::new(LANG, e.to_string()))?;
+    if let ValueConv::Tuple(parts) = &conv {
+        if parts.len() > TUPLE_ACCESSORS_KT.len() {
+            return Err(RenderError::new(
+                LANG,
+                format!(
+                    "argument `{}` is a {}-tuple; Kotlin bindings render tuples as Pair/Triple, \
+                     which stop at {}",
+                    a.name,
+                    parts.len(),
+                    TUPLE_ACCESSORS_KT.len()
+                ),
+            ));
+        }
+    }
+    Ok(conv_kt(&conv, expr))
+}
+
+/// The single `RuntimeValue` an argument list lowers into.
+fn payload_kt(
+    payload: &PayloadShape<'_>,
+    arguments: &[Argument],
+    prefix: &str,
+) -> Result<String, RenderError> {
+    let named = |n: &str| -> String {
+        if prefix.is_empty() {
+            n.to_owned()
+        } else {
+            format!("{prefix}.{n}")
+        }
+    };
+    Ok(match payload {
+        PayloadShape::Null => "RuntimeValue.Null".to_owned(),
+        PayloadShape::Single(n) => {
+            let a = argument_named(arguments, n)?;
+            arg_conv_kt(a, &named(n))?
+        }
+        PayloadShape::Array(names) => {
+            let mut items = Vec::with_capacity(names.len());
+            for n in names {
+                let a = argument_named(arguments, n)?;
+                items.push(arg_conv_kt(a, &named(n))?);
+            }
+            format!("RuntimeValue.Array(listOf({}))", items.join(", "))
+        }
+    })
+}
+
+fn argument_named<'a>(
+    arguments: &'a [Argument],
+    name: &str,
+) -> Result<&'a Argument, RenderError> {
+    arguments.iter().find(|a| a.name == name).ok_or_else(|| {
+        RenderError::new(LANG, format!("payload names argument `{name}`, which the circuit does not declare"))
+    })
+}
 
 pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
     let name = &typed.contract_name;
@@ -66,6 +177,7 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
          import uniffi.moonproof.MapEntry\n\
          import uniffi.moonproof.MerkleTreeSnapshot\n\
          import uniffi.moonproof.RuntimeValue\n\
+         import uniffi.moonproof.RuntimeValueEntry\n\
          import uniffi.moonproof.Witnesses\n\
          import java.util.Base64\n"
     )
@@ -150,15 +262,19 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
     .map_err(render_err)?;
 
     // <Cap>Ledger data class — prefixed so multi-contract imports
-    // don't collide on a generic `Ledger` symbol.
-    writeln!(s, "data class {cap}Ledger(").map_err(render_err)?;
-    if !model.ledger.is_empty() {
+    // don't collide on a generic `Ledger` symbol. A contract with no
+    // public ledger fields gets a plain class: Kotlin rejects a `data
+    // class` with an empty primary constructor.
+    if model.ledger.is_empty() {
+        writeln!(s, "class {cap}Ledger\n").map_err(render_err)?;
+    } else {
+        writeln!(s, "data class {cap}Ledger(").map_err(render_err)?;
         for f in model.ledger {
             let ty = ledger_field_kt(&f.storage)?;
             writeln!(s, "    val {}: {ty},", f.name).map_err(render_err)?;
         }
+        writeln!(s, ")\n").map_err(render_err)?;
     }
-    writeln!(s, ")\n").map_err(render_err)?;
 
     // Contract class
     let ctor_args_decl = if model.constructor.arguments.is_empty() {
@@ -166,14 +282,11 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
     } else {
         format!(", args: {cap}Args")
     };
-    let ctor_args_payload = match &model.constructor.payload {
-        PayloadShape::Null => "RuntimeValue.Null".to_owned(),
-        PayloadShape::Single(n) => format!("args.{n}"),
-        PayloadShape::Array(names) => {
-            let parts: Vec<String> = names.iter().map(|n| format!("args.{n}")).collect();
-            format!("RuntimeValue.Array(items = listOf({}))", parts.join(", "))
-        }
-    };
+    let ctor_args_payload = payload_kt(
+        &model.constructor.payload,
+        model.constructor.arguments,
+        "args",
+    )?;
 
     let ledger_body = build_kt_ledger_body(model.ledger, &cap)?;
 
@@ -255,13 +368,7 @@ fn emit_circuit_dispatcher(
             .collect();
         format!(", {}", parts.join(", "))
     };
-    let args_payload = match &c.payload {
-        PayloadShape::Null => "RuntimeValue.Null".to_owned(),
-        PayloadShape::Single(n) => (*n).to_owned(),
-        PayloadShape::Array(names) => {
-            format!("RuntimeValue.Array(items = listOf({}))", names.join(", "))
-        }
-    };
+    let args_payload = payload_kt(&c.payload, c.arguments, "")?;
     writeln!(
         s,
         "    suspend fun {n}(ctx: CircuitContext{args_decl}): CircuitResults {{\n        \
@@ -360,7 +467,17 @@ pub(crate) fn descriptor_kt(d: &TypeDescriptor) -> String {
     let leaves = moonproof_codegen_core::host_leaves("kotlin");
     match d {
         TypeDescriptor::Boolean => leaves.boolean.clone(),
-        TypeDescriptor::Field => leaves.field.clone(),
+        // JubjubScalar and the secp field elements share Field's
+        // 32-byte scalar surface; only range (and, for secp, atom
+        // layout) differ, neither of which is visible in the host type.
+        TypeDescriptor::Field
+        | TypeDescriptor::JubjubScalar
+        | TypeDescriptor::Secp256k1Base
+        | TypeDescriptor::Secp256k1Scalar => leaves.field.clone(),
+        // Curve points render by name, as they did when they were
+        // `Opaque<'JubjubPoint'>` before compactc 0.33 promoted them.
+        TypeDescriptor::JubjubPoint => "JubjubPoint".to_owned(),
+        TypeDescriptor::Secp256k1Point => "Secp256k1Point".to_owned(),
         TypeDescriptor::Uint { maxval, .. } => leaves.uint_for(maxval).to_owned(),
         TypeDescriptor::Bytes { .. } => leaves.bytes.clone(),
         TypeDescriptor::Opaque { ts_type } => match ts_type.as_str() {
@@ -410,6 +527,23 @@ fn render_nominal(d: &TypeDescriptor, out: &mut String) {
                 let _ = writeln!(out, "    val {}: {},", f.name, descriptor_kt(&f.field_type));
             }
             let _ = writeln!(out, ")\n");
+
+            // Lowering to the FFI's `RuntimeValue`. Emitted as an
+            // extension so the data class stays a plain record.
+            let _ = writeln!(out, "fun {name}.toRuntimeValue(): RuntimeValue =");
+            let _ = writeln!(out, "    RuntimeValue.Object(listOf(");
+            for f in elements {
+                // A field whose descriptor has no lowering cannot
+                // appear in a value the FFI accepts; passing the field
+                // through unchanged surfaces that at the Kotlin type
+                // check rather than silently mis-encoding.
+                let inner = value_conv(&f.field_type).map_or_else(
+                    |_| format!("this.{}", f.name),
+                    |c| conv_kt(&c, &format!("this.{}", f.name)),
+                );
+                let _ = writeln!(out, "        RuntimeValueEntry(\"{}\", {inner}),", f.name);
+            }
+            let _ = writeln!(out, "    ))\n");
         }
         TypeDescriptor::Enum { name, elements } => {
             let _ = writeln!(out, "enum class {name} {{");
@@ -417,6 +551,11 @@ fn render_nominal(d: &TypeDescriptor, out: &mut String) {
                 let _ = writeln!(out, "    {v},");
             }
             let _ = writeln!(out, "}}\n");
+            // `encode_enum` resolves the variant by name, not ordinal.
+            let _ = writeln!(
+                out,
+                "fun {name}.toRuntimeValue(): RuntimeValue = RuntimeValue.Str(this.name)\n"
+            );
         }
         _ => {}
     }

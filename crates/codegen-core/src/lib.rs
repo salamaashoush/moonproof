@@ -14,13 +14,16 @@
 //! refuse to emit incomplete bindings — silent partial codegen is the
 //! exact failure mode this crate exists to prevent.
 
+pub mod convert;
 pub mod error;
 pub mod ir;
 pub mod load;
 pub mod lock;
 pub mod manifest;
+pub mod patches;
 pub mod types;
 
+pub use convert::{value_conv, ValueConv};
 pub use error::{CodegenError, Result};
 pub use ir::TypedContractIR;
 pub use load::{load_typed_contract_ir, load_typed_contract_ir_from_bytes};

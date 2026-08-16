@@ -3,12 +3,98 @@
 
 use std::fmt::Write as _;
 
-use moonproof_codegen_core::{BindingModel, CircuitModel, PayloadShape, TypedContractIR};
-use moonproof_runtime_ir::ir::{Storage, TypeDescriptor};
+use moonproof_codegen_core::{
+    value_conv, BindingModel, CircuitModel, PayloadShape, TypedContractIR, ValueConv,
+};
+use moonproof_runtime_ir::ir::{Argument, Storage, TypeDescriptor};
 
 use crate::{EmittedContract, RenderError};
 
 const LANG: &str = "swift";
+
+/// Swift expression lowering `expr` (a host-typed value) into a
+/// `RuntimeValue`. See [`moonproof_codegen_core::convert`].
+fn conv_swift(conv: &ValueConv, expr: &str) -> Result<String, RenderError> {
+    Ok(match conv {
+        ValueConv::Identity => expr.to_owned(),
+        ValueConv::Bool => format!("RuntimeValue.bool(value: {expr})"),
+        ValueConv::Int => format!("RuntimeValue.int(value: String({expr}))"),
+        ValueConv::Field | ValueConv::Bytes => format!("RuntimeValue.bytes(value: {expr})"),
+        ValueConv::Str => format!("RuntimeValue.str(value: {expr})"),
+        ValueConv::Struct { .. } | ValueConv::EnumName { .. } => {
+            format!("{expr}.toRuntimeValue()")
+        }
+        ValueConv::Vector(inner) => format!(
+            "RuntimeValue.array(items: {expr}.map {{ {} }})",
+            conv_swift(inner, "$0")?
+        ),
+        ValueConv::Tuple(parts) => {
+            let items: Vec<String> = parts
+                .iter()
+                .enumerate()
+                .map(|(i, c)| conv_swift(c, &format!("{expr}.{i}")))
+                .collect::<Result<Vec<_>, _>>()?;
+            format!("RuntimeValue.array(items: [{}])", items.join(", "))
+        }
+        ValueConv::JubjubPoint => format!(
+            "RuntimeValue.object(entries: [\
+             RuntimeValueEntry(key: \"x\", value: RuntimeValue.bytes(value: {expr}.x)), \
+             RuntimeValueEntry(key: \"y\", value: RuntimeValue.bytes(value: {expr}.y))])"
+        ),
+        ValueConv::Secp256k1Point => format!(
+            "RuntimeValue.object(entries: [\
+             RuntimeValueEntry(key: \"x\", value: RuntimeValue.bytes(value: {expr}.x)), \
+             RuntimeValueEntry(key: \"y\", value: RuntimeValue.bytes(value: {expr}.y)), \
+             RuntimeValueEntry(key: \"identity\", value: RuntimeValue.bool(value: {expr}.identity))])"
+        ),
+    })
+}
+
+fn arg_conv_swift(
+    a: &Argument,
+    expr: &str,
+) -> Result<String, RenderError> {
+    let conv = value_conv(&a.arg_type).map_err(|e| RenderError::new(LANG, e.to_string()))?;
+    conv_swift(&conv, expr)
+}
+
+/// The single `RuntimeValue` an argument list lowers into.
+fn payload_swift(
+    payload: &PayloadShape<'_>,
+    arguments: &[Argument],
+    prefix: &str,
+) -> Result<String, RenderError> {
+    let named = |n: &str| -> String {
+        if prefix.is_empty() {
+            n.to_owned()
+        } else {
+            format!("{prefix}.{n}")
+        }
+    };
+    Ok(match payload {
+        PayloadShape::Null => "RuntimeValue.null".to_owned(),
+        PayloadShape::Single(n) => arg_conv_swift(argument_named(arguments, n)?, &named(n))?,
+        PayloadShape::Array(names) => {
+            let mut items = Vec::with_capacity(names.len());
+            for n in names {
+                items.push(arg_conv_swift(argument_named(arguments, n)?, &named(n))?);
+            }
+            format!("RuntimeValue.array(items: [{}])", items.join(", "))
+        }
+    })
+}
+
+fn argument_named<'a>(
+    arguments: &'a [Argument],
+    name: &str,
+) -> Result<&'a Argument, RenderError> {
+    arguments.iter().find(|a| a.name == name).ok_or_else(|| {
+        RenderError::new(
+            LANG,
+            format!("payload names argument `{name}`, which the circuit does not declare"),
+        )
+    })
+}
 
 pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
     let model = BindingModel::build(typed)
@@ -116,14 +202,11 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
     } else {
         format!(", args: {cap}Args")
     };
-    let ctor_args_payload = match &model.constructor.payload {
-        PayloadShape::Null => "RuntimeValue.null".to_owned(),
-        PayloadShape::Single(n) => format!("args.{n}"),
-        PayloadShape::Array(names) => {
-            let parts: Vec<String> = names.iter().map(|n| format!("args.{n}")).collect();
-            format!("RuntimeValue.array(items: [{}])", parts.join(", "))
-        }
-    };
+    let ctor_args_payload = payload_swift(
+        &model.constructor.payload,
+        model.constructor.arguments,
+        "args",
+    )?;
 
     let ledger_body = build_swift_ledger_body(model.ledger, cap)?;
 
@@ -211,13 +294,7 @@ fn emit_circuit_dispatcher(
             .collect();
         format!(", {}", parts.join(", "))
     };
-    let args_payload = match &c.payload {
-        PayloadShape::Null => "RuntimeValue.null".to_owned(),
-        PayloadShape::Single(n) => (*n).to_owned(),
-        PayloadShape::Array(names) => {
-            format!("RuntimeValue.array(items: [{}])", names.join(", "))
-        }
-    };
+    let args_payload = payload_swift(&c.payload, c.arguments, "")?;
     writeln!(
         s,
         "    public func {n}(ctx: CircuitContext{args_decl}) async throws -> CircuitResults {{\n        \
@@ -315,7 +392,17 @@ pub(crate) fn descriptor_swift(d: &TypeDescriptor) -> String {
     let leaves = moonproof_codegen_core::host_leaves("swift");
     match d {
         TypeDescriptor::Boolean => leaves.boolean.clone(),
-        TypeDescriptor::Field => leaves.field.clone(),
+        // JubjubScalar and the secp field elements share Field's
+        // 32-byte scalar surface; only range (and, for secp, atom
+        // layout) differ, neither of which is visible in the host type.
+        TypeDescriptor::Field
+        | TypeDescriptor::JubjubScalar
+        | TypeDescriptor::Secp256k1Base
+        | TypeDescriptor::Secp256k1Scalar => leaves.field.clone(),
+        // Curve points render by name, as they did when they were
+        // `Opaque<'JubjubPoint'>` before compactc 0.33 promoted them.
+        TypeDescriptor::JubjubPoint => "JubjubPoint".to_owned(),
+        TypeDescriptor::Secp256k1Point => "Secp256k1Point".to_owned(),
         TypeDescriptor::Uint { maxval, .. } => leaves.uint_for(maxval).to_owned(),
         TypeDescriptor::Bytes { .. } => leaves.bytes.clone(),
         TypeDescriptor::Opaque { ts_type } => match ts_type.as_str() {
@@ -370,6 +457,24 @@ fn render_nominal(d: &TypeDescriptor, out: &mut String) {
                     descriptor_swift(&f.field_type)
                 );
             }
+            // Object keys are the descriptor's field names —
+            // `encode_struct` looks each one up by the name the IR
+            // declares.
+            let _ = writeln!(out, "\n    public func toRuntimeValue() -> RuntimeValue {{");
+            let _ = writeln!(out, "        RuntimeValue.object(entries: [");
+            for f in elements {
+                let member = format!("self.{}", f.name);
+                let inner = value_conv(&f.field_type)
+                    .ok()
+                    .and_then(|c| conv_swift(&c, &member).ok())
+                    .unwrap_or_else(|| member.clone());
+                let _ = writeln!(
+                    out,
+                    "            RuntimeValueEntry(key: \"{}\", value: {inner}),",
+                    f.name
+                );
+            }
+            let _ = writeln!(out, "        ])\n    }}");
             let _ = writeln!(out, "}}\n");
         }
         TypeDescriptor::Enum { name, elements } => {
@@ -377,6 +482,13 @@ fn render_nominal(d: &TypeDescriptor, out: &mut String) {
             for v in elements {
                 let _ = writeln!(out, "    case {v}");
             }
+            // `encode_enum` resolves the variant by name; the enum's
+            // raw value already is that name.
+            let _ = writeln!(
+                out,
+                "\n    public func toRuntimeValue() -> RuntimeValue {{\n        \
+                 RuntimeValue.str(value: self.rawValue)\n    }}"
+            );
             let _ = writeln!(out, "}}\n");
         }
         _ => {}

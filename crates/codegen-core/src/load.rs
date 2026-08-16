@@ -100,7 +100,13 @@ mod tests {
         let dir = fixture_dir("counter");
         let t = load_typed_contract_ir("counter", &dir).unwrap();
         assert_eq!(t.contract_name, "counter");
-        assert_eq!(t.runtime_ir.schema_version, 1);
+        assert!(
+            (moonproof_runtime_ir::loader::MIN_SCHEMA_VERSION
+                ..=moonproof_runtime_ir::loader::SUPPORTED_SCHEMA_VERSION)
+                .contains(&t.runtime_ir.schema_version),
+            "fixture schema {} outside the supported range",
+            t.runtime_ir.schema_version,
+        );
         assert_eq!(
             t.descriptor_bindings.len(),
             t.runtime_ir.descriptors.len(),

@@ -19,6 +19,28 @@
 use std::fmt::Write as _;
 
 use moonproof_codegen_core::{BindingModel, CircuitModel, PayloadShape, TypedContractIR};
+
+/// The single `RuntimeValue` an argument list lowers into.
+///
+/// Python's host types are dynamic, so the generic `_to_runtime_value`
+/// coercion emitted at the top of the module does the work — including
+/// the dataclass branch that reaches generated struct types. There is
+/// no per-descriptor rendering to do beyond routing every argument
+/// through it, which is what an emit that passed the bare value was
+/// missing.
+fn payload_py(payload: &PayloadShape<'_>, prefix: &str) -> String {
+    match payload {
+        PayloadShape::Null => "RuntimeValue.NULL()".to_owned(),
+        PayloadShape::Single(n) => format!("_to_runtime_value({prefix}{n})"),
+        PayloadShape::Array(names) => {
+            let items: Vec<String> = names
+                .iter()
+                .map(|n| format!("_to_runtime_value({prefix}{n})"))
+                .collect();
+            format!("RuntimeValue.ARRAY(items=[{}])", items.join(", "))
+        }
+    }
+}
 use moonproof_runtime_ir::ir::{Storage, TypeDescriptor};
 
 use crate::{EmittedContract, RenderError};
@@ -59,7 +81,7 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
         "from __future__ import annotations\n\
          \n\
          import base64\n\
-         from dataclasses import dataclass\n\
+         from dataclasses import dataclass, fields, is_dataclass\n\
          from typing import Any, Awaitable, List, Optional, Union\n\
          \n\
          from moonproof import (\n    \
@@ -99,6 +121,11 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
              if isinstance(v, dict):\n        \
                  return RuntimeValue.OBJECT(entries=[\n            \
                      RuntimeValueEntry(key=str(k), value=_to_runtime_value(x)) for k, x in v.items()\n        \
+                 ])\n    \
+             if is_dataclass(v) and not isinstance(v, type):\n        \
+                 return RuntimeValue.OBJECT(entries=[\n            \
+                     RuntimeValueEntry(key=f.name, value=_to_runtime_value(getattr(v, f.name)))\n            \
+                     for f in fields(v)\n        \
                  ])\n    \
              raise TypeError(f\"cannot convert {{type(v).__name__}} to RuntimeValue\")\n\
          \n\
@@ -257,14 +284,7 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
     } else {
         format!(", args: {cap}Args")
     };
-    let ctor_args_payload = match &model.constructor.payload {
-        PayloadShape::Null => "RuntimeValue.NULL()".to_owned(),
-        PayloadShape::Single(n) => format!("args.{n}"),
-        PayloadShape::Array(names) => {
-            let parts: Vec<String> = names.iter().map(|n| format!("args.{n}")).collect();
-            format!("RuntimeValue.ARRAY(items=[{}])", parts.join(", "))
-        }
-    };
+    let ctor_args_payload = payload_py(&model.constructor.payload, "args.");
     writeln!(
         s,
         "    async def initial_state(\n        \
@@ -347,14 +367,7 @@ fn emit_circuit_dispatcher(
             .collect();
         format!(", {}", parts.join(", "))
     };
-    let args_payload = if c.arguments.is_empty() {
-        "RuntimeValue.NULL()".to_owned()
-    } else if c.arguments.len() == 1 {
-        c.arguments[0].name.clone()
-    } else {
-        let names: Vec<String> = c.arguments.iter().map(|a| a.name.clone()).collect();
-        format!("RuntimeValue.ARRAY(items=[{}])", names.join(", "))
-    };
+    let args_payload = payload_py(&c.payload, "");
     let ret = descriptor_py(c.result_type);
     writeln!(
         s,
@@ -446,7 +459,17 @@ pub(crate) fn descriptor_py(d: &TypeDescriptor) -> String {
     let leaves = moonproof_codegen_core::host_leaves("python");
     match d {
         TypeDescriptor::Boolean => leaves.boolean.clone(),
-        TypeDescriptor::Field => leaves.field.clone(),
+        // JubjubScalar and the secp field elements share Field's
+        // 32-byte scalar surface; only range (and, for secp, atom
+        // layout) differ, neither of which is visible in the host type.
+        TypeDescriptor::Field
+        | TypeDescriptor::JubjubScalar
+        | TypeDescriptor::Secp256k1Base
+        | TypeDescriptor::Secp256k1Scalar => leaves.field.clone(),
+        // Curve points render by name, as they did when they were
+        // `Opaque<'JubjubPoint'>` before compactc 0.33 promoted them.
+        TypeDescriptor::JubjubPoint => "JubjubPoint".to_owned(),
+        TypeDescriptor::Secp256k1Point => "Secp256k1Point".to_owned(),
         TypeDescriptor::Uint { maxval, .. } => leaves.uint_for(maxval).to_owned(),
         TypeDescriptor::Bytes { .. } => leaves.bytes.clone(),
         TypeDescriptor::Opaque { ts_type } => match ts_type.as_str() {

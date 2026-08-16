@@ -12,6 +12,24 @@
 use std::fmt::Write as _;
 
 use moonproof_codegen_core::{BindingModel, CircuitModel, PayloadShape, TypedContractIR};
+
+/// The single `RuntimeValue` an argument list lowers into.
+///
+/// Ruby's host values are dynamic — a struct argument arrives as a
+/// Hash — so the module's own `to_runtime_value` coercion does the
+/// work. `module_prefix` names the emitted module it hangs off; an
+/// emit that passed the bare value skipped the coercion entirely.
+fn payload_rb(payload: &PayloadShape<'_>, module_prefix: &str, arg_prefix: &str) -> String {
+    let conv = |n: &str| format!("{module_prefix}to_runtime_value({arg_prefix}{n})");
+    match payload {
+        PayloadShape::Null => "Moonproof::RuntimeValue::NULL.new".to_owned(),
+        PayloadShape::Single(n) => conv(n),
+        PayloadShape::Array(names) => {
+            let items: Vec<String> = names.iter().map(|n| conv(n)).collect();
+            format!("Moonproof::RuntimeValue::ARRAY.new([{}])", items.join(", "))
+        }
+    }
+}
 use moonproof_runtime_ir::ir::Storage;
 
 use crate::{EmittedContract, RenderError};
@@ -137,14 +155,7 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
         writeln!(s, "    keyword_init: true\n  )\n").map_err(render_err)?;
     }
 
-    let ctor_args_payload = match &model.constructor.payload {
-        PayloadShape::Null => "Moonproof::RuntimeValue::NULL.new".to_owned(),
-        PayloadShape::Single(n) => format!("args.{n}"),
-        PayloadShape::Array(names) => {
-            let parts: Vec<String> = names.iter().map(|n| format!("args.{n}")).collect();
-            format!("Moonproof::RuntimeValue::ARRAY.new([{}])", parts.join(", "))
-        }
-    };
+    let ctor_args_payload = payload_rb(&model.constructor.payload, &format!("{cap}."), "args.");
     let ctor_args_param = if model.constructor.arguments.is_empty() {
         ""
     } else {
@@ -253,14 +264,7 @@ fn emit_circuit_dispatcher(
         let parts: Vec<String> = c.arguments.iter().map(|a| a.name.clone()).collect();
         format!(", {}", parts.join(", "))
     };
-    let args_payload = match &c.payload {
-        PayloadShape::Null => "Moonproof::RuntimeValue::NULL.new".to_owned(),
-        PayloadShape::Single(n) => (*n).to_owned(),
-        PayloadShape::Array(names) => format!(
-            "Moonproof::RuntimeValue::ARRAY.new([{}])",
-            names.join(", ")
-        ),
-    };
+    let args_payload = payload_rb(&c.payload, &format!("{cap}."), "");
     writeln!(
         s,
         "\n    def {n}(ctx{args_decl})\n      \

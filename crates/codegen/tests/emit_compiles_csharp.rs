@@ -41,15 +41,23 @@ namespace uniffi.moonproof;
 
 public interface Witnesses {}
 
-public abstract record RuntimeValue {
-    public sealed record Null : RuntimeValue;
-    public sealed record Bool(bool Value) : RuntimeValue;
-    public sealed record IntValue(string Value) : RuntimeValue;
-    public sealed record Bytes(byte[] Value) : RuntimeValue;
-    public sealed record Str(string Value) : RuntimeValue;
-    public sealed record Array(IReadOnlyList<RuntimeValue> Items) : RuntimeValue;
-    public sealed record ObjectValue(IReadOnlyList<(string, RuntimeValue)> Entries) : RuntimeValue;
+// Variant names and field types are copied from the checked-in
+// uniffi-bindgen-cs output at `bindings/ffi/csharp/src/moonproof.cs`.
+// `Int` and `Object` are nested in the outer record, so they do not
+// collide with the framework types of those names.
+public record RuntimeValue {
+    public record Null : RuntimeValue {}
+    public record Bool(bool Value) : RuntimeValue {}
+    public record Int(string Value) : RuntimeValue {}
+    public record Bytes(byte[] Value) : RuntimeValue {}
+    public record Str(string Value) : RuntimeValue {}
+    public record Array(RuntimeValue[] Items) : RuntimeValue {}
+    public record Object(RuntimeValueEntry[] Entries) : RuntimeValue {}
 }
+
+public record RuntimeValueEntry(string Key, RuntimeValue Value);
+
+public record JubjubPoint(byte[] X, byte[] Y);
 
 public sealed record MapEntry(RuntimeValue Key, RuntimeValue Value);
 public sealed record MerkleTreeSnapshot(byte[] Root, uint Height);
@@ -86,7 +94,10 @@ public sealed class IrExecutable {
 public sealed class ContractStateHandle {
     public static ContractStateHandle FromBytes(byte[] bytes) => new ContractStateHandle();
     public static ContractStateHandle FromBytesWithSchemas(byte[] bytes, LedgerSchemasHandle schemas) => new ContractStateHandle();
-    public ulong ReadCounterField(uint index) => 0;
+    // Decimal string, not a ulong — the ledger counter is u128 and the
+    // FFI has no 128-bit type. Matches `read_counter_field` in
+    // crates/ffi/src/contract_state.rs.
+    public string ReadCounterField(uint index) => "0";
     public RuntimeValue ReadCellField(uint index) => new RuntimeValue.Null();
     public IReadOnlyList<MapEntry> ReadMapField(uint index) => System.Array.Empty<MapEntry>();
     public IReadOnlyList<RuntimeValue> ReadSetField(uint index) => System.Array.Empty<RuntimeValue>();
