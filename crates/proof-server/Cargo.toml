@@ -11,11 +11,7 @@ path = "src/main.rs"
 
 [dependencies]
 moonproof-prover.workspace = true
-midnight-zkir.workspace = true
-midnight-transient-crypto.workspace = true
-midnight-base-crypto.workspace = true
-midnight-serialize.workspace = true
-
+moonproof-ledger = { workspace = true }
 axum.workspace = true
 tokio.workspace = true
 tower.workspace = true

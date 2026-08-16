@@ -65,8 +65,8 @@ impl Default for ServerConfig {
 pub fn build_engine(max_concurrent: Option<usize>) -> Result<Arc<ProverEngine>> {
     let params = Arc::new(
         MidnightDataProvider::new(
-            midnight_base_crypto::data_provider::FetchMode::OnDemand,
-            midnight_base_crypto::data_provider::OutputMode::Log,
+            moonproof_ledger::base_crypto::data_provider::FetchMode::OnDemand,
+            moonproof_ledger::base_crypto::data_provider::OutputMode::Log,
             Vec::new(),
         )
         .context("initialize MidnightDataProvider for the prover engine")?,

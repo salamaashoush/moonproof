@@ -8,8 +8,8 @@ use std::borrow::Cow;
 use std::io::{Read, Write};
 use std::sync::Arc;
 
-use midnight_serialize::{Deserializable, Serializable, Tagged};
-use midnight_transient_crypto::proofs::{Proof, ProofPreimage};
+use moonproof_ledger::serialize::{Deserializable, Serializable, Tagged};
+use moonproof_ledger::transient_crypto::proofs::{Proof, ProofPreimage};
 
 /// Versioned proof preimage — matches the official `ProofPreimageVersioned`.
 ///
@@ -74,7 +74,7 @@ impl ProofPreimageVersioned {
     }
 
     /// Get the key location from the inner preimage.
-    pub fn key_location(&self) -> &midnight_transient_crypto::proofs::KeyLocation {
+    pub fn key_location(&self) -> &moonproof_ledger::transient_crypto::proofs::KeyLocation {
         match self {
             ProofPreimageVersioned::V2(ppi) => &ppi.key_location,
         }

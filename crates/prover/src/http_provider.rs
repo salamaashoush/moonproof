@@ -17,9 +17,9 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use midnight_serialize::{tagged_deserialize, tagged_serialize};
-use midnight_transient_crypto::curve::Fr;
-use midnight_transient_crypto::proofs::{Proof, ProofPreimage, ProvingKeyMaterial, ProvingProvider};
+use moonproof_ledger::serialize::{tagged_deserialize, tagged_serialize};
+use moonproof_ledger::transient_crypto::curve::Fr;
+use moonproof_ledger::transient_crypto::proofs::{Proof, ProofPreimage, ProvingKeyMaterial, ProvingProvider};
 
 use crate::versioned::{ProofPreimageVersioned, ProofVersioned};
 
@@ -30,6 +30,7 @@ pub struct HttpProvingProvider {
     base_url: Arc<String>,
     client: reqwest::Client,
     contract_keys: Arc<HashMap<String, ProvingKeyMaterial>>,
+    resolver: crate::ContractKeyResolver,
 }
 
 impl std::fmt::Debug for HttpProvingProvider {
@@ -46,10 +47,12 @@ impl HttpProvingProvider {
     /// slash). Built with a fresh `reqwest::Client`; clone the
     /// provider to share the underlying connection pool.
     pub fn new(base_url: impl Into<String>) -> Self {
+        let contract_keys = Arc::new(HashMap::new());
         Self {
             base_url: Arc::new(base_url.into()),
             client: reqwest::Client::new(),
-            contract_keys: Arc::new(HashMap::new()),
+            resolver: crate::ContractKeyResolver::new(Arc::clone(&contract_keys)),
+            contract_keys,
         }
     }
 
@@ -63,6 +66,7 @@ impl HttpProvingProvider {
         contract_keys: HashMap<String, ProvingKeyMaterial>,
     ) -> Self {
         self.contract_keys = Arc::new(contract_keys);
+        self.resolver = crate::ContractKeyResolver::new(Arc::clone(&self.contract_keys));
         self
     }
 
@@ -82,7 +86,7 @@ impl ProvingProvider for HttpProvingProvider {
     ) -> Result<Vec<Option<usize>>, anyhow::Error> {
         let payload: (
             ProofPreimageVersioned,
-            Option<midnight_transient_crypto::proofs::WrappedIr>,
+            Option<moonproof_ledger::transient_crypto::proofs::WrappedIr>,
         ) = (
             ProofPreimageVersioned::V2(Arc::new(preimage.clone())),
             None,
@@ -162,6 +166,14 @@ impl ProvingProvider for HttpProvingProvider {
         match proof_versioned {
             ProofVersioned::V2(p) => Ok(p),
         }
+    }
+
+    /// Ledger 9 asks a provider for the resolver behind it; ledger 8's
+    /// trait has no such method, so it is gated rather than always
+    /// present.
+    #[cfg(feature = "ledger9")]
+    fn resolver(&self) -> &impl moonproof_ledger::transient_crypto::proofs::Resolver {
+        &self.resolver
     }
 
     fn split(&mut self) -> Self {

@@ -8,16 +8,16 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Instant;
 
-use midnight_base_crypto::data_provider::MidnightDataProvider;
-use midnight_base_crypto::signatures::Signature;
-use midnight_ledger::structure::{
+use moonproof_ledger::base_crypto::data_provider::MidnightDataProvider;
+use moonproof_ledger::signatures::Signature;
+use moonproof_ledger::ledger::structure::{
     ProofMarker, ProofPreimageMarker, Transaction, INITIAL_TRANSACTION_COST_MODEL,
 };
-use midnight_serialize::{tagged_deserialize, tagged_serialize};
-use midnight_storage::db::InMemoryDB;
-use midnight_transient_crypto::commitment::PedersenRandomness;
-use midnight_transient_crypto::curve::Fr;
-use midnight_transient_crypto::proofs::{KeyLocation, ProofPreimage, ProvingKeyMaterial, Resolver};
+use moonproof_ledger::serialize::{tagged_deserialize, tagged_serialize};
+use moonproof_ledger::storage::db::InMemoryDB;
+use moonproof_ledger::transient_crypto::commitment::PedersenRandomness;
+use moonproof_ledger::transient_crypto::curve::Fr;
+use moonproof_ledger::transient_crypto::proofs::{KeyLocation, ProofPreimage, ProvingKeyMaterial, Resolver};
 use tracing::{debug, info};
 
 use crate::error::ProverError;
@@ -112,8 +112,8 @@ impl ProverEngine {
     /// Midnight data directory (`~/.midnight/` or `MIDNIGHT_DATA_DIR`).
     pub fn from_env() -> Result<Self, ProverError> {
         let provider = MidnightDataProvider::new(
-            midnight_base_crypto::data_provider::FetchMode::OnDemand,
-            midnight_base_crypto::data_provider::OutputMode::Log,
+            moonproof_ledger::base_crypto::data_provider::FetchMode::OnDemand,
+            moonproof_ledger::base_crypto::data_provider::OutputMode::Log,
             Vec::new(),
         )
         .map_err(|e| ProverError::SrsLoad(format!("Failed to init data provider: {e}")))?;
@@ -244,7 +244,7 @@ impl ProverEngine {
         self: &Arc<Self>,
         body: &[u8],
     ) -> Result<Vec<u8>, ProverError> {
-        use midnight_transient_crypto::proofs::Proof;
+        use moonproof_ledger::transient_crypto::proofs::Proof;
 
         let parsed = tagged_deserialize::<(
             crate::versioned::ProofPreimageVersioned,
@@ -342,7 +342,7 @@ impl ProverEngine {
         key_material: Option<ProvingKeyMaterial>,
         binding_input: Option<Fr>,
     ) -> Result<Vec<u8>, ProverError> {
-        use midnight_transient_crypto::proofs::Proof;
+        use moonproof_ledger::transient_crypto::proofs::Proof;
 
         let ppi_versioned: crate::versioned::ProofPreimageVersioned =
             tagged_deserialize(body)

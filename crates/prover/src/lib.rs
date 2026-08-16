@@ -20,6 +20,8 @@
 //! - Proof generation uses `ProofPreimage` (matches the official
 //!   proof-server protocol)
 
+mod key_resolver;
+mod offthread;
 mod engine;
 mod error;
 mod http_provider;
@@ -37,14 +39,17 @@ pub use versioned::{ProofPreimageVersioned, ProofVersioned};
 pub use versioned_ir::{parse_zkir_json, parse_zkir_tagged, prove as prove_versioned, VersionedIr};
 
 // Re-export key types that consumers need
-pub use midnight_base_crypto::data_provider::MidnightDataProvider;
-pub use midnight_serialize::{tagged_deserialize, tagged_serialize};
-pub use midnight_transient_crypto::curve::Fr;
-pub use midnight_transient_crypto::proofs::{
+pub use moonproof_ledger::base_crypto::data_provider::MidnightDataProvider;
+pub use moonproof_ledger::serialize::{tagged_deserialize, tagged_serialize};
+pub use moonproof_ledger::transient_crypto::curve::Fr;
+pub use moonproof_ledger::transient_crypto::proofs::{
     KeyLocation, Proof, ProofPreimage, ProvingKeyMaterial, Resolver, WrappedIr,
 };
 // Both IR types — consumers picking a single version for typed work
 // can import these directly; otherwise use `VersionedIr` and let the
 // dispatcher decide.
-pub use midnight_zkir::IrSource as IrSourceV2;
-pub use midnight_zkir_v3::IrSource as IrSourceV3;
+pub use key_resolver::ContractKeyResolver;
+pub use offthread::prove_offthread;
+pub use moonproof_ledger::zkir::IrSource as IrSourceV2;
+#[cfg(feature = "ledger9")]
+pub use moonproof_ledger::zkir_v3::IrSource as IrSourceV3;

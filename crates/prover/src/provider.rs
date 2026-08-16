@@ -28,8 +28,8 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use midnight_transient_crypto::curve::Fr;
-use midnight_transient_crypto::proofs::{
+use moonproof_ledger::transient_crypto::curve::Fr;
+use moonproof_ledger::transient_crypto::proofs::{
     KeyLocation, Proof, ProofPreimage, ProvingKeyMaterial, ProvingProvider, Resolver,
 };
 
@@ -59,6 +59,7 @@ use crate::versioned_ir::{parse_zkir_tagged, prove as versioned_prove};
 pub struct EngineProvingProvider {
     engine: Arc<ProverEngine>,
     contract_keys: Arc<HashMap<String, ProvingKeyMaterial>>,
+    resolver: crate::ContractKeyResolver,
 }
 
 impl std::fmt::Debug for EngineProvingProvider {
@@ -76,9 +77,11 @@ impl EngineProvingProvider {
     #[inline]
     #[must_use]
     pub fn new(engine: Arc<ProverEngine>) -> Self {
+        let contract_keys = Arc::new(HashMap::new());
         Self {
             engine,
-            contract_keys: Arc::new(HashMap::new()),
+            resolver: crate::ContractKeyResolver::new(Arc::clone(&contract_keys)),
+            contract_keys,
         }
     }
 
@@ -92,6 +95,7 @@ impl EngineProvingProvider {
         contract_keys: HashMap<String, ProvingKeyMaterial>,
     ) -> Self {
         self.contract_keys = Arc::new(contract_keys);
+        self.resolver = crate::ContractKeyResolver::new(Arc::clone(&self.contract_keys));
         self
     }
 
@@ -201,12 +205,21 @@ impl ProvingProvider for EngineProvingProvider {
         Ok(proof)
     }
 
+    /// Ledger 9 asks a provider for the resolver behind it; ledger 8's
+    /// trait has no such method, so it is gated rather than always
+    /// present.
+    #[cfg(feature = "ledger9")]
+    fn resolver(&self) -> &impl moonproof_ledger::transient_crypto::proofs::Resolver {
+        &self.resolver
+    }
+
     fn split(&mut self) -> Self {
         // Cloning is cheap: bumps the Arc refcount for both the
         // engine and the contract-keys map.
         EngineProvingProvider {
             engine: Arc::clone(&self.engine),
             contract_keys: Arc::clone(&self.contract_keys),
+            resolver: self.resolver.clone(),
         }
     }
 }

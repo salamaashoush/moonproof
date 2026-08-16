@@ -10,10 +10,10 @@
 
 use std::io::Read;
 
-use midnight_base_crypto::data_provider::{FetchMode, MidnightDataProvider, OutputMode};
-use midnight_ledger::dust::DUST_EXPECTED_FILES;
-use midnight_transient_crypto::proofs::{KeyLocation, ProvingKeyMaterial, Resolver};
-use midnight_zswap::ZSWAP_EXPECTED_FILES;
+use moonproof_ledger::base_crypto::data_provider::{FetchMode, MidnightDataProvider, OutputMode};
+use moonproof_ledger::ledger::dust::DUST_EXPECTED_FILES;
+use moonproof_ledger::transient_crypto::proofs::{KeyLocation, ProvingKeyMaterial, Resolver};
+use moonproof_ledger::zswap::ZSWAP_EXPECTED_FILES;
 use tracing::debug;
 
 /// Resolver that handles built-in ZSwap and Dust key locations.
@@ -23,6 +23,26 @@ use tracing::debug;
 pub struct BuiltinResolver {
     zswap_provider: MidnightDataProvider,
     dust_provider: MidnightDataProvider,
+    /// `KeyLocation` → artifact root, e.g.
+    /// `midnight/dust/spend` → `dust/10/spend`.
+    roots: Vec<(&'static str, String)>,
+}
+
+/// The artifact root for `circuit` within `expected`, e.g. `spend` in
+/// `DUST_EXPECTED_FILES` → `dust/<v>/spend`.
+///
+/// The ledger builds these paths as `<kind>/<ledger-static version>/<file>`,
+/// and that version moves between generations — ledger 8 and ledger 9 do
+/// not agree on it. Reading the root back out of the very table the
+/// provider was registered with keeps the two in step by construction,
+/// where hard-coding the version silently resolves nothing on whichever
+/// generation it was not written for.
+fn artifact_root(expected: &[(&'static str, [u8; 32], &str)], circuit: &str) -> Option<String> {
+    let suffix = format!("/{circuit}.prover");
+    expected
+        .iter()
+        .find_map(|(path, _, _)| path.strip_suffix(".prover").filter(|_| path.ends_with(&suffix)))
+        .map(str::to_owned)
 }
 
 impl BuiltinResolver {
@@ -49,21 +69,42 @@ impl BuiltinResolver {
             )
         })?;
 
+        let mut roots = Vec::with_capacity(4);
+        for circuit in ["spend", "output", "sign"] {
+            if let Some(root) = artifact_root(ZSWAP_EXPECTED_FILES, circuit) {
+                roots.push((
+                    match circuit {
+                        "spend" => "midnight/zswap/spend",
+                        "output" => "midnight/zswap/output",
+                        _ => "midnight/zswap/sign",
+                    },
+                    root,
+                ));
+            }
+        }
+        if let Some(root) = artifact_root(DUST_EXPECTED_FILES, "spend") {
+            roots.push(("midnight/dust/spend", root));
+        }
+
         Ok(Self {
             zswap_provider,
             dust_provider,
+            roots,
         })
     }
 
     /// Resolve a key location to its file root and the appropriate data provider.
     fn resolve_location(&self, key_location: &str) -> Option<(&str, &MidnightDataProvider)> {
-        match key_location {
-            "midnight/zswap/spend" => Some(("zswap/9/spend", &self.zswap_provider)),
-            "midnight/zswap/output" => Some(("zswap/9/output", &self.zswap_provider)),
-            "midnight/zswap/sign" => Some(("zswap/9/sign", &self.zswap_provider)),
-            "midnight/dust/spend" => Some(("dust/9/spend", &self.dust_provider)),
-            _ => None,
-        }
+        let root = self
+            .roots
+            .iter()
+            .find_map(|(loc, root)| (*loc == key_location).then_some(root.as_str()))?;
+        let provider = if key_location == "midnight/dust/spend" {
+            &self.dust_provider
+        } else {
+            &self.zswap_provider
+        };
+        Some((root, provider))
     }
 
     async fn resolve_builtin(
