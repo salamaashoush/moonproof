@@ -14,6 +14,10 @@ use anyhow::{bail, Context, Result};
 /// The one crate allowed to name a `midnight-*` package.
 const FACADE: &str = "crates/ledger";
 
+/// This file, relative to the workspace root. Its test module quotes
+/// the very lines it asserts are violations.
+const SELF: &str = "xtask/src/check_ledger_boundary.rs";
+
 /// The upstream crates the facade owns, hyphenated as cargo spells
 /// them. Matching these by name rather than by a `midnight` prefix
 /// keeps our own `midnight_keys` module and the `@midnight-ntwrk` npm
@@ -56,6 +60,11 @@ pub fn run(root: &Path) -> Result<()> {
         }
         // The root manifest declares the packages the facade consumes.
         if rel == "Cargo.toml" {
+            continue;
+        }
+        // This checker's own tests quote the violations they assert on,
+        // so scanning it reports the fixtures as real findings.
+        if rel == SELF {
             continue;
         }
 
