@@ -5,8 +5,8 @@
 //! cross via `serde_wasm_bindgen`.
 
 use js_sys::{BigInt as JsBigInt, Uint8Array};
-use midnight_base_crypto::fab::{AlignedValue, ValueAtom};
-use midnight_serialize::{tagged_deserialize, tagged_serialize};
+use moonproof_ledger::base_crypto::fab::{AlignedValue, ValueAtom};
+use moonproof_ledger::serialize::{tagged_deserialize, tagged_serialize};
 use moonproof_runtime::ledger as rt_ledger;
 use moonproof_runtime::walker as rt_walker;
 use moonproof_runtime_ir::ir::TypeDescriptor;

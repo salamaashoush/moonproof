@@ -5,7 +5,7 @@
 //! seed constant matches the protocol-level value `midnight-node`
 //! mints NIGHT to at genesis on the `undeployed` harness.
 
-use midnight_serialize::{tagged_serialize, Serializable, Tagged};
+use moonproof_ledger::serialize::{tagged_serialize, Serializable, Tagged};
 use moonproof_wallet::testing::{
     Wallet as RustWallet, GENESIS_MINT_WALLET_SEED_HEX as RUST_GENESIS_HEX,
 };
@@ -90,7 +90,7 @@ impl Wallet {
     /// [`DustPublicKey.fromBytes`] when needed.
     #[napi]
     pub fn dust_public_key_bytes(&self) -> Result<Buffer> {
-        use midnight_ledger::dust::DustPublicKey;
+        use moonproof_ledger::ledger::dust::DustPublicKey;
         let pk = DustPublicKey::from(self.inner.dust_secret_key());
         ser(&pk, "Wallet.dust_public_key")
     }

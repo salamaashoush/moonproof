@@ -25,6 +25,8 @@ export type {
   ProvingProvider,
   ProvingProviderConfig,
   ProofProvider,
+  ProveTxConfig,
+  TimeoutOverridable,
   UnprovenTx,
   CircuitInfo,
 } from "./types.js";
@@ -65,6 +67,7 @@ export type { AppProviderOptions } from "./app-provider.js";
 
 // Classes (for advanced use cases: fallback, custom composition)
 export { HttpProofProvider } from "./http-provider.js";
+export type { HttpClientProofProviderOptions } from "./http-provider.js";
 export { LocalProofProvider } from "./local-provider.js";
 export { FallbackProofProvider } from "./fallback-provider.js";
 export { AppProofProvider } from "./app-provider.js";

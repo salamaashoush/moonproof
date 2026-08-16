@@ -19,9 +19,9 @@
 
 use std::sync::Arc;
 
-use midnight_base_crypto::signatures::SigningKey;
-use midnight_base_crypto::time::Timestamp;
-use midnight_serialize::{tagged_deserialize, tagged_serialize};
+use moonproof_ledger::signatures::SigningKey;
+use moonproof_ledger::base_crypto::time::Timestamp;
+use moonproof_ledger::serialize::{tagged_deserialize, tagged_serialize};
 use moonproof_contracts as host;
 use moonproof_contracts::Contract as RtContract;
 use moonproof_runtime::ir_executable::IrExecutable;
@@ -41,12 +41,12 @@ use crate::witnesses::{build_witness_adapter, WitnessAdapter, WitnessInvokeArgs,
 
 fn de_address(
     bytes: &[u8],
-) -> Result<midnight_coin_structure::contract::ContractAddress> {
+) -> Result<moonproof_ledger::coin_structure::contract::ContractAddress> {
     if bytes.len() == 32 {
         let mut arr = [0u8; 32];
         arr.copy_from_slice(bytes);
-        return Ok(midnight_coin_structure::contract::ContractAddress(
-            midnight_base_crypto::hash::HashOutput(arr),
+        return Ok(moonproof_ledger::coin_structure::contract::ContractAddress(
+            moonproof_ledger::base_crypto::hash::HashOutput(arr),
         ));
     }
     tagged_deserialize(&mut std::io::Cursor::new(bytes))
@@ -60,7 +60,7 @@ fn de_signing_key(bytes: &[u8]) -> Result<SigningKey> {
 
 fn ser_tagged<T>(value: &T, ctx: &'static str) -> Result<Buffer>
 where
-    T: midnight_serialize::Serializable + midnight_serialize::Tagged,
+    T: moonproof_ledger::serialize::Serializable + moonproof_ledger::serialize::Tagged,
 {
     let mut out = Vec::with_capacity(256);
     tagged_serialize(value, &mut out)
@@ -68,11 +68,11 @@ where
     Ok(Buffer::from(out))
 }
 
-fn ser_aligned(av: &midnight_base_crypto::fab::AlignedValue) -> Result<Buffer> {
+fn ser_aligned(av: &moonproof_ledger::base_crypto::fab::AlignedValue) -> Result<Buffer> {
     ser_tagged(av, "AlignedValue")
 }
 
-fn ser_address(addr: &midnight_coin_structure::contract::ContractAddress) -> Buffer {
+fn ser_address(addr: &moonproof_ledger::coin_structure::contract::ContractAddress) -> Buffer {
     Buffer::from(addr.0 .0.to_vec())
 }
 
@@ -487,7 +487,7 @@ impl ContractCalls {
     /// Stage 2 — hand the unproven tx to the proof provider. Apply
     /// any pre-prove balancing (e.g. shielded balancer) to the
     /// `UnprovenTx` before passing it in.
-    #[napi]
+    #[napi(ts_args_type = "unproven: UnprovenTx")]
     pub async fn prove(&self, unproven: UnprovenTxIn) -> Result<ProvenTx> {
         let inner = self.inner.clone();
         let owned = unwrap_arc(unproven.0);
@@ -500,7 +500,7 @@ impl ContractCalls {
 
     /// Stage 3 — balance fees + seal. `ttlMs = null` uses the wallet
     /// provider's default TTL (typically chain-now + 1h).
-    #[napi]
+    #[napi(ts_args_type = "proven: ProvenTx, ttlMs?: number | undefined | null")]
     pub async fn balance(
         &self,
         proven: ProvenTxIn,

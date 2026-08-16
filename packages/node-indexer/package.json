@@ -68,6 +68,7 @@
     "@emnapi/runtime": "^1.8.1",
     "@napi-rs/cli": "^3.5.1",
     "@tybys/wasm-util": "^0.10.1",
+    "@types/node": "^20",
     "binaryen": "^125.0.0",
     "typescript": "^5.9.3"
   },

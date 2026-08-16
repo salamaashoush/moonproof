@@ -10,7 +10,7 @@
 
 use std::sync::Arc;
 
-use midnight_serialize::{tagged_deserialize, tagged_serialize};
+use moonproof_ledger::serialize::{tagged_deserialize, tagged_serialize};
 use moonproof_contracts::{
     query_public as rt_query_public, query_with_private_state as rt_query_with_private_state,
     ContractRuntimeError,
@@ -22,13 +22,13 @@ use crate::callbacks::{PrivateStateProvider, PublicDataProvider};
 
 fn de_address(
     bytes: &[u8],
-) -> Result<midnight_coin_structure::contract::ContractAddress> {
+) -> Result<moonproof_ledger::coin_structure::contract::ContractAddress> {
     tagged_deserialize(&mut std::io::Cursor::new(bytes))
         .map_err(|e| Error::from_reason(format!("ContractAddress deserialize: {e}")))
 }
 
 fn ser_state(
-    state: &midnight_onchain_runtime::state::ContractState<midnight_storage::db::InMemoryDB>,
+    state: &moonproof_ledger::onchain_runtime::state::ContractState<moonproof_ledger::storage::db::InMemoryDB>,
 ) -> Result<Buffer> {
     let mut out = Vec::with_capacity(256);
     tagged_serialize(state, &mut out)

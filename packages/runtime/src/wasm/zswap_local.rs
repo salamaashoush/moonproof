@@ -5,7 +5,7 @@
 //! tagged-serialize bytes (matching the napi shape).
 
 use js_sys::Uint8Array;
-use midnight_serialize::{tagged_deserialize, tagged_serialize};
+use moonproof_ledger::serialize::{tagged_deserialize, tagged_serialize};
 use moonproof_runtime::types::CoinPublicKey as RtCoinPublicKey;
 use moonproof_runtime::zswap_local as rt_zswap;
 use serde::{Deserialize, Serialize};

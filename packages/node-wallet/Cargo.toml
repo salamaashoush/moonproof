@@ -20,14 +20,7 @@ hex = "0.4"
 # Midnight ledger crates — needed for the storage-bound secret /
 # public key types we wrap as NAPI Objects with tagged-serialize
 # round trips.
-midnight-base-crypto = { workspace = true }
-midnight-coin-structure = { workspace = true }
-midnight-ledger = { workspace = true }
-midnight-onchain-runtime = { workspace = true }
-midnight-serialize = { workspace = true }
-midnight-storage = { workspace = true }
-midnight-transient-crypto = { workspace = true }
-midnight-zswap = { workspace = true }
+moonproof-ledger = { workspace = true }
 moonproof-indexer-client = { workspace = true }
 moonproof-node-client = { workspace = true }
 moonproof-prover = { workspace = true }

@@ -25,10 +25,12 @@
   "files": [
     "index.d.ts",
     "index.js",
-    "index.mjs"
+    "index.mjs",
+    "dts-header.d.ts"
   ],
   "napi": {
     "binaryName": "moonproof-node-contracts",
+    "dtsHeaderFile": "dts-header.d.ts",
     "targets": [
       "x86_64-unknown-linux-gnu",
       "aarch64-unknown-linux-gnu",
@@ -51,6 +53,7 @@
   },
   "devDependencies": {
     "@napi-rs/cli": "^3.5.1",
+    "@types/node": "^20",
     "typescript": "^5.9.3"
   },
   "optionalDependencies": {

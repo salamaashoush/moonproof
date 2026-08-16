@@ -316,8 +316,8 @@ pub async fn query_contract_state_via(
     public_data: &PublicDataProvider,
     address: Buffer,
 ) -> Result<Option<Buffer>> {
-    use midnight_coin_structure::contract::ContractAddress;
-    use midnight_serialize::{tagged_deserialize, tagged_serialize};
+    use moonproof_ledger::coin_structure::contract::ContractAddress;
+    use moonproof_ledger::serialize::{tagged_deserialize, tagged_serialize};
     let addr: ContractAddress = tagged_deserialize(&mut std::io::Cursor::new(address.as_ref()))
         .map_err(|e| Error::from_reason(format!("ContractAddress parse: {e}")))?;
     let inner = public_data.inner.clone();

@@ -17,11 +17,11 @@
 
 use std::sync::Arc;
 
-use midnight_base_crypto::signatures::SigningKey;
-use midnight_coin_structure::contract::ContractAddress;
-use midnight_onchain_runtime::state::ContractState;
-use midnight_serialize::{tagged_deserialize, tagged_serialize};
-use midnight_storage::db::InMemoryDB;
+use moonproof_ledger::signatures::SigningKey;
+use moonproof_ledger::coin_structure::contract::ContractAddress;
+use moonproof_ledger::onchain_runtime::state::ContractState;
+use moonproof_ledger::serialize::{tagged_deserialize, tagged_serialize};
+use moonproof_ledger::storage::db::InMemoryDB;
 use moonproof_contracts::providers as rt;
 use moonproof_contracts::providers::public_data::ZSwapAndContractState as RtZSwapAndContractState;
 use moonproof_contracts::types::{
@@ -308,7 +308,10 @@ pub struct ProofProvider {
 impl ProofProvider {
     /// Wrap a host-implemented async `(unprovenTx, timeoutMs?) =>
     /// Promise<provenTx>` callback.
-    #[napi(factory)]
+    #[napi(
+        factory,
+        ts_args_type = "delegate: (unproven: UnprovenTx, timeoutMs?: number | undefined | null) => Promise<ProvenTx>"
+    )]
     pub fn from_delegate(
         delegate: Function<'_, ProveTxJsArgs, Promise<ProvenTxIn>>,
     ) -> Result<Self> {
@@ -419,7 +422,10 @@ impl WalletProvider {
     /// Wrap a host-implemented async `(provenTx, ttlMs?) =>
     /// Promise<finalizedTx>` callback. Coin / encryption public keys
     /// are 32-byte buffers cached at construction.
-    #[napi(factory)]
+    #[napi(
+        factory,
+        ts_args_type = "coinPublicKey: Buffer, encryptionPublicKey: Buffer, delegate: (proven: ProvenTx, ttlMs?: number | undefined | null) => Promise<FinalizedTx>"
+    )]
     pub fn from_delegate(
         coin_public_key: Buffer,
         encryption_public_key: Buffer,
@@ -559,7 +565,7 @@ pub struct MidnightProvider {
 impl MidnightProvider {
     /// Wrap a host-implemented async `(finalizedTx) =>
     /// Promise<txIdString>` callback.
-    #[napi(factory)]
+    #[napi(factory, ts_args_type = "delegate: (tx: FinalizedTx) => Promise<string>")]
     pub fn from_delegate(delegate: Function<'_, SubmitTxJsArgs, Promise<String>>) -> Result<Self> {
         let tsfn = delegate
             .build_threadsafe_function::<SubmitTxData>()
@@ -840,7 +846,7 @@ impl rt::logger::LoggerProvider for LoggerAdapter {
 
 fn rt_ser<T>(value: &T, context: &'static str) -> RtResult<Vec<u8>>
 where
-    T: midnight_serialize::Serializable + midnight_serialize::Tagged,
+    T: moonproof_ledger::serialize::Serializable + moonproof_ledger::serialize::Tagged,
 {
     let mut buf = Vec::with_capacity(256);
     tagged_serialize(value, &mut buf)
@@ -850,7 +856,7 @@ where
 
 fn rt_de<T>(bytes: &[u8], context: &'static str) -> RtResult<T>
 where
-    T: midnight_serialize::Deserializable + midnight_serialize::Tagged,
+    T: moonproof_ledger::serialize::Deserializable + moonproof_ledger::serialize::Tagged,
 {
     tagged_deserialize::<T>(&mut std::io::Cursor::new(bytes))
         .map_err(|source| ContractRuntimeError::Deserialize { context, source })

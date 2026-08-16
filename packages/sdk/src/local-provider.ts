@@ -64,6 +64,13 @@ export class LocalProofProvider implements ProvingProvider {
     this.zkConfigProvider = options.zkConfigProvider;
   }
 
+  withTimeout(timeoutMs: number): LocalProofProvider {
+    // Shares `prover` — a second MoonproofProver would re-download SRS.
+    const clone: LocalProofProvider = Object.create(LocalProofProvider.prototype);
+    Object.assign(clone, this, { timeout: timeoutMs });
+    return clone;
+  }
+
   /**
    * Pre-fetch SRS parameters for a given circuit size.
    * Call this before proving to avoid download delays during proof generation.

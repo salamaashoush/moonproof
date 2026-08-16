@@ -63,8 +63,26 @@ export interface ProvingProviderConfig {
 export interface ProofProvider {
   proveTx(
     unprovenTx: UnprovenTx,
-    partialProveTxConfig?: unknown,
+    partialProveTxConfig?: ProveTxConfig,
   ): Promise<unknown>;
+}
+
+/**
+ * Per-call overrides accepted by {@link ProofProvider.proveTx}.
+ */
+export interface ProveTxConfig {
+  /** Request timeout in milliseconds for this call only. */
+  readonly timeout?: number;
+}
+
+/**
+ * A {@link ProvingProvider} that can produce a variant of itself with a
+ * different request timeout, so a per-call `proveTx` timeout can take
+ * precedence over the construction-time one without rebuilding the
+ * provider's other state.
+ */
+export interface TimeoutOverridable {
+  withTimeout(timeoutMs: number): ProvingProvider;
 }
 
 /**

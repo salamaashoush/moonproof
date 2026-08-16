@@ -12,8 +12,8 @@
 //! the JS side can hand them straight to the on-chain VM-shape APIs
 //! without reaching for midnight crates directly.
 
-use midnight_base_crypto::fab::{AlignedValue, ValueAtom};
-use midnight_serialize::{tagged_deserialize, tagged_serialize};
+use moonproof_ledger::base_crypto::fab::{AlignedValue, ValueAtom};
+use moonproof_ledger::serialize::{tagged_deserialize, tagged_serialize};
 use moonproof_runtime::ledger as rt_ledger;
 use moonproof_runtime::walker as rt_walker;
 use moonproof_runtime_ir::ir::TypeDescriptor;
@@ -27,7 +27,7 @@ use crate::napi::runtime_value::RuntimeValue;
 // AtomBuffer wire shape
 // =====================================================================
 
-/// Sequence of [`midnight_base_crypto::fab::ValueAtom`] values surfaced
+/// Sequence of [`moonproof_ledger::base_crypto::fab::ValueAtom`] values surfaced
 /// to JS as one `Uint8Array` per atom. Empty buffer = canonical `Null`
 /// representation in inlined positions (e.g. a `Map<K, Null>`-backed
 /// `Set` value slot).

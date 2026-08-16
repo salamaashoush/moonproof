@@ -45,6 +45,12 @@ export interface HttpProofProviderOptions extends ProvingProviderConfig {
   zkConfigProvider?: ZKConfigProviderLike;
 }
 
+/** Options-object form of {@link httpClientProofProvider}. */
+export interface HttpClientProofProviderOptions extends ProvingProviderConfig {
+  url: string;
+  zkConfigProvider: ZKConfigProviderLike;
+}
+
 /**
  * Proving provider that delegates proof generation to a remote HTTP server.
  *
@@ -81,6 +87,13 @@ export class HttpProofProvider implements ProvingProvider {
     this.url = url.replace(/\/+$/, "");
     this.timeout = options.timeout ?? DEFAULT_TIMEOUT;
     this.zkConfigProvider = options.zkConfigProvider;
+  }
+
+  withTimeout(timeoutMs: number): HttpProofProvider {
+    return new HttpProofProvider(this.url, {
+      timeout: timeoutMs,
+      zkConfigProvider: this.zkConfigProvider,
+    });
   }
 
   async check(
@@ -277,14 +290,32 @@ export function httpClientProvingProvider<K extends string>(
  *
  * const proofProvider = httpClientProofProvider(url, zkConfigProvider);
  * const provenTx = await proofProvider.proveTx(unprovenTx);
+ *
+ * // Options-object form, matching midnight-js 5.0:
+ * const proofProvider = httpClientProofProvider({ url, zkConfigProvider, timeout });
  * ```
  */
-export function httpClientProofProvider<K extends string>(
+export function httpClientProofProvider(
+  options: HttpClientProofProviderOptions,
+): ProofProvider;
+export function httpClientProofProvider(
   url: string,
   zkConfigProvider: ZKConfigProviderLike,
   config?: ProvingProviderConfig,
+): ProofProvider;
+export function httpClientProofProvider(
+  urlOrOptions: string | HttpClientProofProviderOptions,
+  zkConfigProvider?: ZKConfigProviderLike,
+  config?: ProvingProviderConfig,
 ): ProofProvider {
-  const provingProvider = httpClientProvingProvider(url, zkConfigProvider, config);
+  const opts: HttpClientProofProviderOptions =
+    typeof urlOrOptions === "string"
+      ? { url: urlOrOptions, zkConfigProvider: zkConfigProvider!, ...config }
+      : urlOrOptions;
+  const provingProvider = new HttpProofProvider(opts.url, {
+    timeout: opts.timeout,
+    zkConfigProvider: opts.zkConfigProvider,
+  });
   return createProofProvider(provingProvider);
 }
 

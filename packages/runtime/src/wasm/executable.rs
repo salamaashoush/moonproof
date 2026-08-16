@@ -5,12 +5,12 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use js_sys::{BigInt as JsBigInt, Object, Reflect, Uint8Array};
-use midnight_base_crypto::hash::HashOutput;
-use midnight_base_crypto::signatures::SigningKey;
-use midnight_base_crypto::time::Timestamp;
-use midnight_coin_structure::contract::ContractAddress;
-use midnight_ledger::structure::{INITIAL_PARAMETERS, LedgerParameters};
-use midnight_serialize::{tagged_deserialize, tagged_serialize};
+use moonproof_ledger::base_crypto::hash::HashOutput;
+use moonproof_ledger::signatures::SigningKey;
+use moonproof_ledger::base_crypto::time::Timestamp;
+use moonproof_ledger::coin_structure::contract::ContractAddress;
+use moonproof_ledger::ledger::structure::{INITIAL_PARAMETERS, LedgerParameters};
+use moonproof_ledger::serialize::{tagged_deserialize, tagged_serialize};
 use moonproof_runtime::IrExecutable as RtIrExecutable;
 use moonproof_runtime::executable::{
     CircuitCallContext, ConstructorContext as RtConstructorContext, ExecuteCircuitResult,
@@ -121,7 +121,7 @@ impl IrExecutable {
         let coin_pk = de_coin_pk(&coin_pk_bytes)?;
         let signing_key = match read_optional_uint8(&ctx, "signingKeyBytes")? {
             Some(b) => de_signing_key(&b)?,
-            None => SigningKey::sample(&mut OsRng),
+            None => moonproof_ledger::signatures::sample_signing_key(&mut OsRng),
         };
         let initial_private_state = runtime_value::from_js(read_field(&ctx, "initialPrivateState")?)?;
         let rt_ctx = RtConstructorContext {
@@ -256,14 +256,14 @@ fn de_signing_key(bytes: &[u8]) -> Result<SigningKey, JsValue> {
 
 fn de_contract_state(
     bytes: &[u8],
-) -> Result<midnight_onchain_runtime::state::ContractState<midnight_storage::db::InMemoryDB>, JsValue>
+) -> Result<moonproof_ledger::onchain_runtime::state::ContractState<moonproof_ledger::storage::db::InMemoryDB>, JsValue>
 {
     tagged_deserialize(&mut std::io::Cursor::new(bytes))
         .map_err(|e| JsValue::from_str(&format!("ContractState deserialize: {e}")))
 }
 
 fn ser_state(
-    state: &midnight_onchain_runtime::state::ContractState<midnight_storage::db::InMemoryDB>,
+    state: &moonproof_ledger::onchain_runtime::state::ContractState<moonproof_ledger::storage::db::InMemoryDB>,
 ) -> Result<Uint8Array, JsValue> {
     let mut out = Vec::new();
     tagged_serialize(state, &mut out)
@@ -271,7 +271,7 @@ fn ser_state(
     Ok(Uint8Array::from(out.as_slice()))
 }
 
-fn ser_aligned(av: &midnight_base_crypto::fab::AlignedValue) -> Result<Uint8Array, JsValue> {
+fn ser_aligned(av: &moonproof_ledger::base_crypto::fab::AlignedValue) -> Result<Uint8Array, JsValue> {
     let mut out = Vec::new();
     tagged_serialize(av, &mut out)
         .map_err(|e| JsValue::from_str(&format!("AlignedValue serialize: {e}")))?;

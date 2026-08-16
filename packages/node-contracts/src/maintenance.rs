@@ -13,10 +13,10 @@
 
 use std::sync::Arc;
 
-use midnight_base_crypto::time::{Duration as RustDuration, Timestamp};
-use midnight_ledger::dust::{DustLocalState, DustSecretKey};
-use midnight_serialize::tagged_deserialize;
-use midnight_storage::db::InMemoryDB;
+use moonproof_ledger::base_crypto::time::{Duration as RustDuration, Timestamp};
+use moonproof_ledger::ledger::dust::{DustLocalState, DustSecretKey};
+use moonproof_ledger::serialize::tagged_deserialize;
+use moonproof_ledger::storage::db::InMemoryDB;
 use moonproof_contracts::providers::ErasedProviders as RustContractProviders;
 use moonproof_contracts::submit_insert_vk_tx::{
     submit_insert_verifier_key_tx as rust_submit_insert_vk,
@@ -49,12 +49,12 @@ fn dust_secret_key_from_seed(seed: &[u8]) -> Result<DustSecretKey> {
     Ok(DustSecretKey::derive_secret_key(&arr))
 }
 
-fn de_address(bytes: &[u8]) -> Result<midnight_coin_structure::contract::ContractAddress> {
+fn de_address(bytes: &[u8]) -> Result<moonproof_ledger::coin_structure::contract::ContractAddress> {
     tagged_deserialize(&mut std::io::Cursor::new(bytes))
         .map_err(|e| Error::from_reason(format!("ContractAddress deserialize: {e}")))
 }
 
-fn de_signing_key(bytes: &[u8]) -> Result<midnight_base_crypto::signatures::SigningKey> {
+fn de_signing_key(bytes: &[u8]) -> Result<moonproof_ledger::signatures::SigningKey> {
     tagged_deserialize(&mut std::io::Cursor::new(bytes))
         .map_err(|e| Error::from_reason(format!("SigningKey deserialize: {e}")))
 }

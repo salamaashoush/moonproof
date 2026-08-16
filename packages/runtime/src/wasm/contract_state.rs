@@ -1,5 +1,5 @@
 //! `ContractStateHandle` — opaque wasm-bindgen class wrapping
-//! [`midnight_onchain_runtime::state::ContractState`] with sync
+//! [`moonproof_ledger::onchain_runtime::state::ContractState`] with sync
 //! ledger readers. Mirrors `crate::napi::contract_state` exactly:
 //! same method names, same semantics.
 //!
@@ -13,9 +13,9 @@
 use std::sync::Arc;
 
 use js_sys::{BigInt as JsBigInt, Uint8Array};
-use midnight_onchain_runtime::state::ContractState;
-use midnight_serialize::{tagged_deserialize, tagged_serialize};
-use midnight_storage::db::InMemoryDB;
+use moonproof_ledger::onchain_runtime::state::ContractState;
+use moonproof_ledger::serialize::{tagged_deserialize, tagged_serialize};
+use moonproof_ledger::storage::db::InMemoryDB;
 use moonproof_runtime::ir_executable::LedgerFieldSchema;
 use moonproof_runtime::ledger as rt_ledger;
 use moonproof_runtime::walker as rt_walker;

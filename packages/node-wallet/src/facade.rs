@@ -5,14 +5,14 @@
 //! Storage-bound transaction shapes ride as `Buffer` (tagged-serialize
 //! bytes) per the established orphan-rule pattern.
 
-use midnight_base_crypto::signatures::{Signature, SigningKey, VerifyingKey};
-use midnight_base_crypto::time::Timestamp;
-use midnight_coin_structure::coin::ShieldedTokenType;
-use midnight_ledger::structure::{ProofPreimageMarker, Transaction};
-use midnight_serialize::{tagged_deserialize, tagged_serialize, Serializable, Tagged};
-use midnight_storage::db::InMemoryDB;
-use midnight_transient_crypto::commitment::PedersenRandomness;
-use midnight_transient_crypto::hash::HashOutput;
+use moonproof_ledger::signatures::{Signature, SigningKey, VerifyingKey};
+use moonproof_ledger::base_crypto::time::Timestamp;
+use moonproof_ledger::coin_structure::coin::ShieldedTokenType;
+use moonproof_ledger::ledger::structure::{ProofPreimageMarker, Transaction};
+use moonproof_ledger::serialize::{tagged_deserialize, tagged_serialize, Serializable, Tagged};
+use moonproof_ledger::storage::db::InMemoryDB;
+use moonproof_ledger::transient_crypto::commitment::PedersenRandomness;
+use moonproof_ledger::transient_crypto::hash::HashOutput;
 use moonproof_indexer_client::{
     HttpIndexerClient, PublicDataProvider, ShieldedTxRaw as RustShieldedTxRaw,
     UnshieldedTxRaw as RustUnshieldedTxRaw,
@@ -39,7 +39,7 @@ fn ser<T: Serializable + Tagged>(value: &T, context: &'static str) -> Result<Buf
     Ok(Buffer::from(buf))
 }
 
-fn de<T: midnight_serialize::Deserializable + Tagged>(
+fn de<T: moonproof_ledger::serialize::Deserializable + Tagged>(
     bytes: &[u8],
     context: &'static str,
 ) -> Result<T> {
@@ -211,8 +211,8 @@ pub fn build_transfer_recipe(
     let zswap_seed_arr = bytes32("TransferSigningKeys.zswap_seed", &keys.zswap_seed)?;
     let dust_seed_arr = bytes32("TransferSigningKeys.dust_seed", &keys.dust_seed)?;
     let zswap =
-        midnight_zswap::keys::SecretKeys::from(midnight_zswap::keys::Seed::from(zswap_seed_arr));
-    let dust = midnight_ledger::dust::DustSecretKey::derive_secret_key(&dust_seed_arr);
+        moonproof_ledger::zswap::keys::SecretKeys::from(moonproof_ledger::zswap::keys::Seed::from(zswap_seed_arr));
+    let dust = moonproof_ledger::ledger::dust::DustSecretKey::derive_secret_key(&dust_seed_arr);
     let opts = rust_xfer::TransferOptions {
         ttl: Timestamp::from_secs(u64::try_from(options.ttl_secs).unwrap_or(0)),
         current_time: Timestamp::from_secs(u64::try_from(options.current_time_secs).unwrap_or(0)),
@@ -314,8 +314,8 @@ pub struct FinalizedTransactionRecipe {
 /// sanity check that the recipe parses cleanly into the wire shape.
 #[napi]
 pub fn serialize_finalized_transaction(recipe: FinalizedTransactionRecipe) -> Result<Buffer> {
-    use midnight_ledger::structure::ProofMarker;
-    use midnight_transient_crypto::commitment::PureGeneratorPedersen;
+    use moonproof_ledger::ledger::structure::ProofMarker;
+    use moonproof_ledger::transient_crypto::commitment::PureGeneratorPedersen;
     let tx: Transaction<Signature, ProofMarker, PureGeneratorPedersen, Db> =
         de(&recipe.transaction_bytes, "FinalizedTransactionRecipe")?;
     ser(&tx, "serialize_finalized_transaction")
@@ -335,7 +335,7 @@ pub async fn fetch_chain_parameters(indexer_url: String) -> Result<ChainParamete
         .ok_or_else(|| Error::from_reason("fetch_chain_parameters: indexer returned no block"))?;
     let bytes = hex::decode(&block.ledger_parameters)
         .map_err(|e| Error::from_reason(format!("ledger_parameters not valid hex: {e}")))?;
-    let params: midnight_ledger::structure::LedgerParameters = de(&bytes, "LedgerParameters")?;
+    let params: moonproof_ledger::ledger::structure::LedgerParameters = de(&bytes, "LedgerParameters")?;
     let cost_model_bytes = ser(&params.cost_model, "ChainParameters.cost_model")?;
     let dust_parameters_bytes = ser(&params.dust, "ChainParameters.dust")?;
     let chain_time_secs = block.timestamp.max(0) / 1000;
@@ -459,7 +459,7 @@ pub fn build_init_swap_recipe(
         .map(|b| de::<UnprovenTransaction>(&b, "build_init_swap_recipe.unshielded_leg"))
         .transpose()?;
     let dsk_seed = bytes32("SwapSigningKeys.dust_seed", &keys.dust_seed)?;
-    let dsk = midnight_ledger::dust::DustSecretKey::derive_secret_key(&dsk_seed);
+    let dsk = moonproof_ledger::ledger::dust::DustSecretKey::derive_secret_key(&dsk_seed);
     let opts = rust_swap::SwapOptions {
         ttl: Timestamp::from_secs(u64::try_from(options.ttl_secs).unwrap_or(0)),
         current_time: Timestamp::from_secs(u64::try_from(options.current_time_secs).unwrap_or(0)),

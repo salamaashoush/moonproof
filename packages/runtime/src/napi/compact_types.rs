@@ -90,7 +90,7 @@ impl CompactZswapCoinPublicKey {
 }
 
 /// Contract-address wrapper — the descriptor-projection shape; distinct
-/// from [`midnight_coin_structure::contract::ContractAddress`].
+/// from [`moonproof_ledger::coin_structure::contract::ContractAddress`].
 #[napi(object)]
 pub struct CompactContractAddress {
     pub bytes: Uint8Array,

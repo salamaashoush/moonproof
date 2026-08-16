@@ -17,12 +17,12 @@
 //! and reach for that crate's bridge instead — both share the same
 //! underlying engine.
 
-use midnight_base_crypto::signatures::Signature;
-use midnight_ledger::structure::{ProofMarker, ProofPreimageMarker, Transaction};
-use midnight_onchain_runtime::cost_model::INITIAL_COST_MODEL;
-use midnight_serialize::{tagged_deserialize, tagged_serialize, Tagged};
-use midnight_storage::db::InMemoryDB;
-use midnight_transient_crypto::commitment::{PedersenRandomness, PureGeneratorPedersen};
+use moonproof_ledger::signatures::Signature;
+use moonproof_ledger::ledger::structure::{ProofMarker, ProofPreimageMarker, Transaction};
+use moonproof_ledger::onchain_runtime::cost_model::INITIAL_COST_MODEL;
+use moonproof_ledger::serialize::{tagged_deserialize, tagged_serialize, Tagged};
+use moonproof_ledger::storage::db::InMemoryDB;
+use moonproof_ledger::transient_crypto::commitment::{PedersenRandomness, PureGeneratorPedersen};
 use moonproof_prover::{EngineProvingProvider, ProverEngine};
 use napi::bindgen_prelude::*;
 use napi_derive::napi;
@@ -33,7 +33,7 @@ type Db = InMemoryDB;
 type UnprovenTransaction = Transaction<Signature, ProofPreimageMarker, PedersenRandomness, Db>;
 type FinalizedTransaction = Transaction<Signature, ProofMarker, PureGeneratorPedersen, Db>;
 
-fn ser<T: midnight_serialize::Serializable + Tagged>(
+fn ser<T: moonproof_ledger::serialize::Serializable + Tagged>(
     value: &T,
     context: &'static str,
 ) -> Result<Buffer> {
@@ -42,7 +42,7 @@ fn ser<T: midnight_serialize::Serializable + Tagged>(
     Ok(Buffer::from(buf))
 }
 
-fn de<T: midnight_serialize::Deserializable + Tagged>(
+fn de<T: moonproof_ledger::serialize::Deserializable + Tagged>(
     bytes: &[u8],
     context: &'static str,
 ) -> Result<T> {
@@ -73,10 +73,15 @@ pub async fn finalize_unproven_transaction(tx_bytes: Buffer) -> Result<Buffer> {
     let engine = ProverEngine::from_env()
         .map_err(|e| Error::from_reason(format!("ProverEngine::from_env: {e}")))?;
     let prover = EngineProvingProvider::new(Arc::new(engine));
-    let proven = unproven
-        .prove(prover, &INITIAL_COST_MODEL)
-        .await
-        .map_err(|e| Error::from_reason(format!("prove: {e:?}")))?;
+    // Off the async runtime: proving is CPU-bound, and on ledger 9 the
+    // ledger's proving future is `!Send`, which a `#[napi]` export
+    // cannot be.
+    let proven = moonproof_prover::prove_offthread(move || async move {
+        unproven.prove(prover, &INITIAL_COST_MODEL).await
+    })
+    .await
+    .map_err(|e| Error::from_reason(format!("prove: {e}")))?
+    .map_err(|e| Error::from_reason(format!("prove: {e:?}")))?;
     let sealed: FinalizedTransaction = proven.seal(OsRng);
     ser(&sealed, "finalize_unproven_transaction.output")
 }

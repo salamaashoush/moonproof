@@ -4,13 +4,13 @@
 //! Mirrors `crates/sdk-ffi/src/wallet/midnight_keys.rs`. Storage-
 //! bound types ride as tagged-serialize bytes via NAPI `Buffer`s.
 
-use midnight_base_crypto::time::Duration as RustDuration;
-use midnight_ledger::dust::{
+use moonproof_ledger::base_crypto::time::Duration as RustDuration;
+use moonproof_ledger::ledger::dust::{
     DustParameters as RustDustParameters, DustPublicKey as RustDustPublicKey,
     DustSecretKey as RustDustSecretKey,
 };
-use midnight_serialize::{tagged_deserialize, tagged_serialize, Serializable, Tagged};
-use midnight_zswap::keys::{SecretKeys as RustZswapSecretKeys, Seed as RustZswapSeed};
+use moonproof_ledger::serialize::{tagged_deserialize, tagged_serialize, Serializable, Tagged};
+use moonproof_ledger::zswap::keys::{SecretKeys as RustZswapSecretKeys, Seed as RustZswapSeed};
 use napi::bindgen_prelude::*;
 use napi_derive::napi;
 
@@ -20,7 +20,7 @@ fn ser<T: Serializable + Tagged>(value: &T, context: &'static str) -> Result<Buf
     Ok(Buffer::from(buf))
 }
 
-fn de<T: midnight_serialize::Deserializable + Tagged>(
+fn de<T: moonproof_ledger::serialize::Deserializable + Tagged>(
     bytes: &[u8],
     context: &'static str,
 ) -> Result<T> {
@@ -35,7 +35,7 @@ fn de<T: midnight_serialize::Deserializable + Tagged>(
 /// Shielded (zswap) wallet secret keys: coin secret key + encryption
 /// secret key. Constructed from a 32-byte seed.
 ///
-/// `midnight_zswap::SecretKeys` doesn't expose a tagged-serialize
+/// `moonproof_ledger::zswap::SecretKeys` doesn't expose a tagged-serialize
 /// round trip — we keep the FFI surface minimal and only support
 /// seed-based derivation. Treat the seed itself as the persistable
 /// secret.

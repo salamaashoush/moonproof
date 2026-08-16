@@ -226,19 +226,24 @@ pub async fn open_zswap_ledger_event_subscription(
     })
 }
 
-/// Open the `dustGenerations(dustAddress)` subscription. Range is
-/// inclusive on both ends.
+/// Open the `dustGenerations(dustAddress, blockHash, dtimeCutoffHeight)`
+/// subscription. Serves a snapshot at `block_hash_hex` and completes;
+/// re-subscribe at a newer block hash to advance.
 #[napi]
 pub async fn open_dust_generations_subscription(
     indexer_http_url: String,
     dust_address_hex: String,
-    start_index: i64,
-    end_index: i64,
+    block_hash_hex: String,
+    dtime_cutoff_height: i64,
 ) -> Result<DustGenerationsStream> {
-    let stream =
-        subscribe_dust_generations(&indexer_http_url, &dust_address_hex, start_index, end_index)
-            .await
-            .map_err(|e| err("open_dust_generations_subscription", e))?;
+    let stream = subscribe_dust_generations(
+        &indexer_http_url,
+        &dust_address_hex,
+        &block_hash_hex,
+        dtime_cutoff_height,
+    )
+    .await
+    .map_err(|e| err("open_dust_generations_subscription", e))?;
     Ok(DustGenerationsStream {
         inner: AsyncMutex::new(stream),
     })

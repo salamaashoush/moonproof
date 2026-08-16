@@ -1,8 +1,8 @@
 //! wasm bindings for [`moonproof_runtime::ContractRuntimeState`].
 
-use midnight_base_crypto::hash::HashOutput;
-use midnight_coin_structure::contract::ContractAddress;
-use midnight_serialize::tagged_deserialize;
+use moonproof_ledger::base_crypto::hash::HashOutput;
+use moonproof_ledger::coin_structure::contract::ContractAddress;
+use moonproof_ledger::serialize::tagged_deserialize;
 use moonproof_runtime::ContractRuntimeState as RtState;
 use wasm_bindgen::prelude::*;
 

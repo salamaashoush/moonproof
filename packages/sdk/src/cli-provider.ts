@@ -98,6 +98,16 @@ export class CliProofProvider implements ProvingProvider {
     this.concurrency = options.concurrency;
   }
 
+  withTimeout(timeoutMs: number): CliProofProvider {
+    return new CliProofProvider({
+      binPath: this.binPath,
+      globalArgs: this.globalArgs,
+      timeout: timeoutMs,
+      zkConfigProvider: this.zkConfigProvider,
+      concurrency: this.concurrency,
+    });
+  }
+
   async prove(
     serializedPreimage: Uint8Array,
     keyLocation: string,

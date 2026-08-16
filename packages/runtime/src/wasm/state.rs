@@ -1,10 +1,10 @@
 //! wasm bindings for [`moonproof_runtime::state`] free fns.
 
 use js_sys::Uint8Array;
-use midnight_coin_structure::contract::ContractAddress;
-use midnight_onchain_runtime::state::ContractState;
-use midnight_serialize::{tagged_deserialize, tagged_serialize};
-use midnight_storage::db::InMemoryDB;
+use moonproof_ledger::coin_structure::contract::ContractAddress;
+use moonproof_ledger::onchain_runtime::state::ContractState;
+use moonproof_ledger::serialize::{tagged_deserialize, tagged_serialize};
+use moonproof_ledger::storage::db::InMemoryDB;
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen(js_name = "decodeContractStateHex")]

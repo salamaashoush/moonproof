@@ -25,13 +25,7 @@ moonproof-node-client = { workspace = true }
 moonproof-wallet = { workspace = true }
 
 async-trait = "0.1"
-midnight-base-crypto = { workspace = true }
-midnight-coin-structure = { workspace = true }
-midnight-ledger = { workspace = true }
-midnight-onchain-runtime = { workspace = true }
-midnight-serialize = { workspace = true }
-midnight-storage = { workspace = true }
-
+moonproof-ledger = { workspace = true }
 rand = "0.8"
 serde = { workspace = true }
 serde_json = { workspace = true }

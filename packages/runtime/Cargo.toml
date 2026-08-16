@@ -20,14 +20,7 @@ moonproof-runtime-ir = { path = "../../crates/runtime-ir" }
 
 async-trait = "0.1"
 
-midnight-base-crypto = { workspace = true }
-midnight-coin-structure = { workspace = true }
-midnight-ledger = { workspace = true }
-midnight-onchain-runtime = { workspace = true }
-midnight-serialize = { workspace = true }
-midnight-storage = { workspace = true }
-midnight-transient-crypto = { workspace = true }
-
+moonproof-ledger = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 serde_bytes = "0.11"

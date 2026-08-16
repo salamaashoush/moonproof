@@ -4,8 +4,8 @@
 use std::sync::Arc;
 
 use js_sys::Uint8Array;
-use midnight_onchain_runtime::state::StateValue;
-use midnight_storage::db::InMemoryDB;
+use moonproof_ledger::onchain_runtime::state::StateValue;
+use moonproof_ledger::storage::db::InMemoryDB;
 use moonproof_runtime::ledger as rt_ledger;
 use moonproof_runtime_ir::ir::TypeDescriptor;
 use serde::{Deserialize, Serialize};
@@ -155,7 +155,7 @@ pub fn project_atoms_as_json(
             atoms: data
                 .atoms
                 .into_iter()
-                .map(|b| midnight_base_crypto::fab::ValueAtom(b.into_vec()))
+                .map(|b| moonproof_ledger::base_crypto::fab::ValueAtom(b.into_vec()))
                 .collect(),
         },
         &d,

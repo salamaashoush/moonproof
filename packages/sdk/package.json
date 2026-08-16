@@ -30,7 +30,7 @@
   },
   "dependencies": {
     "@moonproof/node-proof": "workspace:*",
-    "@midnight-ntwrk/ledger-v8": "8.0.3"
+    "@midnight-ntwrk/ledger-v8": "8.1.1"
   },
   "devDependencies": {
     "@types/node": "^25.5.0",

@@ -10,7 +10,20 @@
  */
 
 import { CostModel } from "@midnight-ntwrk/ledger-v8";
-import type { ProvingProvider, ProofProvider, UnprovenTx } from "./types.js";
+import type {
+  ProvingProvider,
+  ProofProvider,
+  ProveTxConfig,
+  TimeoutOverridable,
+  UnprovenTx,
+} from "./types.js";
+
+function supportsTimeoutOverride(
+  provider: ProvingProvider,
+): provider is ProvingProvider & TimeoutOverridable {
+  return typeof (provider as Partial<TimeoutOverridable>).withTimeout ===
+    "function";
+}
 
 /**
  * Wrap a circuit-level {@link ProvingProvider} into a transaction-level
@@ -36,10 +49,15 @@ export function createProofProvider(
   return {
     async proveTx(
       unprovenTx: UnprovenTx,
-      _partialProveTxConfig?: unknown,
+      partialProveTxConfig?: ProveTxConfig,
     ): Promise<unknown> {
+      const timeout = partialProveTxConfig?.timeout;
+      const provider =
+        timeout !== undefined && supportsTimeoutOverride(provingProvider)
+          ? provingProvider.withTimeout(timeout)
+          : provingProvider;
       const costModel = CostModel.initialCostModel();
-      return unprovenTx.prove(provingProvider, costModel);
+      return unprovenTx.prove(provider, costModel);
     },
   };
 }
