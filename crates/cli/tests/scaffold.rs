@@ -311,9 +311,22 @@ fn rust_scaffold_with_local_paths_emits_path_deps() {
         "harness path includes crates/harness: {cargo}"
     );
     assert!(
-        !cargo.contains("github.com"),
+        !moonproof_dep_section(&cargo).contains("github.com"),
         "no github URLs in local-paths mode: {cargo}"
     );
+}
+
+/// The scaffold's `[dependencies]` / `[dev-dependencies]` lines only —
+/// everything above the `[patch.crates-io]` block.
+///
+/// The patch block names the Midnight ledger crates by git URL no
+/// matter which `--deps` mode is in play (cargo cannot resolve them
+/// from crates.io alone; see `moonproof_codegen_core::patches`), so a
+/// whole-file scan for "github.com" would fail every mode.
+fn moonproof_dep_section(cargo: &str) -> &str {
+    cargo
+        .split_once("[patch.crates-io]")
+        .map_or(cargo, |(before, _)| before)
 }
 
 #[test]
@@ -330,12 +343,42 @@ fn rust_scaffold_with_crates_io_emits_bare_version() {
         "crates.io version emitted: {cargo}"
     );
     assert!(
-        !cargo.contains("github.com"),
+        !moonproof_dep_section(&cargo).contains("github.com"),
         "no github URL in crates-io mode: {cargo}"
     );
     assert!(
-        !cargo.contains("path = "),
+        !moonproof_dep_section(&cargo).contains("path = "),
         "no path = in crates-io mode: {cargo}"
+    );
+}
+
+/// Cargo applies `[patch]` only in the manifest that starts the build,
+/// so a scaffolded project has to carry moonproof's own block or the
+/// Midnight ledger crates do not resolve — `midnight-zkir ^2.2.0` was
+/// never published to crates.io at all. Without this the generated
+/// project fails at dependency resolution, before it compiles a line.
+#[test]
+fn rust_scaffold_carries_the_ledger_patch_block() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let args = args_for("hello_patch", Language::Rust);
+    init::run_at(tmp.path(), args).expect("scaffold");
+
+    let cargo = std::fs::read_to_string(tmp.path().join("hello_patch/Cargo.toml")).unwrap();
+    assert!(
+        cargo.contains("[patch.crates-io]"),
+        "patch block emitted: {cargo}"
+    );
+    assert!(
+        cargo.contains("midnight-zkir ="),
+        "patch block carries the unpublished zkir pin: {cargo}"
+    );
+
+    // Copied from the workspace manifest, so the two cannot drift.
+    let workspace_manifest = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../Cargo.toml"));
+    let expected = moonproof_codegen_core::patches::patch_crates_io_section(workspace_manifest);
+    assert!(
+        cargo.contains(expected),
+        "emitted patch block matches the workspace's verbatim"
     );
 }
 

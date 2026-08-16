@@ -99,6 +99,18 @@ fn substitute(input: &str, vars: &Vars) -> String {
         .replace("{{dep_harness}}", &vars.deps.harness)
         .replace("{{dep_test}}", &vars.deps.test)
         .replace("{{dep_test_sandbox}}", &vars.deps.test_sandbox)
+        .replace("{{patch_crates_io}}", ledger_patch_section())
+}
+
+/// The `[patch.crates-io]` block a scaffolded project needs, taken
+/// verbatim from moonproof's own workspace manifest so the two cannot
+/// drift as the ledger pins move. See
+/// [`moonproof_codegen_core::patches`] for why a downstream project has
+/// to carry its own copy.
+fn ledger_patch_section() -> &'static str {
+    const WORKSPACE_MANIFEST: &str =
+        include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../Cargo.toml"));
+    moonproof_codegen_core::patches::patch_crates_io_section(WORKSPACE_MANIFEST)
 }
 
 fn snake_case(s: &str) -> String {
