@@ -17,7 +17,13 @@
 //!   MOONPROOF_WALLET_PASSWORD=consoletest123 \
 //!     cargo test -p moonproof-console --test console_e2e -- --ignored
 //!
-//! `MOONPROOF_CONSOLE_E2E_WALLET` overrides the default wallet name.
+//! `moonproof faucet` funds from the genesis mint wallet, which only
+//! exists on the local chain, so the active network has to be the
+//! local preset for that step: `moonproof network use localdev` (the
+//! test itself pins `localdev` regardless of the configured default).
+//!
+//! `MOONPROOF_CONSOLE_E2E_WALLET` overrides the default wallet name,
+//! `MOONPROOF_CONSOLE_E2E_NETWORK` the network.
 
 use std::path::PathBuf;
 
@@ -46,7 +52,14 @@ fn console_load_deploy_increment_round_trip() {
         counter.display()
     );
 
+    // Pin the network: left unset the session inherits
+    // `default_network` from the user's `~/.config/moonproof/config.toml`,
+    // so whoever last ran `moonproof network use preview` sends this
+    // test at a public network where the keystore has no dust.
     let args = ConsoleArgs {
+        network: Some(
+            std::env::var("MOONPROOF_CONSOLE_E2E_NETWORK").unwrap_or_else(|_| "localdev".into()),
+        ),
         wallet: Some(wallet),
         history_path: Some(std::env::temp_dir().join("moonproof-console-e2e-history")),
         ..ConsoleArgs::default()
