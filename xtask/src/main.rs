@@ -17,6 +17,7 @@
 
 mod audit_surface;
 mod check_debug_secrets;
+mod check_ledger_boundary;
 
 use std::path::PathBuf;
 use std::process::{Command, ExitStatus};
@@ -63,6 +64,13 @@ enum Cmd {
     /// `Debug` impl, so a derive on the parent type would re-export
     /// the inner buffer.
     CheckDebugSecrets,
+
+    /// Keep every Midnight ledger crate behind `crates/ledger`.
+    /// moonproof builds against two ledger generations, selected by a
+    /// feature on `moonproof-ledger`; a crate reaching for `midnight-*`
+    /// directly pins itself to one of them and drops out of the other
+    /// build.
+    CheckLedgerBoundary,
 
     /// Print the FFI audit-surface README. Useful in CI / docs
     /// pipelines that want to check the README is in sync with
@@ -123,6 +131,7 @@ fn main() -> Result<()> {
             run_script("scripts/test-bindings.sh")
         }
         Cmd::CheckDebugSecrets => check_debug_secrets::run(&workspace_root()?),
+        Cmd::CheckLedgerBoundary => check_ledger_boundary::run(&workspace_root()?),
         Cmd::AuditSurface => print_audit_surface(),
         Cmd::AuditSurfaceList => audit_surface::run(&workspace_root()?),
         Cmd::BuildPythonWheel => build_python_wheel(),

@@ -9,6 +9,7 @@ members = [
     "crates/indexer-client",
     "crates/node-client",
     "crates/wallet",
+    "crates/ledger",
     "crates/runtime",
     "crates/runtime-ir",
     "crates/contracts",
@@ -57,6 +58,11 @@ moonproof-server = { path = "crates/proof-server" }
 moonproof-indexer-client = { path = "crates/indexer-client" }
 moonproof-node-client = { path = "crates/node-client" }
 moonproof-wallet = { path = "crates/wallet" }
+# Defaults to `ledger8`. Cargo unifies features and the facade lets
+# ledger 9 win when both are on, so a top-level `--features ledger9`
+# retargets the whole graph without every intermediate crate having
+# to forward the flag.
+moonproof-ledger = { path = "crates/ledger" }
 moonproof-runtime = { path = "crates/runtime" }
 moonproof-runtime-ir = { path = "crates/runtime-ir" }
 moonproof-contracts = { path = "crates/contracts" }
@@ -258,28 +264,54 @@ insta = { version = "1", features = ["yaml", "json"] }
 napi = { version = "2", features = ["napi9", "async", "serde-json"] }
 napi-derive = "2"
 
-# Midnight ledger crates (ZKIR v2, crypto, serialization) - from GitHub
-midnight-zkir = { git = "https://github.com/midnightntwrk/midnight-ledger.git", branch = "ledger-8", package = "midnight-zkir" }
-midnight-zkir-v3 = { git = "https://github.com/midnightntwrk/midnight-ledger.git", branch = "ledger-8", package = "midnight-zkir-v3" }
 # Rayon — CPU-pool dispatch for proof gen. Sized to num_cpus rather
 # than tokio's blocking pool (~512 threads), preventing thread blowup
 # under concurrent prove load. Already pulled transitively via
 # midnight-curves; declared here so the prover crate uses it directly.
 rayon = "1"
-midnight-transient-crypto = { git = "https://github.com/midnightntwrk/midnight-ledger.git", branch = "ledger-8", package = "midnight-transient-crypto", features = ["cli"] }
-midnight-base-crypto = { git = "https://github.com/midnightntwrk/midnight-ledger.git", branch = "ledger-8", package = "midnight-base-crypto" }
-midnight-serialize = { git = "https://github.com/midnightntwrk/midnight-ledger.git", branch = "ledger-8", package = "midnight-serialize" }
-midnight-zswap = { git = "https://github.com/midnightntwrk/midnight-ledger.git", branch = "ledger-8", package = "midnight-zswap" }
-midnight-ledger = { git = "https://github.com/midnightntwrk/midnight-ledger.git", branch = "ledger-8", package = "midnight-ledger" }
-midnight-coin-structure = { git = "https://github.com/midnightntwrk/midnight-ledger.git", branch = "ledger-8", package = "midnight-coin-structure" }
-midnight-storage = { git = "https://github.com/midnightntwrk/midnight-ledger.git", branch = "ledger-8", package = "midnight-storage" }
-midnight-onchain-runtime = { git = "https://github.com/midnightntwrk/midnight-ledger.git", branch = "ledger-8", package = "midnight-onchain-runtime" }
 
-# Published Midnight ZK crates (used transitively by midnight-ledger crates)
-midnight-zk-stdlib = "^1.2"
-midnight-proofs = "^0.7"
-midnight-curves = "^0.2"
-midnight-circuits = "^6.2"
+# --- Midnight ledger --------------------------------------------------
+#
+# moonproof targets ledger 8 and ledger 9 side by side, the way
+# `midnight-node` does. The two ledgers are separate packages
+# (`midnight-ledger` / `midnight-ledger-v9`) and the five crates that
+# went semver-major between them are declared twice at two versions;
+# cargo links both.
+#
+# ONLY `crates/ledger` may depend on these. Every other crate goes
+# through `moonproof-ledger`, which picks a generation behind a feature
+# and re-exports it. `cargo xtask check-ledger-boundary` enforces that.
+
+# Shared — one version satisfies both generations.
+midnight-base-crypto = { version = "^1.0.0", package = "midnight-base-crypto" }
+midnight-serialize = { version = "^1.0.0", package = "midnight-serialize" }
+midnight-storage = { version = "=2.0.2", package = "midnight-storage" }
+# zkir 2.2 carries the 3.x stack plus `transient-crypto-old` (2.x), so
+# one copy proves ledger 8 (v1 circuits) and ledger 9 (v1/v2) alike.
+midnight-zkir = { version = "^2.2.0", package = "midnight-zkir" }
+midnight-zkir-v3 = { version = "^3.0.0", package = "midnight-zkir-v3" }
+
+# Ledger 8 — what mainnet, preview and preprod run.
+midnight-ledger-8 = { version = "=8.1.1", package = "midnight-ledger" }
+midnight-zswap-8 = { version = "=8.1.1", package = "midnight-zswap" }
+midnight-coin-structure-8 = { version = "^2.0.0", package = "midnight-coin-structure" }
+midnight-transient-crypto-8 = { version = "^2.0.0", package = "midnight-transient-crypto", features = ["cli"] }
+midnight-onchain-runtime-8 = { version = "=3.1.0", package = "midnight-onchain-runtime" }
+
+# Ledger 9 — release candidate; no live network runs it yet.
+midnight-ledger-9 = { version = "=1.0.0", package = "midnight-ledger-v9" }
+midnight-zswap-9 = { version = "=9.0.0", package = "midnight-zswap" }
+midnight-coin-structure-9 = { version = "=3.0.0", package = "midnight-coin-structure" }
+midnight-transient-crypto-9 = { version = "=3.0.0", package = "midnight-transient-crypto", features = ["cli"] }
+midnight-onchain-runtime-9 = { version = "=4.0.0", package = "midnight-onchain-runtime" }
+
+# Published Midnight ZK crates (pulled in transitively; ledger 9 wants
+# the 2.x / 0.8 / 0.3 / 7.x majors, ledger 8 the older ones — both
+# resolve, so the requirement spans them).
+midnight-zk-stdlib = ">=1.2"
+midnight-proofs = ">=0.7"
+midnight-curves = ">=0.2"
+midnight-circuits = ">=6.2"
 
 # =============================================================================
 # Release profile — size-optimized for distribution.
@@ -365,3 +397,55 @@ module_name_repetitions = "allow"
 must_use_candidate = "allow"
 missing_errors_doc = "allow"
 missing_panics_doc = "allow"
+
+# Ledger 9 is unpublished, so its crates resolve from a release tag.
+# They must ALL come from the SAME tag: several of them (`zkir-v3`,
+# `zswap`, ...) reference their siblings by `path`, and a path
+# dependency inside a git checkout can only ever be that checkout's own
+# copy — patching siblings to different tags forks `serialize` and
+# `transient-crypto` into two incompatible instances.
+#
+# rc.4 is forced, and the reason is worth keeping: every published
+# midnight-node — including 2.1.0 and the repo's `main` — is built
+# against rc.3, so a ledger-9 transaction proved here is rejected by
+# every live node as `Malformed(InvalidDustSpendProof)` (the dust spend
+# circuit changed between the tags). Ledger 9 therefore compiles and
+# unit-tests here but cannot transact until upstream ships a node on
+# rc.4.
+#
+# Moving to rc.3 to match the node does not work: ledger 8.1.1 requires
+# `midnight-storage ^2.0.2` and rc.3 ships 2.0.1, and `storage` is one
+# of the crates both generations share in this single graph. Patching
+# storage alone cannot bridge it — rc.3's `zswap` and `onchain-state`
+# declare it by `path`, so they would keep their own 2.0.1 while ledger
+# 8 took 2.0.2, forking storage into two incompatible instances. Tried
+# 2026-08-16; the resolver rejects it outright.
+#
+# A patched version only wins where it satisfies the requirement, so
+# the ledger-8 pins above still resolve from crates.io wherever the two
+# generations disagree (coin-structure 2 vs 3, zswap 8 vs 9,
+# transient-crypto 2 vs 3, onchain-runtime 3 vs 4). Where they agree —
+# base-crypto, serialize, storage, zkir — both share this instance.
+[patch.crates-io]
+midnight-ledger-v9 = { git = "https://github.com/midnightntwrk/midnight-ledger.git", tag = "crate-ledger-9.1.0.0-rc.4" }
+midnight-ledger-static = { git = "https://github.com/midnightntwrk/midnight-ledger.git", tag = "crate-ledger-9.1.0.0-rc.4" }
+midnight-base-crypto = { git = "https://github.com/midnightntwrk/midnight-ledger.git", tag = "crate-ledger-9.1.0.0-rc.4" }
+midnight-base-crypto-derive = { git = "https://github.com/midnightntwrk/midnight-ledger.git", tag = "crate-ledger-9.1.0.0-rc.4" }
+midnight-serialize = { git = "https://github.com/midnightntwrk/midnight-ledger.git", tag = "crate-ledger-9.1.0.0-rc.4" }
+midnight-serialize-macros = { git = "https://github.com/midnightntwrk/midnight-ledger.git", tag = "crate-ledger-9.1.0.0-rc.4" }
+midnight-storage = { git = "https://github.com/midnightntwrk/midnight-ledger.git", tag = "crate-ledger-9.1.0.0-rc.4" }
+midnight-storage-core = { git = "https://github.com/midnightntwrk/midnight-ledger.git", tag = "crate-ledger-9.1.0.0-rc.4" }
+midnight-storage-macros = { git = "https://github.com/midnightntwrk/midnight-ledger.git", tag = "crate-ledger-9.1.0.0-rc.4" }
+midnight-coin-structure = { git = "https://github.com/midnightntwrk/midnight-ledger.git", tag = "crate-ledger-9.1.0.0-rc.4" }
+midnight-transient-crypto = { git = "https://github.com/midnightntwrk/midnight-ledger.git", tag = "crate-ledger-9.1.0.0-rc.4" }
+# zkir 2.2 needs transient-crypto ^2.2, which was never published; the
+# newest release on crates.io is 2.1.0. A second patch entry under an
+# alias registers 2.2 alongside the 3.0 above — this tag declares its
+# siblings by version rather than by path, so it does not fork them.
+midnight-transient-crypto-2 = { package = "midnight-transient-crypto", git = "https://github.com/midnightntwrk/midnight-ledger.git", tag = "transient-crypto-2.2.0-rc.1" }
+midnight-onchain-runtime = { git = "https://github.com/midnightntwrk/midnight-ledger.git", tag = "crate-ledger-9.1.0.0-rc.4" }
+midnight-onchain-state = { git = "https://github.com/midnightntwrk/midnight-ledger.git", tag = "crate-ledger-9.1.0.0-rc.4" }
+midnight-onchain-vm = { git = "https://github.com/midnightntwrk/midnight-ledger.git", tag = "crate-ledger-9.1.0.0-rc.4" }
+midnight-zswap = { git = "https://github.com/midnightntwrk/midnight-ledger.git", tag = "crate-ledger-9.1.0.0-rc.4" }
+midnight-zkir = { git = "https://github.com/midnightntwrk/midnight-ledger.git", tag = "crate-ledger-9.1.0.0-rc.4" }
+midnight-zkir-v3 = { git = "https://github.com/midnightntwrk/midnight-ledger.git", tag = "crate-ledger-9.1.0.0-rc.4" }

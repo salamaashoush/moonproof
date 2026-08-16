@@ -688,7 +688,7 @@ dependencies = [
  "once_cell",
  "pbkdf2",
  "rand_core 0.6.4",
- "ripemd",
+ "ripemd 0.1.3",
  "secp256k1",
  "sha2 0.10.9",
  "subtle",
@@ -783,8 +783,25 @@ checksum = "ba44fa3e70871c2bc00d44f08c95be68145ae28a60de8182e649eee2f17a872b"
 dependencies = [
  "ff",
  "hex",
- "midnight-curves",
- "midnight-proofs",
+ "midnight-curves 0.2.1",
+ "midnight-proofs 0.7.3",
+ "num-bigint",
+ "rand 0.8.6",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "blake2b_halo2"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "db0e2335f7864c16821ade9dcc5918780306ca9fdf3876dd2fd2c82d820aa9da"
+dependencies = [
+ "blake2b_simd",
+ "ff",
+ "hex",
+ "midnight-curves 0.3.1",
+ "midnight-proofs 0.8.2",
  "num-bigint",
  "rand 0.8.6",
  "serde",
@@ -1281,6 +1298,18 @@ dependencies = [
 
 [[package]]
 name = "console"
+version = "0.15.11"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "054ccb5b10f9f2cbf51eb355ca1d05c2d279ce1804688d0db74b4733a5aeafd8"
+dependencies = [
+ "encode_unicode",
+ "libc",
+ "once_cell",
+ "windows-sys 0.59.0",
+]
+
+[[package]]
+name = "console"
 version = "0.16.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d64e8af5551369d19cf50138de61f1c42074ab970f74e99be916646777f8fc87"
@@ -1598,6 +1627,8 @@ dependencies = [
  "curve25519-dalek-derive",
  "digest 0.10.7",
  "fiat-crypto",
+ "group",
+ "rand_core 0.6.4",
  "rustc_version",
  "subtle",
  "zeroize",
@@ -2080,6 +2111,7 @@ dependencies = [
  "sec1",
  "serdect",
  "subtle",
+ "tap",
  "zeroize",
 ]
 
@@ -3383,6 +3415,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "goldenfile"
+version = "1.8.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "cf39e208efa110ca273f7255aea02485103ffcb7e5dfa5e4196b05a02411618e"
+dependencies = [
+ "scopeguard",
+ "similar-asserts",
+ "tempfile",
+ "yansi",
+]
+
+[[package]]
 name = "graphql-introspection-query"
 version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3616,6 +3660,12 @@ checksum = "fda06d18ac606267c40c04e41b9947729bf8b9efe74bd4e82b61a5f26a510b9f"
 dependencies = [
  "arrayvec 0.7.6",
 ]
+
+[[package]]
+name = "hex-literal"
+version = "1.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e712f64ec3850b98572bffac52e2c6f282b29fe6c5fa6d42334b30be438d95c1"
 
 [[package]]
 name = "hkdf"
@@ -4084,7 +4134,7 @@ version = "0.18.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "25470f23803092da7d239834776d653104d551bc4d7eacaf31e6837854b8e9eb"
 dependencies = [
- "console",
+ "console 0.16.3",
  "portable-atomic",
  "unicode-width 0.2.2",
  "unit-prefix",
@@ -4127,7 +4177,7 @@ version = "1.47.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7b4a6248eb93a4401ed2f37dfe8ea592d3cf05b7cf4f8efa867b6895af7e094e"
 dependencies = [
- "console",
+ "console 0.16.3",
  "once_cell",
  "serde",
  "similar",
@@ -4784,8 +4834,8 @@ dependencies = [
 
 [[package]]
 name = "midnight-base-crypto"
-version = "1.0.0"
-source = "git+https://github.com/midnightntwrk/midnight-ledger.git?branch=ledger-8#7942bc13caf4721daa891f0f2c7c188509aab74a"
+version = "1.1.0"
+source = "git+https://github.com/midnightntwrk/midnight-ledger.git?tag=crate-ledger-9.1.0.0-rc.4#f30197539495f3e66750167a47f21c9e6a53a5ba"
 dependencies = [
  "anyhow",
  "atomic-write-file",
@@ -4803,7 +4853,7 @@ dependencies = [
  "midnight-serialize",
  "pastey",
  "rand 0.8.6",
- "reqwest 0.13.3",
+ "reqwest 0.13.4",
  "serde",
  "serde_bytes",
  "serde_json",
@@ -4816,8 +4866,8 @@ dependencies = [
 
 [[package]]
 name = "midnight-base-crypto-derive"
-version = "1.0.0"
-source = "git+https://github.com/midnightntwrk/midnight-ledger.git?branch=ledger-8#7942bc13caf4721daa891f0f2c7c188509aab74a"
+version = "1.1.0"
+source = "git+https://github.com/midnightntwrk/midnight-ledger.git?tag=crate-ledger-9.1.0.0-rc.4#f30197539495f3e66750167a47f21c9e6a53a5ba"
 dependencies = [
  "proc-macro2",
  "quote 1.0.45",
@@ -4826,38 +4876,80 @@ dependencies = [
 
 [[package]]
 name = "midnight-circuits"
-version = "6.2.0"
+version = "6.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "704fd24d6cd9f348945dded9bf6c8ebc3d302be605b93a4ce80893a85cd17de2"
+checksum = "54a61b5ebf24a3a2184c7423f373c024b5b1ddb536e65ce90596603455284681"
 dependencies = [
  "base64 0.13.1",
- "blake2b_halo2",
+ "blake2b_halo2 0.1.0",
  "ff",
  "group",
  "lazy_static",
- "midnight-curves",
- "midnight-proofs",
+ "midnight-curves 0.2.1",
+ "midnight-proofs 0.7.3",
  "num-bigint",
  "num-integer",
  "num-traits",
  "rand 0.8.6",
  "rustc-hash 2.1.2",
  "sha2 0.10.9",
- "sha3-circuit",
+ "sha3-circuit 0.1.0",
+ "subtle",
+]
+
+[[package]]
+name = "midnight-circuits"
+version = "7.2.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a3040d26341a9168a3db7adeb365da9b9b8e756bc911a08c5f76a6a93d441ca7"
+dependencies = [
+ "base64 0.13.1",
+ "ff",
+ "goldenfile",
+ "group",
+ "lazy_static",
+ "midnight-curves 0.3.1",
+ "midnight-proofs 0.8.2",
+ "num-bigint",
+ "num-integer",
+ "num-traits",
+ "rand 0.8.6",
+ "rand_chacha 0.3.1",
+ "ripemd 0.2.0",
+ "rustc-hash 2.1.2",
+ "serde_json",
+ "sha2 0.10.9",
  "subtle",
 ]
 
 [[package]]
 name = "midnight-coin-structure"
 version = "2.0.1"
-source = "git+https://github.com/midnightntwrk/midnight-ledger.git?branch=ledger-8#7942bc13caf4721daa891f0f2c7c188509aab74a"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "295ff7814b0288a9f0cbfea0cf13e5bfaa9a631f0525fd43175d572ca9af03ce"
 dependencies = [
  "fake",
  "lazy_static",
  "midnight-base-crypto",
  "midnight-serialize",
  "midnight-storage-core",
- "midnight-transient-crypto",
+ "midnight-transient-crypto 2.2.0",
+ "rand 0.8.6",
+ "serde",
+ "zeroize",
+]
+
+[[package]]
+name = "midnight-coin-structure"
+version = "3.0.0"
+source = "git+https://github.com/midnightntwrk/midnight-ledger.git?tag=crate-ledger-9.1.0.0-rc.4#f30197539495f3e66750167a47f21c9e6a53a5ba"
+dependencies = [
+ "fake",
+ "lazy_static",
+ "midnight-base-crypto",
+ "midnight-serialize",
+ "midnight-storage-core",
+ "midnight-transient-crypto 3.0.0",
  "rand 0.8.6",
  "serde",
  "zeroize",
@@ -4865,9 +4957,9 @@ dependencies = [
 
 [[package]]
 name = "midnight-curves"
-version = "0.2.0"
+version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "71df41292a1fd7796bf6c0c6eff7ad717d628406a59a79240e68579716c3566a"
+checksum = "71a947535f03578bdc6401354accbf515257dcbaca7fb6a73c48fb0c17281a6c"
 dependencies = [
  "bitvec",
  "blst",
@@ -4891,9 +4983,93 @@ dependencies = [
 ]
 
 [[package]]
+name = "midnight-curves"
+version = "0.3.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "efaa236cfabccb367c0a89e58a6e8f0b4ba70fb81efd07acfe1d3a0ec3bed081"
+dependencies = [
+ "bitvec",
+ "blst",
+ "byte-slice-cast",
+ "curve25519-dalek",
+ "digest 0.10.7",
+ "ff",
+ "getrandom 0.2.17",
+ "group",
+ "hex",
+ "k256",
+ "lazy_static",
+ "num-bigint",
+ "p256",
+ "pairing",
+ "paste",
+ "primeorder",
+ "rand_core 0.6.4",
+ "rayon",
+ "serde",
+ "serde_arrays",
+ "sha2 0.10.9",
+ "subtle",
+]
+
+[[package]]
 name = "midnight-ledger"
-version = "8.1.0"
-source = "git+https://github.com/midnightntwrk/midnight-ledger.git?branch=ledger-8#7942bc13caf4721daa891f0f2c7c188509aab74a"
+version = "8.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "479798394847a6686bb9fabda270d16f8525457e9adcc9d2c3486b2422cc4e1c"
+dependencies = [
+ "anyhow",
+ "derive-where",
+ "fake",
+ "futures",
+ "introspection",
+ "introspection-derive",
+ "is_sorted",
+ "itertools 0.14.0",
+ "lazy_static",
+ "midnight-base-crypto",
+ "midnight-coin-structure 2.0.1",
+ "midnight-ledger-static 9.0.0",
+ "midnight-onchain-runtime 3.1.0",
+ "midnight-serialize",
+ "midnight-storage",
+ "midnight-transient-crypto 2.2.0",
+ "midnight-zkir",
+ "midnight-zswap 8.1.1",
+ "rand 0.8.6",
+ "rayon",
+ "reqwest 0.13.4",
+ "serde",
+ "sha2 0.10.9",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+ "zeroize",
+]
+
+[[package]]
+name = "midnight-ledger-static"
+version = "9.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "61166f45d97fa0635aa5b72d16120d547aef78d6504ad96a3f4bfde6b10ad6fd"
+dependencies = [
+ "proc-macro2",
+ "quote 1.0.45",
+]
+
+[[package]]
+name = "midnight-ledger-static"
+version = "10.0.0"
+source = "git+https://github.com/midnightntwrk/midnight-ledger.git?tag=crate-ledger-9.1.0.0-rc.4#f30197539495f3e66750167a47f21c9e6a53a5ba"
+dependencies = [
+ "proc-macro2",
+ "quote 1.0.45",
+]
+
+[[package]]
+name = "midnight-ledger-v9"
+version = "1.0.0"
+source = "git+https://github.com/midnightntwrk/midnight-ledger.git?tag=crate-ledger-9.1.0.0-rc.4#f30197539495f3e66750167a47f21c9e6a53a5ba"
 dependencies = [
  "anyhow",
  "derive-where",
@@ -4906,17 +5082,19 @@ dependencies = [
  "itertools 0.14.0",
  "lazy_static",
  "midnight-base-crypto",
- "midnight-coin-structure",
- "midnight-ledger-static",
- "midnight-onchain-runtime",
+ "midnight-coin-structure 3.0.0",
+ "midnight-ledger-static 10.0.0",
+ "midnight-onchain-runtime 4.0.0",
  "midnight-serialize",
  "midnight-storage",
- "midnight-transient-crypto",
+ "midnight-transient-crypto 2.2.0",
+ "midnight-transient-crypto 3.0.0",
  "midnight-zkir",
- "midnight-zswap",
+ "midnight-zkir-v3",
+ "midnight-zswap 9.0.0",
  "rand 0.8.6",
  "rayon",
- "reqwest 0.13.3",
+ "reqwest 0.13.4",
  "serde",
  "sha2 0.11.0",
  "tokio",
@@ -4926,18 +5104,10 @@ dependencies = [
 ]
 
 [[package]]
-name = "midnight-ledger-static"
-version = "9.0.0"
-source = "git+https://github.com/midnightntwrk/midnight-ledger.git?branch=ledger-8#7942bc13caf4721daa891f0f2c7c188509aab74a"
-dependencies = [
- "proc-macro2",
- "quote 1.0.45",
-]
-
-[[package]]
 name = "midnight-onchain-runtime"
 version = "3.1.0"
-source = "git+https://github.com/midnightntwrk/midnight-ledger.git?branch=ledger-8#7942bc13caf4721daa891f0f2c7c188509aab74a"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8cbc5ffd4440bcadc02ad13d7e608c48de5facdc860f949eef4a22be50cb29b7"
 dependencies = [
  "derive-where",
  "enum_index",
@@ -4947,12 +5117,37 @@ dependencies = [
  "konst 0.4.3",
  "lazy_static",
  "midnight-base-crypto",
- "midnight-coin-structure",
- "midnight-onchain-state",
- "midnight-onchain-vm",
+ "midnight-coin-structure 2.0.1",
+ "midnight-onchain-state 3.0.0",
+ "midnight-onchain-vm 3.1.0",
  "midnight-serialize",
  "midnight-storage",
- "midnight-transient-crypto",
+ "midnight-transient-crypto 2.2.0",
+ "rand 0.8.6",
+ "serde",
+ "serde_bytes",
+ "tracing",
+]
+
+[[package]]
+name = "midnight-onchain-runtime"
+version = "4.0.0"
+source = "git+https://github.com/midnightntwrk/midnight-ledger.git?tag=crate-ledger-9.1.0.0-rc.4#f30197539495f3e66750167a47f21c9e6a53a5ba"
+dependencies = [
+ "derive-where",
+ "enum_index",
+ "enum_index_derive",
+ "fake",
+ "hex",
+ "konst 0.4.3",
+ "lazy_static",
+ "midnight-base-crypto",
+ "midnight-coin-structure 3.0.0",
+ "midnight-onchain-state 4.0.0",
+ "midnight-onchain-vm 4.0.0",
+ "midnight-serialize",
+ "midnight-storage",
+ "midnight-transient-crypto 3.0.0",
  "rand 0.8.6",
  "serde",
  "serde_bytes",
@@ -4962,16 +5157,36 @@ dependencies = [
 [[package]]
 name = "midnight-onchain-state"
 version = "3.0.0"
-source = "git+https://github.com/midnightntwrk/midnight-ledger.git?branch=ledger-8#7942bc13caf4721daa891f0f2c7c188509aab74a"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6cf32b5175d303251d7051fb30532d4fdef3c19c7e36c5831c002a27e8440163"
 dependencies = [
  "derive-where",
  "fake",
  "hex",
  "midnight-base-crypto",
- "midnight-coin-structure",
+ "midnight-coin-structure 2.0.1",
  "midnight-serialize",
  "midnight-storage",
- "midnight-transient-crypto",
+ "midnight-transient-crypto 2.2.0",
+ "rand 0.8.6",
+ "serde",
+ "serde_bytes",
+]
+
+[[package]]
+name = "midnight-onchain-state"
+version = "4.0.0"
+source = "git+https://github.com/midnightntwrk/midnight-ledger.git?tag=crate-ledger-9.1.0.0-rc.4#f30197539495f3e66750167a47f21c9e6a53a5ba"
+dependencies = [
+ "derive-where",
+ "fake",
+ "hex",
+ "midnight-base-crypto",
+ "midnight-coin-structure 3.0.0",
+ "midnight-serialize",
+ "midnight-storage",
+ "midnight-transient-crypto 2.2.0",
+ "midnight-transient-crypto 3.0.0",
  "rand 0.8.6",
  "serde",
  "serde_bytes",
@@ -4980,18 +5195,40 @@ dependencies = [
 [[package]]
 name = "midnight-onchain-vm"
 version = "3.1.0"
-source = "git+https://github.com/midnightntwrk/midnight-ledger.git?branch=ledger-8#7942bc13caf4721daa891f0f2c7c188509aab74a"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "950c687ea706f5dd92270e06474829c732b0d7e8119430a14ea60e635050071a"
 dependencies = [
  "derive-where",
  "fake",
  "hex",
  "konst 0.4.3",
  "midnight-base-crypto",
- "midnight-coin-structure",
- "midnight-onchain-state",
+ "midnight-coin-structure 2.0.1",
+ "midnight-onchain-state 3.0.0",
  "midnight-serialize",
  "midnight-storage",
- "midnight-transient-crypto",
+ "midnight-transient-crypto 2.2.0",
+ "rand 0.8.6",
+ "rpds",
+ "serde",
+ "serde_bytes",
+]
+
+[[package]]
+name = "midnight-onchain-vm"
+version = "4.0.0"
+source = "git+https://github.com/midnightntwrk/midnight-ledger.git?tag=crate-ledger-9.1.0.0-rc.4#f30197539495f3e66750167a47f21c9e6a53a5ba"
+dependencies = [
+ "derive-where",
+ "fake",
+ "hex",
+ "konst 0.4.3",
+ "midnight-base-crypto",
+ "midnight-coin-structure 3.0.0",
+ "midnight-onchain-state 4.0.0",
+ "midnight-serialize",
+ "midnight-storage",
+ "midnight-transient-crypto 3.0.0",
  "rand 0.8.6",
  "rpds",
  "serde",
@@ -5000,15 +5237,36 @@ dependencies = [
 
 [[package]]
 name = "midnight-proofs"
-version = "0.7.1"
+version = "0.7.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b48f199fa4707df5dc443238cd260344f2ad369897fbdc559dacce19b43d2119"
+checksum = "86d40952370a114d52a1ca5a5730a1a96e07380bb1a632ef7f494bd38c7bd482"
 dependencies = [
  "blake2b_simd",
  "ff",
  "getrandom 0.2.17",
  "group",
- "midnight-curves",
+ "midnight-curves 0.2.1",
+ "num-bigint",
+ "rand_chacha 0.3.1",
+ "rand_core 0.6.4",
+ "rayon",
+ "serde",
+ "serde_derive",
+ "tracing",
+]
+
+[[package]]
+name = "midnight-proofs"
+version = "0.8.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "22b1526bc7d9d1fad29505a15b81fe54aa7698a7dcd1948b447021bc8571f543"
+dependencies = [
+ "blake2b_simd",
+ "ff",
+ "getrandom 0.2.17",
+ "group",
+ "itertools 0.14.0",
+ "midnight-curves 0.3.1",
  "num-bigint",
  "rand_chacha 0.3.1",
  "rand_core 0.6.4",
@@ -5020,8 +5278,8 @@ dependencies = [
 
 [[package]]
 name = "midnight-serialize"
-version = "1.1.0"
-source = "git+https://github.com/midnightntwrk/midnight-ledger.git?branch=ledger-8#7942bc13caf4721daa891f0f2c7c188509aab74a"
+version = "1.2.0"
+source = "git+https://github.com/midnightntwrk/midnight-ledger.git?tag=crate-ledger-9.1.0.0-rc.4#f30197539495f3e66750167a47f21c9e6a53a5ba"
 dependencies = [
  "crypto",
  "konst 0.4.3",
@@ -5034,7 +5292,7 @@ dependencies = [
 [[package]]
 name = "midnight-serialize-macros"
 version = "1.0.0"
-source = "git+https://github.com/midnightntwrk/midnight-ledger.git?branch=ledger-8#7942bc13caf4721daa891f0f2c7c188509aab74a"
+source = "git+https://github.com/midnightntwrk/midnight-ledger.git?tag=crate-ledger-9.1.0.0-rc.4#f30197539495f3e66750167a47f21c9e6a53a5ba"
 dependencies = [
  "proc-macro2",
  "quote 1.0.45",
@@ -5043,8 +5301,8 @@ dependencies = [
 
 [[package]]
 name = "midnight-storage"
-version = "2.0.1"
-source = "git+https://github.com/midnightntwrk/midnight-ledger.git?branch=ledger-8#7942bc13caf4721daa891f0f2c7c188509aab74a"
+version = "2.0.2"
+source = "git+https://github.com/midnightntwrk/midnight-ledger.git?tag=crate-ledger-9.1.0.0-rc.4#f30197539495f3e66750167a47f21c9e6a53a5ba"
 dependencies = [
  "crypto",
  "derive-where",
@@ -5063,7 +5321,7 @@ dependencies = [
 [[package]]
 name = "midnight-storage-core"
 version = "1.2.0"
-source = "git+https://github.com/midnightntwrk/midnight-ledger.git?branch=ledger-8#7942bc13caf4721daa891f0f2c7c188509aab74a"
+source = "git+https://github.com/midnightntwrk/midnight-ledger.git?tag=crate-ledger-9.1.0.0-rc.4#f30197539495f3e66750167a47f21c9e6a53a5ba"
 dependencies = [
  "archery",
  "crypto",
@@ -5088,7 +5346,7 @@ dependencies = [
 [[package]]
 name = "midnight-storage-macros"
 version = "1.0.0"
-source = "git+https://github.com/midnightntwrk/midnight-ledger.git?branch=ledger-8#7942bc13caf4721daa891f0f2c7c188509aab74a"
+source = "git+https://github.com/midnightntwrk/midnight-ledger.git?tag=crate-ledger-9.1.0.0-rc.4#f30197539495f3e66750167a47f21c9e6a53a5ba"
 dependencies = [
  "midnight-serialize-macros",
  "proc-macro2",
@@ -5098,8 +5356,8 @@ dependencies = [
 
 [[package]]
 name = "midnight-transient-crypto"
-version = "2.1.0"
-source = "git+https://github.com/midnightntwrk/midnight-ledger.git?branch=ledger-8#7942bc13caf4721daa891f0f2c7c188509aab74a"
+version = "2.2.0"
+source = "git+https://github.com/midnightntwrk/midnight-ledger.git?tag=transient-crypto-2.2.0-rc.1#a01a1ea0270d2e8a1f9a58f0e3cf5ceb029283e1"
 dependencies = [
  "anyhow",
  "blake2b_simd",
@@ -5115,12 +5373,47 @@ dependencies = [
  "lru 0.18.0",
  "midnight-base-crypto",
  "midnight-base-crypto-derive",
- "midnight-circuits",
- "midnight-curves",
- "midnight-proofs",
+ "midnight-circuits 6.3.0",
+ "midnight-curves 0.2.1",
+ "midnight-proofs 0.7.3",
  "midnight-serialize",
  "midnight-storage-core",
- "midnight-zk-stdlib",
+ "midnight-zk-stdlib 1.3.0",
+ "pastey",
+ "rand 0.8.6",
+ "serde",
+ "serde_bytes",
+ "serde_json",
+ "sha2 0.11.0",
+ "signature",
+ "tracing",
+ "zeroize",
+]
+
+[[package]]
+name = "midnight-transient-crypto"
+version = "3.0.0"
+source = "git+https://github.com/midnightntwrk/midnight-ledger.git?tag=crate-ledger-9.1.0.0-rc.4#f30197539495f3e66750167a47f21c9e6a53a5ba"
+dependencies = [
+ "anyhow",
+ "blake2b_simd",
+ "const-hex",
+ "derive-where",
+ "fake",
+ "ff",
+ "futures",
+ "group",
+ "k256",
+ "lazy_static",
+ "lru 0.18.0",
+ "midnight-base-crypto",
+ "midnight-base-crypto-derive",
+ "midnight-circuits 7.2.4",
+ "midnight-curves 0.3.1",
+ "midnight-proofs 0.8.2",
+ "midnight-serialize",
+ "midnight-storage-core",
+ "midnight-zk-stdlib 2.3.5",
  "pastey",
  "rand 0.8.6",
  "serde",
@@ -5134,41 +5427,71 @@ dependencies = [
 
 [[package]]
 name = "midnight-zk-stdlib"
-version = "1.2.0"
+version = "1.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0bc88011d4ddf888e98f27d7aa3d787a6832c5146575a6994323a1d23a7059cc"
+checksum = "627778ca64e3715b4f27cb63b9e93fd6cade0ace1e021ed8af520a88d60269ef"
 dependencies = [
  "base64 0.13.1",
  "bincode 2.0.1",
- "blake2b_halo2",
+ "blake2b_halo2 0.1.0",
  "blake2b_simd",
  "ff",
  "group",
- "midnight-circuits",
- "midnight-curves",
- "midnight-proofs",
+ "midnight-circuits 6.3.0",
+ "midnight-curves 0.2.1",
+ "midnight-proofs 0.7.3",
  "num-bigint",
  "num-traits",
  "rand 0.8.6",
+ "rayon",
  "sha2 0.10.9",
- "sha3-circuit",
+ "sha3-circuit 0.1.0",
+]
+
+[[package]]
+name = "midnight-zk-stdlib"
+version = "2.3.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "01ec8ff46d47734090358ac4dbfb444f2bfeede7cecd792225fbd9333dcf7758"
+dependencies = [
+ "base64 0.13.1",
+ "bincode 2.0.1",
+ "blake2b_halo2 0.2.0",
+ "blake2b_simd",
+ "ff",
+ "group",
+ "hex-literal",
+ "midnight-circuits 7.2.4",
+ "midnight-curves 0.3.1",
+ "midnight-proofs 0.8.2",
+ "num-bigint",
+ "num-traits",
+ "rand 0.8.6",
+ "rayon",
+ "sha2 0.10.9",
+ "sha3-circuit 0.2.0",
 ]
 
 [[package]]
 name = "midnight-zkir"
-version = "2.1.0"
-source = "git+https://github.com/midnightntwrk/midnight-ledger.git?branch=ledger-8#7942bc13caf4721daa891f0f2c7c188509aab74a"
+version = "2.2.0"
+source = "git+https://github.com/midnightntwrk/midnight-ledger.git?tag=crate-ledger-9.1.0.0-rc.4#f30197539495f3e66750167a47f21c9e6a53a5ba"
 dependencies = [
  "anyhow",
  "const-hex",
+ "flate2",
  "group",
  "hex",
  "midnight-base-crypto",
- "midnight-circuits",
- "midnight-proofs",
+ "midnight-circuits 6.3.0",
+ "midnight-circuits 7.2.4",
+ "midnight-proofs 0.7.3",
+ "midnight-proofs 0.8.2",
  "midnight-serialize",
- "midnight-transient-crypto",
- "midnight-zk-stdlib",
+ "midnight-transient-crypto 2.2.0",
+ "midnight-transient-crypto 3.0.0",
+ "midnight-zk-stdlib 1.3.0",
+ "midnight-zk-stdlib 2.3.5",
  "num-bigint",
  "rand 0.8.6",
  "rand_chacha 0.3.1",
@@ -5181,20 +5504,20 @@ dependencies = [
 
 [[package]]
 name = "midnight-zkir-v3"
-version = "3.0.0-rc.1"
-source = "git+https://github.com/midnightntwrk/midnight-ledger.git?branch=ledger-8#7942bc13caf4721daa891f0f2c7c188509aab74a"
+version = "3.0.0"
+source = "git+https://github.com/midnightntwrk/midnight-ledger.git?tag=crate-ledger-9.1.0.0-rc.4#f30197539495f3e66750167a47f21c9e6a53a5ba"
 dependencies = [
  "anyhow",
  "const-hex",
  "group",
  "hex",
  "midnight-base-crypto",
- "midnight-circuits",
- "midnight-curves",
- "midnight-proofs",
+ "midnight-circuits 7.2.4",
+ "midnight-curves 0.3.1",
+ "midnight-proofs 0.8.2",
  "midnight-serialize",
- "midnight-transient-crypto",
- "midnight-zk-stdlib",
+ "midnight-transient-crypto 3.0.0",
+ "midnight-zk-stdlib 2.3.5",
  "num-bigint",
  "num-traits",
  "rand 0.8.6",
@@ -5203,14 +5526,16 @@ dependencies = [
  "serde_bytes",
  "serde_json",
  "serde_repr",
+ "sha2 0.11.0",
  "sha3 0.11.0",
  "tracing",
 ]
 
 [[package]]
 name = "midnight-zswap"
-version = "8.1.0"
-source = "git+https://github.com/midnightntwrk/midnight-ledger.git?branch=ledger-8#7942bc13caf4721daa891f0f2c7c188509aab74a"
+version = "8.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "07ff4a06f9d1dcb857be73dd926fcb233b61af3d2a8ab0103b5e39725cd4feb8"
 dependencies = [
  "derive-where",
  "fake",
@@ -5219,12 +5544,39 @@ dependencies = [
  "itertools 0.14.0",
  "lazy_static",
  "midnight-base-crypto",
- "midnight-coin-structure",
- "midnight-ledger-static",
- "midnight-onchain-runtime",
+ "midnight-coin-structure 2.0.1",
+ "midnight-ledger-static 9.0.0",
+ "midnight-onchain-runtime 3.1.0",
  "midnight-serialize",
  "midnight-storage",
- "midnight-transient-crypto",
+ "midnight-transient-crypto 2.2.0",
+ "rand 0.8.6",
+ "serde",
+ "tracing",
+ "zeroize",
+]
+
+[[package]]
+name = "midnight-zswap"
+version = "9.0.0"
+source = "git+https://github.com/midnightntwrk/midnight-ledger.git?tag=crate-ledger-9.1.0.0-rc.4#f30197539495f3e66750167a47f21c9e6a53a5ba"
+dependencies = [
+ "anyhow",
+ "derive-where",
+ "fake",
+ "futures",
+ "is_sorted",
+ "itertools 0.14.0",
+ "lazy_static",
+ "midnight-base-crypto",
+ "midnight-coin-structure 3.0.0",
+ "midnight-ledger-static 10.0.0",
+ "midnight-onchain-runtime 4.0.0",
+ "midnight-serialize",
+ "midnight-storage",
+ "midnight-transient-crypto 2.2.0",
+ "midnight-transient-crypto 3.0.0",
+ "midnight-zkir",
  "rand 0.8.6",
  "serde",
  "tracing",
@@ -5302,12 +5654,6 @@ dependencies = [
  "hex",
  "include_dir",
  "insta",
- "midnight-base-crypto",
- "midnight-coin-structure",
- "midnight-ledger",
- "midnight-serialize",
- "midnight-transient-crypto",
- "midnight-zswap",
  "moonproof-codegen",
  "moonproof-codegen-core",
  "moonproof-compactc-runner",
@@ -5317,6 +5663,7 @@ dependencies = [
  "moonproof-harness",
  "moonproof-indexer-client",
  "moonproof-keystore",
+ "moonproof-ledger",
  "moonproof-node-client",
  "moonproof-prover",
  "moonproof-runtime",
@@ -5467,15 +5814,12 @@ dependencies = [
  "chrono",
  "dirs",
  "hex",
- "midnight-base-crypto",
- "midnight-coin-structure",
- "midnight-ledger",
- "midnight-serialize",
  "moonproof-codegen-core",
  "moonproof-compact-lift",
  "moonproof-config",
  "moonproof-contracts",
  "moonproof-indexer-client",
+ "moonproof-ledger",
  "moonproof-node-client",
  "moonproof-prover",
  "moonproof-runtime",
@@ -5509,16 +5853,8 @@ dependencies = [
  "hex",
  "hmac 0.12.1",
  "indexmap",
- "midnight-base-crypto",
- "midnight-coin-structure",
- "midnight-ledger",
- "midnight-onchain-runtime",
- "midnight-serialize",
- "midnight-storage",
- "midnight-transient-crypto",
- "midnight-zkir",
- "midnight-zswap",
  "moonproof-indexer-client",
+ "moonproof-ledger",
  "moonproof-node-client",
  "moonproof-prover",
  "moonproof-runtime",
@@ -5548,12 +5884,10 @@ dependencies = [
  "anyhow",
  "async-trait",
  "hex",
- "midnight-base-crypto",
- "midnight-serialize",
- "midnight-zswap",
  "moonproof-config",
  "moonproof-contracts",
  "moonproof-keystore",
+ "moonproof-ledger",
  "moonproof-node-client",
  "moonproof-prover",
  "moonproof-runtime",
@@ -5594,17 +5928,10 @@ dependencies = [
  "ethnum",
  "futures",
  "hex",
- "midnight-base-crypto",
- "midnight-coin-structure",
- "midnight-ledger",
- "midnight-onchain-runtime",
- "midnight-serialize",
- "midnight-storage",
- "midnight-transient-crypto",
- "midnight-zswap",
  "moonproof-contracts",
  "moonproof-indexer-client",
  "moonproof-keystore",
+ "moonproof-ledger",
  "moonproof-node-client",
  "moonproof-prover",
  "moonproof-runtime",
@@ -5631,6 +5958,7 @@ dependencies = [
  "futures",
  "regex",
  "reqwest 0.12.28",
+ "serde_json",
  "sha2 0.10.9",
  "thiserror 2.0.18",
  "tokio",
@@ -5682,6 +6010,32 @@ dependencies = [
 ]
 
 [[package]]
+name = "moonproof-ledger"
+version = "0.1.0"
+dependencies = [
+ "midnight-base-crypto",
+ "midnight-circuits 6.3.0",
+ "midnight-coin-structure 2.0.1",
+ "midnight-coin-structure 3.0.0",
+ "midnight-curves 0.2.1",
+ "midnight-ledger",
+ "midnight-ledger-v9",
+ "midnight-onchain-runtime 3.1.0",
+ "midnight-onchain-runtime 4.0.0",
+ "midnight-proofs 0.7.3",
+ "midnight-serialize",
+ "midnight-storage",
+ "midnight-transient-crypto 2.2.0",
+ "midnight-transient-crypto 3.0.0",
+ "midnight-zk-stdlib 1.3.0",
+ "midnight-zkir",
+ "midnight-zkir-v3",
+ "midnight-zswap 8.1.1",
+ "midnight-zswap 9.0.0",
+ "rand 0.8.6",
+]
+
+[[package]]
 name = "moonproof-node-client"
 version = "0.1.0"
 dependencies = [
@@ -5702,13 +6056,8 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "hex",
- "midnight-base-crypto",
- "midnight-coin-structure",
- "midnight-ledger",
- "midnight-onchain-runtime",
- "midnight-serialize",
- "midnight-storage",
  "moonproof-contracts",
+ "moonproof-ledger",
  "moonproof-node-client",
  "moonproof-prover",
  "moonproof-runtime",
@@ -5756,15 +6105,8 @@ name = "moonproof-node-wallet"
 version = "0.1.0"
 dependencies = [
  "hex",
- "midnight-base-crypto",
- "midnight-coin-structure",
- "midnight-ledger",
- "midnight-onchain-runtime",
- "midnight-serialize",
- "midnight-storage",
- "midnight-transient-crypto",
- "midnight-zswap",
  "moonproof-indexer-client",
+ "moonproof-ledger",
  "moonproof-node-client",
  "moonproof-prover",
  "moonproof-wallet",
@@ -5787,17 +6129,7 @@ dependencies = [
  "blake2b_simd",
  "hex",
  "lru 0.12.5",
- "midnight-base-crypto",
- "midnight-curves",
- "midnight-ledger",
- "midnight-proofs",
- "midnight-serialize",
- "midnight-storage",
- "midnight-transient-crypto",
- "midnight-zk-stdlib",
- "midnight-zkir",
- "midnight-zkir-v3",
- "midnight-zswap",
+ "moonproof-ledger",
  "num_cpus",
  "parking_lot",
  "rand 0.8.6",
@@ -5822,16 +6154,10 @@ dependencies = [
  "futures",
  "getrandom 0.3.4",
  "hex",
- "midnight-base-crypto",
- "midnight-coin-structure",
- "midnight-ledger",
- "midnight-onchain-runtime",
- "midnight-serialize",
- "midnight-storage",
- "midnight-transient-crypto",
- "midnight-zkir",
+ "moonproof-ledger",
  "moonproof-runtime-ir",
  "moonproof-test-fixtures",
+ "num-bigint",
  "rand 0.8.6",
  "serde",
  "serde_json",
@@ -5850,13 +6176,7 @@ dependencies = [
  "getrandom 0.3.4",
  "hex",
  "js-sys",
- "midnight-base-crypto",
- "midnight-coin-structure",
- "midnight-ledger",
- "midnight-onchain-runtime",
- "midnight-serialize",
- "midnight-storage",
- "midnight-transient-crypto",
+ "moonproof-ledger",
  "moonproof-runtime",
  "moonproof-runtime-ir",
  "napi",
@@ -5893,10 +6213,7 @@ dependencies = [
  "axum",
  "chrono",
  "hex",
- "midnight-base-crypto",
- "midnight-serialize",
- "midnight-transient-crypto",
- "midnight-zkir",
+ "moonproof-ledger",
  "moonproof-prover",
  "num_cpus",
  "parking_lot",
@@ -5918,16 +6235,11 @@ dependencies = [
  "chrono",
  "dirs",
  "hex",
- "midnight-base-crypto",
- "midnight-coin-structure",
- "midnight-ledger",
- "midnight-serialize",
- "midnight-transient-crypto",
- "midnight-zswap",
  "moonproof-config",
  "moonproof-contracts",
  "moonproof-indexer-client",
  "moonproof-keystore",
+ "moonproof-ledger",
  "moonproof-node-client",
  "moonproof-runtime",
  "moonproof-runtime-ir",
@@ -5952,15 +6264,8 @@ version = "0.1.0"
 dependencies = [
  "chrono",
  "hex",
- "midnight-base-crypto",
- "midnight-coin-structure",
- "midnight-ledger",
- "midnight-onchain-runtime",
- "midnight-serialize",
- "midnight-storage",
- "midnight-transient-crypto",
- "midnight-zswap",
  "moonproof-contracts",
+ "moonproof-ledger",
  "moonproof-runtime",
  "moonproof-runtime-ir",
  "rand 0.8.6",
@@ -5978,15 +6283,11 @@ dependencies = [
  "anyhow",
  "async-trait",
  "futures",
- "midnight-base-crypto",
- "midnight-coin-structure",
- "midnight-ledger",
- "midnight-onchain-runtime",
- "midnight-storage",
  "moonproof-config",
  "moonproof-contracts",
  "moonproof-dapp",
  "moonproof-harness",
+ "moonproof-ledger",
  "moonproof-node-client",
  "moonproof-runtime",
  "moonproof-runtime-ir",
@@ -6048,17 +6349,9 @@ dependencies = [
  "futures-util",
  "hex",
  "indexmap",
- "midnight-base-crypto",
- "midnight-coin-structure",
- "midnight-ledger",
- "midnight-onchain-runtime",
- "midnight-serialize",
- "midnight-storage",
- "midnight-transient-crypto",
- "midnight-zkir",
- "midnight-zswap",
  "moonproof-indexer-client",
  "moonproof-keystore",
+ "moonproof-ledger",
  "moonproof-node-client",
  "moonproof-prover",
  "moonproof-test-fixtures",
@@ -6085,12 +6378,10 @@ dependencies = [
  "base64 0.22.1",
  "chrono",
  "hex",
- "midnight-base-crypto",
- "midnight-ledger",
- "midnight-serialize",
  "moonproof-contracts",
  "moonproof-indexer-client",
  "moonproof-keystore",
+ "moonproof-ledger",
  "moonproof-node-client",
  "moonproof-wallet",
  "rand 0.8.6",
@@ -6129,16 +6420,11 @@ dependencies = [
  "flutter_rust_bridge",
  "futures",
  "hex",
- "midnight-base-crypto",
- "midnight-coin-structure",
- "midnight-ledger",
- "midnight-serialize",
- "midnight-transient-crypto",
- "midnight-zswap",
  "moonproof-contracts",
  "moonproof-dapp-bridge",
  "moonproof-indexer-client",
  "moonproof-keystore",
+ "moonproof-ledger",
  "moonproof-node-client",
  "moonproof-prover",
  "moonproof-runtime",
@@ -6355,6 +6641,7 @@ checksum = "a5e44f723f1133c9deac646763579fdb3ac745e418f2a7af9cd0c431da1f20b9"
 dependencies = [
  "num-integer",
  "num-traits",
+ "rand 0.8.6",
  "serde",
 ]
 
@@ -6816,6 +7103,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "p256"
+version = "0.13.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c9863ad85fa8f4460f9c48cb909d38a0d689dba1f6f6988a5e3e0d31071bcd4b"
+dependencies = [
+ "ecdsa",
+ "elliptic-curve",
+ "primeorder",
+]
+
+[[package]]
 name = "pairing"
 version = "0.23.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7156,6 +7454,15 @@ checksum = "479ca8adacdd7ce8f1fb39ce9ecccbfe93a3f1344b3d0d97f20bc0196208f62b"
 dependencies = [
  "proc-macro2",
  "syn 2.0.117",
+]
+
+[[package]]
+name = "primeorder"
+version = "0.13.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "353e1ca18966c16d9deb1c69278edbc5f194139612772bd9537af60ac231e1e6"
+dependencies = [
+ "elliptic-curve",
 ]
 
 [[package]]
@@ -7610,9 +7917,9 @@ dependencies = [
 
 [[package]]
 name = "reqwest"
-version = "0.13.3"
+version = "0.13.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "62e0021ea2c22aed41653bc7e1419abb2c97e038ff2c33d0e1309e49a97deec0"
+checksum = "219c5811de6525e5416c7d5d53bb656d3afdbc6c5af816e0802bcfa42dbdc1c3"
 dependencies = [
  "base64 0.22.1",
  "bytes",
@@ -7677,6 +7984,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "bd124222d17ad93a644ed9d011a40f4fb64aa54275c08cc216524a9ea82fb09f"
 dependencies = [
  "digest 0.10.7",
+]
+
+[[package]]
+name = "ripemd"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4dd4211456b4172d7e44261920c25acf07367c4f04bb5f5d54fc21b090d9b159"
+dependencies = [
+ "digest 0.11.2",
 ]
 
 [[package]]
@@ -8552,8 +8868,22 @@ checksum = "be83e5373c70fbe71d6aa678da6d139029a497faccd1c693f393526fe0195101"
 dependencies = [
  "blake2b_simd",
  "ff",
- "midnight-curves",
- "midnight-proofs",
+ "midnight-curves 0.2.1",
+ "midnight-proofs 0.7.3",
+ "num-bigint",
+ "rand 0.8.6",
+]
+
+[[package]]
+name = "sha3-circuit"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4237ceb913f4dcf6219c5303d37122c8cd3734cbe1314274158a8eb609dedac8"
+dependencies = [
+ "blake2b_simd",
+ "ff",
+ "midnight-curves 0.3.1",
+ "midnight-proofs 0.8.2",
  "num-bigint",
  "rand 0.8.6",
 ]
@@ -8646,6 +8976,20 @@ name = "similar"
 version = "2.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "bbbb5d9659141646ae647b42fe094daf6c6192d1620870b449d9557f748b2daa"
+dependencies = [
+ "bstr",
+ "unicode-segmentation",
+]
+
+[[package]]
+name = "similar-asserts"
+version = "1.7.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b5b441962c817e33508847a22bd82f03a30cff43642dc2fae8b050566121eb9a"
+dependencies = [
+ "console 0.15.11",
+ "similar",
+]
 
 [[package]]
 name = "siphasher"
@@ -10925,6 +11269,12 @@ checksum = "56c1936c4cc7a1c9ab21a1ebb602eb942ba868cbd44a99cb7cdc5892335e1c85"
 dependencies = [
  "linked-hash-map",
 ]
+
+[[package]]
+name = "yansi"
+version = "1.0.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "cfe53a6657fd280eaa890a3bc59152892ffa3e30101319d168b781ed6529b049"
 
 [[package]]
 name = "yap"

@@ -1,0 +1,71 @@
+[package]
+name = "moonproof-ledger"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Ledger facade — selects the Midnight ledger generation moonproof builds against"
+
+[features]
+default = ["ledger8"]
+ledger8 = [
+    "dep:midnight-ledger-8",
+    "dep:midnight-zswap-8",
+    "dep:midnight-coin-structure-8",
+    "dep:midnight-transient-crypto-8",
+    "dep:midnight-onchain-runtime-8",
+]
+ledger9 = [
+    "dep:midnight-ledger-9",
+    "dep:midnight-zswap-9",
+    "dep:midnight-coin-structure-9",
+    "dep:midnight-transient-crypto-9",
+    "dep:midnight-onchain-runtime-9",
+    "dep:midnight-zkir-v3",
+]
+# Forwarded to whichever ledger generation is selected. Enabling one
+# for a generation that isn't built is a no-op, so a dev-dependency can
+# ask for both without knowing which side it compiles against.
+proving = [
+    "midnight-ledger-8?/proving",
+    "midnight-ledger-9?/proving",
+]
+test-utilities = [
+    "midnight-ledger-8?/test-utilities",
+    "midnight-ledger-9?/test-utilities",
+]
+
+[dependencies]
+# Shared across both generations.
+rand = { workspace = true }
+midnight-base-crypto = { workspace = true }
+midnight-serialize = { workspace = true }
+midnight-storage = { workspace = true }
+midnight-zkir = { workspace = true }
+# Proving-stack crates. No moonproof source names them; they are held
+# here so the version span stays with the rest of the ledger stack —
+# ledger 8 resolves the 1.x / 0.7 / 0.2 / 6.x majors and ledger 9 the
+# 2.x / 0.8 / 0.3 / 7.x ones.
+midnight-zk-stdlib = { workspace = true }
+midnight-proofs = { workspace = true }
+midnight-curves = { workspace = true }
+midnight-circuits = { workspace = true }
+# ZKIR v3 is part of the ledger-9 proof stack — it is built against
+# transient-crypto 3.x, and no ledger-8 release references it.
+midnight-zkir-v3 = { workspace = true, optional = true }
+
+midnight-ledger-8 = { workspace = true, optional = true }
+midnight-zswap-8 = { workspace = true, optional = true }
+midnight-coin-structure-8 = { workspace = true, optional = true }
+midnight-transient-crypto-8 = { workspace = true, optional = true }
+midnight-onchain-runtime-8 = { workspace = true, optional = true }
+
+midnight-ledger-9 = { workspace = true, optional = true }
+midnight-zswap-9 = { workspace = true, optional = true }
+midnight-coin-structure-9 = { workspace = true, optional = true }
+midnight-transient-crypto-9 = { workspace = true, optional = true }
+midnight-onchain-runtime-9 = { workspace = true, optional = true }
+
+[lints]
+workspace = true

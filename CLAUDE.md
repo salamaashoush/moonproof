@@ -126,6 +126,52 @@ All endpoints match the official Midnight proof-server binary protocol:
 - `ProofVersioned` (tag: `"proof-versioned"`, discriminant `1u8` = V2)
 - SDK uses `createProvingPayload`, `createCheckPayload`, `parseCheckResult` from `@midnight-ntwrk/ledger-v7`
 
+## Ledger crates go through `crates/ledger` — never directly
+
+moonproof builds against **two** Midnight ledger generations. They are
+separate crate graphs (`midnight-ledger` vs `midnight-ledger-v9`, plus
+five siblings that went semver-major between them), and which one a
+build targets is a feature on `moonproof-ledger`:
+
+```bash
+cargo build --workspace                                  # ledger 8 (default)
+cargo build --workspace --features moonproof-cli/ledger9  # ledger 9
+```
+
+`moonproof-cli` sits above every crate that needs a generation-specific
+`cfg`, and cargo unifies features across the graph, so its `ledger9`
+feature retargets the whole workspace. A crate that gains such a `cfg`
+must add its own `ledger9 = ["moonproof-ledger/ledger9", ...]` and be
+listed in the CLI's.
+
+Ledger 8 is the default because it is the only generation any live
+network runs — mainnet, preview and preprod are all on it. Ledger 9 is
+release-candidate everywhere.
+
+**Only `crates/ledger` may name a `midnight-*` package.** Everything
+else imports from the facade:
+
+```rust
+use moonproof_ledger::{ledger, zswap, coin_structure, transient_crypto};
+use moonproof_ledger::{base_crypto, serialize, storage, zkir};
+use moonproof_ledger::Db;                 // InMemoryDB, spelled once
+```
+
+A crate that reaches for `midnight_ledger::…` directly pins itself to
+one generation and silently drops out of the other build. Enforced by
+`cargo xtask check-ledger-boundary`, which fails on any `midnight-*`
+dependency or `midnight_*::` path outside the facade.
+
+Adding a ledger crate: declare it in the root `[workspace.dependencies]`
+(twice, `-8` / `-9` suffixed, if the two generations disagree on the
+major), wire it into `crates/ledger/Cargo.toml` behind the right
+feature, re-export it from `crates/ledger/src/lib.rs`, and add its name
+to `LEDGER_CRATES` in `xtask/src/check_ledger_boundary.rs`.
+
+Where the generations differ in *behaviour* rather than in types,
+branch on `moonproof_ledger::ERA` (or `HAS_ZKIR_V3`) rather than on a
+`cfg`, so both compilations still see the divergence.
+
 ## Code Standards
 
 - Fix issues at root cause, no workarounds
