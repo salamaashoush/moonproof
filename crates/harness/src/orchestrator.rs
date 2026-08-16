@@ -139,8 +139,32 @@ async fn pull_one(docker: &Docker, image_ref: &str, expected_digest: Option<&str
 /// so peers resolve it by hostname. Errors with a diagnostic that
 /// names the offending service if the dependency graph has a cycle
 /// or references an unknown key.
-pub async fn create_and_start_all(docker: &Docker, spec: &HarnessSpec) -> Result<()> {
-    for svc in topo_sort(spec)? {
+///
+/// A service is only started once every service it depends on has
+/// passed its readiness probe, each probe bounded by
+/// `dependency_timeout` — the indexer aborts its whole process if the
+/// node hasn't produced block 1 by the time it connects.
+pub async fn create_and_start_all(
+    docker: &Docker,
+    spec: &HarnessSpec,
+    dependency_timeout: Duration,
+) -> Result<()> {
+    let order = topo_sort(spec)?;
+    for svc in &order {
+        for dep_key in &svc.depends_on {
+            let dep = order
+                .iter()
+                .find(|s| s.key == *dep_key)
+                .ok_or_else(|| anyhow::anyhow!("service {dep_key} disappeared during start"))?;
+            crate::health::wait_for_signal(
+                docker,
+                &dep.container_name,
+                &dep.readiness,
+                dependency_timeout,
+            )
+            .await
+            .with_context(|| format!("waiting for {dep_key} before starting {}", svc.key))?;
+        }
         create_and_start(docker, &spec.docker_network, svc).await?;
     }
     Ok(())

@@ -22,8 +22,8 @@
 //! out through the submit pipeline, because the canonical state is
 //! whatever the indexer reports once the tx lands in a block.
 
-use midnight_base_crypto::time::Timestamp;
-use midnight_ledger::dust::DustSecretKey;
+use moonproof_ledger::base_crypto::time::Timestamp;
+use moonproof_ledger::ledger::dust::DustSecretKey;
 use moonproof_wallet::DustState;
 
 use crate::error::{ContractRuntimeError, Result};

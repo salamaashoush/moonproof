@@ -35,10 +35,10 @@
 //! }).await?;
 //! ```
 
-use midnight_base_crypto::time::Timestamp;
-use midnight_coin_structure::contract::ContractAddress;
-use midnight_onchain_runtime::state::ContractState;
-use midnight_storage::db::InMemoryDB;
+use moonproof_ledger::base_crypto::time::Timestamp;
+use moonproof_ledger::coin_structure::contract::ContractAddress;
+use moonproof_ledger::onchain_runtime::state::ContractState;
+use moonproof_ledger::storage::db::InMemoryDB;
 use moonproof_runtime_ir::RuntimeValue as Value;
 
 use moonproof_contracts::types::CoinPublicKey;

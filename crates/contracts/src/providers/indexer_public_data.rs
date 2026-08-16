@@ -36,9 +36,9 @@ use async_trait::async_trait;
 use futures::stream::{Stream, StreamExt};
 use serde_json::{json, Value};
 
-use midnight_coin_structure::contract::ContractAddress;
-use midnight_onchain_runtime::state::ContractState;
-use midnight_storage::db::InMemoryDB;
+use moonproof_ledger::coin_structure::contract::ContractAddress;
+use moonproof_ledger::onchain_runtime::state::ContractState;
+use moonproof_ledger::storage::db::InMemoryDB;
 use moonproof_indexer_client::{subscribe_contract_actions, BlockOffset, ContractActionTickRaw};
 
 use crate::error::{ContractRuntimeError, Result};
@@ -902,7 +902,7 @@ fn parse_unshielded_utxo(v: &Value) -> Result<UnshieldedUtxo> {
     // kind, so we use the ContractAddress newtype as a uniform
     // 32-byte carrier. Callers that need the typed unshielded-address
     // form convert via their own boundary.
-    let owner = ContractAddress(midnight_base_crypto::hash::HashOutput(owner));
+    let owner = ContractAddress(moonproof_ledger::base_crypto::hash::HashOutput(owner));
     Ok(UnshieldedUtxo {
         owner,
         intent_hash,
@@ -1029,11 +1029,11 @@ fn parse_finalized_tx_from_json(
 mod tests {
     use super::*;
     use moonproof_runtime::state::{contract_address_to_hex, encode_contract_state};
-    use midnight_base_crypto::hash::{HashOutput, PERSISTENT_HASH_BYTES};
-    use midnight_onchain_runtime::state::{
-        ContractMaintenanceAuthority, ContractOperation, ContractState, EntryPointBuf, StateValue,
+    use moonproof_ledger::base_crypto::hash::{HashOutput, PERSISTENT_HASH_BYTES};
+    use moonproof_ledger::onchain_runtime::state::{
+        ContractMaintenanceAuthority, ContractState, EntryPointBuf, StateValue,
     };
-    use midnight_storage::storage::HashMap as StorageHashMap;
+    use moonproof_ledger::storage::storage::HashMap as StorageHashMap;
 
     fn dummy_address(byte: u8) -> ContractAddress {
         ContractAddress(HashOutput([byte; PERSISTENT_HASH_BYTES]))
@@ -1043,7 +1043,7 @@ mod tests {
         let op_key: EntryPointBuf = b"noop"[..].into();
         let s = ContractState::<InMemoryDB>::new(
             StateValue::Null,
-            StorageHashMap::new().insert(op_key, ContractOperation::new(None)),
+            StorageHashMap::new().insert(op_key, moonproof_ledger::contract_operation(None)),
             ContractMaintenanceAuthority::default(),
         );
         encode_contract_state(&s).unwrap()

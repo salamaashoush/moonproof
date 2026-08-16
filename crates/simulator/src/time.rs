@@ -1,6 +1,6 @@
 //! Simulator clock advancement. Mirror of TS `advanceTime`.
 
-use midnight_base_crypto::time::{Duration, Timestamp};
+use moonproof_ledger::base_crypto::time::{Duration, Timestamp};
 
 use crate::state::SimulatorState;
 

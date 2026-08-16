@@ -106,7 +106,7 @@ impl<C: TestContract> ErasedHandle for SimulatorHandle<C> {
     }
 
     async fn warp_to_secs(&self, secs: u64) -> ::anyhow::Result<()> {
-        let ts = midnight_base_crypto::time::Timestamp::from_secs(secs);
+        let ts = moonproof_ledger::base_crypto::time::Timestamp::from_secs(secs);
         self.sim.lock().await.warp(ts);
         Ok(())
     }

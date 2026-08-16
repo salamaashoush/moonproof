@@ -20,11 +20,11 @@
 
 use std::sync::Arc;
 
-use midnight_base_crypto::signatures::SigningKey;
-use midnight_coin_structure::coin::Info as ShieldedCoinInfo;
-use midnight_coin_structure::contract::ContractAddress;
-use midnight_onchain_runtime::state::{ContractState, EntryPointBuf};
-use midnight_storage::db::InMemoryDB;
+use moonproof_ledger::coin_structure::coin::Info as ShieldedCoinInfo;
+use moonproof_ledger::coin_structure::contract::ContractAddress;
+use moonproof_ledger::onchain_runtime::state::{ContractState, EntryPointBuf};
+use moonproof_ledger::signatures::SigningKey;
+use moonproof_ledger::storage::db::InMemoryDB;
 use moonproof_runtime::ir::witnesses::Witnesses;
 use moonproof_runtime::ir_executable::IrExecutable;
 use moonproof_runtime_ir::RuntimeValue;
@@ -272,8 +272,7 @@ where
 {
     let private_state_id = options.persistent_state.as_ref().map(|(id, _)| id.clone());
 
-    let deploy_tx_data =
-        submit_deploy_tx(rng, executable.as_ref(), &providers, options).await?;
+    let deploy_tx_data = submit_deploy_tx(rng, executable.as_ref(), &providers, options).await?;
 
     let crate::tx_model::FinalizedDeployTxData {
         public:
@@ -349,7 +348,7 @@ pub fn verifier_keys_equal(a: &VerifierKey, b: &VerifierKey) -> bool {
 /// tagged-serialized form. We re-tagged-serialize the caller's local
 /// bytes and compare — equality at that level implies byte-level
 /// equality at the wire level, which is what the ledger's
-/// [`ContractOperation`](midnight_onchain_runtime::state::ContractOperation)
+/// [`ContractOperation`](moonproof_ledger::onchain_runtime::state::ContractOperation)
 /// uses internally to validate contract calls.
 ///
 /// # Errors
@@ -374,35 +373,46 @@ pub fn verify_contract_state(
         // one, then byte-compare. This matches TS
         // `verifierKeysEqual(localVk, contractState.operation(circuitId).verifierKey)`
         // behaviour at the byte level.
-        let local_parsed: std::result::Result<midnight_transient_crypto::proofs::VerifierKey, _> =
-            midnight_serialize::tagged_deserialize(&mut local_vk.as_bytes());
+        let local_parsed: std::result::Result<
+            moonproof_ledger::transient_crypto::proofs::VerifierKey,
+            _,
+        > = moonproof_ledger::serialize::tagged_deserialize(&mut local_vk.as_bytes());
         let Ok(local_parsed) = local_parsed else {
             mismatched.push(circuit_id.clone());
             continue;
         };
 
-        // Compare via re-serialized bytes — `VerifierKey` doesn't
-        // implement `PartialEq` directly, so this is the lowest-
-        // friction stable-equality check.
+        // Compare the operation's own verifier key, not the operation's
+        // serialized bytes. `VerifierKey` has no `PartialEq`, so the
+        // comparison still goes through the serialized form — but of the
+        // key alone.
+        //
+        // Serializing the whole `ContractOperation` and testing that it
+        // *ends with* the key only worked because ledger 8's operation
+        // holds a single `Option<VerifierKey>` and so trails with it.
+        // Ledger 9's is `{ v2, v3, ir }`, whose bytes end with the `ir`
+        // field, and the suffix test can never match there. `latest()`
+        // returns the key for the current proof stack on both
+        // generations, which is exactly the one to check.
+        let Some(on_chain_vk) = op.latest() else {
+            mismatched.push(circuit_id.clone());
+            continue;
+        };
         let mut local_bytes = Vec::new();
         let mut on_chain_bytes = Vec::new();
-        if midnight_serialize::Serializable::serialize(&local_parsed, &mut local_bytes).is_err() {
+        if moonproof_ledger::serialize::Serializable::serialize(&local_parsed, &mut local_bytes)
+            .is_err()
+        {
             mismatched.push(circuit_id.clone());
             continue;
         }
-        let op_clone = (*op).clone();
-        if midnight_serialize::Serializable::serialize(&op_clone, &mut on_chain_bytes).is_err() {
+        if moonproof_ledger::serialize::Serializable::serialize(on_chain_vk, &mut on_chain_bytes)
+            .is_err()
+        {
             mismatched.push(circuit_id.clone());
             continue;
         }
-        // The on-chain ContractOperation's tagged bytes contain
-        // the VK inside a `Some` + version wrapper. We wrap our
-        // local VK with the same framing: compare the suffix that
-        // matches the VK portion by checking whether the on-chain
-        // bytes END with our serialized VK bytes. This is a robust
-        // equality check without reaching into the private fields
-        // of `ContractOperation`.
-        if !on_chain_bytes.ends_with(&local_bytes) {
+        if local_bytes != on_chain_bytes {
             mismatched.push(circuit_id.clone());
         }
     }
@@ -414,7 +424,7 @@ pub fn verify_contract_state(
         // error payload — lets the caller see exactly what was on
         // chain when the mismatch triggered.
         let mut state_bytes = Vec::new();
-        midnight_serialize::tagged_serialize(contract_state, &mut state_bytes).ok();
+        moonproof_ledger::serialize::tagged_serialize(contract_state, &mut state_bytes).ok();
         Err(ContractRuntimeError::Contracts(
             ContractsError::contract_type(state_bytes, mismatched),
         ))
@@ -521,20 +531,25 @@ where
                 .await?;
             k
         }
-        None => if let Some(k) = providers
-            .private_state
-            .get_signing_key(&options.contract_address)
-            .await? { k } else {
-            let mut bytes = [0u8; 32];
-            rng.fill_bytes(&mut bytes);
-            let k = SigningKey::from_bytes(&bytes)
-                .expect("32 random bytes parse into a SigningKey");
-            providers
+        None => {
+            if let Some(k) = providers
                 .private_state
-                .set_signing_key(&options.contract_address, k.clone())
-                .await?;
-            k
-        },
+                .get_signing_key(&options.contract_address)
+                .await?
+            {
+                k
+            } else {
+                let mut bytes = [0u8; 32];
+                rng.fill_bytes(&mut bytes);
+                let k = moonproof_ledger::signatures::schnorr_signing_key(&bytes)
+                    .expect("32 random bytes parse into a SigningKey");
+                providers
+                    .private_state
+                    .set_signing_key(&options.contract_address, k.clone())
+                    .await?;
+                k
+            }
+        }
     };
 
     // Persist initial_private_state_bytes if the caller supplied one
@@ -586,10 +601,10 @@ mod tests {
     use super::*;
     use crate::test_helpers::{counter_ir_executable, counter_vk_bytes, scripted_providers};
     use crate::types::{CircuitId, PrivateStateId, TxStatus, VerifierKey};
-    use midnight_onchain_runtime::state::{
+    use moonproof_ledger::onchain_runtime::state::{
         ContractMaintenanceAuthority, ContractOperation, StateValue,
     };
-    use midnight_storage::storage::HashMap as StorageHashMap;
+    use moonproof_ledger::storage::storage::HashMap as StorageHashMap;
     use moonproof_runtime_ir::RuntimeValue as Value;
     use rand::SeedableRng;
 
@@ -601,7 +616,7 @@ mod tests {
             initial_private_state: Value::Null,
             signing_key: None,
             additional_coin_enc_public_key_mappings: None,
-            current_time: midnight_base_crypto::time::Timestamp::from_secs(0),
+            current_time: moonproof_ledger::base_crypto::time::Timestamp::from_secs(0),
             network_id: "local-test".to_owned(),
             persistent_state: None,
             fee_balancing: None,
@@ -644,7 +659,7 @@ mod tests {
     async fn deploys_with_caller_supplied_signing_key() {
         let (providers, ps) = scripted_providers(None, None, TxStatus::SucceedEntirely);
         let executable = Arc::new(counter_ir_executable().await);
-        let provided = SigningKey::from_bytes(&[0x77u8; 32]).unwrap();
+        let provided = moonproof_ledger::signatures::schnorr_signing_key(&[0x77u8; 32]).unwrap();
         let mut opts = baseline_options();
         opts.signing_key = Some(provided.clone());
         let mut rng = rand::rngs::StdRng::from_seed([0xD1u8; 32]);
@@ -679,7 +694,7 @@ mod tests {
     async fn deploys_with_both_custom_signing_key_and_private_state() {
         let (providers, ps) = scripted_providers(None, None, TxStatus::SucceedEntirely);
         let executable = Arc::new(counter_ir_executable().await);
-        let provided = SigningKey::from_bytes(&[0xB7u8; 32]).unwrap();
+        let provided = moonproof_ledger::signatures::schnorr_signing_key(&[0xB7u8; 32]).unwrap();
         let mut opts = baseline_options();
         opts.signing_key = Some(provided.clone());
         opts.persistent_state = Some((PrivateStateId::new("counter"), b"seeded".to_vec()));
@@ -724,9 +739,9 @@ mod tests {
     #[tokio::test]
     async fn verify_contract_state_accepts_matching_vk() {
         let vk = counter_vk().await;
-        let parsed: midnight_transient_crypto::proofs::VerifierKey =
-            midnight_serialize::tagged_deserialize(&mut vk.as_bytes()).unwrap();
-        let op = ContractOperation::new(Some(parsed));
+        let parsed: moonproof_ledger::transient_crypto::proofs::VerifierKey =
+            moonproof_ledger::serialize::tagged_deserialize(&mut vk.as_bytes()).unwrap();
+        let op = moonproof_ledger::contract_operation(Some(parsed));
         let state = contract_state_with_operation(op);
         verify_contract_state(&[(CircuitId::new("increment"), vk)], &state)
             .expect("matching vk should be accepted");
@@ -751,7 +766,7 @@ mod tests {
     #[tokio::test]
     async fn verify_contract_state_rejects_when_operation_has_no_vk() {
         let vk = counter_vk().await;
-        let op_no_vk = ContractOperation::new(None);
+        let op_no_vk = moonproof_ledger::contract_operation(None);
         let state = contract_state_with_operation(op_no_vk);
         let err = verify_contract_state(&[(CircuitId::new("increment"), vk)], &state).unwrap_err();
         matches!(

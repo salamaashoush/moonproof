@@ -18,7 +18,7 @@ use std::sync::Arc;
 use std::time::Duration as StdDuration;
 
 use futures::StreamExt;
-use midnight_base_crypto::time::{Duration, Timestamp};
+use moonproof_ledger::base_crypto::time::{Duration, Timestamp};
 use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
 
@@ -86,17 +86,21 @@ const CIRCUITS: &[&str] = &[
     "isPaused",
 ];
 
-/// Build the `Either<ZswapCoinPublicKey, ContractAddress>` constructor
-/// argument (the contract owner), as the left variant carrying the
-/// genesis wallet's coin public key.
-fn owner_arg(coin_pk: [u8; 32]) -> RuntimeValue {
-    let mut left = BTreeMap::new();
-    left.insert("bytes".to_owned(), RuntimeValue::Bytes(coin_pk.to_vec()));
+/// Build the `Either<Bytes<32>, ContractAddress>` constructor argument
+/// (the contract owner), as the left variant carrying an account
+/// identifier.
+///
+/// OpenZeppelin Ownable v0.3.0-alpha derives the owner's identity from
+/// the `wit_OwnableSK` witness as `persistentHash(secretKey)` rather
+/// than from a coin public key, so the left branch is a bare
+/// `Bytes<32>` and not a `ZswapCoinPublicKey` struct. This suite never
+/// calls an owner-gated circuit, so any 32 bytes serve.
+fn owner_arg(account_id: [u8; 32]) -> RuntimeValue {
     let mut right = BTreeMap::new();
     right.insert("bytes".to_owned(), RuntimeValue::Bytes(vec![0u8; 32]));
     let mut either = BTreeMap::new();
     either.insert("is_left".to_owned(), RuntimeValue::Bool(true));
-    either.insert("left".to_owned(), RuntimeValue::Object(left));
+    either.insert("left".to_owned(), RuntimeValue::Bytes(account_id.to_vec()));
     either.insert("right".to_owned(), RuntimeValue::Object(right));
     RuntimeValue::Object(either)
 }
@@ -297,7 +301,7 @@ async fn incremental_deploy_lands_all_circuits_across_passes() {
         .expect("query final contract state")
         .expect("contract state present");
     for name in CIRCUITS {
-        let entry: midnight_onchain_runtime::state::EntryPointBuf = name.as_bytes().into();
+        let entry: moonproof_ledger::onchain_runtime::state::EntryPointBuf = name.as_bytes().into();
         assert!(
             state.operations.get(&entry).is_some(),
             "circuit `{name}` missing from on-chain operations after incremental deploy"

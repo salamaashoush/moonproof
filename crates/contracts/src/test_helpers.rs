@@ -16,14 +16,14 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use midnight_base_crypto::hash::HashOutput;
-use midnight_base_crypto::signatures::SigningKey;
-use midnight_coin_structure::contract::ContractAddress;
-use midnight_onchain_runtime::state::{
+use moonproof_ledger::base_crypto::hash::HashOutput;
+use moonproof_ledger::signatures::SigningKey;
+use moonproof_ledger::coin_structure::contract::ContractAddress;
+use moonproof_ledger::onchain_runtime::state::{
     ContractMaintenanceAuthority, ContractOperation, ContractState, EntryPointBuf, StateValue,
 };
-use midnight_storage::db::InMemoryDB;
-use midnight_storage::storage::HashMap as StorageHashMap;
+use moonproof_ledger::storage::db::InMemoryDB;
+use moonproof_ledger::storage::storage::HashMap as StorageHashMap;
 
 use crate::error::Result;
 use crate::providers::public_data::{PublicDataStream, ZSwapAndContractState};
@@ -60,13 +60,13 @@ pub fn contract_state_with_committee(
         StorageHashMap::new();
     if circuit_present {
         let entry: EntryPointBuf = circuit_id.as_bytes().into();
-        ops = ops.insert(entry, ContractOperation::new(None));
+        ops = ops.insert(entry, moonproof_ledger::contract_operation(None));
     }
     ContractState::<InMemoryDB>::new(
         StateValue::Null,
         ops,
         ContractMaintenanceAuthority {
-            committee: vec![signing_key.verifying_key()],
+            committee: vec![moonproof_ledger::signatures::maintenance_verifying_key(signing_key)],
             threshold: 1,
             counter: 0,
         },
@@ -259,10 +259,10 @@ impl PrivateStateProvider for ScriptedPrivateState {
 /// `Transaction::prove` signature and to promote the type marker
 /// from `ProofPreimageMarker` to `ProofMarker`.
 struct NoopProver;
-impl midnight_transient_crypto::proofs::ProvingProvider for NoopProver {
+impl moonproof_ledger::transient_crypto::proofs::ProvingProvider for NoopProver {
     async fn check(
         &self,
-        _: &midnight_transient_crypto::proofs::ProofPreimage,
+        _: &moonproof_ledger::transient_crypto::proofs::ProofPreimage,
     ) -> std::result::Result<Vec<Option<usize>>, anyhow::Error> {
         Err(anyhow::anyhow!(
             "NoopProver::check called — the test transaction unexpectedly contains a proof preimage"
@@ -270,13 +270,20 @@ impl midnight_transient_crypto::proofs::ProvingProvider for NoopProver {
     }
     async fn prove(
         self,
-        _: &midnight_transient_crypto::proofs::ProofPreimage,
-        _: Option<midnight_transient_crypto::curve::Fr>,
-    ) -> std::result::Result<midnight_transient_crypto::proofs::Proof, anyhow::Error> {
+        _: &moonproof_ledger::transient_crypto::proofs::ProofPreimage,
+        _: Option<moonproof_ledger::transient_crypto::curve::Fr>,
+    ) -> std::result::Result<moonproof_ledger::transient_crypto::proofs::Proof, anyhow::Error> {
         Err(anyhow::anyhow!(
             "NoopProver::prove called — the test transaction unexpectedly contains a proof preimage"
         ))
     }
+    #[cfg(feature = "ledger9")]
+    fn resolver(&self) -> &impl moonproof_ledger::transient_crypto::proofs::Resolver {
+        static EMPTY: std::sync::OnceLock<moonproof_prover::ContractKeyResolver> =
+            std::sync::OnceLock::new();
+        EMPTY.get_or_init(moonproof_prover::ContractKeyResolver::default)
+    }
+
     fn split(&mut self) -> Self {
         NoopProver
     }
@@ -297,16 +304,20 @@ impl ProofProvider for PassThroughProof {
         tx: crate::tx_phase::UnprovenTx,
         _: &ProveTxConfig,
     ) -> Result<crate::tx_phase::ProvenTx> {
-        let cost_model = &midnight_onchain_runtime::cost_model::INITIAL_COST_MODEL;
-        let proven = tx
-            .into_inner()
-            .prove(NoopProver, cost_model)
-            .await
-            .map_err(|e| {
-                crate::error::ContractRuntimeError::Proving(format!(
-                    "PassThroughProof::prove_tx: {e:?}"
-                ))
-            })?;
+        let unproven = tx.into_inner();
+        let proven = moonproof_prover::prove_offthread(move || async move {
+            let cost_model = &moonproof_ledger::onchain_runtime::cost_model::INITIAL_COST_MODEL;
+            unproven.prove(NoopProver, cost_model).await
+        })
+        .await
+        .map_err(|e| {
+            crate::error::ContractRuntimeError::Proving(format!("PassThroughProof::prove_tx: {e}"))
+        })?
+        .map_err(|e| {
+            crate::error::ContractRuntimeError::Proving(format!(
+                "PassThroughProof::prove_tx: {e:?}"
+            ))
+        })?;
         Ok(crate::tx_phase::ProvenTx::new(proven))
     }
 }
@@ -395,18 +406,46 @@ pub fn scripted_providers(
 }
 
 /// Like [`scripted_providers`] but also scripts
-/// `query_zswap_and_contract_state` — required for the call-tx path.
+/// `query_zswap_and_contract_state` — required for the call-tx path —
+/// and proves for real.
+///
 /// `zswap_bundle.contract_state` is what the call's circuit runs
 /// against; the byte slots are typically empty (only consulted by the
 /// fee-balancing path).
+///
+/// A call transaction always carries a proof preimage, so
+/// [`PassThroughProof`] — which drives `Transaction::prove` with a
+/// prover that refuses every preimage — cannot serve one. This wires
+/// the same in-process prover the CLI and the live suites use, reading
+/// the counter fixture's ZKIR and prover key off disk. Everything else
+/// stays scripted: no indexer, no node, no chain.
+///
+/// Needs the SRS parameters the prover resolves through
+/// `ProverEngine::from_env`, so callers stay `#[ignore]`d.
+///
+/// # Panics
+///
+/// If the prover engine cannot be initialised.
 #[must_use]
-pub fn scripted_providers_with_zswap_bundle(
+pub fn scripted_providers_with_real_prover(
     signing_key: Option<SigningKey>,
     state: Option<ContractState<InMemoryDB>>,
     zswap_bundle: Option<ZSwapAndContractState>,
     status: TxStatus,
 ) -> (ErasedProviders, Arc<ScriptedPrivateState>) {
     let ps = Arc::new(ScriptedPrivateState::with_signing_key(signing_key));
+    let zk_config = Arc::new(
+        crate::providers::fs_zk_config::FileSystemZkConfigProvider::new(counter_fixture_root()),
+    );
+    let prover_engine = Arc::new(
+        moonproof_prover::ProverEngine::from_env().expect("init ProverEngine for the call-tx path"),
+    );
+    let proof = Arc::new(
+        crate::providers::in_process_proof::InProcessProofProvider::new(
+            moonproof_prover::EngineProvingProvider::new(prover_engine),
+        )
+        .with_zk_config(zk_config.clone()),
+    );
     let bundle = ErasedProviders::builder()
         .private_state(ps.clone())
         .public_data(Arc::new(ScriptedPublicData {
@@ -414,8 +453,8 @@ pub fn scripted_providers_with_zswap_bundle(
             status,
             zswap_bundle,
         }))
-        .zk_config(Arc::new(NoopZkConfig))
-        .proof(Arc::new(PassThroughProof))
+        .zk_config(zk_config)
+        .proof(proof)
         .wallet(Arc::new(PassThroughWallet))
         .midnight(Arc::new(StubMidnight))
         .build();

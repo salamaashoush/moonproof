@@ -5,7 +5,7 @@
 //! Port of the TS reference's local-prover path — no HTTP proof
 //! server, just an in-process prover that resolves `ZSwap` / Dust keys
 //! via [`moonproof_prover::ProverEngine`]'s built-in
-//! [`MidnightDataProvider`](midnight_base_crypto::data_provider::MidnightDataProvider).
+//! [`MidnightDataProvider`](moonproof_ledger::base_crypto::data_provider::MidnightDataProvider).
 //!
 //! # Transaction stages
 //!
@@ -22,13 +22,13 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use midnight_base_crypto::signatures::Signature;
-use midnight_ledger::structure::{ProofMarker, ProofPreimageMarker, Transaction};
-use midnight_onchain_runtime::cost_model::{CostModel, INITIAL_COST_MODEL};
-use midnight_serialize::{tagged_deserialize, tagged_serialize};
-use midnight_storage::db::InMemoryDB;
-use midnight_transient_crypto::commitment::{PedersenRandomness, PureGeneratorPedersen};
-use midnight_transient_crypto::proofs::ProvingKeyMaterial;
+use moonproof_ledger::signatures::Signature;
+use moonproof_ledger::ledger::structure::{ProofMarker, ProofPreimageMarker, Transaction};
+use moonproof_ledger::onchain_runtime::cost_model::{CostModel, INITIAL_COST_MODEL};
+use moonproof_ledger::serialize::{tagged_deserialize, tagged_serialize};
+use moonproof_ledger::storage::db::InMemoryDB;
+use moonproof_ledger::transient_crypto::commitment::{PedersenRandomness, PureGeneratorPedersen};
+use moonproof_ledger::transient_crypto::proofs::ProvingKeyMaterial;
 use moonproof_prover::EngineProvingProvider;
 use rand::rngs::OsRng;
 
@@ -104,7 +104,7 @@ impl InProcessProofProvider {
     ///
     /// Useful for wallet sub-wallet pipelines (transfer / dust-with-spends /
     /// shielded-only) that build their own
-    /// [`midnight_transient_crypto::proofs::ProvingProvider`] flow without
+    /// [`moonproof_ledger::transient_crypto::proofs::ProvingProvider`] flow without
     /// going through the runtime's contract-tx
     /// `prove_tx` → `balance_tx` two-step.
     #[inline]
@@ -140,12 +140,17 @@ impl InProcessProofProvider {
             collect_contract_key_materials(&unproven, self.zk_config.as_deref()).await?;
         let engine_with_keys = self.engine.clone().with_contract_keys(contract_keys);
 
-        let proven = unproven
-            .prove(engine_with_keys, &self.cost_model)
-            .await
-            .map_err(|e| {
-                ContractRuntimeError::Proving(format!("prove_and_seal_tx(prove): {e:?}"))
-            })?;
+        // Off the async runtime: proving is CPU-bound, and on ledger 9
+        // the ledger's proving future is `!Send` (its resolver is an
+        // `async fn` in trait), which the `#[uniffi::export]` callers
+        // of this method cannot be.
+        let cost_model = self.cost_model.clone();
+        let proven = moonproof_prover::prove_offthread(move || async move {
+            unproven.prove(engine_with_keys, &cost_model).await
+        })
+        .await
+        .map_err(|e| ContractRuntimeError::Proving(format!("prove_and_seal_tx(prove): {e}")))?
+        .map_err(|e| ContractRuntimeError::Proving(format!("prove_and_seal_tx(prove): {e:?}")))?;
         let sealed: Transaction<Signature, ProofMarker, PureGeneratorPedersen, InMemoryDB> =
             proven.seal(OsRng);
 
@@ -175,10 +180,16 @@ impl ProofProvider for InProcessProofProvider {
             collect_contract_key_materials(&unproven, self.zk_config.as_deref()).await?;
         let engine_with_keys = self.engine.clone().with_contract_keys(contract_keys);
 
-        let proven = unproven
-            .prove(engine_with_keys, &self.cost_model)
-            .await
-            .map_err(|e| ContractRuntimeError::Proving(format!("prove(unproven tx): {e:?}")))?;
+        // Off the async runtime: proving is CPU-bound, and on ledger 9
+        // the ledger's proving future is `!Send` (its resolver is an
+        // `async fn` in trait), which this impl cannot be.
+        let cost_model = self.cost_model.clone();
+        let proven = moonproof_prover::prove_offthread(move || async move {
+            unproven.prove(engine_with_keys, &cost_model).await
+        })
+        .await
+        .map_err(|e| ContractRuntimeError::Proving(format!("prove(unproven tx): {e}")))?
+        .map_err(|e| ContractRuntimeError::Proving(format!("prove(unproven tx): {e:?}")))?;
         Ok(crate::tx_phase::ProvenTx::new(proven))
     }
 }
@@ -221,7 +232,7 @@ async fn collect_contract_key_materials(
 fn extract_contract_call_circuit_ids(
     tx: &Transaction<Signature, ProofPreimageMarker, PedersenRandomness, InMemoryDB>,
 ) -> Vec<CircuitId> {
-    use midnight_ledger::structure::{ContractAction, Transaction as LedgerTx};
+    use moonproof_ledger::ledger::structure::{ContractAction, Transaction as LedgerTx};
     let mut seen = std::collections::HashSet::<String>::new();
     let mut out = Vec::new();
     if let LedgerTx::Standard(stx) = tx {

@@ -77,7 +77,7 @@ pub struct ScopedTransactionOptions {
 /// `CachedStateIdentity`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CachedStateIdentity {
-    pub contract_address: midnight_coin_structure::contract::ContractAddress,
+    pub contract_address: moonproof_ledger::coin_structure::contract::ContractAddress,
     pub private_state_id: Option<PrivateStateId>,
 }
 
@@ -93,7 +93,7 @@ pub struct CachedStateIdentity {
 #[derive(Debug, Clone)]
 pub struct CachedStates {
     pub contract_state:
-        midnight_onchain_runtime::state::ContractState<midnight_storage::db::InMemoryDB>,
+        moonproof_ledger::onchain_runtime::state::ContractState<moonproof_ledger::storage::db::InMemoryDB>,
     pub zswap_chain_state_bytes: Vec<u8>,
     pub ledger_parameters_bytes: Vec<u8>,
     pub private_state: Option<moonproof_runtime_ir::RuntimeValue>,
@@ -444,13 +444,13 @@ mod tests {
     use crate::types::{
         CallResult, CallResultPrivate, CallResultPublic, CircuitId, PrivateStateId, TxStatus,
     };
-    use midnight_base_crypto::fab::AlignedValue;
-    use midnight_onchain_runtime::state::ContractState;
-    use midnight_storage::db::InMemoryDB;
+    use moonproof_ledger::base_crypto::fab::AlignedValue;
+    use moonproof_ledger::onchain_runtime::state::ContractState;
+    use moonproof_ledger::storage::db::InMemoryDB;
     use moonproof_runtime_ir::RuntimeValue;
 
-    fn dummy_address_with_nonce(nonce: u8) -> midnight_coin_structure::contract::ContractAddress {
-        midnight_coin_structure::contract::ContractAddress(midnight_base_crypto::hash::HashOutput(
+    fn dummy_address_with_nonce(nonce: u8) -> moonproof_ledger::coin_structure::contract::ContractAddress {
+        moonproof_ledger::coin_structure::contract::ContractAddress(moonproof_ledger::base_crypto::hash::HashOutput(
             [nonce; 32],
         ))
     }
@@ -463,7 +463,7 @@ mod tests {
                 crate::types::CoinPublicKey([0u8; 32]),
             ),
             coin_public_key: crate::types::CoinPublicKey([0u8; 32]),
-            signing_key: midnight_base_crypto::signatures::SigningKey::from_bytes(&[0x21u8; 32])
+            signing_key: moonproof_ledger::signatures::schnorr_signing_key(&[0x21u8; 32])
                 .unwrap(),
         };
         executable
@@ -487,9 +487,9 @@ mod tests {
             result: CallResult {
                 public: CallResultPublic {
                     next_contract_state: ContractState::<InMemoryDB>::new(
-                        midnight_onchain_runtime::state::StateValue::Null,
-                        midnight_storage::storage::HashMap::new(),
-                        midnight_onchain_runtime::state::ContractMaintenanceAuthority::default(),
+                        moonproof_ledger::onchain_runtime::state::StateValue::Null,
+                        moonproof_ledger::storage::storage::HashMap::new(),
+                        moonproof_ledger::onchain_runtime::state::ContractMaintenanceAuthority::default(),
                     ),
                     public_transcript: Vec::new(),
                     partitioned_transcript: (None, None),
@@ -517,13 +517,13 @@ mod tests {
     /// don't care about tx contents, only about the wiring of the
     /// scoped-transaction context around them.
     fn empty_unproven_tx() -> crate::tx_phase::UnprovenTx {
-        use midnight_ledger::structure::Transaction;
+        use moonproof_ledger::ledger::structure::Transaction;
         let tx: Transaction<
-            midnight_base_crypto::signatures::Signature,
-            midnight_ledger::structure::ProofPreimageMarker,
-            midnight_transient_crypto::commitment::PedersenRandomness,
-            midnight_storage::db::InMemoryDB,
-        > = Transaction::from_intents("local-test", midnight_storage::storage::HashMap::new());
+            moonproof_ledger::signatures::Signature,
+            moonproof_ledger::ledger::structure::ProofPreimageMarker,
+            moonproof_ledger::transient_crypto::commitment::PedersenRandomness,
+            moonproof_ledger::storage::db::InMemoryDB,
+        > = Transaction::from_intents("local-test", moonproof_ledger::storage::storage::HashMap::new());
         crate::tx_phase::UnprovenTx::new(tx)
     }
 

@@ -110,6 +110,40 @@ pub async fn has_warm_images(docker: &Docker, cache_key: &str) -> Result<bool> {
     Ok(want.iter().all(|w| found.contains(w)))
 }
 
+/// Commit each running container in [`WARM_SERVICE_KEYS`] to a warm
+/// tag. Idempotent — re-committing produces the same tag (Docker
+/// just creates a new image with the same name; old layer is
+/// orphaned).
+pub async fn commit_warm_images(
+    docker: &Docker,
+    spec: &HarnessSpec,
+    cache_key: &str,
+) -> Result<()> {
+    for key in WARM_SERVICE_KEYS {
+        let svc = spec
+            .service(key)
+            .with_context(|| format!("warm commit: spec missing service `{key}`"))?;
+        let warm_ref = warm_image_ref(key, cache_key);
+        // CommitContainerOptions repo + tag get joined into the new
+        // image reference. Pass the namespace as `repo`, the cache
+        // key as `tag`.
+        let (repo, tag) = warm_ref
+            .split_once(':')
+            .map(|(r, t)| (r.to_owned(), t.to_owned()))
+            .with_context(|| format!("malformed warm image ref `{warm_ref}`"))?;
+        let opts = CommitContainerOptionsBuilder::default()
+            .container(&svc.container_name)
+            .repo(&repo)
+            .tag(&tag)
+            .build();
+        docker
+            .commit_container(opts, bollard::models::ContainerConfig::default())
+            .await
+            .with_context(|| format!("commit warm snapshot for `{}`", svc.container_name))?;
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -160,38 +194,4 @@ mod tests {
             "moonproof-warm/indexer:abc123def456"
         );
     }
-}
-
-/// Commit each running container in [`WARM_SERVICE_KEYS`] to a warm
-/// tag. Idempotent — re-committing produces the same tag (Docker
-/// just creates a new image with the same name; old layer is
-/// orphaned).
-pub async fn commit_warm_images(
-    docker: &Docker,
-    spec: &HarnessSpec,
-    cache_key: &str,
-) -> Result<()> {
-    for key in WARM_SERVICE_KEYS {
-        let svc = spec
-            .service(key)
-            .with_context(|| format!("warm commit: spec missing service `{key}`"))?;
-        let warm_ref = warm_image_ref(key, cache_key);
-        // CommitContainerOptions repo + tag get joined into the new
-        // image reference. Pass the namespace as `repo`, the cache
-        // key as `tag`.
-        let (repo, tag) = warm_ref
-            .split_once(':')
-            .map(|(r, t)| (r.to_owned(), t.to_owned()))
-            .with_context(|| format!("malformed warm image ref `{warm_ref}`"))?;
-        let opts = CommitContainerOptionsBuilder::default()
-            .container(&svc.container_name)
-            .repo(&repo)
-            .tag(&tag)
-            .build();
-        docker
-            .commit_container(opts, bollard::models::ContainerConfig::default())
-            .await
-            .with_context(|| format!("commit warm snapshot for `{}`", svc.container_name))?;
-    }
-    Ok(())
 }

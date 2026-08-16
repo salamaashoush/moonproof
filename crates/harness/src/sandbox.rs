@@ -56,7 +56,7 @@ use uuid::Uuid;
 use crate::health;
 use crate::orchestrator;
 use crate::spec::{
-    default_spec_with_overrides, HarnessSpec, PortMapping, ReadinessSignal, SpecOverrides,
+    default_spec_with_overrides, HarnessSpec, PortMapping, SpecOverrides,
 };
 
 /// Marker baked into every sandbox container/network name. Lets
@@ -358,13 +358,13 @@ impl Sandbox {
         orchestrator::ensure_network(&docker, &spec)
             .await
             .context("sandbox network")?;
-        orchestrator::create_and_start_all(&docker, &spec)
-            .await
-            .context("sandbox start")?;
-
         let deadline = builder
             .readiness_timeout
             .unwrap_or(Duration::from_mins(3));
+        orchestrator::create_and_start_all(&docker, &spec, deadline)
+            .await
+            .context("sandbox start")?;
+
         await_readiness(&docker, &spec, deadline).await?;
 
         let ports = resolve_ports(&docker, &spec).await?;
@@ -655,12 +655,7 @@ async fn await_readiness(docker: &Docker, spec: &HarnessSpec, deadline: Duration
         let key = svc.key.to_owned();
         let signal = svc.readiness.clone();
         joinset.spawn(async move {
-            let result = match signal {
-                ReadinessSignal::HttpHealth(url) => health::wait_for_http_health(&url, deadline).await,
-                ReadinessSignal::LogPattern(pattern) => {
-                    health::wait_for_log_pattern(&docker, &container, &pattern, deadline).await
-                }
-            };
+            let result = health::wait_for_signal(&docker, &container, &signal, deadline).await;
             (key, result)
         });
     }

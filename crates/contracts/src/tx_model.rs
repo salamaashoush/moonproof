@@ -7,11 +7,11 @@
 //! [`RuntimeValue`] uniformly — the IR descriptors carry shape
 //! information; values are dynamically typed at this layer.
 
-use midnight_base_crypto::signatures::SigningKey;
-use midnight_coin_structure::coin::Info as ShieldedCoinInfo;
-use midnight_coin_structure::contract::ContractAddress;
-use midnight_onchain_runtime::state::ContractState;
-use midnight_storage::db::InMemoryDB;
+use moonproof_ledger::signatures::SigningKey;
+use moonproof_ledger::coin_structure::coin::Info as ShieldedCoinInfo;
+use moonproof_ledger::coin_structure::contract::ContractAddress;
+use moonproof_ledger::onchain_runtime::state::ContractState;
+use moonproof_ledger::storage::db::InMemoryDB;
 use moonproof_runtime_ir::RuntimeValue;
 
 use crate::tx_phase::UnprovenTx;

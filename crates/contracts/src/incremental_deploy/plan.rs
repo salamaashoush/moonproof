@@ -185,7 +185,7 @@ mod tests {
     /// Helper: every batch's packed VK bytes stay within capacity.
     fn assert_within_budget(plan: &DeployPlan, circuits: &[CircuitWeight], b: &PackBudget) {
         let size = |id: &CircuitId| circuits.iter().find(|c| &c.id == id).unwrap().vk_bytes;
-        let deploy_sum: usize = plan.deploy_batch.iter().map(|id| size(id)).sum();
+        let deploy_sum: usize = plan.deploy_batch.iter().map(&size).sum();
         assert!(
             deploy_sum + b.deploy_overhead <= b.max_tx_bytes,
             "deploy batch {deploy_sum}+{} over {}",
@@ -193,7 +193,7 @@ mod tests {
             b.max_tx_bytes
         );
         for batch in &plan.maintenance_batches {
-            let s: usize = batch.iter().map(|id| size(id)).sum();
+            let s: usize = batch.iter().map(&size).sum();
             assert!(
                 s + b.maintenance_overhead <= b.max_tx_bytes,
                 "maintenance batch {s}+{} over {}",

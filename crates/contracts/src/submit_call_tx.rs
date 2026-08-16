@@ -193,7 +193,7 @@ mod tests {
     use super::*;
     use crate::providers::public_data::ZSwapAndContractState;
     use crate::test_helpers::{
-        counter_ir_executable, dummy_address, scripted_providers_with_zswap_bundle,
+        counter_ir_executable, dummy_address, scripted_providers_with_real_prover,
     };
     use crate::types::{CircuitId, TxStatus};
     use moonproof_runtime_ir::RuntimeValue as Value;
@@ -220,7 +220,7 @@ mod tests {
     }
 
     async fn counter_initial_state(
-    ) -> midnight_onchain_runtime::state::ContractState<midnight_storage::db::InMemoryDB> {
+    ) -> moonproof_ledger::onchain_runtime::state::ContractState<moonproof_ledger::storage::db::InMemoryDB> {
         let executable = counter_ir_executable().await;
         let ctor = moonproof_runtime::executable::ConstructorContext {
             initial_private_state: moonproof_runtime_ir::RuntimeValue::Null,
@@ -228,7 +228,7 @@ mod tests {
                 crate::types::CoinPublicKey([0u8; 32]),
             ),
             coin_public_key: crate::types::CoinPublicKey([0u8; 32]),
-            signing_key: midnight_base_crypto::signatures::SigningKey::from_bytes(&[0x10u8; 32])
+            signing_key: moonproof_ledger::signatures::schnorr_signing_key(&[0x10u8; 32])
                 .unwrap(),
         };
         executable
@@ -249,16 +249,8 @@ mod tests {
     }
 
     /// ports: submit-call-tx.test.ts::should successfully submit call transaction
-    ///
-    /// Phase 3 deviation: with typed transaction phases the prove
-    /// step constructs a real `Transaction<…, ProofMarker, …>`, which
-    /// for circuit-bearing call txs requires a working ZK proving
-    /// pipeline (`MIDNIGHT_LEDGER_TEST_STATIC_DIR` or
-    /// `MIDNIGHT_DATA_DIR` populated). The harness-only integration
-    /// test `contract_deploy_and_call_reaches_in_block` covers the
-    /// same path under realistic conditions.
     #[tokio::test]
-    #[ignore = "circuit-bearing call tx needs real prover; covered by harness integration test"]
+    #[ignore = "proves a circuit-bearing call tx in process; needs SRS params"]
     async fn happy_path_returns_finalized_call_tx_data() {
         let state = counter_initial_state().await;
         let bundle = ZSwapAndContractState {
@@ -266,7 +258,7 @@ mod tests {
             contract_state: state.clone(),
             ledger_parameters_bytes: Vec::new(),
         };
-        let (providers, _) = scripted_providers_with_zswap_bundle(
+        let (providers, _) = scripted_providers_with_real_prover(
             None,
             Some(state),
             Some(bundle),
@@ -291,7 +283,7 @@ mod tests {
 
     /// ports: submit-call-tx.test.ts::should throw CallTxFailedError on FailEntirely
     #[tokio::test]
-    #[ignore = "circuit-bearing call tx needs real prover; covered by harness integration test"]
+    #[ignore = "proves a circuit-bearing call tx in process; needs SRS params"]
     async fn fail_entirely_returns_call_tx_failed_with_circuit_id() {
         let state = counter_initial_state().await;
         let bundle = ZSwapAndContractState {
@@ -299,7 +291,7 @@ mod tests {
             contract_state: state.clone(),
             ledger_parameters_bytes: Vec::new(),
         };
-        let (providers, _) = scripted_providers_with_zswap_bundle(
+        let (providers, _) = scripted_providers_with_real_prover(
             None,
             Some(state),
             Some(bundle),
@@ -323,7 +315,7 @@ mod tests {
 
     /// ports: submit-call-tx.test.ts::FailFallible scenario
     #[tokio::test]
-    #[ignore = "circuit-bearing call tx needs real prover; covered by harness integration test"]
+    #[ignore = "proves a circuit-bearing call tx in process; needs SRS params"]
     async fn fail_fallible_returns_call_tx_failed_preserving_status() {
         let state = counter_initial_state().await;
         let bundle = ZSwapAndContractState {
@@ -331,7 +323,7 @@ mod tests {
             contract_state: state.clone(),
             ledger_parameters_bytes: Vec::new(),
         };
-        let (providers, _) = scripted_providers_with_zswap_bundle(
+        let (providers, _) = scripted_providers_with_real_prover(
             None,
             Some(state),
             Some(bundle),
@@ -374,7 +366,7 @@ mod tests {
             contract_state: state.clone(),
             ledger_parameters_bytes: Vec::new(),
         };
-        let (providers, _) = scripted_providers_with_zswap_bundle(
+        let (providers, _) = scripted_providers_with_real_prover(
             None,
             Some(state),
             Some(bundle),

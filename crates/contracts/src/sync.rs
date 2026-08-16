@@ -151,19 +151,19 @@ mod tests {
         // by the live-harness integration test — mocking the
         // `subscribe_contract_actions` WebSocket handshake is
         // higher-friction than it's worth for a shape-only check.
-        use midnight_base_crypto::hash::HashOutput;
-        use midnight_coin_structure::contract::ContractAddress;
-        use midnight_onchain_runtime::state::{
-            ContractMaintenanceAuthority, ContractOperation, ContractState, EntryPointBuf,
+        use moonproof_ledger::base_crypto::hash::HashOutput;
+        use moonproof_ledger::coin_structure::contract::ContractAddress;
+        use moonproof_ledger::onchain_runtime::state::{
+            ContractMaintenanceAuthority, ContractState, EntryPointBuf,
             StateValue,
         };
-        use midnight_storage::db::InMemoryDB;
-        use midnight_storage::storage::HashMap as StorageHashMap;
+        use moonproof_ledger::storage::db::InMemoryDB;
+        use moonproof_ledger::storage::storage::HashMap as StorageHashMap;
 
         let op_key: EntryPointBuf = b"noop"[..].into();
         let state = ContractState::<InMemoryDB>::new(
             StateValue::Null,
-            StorageHashMap::new().insert(op_key, ContractOperation::new(None)),
+            StorageHashMap::new().insert(op_key, moonproof_ledger::contract_operation(None)),
             ContractMaintenanceAuthority::default(),
         );
         let address = ContractAddress(HashOutput([0xabu8; 32]));

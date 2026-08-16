@@ -2,13 +2,13 @@
 //! `StrictnessConfig` + `defaultStrictness` / `genesisStrictness` /
 //! `createStrictness`.
 //!
-//! Wraps `midnight_ledger::verify::WellFormedStrictness`. The ledger
+//! Wraps `moonproof_ledger::ledger::verify::WellFormedStrictness`. The ledger
 //! type's fields are pub but `#[non_exhaustive]`, so wallets must use
 //! `Default::default()` and assign through. This module exposes
 //! semantic presets so test code doesn't have to remember which
 //! flags get toggled.
 
-use midnight_ledger::verify::WellFormedStrictness;
+use moonproof_ledger::ledger::verify::WellFormedStrictness;
 
 /// Configuration mirror of TS `StrictnessConfig`. All fields default
 /// to `false` for testing flexibility — call [`StrictnessConfig::default_post_genesis`]

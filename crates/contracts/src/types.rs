@@ -9,9 +9,9 @@
 
 use std::collections::BTreeMap;
 
-use midnight_base_crypto::fab::AlignedValue;
-use midnight_onchain_runtime::state::ContractState;
-use midnight_storage::db::InMemoryDB;
+use moonproof_ledger::base_crypto::fab::AlignedValue;
+use moonproof_ledger::onchain_runtime::state::ContractState;
+use moonproof_ledger::storage::db::InMemoryDB;
 use serde::{Deserialize, Serialize};
 
 // Re-export the wasm-friendly runtime-side types so host consumers can
@@ -71,7 +71,7 @@ pub type UnshieldedBalances = Vec<UnshieldedBalance>;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UnshieldedUtxo {
-    pub owner: midnight_coin_structure::contract::ContractAddress,
+    pub owner: moonproof_ledger::coin_structure::contract::ContractAddress,
     pub intent_hash: [u8; 32],
     pub token_type: [u8; 32],
     pub value: u128,
@@ -185,13 +185,13 @@ pub struct CallResult {
 }
 
 pub type PartitionedTranscript = (
-    Option<midnight_onchain_runtime::transcript::Transcript<InMemoryDB>>,
-    Option<midnight_onchain_runtime::transcript::Transcript<InMemoryDB>>,
+    Option<moonproof_ledger::onchain_runtime::transcript::Transcript<InMemoryDB>>,
+    Option<moonproof_ledger::onchain_runtime::transcript::Transcript<InMemoryDB>>,
 );
 
 pub type PartitionedTranscriptWire = Vec<
-    midnight_onchain_runtime::ops::Op<
-        midnight_onchain_runtime::result_mode::ResultModeGather,
+    moonproof_ledger::onchain_runtime::ops::Op<
+        moonproof_ledger::onchain_runtime::result_mode::ResultModeGather,
         InMemoryDB,
     >,
 >;

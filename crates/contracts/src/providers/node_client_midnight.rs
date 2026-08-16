@@ -179,14 +179,14 @@ mod tests {
     /// irrelevant; only the round-trip behaviour is exercised.
     fn empty_finalized_tx() -> crate::tx_phase::FinalizedTx {
         use rand::SeedableRng;
-        let unproven: midnight_ledger::structure::Transaction<
-            midnight_base_crypto::signatures::Signature,
-            midnight_ledger::structure::ProofPreimageMarker,
-            midnight_transient_crypto::commitment::PedersenRandomness,
-            midnight_storage::db::InMemoryDB,
-        > = midnight_ledger::structure::Transaction::from_intents(
+        let unproven: moonproof_ledger::ledger::structure::Transaction<
+            moonproof_ledger::signatures::Signature,
+            moonproof_ledger::ledger::structure::ProofPreimageMarker,
+            moonproof_ledger::transient_crypto::commitment::PedersenRandomness,
+            moonproof_ledger::storage::db::InMemoryDB,
+        > = moonproof_ledger::ledger::structure::Transaction::from_intents(
             "local-test",
-            midnight_storage::storage::HashMap::new(),
+            moonproof_ledger::storage::storage::HashMap::new(),
         );
         // Empty tx has no preimages — the dummy prover never gets
         // its trait methods called.

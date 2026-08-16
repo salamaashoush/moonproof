@@ -16,7 +16,7 @@
 //! # Scope notes
 //!
 //! - Uses the **binary** `.bzkir` (not the JSON `.zkir`) because
-//!   `midnight_zkir::IrSource` consumes the tagged-serialized binary
+//!   `moonproof_ledger::zkir::IrSource` consumes the tagged-serialized binary
 //!   form directly.
 //! - Resolves missing circuits to
 //!   [`ContractRuntimeError::NotFound`] — matches the provider-error
@@ -78,10 +78,25 @@ impl FileSystemZkConfigProvider {
     ///
     /// We centralise this so every method picks up the same relative
     /// layout rules.
+    ///
+    /// A verifier key is tied to the proof stack that produced it —
+    /// ledger 8 reads `verifier-key[v6]`, ledger 9 `verifier-key[v7]` —
+    /// so a source tree that must serve both generations at once keeps
+    /// the ZKIR-v3 artifacts alongside in `<subdir>-v3/`. That sibling
+    /// wins when this build proves v3 and it exists; otherwise the
+    /// canonical directory is used, so a project compiled for a single
+    /// generation needs no extra layout.
     fn artifact_path(&self, subdir: &str, circuit_id: &CircuitId, ext: &str) -> PathBuf {
+        let file = format!("{}{}", circuit_id.as_str(), ext);
+        if moonproof_ledger::HAS_ZKIR_V3 {
+            let v3 = self.root.join(format!("{subdir}-v3")).join(&file);
+            if v3.exists() {
+                return v3;
+            }
+        }
         let mut p = self.root.clone();
         p.push(subdir);
-        p.push(format!("{}{}", circuit_id.as_str(), ext));
+        p.push(file);
         p
     }
 
@@ -157,12 +172,12 @@ mod tests {
             .get_verifier_key(&CircuitId::new("increment"))
             .await
             .expect("counter fixture's increment.verifier should exist");
-        // The vendored `increment.verifier` is a fixed size produced
-        // by compactc v0.30.0 — regression-guard against accidental
-        // drift.
+        // The vendored `increment.verifier` is a fixed size for the
+        // proof stack that produced it — regression-guard against
+        // accidental drift.
         assert_eq!(
             vk.as_bytes().len(),
-            1351,
+            counter_sizes().verifier,
             "verifier key size drift — did the Compact compiler version change?",
         );
     }
@@ -176,9 +191,36 @@ mod tests {
             .expect("counter fixture's increment.prover should exist");
         assert_eq!(
             pk.as_bytes().len(),
-            14071,
+            counter_sizes().prover,
             "prover key size drift — did the Compact compiler version change?",
         );
+    }
+
+    /// Vendored counter artifact sizes, per proof stack. The two
+    /// generations compile the same source to different circuits, so a
+    /// single expected size cannot cover both — but pinning them still
+    /// catches an unintended compiler bump, which is what these guards
+    /// are for.
+    struct CounterSizes {
+        bzkir: usize,
+        verifier: usize,
+        prover: usize,
+    }
+
+    const fn counter_sizes() -> CounterSizes {
+        if moonproof_ledger::HAS_ZKIR_V3 {
+            CounterSizes {
+                bzkir: 102,
+                verifier: 1353,
+                prover: 58166,
+            }
+        } else {
+            CounterSizes {
+                bzkir: 64,
+                verifier: 1351,
+                prover: 14071,
+            }
+        }
     }
 
     #[tokio::test]
@@ -190,7 +232,7 @@ mod tests {
             .expect("counter fixture's increment.bzkir should exist");
         assert_eq!(
             zkir.as_bytes().len(),
-            64,
+            counter_sizes().bzkir,
             "bzkir size drift — did the Compact compiler version change?",
         );
     }
@@ -203,9 +245,10 @@ mod tests {
             .await
             .expect("counter fixture bundle should load");
         assert_eq!(bundle.circuit_id.as_str(), "increment");
-        assert_eq!(bundle.verifier_key.as_bytes().len(), 1351);
-        assert_eq!(bundle.prover_key.as_bytes().len(), 14071);
-        assert_eq!(bundle.zkir.as_bytes().len(), 64);
+        let sizes = counter_sizes();
+        assert_eq!(bundle.verifier_key.as_bytes().len(), sizes.verifier);
+        assert_eq!(bundle.prover_key.as_bytes().len(), sizes.prover);
+        assert_eq!(bundle.zkir.as_bytes().len(), sizes.bzkir);
     }
 
     #[tokio::test]
@@ -219,7 +262,7 @@ mod tests {
             .unwrap();
         assert_eq!(pairs.len(), 1);
         assert_eq!(pairs[0].0.as_str(), "increment");
-        assert_eq!(pairs[0].1.as_bytes().len(), 1351);
+        assert_eq!(pairs[0].1.as_bytes().len(), counter_sizes().verifier);
     }
 
     #[tokio::test]

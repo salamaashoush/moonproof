@@ -2,7 +2,7 @@
 //!
 //! Runs the contract's constructor via
 //! [`IrExecutable::initialize`], wraps the result in a
-//! [`ContractDeploy`](midnight_ledger::structure::ContractDeploy),
+//! [`ContractDeploy`](moonproof_ledger::ledger::structure::ContractDeploy),
 //! tagged-serializes into the [`UnsubmittedDeployTxData`] bundle the
 //! submit-tx pipeline consumes.
 //!
@@ -25,11 +25,11 @@ use std::collections::HashMap;
 #[cfg(test)]
 use std::sync::Arc;
 
-use midnight_base_crypto::signatures::SigningKey;
-use midnight_base_crypto::time::Timestamp;
-use midnight_onchain_runtime::state::EntryPointBuf;
-use midnight_storage::db::InMemoryDB;
-use midnight_storage::storage::HashMap as StorageHashMap;
+use moonproof_ledger::signatures::SigningKey;
+use moonproof_ledger::base_crypto::time::Timestamp;
+use moonproof_ledger::onchain_runtime::state::EntryPointBuf;
+use moonproof_ledger::storage::db::InMemoryDB;
+use moonproof_ledger::storage::storage::HashMap as StorageHashMap;
 use rand::{CryptoRng, Rng};
 
 use crate::error::{ContractRuntimeError, Result};
@@ -172,7 +172,7 @@ where
     let signing_key = options.signing_key.clone().unwrap_or_else(|| {
         let mut bytes = [0u8; 32];
         rng.fill_bytes(&mut bytes);
-        SigningKey::from_bytes(&bytes).expect("32 random bytes parse into a SigningKey")
+        moonproof_ledger::signatures::schnorr_signing_key(&bytes).expect("32 random bytes parse into a SigningKey")
     });
 
     // (1) Run the constructor. This drives the real onchain-runtime
@@ -203,8 +203,8 @@ where
     // authority binding. Same split TS uses (`partialContractState`
     // + `assembleContract` in `createUnprovenLedgerDeployTx`).
     init.initial_contract_state.maintenance_authority =
-        midnight_onchain_runtime::state::ContractMaintenanceAuthority {
-            committee: vec![signing_key.verifying_key()],
+        moonproof_ledger::onchain_runtime::state::ContractMaintenanceAuthority {
+            committee: vec![moonproof_ledger::signatures::maintenance_verifying_key(&signing_key)],
             threshold: 1,
             counter: 0,
         };
@@ -263,12 +263,12 @@ where
     // Intent directly.
     let _ = ttl_one_hour;
     let network_id = options.network_id.clone();
-    let tx: midnight_ledger::structure::Transaction<
-        midnight_base_crypto::signatures::Signature,
-        midnight_ledger::structure::ProofPreimageMarker,
-        midnight_transient_crypto::commitment::PedersenRandomness,
+    let tx: moonproof_ledger::ledger::structure::Transaction<
+        moonproof_ledger::signatures::Signature,
+        moonproof_ledger::ledger::structure::ProofPreimageMarker,
+        moonproof_ledger::transient_crypto::commitment::PedersenRandomness,
         InMemoryDB,
-    > = midnight_ledger::structure::Transaction::from_intents(network_id.clone(), intents);
+    > = moonproof_ledger::ledger::structure::Transaction::from_intents(network_id.clone(), intents);
 
     // (3b) Optional dust-fee balancing — merged at preimage stage so
     // the downstream `ProofProvider::prove_tx` proves both the
@@ -322,7 +322,7 @@ mod tests {
         DeployOptions {
             constructor_args: Value::Null,
             initial_private_state: Value::Null,
-            signing_key: Some(SigningKey::from_bytes(&[0x33u8; 32]).unwrap()),
+            signing_key: Some(moonproof_ledger::signatures::schnorr_signing_key(&[0x33u8; 32]).unwrap()),
             additional_coin_enc_public_key_mappings: None,
             current_time: Timestamp::from_secs(0),
             network_id: "local-test".to_owned(),
@@ -389,19 +389,19 @@ mod tests {
             .expect("create_unproven_deploy_tx populates unproven_tx")
             .to_tagged_bytes()
             .unwrap();
-        let _tx: midnight_ledger::structure::Transaction<
-            midnight_base_crypto::signatures::Signature,
-            midnight_ledger::structure::ProofPreimageMarker,
-            midnight_transient_crypto::commitment::PedersenRandomness,
+        let _tx: moonproof_ledger::ledger::structure::Transaction<
+            moonproof_ledger::signatures::Signature,
+            moonproof_ledger::ledger::structure::ProofPreimageMarker,
+            moonproof_ledger::transient_crypto::commitment::PedersenRandomness,
             InMemoryDB,
-        > = midnight_serialize::tagged_deserialize(&mut bytes.as_slice())
+        > = moonproof_ledger::serialize::tagged_deserialize(&mut bytes.as_slice())
             .expect("unproven tx bytes must round-trip through tagged_deserialize");
     }
 
     #[tokio::test]
     async fn deserialized_tx_passes_well_formedness_check() {
-        use midnight_ledger::structure::LedgerState;
-        use midnight_ledger::verify::WellFormedStrictness;
+        use moonproof_ledger::ledger::structure::LedgerState;
+        use moonproof_ledger::ledger::verify::WellFormedStrictness;
 
         let mut rng = StdRng::seed_from_u64(42);
         let c = counter_ir_executable().await;
@@ -424,12 +424,12 @@ mod tests {
             .expect("create_unproven_deploy_tx populates unproven_tx")
             .to_tagged_bytes()
             .unwrap();
-        let tx: midnight_ledger::structure::Transaction<
-            midnight_base_crypto::signatures::Signature,
-            midnight_ledger::structure::ProofPreimageMarker,
-            midnight_transient_crypto::commitment::PedersenRandomness,
+        let tx: moonproof_ledger::ledger::structure::Transaction<
+            moonproof_ledger::signatures::Signature,
+            moonproof_ledger::ledger::structure::ProofPreimageMarker,
+            moonproof_ledger::transient_crypto::commitment::PedersenRandomness,
             InMemoryDB,
-        > = midnight_serialize::tagged_deserialize(&mut bytes.as_slice()).unwrap();
+        > = moonproof_ledger::serialize::tagged_deserialize(&mut bytes.as_slice()).unwrap();
 
         let ledger_state: LedgerState<InMemoryDB> = LedgerState::new("local-test");
         let mut strictness = WellFormedStrictness::default();
@@ -443,7 +443,7 @@ mod tests {
         let mut rng = StdRng::seed_from_u64(1);
         let c = counter_ir_executable().await;
         let zk = fixture_zk_cfg_arc().await;
-        let expected_sk = SigningKey::from_bytes(&[0xAAu8; 32]).unwrap();
+        let expected_sk = moonproof_ledger::signatures::schnorr_signing_key(&[0xAAu8; 32]).unwrap();
         let opts = DeployOptions {
             constructor_args: Value::Null,
             initial_private_state: Value::Null,
@@ -468,7 +468,7 @@ mod tests {
 
         let mut expected_bytes = Vec::new();
         let mut got_bytes = Vec::new();
-        use midnight_serialize::Serializable;
+        use moonproof_ledger::serialize::Serializable;
         expected_sk.serialize(&mut expected_bytes).unwrap();
         data.private.signing_key.serialize(&mut got_bytes).unwrap();
         assert_eq!(expected_bytes, got_bytes);
@@ -508,8 +508,8 @@ mod tests {
     /// every circuit via maintenance txs.
     #[tokio::test]
     async fn register_circuits_empty_subset_deploys_zero_operations_and_is_well_formed() {
-        use midnight_ledger::structure::LedgerState;
-        use midnight_ledger::verify::WellFormedStrictness;
+        use moonproof_ledger::ledger::structure::LedgerState;
+        use moonproof_ledger::ledger::verify::WellFormedStrictness;
 
         let mut rng = StdRng::seed_from_u64(0x5B);
         let c = counter_ir_executable().await;
@@ -535,12 +535,12 @@ mod tests {
             .unwrap()
             .to_tagged_bytes()
             .unwrap();
-        let tx: midnight_ledger::structure::Transaction<
-            midnight_base_crypto::signatures::Signature,
-            midnight_ledger::structure::ProofPreimageMarker,
-            midnight_transient_crypto::commitment::PedersenRandomness,
+        let tx: moonproof_ledger::ledger::structure::Transaction<
+            moonproof_ledger::signatures::Signature,
+            moonproof_ledger::ledger::structure::ProofPreimageMarker,
+            moonproof_ledger::transient_crypto::commitment::PedersenRandomness,
             InMemoryDB,
-        > = midnight_serialize::tagged_deserialize(&mut bytes.as_slice()).unwrap();
+        > = moonproof_ledger::serialize::tagged_deserialize(&mut bytes.as_slice()).unwrap();
         let ledger_state: LedgerState<InMemoryDB> = LedgerState::new("local-test");
         let mut strictness = WellFormedStrictness::default();
         strictness.enforce_balancing = false;

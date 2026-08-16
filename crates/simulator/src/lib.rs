@@ -8,8 +8,8 @@
 //!
 //! Mirror of `midnight-wallet/packages/capabilities/src/simulation/`
 //! (`Simulator.ts`). Holds an in-memory
-//! [`midnight_ledger::structure::LedgerState`] + block history +
-//! mempool. Submit pre-built [`midnight_ledger::structure::Transaction`]
+//! [`moonproof_ledger::ledger::structure::LedgerState`] + block history +
+//! mempool. Submit pre-built [`moonproof_ledger::ledger::structure::Transaction`]
 //! objects; the simulator drains the mempool and applies via
 //! `LedgerState::apply`. Used for:
 //!

@@ -13,9 +13,9 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use midnight_base_crypto::time::Timestamp;
-use midnight_ledger::structure::Transaction;
-use midnight_storage::db::InMemoryDB;
+use moonproof_ledger::base_crypto::time::Timestamp;
+use moonproof_ledger::ledger::structure::Transaction;
+use moonproof_ledger::storage::db::InMemoryDB;
 use rand::rngs::StdRng;
 use rand::SeedableRng;
 use moonproof_runtime_ir::RuntimeValue as Value;
@@ -77,8 +77,8 @@ async fn mint_executable_with_fixture_vk() -> IrExecutable<MintWitnesses> {
         .with_verifier_key("mint", vk)
 }
 
-fn dummy_signing_key() -> midnight_base_crypto::signatures::SigningKey {
-    midnight_base_crypto::signatures::SigningKey::from_bytes(&[0x42u8; 32])
+fn dummy_signing_key() -> moonproof_ledger::signatures::SigningKey {
+    moonproof_ledger::signatures::schnorr_signing_key(&[0x42u8; 32])
         .expect("32 bytes parse into a SigningKey")
 }
 
@@ -115,7 +115,7 @@ fn build_mint_args(domain_sep: [u8; 32], value: u64, nonce: [u8; 32], recipient:
 }
 
 fn mint_call_options(
-    contract_address: midnight_coin_structure::contract::ContractAddress,
+    contract_address: moonproof_ledger::coin_structure::contract::ContractAddress,
 ) -> BuildCallOptions {
     BuildCallOptions {
         contract_address,
@@ -181,11 +181,11 @@ async fn mint_call_composes_into_round_trippable_tx() {
     // deserialized form must carry a `guaranteed_coins` offer at
     // segment 0 with one output (the freshly minted coin).
     let tx: Transaction<
-        midnight_base_crypto::signatures::Signature,
-        midnight_ledger::structure::ProofPreimageMarker,
-        midnight_transient_crypto::commitment::PedersenRandomness,
+        moonproof_ledger::signatures::Signature,
+        moonproof_ledger::ledger::structure::ProofPreimageMarker,
+        moonproof_ledger::transient_crypto::commitment::PedersenRandomness,
         InMemoryDB,
-    > = midnight_serialize::tagged_deserialize(
+    > = moonproof_ledger::serialize::tagged_deserialize(
         &mut data.tx.unproven_tx.to_tagged_bytes().unwrap().as_slice(),
     )
     .expect("mint tx must round-trip through tagged_deserialize");
@@ -221,8 +221,8 @@ async fn mint_call_composes_into_round_trippable_tx() {
 /// down whether the encrypt path uses the right key.
 #[tokio::test]
 async fn mint_call_output_ciphertext_decrypts_with_wallet_keys() {
-    use midnight_serialize::Serializable;
-    use midnight_zswap::keys::{SecretKeys as ZswapSecretKeys, Seed as ZswapSeed};
+    use moonproof_ledger::serialize::Serializable;
+    use moonproof_ledger::zswap::keys::{SecretKeys as ZswapSecretKeys, Seed as ZswapSeed};
 
     // Build the same ZswapSecretKeys the live test uses (genesis
     // seed). The corresponding enc_public_key is what we want to
@@ -272,11 +272,11 @@ async fn mint_call_output_ciphertext_decrypts_with_wallet_keys() {
     .expect("offline mint call");
 
     let tx: Transaction<
-        midnight_base_crypto::signatures::Signature,
-        midnight_ledger::structure::ProofPreimageMarker,
-        midnight_transient_crypto::commitment::PedersenRandomness,
+        moonproof_ledger::signatures::Signature,
+        moonproof_ledger::ledger::structure::ProofPreimageMarker,
+        moonproof_ledger::transient_crypto::commitment::PedersenRandomness,
         InMemoryDB,
-    > = midnight_serialize::tagged_deserialize(
+    > = moonproof_ledger::serialize::tagged_deserialize(
         &mut data.tx.unproven_tx.to_tagged_bytes().unwrap().as_slice(),
     )
     .expect("tagged_deserialize");
@@ -293,8 +293,8 @@ async fn mint_call_output_ciphertext_decrypts_with_wallet_keys() {
         .ciphertext
         .as_ref()
         .expect("user-recipient output must have a ciphertext");
-    let ciph: midnight_transient_crypto::encryption::Ciphertext = (**ciph_sp).clone().into();
-    let decrypted: Option<midnight_coin_structure::coin::Info> =
+    let ciph: moonproof_ledger::transient_crypto::encryption::Ciphertext = (**ciph_sp).clone().into();
+    let decrypted: Option<moonproof_ledger::coin_structure::coin::Info> =
         zswap_keys.encryption_secret_key.decrypt(&ciph);
     let decrypted = decrypted.expect(
         "the offline mint pipeline must produce a ciphertext decryptable by the same \
@@ -417,12 +417,12 @@ async fn mint_executable_fires_create_zswap_output_witness() {
         .unwrap();
 
     let ctx = CircuitCallContext {
-        contract_address: midnight_coin_structure::contract::ContractAddress(
-            midnight_base_crypto::hash::HashOutput([0x77; 32]),
+        contract_address: moonproof_ledger::coin_structure::contract::ContractAddress(
+            moonproof_ledger::base_crypto::hash::HashOutput([0x77; 32]),
         ),
         contract_state: init.initial_contract_state,
         private_state: Value::Null,
-        ledger_parameters: midnight_ledger::structure::INITIAL_PARAMETERS.clone(),
+        ledger_parameters: moonproof_ledger::ledger::structure::INITIAL_PARAMETERS.clone(),
         coin_public_key: wallet_coin_public_key(),
         tblock: Timestamp::from_secs(0),
     };

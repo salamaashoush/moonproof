@@ -19,7 +19,7 @@ use crate::error::{ContractRuntimeError, Result};
 /// `contractAction` query.
 ///
 /// The tick's `address` field must decode to the same expected
-/// [`midnight_coin_structure::contract::ContractAddress`] supplied by
+/// [`moonproof_ledger::coin_structure::contract::ContractAddress`] supplied by
 /// the caller — we compare against the value carried in the tick to
 /// guard against mis-routed replies.
 ///
@@ -32,7 +32,7 @@ use crate::error::{ContractRuntimeError, Result};
 /// - [`ContractRuntimeError::AddressMismatch`] if `expected` doesn't
 ///   match the tick's address.
 pub fn from_observed(
-    expected: midnight_coin_structure::contract::ContractAddress,
+    expected: moonproof_ledger::coin_structure::contract::ContractAddress,
     tick: &ContractActionTickRaw,
 ) -> Result<ContractRuntimeState> {
     let tick_address = decode_contract_address(&tick.address)?;
@@ -86,20 +86,20 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
-    use midnight_base_crypto::hash::{HashOutput, PERSISTENT_HASH_BYTES};
-    use midnight_coin_structure::contract::ContractAddress;
-    use midnight_onchain_runtime::state::{ContractOperation, ContractState};
-    use midnight_storage::db::InMemoryDB;
+    use moonproof_ledger::base_crypto::hash::{HashOutput, PERSISTENT_HASH_BYTES};
+    use moonproof_ledger::coin_structure::contract::ContractAddress;
+    use moonproof_ledger::onchain_runtime::state::{ContractState};
+    use moonproof_ledger::storage::db::InMemoryDB;
     use moonproof_indexer_client::{BlockRef, ContractActionKind};
     use moonproof_runtime::state::encode_contract_state;
 
     fn dummy_contract_state() -> ContractState<InMemoryDB> {
-        use midnight_onchain_runtime::state::{ContractMaintenanceAuthority, EntryPointBuf};
-        use midnight_storage::storage::HashMap;
+        use moonproof_ledger::onchain_runtime::state::{ContractMaintenanceAuthority, EntryPointBuf};
+        use moonproof_ledger::storage::storage::HashMap;
         let op_key: EntryPointBuf = b"noop"[..].into();
         ContractState::<InMemoryDB>::new(
-            midnight_onchain_runtime::state::StateValue::Null,
-            HashMap::new().insert(op_key, ContractOperation::new(None)),
+            moonproof_ledger::onchain_runtime::state::StateValue::Null,
+            HashMap::new().insert(op_key, moonproof_ledger::contract_operation(None)),
             ContractMaintenanceAuthority::default(),
         )
     }

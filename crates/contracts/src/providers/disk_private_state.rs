@@ -51,9 +51,9 @@ use std::sync::{Arc, Mutex, OnceLock, Weak};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use async_trait::async_trait;
-use midnight_base_crypto::signatures::SigningKey;
-use midnight_coin_structure::contract::ContractAddress;
-use midnight_serialize::{Deserializable, Serializable};
+use moonproof_ledger::signatures::SigningKey;
+use moonproof_ledger::coin_structure::contract::ContractAddress;
+use moonproof_ledger::serialize::{Deserializable, Serializable};
 use redb::{Database, ReadableDatabase, ReadableTable, TableDefinition};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -1380,7 +1380,7 @@ struct SigningKeyPayload {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use midnight_base_crypto::hash::HashOutput;
+    use moonproof_ledger::base_crypto::hash::HashOutput;
     use tempfile::TempDir;
 
     fn addr(byte: u8) -> ContractAddress {
@@ -1388,7 +1388,7 @@ mod tests {
     }
 
     fn signing_key_bytes(byte: u8) -> SigningKey {
-        SigningKey::from_bytes(&[byte; 32]).expect("32 bytes parse into SigningKey")
+        moonproof_ledger::signatures::schnorr_signing_key(&[byte; 32]).expect("32 bytes parse into SigningKey")
     }
 
     fn make_provider(dir: &TempDir, account: &str, password: &str) -> DiskPrivateStateProvider {

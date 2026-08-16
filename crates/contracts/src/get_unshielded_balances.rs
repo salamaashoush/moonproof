@@ -6,7 +6,7 @@
 //! missing-balances condition as a clear error rather than the
 //! provider's `Option::None`.
 
-use midnight_coin_structure::contract::ContractAddress;
+use moonproof_ledger::coin_structure::contract::ContractAddress;
 
 use crate::error::{ContractRuntimeError, Result};
 use crate::providers::PublicDataProvider;
@@ -46,8 +46,8 @@ mod tests {
         UnshieldedBalance,
     };
     use async_trait::async_trait;
-    use midnight_onchain_runtime::state::ContractState;
-    use midnight_storage::db::InMemoryDB;
+    use moonproof_ledger::onchain_runtime::state::ContractState;
+    use moonproof_ledger::storage::db::InMemoryDB;
 
     #[derive(Debug)]
     struct ScriptedProvider(Option<UnshieldedBalances>);
@@ -119,7 +119,7 @@ mod tests {
     }
 
     fn dummy_address() -> ContractAddress {
-        ContractAddress(midnight_base_crypto::hash::HashOutput([0x01u8; 32]))
+        ContractAddress(moonproof_ledger::base_crypto::hash::HashOutput([0x01u8; 32]))
     }
 
     /// ports: get-unshielded-balances.test.ts::should return unshielded balances when data exists

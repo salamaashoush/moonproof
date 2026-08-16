@@ -27,7 +27,7 @@ use std::sync::Arc;
 use std::time::Duration as StdDuration;
 
 use futures::StreamExt;
-use midnight_base_crypto::time::{Duration, Timestamp};
+use moonproof_ledger::base_crypto::time::{Duration, Timestamp};
 use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
 use moonproof_runtime_ir::RuntimeValue as Value;
@@ -323,12 +323,12 @@ async fn registry_two_calls_round_trip_private_state() {
         .expect("contract state present");
     let mut deploy_bytes = Vec::new();
     let mut post_bytes = Vec::new();
-    midnight_serialize::tagged_serialize(
+    moonproof_ledger::serialize::tagged_serialize(
         &deployed.initial_contract_state(),
         &mut deploy_bytes,
     )
     .unwrap();
-    midnight_serialize::tagged_serialize(&post_state, &mut post_bytes).unwrap();
+    moonproof_ledger::serialize::tagged_serialize(&post_state, &mut post_bytes).unwrap();
     assert_ne!(deploy_bytes, post_bytes);
 }
 
@@ -342,9 +342,9 @@ async fn refresh_block_ts(indexer_url: &str) -> Timestamp {
 async fn sync_genesis_wallet(
     indexer_url: &str,
     sender: &Wallet,
-    dust_sk: &midnight_ledger::dust::DustSecretKey,
-    zswap_keys: &midnight_zswap::keys::SecretKeys,
-    dust_params: midnight_ledger::dust::DustParameters,
+    dust_sk: &moonproof_ledger::ledger::dust::DustSecretKey,
+    zswap_keys: &moonproof_ledger::zswap::keys::SecretKeys,
+    dust_params: moonproof_ledger::ledger::dust::DustParameters,
     block_ts: Timestamp,
 ) -> FacadeState {
     let facade = FacadeState::new(
@@ -373,9 +373,9 @@ async fn deploy_registry_with_dust_retry(
     initial_fee: FeeBalancingConfig,
     indexer_url: &str,
     sender: &Wallet,
-    dust_sk: &midnight_ledger::dust::DustSecretKey,
-    zswap_keys: &midnight_zswap::keys::SecretKeys,
-    dust_params: midnight_ledger::dust::DustParameters,
+    dust_sk: &moonproof_ledger::ledger::dust::DustSecretKey,
+    zswap_keys: &moonproof_ledger::zswap::keys::SecretKeys,
+    dust_params: moonproof_ledger::ledger::dust::DustParameters,
 ) -> moonproof_contracts::Contract<LocalCountWitnesses> {
     const MAX_DEPLOY_ATTEMPTS: usize = 4;
     const DEPLOY_RETRY_DELAY_SECS: u64 = 30;

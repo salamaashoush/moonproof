@@ -66,7 +66,7 @@ use std::time::Duration as StdDuration;
 
 use anyhow::Context;
 use futures::StreamExt;
-use midnight_base_crypto::time::{Duration, Timestamp};
+use moonproof_ledger::base_crypto::time::{Duration, Timestamp};
 use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
 use moonproof_runtime_ir::RuntimeValue as Value;
@@ -183,7 +183,7 @@ async fn main() -> anyhow::Result<()> {
     // public key the wallet can decrypt later (otherwise the indexer
     // would never surface the coin via `shieldedTransactions`).
     // -----------------------------------------------------------------
-    use midnight_serialize::Serializable;
+    use moonproof_ledger::serialize::Serializable;
 
     let private_state = Arc::new(InMemoryPrivateStateProvider::new());
     let public_data = Arc::new(
@@ -286,7 +286,7 @@ async fn main() -> anyhow::Result<()> {
 
     println!(
         "mint contract deployed: address={}, tx_id={}, block={}",
-        contract_address_to_hex(&deployed.contract_address()),
+        contract_address_to_hex(deployed.contract_address()),
         deployed.finalized_deploy_tx().tx_id,
         deployed.finalized_deploy_tx().block_height,
     );

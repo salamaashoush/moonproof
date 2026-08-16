@@ -1,4 +1,4 @@
-//! Readiness probes for harness services. Two flavours:
+//! Readiness probes for harness services. Three flavours:
 //!
 //! - [`wait_for_log_pattern`] — tails a container's log stream via
 //!   bollard and matches each line against a regex. Used for
@@ -6,9 +6,12 @@
 //!   (proof-server, indexer-standalone signal readiness via stdout).
 //!
 //! - [`wait_for_http_health`] — polls a URL until it returns 2xx.
-//!   Used for the node, which carries a real `/health` endpoint.
 //!
-//! Both have a deadline; on expiry they error with a diagnostic that
+//! - [`wait_for_substrate_block`] — polls a Substrate JSON-RPC
+//!   endpoint until a given block height exists. Used for the node,
+//!   whose `/health` goes green at genesis.
+//!
+//! All have a deadline; on expiry they error with a diagnostic that
 //! names the service so the caller can dump the failed container's
 //! tail.
 
@@ -20,6 +23,8 @@ use bollard::query_parameters::LogsOptionsBuilder;
 use bollard::Docker;
 use futures::StreamExt;
 use regex::Regex;
+
+use crate::spec::ReadinessSignal;
 
 const HTTP_POLL_INTERVAL: Duration = Duration::from_millis(500);
 
@@ -74,6 +79,58 @@ pub async fn wait_for_http_health(url: &str, deadline: Duration) -> Result<()> {
             anyhow::bail!("{url} did not return 2xx within {deadline:?}");
         }
         tokio::time::sleep(HTTP_POLL_INTERVAL).await;
+    }
+}
+
+/// Poll `rpc_url` with `chain_getBlockHash` until the node reports a
+/// hash for `height`. Substrate returns a null result for a height it
+/// hasn't produced yet.
+pub async fn wait_for_substrate_block(
+    rpc_url: &str,
+    height: u64,
+    deadline: Duration,
+) -> Result<()> {
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(5))
+        .build()
+        .context("building reqwest client")?;
+    let body = serde_json::json!({
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "chain_getBlockHash",
+        "params": [height],
+    });
+    let started = Instant::now();
+    loop {
+        if let Ok(resp) = client.post(rpc_url).json(&body).send().await {
+            if let Ok(json) = resp.json::<serde_json::Value>().await {
+                if json.get("result").is_some_and(|r| !r.is_null()) {
+                    return Ok(());
+                }
+            }
+        }
+        if started.elapsed() >= deadline {
+            anyhow::bail!("{rpc_url} did not reach block {height} within {deadline:?}");
+        }
+        tokio::time::sleep(HTTP_POLL_INTERVAL).await;
+    }
+}
+
+/// Run whichever probe `signal` names.
+pub async fn wait_for_signal(
+    docker: &Docker,
+    container: &str,
+    signal: &ReadinessSignal,
+    deadline: Duration,
+) -> Result<()> {
+    match signal {
+        ReadinessSignal::LogPattern(pattern) => {
+            wait_for_log_pattern(docker, container, pattern, deadline).await
+        }
+        ReadinessSignal::HttpHealth(url) => wait_for_http_health(url, deadline).await,
+        ReadinessSignal::SubstrateBlock { rpc_url, height } => {
+            wait_for_substrate_block(rpc_url, *height, deadline).await
+        }
     }
 }
 

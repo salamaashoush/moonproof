@@ -14,9 +14,9 @@
 //!   the private-state provider — that's the current maintenance
 //!   authority.
 
-use midnight_coin_structure::contract::ContractAddress;
-use midnight_ledger::structure::{ContractOperationVersionedVerifierKey, SingleUpdate};
-use midnight_serialize::tagged_deserialize;
+use moonproof_ledger::coin_structure::contract::ContractAddress;
+use moonproof_ledger::ledger::structure::SingleUpdate;
+use moonproof_ledger::serialize::tagged_deserialize;
 use rand::{CryptoRng, Rng};
 
 use crate::error::{ContractRuntimeError, ContractsError, Result};
@@ -33,7 +33,7 @@ pub struct SubmitInsertVerifierKeyTxOptions {
     pub contract_address: ContractAddress,
     pub circuit_id: CircuitId,
     pub new_vk: VerifierKey,
-    pub current_time: midnight_base_crypto::time::Timestamp,
+    pub current_time: moonproof_ledger::base_crypto::time::Timestamp,
     pub network_id: String,
     pub fee_balancing: Option<FeeBalancingConfig>,
 }
@@ -46,7 +46,7 @@ pub struct SubmitInsertVerifierKeysTxOptions {
     /// verifier key. Order is preserved in the on-chain
     /// [`MaintenanceUpdate`]; every id must be absent on-chain.
     pub circuits: Vec<(CircuitId, VerifierKey)>,
-    pub current_time: midnight_base_crypto::time::Timestamp,
+    pub current_time: moonproof_ledger::base_crypto::time::Timestamp,
     pub network_id: String,
     pub fee_balancing: Option<FeeBalancingConfig>,
 }
@@ -79,7 +79,7 @@ where
 
 /// Construct + submit a maintenance transaction that installs verifier
 /// keys for several circuits at once. One signed
-/// [`MaintenanceUpdate`](midnight_ledger::structure::MaintenanceUpdate)
+/// [`MaintenanceUpdate`](moonproof_ledger::ledger::structure::MaintenanceUpdate)
 /// carrying one [`SingleUpdate::VerifierKeyInsert`] per circuit, so the
 /// authority counter advances by exactly one and the whole batch lands
 /// (or fails) atomically.
@@ -132,7 +132,7 @@ where
     let mut updates = Vec::with_capacity(options.circuits.len());
     let mut circuit_ids = Vec::with_capacity(options.circuits.len());
     for (circuit_id, new_vk) in &options.circuits {
-        let entry: midnight_onchain_runtime::state::EntryPointBuf =
+        let entry: moonproof_ledger::onchain_runtime::state::EntryPointBuf =
             circuit_id.as_str().as_bytes().into();
 
         // Pre-condition: circuit NOT already present — insert is for
@@ -151,7 +151,7 @@ where
             });
         }
 
-        let ledger_vk: midnight_transient_crypto::proofs::VerifierKey =
+        let ledger_vk: moonproof_ledger::transient_crypto::proofs::VerifierKey =
             tagged_deserialize(&mut new_vk.as_bytes()).map_err(|e| {
                 ContractRuntimeError::Deserialize {
                     context: "submit_insert_verifier_keys_tx::tagged_deserialize(VerifierKey)",
@@ -160,7 +160,7 @@ where
             })?;
         updates.push(SingleUpdate::VerifierKeyInsert(
             entry,
-            ContractOperationVersionedVerifierKey::V3(ledger_vk),
+            moonproof_ledger::versioned_verifier_key(ledger_vk),
         ));
         circuit_ids.push(circuit_id.clone());
     }
@@ -216,15 +216,15 @@ mod tests {
         contract_state_with_committee, counter_vk_bytes, dummy_address, scripted_providers,
     };
     use crate::types::TxStatus;
-    use midnight_base_crypto::signatures::SigningKey;
-    use midnight_base_crypto::time::Timestamp;
+    use moonproof_ledger::signatures::SigningKey;
+    use moonproof_ledger::base_crypto::time::Timestamp;
     use rand::rngs::StdRng;
     use rand::SeedableRng;
 
     fn providers(
         signing_key: Option<SigningKey>,
         state: Option<
-            midnight_onchain_runtime::state::ContractState<midnight_storage::db::InMemoryDB>,
+            moonproof_ledger::onchain_runtime::state::ContractState<moonproof_ledger::storage::db::InMemoryDB>,
         >,
         status: TxStatus,
     ) -> ErasedProviders {
@@ -234,7 +234,7 @@ mod tests {
     /// ports: submit-insert-vk-tx.test.ts::should successfully submit insert verifier key transaction
     #[tokio::test]
     async fn happy_path_returns_finalized_tx_data() {
-        let sk = SigningKey::from_bytes(&[0x33u8; 32]).unwrap();
+        let sk = moonproof_ledger::signatures::schnorr_signing_key(&[0x33u8; 32]).unwrap();
         let state = contract_state_with_committee(&sk, "increment", /*circuit_present*/ false);
         let providers = providers(Some(sk.clone()), Some(state), TxStatus::SucceedEntirely);
         let new_vk = counter_vk_bytes().await;
@@ -259,7 +259,7 @@ mod tests {
     /// Batched insert: several new circuits in one maintenance tx.
     #[tokio::test]
     async fn plural_inserts_multiple_circuits_in_one_tx() {
-        let sk = SigningKey::from_bytes(&[0x33u8; 32]).unwrap();
+        let sk = moonproof_ledger::signatures::schnorr_signing_key(&[0x33u8; 32]).unwrap();
         let state = contract_state_with_committee(&sk, "increment", /*circuit_present*/ false);
         let providers = providers(Some(sk.clone()), Some(state), TxStatus::SucceedEntirely);
         let vk = counter_vk_bytes().await;
@@ -287,7 +287,7 @@ mod tests {
     /// Empty batch is a caller error, caught before any tx is built.
     #[tokio::test]
     async fn plural_empty_batch_rejected() {
-        let sk = SigningKey::from_bytes(&[0x33u8; 32]).unwrap();
+        let sk = moonproof_ledger::signatures::schnorr_signing_key(&[0x33u8; 32]).unwrap();
         let state = contract_state_with_committee(&sk, "increment", /*circuit_present*/ false);
         let providers = providers(Some(sk.clone()), Some(state), TxStatus::SucceedEntirely);
         let mut rng = StdRng::seed_from_u64(0x201);
@@ -310,7 +310,7 @@ mod tests {
     /// A duplicate anywhere in the batch aborts the whole insert.
     #[tokio::test]
     async fn plural_rejects_batch_with_already_present_circuit() {
-        let sk = SigningKey::from_bytes(&[0x33u8; 32]).unwrap();
+        let sk = moonproof_ledger::signatures::schnorr_signing_key(&[0x33u8; 32]).unwrap();
         let state = contract_state_with_committee(&sk, "increment", /*circuit_present*/ true);
         let providers = providers(Some(sk.clone()), Some(state), TxStatus::SucceedEntirely);
         let vk = counter_vk_bytes().await;
@@ -337,7 +337,7 @@ mod tests {
     /// ports: submit-insert-vk-tx.test.ts::should throw InsertVerifierKeyTxFailedError when transaction fails
     #[tokio::test]
     async fn submit_failure_returns_insert_verifier_key_tx_failed() {
-        let sk = SigningKey::from_bytes(&[0x33u8; 32]).unwrap();
+        let sk = moonproof_ledger::signatures::schnorr_signing_key(&[0x33u8; 32]).unwrap();
         let state = contract_state_with_committee(&sk, "increment", /*circuit_present*/ false);
         let providers = providers(Some(sk.clone()), Some(state), TxStatus::FailEntirely);
         let new_vk = counter_vk_bytes().await;
@@ -369,7 +369,7 @@ mod tests {
     /// (the underlying ledger `apply` would fail anyway).
     #[tokio::test]
     async fn pre_condition_existing_circuit_rejects_before_submission() {
-        let sk = SigningKey::from_bytes(&[0x33u8; 32]).unwrap();
+        let sk = moonproof_ledger::signatures::schnorr_signing_key(&[0x33u8; 32]).unwrap();
         let state = contract_state_with_committee(&sk, "increment", /*circuit_present*/ true);
         let providers = providers(Some(sk.clone()), Some(state), TxStatus::SucceedEntirely);
         let new_vk = counter_vk_bytes().await;
@@ -396,7 +396,7 @@ mod tests {
     /// Pre-condition coverage: missing on-chain state.
     #[tokio::test]
     async fn pre_condition_missing_on_chain_state_returns_not_found() {
-        let sk = SigningKey::from_bytes(&[0x33u8; 32]).unwrap();
+        let sk = moonproof_ledger::signatures::schnorr_signing_key(&[0x33u8; 32]).unwrap();
         let providers = providers(Some(sk.clone()), None, TxStatus::SucceedEntirely);
         let new_vk = counter_vk_bytes().await;
         let mut rng = StdRng::seed_from_u64(0x100);
@@ -420,7 +420,7 @@ mod tests {
     /// Pre-condition coverage: missing local signing key.
     #[tokio::test]
     async fn pre_condition_missing_signing_key_returns_provider_error() {
-        let sk = SigningKey::from_bytes(&[0x33u8; 32]).unwrap();
+        let sk = moonproof_ledger::signatures::schnorr_signing_key(&[0x33u8; 32]).unwrap();
         let state = contract_state_with_committee(&sk, "increment", /*circuit_present*/ false);
         let providers = providers(None, Some(state), TxStatus::SucceedEntirely);
         let new_vk = counter_vk_bytes().await;

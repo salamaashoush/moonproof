@@ -14,7 +14,7 @@
 use std::sync::Arc;
 
 use anyhow::{bail, Result};
-use midnight_serialize::Serializable;
+use moonproof_ledger::serialize::Serializable;
 use moonproof_wallet::session::{NetworkConfig, WalletSession};
 use moonproof_wallet::testing::Wallet;
 

@@ -25,8 +25,8 @@ use std::sync::Arc;
 use std::time::Duration as StdDuration;
 
 use futures::StreamExt;
-use midnight_base_crypto::hash::HashOutput;
-use midnight_base_crypto::time::{Duration, Timestamp};
+use moonproof_ledger::base_crypto::hash::HashOutput;
+use moonproof_ledger::base_crypto::time::{Duration, Timestamp};
 use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
 use moonproof_runtime_ir::RuntimeValue as Value;
@@ -105,7 +105,7 @@ fn moonproof_coin_public_key(state: &ShieldedState) -> CoinPublicKey {
 }
 
 fn moonproof_encryption_public_key(state: &ShieldedState) -> EncPublicKey {
-    use midnight_serialize::Serializable;
+    use moonproof_ledger::serialize::Serializable;
     let mut bytes = Vec::<u8>::with_capacity(32);
     state
         .encryption_public_key()
@@ -249,7 +249,7 @@ async fn mint_then_genesis_wallet_observes_shielded_coin() {
     let mint_address = deployed.contract_address();
     eprintln!(
         "[5/9] mint deployed at {} — deploy tx {}",
-        moonproof_runtime::state::contract_address_to_hex(&mint_address),
+        moonproof_runtime::state::contract_address_to_hex(mint_address),
         deployed.finalized_deploy_tx().tx_id
     );
 
@@ -357,8 +357,8 @@ async fn mint_then_genesis_wallet_observes_shielded_coin() {
             .expect("a confirmed shielded coin with the requested value must exist");
         assert_eq!(new_coin.value, u128::from(mint_value));
 
-        const NIGHT_SHIELDED: midnight_coin_structure::coin::ShieldedTokenType =
-            midnight_coin_structure::coin::ShieldedTokenType(HashOutput([0u8; 32]));
+        const NIGHT_SHIELDED: moonproof_ledger::coin_structure::coin::ShieldedTokenType =
+            moonproof_ledger::coin_structure::coin::ShieldedTokenType(HashOutput([0u8; 32]));
         assert_ne!(new_coin.type_, NIGHT_SHIELDED);
         let expected_color = mint_address.custom_shielded_token_type(domain_sep);
         assert_eq!(new_coin.type_, expected_color);

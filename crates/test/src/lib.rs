@@ -69,8 +69,8 @@ pub mod ir {
 pub mod chain {
     //! Chain-state surfaces a codegen-emitted `Contract::ledger` impl
     //! returns into.
-    pub use midnight_onchain_runtime::state::ContractState;
-    pub use midnight_storage::db::InMemoryDB;
+    pub use moonproof_ledger::onchain_runtime::state::ContractState;
+    pub use moonproof_ledger::storage::db::InMemoryDB;
 }
 
 pub use moonproof_test_macros::test;

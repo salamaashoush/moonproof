@@ -23,23 +23,23 @@
 //! offer around the transaction is wired through in the
 //! corresponding `unproven_call_tx` port slice.
 
-use midnight_base_crypto::fab::AlignedValue;
-use midnight_base_crypto::signatures::Signature;
-use midnight_base_crypto::time::Timestamp;
-use midnight_coin_structure::contract::ContractAddress;
-use midnight_ledger::construct::{partition_transcripts, ContractCallPrototype, PreTranscript};
-use midnight_ledger::structure::{
+use moonproof_ledger::base_crypto::fab::AlignedValue;
+use moonproof_ledger::signatures::Signature;
+use moonproof_ledger::base_crypto::time::Timestamp;
+use moonproof_ledger::coin_structure::contract::ContractAddress;
+use moonproof_ledger::ledger::construct::{partition_transcripts, ContractCallPrototype, PreTranscript};
+use moonproof_ledger::ledger::structure::{
     ContractDeploy, Intent, MaintenanceUpdate, ProofPreimageMarker, INITIAL_PARAMETERS,
 };
-use midnight_onchain_runtime::communication_commitment;
-use midnight_onchain_runtime::context::QueryContext;
-use midnight_onchain_runtime::ops::Op;
-use midnight_onchain_runtime::result_mode::{ResultModeGather, ResultModeVerify};
-use midnight_onchain_runtime::state::{ContractOperation, ContractState};
-use midnight_onchain_runtime::transcript::Transcript;
-use midnight_storage::db::InMemoryDB;
-use midnight_transient_crypto::commitment::PedersenRandomness;
-use midnight_transient_crypto::curve::Fr;
+use moonproof_ledger::onchain_runtime::communication_commitment;
+use moonproof_ledger::onchain_runtime::context::QueryContext;
+use moonproof_ledger::onchain_runtime::ops::Op;
+use moonproof_ledger::onchain_runtime::result_mode::{ResultModeGather, ResultModeVerify};
+use moonproof_ledger::onchain_runtime::state::{ContractOperation, ContractState};
+use moonproof_ledger::onchain_runtime::transcript::Transcript;
+use moonproof_ledger::storage::db::InMemoryDB;
+use moonproof_ledger::transient_crypto::commitment::PedersenRandomness;
+use moonproof_ledger::transient_crypto::curve::Fr;
 use rand::{CryptoRng, Rng};
 
 use crate::error::{ContractRuntimeError, Result};
@@ -49,12 +49,12 @@ use crate::types::CircuitId;
 /// doesn't specify one. Matches TS `ttlOneHour()`.
 #[must_use]
 pub fn ttl_one_hour(current_time: Timestamp) -> Timestamp {
-    current_time + midnight_base_crypto::time::Duration::from_secs(60 * 60)
+    current_time + moonproof_ledger::base_crypto::time::Duration::from_secs(60 * 60)
 }
 
 /// Build the single-intent map the runtime hands to
 /// `Transaction::from_intents` / `Transaction::new`. Mirrors
-/// `midnight_ledger::test_utilities::test_intents` but lives in the
+/// `moonproof_ledger::ledger::test_utilities::test_intents` but lives in the
 /// non-test feature surface — `test-utilities` is a dev-only feature
 /// of `midnight-ledger`, so we replicate the helper here so library
 /// callers can build runtime txs without enabling the feature.
@@ -68,12 +68,12 @@ pub fn one_intent_at_segment_one<R: Rng + CryptoRng + ?Sized>(
     updates: Vec<MaintenanceUpdate<InMemoryDB>>,
     deploys: Vec<ContractDeploy<InMemoryDB>>,
     tblock: Timestamp,
-) -> midnight_storage::storage::HashMap<
+) -> moonproof_ledger::storage::storage::HashMap<
     u16,
     Intent<Signature, ProofPreimageMarker, PedersenRandomness, InMemoryDB>,
     InMemoryDB,
 > {
-    let intents = midnight_storage::storage::HashMap::<
+    let intents = moonproof_ledger::storage::storage::HashMap::<
         u16,
         Intent<Signature, ProofPreimageMarker, PedersenRandomness, InMemoryDB>,
         InMemoryDB,
@@ -127,7 +127,7 @@ pub fn required_operation(
     state: &ContractState<InMemoryDB>,
     circuit_id: &CircuitId,
 ) -> Result<ContractOperation> {
-    let key: midnight_onchain_runtime::state::EntryPointBuf = circuit_id.as_str().as_bytes().into();
+    let key: moonproof_ledger::onchain_runtime::state::EntryPointBuf = circuit_id.as_str().as_bytes().into();
     state
         .operations
         .get(&key)
@@ -165,7 +165,7 @@ pub struct ContractCallPrototypeInputs {
     pub popeq_read_results: Vec<AlignedValue>,
 }
 
-/// Build a [`midnight_ledger::construct::ContractCallPrototype`] from
+/// Build a [`moonproof_ledger::ledger::construct::ContractCallPrototype`] from
 /// inputs. Mirrors TS `new ContractCallPrototype(...)`. The prototype
 /// is then attached to an `Intent` via `Intent::add_call` in the
 /// caller.
@@ -177,11 +177,11 @@ pub struct ContractCallPrototypeInputs {
 /// TS `assertDefined(op, ...)` behaviour.
 pub fn build_contract_call_prototype(
     inputs: ContractCallPrototypeInputs,
-) -> Result<midnight_ledger::construct::ContractCallPrototype<InMemoryDB>> {
+) -> Result<moonproof_ledger::ledger::construct::ContractCallPrototype<InMemoryDB>> {
     let op = required_operation(&inputs.initial_contract_state, &inputs.circuit_id)?;
-    let entry_point: midnight_onchain_runtime::state::EntryPointBuf =
+    let entry_point: moonproof_ledger::onchain_runtime::state::EntryPointBuf =
         inputs.circuit_id.as_str().as_bytes().into();
-    let key_location = midnight_transient_crypto::proofs::KeyLocation(std::borrow::Cow::Owned(
+    let key_location = moonproof_ledger::transient_crypto::proofs::KeyLocation(std::borrow::Cow::Owned(
         inputs.circuit_id.as_str().to_owned(),
     ));
 
@@ -267,7 +267,7 @@ pub fn build_contract_call_prototype(
             message: "partition_transcripts returned an empty result vector".to_owned(),
         })?;
 
-    Ok(midnight_ledger::construct::ContractCallPrototype {
+    Ok(moonproof_ledger::ledger::construct::ContractCallPrototype {
         address: inputs.contract_address,
         entry_point,
         op,
@@ -284,10 +284,10 @@ pub fn build_contract_call_prototype(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use midnight_onchain_runtime::state::{
+    use moonproof_ledger::onchain_runtime::state::{
         ContractMaintenanceAuthority, EntryPointBuf, StateValue,
     };
-    use midnight_storage::storage::HashMap as StorageHashMap;
+    use moonproof_ledger::storage::storage::HashMap as StorageHashMap;
     use rand::rngs::StdRng;
     use rand::SeedableRng;
 
@@ -322,7 +322,7 @@ mod tests {
         let op_key: EntryPointBuf = circuit_id.as_bytes().into();
         ContractState::<InMemoryDB>::new(
             StateValue::Null,
-            StorageHashMap::new().insert(op_key, ContractOperation::new(None)),
+            StorageHashMap::new().insert(op_key, moonproof_ledger::contract_operation(None)),
             ContractMaintenanceAuthority::default(),
         )
     }
@@ -333,7 +333,7 @@ mod tests {
         let ttl = ttl_one_hour(base);
         assert_eq!(
             ttl,
-            base + midnight_base_crypto::time::Duration::from_secs(3600)
+            base + moonproof_ledger::base_crypto::time::Duration::from_secs(3600)
         );
     }
 
@@ -351,7 +351,7 @@ mod tests {
         // loss — the public call site uses the returned state as
         // `initialContractState` in the deploy result.
         let mut bytes = Vec::new();
-        midnight_serialize::tagged_serialize(&returned_state, &mut bytes).unwrap();
+        moonproof_ledger::serialize::tagged_serialize(&returned_state, &mut bytes).unwrap();
         assert!(!bytes.is_empty());
     }
 
@@ -385,9 +385,9 @@ mod tests {
     #[test]
     fn build_contract_call_prototype_populates_all_fields() {
         let state = dummy_contract_state_with_circuit("increment");
-        let address = ContractAddress(midnight_base_crypto::hash::HashOutput([0x33; 32]));
+        let address = ContractAddress(moonproof_ledger::base_crypto::hash::HashOutput([0x33; 32]));
         let mut rng = StdRng::seed_from_u64(1);
-        let rand: midnight_transient_crypto::curve::Fr = rng.r#gen();
+        let rand: moonproof_ledger::transient_crypto::curve::Fr = rng.r#gen();
         let inputs = ContractCallPrototypeInputs {
             contract_address: address,
             circuit_id: CircuitId::new("increment"),
@@ -411,9 +411,9 @@ mod tests {
     #[test]
     fn build_contract_call_prototype_rejects_excess_popeq_results() {
         let state = dummy_contract_state_with_circuit("increment");
-        let address = ContractAddress(midnight_base_crypto::hash::HashOutput([0x33; 32]));
+        let address = ContractAddress(moonproof_ledger::base_crypto::hash::HashOutput([0x33; 32]));
         let mut rng = StdRng::seed_from_u64(1);
-        let rand: midnight_transient_crypto::curve::Fr = rng.r#gen();
+        let rand: moonproof_ledger::transient_crypto::curve::Fr = rng.r#gen();
         let inputs = ContractCallPrototypeInputs {
             contract_address: address,
             circuit_id: CircuitId::new("increment"),
@@ -437,11 +437,11 @@ mod tests {
     /// `unreachable!` panic the previous implementation produced.
     #[test]
     fn build_contract_call_prototype_rejects_missing_popeq_result() {
-        use midnight_onchain_runtime::ops::Op;
+        use moonproof_ledger::onchain_runtime::ops::Op;
         let state = dummy_contract_state_with_circuit("increment");
-        let address = ContractAddress(midnight_base_crypto::hash::HashOutput([0x33; 32]));
+        let address = ContractAddress(moonproof_ledger::base_crypto::hash::HashOutput([0x33; 32]));
         let mut rng = StdRng::seed_from_u64(1);
-        let rand: midnight_transient_crypto::curve::Fr = rng.r#gen();
+        let rand: moonproof_ledger::transient_crypto::curve::Fr = rng.r#gen();
         // Synthesize a single `Op::Popeq` op without a paired read.
         let popeq: Op<ResultModeGather, InMemoryDB> = Op::Popeq {
             cached: false,

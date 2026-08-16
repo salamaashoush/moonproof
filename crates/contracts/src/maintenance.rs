@@ -30,16 +30,16 @@
 
 use std::collections::HashMap as StdHashMap;
 
-use midnight_base_crypto::signatures::{Signature, SigningKey};
-use midnight_base_crypto::time::Timestamp;
-use midnight_coin_structure::contract::ContractAddress;
-use midnight_ledger::structure::{
+use moonproof_ledger::signatures::{Signature, SigningKey};
+use moonproof_ledger::base_crypto::time::Timestamp;
+use moonproof_ledger::coin_structure::contract::ContractAddress;
+use moonproof_ledger::ledger::structure::{
     MaintenanceUpdate, ProofPreimageMarker, SignaturesValue, SingleUpdate, Transaction,
 };
-use midnight_onchain_runtime::state::ContractState;
-use midnight_storage::db::InMemoryDB;
-use midnight_storage::storage::{Array as StorageArray, HashMap as StorageHashMap};
-use midnight_transient_crypto::commitment::PedersenRandomness;
+use moonproof_ledger::onchain_runtime::state::ContractState;
+use moonproof_ledger::storage::db::InMemoryDB;
+use moonproof_ledger::storage::storage::{Array as StorageArray, HashMap as StorageHashMap};
+use moonproof_ledger::transient_crypto::commitment::PedersenRandomness;
 use rand::{CryptoRng, Rng};
 
 use crate::error::{ContractRuntimeError, Result};
@@ -101,13 +101,11 @@ where
     // (2) Sign: locate the caller's key in the committee, sign
     // `data_to_sign()`, insert a SignaturesValue at the matching
     // index.
-    let caller_vk = signing_key.verifying_key();
-    let caller_index = on_chain_state
-        .maintenance_authority
-        .committee
-        .iter()
-        .position(|vk| vk == &caller_vk)
-        .ok_or_else(|| ContractRuntimeError::Provider {
+    let caller_index = moonproof_ledger::signatures::committee_position(
+        &on_chain_state.maintenance_authority.committee,
+        signing_key,
+    )
+    .ok_or_else(|| ContractRuntimeError::Provider {
             provider: "maintenance",
             message: format!(
                 "caller's verifying key is not in the on-chain committee for contract {}",
@@ -159,11 +157,11 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
-    use midnight_base_crypto::hash::HashOutput;
-    use midnight_onchain_runtime::state::{
-        ContractMaintenanceAuthority, ContractOperation, EntryPointBuf, StateValue,
+    use moonproof_ledger::base_crypto::hash::HashOutput;
+    use moonproof_ledger::onchain_runtime::state::{
+        ContractMaintenanceAuthority, EntryPointBuf, StateValue,
     };
-    use midnight_storage::storage::HashMap as StorageHashMap;
+    use moonproof_ledger::storage::storage::HashMap as StorageHashMap;
     use rand::rngs::StdRng;
     use rand::SeedableRng;
 
@@ -172,13 +170,13 @@ mod tests {
     }
 
     fn contract_state_with_committee(
-        committee: Vec<midnight_base_crypto::signatures::VerifyingKey>,
+        committee: Vec<moonproof_ledger::signatures::MaintenanceVerifyingKey>,
         counter: u32,
     ) -> ContractState<InMemoryDB> {
         let op_key: EntryPointBuf = b"stub"[..].into();
         ContractState::<InMemoryDB>::new(
             StateValue::Null,
-            StorageHashMap::new().insert(op_key, ContractOperation::new(None)),
+            StorageHashMap::new().insert(op_key, moonproof_ledger::contract_operation(None)),
             ContractMaintenanceAuthority {
                 committee,
                 threshold: 1,
@@ -189,12 +187,12 @@ mod tests {
 
     #[test]
     fn build_unproven_maintenance_tx_signs_at_committee_index() {
-        let signing_key = SigningKey::from_bytes(&[0x42u8; 32]).unwrap();
-        let vk = signing_key.verifying_key();
+        let signing_key = moonproof_ledger::signatures::schnorr_signing_key(&[0x42u8; 32]).unwrap();
+        let vk = moonproof_ledger::signatures::maintenance_verifying_key(&signing_key);
         let state = contract_state_with_committee(vec![vk], 0);
         let updates = vec![SingleUpdate::VerifierKeyRemove(
             b"increment"[..].into(),
-            midnight_ledger::structure::ContractOperationVersion::V3,
+            moonproof_ledger::ledger::structure::ContractOperationVersion::V3,
         )];
         let mut rng = StdRng::seed_from_u64(0xBEEF);
         let unproven = build_unproven_maintenance_tx(
@@ -216,12 +214,15 @@ mod tests {
     #[test]
     fn build_unproven_maintenance_tx_rejects_non_committee_signer() {
         // Authority committee does NOT contain the caller's key.
-        let signing_key = SigningKey::from_bytes(&[0x55u8; 32]).unwrap();
-        let other = SigningKey::from_bytes(&[0x66u8; 32]).unwrap();
-        let state = contract_state_with_committee(vec![other.verifying_key()], 0);
+        let signing_key = moonproof_ledger::signatures::schnorr_signing_key(&[0x55u8; 32]).unwrap();
+        let other = moonproof_ledger::signatures::schnorr_signing_key(&[0x66u8; 32]).unwrap();
+        let state = contract_state_with_committee(
+            vec![moonproof_ledger::signatures::maintenance_verifying_key(&other)],
+            0,
+        );
         let updates = vec![SingleUpdate::VerifierKeyRemove(
             b"increment"[..].into(),
-            midnight_ledger::structure::ContractOperationVersion::V3,
+            moonproof_ledger::ledger::structure::ContractOperationVersion::V3,
         )];
         let mut rng = StdRng::seed_from_u64(1);
         let err = build_unproven_maintenance_tx(
@@ -246,11 +247,16 @@ mod tests {
 
     #[test]
     fn build_unproven_maintenance_tx_with_replace_authority_update() {
-        let signing_key = SigningKey::from_bytes(&[0x01u8; 32]).unwrap();
-        let new_signing_key = SigningKey::from_bytes(&[0x02u8; 32]).unwrap();
-        let state = contract_state_with_committee(vec![signing_key.verifying_key()], 0);
+        let signing_key = moonproof_ledger::signatures::schnorr_signing_key(&[0x01u8; 32]).unwrap();
+        let new_signing_key = moonproof_ledger::signatures::schnorr_signing_key(&[0x02u8; 32]).unwrap();
+        let state = contract_state_with_committee(
+            vec![moonproof_ledger::signatures::maintenance_verifying_key(&signing_key)],
+            0,
+        );
         let replacement = ContractMaintenanceAuthority {
-            committee: vec![new_signing_key.verifying_key()],
+            committee: vec![moonproof_ledger::signatures::maintenance_verifying_key(
+                &new_signing_key,
+            )],
             threshold: 1,
             // Per ledger's well_formed: new committee counter must be
             // update.counter + 1. Our update inherits on-chain counter

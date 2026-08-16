@@ -13,7 +13,7 @@ use std::sync::Arc;
 use std::time::Duration as StdDuration;
 
 use futures::StreamExt;
-use midnight_base_crypto::time::{Duration, Timestamp};
+use moonproof_ledger::base_crypto::time::{Duration, Timestamp};
 use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
 use moonproof_runtime_ir::RuntimeValue as Value;
@@ -267,7 +267,7 @@ async fn sync_driver_observes_state_advance() {
 
 fn serialize_state(state: &ContractRuntimeState) -> Vec<u8> {
     let mut bytes = Vec::new();
-    midnight_serialize::tagged_serialize(state.current_state(), &mut bytes)
+    moonproof_ledger::serialize::tagged_serialize(state.current_state(), &mut bytes)
         .expect("serialize ContractState");
     bytes
 }

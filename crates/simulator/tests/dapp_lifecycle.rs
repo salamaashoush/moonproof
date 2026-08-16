@@ -24,12 +24,12 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use midnight_base_crypto::signatures::{Signature, SigningKey};
-use midnight_base_crypto::time::Timestamp;
-use midnight_ledger::structure::{ProofPreimageMarker, Transaction};
-use midnight_ledger::test_utilities::test_intents;
-use midnight_storage::db::InMemoryDB;
-use midnight_transient_crypto::commitment::PedersenRandomness;
+use moonproof_ledger::signatures::{Signature, SigningKey};
+use moonproof_ledger::base_crypto::time::Timestamp;
+use moonproof_ledger::ledger::structure::{ProofPreimageMarker, Transaction};
+use moonproof_ledger::ledger::test_utilities::test_intents;
+use moonproof_ledger::storage::db::InMemoryDB;
+use moonproof_ledger::transient_crypto::commitment::PedersenRandomness;
 use rand::rngs::StdRng;
 use rand::SeedableRng;
 use moonproof_runtime_ir::RuntimeValue as Value;
@@ -59,7 +59,7 @@ fn fixture_keys_root(name: &str) -> PathBuf {
 }
 
 fn deployer_signing_key() -> SigningKey {
-    SigningKey::from_bytes(&[0x42u8; 32]).expect("32 bytes parse into a SigningKey")
+    moonproof_ledger::signatures::schnorr_signing_key(&[0x42u8; 32]).expect("32 bytes parse into a SigningKey")
 }
 
 fn deploy_constructor_ctx() -> ConstructorContext {

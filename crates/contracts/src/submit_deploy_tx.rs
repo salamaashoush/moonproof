@@ -114,8 +114,8 @@ mod tests {
     use super::*;
     use crate::test_helpers::counter_ir_executable;
     use crate::types::{PrivateStateId, TxStatus};
-    use midnight_base_crypto::signatures::SigningKey;
-    use midnight_base_crypto::time::Timestamp;
+    use moonproof_ledger::signatures::SigningKey;
+    use moonproof_ledger::base_crypto::time::Timestamp;
     use moonproof_runtime_ir::RuntimeValue as Value;
     use rand::SeedableRng;
     use std::sync::atomic::{AtomicUsize, Ordering};
@@ -129,14 +129,14 @@ mod tests {
     struct RecordingPrivateState {
         set_contract_address_calls: AtomicUsize,
         set_calls: Mutex<Vec<(PrivateStateId, Vec<u8>)>>,
-        set_signing_key_calls: Mutex<Vec<midnight_coin_structure::contract::ContractAddress>>,
+        set_signing_key_calls: Mutex<Vec<moonproof_ledger::coin_structure::contract::ContractAddress>>,
     }
 
     #[async_trait::async_trait]
     impl crate::providers::PrivateStateProvider for RecordingPrivateState {
         async fn set_contract_address(
             &self,
-            _address: &midnight_coin_structure::contract::ContractAddress,
+            _address: &moonproof_ledger::coin_structure::contract::ContractAddress,
         ) -> Result<()> {
             self.set_contract_address_calls
                 .fetch_add(1, Ordering::Relaxed);
@@ -160,7 +160,7 @@ mod tests {
         }
         async fn set_signing_key(
             &self,
-            address: &midnight_coin_structure::contract::ContractAddress,
+            address: &moonproof_ledger::coin_structure::contract::ContractAddress,
             _signing_key: SigningKey,
         ) -> Result<()> {
             self.set_signing_key_calls.lock().unwrap().push(*address);
@@ -168,13 +168,13 @@ mod tests {
         }
         async fn get_signing_key(
             &self,
-            _: &midnight_coin_structure::contract::ContractAddress,
+            _: &moonproof_ledger::coin_structure::contract::ContractAddress,
         ) -> Result<Option<SigningKey>> {
             Ok(None)
         }
         async fn remove_signing_key(
             &self,
-            _: &midnight_coin_structure::contract::ContractAddress,
+            _: &moonproof_ledger::coin_structure::contract::ContractAddress,
         ) -> Result<()> {
             Ok(())
         }
@@ -235,7 +235,7 @@ mod tests {
         DeployOptions {
             constructor_args: Value::Null,
             initial_private_state: Value::Null,
-            signing_key: Some(SigningKey::from_bytes(&[0x55u8; 32]).unwrap()),
+            signing_key: Some(moonproof_ledger::signatures::schnorr_signing_key(&[0x55u8; 32]).unwrap()),
             additional_coin_enc_public_key_mappings: None,
             current_time: Timestamp::from_secs(0),
             network_id: "local-test".to_owned(),

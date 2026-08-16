@@ -23,9 +23,9 @@ use std::pin::Pin;
 use async_trait::async_trait;
 use futures::stream::Stream;
 
-use midnight_coin_structure::contract::ContractAddress;
-use midnight_onchain_runtime::state::ContractState;
-use midnight_storage::db::InMemoryDB;
+use moonproof_ledger::coin_structure::contract::ContractAddress;
+use moonproof_ledger::onchain_runtime::state::ContractState;
+use moonproof_ledger::storage::db::InMemoryDB;
 
 use crate::error::Result;
 use crate::types::{

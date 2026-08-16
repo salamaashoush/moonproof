@@ -17,11 +17,11 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use midnight_base_crypto::time::Timestamp;
-use midnight_ledger::structure::{LedgerState, Transaction};
-use midnight_ledger::test_utilities::test_intents;
-use midnight_ledger::verify::WellFormedStrictness;
-use midnight_storage::db::InMemoryDB;
+use moonproof_ledger::base_crypto::time::Timestamp;
+use moonproof_ledger::ledger::structure::{LedgerState, Transaction};
+use moonproof_ledger::ledger::test_utilities::test_intents;
+use moonproof_ledger::ledger::verify::WellFormedStrictness;
+use moonproof_ledger::storage::db::InMemoryDB;
 use rand::rngs::StdRng;
 use rand::SeedableRng;
 use moonproof_runtime_ir::RuntimeValue as Value;
@@ -48,8 +48,8 @@ fn fixture_keys_root(name: &str) -> PathBuf {
     p
 }
 
-fn dummy_signing_key() -> midnight_base_crypto::signatures::SigningKey {
-    midnight_base_crypto::signatures::SigningKey::from_bytes(&[0x11u8; 32])
+fn dummy_signing_key() -> moonproof_ledger::signatures::SigningKey {
+    moonproof_ledger::signatures::schnorr_signing_key(&[0x11u8; 32])
         .expect("32 bytes parse into a SigningKey")
 }
 
@@ -76,9 +76,9 @@ async fn deploy_passes<W: Witnesses + 'static>(
         .expect("build_contract_deploy must succeed");
     let block_time = Timestamp::from_secs(0);
     let tx: Transaction<
-        midnight_base_crypto::signatures::Signature,
-        midnight_ledger::structure::ProofPreimageMarker,
-        midnight_transient_crypto::commitment::PedersenRandomness,
+        moonproof_ledger::signatures::Signature,
+        moonproof_ledger::ledger::structure::ProofPreimageMarker,
+        moonproof_ledger::transient_crypto::commitment::PedersenRandomness,
         InMemoryDB,
     > = Transaction::from_intents(
         "local-test",

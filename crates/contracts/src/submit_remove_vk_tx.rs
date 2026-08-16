@@ -9,8 +9,8 @@
 //! non-existent circuit is a programmer error, caught locally for a
 //! cleaner diagnostic).
 
-use midnight_coin_structure::contract::ContractAddress;
-use midnight_ledger::structure::{ContractOperationVersion, SingleUpdate};
+use moonproof_ledger::coin_structure::contract::ContractAddress;
+use moonproof_ledger::ledger::structure::{ContractOperationVersion, SingleUpdate};
 use rand::{CryptoRng, Rng};
 
 use crate::error::{ContractRuntimeError, ContractsError, Result};
@@ -24,7 +24,7 @@ use crate::types::{CircuitId, FinalizedTxData};
 pub struct SubmitRemoveVerifierKeyTxOptions {
     pub contract_address: ContractAddress,
     pub circuit_id: CircuitId,
-    pub current_time: midnight_base_crypto::time::Timestamp,
+    pub current_time: moonproof_ledger::base_crypto::time::Timestamp,
     pub network_id: String,
     pub fee_balancing: Option<FeeBalancingConfig>,
 }
@@ -51,7 +51,7 @@ where
             ))
         })?;
 
-    let entry: midnight_onchain_runtime::state::EntryPointBuf =
+    let entry: moonproof_ledger::onchain_runtime::state::EntryPointBuf =
         options.circuit_id.as_str().as_bytes().into();
     if on_chain_state.operations.get(&entry).is_none() {
         return Err(ContractRuntimeError::Provider {
@@ -112,15 +112,14 @@ mod tests {
     use super::*;
     use crate::test_helpers::{contract_state_with_committee, dummy_address, scripted_providers};
     use crate::types::TxStatus;
-    use midnight_base_crypto::signatures::SigningKey;
-    use midnight_base_crypto::time::Timestamp;
+    use moonproof_ledger::base_crypto::time::Timestamp;
     use rand::rngs::StdRng;
     use rand::SeedableRng;
 
     /// ports: submit-remove-vk-tx.test.ts::should successfully submit remove verifier key transaction
     #[tokio::test]
     async fn happy_path_returns_finalized_tx_data() {
-        let sk = SigningKey::from_bytes(&[0x44u8; 32]).unwrap();
+        let sk = moonproof_ledger::signatures::schnorr_signing_key(&[0x44u8; 32]).unwrap();
         // The circuit MUST be present on-chain — removal targets an
         // existing op.
         let state = contract_state_with_committee(&sk, "increment", /*circuit_present*/ true);
@@ -146,7 +145,7 @@ mod tests {
     /// ports: submit-remove-vk-tx.test.ts::should throw RemoveVerifierKeyTxFailedError when transaction fails
     #[tokio::test]
     async fn submit_failure_returns_remove_verifier_key_tx_failed() {
-        let sk = SigningKey::from_bytes(&[0x44u8; 32]).unwrap();
+        let sk = moonproof_ledger::signatures::schnorr_signing_key(&[0x44u8; 32]).unwrap();
         let state = contract_state_with_committee(&sk, "increment", /*circuit_present*/ true);
         let (providers, _) = scripted_providers(Some(sk), Some(state), TxStatus::FailEntirely);
         let mut rng = StdRng::seed_from_u64(0x200);
@@ -175,7 +174,7 @@ mod tests {
     /// diagnostics than letting the ledger reject the apply step.
     #[tokio::test]
     async fn pre_condition_missing_circuit_rejects_before_submission() {
-        let sk = SigningKey::from_bytes(&[0x44u8; 32]).unwrap();
+        let sk = moonproof_ledger::signatures::schnorr_signing_key(&[0x44u8; 32]).unwrap();
         let state = contract_state_with_committee(&sk, "increment", /*circuit_present*/ false);
         let (providers, _) = scripted_providers(Some(sk), Some(state), TxStatus::SucceedEntirely);
         let mut rng = StdRng::seed_from_u64(0x200);
@@ -199,7 +198,7 @@ mod tests {
     /// Pre-condition: missing local signing key.
     #[tokio::test]
     async fn pre_condition_missing_signing_key_returns_provider_error() {
-        let sk = SigningKey::from_bytes(&[0x44u8; 32]).unwrap();
+        let sk = moonproof_ledger::signatures::schnorr_signing_key(&[0x44u8; 32]).unwrap();
         let state = contract_state_with_committee(&sk, "increment", /*circuit_present*/ true);
         let (providers, _) = scripted_providers(None, Some(state), TxStatus::SucceedEntirely);
         let mut rng = StdRng::seed_from_u64(0x200);

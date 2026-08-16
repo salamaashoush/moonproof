@@ -163,10 +163,10 @@ mod tests {
         UnshieldedBalances,
     };
     use async_trait::async_trait;
-    use midnight_base_crypto::signatures::SigningKey;
-    use midnight_coin_structure::contract::ContractAddress;
-    use midnight_onchain_runtime::state::ContractState;
-    use midnight_storage::db::InMemoryDB;
+    use moonproof_ledger::signatures::SigningKey;
+    use moonproof_ledger::coin_structure::contract::ContractAddress;
+    use moonproof_ledger::onchain_runtime::state::ContractState;
+    use moonproof_ledger::storage::db::InMemoryDB;
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::Arc;
 
@@ -440,13 +440,13 @@ mod tests {
     // ---------------------------------------------------------------
 
     fn empty_unproven_tx() -> crate::tx_phase::UnprovenTx {
-        use midnight_ledger::structure::Transaction;
+        use moonproof_ledger::ledger::structure::Transaction;
         let tx: Transaction<
-            midnight_base_crypto::signatures::Signature,
-            midnight_ledger::structure::ProofPreimageMarker,
-            midnight_transient_crypto::commitment::PedersenRandomness,
+            moonproof_ledger::signatures::Signature,
+            moonproof_ledger::ledger::structure::ProofPreimageMarker,
+            moonproof_ledger::transient_crypto::commitment::PedersenRandomness,
             InMemoryDB,
-        > = Transaction::from_intents("local-test", midnight_storage::storage::HashMap::new());
+        > = Transaction::from_intents("local-test", moonproof_ledger::storage::storage::HashMap::new());
         crate::tx_phase::UnprovenTx::new(tx)
     }
 

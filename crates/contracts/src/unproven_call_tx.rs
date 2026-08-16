@@ -3,7 +3,7 @@
 //!
 //! Runs a circuit via [`ContractExecutable::execute_circuit`], builds
 //! a [`ContractCallPrototype`], wraps it in a
-//! [`Transaction`](midnight_ledger::structure::Transaction), and
+//! [`Transaction`](moonproof_ledger::ledger::structure::Transaction), and
 //! returns everything the submit pipeline needs as a single
 //! [`UnsubmittedCallTxData`] bundle.
 //!
@@ -19,10 +19,10 @@
 
 use std::collections::HashMap;
 
-use midnight_base_crypto::time::Timestamp;
-use midnight_ledger::structure::Transaction;
-use midnight_onchain_runtime::state::ContractState;
-use midnight_storage::db::InMemoryDB;
+use moonproof_ledger::base_crypto::time::Timestamp;
+use moonproof_ledger::ledger::structure::Transaction;
+use moonproof_ledger::onchain_runtime::state::ContractState;
+use moonproof_ledger::storage::db::InMemoryDB;
 use rand::{CryptoRng, Rng};
 
 use crate::error::{ContractRuntimeError, ContractsError, Result};
@@ -56,7 +56,7 @@ use crate::utils::zswap_utils::{
 /// from the bound dispatcher).
 pub struct BuildCallOptions {
     /// Contract address the call targets.
-    pub contract_address: midnight_coin_structure::contract::ContractAddress,
+    pub contract_address: moonproof_ledger::coin_structure::contract::ContractAddress,
     /// Circuit id to invoke.
     pub circuit_id: CircuitId,
     /// Circuit arguments matching the IR's argument signature.
@@ -113,8 +113,8 @@ pub struct BuildCallOptions {
 impl Default for BuildCallOptions {
     fn default() -> Self {
         Self {
-            contract_address: midnight_coin_structure::contract::ContractAddress(
-                midnight_base_crypto::hash::HashOutput([0u8; 32]),
+            contract_address: moonproof_ledger::coin_structure::contract::ContractAddress(
+                moonproof_ledger::base_crypto::hash::HashOutput([0u8; 32]),
             ),
             circuit_id: CircuitId::default(),
             args: RuntimeValue::Null,
@@ -194,7 +194,7 @@ where
         contract_address: options.contract_address,
         contract_state: initial.contract_state,
         private_state: initial.initial_private_state,
-        ledger_parameters: midnight_ledger::structure::INITIAL_PARAMETERS.clone(),
+        ledger_parameters: moonproof_ledger::ledger::structure::INITIAL_PARAMETERS.clone(),
         coin_public_key,
         tblock: options.current_time,
     };
@@ -267,13 +267,13 @@ where
     // detects the match and routes through the transient path
     // before consulting the context. So passing the context
     // unconditionally would also work, just slightly wastefully.
-    let zswap_chain_state_for_inputs: Option<midnight_zswap::ledger::State<InMemoryDB>> =
+    let zswap_chain_state_for_inputs: Option<moonproof_ledger::zswap::ledger::State<InMemoryDB>> =
         if !exec.next_zswap_local_state.inputs.is_empty()
             && !initial.zswap_chain_state_bytes.is_empty()
         {
             let mut cursor = initial.zswap_chain_state_bytes.as_slice();
             Some(
-                midnight_serialize::tagged_deserialize(&mut cursor).map_err(|e| {
+                moonproof_ledger::serialize::tagged_deserialize(&mut cursor).map_err(|e| {
                     ContractRuntimeError::Deserialize {
                         context: "unproven_call_tx::tagged_deserialize(ZswapChainState)",
                         source: e,
@@ -307,15 +307,15 @@ where
     // balanceTransaction` and `midnight-ledger/ledger/src/test_utilities
     // .rs::balance_tx`.
     let tx: Transaction<
-        midnight_base_crypto::signatures::Signature,
-        midnight_ledger::structure::ProofPreimageMarker,
-        midnight_transient_crypto::commitment::PedersenRandomness,
+        moonproof_ledger::signatures::Signature,
+        moonproof_ledger::ledger::structure::ProofPreimageMarker,
+        moonproof_ledger::transient_crypto::commitment::PedersenRandomness,
         InMemoryDB,
     > = Transaction::new(
         network_id.clone(),
         intents,
         offer,
-        midnight_storage::storage::HashMap::new(),
+        moonproof_ledger::storage::storage::HashMap::new(),
     );
 
     // Optional dust-fee balancing — see docstring on
@@ -479,7 +479,7 @@ mod tests {
 
     async fn counter_executable_and_state() -> (
         IrExecutable<NoWitnesses>,
-        midnight_onchain_runtime::state::ContractState<InMemoryDB>,
+        moonproof_ledger::onchain_runtime::state::ContractState<InMemoryDB>,
     ) {
         let executable = counter_ir_executable().await;
         let ctor = moonproof_runtime::executable::ConstructorContext {
@@ -488,7 +488,7 @@ mod tests {
                 CoinPublicKey([0u8; 32]),
             ),
             coin_public_key: CoinPublicKey([0u8; 32]),
-            signing_key: midnight_base_crypto::signatures::SigningKey::from_bytes(&[0x11u8; 32])
+            signing_key: moonproof_ledger::signatures::schnorr_signing_key(&[0x11u8; 32])
                 .unwrap(),
         };
         let init = executable
@@ -498,8 +498,8 @@ mod tests {
         (executable, init.initial_contract_state)
     }
 
-    fn dummy_address() -> midnight_coin_structure::contract::ContractAddress {
-        midnight_coin_structure::contract::ContractAddress(midnight_base_crypto::hash::HashOutput(
+    fn dummy_address() -> moonproof_ledger::coin_structure::contract::ContractAddress {
+        moonproof_ledger::coin_structure::contract::ContractAddress(moonproof_ledger::base_crypto::hash::HashOutput(
             [0x33u8; 32],
         ))
     }
@@ -536,7 +536,7 @@ mod tests {
         assert!(!bytes.is_empty());
         assert!(data.tx.new_coins.is_empty());
         let mut next_bytes = Vec::new();
-        midnight_serialize::tagged_serialize(
+        moonproof_ledger::serialize::tagged_serialize(
             &data.result.public.next_contract_state,
             &mut next_bytes,
         )
@@ -604,11 +604,11 @@ mod tests {
 
         let bytes = data.tx.unproven_tx.to_tagged_bytes().unwrap();
         let _tx: Transaction<
-            midnight_base_crypto::signatures::Signature,
-            midnight_ledger::structure::ProofPreimageMarker,
-            midnight_transient_crypto::commitment::PedersenRandomness,
+            moonproof_ledger::signatures::Signature,
+            moonproof_ledger::ledger::structure::ProofPreimageMarker,
+            moonproof_ledger::transient_crypto::commitment::PedersenRandomness,
             InMemoryDB,
-        > = midnight_serialize::tagged_deserialize(&mut bytes.as_slice())
+        > = moonproof_ledger::serialize::tagged_deserialize(&mut bytes.as_slice())
             .expect("unproven call tx bytes must tagged_deserialize");
     }
 }

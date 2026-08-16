@@ -8,9 +8,9 @@
 #[cfg(test)]
 use std::sync::Arc;
 
-use midnight_coin_structure::contract::ContractAddress;
-use midnight_onchain_runtime::state::ContractState;
-use midnight_storage::db::InMemoryDB;
+use moonproof_ledger::coin_structure::contract::ContractAddress;
+use moonproof_ledger::onchain_runtime::state::ContractState;
+use moonproof_ledger::storage::db::InMemoryDB;
 
 use crate::error::{ContractRuntimeError, Result};
 use crate::providers::{HasPublicData, PrivateStateProvider, PublicDataProvider};
@@ -150,12 +150,12 @@ mod tests {
         UnshieldedBalances,
     };
     use async_trait::async_trait;
-    use midnight_base_crypto::hash::HashOutput;
-    use midnight_base_crypto::signatures::SigningKey;
-    use midnight_onchain_runtime::state::{
+    use moonproof_ledger::base_crypto::hash::HashOutput;
+    use moonproof_ledger::signatures::SigningKey;
+    use moonproof_ledger::onchain_runtime::state::{
         ContractMaintenanceAuthority, ContractState, StateValue,
     };
-    use midnight_storage::storage::HashMap as StorageHashMap;
+    use moonproof_ledger::storage::storage::HashMap as StorageHashMap;
 
     fn dummy_contract_state() -> ContractState<InMemoryDB> {
         ContractState::<InMemoryDB>::new(

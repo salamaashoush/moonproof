@@ -39,13 +39,12 @@
 
 use std::sync::Arc;
 
-use midnight_base_crypto::hash::HashOutput;
-use midnight_base_crypto::signatures::SigningKey;
-use midnight_base_crypto::time::Timestamp;
-use midnight_coin_structure::contract::ContractAddress;
-use midnight_ledger::structure::INITIAL_PARAMETERS;
-use midnight_onchain_runtime::state::ContractState;
-use midnight_storage::db::InMemoryDB;
+use moonproof_ledger::base_crypto::hash::HashOutput;
+use moonproof_ledger::base_crypto::time::Timestamp;
+use moonproof_ledger::coin_structure::contract::ContractAddress;
+use moonproof_ledger::ledger::structure::INITIAL_PARAMETERS;
+use moonproof_ledger::onchain_runtime::state::ContractState;
+use moonproof_ledger::storage::db::InMemoryDB;
 use moonproof_runtime_ir::RuntimeValue as Value;
 
 use moonproof_runtime::executable::{
@@ -94,7 +93,7 @@ impl<W: Witnesses + 'static> CircuitSimulator<W> {
         ctor_args: Value,
     ) -> Result<Self> {
         let coin_public_key = CoinPublicKey([0u8; 32]);
-        let signing_key = SigningKey::from_bytes(&[0x42u8; 32])
+        let signing_key = moonproof_ledger::signatures::schnorr_signing_key(&[0x42u8; 32])
             .map_err(|e| SimulatorError::Genesis(format!("signing key: {e:?}")))?;
         let init = executable
             .initialize(

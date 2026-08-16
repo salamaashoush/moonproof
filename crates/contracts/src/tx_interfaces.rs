@@ -17,9 +17,9 @@
 
 use std::sync::Arc;
 
-use midnight_base_crypto::signatures::SigningKey;
-use midnight_base_crypto::time::Timestamp;
-use midnight_coin_structure::contract::ContractAddress;
+use moonproof_ledger::signatures::SigningKey;
+use moonproof_ledger::base_crypto::time::Timestamp;
+use moonproof_ledger::coin_structure::contract::ContractAddress;
 use rand::{CryptoRng, Rng};
 
 use crate::error::Result;
@@ -586,7 +586,7 @@ impl ContractMaintenanceTx {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use midnight_base_crypto::hash::HashOutput;
+    use moonproof_ledger::base_crypto::hash::HashOutput;
 
     fn dummy_address() -> ContractAddress {
         ContractAddress(HashOutput([0x11u8; 32]))
@@ -745,8 +745,8 @@ mod tests {
                 _at: Option<crate::types::ContractStateQueryAt>,
             ) -> crate::Result<
                 Option<
-                    midnight_onchain_runtime::state::ContractState<
-                        midnight_storage::db::InMemoryDB,
+                    moonproof_ledger::onchain_runtime::state::ContractState<
+                        moonproof_ledger::storage::db::InMemoryDB,
                     >,
                 >,
             > {
@@ -765,8 +765,8 @@ mod tests {
                 _address: &ContractAddress,
             ) -> crate::Result<
                 Option<
-                    midnight_onchain_runtime::state::ContractState<
-                        midnight_storage::db::InMemoryDB,
+                    moonproof_ledger::onchain_runtime::state::ContractState<
+                        moonproof_ledger::storage::db::InMemoryDB,
                     >,
                 >,
             > {
@@ -795,7 +795,7 @@ mod tests {
                 &self,
                 _address: &ContractAddress,
             ) -> crate::Result<
-                midnight_onchain_runtime::state::ContractState<midnight_storage::db::InMemoryDB>,
+                moonproof_ledger::onchain_runtime::state::ContractState<moonproof_ledger::storage::db::InMemoryDB>,
             > {
                 dummy_call!()
             }
@@ -811,8 +811,8 @@ mod tests {
                 _start: crate::types::ContractStateStreamStart,
             ) -> crate::Result<
                 crate::providers::public_data::PublicDataStream<
-                    midnight_onchain_runtime::state::ContractState<
-                        midnight_storage::db::InMemoryDB,
+                    moonproof_ledger::onchain_runtime::state::ContractState<
+                        moonproof_ledger::storage::db::InMemoryDB,
                     >,
                 >,
             > {

@@ -21,10 +21,10 @@
 //! `submitReplaceAuthorityTx`'s post-success call into
 //! `privateStateProvider.setSigningKey`.
 
-use midnight_base_crypto::signatures::SigningKey;
-use midnight_coin_structure::contract::ContractAddress;
-use midnight_ledger::structure::SingleUpdate;
-use midnight_onchain_runtime::state::ContractMaintenanceAuthority;
+use moonproof_ledger::signatures::SigningKey;
+use moonproof_ledger::coin_structure::contract::ContractAddress;
+use moonproof_ledger::ledger::structure::SingleUpdate;
+use moonproof_ledger::onchain_runtime::state::ContractMaintenanceAuthority;
 use rand::{CryptoRng, Rng};
 
 use crate::error::{ContractRuntimeError, ContractsError, Result};
@@ -38,7 +38,7 @@ use crate::types::FinalizedTxData;
 pub struct SubmitReplaceAuthorityTxOptions {
     pub contract_address: ContractAddress,
     pub new_authority: SigningKey,
-    pub current_time: midnight_base_crypto::time::Timestamp,
+    pub current_time: moonproof_ledger::base_crypto::time::Timestamp,
     pub network_id: String,
     pub fee_balancing: Option<FeeBalancingConfig>,
 }
@@ -86,7 +86,9 @@ where
         .counter
         .saturating_add(1);
     let new_authority_state = ContractMaintenanceAuthority {
-        committee: vec![options.new_authority.verifying_key()],
+        committee: vec![moonproof_ledger::signatures::maintenance_verifying_key(
+            &options.new_authority,
+        )],
         threshold: 1,
         counter: next_counter,
     };
@@ -132,15 +134,15 @@ mod tests {
     use super::*;
     use crate::test_helpers::{contract_state_with_committee, dummy_address, scripted_providers};
     use crate::types::TxStatus;
-    use midnight_base_crypto::time::Timestamp;
+    use moonproof_ledger::base_crypto::time::Timestamp;
     use rand::rngs::StdRng;
     use rand::SeedableRng;
 
     /// ports: submit-replace-authority-tx.test.ts::should successfully submit replace authority transaction and update signing key
     #[tokio::test]
     async fn happy_path_rotates_local_signing_key_to_new_authority() {
-        let current = SigningKey::from_bytes(&[0x55u8; 32]).unwrap();
-        let new_auth = SigningKey::from_bytes(&[0x66u8; 32]).unwrap();
+        let current = moonproof_ledger::signatures::schnorr_signing_key(&[0x55u8; 32]).unwrap();
+        let new_auth = moonproof_ledger::signatures::schnorr_signing_key(&[0x66u8; 32]).unwrap();
         let state =
             contract_state_with_committee(&current, "increment", /*circuit_present*/ true);
         let (providers, ps) = scripted_providers(
@@ -179,8 +181,8 @@ mod tests {
     /// ports: submit-replace-authority-tx.test.ts::should throw ReplaceMaintenanceAuthorityTxFailedError when transaction fails
     #[tokio::test]
     async fn submit_failure_returns_replace_maintenance_authority_tx_failed() {
-        let current = SigningKey::from_bytes(&[0x55u8; 32]).unwrap();
-        let new_auth = SigningKey::from_bytes(&[0x66u8; 32]).unwrap();
+        let current = moonproof_ledger::signatures::schnorr_signing_key(&[0x55u8; 32]).unwrap();
+        let new_auth = moonproof_ledger::signatures::schnorr_signing_key(&[0x66u8; 32]).unwrap();
         let state =
             contract_state_with_committee(&current, "increment", /*circuit_present*/ true);
         let (providers, ps) =
@@ -215,8 +217,8 @@ mod tests {
     /// Pre-condition: missing on-chain state.
     #[tokio::test]
     async fn pre_condition_missing_on_chain_state_returns_not_found() {
-        let current = SigningKey::from_bytes(&[0x55u8; 32]).unwrap();
-        let new_auth = SigningKey::from_bytes(&[0x66u8; 32]).unwrap();
+        let current = moonproof_ledger::signatures::schnorr_signing_key(&[0x55u8; 32]).unwrap();
+        let new_auth = moonproof_ledger::signatures::schnorr_signing_key(&[0x66u8; 32]).unwrap();
         let (providers, _) = scripted_providers(Some(current), None, TxStatus::SucceedEntirely);
         let mut rng = StdRng::seed_from_u64(0x300);
         let err = submit_replace_authority_tx(
@@ -238,8 +240,8 @@ mod tests {
     /// Pre-condition: missing local signing key.
     #[tokio::test]
     async fn pre_condition_missing_signing_key_returns_provider_error() {
-        let sk = SigningKey::from_bytes(&[0x55u8; 32]).unwrap();
-        let new_auth = SigningKey::from_bytes(&[0x66u8; 32]).unwrap();
+        let sk = moonproof_ledger::signatures::schnorr_signing_key(&[0x55u8; 32]).unwrap();
+        let new_auth = moonproof_ledger::signatures::schnorr_signing_key(&[0x66u8; 32]).unwrap();
         let state = contract_state_with_committee(&sk, "increment", /*circuit_present*/ true);
         let (providers, _) = scripted_providers(None, Some(state), TxStatus::SucceedEntirely);
         let mut rng = StdRng::seed_from_u64(0x300);

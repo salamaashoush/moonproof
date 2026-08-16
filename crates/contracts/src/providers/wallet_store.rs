@@ -289,9 +289,9 @@ fn decrypt(cached: &CachedCipher, envelope: &str) -> Result<Vec<u8>, WalletError
 mod tests {
     use super::*;
     use crate::providers::disk_private_state::StaticPassword;
-    use midnight_base_crypto::time::Duration;
-    use midnight_ledger::dust::{DustParameters, DustSecretKey};
-    use midnight_zswap::keys::{SecretKeys as ZswapSecretKeys, Seed as ZswapSeed};
+    use moonproof_ledger::base_crypto::time::Duration;
+    use moonproof_ledger::ledger::dust::{DustParameters, DustSecretKey};
+    use moonproof_ledger::zswap::keys::{SecretKeys as ZswapSecretKeys, Seed as ZswapSeed};
     use moonproof_wallet::abstractions::NetworkId;
     use moonproof_wallet::dust::DustState;
     use moonproof_wallet::facade::FacadeState;

@@ -38,14 +38,13 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use midnight_base_crypto::signatures::SigningKey;
-use midnight_base_crypto::time::Timestamp;
-use midnight_ledger::structure::{ContractOperationVersionedVerifierKey, SingleUpdate};
-use midnight_onchain_runtime::state::{
+use moonproof_ledger::base_crypto::time::Timestamp;
+use moonproof_ledger::ledger::structure::SingleUpdate;
+use moonproof_ledger::onchain_runtime::state::{
     ContractMaintenanceAuthority, ContractState, EntryPointBuf, StateValue,
 };
-use midnight_storage::db::InMemoryDB;
-use midnight_storage::storage::HashMap as StorageHashMap;
+use moonproof_ledger::storage::db::InMemoryDB;
+use moonproof_ledger::storage::storage::HashMap as StorageHashMap;
 use rand::{CryptoRng, Rng};
 
 use moonproof_runtime::ir::witnesses::Witnesses;
@@ -408,20 +407,20 @@ fn measure_maintenance_overhead(
 ) -> Result<usize> {
     // A throwaway authority whose committee accepts the signature — the
     // transaction's serialized size is independent of which key signs.
-    let sizing_sk = SigningKey::from_bytes(&[0x01u8; 32])
+    let sizing_sk = moonproof_ledger::signatures::schnorr_signing_key(&[0x01u8; 32])
         .expect("32 bytes parse into a SigningKey");
     let sizing_state = ContractState::<InMemoryDB>::new(
         StateValue::Null,
         StorageHashMap::new(),
         ContractMaintenanceAuthority {
-            committee: vec![sizing_sk.verifying_key()],
+            committee: vec![moonproof_ledger::signatures::maintenance_verifying_key(&sizing_sk)],
             threshold: 1,
             counter: 0,
         },
     );
     let entry: EntryPointBuf = sample.id.as_str().as_bytes().into();
-    let ledger_vk: midnight_transient_crypto::proofs::VerifierKey =
-        midnight_serialize::tagged_deserialize(&mut sample.vk.as_bytes()).map_err(|e| {
+    let ledger_vk: moonproof_ledger::transient_crypto::proofs::VerifierKey =
+        moonproof_ledger::serialize::tagged_deserialize(&mut sample.vk.as_bytes()).map_err(|e| {
             ContractRuntimeError::Deserialize {
                 context: "measure_maintenance_overhead::tagged_deserialize(VerifierKey)",
                 source: e,
@@ -430,14 +429,14 @@ fn measure_maintenance_overhead(
     let unproven = build_unproven_maintenance_tx(
         rng,
         MaintenanceTxOptions {
-            contract_address: midnight_coin_structure::contract::ContractAddress(
-                midnight_base_crypto::hash::HashOutput([0u8; 32]),
+            contract_address: moonproof_ledger::coin_structure::contract::ContractAddress(
+                moonproof_ledger::base_crypto::hash::HashOutput([0u8; 32]),
             ),
             on_chain_state: &sizing_state,
             signing_key: &sizing_sk,
             updates: vec![SingleUpdate::VerifierKeyInsert(
                 entry,
-                ContractOperationVersionedVerifierKey::V3(ledger_vk),
+                moonproof_ledger::versioned_verifier_key(ledger_vk),
             )],
             current_time,
             network_id: network_id.to_owned(),
@@ -459,7 +458,7 @@ fn measure_maintenance_overhead(
 /// idempotent across re-runs.
 async fn filter_absent<C: Providers + ?Sized>(
     providers: &C,
-    address: &midnight_coin_structure::contract::ContractAddress,
+    address: &moonproof_ledger::coin_structure::contract::ContractAddress,
     batch: &[CircuitId],
 ) -> Result<Vec<CircuitId>> {
     let state = providers
@@ -485,7 +484,7 @@ async fn filter_absent<C: Providers + ?Sized>(
 /// Poll the indexer until a contract state is visible at `address`.
 async fn wait_for_contract_visible<C: Providers + ?Sized>(
     providers: &C,
-    address: &midnight_coin_structure::contract::ContractAddress,
+    address: &moonproof_ledger::coin_structure::contract::ContractAddress,
     timeout: Duration,
 ) -> Result<()> {
     let start = Instant::now();
@@ -517,7 +516,7 @@ async fn wait_for_contract_visible<C: Providers + ?Sized>(
 /// applied and the indexer caught up.
 async fn wait_for_circuits_present<C: Providers + ?Sized>(
     providers: &C,
-    address: &midnight_coin_structure::contract::ContractAddress,
+    address: &moonproof_ledger::coin_structure::contract::ContractAddress,
     batch: &[CircuitId],
     timeout: Duration,
 ) -> Result<()> {

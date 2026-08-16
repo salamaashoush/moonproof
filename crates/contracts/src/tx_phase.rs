@@ -31,11 +31,11 @@
 
 use std::sync::OnceLock;
 
-use midnight_base_crypto::signatures::Signature;
-use midnight_ledger::structure::{ProofMarker, ProofPreimageMarker, Transaction};
-use midnight_serialize::{tagged_deserialize, tagged_serialize};
-use midnight_storage::db::InMemoryDB;
-use midnight_transient_crypto::commitment::{PedersenRandomness, PureGeneratorPedersen};
+use moonproof_ledger::signatures::Signature;
+use moonproof_ledger::ledger::structure::{ProofMarker, ProofPreimageMarker, Transaction};
+use moonproof_ledger::serialize::{tagged_deserialize, tagged_serialize};
+use moonproof_ledger::storage::db::InMemoryDB;
+use moonproof_ledger::transient_crypto::commitment::{PedersenRandomness, PureGeneratorPedersen};
 
 use crate::error::{ContractRuntimeError, Result};
 

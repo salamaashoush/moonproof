@@ -29,9 +29,9 @@
 //! assert!(block.transactions.len() == 1);
 //! ```
 
-use midnight_base_crypto::time::Timestamp;
-use midnight_ledger::structure::{LedgerParameters, LedgerState, MAX_SUPPLY};
-use midnight_storage::db::InMemoryDB;
+use moonproof_ledger::base_crypto::time::Timestamp;
+use moonproof_ledger::ledger::structure::{LedgerParameters, LedgerState, MAX_SUPPLY};
+use moonproof_ledger::storage::db::InMemoryDB;
 
 use crate::block::next_block_context_from_block;
 use crate::error::{Result, SimulatorError};

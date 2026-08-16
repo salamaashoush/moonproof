@@ -5,9 +5,9 @@
 //! simulator doesn't need real block hashes since there's no consensus
 //! layer.
 
-use midnight_base_crypto::hash::HashOutput;
-use midnight_base_crypto::time::Timestamp;
-use midnight_onchain_runtime::context::BlockContext;
+use moonproof_ledger::base_crypto::hash::HashOutput;
+use moonproof_ledger::base_crypto::time::Timestamp;
+use moonproof_ledger::onchain_runtime::context::BlockContext;
 use sha2::{Digest, Sha256};
 
 use crate::state::Block;

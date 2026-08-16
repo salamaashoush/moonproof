@@ -137,7 +137,7 @@ async fn snapshot_and_revert_to_round_trip_state() {
 
 #[tokio::test]
 async fn warp_changes_captured_block_time() {
-    use midnight_base_crypto::time::Timestamp;
+    use moonproof_ledger::base_crypto::time::Timestamp;
 
     let mut sim = fresh_counter_sim().await;
     let pre = sim.snapshot();

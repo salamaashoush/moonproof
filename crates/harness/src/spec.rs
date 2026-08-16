@@ -55,38 +55,100 @@ impl ImagePin {
     }
 }
 
-/// Default image pin set. The defaults track the same tags the
-/// vendored `harness/standalone.yml` carries; bumping them is a
-/// commit + release in this file.
-pub fn default_proof_server() -> ImagePin {
+/// Which ledger generation a harness stack speaks.
+///
+/// Mirrors `moonproof_ledger::LedgerEra`, spelled here so the harness
+/// keeps its bollard-only dependency set — callers that already know
+/// the generation pass it in.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Ledger {
+    /// Ledger 8 — what mainnet, preview and preprod run.
+    #[default]
+    V8,
+    /// Ledger 9 — release-candidate images across the whole stack.
+    V9,
+}
+
+impl Ledger {
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::V8 => "ledger8",
+            Self::V9 => "ledger9",
+        }
+    }
+}
+
+impl std::str::FromStr for Ledger {
+    type Err = String;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s {
+            "8" | "ledger8" | "v8" => Ok(Self::V8),
+            "9" | "ledger9" | "v9" => Ok(Self::V9),
+            other => Err(format!("unknown ledger generation `{other}` (expected 8 or 9)")),
+        }
+    }
+}
+
+/// Default image pin set for a generation. The ledger-8 defaults track
+/// the same tags the vendored `harness/standalone.yml` carries;
+/// bumping them is a commit + release in this file. The ledger-9 set
+/// is release-candidate across the board — no live network runs it.
+#[must_use]
+pub fn default_proof_server_for(ledger: Ledger) -> ImagePin {
     ImagePin {
         container_name: "midnight-proof-server".to_owned(),
         image: "midnightntwrk/proof-server".to_owned(),
-        tag: "8.1.0".to_owned(),
+        tag: match ledger {
+            Ledger::V8 => "8.1.0",
+            // 9.0.0-rc.7 exists only as `-amd64` / `-arm64` tags with no
+            // multi-arch manifest; rc.6 is the newest pullable on both.
+            Ledger::V9 => "9.0.0-rc.6",
+        }
+        .to_owned(),
         digest: None,
     }
 }
 
-pub fn default_indexer() -> ImagePin {
+#[must_use]
+pub fn default_indexer_for(ledger: Ledger) -> ImagePin {
     ImagePin {
         container_name: "midnight-indexer".to_owned(),
         image: "midnightntwrk/indexer-standalone".to_owned(),
-        // 4.3.x added a mandatory SPO indexer requiring a real
-        // Blockfrost project_id; not suitable for local-dev without a
-        // real key. Stay on 4.2.x until upstream gates the SPO
-        // indexer behind a feature flag for dev usage.
-        tag: "4.2.1".to_owned(),
+        tag: match ledger {
+            Ledger::V8 => "4.3.5",
+            Ledger::V9 => "4.4.0-rc.2",
+        }
+        .to_owned(),
         digest: None,
     }
 }
 
-pub fn default_node() -> ImagePin {
+#[must_use]
+pub fn default_node_for(ledger: Ledger) -> ImagePin {
     ImagePin {
         container_name: "midnight-node".to_owned(),
         image: "midnightntwrk/midnight-node".to_owned(),
-        tag: "1.0.0".to_owned(),
+        tag: match ledger {
+            Ledger::V8 => "1.0.1",
+            Ledger::V9 => "2.0.0-rc.4",
+        }
+        .to_owned(),
         digest: None,
     }
+}
+
+pub fn default_proof_server() -> ImagePin {
+    default_proof_server_for(Ledger::default())
+}
+
+pub fn default_indexer() -> ImagePin {
+    default_indexer_for(Ledger::default())
+}
+
+pub fn default_node() -> ImagePin {
+    default_node_for(Ledger::default())
 }
 
 /// Readiness signal a service emits when it's safe to send traffic.
@@ -97,6 +159,11 @@ pub enum ReadinessSignal {
     LogPattern(String),
     /// Poll the URL until it returns 2xx.
     HttpHealth(String),
+    /// Poll a Substrate JSON-RPC endpoint until `chain_getBlockHash`
+    /// resolves the given height. `/health` goes green at genesis, but
+    /// the indexer's SPO stage reads block 1 on startup and aborts the
+    /// whole standalone process if it isn't there yet.
+    SubstrateBlock { rpc_url: String, height: u64 },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -164,6 +231,9 @@ impl HarnessSpec {
 /// `default_spec` uses (`node`, `indexer`, `proof-server`).
 #[derive(Debug, Default, Clone)]
 pub struct SpecOverrides {
+    /// Which ledger generation to pin images for. Overrides still win
+    /// over the generation's defaults.
+    pub ledger: Ledger,
     pub node: Option<ImageOverride>,
     pub indexer: Option<ImageOverride>,
     pub proof_server: Option<ImageOverride>,
@@ -188,15 +258,15 @@ pub struct ExtraEnv {
 /// Service order is `node` → `indexer` → `proof-server` so the
 /// orchestrator's start loop satisfies `depends_on` naturally.
 pub fn default_spec_with_overrides(overrides: &SpecOverrides) -> HarnessSpec {
-    let node_pin =
-        default_node().with_override(overrides.node.as_ref().unwrap_or(&ImageOverride::default()));
-    let indexer_pin = default_indexer().with_override(
+    let node_pin = default_node_for(overrides.ledger)
+        .with_override(overrides.node.as_ref().unwrap_or(&ImageOverride::default()));
+    let indexer_pin = default_indexer_for(overrides.ledger).with_override(
         overrides
             .indexer
             .as_ref()
             .unwrap_or(&ImageOverride::default()),
     );
-    let proof_pin = default_proof_server().with_override(
+    let proof_pin = default_proof_server_for(overrides.ledger).with_override(
         overrides
             .proof_server
             .as_ref()
@@ -230,7 +300,10 @@ pub fn default_spec_with_overrides(overrides: &SpecOverrides) -> HarnessSpec {
                     e
                 },
                 depends_on: vec![],
-                readiness: ReadinessSignal::HttpHealth("http://127.0.0.1:9944/health".to_owned()),
+                readiness: ReadinessSignal::SubstrateBlock {
+                    rpc_url: "http://127.0.0.1:9944".to_owned(),
+                    height: 1,
+                },
             },
             HarnessService {
                 key: "indexer",
@@ -268,6 +341,17 @@ pub fn default_spec_with_overrides(overrides: &SpecOverrides) -> HarnessSpec {
                             "APP__INFRA__SECRET".to_owned(),
                             "303132333435363738393031323334353637383930313233343536373839303132"
                                 .to_owned(),
+                        ),
+                        // Required since indexer 4.3.2. On a local stack the
+                        // SPO node is the same node and the Blockfrost id is
+                        // never dereferenced.
+                        (
+                            "APP__INFRA__SPO_NODE__URL".to_owned(),
+                            "ws://node:9944".to_owned(),
+                        ),
+                        (
+                            "APP__INFRA__SPO_NODE__BLOCKFROST_ID".to_owned(),
+                            "e2e-test-dummy-id".to_owned(),
                         ),
                         (
                             "RUST_LOG".to_owned(),
@@ -389,14 +473,15 @@ mod tests {
     }
 
     #[test]
-    fn node_carries_http_health_readiness() {
+    fn node_carries_substrate_block_readiness() {
         let spec = default_spec();
         let n = spec.service("node").unwrap();
         match &n.readiness {
-            ReadinessSignal::HttpHealth(url) => {
-                assert!(url.contains("9944/health"));
+            ReadinessSignal::SubstrateBlock { rpc_url, height } => {
+                assert!(rpc_url.contains("9944"));
+                assert_eq!(*height, 1);
             }
-            other => panic!("expected http-health readiness, got {other:?}"),
+            other => panic!("expected substrate-block readiness, got {other:?}"),
         }
     }
 
@@ -417,6 +502,6 @@ mod tests {
             .service("indexer")
             .unwrap()
             .image_ref
-            .contains(":4.2.1"));
+            .contains(&format!(":{}", default_indexer().tag)));
     }
 }

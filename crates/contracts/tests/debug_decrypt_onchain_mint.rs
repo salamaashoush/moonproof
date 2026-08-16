@@ -26,8 +26,8 @@
 
 use std::fs;
 
-use midnight_ledger::structure::{ProofMarker, Transaction};
-use midnight_storage::db::InMemoryDB;
+use moonproof_ledger::ledger::structure::{ProofMarker, Transaction};
+use moonproof_ledger::storage::db::InMemoryDB;
 use moonproof_wallet::abstractions::NetworkId;
 use moonproof_wallet::Wallet;
 
@@ -43,11 +43,11 @@ async fn decrypt_onchain_mint_with_genesis_wallet_keys() {
     // The on-chain tx uses ProofMarker (final proven form) +
     // PureGeneratorPedersen (sealed binding commitment).
     let tx: Transaction<
-        midnight_base_crypto::signatures::Signature,
+        moonproof_ledger::signatures::Signature,
         ProofMarker,
-        midnight_transient_crypto::commitment::PureGeneratorPedersen,
+        moonproof_ledger::transient_crypto::commitment::PureGeneratorPedersen,
         InMemoryDB,
-    > = midnight_serialize::tagged_deserialize(&mut bytes.as_slice())
+    > = moonproof_ledger::serialize::tagged_deserialize(&mut bytes.as_slice())
         .expect("deserialize on-chain mint tx");
 
     // Genesis wallet's ZswapSecretKeys — use the same BIP44 path
@@ -73,9 +73,9 @@ async fn decrypt_onchain_mint_with_genesis_wallet_keys() {
             total_outputs += 1;
             let output = &*output_sp;
             if let Some(ciph_sp) = &output.ciphertext {
-                let ledger_ciph: midnight_transient_crypto::encryption::Ciphertext =
+                let ledger_ciph: moonproof_ledger::transient_crypto::encryption::Ciphertext =
                     (**ciph_sp).clone().into();
-                let decrypted: Option<midnight_coin_structure::coin::Info> =
+                let decrypted: Option<moonproof_ledger::coin_structure::coin::Info> =
                     zswap_keys.encryption_secret_key.decrypt(&ledger_ciph);
                 if let Some(coin) = decrypted {
                     decrypted_outputs += 1;
@@ -98,9 +98,9 @@ async fn decrypt_onchain_mint_with_genesis_wallet_keys() {
             total_outputs += 1;
             let output = &*output_sp;
             if let Some(ciph_sp) = &output.ciphertext {
-                let ledger_ciph: midnight_transient_crypto::encryption::Ciphertext =
+                let ledger_ciph: moonproof_ledger::transient_crypto::encryption::Ciphertext =
                     (**ciph_sp).clone().into();
-                let decrypted: Option<midnight_coin_structure::coin::Info> =
+                let decrypted: Option<moonproof_ledger::coin_structure::coin::Info> =
                     zswap_keys.encryption_secret_key.decrypt(&ledger_ciph);
                 if decrypted.is_some() {
                     decrypted_outputs += 1;

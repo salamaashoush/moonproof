@@ -10,10 +10,10 @@
 
 use std::sync::Arc;
 
-use midnight_ledger::semantics::{TransactionContext, TransactionResult};
-use midnight_ledger::structure::LedgerState;
-use midnight_onchain_runtime::context::BlockContext;
-use midnight_storage::db::InMemoryDB;
+use moonproof_ledger::ledger::semantics::{TransactionContext, TransactionResult};
+use moonproof_ledger::ledger::structure::LedgerState;
+use moonproof_ledger::onchain_runtime::context::BlockContext;
+use moonproof_ledger::storage::db::InMemoryDB;
 
 use crate::error::{Result, SimulatorError};
 use crate::state::{Block, BlockTransaction, ReadyTransaction, SimTransaction, SimulatorState};
@@ -70,7 +70,7 @@ pub fn process_transaction(
     ledger: &LedgerState<InMemoryDB>,
     ready: &ReadyTransaction,
     block_context: &BlockContext,
-    block_time: midnight_base_crypto::time::Timestamp,
+    block_time: moonproof_ledger::base_crypto::time::Timestamp,
 ) -> Result<TransactionProcessingResult> {
     let verified = (*ready.tx)
         .clone()
@@ -97,7 +97,7 @@ pub fn process_transactions(
     ledger: &LedgerState<InMemoryDB>,
     transactions: &[ReadyTransaction],
     block_context: &BlockContext,
-    block_time: midnight_base_crypto::time::Timestamp,
+    block_time: moonproof_ledger::base_crypto::time::Timestamp,
 ) -> Result<(Vec<Arc<BlockTransaction>>, LedgerState<InMemoryDB>)> {
     let mut block_txs: Vec<Arc<BlockTransaction>> = Vec::with_capacity(transactions.len());
     let mut current_ledger = ledger.clone();

@@ -16,8 +16,7 @@ use std::sync::Arc;
 use std::time::Duration as StdDuration;
 
 use futures::StreamExt;
-use midnight_base_crypto::signatures::SigningKey;
-use midnight_base_crypto::time::{Duration, Timestamp};
+use moonproof_ledger::base_crypto::time::{Duration, Timestamp};
 use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
 use moonproof_runtime_ir::RuntimeValue as Value;
@@ -356,7 +355,7 @@ async fn insert_verifier_key_reaches_in_block() {
         .await
         .expect("query post-insert state")
         .expect("contract state present");
-    let entry: midnight_onchain_runtime::state::EntryPointBuf = b"extra"[..].into();
+    let entry: moonproof_ledger::onchain_runtime::state::EntryPointBuf = b"extra"[..].into();
     let op = post_state
         .operations
         .get(&entry)
@@ -414,7 +413,7 @@ async fn remove_verifier_key_reaches_in_block() {
         .await
         .expect("query post-remove state")
         .expect("contract state present");
-    let entry: midnight_onchain_runtime::state::EntryPointBuf = b"increment"[..].into();
+    let entry: moonproof_ledger::onchain_runtime::state::EntryPointBuf = b"increment"[..].into();
     if let Some(op) = post_state.operations.get(&entry) {
         assert!(op.latest().is_none());
     }
@@ -441,7 +440,8 @@ async fn replace_authority_reaches_in_block() {
         .deploy_counter_with_dust_retry(&mut rng, counter.clone())
         .await;
     let contract_address = *deployed.contract_address();
-    let original_authority = deployed.signing_key().clone().verifying_key();
+    let original_authority =
+        moonproof_ledger::signatures::maintenance_verifying_key(deployed.signing_key());
     assert_eq!(
         deployed.finalized_deploy_tx().status,
         TxStatus::SucceedEntirely
@@ -451,8 +451,8 @@ async fn replace_authority_reaches_in_block() {
     let mut fresh_rng = rand::thread_rng();
     let mut new_sk_bytes = [0u8; 32];
     fresh_rng.fill_bytes(&mut new_sk_bytes);
-    let new_sk = SigningKey::from_bytes(&new_sk_bytes).expect("32 bytes parse");
-    let new_vk = new_sk.verifying_key();
+    let new_sk = moonproof_ledger::signatures::schnorr_signing_key(&new_sk_bytes).expect("32 bytes parse");
+    let new_vk = moonproof_ledger::signatures::maintenance_verifying_key(&new_sk);
     assert_ne!(new_vk, original_authority);
 
     let finalized = submit_replace_authority_tx(

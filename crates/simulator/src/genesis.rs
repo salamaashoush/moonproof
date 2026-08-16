@@ -9,7 +9,7 @@
 //!   [`ClaimRewardsTransaction`] to convert into a spendable UTXO.
 //! - **Custom unshielded token**: builds an `UnshieldedOffer` with a
 //!   single `UtxoOutput` and applies it via
-//!   [`midnight_ledger::structure::LedgerState::apply`] with
+//!   [`moonproof_ledger::ledger::structure::LedgerState::apply`] with
 //!   `enforce_balancing=false` strictness. No proving needed —
 //!   strictness disables both proof + signature verification.
 //! - **Shielded**: builds a `ZswapOffer` with a single `Output` to
@@ -18,26 +18,26 @@
 //!
 //! All mint paths bypass the simulator's normal mempool /
 //! block-production pipeline — they directly mutate the underlying
-//! [`midnight_ledger::structure::LedgerState`] via system or
+//! [`moonproof_ledger::ledger::structure::LedgerState`] via system or
 //! preimage transactions. This keeps the simulator's main flow
 //! clean of test-only state-injection helpers.
 
-use midnight_base_crypto::hash::HashOutput;
-use midnight_base_crypto::time::Timestamp;
-use midnight_coin_structure::coin::{
+use moonproof_ledger::base_crypto::hash::HashOutput;
+use moonproof_ledger::base_crypto::time::Timestamp;
+use moonproof_ledger::coin_structure::coin::{
     Info as CoinInfo, Nonce, ShieldedTokenType, UnshieldedTokenType, UserAddress,
 };
-use midnight_ledger::structure::{
+use moonproof_ledger::ledger::structure::{
     ClaimKind, Intent, OutputInstructionUnshielded, ProofPreimageMarker, SystemTransaction,
     Transaction, UtxoOutput,
 };
-use midnight_onchain_runtime::context::BlockContext;
-use midnight_storage::db::InMemoryDB;
-use midnight_storage::storage::HashMap as StorageHashMap;
-use midnight_storage::arena::Sp;
-use midnight_coin_structure::coin::PublicKey as CoinPublicKey;
-use midnight_transient_crypto::encryption::PublicKey as EncryptionPublicKey;
-use midnight_zswap::{Delta, Offer as ZswapOffer, Output as ZswapOutput};
+use moonproof_ledger::onchain_runtime::context::BlockContext;
+use moonproof_ledger::storage::db::InMemoryDB;
+use moonproof_ledger::storage::storage::HashMap as StorageHashMap;
+use moonproof_ledger::storage::arena::Sp;
+use moonproof_ledger::coin_structure::coin::PublicKey as CoinPublicKey;
+use moonproof_ledger::transient_crypto::encryption::PublicKey as EncryptionPublicKey;
+use moonproof_ledger::zswap::{Delta, Offer as ZswapOffer, Output as ZswapOutput};
 use rand::{CryptoRng, Rng};
 
 use crate::block::next_block_context_from_block;
@@ -48,7 +48,7 @@ use crate::strictness::StrictnessConfig;
 /// One genesis-mint instruction.
 pub enum GenesisMint {
     /// Mint NIGHT to `recipient`. Lands in `unclaimed_block_rewards`;
-    /// recipient claims via [`midnight_ledger::structure::ClaimRewardsTransaction`]
+    /// recipient claims via [`moonproof_ledger::ledger::structure::ClaimRewardsTransaction`]
     /// to convert to a spendable UTXO. Amount is in atomic stars.
     UnshieldedNight {
         recipient: UserAddress,
@@ -159,7 +159,7 @@ impl Simulator {
         nonce: [u8; 32],
     ) -> Result<()> {
         // Step 1: top up the reserve pool.
-        let distribute = SystemTransaction::DistributeReserve(amount);
+        let distribute = moonproof_ledger::system_distribute_reserve(amount);
         let block_time = self.state().current_time;
         self.apply_system(&distribute, block_time)?;
 
@@ -204,18 +204,18 @@ impl Simulator {
             type_: token,
             value: amount,
         };
-        let offer: midnight_ledger::structure::UnshieldedOffer<(), InMemoryDB> =
-            midnight_ledger::structure::UnshieldedOffer {
+        let offer: moonproof_ledger::ledger::structure::UnshieldedOffer<(), InMemoryDB> =
+            moonproof_ledger::ledger::structure::UnshieldedOffer {
                 inputs: vec![].into(),
                 outputs: vec![utxo].into(),
                 signatures: vec![].into(),
             };
         let block_time = self.state().current_time;
-        let ttl = block_time + midnight_base_crypto::time::Duration::from_secs(3600);
+        let ttl = block_time + moonproof_ledger::base_crypto::time::Duration::from_secs(3600);
         let mut intent: Intent<
             (),
             ProofPreimageMarker,
-            midnight_transient_crypto::commitment::PedersenRandomness,
+            moonproof_ledger::transient_crypto::commitment::PedersenRandomness,
             InMemoryDB,
         > = Intent::empty(rng, ttl);
         intent.guaranteed_unshielded_offer = Some(Sp::new(offer));
@@ -224,7 +224,7 @@ impl Simulator {
         let tx: Transaction<
             (),
             ProofPreimageMarker,
-            midnight_transient_crypto::commitment::PedersenRandomness,
+            moonproof_ledger::transient_crypto::commitment::PedersenRandomness,
             InMemoryDB,
         > = Transaction::from_intents(self.state().network_id.clone(), intents);
         self.apply_unverified_tx(&tx, block_time)
@@ -270,7 +270,7 @@ impl Simulator {
             Intent<
                 (),
                 ProofPreimageMarker,
-                midnight_transient_crypto::commitment::PedersenRandomness,
+                moonproof_ledger::transient_crypto::commitment::PedersenRandomness,
                 InMemoryDB,
             >,
             InMemoryDB,
@@ -278,7 +278,7 @@ impl Simulator {
         let tx: Transaction<
             (),
             ProofPreimageMarker,
-            midnight_transient_crypto::commitment::PedersenRandomness,
+            moonproof_ledger::transient_crypto::commitment::PedersenRandomness,
             InMemoryDB,
         > = Transaction::new(
             self.state().network_id.clone(),
@@ -305,14 +305,14 @@ impl Simulator {
         block_time: Timestamp,
     ) -> Result<()>
     where
-        S: midnight_ledger::structure::SignatureKind<InMemoryDB> + midnight_serialize::Tagged,
-        P: midnight_ledger::structure::ProofKind<InMemoryDB> + midnight_storage::Storable<InMemoryDB>,
-        B: midnight_storage::Storable<InMemoryDB>
-            + midnight_serialize::Serializable
-            + midnight_ledger::structure::PedersenDowngradeable<InMemoryDB>
-            + midnight_ledger::structure::BindingKind<S, P, InMemoryDB>
-            + midnight_serialize::Tagged,
-        Transaction<S, P, B, InMemoryDB>: midnight_serialize::Serializable,
+        S: moonproof_ledger::ledger::structure::SignatureKind<InMemoryDB> + moonproof_ledger::serialize::Tagged,
+        P: moonproof_ledger::ledger::structure::ProofKind<InMemoryDB> + moonproof_ledger::storage::Storable<InMemoryDB>,
+        B: moonproof_ledger::storage::Storable<InMemoryDB>
+            + moonproof_ledger::serialize::Serializable
+            + moonproof_ledger::ledger::structure::PedersenDowngradeable<InMemoryDB>
+            + moonproof_ledger::ledger::structure::BindingKind<S, P, InMemoryDB>
+            + moonproof_ledger::serialize::Tagged,
+        Transaction<S, P, B, InMemoryDB>: moonproof_ledger::serialize::Serializable,
     {
         let strictness = StrictnessConfig::genesis().to_ledger();
         let verified = tx
@@ -320,7 +320,7 @@ impl Simulator {
             .map_err(|e| SimulatorError::Genesis(format!("genesis well_formed: {e:?}")))?;
         let block_context: BlockContext =
             next_block_context_from_block(self.state().blocks.last(), block_time);
-        let context = midnight_ledger::semantics::TransactionContext {
+        let context = moonproof_ledger::ledger::semantics::TransactionContext {
             ref_state: self.state().ledger.clone(),
             block_context,
             whitelist: None,
@@ -334,7 +334,7 @@ impl Simulator {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use midnight_base_crypto::hash::HashOutput;
+    use moonproof_ledger::base_crypto::hash::HashOutput;
     use rand::SeedableRng;
 
     fn dummy_address() -> UserAddress {
@@ -350,7 +350,7 @@ mod tests {
             .ledger
             .unclaimed_block_rewards
             .get(&recipient)
-            .map(|v| *v)
+            .copied()
             .unwrap_or(0)
     }
 
@@ -378,7 +378,7 @@ mod tests {
 
     #[test]
     fn unshielded_token_mint_lands_in_utxo_set() {
-        use midnight_coin_structure::coin::ShieldedTokenType as _CoinShieldedTokenType;
+        use moonproof_ledger::coin_structure::coin::ShieldedTokenType as _CoinShieldedTokenType;
         let _ = _CoinShieldedTokenType::default; // touch to keep import path stable
         let mut sim = Simulator::new("undeployed");
         let mut rng = deterministic_rng();
@@ -397,15 +397,15 @@ mod tests {
             .utxo
             .utxos
             .iter()
-            .filter(|kv| (*kv.0).owner == recipient && (*kv.0).type_ == token)
+            .filter(|kv| kv.0.owner == recipient && kv.0.type_ == token)
             .count();
         assert!(utxo_count >= 1, "expected ≥1 custom-token UTXO for recipient");
     }
 
     #[test]
     fn shielded_mint_advances_zswap_state() {
-        use midnight_coin_structure::coin::ShieldedTokenType;
-        use midnight_zswap::keys::{SecretKeys as ZswapSecretKeys, Seed as ZswapSeed};
+        use moonproof_ledger::coin_structure::coin::ShieldedTokenType;
+        use moonproof_ledger::zswap::keys::{SecretKeys as ZswapSecretKeys, Seed as ZswapSeed};
         let mut sim = Simulator::new("undeployed");
         let mut rng = deterministic_rng();
         let zswap_keys = ZswapSecretKeys::from(ZswapSeed::from([0x07u8; 32]));

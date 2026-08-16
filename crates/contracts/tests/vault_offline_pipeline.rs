@@ -22,10 +22,10 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use midnight_base_crypto::hash::HashOutput;
-use midnight_base_crypto::time::Timestamp;
-use midnight_ledger::structure::Transaction;
-use midnight_storage::db::InMemoryDB;
+use moonproof_ledger::base_crypto::hash::HashOutput;
+use moonproof_ledger::base_crypto::time::Timestamp;
+use moonproof_ledger::ledger::structure::Transaction;
+use moonproof_ledger::storage::db::InMemoryDB;
 use rand::rngs::StdRng;
 use rand::SeedableRng;
 use moonproof_runtime_ir::RuntimeValue as Value;
@@ -96,8 +96,8 @@ async fn vault_executable_with_fixture_vks() -> IrExecutable<VaultWitnesses> {
         .with_verifier_keys(keys)
 }
 
-fn dummy_signing_key() -> midnight_base_crypto::signatures::SigningKey {
-    midnight_base_crypto::signatures::SigningKey::from_bytes(&[0xAB; 32])
+fn dummy_signing_key() -> moonproof_ledger::signatures::SigningKey {
+    moonproof_ledger::signatures::schnorr_signing_key(&[0xAB; 32])
         .expect("32 bytes parse into a SigningKey")
 }
 
@@ -194,11 +194,11 @@ async fn deposit_call_runs_end_to_end_and_tx_round_trips() {
     );
 
     let tx: Transaction<
-        midnight_base_crypto::signatures::Signature,
-        midnight_ledger::structure::ProofPreimageMarker,
-        midnight_transient_crypto::commitment::PedersenRandomness,
+        moonproof_ledger::signatures::Signature,
+        moonproof_ledger::ledger::structure::ProofPreimageMarker,
+        moonproof_ledger::transient_crypto::commitment::PedersenRandomness,
         InMemoryDB,
-    > = midnight_serialize::tagged_deserialize(
+    > = moonproof_ledger::serialize::tagged_deserialize(
         &mut data.tx.unproven_tx.to_tagged_bytes().unwrap().as_slice(),
     )
     .expect("vault deposit tx must round-trip through tagged_deserialize");
@@ -311,12 +311,12 @@ async fn withdraw_executes_and_fires_zswap_witnesses() {
     );
 
     let ctx = CircuitCallContext {
-        contract_address: midnight_coin_structure::contract::ContractAddress(HashOutput(
+        contract_address: moonproof_ledger::coin_structure::contract::ContractAddress(HashOutput(
             [0xEE; 32],
         )),
         contract_state: init.initial_contract_state,
         private_state: Value::Null,
-        ledger_parameters: midnight_ledger::structure::INITIAL_PARAMETERS.clone(),
+        ledger_parameters: moonproof_ledger::ledger::structure::INITIAL_PARAMETERS.clone(),
         coin_public_key: wallet_coin_public_key(),
         tblock: Timestamp::from_secs(0),
     };
@@ -373,12 +373,12 @@ async fn withdraw_partial_fires_extra_change_witness() {
     );
 
     let ctx = CircuitCallContext {
-        contract_address: midnight_coin_structure::contract::ContractAddress(HashOutput(
+        contract_address: moonproof_ledger::coin_structure::contract::ContractAddress(HashOutput(
             [0xEE; 32],
         )),
         contract_state: init.initial_contract_state,
         private_state: Value::Null,
-        ledger_parameters: midnight_ledger::structure::INITIAL_PARAMETERS.clone(),
+        ledger_parameters: moonproof_ledger::ledger::structure::INITIAL_PARAMETERS.clone(),
         coin_public_key: wallet_coin_public_key(),
         tblock: Timestamp::from_secs(0),
     };

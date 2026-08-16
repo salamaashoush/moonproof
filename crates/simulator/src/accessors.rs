@@ -3,10 +3,10 @@
 //! `getLastBlockResults`, `getBlockEventsFrom`,
 //! `hasPendingTransactions`, `getCurrentTime`.
 
-use midnight_base_crypto::time::Timestamp;
-use midnight_ledger::events::Event;
-use midnight_ledger::semantics::TransactionResult;
-use midnight_storage::db::InMemoryDB;
+use moonproof_ledger::base_crypto::time::Timestamp;
+use moonproof_ledger::ledger::events::Event;
+use moonproof_ledger::ledger::semantics::TransactionResult;
+use moonproof_ledger::storage::db::InMemoryDB;
 
 use crate::state::{Block, SimulatorState};
 

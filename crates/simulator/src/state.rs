@@ -13,13 +13,13 @@
 
 use std::sync::Arc;
 
-use midnight_base_crypto::hash::HashOutput;
-use midnight_base_crypto::signatures::Signature;
-use midnight_base_crypto::time::Timestamp;
-use midnight_ledger::semantics::TransactionResult;
-use midnight_ledger::structure::{LedgerState, ProofMarker, Transaction};
-use midnight_storage::db::InMemoryDB;
-use midnight_transient_crypto::commitment::PureGeneratorPedersen;
+use moonproof_ledger::base_crypto::hash::HashOutput;
+use moonproof_ledger::signatures::Signature;
+use moonproof_ledger::base_crypto::time::Timestamp;
+use moonproof_ledger::ledger::semantics::TransactionResult;
+use moonproof_ledger::ledger::structure::{LedgerState, ProofMarker, Transaction};
+use moonproof_ledger::storage::db::InMemoryDB;
+use moonproof_ledger::transient_crypto::commitment::PureGeneratorPedersen;
 
 use crate::strictness::StrictnessConfig;
 

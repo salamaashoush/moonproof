@@ -15,7 +15,7 @@ use std::sync::Arc;
 use std::time::Duration as StdDuration;
 
 use futures::StreamExt;
-use midnight_base_crypto::time::{Duration, Timestamp};
+use moonproof_ledger::base_crypto::time::{Duration, Timestamp};
 use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
 use moonproof_runtime_ir::RuntimeValue as Value;
@@ -180,7 +180,7 @@ async fn contract_deploy_and_call_reaches_in_block() {
     eprintln!(
         "  counter deployed at {} — deploy tx {}",
         moonproof_runtime::state::contract_address_to_hex(
-            &deployed.contract_address()
+            deployed.contract_address()
         ),
         deployed.finalized_deploy_tx().tx_id
     );
@@ -239,13 +239,13 @@ async fn contract_deploy_and_call_reaches_in_block() {
 
     use moonproof_contracts::providers::PublicDataProvider;
     let post_call_state = public_data
-        .query_contract_state(&deployed.contract_address(), None)
+        .query_contract_state(deployed.contract_address(), None)
         .await
         .expect("query_contract_state")
         .expect("contract state must be present after call");
     let fresh_bytes = {
         let mut b = Vec::new();
-        midnight_serialize::tagged_serialize(
+        moonproof_ledger::serialize::tagged_serialize(
             &deployed.initial_contract_state(),
             &mut b,
         )
@@ -254,7 +254,7 @@ async fn contract_deploy_and_call_reaches_in_block() {
     };
     let post_bytes = {
         let mut b = Vec::new();
-        midnight_serialize::tagged_serialize(&post_call_state, &mut b)
+        moonproof_ledger::serialize::tagged_serialize(&post_call_state, &mut b)
             .expect("serialize post-call state");
         b
     };

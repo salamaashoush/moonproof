@@ -14,15 +14,7 @@ chrono.workspace = true
 # Ledger primitives — apply transactions, build BlockContext, hold
 # in-memory LedgerState. Mirrors midnight-wallet/packages/capabilities
 # /src/simulation, which uses @midnight-ntwrk/ledger-v8.
-midnight-base-crypto.workspace = true
-midnight-ledger.workspace = true
-midnight-storage.workspace = true
-midnight-coin-structure.workspace = true
-midnight-transient-crypto.workspace = true
-midnight-onchain-runtime.workspace = true
-midnight-zswap.workspace = true
-midnight-serialize.workspace = true
-
+moonproof-ledger = { workspace = true }
 # RNG for shielded mint output construction + intent nonces.
 rand.workspace = true
 
@@ -35,8 +27,7 @@ serde.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]
+moonproof-ledger = { workspace = true, features = ["test-utilities"] }
 tokio = { workspace = true, features = ["full", "test-util"] }
-midnight-ledger = { git = "https://github.com/midnightntwrk/midnight-ledger.git", branch = "ledger-8", package = "midnight-ledger", features = ["test-utilities"] }
-
 [lints]
 workspace = true

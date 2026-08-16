@@ -10,7 +10,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::{anyhow, Context, Result};
-use midnight_ledger::dust::DustPublicKey;
+use moonproof_ledger::ledger::dust::DustPublicKey;
 use moonproof_node_client::SubmissionStage;
 use moonproof_wallet::address::UnshieldedAddress;
 use moonproof_wallet::facade::FacadeState;

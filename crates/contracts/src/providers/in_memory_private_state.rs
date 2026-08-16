@@ -34,9 +34,9 @@ use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use async_trait::async_trait;
-use midnight_base_crypto::signatures::SigningKey;
-use midnight_coin_structure::contract::ContractAddress;
-use midnight_serialize::{Deserializable, Serializable};
+use moonproof_ledger::signatures::SigningKey;
+use moonproof_ledger::coin_structure::contract::ContractAddress;
+use moonproof_ledger::serialize::{Deserializable, Serializable};
 use rand::{CryptoRng, RngCore};
 use serde::{Deserialize, Serialize};
 use tokio::sync::RwLock;
@@ -539,7 +539,7 @@ struct SigningKeyPayload {
     version: u32,
     exported_at_unix_secs: u64,
     key_count: usize,
-    /// `contract_address_hex → midnight_serialize::Serializable bytes (hex)` map.
+    /// `contract_address_hex → moonproof_ledger::serialize::Serializable bytes (hex)` map.
     keys: HashMap<String, String>,
 }
 
@@ -599,7 +599,7 @@ fn parse_contract_address(addr_hex: &str) -> Option<ContractAddress> {
     }
     let mut buf = [0u8; 32];
     buf.copy_from_slice(&bytes);
-    Some(ContractAddress(midnight_base_crypto::hash::HashOutput(buf)))
+    Some(ContractAddress(moonproof_ledger::base_crypto::hash::HashOutput(buf)))
 }
 
 fn map_storage_err(err: StorageEncryptionError) -> ContractRuntimeError {
@@ -649,14 +649,14 @@ fn _suppress_unused_rng_import() {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use midnight_base_crypto::hash::HashOutput;
+    use moonproof_ledger::base_crypto::hash::HashOutput;
 
     fn addr(byte: u8) -> ContractAddress {
         ContractAddress(HashOutput([byte; 32]))
     }
 
     fn signing_key_bytes(byte: u8) -> SigningKey {
-        SigningKey::from_bytes(&[byte; 32]).expect("32 bytes parse into SigningKey")
+        moonproof_ledger::signatures::schnorr_signing_key(&[byte; 32]).expect("32 bytes parse into SigningKey")
     }
 
     #[tokio::test]
@@ -754,7 +754,7 @@ mod tests {
         let mut bytes_b = Vec::new();
         let mut bytes_got_a = Vec::new();
         let mut bytes_got_b = Vec::new();
-        use midnight_serialize::Serializable;
+        use moonproof_ledger::serialize::Serializable;
         Serializable::serialize(&sk_a, &mut bytes_a).unwrap();
         Serializable::serialize(&sk_b, &mut bytes_b).unwrap();
         Serializable::serialize(&got_a, &mut bytes_got_a).unwrap();

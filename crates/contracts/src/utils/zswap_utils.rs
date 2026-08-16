@@ -13,14 +13,14 @@
 
 use std::collections::HashMap;
 
-use midnight_base_crypto::hash::HashOutput;
-use midnight_coin_structure::coin::{Info as CoinInfo, QualifiedInfo as QualifiedCoinInfo};
-use midnight_coin_structure::contract::ContractAddress;
-use midnight_coin_structure::transfer::Recipient;
-use midnight_storage::db::InMemoryDB;
-use midnight_transient_crypto::proofs::ProofPreimage;
-use midnight_zswap::ledger::State as ZswapChainState;
-use midnight_zswap::{Input, Offer, Output, Transient};
+use moonproof_ledger::base_crypto::hash::HashOutput;
+use moonproof_ledger::coin_structure::coin::{Info as CoinInfo, QualifiedInfo as QualifiedCoinInfo};
+use moonproof_ledger::coin_structure::contract::ContractAddress;
+use moonproof_ledger::coin_structure::transfer::Recipient;
+use moonproof_ledger::storage::db::InMemoryDB;
+use moonproof_ledger::transient_crypto::proofs::ProofPreimage;
+use moonproof_ledger::zswap::ledger::State as ZswapChainState;
+use moonproof_ledger::zswap::{Input, Offer, Output, Transient};
 use rand::{CryptoRng, Rng};
 
 use crate::error::{ContractRuntimeError, Result};
@@ -31,7 +31,7 @@ use crate::types::{CoinPublicKey, EncPublicKey};
 /// (`coins`, `pending_outputs`, `merkle_tree`, etc.) can still reach
 /// it. The compact-runtime side uses
 /// [`CompactZswapLocalState`] instead.
-pub use midnight_zswap::local::State as ZswapWalletState;
+pub use moonproof_ledger::zswap::local::State as ZswapWalletState;
 
 /// The shielded-burn coin public key — all zeros, 32 bytes. Matches
 /// TS `SHIELDED_BURN_COIN_PUBLIC_KEY = '0'.repeat(64)`. Coins sent
@@ -150,7 +150,7 @@ pub fn zswap_state_to_new_coins(
 }
 
 fn pk_matches(
-    ledger_pk: &midnight_coin_structure::coin::PublicKey,
+    ledger_pk: &moonproof_ledger::coin_structure::coin::PublicKey,
     moonproof_pk: &CoinPublicKey,
 ) -> bool {
     ledger_pk.0 .0 == moonproof_pk.0
@@ -161,15 +161,15 @@ fn pk_matches(
 // =====================================================================
 
 /// Convert our 32-byte [`EncPublicKey`] newtype into the ledger's
-/// [`midnight_transient_crypto::encryption::PublicKey`] by
+/// [`moonproof_ledger::transient_crypto::encryption::PublicKey`] by
 /// deserializing the raw bytes. Returns a deserialize error if the
 /// bytes don't decode as a valid Jubjub group element (off-curve).
 fn to_ledger_enc_public_key(
     epk: &EncPublicKey,
-) -> Result<midnight_transient_crypto::encryption::PublicKey> {
-    use midnight_serialize::Deserializable;
+) -> Result<moonproof_ledger::transient_crypto::encryption::PublicKey> {
+    use moonproof_ledger::serialize::Deserializable;
     let mut cursor = &epk.0[..];
-    midnight_transient_crypto::encryption::PublicKey::deserialize(&mut cursor, 0).map_err(|e| {
+    moonproof_ledger::transient_crypto::encryption::PublicKey::deserialize(&mut cursor, 0).map_err(|e| {
         ContractRuntimeError::Deserialize {
             context: "EncPublicKey -> encryption::PublicKey",
             source: e,
@@ -179,8 +179,8 @@ fn to_ledger_enc_public_key(
 
 /// Convert our [`CoinPublicKey`] newtype into the ledger's typed
 /// `coin::PublicKey`.
-fn to_ledger_coin_public_key(cpk: &CoinPublicKey) -> midnight_coin_structure::coin::PublicKey {
-    midnight_coin_structure::coin::PublicKey(HashOutput(cpk.0))
+fn to_ledger_coin_public_key(cpk: &CoinPublicKey) -> moonproof_ledger::coin_structure::coin::PublicKey {
+    moonproof_ledger::coin_structure::coin::PublicKey(HashOutput(cpk.0))
 }
 
 /// Build a single ledger-typed [`Output`] for a circuit-emitted coin
@@ -291,12 +291,14 @@ pub fn zswap_state_to_offer<R: Rng + CryptoRng>(
     // version calls `zswapChainState.postBlockUpdate(new Date())`;
     // the Rust analogue is `post_block_update(now)`.
     let rehashed_chain_state = contract_input_ctx.as_ref().map(|c| {
-        c.zswap_chain_state
-            .post_block_update(midnight_base_crypto::time::Timestamp::from_secs(
+        moonproof_ledger::zswap_post_block_update(
+            c.zswap_chain_state,
+            moonproof_ledger::base_crypto::time::Timestamp::from_secs(
                 std::time::SystemTime::now()
                     .duration_since(std::time::UNIX_EPOCH)
                     .map_or(0, |d| d.as_secs()),
-            ))
+            ),
+        )
     });
 
     // Walk inputs. Each input either matches an output (→ transient,
@@ -535,8 +537,8 @@ mod tests {
     // chain-state, etc. — all port over.
     // -----------------------------------------------------------------
 
-    use midnight_coin_structure::coin::{Info as CoinInfo, Nonce};
-    use midnight_coin_structure::transfer::Recipient;
+    use moonproof_ledger::coin_structure::coin::{Info as CoinInfo, Nonce};
+    use moonproof_ledger::coin_structure::transfer::Recipient;
     use rand::rngs::StdRng;
     use rand::SeedableRng;
 
@@ -544,8 +546,8 @@ mod tests {
         CoinPublicKey([nonce; 32])
     }
 
-    fn dummy_contract_address(nonce: u8) -> midnight_coin_structure::contract::ContractAddress {
-        midnight_coin_structure::contract::ContractAddress(midnight_base_crypto::hash::HashOutput(
+    fn dummy_contract_address(nonce: u8) -> moonproof_ledger::coin_structure::contract::ContractAddress {
+        moonproof_ledger::coin_structure::contract::ContractAddress(moonproof_ledger::base_crypto::hash::HashOutput(
             [nonce; 32],
         ))
     }
@@ -553,9 +555,9 @@ mod tests {
     fn dummy_coin_info(value: u128, nonce_byte: u8) -> CoinInfo {
         // Use the native shielded token type.
         CoinInfo {
-            nonce: Nonce(midnight_base_crypto::hash::HashOutput([nonce_byte; 32])),
-            type_: midnight_coin_structure::coin::ShieldedTokenType(
-                midnight_base_crypto::hash::HashOutput([0u8; 32]),
+            nonce: Nonce(moonproof_ledger::base_crypto::hash::HashOutput([nonce_byte; 32])),
+            type_: moonproof_ledger::coin_structure::coin::ShieldedTokenType(
+                moonproof_ledger::base_crypto::hash::HashOutput([0u8; 32]),
             ),
             value,
         }
@@ -587,8 +589,8 @@ mod tests {
     fn create_zswap_output_errors_for_unknown_user_recipient() {
         let wallet_cpk = dummy_coin_public_key(0xAA);
         let wallet_epk = EncPublicKey([0x11; 32]);
-        let unknown_pk = midnight_coin_structure::coin::PublicKey(
-            midnight_base_crypto::hash::HashOutput([0xBB; 32]),
+        let unknown_pk = moonproof_ledger::coin_structure::coin::PublicKey(
+            moonproof_ledger::base_crypto::hash::HashOutput([0xBB; 32]),
         );
         let resolver = create_encryption_public_key_resolver(wallet_cpk, wallet_epk, None);
 
@@ -642,10 +644,10 @@ mod tests {
         // An input with no co-located output and no contract context.
         state
             .inputs
-            .push(midnight_coin_structure::coin::QualifiedInfo {
-                nonce: Nonce(midnight_base_crypto::hash::HashOutput([0x33; 32])),
-                type_: midnight_coin_structure::coin::ShieldedTokenType(
-                    midnight_base_crypto::hash::HashOutput([0u8; 32]),
+            .push(moonproof_ledger::coin_structure::coin::QualifiedInfo {
+                nonce: Nonce(moonproof_ledger::base_crypto::hash::HashOutput([0x33; 32])),
+                type_: moonproof_ledger::coin_structure::coin::ShieldedTokenType(
+                    moonproof_ledger::base_crypto::hash::HashOutput([0u8; 32]),
                 ),
                 value: 100,
                 mt_index: 0,
@@ -667,12 +669,12 @@ mod tests {
     /// ports: utils/zswap-utils.test.ts::should return only coins meant for provided wallet in zswapStateToNewCoins
     #[test]
     fn zswap_state_to_new_coins_filters_to_recipient() {
-        let wallet_pk = midnight_coin_structure::coin::PublicKey(
-            midnight_base_crypto::hash::HashOutput([0xAA; 32]),
+        let wallet_pk = moonproof_ledger::coin_structure::coin::PublicKey(
+            moonproof_ledger::base_crypto::hash::HashOutput([0xAA; 32]),
         );
         let wallet_cpk = CoinPublicKey([0xAA; 32]);
-        let other_pk = midnight_coin_structure::coin::PublicKey(
-            midnight_base_crypto::hash::HashOutput([0xBB; 32]),
+        let other_pk = moonproof_ledger::coin_structure::coin::PublicKey(
+            moonproof_ledger::base_crypto::hash::HashOutput([0xBB; 32]),
         );
         let mut state = CompactZswapLocalState::empty(wallet_cpk);
         state.outputs.push(CompactZswapOutput {
@@ -707,8 +709,8 @@ mod tests {
     /// staleness/scan), not in our pipeline.
     #[test]
     fn zswap_secret_keys_pipeline_round_trips_encryption() {
-        use midnight_serialize::Serializable;
-        use midnight_zswap::keys::{SecretKeys as ZswapSecretKeys, Seed as ZswapSeed};
+        use moonproof_ledger::serialize::Serializable;
+        use moonproof_ledger::zswap::keys::{SecretKeys as ZswapSecretKeys, Seed as ZswapSeed};
         use rand::rngs::StdRng;
         use rand::SeedableRng;
 
@@ -739,22 +741,22 @@ mod tests {
         // `Output::new(... Some(target_epk))` does internally via
         // `CoinCiphertext::new(rng, coin, target_epk)`.
         let mut rng = StdRng::seed_from_u64(0x1234_5678);
-        let coin = midnight_coin_structure::coin::Info {
-            nonce: midnight_coin_structure::coin::Nonce(midnight_base_crypto::hash::HashOutput(
+        let coin = moonproof_ledger::coin_structure::coin::Info {
+            nonce: moonproof_ledger::coin_structure::coin::Nonce(moonproof_ledger::base_crypto::hash::HashOutput(
                 [0xAB; 32],
             )),
-            type_: midnight_coin_structure::coin::ShieldedTokenType(
-                midnight_base_crypto::hash::HashOutput([0; 32]),
+            type_: moonproof_ledger::coin_structure::coin::ShieldedTokenType(
+                moonproof_ledger::base_crypto::hash::HashOutput([0; 32]),
             ),
             value: 1_000_000,
         };
-        let ciphertext = midnight_zswap::CoinCiphertext::new(&mut rng, &coin, target_epk);
+        let ciphertext = moonproof_ledger::zswap::CoinCiphertext::new(&mut rng, &coin, target_epk);
 
         // Decrypt with the wallet's secret key — what the
         // indexer's `can_decrypt_v8` does to flag a transaction as
         // relevant for our viewing key.
-        let ledger_ciph: midnight_transient_crypto::encryption::Ciphertext = ciphertext.into();
-        let decrypted: Option<midnight_coin_structure::coin::Info> =
+        let ledger_ciph: moonproof_ledger::transient_crypto::encryption::Ciphertext = ciphertext.into();
+        let decrypted: Option<moonproof_ledger::coin_structure::coin::Info> =
             zswap_keys.encryption_secret_key.decrypt(&ledger_ciph);
         let decrypted = decrypted.expect(
             "decryption with the wallet's encryption_secret_key must succeed against a \
@@ -778,11 +780,11 @@ mod tests {
     /// the coin".
     #[test]
     fn enc_pubkey_byte_roundtrip_preserves_decryption() {
-        use midnight_serialize::Serializable;
+        use moonproof_ledger::serialize::Serializable;
         use rand::rngs::StdRng;
         use rand::SeedableRng;
         let mut rng = StdRng::seed_from_u64(0xABCD);
-        let sk = midnight_transient_crypto::encryption::SecretKey::new(&mut rng);
+        let sk = moonproof_ledger::transient_crypto::encryption::SecretKey::new(&mut rng);
         let pk_orig = sk.public_key();
 
         // Serialize → 32 bytes → wrap in our newtype.
@@ -803,21 +805,21 @@ mod tests {
         assert_eq!(pk_orig, pk_round, "round-tripped public key must match");
 
         // Encrypt a coin to the round-tripped public key.
-        let coin = midnight_coin_structure::coin::Info {
-            nonce: midnight_coin_structure::coin::Nonce(midnight_base_crypto::hash::HashOutput(
+        let coin = moonproof_ledger::coin_structure::coin::Info {
+            nonce: moonproof_ledger::coin_structure::coin::Nonce(moonproof_ledger::base_crypto::hash::HashOutput(
                 [0x11; 32],
             )),
-            type_: midnight_coin_structure::coin::ShieldedTokenType(
-                midnight_base_crypto::hash::HashOutput([0; 32]),
+            type_: moonproof_ledger::coin_structure::coin::ShieldedTokenType(
+                moonproof_ledger::base_crypto::hash::HashOutput([0; 32]),
             ),
             value: 12345,
         };
-        let ciphertext = midnight_zswap::CoinCiphertext::new(&mut rng, &coin, pk_round);
+        let ciphertext = moonproof_ledger::zswap::CoinCiphertext::new(&mut rng, &coin, pk_round);
 
         // Decrypt with the ORIGINAL secret key — this is what the
         // indexer's wallet-relevance scan does.
-        let ledger_ciph: midnight_transient_crypto::encryption::Ciphertext = ciphertext.into();
-        let decrypted: Option<midnight_coin_structure::coin::Info> = sk.decrypt(&ledger_ciph);
+        let ledger_ciph: moonproof_ledger::transient_crypto::encryption::Ciphertext = ciphertext.into();
+        let decrypted: Option<moonproof_ledger::coin_structure::coin::Info> = sk.decrypt(&ledger_ciph);
         let decrypted = decrypted.expect(
             "decryption with the original secret key must succeed against a \
              ciphertext encrypted to the round-tripped public key — without \
@@ -862,8 +864,8 @@ mod tests {
     #[test]
     fn zswap_state_to_offer_creates_outputs_only_when_no_inputs() {
         let wallet_cpk = dummy_coin_public_key(0xAA);
-        let wallet_pk = midnight_coin_structure::coin::PublicKey(
-            midnight_base_crypto::hash::HashOutput([0xAA; 32]),
+        let wallet_pk = moonproof_ledger::coin_structure::coin::PublicKey(
+            moonproof_ledger::base_crypto::hash::HashOutput([0xAA; 32]),
         );
         let mut state = CompactZswapLocalState::empty(wallet_cpk);
         state.outputs.push(CompactZswapOutput {
@@ -923,7 +925,7 @@ mod tests {
         // mt_index) and an output to a contract recipient.
         state
             .inputs
-            .push(midnight_coin_structure::coin::QualifiedInfo {
+            .push(moonproof_ledger::coin_structure::coin::QualifiedInfo {
                 nonce: coin.nonce,
                 type_: coin.type_,
                 value: coin.value,
@@ -972,7 +974,7 @@ mod tests {
         let mut state = CompactZswapLocalState::empty(wallet_cpk);
         state
             .inputs
-            .push(midnight_coin_structure::coin::QualifiedInfo {
+            .push(moonproof_ledger::coin_structure::coin::QualifiedInfo {
                 nonce: coin.nonce,
                 type_: coin.type_,
                 value: coin.value,
