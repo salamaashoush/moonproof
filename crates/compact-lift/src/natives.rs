@@ -50,6 +50,16 @@ pub const NAMES: &[&str] = &[
     "hashToCurve",
     "constructJubjubPoint",
     "jubjubScalarFromNative",
+    // secp256k1 — ZKIR v3 only (compiler/zkir-v3-natives.ss).
+    "secp256k1PointX",
+    "secp256k1PointY",
+    "secp256k1Add",
+    "secp256k1Mul",
+    "secp256k1MulGenerator",
+    "secp256k1ScalarNeg",
+    "secp256k1ScalarInv",
+    "secp256k1BaseNeg",
+    "secp256k1BaseInv",
     "ownPublicKey",
     "createZswapInput",
     "createZswapOutput",
@@ -83,35 +93,60 @@ pub fn inference_sig(name: &str) -> Option<(Vec<TypeDescriptor>, TypeDescriptor)
 #[must_use]
 pub fn spec(name: &str) -> Option<NativeSpec> {
     use NArg::{Fixed, Poly};
-    let s = |class, poly, args, result| Some(NativeSpec { class, poly, args, result });
+    let s = |class, poly, args, result| {
+        Some(NativeSpec {
+            class,
+            poly,
+            args,
+            result,
+        })
+    };
     match name {
         "transientHash" => s("circuit", true, vec![Poly("value")], field),
-        "transientCommit" => {
-            s("circuit", true, vec![Poly("value"), Fixed("rand", field)], field)
-        }
+        "transientCommit" => s(
+            "circuit",
+            true,
+            vec![Poly("value"), Fixed("rand", field)],
+            field,
+        ),
         "persistentHash" => s("circuit", true, vec![Poly("value")], bytes32),
-        "persistentCommit" => {
-            s("circuit", true, vec![Poly("value"), Fixed("rand", bytes32)], bytes32)
-        }
+        "persistentCommit" => s(
+            "circuit",
+            true,
+            vec![Poly("value"), Fixed("rand", bytes32)],
+            bytes32,
+        ),
         "degradeToTransient" => s("circuit", false, vec![Fixed("x", bytes32)], field),
         "upgradeFromTransient" => s("circuit", false, vec![Fixed("x", field)], bytes32),
         "keccak256" => s("circuit", true, vec![Poly("value")], bytes32),
-        "jubjubPointX" => s("circuit", false, vec![Fixed("np", jubjub_point)], field),
-        "jubjubPointY" => s("circuit", false, vec![Fixed("np", jubjub_point)], field),
+        "jubjubPointX" => s("circuit", false, vec![Fixed("pt", jubjub_point)], field),
+        "jubjubPointY" => s("circuit", false, vec![Fixed("pt", jubjub_point)], field),
         "ecAdd" => s(
             "circuit",
             false,
             vec![Fixed("a", jubjub_point), Fixed("b", jubjub_point)],
             jubjub_point,
         ),
-        "ecNeg" => s("circuit", false, vec![Fixed("a", jubjub_point)], jubjub_point),
+        "ecNeg" => s(
+            "circuit",
+            false,
+            vec![Fixed("a", jubjub_point)],
+            jubjub_point,
+        ),
+        // Since 0.33 the scalar argument is a `JubjubScalar`, not a
+        // `Field` — see `ecMul` in compiler/midnight-natives.ss.
         "ecMul" => s(
             "circuit",
             false,
-            vec![Fixed("a", jubjub_point), Fixed("b", field)],
+            vec![Fixed("a", jubjub_point), Fixed("b", jubjub_scalar)],
             jubjub_point,
         ),
-        "ecMulGenerator" => s("circuit", false, vec![Fixed("b", field)], jubjub_point),
+        "ecMulGenerator" => s(
+            "circuit",
+            false,
+            vec![Fixed("b", jubjub_scalar)],
+            jubjub_point,
+        ),
         "hashToCurve" => s("circuit", true, vec![Poly("value")], jubjub_point),
         "constructJubjubPoint" => s(
             "circuit",
@@ -119,7 +154,70 @@ pub fn spec(name: &str) -> Option<NativeSpec> {
             vec![Fixed("x", field), Fixed("y", field)],
             jubjub_point,
         ),
-        "jubjubScalarFromNative" => s("circuit", false, vec![Fixed("x", field)], field),
+        "jubjubScalarFromNative" => s("circuit", false, vec![Fixed("x", field)], jubjub_scalar),
+        // secp256k1, ZKIR v3 only (compiler/zkir-v3-natives.ss). The JS
+        // names differ from the Compact spellings — Compact's `ecMul`
+        // on a secp point emits `__compactRuntime.secp256k1Mul` — and
+        // the lifter keys off the JS name.
+        "secp256k1PointX" => s(
+            "circuit",
+            false,
+            vec![Fixed("pt", secp256k1_point)],
+            secp256k1_base,
+        ),
+        "secp256k1PointY" => s(
+            "circuit",
+            false,
+            vec![Fixed("pt", secp256k1_point)],
+            secp256k1_base,
+        ),
+        "secp256k1Add" => s(
+            "circuit",
+            false,
+            vec![Fixed("a", secp256k1_point), Fixed("b", secp256k1_point)],
+            secp256k1_point,
+        ),
+        "secp256k1Mul" => s(
+            "circuit",
+            false,
+            vec![Fixed("a", secp256k1_point), Fixed("b", secp256k1_scalar)],
+            secp256k1_point,
+        ),
+        "secp256k1MulGenerator" => s(
+            "circuit",
+            false,
+            vec![Fixed("b", secp256k1_scalar)],
+            secp256k1_point,
+        ),
+        "secp256k1ScalarNeg" => s(
+            "circuit",
+            false,
+            vec![Fixed("s", secp256k1_scalar)],
+            secp256k1_scalar,
+        ),
+        "secp256k1ScalarInv" => s(
+            "circuit",
+            false,
+            vec![Fixed("s", secp256k1_scalar)],
+            secp256k1_scalar,
+        ),
+        // `secp256k1{Base,Scalar}{Add,Sub,Mul}` are deliberately absent:
+        // they are not `declare-native-entry` natives but the lowering
+        // of `+`, `-` and `*` on a secp operand (print-typescript.ss).
+        // They lift to a `Binop` carrying the operand type, which is
+        // the shape the runtime-ir fork emits for the same source.
+        "secp256k1BaseNeg" => s(
+            "circuit",
+            false,
+            vec![Fixed("s", secp256k1_base)],
+            secp256k1_base,
+        ),
+        "secp256k1BaseInv" => s(
+            "circuit",
+            false,
+            vec![Fixed("s", secp256k1_base)],
+            secp256k1_base,
+        ),
         "ownPublicKey" => s("witness", false, vec![], zswap_coin_public_key),
         "createZswapInput" => s(
             "witness",
@@ -148,8 +246,14 @@ pub fn arguments(spec: &NativeSpec, poly_type: TypeDescriptor) -> Vec<Argument> 
     spec.args
         .iter()
         .map(|a| match a {
-            NArg::Poly(name) => Argument { name: (*name).to_owned(), arg_type: poly_type.clone() },
-            NArg::Fixed(name, ty) => Argument { name: (*name).to_owned(), arg_type: ty() },
+            NArg::Poly(name) => Argument {
+                name: (*name).to_owned(),
+                arg_type: poly_type.clone(),
+            },
+            NArg::Fixed(name, ty) => Argument {
+                name: (*name).to_owned(),
+                arg_type: ty(),
+            },
         })
         .collect()
 }
@@ -165,7 +269,10 @@ fn bytes32() -> TypeDescriptor {
 }
 
 fn uint(maxval: u128) -> TypeDescriptor {
-    TypeDescriptor::Uint { maxval: IntLit::from_u128(maxval), alignment_bytes: None }
+    TypeDescriptor::Uint {
+        maxval: IntLit::from_u128(maxval),
+        alignment_bytes: None,
+    }
 }
 
 fn void() -> TypeDescriptor {
@@ -177,7 +284,10 @@ fn field_struct(name: &str, fields: Vec<(&str, TypeDescriptor)>) -> TypeDescript
         name: name.to_owned(),
         elements: fields
             .into_iter()
-            .map(|(n, t)| StructField { name: n.to_owned(), field_type: t })
+            .map(|(n, t)| StructField {
+                name: n.to_owned(),
+                field_type: t,
+            })
             .collect(),
     }
 }
@@ -193,7 +303,11 @@ fn contract_address() -> TypeDescriptor {
 fn shielded_coin_info() -> TypeDescriptor {
     field_struct(
         "ShieldedCoinInfo",
-        vec![("nonce", bytes32()), ("color", bytes32()), ("value", uint(u128::MAX))],
+        vec![
+            ("nonce", bytes32()),
+            ("color", bytes32()),
+            ("value", uint(u128::MAX)),
+        ],
     )
 }
 
@@ -221,8 +335,21 @@ fn either_zswap_contract() -> TypeDescriptor {
 }
 
 fn jubjub_point() -> TypeDescriptor {
-    TypeDescriptor::Alias {
-        name: "JubjubPoint".to_owned(),
-        of: Box::new(TypeDescriptor::Opaque { ts_type: "JubjubPoint".to_owned() }),
-    }
+    TypeDescriptor::JubjubPoint
+}
+
+fn jubjub_scalar() -> TypeDescriptor {
+    TypeDescriptor::JubjubScalar
+}
+
+fn secp256k1_point() -> TypeDescriptor {
+    TypeDescriptor::Secp256k1Point
+}
+
+fn secp256k1_base() -> TypeDescriptor {
+    TypeDescriptor::Secp256k1Base
+}
+
+fn secp256k1_scalar() -> TypeDescriptor {
+    TypeDescriptor::Secp256k1Scalar
 }

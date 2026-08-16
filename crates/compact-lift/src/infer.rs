@@ -13,8 +13,8 @@
 
 use std::collections::HashMap;
 
-use moonproof_runtime_ir::ir::{Expression, IntLit, Statement, TypeDescriptor, VmInstr};
 use moonproof_runtime_ir::RuntimeValue;
+use moonproof_runtime_ir::ir::{Expression, FieldType, IntLit, Statement, TypeDescriptor, VmInstr};
 
 use crate::contract_info::ContractInfo;
 use crate::types;
@@ -88,7 +88,9 @@ impl Sigs {
     fn add_native_catalog(&mut self) {
         for &name in crate::natives::NAMES {
             if let Some((args, result)) = crate::natives::inference_sig(name) {
-                self.0.entry(name.to_owned()).or_insert(Sig { args, result });
+                self.0
+                    .entry(name.to_owned())
+                    .or_insert(Sig { args, result });
             }
         }
     }
@@ -109,7 +111,13 @@ pub fn infer_body(
 ) -> Statement {
     let mut env: Env = args.iter().cloned().collect();
     seed_env_from_refs(&body, &mut env);
-    let mut inf = Inferrer { sigs, obs: Vec::new(), obs_result: Vec::new(), var_obs: Vec::new(), assign_types: Vec::new() };
+    let mut inf = Inferrer {
+        sigs,
+        obs: Vec::new(),
+        obs_result: Vec::new(),
+        var_obs: Vec::new(),
+        assign_types: Vec::new(),
+    };
     let mut typed = inf.stmt(body, result, &mut env).0;
     // Back-fill the type of each uninitialized `let t;` destructure from
     // the value later assigned to it (the JS declares the temp before the
@@ -121,14 +129,126 @@ pub fn infer_body(
         }
     }
     backfill_destructure_types(&mut typed, &assigns);
+    // Foreign-field types demanded at use sites, for the alias back-fill
+    // below.
+    let mut foreign_uses: Env = HashMap::new();
+    for (name, ty) in inf.var_obs {
+        if foreign_field_of(&ty).is_some() {
+            foreign_uses.entry(name).or_insert(ty);
+        }
+    }
+    let retyped = backfill_alias_casts(&mut typed, &foreign_uses);
+    // The call-site coercion ran while those aliases still looked like
+    // native-field values, so it wrapped their uses too. Now that the
+    // binding itself carries the foreign field, that second cast is a
+    // no-op — drop it.
+    strip_redundant_casts(&mut typed, &retyped);
     typed
+}
+
+/// Remove `cast-to-field` wrappers around variables already bound at
+/// that field.
+fn strip_redundant_casts(s: &mut Statement, retyped: &HashMap<String, FieldType>) {
+    if retyped.is_empty() {
+        return;
+    }
+    fn fix_expr(e: &mut Expression, retyped: &HashMap<String, FieldType>) {
+        if let Expression::CastToField {
+            field_type, value, ..
+        } = e
+            && let Expression::Var { name } = value.as_ref()
+            && retyped.get(name) == Some(field_type)
+        {
+            *e = (**value).clone();
+            return;
+        }
+        for child in child_exprs_mut(e) {
+            fix_expr(child, retyped);
+        }
+    }
+    match s {
+        Statement::Seq { items } => items
+            .iter_mut()
+            .for_each(|i| strip_redundant_casts(i, retyped)),
+        Statement::If { cond, then, r#else } => {
+            fix_expr(cond, retyped);
+            strip_redundant_casts(then, retyped);
+            if let Some(e) = r#else {
+                strip_redundant_casts(e, retyped);
+            }
+        }
+        Statement::Const { value, .. } | Statement::Expr { value } => fix_expr(value, retyped),
+        _ => {}
+    }
+}
+
+/// Restore the `x as JubjubScalar` casts compactc erases.
+///
+/// The emit drops the cast but still writes the binding it produced, so
+/// an erased cast shows up as a redundant alias — `const c_0 =
+/// cNative_0;` — that would otherwise have no reason to exist. Where
+/// such an alias is later used somewhere a foreign field is required,
+/// that use is the evidence of the cast, and the binding takes the
+/// foreign field's type with a `cast-to-field` around its value.
+///
+/// Only bare-`Var` values qualify. A binding whose value does real work
+/// (a field projection, a call) is a genuine binding, and its own cast —
+/// if any — belongs at the use site, which the call-argument coercion
+/// already handles.
+fn backfill_alias_casts(s: &mut Statement, foreign_uses: &Env) -> HashMap<String, FieldType> {
+    let mut out = HashMap::new();
+    walk(s, foreign_uses, &mut out);
+    return out;
+
+    fn walk(s: &mut Statement, foreign_uses: &Env, out: &mut HashMap<String, FieldType>) {
+        match s {
+            Statement::Seq { items } => items.iter_mut().for_each(|i| walk(i, foreign_uses, out)),
+            Statement::If { then, r#else, .. } => {
+                walk(then, foreign_uses, out);
+                if let Some(e) = r#else {
+                    walk(e, foreign_uses, out);
+                }
+            }
+            Statement::Const { binding, value } => {
+                if !matches!(value, Expression::Var { .. }) {
+                    return;
+                }
+                let Some(target) = foreign_uses.get(&binding.name) else {
+                    return;
+                };
+                let Some(field_type) = foreign_field_of(target) else {
+                    return;
+                };
+                if foreign_field_of(&binding.binding_type).is_some() {
+                    return;
+                }
+                let from = binding.binding_type.clone();
+                binding.binding_type = target.clone();
+                let inner = std::mem::replace(
+                    value,
+                    Expression::Literal {
+                        value: RuntimeValue::Null,
+                    },
+                );
+                *value = Expression::CastToField {
+                    field_type,
+                    from,
+                    value: Box::new(inner),
+                };
+                out.insert(binding.name.clone(), field_type);
+            }
+            _ => {}
+        }
+    }
 }
 
 /// Fill the type of single-binding destructures (lifted from an
 /// uninitialized `let t;`) whose value is assigned later in the body.
 fn backfill_destructure_types(s: &mut Statement, assigns: &Env) {
     match s {
-        Statement::Seq { items } => items.iter_mut().for_each(|i| backfill_destructure_types(i, assigns)),
+        Statement::Seq { items } => items
+            .iter_mut()
+            .for_each(|i| backfill_destructure_types(i, assigns)),
         Statement::If { then, r#else, .. } => {
             backfill_destructure_types(then, assigns);
             if let Some(e) = r#else {
@@ -138,9 +258,10 @@ fn backfill_destructure_types(s: &mut Statement, assigns: &Env) {
         Statement::ConstDestructure { bindings } => {
             for b in bindings {
                 if matches!(b.binding_type, TypeDescriptor::Unknown)
-                    && let Some(t) = assigns.get(&b.name) {
-                        b.binding_type = t.clone();
-                    }
+                    && let Some(t) = assigns.get(&b.name)
+                {
+                    b.binding_type = t.clone();
+                }
             }
         }
         _ => {}
@@ -200,7 +321,13 @@ pub fn infer_signatures(circuits: &[CircuitDef], mut sigs: Sigs) -> Sigs {
             }
 
             let result_expect = sigs.get(&c.name).map_or(UNKNOWN, |s| s.result.clone());
-            let mut inf = Inferrer { sigs: &sigs, obs: Vec::new(), obs_result: Vec::new(), var_obs: Vec::new(), assign_types: Vec::new() };
+            let mut inf = Inferrer {
+                sigs: &sigs,
+                obs: Vec::new(),
+                obs_result: Vec::new(),
+                var_obs: Vec::new(),
+                assign_types: Vec::new(),
+            };
             let (_, rty) = inf.infer_stmt_collect(c.body.clone(), &result_expect, &mut env);
             results.insert(c.name.clone(), rty);
             for (callee, atypes) in inf.obs {
@@ -265,16 +392,17 @@ pub fn infer_signatures(circuits: &[CircuitDef], mut sigs: Sigs) -> Sigs {
             for (i, pname) in c.params.iter().enumerate() {
                 let key = (c.name.clone(), pname.clone());
                 if let Some(types) = var_uses.get(&key)
-                    && let Some(t) = types.iter().find(|t| !matches!(t, TypeDescriptor::Unknown)) {
-                        let entry = sigs.0.entry(c.name.clone()).or_default();
-                        if entry.args.len() < c.params.len() {
-                            entry.args.resize(c.params.len(), UNKNOWN);
-                        }
-                        if matches!(entry.args[i], TypeDescriptor::Unknown) {
-                            entry.args[i] = t.clone();
-                            changed = true;
-                        }
+                    && let Some(t) = types.iter().find(|t| !matches!(t, TypeDescriptor::Unknown))
+                {
+                    let entry = sigs.0.entry(c.name.clone()).or_default();
+                    if entry.args.len() < c.params.len() {
+                        entry.args.resize(c.params.len(), UNKNOWN);
                     }
+                    if matches!(entry.args[i], TypeDescriptor::Unknown) {
+                        entry.args[i] = t.clone();
+                        changed = true;
+                    }
+                }
             }
         }
 
@@ -289,7 +417,10 @@ fn merge_positional(lists: &[Vec<TypeDescriptor>], arity: usize) -> Vec<TypeDesc
     let mut out = vec![UNKNOWN; arity];
     for list in lists {
         for (i, t) in list.iter().enumerate() {
-            if i < arity && matches!(out[i], TypeDescriptor::Unknown) && !matches!(t, TypeDescriptor::Unknown) {
+            if i < arity
+                && matches!(out[i], TypeDescriptor::Unknown)
+                && !matches!(t, TypeDescriptor::Unknown)
+            {
                 out[i] = t.clone();
             }
         }
@@ -340,13 +471,12 @@ fn seed_env_from_refs(body: &Statement, env: &mut Env) {
             if map.get("vm").and_then(RuntimeValue::as_str) == Some("ref")
                 && let (Some(ty), Some(RuntimeValue::Object(val))) =
                     (map.get("type"), map.get("value"))
-                    && val.get("expr").and_then(RuntimeValue::as_str) == Some("var")
-                        && let Some(RuntimeValue::String(name)) = val.get("name")
-                            && let Ok(td) =
-                                moonproof_runtime_ir::from_runtime_value::<TypeDescriptor>(ty)
-                            {
-                                env.entry(name.clone()).or_insert(td);
-                            }
+                && val.get("expr").and_then(RuntimeValue::as_str) == Some("var")
+                && let Some(RuntimeValue::String(name)) = val.get("name")
+                && let Ok(td) = moonproof_runtime_ir::from_runtime_value::<TypeDescriptor>(ty)
+            {
+                env.entry(name.clone()).or_insert(td);
+            }
             map.values().for_each(|c| scan_ref(c, env));
         } else if let RuntimeValue::Array(items) = v {
             items.iter().for_each(|c| scan_ref(c, env));
@@ -379,6 +509,34 @@ pub fn child_exprs(e: &Expression) -> Vec<&Expression> {
         }
         Expression::Tuple { items } | Expression::Vector { items } => {
             items.iter().map(|i| &i.value).collect()
+        }
+        _ => Vec::new(),
+    }
+}
+
+/// Immediate child expressions, mutably — the rewriting counterpart of
+/// [`child_exprs`].
+fn child_exprs_mut(e: &mut Expression) -> Vec<&mut Expression> {
+    match e {
+        Expression::If { cond, then, r#else } => vec![cond, then, r#else],
+        Expression::Not { value } | Expression::Assert { cond: value, .. } => vec![value],
+        Expression::And { left, right }
+        | Expression::Or { left, right }
+        | Expression::Eq { left, right, .. }
+        | Expression::Neq { left, right, .. }
+        | Expression::Binop { left, right, .. } => vec![left, right],
+        Expression::EltRef { value, .. }
+        | Expression::FieldToBytes { value, .. }
+        | Expression::CastFromBytes { value, .. }
+        | Expression::Cast { value, .. }
+        | Expression::CastToField { value, .. }
+        | Expression::CastFromField { value, .. }
+        | Expression::SafeCast { value, .. } => vec![value],
+        Expression::Call { arguments, .. } | Expression::New { arguments, .. } => {
+            arguments.iter_mut().collect()
+        }
+        Expression::Tuple { items } | Expression::Vector { items } => {
+            items.iter_mut().map(|i| &mut i.value).collect()
         }
         _ => Vec::new(),
     }
@@ -443,7 +601,11 @@ impl Inferrer<'_> {
                 let (then, tt) = self.stmt(*then, result, &mut env.clone());
                 let r#else = r#else.map(|e| Box::new(self.stmt(*e, result, &mut env.clone()).0));
                 (
-                    Statement::If { cond, then: Box::new(then), r#else },
+                    Statement::If {
+                        cond,
+                        then: Box::new(then),
+                        r#else,
+                    },
                     tt,
                 )
             }
@@ -453,6 +615,13 @@ impl Inferrer<'_> {
                 // whose result feeds a ledger write learn its result type.
                 let seeded = env.get(&binding.name).cloned();
                 let (value, vt) = self.expr(value, seeded.as_ref(), env);
+                // A foreign-field type seeded from a use site beats the
+                // value's own type. compactc erases `x as JubjubScalar`
+                // in its JS emit, so the binding's inferred type is the
+                // pre-cast one (`Field`); the use site — a native's
+                // declared argument — is the only remaining evidence
+                // that the value was cast, and it is strictly more
+                // specific.
                 let ty = pick_type(vt.clone(), seeded.unwrap_or(UNKNOWN));
                 // A narrower value bound to a wider integer type is
                 // widened with a `safe-cast`, as the compiler does.
@@ -488,26 +657,36 @@ impl Inferrer<'_> {
                 let ty = literal_type(&value, expected);
                 let lit = Expression::Literal { value };
                 if let Some(t) = expected
-                    && types::is_composite(t) && types::is_default(&lit, t) {
-                        return (types::default_node(t), t.clone());
-                    }
+                    && types::is_composite(t)
+                    && types::is_default(&lit, t)
+                {
+                    return (types::default_node(t), t.clone());
+                }
                 (lit, ty)
             }
             Expression::Var { name } => {
                 // Record the expected type so a parameter can learn its
                 // type from this use site.
                 if let Some(t) = expected
-                    && !matches!(t, TypeDescriptor::Unknown) {
-                        self.var_obs.push((name.clone(), t.clone()));
-                    }
-                let ty = pick_type(env.get(&name).cloned().unwrap_or(UNKNOWN), expected.cloned().unwrap_or(UNKNOWN));
+                    && !matches!(t, TypeDescriptor::Unknown)
+                {
+                    self.var_obs.push((name.clone(), t.clone()));
+                }
+                let ty = pick_type(
+                    env.get(&name).cloned().unwrap_or(UNKNOWN),
+                    expected.cloned().unwrap_or(UNKNOWN),
+                );
                 (Expression::Var { name }, ty)
             }
             Expression::EltRef { value, field, .. } => {
                 let (value, obj_ty) = self.expr(*value, None, env);
                 let (index, field_ty) = struct_field(&obj_ty, &field);
                 (
-                    Expression::EltRef { value: Box::new(value), field, index },
+                    Expression::EltRef {
+                        value: Box::new(value),
+                        field,
+                        index,
+                    },
                     field_ty,
                 )
             }
@@ -522,7 +701,10 @@ impl Inferrer<'_> {
                     .into_iter()
                     .enumerate()
                     .map(|(i, a)| {
-                        let ft = fields.as_ref().and_then(|f| f.get(i)).map(|f| &f.field_type);
+                        let ft = fields
+                            .as_ref()
+                            .and_then(|f| f.get(i))
+                            .map(|f| &f.field_type);
                         self.expr(a, ft, env)
                     })
                     .collect();
@@ -542,15 +724,29 @@ impl Inferrer<'_> {
                     .into_iter()
                     .enumerate()
                     .map(|(i, (e, vt))| {
-                        match fields.as_ref().and_then(|f| f.get(i)).map(|f| &f.field_type) {
+                        match fields
+                            .as_ref()
+                            .and_then(|f| f.get(i))
+                            .map(|f| &f.field_type)
+                        {
                             Some(ft) => coerce(e, &vt, ft),
                             None => e,
                         }
                     })
                     .collect();
-                (Expression::New { of_type: struct_ty.clone(), arguments }, struct_ty)
+                (
+                    Expression::New {
+                        of_type: struct_ty.clone(),
+                        arguments,
+                    },
+                    struct_ty,
+                )
             }
-            Expression::Call { function, function_uniq, arguments } => {
+            Expression::Call {
+                function,
+                function_uniq,
+                arguments,
+            } => {
                 let sig = self.sigs.get(&function).cloned();
                 let mut arg_types = Vec::with_capacity(arguments.len());
                 let arguments = arguments
@@ -559,6 +755,13 @@ impl Inferrer<'_> {
                     .map(|(i, a)| {
                         let at = sig.as_ref().and_then(|s| s.args.get(i));
                         let (e, t) = self.expr(a, at, env);
+                        // An argument whose declared type is a foreign
+                        // field carries a cast the JS emit erased — the
+                        // callee's signature is the evidence it happened.
+                        let e = match at {
+                            Some(declared) => coerce(e, &t, declared),
+                            None => e,
+                        };
                         arg_types.push(t);
                         e
                     })
@@ -568,53 +771,94 @@ impl Inferrer<'_> {
                     self.obs_result.push((function.clone(), e.clone()));
                 }
                 let result = sig.map_or(UNKNOWN, |s| s.result);
-                (Expression::Call { function, function_uniq, arguments }, result)
+                (
+                    Expression::Call {
+                        function,
+                        function_uniq,
+                        arguments,
+                    },
+                    result,
+                )
             }
             Expression::Eq { left, right, .. } => {
                 let (left, right, of_type) = self.eq_operands(*left, *right, env);
                 (
-                    Expression::Eq { of_type: opt(of_type), left: Box::new(left), right: Box::new(right) },
+                    Expression::Eq {
+                        of_type: opt(of_type),
+                        left: Box::new(left),
+                        right: Box::new(right),
+                    },
                     TypeDescriptor::Boolean,
                 )
             }
             Expression::Neq { left, right, .. } => {
                 let (left, right, of_type) = self.eq_operands(*left, *right, env);
                 (
-                    Expression::Neq { of_type: opt(of_type), left: Box::new(left), right: Box::new(right) },
+                    Expression::Neq {
+                        of_type: opt(of_type),
+                        left: Box::new(left),
+                        right: Box::new(right),
+                    },
                     TypeDescriptor::Boolean,
                 )
             }
             Expression::Assert { cond, message } => {
                 let (cond, _) = self.expr(*cond, Some(&TypeDescriptor::Boolean), env);
                 (
-                    Expression::Assert { cond: Box::new(cond), message },
+                    Expression::Assert {
+                        cond: Box::new(cond),
+                        message,
+                    },
                     TypeDescriptor::Tuple { types: Vec::new() },
                 )
             }
             Expression::Not { value } => {
                 let (value, _) = self.expr(*value, Some(&TypeDescriptor::Boolean), env);
-                (Expression::Not { value: Box::new(value) }, TypeDescriptor::Boolean)
+                (
+                    Expression::Not {
+                        value: Box::new(value),
+                    },
+                    TypeDescriptor::Boolean,
+                )
             }
             Expression::And { left, right } => {
                 let (left, _) = self.expr(*left, Some(&TypeDescriptor::Boolean), env);
                 let (right, _) = self.expr(*right, Some(&TypeDescriptor::Boolean), env);
-                (Expression::And { left: Box::new(left), right: Box::new(right) }, TypeDescriptor::Boolean)
+                (
+                    Expression::And {
+                        left: Box::new(left),
+                        right: Box::new(right),
+                    },
+                    TypeDescriptor::Boolean,
+                )
             }
             Expression::Or { left, right } => {
                 let (left, _) = self.expr(*left, Some(&TypeDescriptor::Boolean), env);
                 let (right, _) = self.expr(*right, Some(&TypeDescriptor::Boolean), env);
-                (Expression::Or { left: Box::new(left), right: Box::new(right) }, TypeDescriptor::Boolean)
+                (
+                    Expression::Or {
+                        left: Box::new(left),
+                        right: Box::new(right),
+                    },
+                    TypeDescriptor::Boolean,
+                )
             }
             Expression::If { cond, then, r#else } => {
                 let (cond, _) = self.expr(*cond, Some(&TypeDescriptor::Boolean), env);
                 let (then, tt) = self.expr(*then, expected, env);
                 let (r#else, _) = self.expr(*r#else, expected, env);
                 (
-                    Expression::If { cond: Box::new(cond), then: Box::new(then), r#else: Box::new(r#else) },
+                    Expression::If {
+                        cond: Box::new(cond),
+                        then: Box::new(then),
+                        r#else: Box::new(r#else),
+                    },
                     expected.cloned().unwrap_or(tt),
                 )
             }
-            Expression::Binop { op, left, right, .. } => self.binop(op, *left, *right, env),
+            Expression::Binop {
+                op, left, right, ..
+            } => self.binop(op, *left, *right, env),
             // `(e1, e2, …)` — items thread a local env so an `assign` in
             // one is visible (typed) to a later item; the seq's type is
             // its last item's.
@@ -642,7 +886,13 @@ impl Inferrer<'_> {
                 let want = env.get(&name).cloned();
                 let (value, vt) = self.expr(*value, want.as_ref(), env);
                 self.assign_types.push((name.clone(), vt.clone()));
-                (Expression::Assign { name, value: Box::new(value) }, vt)
+                (
+                    Expression::Assign {
+                        name,
+                        value: Box::new(value),
+                    },
+                    vt,
+                )
             }
             Expression::Tuple { items } => {
                 let items = items
@@ -652,24 +902,61 @@ impl Inferrer<'_> {
                         it
                     })
                     .collect();
-                (Expression::Tuple { items }, expected.cloned().unwrap_or(UNKNOWN))
-            }
-            Expression::FieldToBytes { length, value } => {
-                let (value, vt) = self.expr(*value, None, env);
-                let value = coerce(value, &vt, &TypeDescriptor::Field);
                 (
-                    Expression::FieldToBytes { length, value: Box::new(value) },
+                    Expression::Tuple { items },
+                    expected.cloned().unwrap_or(UNKNOWN),
+                )
+            }
+            Expression::FieldToBytes {
+                length,
+                field_type,
+                value,
+            } => {
+                let (value, vt) = self.expr(*value, None, env);
+                // The JS emit does not name the source field, so recover
+                // it from the operand's inferred type; fall back to the
+                // native field, which is what pre-0.33 emits meant.
+                // `field->bytes` operates on a field element by
+                // definition, so an operand that is not curve-typed
+                // (a `Uint`, or a type inference could not pin down)
+                // is drawn from the native field — the only other
+                // option.
+                let field_type = field_type.or_else(|| {
+                    Some(match types::unwrap_alias(&vt) {
+                        TypeDescriptor::JubjubScalar => FieldType::JubjubScalar,
+                        TypeDescriptor::Secp256k1Base => FieldType::Secp256k1Base,
+                        TypeDescriptor::Secp256k1Scalar => FieldType::Secp256k1Scalar,
+                        _ => FieldType::Field,
+                    })
+                });
+                let target = field_type.map_or(TypeDescriptor::Field, FieldType::descriptor);
+                let value = coerce(value, &vt, &target);
+                (
+                    Expression::FieldToBytes {
+                        length,
+                        field_type,
+                        value: Box::new(value),
+                    },
                     TypeDescriptor::Bytes { length },
                 )
             }
             Expression::CastFromBytes { to, length, value } => {
                 let (value, _) = self.expr(*value, None, env);
                 (
-                    Expression::CastFromBytes { to: to.clone(), length, value: Box::new(value) },
+                    Expression::CastFromBytes {
+                        to: to.clone(),
+                        length,
+                        value: Box::new(value),
+                    },
                     to,
                 )
             }
-            Expression::Fold { length, function, initial, arguments } => {
+            Expression::Fold {
+                length,
+                function,
+                initial,
+                arguments,
+            } => {
                 // Type the collection args; element type = the vector's
                 // element. Each map-arg becomes {value, type:collection,
                 // cast-to:element}.
@@ -685,10 +972,8 @@ impl Inferrer<'_> {
                     .collect();
                 // Initial accumulator.
                 let (init_v, acc_ty) = self.expr(rv_to_expr(rv_get(&initial, "value")), None, env);
-                let new_initial = obj2([
-                    ("value", expr_to_rv(&init_v)),
-                    ("type", td_to_rv(&acc_ty)),
-                ]);
+                let new_initial =
+                    obj2([("value", expr_to_rv(&init_v)), ("type", td_to_rv(&acc_ty))]);
                 // The per-element function: params [acc, elt…], result acc.
                 if let Some(name) = fref_name(&function) {
                     let mut params = vec![acc_ty.clone()];
@@ -697,11 +982,20 @@ impl Inferrer<'_> {
                     self.obs_result.push((name, acc_ty.clone()));
                 }
                 (
-                    Expression::Fold { length, function, initial: new_initial, arguments: new_args },
+                    Expression::Fold {
+                        length,
+                        function,
+                        initial: new_initial,
+                        arguments: new_args,
+                    },
                     acc_ty,
                 )
             }
-            Expression::Map { length, function, arguments } => {
+            Expression::Map {
+                length,
+                function,
+                arguments,
+            } => {
                 let mut elt_types = Vec::new();
                 let new_args = arguments
                     .into_iter()
@@ -722,7 +1016,14 @@ impl Inferrer<'_> {
                     length: length.as_u32().unwrap_or(0),
                     elt_type: Box::new(fres),
                 };
-                (Expression::Map { length, function, arguments: new_args }, result)
+                (
+                    Expression::Map {
+                        length,
+                        function,
+                        arguments: new_args,
+                    },
+                    result,
+                )
             }
             Expression::AdtOp(inv) => {
                 let result = inv.result_type.clone();
@@ -763,7 +1064,13 @@ impl Inferrer<'_> {
     /// Infer a clone's type only, on a throwaway collector (so probing
     /// does not pollute the real call-site observations).
     fn probe(&self, expr: &Expression, env: &Env) -> TypeDescriptor {
-        let mut scratch = Inferrer { sigs: self.sigs, obs: Vec::new(), obs_result: Vec::new(), var_obs: Vec::new(), assign_types: Vec::new() };
+        let mut scratch = Inferrer {
+            sigs: self.sigs,
+            obs: Vec::new(),
+            obs_result: Vec::new(),
+            var_obs: Vec::new(),
+            assign_types: Vec::new(),
+        };
         scratch.expr(expr.clone(), None, env).1
     }
 
@@ -789,12 +1096,27 @@ impl Inferrer<'_> {
             left = widen_literal(left, &common);
             right = widen_literal(right, &common);
         }
-        // Every Uint binop — arithmetic (`mbits`) and comparison (`bits`)
-        // alike — carries the operand bit-width.
-        let bits = uint_bits(&common);
-        let result = if is_cmp { TypeDescriptor::Boolean } else { common.clone() };
+        // Comparisons carry the operand bit-width; arithmetic carries the
+        // operand type. This is the split compactc 0.33 introduced, and
+        // the shape the runtime-ir fork emits for the same source.
+        let (bits, of_type) = if is_cmp {
+            (uint_bits(&common), None)
+        } else {
+            (None, Some(common.clone()))
+        };
+        let result = if is_cmp {
+            TypeDescriptor::Boolean
+        } else {
+            common.clone()
+        };
         (
-            Expression::Binop { op, bits, left: Box::new(left), right: Box::new(right) },
+            Expression::Binop {
+                op,
+                bits,
+                of_type,
+                left: Box::new(left),
+                right: Box::new(right),
+            },
             result,
         )
     }
@@ -804,21 +1126,57 @@ impl Inferrer<'_> {
 
 fn coerce(expr: Expression, from_ty: &TypeDescriptor, target: &TypeDescriptor) -> Expression {
     let from = match &expr {
-        Expression::Literal { value: RuntimeValue::Int(v) } if *v >= 0 => {
-            TypeDescriptor::Uint { maxval: IntLit::from_i128(*v), alignment_bytes: None }
-        }
+        Expression::Literal {
+            value: RuntimeValue::Int(v),
+        } if *v >= 0 => TypeDescriptor::Uint {
+            maxval: IntLit::from_i128(*v),
+            alignment_bytes: None,
+        },
         _ => from_ty.clone(),
     };
+    // Moving into a foreign field is a `cast-to-field`, not a widening
+    // safe-cast. compactc erases the `as JubjubScalar` cast entirely in
+    // its JS emit — `const c_0 = cNative_0;` — so the only way back to
+    // the fork's node is the target type, which reaches here from the
+    // use site (a native's declared argument type, say `ecMul`'s
+    // scalar).
+    if let Some(field_type) = foreign_field_of(target)
+        && foreign_field_of(&from) != Some(field_type)
+    {
+        return Expression::CastToField {
+            field_type,
+            from,
+            value: Box::new(expr),
+        };
+    }
     if !is_widening(&from, target) {
         return expr;
     }
-    Expression::SafeCast { to: target.clone(), from, value: Box::new(expr) }
+    Expression::SafeCast {
+        to: target.clone(),
+        from,
+        value: Box::new(expr),
+    }
+}
+
+/// The foreign field a type names, if it is one. The native `Field` is
+/// deliberately excluded: a value already in the native field needs no
+/// cast to stay there.
+fn foreign_field_of(ty: &TypeDescriptor) -> Option<FieldType> {
+    match types::unwrap_alias(ty) {
+        TypeDescriptor::JubjubScalar => Some(FieldType::JubjubScalar),
+        TypeDescriptor::Secp256k1Base => Some(FieldType::Secp256k1Base),
+        TypeDescriptor::Secp256k1Scalar => Some(FieldType::Secp256k1Scalar),
+        _ => None,
+    }
 }
 
 fn is_widening(from: &TypeDescriptor, to: &TypeDescriptor) -> bool {
     match (types::unwrap_alias(from), types::unwrap_alias(to)) {
         (TypeDescriptor::Uint { .. }, TypeDescriptor::Field) => true,
-        (TypeDescriptor::Uint { maxval: a, .. }, TypeDescriptor::Uint { maxval: b, .. }) => a.0 < b.0,
+        (TypeDescriptor::Uint { maxval: a, .. }, TypeDescriptor::Uint { maxval: b, .. }) => {
+            a.0 < b.0
+        }
         _ => false,
     }
 }
@@ -842,22 +1200,35 @@ fn uint_bits(ty: &TypeDescriptor) -> Option<u32> {
 }
 
 fn opt_ref(t: &TypeDescriptor) -> Option<&TypeDescriptor> {
-    if matches!(t, TypeDescriptor::Unknown) { None } else { Some(t) }
+    if matches!(t, TypeDescriptor::Unknown) {
+        None
+    } else {
+        Some(t)
+    }
 }
 
 fn opt(t: TypeDescriptor) -> Option<TypeDescriptor> {
-    if matches!(t, TypeDescriptor::Unknown) { None } else { Some(t) }
+    if matches!(t, TypeDescriptor::Unknown) {
+        None
+    } else {
+        Some(t)
+    }
 }
 
 fn pick_type(a: TypeDescriptor, b: TypeDescriptor) -> TypeDescriptor {
-    if matches!(a, TypeDescriptor::Unknown) { b } else { a }
+    if matches!(a, TypeDescriptor::Unknown) {
+        b
+    } else {
+        a
+    }
 }
 
 fn struct_field(obj: &TypeDescriptor, field: &str) -> (IntLit, TypeDescriptor) {
     if let Some(fields) = types::struct_fields(obj)
-        && let Some((i, f)) = fields.iter().enumerate().find(|(_, f)| f.name == field) {
-            return (IntLit::from_i128(i as i128), f.field_type.clone());
-        }
+        && let Some((i, f)) = fields.iter().enumerate().find(|(_, f)| f.name == field)
+    {
+        return (IntLit::from_i128(i as i128), f.field_type.clone());
+    }
     (IntLit::ZERO, UNKNOWN)
 }
 
@@ -888,11 +1259,12 @@ fn obj2<const N: usize>(fields: [(&str, RuntimeValue); N]) -> RuntimeValue {
 }
 
 /// Build a `map`/`fold` argument: `{value, type:<collection>, cast-to:<element>}`.
-fn maparg(value: &Expression, coll_ty: &TypeDescriptor, elt: Option<&TypeDescriptor>) -> RuntimeValue {
-    let mut m = vec![
-        ("value", expr_to_rv(value)),
-        ("type", td_to_rv(coll_ty)),
-    ];
+fn maparg(
+    value: &Expression,
+    coll_ty: &TypeDescriptor,
+    elt: Option<&TypeDescriptor>,
+) -> RuntimeValue {
+    let mut m = vec![("value", expr_to_rv(value)), ("type", td_to_rv(coll_ty))];
     if let Some(e) = elt {
         m.push(("cast-to", td_to_rv(e)));
     }
@@ -901,7 +1273,10 @@ fn maparg(value: &Expression, coll_ty: &TypeDescriptor, elt: Option<&TypeDescrip
 
 fn fref_name(function: &RuntimeValue) -> Option<String> {
     match function {
-        RuntimeValue::Object(m) => m.get("name").and_then(RuntimeValue::as_str).map(str::to_owned),
+        RuntimeValue::Object(m) => m
+            .get("name")
+            .and_then(RuntimeValue::as_str)
+            .map(str::to_owned),
         _ => None,
     }
 }
@@ -919,7 +1294,9 @@ fn literal_type(value: &RuntimeValue, expected: Option<&TypeDescriptor>) -> Type
     }
     match value {
         RuntimeValue::Bool(_) => TypeDescriptor::Boolean,
-        RuntimeValue::Bytes(b) => TypeDescriptor::Bytes { length: b.len() as u32 },
+        RuntimeValue::Bytes(b) => TypeDescriptor::Bytes {
+            length: b.len() as u32,
+        },
         RuntimeValue::Int(_) => TypeDescriptor::Field,
         _ => UNKNOWN,
     }

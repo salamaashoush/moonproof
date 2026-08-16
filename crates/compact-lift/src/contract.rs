@@ -10,8 +10,7 @@ use std::collections::HashSet;
 use std::path::Path;
 
 use moonproof_runtime_ir::ir::{
-    Argument, CircuitBody, Constructor, Native, RuntimeIr, StateValue, Statement,
-    TypeDescriptor,
+    Argument, CircuitBody, Constructor, Native, RuntimeIr, StateValue, Statement, TypeDescriptor,
 };
 use oxc_allocator::Allocator;
 use oxc_ast::ast::{Class, ClassElement, Function, Program};
@@ -173,7 +172,10 @@ pub fn assemble(
             .collect();
         let typed = rename_param_refs(typed, &param_map);
 
-        let is_exported = exported_methods.contains(method);
+        // `exported_methods` holds `_X_N` method names for circuits the
+        // registry dispatches to directly, and bare source names for the
+        // pure ones it routes through `pureCircuits`.
+        let is_exported = exported_methods.contains(method) || exported_methods.contains(name);
         circuits.push(CircuitBody {
             name: name.clone(),
             internal_name: name.clone(),
@@ -192,7 +194,8 @@ pub fn assemble(
     let constructor = lift_constructor(class, &ctx, info, &sigs)?;
 
     Ok(RuntimeIr {
-        schema_version: 1,
+        contracts: Vec::new(),
+        schema_version: moonproof_runtime_ir::loader::SUPPORTED_SCHEMA_VERSION,
         compiler_version: info.compiler_version.clone(),
         language_version: info.language_version.clone(),
         runtime_version: info.runtime_version.clone(),
@@ -213,7 +216,10 @@ pub fn assemble(
 /// units — local `const` bindings keep their self-consistent JS names.
 /// Operating over the serialized form covers all those positions
 /// (including the dynamically-typed vm-op bag) without per-variant churn.
-fn rename_param_refs(body: Statement, map: &std::collections::HashMap<String, String>) -> Statement {
+fn rename_param_refs(
+    body: Statement,
+    map: &std::collections::HashMap<String, String>,
+) -> Statement {
     if map.is_empty() {
         return body;
     }
@@ -253,14 +259,10 @@ fn strip_suffix(name: &str) -> &str {
 }
 
 fn threads_context(func: &Function<'_>) -> bool {
-    func.params
-        .items
-        .first()
-        .and_then(|p| match &p.pattern {
-            oxc_ast::ast::BindingPattern::BindingIdentifier(id) => Some(id.name.as_str()),
-            _ => None,
-        })
-        == Some("context")
+    func.params.items.first().and_then(|p| match &p.pattern {
+        oxc_ast::ast::BindingPattern::BindingIdentifier(id) => Some(id.name.as_str()),
+        _ => None,
+    }) == Some("context")
 }
 
 /// A native wrapper's body wraps a single `__compactRuntime.<native>(…)`
@@ -313,7 +315,11 @@ fn lift_native(src: &str, func: &Function<'_>, descriptors: &Descriptors) -> Res
 /// call's first argument (`__compactRuntime.<fn>(_descriptor_N, …)`).
 fn native_poly_type(func: &Function<'_>, descriptors: &Descriptors) -> Option<TypeDescriptor> {
     let call = native_host_call(func)?;
-    let id = call.arguments.first().and_then(ast::arg_as_ident).and_then(ast::descriptor_id)?;
+    let id = call
+        .arguments
+        .first()
+        .and_then(ast::arg_as_ident)
+        .and_then(ast::descriptor_id)?;
     descriptors.get(id).cloned()
 }
 
@@ -359,7 +365,19 @@ fn exported_method_names(class: &Class<'_>) -> HashSet<String> {
             let ObjectPropertyKind::ObjectProperty(prop) = p else {
                 continue;
             };
+            let before = out.len();
             collect_this_method_calls(&prop.value, &mut out);
+            // A pure circuit's entry dispatches to
+            // `pureCircuits.<name>(…)`, never to a `this._<name>_N`
+            // method, so nothing was collected. The property key is the
+            // exported circuit's name, and a pure circuit has exactly
+            // one method — record the name so the method carrying it is
+            // still recognised as exported.
+            if out.len() == before
+                && let Some(key) = ast::key_name(&prop.key)
+            {
+                out.insert(key.to_owned());
+            }
         }
     }
     out
@@ -375,12 +393,13 @@ fn collect_this_method_calls(e: &oxc_ast::ast::Expression<'_>, out: &mut HashSet
                 && matches!(
                     ast::unparen(&member.object),
                     oxc_ast::ast::Expression::ThisExpression(_)
-                ) {
-                    let name = member.property.name.as_str();
-                    if name.starts_with('_') {
-                        self.0.insert(name.to_owned());
-                    }
+                )
+            {
+                let name = member.property.name.as_str();
+                if name.starts_with('_') {
+                    self.0.insert(name.to_owned());
                 }
+            }
             oxc_ast_visit::walk::walk_call_expression(self, it);
         }
     }
@@ -399,8 +418,8 @@ fn lift_constructor(
     info: &ContractInfo,
     sigs: &Sigs,
 ) -> Result<Constructor> {
-    use oxc_ast::ast::Statement as JsStmt;
     use moonproof_runtime_ir::ir::Expression;
+    use oxc_ast::ast::Statement as JsStmt;
 
     let init = class.body.body.iter().find_map(|el| match el {
         ClassElement::MethodDefinition(m) => {
@@ -409,8 +428,14 @@ fn lift_constructor(
         _ => None,
     });
 
-    let mut register_operations: Vec<String> =
-        info.circuits.iter().map(|c| c.name.clone()).collect();
+    // Registered operations come from the `state.setOperation('<name>',
+    // …)` calls the constructor emits, not from the contract-info
+    // circuit list: a pure circuit is exported but never registered, so
+    // deriving the list from contract-info over-reports it.
+    let mut register_operations: Vec<String> = init
+        .and_then(|f| f.body.as_ref())
+        .map(|b| collect_set_operations(&b.statements))
+        .unwrap_or_default();
     register_operations.sort();
 
     // initial-state: one Null leaf per ledger field, as an array.
@@ -422,35 +447,36 @@ fn lift_constructor(
     let mut body_items: Vec<Statement> = Vec::new();
 
     if let Some(func) = init
-        && let Some(b) = func.body.as_ref() {
-            for s in &b.statements {
-                let JsStmt::ExpressionStatement(es) = s else {
-                    continue;
-                };
-                let Some(call) = ast::as_call(&es.expression) else {
-                    continue;
-                };
-                // A `queryLedgerState` call is a field reset → init-op.
-                if ast::member_chain(&call.callee).as_deref()
-                    == Some(&["__compactRuntime", "queryLedgerState"][..])
-                {
-                    if let Some(arr) = call.arguments.get(2).and_then(|a| match a {
-                        oxc_ast::ast::Argument::ArrayExpression(arr) => Some(arr.as_ref()),
-                        _ => None,
-                    }) {
-                        let vm_ops = crate::vmops::lift_op_array(arr, ctx.descriptors, true)?;
-                        init_ops.push(Expression::AdtOp(adt_op_reset(vm_ops, ctx)?));
-                    }
-                    continue;
+        && let Some(b) = func.body.as_ref()
+    {
+        for s in &b.statements {
+            let JsStmt::ExpressionStatement(es) = s else {
+                continue;
+            };
+            let Some(call) = ast::as_call(&es.expression) else {
+                continue;
+            };
+            // A `queryLedgerState` call is a field reset → init-op.
+            if ast::member_chain(&call.callee).as_deref()
+                == Some(&["__compactRuntime", "queryLedgerState"][..])
+            {
+                if let Some(arr) = call.arguments.get(2).and_then(|a| match a {
+                    oxc_ast::ast::Argument::ArrayExpression(arr) => Some(arr.as_ref()),
+                    _ => None,
+                }) {
+                    let vm_ops = crate::vmops::lift_op_array(arr, ctx.descriptors, true)?;
+                    init_ops.push(Expression::AdtOp(adt_op_reset(vm_ops, ctx)?));
                 }
-                // A `this._method_0(...)` call is the user constructor body.
-                if is_this_method_call(call) {
-                    body_items.push(Statement::Expr {
-                        value: crate::expr::lift_expr(&es.expression, ctx)?,
-                    });
-                }
+                continue;
+            }
+            // A `this._method_0(...)` call is the user constructor body.
+            if is_this_method_call(call) {
+                body_items.push(Statement::Expr {
+                    value: crate::expr::lift_expr(&es.expression, ctx)?,
+                });
             }
         }
+    }
 
     // The IR body is the user statements followed by the unit return.
     body_items.push(Statement::Expr {
@@ -477,7 +503,12 @@ fn lift_constructor(
             (raw.clone(), ty)
         })
         .collect();
-    let body = infer::infer_body(body, &TypeDescriptor::Tuple { types: Vec::new() }, &arg_env, sigs);
+    let body = infer::infer_body(
+        body,
+        &TypeDescriptor::Tuple { types: Vec::new() },
+        &arg_env,
+        sigs,
+    );
     // Rename parameter references to the canonical argument names so the
     // constructor body is bindable (the body still uses `X_0` locals).
     let body = rename_param_refs(body, &param_map);
@@ -520,7 +551,12 @@ fn constructor_args(
             _ => None,
         }
     }
-    let Some(Expression::Call { function, arguments, .. }) = first_call(body) else {
+    let Some(Expression::Call {
+        function,
+        arguments,
+        ..
+    }) = first_call(body)
+    else {
         return (Vec::new(), std::collections::HashMap::new());
     };
     let sig = sigs.0.get(function);
@@ -549,6 +585,31 @@ fn constructor_args(
     (args, map)
 }
 
+/// Circuit names registered by `…setOperation('<name>', …)` in the
+/// constructor body.
+fn collect_set_operations(statements: &[oxc_ast::ast::Statement<'_>]) -> Vec<String> {
+    use oxc_ast::ast::Statement as JsStmt;
+    let mut out = Vec::new();
+    for s in statements {
+        let JsStmt::ExpressionStatement(es) = s else {
+            continue;
+        };
+        let Some(call) = ast::as_call(&es.expression) else {
+            continue;
+        };
+        let Some(member) = ast::as_static_member(&call.callee) else {
+            continue;
+        };
+        if member.property.name.as_str() != "setOperation" {
+            continue;
+        }
+        if let Some(oxc_ast::ast::Argument::StringLiteral(name)) = call.arguments.first() {
+            out.push(name.value.as_str().to_owned());
+        }
+    }
+    out
+}
+
 fn is_this_method_call(call: &oxc_ast::ast::CallExpression<'_>) -> bool {
     ast::as_static_member(&call.callee).is_some_and(|m| {
         matches!(
@@ -557,4 +618,3 @@ fn is_this_method_call(call: &oxc_ast::ast::CallExpression<'_>) -> bool {
         ) && m.property.name.as_str().starts_with('_')
     })
 }
-

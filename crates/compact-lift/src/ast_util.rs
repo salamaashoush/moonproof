@@ -15,10 +15,18 @@ use oxc_ast::ast::{
     PropertyKey, StaticMemberExpression,
 };
 
-/// Strip redundant parentheses (`(expr)`).
+/// Strip the wrappers that carry no IR meaning: redundant parentheses
+/// (`(expr)`) and `await`.
+///
+/// compactc 0.33 emits circuits as `async` and awaits every nested
+/// circuit call, so an `await` sits between the statement and the call
+/// shape each matcher below is looking for. The awaited expression *is*
+/// the value, so peeling it here keeps every `as_call` / `as_object` /
+/// … caller working unchanged.
 pub fn unparen<'a, 'b>(e: &'b Expression<'a>) -> &'b Expression<'a> {
     match e {
         Expression::ParenthesizedExpression(p) => unparen(&p.expression),
+        Expression::AwaitExpression(a) => unparen(&a.argument),
         other => other,
     }
 }

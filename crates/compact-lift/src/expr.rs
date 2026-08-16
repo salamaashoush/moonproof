@@ -5,8 +5,8 @@
 //! lowering. Decode glue the IR does not model — `_descriptor_N.fromValue(x)`
 //! and the trailing `.value` on a ledger read — is stripped.
 
-use moonproof_runtime_ir::ir::{Expression, TupleItem, TypeDescriptor};
 use moonproof_runtime_ir::RuntimeValue;
+use moonproof_runtime_ir::ir::{Expression, TupleItem, TypeDescriptor};
 use oxc_ast::ast::{
     Argument, ArrayExpressionElement, Expression as JsExpr, ObjectPropertyKind, UnaryOperator,
 };
@@ -20,7 +20,9 @@ use crate::vmops::lift_op_array;
 pub fn lift_expr(e: &JsExpr<'_>, ctx: &LiftCtx<'_>) -> Result<Expression> {
     match ast::unparen(e) {
         // Decode wrapper: `_descriptor_N.fromValue(inner)` → inner.
-        JsExpr::CallExpression(_) | JsExpr::StaticMemberExpression(_) => lift_call_or_member(e, ctx),
+        JsExpr::CallExpression(_) | JsExpr::StaticMemberExpression(_) => {
+            lift_call_or_member(e, ctx)
+        }
 
         JsExpr::BooleanLiteral(b) => Ok(Expression::Literal {
             value: RuntimeValue::Bool(b.value),
@@ -59,9 +61,7 @@ pub fn lift_expr(e: &JsExpr<'_>, ctx: &LiftCtx<'_>) -> Result<Expression> {
             match l.operator {
                 LogicalOperator::And => Ok(Expression::And { left, right }),
                 LogicalOperator::Or => Ok(Expression::Or { left, right }),
-                LogicalOperator::Coalesce => {
-                    Err(LiftError::shape("expr", "`??` has no IR form"))
-                }
+                LogicalOperator::Coalesce => Err(LiftError::shape("expr", "`??` has no IR form")),
             }
         }
 
@@ -134,14 +134,20 @@ pub fn lift_expr(e: &JsExpr<'_>, ctx: &LiftCtx<'_>) -> Result<Expression> {
             name: i.name.as_str().to_owned(),
         }),
 
-        other => Err(LiftError::shape("expr", format!("unsupported expression {other:?}"))),
+        other => Err(LiftError::shape(
+            "expr",
+            format!("unsupported expression {other:?}"),
+        )),
     }
 }
 
 /// `new Uint8Array([…])` is how compactc emits a `Bytes<N>` literal.
 fn lift_new(n: &oxc_ast::ast::NewExpression<'_>, _ctx: &LiftCtx<'_>) -> Result<Expression> {
     if ast::as_ident(&n.callee) != Some("Uint8Array") {
-        return Err(LiftError::shape("expr", "unsupported `new` (only Uint8Array byte literals)"));
+        return Err(LiftError::shape(
+            "expr",
+            "unsupported `new` (only Uint8Array byte literals)",
+        ));
     }
     let Some(Argument::ArrayExpression(arr)) = n.arguments.first() else {
         // `new Uint8Array(32)` (length form) is a zero-filled buffer.
@@ -158,7 +164,10 @@ fn lift_new(n: &oxc_ast::ast::NewExpression<'_>, _ctx: &LiftCtx<'_>) -> Result<E
         match el {
             ArrayExpressionElement::NumericLiteral(b) => bytes.push(b.value as u8),
             other => {
-                return Err(LiftError::shape("expr", format!("non-byte in Uint8Array: {other:?}")));
+                return Err(LiftError::shape(
+                    "expr",
+                    format!("non-byte in Uint8Array: {other:?}"),
+                ));
             }
         }
     }
@@ -180,8 +189,12 @@ fn lift_not_equal(e: &JsExpr<'_>, ctx: &LiftCtx<'_>) -> Result<Option<Expression
         return Ok(None);
     }
     let mut args = call.arguments.iter();
-    let left = args.next().ok_or_else(|| LiftError::shape("expr", "_equal missing lhs"))?;
-    let right = args.next().ok_or_else(|| LiftError::shape("expr", "_equal missing rhs"))?;
+    let left = args
+        .next()
+        .ok_or_else(|| LiftError::shape("expr", "_equal missing lhs"))?;
+    let right = args
+        .next()
+        .ok_or_else(|| LiftError::shape("expr", "_equal missing rhs"))?;
     Ok(Some(Expression::Neq {
         of_type: None,
         left: Box::new(lift_arg(left, ctx)?),
@@ -215,10 +228,16 @@ fn lift_assignment(
 ) -> Result<Expression> {
     use oxc_ast::ast::{AssignmentOperator, AssignmentTarget};
     if a.operator != AssignmentOperator::Assign {
-        return Err(LiftError::shape("assign", format!("compound assignment {:?}", a.operator)));
+        return Err(LiftError::shape(
+            "assign",
+            format!("compound assignment {:?}", a.operator),
+        ));
     }
     let AssignmentTarget::AssignmentTargetIdentifier(id) = &a.left else {
-        return Err(LiftError::shape("assign", "non-identifier assignment target"));
+        return Err(LiftError::shape(
+            "assign",
+            "non-identifier assignment target",
+        ));
     };
     Ok(Expression::Assign {
         name: id.name.as_str().to_owned(),
@@ -233,6 +252,7 @@ fn lift_binary(b: &oxc_ast::ast::BinaryExpression<'_>, ctx: &LiftCtx<'_>) -> Res
     let op = |s: &str| Expression::Binop {
         op: s.to_owned(),
         bits: None,
+        of_type: None,
         left: left.clone(),
         right: right.clone(),
     };
@@ -254,7 +274,10 @@ fn lift_binary(b: &oxc_ast::ast::BinaryExpression<'_>, ctx: &LiftCtx<'_>) -> Res
         Op::Addition => Ok(op("+")),
         Op::Subtraction => Ok(op("-")),
         Op::Multiplication => Ok(op("*")),
-        other => Err(LiftError::shape("expr", format!("unsupported binary operator {other:?}"))),
+        other => Err(LiftError::shape(
+            "expr",
+            format!("unsupported binary operator {other:?}"),
+        )),
     }
 }
 
@@ -264,9 +287,10 @@ fn lift_call_or_member(e: &JsExpr<'_>, ctx: &LiftCtx<'_>) -> Result<Expression> 
         // `<ledger read>.value` — strip the decode projection.
         if field == "value"
             && let Some(call) = ast::as_call(&member.object)
-                && is_query_ledger(call) {
-                    return lift_query_ledger(call, ctx);
-                }
+            && is_query_ledger(call)
+        {
+            return lift_query_ledger(call, ctx);
+        }
         // `expr.field` → struct element reference. The executor resolves
         // by field name, so the positional index is best-effort.
         return Ok(Expression::EltRef {
@@ -289,10 +313,12 @@ fn lift_call_or_member(e: &JsExpr<'_>, ctx: &LiftCtx<'_>) -> Result<Expression> 
         if chain == ["__compactRuntime", "assert"] {
             return lift_assert(call, ctx);
         }
-        if chain.len() == 2 && chain[0] == "__compactRuntime"
-            && let Some(expr) = lift_runtime_call(chain[1], call, ctx)? {
-                return Ok(expr);
-            }
+        if chain.len() == 2
+            && chain[0] == "__compactRuntime"
+            && let Some(expr) = lift_runtime_call(chain[1], call, ctx)?
+        {
+            return Ok(expr);
+        }
     }
 
     // `this._method_0(...)` — circuit call, witness/native call, or the
@@ -307,8 +333,12 @@ fn lift_call_or_member(e: &JsExpr<'_>, ctx: &LiftCtx<'_>) -> Result<Expression> 
         if circuit_source_name(name) == "equal" {
             // `this._equal_N(a, b)` ⇐ `a == b`.
             let mut args = call.arguments.iter();
-            let left = args.next().ok_or_else(|| LiftError::shape("expr", "_equal missing lhs"))?;
-            let right = args.next().ok_or_else(|| LiftError::shape("expr", "_equal missing rhs"))?;
+            let left = args
+                .next()
+                .ok_or_else(|| LiftError::shape("expr", "_equal missing lhs"))?;
+            let right = args
+                .next()
+                .ok_or_else(|| LiftError::shape("expr", "_equal missing rhs"))?;
             return Ok(Expression::Eq {
                 of_type: None,
                 left: Box::new(lift_arg(left, ctx)?),
@@ -337,6 +367,36 @@ fn lift_call_or_member(e: &JsExpr<'_>, ctx: &LiftCtx<'_>) -> Result<Expression> 
 /// `__compactRuntime.<fn>(...)` runtime helpers that lower to a typed IR
 /// node. Returns `None` for names handled elsewhere (assert,
 /// queryLedgerState) so the caller can continue.
+/// A string-literal argument, if that position holds one.
+fn str_arg(call: &oxc_ast::ast::CallExpression<'_>, i: usize) -> Option<String> {
+    match call.arguments.get(i) {
+        Some(Argument::StringLiteral(s)) => Some(s.value.as_str().to_owned()),
+        _ => None,
+    }
+}
+
+/// Resolve the target of a bytes-to-number cast from the type name
+/// compactc passes for its range-error message. Anything that is not one
+/// of the field names is a `Uint` bounded by the `maxval` argument.
+fn type_from_cast_name(
+    name: &str,
+    maxval: Option<u32>,
+) -> moonproof_runtime_ir::ir::TypeDescriptor {
+    use moonproof_runtime_ir::ir::{IntLit, TypeDescriptor};
+    match name {
+        "Field" => TypeDescriptor::Field,
+        "JubjubScalar" => TypeDescriptor::JubjubScalar,
+        "Secp256k1Base" => TypeDescriptor::Secp256k1Base,
+        "Secp256k1Scalar" => TypeDescriptor::Secp256k1Scalar,
+        // The bound is a bigint the `int_arg` helper only reads when it
+        // fits `u32`; wider bounds fall to the inference pass, as before.
+        _ => maxval.map_or(TypeDescriptor::Unknown, |m| TypeDescriptor::Uint {
+            maxval: IntLit::from_u128(u128::from(m)),
+            alignment_bytes: None,
+        }),
+    }
+}
+
 fn lift_runtime_call(
     fname: &str,
     call: &oxc_ast::ast::CallExpression<'_>,
@@ -347,7 +407,9 @@ fn lift_runtime_call(
         call.arguments
             .get(i)
             .and_then(|a| a.as_expression())
-            .ok_or_else(|| LiftError::shape(format!("__compactRuntime.{fname}"), "missing argument"))
+            .ok_or_else(|| {
+                LiftError::shape(format!("__compactRuntime.{fname}"), "missing argument")
+            })
     };
     let int_arg = |i: usize| -> Result<u32> {
         match call.arguments.get(i) {
@@ -359,34 +421,71 @@ fn lift_runtime_call(
         }
     };
     let expr = match fname {
-        // `convertFieldToBytes(len, value, loc)`.
-        "convertFieldToBytes" => Expression::FieldToBytes {
+        // `convertFieldToBytes(len, value, loc)`, renamed to
+        // `convertBigintToBytes` in 0.33 when it was generalized to
+        // cover `Uint` as well as `Field`. Both names accepted so JS
+        // emitted by either toolchain still lifts.
+        "convertFieldToBytes" | "convertBigintToBytes" => Expression::FieldToBytes {
             length: int_arg(0)?,
+            // The JS emit does not name the source field; the fork's IR
+            // does. Left for the inference pass to fill in.
+            field_type: None,
             value: Box::new(lift_expr(nth(1)?, ctx)?),
         },
-        // `convertBytesToField(len, value, loc)`.
-        "convertBytesToField" => Expression::CastFromBytes {
-            to: TypeDescriptor::Field,
-            length: int_arg(0)?,
-            value: Box::new(lift_expr(nth(1)?, ctx)?),
-        },
-        // `convertBytesToUint(maxval, len, value, loc)` — the target Uint
-        // bound is recovered by the type-inference pass; Unknown for now.
-        "convertBytesToUint" => Expression::CastFromBytes {
-            to: TypeDescriptor::Unknown,
-            length: int_arg(1)?,
-            value: Box::new(lift_expr(nth(2)?, ctx)?),
-        },
-        // Field arithmetic (non-range-provable).
-        "addField" | "subField" | "mulField" => {
-            let op = match fname {
-                "addField" => "+",
-                "subField" => "-",
-                _ => "*",
+        // `convertBytesToField` / `convertBytesToUint`.
+        //
+        // 0.33 gave both the same five-parameter shape
+        // `(maxval, n, bytes, typeName, src)`, where `typeName` is the
+        // target type spelled for the range-error message — so the
+        // target no longer has to be inferred, it is stated. Before
+        // that, `convertBytesToField` was `(n, bytes, src)` and
+        // `convertBytesToUint` was `(maxval, n, bytes, src)`; dispatch
+        // on arity so JS from either toolchain lifts.
+        "convertBytesToField" | "convertBytesToUint" => {
+            let named_shape = call.arguments.len() >= 5;
+            let (len_at, value_at) = if named_shape || fname == "convertBytesToUint" {
+                (1, 2)
+            } else {
+                (0, 1)
+            };
+            let to = match str_arg(call, 3).filter(|_| named_shape) {
+                Some(name) => type_from_cast_name(&name, int_arg(0).ok()),
+                // Pre-0.33: the callee name is the only signal, and a
+                // `Uint` target's bound is left to the inference pass.
+                None if fname == "convertBytesToField" => TypeDescriptor::Field,
+                None => TypeDescriptor::Unknown,
+            };
+            Expression::CastFromBytes {
+                to,
+                length: int_arg(len_at)?,
+                value: Box::new(lift_expr(nth(value_at)?, ctx)?),
+            }
+        }
+        // Field arithmetic (non-range-provable). print-typescript.ss
+        // lowers `+`, `-` and `*` to a per-field function, so the
+        // callee name carries both the operator and the operand type;
+        // the runtime-ir fork emits the same pair as a typed `Binop`.
+        "addField" | "subField" | "mulField" | "secp256k1BaseAdd" | "secp256k1BaseSub"
+        | "secp256k1BaseMul" | "secp256k1ScalarAdd" | "secp256k1ScalarSub"
+        | "secp256k1ScalarMul" => {
+            let op = if fname.ends_with("Add") {
+                "+"
+            } else if fname.ends_with("Sub") {
+                "-"
+            } else {
+                "*"
+            };
+            let of_type = if fname.starts_with("secp256k1Base") {
+                TypeDescriptor::Secp256k1Base
+            } else if fname.starts_with("secp256k1Scalar") {
+                TypeDescriptor::Secp256k1Scalar
+            } else {
+                TypeDescriptor::Field
             };
             Expression::Binop {
                 op: op.to_owned(),
                 bits: None,
+                of_type: Some(of_type),
                 left: Box::new(lift_expr(nth(0)?, ctx)?),
                 right: Box::new(lift_expr(nth(1)?, ctx)?),
             }
@@ -417,10 +516,16 @@ fn lift_fold_or_map(
     use moonproof_runtime_ir::ir::{IntLit, TypeDescriptor};
 
     let length = *ctx.folders.get(method).ok_or_else(|| {
-        LiftError::shape("fold/map", format!("no recorded loop length for `{method}`"))
+        LiftError::shape(
+            "fold/map",
+            format!("no recorded loop length for `{method}`"),
+        )
     })?;
 
-    let f = call.arguments.first().ok_or_else(|| LiftError::shape("fold/map", "missing function"))?;
+    let f = call
+        .arguments
+        .first()
+        .ok_or_else(|| LiftError::shape("fold/map", "missing function"))?;
     let function = lift_function_ref(f)?;
 
     // map-arg value, with its element + cast types left for inference.
@@ -484,7 +589,8 @@ fn lift_function_ref(arg: &Argument<'_>) -> Result<RuntimeValue> {
         }?;
         this_method_name(call).map(circuit_source_name)
     });
-    let name = name.ok_or_else(|| LiftError::shape("fold/map", "arrow body has no circuit call"))?;
+    let name =
+        name.ok_or_else(|| LiftError::shape("fold/map", "arrow body has no circuit call"))?;
     Ok(obj([
         ("kind", RuntimeValue::String("fref".to_owned())),
         ("name", RuntimeValue::String(name.to_owned())),
@@ -501,16 +607,17 @@ fn obj<const N: usize>(fields: [(&str, RuntimeValue); N]) -> RuntimeValue {
 }
 
 fn expr_to_value(e: &Expression) -> RuntimeValue {
-    serde_json::to_value(e)
-        .map_or(RuntimeValue::Null, RuntimeValue::from)
+    serde_json::to_value(e).map_or(RuntimeValue::Null, RuntimeValue::from)
 }
 
 fn descriptor_value(d: &moonproof_runtime_ir::ir::TypeDescriptor) -> RuntimeValue {
-    serde_json::to_value(d)
-        .map_or(RuntimeValue::Null, RuntimeValue::from)
+    serde_json::to_value(d).map_or(RuntimeValue::Null, RuntimeValue::from)
 }
 
-fn lift_query_ledger(call: &oxc_ast::ast::CallExpression<'_>, ctx: &LiftCtx<'_>) -> Result<Expression> {
+fn lift_query_ledger(
+    call: &oxc_ast::ast::CallExpression<'_>,
+    ctx: &LiftCtx<'_>,
+) -> Result<Expression> {
     let arr = call
         .arguments
         .get(2)
@@ -537,7 +644,8 @@ fn lift_assert(call: &oxc_ast::ast::CallExpression<'_>, ctx: &LiftCtx<'_>) -> Re
 }
 
 fn is_query_ledger(call: &oxc_ast::ast::CallExpression<'_>) -> bool {
-    ast::member_chain(&call.callee).as_deref() == Some(&["__compactRuntime", "queryLedgerState"][..])
+    ast::member_chain(&call.callee).as_deref()
+        == Some(&["__compactRuntime", "queryLedgerState"][..])
 }
 
 /// If the call is `this._method_0(...)`, returns `_method_0`.

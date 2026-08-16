@@ -22,11 +22,9 @@
 //! them.
 
 use indexmap::IndexMap;
-use moonproof_runtime_ir::ir::{IntLit, StructField};
 use moonproof_runtime_ir::TypeDescriptor;
-use oxc_ast::ast::{
-    ClassElement, Expression, ObjectPropertyKind, Program, PropertyKey, Statement,
-};
+use moonproof_runtime_ir::ir::{IntLit, StructField};
+use oxc_ast::ast::{ClassElement, Expression, ObjectPropertyKind, Program, PropertyKey, Statement};
 
 use crate::ast_util as ast;
 use crate::error::{LiftError, Result};
@@ -60,9 +58,9 @@ impl Descriptors {
     /// anchor native result types (e.g. `ownPublicKey → ZswapCoinPublicKey`).
     #[must_use]
     pub fn find_struct(&self, name: &str) -> Option<&TypeDescriptor> {
-        self.by_id.iter().find(
-            |d| matches!(d, TypeDescriptor::Struct { name: n, .. } if n == name),
-        )
+        self.by_id
+            .iter()
+            .find(|d| matches!(d, TypeDescriptor::Struct { name: n, .. } if n == name))
     }
 
     /// The unique `Struct` descriptor whose field names match `fields`
@@ -77,13 +75,13 @@ impl Descriptors {
         for d in &self.by_id {
             if let TypeDescriptor::Struct { elements, .. } = d
                 && elements.len() == fields.len()
-                    && elements.iter().zip(fields).all(|(e, f)| e.name == *f)
-                {
-                    if found.is_some() {
-                        return None; // ambiguous
-                    }
-                    found = Some(d);
+                && elements.iter().zip(fields).all(|(e, f)| e.name == *f)
+            {
+                if found.is_some() {
+                    return None; // ambiguous
                 }
+                found = Some(d);
+            }
         }
         found
     }
@@ -111,7 +109,9 @@ impl Descriptors {
         for stmt in &program.body {
             match stmt {
                 Statement::ClassDeclaration(class) => {
-                    let Some(id) = class.id.as_ref() else { continue };
+                    let Some(id) = class.id.as_ref() else {
+                        continue;
+                    };
                     let name = id.name.as_str();
                     if !is_generated_class(name) {
                         continue;
@@ -144,7 +144,10 @@ impl Descriptors {
         }
 
         if by_id.is_empty() {
-            return Err(LiftError::shape("descriptors", "no `_descriptor_N` declarations found"));
+            return Err(LiftError::shape(
+                "descriptors",
+                "no `_descriptor_N` declarations found",
+            ));
         }
         Ok(Self { by_id, align_bytes })
     }
@@ -170,7 +173,9 @@ fn is_generated_class(name: &str) -> bool {
 fn struct_name_of(class_name: &str) -> &str {
     let stripped = class_name.strip_prefix('_').unwrap_or(class_name);
     match stripped.rsplit_once('_') {
-        Some((head, suffix)) if !suffix.is_empty() && suffix.bytes().all(|b| b.is_ascii_digit()) => {
+        Some((head, suffix))
+            if !suffix.is_empty() && suffix.bytes().all(|b| b.is_ascii_digit()) =>
+        {
             head
         }
         _ => stripped,
@@ -191,9 +196,7 @@ fn resolve_struct_class(
     let ctx = || format!("class {class_name}");
 
     let from_value = class.body.body.iter().find_map(|el| match el {
-        ClassElement::MethodDefinition(m) => {
-            (method_key(&m.key) == Some("fromValue")).then_some(m)
-        }
+        ClassElement::MethodDefinition(m) => (method_key(&m.key) == Some("fromValue")).then_some(m),
         _ => None,
     });
     let Some(from_value) = from_value else {
@@ -221,24 +224,36 @@ fn resolve_struct_class(
         let ObjectPropertyKind::ObjectProperty(op) = p else {
             return Err(LiftError::shape(ctx(), "spread in `fromValue` return"));
         };
-        let field_name = ast::key_name(&op.key)
-            .ok_or_else(|| LiftError::shape(ctx(), "computed field key"))?;
+        let field_name =
+            ast::key_name(&op.key).ok_or_else(|| LiftError::shape(ctx(), "computed field key"))?;
         // value is `_descriptor_M.fromValue(value_0)` — pull M from the
         // callee's member chain.
         let call = ast::as_call(&op.value).ok_or_else(|| {
-            LiftError::shape(ctx(), format!("field `{field_name}` is not a fromValue call"))
+            LiftError::shape(
+                ctx(),
+                format!("field `{field_name}` is not a fromValue call"),
+            )
         })?;
         let chain = ast::member_chain(&call.callee).ok_or_else(|| {
-            LiftError::shape(ctx(), format!("field `{field_name}` callee not a member chain"))
+            LiftError::shape(
+                ctx(),
+                format!("field `{field_name}` callee not a member chain"),
+            )
         })?;
         let did = chain
             .first()
             .and_then(|head| ast::descriptor_id(head))
             .ok_or_else(|| {
-                LiftError::shape(ctx(), format!("field `{field_name}` not a `_descriptor_N` ref"))
+                LiftError::shape(
+                    ctx(),
+                    format!("field `{field_name}` not a `_descriptor_N` ref"),
+                )
             })?;
         let field_type = by_id.get(did).cloned().ok_or_else(|| {
-            LiftError::shape(ctx(), format!("field `{field_name}` references unresolved _descriptor_{did}"))
+            LiftError::shape(
+                ctx(),
+                format!("field `{field_name}` references unresolved _descriptor_{did}"),
+            )
         })?;
         elements.push(StructField {
             name: field_name.to_owned(),
@@ -268,28 +283,36 @@ fn resolve_descriptor(
     // Singleton form: `__compactRuntime.CompactTypeBoolean` / `…Field`.
     if let Some(chain) = ast::member_chain(init)
         && let [obj, ty] = chain.as_slice()
-            && *obj == "__compactRuntime" {
-                return scalar_descriptor(ty);
-            }
+        && *obj == "__compactRuntime"
+    {
+        return scalar_descriptor(ty);
+    }
 
     // Constructor form: `new <callee>(<args>)`.
     if let Some(new) = ast::as_new(init) {
         let chain = ast::member_chain(&new.callee).ok_or_else(|| {
-            LiftError::shape("descriptor", "`new` callee is not a member/identifier chain")
+            LiftError::shape(
+                "descriptor",
+                "`new` callee is not a member/identifier chain",
+            )
         })?;
 
         // `new _ClassName_0()` → look up the resolved struct/enum.
         if let [class_name] = chain.as_slice() {
             return classes.get(*class_name).cloned().ok_or_else(|| {
-                LiftError::shape("descriptor", format!("unknown descriptor class `{class_name}`"))
+                LiftError::shape(
+                    "descriptor",
+                    format!("unknown descriptor class `{class_name}`"),
+                )
             });
         }
 
         // `new __compactRuntime.CompactTypeX(args)`.
         if let [obj, ty] = chain.as_slice()
-            && *obj == "__compactRuntime" {
-                return constructed_descriptor(ty, &new.arguments, by_id);
-            }
+            && *obj == "__compactRuntime"
+        {
+            return constructed_descriptor(ty, &new.arguments, by_id);
+        }
 
         return Err(LiftError::shape(
             "descriptor",
@@ -307,16 +330,19 @@ fn resolve_descriptor(
 fn scalar_descriptor(ty: &str) -> Result<(TypeDescriptor, Option<u32>)> {
     match ty {
         "CompactTypeBoolean" => Ok((TypeDescriptor::Boolean, Some(1))),
+        // compactc emits `CompactTypeField` for both `Field` and
+        // `JubjubScalar` (print-typescript.ss), so the JS emit alone
+        // cannot tell them apart. They share an alignment and an
+        // encoding, differing only in the valid range, and
+        // `contract-info.json` does name `JubjubScalar` — a caller that
+        // needs the distinction resolves it from there.
         "CompactTypeField" => Ok((TypeDescriptor::Field, Some(32))),
-        // A nominal alias over an opaque curve-point type. Composite
-        // alignment (never a ledger-key scalar), so `align` is `None`.
-        "CompactTypeJubjubPoint" => Ok((
-            TypeDescriptor::Alias {
-                name: "JubjubPoint".to_owned(),
-                of: Box::new(TypeDescriptor::Opaque { ts_type: "JubjubPoint".to_owned() }),
-            },
-            None,
-        )),
+        // Curve points and secp field elements are composite (multiple
+        // atoms), never a ledger-key scalar, so `align` is `None`.
+        "CompactTypeJubjubPoint" => Ok((TypeDescriptor::JubjubPoint, None)),
+        "CompactTypeSecp256k1Point" => Ok((TypeDescriptor::Secp256k1Point, None)),
+        "CompactTypeSecp256k1Base" => Ok((TypeDescriptor::Secp256k1Base, None)),
+        "CompactTypeSecp256k1Scalar" => Ok((TypeDescriptor::Secp256k1Scalar, None)),
         other => Err(LiftError::Unsupported {
             kind: "descriptor".into(),
             name: other.into(),
@@ -333,13 +359,14 @@ fn constructed_descriptor(
 ) -> Result<(TypeDescriptor, Option<u32>)> {
     match ty {
         "CompactTypeBytes" => {
-            let length = u32::try_from(
-                ast::arg_as_int(args.first().ok_or_else(|| {
-                    LiftError::shape("CompactTypeBytes", "missing length arg")
-                })?)
-                .ok_or_else(|| LiftError::shape("CompactTypeBytes", "length not an integer"))?,
-            )
-            .map_err(|_| LiftError::shape("CompactTypeBytes", "length out of range"))?;
+            let length =
+                u32::try_from(
+                    ast::arg_as_int(args.first().ok_or_else(|| {
+                        LiftError::shape("CompactTypeBytes", "missing length arg")
+                    })?)
+                    .ok_or_else(|| LiftError::shape("CompactTypeBytes", "length not an integer"))?,
+                )
+                .map_err(|_| LiftError::shape("CompactTypeBytes", "length out of range"))?;
             Ok((TypeDescriptor::Bytes { length }, Some(length)))
         }
         "CompactTypeUnsignedInteger" => {
@@ -349,7 +376,9 @@ fn constructed_descriptor(
             let maxval_str = args
                 .first()
                 .and_then(ast::arg_as_bigint_str)
-                .ok_or_else(|| LiftError::shape("CompactTypeUnsignedInteger", "maxval not a bigint"))?;
+                .ok_or_else(|| {
+                    LiftError::shape("CompactTypeUnsignedInteger", "maxval not a bigint")
+                })?;
             let maxval: ethnum::I256 = maxval_str.parse().map_err(|_| {
                 LiftError::shape("CompactTypeUnsignedInteger", "maxval not a valid integer")
             })?;
@@ -383,10 +412,16 @@ fn constructed_descriptor(
                 .and_then(ast::arg_as_ident)
                 .and_then(ast::descriptor_id)
                 .ok_or_else(|| {
-                    LiftError::shape("CompactTypeVector", "element type not a `_descriptor_N` ref")
+                    LiftError::shape(
+                        "CompactTypeVector",
+                        "element type not a `_descriptor_N` ref",
+                    )
                 })?;
             let elt = by_id.get(elt_ref).cloned().ok_or_else(|| {
-                LiftError::shape("CompactTypeVector", format!("unresolved _descriptor_{elt_ref}"))
+                LiftError::shape(
+                    "CompactTypeVector",
+                    format!("unresolved _descriptor_{elt_ref}"),
+                )
             })?;
             Ok((
                 TypeDescriptor::Vector {
