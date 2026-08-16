@@ -9,7 +9,7 @@
 //! ## Module layout
 //!
 //! - [`state`] — `DustState`, the wallet's local view: wraps the ledger's
-//!   [`midnight_ledger::dust::DustLocalState`] with our public-key /
+//!   [`moonproof_ledger::ledger::dust::DustLocalState`] with our public-key /
 //!   pending-spends / sync-progress bookkeeping.
 //! - [`balances`] — read-only projections over `DustState`: balance,
 //!   available coins, generation info, "what would dust look like if I
@@ -17,7 +17,7 @@
 //! - [`transacting`] — pure-logic recipe builders for register /
 //!   deregister / fee-balancing transactions. No I/O, no clocks.
 //! - [`ledger_adapter`] — thin translation layer that turns a recipe into
-//!   a `midnight_ledger::Intent` / `Transaction`. Owns the
+//!   a `moonproof_ledger::ledger::Intent` / `Transaction`. Owns the
 //!   `Db = InMemoryDB` choice and the prove/seal/serialize pipeline.
 //!
 //! ## Where dust shows up in tx submission

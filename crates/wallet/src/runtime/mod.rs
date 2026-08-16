@@ -256,9 +256,9 @@ mod tests {
     use crate::dust::DustState;
     use crate::shielded::ShieldedState;
     use crate::unshielded::UnshieldedState;
-    use midnight_base_crypto::time::Duration as BcDuration;
-    use midnight_ledger::dust::{DustParameters, DustSecretKey};
-    use midnight_zswap::keys::{SecretKeys as ZswapSecretKeys, Seed as ZswapSeed};
+    use moonproof_ledger::base_crypto::time::Duration as BcDuration;
+    use moonproof_ledger::ledger::dust::{DustParameters, DustSecretKey};
+    use moonproof_ledger::zswap::keys::{SecretKeys as ZswapSecretKeys, Seed as ZswapSeed};
 
     fn empty_facade() -> FacadeState {
         let sh = ShieldedState::init_empty(
@@ -284,7 +284,7 @@ mod tests {
         // Drain initial value.
         let _ = rx.borrow_and_update().clone();
 
-        runtime.apply(|s| Ok(s)).await.unwrap();
+        runtime.apply(Ok).await.unwrap();
         rx.changed().await.unwrap();
     }
 

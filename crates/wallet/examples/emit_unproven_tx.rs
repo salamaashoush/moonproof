@@ -103,7 +103,7 @@ async fn main() -> anyhow::Result<()> {
     };
 
     let mut out = Vec::with_capacity(8192);
-    midnight_serialize::tagged_serialize(&tx, &mut out)?;
+    moonproof_ledger::serialize::tagged_serialize(&tx, &mut out)?;
     eprintln!("emitted {} ({} bytes)", stage, out.len());
     println!("{}", hex::encode(out));
     Ok(())

@@ -34,8 +34,8 @@
 use std::collections::BTreeSet;
 
 use indexmap::IndexSet;
-use midnight_base_crypto::time::Timestamp;
-use midnight_ledger::dust::QualifiedDustOutput;
+use moonproof_ledger::base_crypto::time::Timestamp;
+use moonproof_ledger::ledger::dust::QualifiedDustOutput;
 
 use crate::dust::balances::{
     available_coins_with_generated_dust, estimate_dust_generation, split_night_utxos,
@@ -48,7 +48,7 @@ use crate::unshielded::UtxoWithMeta;
 // --- Generation (register / deregister) -------------------------------
 
 /// Per-registration spec for one NIGHT key. Mirrors the runtime shape of
-/// a [`DustRegistration`](midnight_ledger::dust::DustRegistration) before
+/// a [`DustRegistration`](moonproof_ledger::ledger::dust::DustRegistration) before
 /// signatures are filled in.
 ///
 /// `dust_address` is `Some` for *register* (the wallet wants dust to
@@ -59,7 +59,7 @@ use crate::unshielded::UtxoWithMeta;
 /// across the guaranteed-section UTXOs that aren't already registered.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DustRegistrationSpec {
-    pub dust_address: Option<midnight_ledger::dust::DustPublicKey>,
+    pub dust_address: Option<moonproof_ledger::ledger::dust::DustPublicKey>,
     pub allow_fee_payment: u128,
 }
 
@@ -131,7 +131,7 @@ impl DustGenerationRecipe {
 pub fn build_dust_generation_recipe(
     state: &DustState,
     night_utxos: &[UtxoWithMeta],
-    dust_receiver: Option<midnight_ledger::dust::DustPublicKey>,
+    dust_receiver: Option<moonproof_ledger::ledger::dust::DustPublicKey>,
     current_time: Timestamp,
 ) -> Result<DustGenerationRecipe> {
     if night_utxos.is_empty() {
@@ -392,8 +392,8 @@ pub fn next_segment_id_after(used_segments: impl IntoIterator<Item = u16>) -> Op
 #[cfg(test)]
 mod tests {
     use super::*;
-    use midnight_base_crypto::time::{Duration, Timestamp};
-    use midnight_ledger::dust::{DustParameters, DustSecretKey};
+    use moonproof_ledger::base_crypto::time::{Duration, Timestamp};
+    use moonproof_ledger::ledger::dust::{DustParameters, DustSecretKey};
 
     use crate::abstractions::NetworkId;
 
@@ -640,9 +640,9 @@ mod tests {
     }
 
     fn dummy_utxo() -> QualifiedDustOutput {
-        use midnight_base_crypto::hash::HashOutput;
-        use midnight_ledger::dust::{DustPublicKey, InitialNonce};
-        use midnight_transient_crypto::curve::Fr;
+        use moonproof_ledger::base_crypto::hash::HashOutput;
+        use moonproof_ledger::ledger::dust::{DustPublicKey, InitialNonce};
+        use moonproof_ledger::transient_crypto::curve::Fr;
         QualifiedDustOutput {
             initial_value: 0,
             owner: DustPublicKey(Fr::default()),

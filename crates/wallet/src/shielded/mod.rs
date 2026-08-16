@@ -8,11 +8,11 @@
 //!
 //! ## Module layout
 //!
-//! - [`state`] — `ShieldedState`, wraps `midnight_zswap::local::State`
+//! - [`state`] — `ShieldedState`, wraps `moonproof_ledger::zswap::local::State`
 //!   with wallet-side bookkeeping (network id, sync progress).
 //! - [`balances`] — read-only projections: available / pending coins, and
 //!   wallet-balance sums by
-//!   [`midnight_coin_structure::coin::ShieldedTokenType`].
+//!   [`moonproof_ledger::coin_structure::coin::ShieldedTokenType`].
 //! - [`transacting`] — pure-logic recipe builder. Mirrors TS
 //!   `Transacting.ts::makeTransfer`. Uses the shared balancer with a
 //!   zero-overhead shielded cost model — shielded inputs pay for
@@ -20,7 +20,7 @@
 //!   per-offer fee in the shielded token. Fees are paid in DUST outside
 //!   the shielded offer (via [`crate::dust`]).
 //! - [`ledger_adapter`] — translates a recipe into a
-//!   `midnight_zswap::Offer<ProofPreimage, D>`, embeds it in a
+//!   `moonproof_ledger::zswap::Offer<ProofPreimage, D>`, embeds it in a
 //!   `Transaction`, and runs the prover for the three zswap circuits.
 //! - [`sync`] — chain-state replay from the indexer's
 //!   `shieldedTransactions` subscription.

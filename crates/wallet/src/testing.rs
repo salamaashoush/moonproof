@@ -20,10 +20,10 @@
 //! At present we only derive [`Role::NightExternal`]. Shielded and dust
 //! role derivations are added as those sub-wallets land.
 
-use midnight_base_crypto::signatures::{SigningKey, VerifyingKey};
-use midnight_coin_structure::coin::UserAddress;
-use midnight_ledger::dust::DustSecretKey;
-use midnight_zswap::keys::{SecretKeys as ZswapSecretKeys, Seed as ZswapSeed};
+use moonproof_ledger::signatures::{SigningKey, VerifyingKey};
+use moonproof_ledger::coin_structure::coin::UserAddress;
+use moonproof_ledger::ledger::dust::DustSecretKey;
+use moonproof_ledger::zswap::keys::{SecretKeys as ZswapSecretKeys, Seed as ZswapSeed};
 
 use crate::abstractions::NetworkId;
 use crate::address::UnshieldedAddress;
@@ -57,7 +57,7 @@ pub struct Wallet {
     /// this wallet spends.
     pub verifying_key: VerifyingKey,
     /// 32-byte [`UserAddress`] = `persistent_hash(verifying_key.binary_vec())`.
-    /// This is the `owner` field on ledger [`midnight_ledger::structure::UtxoOutput`]s
+    /// This is the `owner` field on ledger [`moonproof_ledger::ledger::structure::UtxoOutput`]s
     /// that pay to this wallet.
     pub user_address: UserAddress,
     /// Canonical `moonproof` representation of the unshielded address.
@@ -74,7 +74,7 @@ pub struct Wallet {
     pub dust_role_secret: SecretKey,
     /// BIP44 path `m/44'/2400'/0'/3/0` — the `Zswap` role secret bytes.
     /// The raw 32-byte output here is fed into
-    /// [`midnight_zswap::keys::Seed::from`] + [`midnight_zswap::keys::SecretKeys::from`]
+    /// [`moonproof_ledger::zswap::keys::Seed::from`] + [`moonproof_ledger::zswap::keys::SecretKeys::from`]
     /// (via [`Self::zswap_secret_keys`]) to derive both the coin secret key
     /// and the encryption secret key the shielded wallet uses.
     pub zswap_role_secret: SecretKey,
@@ -158,8 +158,8 @@ impl Wallet {
     ///
     /// Mirrors `ZswapSecretKeys.fromSeed(seed)` in the TS reference: the
     /// 32-byte BIP44 output at `m/44'/2400'/0'/3/0` is wrapped as a
-    /// [`midnight_zswap::keys::Seed`] and fed through
-    /// [`midnight_zswap::keys::SecretKeys::from`], which runs the
+    /// [`moonproof_ledger::zswap::keys::Seed`] and fed through
+    /// [`moonproof_ledger::zswap::keys::SecretKeys::from`], which runs the
     /// `midnight:csk` / `midnight:esk` domain-separated hashes to produce
     /// the two secret keys. Every call materializes a fresh pair; the
     /// returned [`ZswapSecretKeys`] zeroizes on drop.
@@ -186,7 +186,7 @@ impl Wallet {
     /// `highest_relevant=0` even after the wallet receives shielded
     /// outputs.
     pub fn viewing_key_bech32m(&self) -> Result<String> {
-        use midnight_serialize::Serializable;
+        use moonproof_ledger::serialize::Serializable;
         let keys = self.zswap_secret_keys();
         let mut tagged = Vec::with_capacity(keys.encryption_secret_key.serialized_size().max(33));
         keys.encryption_secret_key
@@ -264,7 +264,7 @@ mod tests {
         // at 0 forever even after the wallet receives shielded mints.
         // Regression: the pre-fix `viewing_key_bech32m()` wrote
         // `repr()` and the e2e mint flow showed `relevant=0`.
-        use midnight_serialize::Deserializable;
+        use moonproof_ledger::serialize::Deserializable;
 
         let wallet = Wallet::genesis(NetworkId::Undeployed).unwrap();
         let viewing_key = wallet.viewing_key_bech32m().unwrap();
@@ -274,7 +274,7 @@ mod tests {
         assert_eq!(bech32.type_tag, "shield-esk");
         let mut cursor = &bech32.data[..];
         let reconstructed =
-            midnight_transient_crypto::encryption::SecretKey::deserialize(&mut cursor, 0)
+            moonproof_ledger::transient_crypto::encryption::SecretKey::deserialize(&mut cursor, 0)
                 .expect("indexer-side SK deserialize must succeed on the bech32m payload");
 
         // The reconstructed SK must derive the same public key the

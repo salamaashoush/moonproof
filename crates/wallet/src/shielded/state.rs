@@ -1,7 +1,7 @@
 //! `ShieldedState` — the shielded (zswap) sub-wallet state machine.
 //!
 //! Port of `@midnight-ntwrk/wallet-sdk-shielded-wallet/v1/CoreWallet.ts`'s
-//! state-only surface. Wraps [`midnight_zswap::local::State`] (which
+//! state-only surface. Wraps [`moonproof_ledger::zswap::local::State`] (which
 //! already tracks the commitment Merkle tree, the set of owned coins,
 //! pending spends, and pending outputs) with a thin wallet layer that
 //! adds:
@@ -22,12 +22,12 @@
 use std::borrow::Cow;
 use std::fmt;
 
-use midnight_coin_structure::coin::{Commitment, Info as CoinInfo, Nonce, Nullifier, PublicKey};
-use midnight_coin_structure::transfer::{Recipient, SenderEvidence};
-use midnight_storage::db::InMemoryDB;
-use midnight_zswap::keys::SecretKeys as ZswapSecretKeys;
-use midnight_zswap::local::State as ZswapLocalState;
-use midnight_zswap::{Input as ZswapInput, Offer as ZswapOffer};
+use moonproof_ledger::coin_structure::coin::{Commitment, Info as CoinInfo, Nonce, Nullifier, PublicKey};
+use moonproof_ledger::coin_structure::transfer::{Recipient, SenderEvidence};
+use moonproof_ledger::storage::db::InMemoryDB;
+use moonproof_ledger::zswap::keys::SecretKeys as ZswapSecretKeys;
+use moonproof_ledger::zswap::local::State as ZswapLocalState;
+use moonproof_ledger::zswap::{Input as ZswapInput, Offer as ZswapOffer};
 
 use crate::abstractions::{NetworkId, ProtocolVersion, SyncProgress};
 
@@ -50,7 +50,7 @@ pub type InnerLocalState = ZswapLocalState<Db>;
 pub struct ShieldedState {
     local: InnerLocalState,
     coin_public_key: PublicKey,
-    encryption_public_key: midnight_transient_crypto::encryption::PublicKey,
+    encryption_public_key: moonproof_ledger::transient_crypto::encryption::PublicKey,
     network_id: NetworkId,
     progress: SyncProgress,
     protocol_version: ProtocolVersion,
@@ -120,7 +120,7 @@ impl ShieldedState {
 
     #[inline]
     #[must_use]
-    pub fn encryption_public_key(&self) -> midnight_transient_crypto::encryption::PublicKey {
+    pub fn encryption_public_key(&self) -> moonproof_ledger::transient_crypto::encryption::PublicKey {
         self.encryption_public_key
     }
 
@@ -183,8 +183,8 @@ impl ShieldedState {
     /// with our local view.
     pub fn apply_collapsed_update(
         mut self,
-        update: &midnight_transient_crypto::merkle_tree::MerkleTreeCollapsedUpdate,
-    ) -> Result<Self, midnight_transient_crypto::merkle_tree::InvalidUpdate> {
+        update: &moonproof_ledger::transient_crypto::merkle_tree::MerkleTreeCollapsedUpdate,
+    ) -> Result<Self, moonproof_ledger::transient_crypto::merkle_tree::InvalidUpdate> {
         self.local = self.local.apply_collapsed_update(update)?;
         Ok(self)
     }
@@ -195,11 +195,11 @@ impl ShieldedState {
     /// The supplied secret keys are used to attempt decryption of each
     /// output's ciphertext — every output whose ciphertext decrypts to a
     /// coin owned by this wallet is inserted into [`InnerLocalState::coins`].
-    pub fn apply<P: midnight_storage::Storable<Db>>(
+    pub fn apply<P: moonproof_ledger::storage::Storable<Db>>(
         mut self,
         secret_keys: &ZswapSecretKeys,
         offer: &ZswapOffer<P, Db>,
-    ) -> Result<Self, midnight_transient_crypto::merkle_tree::InvalidUpdate> {
+    ) -> Result<Self, moonproof_ledger::transient_crypto::merkle_tree::InvalidUpdate> {
         self.local = self.local.apply(secret_keys, offer)?;
         Ok(self)
     }
@@ -210,7 +210,7 @@ impl ShieldedState {
     /// outputs whose nullifiers or commitments show up in the rejected
     /// offer.
     #[must_use]
-    pub fn apply_failed<P: midnight_storage::Storable<Db>>(
+    pub fn apply_failed<P: moonproof_ledger::storage::Storable<Db>>(
         mut self,
         offer: &ZswapOffer<P, Db>,
     ) -> Self {
@@ -230,14 +230,14 @@ impl ShieldedState {
         self,
         rng: &mut R,
         secret_keys: &ZswapSecretKeys,
-        coin: &midnight_coin_structure::coin::QualifiedInfo,
+        coin: &moonproof_ledger::coin_structure::coin::QualifiedInfo,
         segment: Option<u16>,
     ) -> Result<
         (
             Self,
-            ZswapInput<midnight_transient_crypto::proofs::ProofPreimage, Db>,
+            ZswapInput<moonproof_ledger::transient_crypto::proofs::ProofPreimage, Db>,
         ),
-        midnight_zswap::error::OfferCreationFailed,
+        moonproof_ledger::zswap::error::OfferCreationFailed,
     > {
         let (new_local, input) = self.local.spend(rng, secret_keys, coin, segment)?;
         let next = Self {
@@ -336,9 +336,9 @@ impl ShieldedState {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use midnight_coin_structure::coin::{Nonce, ShieldedTokenType};
-    use midnight_transient_crypto::hash::HashOutput;
-    use midnight_zswap::keys::Seed as ZswapSeed;
+    use moonproof_ledger::coin_structure::coin::{Nonce, ShieldedTokenType};
+    use moonproof_ledger::transient_crypto::hash::HashOutput;
+    use moonproof_ledger::zswap::keys::Seed as ZswapSeed;
 
     fn keys_from_byte(b: u8) -> ZswapSecretKeys {
         ZswapSecretKeys::from(ZswapSeed::from([b; 32]))

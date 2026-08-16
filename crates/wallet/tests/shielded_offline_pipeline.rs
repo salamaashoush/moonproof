@@ -1,7 +1,7 @@
 //! Offline integration test for the full shielded (zswap) pipeline.
 //!
 //! Runs the complete moonproof shielded flow against a real
-//! [`midnight_ledger::test_utilities::TestState`], which carries a live
+//! [`moonproof_ledger::ledger::test_utilities::TestState`], which carries a live
 //! [`LedgerState`] + [`ZswapLocalState`] that responds to
 //! [`Transaction::well_formed`] and `apply` the same way the chain
 //! does. Exercises every ZK circuit on the shielded path
@@ -59,11 +59,11 @@
 
 use std::sync::Arc;
 
-use midnight_ledger::structure::{ProofPreimageMarker, Transaction};
-use midnight_ledger::test_utilities::TestState;
-use midnight_ledger::verify::WellFormedStrictness;
-use midnight_onchain_runtime::cost_model::INITIAL_COST_MODEL;
-use midnight_storage::db::InMemoryDB;
+use moonproof_ledger::ledger::structure::{ProofPreimageMarker, Transaction};
+use moonproof_ledger::ledger::test_utilities::TestState;
+use moonproof_ledger::ledger::verify::WellFormedStrictness;
+use moonproof_ledger::onchain_runtime::cost_model::INITIAL_COST_MODEL;
+use moonproof_ledger::storage::db::InMemoryDB;
 use moonproof_prover::{EngineProvingProvider, ProverEngine};
 use moonproof_wallet::abstractions::NetworkId;
 use moonproof_wallet::shielded::{
@@ -93,7 +93,7 @@ async fn shielded_self_transfer_applies_to_offline_ledger() {
     // 2. Mint shielded rewards to ourselves. This uses the test
     //    utilities' `enforce_balancing: false` apply path. After this
     //    call, `state.zswap` contains one unspent coin we own.
-    let token: midnight_coin_structure::coin::ShieldedTokenType = Default::default();
+    let token: moonproof_ledger::coin_structure::coin::ShieldedTokenType = Default::default();
     state.rewards_shielded(&mut rng, token, REWARDS_AMOUNT);
     eprintln!(
         "  minted {} tokens of shielded type to TestState; zswap coins = {}",

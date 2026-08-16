@@ -34,8 +34,8 @@
 //! own dust would double-charge the swap. The TS `initSwap` hard-codes
 //! `payFees = false` as the default; moonproof matches.
 
-use midnight_base_crypto::time::Timestamp;
-use midnight_ledger::dust::DustSecretKey;
+use moonproof_ledger::base_crypto::time::Timestamp;
+use moonproof_ledger::ledger::dust::DustSecretKey;
 use rand::{CryptoRng, Rng};
 
 use crate::error::{Result, WalletError};
@@ -87,11 +87,11 @@ pub struct SwapInputs {
 /// [`UnprovenTransaction`]:
 ///
 /// - `shielded_leg`: a transaction whose
-///   [`guaranteed_coins`](midnight_ledger::structure::StandardTransaction::guaranteed_coins)
+///   [`guaranteed_coins`](moonproof_ledger::ledger::structure::StandardTransaction::guaranteed_coins)
 ///   carries the caller's shielded offer (built via
 ///   [`crate::shielded::build_shielded_transaction`]).
 /// - `unshielded_leg`: a transaction whose
-///   [`intents`](midnight_ledger::structure::StandardTransaction::intents)
+///   [`intents`](moonproof_ledger::ledger::structure::StandardTransaction::intents)
 ///   carry the caller's unshielded swap intent (built via
 ///   [`crate::unshielded::ledger_adapter::build_transaction`]).
 ///
@@ -176,14 +176,14 @@ mod tests {
         build_transfer_recipe as build_unshielded_recipe, UnshieldedState, UnshieldedTransfer,
         UnshieldedUpdate, UnshieldedUtxo, UtxoId, UtxoMeta, UtxoWithMeta,
     };
-    use midnight_base_crypto::time::Duration;
-    use midnight_coin_structure::coin::{Info as CoinInfo, Nonce, ShieldedTokenType, UserAddress};
-    use midnight_ledger::dust::{DustParameters, DustSecretKey};
-    use midnight_ledger::structure::Transaction;
-    use midnight_serialize::Serializable;
-    use midnight_storage::db::InMemoryDB;
-    use midnight_transient_crypto::hash::HashOutput;
-    use midnight_zswap::keys::{SecretKeys as ZswapSecretKeys, Seed as ZswapSeed};
+    use moonproof_ledger::base_crypto::time::Duration;
+    use moonproof_ledger::coin_structure::coin::{Info as CoinInfo, Nonce, ShieldedTokenType, UserAddress};
+    use moonproof_ledger::ledger::dust::{DustParameters, DustSecretKey};
+    use moonproof_ledger::ledger::structure::Transaction;
+    use moonproof_ledger::serialize::Serializable;
+    use moonproof_ledger::storage::db::InMemoryDB;
+    use moonproof_ledger::transient_crypto::hash::HashOutput;
+    use moonproof_ledger::zswap::keys::{SecretKeys as ZswapSecretKeys, Seed as ZswapSeed};
     use rand::rngs::StdRng;
     use rand::SeedableRng;
 
@@ -213,7 +213,7 @@ mod tests {
     /// Used to produce a non-empty `guaranteed_coins` offer in tests.
     fn build_shielded_leg_for_tests(rng: &mut StdRng) -> UnprovenTransaction {
         let keys = zswap_keys(0x05);
-        let mut local = midnight_zswap::local::State::<InMemoryDB>::new();
+        let mut local = moonproof_ledger::zswap::local::State::<InMemoryDB>::new();
         let tt = ShieldedTokenType(HashOutput([0xAB; 32]));
         let coin = CoinInfo {
             nonce: Nonce(HashOutput([0x01; 32])),

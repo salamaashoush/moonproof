@@ -28,13 +28,13 @@
 
 use std::collections::BTreeMap;
 
-use midnight_base_crypto::signatures::Signature;
-use midnight_coin_structure::coin::{ShieldedTokenType, TokenType};
-use midnight_ledger::structure::{ProofPreimageMarker, Transaction};
-use midnight_storage::db::InMemoryDB;
-use midnight_storage::storage::HashMap as StorageHashMap;
-use midnight_transient_crypto::commitment::PedersenRandomness;
-use midnight_zswap::keys::SecretKeys as ZswapSecretKeys;
+use moonproof_ledger::signatures::Signature;
+use moonproof_ledger::coin_structure::coin::{ShieldedTokenType, TokenType};
+use moonproof_ledger::ledger::structure::{ProofPreimageMarker, Transaction};
+use moonproof_ledger::storage::db::InMemoryDB;
+use moonproof_ledger::storage::storage::HashMap as StorageHashMap;
+use moonproof_ledger::transient_crypto::commitment::PedersenRandomness;
+use moonproof_ledger::zswap::keys::SecretKeys as ZswapSecretKeys;
 use rand::{CryptoRng, Rng};
 
 use crate::balancer::{balance, BalanceRequest, Imbalances, SmallestFirstSelector};
@@ -108,9 +108,9 @@ where
             create_output: |r| {
                 let value = u128::try_from(r.value.max(Amount::ZERO)).unwrap_or(0);
                 let tt = shielded_token_type_from_wallet_string(&r.token_type).unwrap_or(
-                    ShieldedTokenType(midnight_transient_crypto::hash::HashOutput([0u8; 32])),
+                    ShieldedTokenType(moonproof_ledger::transient_crypto::hash::HashOutput([0u8; 32])),
                 );
-                let coin = midnight_coin_structure::coin::Info::new(rng, value, tt);
+                let coin = moonproof_ledger::coin_structure::coin::Info::new(rng, value, tt);
                 ShieldedOutputSpec::new(coin, our_coin_pk.clone(), our_enc_pk.clone())
             },
             is_coin_equal: |a, b| a.qci.nonce == b.qci.nonce,
@@ -187,8 +187,8 @@ fn group_shielded_imbalances_by_segment(
     by_segment.into_iter().collect()
 }
 
-fn encode_enc_pk(pk: &midnight_transient_crypto::encryption::PublicKey) -> Result<[u8; 32]> {
-    use midnight_serialize::Serializable;
+fn encode_enc_pk(pk: &moonproof_ledger::transient_crypto::encryption::PublicKey) -> Result<[u8; 32]> {
+    use moonproof_ledger::serialize::Serializable;
     let mut buf = Vec::with_capacity(32);
     pk.serialize(&mut buf)
         .map_err(|e| WalletError::Serialization(format!("encryption PublicKey::serialize: {e}")))?;
@@ -204,11 +204,11 @@ fn encode_enc_pk(pk: &midnight_transient_crypto::encryption::PublicKey) -> Resul
 mod tests {
     use super::*;
     use crate::abstractions::NetworkId;
-    use midnight_coin_structure::coin::{Info as CoinInfo, Nonce, ShieldedTokenType};
-    use midnight_coin_structure::contract::ContractAddress;
-    use midnight_transient_crypto::hash::HashOutput;
-    use midnight_zswap::keys::Seed as ZswapSeed;
-    use midnight_zswap::Output as ZswapOutput;
+    use moonproof_ledger::coin_structure::coin::{Info as CoinInfo, Nonce, ShieldedTokenType};
+    use moonproof_ledger::coin_structure::contract::ContractAddress;
+    use moonproof_ledger::transient_crypto::hash::HashOutput;
+    use moonproof_ledger::zswap::keys::Seed as ZswapSeed;
+    use moonproof_ledger::zswap::Output as ZswapOutput;
     use rand::rngs::StdRng;
     use rand::SeedableRng;
 
@@ -221,11 +221,11 @@ mod tests {
     }
 
     fn dummy_contract() -> ContractAddress {
-        ContractAddress(midnight_base_crypto::hash::HashOutput([0xCC; 32]))
+        ContractAddress(moonproof_ledger::base_crypto::hash::HashOutput([0xCC; 32]))
     }
 
     fn seed_state_with_coin(keys: &ZswapSecretKeys, value: u128, nonce_byte: u8) -> ShieldedState {
-        let mut local = midnight_zswap::local::State::<InMemoryDB>::new();
+        let mut local = moonproof_ledger::zswap::local::State::<InMemoryDB>::new();
         let info = CoinInfo {
             nonce: Nonce(HashOutput([nonce_byte; 32])),
             type_: night_token(),
@@ -247,7 +247,7 @@ mod tests {
         let out =
             ZswapOutput::<_, InMemoryDB>::new_contract_owned(rng, &coin, Some(0), dummy_contract())
                 .expect("new_contract_owned");
-        let offer = midnight_zswap::Offer::<_, InMemoryDB>::new(Vec::new(), vec![out], Vec::new())
+        let offer = moonproof_ledger::zswap::Offer::<_, InMemoryDB>::new(Vec::new(), vec![out], Vec::new())
             .expect("offer with one output");
         let intents: StorageHashMap<u16, _, InMemoryDB> = StorageHashMap::new();
         Transaction::new("local-test", intents, Some(offer), StorageHashMap::new())

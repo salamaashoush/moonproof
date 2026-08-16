@@ -12,8 +12,8 @@
 
 use base64::engine::general_purpose::STANDARD as BASE64_STD;
 use base64::Engine as _;
-use midnight_base_crypto::signatures::{Signature, SigningKey, VerifyingKey};
-use midnight_serialize::{Deserializable, Serializable};
+use moonproof_ledger::signatures::{Signature, SigningKey, VerifyingKey};
+use moonproof_ledger::serialize::{Deserializable, Serializable};
 use rand::rngs::OsRng;
 use rand::{CryptoRng, Rng};
 
@@ -168,7 +168,7 @@ pub fn verify_data(verifying_key_hex: &str, payload: &[u8], signature_hex: &str)
         .map_err(|e| WalletError::SigningFailed(format!("deserialize verifying key: {e}")))?;
     let sig = Signature::deserialize(&mut sig_bytes.as_slice(), 0)
         .map_err(|e| WalletError::SigningFailed(format!("deserialize signature: {e}")))?;
-    Ok(vk.verify(payload, &sig))
+    Ok(moonproof_ledger::signatures::verify(&vk, payload, &sig))
 }
 
 #[cfg(test)]
@@ -178,7 +178,7 @@ mod tests {
 
     #[test]
     fn round_trip_text_encoding() {
-        let key = SigningKey::sample(OsRng);
+        let key = moonproof_ledger::signatures::sample_signing_key(OsRng);
         let payload = b"hello midnight";
         let out = sign_data(&key, payload).unwrap();
         assert_eq!(out.data_hex, hex::encode(payload));

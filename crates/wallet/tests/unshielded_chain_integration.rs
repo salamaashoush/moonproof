@@ -31,7 +31,7 @@ use moonproof_wallet::{
     UnshieldedUpdate, UnshieldedUtxo, UtxoId, UtxoMeta, UtxoWithMeta,
 };
 
-use midnight_base_crypto::time::{Duration, Timestamp};
+use moonproof_ledger::base_crypto::time::{Duration, Timestamp};
 
 use rand::rngs::StdRng;
 use rand::SeedableRng;

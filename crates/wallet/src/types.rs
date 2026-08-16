@@ -2,7 +2,7 @@
 //!
 //! ## `Amount` — 256-bit signed integer
 //!
-//! On-chain `Coin::value` is `u128` (`midnight_coin_structure::coin::Coin.value`,
+//! On-chain `Coin::value` is `u128` (`moonproof_ledger::coin_structure::coin::Coin.value`,
 //! range `0..=2^128 − 1`). The wallet's balancer works in *imbalances*
 //! — `inputs − outputs` — so the type has to be signed AND has to fit
 //! a sum-of-many-u128-coins minus a sum-of-many-u128-coins without

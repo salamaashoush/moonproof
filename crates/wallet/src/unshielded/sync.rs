@@ -23,10 +23,10 @@
 
 use std::ops::Deref;
 
-use midnight_base_crypto::signatures::Signature;
-use midnight_coin_structure::coin::{UserAddress, NIGHT};
-use midnight_ledger::structure::{OutputInstructionUnshielded, Transaction, UnshieldedOffer};
-use midnight_serialize::tagged_deserialize;
+use moonproof_ledger::signatures::Signature;
+use moonproof_ledger::coin_structure::coin::{UserAddress, NIGHT};
+use moonproof_ledger::ledger::structure::{OutputInstructionUnshielded, Transaction, UnshieldedOffer};
+use moonproof_ledger::serialize::tagged_deserialize;
 use moonproof_indexer_client::{UnshieldedTxRaw, UnshieldedUtxoRaw};
 
 use crate::error::{Result, WalletError};
@@ -152,7 +152,7 @@ fn collect_owned_outputs(
 }
 
 /// Inverse of [`crate::unshielded::ledger_adapter::to_ledger_token_type`].
-/// Maps a ledger [`midnight_coin_structure::coin::UnshieldedTokenType`]
+/// Maps a ledger [`moonproof_ledger::coin_structure::coin::UnshieldedTokenType`]
 /// back to a moonproof [`TokenType`]: `NIGHT` (all-zero hash) → `"native"`,
 /// every other 32-byte hash → its lowercase hex.
 ///
@@ -161,8 +161,8 @@ fn collect_owned_outputs(
 /// a 64-char hex string. Verified by `round_trips_with_to_ledger_token_type`
 /// below.
 #[must_use]
-fn token_type_from_ledger(t: &midnight_coin_structure::coin::UnshieldedTokenType) -> TokenType {
-    use midnight_coin_structure::coin::NIGHT;
+fn token_type_from_ledger(t: &moonproof_ledger::coin_structure::coin::UnshieldedTokenType) -> TokenType {
+    use moonproof_ledger::coin_structure::coin::NIGHT;
     if *t == NIGHT {
         TokenType::new("native")
     } else {
@@ -474,8 +474,8 @@ mod tests {
     use crate::unshielded::transacting::build_transfer_recipe;
     use crate::unshielded::UnshieldedTransfer;
     use crate::TransactionCostModel;
-    use midnight_base_crypto::time::{Duration, Timestamp};
-    use midnight_coin_structure::coin::NIGHT;
+    use moonproof_ledger::base_crypto::time::{Duration, Timestamp};
+    use moonproof_ledger::coin_structure::coin::NIGHT;
     use rand::rngs::StdRng;
     use rand::SeedableRng;
 
@@ -510,8 +510,8 @@ mod tests {
 
         // Custom 32-byte hash → lowercase hex
         let bytes = [0xABu8; 32];
-        let custom = midnight_coin_structure::coin::UnshieldedTokenType(
-            midnight_transient_crypto::hash::HashOutput(bytes),
+        let custom = moonproof_ledger::coin_structure::coin::UnshieldedTokenType(
+            moonproof_ledger::transient_crypto::hash::HashOutput(bytes),
         );
         assert_eq!(token_type_from_ledger(&custom).as_str(), hex::encode(bytes));
     }

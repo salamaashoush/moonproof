@@ -21,9 +21,9 @@
 //! drain — in a one-shot catch-up (the pattern the integration tests
 //! use) or in a long-running worker task (future runtime).
 
-use midnight_base_crypto::time::Timestamp;
-use midnight_ledger::dust::{DustSecretKey, DustStateChanges};
-use midnight_zswap::keys::SecretKeys as ZswapSecretKeys;
+use moonproof_ledger::base_crypto::time::Timestamp;
+use moonproof_ledger::ledger::dust::{DustSecretKey, DustStateChanges};
+use moonproof_ledger::zswap::keys::SecretKeys as ZswapSecretKeys;
 use moonproof_indexer_client::{ShieldedTxRaw, UnshieldedTxRaw};
 
 use crate::dust::{replay_hex_events, SyncProgressUpdate as DustSyncProgressUpdate};
@@ -136,9 +136,9 @@ mod tests {
     use crate::dust::DustState;
     use crate::shielded::ShieldedState;
     use crate::unshielded::UnshieldedState;
-    use midnight_base_crypto::time::Duration;
-    use midnight_ledger::dust::{DustParameters, DustSecretKey};
-    use midnight_zswap::keys::{SecretKeys as ZswapSecretKeys, Seed as ZswapSeed};
+    use moonproof_ledger::base_crypto::time::Duration;
+    use moonproof_ledger::ledger::dust::{DustParameters, DustSecretKey};
+    use moonproof_ledger::zswap::keys::{SecretKeys as ZswapSecretKeys, Seed as ZswapSeed};
 
     fn zswap_keys(b: u8) -> ZswapSecretKeys {
         ZswapSecretKeys::from(ZswapSeed::from([b; 32]))

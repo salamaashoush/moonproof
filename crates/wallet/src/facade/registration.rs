@@ -15,7 +15,7 @@
 //!   each UTXO at the registration's intent_hash — the registered
 //!   identity).
 //! - A [`DustActions`] intent carrying one
-//!   [`DustRegistration`](midnight_ledger::dust::DustRegistration) with
+//!   [`DustRegistration`](moonproof_ledger::ledger::dust::DustRegistration) with
 //!   `dust_address = Some(dust_pk)` and an `allow_fee_payment`
 //!   authorization summed from the freshly-generated dust on the
 //!   guaranteed-section UTXOs.
@@ -39,9 +39,9 @@
 //! "build-unsigned" + "attach-signatures" pair, with the unsigned form
 //! exposing per-section signature payloads.
 
-use midnight_base_crypto::signatures::{SigningKey, VerifyingKey};
-use midnight_base_crypto::time::Timestamp;
-use midnight_ledger::dust::{DustPublicKey, DustSecretKey};
+use moonproof_ledger::signatures::{SigningKey, VerifyingKey};
+use moonproof_ledger::base_crypto::time::Timestamp;
+use moonproof_ledger::ledger::dust::{DustPublicKey, DustSecretKey};
 use rand::{CryptoRng, Rng};
 
 use crate::dust::{
@@ -248,10 +248,10 @@ mod tests {
     use crate::dust::DustState;
     use crate::shielded::ShieldedState;
     use crate::unshielded::{ledger_adapter::signing_key_from_bytes, UnshieldedState};
-    use midnight_base_crypto::time::Duration;
-    use midnight_ledger::dust::{DustParameters, DustSecretKey};
-    use midnight_ledger::structure::Transaction;
-    use midnight_zswap::keys::{SecretKeys as ZswapSecretKeys, Seed as ZswapSeed};
+    use moonproof_ledger::base_crypto::time::Duration;
+    use moonproof_ledger::ledger::dust::{DustParameters, DustSecretKey};
+    use moonproof_ledger::ledger::structure::Transaction;
+    use moonproof_ledger::zswap::keys::{SecretKeys as ZswapSecretKeys, Seed as ZswapSeed};
     use rand::rngs::StdRng;
     use rand::SeedableRng;
 
@@ -335,7 +335,7 @@ mod tests {
         let sk = signing_key_from_bytes(&[0x77u8; 32]).unwrap();
         let vk = sk.verifying_key();
         let owner = {
-            use midnight_coin_structure::coin::UserAddress;
+            use moonproof_ledger::coin_structure::coin::UserAddress;
             UserAddress::from(vk.clone()).0 .0
         };
         let utxos = vec![night_utxo(0x11, 500_000, owner)];
@@ -375,7 +375,7 @@ mod tests {
         let sk = signing_key_from_bytes(&[0x77u8; 32]).unwrap();
         let vk = sk.verifying_key();
         let owner = {
-            use midnight_coin_structure::coin::UserAddress;
+            use moonproof_ledger::coin_structure::coin::UserAddress;
             UserAddress::from(vk.clone()).0 .0
         };
         let utxos = vec![night_utxo(0x22, 500_000, owner)];
@@ -396,7 +396,7 @@ mod tests {
         let sk = signing_key_from_bytes(&[0x77u8; 32]).unwrap();
         let vk = sk.verifying_key();
         let owner = {
-            use midnight_coin_structure::coin::UserAddress;
+            use moonproof_ledger::coin_structure::coin::UserAddress;
             UserAddress::from(vk.clone()).0 .0
         };
         let utxos = vec![night_utxo(0x33, 500_000, owner)];
@@ -425,7 +425,7 @@ mod tests {
         let sk = signing_key_from_bytes(&[0x77u8; 32]).unwrap();
         let vk = sk.verifying_key();
         let owner = {
-            use midnight_coin_structure::coin::UserAddress;
+            use moonproof_ledger::coin_structure::coin::UserAddress;
             UserAddress::from(vk.clone()).0 .0
         };
         let utxos = vec![
@@ -463,7 +463,7 @@ mod tests {
         let sk = signing_key_from_bytes(&[0x77u8; 32]).unwrap();
         let vk = sk.verifying_key();
         let owner = {
-            use midnight_coin_structure::coin::UserAddress;
+            use moonproof_ledger::coin_structure::coin::UserAddress;
             UserAddress::from(vk.clone()).0 .0
         };
         let utxos = vec![night_utxo(0x11, 500_000, owner)];
@@ -506,7 +506,7 @@ mod tests {
         let sk = signing_key_from_bytes(&[0x77u8; 32]).unwrap();
         let vk = sk.verifying_key();
         let owner = {
-            use midnight_coin_structure::coin::UserAddress;
+            use moonproof_ledger::coin_structure::coin::UserAddress;
             UserAddress::from(vk.clone()).0 .0
         };
         let utxos = vec![
@@ -536,7 +536,7 @@ mod tests {
         let sk = signing_key_from_bytes(&[0x77u8; 32]).unwrap();
         let vk = sk.verifying_key();
         let owner = {
-            use midnight_coin_structure::coin::UserAddress;
+            use moonproof_ledger::coin_structure::coin::UserAddress;
             UserAddress::from(vk.clone()).0 .0
         };
         let utxos = vec![night_utxo(0x11, 500_000, owner)];

@@ -1,5 +1,5 @@
 //! Adapter from a moonproof [`ShieldedTransferRecipe`] to a
-//! `midnight_ledger` `Transaction` carrying a zswap
+//! `moonproof_ledger::ledger` `Transaction` carrying a zswap
 //! [`Offer<ProofPreimage, D>`].
 //!
 //! Pipeline:
@@ -24,19 +24,19 @@
 //! it with a dust-balancing intent via [`Transaction::merge`] before
 //! finalizing.
 
-use midnight_base_crypto::signatures::Signature;
-use midnight_coin_structure::coin::PublicKey as CoinPublicKey;
-use midnight_ledger::error::TransactionProvingError;
-use midnight_ledger::structure::{ProofMarker, ProofPreimageMarker, Transaction};
-use midnight_onchain_runtime::cost_model::INITIAL_COST_MODEL;
-use midnight_serialize::{tagged_serialize, Deserializable};
-use midnight_storage::db::InMemoryDB;
-use midnight_storage::storage::HashMap as StorageHashMap;
-use midnight_transient_crypto::commitment::{PedersenRandomness, PureGeneratorPedersen};
-use midnight_transient_crypto::encryption;
-use midnight_transient_crypto::proofs::{ProofPreimage, ProvingProvider};
-use midnight_zswap::keys::SecretKeys as ZswapSecretKeys;
-use midnight_zswap::{Input as ZswapInput, Offer as ZswapOffer, Output as ZswapOutput, Transient};
+use moonproof_ledger::signatures::Signature;
+use moonproof_ledger::coin_structure::coin::PublicKey as CoinPublicKey;
+use moonproof_ledger::ledger::error::TransactionProvingError;
+use moonproof_ledger::ledger::structure::{ProofMarker, ProofPreimageMarker, Transaction};
+use moonproof_ledger::onchain_runtime::cost_model::INITIAL_COST_MODEL;
+use moonproof_ledger::serialize::{tagged_serialize, Deserializable};
+use moonproof_ledger::storage::db::InMemoryDB;
+use moonproof_ledger::storage::storage::HashMap as StorageHashMap;
+use moonproof_ledger::transient_crypto::commitment::{PedersenRandomness, PureGeneratorPedersen};
+use moonproof_ledger::transient_crypto::encryption;
+use moonproof_ledger::transient_crypto::proofs::{ProofPreimage, ProvingProvider};
+use moonproof_ledger::zswap::keys::SecretKeys as ZswapSecretKeys;
+use moonproof_ledger::zswap::{Input as ZswapInput, Offer as ZswapOffer, Output as ZswapOutput, Transient};
 use rand::rngs::OsRng;
 use rand::{CryptoRng, RngCore};
 
@@ -106,7 +106,7 @@ pub fn build_shielded_offer<R: RngCore + CryptoRng>(
         .iter()
         .chain(recipe.change_outputs.iter())
     {
-        let target_cpk = CoinPublicKey(midnight_transient_crypto::hash::HashOutput(
+        let target_cpk = CoinPublicKey(moonproof_ledger::transient_crypto::hash::HashOutput(
             spec.recipient_coin_pk.0,
         ));
         let target_epk = deserialize_encryption_public_key(&spec.recipient_enc_pk.0)?;
@@ -234,9 +234,9 @@ mod tests {
     use crate::shielded::transacting::{
         build_shielded_transfer_recipe, own_shielded_address, ShieldedTransfer,
     };
-    use midnight_coin_structure::coin::{Info as CoinInfo, Nonce, ShieldedTokenType};
-    use midnight_transient_crypto::hash::HashOutput;
-    use midnight_zswap::keys::Seed as ZswapSeed;
+    use moonproof_ledger::coin_structure::coin::{Info as CoinInfo, Nonce, ShieldedTokenType};
+    use moonproof_ledger::transient_crypto::hash::HashOutput;
+    use moonproof_ledger::zswap::keys::Seed as ZswapSeed;
     use rand::rngs::StdRng;
     use rand::SeedableRng;
 
@@ -252,7 +252,7 @@ mod tests {
         keys: &ZswapSecretKeys,
         coins: &[(u128, ShieldedTokenType)],
     ) -> ShieldedState {
-        let mut local = midnight_zswap::local::State::<Db>::new();
+        let mut local = moonproof_ledger::zswap::local::State::<Db>::new();
         for (value, type_) in coins {
             let info = CoinInfo {
                 nonce: Nonce(HashOutput({
@@ -294,7 +294,7 @@ mod tests {
             let coin_pk =
                 crate::address::ShieldedCoinPublicKey(recipient_keys.coin_public_key().0 .0);
             let mut enc_buf = Vec::new();
-            use midnight_serialize::Serializable;
+            use moonproof_ledger::serialize::Serializable;
             recipient_keys
                 .enc_public_key()
                 .serialize(&mut enc_buf)
@@ -352,7 +352,7 @@ mod tests {
             let coin_pk =
                 crate::address::ShieldedCoinPublicKey(recipient_keys.coin_public_key().0 .0);
             let mut enc_buf = Vec::new();
-            use midnight_serialize::Serializable;
+            use moonproof_ledger::serialize::Serializable;
             recipient_keys
                 .enc_public_key()
                 .serialize(&mut enc_buf)
@@ -385,7 +385,7 @@ mod tests {
         let keys = keys_from_byte(0x07);
         let pk = keys.enc_public_key();
         let mut buf = Vec::new();
-        use midnight_serialize::Serializable;
+        use moonproof_ledger::serialize::Serializable;
         pk.serialize(&mut buf).unwrap();
         let bytes: [u8; 32] = buf.as_slice().try_into().unwrap();
         let back = deserialize_encryption_public_key(&bytes).unwrap();
@@ -420,7 +420,7 @@ mod tests {
         let recipient = {
             let coin_pk = crate::address::ShieldedCoinPublicKey(other_keys.coin_public_key().0 .0);
             let mut enc_buf = Vec::new();
-            use midnight_serialize::Serializable;
+            use moonproof_ledger::serialize::Serializable;
             other_keys.enc_public_key().serialize(&mut enc_buf).unwrap();
             let enc_pk = crate::address::ShieldedEncryptionPublicKey(
                 <[u8; 32]>::try_from(enc_buf.as_slice()).unwrap(),

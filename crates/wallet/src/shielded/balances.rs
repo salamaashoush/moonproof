@@ -7,17 +7,17 @@
 //! ## Semantics (matches the TS reference)
 //!
 //! - An **available** coin is one that the chain has confirmed
-//!   ([`midnight_zswap::local::State::coins`]) AND whose nullifier is
-//!   not in [`midnight_zswap::local::State::pending_spends`]. Once we
+//!   ([`moonproof_ledger::zswap::local::State::coins`]) AND whose nullifier is
+//!   not in [`moonproof_ledger::zswap::local::State::pending_spends`]. Once we
 //!   issue a local spend for a coin, it's no longer available — the
 //!   balance "freezes" it until the chain confirms or rejects the spend.
 //! - A **pending** coin is one we've watched-for via
 //!   [`ShieldedState::watch_for`] — i.e. a coin we expect to receive
 //!   (often a change output) but whose commitment the indexer hasn't
-//!   yet yielded. It sits in [`midnight_zswap::local::State::pending_outputs`]
+//!   yet yielded. It sits in [`moonproof_ledger::zswap::local::State::pending_outputs`]
 //!   keyed by commitment.
 //! - Wallet balance is the sum of available + pending coin values per
-//!   [`midnight_coin_structure::coin::ShieldedTokenType`], split into
+//!   [`moonproof_ledger::coin_structure::coin::ShieldedTokenType`], split into
 //!   `available` and `pending` running totals. Zero entries are
 //!   suppressed (match the TS reference, which omits empty token keys).
 //!
@@ -31,11 +31,11 @@ use std::borrow::Cow;
 use std::collections::HashSet;
 
 use indexmap::IndexMap;
-use midnight_coin_structure::coin::{
+use moonproof_ledger::coin_structure::coin::{
     Commitment, Info as CoinInfo, Nonce, Nullifier, QualifiedInfo, ShieldedTokenType,
 };
-use midnight_coin_structure::transfer::{Recipient, SenderEvidence};
-use midnight_zswap::keys::SecretKeys as ZswapSecretKeys;
+use moonproof_ledger::coin_structure::transfer::{Recipient, SenderEvidence};
+use moonproof_ledger::zswap::keys::SecretKeys as ZswapSecretKeys;
 
 use crate::shielded::state::ShieldedState;
 
@@ -80,7 +80,7 @@ pub struct PendingCoin {
 }
 
 /// Available coins (confirmed, not locally spent), in the order
-/// [`midnight_zswap::local::State::coins`] iterates them. Order is
+/// [`moonproof_ledger::zswap::local::State::coins`] iterates them. Order is
 /// deterministic under the underlying trie.
 #[must_use]
 pub fn available_coins(state: &ShieldedState, secret_keys: &ZswapSecretKeys) -> Vec<AvailableCoin> {
@@ -169,7 +169,7 @@ fn qci_as_info(qci: &QualifiedInfo) -> CoinInfo {
 /// Re-compute the coin's commitment under this wallet's coin public key.
 fn coin_commitment(
     coin: &CoinInfo,
-    coin_public_key: midnight_coin_structure::coin::PublicKey,
+    coin_public_key: moonproof_ledger::coin_structure::coin::PublicKey,
 ) -> Commitment {
     coin.commitment(&Recipient::User(coin_public_key))
 }
@@ -190,8 +190,8 @@ pub(crate) fn coin_nullifier(coin: &CoinInfo, secret_keys: &ZswapSecretKeys) -> 
 mod tests {
     use super::*;
     use crate::abstractions::NetworkId;
-    use midnight_transient_crypto::hash::HashOutput;
-    use midnight_zswap::keys::Seed as ZswapSeed;
+    use moonproof_ledger::transient_crypto::hash::HashOutput;
+    use moonproof_ledger::zswap::keys::Seed as ZswapSeed;
 
     fn keys_from_byte(b: u8) -> ZswapSecretKeys {
         ZswapSecretKeys::from(ZswapSeed::from([b; 32]))

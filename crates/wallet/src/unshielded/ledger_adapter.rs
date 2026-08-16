@@ -1,4 +1,4 @@
-//! Adapter from a moonproof [`TransferRecipe`] to a `midnight_ledger` `Intent`.
+//! Adapter from a moonproof [`TransferRecipe`] to a `moonproof_ledger::ledger` `Intent`.
 //!
 //! This is the boundary where the wallet's domain types meet the
 //! `midnight-ledger` Rust crate's transaction-construction API. Three steps:
@@ -27,21 +27,21 @@
 
 use std::convert::TryFrom;
 
-use midnight_base_crypto::signatures::{Signature, SigningKey, VerifyingKey};
-use midnight_base_crypto::time::Timestamp;
-use midnight_coin_structure::coin::{UnshieldedTokenType, UserAddress, NIGHT};
-use midnight_ledger::error::TransactionProvingError;
-use midnight_ledger::structure::{
+use moonproof_ledger::signatures::{Signature, SigningKey, VerifyingKey};
+use moonproof_ledger::base_crypto::time::Timestamp;
+use moonproof_ledger::coin_structure::coin::{UnshieldedTokenType, UserAddress, NIGHT};
+use moonproof_ledger::ledger::error::TransactionProvingError;
+use moonproof_ledger::ledger::structure::{
     Intent, IntentHash, ProofMarker, ProofPreimageMarker, Transaction, UnshieldedOffer, UtxoOutput,
     UtxoSpend,
 };
-use midnight_onchain_runtime::cost_model::INITIAL_COST_MODEL;
-use midnight_serialize::tagged_serialize;
-use midnight_storage::db::InMemoryDB;
-use midnight_storage::storage::HashMap as StorageHashMap;
-use midnight_transient_crypto::commitment::{PedersenRandomness, PureGeneratorPedersen};
-use midnight_transient_crypto::hash::HashOutput;
-use midnight_transient_crypto::proofs::{Proof, ProofPreimage, ProvingProvider};
+use moonproof_ledger::onchain_runtime::cost_model::INITIAL_COST_MODEL;
+use moonproof_ledger::serialize::tagged_serialize;
+use moonproof_ledger::storage::db::InMemoryDB;
+use moonproof_ledger::storage::storage::HashMap as StorageHashMap;
+use moonproof_ledger::transient_crypto::commitment::{PedersenRandomness, PureGeneratorPedersen};
+use moonproof_ledger::transient_crypto::hash::HashOutput;
+use moonproof_ledger::transient_crypto::proofs::{Proof, ProofPreimage, ProvingProvider};
 use rand::rngs::OsRng;
 use rand::{CryptoRng, RngCore};
 
@@ -101,12 +101,22 @@ impl ProvingProvider for NoopProvingProvider {
     async fn prove(
         self,
         _preimage: &ProofPreimage,
-        _overwrite_binding_input: Option<midnight_transient_crypto::curve::Fr>,
+        _overwrite_binding_input: Option<moonproof_ledger::transient_crypto::curve::Fr>,
     ) -> std::result::Result<Proof, anyhow::Error> {
         anyhow::bail!(
             "NoopProvingProvider: cannot produce a real proof — \
              this provider is only valid for unshielded-only transactions"
         )
+    }
+
+    /// Ledger 9 asks a provider for the resolver behind it. This one
+    /// never proves anything, so it hands back an empty resolver rather
+    /// than pretending to have keys.
+    #[cfg(feature = "ledger9")]
+    fn resolver(&self) -> &impl moonproof_prover::Resolver {
+        static EMPTY: std::sync::OnceLock<moonproof_prover::ContractKeyResolver> =
+            std::sync::OnceLock::new();
+        EMPTY.get_or_init(moonproof_prover::ContractKeyResolver::default)
     }
 
     fn split(&mut self) -> Self {
@@ -159,7 +169,7 @@ pub fn to_ledger_intent_hash(intent_hash: [u8; 32]) -> IntentHash {
 /// Convert a wallet [`crate::SecretKey`] byte slice into a ledger
 /// `SigningKey`. The slice must be exactly 32 bytes.
 pub fn signing_key_from_bytes(bytes: &[u8]) -> Result<SigningKey> {
-    SigningKey::from_bytes(bytes)
+    moonproof_ledger::signatures::schnorr_signing_key(bytes)
         .map_err(|e| WalletError::SigningFailed(format!("invalid signing key bytes: {e}")))
 }
 
@@ -266,7 +276,7 @@ pub fn build_intent<R: RngCore + CryptoRng>(
 ///
 /// # Footgun protection
 ///
-/// `midnight_ledger::Intent::sign` internally uses `inputs.iter().zip(keys)`,
+/// `moonproof_ledger::ledger::Intent::sign` internally uses `inputs.iter().zip(keys)`,
 /// which silently truncates to the shorter side. Passing fewer keys than
 /// inputs produces an Intent with under-signed inputs — `well_formed` will
 /// reject it later, but at the wrong layer. We pre-validate here so callers

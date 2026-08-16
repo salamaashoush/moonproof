@@ -21,18 +21,18 @@
 //!    [`ChainParameters`] bundle moonproof's builders expect. Replaces
 //!    the integration tests' `fetch_chain_dust_parameters` helper.
 
-use midnight_base_crypto::signatures::Signature;
-use midnight_ledger::dust::DustParameters;
-use midnight_ledger::error::TransactionProvingError;
-use midnight_ledger::structure::{
+use moonproof_ledger::signatures::Signature;
+use moonproof_ledger::ledger::dust::DustParameters;
+use moonproof_ledger::ledger::error::TransactionProvingError;
+use moonproof_ledger::ledger::structure::{
     LedgerParameters, ProofMarker, Transaction, TransactionCostModel as LedgerTransactionCostModel,
 };
-use midnight_transient_crypto::commitment::PedersenRandomness;
-use midnight_onchain_runtime::cost_model::INITIAL_COST_MODEL;
-use midnight_serialize::{tagged_deserialize, tagged_serialize, Serializable};
-use midnight_storage::db::InMemoryDB;
-use midnight_transient_crypto::commitment::PureGeneratorPedersen;
-use midnight_transient_crypto::proofs::ProvingProvider;
+use moonproof_ledger::transient_crypto::commitment::PedersenRandomness;
+use moonproof_ledger::onchain_runtime::cost_model::INITIAL_COST_MODEL;
+use moonproof_ledger::serialize::{tagged_deserialize, tagged_serialize, Serializable};
+use moonproof_ledger::storage::db::InMemoryDB;
+use moonproof_ledger::transient_crypto::commitment::PureGeneratorPedersen;
+use moonproof_ledger::transient_crypto::proofs::ProvingProvider;
 use moonproof_indexer_client::{HttpIndexerClient, PublicDataProvider};
 use moonproof_node_client::{NodeClient, SubmissionEvent, SubmissionStage};
 use rand::rngs::OsRng;
@@ -102,17 +102,23 @@ impl Default for SubmissionOptions {
 ///
 /// - [`WalletError::Serialization`] wrapping the underlying
 ///   [`TransactionProvingError`] when the prover rejects the recipe.
-pub async fn finalize_recipe<P: ProvingProvider>(
+pub async fn finalize_recipe<P: ProvingProvider + Send + 'static>(
     recipe: &UnprovenTransactionRecipe,
     prover: P,
 ) -> Result<FinalizedTransactionRecipe> {
-    let post_prove = recipe
-        .transaction
-        .prove(prover, &INITIAL_COST_MODEL)
-        .await
-        .map_err(|e: TransactionProvingError<InMemoryDB>| {
-            WalletError::Serialization(format!("finalize_recipe: prove step failed: {e:?}"))
-        })?;
+    // Off the async runtime: proving is CPU-bound, and on ledger 9 the
+    // ledger's proving future is `!Send` (its resolver is an `async fn`
+    // in trait), which would otherwise infect every axum handler and
+    // binding that calls this.
+    let transaction = recipe.transaction.clone();
+    let post_prove = moonproof_prover::prove_offthread(move || async move {
+        transaction.prove(prover, &INITIAL_COST_MODEL).await
+    })
+    .await
+    .map_err(|e| WalletError::Serialization(format!("finalize_recipe: {e}")))?
+    .map_err(|e: TransactionProvingError<InMemoryDB>| {
+        WalletError::Serialization(format!("finalize_recipe: prove step failed: {e:?}"))
+    })?;
     let finalized = post_prove.seal(OsRng);
     Ok(FinalizedTransactionRecipe {
         transaction: finalized,
@@ -156,12 +162,12 @@ pub type ProvenTransaction =
 /// # Errors
 /// - [`WalletError::InsufficientFunds`] if dust can't cover the fee.
 /// - proving / merge / seal errors.
-pub async fn balance_unbound_transaction<P: ProvingProvider>(
+pub async fn balance_unbound_transaction<P: ProvingProvider + Send + 'static>(
     facade: crate::facade::FacadeState,
     base: ProvenTransaction,
-    dust_sk: &midnight_ledger::dust::DustSecretKey,
-    current_time: midnight_base_crypto::time::Timestamp,
-    ttl: midnight_base_crypto::time::Timestamp,
+    dust_sk: &moonproof_ledger::ledger::dust::DustSecretKey,
+    current_time: moonproof_ledger::base_crypto::time::Timestamp,
+    ttl: moonproof_ledger::base_crypto::time::Timestamp,
     network_id: &str,
     prover: P,
 ) -> Result<(crate::facade::FacadeState, FinalizedTransaction)> {

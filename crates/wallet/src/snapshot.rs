@@ -50,12 +50,12 @@
 
 use std::io::Cursor;
 
-use midnight_ledger::dust::{
+use moonproof_ledger::ledger::dust::{
     DustLocalState, DustNullifier, DustParameters, DustSecretKey, QualifiedDustOutput,
 };
-use midnight_serialize::{tagged_deserialize, tagged_serialize};
-use midnight_zswap::keys::SecretKeys as ZswapSecretKeys;
-use midnight_zswap::local::State as ZswapLocalState;
+use moonproof_ledger::serialize::{tagged_deserialize, tagged_serialize};
+use moonproof_ledger::zswap::keys::SecretKeys as ZswapSecretKeys;
+use moonproof_ledger::zswap::local::State as ZswapLocalState;
 use serde::{Deserialize, Serialize};
 
 use crate::abstractions::{NetworkId, ProtocolVersion, SyncProgress};
@@ -361,7 +361,7 @@ impl DustSnapshot {
             })?;
             pending.push(PendingDustSpend::new(utxo, nullifier));
         }
-        let public_key = midnight_ledger::dust::DustPublicKey::from(secret_key.clone());
+        let public_key = moonproof_ledger::ledger::dust::DustPublicKey::from(secret_key.clone());
         let state = DustState::restore(
             local,
             public_key,
@@ -377,9 +377,9 @@ impl DustSnapshot {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use midnight_base_crypto::time::Duration;
-    use midnight_ledger::dust::{DustParameters, DustSecretKey};
-    use midnight_zswap::keys::Seed as ZswapSeed;
+    use moonproof_ledger::base_crypto::time::Duration;
+    use moonproof_ledger::ledger::dust::{DustParameters, DustSecretKey};
+    use moonproof_ledger::zswap::keys::Seed as ZswapSeed;
 
     fn zswap_keys() -> ZswapSecretKeys {
         ZswapSecretKeys::from(ZswapSeed::from([0x01u8; 32]))

@@ -22,15 +22,15 @@
 
 use std::collections::BTreeSet;
 
-use midnight_base_crypto::signatures::{Signature, SigningKey, VerifyingKey};
-use midnight_base_crypto::time::Timestamp;
-use midnight_coin_structure::coin::ShieldedTokenType;
-use midnight_ledger::dust::DustSecretKey;
-use midnight_ledger::structure::{ProofPreimageMarker, Transaction, INITIAL_PARAMETERS};
-use midnight_storage::db::InMemoryDB;
-use midnight_storage::storage::HashMap as StorageHashMap;
-use midnight_transient_crypto::commitment::{Pedersen, PedersenRandomness};
-use midnight_zswap::keys::SecretKeys as ZswapSecretKeys;
+use moonproof_ledger::signatures::{Signature, SigningKey, VerifyingKey};
+use moonproof_ledger::base_crypto::time::Timestamp;
+use moonproof_ledger::coin_structure::coin::ShieldedTokenType;
+use moonproof_ledger::ledger::dust::DustSecretKey;
+use moonproof_ledger::ledger::structure::{ProofPreimageMarker, Transaction, INITIAL_PARAMETERS};
+use moonproof_ledger::storage::db::InMemoryDB;
+use moonproof_ledger::storage::storage::HashMap as StorageHashMap;
+use moonproof_ledger::transient_crypto::commitment::{Pedersen, PedersenRandomness};
+use moonproof_ledger::zswap::keys::SecretKeys as ZswapSecretKeys;
 use rand::rngs::StdRng;
 use rand::{CryptoRng, Rng, SeedableRng};
 
@@ -125,9 +125,9 @@ pub struct UnprovenTransactionRecipe {
 
 /// Segment id used for the shielded offer's internal stamping AND for
 /// the unshielded intent. Shielded stamps live in
-/// [`guaranteed_coins`](midnight_ledger::structure::StandardTransaction::guaranteed_coins);
+/// [`guaranteed_coins`](moonproof_ledger::ledger::structure::StandardTransaction::guaranteed_coins);
 /// unshielded intents live in
-/// [`intents`](midnight_ledger::structure::StandardTransaction::intents).
+/// [`intents`](moonproof_ledger::ledger::structure::StandardTransaction::intents).
 /// The two namespaces are disjoint so sharing the value 1 is fine —
 /// matches the pattern already in
 /// [`crate::shielded::ledger_adapter`] and
@@ -152,7 +152,7 @@ pub const PRIMARY_SEGMENT_ID: u16 = 1;
 /// - [`WalletError::InsufficientFunds`] if the dust balancer can't
 ///   cover the merged transaction's fee.
 /// - [`WalletError::Serialization`] if
-///   [`Transaction::merge`](midnight_ledger::structure::Transaction::merge)
+///   [`Transaction::merge`](moonproof_ledger::ledger::structure::Transaction::merge)
 ///   refuses to merge (e.g. network id mismatch — shouldn't happen
 ///   since all builders use `options.network_id` derived from the
 ///   facade).
@@ -458,10 +458,10 @@ pub fn build_dust_balancing_tx<R, P, B>(
 ) -> Result<(crate::dust::DustState, Option<UnprovenTransaction>)>
 where
     R: Rng + CryptoRng,
-    P: midnight_ledger::structure::ProofKind<InMemoryDB>,
-    B: midnight_storage::Storable<InMemoryDB>
-        + midnight_ledger::structure::PedersenDowngradeable<InMemoryDB>
-        + midnight_serialize::Serializable,
+    P: moonproof_ledger::ledger::structure::ProofKind<InMemoryDB>,
+    B: moonproof_ledger::storage::Storable<InMemoryDB>
+        + moonproof_ledger::ledger::structure::PedersenDowngradeable<InMemoryDB>
+        + moonproof_ledger::serialize::Serializable,
 {
     let initial_fee = base_tx
         .fees_with_margin(&INITIAL_PARAMETERS, FEE_BLOCKS_MARGIN)
@@ -526,11 +526,11 @@ fn used_intent_segments_generic<S, P, B>(
     tx: &Transaction<S, P, B, InMemoryDB>,
 ) -> std::collections::BTreeSet<u16>
 where
-    S: midnight_ledger::structure::SignatureKind<InMemoryDB>,
-    P: midnight_ledger::structure::ProofKind<InMemoryDB>,
-    B: midnight_storage::Storable<InMemoryDB>
-        + midnight_ledger::structure::PedersenDowngradeable<InMemoryDB>
-        + midnight_serialize::Serializable,
+    S: moonproof_ledger::ledger::structure::SignatureKind<InMemoryDB>,
+    P: moonproof_ledger::ledger::structure::ProofKind<InMemoryDB>,
+    B: moonproof_ledger::storage::Storable<InMemoryDB>
+        + moonproof_ledger::ledger::structure::PedersenDowngradeable<InMemoryDB>
+        + moonproof_ledger::serialize::Serializable,
 {
     let mut out = std::collections::BTreeSet::new();
     if let Transaction::Standard(stx) = tx {
@@ -702,7 +702,7 @@ const FEE_BLOCKS_MARGIN: usize = 5;
 /// unshielded transfer at [`PRIMARY_SEGMENT_ID`].
 pub fn sign_recipe<R>(
     recipe: UnprovenTransactionRecipe,
-    signing_key: &midnight_base_crypto::signatures::SigningKey,
+    signing_key: &moonproof_ledger::signatures::SigningKey,
     rng: &mut R,
 ) -> Result<UnprovenTransactionRecipe>
 where
@@ -802,7 +802,7 @@ pub fn parse_unshielded_token_label(label: &str) -> TokenType {
 /// the same form `ContractAddress::custom_shielded_token_type`
 /// emits.
 pub fn parse_shielded_token_label(label: &str) -> Result<ShieldedTokenType> {
-    use midnight_base_crypto::hash::HashOutput;
+    use moonproof_ledger::base_crypto::hash::HashOutput;
     if matches!(label, "NIGHT" | "night" | "native") {
         return Ok(ShieldedTokenType::default());
     }
@@ -878,10 +878,10 @@ mod tests {
         ledger_adapter::signing_key_from_bytes, UnshieldedState, UnshieldedUpdate, UnshieldedUtxo,
         UtxoId, UtxoMeta, UtxoWithMeta,
     };
-    use midnight_base_crypto::time::Duration;
-    use midnight_ledger::dust::{DustParameters, DustSecretKey};
-    use midnight_serialize::Serializable;
-    use midnight_zswap::keys::{SecretKeys as ZswapSecretKeys, Seed as ZswapSeed};
+    use moonproof_ledger::base_crypto::time::Duration;
+    use moonproof_ledger::ledger::dust::{DustParameters, DustSecretKey};
+    use moonproof_ledger::serialize::Serializable;
+    use moonproof_ledger::zswap::keys::{SecretKeys as ZswapSecretKeys, Seed as ZswapSeed};
     use rand::rngs::StdRng;
     use rand::SeedableRng;
 
@@ -997,7 +997,7 @@ mod tests {
         let sk = signing_key_from_bytes(&[0x77u8; 32]).unwrap();
         let vk = sk.verifying_key();
         let owner_bytes = {
-            use midnight_coin_structure::coin::UserAddress;
+            use moonproof_ledger::coin_structure::coin::UserAddress;
             UserAddress::from(vk.clone()).0 .0
         };
         let dsk = DustSecretKey::derive_secret_key(&[0x02u8; 32]);
@@ -1052,8 +1052,8 @@ mod tests {
 
     #[test]
     fn shielded_only_transfer_produces_tx_with_guaranteed_offer() {
-        use midnight_coin_structure::coin::{Info as CoinInfo, Nonce, ShieldedTokenType};
-        use midnight_transient_crypto::hash::HashOutput;
+        use moonproof_ledger::coin_structure::coin::{Info as CoinInfo, Nonce, ShieldedTokenType};
+        use moonproof_ledger::transient_crypto::hash::HashOutput;
 
         let mut rng = StdRng::seed_from_u64(7);
         let sk = signing_key_from_bytes(&[0x77u8; 32]).unwrap();
@@ -1062,7 +1062,7 @@ mod tests {
         let zsk = zswap_keys(0x05);
 
         // Seed a shielded state with one coin.
-        let mut local = midnight_zswap::local::State::<InMemoryDB>::new();
+        let mut local = moonproof_ledger::zswap::local::State::<InMemoryDB>::new();
         let tt = ShieldedTokenType(HashOutput([0xAB; 32]));
         let coin = CoinInfo {
             nonce: Nonce(HashOutput([0x01; 32])),
@@ -1122,20 +1122,20 @@ mod tests {
 
     #[test]
     fn mixed_transfer_merges_shielded_offer_and_unshielded_intent() {
-        use midnight_coin_structure::coin::{Info as CoinInfo, Nonce, ShieldedTokenType};
-        use midnight_transient_crypto::hash::HashOutput;
+        use moonproof_ledger::coin_structure::coin::{Info as CoinInfo, Nonce, ShieldedTokenType};
+        use moonproof_ledger::transient_crypto::hash::HashOutput;
 
         let mut rng = StdRng::seed_from_u64(7);
         let sk = signing_key_from_bytes(&[0x77u8; 32]).unwrap();
         let vk = sk.verifying_key();
         let owner_bytes = {
-            use midnight_coin_structure::coin::UserAddress;
+            use moonproof_ledger::coin_structure::coin::UserAddress;
             UserAddress::from(vk.clone()).0 .0
         };
         let dsk = DustSecretKey::derive_secret_key(&[0x02u8; 32]);
         let zsk = zswap_keys(0x05);
 
-        let mut local = midnight_zswap::local::State::<InMemoryDB>::new();
+        let mut local = moonproof_ledger::zswap::local::State::<InMemoryDB>::new();
         let tt = ShieldedTokenType(HashOutput([0xCD; 32]));
         let coin = CoinInfo {
             nonce: Nonce(HashOutput([0x02; 32])),
@@ -1215,7 +1215,7 @@ mod tests {
         let sk = signing_key_from_bytes(&[0x77u8; 32]).unwrap();
         let vk = sk.verifying_key();
         let owner_bytes = {
-            use midnight_coin_structure::coin::UserAddress;
+            use moonproof_ledger::coin_structure::coin::UserAddress;
             UserAddress::from(vk.clone()).0 .0
         };
         let dsk = DustSecretKey::derive_secret_key(&[0x02u8; 32]);
@@ -1263,7 +1263,7 @@ mod tests {
         let sk = signing_key_from_bytes(&[0x77u8; 32]).unwrap();
         let vk = sk.verifying_key();
         let owner_bytes = {
-            use midnight_coin_structure::coin::UserAddress;
+            use moonproof_ledger::coin_structure::coin::UserAddress;
             UserAddress::from(vk.clone()).0 .0
         };
         let dsk = DustSecretKey::derive_secret_key(&[0x02u8; 32]);
@@ -1328,7 +1328,7 @@ mod tests {
         let sk = signing_key_from_bytes(&[0x77u8; 32]).unwrap();
         let vk = sk.verifying_key();
         let owner_bytes = {
-            use midnight_coin_structure::coin::UserAddress;
+            use moonproof_ledger::coin_structure::coin::UserAddress;
             UserAddress::from(vk.clone()).0 .0
         };
         let dsk = DustSecretKey::derive_secret_key(&[0x02u8; 32]);
@@ -1399,7 +1399,7 @@ mod tests {
         let sk = signing_key_from_bytes(&[0x77u8; 32]).unwrap();
         let vk = sk.verifying_key();
         let owner_bytes = {
-            use midnight_coin_structure::coin::UserAddress;
+            use moonproof_ledger::coin_structure::coin::UserAddress;
             UserAddress::from(vk.clone()).0 .0
         };
         let dsk = DustSecretKey::derive_secret_key(&[0x02u8; 32]);

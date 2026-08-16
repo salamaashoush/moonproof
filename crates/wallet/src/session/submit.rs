@@ -8,7 +8,7 @@ use std::sync::Arc;
 use std::time::Duration as StdDuration;
 
 use anyhow::{anyhow, Context, Result};
-use midnight_base_crypto::time::{Duration as MidnightDuration, Timestamp};
+use moonproof_ledger::base_crypto::time::{Duration as MidnightDuration, Timestamp};
 use moonproof_node_client::{SubmissionEvent, SubmissionStage};
 use moonproof_prover::{EngineProvingProvider, HttpProvingProvider, ProverEngine};
 

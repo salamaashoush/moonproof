@@ -52,9 +52,9 @@ pub fn derive_addresses(seed: &[u8], network: &NetworkId) -> Result<KeystoreAddr
 }
 
 fn encode_encryption_public_key(
-    pk: &midnight_transient_crypto::encryption::PublicKey,
+    pk: &moonproof_ledger::transient_crypto::encryption::PublicKey,
 ) -> Result<[u8; 32]> {
-    use midnight_serialize::Serializable;
+    use moonproof_ledger::serialize::Serializable;
     let mut buf = Vec::with_capacity(32);
     pk.serialize(&mut buf)?;
     if buf.len() != 32 {

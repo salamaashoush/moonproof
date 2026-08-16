@@ -30,7 +30,7 @@
 use async_trait::async_trait;
 use futures::stream::{FuturesUnordered, Stream};
 use futures::StreamExt;
-use midnight_transient_crypto::proofs::ProvingProvider;
+use moonproof_ledger::transient_crypto::proofs::ProvingProvider;
 use moonproof_node_client::{NodeClient, SubmissionEvent};
 
 use crate::error::{Result, WalletError};

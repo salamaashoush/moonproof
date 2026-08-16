@@ -5,6 +5,12 @@ authors.workspace = true
 edition.workspace = true
 description = "Native Rust wallet for the Midnight blockchain — HD derivation, coin balancing, Zswap/unshielded/dust transacting"
 
+[features]
+default = []
+# Forwards the ledger generation so the generation-specific trait
+# shapes (e.g. `ProvingProvider::resolver`) compile.
+ledger9 = ["moonproof-ledger/ledger9", "moonproof-prover/ledger9"]
+
 [dependencies]
 # HD key derivation and mnemonic
 bip32.workspace = true
@@ -45,15 +51,7 @@ anyhow.workspace = true
 tracing.workspace = true
 
 # Midnight ledger — used for primitive types, Intent construction, signing
-midnight-base-crypto.workspace = true
-midnight-ledger.workspace = true
-midnight-zswap.workspace = true
-midnight-transient-crypto.workspace = true
-midnight-serialize.workspace = true
-midnight-coin-structure.workspace = true
-midnight-storage.workspace = true
-midnight-onchain-runtime.workspace = true
-
+moonproof-ledger = { workspace = true }
 # Hashing
 blake2b_simd.workspace = true
 hex.workspace = true
@@ -92,6 +90,7 @@ moonproof-utils.workspace = true
 url.workspace = true
 
 [dev-dependencies]
+moonproof-ledger = { workspace = true, features = ["test-utilities", "proving"] }
 tokio = { workspace = true, features = ["full", "test-util"] }
 url.workspace = true
 moonproof-test-fixtures.workspace = true
@@ -102,9 +101,6 @@ futures-util = "0.3"
 # feature on `midnight-ledger` exposes `TestState` and friends — used by
 # our offline shielded integration test to mint coins (which requires
 # `enforce_balancing: false` — only legal in the test-utility path).
-midnight-zkir.workspace = true
-midnight-zswap.workspace = true
-midnight-ledger = { git = "https://github.com/midnightntwrk/midnight-ledger.git", branch = "ledger-8", package = "midnight-ledger", features = ["test-utilities", "proving"] }
 # Serialize integration tests that share the genesis wallet on the live
 # harness. Default cargo parallelism races tests that compete for the
 # same NIGHT / DUST UTXOs.

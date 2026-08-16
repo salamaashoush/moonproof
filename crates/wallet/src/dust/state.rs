@@ -19,14 +19,14 @@
 //! explicit `Timestamp`. Tests therefore exercise the same code paths as
 //! production sync.
 
-use midnight_base_crypto::time::{Duration, Timestamp};
-use midnight_ledger::dust::{
+use moonproof_ledger::base_crypto::time::{Duration, Timestamp};
+use moonproof_ledger::ledger::dust::{
     DustLocalState, DustNullifier, DustParameters, DustPublicKey, DustSecretKey, DustStateChanges,
     QualifiedDustOutput,
 };
-use midnight_ledger::events::Event;
-use midnight_ledger::structure::{BindingKind, ProofKind, SignatureKind, Transaction};
-use midnight_storage::Storable;
+use moonproof_ledger::ledger::events::Event;
+use moonproof_ledger::ledger::structure::{BindingKind, ProofKind, SignatureKind, Transaction};
+use moonproof_ledger::storage::Storable;
 
 use crate::abstractions::{NetworkId, ProtocolVersion, SyncProgress};
 use crate::dust::ledger_adapter::Db;
@@ -445,7 +445,7 @@ impl CoinWithFee {
 /// [`DustLocalState::spend`] — the form a wallet builds before it has run
 /// the spend through a real proving provider.
 pub type UnprovenDustSpend =
-    midnight_ledger::dust::DustSpend<midnight_ledger::structure::ProofPreimageMarker, Db>;
+    moonproof_ledger::ledger::dust::DustSpend<moonproof_ledger::ledger::structure::ProofPreimageMarker, Db>;
 
 /// Add `grace` seconds onto a `ctime` to clear `pending_until` markers that
 /// were set with `ctime + grace`. Saturates at the timestamp ceiling.
@@ -460,8 +460,8 @@ fn advance_past_grace(ctime: Timestamp, grace: Duration) -> Timestamp {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use midnight_base_crypto::time::Duration;
-    use midnight_ledger::dust::DustParameters;
+    use moonproof_ledger::base_crypto::time::Duration;
+    use moonproof_ledger::ledger::dust::DustParameters;
 
     fn test_params() -> DustParameters {
         DustParameters {

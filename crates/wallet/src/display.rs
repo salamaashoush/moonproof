@@ -6,7 +6,7 @@
 //! shows `5000 NIGHT`, not `5000000000`. Scaling factors come straight
 //! from the ledger constants so they can never drift from consensus.
 
-use midnight_ledger::structure::{SPECKS_PER_DUST, STARS_PER_NIGHT};
+use moonproof_ledger::ledger::structure::{SPECKS_PER_DUST, STARS_PER_NIGHT};
 
 /// Format a NIGHT amount given in Stars (1 NIGHT = 1e6 Stars).
 #[must_use]

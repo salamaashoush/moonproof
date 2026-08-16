@@ -33,7 +33,7 @@ use crate::facade::transfer::{
     TransferSigningKeys, UnprovenTransaction, UnprovenTransactionRecipe,
 };
 use crate::unshielded::UtxoWithMeta;
-use midnight_ledger::dust::DustPublicKey;
+use moonproof_ledger::ledger::dust::DustPublicKey;
 
 // ---------------------------------------------------------------------------
 // Preview shapes
@@ -46,7 +46,7 @@ use midnight_ledger::dust::DustPublicKey;
 #[derive(Debug, Clone)]
 pub struct PreviewCost {
     /// Approximate dust fee (in specks) the recipe will pay. Computed
-    /// against [`midnight_ledger::structure::INITIAL_PARAMETERS`] —
+    /// against [`moonproof_ledger::ledger::structure::INITIAL_PARAMETERS`] —
     /// callers that need the chain-accurate number should re-estimate
     /// against fresh parameters fetched via
     /// [`crate::facade::submission::fetch_chain_parameters`].

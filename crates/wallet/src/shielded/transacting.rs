@@ -4,7 +4,7 @@
 //! `@midnight-ntwrk/wallet-sdk-shielded-wallet/v1/Transacting.ts::makeTransfer`.
 //! The ledger adapter (sibling module) consumes the produced
 //! [`ShieldedTransferRecipe`] to build a real
-//! [`midnight_zswap::Offer<ProofPreimage, D>`] + [`Transaction`].
+//! [`moonproof_ledger::zswap::Offer<ProofPreimage, D>`] + [`Transaction`].
 //!
 //! # Fee model
 //!
@@ -23,15 +23,15 @@
 //!
 //! # Output semantics
 //!
-//! Each recipient output is a fresh [`midnight_coin_structure::coin::Info`]
+//! Each recipient output is a fresh [`moonproof_ledger::coin_structure::coin::Info`]
 //! with a random nonce, addressed to the recipient's coin / encryption
 //! public keys (via a [`ShieldedAddress`]). Change outputs are addressed
 //! to the sender's own keys. The recipe keeps them in two separate
 //! lists (mirrors `unshielded::transacting::TransferRecipe`) so the
 //! ledger adapter can combine them in a well-defined order.
 
-use midnight_coin_structure::coin::{Info as CoinInfo, QualifiedInfo, ShieldedTokenType};
-use midnight_zswap::keys::SecretKeys as ZswapSecretKeys;
+use moonproof_ledger::coin_structure::coin::{Info as CoinInfo, QualifiedInfo, ShieldedTokenType};
+use moonproof_ledger::zswap::keys::SecretKeys as ZswapSecretKeys;
 use rand::{CryptoRng, Rng};
 
 use crate::address::{ShieldedAddress, ShieldedCoinPublicKey, ShieldedEncryptionPublicKey};
@@ -205,7 +205,7 @@ pub(crate) fn token_type_from_wallet_string(t: &TokenType) -> Result<ShieldedTok
         ))
     })?;
     Ok(ShieldedTokenType(
-        midnight_transient_crypto::hash::HashOutput(arr),
+        moonproof_ledger::transient_crypto::hash::HashOutput(arr),
     ))
 }
 
@@ -353,7 +353,7 @@ pub fn build_shielded_transfer_recipe<R: Rng + CryptoRng + ?Sized>(
                 // well-formedness time rather than silently corrupting
                 // the recipe.
                 let tt = token_type_from_wallet_string(&r.token_type).unwrap_or(ShieldedTokenType(
-                    midnight_transient_crypto::hash::HashOutput([0u8; 32]),
+                    moonproof_ledger::transient_crypto::hash::HashOutput([0u8; 32]),
                 ));
                 let coin = CoinInfo::new(rng_cell.rng, v, tt);
                 ShieldedOutputSpec::new(coin, our_coin_pk.clone(), our_enc_pk.clone())
@@ -385,9 +385,9 @@ struct RngCell<'r, R: Rng + CryptoRng + ?Sized> {
 /// use the standard `Serializable` path so the result matches what
 /// `@midnight-ntwrk/wallet-sdk-address-format` consumes on the TS side.
 fn encode_encryption_public_key(
-    pk: &midnight_transient_crypto::encryption::PublicKey,
+    pk: &moonproof_ledger::transient_crypto::encryption::PublicKey,
 ) -> Result<[u8; 32]> {
-    use midnight_serialize::Serializable;
+    use moonproof_ledger::serialize::Serializable;
     let mut buf = Vec::with_capacity(32);
     pk.serialize(&mut buf)
         .map_err(|e| WalletError::Serialization(format!("encryption PublicKey::serialize: {e}")))?;
@@ -413,9 +413,9 @@ pub fn own_shielded_address(state: &ShieldedState) -> Result<ShieldedAddress> {
 mod tests {
     use super::*;
     use crate::abstractions::NetworkId;
-    use midnight_coin_structure::coin::{Nonce, PublicKey as CoinPublicKey, ShieldedTokenType};
-    use midnight_transient_crypto::hash::HashOutput;
-    use midnight_zswap::keys::Seed as ZswapSeed;
+    use moonproof_ledger::coin_structure::coin::{Nonce, PublicKey as CoinPublicKey, ShieldedTokenType};
+    use moonproof_ledger::transient_crypto::hash::HashOutput;
+    use moonproof_ledger::zswap::keys::Seed as ZswapSeed;
     use rand::rngs::StdRng;
     use rand::SeedableRng;
 
@@ -426,7 +426,7 @@ mod tests {
     fn recipient_for(keys: &ZswapSecretKeys) -> ShieldedAddress {
         let coin_pk = ShieldedCoinPublicKey(keys.coin_public_key().0 .0);
         let mut enc_buf = Vec::new();
-        use midnight_serialize::Serializable;
+        use moonproof_ledger::serialize::Serializable;
         keys.enc_public_key().serialize(&mut enc_buf).unwrap();
         let enc_pk = ShieldedEncryptionPublicKey(<[u8; 32]>::try_from(enc_buf.as_slice()).unwrap());
         ShieldedAddress::new(coin_pk, enc_pk)
@@ -446,7 +446,7 @@ mod tests {
     ) -> ShieldedState {
         // Build a ZswapLocalState with each coin inserted. Each
         // insert_coin advances first_free and updates the Merkle tree.
-        let mut local = midnight_zswap::local::State::<midnight_storage::db::InMemoryDB>::new();
+        let mut local = moonproof_ledger::zswap::local::State::<moonproof_ledger::storage::db::InMemoryDB>::new();
         for (value, type_) in coins {
             let info = CoinInfo {
                 nonce: Nonce(HashOutput({

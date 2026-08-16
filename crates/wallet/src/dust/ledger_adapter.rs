@@ -1,5 +1,5 @@
 //! Convert dust [`DustGenerationRecipe`] / [`DustBalancingRecipe`] values
-//! into `midnight_ledger` `Intent` / `DustActions` shapes.
+//! into `moonproof_ledger::ledger` `Intent` / `DustActions` shapes.
 //!
 //! Two shapes are produced here:
 //!
@@ -34,21 +34,21 @@
 
 use std::collections::BTreeSet;
 
-use midnight_base_crypto::signatures::{Signature, SigningKey, VerifyingKey};
-use midnight_base_crypto::time::Timestamp;
-use midnight_coin_structure::coin::{UserAddress, NIGHT};
-use midnight_ledger::dust::{DustActions, DustRegistration, DustSpend};
-use midnight_ledger::error::TransactionProvingError;
-use midnight_ledger::structure::{
+use moonproof_ledger::signatures::{Signature, SigningKey, VerifyingKey};
+use moonproof_ledger::base_crypto::time::Timestamp;
+use moonproof_ledger::coin_structure::coin::{UserAddress, NIGHT};
+use moonproof_ledger::ledger::dust::{DustActions, DustRegistration, DustSpend};
+use moonproof_ledger::ledger::error::TransactionProvingError;
+use moonproof_ledger::ledger::structure::{
     Intent, ProofMarker, ProofPreimageMarker, Transaction, UnshieldedOffer, UtxoOutput, UtxoSpend,
 };
-use midnight_onchain_runtime::cost_model::INITIAL_COST_MODEL;
-use midnight_serialize::tagged_serialize;
-use midnight_storage::arena::Sp;
-use midnight_storage::db::InMemoryDB;
-use midnight_storage::storage::HashMap as StorageHashMap;
-use midnight_storage::Storable;
-use midnight_transient_crypto::commitment::{PedersenRandomness, PureGeneratorPedersen};
+use moonproof_ledger::onchain_runtime::cost_model::INITIAL_COST_MODEL;
+use moonproof_ledger::serialize::tagged_serialize;
+use moonproof_ledger::storage::arena::Sp;
+use moonproof_ledger::storage::db::InMemoryDB;
+use moonproof_ledger::storage::storage::HashMap as StorageHashMap;
+use moonproof_ledger::storage::Storable;
+use moonproof_ledger::transient_crypto::commitment::{PedersenRandomness, PureGeneratorPedersen};
 use rand::rngs::OsRng;
 use rand::{CryptoRng, RngCore};
 
@@ -347,7 +347,7 @@ pub fn finalize_with_proving_provider<P>(
     prover: P,
 ) -> Result<FinalizedDustTransaction>
 where
-    P: midnight_transient_crypto::proofs::ProvingProvider,
+    P: moonproof_ledger::transient_crypto::proofs::ProvingProvider,
 {
     let post_prove = futures::executor::block_on(tx.prove(prover, &INITIAL_COST_MODEL)).map_err(
         |e: TransactionProvingError<Db>| {
@@ -414,9 +414,9 @@ fn build_self_transfer_offer(
 #[must_use]
 pub fn used_segment_ids<S, P, B>(tx: &Transaction<S, P, B, Db>) -> BTreeSet<u16>
 where
-    S: midnight_ledger::structure::SignatureKind<Db>,
-    P: midnight_ledger::structure::ProofKind<Db>,
-    B: midnight_ledger::structure::BindingKind<S, P, Db> + Storable<Db>,
+    S: moonproof_ledger::ledger::structure::SignatureKind<Db>,
+    P: moonproof_ledger::ledger::structure::ProofKind<Db>,
+    B: moonproof_ledger::ledger::structure::BindingKind<S, P, Db> + Storable<Db>,
 {
     match tx {
         Transaction::Standard(stx) => stx.intents.keys().collect(),
@@ -427,8 +427,8 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
-    use midnight_base_crypto::time::Duration;
-    use midnight_ledger::dust::{DustParameters, DustSecretKey};
+    use moonproof_ledger::base_crypto::time::Duration;
+    use moonproof_ledger::ledger::dust::{DustParameters, DustSecretKey};
     use rand::rngs::StdRng;
     use rand::SeedableRng;
 

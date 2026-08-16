@@ -7,7 +7,7 @@
 //! fully testable without any ledger or chain state.
 //!
 //! The separate `to_intent` adapter (forthcoming) consumes a [`TransferRecipe`]
-//! and assembles a `midnight_ledger::Intent<(), ProofPreimageMarker,
+//! and assembles a `moonproof_ledger::ledger::Intent<(), ProofPreimageMarker,
 //! PedersenRandomness, D>` — the unsigned Intent shape that the prover and
 //! signer work against. Splitting those two responsibilities keeps the core
 //! balancer + selection logic unit-testable, and isolates the midnight-ledger
@@ -57,7 +57,7 @@ impl UnshieldedTransfer {
 }
 
 /// A concrete output spec — (value, token, owner) — ready for the ledger
-/// adapter to turn into a `midnight_ledger::UtxoOutput`.
+/// adapter to turn into a `moonproof_ledger::ledger::UtxoOutput`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UnshieldedOutputSpec {
     pub value: u128,

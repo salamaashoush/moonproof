@@ -3,12 +3,12 @@
 //! The indexer's `DustLedgerEvent.raw` field is a hex-encoded,
 //! tagged-serialized [`Event<InMemoryDB>`]. This module wraps
 //! deserialization + replay so callers don't need to import every
-//! `midnight_ledger::events` symbol.
+//! `moonproof_ledger::ledger::events` symbol.
 
-use midnight_base_crypto::time::Timestamp;
-use midnight_ledger::dust::{DustSecretKey, DustStateChanges};
-use midnight_ledger::events::Event;
-use midnight_serialize::tagged_deserialize;
+use moonproof_ledger::base_crypto::time::Timestamp;
+use moonproof_ledger::ledger::dust::{DustSecretKey, DustStateChanges};
+use moonproof_ledger::ledger::events::Event;
+use moonproof_ledger::serialize::tagged_deserialize;
 
 use crate::dust::ledger_adapter::Db;
 use crate::dust::state::DustState;
@@ -64,8 +64,8 @@ mod tests {
     #[test]
     fn replay_empty_event_list_is_a_noop() {
         use crate::abstractions::NetworkId;
-        use midnight_base_crypto::time::Duration;
-        use midnight_ledger::dust::DustParameters;
+        use moonproof_ledger::base_crypto::time::Duration;
+        use moonproof_ledger::ledger::dust::DustParameters;
 
         let sk = DustSecretKey::derive_secret_key(&[0x42u8; 32]);
         let s = DustState::init_empty(

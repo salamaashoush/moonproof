@@ -47,7 +47,7 @@ use moonproof_wallet::{
     TransferSigningKeys, UnshieldedState,
 };
 
-use midnight_base_crypto::time::{Duration, Timestamp};
+use moonproof_ledger::base_crypto::time::{Duration, Timestamp};
 use rand::rngs::StdRng;
 use rand::SeedableRng;
 use url::Url;

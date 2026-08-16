@@ -389,7 +389,7 @@ impl WalletHost {
             return Err(anyhow!("no unregistered NIGHT UTXOs to register"));
         }
         let dust_sk = session.wallet.dust_secret_key();
-        let dust_pk = midnight_ledger::dust::DustPublicKey::from(dust_sk);
+        let dust_pk = moonproof_ledger::ledger::dust::DustPublicKey::from(dust_sk);
         let block_ts = state.chain_tip_ts();
         let params = RegistrationParams {
             night_signing_key: &session.wallet.signing_key,
@@ -432,7 +432,7 @@ impl WalletHost {
     /// releasing — so concurrent balanceTx calls never reserve the
     /// same dust.
     pub async fn balance_tx(&self, proven_tx_bytes: &[u8], ttl_ms: Option<i64>) -> Result<Vec<u8>> {
-        use midnight_serialize::tagged_deserialize;
+        use moonproof_ledger::serialize::tagged_deserialize;
 
         let _guard = self.submit_lock.lock().await;
         let session = self.session().await;
@@ -445,7 +445,7 @@ impl WalletHost {
         let block_ts = state.chain_tip_ts();
         let ttl = match ttl_ms {
             Some(ms) if ms > 0 => {
-                midnight_base_crypto::time::Timestamp::from_secs((ms / 1000) as u64)
+                moonproof_ledger::base_crypto::time::Timestamp::from_secs((ms / 1000) as u64)
             }
             _ => ttl_from(block_ts),
         };

@@ -5,8 +5,8 @@
 //! the API explicitly so callers can ask "what would the balance be at
 //! time T?" without rolling the underlying [`DustLocalState::sync_time`].
 
-use midnight_base_crypto::time::Timestamp;
-use midnight_ledger::dust::{
+use moonproof_ledger::base_crypto::time::Timestamp;
+use moonproof_ledger::ledger::dust::{
     DustGenerationInfo, DustOutput, DustParameters, DustPublicKey, QualifiedDustOutput,
 };
 
@@ -276,7 +276,7 @@ fn fake_generation_info(utxo: NightUtxoForDust, dust_pk: DustPublicKey) -> DustG
     DustGenerationInfo {
         value: utxo.value,
         owner: dust_pk,
-        nonce: midnight_ledger::dust::InitialNonce(midnight_base_crypto::hash::HashOutput([0; 32])),
+        nonce: moonproof_ledger::ledger::dust::InitialNonce(moonproof_ledger::base_crypto::hash::HashOutput([0; 32])),
         dtime: Timestamp::MAX,
     }
 }
@@ -285,7 +285,7 @@ fn fake_generation_info(utxo: NightUtxoForDust, dust_pk: DustPublicKey) -> DustG
 /// `updated_value` reports the "from-genesis" growth; `nonce` and `seq`
 /// are placeholders.
 fn fake_dust_token(dust_pk: DustPublicKey, utxo: NightUtxoForDust) -> DustOutput {
-    use midnight_transient_crypto::curve::Fr;
+    use moonproof_ledger::transient_crypto::curve::Fr;
     DustOutput {
         initial_value: 0,
         owner: dust_pk,
@@ -298,8 +298,8 @@ fn fake_dust_token(dust_pk: DustPublicKey, utxo: NightUtxoForDust) -> DustOutput
 #[cfg(test)]
 mod tests {
     use super::*;
-    use midnight_base_crypto::time::Duration;
-    use midnight_ledger::dust::{DustParameters, DustSecretKey};
+    use moonproof_ledger::base_crypto::time::Duration;
+    use moonproof_ledger::ledger::dust::{DustParameters, DustSecretKey};
 
     use crate::abstractions::NetworkId;
     use crate::dust::state::DustState;

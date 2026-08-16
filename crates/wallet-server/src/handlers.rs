@@ -158,7 +158,7 @@ pub async fn wallet_info(
 }
 
 mod midnight_serialize_shim {
-    pub fn serialize_to_hex<T: midnight_serialize::Serializable>(
+    pub fn serialize_to_hex<T: moonproof_ledger::serialize::Serializable>(
         value: &T,
     ) -> anyhow::Result<String> {
         let mut buf = Vec::new();

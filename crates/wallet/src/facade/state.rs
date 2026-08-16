@@ -26,7 +26,7 @@
 //! - Per-sub-wallet sync loops — those are the [`crate::facade::sync`]
 //!   fan-in driver's job.
 
-use midnight_base_crypto::time::Timestamp;
+use moonproof_ledger::base_crypto::time::Timestamp;
 
 use crate::abstractions::{NetworkId, ProtocolVersion, SyncProgress};
 use crate::dust::DustState;
@@ -271,9 +271,9 @@ impl FacadeState {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use midnight_base_crypto::time::Duration;
-    use midnight_ledger::dust::{DustParameters, DustSecretKey};
-    use midnight_zswap::keys::{SecretKeys as ZswapSecretKeys, Seed as ZswapSeed};
+    use moonproof_ledger::base_crypto::time::Duration;
+    use moonproof_ledger::ledger::dust::{DustParameters, DustSecretKey};
+    use moonproof_ledger::zswap::keys::{SecretKeys as ZswapSecretKeys, Seed as ZswapSeed};
 
     fn zswap_keys() -> ZswapSecretKeys {
         ZswapSecretKeys::from(ZswapSeed::from([0x01u8; 32]))
