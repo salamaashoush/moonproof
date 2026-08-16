@@ -1,7 +1,7 @@
 {
-  "compiler-version": "0.32.0",
-  "language-version": "0.24.0",
-  "runtime-version": "0.17.0",
+  "compiler-version": "0.33.122",
+  "language-version": "0.25.107",
+  "runtime-version": "0.18.107",
   "circuits": [
     {
       "name": "attestAgeGte",
@@ -253,17 +253,8 @@
               {
                 "name": "left",
                 "type": {
-                  "type-name": "Struct",
-                  "name": "ZswapCoinPublicKey",
-                  "elements": [
-                    {
-                      "name": "bytes",
-                      "type": {
-                        "type-name": "Bytes",
-                        "length": 32
-                      }
-                    }
-                  ]
+                  "type-name": "Bytes",
+                  "length": 32
                 }
               },
               {
@@ -311,17 +302,8 @@
           {
             "name": "left",
             "type": {
-              "type-name": "Struct",
-              "name": "ZswapCoinPublicKey",
-              "elements": [
-                {
-                  "name": "bytes",
-                  "type": {
-                    "type-name": "Bytes",
-                    "length": 32
-                  }
-                }
-              ]
+              "type-name": "Bytes",
+              "length": 32
             }
           },
           {
@@ -355,6 +337,15 @@
     }
   ],
   "witnesses": [
+    {
+      "name": "wit_OwnableSK",
+      "arguments": [
+      ],
+      "result type": {
+        "type-name": "Bytes",
+        "length": 32
+      }
+    },
     {
       "name": "ageValue",
       "arguments": [
@@ -475,8 +466,17 @@
   ],
   "ledger": [
     {
-      "name": "_owner",
+      "name": "_isInitialized",
       "index": 0,
+      "exported": false,
+      "storage": "Cell",
+      "type": {
+        "type-name": "Boolean"
+      }
+    },
+    {
+      "name": "_owner",
+      "index": 1,
       "exported": false,
       "storage": "Cell",
       "type": {
@@ -492,17 +492,8 @@
           {
             "name": "left",
             "type": {
-              "type-name": "Struct",
-              "name": "ZswapCoinPublicKey",
-              "elements": [
-                {
-                  "name": "bytes",
-                  "type": {
-                    "type-name": "Bytes",
-                    "length": 32
-                  }
-                }
-              ]
+              "type-name": "Bytes",
+              "length": 32
             }
           },
           {
@@ -522,15 +513,6 @@
             }
           }
         ]
-      }
-    },
-    {
-      "name": "_isInitialized",
-      "index": 1,
-      "exported": false,
-      "storage": "Cell",
-      "type": {
-        "type-name": "Boolean"
       }
     },
     {

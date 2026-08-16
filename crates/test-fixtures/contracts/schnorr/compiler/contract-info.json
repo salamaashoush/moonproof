@@ -1,7 +1,7 @@
 {
-  "compiler-version": "0.32.0",
-  "language-version": "0.24.0",
-  "runtime-version": "0.17.0",
+  "compiler-version": "0.33.122",
+  "language-version": "0.25.107",
+  "runtime-version": "0.18.107",
   "circuits": [
     {
       "name": "verifySchnorrN3",
@@ -27,12 +27,7 @@
               {
                 "name": "announcement",
                 "type": {
-                  "type-name": "Alias",
-                  "name": "JubjubPoint",
-                  "type": {
-                    "type-name": "Opaque",
-                    "tsType": "JubjubPoint"
-                  }
+                  "type-name": "JubjubPoint"
                 }
               },
               {
@@ -47,12 +42,7 @@
         {
           "name": "pk",
           "type": {
-            "type-name": "Alias",
-            "name": "JubjubPoint",
-            "type": {
-              "type-name": "Opaque",
-              "tsType": "JubjubPoint"
-            }
+            "type-name": "JubjubPoint"
           }
         }
       ],

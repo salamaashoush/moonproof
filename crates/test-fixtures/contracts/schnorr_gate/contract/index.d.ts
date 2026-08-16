@@ -4,18 +4,18 @@ export type Witnesses<PS> = {
 }
 
 export type ImpureCircuits<PS> = {
-  gatedBump(context: __compactRuntime.CircuitContext<PS>, s_0: bigint): __compactRuntime.CircuitResults<PS, boolean>;
+  gatedBump(context: __compactRuntime.CircuitContext<PS>, s_0: bigint): Promise<__compactRuntime.CircuitResults<PS, boolean>>;
 }
 
 export type ProvableCircuits<PS> = {
-  gatedBump(context: __compactRuntime.CircuitContext<PS>, s_0: bigint): __compactRuntime.CircuitResults<PS, boolean>;
+  gatedBump(context: __compactRuntime.CircuitContext<PS>, s_0: bigint): Promise<__compactRuntime.CircuitResults<PS, boolean>>;
 }
 
 export type PureCircuits = {
 }
 
 export type Circuits<PS> = {
-  gatedBump(context: __compactRuntime.CircuitContext<PS>, s_0: bigint): __compactRuntime.CircuitResults<PS, boolean>;
+  gatedBump(context: __compactRuntime.CircuitContext<PS>, s_0: bigint): Promise<__compactRuntime.CircuitResults<PS, boolean>>;
 }
 
 export type Ledger = {
@@ -32,8 +32,9 @@ export declare class Contract<PS = any, W extends Witnesses<PS> = Witnesses<PS>>
   impureCircuits: ImpureCircuits<PS>;
   provableCircuits: ProvableCircuits<PS>;
   constructor(witnesses: W);
-  initialState(context: __compactRuntime.ConstructorContext<PS>): __compactRuntime.ConstructorResult<PS>;
+  initialState(context: __compactRuntime.ConstructorContext<PS>): Promise<__compactRuntime.ConstructorResult<PS>>;
 }
 
 export declare function ledger(state: __compactRuntime.StateValue | __compactRuntime.ChargedState): Ledger;
 export declare const pureCircuits: PureCircuits;
+export declare const expectedVk: Record<string, string>;

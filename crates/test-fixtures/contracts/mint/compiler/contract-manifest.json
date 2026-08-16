@@ -1,6 +1,63 @@
 {
   "manifest-version": "1",
-  "compiler-version": "0.32.0",
-  "language-version": "0.24.0",
-  "runtime-version": "0.17.0"
+  "compiler-version": "0.33.122",
+  "language-version": "0.25.107",
+  "runtime-version": "0.18.107",
+  "compiler": {
+    "type": "directory",
+    "contract-info.json": {
+      "type": "file",
+      "size": 1202,
+      "hash": "e2374c1d575269a8c2344a3067efc081f0cbe9a4d1c2fbb842b249423cd15c6d"
+    },
+    "runtime-ir.cbor": {
+      "type": "file",
+      "size": 11971,
+      "hash": "a929c0e22ab04352307c92a294fb64a26f172cbb9bba29cf8c2feb1ed83091b8"
+    }
+  },
+  "contract": {
+    "type": "directory",
+    "index.d.ts": {
+      "type": "file",
+      "size": 1661,
+      "hash": "faf532cba23481e31339e0eac75a6f3eeed26e1d29f4d4f41837b34890e83306"
+    },
+    "index.js": {
+      "type": "file",
+      "size": 22249,
+      "hash": "2687c50419e5e10d33a2dc4a61862ca2afc32a9d21661c52f73483f9677f5324"
+    },
+    "index.js.map": {
+      "type": "file",
+      "size": 1237,
+      "hash": "22690620720df32e3d99000cd2a8fe8acfc0102c02dba3a94a5e66eade34e912"
+    }
+  },
+  "zkir": {
+    "type": "directory",
+    "mint.bzkir": {
+      "type": "file",
+      "size": 420,
+      "hash": "d99047cea162e9e4e71780427b20b04e76c0fa1b352657d2f7720dc23eac82b4"
+    },
+    "mint.zkir": {
+      "type": "file",
+      "size": 5919,
+      "hash": "815f40e51fd250832fc53577d6d58980eecdf995893875cd9aecc45473635dac"
+    }
+  },
+  "keys": {
+    "type": "directory",
+    "mint.prover": {
+      "type": "file",
+      "size": 5204432,
+      "hash": "2182dc4d6a3f36add889e2189fcf4aa3adc94f0fc48315ad317e315dbd8bbba7"
+    },
+    "mint.verifier": {
+      "type": "file",
+      "size": 2119,
+      "hash": "6c77d49f22bc7479f39d46458c3de9de8c3d498d553ba01e9861e0a730c8adac"
+    }
+  }
 }

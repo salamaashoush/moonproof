@@ -1,5 +1,5 @@
 import * as __compactRuntime from '@midnight-ntwrk/compact-runtime';
-__compactRuntime.checkRuntimeVersion('0.17.0');
+__compactRuntime.checkRuntimeVersion('0.18.107');
 
 const _descriptor_0 = new __compactRuntime.CompactTypeBytes(32);
 
@@ -120,6 +120,8 @@ const _descriptor_11 = new _Either_1();
 
 const _descriptor_12 = new __compactRuntime.CompactTypeUnsignedInteger(255n, 1);
 
+const _descriptor_13 = new __compactRuntime.CompactTypeUnsignedInteger(4294967295n, 4);
+
 export class Contract {
   witnesses;
   constructor(...args_0) {
@@ -132,7 +134,7 @@ export class Contract {
     }
     this.witnesses = witnesses_0;
     this.circuits = {
-      mint: (...args_1) => {
+      mint: async (...args_1) => {
         if (args_1.length !== 5) {
           throw new __compactRuntime.CompactError(`mint: expected 5 arguments (as invoked from Typescript), received ${args_1.length}`);
         }
@@ -141,7 +143,7 @@ export class Contract {
         const value_0 = args_1[2];
         const nonce_0 = args_1[3];
         const recipient_0 = args_1[4];
-        if (!(typeof(contextOrig_0) === 'object' && contextOrig_0.currentQueryContext != undefined)) {
+        if (!(typeof(contextOrig_0) === 'object' && contextOrig_0.callContext.currentQueryContext != undefined)) {
           __compactRuntime.typeError('mint',
                                      'argument 1 (as invoked from Typescript)',
                                      'mint.compact line 31 char 1',
@@ -176,7 +178,7 @@ export class Contract {
                                      'struct ZswapCoinPublicKey<bytes: Bytes<32>>',
                                      recipient_0)
         }
-        const context = { ...contextOrig_0, gasCost: __compactRuntime.emptyRunningCost() };
+        const context = __compactRuntime.copyCircuitContext(contextOrig_0);
         const partialProofData = {
           input: {
             value: _descriptor_0.toValue(domainSep_0).concat(_descriptor_7.toValue(value_0).concat(_descriptor_0.toValue(nonce_0).concat(_descriptor_4.toValue(recipient_0)))),
@@ -186,20 +188,21 @@ export class Contract {
           publicTranscript: [],
           privateTranscriptOutputs: []
         };
-        const result_0 = this._mint_0(context,
-                                      partialProofData,
-                                      domainSep_0,
-                                      value_0,
-                                      nonce_0,
-                                      recipient_0);
+        const result_0 = await this._mint_0(context,
+                                            partialProofData,
+                                            domainSep_0,
+                                            value_0,
+                                            nonce_0,
+                                            recipient_0);
         partialProofData.output = { value: [], alignment: [] };
-        return { result: result_0, context: context, proofData: partialProofData, gasCost: context.gasCost };
+        __compactRuntime.finalizeCallProofData(context, partialProofData);
+        return { result: result_0, context: context, gasCost: context.callContext.currentGasCost };
       }
     };
     this.impureCircuits = { mint: this.circuits.mint };
     this.provableCircuits = { mint: this.circuits.mint };
   }
-  initialState(...args_0) {
+  async initialState(...args_0) {
     if (args_0.length !== 1) {
       throw new __compactRuntime.CompactError(`Contract state constructor: expected 1 argument (as invoked from Typescript), received ${args_0.length}`);
     }
@@ -217,18 +220,18 @@ export class Contract {
     let stateValue_0 = __compactRuntime.StateValue.newArray();
     state_0.data = new __compactRuntime.ChargedState(stateValue_0);
     state_0.setOperation('mint', new __compactRuntime.ContractOperation());
-    const context = __compactRuntime.createCircuitContext(__compactRuntime.dummyContractAddress(), constructorContext_0.initialZswapLocalState.coinPublicKey, state_0.data, constructorContext_0.initialPrivateState);
+    const context = __compactRuntime.createCircuitContext('constructor', __compactRuntime.dummyContractAddress(), constructorContext_0.initialZswapLocalState.coinPublicKey, state_0.data, constructorContext_0.initialPrivateState);
     const partialProofData = {
       input: { value: [], alignment: [] },
       output: undefined,
       publicTranscript: [],
       privateTranscriptOutputs: []
     };
-    state_0.data = new __compactRuntime.ChargedState(context.currentQueryContext.state.state);
+    state_0.data = new __compactRuntime.ChargedState(context.callContext.currentQueryContext.state.state);
     return {
       currentContractState: state_0,
-      currentPrivateState: context.currentPrivateState,
-      currentZswapLocalState: context.currentZswapLocalState
+      currentPrivateState: context.callContext.currentPrivateState,
+      currentZswapLocalState: context.callContext.currentZswapLocalState
     }
   }
   _left_0(value_0) {
@@ -238,12 +241,12 @@ export class Contract {
     return this._persistentCommit_0([domain_sep_0, contractAddress_0.bytes],
                                     new Uint8Array([109, 105, 100, 110, 105, 103, 104, 116, 58, 100, 101, 114, 105, 118, 101, 95, 116, 111, 107, 101, 110, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]));
   }
-  _mintShieldedToken_0(context,
-                       partialProofData,
-                       domain_sep_0,
-                       value_0,
-                       nonce_0,
-                       recipient_0)
+  async _mintShieldedToken_0(context,
+                             partialProofData,
+                             domain_sep_0,
+                             value_0,
+                             nonce_0,
+                             recipient_0)
   {
     const coin_0 = { nonce: nonce_0,
                      color:
@@ -376,14 +379,19 @@ export class Contract {
     });
     return result_0;
   }
-  _mint_0(context, partialProofData, domainSep_0, value_0, nonce_0, recipient_0)
+  async _mint_0(context,
+                partialProofData,
+                domainSep_0,
+                value_0,
+                nonce_0,
+                recipient_0)
   {
-    this._mintShieldedToken_0(context,
-                              partialProofData,
-                              domainSep_0,
-                              value_0,
-                              nonce_0,
-                              this._left_0(recipient_0));
+    await this._mintShieldedToken_0(context,
+                                    partialProofData,
+                                    domainSep_0,
+                                    value_0,
+                                    nonce_0,
+                                    this._left_0(recipient_0));
     return [];
   }
   _equal_0(x0, y0) {
@@ -395,7 +403,7 @@ export function ledger(stateOrChargedState) {
   const state = stateOrChargedState instanceof __compactRuntime.StateValue ? stateOrChargedState : stateOrChargedState.state;
   const chargedState = stateOrChargedState instanceof __compactRuntime.StateValue ? new __compactRuntime.ChargedState(stateOrChargedState) : stateOrChargedState;
   const context = {
-    currentQueryContext: new __compactRuntime.QueryContext(chargedState, __compactRuntime.dummyContractAddress()),
+    callContext: { currentQueryContext: new __compactRuntime.QueryContext(chargedState, __compactRuntime.dummyContractAddress()), currentGasCost: __compactRuntime.emptyRunningCost() },
     costModel: __compactRuntime.CostModel.initialCostModel()
   };
   const partialProofData = {
@@ -408,10 +416,14 @@ export function ledger(stateOrChargedState) {
   };
 }
 const _emptyContext = {
-  currentQueryContext: new __compactRuntime.QueryContext(new __compactRuntime.ContractState().data, __compactRuntime.dummyContractAddress())
+  callContext: { currentQueryContext: new __compactRuntime.QueryContext(new __compactRuntime.ContractState().data, __compactRuntime.dummyContractAddress()), currentGasCost: __compactRuntime.emptyRunningCost() }
 };
 const _dummyContract = new Contract({ });
 export const pureCircuits = {};
 export const contractReferenceLocations =
   { tag: 'publicLedgerArray', indices: { } };
+export const expectedVk = {
+  'mint': '6c77d49f22bc7479f39d46458c3de9de8c3d498d553ba01e9861e0a730c8adac',
+};
+
 //# sourceMappingURL=index.js.map

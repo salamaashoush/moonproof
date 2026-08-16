@@ -9,6 +9,7 @@ export type Either<A, B> = { is_left: boolean; left: A; right: B };
 export type Maybe<T> = { is_some: boolean; value: T };
 
 export type Witnesses<PS> = {
+  wit_OwnableSK(context: __compactRuntime.WitnessContext<Ledger, PS>): [PS, Uint8Array];
   ageValue(context: __compactRuntime.WitnessContext<Ledger, PS>): [PS, bigint];
   emailVerifiedFlag(context: __compactRuntime.WitnessContext<Ledger, PS>): [PS, bigint];
   kycLevel(context: __compactRuntime.WitnessContext<Ledger, PS>): [PS, bigint];
@@ -27,67 +28,67 @@ export type Witnesses<PS> = {
 export type ImpureCircuits<PS> = {
   attestAgeGte(context: __compactRuntime.CircuitContext<PS>,
                rootHash_0: Uint8Array,
-               threshold_0: bigint): __compactRuntime.CircuitResults<PS, []>;
+               threshold_0: bigint): Promise<__compactRuntime.CircuitResults<PS, []>>;
   attestAgeRange(context: __compactRuntime.CircuitContext<PS>,
                  rootHash_0: Uint8Array,
                  minAge_0: bigint,
-                 maxAge_0: bigint): __compactRuntime.CircuitResults<PS, []>;
+                 maxAge_0: bigint): Promise<__compactRuntime.CircuitResults<PS, []>>;
   attestEmailVerified(context: __compactRuntime.CircuitContext<PS>,
-                      rootHash_0: Uint8Array): __compactRuntime.CircuitResults<PS, []>;
+                      rootHash_0: Uint8Array): Promise<__compactRuntime.CircuitResults<PS, []>>;
   attestKycGte(context: __compactRuntime.CircuitContext<PS>,
                rootHash_0: Uint8Array,
-               threshold_0: bigint): __compactRuntime.CircuitResults<PS, []>;
+               threshold_0: bigint): Promise<__compactRuntime.CircuitResults<PS, []>>;
   attestUniquePersonhood(context: __compactRuntime.CircuitContext<PS>,
                          rootHash_0: Uint8Array,
                          epoch_0: Uint8Array,
-                         appId_0: Uint8Array): __compactRuntime.CircuitResults<PS, []>;
+                         appId_0: Uint8Array): Promise<__compactRuntime.CircuitResults<PS, []>>;
   attestResidencyIn(context: __compactRuntime.CircuitContext<PS>,
                     rootHash_0: Uint8Array,
-                    setHash_0: Uint8Array): __compactRuntime.CircuitResults<PS, []>;
+                    setHash_0: Uint8Array): Promise<__compactRuntime.CircuitResults<PS, []>>;
   attestNationalityIn(context: __compactRuntime.CircuitContext<PS>,
                       rootHash_0: Uint8Array,
-                      setHash_0: Uint8Array): __compactRuntime.CircuitResults<PS, []>;
-  isAttested(context: __compactRuntime.CircuitContext<PS>, key_0: Uint8Array): __compactRuntime.CircuitResults<PS, boolean>;
-  pause(context: __compactRuntime.CircuitContext<PS>): __compactRuntime.CircuitResults<PS, []>;
-  unpause(context: __compactRuntime.CircuitContext<PS>): __compactRuntime.CircuitResults<PS, []>;
+                      setHash_0: Uint8Array): Promise<__compactRuntime.CircuitResults<PS, []>>;
+  isAttested(context: __compactRuntime.CircuitContext<PS>, key_0: Uint8Array): Promise<__compactRuntime.CircuitResults<PS, boolean>>;
+  pause(context: __compactRuntime.CircuitContext<PS>): Promise<__compactRuntime.CircuitResults<PS, []>>;
+  unpause(context: __compactRuntime.CircuitContext<PS>): Promise<__compactRuntime.CircuitResults<PS, []>>;
   transferOwnership(context: __compactRuntime.CircuitContext<PS>,
-                    newOwner_0: Either<ZswapCoinPublicKey, ContractAddress>): __compactRuntime.CircuitResults<PS, []>;
-  owner(context: __compactRuntime.CircuitContext<PS>): __compactRuntime.CircuitResults<PS, Either<ZswapCoinPublicKey,
-                                                                                                  ContractAddress>>;
-  isPaused(context: __compactRuntime.CircuitContext<PS>): __compactRuntime.CircuitResults<PS, boolean>;
+                    newOwner_0: Either<Uint8Array, ContractAddress>): Promise<__compactRuntime.CircuitResults<PS, []>>;
+  owner(context: __compactRuntime.CircuitContext<PS>): Promise<__compactRuntime.CircuitResults<PS, Either<Uint8Array,
+                                                                                                          ContractAddress>>>;
+  isPaused(context: __compactRuntime.CircuitContext<PS>): Promise<__compactRuntime.CircuitResults<PS, boolean>>;
 }
 
 export type ProvableCircuits<PS> = {
   attestAgeGte(context: __compactRuntime.CircuitContext<PS>,
                rootHash_0: Uint8Array,
-               threshold_0: bigint): __compactRuntime.CircuitResults<PS, []>;
+               threshold_0: bigint): Promise<__compactRuntime.CircuitResults<PS, []>>;
   attestAgeRange(context: __compactRuntime.CircuitContext<PS>,
                  rootHash_0: Uint8Array,
                  minAge_0: bigint,
-                 maxAge_0: bigint): __compactRuntime.CircuitResults<PS, []>;
+                 maxAge_0: bigint): Promise<__compactRuntime.CircuitResults<PS, []>>;
   attestEmailVerified(context: __compactRuntime.CircuitContext<PS>,
-                      rootHash_0: Uint8Array): __compactRuntime.CircuitResults<PS, []>;
+                      rootHash_0: Uint8Array): Promise<__compactRuntime.CircuitResults<PS, []>>;
   attestKycGte(context: __compactRuntime.CircuitContext<PS>,
                rootHash_0: Uint8Array,
-               threshold_0: bigint): __compactRuntime.CircuitResults<PS, []>;
+               threshold_0: bigint): Promise<__compactRuntime.CircuitResults<PS, []>>;
   attestUniquePersonhood(context: __compactRuntime.CircuitContext<PS>,
                          rootHash_0: Uint8Array,
                          epoch_0: Uint8Array,
-                         appId_0: Uint8Array): __compactRuntime.CircuitResults<PS, []>;
+                         appId_0: Uint8Array): Promise<__compactRuntime.CircuitResults<PS, []>>;
   attestResidencyIn(context: __compactRuntime.CircuitContext<PS>,
                     rootHash_0: Uint8Array,
-                    setHash_0: Uint8Array): __compactRuntime.CircuitResults<PS, []>;
+                    setHash_0: Uint8Array): Promise<__compactRuntime.CircuitResults<PS, []>>;
   attestNationalityIn(context: __compactRuntime.CircuitContext<PS>,
                       rootHash_0: Uint8Array,
-                      setHash_0: Uint8Array): __compactRuntime.CircuitResults<PS, []>;
-  isAttested(context: __compactRuntime.CircuitContext<PS>, key_0: Uint8Array): __compactRuntime.CircuitResults<PS, boolean>;
-  pause(context: __compactRuntime.CircuitContext<PS>): __compactRuntime.CircuitResults<PS, []>;
-  unpause(context: __compactRuntime.CircuitContext<PS>): __compactRuntime.CircuitResults<PS, []>;
+                      setHash_0: Uint8Array): Promise<__compactRuntime.CircuitResults<PS, []>>;
+  isAttested(context: __compactRuntime.CircuitContext<PS>, key_0: Uint8Array): Promise<__compactRuntime.CircuitResults<PS, boolean>>;
+  pause(context: __compactRuntime.CircuitContext<PS>): Promise<__compactRuntime.CircuitResults<PS, []>>;
+  unpause(context: __compactRuntime.CircuitContext<PS>): Promise<__compactRuntime.CircuitResults<PS, []>>;
   transferOwnership(context: __compactRuntime.CircuitContext<PS>,
-                    newOwner_0: Either<ZswapCoinPublicKey, ContractAddress>): __compactRuntime.CircuitResults<PS, []>;
-  owner(context: __compactRuntime.CircuitContext<PS>): __compactRuntime.CircuitResults<PS, Either<ZswapCoinPublicKey,
-                                                                                                  ContractAddress>>;
-  isPaused(context: __compactRuntime.CircuitContext<PS>): __compactRuntime.CircuitResults<PS, boolean>;
+                    newOwner_0: Either<Uint8Array, ContractAddress>): Promise<__compactRuntime.CircuitResults<PS, []>>;
+  owner(context: __compactRuntime.CircuitContext<PS>): Promise<__compactRuntime.CircuitResults<PS, Either<Uint8Array,
+                                                                                                          ContractAddress>>>;
+  isPaused(context: __compactRuntime.CircuitContext<PS>): Promise<__compactRuntime.CircuitResults<PS, boolean>>;
 }
 
 export type PureCircuits = {
@@ -96,34 +97,34 @@ export type PureCircuits = {
 export type Circuits<PS> = {
   attestAgeGte(context: __compactRuntime.CircuitContext<PS>,
                rootHash_0: Uint8Array,
-               threshold_0: bigint): __compactRuntime.CircuitResults<PS, []>;
+               threshold_0: bigint): Promise<__compactRuntime.CircuitResults<PS, []>>;
   attestAgeRange(context: __compactRuntime.CircuitContext<PS>,
                  rootHash_0: Uint8Array,
                  minAge_0: bigint,
-                 maxAge_0: bigint): __compactRuntime.CircuitResults<PS, []>;
+                 maxAge_0: bigint): Promise<__compactRuntime.CircuitResults<PS, []>>;
   attestEmailVerified(context: __compactRuntime.CircuitContext<PS>,
-                      rootHash_0: Uint8Array): __compactRuntime.CircuitResults<PS, []>;
+                      rootHash_0: Uint8Array): Promise<__compactRuntime.CircuitResults<PS, []>>;
   attestKycGte(context: __compactRuntime.CircuitContext<PS>,
                rootHash_0: Uint8Array,
-               threshold_0: bigint): __compactRuntime.CircuitResults<PS, []>;
+               threshold_0: bigint): Promise<__compactRuntime.CircuitResults<PS, []>>;
   attestUniquePersonhood(context: __compactRuntime.CircuitContext<PS>,
                          rootHash_0: Uint8Array,
                          epoch_0: Uint8Array,
-                         appId_0: Uint8Array): __compactRuntime.CircuitResults<PS, []>;
+                         appId_0: Uint8Array): Promise<__compactRuntime.CircuitResults<PS, []>>;
   attestResidencyIn(context: __compactRuntime.CircuitContext<PS>,
                     rootHash_0: Uint8Array,
-                    setHash_0: Uint8Array): __compactRuntime.CircuitResults<PS, []>;
+                    setHash_0: Uint8Array): Promise<__compactRuntime.CircuitResults<PS, []>>;
   attestNationalityIn(context: __compactRuntime.CircuitContext<PS>,
                       rootHash_0: Uint8Array,
-                      setHash_0: Uint8Array): __compactRuntime.CircuitResults<PS, []>;
-  isAttested(context: __compactRuntime.CircuitContext<PS>, key_0: Uint8Array): __compactRuntime.CircuitResults<PS, boolean>;
-  pause(context: __compactRuntime.CircuitContext<PS>): __compactRuntime.CircuitResults<PS, []>;
-  unpause(context: __compactRuntime.CircuitContext<PS>): __compactRuntime.CircuitResults<PS, []>;
+                      setHash_0: Uint8Array): Promise<__compactRuntime.CircuitResults<PS, []>>;
+  isAttested(context: __compactRuntime.CircuitContext<PS>, key_0: Uint8Array): Promise<__compactRuntime.CircuitResults<PS, boolean>>;
+  pause(context: __compactRuntime.CircuitContext<PS>): Promise<__compactRuntime.CircuitResults<PS, []>>;
+  unpause(context: __compactRuntime.CircuitContext<PS>): Promise<__compactRuntime.CircuitResults<PS, []>>;
   transferOwnership(context: __compactRuntime.CircuitContext<PS>,
-                    newOwner_0: Either<ZswapCoinPublicKey, ContractAddress>): __compactRuntime.CircuitResults<PS, []>;
-  owner(context: __compactRuntime.CircuitContext<PS>): __compactRuntime.CircuitResults<PS, Either<ZswapCoinPublicKey,
-                                                                                                  ContractAddress>>;
-  isPaused(context: __compactRuntime.CircuitContext<PS>): __compactRuntime.CircuitResults<PS, boolean>;
+                    newOwner_0: Either<Uint8Array, ContractAddress>): Promise<__compactRuntime.CircuitResults<PS, []>>;
+  owner(context: __compactRuntime.CircuitContext<PS>): Promise<__compactRuntime.CircuitResults<PS, Either<Uint8Array,
+                                                                                                          ContractAddress>>>;
+  isPaused(context: __compactRuntime.CircuitContext<PS>): Promise<__compactRuntime.CircuitResults<PS, boolean>>;
 }
 
 export type Ledger = {
@@ -162,8 +163,9 @@ export declare class Contract<PS = any, W extends Witnesses<PS> = Witnesses<PS>>
   provableCircuits: ProvableCircuits<PS>;
   constructor(witnesses: W);
   initialState(context: __compactRuntime.ConstructorContext<PS>,
-               initialOwner_0: Either<ZswapCoinPublicKey, ContractAddress>): __compactRuntime.ConstructorResult<PS>;
+               initialOwner_0: Either<Uint8Array, ContractAddress>): Promise<__compactRuntime.ConstructorResult<PS>>;
 }
 
 export declare function ledger(state: __compactRuntime.StateValue | __compactRuntime.ChargedState): Ledger;
 export declare const pureCircuits: PureCircuits;
+export declare const expectedVk: Record<string, string>;

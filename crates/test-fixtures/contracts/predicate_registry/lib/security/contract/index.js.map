@@ -1,0 +1,8 @@
+{
+  "version": 3,
+  "file": "index.js",
+  "sourceRoot": "../",
+  "sources": ["Pausable.compact"],
+  "names": [],
+  "mappings": ";;;;;;;;;;;;;EAKA;;;;;;;;;;;;;GAsFC;EAtFD;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;GAsFC;;;;;;;;;;;;;;;;;;;;;;;;;;;"
+}

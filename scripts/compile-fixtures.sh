@@ -47,14 +47,87 @@ echo "==> using compactc v$latest_version ($compactc_bin)"
 
 shopt -s globstar nullglob
 count=0
+failed=()
+skipped_v3=()
 for source in "$fixtures_root"/**/*.compact; do
   contract_dir="$(dirname "$source")"
   echo "==> compiling $(basename "$source")"
   # compactc writes into <target_dir>/{contract,zkir,keys,compiler}/.
   # We compile in-place so the outputs land next to the source.
-  "$compactc_bin" "$source" "$contract_dir"
+  #
+  # compactc reports a source error as an "Exception:" line but still
+  # exits 0, so a failure is detected by checking that the compile
+  # actually produced a contract-info.json newer than the source. Without
+  # this the loop silently leaves stale outputs behind and reports
+  # success, which is worse than failing: the fixtures then disagree with
+  # the compiler they claim to come from.
+  if ! "$compactc_bin" "$source" "$contract_dir"; then
+    failed+=("$source")
+    continue
+  fi
+  info="$contract_dir/compiler/contract-info.json"
+  if [ ! -f "$info" ] || [ "$source" -nt "$info" ]; then
+    failed+=("$source")
+    continue
+  fi
+
+  # A verifier key is tied to its proof stack: the default ZKIR v2 build
+  # emits `verifier-key[v6]`, which ledger 8 reads, while ledger 9 needs
+  # the `verifier-key[v7]` that only `--feature-zkir-v3` produces. One
+  # binary has to serve both generations, so both key sets are committed
+  # — the v3 artifacts alongside in `keys-v3/` and `zkir-v3/`, which
+  # `FileSystemZkConfigProvider` prefers when this build proves v3.
+  v3_out="$(mktemp -d)"
+  v3_log="$(mktemp)"
+  "$compactc_bin" --feature-zkir-v3 "$source" "$v3_out" > "$v3_log" 2>&1 || true
+  # `-d` alone is not enough: zkir-v3 writes the .bzkir before deriving
+  # keys, so a panic during key generation leaves an empty `keys/`.
+  if [ -n "$(ls -A "$v3_out/keys" 2>/dev/null)" ]; then
+    rm -rf "$contract_dir/keys-v3" "$contract_dir/zkir-v3"
+    cp -r "$v3_out/keys" "$contract_dir/keys-v3"
+    cp -r "$v3_out/zkir" "$contract_dir/zkir-v3"
+  elif [ -d "$v3_out/zkir" ] || [ -d "$v3_out/contract" ]; then
+    # Reached the zkir stage but produced no keys. Two very different
+    # causes, so they are reported apart: a pure library module (the
+    # vendored OpenZeppelin ones) declares no provable circuits and so
+    # has no keys in *either* generation — nothing is missing. A
+    # contract that does have a v6 key set but no v3 one was refused by
+    # zkir-v3: compactc 0.33's zkir-v3 panics with "ZkStdLibArch must
+    # enable jubjub" on any contract using the jubjub natives, so those
+    # keep a v6 key set only until upstream ships a zkir-v3 with that
+    # arch enabled. Warn rather than fail — the ledger-8 artifacts are
+    # complete and the ledger-9 side degrades to a visible skip.
+    rm -rf "$contract_dir/keys-v3" "$contract_dir/zkir-v3"
+    if [ -n "$(ls -A "$contract_dir/keys" 2>/dev/null)" ]; then
+      skipped_v3+=("$(basename "$source")")
+    fi
+  else
+    failed+=("$source (zkir-v3)")
+    cat "$v3_log" >&2
+  fi
+  rm -rf "$v3_out" "$v3_log"
+
+  # `codegen-core` reads the nested `compiler/runtime-ir.cbor`; the JS
+  # package tests and the lift differential corpus read a flat copy at
+  # the contract root. Keep them in lockstep — a stale flat copy silently
+  # tests a different IR than the one just compiled.
+  if [ -f "$contract_dir/compiler/runtime-ir.cbor" ]; then
+    cp "$contract_dir/compiler/runtime-ir.cbor" "$contract_dir/runtime-ir.cbor"
+  fi
+
   count=$((count + 1))
 done
+
+if [ "${#skipped_v3[@]}" -gt 0 ]; then
+  echo "note: no ZKIR-v3 key set for ${#skipped_v3[@]} contract(s); ledger-9 tests skip them:" >&2
+  for f in "${skipped_v3[@]}"; do echo "        $f" >&2; done
+fi
+
+if [ "${#failed[@]}" -gt 0 ]; then
+  echo "error: ${#failed[@]} contract(s) failed to compile:" >&2
+  for f in "${failed[@]}"; do echo "         $f" >&2; done
+  exit 1
+fi
 
 if [ "$count" -eq 0 ]; then
   echo "no .compact sources found under $fixtures_root"

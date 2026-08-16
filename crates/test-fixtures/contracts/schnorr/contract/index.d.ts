@@ -23,7 +23,7 @@ export type Circuits<PS> = {
                   sig_0: { announcement: __compactRuntime.JubjubPoint,
                            response: bigint
                          },
-                  pk_0: __compactRuntime.JubjubPoint): __compactRuntime.CircuitResults<PS, boolean>;
+                  pk_0: __compactRuntime.JubjubPoint): Promise<__compactRuntime.CircuitResults<PS, boolean>>;
 }
 
 export type Ledger = {
@@ -39,8 +39,9 @@ export declare class Contract<PS = any, W extends Witnesses<PS> = Witnesses<PS>>
   impureCircuits: ImpureCircuits<PS>;
   provableCircuits: ProvableCircuits<PS>;
   constructor(witnesses: W);
-  initialState(context: __compactRuntime.ConstructorContext<PS>): __compactRuntime.ConstructorResult<PS>;
+  initialState(context: __compactRuntime.ConstructorContext<PS>): Promise<__compactRuntime.ConstructorResult<PS>>;
 }
 
 export declare function ledger(state: __compactRuntime.StateValue | __compactRuntime.ChargedState): Ledger;
 export declare const pureCircuits: PureCircuits;
+export declare const expectedVk: Record<string, string>;

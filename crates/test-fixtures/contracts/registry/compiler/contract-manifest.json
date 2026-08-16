@@ -1,6 +1,63 @@
 {
   "manifest-version": "1",
-  "compiler-version": "0.32.0",
-  "language-version": "0.24.0",
-  "runtime-version": "0.17.0"
+  "compiler-version": "0.33.122",
+  "language-version": "0.25.107",
+  "runtime-version": "0.18.107",
+  "compiler": {
+    "type": "directory",
+    "contract-info.json": {
+      "type": "file",
+      "size": 814,
+      "hash": "b4a0c0232378ea9ab1c6083989be8c753f139e42c8dde3f7516e55a7fe8f5b47"
+    },
+    "runtime-ir.cbor": {
+      "type": "file",
+      "size": 2133,
+      "hash": "30878aa8ff2427513d2c461d8cb4f47edbb262a5515dfdf7bedc9174cd41d1d0"
+    }
+  },
+  "contract": {
+    "type": "directory",
+    "index.d.ts": {
+      "type": "file",
+      "size": 1475,
+      "hash": "819140d2cc1393cee482830be9323c7a45c2147d315497e058a3a46acd1b2380"
+    },
+    "index.js": {
+      "type": "file",
+      "size": 12422,
+      "hash": "280334c34bde33242b4a99306f34daefa4cf08a638e790293da2e9f76e89e3b7"
+    },
+    "index.js.map": {
+      "type": "file",
+      "size": 571,
+      "hash": "eb9898209fc8ee089ad9c4245e8954d8f9702a11b5d5dda9ceeb532c4e5423ba"
+    }
+  },
+  "zkir": {
+    "type": "directory",
+    "incrementBy.bzkir": {
+      "type": "file",
+      "size": 75,
+      "hash": "7dde9c55d089c506638fae93eb47862cf124765791fa9a708b2aa350492f6656"
+    },
+    "incrementBy.zkir": {
+      "type": "file",
+      "size": 972,
+      "hash": "e8b1d5c111a63954e636b97b9e3597c9b483e1aa1207c0267f05b69e3cb12306"
+    }
+  },
+  "keys": {
+    "type": "directory",
+    "incrementBy.prover": {
+      "type": "file",
+      "size": 74615,
+      "hash": "c7de7dff2a912921725ae0368aef73bd76bc8663c8e28105453c9fc3b16cb355"
+    },
+    "incrementBy.verifier": {
+      "type": "file",
+      "size": 1351,
+      "hash": "eab4d89d759faeff38a0a0ab5df75c40a769f1020048a1d379bbb93970a635d1"
+    }
+  }
 }

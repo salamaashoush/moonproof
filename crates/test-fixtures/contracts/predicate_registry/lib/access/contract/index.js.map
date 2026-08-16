@@ -1,0 +1,8 @@
+{
+  "version": 3,
+  "file": "index.js",
+  "sourceRoot": "../",
+  "sources": ["Ownable.compact"],
+  "names": [],
+  "mappings": ";;;;;;;;;;;;;EAKA;;;;;;;;;;;;;GAiVC;EAjVD;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;GAiVC;;;;;;;;;;;;;;;;;;;;;;;;;;;"
+}
