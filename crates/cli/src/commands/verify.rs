@@ -6,8 +6,8 @@ use std::sync::Arc;
 
 use anyhow::{anyhow, bail, Context, Result};
 use hex::FromHex;
-use midnight_base_crypto::hash::HashOutput;
-use midnight_coin_structure::contract::ContractAddress;
+use moonproof_ledger::base_crypto::hash::HashOutput;
+use moonproof_ledger::coin_structure::contract::ContractAddress;
 use moonproof_contracts::verify_contract_state;
 use moonproof_contracts::providers::{FileSystemZkConfigProvider, IndexerPublicDataProvider, ZkConfigProvider};
 use moonproof_contracts::types::{CircuitId, VerifierKey};

@@ -18,12 +18,7 @@ chrono = { workspace = true }
 dirs = { workspace = true }
 futures = { workspace = true }
 hex = { workspace = true }
-midnight-base-crypto = { workspace = true }
-midnight-zswap = { workspace = true }
-midnight-ledger = { workspace = true }
-midnight-coin-structure = { workspace = true }
-midnight-serialize = { workspace = true }
-midnight-transient-crypto = { workspace = true }
+moonproof-ledger = { workspace = true }
 moonproof-indexer-client = { workspace = true }
 moonproof-keystore = { workspace = true }
 moonproof-node-client = { workspace = true }

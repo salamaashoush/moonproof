@@ -13,7 +13,6 @@
 use std::sync::Arc;
 
 use anyhow::{anyhow, Context as _, Result};
-use midnight_base_crypto::signatures::SigningKey;
 use moonproof_contracts::tx_interfaces::{
     CircuitMaintenanceTx, ContractMaintenanceTx, MaintenanceOptions,
 };
@@ -164,7 +163,7 @@ fn replace_authority_op(
             sk_bytes.len()
         ));
     }
-    let new_authority = SigningKey::from_bytes(sk_bytes)
+    let new_authority = moonproof_ledger::signatures::schnorr_signing_key(sk_bytes)
         .map_err(|e| anyhow!("SigningKey::from_bytes: {e}"))?;
     let opts = build_maintenance_options(session)?;
     let mut rng = session.next_rng();

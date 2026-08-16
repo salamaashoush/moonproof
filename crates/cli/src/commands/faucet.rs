@@ -301,7 +301,7 @@ async fn register_dust_for_recipient(
     recipient_label: &str,
     expected_night: u128,
 ) -> Result<()> {
-    use midnight_ledger::dust::DustPublicKey;
+    use moonproof_ledger::ledger::dust::DustPublicKey;
 
     let recipient_session = chain::WalletSession {
         network: sender.network.clone(),

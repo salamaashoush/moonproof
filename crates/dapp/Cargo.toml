@@ -26,10 +26,7 @@ moonproof-config = { workspace = true }
 # balance_tx + signing pipeline. Re-exported under
 # `moonproof_dapp::ledger::*` so dapps don't need a direct
 # `midnight-*` dependency.
-midnight-zswap = { workspace = true }
-midnight-base-crypto = { workspace = true }
-midnight-serialize = { workspace = true }
-
+moonproof-ledger = { workspace = true }
 hex = { workspace = true }
 anyhow = { workspace = true }
 thiserror = { workspace = true }

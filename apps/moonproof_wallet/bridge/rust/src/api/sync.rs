@@ -17,7 +17,7 @@ use std::time::Duration;
 
 use flutter_rust_bridge::frb;
 use futures::StreamExt;
-use midnight_base_crypto::time::Timestamp;
+use moonproof_ledger::base_crypto::time::Timestamp;
 use moonproof_indexer_client::{
     subscribe_dust_ledger_events, subscribe_shielded_transactions,
     subscribe_unshielded_transactions, HttpIndexerClient, PublicDataProvider,

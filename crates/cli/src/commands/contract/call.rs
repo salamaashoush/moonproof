@@ -5,8 +5,8 @@ use std::path::Path;
 use std::sync::Arc;
 
 use anyhow::{anyhow, bail, Context, Result};
-use midnight_base_crypto::hash::HashOutput;
-use midnight_coin_structure::contract::ContractAddress;
+use moonproof_ledger::base_crypto::hash::HashOutput;
+use moonproof_ledger::coin_structure::contract::ContractAddress;
 use moonproof_codegen_core::load_typed_contract_ir;
 use moonproof_contracts::providers::ZkConfigProvider;
 use moonproof_contracts::tx_interfaces::CallOptions;
@@ -505,7 +505,7 @@ fn build_witness_backend(
 /// picks coins from the synced shielded state, and merges a balancing
 /// offer (with change output if needed) via `Transaction::merge`.
 fn build_shielded_balancer_hook(
-    zswap_keys: midnight_zswap::keys::SecretKeys,
+    zswap_keys: moonproof_ledger::zswap::keys::SecretKeys,
     shielded_state: moonproof_wallet::shielded::ShieldedState,
     network_id: String,
 ) -> moonproof_contracts::PreSubmitTxHook {
@@ -729,9 +729,9 @@ fn build_call_sentinels(
     project_root: &Path,
     network_name: &str,
     session: &chain::WalletSession,
-    block_ts: midnight_base_crypto::time::Timestamp,
+    block_ts: moonproof_ledger::base_crypto::time::Timestamp,
 ) -> Result<CallSentinels> {
-    use midnight_serialize::Serializable;
+    use moonproof_ledger::serialize::Serializable;
 
     let zswap = session.wallet.zswap_secret_keys();
     let coin_pk = zswap.coin_public_key().0 .0;

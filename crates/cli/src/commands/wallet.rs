@@ -968,7 +968,7 @@ fn print_submission_event(event: &moonproof_node_client::SubmissionEvent) {
 
 async fn register_dust(args: WalletRegisterDustArgs, no_keychain: bool) -> Result<()> {
     use crate::wallet::{chain, unlock as ks_unlock};
-    use midnight_ledger::dust::DustPublicKey;
+    use moonproof_ledger::ledger::dust::DustPublicKey;
     use moonproof_wallet::{build_registration_recipe, RegistrationParams};
 
     let name = resolve_keystore_name(args.keystore.as_deref())?;
@@ -1618,36 +1618,6 @@ fn locate_keystore(name: &str) -> Result<(Scope, std::path::PathBuf, KeystoreFil
     ))
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn kind_label_matches_format_discriminator() {
-        let s = ks_format::EncryptedSeed {
-            kdf: ks_format::KdfBlock {
-                algorithm: "argon2id".to_owned(),
-                params: moonproof_keystore::kdf::Params {
-                    m_kib: 1,
-                    t: 1,
-                    p: 1,
-                    salt_hex: "00".repeat(16),
-                },
-            },
-            cipher: "aes-256-gcm".to_owned(),
-            iv_hex: "00".repeat(12),
-            ciphertext_hex: String::new(),
-            tag_hex: "00".repeat(16),
-            aad_hex: String::new(),
-            checksum_sha256: String::new(),
-            addresses: None,
-        };
-        assert_eq!(
-            kind_label(&KeystoreBody::EncryptedSeed(Box::new(s))),
-            "encrypted_seed"
-        );
-    }
-}
 
 // Snapshot persistence is wired into chain::sync_wallet so every
 // command that already syncs (balance, transfer, deploy, contract
@@ -2009,4 +1979,35 @@ async fn history_cmd(args: WalletHistoryArgs, no_keychain: bool) -> Result<()> {
         println!("{:<66} {:?} {:<22} {}", e.hash, e.status, ts, fees);
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn kind_label_matches_format_discriminator() {
+        let s = ks_format::EncryptedSeed {
+            kdf: ks_format::KdfBlock {
+                algorithm: "argon2id".to_owned(),
+                params: moonproof_keystore::kdf::Params {
+                    m_kib: 1,
+                    t: 1,
+                    p: 1,
+                    salt_hex: "00".repeat(16),
+                },
+            },
+            cipher: "aes-256-gcm".to_owned(),
+            iv_hex: "00".repeat(12),
+            ciphertext_hex: String::new(),
+            tag_hex: "00".repeat(16),
+            aad_hex: String::new(),
+            checksum_sha256: String::new(),
+            addresses: None,
+        };
+        assert_eq!(
+            kind_label(&KeystoreBody::EncryptedSeed(Box::new(s))),
+            "encrypted_seed"
+        );
+    }
 }

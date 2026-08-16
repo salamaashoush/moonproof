@@ -12,6 +12,19 @@ build = "build.rs"
 name = "moonproof"
 path = "src/main.rs"
 
+[features]
+default = []
+# Single switch for a whole-workspace ledger-9 build: `moonproof-cli`
+# sits above every crate that needs a generation-specific `cfg`, and
+# cargo unifies features across the graph, so
+# `--features moonproof-cli/ledger9` retargets everything.
+ledger9 = [
+    "moonproof-ledger/ledger9",
+    "moonproof-prover/ledger9",
+    "moonproof-wallet/ledger9",
+    "moonproof-contracts/ledger9",
+]
+
 [dependencies]
 moonproof-keystore = { workspace = true }
 moonproof-wallet = { workspace = true }
@@ -38,12 +51,7 @@ moonproof-utils = { workspace = true }
 # self-contained.
 include_dir = "0.7"
 notify = { workspace = true }
-midnight-zswap = { workspace = true }
-midnight-transient-crypto = { workspace = true }
-midnight-serialize = { workspace = true }
-midnight-base-crypto = { workspace = true }
-midnight-coin-structure = { workspace = true }
-midnight-ledger = { workspace = true }
+moonproof-ledger = { workspace = true }
 clap = { workspace = true }
 clap_complete = { workspace = true }
 anyhow = { workspace = true }

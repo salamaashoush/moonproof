@@ -1206,6 +1206,11 @@ pub struct DevStartArgs {
     /// `dev start` and lets you swap proving backends per session.
     #[arg(long = "no-proof-server")]
     pub no_proof_server: bool,
+    /// Ledger generation to bring up: `8` (mainnet's) or `9`
+    /// (release-candidate across node, indexer and proof-server).
+    /// Defaults to the generation this binary was built against.
+    #[arg(long = "ledger")]
+    pub ledger: Option<String>,
 }
 
 #[derive(Debug, Args)]

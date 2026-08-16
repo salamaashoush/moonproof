@@ -185,7 +185,7 @@ fn install_join<'js>(ctx: &Ctx<'js>, session: ReplSession) -> Result<()> {
     Ok(())
 }
 
-fn parse_address(s: &str) -> Result<midnight_coin_structure::contract::ContractAddress> {
+fn parse_address(s: &str) -> Result<moonproof_ledger::coin_structure::contract::ContractAddress> {
     let trimmed = s.trim_start_matches("0x");
     let bytes = hex::decode(trimmed)
         .with_context(|| format!("address `{s}` is not valid hex"))?;
@@ -193,8 +193,8 @@ fn parse_address(s: &str) -> Result<midnight_coin_structure::contract::ContractA
         .as_slice()
         .try_into()
         .map_err(|_| anyhow!("address must be 32 bytes; got {}", bytes.len()))?;
-    Ok(midnight_coin_structure::contract::ContractAddress(
-        midnight_base_crypto::hash::HashOutput(arr),
+    Ok(moonproof_ledger::coin_structure::contract::ContractAddress(
+        moonproof_ledger::base_crypto::hash::HashOutput(arr),
     ))
 }
 
@@ -338,6 +338,11 @@ fn build_inspect<'js>(ctx: &Ctx<'js>) -> Result<Function<'js>> {
         match d {
             TypeDescriptor::Boolean => "Boolean".into(),
             TypeDescriptor::Field => "Field".into(),
+            TypeDescriptor::JubjubScalar => "JubjubScalar".into(),
+            TypeDescriptor::Secp256k1Base => "Secp256k1Base".into(),
+            TypeDescriptor::Secp256k1Scalar => "Secp256k1Scalar".into(),
+            TypeDescriptor::JubjubPoint => "JubjubPoint".into(),
+            TypeDescriptor::Secp256k1Point => "Secp256k1Point".into(),
             TypeDescriptor::Uint { maxval, .. } => format!("Uint<0..{maxval}>"),
             TypeDescriptor::Bytes { length } => format!("Bytes<{length}>"),
             TypeDescriptor::Opaque { ts_type } => format!("Opaque<{ts_type}>"),
@@ -476,8 +481,8 @@ fn build_inspect<'js>(ctx: &Ctx<'js>) -> Result<Function<'js>> {
 }
 
 fn build_verify<'js>(ctx: &Ctx<'js>, session: ReplSession) -> Result<Function<'js>> {
-    use midnight_base_crypto::hash::HashOutput;
-    use midnight_coin_structure::contract::ContractAddress;
+    use moonproof_ledger::base_crypto::hash::HashOutput;
+    use moonproof_ledger::coin_structure::contract::ContractAddress;
     use moonproof_contracts::verify_contract_state;
     use moonproof_contracts::providers::{PublicDataProvider, ZkConfigProvider};
     use moonproof_contracts::types::{CircuitId, VerifierKey};
@@ -912,7 +917,7 @@ fn deployed_handle_object<'js>(
     Ok(obj)
 }
 
-fn hex_address(addr: &midnight_coin_structure::contract::ContractAddress) -> String {
+fn hex_address(addr: &moonproof_ledger::coin_structure::contract::ContractAddress) -> String {
     format!("0x{}", hex::encode(addr.0 .0))
 }
 
@@ -1126,7 +1131,7 @@ fn build_providers_for_ir(
     session: &ReplSession,
     contract_dir: &Path,
 ) -> Result<Arc<ErasedProviders>> {
-    use midnight_serialize::Serializable;
+    use moonproof_ledger::serialize::Serializable;
     use url::Url;
 
     let session_handle = session.ensure_wallet()?;

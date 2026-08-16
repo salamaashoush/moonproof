@@ -194,7 +194,16 @@ fn encode_value(
 ) -> Result<Value> {
     match descriptor {
         TypeDescriptor::Boolean => parse_bool(literal, descriptor),
-        TypeDescriptor::Field => parse_field(literal, descriptor),
+        // Every field element parses the same way from the command
+        // line; the range check belongs to the encoder, which knows the
+        // modulus.
+        TypeDescriptor::Field
+        | TypeDescriptor::JubjubScalar
+        | TypeDescriptor::Secp256k1Base
+        | TypeDescriptor::Secp256k1Scalar => parse_field(literal, descriptor),
+        TypeDescriptor::JubjubPoint | TypeDescriptor::Secp256k1Point => {
+            parse_curve_point(literal, descriptor)
+        }
         TypeDescriptor::Uint { maxval, .. } => parse_uint(literal, maxval, descriptor),
         TypeDescriptor::Bytes { length } => parse_bytes(literal, *length, descriptor),
         TypeDescriptor::Opaque { ts_type } => parse_opaque(literal, ts_type, descriptor),
@@ -338,6 +347,35 @@ fn parse_opaque(literal: &str, ts_type: &str, descriptor: &TypeDescriptor) -> Re
             format!("Opaque<{other}> not supported by the encoder"),
         )),
     }
+}
+
+/// Parse a curve point from its JSON object form — `{"x": …, "y": …}`
+/// for Jubjub, plus `"identity"` for secp256k1, whose point at infinity
+/// has no coordinate representation.
+fn parse_curve_point(literal: &str, descriptor: &TypeDescriptor) -> Result<Value> {
+    let json: serde_json::Value = serde_json::from_str(literal)
+        .map_err(|e| arg_err(descriptor, format!("not a JSON object: {e}")))?;
+    let obj = json
+        .as_object()
+        .ok_or_else(|| arg_err(descriptor, "expected a JSON object with x and y".to_owned()))?;
+    let mut out = std::collections::BTreeMap::new();
+    for key in ["x", "y"] {
+        let raw = obj
+            .get(key)
+            .ok_or_else(|| arg_err(descriptor, format!("missing '{key}'")))?;
+        let text = raw
+            .as_str()
+            .map(str::to_owned)
+            .unwrap_or_else(|| raw.to_string());
+        out.insert(key.to_owned(), parse_field(&text, descriptor)?);
+    }
+    if matches!(descriptor, TypeDescriptor::Secp256k1Point) {
+        let identity = obj.get("identity").and_then(serde_json::Value::as_bool).ok_or_else(|| {
+            arg_err(descriptor, "missing boolean 'identity'".to_owned())
+        })?;
+        out.insert("identity".to_owned(), Value::Bool(identity));
+    }
+    Ok(Value::Object(out))
 }
 
 fn parse_vector(
@@ -722,6 +760,11 @@ pub fn render_type(d: &TypeDescriptor) -> String {
     match d {
         TypeDescriptor::Boolean => "Boolean".into(),
         TypeDescriptor::Field => "Field".into(),
+        TypeDescriptor::JubjubScalar => "JubjubScalar".into(),
+        TypeDescriptor::Secp256k1Base => "Secp256k1Base".into(),
+        TypeDescriptor::Secp256k1Scalar => "Secp256k1Scalar".into(),
+        TypeDescriptor::JubjubPoint => "JubjubPoint".into(),
+        TypeDescriptor::Secp256k1Point => "Secp256k1Point".into(),
         TypeDescriptor::Uint { maxval, .. } => format!("Uint<{maxval}>"),
         TypeDescriptor::Bytes { length } => format!("Bytes<{length}>"),
         TypeDescriptor::Opaque { ts_type } => format!("Opaque<{ts_type}>"),

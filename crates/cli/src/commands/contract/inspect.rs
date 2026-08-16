@@ -200,6 +200,11 @@ fn descriptor_summary(d: &TypeDescriptor) -> String {
     match d {
         TypeDescriptor::Boolean => "Boolean".into(),
         TypeDescriptor::Field => "Field".into(),
+        TypeDescriptor::JubjubScalar => "JubjubScalar".into(),
+        TypeDescriptor::Secp256k1Base => "Secp256k1Base".into(),
+        TypeDescriptor::Secp256k1Scalar => "Secp256k1Scalar".into(),
+        TypeDescriptor::JubjubPoint => "JubjubPoint".into(),
+        TypeDescriptor::Secp256k1Point => "Secp256k1Point".into(),
         TypeDescriptor::Uint { maxval, .. } => format!("Uint<0..{}>", maxval),
         TypeDescriptor::Bytes { length } => format!("Bytes<{length}>"),
         TypeDescriptor::Opaque { ts_type } => format!("Opaque<{ts_type}>"),

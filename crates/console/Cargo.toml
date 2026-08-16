@@ -21,10 +21,7 @@ chrono = { workspace = true }
 moonproof-session = { workspace = true }
 moonproof-wallet = { workspace = true }
 
-midnight-base-crypto = { workspace = true }
-midnight-coin-structure = { workspace = true }
-midnight-ledger = { workspace = true }
-midnight-serialize = { workspace = true }
+moonproof-ledger = { workspace = true }
 moonproof-indexer-client = { workspace = true }
 moonproof-node-client = { workspace = true }
 moonproof-prover = { workspace = true }

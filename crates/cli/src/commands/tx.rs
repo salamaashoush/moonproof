@@ -17,7 +17,7 @@ use std::io::Read;
 use std::time::Duration;
 
 use anyhow::{anyhow, bail, Context, Result};
-use midnight_serialize::{tagged_deserialize, tagged_serialize};
+use moonproof_ledger::serialize::{tagged_deserialize, tagged_serialize};
 use moonproof_indexer_client::{
     HttpIndexerClient, IndexerError, PublicDataProvider, Transaction, TransactionOffset,
 };

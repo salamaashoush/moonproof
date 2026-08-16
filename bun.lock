@@ -135,7 +135,7 @@
       "name": "@moonproof/sdk",
       "version": "0.1.1",
       "dependencies": {
-        "@midnight-ntwrk/ledger-v8": "8.0.3",
+        "@midnight-ntwrk/ledger-v8": "8.1.1",
         "@moonproof/node-proof": "workspace:*",
       },
       "devDependencies": {
@@ -183,7 +183,7 @@
 
     "@inquirer/type": ["@inquirer/type@4.0.3", "", { "peerDependencies": { "@types/node": ">=18" }, "optionalPeers": ["@types/node"] }, "sha512-cKZN7qcXOpj1h+1eTTcGDVLaBIHNMT1Rz9JqJP5MnEJ0JhgVWllx7H/tahUp5YEK1qaByH2Itb8wLG/iScD5kw=="],
 
-    "@midnight-ntwrk/ledger-v8": ["@midnight-ntwrk/ledger-v8@8.0.3", "", {}, "sha512-2BLMfHnZyKAHZxaGWjlenhity096lZ9jvyp1qrQH5J3ogpy7H5ostCW8kRj70dGv5T55qDAC5nJ+wnU/8CGUcQ=="],
+    "@midnight-ntwrk/ledger-v8": ["@midnight-ntwrk/ledger-v8@8.1.1", "", {}, "sha512-0NUntkWJoRodwJcHTlkw4r4Sk6UBsClaZnGxCSo25LbzINII/L5Z6ac/tP+iM7RvRb5wWkKL81iuouSElmHVcQ=="],
 
     "@moonproof/midnight-js-provider": ["@moonproof/midnight-js-provider@workspace:packages/midnight-js-provider"],
 

@@ -405,9 +405,9 @@ impl Session {
     /// genesis), never an error.
     pub(crate) async fn restore_persisted_facade(
         &self,
-        zswap_keys: &midnight_zswap::keys::SecretKeys,
-        dust_sk: &midnight_ledger::dust::DustSecretKey,
-        dust_params: midnight_ledger::dust::DustParameters,
+        zswap_keys: &moonproof_ledger::zswap::keys::SecretKeys,
+        dust_sk: &moonproof_ledger::ledger::dust::DustSecretKey,
+        dust_params: moonproof_ledger::ledger::dust::DustParameters,
     ) -> Option<FacadeState> {
         let store = self.inner.read().await.snapshot_store.clone()?;
         let snap = match store.load().await {
@@ -443,7 +443,7 @@ impl Session {
     /// so [`crate::api::dapp`] can honor `signData` requests against
     /// the live session without copying the wallet primitive into the
     /// dApp adapter.
-    pub(crate) async fn signing_key(&self) -> midnight_base_crypto::signatures::SigningKey {
+    pub(crate) async fn signing_key(&self) -> moonproof_ledger::signatures::SigningKey {
         self.inner.read().await.wallet.signing_key.clone()
     }
 
@@ -451,7 +451,7 @@ impl Session {
     /// adapter to compute shielded balances per token.
     pub(crate) async fn zswap_keys(
         &self,
-    ) -> midnight_zswap::keys::SecretKeys {
+    ) -> moonproof_ledger::zswap::keys::SecretKeys {
         self.inner.read().await.wallet.zswap_secret_keys()
     }
 
@@ -1074,7 +1074,7 @@ pub async fn session_deregister_dust(session: &Session) -> anyhow::Result<Transf
 /// `register_dust` / `deregister_dust` and the `session_send_native`
 /// submit pipeline.
 async fn dust_designation(session: &Session, register: bool) -> anyhow::Result<TransferOutcome> {
-    use midnight_ledger::dust::DustPublicKey;
+    use moonproof_ledger::ledger::dust::DustPublicKey;
 
     let session_view = {
         let state = session.inner.read().await;
@@ -1320,7 +1320,7 @@ fn parse_wait_stage(s: &str) -> anyhow::Result<SubmissionStage> {
 }
 
 fn balances_from_facade(facade: &FacadeState, block_ts_secs: u64) -> WalletBalances {
-    use midnight_base_crypto::time::Timestamp;
+    use moonproof_ledger::base_crypto::time::Timestamp;
     let native = TokenType::new("native");
     let night_avail = facade.unshielded.available_balance(&native);
     let dust_avail = dust_wallet_balance(&facade.dust, Timestamp::from_secs(block_ts_secs));

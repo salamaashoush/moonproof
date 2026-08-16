@@ -224,13 +224,7 @@ fn circuit_info(args: ProveCircuitInfoArgs) -> Result<()> {
         .map_err(|e| anyhow!("parse ZKIR JSON from --ir {}: {e}", args.ir))?;
     let k = ProverEngine::circuit_k(&ir);
     let _ = args.json; // currently the only supported format
-    println!(
-        "{{\"k\":{k},\"version\":\"{}\"}}",
-        match ir {
-            moonproof_prover::VersionedIr::V2(_) => "v2",
-            moonproof_prover::VersionedIr::V3(_) => "v3",
-        }
-    );
+    println!("{{\"k\":{k},\"version\":\"v{}\"}}", ir.major());
     Ok(())
 }
 

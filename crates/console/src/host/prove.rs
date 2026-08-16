@@ -8,7 +8,7 @@
 use std::sync::{Arc, OnceLock};
 
 use anyhow::{anyhow, Context as _, Result};
-use moonproof_prover::{parse_zkir_tagged, ProverEngine, VersionedIr};
+use moonproof_prover::{parse_zkir_tagged, ProverEngine};
 use rquickjs::{Array, Ctx, Function, Object, TypedArray};
 
 use crate::session::ReplSession;
@@ -75,10 +75,7 @@ pub fn install<'js>(ctx: &Ctx<'js>, session: ReplSession) -> Result<()> {
                     Err(e) => return Err(throw(&ctx, anyhow!("parse_zkir JSON: {e}"))),
                 };
                 let k = ProverEngine::circuit_k(&ir);
-                let version = match ir {
-                    VersionedIr::V2(_) => "v2",
-                    VersionedIr::V3(_) => "v3",
-                };
+                let version = format!("v{}", ir.major());
                 let obj = Object::new(ctx.clone())?;
                 obj.set("k", u32::from(k))?;
                 obj.set("version", version)?;

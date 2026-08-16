@@ -3,9 +3,9 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use anyhow::{anyhow, bail, Context, Result};
-use midnight_base_crypto::hash::HashOutput;
-use midnight_coin_structure::contract::ContractAddress;
+use anyhow::{anyhow, Context, Result};
+use moonproof_ledger::base_crypto::hash::HashOutput;
+use moonproof_ledger::coin_structure::contract::ContractAddress;
 use moonproof_codegen_core::load_typed_contract_ir;
 use moonproof_contracts::query_full;
 use moonproof_runtime::ledger;

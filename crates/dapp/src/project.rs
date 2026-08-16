@@ -140,7 +140,7 @@ impl Project {
                 entry.address
             )
         })?;
-        Ok(ContractAddress(midnight_base_crypto::hash::HashOutput(arr)))
+        Ok(ContractAddress(moonproof_ledger::base_crypto::hash::HashOutput(arr)))
     }
 
     /// Unlock the named wallet + open a synced wallet session
@@ -297,8 +297,8 @@ impl Session {
     }
 }
 
-fn encode_enc_pk(keys: &midnight_zswap::keys::SecretKeys) -> Result<EncPublicKey> {
-    use midnight_serialize::Serializable;
+fn encode_enc_pk(keys: &moonproof_ledger::zswap::keys::SecretKeys) -> Result<EncPublicKey> {
+    use moonproof_ledger::serialize::Serializable;
     let mut buf = Vec::new();
     keys.enc_public_key()
         .serialize(&mut buf)

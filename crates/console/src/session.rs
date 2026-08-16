@@ -16,7 +16,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use anyhow::{anyhow, Context as _, Result};
-use midnight_coin_structure::contract::ContractAddress;
+use moonproof_ledger::coin_structure::contract::ContractAddress;
 use moonproof_contracts::providers::ErasedProviders;
 use moonproof_runtime::IrExecutable;
 use rand::rngs::{OsRng, StdRng};
@@ -56,7 +56,7 @@ struct Inner {
 /// so deploy / call / maintenance host fns share one build path.
 #[derive(Clone)]
 pub struct SubmitContext {
-    pub current_time: midnight_base_crypto::time::Timestamp,
+    pub current_time: moonproof_ledger::base_crypto::time::Timestamp,
     pub network_id: String,
     pub fee_balancing: moonproof_contracts::FeeBalancingConfig,
 }

@@ -787,8 +787,8 @@ impl PassFees for CliPassFees<'_> {
     }
 }
 
-fn encode_enc_pk(keys: &midnight_zswap::keys::SecretKeys) -> Result<EncPublicKey> {
-    use midnight_serialize::Serializable;
+fn encode_enc_pk(keys: &moonproof_ledger::zswap::keys::SecretKeys) -> Result<EncPublicKey> {
+    use moonproof_ledger::serialize::Serializable;
     let mut buf = Vec::new();
     keys.enc_public_key()
         .serialize(&mut buf)
@@ -991,7 +991,7 @@ fn build_deploy_sentinels(
     synced: &chain::FacadeState,
 ) -> Result<crate::contract_args::CallSentinels> {
     use crate::contract_args::{CallSentinels, WalletKeys};
-    use midnight_serialize::Serializable;
+    use moonproof_ledger::serialize::Serializable;
 
     let zswap = session.wallet.zswap_secret_keys();
     let coin_pk = zswap.coin_public_key().0 .0;
@@ -1332,6 +1332,7 @@ mod tests {
         use moonproof_codegen_core::ContentAddressedManifest;
         use moonproof_runtime_ir::ir::{Constructor, RuntimeIr, StateValue, Statement};
         let runtime_ir = RuntimeIr {
+            contracts: Vec::new(),
             schema_version: 1,
             compiler_version: "test".into(),
             language_version: "test".into(),
@@ -1528,8 +1529,10 @@ mod tests {
             )]),
             journal: BTreeMap::new(),
         };
-        let mut section = ContractSection::default();
-        section.output_dir = Some("managed/widget".into());
+        let section = ContractSection {
+            output_dir: Some("managed/widget".into()),
+            ..ContractSection::default()
+        };
         let plan = build_deploy_plan(project, "localdev", "widget", &section, &cache).unwrap();
         assert_eq!(plan.cache_state, PlanCacheState::Diverged);
         assert_eq!(plan.cached_address.as_deref(), Some("0xstale"));
@@ -1546,8 +1549,10 @@ mod tests {
 
         // Compute the actual hashes the plan uses, then store them as
         // a "matching" cache entry.
-        let mut section = ContractSection::default();
-        section.output_dir = Some("managed/widget".into());
+        let section = ContractSection {
+            output_dir: Some("managed/widget".into()),
+            ..ContractSection::default()
+        };
         let probe = build_deploy_plan(
             project,
             "localdev",

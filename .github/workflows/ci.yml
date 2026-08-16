@@ -33,8 +33,17 @@ jobs:
       - name: cargo xtask check-debug-secrets
         run: cargo xtask check-debug-secrets
 
+      # Keeps every Midnight ledger crate behind `crates/ledger`, so a
+      # crate can't pin itself to one ledger generation and drop out of
+      # the other build. Textual, so it costs nothing.
+      - name: cargo xtask check-ledger-boundary
+        run: cargo xtask check-ledger-boundary
+
       - name: cargo build --workspace --lib
         run: cargo build --workspace --lib
+
+      - name: cargo build --workspace --lib (ledger 9)
+        run: cargo build --workspace --lib --features moonproof-cli/ledger9
 
       - name: cargo test --workspace --lib
         run: cargo test --workspace --lib

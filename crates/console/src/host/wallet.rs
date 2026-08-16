@@ -436,7 +436,7 @@ fn submit_faucet(
 fn submit_register_dust(
     session: &ReplSession,
 ) -> Result<moonproof_node_client::SubmissionEvent> {
-    use midnight_ledger::dust::DustPublicKey;
+    use moonproof_ledger::ledger::dust::DustPublicKey;
     use moonproof_session::wallet::chain;
     use moonproof_wallet::{build_registration_recipe, RegistrationParams};
 

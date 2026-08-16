@@ -432,8 +432,10 @@ mod tests {
             check: false,
             watch: false,
         };
-        let mut section = ContractSection::default();
-        section.output_dir = None;
+        let section = ContractSection {
+            output_dir: None,
+            ..ContractSection::default()
+        };
         let cfg_stub = ResolvedConfig {
             merged: crate::config::schema::Config::default(),
             project_path: None,

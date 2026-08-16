@@ -885,7 +885,7 @@ impl DappSession for LiveDappSession {
 
 fn decode_optional_proving_key_material(
     params: &Value,
-) -> Result<Option<midnight_transient_crypto::proofs::ProvingKeyMaterial>, RpcError> {
+) -> Result<Option<moonproof_ledger::transient_crypto::proofs::ProvingKeyMaterial>, RpcError> {
     use base64::engine::general_purpose::STANDARD as B64;
     let pk = params.get("proverKey").and_then(|v| v.as_str());
     let vk = params.get("verifierKey").and_then(|v| v.as_str());
@@ -902,7 +902,7 @@ fn decode_optional_proving_key_material(
             let ir_bytes = B64
                 .decode(ir)
                 .map_err(|e| RpcError::invalid_params(format!("zkir base64: {e}")))?;
-            Ok(Some(midnight_transient_crypto::proofs::ProvingKeyMaterial {
+            Ok(Some(moonproof_ledger::transient_crypto::proofs::ProvingKeyMaterial {
                 prover_key: pk_bytes,
                 verifier_key: vk_bytes,
                 ir_source: ir_bytes,
@@ -916,7 +916,7 @@ fn decode_optional_proving_key_material(
 
 fn decode_optional_fr_le_hex(
     params: &Value,
-) -> Result<Option<midnight_transient_crypto::curve::Fr>, RpcError> {
+) -> Result<Option<moonproof_ledger::transient_crypto::curve::Fr>, RpcError> {
     let hex_s = params
         .get("overwriteBindingInput")
         .and_then(|v| v.as_str());
@@ -925,7 +925,7 @@ fn decode_optional_fr_le_hex(
     };
     let raw = hex::decode(hex_s.strip_prefix("0x").unwrap_or(hex_s))
         .map_err(|e| RpcError::invalid_params(format!("overwriteBindingInput hex: {e}")))?;
-    midnight_transient_crypto::curve::Fr::from_le_bytes(&raw)
+    moonproof_ledger::transient_crypto::curve::Fr::from_le_bytes(&raw)
         .map(Some)
         .ok_or_else(|| {
             RpcError::invalid_params(
@@ -983,7 +983,7 @@ async fn balance_serialized_tx(
         .ok_or_else(|| RpcError::internal("session not yet synced; retry after sync"))?;
     let (facade, block_ts_secs) = last_sync;
     let block_ts =
-        midnight_base_crypto::time::Timestamp::from_secs(block_ts_secs);
+        moonproof_ledger::base_crypto::time::Timestamp::from_secs(block_ts_secs);
     let mut rng = rand::rngs::OsRng;
 
     let state = session.inner.read().await;
@@ -1004,7 +1004,7 @@ async fn balance_serialized_tx(
             facade::FinalizedTransaction as FinalizedTxAlias,
         };
         let original: FinalizedTxAlias =
-            midnight_serialize::tagged_deserialize(&bytes[..])
+            moonproof_ledger::serialize::tagged_deserialize(&bytes[..])
                 .map_err(|e| RpcError::invalid_params(format!("deserialize sealed tx: {e}")))?;
         let (_new_dust, balancing) = build_dust_balancing_tx(
             &mut rng,
@@ -1019,7 +1019,7 @@ async fn balance_serialized_tx(
         // Wire shape: tagged-serialized
         // `(FinalizedTransaction, Option<UnprovenTransaction>)`.
         let mut out = Vec::with_capacity(bytes.len() + 1024);
-        midnight_serialize::tagged_serialize(&(original, balancing), &mut out)
+        moonproof_ledger::serialize::tagged_serialize(&(original, balancing), &mut out)
             .map_err(|e| RpcError::internal(format!("reserialize sealed recipe: {e}")))?;
         return Ok(out);
     }
@@ -1028,7 +1028,7 @@ async fn balance_serialized_tx(
     // payload — same wire format midnight-wallet uses for
     // `Transaction<SignatureEnabled, ProofPreimageMarker, PreBinding>`.
     let recipe: UnprovenTransactionRecipe =
-        midnight_serialize::tagged_deserialize(&bytes[..])
+        moonproof_ledger::serialize::tagged_deserialize(&bytes[..])
             .map(|tx| UnprovenTransactionRecipe { transaction: tx })
             .map_err(|e| RpcError::invalid_params(format!("deserialize unsealed tx: {e}")))?;
 
@@ -1045,7 +1045,7 @@ async fn balance_serialized_tx(
 
     let _finalized: Option<FinalizedTransactionRecipe> = None; // type-affix
     let mut out = Vec::with_capacity(bytes.len() + 1024);
-    midnight_serialize::tagged_serialize(&balanced, &mut out)
+    moonproof_ledger::serialize::tagged_serialize(&balanced, &mut out)
         .map_err(|e| RpcError::internal(format!("reserialize balanced tx: {e}")))?;
     let _ = finalize_recipe::<moonproof_prover::EngineProvingProvider>; // silence unused
     let _ = serialize_finalized; // silence unused
@@ -1358,7 +1358,7 @@ async fn build_combined_transfer_bytes(
     desired: &[DesiredOutput],
     pay_fees: bool,
 ) -> anyhow::Result<Vec<u8>> {
-    use midnight_coin_structure::coin::ShieldedTokenType;
+    use moonproof_ledger::coin_structure::coin::ShieldedTokenType;
     use moonproof_wallet::address::ShieldedAddress;
     use moonproof_wallet::session::sync::sync_wallet_fresh;
     use moonproof_wallet::session::submit::{build_engine_provider, ttl_from};
@@ -1398,7 +1398,7 @@ async fn build_combined_transfer_bytes(
                     anyhow::anyhow!("parse shielded recipient {recipient_bech32}: {e}")
                 })?;
                 shielded.push(ShieldedTokenTransfer {
-                    token_type: ShieldedTokenType(midnight_base_crypto::hash::HashOutput(
+                    token_type: ShieldedTokenType(moonproof_ledger::base_crypto::hash::HashOutput(
                         *token_type_raw,
                     )),
                     recipient,

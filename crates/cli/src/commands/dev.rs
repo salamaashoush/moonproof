@@ -10,6 +10,8 @@ use futures::StreamExt;
 use crate::cli::{DevArgs, DevCommand, DevLogsArgs, DevStartArgs, DevStatusArgs, DevStopArgs};
 use moonproof_harness::{health, orchestrator, spec};
 
+const READINESS_TIMEOUT: Duration = Duration::from_secs(180);
+
 pub fn run(args: DevArgs) -> Result<()> {
     match args.command {
         DevCommand::Start(a) => run_async(start(a)),
@@ -28,9 +30,38 @@ fn run_async<F: std::future::Future<Output = Result<()>>>(fut: F) -> Result<()> 
     rt.block_on(fut)
 }
 
+/// Which ledger generation the harness should pin images for.
+/// `--ledger` wins; otherwise follow the generation this binary was
+/// built against, so `dev start` matches what the rest of the CLI can
+/// actually talk to.
+fn resolve_ledger(flag: Option<&str>) -> Result<spec::Ledger> {
+    match flag {
+        Some(raw) => raw.parse().map_err(|e: String| anyhow::anyhow!(e)),
+        None => Ok(match moonproof_ledger::ERA {
+            moonproof_ledger::LedgerEra::V8 => spec::Ledger::V8,
+            moonproof_ledger::LedgerEra::V9 => spec::Ledger::V9,
+        }),
+    }
+}
+
 async fn start(args: DevStartArgs) -> Result<()> {
     let docker = orchestrator::connect()?;
-    let mut spec = spec::default_spec();
+    let ledger = resolve_ledger(args.ledger.as_deref())?;
+    let mut spec = spec::default_spec_with_overrides(&spec::SpecOverrides {
+        ledger,
+        ..Default::default()
+    });
+    tracing::info!(ledger = ledger.as_str(), "harness ledger generation");
+    if ledger.as_str() != moonproof_ledger::ERA.as_str() {
+        eprintln!(
+            "note: starting a {} stack, but this binary was built against {}.",
+            ledger.as_str(),
+            moonproof_ledger::ERA,
+        );
+        eprintln!(
+            "      `moonproof wallet` / `contract` commands will not be able to talk to it."
+        );
+    }
 
     if args.no_proof_server {
         spec.services.retain(|s| s.key != "proof-server");
@@ -52,7 +83,7 @@ async fn start(args: DevStartArgs) -> Result<()> {
     orchestrator::pull_all(&docker, &spec).await?;
 
     tracing::info!("creating + starting containers");
-    orchestrator::create_and_start_all(&docker, &spec).await?;
+    orchestrator::create_and_start_all(&docker, &spec, READINESS_TIMEOUT).await?;
 
     if args.no_wait {
         tracing::info!("--no-wait set; skipping readiness probes");
@@ -135,7 +166,7 @@ async fn reset() -> Result<()> {
     orchestrator::stop_and_remove_all(&docker, &spec, true).await?;
     orchestrator::ensure_network(&docker, &spec).await?;
     orchestrator::pull_all(&docker, &spec).await?;
-    orchestrator::create_and_start_all(&docker, &spec).await?;
+    orchestrator::create_and_start_all(&docker, &spec, READINESS_TIMEOUT).await?;
     wait_for_ready(&docker, &spec).await?;
     Ok(())
 }
@@ -212,7 +243,6 @@ fn chunk_to_string(chunk: &LogOutput) -> String {
 }
 
 async fn wait_for_ready(docker: &Docker, spec: &spec::HarnessSpec) -> Result<()> {
-    let deadline = Duration::from_secs(180);
     let mut joinset = tokio::task::JoinSet::new();
     for svc in &spec.services {
         let docker = docker.clone();
@@ -220,14 +250,8 @@ async fn wait_for_ready(docker: &Docker, spec: &spec::HarnessSpec) -> Result<()>
         let key = svc.key.to_owned();
         let signal = svc.readiness.clone();
         joinset.spawn(async move {
-            let result = match signal {
-                spec::ReadinessSignal::HttpHealth(url) => {
-                    health::wait_for_http_health(&url, deadline).await
-                }
-                spec::ReadinessSignal::LogPattern(pattern) => {
-                    health::wait_for_log_pattern(&docker, &container, &pattern, deadline).await
-                }
-            };
+            let result =
+                health::wait_for_signal(&docker, &container, &signal, READINESS_TIMEOUT).await;
             (key, result)
         });
     }
