@@ -40,7 +40,10 @@ export ledger attestCount: Counter;
 // Anti-replay nullifier set for unique-personhood.
 export ledger nullifiers: Set<Bytes<32>>;
 
-constructor(initialOwner: Either<ZswapCoinPublicKey, ContractAddress>) {
+// Ownership is a witness-derived account identifier
+// (`persistentHash(wit_OwnableSK())`), not a coin public key —
+// OpenZeppelin moved Ownable to that model in v0.3.0-alpha.
+constructor(initialOwner: Either<Bytes<32>, ContractAddress>) {
   Ownable_initialize(initialOwner);
 }
 
@@ -179,8 +182,8 @@ export circuit isAttested(key: Bytes<32>): Boolean {
 
 export circuit pause(): [] { Ownable_assertOnlyOwner(); Pausable__pause(); }
 export circuit unpause(): [] { Ownable_assertOnlyOwner(); Pausable__unpause(); }
-export circuit transferOwnership(newOwner: Either<ZswapCoinPublicKey, ContractAddress>): [] {
+export circuit transferOwnership(newOwner: Either<Bytes<32>, ContractAddress>): [] {
   Ownable_transferOwnership(newOwner);
 }
-export circuit owner(): Either<ZswapCoinPublicKey, ContractAddress> { return Ownable_owner(); }
+export circuit owner(): Either<Bytes<32>, ContractAddress> { return Ownable_owner(); }
 export circuit isPaused(): Boolean { return Pausable_isPaused(); }
