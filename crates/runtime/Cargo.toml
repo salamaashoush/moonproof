@@ -25,21 +25,14 @@ rand.workspace = true
 
 # Midnight ledger primitives — pure-compute subset wasm-friendly with
 # the `getrandom` `wasm_js` feature wired in by the cdylib consumer.
-midnight-base-crypto.workspace = true
-midnight-ledger.workspace = true
-midnight-coin-structure.workspace = true
-midnight-serialize.workspace = true
-midnight-storage.workspace = true
-midnight-onchain-runtime.workspace = true
-midnight-transient-crypto.workspace = true
-midnight-zkir.workspace = true
-
+moonproof-ledger = { workspace = true }
 # Runtime IR (the runtime-ir.cbor schema) — IR-driver consumes parsed IR.
 moonproof-runtime-ir.workspace = true
 
 # 256-bit signed integer for `IntLit` byte-width inference inside the
 # walker's `uint_byte_len` helper.
 ethnum = { workspace = true }
+num-bigint = { workspace = true }
 
 # wasm32-unknown-unknown needs the `wasm_js` getrandom backend; the
 # cdylib build sets `RUSTFLAGS='--cfg getrandom_backend="wasm_js"'`.
@@ -47,9 +40,9 @@ ethnum = { workspace = true }
 getrandom = { version = "0.3", features = ["wasm_js"] }
 
 [dev-dependencies]
+moonproof-ledger = { workspace = true, features = ["test-utilities"] }
 tokio = { workspace = true, features = ["full", "test-util"] }
 moonproof-test-fixtures.workspace = true
-midnight-ledger = { git = "https://github.com/midnightntwrk/midnight-ledger.git", branch = "ledger-8", package = "midnight-ledger", features = ["test-utilities"] }
 serde_json = { workspace = true }
 criterion = { workspace = true }
 # Heap allocation profiler — drives `examples/dhat_exec.rs`, gated on

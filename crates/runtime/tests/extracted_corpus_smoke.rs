@@ -15,7 +15,6 @@
 
 use std::sync::Arc;
 
-use midnight_base_crypto::signatures::SigningKey;
 use moonproof_runtime::executable::ConstructorContext;
 use moonproof_runtime::types::CoinPublicKey;
 use moonproof_runtime::CompactZswapLocalState;
@@ -36,7 +35,7 @@ fn dummy_ctor_ctx() -> ConstructorContext {
         initial_private_state: Value::Null,
         initial_zswap_local_state: CompactZswapLocalState::empty(CoinPublicKey([0u8; 32])),
         coin_public_key: CoinPublicKey([0u8; 32]),
-        signing_key: SigningKey::from_bytes(&[0x42u8; 32]).expect("32-byte signing key"),
+        signing_key: moonproof_ledger::signatures::schnorr_signing_key(&[0x42u8; 32]).expect("32-byte signing key"),
     }
 }
 
@@ -164,8 +163,8 @@ async fn extracted_calculator_initialize_walks_without_unimplemented() {
 /// resolve_expr Default arm end-to-end via execute_circuit.
 #[tokio::test]
 async fn extracted_tiny_clear_circuit_uses_default_ref() {
-    use midnight_coin_structure::contract::ContractAddress;
-    use midnight_ledger::structure::INITIAL_PARAMETERS;
+    use moonproof_ledger::coin_structure::contract::ContractAddress;
+    use moonproof_ledger::ledger::structure::INITIAL_PARAMETERS;
     use moonproof_runtime::executable::CircuitCallContext;
 
     let exec = IrExecutable::from_path(
@@ -186,12 +185,12 @@ async fn extracted_tiny_clear_circuit_uses_default_ref() {
     // is satisfied and clear walks through the default-ref reset
     // statements.
     let ctx = CircuitCallContext {
-        contract_address: ContractAddress(midnight_base_crypto::hash::HashOutput([0x77; 32])),
+        contract_address: ContractAddress(moonproof_ledger::base_crypto::hash::HashOutput([0x77; 32])),
         contract_state: init.initial_contract_state,
         private_state: Value::Null,
         ledger_parameters: INITIAL_PARAMETERS.clone(),
         coin_public_key: CoinPublicKey([0u8; 32]),
-        tblock: midnight_base_crypto::time::Timestamp::from_secs(0),
+        tblock: moonproof_ledger::base_crypto::time::Timestamp::from_secs(0),
     };
     exec.execute_circuit("clear", ctx, Value::Null)
         .await
@@ -209,8 +208,8 @@ async fn extracted_tiny_clear_circuit_uses_default_ref() {
 // circuit means every Map/Set/MerkleTree primitive walked correctly.
 
 async fn run_test_circuit_for(fixture: &str) {
-    use midnight_coin_structure::contract::ContractAddress;
-    use midnight_ledger::structure::INITIAL_PARAMETERS;
+    use moonproof_ledger::coin_structure::contract::ContractAddress;
+    use moonproof_ledger::ledger::structure::INITIAL_PARAMETERS;
     use moonproof_runtime::executable::CircuitCallContext;
 
     let exec = IrExecutable::from_path(fixture_path(fixture), Arc::new(NoWitnesses))
@@ -220,12 +219,12 @@ async fn run_test_circuit_for(fixture: &str) {
         .await
         .unwrap_or_else(|e| panic!("{fixture} initialize: {e:?}"));
     let ctx = CircuitCallContext {
-        contract_address: ContractAddress(midnight_base_crypto::hash::HashOutput([0xa0; 32])),
+        contract_address: ContractAddress(moonproof_ledger::base_crypto::hash::HashOutput([0xa0; 32])),
         contract_state: init.initial_contract_state,
         private_state: Value::Null,
         ledger_parameters: INITIAL_PARAMETERS.clone(),
         coin_public_key: CoinPublicKey([0u8; 32]),
-        tblock: midnight_base_crypto::time::Timestamp::from_secs(0),
+        tblock: moonproof_ledger::base_crypto::time::Timestamp::from_secs(0),
     };
     exec.execute_circuit("test", ctx, Value::Null)
         .await

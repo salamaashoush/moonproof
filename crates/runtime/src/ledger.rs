@@ -13,17 +13,17 @@
 //! [`crate::ir::descriptor`] turns it into a typed
 //! [`moonproof_runtime_ir::RuntimeValue`].
 
-use midnight_base_crypto::fab::{AlignedValue, ValueAtom};
-use midnight_onchain_runtime::state::{ContractState, StateValue};
-use midnight_storage::db::InMemoryDB;
-use midnight_storage::Storable;
-use midnight_transient_crypto::merkle_tree::MerkleTree;
+use moonproof_ledger::base_crypto::fab::{AlignedValue, ValueAtom};
+use moonproof_ledger::onchain_runtime::state::{ContractState, StateValue};
+use moonproof_ledger::storage::db::InMemoryDB;
+use moonproof_ledger::storage::Storable;
+use moonproof_ledger::transient_crypto::merkle_tree::MerkleTree;
 use moonproof_runtime_ir::ir::TypeDescriptor;
 use serde_json::Value as JsonValue;
 
 use crate::error::{ContractRuntimeError, Result};
 
-/// Raw atom buffer — sequence of [`midnight_base_crypto::fab::ValueAtom`]
+/// Raw atom buffer — sequence of [`moonproof_ledger::base_crypto::fab::ValueAtom`]
 /// values. Wraps `Vec<ValueAtom>` directly so downstream walkers can
 /// pass `&buf.atoms` straight into [`crate::ir::descriptor::decode_aligned_value`]
 /// without reconstructing a second `Vec<ValueAtom>` per read.

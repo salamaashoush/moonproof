@@ -1,15 +1,15 @@
-//! Throwaway bench: time the IR-driven off-chain execution (constructor
-//! + a circuit) the deploy/call path runs — the Rust counterpart to
-//! executing the JS contract via compact-runtime.
+//! Throwaway bench: time the IR-driven off-chain execution
+//! (constructor plus a circuit) the deploy/call path runs — the Rust
+//! counterpart to executing the JS contract via compact-runtime.
+//!
 //! `cargo run --release -p moonproof-runtime --example bench_exec`
 
 use std::sync::Arc;
 use std::time::Instant;
 
-use midnight_base_crypto::hash::HashOutput;
-use midnight_base_crypto::signatures::SigningKey;
-use midnight_base_crypto::time::Timestamp;
-use midnight_coin_structure::contract::ContractAddress;
+use moonproof_ledger::base_crypto::hash::HashOutput;
+use moonproof_ledger::base_crypto::time::Timestamp;
+use moonproof_ledger::coin_structure::contract::ContractAddress;
 use moonproof_runtime::executable::{CircuitCallContext, ConstructorContext};
 use moonproof_runtime::CompactZswapLocalState;
 use moonproof_runtime::{IrDriverError, IrExecutable, Witnesses};
@@ -50,7 +50,7 @@ fn ctor_ctx() -> ConstructorContext {
         initial_private_state: Value::Null,
         initial_zswap_local_state: CompactZswapLocalState::empty(zero_pk()),
         coin_public_key: zero_pk(),
-        signing_key: SigningKey::from_bytes(&[0x42u8; 32]).unwrap(),
+        signing_key: moonproof_ledger::signatures::schnorr_signing_key(&[0x42u8; 32]).unwrap(),
     }
 }
 
@@ -94,7 +94,7 @@ async fn main() {
         contract_address: ContractAddress(HashOutput([0x77u8; 32])),
         contract_state: init.initial_contract_state.clone(),
         private_state: Value::Null,
-        ledger_parameters: midnight_ledger::structure::INITIAL_PARAMETERS.clone(),
+        ledger_parameters: moonproof_ledger::ledger::structure::INITIAL_PARAMETERS.clone(),
         coin_public_key: zero_pk(),
         tblock: Timestamp::from_secs(0),
     };

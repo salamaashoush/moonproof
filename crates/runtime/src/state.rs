@@ -19,10 +19,10 @@
 //! [`moonproof_indexer_client::ContractActionTickRaw`] which would pull
 //! a heavy network dep into this wasm-friendly crate.
 
-use midnight_coin_structure::contract::ContractAddress;
-use midnight_onchain_runtime::state::{ChargedState, ContractState};
-use midnight_serialize::{tagged_deserialize, tagged_serialize};
-use midnight_storage::db::InMemoryDB;
+use moonproof_ledger::coin_structure::contract::ContractAddress;
+use moonproof_ledger::onchain_runtime::state::{ChargedState, ContractState};
+use moonproof_ledger::serialize::{tagged_deserialize, tagged_serialize};
+use moonproof_ledger::storage::db::InMemoryDB;
 
 use crate::error::{ContractRuntimeError, Result};
 
@@ -142,7 +142,7 @@ pub fn decode_contract_address(hex_str: &str) -> Result<ContractAddress> {
     }
     let mut hash_bytes = [0u8; 32];
     hash_bytes.copy_from_slice(&bytes);
-    Ok(ContractAddress(midnight_base_crypto::hash::HashOutput(
+    Ok(ContractAddress(moonproof_ledger::base_crypto::hash::HashOutput(
         hash_bytes,
     )))
 }
@@ -173,16 +173,16 @@ pub fn encode_contract_state(state: &ContractState<InMemoryDB>) -> Result<String
 #[cfg(test)]
 mod tests {
     use super::*;
-    use midnight_base_crypto::hash::{HashOutput, PERSISTENT_HASH_BYTES};
-    use midnight_onchain_runtime::state::{ContractOperation, ContractState};
+    use moonproof_ledger::base_crypto::hash::{HashOutput, PERSISTENT_HASH_BYTES};
+    use moonproof_ledger::onchain_runtime::state::ContractState;
 
     fn dummy_contract_state() -> ContractState<InMemoryDB> {
-        use midnight_onchain_runtime::state::{ContractMaintenanceAuthority, EntryPointBuf};
-        use midnight_storage::storage::HashMap;
+        use moonproof_ledger::onchain_runtime::state::{ContractMaintenanceAuthority, EntryPointBuf};
+        use moonproof_ledger::storage::storage::HashMap;
         let op_key: EntryPointBuf = b"noop"[..].into();
         ContractState::<InMemoryDB>::new(
-            midnight_onchain_runtime::state::StateValue::Null,
-            HashMap::new().insert(op_key, ContractOperation::new(None)),
+            moonproof_ledger::onchain_runtime::state::StateValue::Null,
+            HashMap::new().insert(op_key, moonproof_ledger::contract_operation(None)),
             ContractMaintenanceAuthority::default(),
         )
     }

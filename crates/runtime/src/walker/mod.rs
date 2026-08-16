@@ -21,7 +21,7 @@
 
 use std::collections::BTreeMap;
 
-use midnight_base_crypto::fab::{AlignedValue, Alignment, Value as FabValue, ValueAtom};
+use moonproof_ledger::base_crypto::fab::{AlignedValue, Alignment, Value as FabValue, ValueAtom};
 use moonproof_runtime_ir::ir::TypeDescriptor;
 use moonproof_runtime_ir::value::RuntimeValue;
 

@@ -7,8 +7,8 @@
 //! a `Uint<64>` literal of `5` is a different one. This module is the
 //! mapping from descriptor + JSON value to `AlignedValue`.
 
-use midnight_base_crypto::fab::AlignedValue;
-use moonproof_runtime_ir::ir::TypeDescriptor;
+use moonproof_ledger::base_crypto::fab::AlignedValue;
+use moonproof_runtime_ir::ir::{FieldType, TypeDescriptor};
 use moonproof_runtime_ir::RuntimeValue as Value;
 
 use super::error::{IrDriverError, Result};
@@ -29,6 +29,17 @@ pub fn encode_literal(descriptor: &TypeDescriptor, value: &Value) -> Result<Alig
         TypeDescriptor::Bytes { length } => encode_bytes(*length, value),
         TypeDescriptor::Boolean => encode_bool(value),
         TypeDescriptor::Field => encode_field(value),
+        TypeDescriptor::JubjubScalar => {
+            super::curve::encode_field_type(FieldType::JubjubScalar, value)
+        }
+        TypeDescriptor::Secp256k1Base => {
+            super::curve::encode_field_type(FieldType::Secp256k1Base, value)
+        }
+        TypeDescriptor::Secp256k1Scalar => {
+            super::curve::encode_field_type(FieldType::Secp256k1Scalar, value)
+        }
+        TypeDescriptor::JubjubPoint => super::curve::encode_jubjub_point(value),
+        TypeDescriptor::Secp256k1Point => super::curve::encode_secp256k1_point(value),
         TypeDescriptor::Alias { of, .. } => encode_literal(of, value),
         TypeDescriptor::Counter => encode_uint(
             &moonproof_runtime_ir::ir::IntLit::from_u128(u128::from(u64::MAX)),
@@ -96,14 +107,10 @@ fn encode_opaque(ts_type: &str, value: &Value) -> Result<AlignedValue> {
                 ))
             })?;
             let x = obj.get("x").ok_or_else(|| {
-                IrDriverError::TypeMismatch(
-                    "Opaque<JubjubPoint> missing field 'x'".into(),
-                )
+                IrDriverError::TypeMismatch("Opaque<JubjubPoint> missing field 'x'".into())
             })?;
             let y = obj.get("y").ok_or_else(|| {
-                IrDriverError::TypeMismatch(
-                    "Opaque<JubjubPoint> missing field 'y'".into(),
-                )
+                IrDriverError::TypeMismatch("Opaque<JubjubPoint> missing field 'y'".into())
             })?;
             let x_av = encode_field(x)?;
             let y_av = encode_field(y)?;
@@ -234,17 +241,34 @@ pub fn encode_default(descriptor: &TypeDescriptor) -> Result<AlignedValue> {
         TypeDescriptor::Enum { .. } => Ok(AlignedValue::from(0u8)),
         TypeDescriptor::Opaque { ts_type } => match ts_type.as_str() {
             "string" | "Uint8Array" => Ok(AlignedValue::from(Vec::<u8>::new())),
-            "JubjubPoint" => {
-                // Identity point: (0, 0) — the alignment-level decoder treats
-                // this as `EmbeddedGroupAffine::identity()` via fab.rs.
-                let zero = encode_field(&Value::Int(0))?;
-                Ok(AlignedValue::concat([&zero, &zero]))
-            }
+            "JubjubPoint" => encode_default(&TypeDescriptor::JubjubPoint),
             other => Err(IrDriverError::unimplemented(format!(
                 "encode_default for Opaque<{other}>"
             ))),
         },
         TypeDescriptor::Field => encode_field(&Value::Int(0)),
+        // Zero in each foreign field. The secp encoders rotate that to
+        // `modulus - 1` on the wire, which is what upstream writes.
+        TypeDescriptor::JubjubScalar
+        | TypeDescriptor::Secp256k1Base
+        | TypeDescriptor::Secp256k1Scalar => encode_literal(descriptor, &Value::Int(0)),
+        // The Edwards identity is (0, 1), per `EmbeddedGroupAffine::identity`
+        // in transient-crypto and `print-typescript.ss`'s default. (0, 0) is
+        // not a curve point at all.
+        TypeDescriptor::JubjubPoint => {
+            let x = encode_field(&Value::Int(0))?;
+            let y = encode_field(&Value::Int(1))?;
+            Ok(AlignedValue::concat([&x, &y]))
+        }
+        // secp256k1's identity is the point at infinity, flagged rather
+        // than coordinate-encoded.
+        TypeDescriptor::Secp256k1Point => {
+            let mut obj = std::collections::BTreeMap::new();
+            obj.insert("x".to_owned(), Value::Int(0));
+            obj.insert("y".to_owned(), Value::Int(0));
+            obj.insert("identity".to_owned(), Value::Bool(true));
+            super::curve::encode_secp256k1_point(&Value::Object(obj))
+        }
         TypeDescriptor::Map { .. }
         | TypeDescriptor::Set { .. }
         | TypeDescriptor::List { .. }
@@ -305,21 +329,19 @@ pub fn encode_field(value: &Value) -> Result<AlignedValue> {
     // (`Expression::Binop` on Field operands; the >u64::MAX path
     // promotes to decimal-string).
     let fr = if let Some(b) = value.as_bytes() {
-        midnight_transient_crypto::curve::Fr::from_le_bytes(b).ok_or_else(|| {
+        moonproof_ledger::transient_crypto::curve::Fr::from_le_bytes(b).ok_or_else(|| {
             IrDriverError::TypeMismatch(format!(
                 "Field value out of range: {} bytes does not fit in Fr",
                 b.len()
             ))
         })?
     } else if let Some(n) = value.as_u128() {
-        midnight_transient_crypto::curve::Fr::from(n)
+        moonproof_ledger::transient_crypto::curve::Fr::from(n)
     } else if let Some(s) = value.as_str() {
         let n: u128 = s.parse().map_err(|e| {
-            IrDriverError::TypeMismatch(format!(
-                "Field decimal-string parse failed: '{s}' ({e})"
-            ))
+            IrDriverError::TypeMismatch(format!("Field decimal-string parse failed: '{s}' ({e})"))
         })?;
-        midnight_transient_crypto::curve::Fr::from(n)
+        moonproof_ledger::transient_crypto::curve::Fr::from(n)
     } else {
         return Err(IrDriverError::TypeMismatch(format!(
             "Field expects bytes or numeric, got {value}"
@@ -342,7 +364,10 @@ pub fn encode_bytes(length: u32, value: &Value) -> Result<AlignedValue> {
     let bytes: &[u8] = if let Some(b) = value.as_bytes() {
         b
     } else if let Some(s) = value.as_str() {
-        let trimmed = s.strip_prefix("0x").or_else(|| s.strip_prefix("0X")).unwrap_or(s);
+        let trimmed = s
+            .strip_prefix("0x")
+            .or_else(|| s.strip_prefix("0X"))
+            .unwrap_or(s);
         owned = hex::decode(trimmed).map_err(|e| {
             IrDriverError::TypeMismatch(format!(
                 "Bytes<{length}> string is not valid hex: {s:?} ({e})"
@@ -367,7 +392,9 @@ pub fn encode_bytes(length: u32, value: &Value) -> Result<AlignedValue> {
 /// slice. Mirrors `ValueAtom::from([u8; N])`'s trailing-zero strip
 /// (`base-crypto/src/fab/conversions.rs:272-279`).
 fn bytes_aligned_value(length: u32, bytes: &[u8]) -> Result<AlignedValue> {
-    use midnight_base_crypto::fab::{Alignment, AlignmentAtom, Value as FabValue, ValueAtom};
+    use moonproof_ledger::base_crypto::fab::{
+        Alignment, AlignmentAtom, Value as FabValue, ValueAtom,
+    };
     let mut atom_bytes = bytes.to_vec();
     while atom_bytes.last() == Some(&0) {
         atom_bytes.pop();
@@ -400,7 +427,7 @@ pub fn encode_bool(value: &Value) -> Result<AlignedValue> {
 /// sum of their field consumption.
 pub fn decode_aligned_value(
     descriptor: &TypeDescriptor,
-    atoms: &[midnight_base_crypto::fab::ValueAtom],
+    atoms: &[moonproof_ledger::base_crypto::fab::ValueAtom],
     cursor: &mut usize,
 ) -> Result<Value> {
     match descriptor {
@@ -531,13 +558,47 @@ pub fn decode_aligned_value(
                 "decode_aligned_value Opaque<{other}>"
             ))),
         },
-        TypeDescriptor::Field => {
+        TypeDescriptor::Field | TypeDescriptor::JubjubScalar => {
             let atom = consume(atoms, cursor, descriptor)?;
             // 32-byte LE repr (BLS scalar Fr). ValueAtom strips
             // trailing zeros — re-pad to 32 before emitting.
             let mut buf = atom.0.clone();
             buf.resize(32, 0);
             Ok(Value::Bytes(buf))
+        }
+        // A secp field element spans two atoms and is stored rotated;
+        // `decode_secp_field` undoes both.
+        TypeDescriptor::Secp256k1Base | TypeDescriptor::Secp256k1Scalar => {
+            let modulus = if matches!(descriptor, TypeDescriptor::Secp256k1Base) {
+                super::curve::SECP256K1_BASE_MODULUS
+            } else {
+                super::curve::SECP256K1_SCALAR_MODULUS
+            };
+            let low = consume(atoms, cursor, descriptor)?.clone();
+            let high = consume(atoms, cursor, descriptor)?.clone();
+            let v = super::curve::decode_secp_field(modulus, &low, &high, "secp256k1 field")?;
+            Ok(Value::Bytes(v.to_le_bytes().to_vec()))
+        }
+        TypeDescriptor::JubjubPoint => {
+            let x = decode_aligned_value(&TypeDescriptor::Field, atoms, cursor)?;
+            let y = decode_aligned_value(&TypeDescriptor::Field, atoms, cursor)?;
+            let mut obj = std::collections::BTreeMap::new();
+            obj.insert("x".to_owned(), x);
+            obj.insert("y".to_owned(), y);
+            Ok(Value::Object(obj))
+        }
+        TypeDescriptor::Secp256k1Point => {
+            let x = decode_aligned_value(&TypeDescriptor::Secp256k1Base, atoms, cursor)?;
+            let y = decode_aligned_value(&TypeDescriptor::Secp256k1Base, atoms, cursor)?;
+            let flag = consume(atoms, cursor, descriptor)?;
+            let identity = u8::try_from(flag).map_err(|e| {
+                IrDriverError::TypeMismatch(format!("Secp256k1Point identity decode: {e:?}"))
+            })? != 0;
+            let mut obj = std::collections::BTreeMap::new();
+            obj.insert("x".to_owned(), x);
+            obj.insert("y".to_owned(), y);
+            obj.insert("identity".to_owned(), Value::Bool(identity));
+            Ok(Value::Object(obj))
         }
         TypeDescriptor::Map { .. }
         | TypeDescriptor::Set { .. }
@@ -552,10 +613,10 @@ pub fn decode_aligned_value(
 }
 
 fn consume<'a>(
-    atoms: &'a [midnight_base_crypto::fab::ValueAtom],
+    atoms: &'a [moonproof_ledger::base_crypto::fab::ValueAtom],
     cursor: &mut usize,
     descriptor: &TypeDescriptor,
-) -> Result<&'a midnight_base_crypto::fab::ValueAtom> {
+) -> Result<&'a moonproof_ledger::base_crypto::fab::ValueAtom> {
     let atom = atoms.get(*cursor).ok_or_else(|| {
         IrDriverError::TypeMismatch(format!(
             "AlignedValue ran out of atoms decoding {descriptor:?} (cursor={}, atoms={})",
@@ -571,7 +632,7 @@ fn consume<'a>(
 /// descriptor and verify exact atom count.
 pub fn decode_aligned_value_full(
     descriptor: &TypeDescriptor,
-    av: &midnight_base_crypto::fab::AlignedValue,
+    av: &moonproof_ledger::base_crypto::fab::AlignedValue,
 ) -> Result<Value> {
     let mut cursor = 0;
     let v = decode_aligned_value(descriptor, &av.value.0, &mut cursor)?;

@@ -13,11 +13,11 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use midnight_base_crypto::hash::HashOutput;
-use midnight_base_crypto::signatures::SigningKey;
-use midnight_base_crypto::time::Timestamp;
-use midnight_coin_structure::contract::ContractAddress;
-use midnight_ledger::structure::INITIAL_PARAMETERS;
+use moonproof_ledger::base_crypto::hash::HashOutput;
+use moonproof_ledger::signatures::SigningKey;
+use moonproof_ledger::base_crypto::time::Timestamp;
+use moonproof_ledger::coin_structure::contract::ContractAddress;
+use moonproof_ledger::ledger::structure::INITIAL_PARAMETERS;
 use moonproof_runtime::executable::{CircuitCallContext, ConstructorContext, InitializeResult};
 use moonproof_runtime::types::CoinPublicKey;
 use moonproof_runtime::CompactZswapLocalState;
@@ -188,7 +188,7 @@ fn ir_path() -> std::path::PathBuf {
 }
 
 fn dummy_signing_key() -> SigningKey {
-    SigningKey::from_bytes(&[0x42u8; 32]).expect("32 bytes parse")
+    moonproof_ledger::signatures::schnorr_signing_key(&[0x42u8; 32]).expect("32 bytes parse")
 }
 
 fn dummy_coin_public_key() -> CoinPublicKey {
@@ -209,7 +209,7 @@ fn ctor_ctx() -> ConstructorContext {
 }
 
 fn fresh_call_ctx(
-    state: midnight_onchain_runtime::state::ContractState<midnight_storage::db::InMemoryDB>,
+    state: moonproof_ledger::onchain_runtime::state::ContractState<moonproof_ledger::storage::db::InMemoryDB>,
 ) -> CircuitCallContext {
     CircuitCallContext {
         contract_address: dummy_contract_address(),
@@ -280,11 +280,11 @@ async fn drive_circuit(
 /// gives us an organizer value that matches what the contract's own
 /// `publicKey()` helper would compute for the given secret key.
 fn micro_dao_public_key(sk: [u8; 32]) -> [u8; 32] {
-    use midnight_base_crypto::fab::{
+    use moonproof_ledger::base_crypto::fab::{
         AlignedValue, Alignment, AlignmentAtom, Value as FabValue, ValueAtom,
     };
-    use midnight_base_crypto::hash::{persistent_commit, HashOutput as Ho};
-    use midnight_transient_crypto::fab::ValueReprAlignedValue;
+    use moonproof_ledger::base_crypto::hash::{persistent_commit, HashOutput as Ho};
+    use moonproof_ledger::transient_crypto::fab::ValueReprAlignedValue;
     let value_av = AlignedValue::new(
         FabValue(vec![ValueAtom(b"lares:udao:pk".to_vec())]),
         Alignment::singleton(AlignmentAtom::Bytes { length: 13 }),
@@ -299,28 +299,28 @@ fn micro_dao_public_key(sk: [u8; 32]) -> [u8; 32] {
 /// `organizer = disclose(pk)` at the VM level, but bypasses the
 /// constructor (which doesn't take an organizer arg).
 fn patch_organizer(
-    state: &mut midnight_onchain_runtime::state::ContractState<midnight_storage::db::InMemoryDB>,
+    state: &mut moonproof_ledger::onchain_runtime::state::ContractState<moonproof_ledger::storage::db::InMemoryDB>,
     pk: [u8; 32],
 ) {
-    use midnight_base_crypto::fab::AlignedValue;
-    use midnight_onchain_runtime::context::QueryContext;
-    use midnight_onchain_runtime::cost_model::INITIAL_COST_MODEL;
-    use midnight_onchain_runtime::ops::Op;
-    use midnight_onchain_runtime::result_mode::ResultModeGather;
-    use midnight_onchain_runtime::state::StateValue;
-    use midnight_storage::arena::Sp;
-    use midnight_storage::db::InMemoryDB;
+    use moonproof_ledger::base_crypto::fab::AlignedValue;
+    use moonproof_ledger::onchain_runtime::context::QueryContext;
+    use moonproof_ledger::onchain_runtime::cost_model::INITIAL_COST_MODEL;
+    use moonproof_ledger::onchain_runtime::ops::Op;
+    use moonproof_ledger::onchain_runtime::result_mode::ResultModeGather;
+    use moonproof_ledger::onchain_runtime::state::StateValue;
+    use moonproof_ledger::storage::arena::Sp;
+    use moonproof_ledger::storage::db::InMemoryDB;
 
     // organizer is at index 0 in the contract's ledger array. Patch
     // pattern: push key, push new-value-cell, ins n=1.
     let ops: Vec<Op<ResultModeGather, InMemoryDB>> = vec![
         Op::Push {
             storage: false,
-            value: StateValue::Cell(Sp::new(AlignedValue::from(0u8).try_into().unwrap())),
+            value: StateValue::Cell(Sp::new(AlignedValue::from(0u8))),
         },
         Op::Push {
             storage: true,
-            value: StateValue::Cell(Sp::new(AlignedValue::from(pk).try_into().unwrap())),
+            value: StateValue::Cell(Sp::new(AlignedValue::from(pk))),
         },
         Op::Ins {
             cached: false,
@@ -344,14 +344,14 @@ fn micro_dao_coin_commitment(
     color: [u8; 32],
     value: u128,
     contract_addr: ContractAddress,
-) -> midnight_coin_structure::coin::Commitment {
-    use midnight_coin_structure::coin::{Info, Nonce, ShieldedTokenType};
+) -> moonproof_ledger::coin_structure::coin::Commitment {
+    use moonproof_ledger::coin_structure::coin::{Info, Nonce, ShieldedTokenType};
     let info = Info {
         nonce: Nonce(HashOutput(nonce)),
         type_: ShieldedTokenType(HashOutput(color)),
         value,
     };
-    info.commitment(&midnight_coin_structure::transfer::Recipient::Contract(
+    info.commitment(&moonproof_ledger::coin_structure::transfer::Recipient::Contract(
         contract_addr,
     ))
 }
@@ -383,7 +383,7 @@ async fn ir_micro_dao_loads_and_lists_circuits() {
 async fn ir_micro_dao_initialize_succeeds() {
     let (_exec, init) = loaded().await;
     let mut bytes = Vec::new();
-    midnight_serialize::tagged_serialize(&init.initial_contract_state, &mut bytes).unwrap();
+    moonproof_ledger::serialize::tagged_serialize(&init.initial_contract_state, &mut bytes).unwrap();
     assert!(!bytes.is_empty());
 }
 
@@ -510,7 +510,7 @@ async fn ir_micro_dao_set_topic_then_advance_chain_succeeds() {
     // Snapshot the (patched) pre-circuit state so we can assert
     // setTopic actually moved the bytes — separately from the patch.
     let mut pre_set_topic = Vec::new();
-    midnight_serialize::tagged_serialize(&state, &mut pre_set_topic).unwrap();
+    moonproof_ledger::serialize::tagged_serialize(&state, &mut pre_set_topic).unwrap();
 
     // Step 1: setTopic — transitions setup → commit.
     let after_set_topic = exec
@@ -523,7 +523,7 @@ async fn ir_micro_dao_set_topic_then_advance_chain_succeeds() {
         .expect("setTopic step 1 succeeds (setup → commit)");
 
     let mut post_set_topic = Vec::new();
-    midnight_serialize::tagged_serialize(&after_set_topic.next_contract_state, &mut post_set_topic)
+    moonproof_ledger::serialize::tagged_serialize(&after_set_topic.next_contract_state, &mut post_set_topic)
         .unwrap();
     assert_ne!(
         pre_set_topic, post_set_topic,
@@ -545,7 +545,7 @@ async fn ir_micro_dao_set_topic_then_advance_chain_succeeds() {
         .expect("advance step 2 (commit → reveal) succeeds");
 
     let mut post_advance = Vec::new();
-    midnight_serialize::tagged_serialize(&after_advance.next_contract_state, &mut post_advance)
+    moonproof_ledger::serialize::tagged_serialize(&after_advance.next_contract_state, &mut post_advance)
         .unwrap();
     assert_ne!(
         post_set_topic, post_advance,
@@ -609,7 +609,7 @@ async fn ir_micro_dao_full_state_transition_chain_succeeds() {
 
     assert!(!after_advance_2.public_transcript.is_empty());
     let mut bytes = Vec::new();
-    midnight_serialize::tagged_serialize(&after_advance_2.next_contract_state, &mut bytes).unwrap();
+    moonproof_ledger::serialize::tagged_serialize(&after_advance_2.next_contract_state, &mut bytes).unwrap();
     assert!(bytes.len() > 100);
 }
 
@@ -631,14 +631,14 @@ async fn ir_micro_dao_cash_out_succeeds_end_to_end() {
     // Compute the commitment of the default-zero pot against
     // `Recipient::User(beneficiary_pk)` so cashOut's `sendShielded` can
     // find it.
-    use midnight_coin_structure::coin::{Info, Nonce, ShieldedTokenType};
-    use midnight_coin_structure::transfer::Recipient;
+    use moonproof_ledger::coin_structure::coin::{Info, Nonce, ShieldedTokenType};
+    use moonproof_ledger::coin_structure::transfer::Recipient;
     let pot_coin_info = Info {
         nonce: Nonce(HashOutput([0u8; 32])),
         type_: ShieldedTokenType(HashOutput([0u8; 32])),
         value: 0,
     };
-    let pot_recipient = Recipient::User(midnight_coin_structure::coin::PublicKey(HashOutput(
+    let pot_recipient = Recipient::User(moonproof_ledger::coin_structure::coin::PublicKey(HashOutput(
         beneficiary_pk,
     )));
     let pot_commitment = pot_coin_info.commitment(&pot_recipient);

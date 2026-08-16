@@ -138,6 +138,16 @@ pub struct JubjubPoint {
     pub y: [u8; 32],
 }
 
+/// Point on secp256k1. `x` and `y` are little-endian 32-byte values in
+/// the secp256k1 base field; `identity` flags the point at infinity,
+/// which has no coordinate representation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Secp256k1Point {
+    pub x: [u8; 32],
+    pub y: [u8; 32],
+    pub identity: bool,
+}
+
 /// Hash value of a Merkle tree.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct MerkleTreeDigest {
@@ -165,7 +175,7 @@ pub struct ZswapCoinPublicKey {
 }
 
 /// Contract-address wrapper (the descriptor-projection shape; distinct
-/// from [`midnight_coin_structure::contract::ContractAddress`]).
+/// from [`moonproof_ledger::coin_structure::contract::ContractAddress`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ContractAddress {
     pub bytes: [u8; 32],

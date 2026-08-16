@@ -22,8 +22,8 @@ pub mod value;
 pub use de::{from_runtime_value, FromValueError};
 pub use error::{IrError, Result};
 pub use ir::{
-    AdtOpInvocation, Argument, CircuitBody, Constructor, Expression, LedgerField, PathElement,
-    RuntimeIr, Statement, TypeDescriptor, VmInstr, VmOp, Witness,
+    AdtOpInvocation, Argument, CircuitBody, Constructor, Expression, FieldType, LedgerField,
+    PathElement, RuntimeIr, Statement, TypeDescriptor, VmInstr, VmOp, Witness,
 };
 pub use loader::{from_cbor_slice, from_path};
 pub use value::RuntimeValue;

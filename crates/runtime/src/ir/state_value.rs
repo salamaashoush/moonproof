@@ -3,15 +3,15 @@
 //! The IR's `constructor.initial-state` is a `StateValue` tree with
 //! `kind: "null" | "cell" | "array" | "map" | "merkle-tree"` leaves.
 //! This module translates that into the ledger's
-//! `midnight_onchain_runtime::state::StateValue` representation.
+//! `moonproof_ledger::onchain_runtime::state::StateValue` representation.
 //!
 //! Today this handles `null` and `array` (the registry-shape skeleton —
 //! Array of Null leaves). `cell` with literal value, `map`, and
 //! `merkle-tree` are planned next slices.
 
-use midnight_onchain_runtime::state::StateValue;
-use midnight_storage::db::InMemoryDB;
-use midnight_storage::storage::Array;
+use moonproof_ledger::onchain_runtime::state::StateValue;
+use moonproof_ledger::storage::db::InMemoryDB;
+use moonproof_ledger::storage::storage::Array;
 use moonproof_runtime_ir::ir::StateValue as IrStateValue;
 
 use super::error::{IrDriverError, Result};

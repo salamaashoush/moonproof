@@ -12,12 +12,12 @@
 
 use std::sync::Arc;
 
-use midnight_base_crypto::fab::AlignedValue;
-use midnight_base_crypto::hash::HashOutput;
-use midnight_base_crypto::signatures::SigningKey;
-use midnight_base_crypto::time::Timestamp;
-use midnight_coin_structure::contract::ContractAddress;
-use midnight_ledger::structure::INITIAL_PARAMETERS;
+use moonproof_ledger::base_crypto::fab::AlignedValue;
+use moonproof_ledger::base_crypto::hash::HashOutput;
+use moonproof_ledger::signatures::SigningKey;
+use moonproof_ledger::base_crypto::time::Timestamp;
+use moonproof_ledger::coin_structure::contract::ContractAddress;
+use moonproof_ledger::ledger::structure::INITIAL_PARAMETERS;
 use moonproof_runtime::executable::{CircuitCallContext, ConstructorContext};
 use moonproof_runtime::types::CoinPublicKey;
 use moonproof_runtime::CompactZswapLocalState;
@@ -32,7 +32,7 @@ fn synthetic_iter_ir_path() -> std::path::PathBuf {
 }
 
 fn dummy_signing_key() -> SigningKey {
-    SigningKey::from_bytes(&[0x42u8; 32]).expect("32 bytes parse")
+    moonproof_ledger::signatures::schnorr_signing_key(&[0x42u8; 32]).expect("32 bytes parse")
 }
 
 fn dummy_coin_public_key() -> CoinPublicKey {
@@ -88,7 +88,7 @@ async fn ir_executable_synthetic_iter_add_all_runs_fold_and_tuple_ref() {
     .expect("decode xs to JSON for the new Value-API");
 
     let mut before = Vec::new();
-    midnight_serialize::tagged_serialize(&init.initial_contract_state, &mut before).unwrap();
+    moonproof_ledger::serialize::tagged_serialize(&init.initial_contract_state, &mut before).unwrap();
 
     let call_ctx = CircuitCallContext {
         contract_address: dummy_contract_address(),
@@ -124,7 +124,7 @@ async fn ir_executable_synthetic_iter_add_all_runs_fold_and_tuple_ref() {
     );
 
     let mut after = Vec::new();
-    midnight_serialize::tagged_serialize(&result.next_contract_state, &mut after).unwrap();
+    moonproof_ledger::serialize::tagged_serialize(&result.next_contract_state, &mut after).unwrap();
     assert_ne!(
         before, after,
         "add_all must advance the `total` Counter on-chain"

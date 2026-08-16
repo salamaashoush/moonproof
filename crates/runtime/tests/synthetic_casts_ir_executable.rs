@@ -12,11 +12,11 @@ macro_rules! rv {
 
 use std::sync::Arc;
 
-use midnight_base_crypto::hash::HashOutput;
-use midnight_base_crypto::signatures::SigningKey;
-use midnight_base_crypto::time::Timestamp;
-use midnight_coin_structure::contract::ContractAddress;
-use midnight_ledger::structure::INITIAL_PARAMETERS;
+use moonproof_ledger::base_crypto::hash::HashOutput;
+use moonproof_ledger::signatures::SigningKey;
+use moonproof_ledger::base_crypto::time::Timestamp;
+use moonproof_ledger::coin_structure::contract::ContractAddress;
+use moonproof_ledger::ledger::structure::INITIAL_PARAMETERS;
 use moonproof_runtime::executable::{CircuitCallContext, ConstructorContext, InitializeResult};
 use moonproof_runtime::types::CoinPublicKey;
 use moonproof_runtime::CompactZswapLocalState;
@@ -31,7 +31,7 @@ fn synthetic_casts_ir_path() -> std::path::PathBuf {
 }
 
 fn dummy_signing_key() -> SigningKey {
-    SigningKey::from_bytes(&[0x42u8; 32]).expect("32 bytes parse")
+    moonproof_ledger::signatures::schnorr_signing_key(&[0x42u8; 32]).expect("32 bytes parse")
 }
 
 fn dummy_coin_public_key() -> CoinPublicKey {
@@ -43,7 +43,7 @@ fn dummy_contract_address() -> ContractAddress {
 }
 
 fn fresh_call_ctx(
-    state: midnight_onchain_runtime::state::ContractState<midnight_storage::db::InMemoryDB>,
+    state: moonproof_ledger::onchain_runtime::state::ContractState<moonproof_ledger::storage::db::InMemoryDB>,
 ) -> CircuitCallContext {
     CircuitCallContext {
         contract_address: dummy_contract_address(),
@@ -104,7 +104,7 @@ async fn ir_synthetic_casts_pack_vector_executes() {
     let (exec, init) = loaded_executable().await;
     let xs = rv!([1u8, 2u8, 3u8, 4u8, 5u8, 6u8, 7u8, 8u8]);
     let mut before = Vec::new();
-    midnight_serialize::tagged_serialize(&init.initial_contract_state, &mut before).unwrap();
+    moonproof_ledger::serialize::tagged_serialize(&init.initial_contract_state, &mut before).unwrap();
     let result = exec
         .execute_circuit(
             "pack_vector",
@@ -114,7 +114,7 @@ async fn ir_synthetic_casts_pack_vector_executes() {
         .await
         .expect("pack_vector executes");
     let mut after = Vec::new();
-    midnight_serialize::tagged_serialize(&result.next_contract_state, &mut after).unwrap();
+    moonproof_ledger::serialize::tagged_serialize(&result.next_contract_state, &mut after).unwrap();
     assert_ne!(
         before, after,
         "pack_vector must advance the on-chain `packed` field"

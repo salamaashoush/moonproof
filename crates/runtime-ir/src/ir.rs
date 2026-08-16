@@ -148,6 +148,12 @@ pub struct RuntimeIr {
     #[serde(rename = "runtime-version")]
     pub runtime_version: String,
 
+    /// Subcontract types the contract declares. A contract passed only
+    /// as a circuit argument never reaches a ledger field, so this is
+    /// the only record of its circuit signatures. Each entry is a
+    /// [`TypeDescriptor::Contract`].
+    #[serde(default)]
+    pub contracts: Vec<TypeDescriptor>,
     #[serde(default)]
     pub ledger: Vec<LedgerField>,
     #[serde(default)]
@@ -169,11 +175,56 @@ pub struct RuntimeIr {
 // Type descriptors
 // ===========================================================================
 
+/// Which field an operation works in. Spelled exactly as compactc's
+/// `extract-contract-info.ss` spells the corresponding type names, so a
+/// `field-type` string and a `type-name` string are the same vocabulary.
+///
+/// The jubjub base field is the native field, so there is no separate
+/// variant for it — upstream emits neither.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum FieldType {
+    Field,
+    JubjubScalar,
+    Secp256k1Base,
+    Secp256k1Scalar,
+}
+
+impl FieldType {
+    /// The type descriptor a value of this field is encoded as.
+    #[must_use]
+    pub fn descriptor(self) -> TypeDescriptor {
+        match self {
+            FieldType::Field => TypeDescriptor::Field,
+            FieldType::JubjubScalar => TypeDescriptor::JubjubScalar,
+            FieldType::Secp256k1Base => TypeDescriptor::Secp256k1Base,
+            FieldType::Secp256k1Scalar => TypeDescriptor::Secp256k1Scalar,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type-name")]
 pub enum TypeDescriptor {
     Boolean,
     Field,
+    /// Scalar field of the Jubjub curve. Shares `Field`'s single-atom
+    /// alignment and encoding; only the valid range differs
+    /// (`JUBJUB_SCALAR_MODULUS - 1`). compactc 0.33 promoted this from
+    /// an opaque builtin to a standard-library type.
+    JubjubScalar,
+    /// Base field of secp256k1. Two atoms — `bytes:24` holding the low
+    /// 192 bits, `bytes:8` the high 64 — with the value rotated by one
+    /// (`0` maps to the modulus-1, everything else to `v - 1`) because
+    /// that is what the ZKIR representation stores.
+    Secp256k1Base,
+    /// Scalar field of secp256k1. Same two-atom layout and rotation as
+    /// [`TypeDescriptor::Secp256k1Base`], different modulus.
+    Secp256k1Scalar,
+    /// Point on the Jubjub curve: two native field atoms, `x` then `y`.
+    JubjubPoint,
+    /// Point on secp256k1: `x` and `y` each as a `Secp256k1Base` pair,
+    /// then a native field atom holding the identity flag.
+    Secp256k1Point,
     /// Element type of an empty vector literal (`[]`). The compact
     /// fork emits `{"type-name": "Unknown"}` here, mirroring the
     /// TypeScript emitter's `format-type`. Never reaches the
@@ -606,7 +657,15 @@ pub enum Expression {
     },
     Binop {
         op: String,
+        /// Operand width for the comparisons (`<`, `<=`, `>`, `>=`).
+        #[serde(default)]
         bits: Option<u32>,
+        /// Operand type for the arithmetic ops (`+`, `-`, `*`). Since
+        /// 0.33 these carry a full type rather than a width, because a
+        /// curve field wraps at its own modulus — the type is what
+        /// selects the implementation.
+        #[serde(rename = "type", default)]
+        of_type: Option<TypeDescriptor>,
         left: Box<Expression>,
         right: Box<Expression>,
     },
@@ -676,7 +735,43 @@ pub enum Expression {
     #[serde(rename = "field->bytes")]
     FieldToBytes {
         length: u32,
+        /// Which field the operand is drawn from. Absent in schema 1,
+        /// where the only field was the native one.
+        #[serde(rename = "field-type", default)]
+        field_type: Option<FieldType>,
         value: Box<Expression>,
+    },
+    /// Widen a value into a field element. `field-type` names the target
+    /// field, `from` the operand's type.
+    #[serde(rename = "cast-to-field")]
+    CastToField {
+        #[serde(rename = "field-type")]
+        field_type: FieldType,
+        from: TypeDescriptor,
+        value: Box<Expression>,
+    },
+    /// Narrow a field element to a `Uint` bounded by `maxval`, failing
+    /// if the value does not fit.
+    #[serde(rename = "cast-from-field")]
+    CastFromField {
+        maxval: IntLit,
+        #[serde(rename = "field-type")]
+        field_type: FieldType,
+        value: Box<Expression>,
+    },
+    /// Emit a contract event (MIP-0002). `payload` evaluates to the
+    /// serialized bytes; `vm-ops` is the ledger-query sequence that
+    /// records the event, matching what the TypeScript emitter runs.
+    Emit {
+        #[serde(rename = "event-version")]
+        event_version: u32,
+        #[serde(rename = "event-tag")]
+        event_tag: u32,
+        #[serde(rename = "payload-length")]
+        payload_length: u32,
+        payload: Box<Expression>,
+        #[serde(rename = "vm-ops", default)]
+        vm_ops: Vec<VmInstr>,
     },
     #[serde(rename = "cast-from-bytes")]
     CastFromBytes {
@@ -805,7 +900,9 @@ pub struct VmInstr(pub std::collections::BTreeMap<String, crate::value::RuntimeV
 impl VmInstr {
     #[must_use]
     pub fn op(&self) -> Option<&str> {
-        self.0.get("op").and_then(crate::value::RuntimeValue::as_str)
+        self.0
+            .get("op")
+            .and_then(crate::value::RuntimeValue::as_str)
     }
 }
 

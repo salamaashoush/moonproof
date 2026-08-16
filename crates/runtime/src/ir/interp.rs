@@ -14,17 +14,17 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use midnight_base_crypto::fab::AlignedValue;
-use midnight_base_crypto::hash::HashOutput;
-use midnight_coin_structure::contract::ContractAddress;
-use midnight_onchain_runtime::context::QueryContext;
-use midnight_onchain_runtime::cost_model::INITIAL_COST_MODEL;
-use midnight_onchain_runtime::ops::Op;
-use midnight_onchain_runtime::result_mode::{GatherEvent, ResultModeGather};
-use midnight_onchain_runtime::state::ContractState;
-use midnight_storage::db::InMemoryDB;
+use moonproof_ledger::base_crypto::fab::AlignedValue;
+use moonproof_ledger::base_crypto::hash::HashOutput;
+use moonproof_ledger::coin_structure::contract::ContractAddress;
+use moonproof_ledger::onchain_runtime::context::QueryContext;
+use moonproof_ledger::onchain_runtime::cost_model::INITIAL_COST_MODEL;
+use moonproof_ledger::onchain_runtime::ops::Op;
+use moonproof_ledger::onchain_runtime::result_mode::{GatherEvent, ResultModeGather};
+use moonproof_ledger::onchain_runtime::state::ContractState;
+use moonproof_ledger::storage::db::InMemoryDB;
 use moonproof_runtime_ir::ir::{
-    AdtOpInvocation, CircuitBody, Expression, RuntimeIr, Statement, TypeDescriptor,
+    AdtOpInvocation, CircuitBody, Expression, FieldType, RuntimeIr, Statement, TypeDescriptor,
 };
 use moonproof_runtime_ir::RuntimeValue as Value;
 
@@ -53,7 +53,7 @@ pub struct InterpState<'a> {
     /// `Cell.writeCoin` and similar ops. The wallet normally injects
     /// these from the live chain state; for offline/test runs the
     /// host can pre-populate them. Empty by default.
-    pub coin_commitments: Vec<(midnight_coin_structure::coin::Commitment, u64)>,
+    pub coin_commitments: Vec<(moonproof_ledger::coin_structure::coin::Commitment, u64)>,
     /// Compact-runtime-side zswap local state — accumulates
     /// `CompactZswapOutput`s and `QualifiedInfo` inputs as the
     /// circuit invokes the `createZswapOutput` / `createZswapInput`
@@ -61,6 +61,19 @@ pub struct InterpState<'a> {
     /// it through `zswap_state_to_offer` to attach the resulting
     /// `Offer<ProofPreimage>` to the wrapped `Transaction`.
     pub next_zswap_local_state: CompactZswapLocalState,
+    /// Contract events emitted by `emit` (MIP-0002), in emission order.
+    /// The on-chain VM surfaces each as a `GatherEvent::Log`; the
+    /// indexer exposes the same values through `contractEvents`.
+    pub emitted_events: Vec<EmittedEvent>,
+}
+
+/// One `emit` occurrence: the tag and version the contract declared,
+/// plus the state value the VM logged.
+#[derive(Debug, Clone)]
+pub struct EmittedEvent {
+    pub version: u32,
+    pub tag: u32,
+    pub value: moonproof_ledger::onchain_runtime::state::StateValue<InMemoryDB>,
 }
 
 /// Walk a Statement tree, threading mutable interpreter state. Returns
@@ -355,12 +368,20 @@ pub fn eval_expression(state: &mut InterpState<'_>, expr: &Expression) -> Result
                 .ok_or_else(|| IrDriverError::TypeMismatch("or rhs not bool".into()))?;
             Ok(Value::Bool(r))
         }
-        Expression::Eq { left, right, of_type } => {
+        Expression::Eq {
+            left,
+            right,
+            of_type,
+        } => {
             let l = eval_expression(state, left)?;
             let r = eval_expression(state, right)?;
             Ok(Value::Bool(values_equal_typed(of_type.as_ref(), &l, &r)?))
         }
-        Expression::Neq { left, right, of_type } => {
+        Expression::Neq {
+            left,
+            right,
+            of_type,
+        } => {
             let l = eval_expression(state, left)?;
             let r = eval_expression(state, right)?;
             Ok(Value::Bool(!values_equal_typed(of_type.as_ref(), &l, &r)?))
@@ -402,32 +423,26 @@ pub fn eval_expression(state: &mut InterpState<'_>, expr: &Expression) -> Result
         Expression::CastFromBytes { to, length, value } => {
             eval_cast_from_bytes(state, to, *length, value)
         }
-        Expression::FieldToBytes { length, value } => {
-            // Compact's `field->bytes`: take a Field, write it
+        Expression::FieldToBytes {
+            length,
+            field_type,
+            value,
+        } => {
+            // Compact's `field->bytes`: take a field element, write it
             // little-endian as N bytes, error if it exceeds N. Mirrors
             // `compact-runtime/dist/casts.js::convertFieldToBytes`.
+            //
+            // `value_as_u256` covers every shape a field value arrives
+            // in — the canonical 32-byte LE form, a small integer, and
+            // the decimal string arithmetic promotes to past `u128`.
+            // The secp fields exceed `u128` routinely, so the width has
+            // to be 256-bit here regardless of `field_type`.
             let v = eval_expression(state, value)?;
             let n = *length as usize;
-            // Byte-honest: Field-typed values are RuntimeValue::Bytes
-            // (32-byte LE Fr repr). Numeric Field literals from
-            // arithmetic on Field operands surface as RuntimeValue::Int
-            // (small) or RuntimeValue::String(decimal) (big).
-            let bytes = if let Some(b) = v.as_bytes() {
-                b.to_vec()
-            } else if let Some(big) = v.as_u128() {
-                big.to_le_bytes().to_vec()
-            } else if let Some(s) = v.as_str() {
-                let big: u128 = s.parse().map_err(|e| {
-                    IrDriverError::TypeMismatch(format!(
-                        "field->bytes input numeric string not decimal u128: '{s}' ({e})"
-                    ))
-                })?;
-                big.to_le_bytes().to_vec()
-            } else {
-                return Err(IrDriverError::TypeMismatch(format!(
-                    "field->bytes input neither bytes nor numeric: {v}"
-                )));
-            };
+            let what = field_type.map_or("field->bytes", |_| "field->bytes operand");
+            let bytes = super::curve::value_as_u256(&v, what)?
+                .to_le_bytes()
+                .to_vec();
             // Verify the value fits in N bytes (any non-zero high bytes are an overflow).
             for (i, &byte) in bytes.iter().enumerate() {
                 if i >= n && byte != 0 {
@@ -441,6 +456,96 @@ pub fn eval_expression(state: &mut InterpState<'_>, expr: &Expression) -> Result
             let copy_len = bytes.len().min(n);
             out[..copy_len].copy_from_slice(&bytes[..copy_len]);
             Ok(Value::Bytes(out))
+        }
+        // Widen a value into a field element. The operand is already a
+        // number in range (the compiler proved it), so this is a
+        // representation change: carry it as the canonical 32-byte LE
+        // form the field encoders expect.
+        Expression::CastToField {
+            field_type, value, ..
+        } => {
+            let v = eval_expression(state, value)?;
+            let n = super::curve::value_as_u256(&v, "cast-to-field operand")?;
+            if let Some(modulus) = super::curve::modulus_of(*field_type) {
+                if n >= modulus {
+                    return Err(IrDriverError::VmOp(format!(
+                        "cast-to-field: {n} is not a member of {field_type:?}"
+                    )));
+                }
+            }
+            Ok(Value::Bytes(n.to_le_bytes().to_vec()))
+        }
+        // Narrow a field element to a `Uint` bounded by `maxval`.
+        // Mirrors print-typescript.ss, which lowers this to the same
+        // bound check `downcast-unsigned` performs.
+        Expression::CastFromField { maxval, value, .. } => {
+            let v = eval_expression(state, value)?;
+            let n = super::curve::value_as_u256(&v, "cast-from-field operand")?;
+            let max = maxval.as_u128().ok_or_else(|| {
+                IrDriverError::TypeMismatch(format!("cast-from-field maxval out of u128: {maxval}"))
+            })?;
+            if n > ethnum::U256::from(max) {
+                return Err(IrDriverError::VmOp(format!(
+                    "cast from Field or Uint value to smaller Uint value failed: \
+                     {n} is greater than {max}"
+                )));
+            }
+            let small = u128::from_le_bytes(n.to_le_bytes()[..16].try_into().map_err(|_| {
+                IrDriverError::TypeMismatch("cast-from-field result slice".to_owned())
+            })?);
+            if small <= u128::from(u64::MAX) {
+                Ok(Value::Int(i128::from(small as u64)))
+            } else {
+                Ok(Value::String(small.to_string()))
+            }
+        }
+        // Contract event emission (MIP-0002). The payload is evaluated
+        // for its effects and bound length; the recorded event itself
+        // is produced by replaying `vm_ops` against the ledger, the
+        // same path `public-ledger` operations take.
+        Expression::Emit {
+            payload,
+            payload_length,
+            vm_ops,
+            event_version,
+            event_tag,
+        } => {
+            let payload_value = eval_expression(state, payload)?;
+            let encoded = super::curve::value_as_u256(&payload_value, "emit payload")
+                .map(|n| n.to_le_bytes().to_vec())
+                .or_else(|_| {
+                    payload_value.as_bytes().map(<[u8]>::to_vec).ok_or_else(|| {
+                        IrDriverError::TypeMismatch(format!(
+                            "emit payload is neither bytes nor numeric: {payload_value}"
+                        ))
+                    })
+                })?;
+            let n = *payload_length as usize;
+            if encoded.len() < n {
+                return Err(IrDriverError::TypeMismatch(format!(
+                    "emit payload is {} bytes, declared {n}",
+                    encoded.len()
+                )));
+            }
+            let events = run_vm_ops(state, vm_ops).map_err(|e| {
+                IrDriverError::VmOp(format!(
+                    "emit (version {event_version}, tag {event_tag}) vm-ops failed: {e}"
+                ))
+            })?;
+            for ev in events {
+                if let GatherEvent::Log(item) = ev {
+                    // Ledger 9 wraps the logged state in a
+                    // `VersionedLogItem`; the facade projects out the
+                    // state value both generations agree on.
+                    state.emitted_events.push(EmittedEvent {
+                        version: *event_version,
+                        tag: *event_tag,
+                        value: moonproof_ledger::log_item_state(&item).clone(),
+                    });
+                }
+            }
+            // `emit` is a statement in Compact — its value is unit.
+            Ok(Value::Array(Vec::new()))
         }
         Expression::VectorToBytes { length, value } => {
             // Compact's `vector->bytes` packs `Vector<N, Uint<8>>`
@@ -585,11 +690,15 @@ pub fn eval_expression(state: &mut InterpState<'_>, expr: &Expression) -> Result
             Ok(v)
         }
         Expression::Binop {
-            op, left, right, ..
+            op,
+            of_type,
+            left,
+            right,
+            ..
         } => {
             let l = eval_expression(state, left)?;
             let r = eval_expression(state, right)?;
-            eval_binop(op, &l, &r)
+            eval_binop(op, of_type.as_ref(), &l, &r)
         }
         Expression::EnumRef { of_type, variant } => {
             // Variant strings are produced as JSON strings; the type
@@ -648,7 +757,7 @@ fn eval_cast_from_bytes(
             // Zero-pad to 32 bytes (Fr's LE repr length); validate.
             let mut buf = bytes;
             buf.resize(32, 0);
-            if midnight_transient_crypto::curve::Fr::from_le_bytes(&buf).is_none() {
+            if moonproof_ledger::transient_crypto::curve::Fr::from_le_bytes(&buf).is_none() {
                 return Err(IrDriverError::TypeMismatch(format!(
                     "cast-from-bytes: value 0x{} exceeds Fr modulus",
                     hex::encode(&buf)
@@ -732,7 +841,65 @@ fn values_equal_typed(
     }
 }
 
-fn eval_binop(op: &str, left: &Value, right: &Value) -> Result<Value> {
+/// Arithmetic in a field is modular, never a checked overflow —
+/// `built-ins.ts` implements `+`, `-` and `*` as `addField` / `subField`
+/// / `mulField` and their secp counterparts, each reducing by the
+/// field's modulus. Only `Uint<N>` treats overflow as a failure.
+fn eval_field_binop(field_type: FieldType, op: &str, left: &Value, right: &Value) -> Result<Value> {
+    let l = super::curve::value_as_u256(left, "field binop lhs")?;
+    let r = super::curve::value_as_u256(right, "field binop rhs")?;
+
+    match super::curve::modulus_of(field_type) {
+        // The native field reduces through `Fr` itself, so no modulus
+        // is restated here.
+        None => {
+            use moonproof_ledger::transient_crypto::curve::Fr;
+            let to_fr = |n: ethnum::U256, side: &str| -> Result<Fr> {
+                Fr::from_le_bytes(&n.to_le_bytes()).ok_or_else(|| {
+                    IrDriverError::TypeMismatch(format!("Field binop {side} out of range: {n}"))
+                })
+            };
+            let lf = to_fr(l, "lhs")?;
+            let rf = to_fr(r, "rhs")?;
+            let out = match op {
+                "+" => lf + rf,
+                "-" => lf - rf,
+                "*" => lf * rf,
+                other => {
+                    return Err(IrDriverError::unimplemented(format!(
+                        "Field binop '{other}' (expected +, - or *)"
+                    )))
+                }
+            };
+            Ok(Value::Bytes(out.as_le_bytes().to_vec()))
+        }
+        Some(modulus) => {
+            let out = super::curve::modular_binop(modulus, op, l, r)?;
+            Ok(Value::Bytes(out.to_le_bytes().to_vec()))
+        }
+    }
+}
+
+fn eval_binop(
+    op: &str,
+    of_type: Option<&TypeDescriptor>,
+    left: &Value,
+    right: &Value,
+) -> Result<Value> {
+    // Since 0.33 the arithmetic ops carry their operand type. When it
+    // names a field, the operation is modular in that field.
+    if let Some(t) = of_type {
+        let field = match t {
+            TypeDescriptor::Field => Some(FieldType::Field),
+            TypeDescriptor::JubjubScalar => Some(FieldType::JubjubScalar),
+            TypeDescriptor::Secp256k1Base => Some(FieldType::Secp256k1Base),
+            TypeDescriptor::Secp256k1Scalar => Some(FieldType::Secp256k1Scalar),
+            _ => None,
+        };
+        if let Some(field) = field {
+            return eval_field_binop(field, op, left, right);
+        }
+    }
     let l = super::descriptor::json_as_u128(left).map_err(|e| {
         IrDriverError::TypeMismatch(format!("binop '{op}' lhs not u128: {left} ({e})"))
     })?;
@@ -1298,6 +1465,7 @@ fn eval_circuit_call(
         private_transcript_outputs,
         popeq_read_results,
         next_zswap_local_state,
+        emitted_events,
         result,
     ) = {
         let mut callee_state = InterpState {
@@ -1310,6 +1478,10 @@ fn eval_circuit_call(
             public_transcript: std::mem::take(&mut caller.public_transcript),
             private_transcript_outputs: std::mem::take(&mut caller.private_transcript_outputs),
             popeq_read_results: std::mem::take(&mut caller.popeq_read_results),
+            // Take the caller's events so the callee appends to the
+            // same list: upstream's event list is execution-wide and
+            // ordered by emission, not grouped per contract.
+            emitted_events: std::mem::take(&mut caller.emitted_events),
             witnesses: caller.witnesses.clone(),
             coin_commitments: caller.coin_commitments.clone(),
             next_zswap_local_state: {
@@ -1328,6 +1500,7 @@ fn eval_circuit_call(
             callee_state.private_transcript_outputs,
             callee_state.popeq_read_results,
             callee_state.next_zswap_local_state,
+            callee_state.emitted_events,
             result,
         )
     };
@@ -1337,6 +1510,7 @@ fn eval_circuit_call(
     caller.private_transcript_outputs = private_transcript_outputs;
     caller.popeq_read_results = popeq_read_results;
     caller.next_zswap_local_state = next_zswap_local_state;
+    caller.emitted_events = emitted_events;
     Ok(result)
 }
 
@@ -1368,9 +1542,9 @@ fn eval_native_circuit(
             let av = encode_literal(&arg_defs[0].arg_type, &arg_values[0])?;
             // Replicate the WASM impl: feed `binary_repr` of the
             // (value, alignment) pair into a SHA-256 sink.
-            use midnight_base_crypto::hash::PersistentHashWriter;
-            use midnight_base_crypto::repr::BinaryHashRepr;
-            use midnight_transient_crypto::fab::ValueReprAlignedValue;
+            use moonproof_ledger::base_crypto::hash::PersistentHashWriter;
+            use moonproof_ledger::base_crypto::repr::BinaryHashRepr;
+            use moonproof_ledger::transient_crypto::fab::ValueReprAlignedValue;
             let mut hasher = PersistentHashWriter::default();
             ValueReprAlignedValue(av).binary_repr(&mut hasher);
             let HashOutput(bytes) = hasher.finalize();
@@ -1388,10 +1562,10 @@ fn eval_native_circuit(
                 });
             }
             let av = encode_literal(&arg_defs[0].arg_type, &arg_values[0])?;
-            use midnight_transient_crypto::fab::ValueReprAlignedValue;
-            use midnight_transient_crypto::repr::FieldRepr;
+            use moonproof_ledger::transient_crypto::fab::ValueReprAlignedValue;
+            use moonproof_ledger::transient_crypto::repr::FieldRepr;
             let repr = ValueReprAlignedValue(av).field_vec();
-            let fr = midnight_transient_crypto::hash::transient_hash(&repr);
+            let fr = moonproof_ledger::transient_crypto::hash::transient_hash(&repr);
             Ok(Value::Bytes(fr.as_le_bytes().clone()))
         }
         // `transientCommit(value, opening) -> Field` — commits to a
@@ -1414,15 +1588,16 @@ fn eval_native_circuit(
             })?;
             let mut opening_buf = opening_atom.0.clone();
             opening_buf.resize(32, 0);
-            let opening_fr = midnight_transient_crypto::curve::Fr::from_le_bytes(&opening_buf)
-                .ok_or_else(|| {
-                    IrDriverError::TypeMismatch("transientCommit opening not a valid Fr".into())
-                })?;
-            use midnight_transient_crypto::fab::ValueReprAlignedValue;
-            use midnight_transient_crypto::repr::FieldRepr;
+            let opening_fr =
+                moonproof_ledger::transient_crypto::curve::Fr::from_le_bytes(&opening_buf)
+                    .ok_or_else(|| {
+                        IrDriverError::TypeMismatch("transientCommit opening not a valid Fr".into())
+                    })?;
+            use moonproof_ledger::transient_crypto::fab::ValueReprAlignedValue;
+            use moonproof_ledger::transient_crypto::repr::FieldRepr;
             let mut preimage = vec![opening_fr];
             ValueReprAlignedValue(value_av).field_repr(&mut preimage);
-            let fr = midnight_transient_crypto::hash::transient_hash(&preimage);
+            let fr = moonproof_ledger::transient_crypto::hash::transient_hash(&preimage);
             Ok(Value::Bytes(fr.as_le_bytes().clone()))
         }
         // `degradeToTransient(persistent) -> Field` — extracts the
@@ -1445,7 +1620,8 @@ fn eval_native_circuit(
             buf.resize(32, 0);
             let mut arr = [0u8; 32];
             arr.copy_from_slice(&buf);
-            let fr = midnight_transient_crypto::hash::degrade_to_transient(HashOutput(arr));
+            let fr =
+                moonproof_ledger::transient_crypto::hash::degrade_to_transient(HashOutput(arr));
             Ok(Value::Bytes(fr.as_le_bytes().clone()))
         }
         // `upgradeFromTransient(transient) -> Bytes<32>` — converts a
@@ -1465,11 +1641,12 @@ fn eval_native_circuit(
                     arg_values[0]
                 ))
             })?;
-            let fr =
-                midnight_transient_crypto::curve::Fr::from_le_bytes(bytes).ok_or_else(|| {
+            let fr = moonproof_ledger::transient_crypto::curve::Fr::from_le_bytes(bytes)
+                .ok_or_else(|| {
                     IrDriverError::TypeMismatch("upgradeFromTransient: input not a valid Fr".into())
                 })?;
-            let HashOutput(out) = midnight_transient_crypto::hash::upgrade_from_transient(fr);
+            let HashOutput(out) =
+                moonproof_ledger::transient_crypto::hash::upgrade_from_transient(fr);
             Ok(Value::Bytes(out.to_vec()))
         }
         // `persistentCommit(value, opening) -> Bytes<32>` mirrors the
@@ -1509,8 +1686,8 @@ fn eval_native_circuit(
             }
             let mut opening_arr = [0u8; 32];
             opening_arr[..opening_bytes.len()].copy_from_slice(&opening_bytes);
-            use midnight_base_crypto::hash::persistent_commit;
-            use midnight_transient_crypto::fab::ValueReprAlignedValue;
+            use moonproof_ledger::base_crypto::hash::persistent_commit;
+            use moonproof_ledger::transient_crypto::fab::ValueReprAlignedValue;
             let HashOutput(bytes) =
                 persistent_commit(&ValueReprAlignedValue(value_av), HashOutput(opening_arr));
             Ok(Value::Bytes(bytes.to_vec()))
@@ -1532,18 +1709,18 @@ fn eval_native_circuit(
             }
             let coin_av = encode_literal(&arg_defs[0].arg_type, &arg_values[0])?;
             let recipient_av = encode_literal(&arg_defs[1].arg_type, &arg_values[1])?;
-            let coin: midnight_coin_structure::coin::Info =
-                midnight_coin_structure::coin::Info::try_from(&**AsRef::<
-                    midnight_base_crypto::fab::Value,
+            let coin: moonproof_ledger::coin_structure::coin::Info =
+                moonproof_ledger::coin_structure::coin::Info::try_from(&**AsRef::<
+                    moonproof_ledger::base_crypto::fab::Value,
                 >::as_ref(
                     &coin_av
                 ))
                 .map_err(|e| {
                     IrDriverError::TypeMismatch(format!("coinCommitment coin → CoinInfo: {e:?}"))
                 })?;
-            let recipient: midnight_coin_structure::transfer::Recipient =
-                midnight_coin_structure::transfer::Recipient::try_from(&**AsRef::<
-                    midnight_base_crypto::fab::Value,
+            let recipient: moonproof_ledger::coin_structure::transfer::Recipient =
+                moonproof_ledger::coin_structure::transfer::Recipient::try_from(&**AsRef::<
+                    moonproof_ledger::base_crypto::fab::Value,
                 >::as_ref(
                     &recipient_av
                 ))
@@ -1586,8 +1763,9 @@ fn eval_native_circuit(
             addr_buf.resize(32, 0);
             let mut addr_arr = [0u8; 32];
             addr_arr.copy_from_slice(&addr_buf);
-            let addr = midnight_coin_structure::contract::ContractAddress(HashOutput(addr_arr));
-            let midnight_coin_structure::coin::ShieldedTokenType(HashOutput(bytes)) =
+            let addr =
+                moonproof_ledger::coin_structure::contract::ContractAddress(HashOutput(addr_arr));
+            let moonproof_ledger::coin_structure::coin::ShieldedTokenType(HashOutput(bytes)) =
                 addr.custom_shielded_token_type(HashOutput(domain_arr));
             Ok(Value::Bytes(bytes.to_vec()))
         }
@@ -1607,7 +1785,9 @@ fn eval_native_circuit(
                 });
             }
             let p = decode_jubjub_point(&arg_values[0])?;
-            let x = p.x().unwrap_or_else(|| midnight_transient_crypto::curve::Fr::from(0u64));
+            let x = p
+                .x()
+                .unwrap_or_else(|| moonproof_ledger::transient_crypto::curve::Fr::from(0u64));
             Ok(encode_fr_value(&x))
         }
         "jubjubPointY" => {
@@ -1619,7 +1799,9 @@ fn eval_native_circuit(
                 });
             }
             let p = decode_jubjub_point(&arg_values[0])?;
-            let y = p.y().unwrap_or_else(|| midnight_transient_crypto::curve::Fr::from(0u64));
+            let y = p
+                .y()
+                .unwrap_or_else(|| moonproof_ledger::transient_crypto::curve::Fr::from(0u64));
             Ok(encode_fr_value(&y))
         }
         "constructJubjubPoint" => {
@@ -1632,7 +1814,7 @@ fn eval_native_circuit(
             }
             let x = decode_fr_value("constructJubjubPoint.x", &arg_values[0])?;
             let y = decode_fr_value("constructJubjubPoint.y", &arg_values[1])?;
-            let p = midnight_transient_crypto::curve::EmbeddedGroupAffine::new(x, y)
+            let p = moonproof_ledger::transient_crypto::curve::EmbeddedGroupAffine::new(x, y)
                 .ok_or_else(|| {
                     IrDriverError::TypeMismatch(
                         "constructJubjubPoint: (x, y) is not on the embedded curve".into(),
@@ -1675,7 +1857,7 @@ fn eval_native_circuit(
                 });
             }
             let s = decode_fr_value("ecMulGenerator.scalar", &arg_values[0])?;
-            let g = midnight_transient_crypto::curve::EmbeddedGroupAffine::generator();
+            let g = moonproof_ledger::transient_crypto::curve::EmbeddedGroupAffine::generator();
             Ok(encode_jubjub_point(&(g * s)))
         }
         "hashToCurve" => {
@@ -1687,8 +1869,9 @@ fn eval_native_circuit(
                 });
             }
             let av = encode_literal(&arg_defs[0].arg_type, &arg_values[0])?;
-            use midnight_transient_crypto::fab::ValueReprAlignedValue;
-            let p = midnight_transient_crypto::hash::hash_to_curve(&ValueReprAlignedValue(av));
+            use moonproof_ledger::transient_crypto::fab::ValueReprAlignedValue;
+            let p =
+                moonproof_ledger::transient_crypto::hash::hash_to_curve(&ValueReprAlignedValue(av));
             Ok(encode_jubjub_point(&p))
         }
         "jubjubScalarFromNative" => {
@@ -1705,7 +1888,7 @@ fn eval_native_circuit(
                 });
             }
             let fr = decode_fr_value("jubjubScalarFromNative.x", &arg_values[0])?;
-            let efr = midnight_transient_crypto::curve::EmbeddedFr::from_le_bytes_wide(
+            let efr = moonproof_ledger::transient_crypto::curve::EmbeddedFr::from_le_bytes_wide(
                 &fr.as_le_bytes(),
             )
             .ok_or_else(|| {
@@ -1713,12 +1896,13 @@ fn eval_native_circuit(
                     "jubjubScalarFromNative: input did not reduce to embedded scalar".into(),
                 )
             })?;
-            let reduced = midnight_transient_crypto::curve::Fr::from_le_bytes(&efr.as_le_bytes())
-                .ok_or_else(|| {
-                    IrDriverError::TypeMismatch(
-                        "jubjubScalarFromNative: reduced scalar does not fit in Fr".into(),
-                    )
-                })?;
+            let reduced =
+                moonproof_ledger::transient_crypto::curve::Fr::from_le_bytes(&efr.as_le_bytes())
+                    .ok_or_else(|| {
+                        IrDriverError::TypeMismatch(
+                            "jubjubScalarFromNative: reduced scalar does not fit in Fr".into(),
+                        )
+                    })?;
             Ok(encode_fr_value(&reduced))
         }
         other => Err(IrDriverError::unimplemented(format!(
@@ -1733,25 +1917,24 @@ fn eval_native_circuit(
 fn decode_fr_value(
     context: &str,
     value: &Value,
-) -> Result<midnight_transient_crypto::curve::Fr> {
+) -> Result<moonproof_ledger::transient_crypto::curve::Fr> {
     if let Some(b) = value.as_bytes() {
         let mut buf = b.to_vec();
         if buf.len() < 32 {
             buf.resize(32, 0);
         }
-        midnight_transient_crypto::curve::Fr::from_le_bytes(&buf).ok_or_else(|| {
-            IrDriverError::TypeMismatch(format!(
-                "{context}: {} bytes does not fit in Fr",
-                b.len()
-            ))
+        moonproof_ledger::transient_crypto::curve::Fr::from_le_bytes(&buf).ok_or_else(|| {
+            IrDriverError::TypeMismatch(format!("{context}: {} bytes does not fit in Fr", b.len()))
         })
     } else if let Some(n) = value.as_u128() {
-        Ok(midnight_transient_crypto::curve::Fr::from(n))
+        Ok(moonproof_ledger::transient_crypto::curve::Fr::from(n))
     } else if let Some(s) = value.as_str() {
         let n: u128 = s.parse().map_err(|e| {
-            IrDriverError::TypeMismatch(format!("{context}: decimal-string parse failed: '{s}' ({e})"))
+            IrDriverError::TypeMismatch(format!(
+                "{context}: decimal-string parse failed: '{s}' ({e})"
+            ))
         })?;
-        Ok(midnight_transient_crypto::curve::Fr::from(n))
+        Ok(moonproof_ledger::transient_crypto::curve::Fr::from(n))
     } else {
         Err(IrDriverError::TypeMismatch(format!(
             "{context}: expected Field (bytes / int / decimal-string), got {value}"
@@ -1760,7 +1943,7 @@ fn decode_fr_value(
 }
 
 /// Encode a base-field `Fr` into a `RuntimeValue::Bytes` (32-byte LE).
-fn encode_fr_value(fr: &midnight_transient_crypto::curve::Fr) -> Value {
+fn encode_fr_value(fr: &moonproof_ledger::transient_crypto::curve::Fr) -> Value {
     Value::Bytes(fr.as_le_bytes())
 }
 
@@ -1768,36 +1951,36 @@ fn encode_fr_value(fr: &midnight_transient_crypto::curve::Fr) -> Value {
 /// Mirrors the layout produced by `CompactTypeJubjubPoint.fromValue` upstream.
 fn decode_jubjub_point(
     value: &Value,
-) -> Result<midnight_transient_crypto::curve::EmbeddedGroupAffine> {
+) -> Result<moonproof_ledger::transient_crypto::curve::EmbeddedGroupAffine> {
     let obj = value.as_object().ok_or_else(|| {
         IrDriverError::TypeMismatch(format!(
             "expected object {{ x, y }} for JubjubPoint, got {value}"
         ))
     })?;
-    let x = obj.get("x").ok_or_else(|| {
-        IrDriverError::TypeMismatch("JubjubPoint missing field 'x'".into())
-    })?;
-    let y = obj.get("y").ok_or_else(|| {
-        IrDriverError::TypeMismatch("JubjubPoint missing field 'y'".into())
-    })?;
+    let x = obj
+        .get("x")
+        .ok_or_else(|| IrDriverError::TypeMismatch("JubjubPoint missing field 'x'".into()))?;
+    let y = obj
+        .get("y")
+        .ok_or_else(|| IrDriverError::TypeMismatch("JubjubPoint missing field 'y'".into()))?;
     let x_fr = decode_fr_value("JubjubPoint.x", x)?;
     let y_fr = decode_fr_value("JubjubPoint.y", y)?;
     // Identity is represented as `(0, 0)` in the alignment-level encoding (see
     // `transient-crypto/src/fab.rs::TryFrom<&ValueSlice> for EmbeddedGroupAffine`).
-    let zero = midnight_transient_crypto::curve::Fr::from(0u64);
+    let zero = moonproof_ledger::transient_crypto::curve::Fr::from(0u64);
     if x_fr == zero && y_fr == zero {
-        return Ok(midnight_transient_crypto::curve::EmbeddedGroupAffine::identity());
+        return Ok(moonproof_ledger::transient_crypto::curve::EmbeddedGroupAffine::identity());
     }
-    midnight_transient_crypto::curve::EmbeddedGroupAffine::new(x_fr, y_fr).ok_or_else(|| {
-        IrDriverError::TypeMismatch(
-            "JubjubPoint: (x, y) is not on the embedded curve".into(),
-        )
-    })
+    moonproof_ledger::transient_crypto::curve::EmbeddedGroupAffine::new(x_fr, y_fr).ok_or_else(
+        || IrDriverError::TypeMismatch("JubjubPoint: (x, y) is not on the embedded curve".into()),
+    )
 }
 
 /// Encode an `EmbeddedGroupAffine` back into `Object { x: Bytes, y: Bytes }`.
-fn encode_jubjub_point(p: &midnight_transient_crypto::curve::EmbeddedGroupAffine) -> Value {
-    let zero = midnight_transient_crypto::curve::Fr::from(0u64);
+fn encode_jubjub_point(
+    p: &moonproof_ledger::transient_crypto::curve::EmbeddedGroupAffine,
+) -> Value {
+    let zero = moonproof_ledger::transient_crypto::curve::Fr::from(0u64);
     let x = p.x().unwrap_or(zero);
     let y = p.y().unwrap_or(zero);
     let mut obj = std::collections::BTreeMap::new();
@@ -1827,9 +2010,11 @@ fn bridge_zswap_kernel_witness(
     arg_defs: &[moonproof_runtime_ir::ir::Argument],
     arg_values: &[Value],
 ) -> Result<()> {
-    use midnight_base_crypto::fab::Value as FabValue;
-    use midnight_coin_structure::coin::{Info as CoinInfo, QualifiedInfo as QualifiedCoinInfo};
-    use midnight_coin_structure::transfer::Recipient;
+    use moonproof_ledger::base_crypto::fab::Value as FabValue;
+    use moonproof_ledger::coin_structure::coin::{
+        Info as CoinInfo, QualifiedInfo as QualifiedCoinInfo,
+    };
+    use moonproof_ledger::coin_structure::transfer::Recipient;
     match function {
         "createZswapOutput" => {
             if arg_values.len() != 2 || arg_defs.len() != 2 {
@@ -1893,6 +2078,31 @@ fn bridge_zswap_kernel_witness(
 /// Cell.write) return `Value::Null`. The decoder picks between these
 /// modes by inspecting the `result-type` descriptor — an empty Tuple
 /// means no return value.
+/// Decode and run a bare vm-op sequence against the contract state,
+/// returning the events it gathered. Used by `emit`, whose ops are a
+/// `queryLedgerState` sequence with no ADT context and no popeq reads.
+fn run_vm_ops(
+    state: &mut InterpState<'_>,
+    vm_ops: &[moonproof_runtime_ir::ir::VmInstr],
+) -> Result<Vec<GatherEvent<InMemoryDB>>> {
+    let scope = EvalScope {
+        ir: state.ir,
+        locals: &state.locals,
+        args: &state.args,
+    };
+    let ops: Vec<Op<ResultModeGather, InMemoryDB>> = vm_ops
+        .iter()
+        .map(|i| decode_op(i, &scope))
+        .collect::<Result<Vec<_>>>()?;
+    let qctx = QueryContext::new(state.contract_state.data.clone(), state.contract_address);
+    let result = qctx
+        .query::<ResultModeGather>(&ops, None, &INITIAL_COST_MODEL)
+        .map_err(|e| IrDriverError::VmOp(format!("vm-op exec: {e:?}")))?;
+    state.contract_state.data = result.context.state;
+    state.public_transcript.extend(ops);
+    Ok(result.events)
+}
+
 fn execute_adt_op(state: &mut InterpState<'_>, invocation: &AdtOpInvocation) -> Result<Value> {
     let scope = EvalScope {
         ir: state.ir,
@@ -1956,15 +2166,12 @@ fn execute_adt_op(state: &mut InterpState<'_>, invocation: &AdtOpInvocation) -> 
     }
     // Clone only the return read; move the remainder into the
     // transcript (the previous code cloned the entire `reads` vec).
-    let av = reads
-        .last()
-        .cloned()
-        .ok_or_else(|| {
-            IrDriverError::VmOp(format!(
-                "{}.{} declared a non-unit return-type {:?} but produced no popeq read",
-                invocation.adt, invocation.operation, invocation.result_type
-            ))
-        })?;
+    let av = reads.last().cloned().ok_or_else(|| {
+        IrDriverError::VmOp(format!(
+            "{}.{} declared a non-unit return-type {:?} but produced no popeq read",
+            invocation.adt, invocation.operation, invocation.result_type
+        ))
+    })?;
     state.popeq_read_results.append(&mut reads);
     decode_aligned_value_full(&invocation.result_type, &av)
 }

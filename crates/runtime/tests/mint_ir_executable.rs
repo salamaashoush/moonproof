@@ -15,11 +15,11 @@ use std::sync::Arc;
 
 use moonproof_runtime_ir::RuntimeValue as Value;
 
-use midnight_base_crypto::hash::HashOutput;
-use midnight_base_crypto::signatures::SigningKey;
-use midnight_base_crypto::time::Timestamp;
-use midnight_coin_structure::contract::ContractAddress;
-use midnight_ledger::structure::INITIAL_PARAMETERS;
+use moonproof_ledger::base_crypto::hash::HashOutput;
+use moonproof_ledger::signatures::SigningKey;
+use moonproof_ledger::base_crypto::time::Timestamp;
+use moonproof_ledger::coin_structure::contract::ContractAddress;
+use moonproof_ledger::ledger::structure::INITIAL_PARAMETERS;
 use moonproof_runtime::executable::{CircuitCallContext, ConstructorContext};
 use moonproof_runtime::types::CoinPublicKey;
 use moonproof_runtime::CompactZswapLocalState;
@@ -56,7 +56,7 @@ fn mint_ir_path() -> std::path::PathBuf {
 }
 
 fn dummy_signing_key() -> SigningKey {
-    SigningKey::from_bytes(&[0x42u8; 32]).expect("32 bytes parse")
+    moonproof_ledger::signatures::schnorr_signing_key(&[0x42u8; 32]).expect("32 bytes parse")
 }
 
 fn dummy_coin_public_key() -> CoinPublicKey {
@@ -102,7 +102,7 @@ async fn ir_executable_mint_initialize_registers_mint_operation() {
         .initialize(ctx, moonproof_runtime_ir::RuntimeValue::Null)
         .await
         .expect("mint initialize succeeds");
-    let entry: midnight_onchain_runtime::state::EntryPointBuf = b"mint".as_ref().into();
+    let entry: moonproof_ledger::onchain_runtime::state::EntryPointBuf = b"mint".as_ref().into();
     assert!(
         init.initial_contract_state.operations.get(&entry).is_some(),
         "mint operation must be registered post-initialize"
@@ -209,13 +209,13 @@ async fn ir_executable_mint_bridges_create_zswap_output_into_local_state() {
         "coin_info.value must round-trip through the witness bridge"
     );
     match &entry.recipient {
-        midnight_coin_structure::transfer::Recipient::User(pk) => {
+        moonproof_ledger::coin_structure::transfer::Recipient::User(pk) => {
             assert_eq!(
                 pk.0 .0, recipient_pk.0,
                 "recipient ZswapCoinPublicKey must round-trip"
             );
         }
-        midnight_coin_structure::transfer::Recipient::Contract(_) => {
+        moonproof_ledger::coin_structure::transfer::Recipient::Contract(_) => {
             panic!("expected User recipient; got Contract");
         }
     }

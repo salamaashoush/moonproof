@@ -15,15 +15,15 @@
 //! `PrivateState` parameter and no per-contract typed `ConstructorArgs`
 //! parameter; the IR's own descriptors are the typing.
 
-use midnight_base_crypto::fab::AlignedValue;
-use midnight_base_crypto::signatures::SigningKey;
-use midnight_base_crypto::time::Timestamp;
-use midnight_coin_structure::contract::ContractAddress;
-use midnight_ledger::structure::LedgerParameters;
-use midnight_onchain_runtime::ops::Op;
-use midnight_onchain_runtime::result_mode::ResultModeGather;
-use midnight_onchain_runtime::state::ContractState;
-use midnight_storage::db::InMemoryDB;
+use moonproof_ledger::base_crypto::fab::AlignedValue;
+use moonproof_ledger::signatures::SigningKey;
+use moonproof_ledger::base_crypto::time::Timestamp;
+use moonproof_ledger::coin_structure::contract::ContractAddress;
+use moonproof_ledger::ledger::structure::LedgerParameters;
+use moonproof_ledger::onchain_runtime::ops::Op;
+use moonproof_ledger::onchain_runtime::result_mode::ResultModeGather;
+use moonproof_ledger::onchain_runtime::state::ContractState;
+use moonproof_ledger::storage::db::InMemoryDB;
 use moonproof_runtime_ir::RuntimeValue as Value;
 
 use crate::types::CoinPublicKey;
@@ -45,6 +45,11 @@ pub struct ExecuteCircuitResult {
     /// [`crate::utils::zswap_utils::zswap_state_to_offer`] when the
     /// call-tx pipeline wraps the prototype in a `Transaction`.
     pub next_zswap_local_state: CompactZswapLocalState,
+    /// Contract events the circuit emitted (MIP-0002), in emission
+    /// order across the whole execution — a cross-contract callee's
+    /// events appear inline with the caller's, matching midnight-js's
+    /// execution-wide `CallResultPublic.events`.
+    pub emitted_events: Vec<crate::ir::interp::EmittedEvent>,
     /// Field-element representation of the circuit arguments.
     pub input: AlignedValue,
     /// Field-element representation of the circuit output.

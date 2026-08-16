@@ -10,11 +10,11 @@ use std::sync::Arc;
 
 use moonproof_runtime_ir::RuntimeValue as Value;
 
-use midnight_base_crypto::hash::HashOutput;
-use midnight_base_crypto::signatures::SigningKey;
-use midnight_base_crypto::time::Timestamp;
-use midnight_coin_structure::contract::ContractAddress;
-use midnight_ledger::structure::INITIAL_PARAMETERS;
+use moonproof_ledger::base_crypto::hash::HashOutput;
+use moonproof_ledger::signatures::SigningKey;
+use moonproof_ledger::base_crypto::time::Timestamp;
+use moonproof_ledger::coin_structure::contract::ContractAddress;
+use moonproof_ledger::ledger::structure::INITIAL_PARAMETERS;
 use moonproof_runtime::executable::{CircuitCallContext, ConstructorContext, InitializeResult};
 use moonproof_runtime::types::CoinPublicKey;
 use moonproof_runtime::CompactZswapLocalState;
@@ -29,7 +29,7 @@ fn synthetic_slice_ir_path() -> std::path::PathBuf {
 }
 
 fn dummy_signing_key() -> SigningKey {
-    SigningKey::from_bytes(&[0x42u8; 32]).expect("32 bytes parse")
+    moonproof_ledger::signatures::schnorr_signing_key(&[0x42u8; 32]).expect("32 bytes parse")
 }
 
 fn dummy_coin_public_key() -> CoinPublicKey {
@@ -55,7 +55,7 @@ async fn loaded() -> (IrExecutable<NoWitnesses>, InitializeResult) {
 }
 
 fn fresh_call_ctx(
-    state: midnight_onchain_runtime::state::ContractState<midnight_storage::db::InMemoryDB>,
+    state: moonproof_ledger::onchain_runtime::state::ContractState<moonproof_ledger::storage::db::InMemoryDB>,
 ) -> CircuitCallContext {
     CircuitCallContext {
         contract_address: ContractAddress(HashOutput([0x77u8; 32])),
@@ -93,7 +93,7 @@ async fn ir_synthetic_slice_vector_executes() {
         Value::Int(0x50),
     ]);
     let mut before = Vec::new();
-    midnight_serialize::tagged_serialize(&init.initial_contract_state, &mut before).unwrap();
+    moonproof_ledger::serialize::tagged_serialize(&init.initial_contract_state, &mut before).unwrap();
     let result = exec
         .execute_circuit(
             "slice_vector",
@@ -103,7 +103,7 @@ async fn ir_synthetic_slice_vector_executes() {
         .await
         .expect("slice_vector executes");
     let mut after = Vec::new();
-    midnight_serialize::tagged_serialize(&result.next_contract_state, &mut after).unwrap();
+    moonproof_ledger::serialize::tagged_serialize(&result.next_contract_state, &mut after).unwrap();
     assert_ne!(before, after);
     assert!(after.len() >= before.len() / 2);
 }

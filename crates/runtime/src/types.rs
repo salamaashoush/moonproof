@@ -9,8 +9,8 @@
 use serde::{Deserialize, Serialize};
 
 // Re-exported so generated codegen output can `use ::moonproof_runtime::types::ContractAddress`
-// without pulling in `midnight_coin_structure` as a direct dep.
-pub use midnight_coin_structure::contract::ContractAddress;
+// without pulling in `moonproof_ledger::coin_structure` as a direct dep.
+pub use moonproof_ledger::coin_structure::contract::ContractAddress;
 
 // =====================================================================
 // Primitive / newtype wrappers

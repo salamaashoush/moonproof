@@ -10,12 +10,12 @@
 
 use std::sync::Arc;
 
-use midnight_base_crypto::fab::AlignedValue;
-use midnight_base_crypto::hash::HashOutput;
-use midnight_base_crypto::signatures::SigningKey;
-use midnight_base_crypto::time::Timestamp;
-use midnight_coin_structure::contract::ContractAddress;
-use midnight_ledger::structure::INITIAL_PARAMETERS;
+use moonproof_ledger::base_crypto::fab::AlignedValue;
+use moonproof_ledger::base_crypto::hash::HashOutput;
+use moonproof_ledger::signatures::SigningKey;
+use moonproof_ledger::base_crypto::time::Timestamp;
+use moonproof_ledger::coin_structure::contract::ContractAddress;
+use moonproof_ledger::ledger::structure::INITIAL_PARAMETERS;
 use moonproof_runtime::executable::{CircuitCallContext, ConstructorContext, InitializeResult};
 use moonproof_runtime::types::CoinPublicKey;
 use moonproof_runtime::CompactZswapLocalState;
@@ -38,7 +38,7 @@ impl Witnesses for GenericWitnesses {
             // createZswapOutput / createZswapInput — host hooks; void.
             "createZswapOutput" | "createZswapInput" => moonproof_runtime_ir::RuntimeValue::Array(Vec::new()),
             other if other.starts_with("local") || other.starts_with("get") => {
-                moonproof_runtime_ir::RuntimeValue::Int(0 as i128)
+                moonproof_runtime_ir::RuntimeValue::Int(0_i128)
             }
             "secretKey" => moonproof_runtime_ir::RuntimeValue::Bytes(vec![0u8; 32]),
             _ => moonproof_runtime_ir::RuntimeValue::Bytes(vec![0u8; 32]),
@@ -59,7 +59,7 @@ fn fixture_path(name: &str) -> std::path::PathBuf {
 }
 
 fn dummy_signing_key() -> SigningKey {
-    SigningKey::from_bytes(&[0x42u8; 32]).expect("32 bytes parse")
+    moonproof_ledger::signatures::schnorr_signing_key(&[0x42u8; 32]).expect("32 bytes parse")
 }
 
 fn dummy_coin_public_key() -> CoinPublicKey {
@@ -190,16 +190,16 @@ async fn ir_composable_burn_advances_state() {
 /// just the prefix up to the assert.
 #[tokio::test]
 async fn ir_composable_inner_set_advances_state_with_matching_authority() {
-    use midnight_base_crypto::fab::{Alignment, AlignmentAtom, Value as FabValue, ValueAtom};
-    use midnight_base_crypto::hash::{persistent_commit, HashOutput};
-    use midnight_onchain_runtime::context::QueryContext;
-    use midnight_onchain_runtime::cost_model::INITIAL_COST_MODEL;
-    use midnight_onchain_runtime::ops::Op;
-    use midnight_onchain_runtime::result_mode::ResultModeGather;
-    use midnight_onchain_runtime::state::StateValue;
-    use midnight_storage::arena::Sp;
-    use midnight_storage::db::InMemoryDB;
-    use midnight_transient_crypto::fab::ValueReprAlignedValue;
+    use moonproof_ledger::base_crypto::fab::{Alignment, AlignmentAtom, Value as FabValue, ValueAtom};
+    use moonproof_ledger::base_crypto::hash::{persistent_commit, HashOutput};
+    use moonproof_ledger::onchain_runtime::context::QueryContext;
+    use moonproof_ledger::onchain_runtime::cost_model::INITIAL_COST_MODEL;
+    use moonproof_ledger::onchain_runtime::ops::Op;
+    use moonproof_ledger::onchain_runtime::result_mode::ResultModeGather;
+    use moonproof_ledger::onchain_runtime::state::StateValue;
+    use moonproof_ledger::storage::arena::Sp;
+    use moonproof_ledger::storage::db::InMemoryDB;
+    use moonproof_ledger::transient_crypto::fab::ValueReprAlignedValue;
 
     // Bytes<9> needs `AlignmentAtom::Bytes { length: 9 }` — NOT
     // `AlignmentAtom::Compress` (what `AlignedValue::from(Vec<u8>)`
@@ -224,12 +224,12 @@ async fn ir_composable_inner_set_advances_state_with_matching_authority() {
     let patch_ops: Vec<Op<ResultModeGather, InMemoryDB>> = vec![
         Op::Push {
             storage: false,
-            value: StateValue::Cell(Sp::new(AlignedValue::from(0u8).try_into().unwrap())),
+            value: StateValue::Cell(Sp::new(AlignedValue::from(0u8))),
         },
         Op::Push {
             storage: true,
             value: StateValue::Cell(Sp::new(
-                AlignedValue::from(expected_authority).try_into().unwrap(),
+                AlignedValue::from(expected_authority),
             )),
         },
         Op::Ins {
@@ -247,7 +247,7 @@ async fn ir_composable_inner_set_advances_state_with_matching_authority() {
     init.initial_contract_state.data = patched.context.state;
 
     let mut before = Vec::new();
-    midnight_serialize::tagged_serialize(&init.initial_contract_state, &mut before).unwrap();
+    moonproof_ledger::serialize::tagged_serialize(&init.initial_contract_state, &mut before).unwrap();
 
     let call_ctx = CircuitCallContext {
         contract_address: dummy_contract_address(),
@@ -264,7 +264,7 @@ async fn ir_composable_inner_set_advances_state_with_matching_authority() {
         .await
         .expect("set should succeed once authority matches");
     let mut after = Vec::new();
-    midnight_serialize::tagged_serialize(&result.next_contract_state, &mut after).unwrap();
+    moonproof_ledger::serialize::tagged_serialize(&result.next_contract_state, &mut after).unwrap();
     assert_ne!(
         before, after,
         "composable_inner.set must advance the on-chain `value` field once authority matches"

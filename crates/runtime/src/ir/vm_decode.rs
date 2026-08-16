@@ -10,13 +10,13 @@
 
 use std::collections::HashMap;
 
-use midnight_base_crypto::fab::AlignedValue;
-use midnight_onchain_runtime::ops::{Key, Op};
-use midnight_onchain_runtime::result_mode::ResultModeGather;
-use midnight_onchain_runtime::state::StateValue;
-use midnight_storage::arena::Sp;
-use midnight_storage::db::InMemoryDB;
-use midnight_storage::storage::Array as StorageArray;
+use moonproof_ledger::base_crypto::fab::AlignedValue;
+use moonproof_ledger::onchain_runtime::ops::{Key, Op};
+use moonproof_ledger::onchain_runtime::result_mode::ResultModeGather;
+use moonproof_ledger::onchain_runtime::state::StateValue;
+use moonproof_ledger::storage::arena::Sp;
+use moonproof_ledger::storage::db::InMemoryDB;
+use moonproof_ledger::storage::storage::Array as StorageArray;
 use moonproof_runtime_ir::ir::{RuntimeIr, VmInstr};
 use moonproof_runtime_ir::RuntimeValue as Value;
 
@@ -304,7 +304,7 @@ pub fn decode_int_arg(value: &Value, scope: &EvalScope<'_>) -> Result<u128> {
             // recipe (and any future stdlib helper wrapping a
             // value of dynamic type in a single fixed-size slot).
             "max-sizeof" => {
-                use midnight_transient_crypto::fab::AlignmentExt;
+                use moonproof_ledger::transient_crypto::fab::AlignmentExt;
                 let type_obj = obj.get("type").ok_or_else(|| {
                     IrDriverError::InvalidIr("vm:max-sizeof missing 'type'".into())
                 })?;
@@ -446,7 +446,7 @@ pub fn decode_state_value(value: &Value, scope: &EvalScope<'_>) -> Result<StateV
                     ));
                 }
             }
-            Ok(StateValue::Map(midnight_storage::storage::HashMap::new()))
+            Ok(StateValue::Map(moonproof_ledger::storage::storage::HashMap::new()))
         }
         "array" => {
             // `state-value: array` carries a list of nested
@@ -486,7 +486,7 @@ pub fn decode_state_value(value: &Value, scope: &EvalScope<'_>) -> Result<StateV
                 }
             }
             Ok(StateValue::BoundedMerkleTree(
-                midnight_transient_crypto::merkle_tree::MerkleTree::<(), InMemoryDB>::blank(depth),
+                moonproof_ledger::transient_crypto::merkle_tree::MerkleTree::<(), InMemoryDB>::blank(depth),
             ))
         }
         other => Err(IrDriverError::unimplemented(format!(
@@ -593,18 +593,18 @@ fn decode_aligned_value(value: &Value, scope: &EvalScope<'_>) -> Result<AlignedV
             })?;
             let coin_av = decode_aligned_value(coin_inner, scope)?;
             let recipient_av = decode_aligned_value(recipient_inner, scope)?;
-            let coin: midnight_coin_structure::coin::Info =
-                midnight_coin_structure::coin::Info::try_from(&**AsRef::<
-                    midnight_base_crypto::fab::Value,
+            let coin: moonproof_ledger::coin_structure::coin::Info =
+                moonproof_ledger::coin_structure::coin::Info::try_from(&**AsRef::<
+                    moonproof_ledger::base_crypto::fab::Value,
                 >::as_ref(
                     &coin_av
                 ))
                 .map_err(|e| {
                     IrDriverError::TypeMismatch(format!("coin-commit coin → CoinInfo: {e:?}"))
                 })?;
-            let recipient: midnight_coin_structure::transfer::Recipient =
-                midnight_coin_structure::transfer::Recipient::try_from(&**AsRef::<
-                    midnight_base_crypto::fab::Value,
+            let recipient: moonproof_ledger::coin_structure::transfer::Recipient =
+                moonproof_ledger::coin_structure::transfer::Recipient::try_from(&**AsRef::<
+                    moonproof_ledger::base_crypto::fab::Value,
                 >::as_ref(
                     &recipient_av
                 ))
@@ -622,10 +622,10 @@ fn decode_aligned_value(value: &Value, scope: &EvalScope<'_>) -> Result<AlignedV
                 .get("value")
                 .ok_or_else(|| IrDriverError::InvalidIr("leaf-hash missing 'value'".into()))?;
             let inner_av = decode_aligned_value(inner, scope)?;
-            let hash = midnight_transient_crypto::merkle_tree::leaf_hash(
-                &midnight_transient_crypto::fab::ValueReprAlignedValue(inner_av),
+            let hash = moonproof_ledger::transient_crypto::merkle_tree::leaf_hash(
+                &moonproof_ledger::transient_crypto::fab::ValueReprAlignedValue(inner_av),
             );
-            let midnight_base_crypto::hash::HashOutput(bytes) = hash;
+            let moonproof_ledger::base_crypto::hash::HashOutput(bytes) = hash;
             Ok(AlignedValue::from(bytes))
         }
         other => Err(IrDriverError::unimplemented(format!(

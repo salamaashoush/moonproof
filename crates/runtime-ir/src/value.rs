@@ -260,8 +260,6 @@ impl RuntimeValue {
         }
     }
 
-
-
     #[must_use]
     pub fn as_array(&self) -> Option<&Vec<RuntimeValue>> {
         match self {
@@ -675,18 +673,87 @@ macro_rules! tuple_impls {
 }
 
 tuple_impls!(
-    (1,  (T0, 0)),
-    (2,  (T0, 0), (T1, 1)),
-    (3,  (T0, 0), (T1, 1), (T2, 2)),
-    (4,  (T0, 0), (T1, 1), (T2, 2), (T3, 3)),
-    (5,  (T0, 0), (T1, 1), (T2, 2), (T3, 3), (T4, 4)),
-    (6,  (T0, 0), (T1, 1), (T2, 2), (T3, 3), (T4, 4), (T5, 5)),
-    (7,  (T0, 0), (T1, 1), (T2, 2), (T3, 3), (T4, 4), (T5, 5), (T6, 6)),
-    (8,  (T0, 0), (T1, 1), (T2, 2), (T3, 3), (T4, 4), (T5, 5), (T6, 6), (T7, 7)),
-    (9,  (T0, 0), (T1, 1), (T2, 2), (T3, 3), (T4, 4), (T5, 5), (T6, 6), (T7, 7), (T8, 8)),
-    (10, (T0, 0), (T1, 1), (T2, 2), (T3, 3), (T4, 4), (T5, 5), (T6, 6), (T7, 7), (T8, 8), (T9, 9)),
-    (11, (T0, 0), (T1, 1), (T2, 2), (T3, 3), (T4, 4), (T5, 5), (T6, 6), (T7, 7), (T8, 8), (T9, 9), (T10, 10)),
-    (12, (T0, 0), (T1, 1), (T2, 2), (T3, 3), (T4, 4), (T5, 5), (T6, 6), (T7, 7), (T8, 8), (T9, 9), (T10, 10), (T11, 11)),
+    (1, (T0, 0)),
+    (2, (T0, 0), (T1, 1)),
+    (3, (T0, 0), (T1, 1), (T2, 2)),
+    (4, (T0, 0), (T1, 1), (T2, 2), (T3, 3)),
+    (5, (T0, 0), (T1, 1), (T2, 2), (T3, 3), (T4, 4)),
+    (6, (T0, 0), (T1, 1), (T2, 2), (T3, 3), (T4, 4), (T5, 5)),
+    (
+        7,
+        (T0, 0),
+        (T1, 1),
+        (T2, 2),
+        (T3, 3),
+        (T4, 4),
+        (T5, 5),
+        (T6, 6)
+    ),
+    (
+        8,
+        (T0, 0),
+        (T1, 1),
+        (T2, 2),
+        (T3, 3),
+        (T4, 4),
+        (T5, 5),
+        (T6, 6),
+        (T7, 7)
+    ),
+    (
+        9,
+        (T0, 0),
+        (T1, 1),
+        (T2, 2),
+        (T3, 3),
+        (T4, 4),
+        (T5, 5),
+        (T6, 6),
+        (T7, 7),
+        (T8, 8)
+    ),
+    (
+        10,
+        (T0, 0),
+        (T1, 1),
+        (T2, 2),
+        (T3, 3),
+        (T4, 4),
+        (T5, 5),
+        (T6, 6),
+        (T7, 7),
+        (T8, 8),
+        (T9, 9)
+    ),
+    (
+        11,
+        (T0, 0),
+        (T1, 1),
+        (T2, 2),
+        (T3, 3),
+        (T4, 4),
+        (T5, 5),
+        (T6, 6),
+        (T7, 7),
+        (T8, 8),
+        (T9, 9),
+        (T10, 10)
+    ),
+    (
+        12,
+        (T0, 0),
+        (T1, 1),
+        (T2, 2),
+        (T3, 3),
+        (T4, 4),
+        (T5, 5),
+        (T6, 6),
+        (T7, 7),
+        (T8, 8),
+        (T9, 9),
+        (T10, 10),
+        (T11, 11)
+    ),
 );
 
 // Empty tuple — `()`.
@@ -756,9 +823,9 @@ impl TryFrom<RuntimeValue> for i128 {
     fn try_from(v: RuntimeValue) -> Result<Self, Self::Error> {
         match &v {
             RuntimeValue::Int(i) => Ok(*i),
-            RuntimeValue::String(s) => s.parse::<i128>().map_err(|e| {
-                ValueProjectionError::new(format!("not an i128 string: `{s}` ({e})"))
-            }),
+            RuntimeValue::String(s) => s
+                .parse::<i128>()
+                .map_err(|e| ValueProjectionError::new(format!("not an i128 string: `{s}` ({e})"))),
             _ => Err(ValueProjectionError::new(format!(
                 "expected i128, got {}",
                 v.type_label()
@@ -792,10 +859,7 @@ mod tests {
             ("b".into(), RuntimeValue::Int(42)),
             (
                 "c".into(),
-                RuntimeValue::Array(vec![
-                    RuntimeValue::Null,
-                    RuntimeValue::String("hi".into()),
-                ]),
+                RuntimeValue::Array(vec![RuntimeValue::Null, RuntimeValue::String("hi".into())]),
             ),
         ]));
         let j: JsonValue = rv.clone().into();
@@ -823,10 +887,7 @@ mod tests {
         assert_eq!(RuntimeValue::Bytes(vec![]).type_label(), "bytes");
         assert_eq!(RuntimeValue::String("".into()).type_label(), "string");
         assert_eq!(RuntimeValue::Array(vec![]).type_label(), "array");
-        assert_eq!(
-            RuntimeValue::Object(BTreeMap::new()).type_label(),
-            "object"
-        );
+        assert_eq!(RuntimeValue::Object(BTreeMap::new()).type_label(), "object");
     }
 
     #[test]

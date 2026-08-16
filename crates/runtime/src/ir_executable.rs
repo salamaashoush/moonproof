@@ -13,17 +13,17 @@
 
 use std::sync::Arc;
 
-use midnight_base_crypto::hash::HashOutput;
-use midnight_coin_structure::contract::ContractAddress;
-use midnight_onchain_runtime::context::QueryContext;
-use midnight_onchain_runtime::cost_model::INITIAL_COST_MODEL;
-use midnight_onchain_runtime::ops::Op;
-use midnight_onchain_runtime::result_mode::ResultModeGather;
-use midnight_onchain_runtime::state::{
-    ContractMaintenanceAuthority, ContractOperation, ContractState, EntryPointBuf,
+use moonproof_ledger::base_crypto::hash::HashOutput;
+use moonproof_ledger::coin_structure::contract::ContractAddress;
+use moonproof_ledger::onchain_runtime::context::QueryContext;
+use moonproof_ledger::onchain_runtime::cost_model::INITIAL_COST_MODEL;
+use moonproof_ledger::onchain_runtime::ops::Op;
+use moonproof_ledger::onchain_runtime::result_mode::ResultModeGather;
+use moonproof_ledger::onchain_runtime::state::{
+    ContractMaintenanceAuthority, ContractState, EntryPointBuf,
 };
-use midnight_storage::db::InMemoryDB;
-use midnight_storage::storage::HashMap as StorageHashMap;
+use moonproof_ledger::storage::db::InMemoryDB;
+use moonproof_ledger::storage::storage::HashMap as StorageHashMap;
 use moonproof_runtime_ir::ir::{Argument, RuntimeIr};
 use moonproof_runtime_ir::RuntimeValue as Value;
 
@@ -65,7 +65,7 @@ pub struct IrExecutable<W: Witnesses + 'static> {
     /// `execute_circuit` call's `QueryContext.call_context.com_indices`.
     /// Required for circuits using `update-with-coin-check`
     /// op-classes (e.g. `Cell.writeCoin`).
-    coin_commitments: Vec<(midnight_coin_structure::coin::Commitment, u64)>,
+    coin_commitments: Vec<(moonproof_ledger::coin_structure::coin::Commitment, u64)>,
 }
 
 impl<W: Witnesses + 'static> std::fmt::Debug for IrExecutable<W> {
@@ -186,7 +186,7 @@ impl<W: Witnesses + 'static> IrExecutable<W> {
     #[must_use]
     pub fn with_coin_commitments(
         mut self,
-        commitments: Vec<(midnight_coin_structure::coin::Commitment, u64)>,
+        commitments: Vec<(moonproof_ledger::coin_structure::coin::Commitment, u64)>,
     ) -> Self {
         self.coin_commitments = commitments;
         self
@@ -234,17 +234,17 @@ impl<W: Witnesses + 'static> IrExecutable<W> {
             let entry: EntryPointBuf = op_name.as_bytes().into();
             let op = match self.verifier_keys.get(op_name) {
                 Some(vk) => {
-                    let parsed: midnight_transient_crypto::proofs::VerifierKey =
-                        midnight_serialize::tagged_deserialize(&mut vk.as_bytes()).map_err(
+                    let parsed: moonproof_ledger::transient_crypto::proofs::VerifierKey =
+                        moonproof_ledger::serialize::tagged_deserialize(&mut vk.as_bytes()).map_err(
                             |e| {
                                 driver_to_runtime_err(IrDriverError::InvalidIr(format!(
                                     "verifier key for '{op_name}' failed to tagged_deserialize: {e}"
                                 )))
                             },
                         )?;
-                    ContractOperation::new(Some(parsed))
+                    moonproof_ledger::contract_operation(Some(parsed))
                 }
-                None => ContractOperation::new(None),
+                None => moonproof_ledger::contract_operation(None),
             };
             operations = operations.insert(entry, op);
         }
@@ -318,6 +318,7 @@ impl<W: Witnesses + 'static> IrExecutable<W> {
                 witnesses: self.witnesses.clone() as Arc<dyn crate::witnesses::Witnesses>,
                 coin_commitments: Vec::new(),
                 next_zswap_local_state: zswap_state,
+            emitted_events: Vec::new(),
             };
             crate::ir::interp::run_statement(&mut state, body).map_err(driver_to_runtime_err)?;
             contract_state = state.contract_state;
@@ -368,6 +369,7 @@ impl<W: Witnesses + 'static> IrExecutable<W> {
             witnesses: self.witnesses.clone() as Arc<dyn Witnesses>,
             coin_commitments: self.coin_commitments.clone(),
             next_zswap_local_state: CompactZswapLocalState::empty(ctx.coin_public_key),
+            emitted_events: Vec::new(),
         };
 
         let result_value =
@@ -381,6 +383,7 @@ impl<W: Witnesses + 'static> IrExecutable<W> {
             next_contract_state: state.contract_state,
             next_private_state: state.private_state,
             next_zswap_local_state: state.next_zswap_local_state,
+            emitted_events: state.emitted_events,
             input: input_av,
             output: output_av,
             result: result_value,

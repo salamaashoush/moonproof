@@ -2,7 +2,7 @@
 //! through the runtime-IR executor.
 //!
 //! Generates a real Schnorr signature with
-//! [`midnight_transient_crypto::schnorr::sign`], encodes the result into
+//! [`moonproof_ledger::transient_crypto::schnorr::sign`], encodes the result into
 //! the RuntimeValue shape the IR walker expects for the JubJub stdlib
 //! types (`JubjubPoint` → `Object { x, y }`, signature struct →
 //! `Object { announcement, response }`), and invokes the exported
@@ -18,12 +18,12 @@ use std::sync::Arc;
 
 use moonproof_runtime_ir::RuntimeValue as Value;
 
-use midnight_base_crypto::hash::HashOutput;
-use midnight_base_crypto::signatures::SigningKey;
-use midnight_base_crypto::time::Timestamp;
-use midnight_coin_structure::contract::ContractAddress;
-use midnight_ledger::structure::INITIAL_PARAMETERS;
-use midnight_transient_crypto::curve::{EmbeddedFr, EmbeddedGroupAffine, Fr};
+use moonproof_ledger::base_crypto::hash::HashOutput;
+use moonproof_ledger::signatures::SigningKey;
+use moonproof_ledger::base_crypto::time::Timestamp;
+use moonproof_ledger::coin_structure::contract::ContractAddress;
+use moonproof_ledger::ledger::structure::INITIAL_PARAMETERS;
+use moonproof_ledger::transient_crypto::curve::{EmbeddedFr, EmbeddedGroupAffine, Fr};
 use moonproof_runtime::executable::{CircuitCallContext, ConstructorContext};
 use moonproof_runtime::types::CoinPublicKey;
 use moonproof_runtime::CompactZswapLocalState;
@@ -56,7 +56,7 @@ fn schnorr_ir_path() -> std::path::PathBuf {
 }
 
 fn dummy_signing_key() -> SigningKey {
-    SigningKey::from_bytes(&[0xABu8; 32]).expect("32 bytes parse")
+    moonproof_ledger::signatures::schnorr_signing_key(&[0xABu8; 32]).expect("32 bytes parse")
 }
 
 fn dummy_coin_public_key() -> CoinPublicKey {
@@ -159,14 +159,14 @@ async fn ir_executable_schnorr_accepts_valid_signature() {
 
     let mut rng = StdRng::seed_from_u64(0xC0FFEE);
     let sk: EmbeddedFr = rand::Rng::r#gen(&mut rng);
-    let pk = midnight_transient_crypto::schnorr::vk(sk);
+    let pk = moonproof_ledger::transient_crypto::schnorr::vk(sk);
     let msg = [Fr::from(1u64), Fr::from(2u64), Fr::from(3u64)];
-    let sig = midnight_transient_crypto::schnorr::sign(&mut rng, sk, &msg);
+    let sig = moonproof_ledger::transient_crypto::schnorr::sign(&mut rng, sk, &msg);
 
     // Sanity-check the Rust verify path agrees before reaching for the
     // executor — narrows blame if the executor disagrees.
     assert!(
-        midnight_transient_crypto::schnorr::verify(pk, &msg, &sig),
+        moonproof_ledger::transient_crypto::schnorr::verify(pk, &msg, &sig),
         "Rust-side schnorr::verify should accept the signature it just produced"
     );
 
@@ -197,9 +197,9 @@ async fn ir_executable_schnorr_rejects_tampered_signature() {
 
     let mut rng = StdRng::seed_from_u64(0xBADD00D);
     let sk: EmbeddedFr = rand::Rng::r#gen(&mut rng);
-    let pk = midnight_transient_crypto::schnorr::vk(sk);
+    let pk = moonproof_ledger::transient_crypto::schnorr::vk(sk);
     let msg = [Fr::from(7u64), Fr::from(11u64), Fr::from(13u64)];
-    let sig = midnight_transient_crypto::schnorr::sign(&mut rng, sk, &msg);
+    let sig = moonproof_ledger::transient_crypto::schnorr::sign(&mut rng, sk, &msg);
 
     // Tamper the response: add 1 in the embedded scalar field. The Compact
     // verifier reduces via `jubjubScalarFromNative` then checks the equation

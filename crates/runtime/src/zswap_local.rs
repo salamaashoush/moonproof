@@ -5,7 +5,7 @@
 //! Port of the data shape of
 //! `@midnight-ntwrk/midnight-js-protocol/compact-runtime`'s
 //! `ZswapLocalState`. This is **distinct from** the wallet-side
-//! `ZswapWalletState` (`midnight_zswap::local::State`): the wallet
+//! `ZswapWalletState` (`moonproof_ledger::zswap::local::State`): the wallet
 //! state tracks *received* coins after on-chain confirmation; this
 //! state tracks *unsubmitted* coin moves emitted during circuit
 //! execution.
@@ -14,8 +14,8 @@
 //! lifecycle layer (`moonproof_contracts`) owns the translator that turns
 //! it into a ledger-typed `UnprovenOffer`.
 
-use midnight_coin_structure::coin::{Info as CoinInfo, QualifiedInfo as QualifiedCoinInfo};
-use midnight_coin_structure::transfer::Recipient;
+use moonproof_ledger::coin_structure::coin::{Info as CoinInfo, QualifiedInfo as QualifiedCoinInfo};
+use moonproof_ledger::coin_structure::transfer::Recipient;
 
 use crate::types::CoinPublicKey;
 

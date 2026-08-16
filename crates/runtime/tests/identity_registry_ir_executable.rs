@@ -8,10 +8,9 @@
 
 use std::sync::Arc;
 
-use midnight_base_crypto::hash::HashOutput;
-use midnight_base_crypto::signatures::SigningKey;
-use midnight_base_crypto::time::Timestamp;
-use midnight_coin_structure::contract::ContractAddress;
+use moonproof_ledger::base_crypto::hash::HashOutput;
+use moonproof_ledger::base_crypto::time::Timestamp;
+use moonproof_ledger::coin_structure::contract::ContractAddress;
 use moonproof_runtime::executable::{CircuitCallContext, ConstructorContext};
 use moonproof_runtime::CompactZswapLocalState;
 use moonproof_runtime::{IrDriverError, IrExecutable, Witnesses};
@@ -89,7 +88,7 @@ fn ctor_ctx() -> ConstructorContext {
         initial_private_state: Value::Null,
         initial_zswap_local_state: CompactZswapLocalState::empty(zero_zswap_pk()),
         coin_public_key: zero_zswap_pk(),
-        signing_key: SigningKey::from_bytes(&[0x42u8; 32]).expect("32 bytes parse"),
+        signing_key: moonproof_ledger::signatures::schnorr_signing_key(&[0x42u8; 32]).expect("32 bytes parse"),
     }
 }
 
@@ -146,7 +145,7 @@ async fn ir_executable_initialize_writes_owner_cell() {
         .await
         .expect("initialize succeeds");
     let mut buf = Vec::new();
-    midnight_serialize::tagged_serialize(&init.initial_contract_state, &mut buf)
+    moonproof_ledger::serialize::tagged_serialize(&init.initial_contract_state, &mut buf)
         .expect("initial state serializes");
     assert!(!buf.is_empty(), "initial state non-empty bytes");
 }
@@ -169,7 +168,7 @@ async fn ir_executable_register_identity_advances_state() {
         contract_address: ContractAddress(HashOutput([0x77u8; 32])),
         contract_state: init.initial_contract_state.clone(),
         private_state: Value::Null,
-        ledger_parameters: midnight_ledger::structure::INITIAL_PARAMETERS.clone(),
+        ledger_parameters: moonproof_ledger::ledger::structure::INITIAL_PARAMETERS.clone(),
         coin_public_key: zero_zswap_pk(),
         tblock: Timestamp::from_secs(0),
     };
@@ -190,9 +189,9 @@ async fn ir_executable_register_identity_advances_state() {
 
     let mut init_bytes = Vec::new();
     let mut post_bytes = Vec::new();
-    midnight_serialize::tagged_serialize(&init.initial_contract_state, &mut init_bytes)
+    moonproof_ledger::serialize::tagged_serialize(&init.initial_contract_state, &mut init_bytes)
         .expect("init state serializes");
-    midnight_serialize::tagged_serialize(&result.next_contract_state, &mut post_bytes)
+    moonproof_ledger::serialize::tagged_serialize(&result.next_contract_state, &mut post_bytes)
         .expect("post state serializes");
     assert_ne!(
         init_bytes, post_bytes,
