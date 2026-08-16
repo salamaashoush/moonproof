@@ -33,8 +33,8 @@ use crate::queries::{
     zswap_merkle_tree_update::{self, ZswapMerkleTreeCollapsedUpdateQuery},
 };
 use crate::{
-    Block, BlockOffset, BlockRef, CommitteeMember, ConnectOptions, ContractAction,
-    ContractActionKind, ContractActionOffset, ContractBalance, DParameterChange,
+    Block, BlockOffset, BlockRef, BridgeClaimTransactionData, CommitteeMember, ConnectOptions,
+    ContractAction, ContractActionKind, ContractActionOffset, ContractBalance, DParameterChange,
     DustGenerationStatus, DustGenerations, DustRegistration, EpochInfo, EpochPerf, FirstValidEpoch,
     IndexerError, MerkleTreeCollapsedUpdate, PoolMetadata, PresenceEvent, PublicDataProvider,
     RegisteredStat, RegisteredTotals, RegularTransactionData, Spo, SpoComposite, SpoIdentity,
@@ -238,7 +238,7 @@ impl PublicDataProvider for HttpIndexerClient {
             .transactions
             .into_iter()
             .map(|t| {
-                let (kind, regular) = match t.on {
+                let (kind, regular, bridge_claim) = match t.on {
                     Inline::RegularTransaction(r) => (
                         TransactionKind::Regular,
                         Some(RegularTransactionData {
@@ -248,8 +248,17 @@ impl PublicDataProvider for HttpIndexerClient {
                             zswap_end_index: r.zswap_end_index,
                             identifiers: r.identifiers,
                         }),
+                        None,
                     ),
-                    Inline::SystemTransaction => (TransactionKind::System, None),
+                    Inline::BridgeClaimTransaction(b) => (
+                        TransactionKind::BridgeClaim,
+                        None,
+                        Some(BridgeClaimTransactionData {
+                            recipient: b.recipient,
+                            amount: b.amount,
+                        }),
+                    ),
+                    Inline::SystemTransaction => (TransactionKind::System, None, None),
                 };
                 let dust_ledger_events = t
                     .dust_ledger_events
@@ -289,6 +298,7 @@ impl PublicDataProvider for HttpIndexerClient {
                         height: t.block.height,
                     },
                     regular,
+                    bridge_claim,
                     dust_ledger_events,
                 }
             })

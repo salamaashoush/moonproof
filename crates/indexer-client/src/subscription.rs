@@ -1318,20 +1318,22 @@ fn parse_zswap_ledger_event(data: &Value) -> Result<crate::ZswapLedgerEventRaw, 
 
 // --- Typed dustGenerations subscription helper --------------------------
 
-/// Open a `dustGenerations(dustAddress, startIndex, endIndex)`
-/// subscription. Yields one [`crate::DustGenerationsTickRaw`] per tick.
-/// The stream terminates after the server emits the final
-/// `DustGenerationsProgress` tick covering the requested range.
+/// Open a `dustGenerations(dustAddress, blockHash, dtimeCutoffHeight)`
+/// subscription. The server serves a consistent snapshot of the
+/// address's generations at `block_hash`, preceded by the dtime updates
+/// in `(dtime_cutoff_height, block_hash]` — pass `0` to replay all.
+/// The stream completes once the snapshot is emitted; re-subscribe at a
+/// newer block hash to advance.
 pub async fn subscribe_dust_generations(
     http_url: &str,
     dust_address_hex: &str,
-    start_index: i64,
-    end_index: i64,
+    block_hash_hex: &str,
+    dtime_cutoff_height: i64,
 ) -> Result<DustGenerationsStream, SubscriptionError> {
     let ws_url = graphql_ws_url(http_url);
     const QUERY: &str = r"
-        subscription DustGenerationsSub($dustAddress: DustAddress!, $startIndex: Int!, $endIndex: Int!) {
-            dustGenerations(dustAddress: $dustAddress, startIndex: $startIndex, endIndex: $endIndex) {
+        subscription DustGenerationsSub($dustAddress: DustAddress!, $blockHash: HexEncoded!, $dtimeCutoffHeight: Int!) {
+            dustGenerations(dustAddress: $dustAddress, blockHash: $blockHash, dtimeCutoffHeight: $dtimeCutoffHeight) {
                 __typename
                 ... on DustGenerationsItem {
                     commitmentMtIndex
@@ -1342,6 +1344,7 @@ pub async fn subscribe_dust_generations(
                     backingNight
                     ctime
                     transactionId
+                    transactionHash
                     collapsedMerkleTree {
                         startIndex
                         endIndex
@@ -1358,13 +1361,22 @@ pub async fn subscribe_dust_generations(
                         protocolVersion
                     }
                 }
+                ... on DustGenerationDtimeUpdateItem {
+                    generationMtIndex
+                    owner
+                    nightUtxoHash
+                    newDtime
+                    transactionId
+                    transactionHash
+                    treeInsertionPath
+                }
             }
         }
     ";
     let variables = json!({
         "dustAddress": dust_address_hex,
-        "startIndex": start_index,
-        "endIndex": end_index,
+        "blockHash": block_hash_hex,
+        "dtimeCutoffHeight": dtime_cutoff_height,
     });
     let inner = run_subscription(&ws_url, QUERY, variables).await?;
     Ok(DustGenerationsStream { inner })
@@ -1416,6 +1428,7 @@ fn parse_dust_generations_tick(
         return Ok(crate::DustGenerationsTickRaw {
             kind,
             item: None,
+            dtime_update: None,
             progress: Some(crate::DustGenerationsProgressRaw {
                 highest_index,
                 collapsed_merkle_tree: collapsed,
@@ -1433,11 +1446,31 @@ fn parse_dust_generations_tick(
             backing_night: required_str(g, "backingNight")?,
             ctime: required_i64(g, "ctime")?,
             transaction_id: required_i64(g, "transactionId")?,
+            transaction_hash: required_str(g, "transactionHash")?,
             collapsed_merkle_tree: optional_collapsed_update(g, "collapsedMerkleTree")?,
         };
         return Ok(crate::DustGenerationsTickRaw {
             kind,
             item: Some(item),
+            dtime_update: None,
+            progress: None,
+        });
+    }
+
+    if kind == "DustGenerationDtimeUpdateItem" {
+        let dtime_update = crate::DustGenerationDtimeUpdateRaw {
+            generation_mt_index: required_i64(g, "generationMtIndex")?,
+            owner: required_str(g, "owner")?,
+            night_utxo_hash: required_str(g, "nightUtxoHash")?,
+            new_dtime: required_i64(g, "newDtime")?,
+            transaction_id: required_i64(g, "transactionId")?,
+            transaction_hash: required_str(g, "transactionHash")?,
+            tree_insertion_path: required_str(g, "treeInsertionPath")?,
+        };
+        return Ok(crate::DustGenerationsTickRaw {
+            kind,
+            item: None,
+            dtime_update: Some(dtime_update),
             progress: None,
         });
     }
@@ -1466,11 +1499,12 @@ pub async fn subscribe_dust_nullifier_transactions(
             $prefixes: [HexEncoded!]!, $from: Int, $to: Int
         ) {
             dustNullifierTransactions(
-                nullifierPrefixes: $prefixes, fromBlock: $from, toBlock: $to
+                nullifierLeBytesPrefixes: $prefixes, fromBlock: $from, toBlock: $to
             ) {
-                nullifier
-                commitment
+                nullifierLeBytes
+                commitmentLeBytes
                 transactionId
+                transactionHash
                 blockHeight
                 blockHash
             }
@@ -1520,9 +1554,10 @@ fn parse_dust_nullifier_match(
         )
     })?;
     Ok(crate::DustNullifierMatchRaw {
-        nullifier: required_str(m, "nullifier")?,
-        commitment: required_str(m, "commitment")?,
+        nullifier_le_bytes: required_str(m, "nullifierLeBytes")?,
+        commitment_le_bytes: required_str(m, "commitmentLeBytes")?,
         transaction_id: required_i64(m, "transactionId")?,
+        transaction_hash: required_str(m, "transactionHash")?,
         block_hash: required_str(m, "blockHash")?,
         block_height: required_i64(m, "blockHeight")?,
     })
@@ -2175,6 +2210,7 @@ mod tests {
                 "backingNight":"cc",
                 "ctime":1700000000,
                 "transactionId":99,
+                "transactionHash":"ee",
                 "collapsedMerkleTree":{
                     "startIndex":0,"endIndex":5,"update":"dd","protocolVersion":3
                 }
@@ -2189,6 +2225,7 @@ mod tests {
         assert_eq!(item.generation_mt_index, 7);
         assert_eq!(item.value, "1000");
         assert_eq!(item.transaction_id, 99);
+        assert_eq!(item.transaction_hash, "ee");
         let cu = item.collapsed_merkle_tree.unwrap();
         assert_eq!(cu.start_index, 0);
         assert_eq!(cu.end_index, 5);
@@ -2225,18 +2262,20 @@ mod tests {
     fn parse_dust_nullifier_match_round_trips() {
         let data: Value = serde_json::from_str(
             r#"{"dustNullifierTransactions":{
-                "nullifier":"aa",
-                "commitment":"bb",
+                "nullifierLeBytes":"aa",
+                "commitmentLeBytes":"bb",
                 "transactionId":33,
+                "transactionHash":"dd",
                 "blockHeight":5,
                 "blockHash":"cc"
             }}"#,
         )
         .unwrap();
         let ev = parse_dust_nullifier_match(&data).unwrap();
-        assert_eq!(ev.nullifier, "aa");
-        assert_eq!(ev.commitment, "bb");
+        assert_eq!(ev.nullifier_le_bytes, "aa");
+        assert_eq!(ev.commitment_le_bytes, "bb");
         assert_eq!(ev.transaction_id, 33);
+        assert_eq!(ev.transaction_hash, "dd");
         assert_eq!(ev.block_height, 5);
         assert_eq!(ev.block_hash, "cc");
     }

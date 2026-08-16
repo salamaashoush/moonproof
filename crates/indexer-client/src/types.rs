@@ -89,6 +89,8 @@ pub enum TransactionOffset {
 pub enum TransactionKind {
     Regular,
     System,
+    /// A `ClaimRewards` transaction whose `ClaimKind` is `CardanoBridge`.
+    BridgeClaim,
 }
 
 /// Fields exclusive to `RegularTransaction`.
@@ -101,8 +103,16 @@ pub struct RegularTransactionData {
     pub identifiers: Vec<String>,
 }
 
+/// Fields exclusive to `BridgeClaimTransaction`. `amount` is a
+/// 16-byte big-endian u128.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BridgeClaimTransactionData {
+    pub recipient: String,
+    pub amount: String,
+}
+
 /// One element of `Transaction.dustLedgerEvents`. The `raw` field is a
-/// hex-encoded, tagged-serialized `midnight_ledger::events::Event<InMemoryDB>` —
+/// hex-encoded, tagged-serialized `moonproof_ledger::ledger::events::Event<InMemoryDB>` —
 /// downstream wallet code (the dust sub-wallet) can deserialize it via
 /// `tagged_deserialize` and replay into a `DustLocalState`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -113,7 +123,7 @@ pub struct DustLedgerEventRaw {
     pub kind: String,
     /// Per-source-stream sequence id; used for resumable subscription.
     pub id: i64,
-    /// Hex-encoded `midnight_ledger::events::Event<InMemoryDB>`.
+    /// Hex-encoded `moonproof_ledger::ledger::events::Event<InMemoryDB>`.
     pub raw: String,
     /// The maximum event id seen by the indexer at the time of this query.
     pub max_id: i64,
@@ -128,6 +138,7 @@ pub struct Transaction {
     pub raw: String,
     pub block: BlockRef,
     pub regular: Option<RegularTransactionData>,
+    pub bridge_claim: Option<BridgeClaimTransactionData>,
     pub dust_ledger_events: Vec<DustLedgerEventRaw>,
 }
 
@@ -291,14 +302,14 @@ impl ShieldedTxRaw {
 
 /// One zswap ledger event as delivered by the indexer. The `raw` field
 /// is a hex-encoded, tagged-serialized
-/// `midnight_ledger::events::Event<InMemoryDB>` — downstream wallet
+/// `moonproof_ledger::ledger::events::Event<InMemoryDB>` — downstream wallet
 /// code can deserialize it via `tagged_deserialize` and replay into a
 /// `ZswapLocalState`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ZswapLedgerEventRaw {
     /// Per-source-stream sequence id.
     pub id: i64,
-    /// Hex-encoded `midnight_ledger::events::Event<InMemoryDB>`.
+    /// Hex-encoded `moonproof_ledger::ledger::events::Event<InMemoryDB>`.
     pub raw: String,
     /// Highest event id the indexer has seen.
     pub max_id: i64,
@@ -413,17 +424,22 @@ pub struct ContractActionTickRaw {
 
 // --- Dust generations subscription ----------------------------------------
 
-/// One tick from the `dustGenerations(dustAddress, startIndex, endIndex)`
-/// subscription — either a [`DustGenerationsItemRaw`] entry or a
+/// One tick from the
+/// `dustGenerations(dustAddress, blockHash, dtimeCutoffHeight)`
+/// subscription — a [`DustGenerationsItemRaw`] entry, a
+/// [`DustGenerationDtimeUpdateRaw`] delta, or a
 /// [`DustGenerationsProgressRaw`] sentinel.
 ///
-/// Both carry an optional [`MerkleTreeCollapsedUpdate`] that fills the
-/// gap between the previous entry and this one (for items) or covers
-/// the remaining range (for the terminal progress tick).
+/// Items and the progress sentinel carry an optional
+/// [`MerkleTreeCollapsedUpdate`] that fills the gap between the previous
+/// entry and this one (for items) or covers the remaining range (for the
+/// terminal progress tick). Dtime updates are emitted first, ahead of
+/// the snapshot, and carry no tree update.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DustGenerationsTickRaw {
     pub kind: String,
     pub item: Option<DustGenerationsItemRaw>,
+    pub dtime_update: Option<DustGenerationDtimeUpdateRaw>,
     pub progress: Option<DustGenerationsProgressRaw>,
 }
 
@@ -436,9 +452,29 @@ impl DustGenerationsTickRaw {
 
     #[inline]
     #[must_use]
+    pub fn is_dtime_update(&self) -> bool {
+        self.dtime_update.is_some()
+    }
+
+    #[inline]
+    #[must_use]
     pub fn is_progress(&self) -> bool {
         self.progress.is_some()
     }
+}
+
+/// The `DustGenerationDtimeUpdateItem` payload — the dtime a generation
+/// was stamped with when its backing NIGHT UTXO was spent.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DustGenerationDtimeUpdateRaw {
+    pub generation_mt_index: i64,
+    pub owner: String,
+    pub night_utxo_hash: String,
+    /// Destruction time, seconds since the UNIX epoch.
+    pub new_dtime: i64,
+    pub transaction_id: i64,
+    pub transaction_hash: String,
+    pub tree_insertion_path: String,
 }
 
 /// The `DustGenerationsItem` payload.
@@ -455,6 +491,7 @@ pub struct DustGenerationsItemRaw {
     /// Creation timestamp, seconds since the UNIX epoch.
     pub ctime: i64,
     pub transaction_id: i64,
+    pub transaction_hash: String,
     pub collapsed_merkle_tree: Option<MerkleTreeCollapsedUpdate>,
 }
 
@@ -467,18 +504,19 @@ pub struct DustGenerationsProgressRaw {
 
 // --- Nullifier match subscriptions ----------------------------------------
 
-/// One tick from the `dustNullifierTransactions(nullifierPrefixes)`
-/// subscription — a block-context reference to a transaction that
-/// contains a matching dust nullifier.
+/// One tick from the
+/// `dustNullifierTransactions(nullifierLeBytesPrefixes)` subscription —
+/// a block-context reference to a transaction that contains a matching
+/// dust nullifier.
 ///
 /// Callers use this to know WHICH transactions they need to fetch and
-/// replay without the indexer learning the full nullifier. Matches the
-/// TS reference's `dustNullifierTransactions` subscription shape.
+/// replay without the indexer learning the full nullifier.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DustNullifierMatchRaw {
-    pub nullifier: String,
-    pub commitment: String,
+    pub nullifier_le_bytes: String,
+    pub commitment_le_bytes: String,
     pub transaction_id: i64,
+    pub transaction_hash: String,
     pub block_hash: String,
     pub block_height: i64,
 }

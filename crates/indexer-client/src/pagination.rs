@@ -105,8 +105,6 @@ mod tests {
         let calls_clone = calls.clone();
         let out: Vec<i64> = collect_all(100, move |limit, offset| {
             *calls_clone.borrow_mut() += 1;
-            let limit = limit;
-            let offset = offset;
             async move {
                 let end = (offset + limit).min(total);
                 Ok((offset..end).collect())
@@ -121,7 +119,7 @@ mod tests {
         // ends the loop without an extra request).
         let n_calls = *calls.borrow();
         assert!(
-            n_calls >= 13 && n_calls <= 14,
+            (13..=14).contains(&n_calls),
             "expected ~13 page fetches, got {n_calls}",
         );
     }

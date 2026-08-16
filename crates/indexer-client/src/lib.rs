@@ -31,11 +31,13 @@ pub use subscription::{
     ZswapLedgerEventStream,
 };
 pub use types::{
-    Block, BlockOffset, BlockRef, BlockTickRaw, BlockTickTransactionRef, CommitteeMember,
+    Block, BlockOffset, BlockRef, BlockTickRaw, BlockTickTransactionRef,
+    BridgeClaimTransactionData, CommitteeMember,
     ConnectOptions, ContractAction, ContractActionKind, ContractActionOffset,
     ContractActionTickRaw, ContractBalance, DParameterChange, DustGenerationStatus,
     DustGenerations, DustGenerationsItemRaw, DustGenerationsProgressRaw, DustGenerationsTickRaw,
-    DustLedgerEventRaw, DustNullifierMatchRaw, DustRegistration, EpochInfo, EpochPerf,
+    DustGenerationDtimeUpdateRaw, DustLedgerEventRaw, DustNullifierMatchRaw, DustRegistration,
+    EpochInfo, EpochPerf,
     FirstValidEpoch, MerkleTreeCollapsedUpdate, PoolMetadata, PresenceEvent, RegisteredStat,
     RegisteredTotals, RegularTransactionData, ShieldedNullifierMatchRaw, ShieldedTxRaw, Spo,
     SpoComposite, SpoIdentity, StakeShare, TermsAndConditionsChange, Transaction, TransactionKind,

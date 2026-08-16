@@ -258,10 +258,17 @@ async fn dust_generations_subscription_handshake_succeeds() {
         return;
     };
     let graphql_url = eps.indexer_graphql_url();
-    // Query a small range for a dummy dust address. The indexer should
-    // emit a single `DustGenerationsProgress` tick covering the range.
-    let dust_address_hex = "0".repeat(64);
-    let mut stream = subscribe_dust_generations(&graphql_url, &dust_address_hex, 0, 0)
+    // Snapshot a dummy dust address at the current tip. The indexer
+    // should emit a single `DustGenerationsProgress` tick and complete.
+    let client = HttpIndexerClient::new(&eps.indexer_url).expect("indexer url parses");
+    let Some(tip) = client.block(None).await.expect("latest block") else {
+        eprintln!("  chain has no blocks yet; skipping");
+        return;
+    };
+    // Bech32m over the SCALE-compact encoding of dust public key 0 —
+    // syntactically valid, owns nothing.
+    let dust_address = "mn_dust_undeployed1qqceztnc";
+    let mut stream = subscribe_dust_generations(&graphql_url, dust_address, &tip.hash, 0)
         .await
         .expect("dustGenerations subscription opens");
 
@@ -271,8 +278,8 @@ async fn dust_generations_subscription_handshake_succeeds() {
         Ok(None) => eprintln!("  stream ended cleanly"),
         Ok(Some(Ok(tick))) => {
             assert!(
-                tick.is_item() || tick.is_progress(),
-                "tick must be an item or progress"
+                tick.is_item() || tick.is_dtime_update() || tick.is_progress(),
+                "tick must be an item, dtime update, or progress"
             );
             eprintln!("  observed dust-generations tick kind={}", tick.kind);
         }
@@ -299,7 +306,7 @@ async fn dust_nullifier_transactions_subscription_handshake_succeeds() {
         Err(_) => eprintln!("  no matches within 5s (expected for dummy prefix)"),
         Ok(None) => eprintln!("  stream ended cleanly"),
         Ok(Some(Ok(m))) => {
-            assert!(!m.nullifier.is_empty());
+            assert!(!m.nullifier_le_bytes.is_empty());
         }
         Ok(Some(Err(e))) => panic!("dustNullifierTransactions subscription error: {e}"),
     }
