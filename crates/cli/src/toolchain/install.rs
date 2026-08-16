@@ -4,10 +4,12 @@
 //! `~/.compact/versions/<version>/<triple>/compactc` (the layout the
 //! official `compact` tool uses, so installs interoperate):
 //!
-//! - **Upstream** (`midnightntwrk/compact`): the official compiler.
+//! - **Upstream** (`LFDT-Minokawa/compact`): the official compiler.
 //!   Its stock `contract/index.js` output is lifted into
 //!   `runtime-ir.cbor` by moonproof — no extra tooling required.
-//!   Ships per-platform `.zip` assets.
+//!   Ships per-platform `.zip` assets. The project moved to the Linux
+//!   Foundation Decentralized Trust org after 0.31.1, which is where
+//!   `midnightntwrk/compact` releases stop.
 //! - **Fork** (`salamaashoush/compact`): the runtime-ir build that
 //!   emits `runtime-ir.cbor` directly. Ships per-platform `.tar.gz`.
 //!
@@ -28,12 +30,12 @@ use super::paths;
 
 /// The compactc fork version moonproof pins by default when the fork
 /// source is requested without an explicit version.
-pub const DEFAULT_FORK_VERSION: &str = "0.32.0-runtime-ir.1";
+pub const DEFAULT_FORK_VERSION: &str = "0.33.122-runtime-ir.1";
 
 /// Where a compactc release is fetched from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Source {
-    /// The official Midnight compiler (`midnightntwrk/compact`).
+    /// The official Midnight compiler (`LFDT-Minokawa/compact`).
     Upstream,
     /// The runtime-ir fork (`salamaashoush/compact`).
     Fork,
@@ -42,7 +44,7 @@ pub enum Source {
 impl Source {
     fn repo(self) -> &'static str {
         match self {
-            Source::Upstream => "midnightntwrk/compact",
+            Source::Upstream => "LFDT-Minokawa/compact",
             Source::Fork => "salamaashoush/compact",
         }
     }
@@ -94,7 +96,7 @@ fn platform_substrings() -> &'static [&'static str] {
 
 /// Install a compactc toolchain.
 ///
-/// `version` is an exact tag (`0.31.0`, `0.32.0-runtime-ir.1`) or
+/// `version` is an exact tag (`0.31.0`, `0.33.122-runtime-ir.1`) or
 /// `latest`. `source` forces the release origin; when `None` it is
 /// inferred from the version. `from_url` skips GitHub discovery and
 /// downloads the given archive directly.
@@ -436,7 +438,7 @@ mod tests {
 
     #[test]
     fn source_repos() {
-        assert_eq!(Source::Upstream.repo(), "midnightntwrk/compact");
+        assert_eq!(Source::Upstream.repo(), "LFDT-Minokawa/compact");
         assert_eq!(Source::Fork.repo(), "salamaashoush/compact");
     }
 

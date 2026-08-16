@@ -13,6 +13,31 @@ Three upstream sources tracked:
 - **`midnight-js`** — TypeScript dApp framework
   (`@midnight-ntwrk/midnight-js-*`).
 
+## Version pins
+
+moonproof tracks the **ledger 8** line, the same one mainnet and
+`midnight-node` 1.0.x run. The ledger 9 line (node 2.x, proof-server
+9.0.0-rc, indexer 4.4, midnight-js 5.0-beta, compactc 0.33) is still
+release-candidate.
+
+| What | Pinned here | Where | Upstream ledger-9 line |
+|---|---|---|---|
+| ledger crates | `branch = "ledger-8"` (8.2.0-rc.1) | `Cargo.toml` | `crate-ledger-9.1.0.0-rc.4` |
+| `@midnight-ntwrk/ledger-v8` | 8.1.1 | `packages/sdk/package.json` | `@midnightntwrk/ledger-v9` 1.0.0-rc.4 |
+| midnight-node image | 1.0.1 | `crates/harness/src/spec.rs`, `harness/standalone.yml` | 2.0.0-rc.4 |
+| indexer-standalone image | 4.3.5 | same | 4.4.0-rc.2 |
+| proof-server image | 8.1.0 | same | 9.0.0-rc.7 |
+| indexer GraphQL schema | v4.3.5 | `scripts/sync-indexer-schema.sh` → `crates/indexer-client/graphql/schema.graphql` | v4.4.0-rc.2 |
+| compactc fork | 0.33.122-runtime-ir.1 | `crates/cli/src/toolchain/install.rs` | same (rebased onto upstream `main`) |
+
+The indexer image tag, the schema sync ref, and the vendored
+`harness/standalone.yml` must move together — a schema newer than the
+running server makes every query referencing a new field fail.
+
+Note the ledger-8 branch is not linear: tag `ledger-8.1.1` predates the
+ZKIR 2.1 `IrSource::load_from_tagged` API the prover uses, so the pin
+tracks the branch rather than that tag.
+
 ## midnight-ledger (Rust dependency)
 
 Pulled in directly via `Cargo.toml` `[dependencies]`. moonproof does
