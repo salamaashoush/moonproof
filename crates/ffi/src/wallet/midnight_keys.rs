@@ -3,7 +3,7 @@
 //!
 //! Each type wraps the corresponding `midnight_*` Rust value and
 //! exposes `from_bytes(Vec<u8>)` / `bytes() -> Vec<u8>` constructors
-//! using `midnight_serialize::tagged_serialize` /
+//! using `moonproof_ledger::serialize::tagged_serialize` /
 //! `tagged_deserialize` — the same wire format the wallet's existing
 //! sync layer uses for transactions and events. Hosts treat these
 //! Objects as opaque handles; the bytes round-trip cleanly so they
@@ -17,17 +17,17 @@
 
 use std::sync::Arc;
 
-use midnight_base_crypto::time::Duration;
-use midnight_ledger::dust::{
+use moonproof_ledger::base_crypto::time::Duration;
+use moonproof_ledger::ledger::dust::{
     DustParameters as RustDustParameters, DustPublicKey as RustDustPublicKey,
     DustSecretKey as RustDustSecretKey,
 };
-use midnight_serialize::{tagged_deserialize, tagged_serialize};
-use midnight_zswap::keys::{SecretKeys as RustZswapSecretKeys, Seed as RustZswapSeed};
+use moonproof_ledger::serialize::{tagged_deserialize, tagged_serialize};
+use moonproof_ledger::zswap::keys::{SecretKeys as RustZswapSecretKeys, Seed as RustZswapSeed};
 
 use crate::error::WalletError;
 
-fn ser<T: midnight_serialize::Serializable + midnight_serialize::Tagged>(
+fn ser<T: moonproof_ledger::serialize::Serializable + moonproof_ledger::serialize::Tagged>(
     value: &T,
 ) -> Result<Vec<u8>, WalletError> {
     let mut buf = Vec::with_capacity(256);
@@ -37,7 +37,7 @@ fn ser<T: midnight_serialize::Serializable + midnight_serialize::Tagged>(
     Ok(buf)
 }
 
-fn de<T: midnight_serialize::Deserializable + midnight_serialize::Tagged>(
+fn de<T: moonproof_ledger::serialize::Deserializable + moonproof_ledger::serialize::Tagged>(
     bytes: &[u8],
 ) -> Result<T, WalletError> {
     tagged_deserialize::<T>(&mut std::io::Cursor::new(bytes)).map_err(|e| {
@@ -55,7 +55,7 @@ fn de<T: midnight_serialize::Deserializable + midnight_serialize::Tagged>(
 /// secret key.
 ///
 /// Constructed from a 32-byte seed via [`Self::from_seed`]. Treat the
-/// seed itself as the persistable secret — `midnight_zswap::SecretKeys`
+/// seed itself as the persistable secret — `moonproof_ledger::zswap::SecretKeys`
 /// is a derived value the wallet recomputes on demand, so we keep the
 /// FFI surface minimal and don't expose a `bytes()` round trip on the
 /// derived keys themselves (the underlying type intentionally does not

@@ -288,6 +288,11 @@ pub fn type_descriptor_kind(type_json: String) -> Result<String, RuntimeError> {
     Ok(match descriptor {
         RustTypeDescriptor::Boolean => "Boolean",
         RustTypeDescriptor::Field => "Field",
+        RustTypeDescriptor::JubjubScalar => "JubjubScalar",
+        RustTypeDescriptor::Secp256k1Base => "Secp256k1Base",
+        RustTypeDescriptor::Secp256k1Scalar => "Secp256k1Scalar",
+        RustTypeDescriptor::JubjubPoint => "JubjubPoint",
+        RustTypeDescriptor::Secp256k1Point => "Secp256k1Point",
         RustTypeDescriptor::Uint { .. } => "Uint",
         RustTypeDescriptor::Bytes { .. } => "Bytes",
         RustTypeDescriptor::Opaque { .. } => "Opaque",

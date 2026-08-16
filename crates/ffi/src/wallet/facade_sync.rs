@@ -23,8 +23,8 @@
 
 use std::sync::Arc;
 
-use midnight_base_crypto::time::Timestamp;
-use midnight_serialize::{tagged_serialize, Serializable, Tagged};
+use moonproof_ledger::base_crypto::time::Timestamp;
+use moonproof_ledger::serialize::{tagged_serialize, Serializable, Tagged};
 use moonproof_indexer_client::{
     ShieldedTxRaw as RustShieldedTxRaw, UnshieldedTxRaw as RustUnshieldedTxRaw,
 };

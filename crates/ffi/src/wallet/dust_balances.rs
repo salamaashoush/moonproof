@@ -12,8 +12,8 @@
 
 use std::sync::Arc;
 
-use midnight_base_crypto::time::Timestamp;
-use midnight_serialize::{tagged_serialize, Serializable, Tagged};
+use moonproof_ledger::base_crypto::time::Timestamp;
+use moonproof_ledger::serialize::{tagged_serialize, Serializable, Tagged};
 use moonproof_wallet::dust::balances as rust;
 
 use crate::error::WalletError;
@@ -198,8 +198,8 @@ pub fn dust_generation_info(
     state: Arc<DustState>,
     coin_bytes: Vec<u8>,
 ) -> Result<Option<Vec<u8>>, WalletError> {
-    let coin: midnight_ledger::dust::QualifiedDustOutput =
-        midnight_serialize::tagged_deserialize(&mut coin_bytes.as_slice()).map_err(|e| {
+    let coin: moonproof_ledger::ledger::dust::QualifiedDustOutput =
+        moonproof_ledger::serialize::tagged_deserialize(&mut coin_bytes.as_slice()).map_err(|e| {
             WalletError::Serialization {
                 details: format!("dust_generation_info: deserialize coin: {e}"),
             }

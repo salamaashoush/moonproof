@@ -20,12 +20,12 @@
 
 use std::collections::BTreeSet;
 
-use midnight_base_crypto::signatures::{Signature, SigningKey, VerifyingKey};
-use midnight_base_crypto::time::Timestamp;
-use midnight_ledger::structure::{Intent, ProofMarker, ProofPreimageMarker, Transaction};
-use midnight_serialize::{tagged_deserialize, tagged_serialize, Serializable, Tagged};
-use midnight_storage::db::InMemoryDB;
-use midnight_transient_crypto::commitment::{PedersenRandomness, PureGeneratorPedersen};
+use moonproof_ledger::signatures::{Signature, SigningKey, VerifyingKey};
+use moonproof_ledger::base_crypto::time::Timestamp;
+use moonproof_ledger::ledger::structure::{Intent, ProofMarker, ProofPreimageMarker, Transaction};
+use moonproof_ledger::serialize::{tagged_deserialize, tagged_serialize, Serializable, Tagged};
+use moonproof_ledger::storage::db::InMemoryDB;
+use moonproof_ledger::transient_crypto::commitment::{PedersenRandomness, PureGeneratorPedersen};
 use moonproof_wallet::dust::ledger_adapter as rust;
 use rand::rngs::OsRng;
 
@@ -36,7 +36,7 @@ type Db = InMemoryDB;
 type DustIntent = Intent<Signature, ProofPreimageMarker, PedersenRandomness, Db>;
 type SignedDustTransaction = Transaction<Signature, ProofPreimageMarker, PedersenRandomness, Db>;
 type FinalizedDustTransaction = Transaction<Signature, ProofMarker, PureGeneratorPedersen, Db>;
-type UnprovenDustSpend = midnight_ledger::dust::DustSpend<ProofPreimageMarker, Db>;
+type UnprovenDustSpend = moonproof_ledger::ledger::dust::DustSpend<ProofPreimageMarker, Db>;
 
 fn ser<T: Serializable + Tagged>(value: &T, context: &'static str) -> Result<Vec<u8>, WalletError> {
     let mut buf = Vec::with_capacity(2048);
@@ -46,7 +46,7 @@ fn ser<T: Serializable + Tagged>(value: &T, context: &'static str) -> Result<Vec
     Ok(buf)
 }
 
-fn de<T: midnight_serialize::Deserializable + Tagged>(
+fn de<T: moonproof_ledger::serialize::Deserializable + Tagged>(
     bytes: &[u8],
     context: &'static str,
 ) -> Result<T, WalletError> {
@@ -72,7 +72,7 @@ fn de_signing_key(bytes: &[u8], slot: &str) -> Result<SigningKey, WalletError> {
 /// `dust_address`).
 ///
 /// `spender_verifying_key_bytes` is a tagged-serialized
-/// `midnight_base_crypto::signatures::VerifyingKey` — see
+/// `moonproof_ledger::signatures::VerifyingKey` — see
 /// [`crate::wallet::testing::Wallet::verifying_key_bytes`]
 /// for the source.
 #[uniffi::export]
@@ -102,7 +102,7 @@ pub fn build_dust_generation_intent(
 /// Returns `None` if `spends` is empty — nothing to balance.
 ///
 /// `spends_bytes` is a list of tagged-serialized
-/// `midnight_ledger::dust::DustSpend<ProofPreimageMarker, InMemoryDB>`
+/// `moonproof_ledger::ledger::dust::DustSpend<ProofPreimageMarker, InMemoryDB>`
 /// — produced by `DustState::spend_coins` (forthcoming FFI surface).
 #[uniffi::export]
 pub fn build_dust_balancing_intent(
@@ -140,7 +140,7 @@ pub fn build_dust_balancing_intent(
 /// re-serialized intent bytes with `signatures` populated.
 ///
 /// `night_signing_key_bytes` is a tagged-serialized
-/// `midnight_base_crypto::signatures::SigningKey` — see
+/// `moonproof_ledger::signatures::SigningKey` — see
 /// [`crate::wallet::testing::Wallet::signing_key_bytes`].
 #[uniffi::export]
 pub fn sign_dust_intent(

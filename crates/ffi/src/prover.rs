@@ -7,9 +7,9 @@
 use std::io::Cursor;
 use std::sync::Arc;
 
-use midnight_serialize::tagged_deserialize;
-use midnight_transient_crypto::curve::Fr as RustFr;
-use midnight_transient_crypto::proofs::{
+use moonproof_ledger::serialize::tagged_deserialize;
+use moonproof_ledger::transient_crypto::curve::Fr as RustFr;
+use moonproof_ledger::transient_crypto::proofs::{
     ProofPreimage, ProvingKeyMaterial as RustProvingKeyMaterial,
 };
 use moonproof_prover::{ProofPreimageVersioned, ProverEngine, VersionedIr};

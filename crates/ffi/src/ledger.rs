@@ -9,8 +9,8 @@
 
 use std::sync::Arc;
 
-use midnight_onchain_runtime::state::StateValue;
-use midnight_storage::db::InMemoryDB;
+use moonproof_ledger::onchain_runtime::state::StateValue;
+use moonproof_ledger::storage::db::InMemoryDB;
 use moonproof_runtime::ledger as rt_ledger;
 use moonproof_runtime_ir::ir::TypeDescriptor;
 use moonproof_runtime_ir::RuntimeValue as IrValue;

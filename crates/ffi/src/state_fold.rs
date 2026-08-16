@@ -12,7 +12,7 @@
 
 use std::sync::Arc;
 
-use midnight_serialize::{tagged_deserialize, tagged_serialize};
+use moonproof_ledger::serialize::{tagged_deserialize, tagged_serialize};
 use moonproof_indexer_client::ContractActionTickRaw as RustTick;
 use moonproof_contracts::fold_contract_actions as rust_fold;
 use moonproof_runtime::state::{
@@ -209,8 +209,8 @@ pub fn decode_contract_state_hex(hex_str: String) -> Result<ContractStateBytes, 
     // Validate the bytes parse as a ContractState before returning,
     // so callers get a clean error here rather than later in the
     // pipeline.
-    use midnight_onchain_runtime::state::ContractState;
-    use midnight_storage::db::InMemoryDB;
+    use moonproof_ledger::onchain_runtime::state::ContractState;
+    use moonproof_ledger::storage::db::InMemoryDB;
     let _: ContractState<InMemoryDB> =
         tagged_deserialize(&mut bytes.as_slice()).map_err(|e| RuntimeError::Runtime {
             details: format!("decode_contract_state_hex: deserialize: {e}"),

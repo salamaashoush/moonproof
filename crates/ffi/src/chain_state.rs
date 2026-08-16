@@ -11,7 +11,7 @@
 
 use std::sync::Arc;
 
-use midnight_serialize::{tagged_deserialize, tagged_serialize};
+use moonproof_ledger::serialize::{tagged_deserialize, tagged_serialize};
 use moonproof_contracts::{
     query_public as rt_query_public, query_with_private_state as rt_query_with_private_state,
     ContractRuntimeError,
@@ -39,12 +39,12 @@ pub struct ContractStates {
 
 fn de_address(
     bytes: &[u8],
-) -> Result<midnight_coin_structure::contract::ContractAddress, RuntimeError> {
+) -> Result<moonproof_ledger::coin_structure::contract::ContractAddress, RuntimeError> {
     if bytes.len() == 32 {
         let mut arr = [0u8; 32];
         arr.copy_from_slice(bytes);
-        return Ok(midnight_coin_structure::contract::ContractAddress(
-            midnight_base_crypto::hash::HashOutput(arr),
+        return Ok(moonproof_ledger::coin_structure::contract::ContractAddress(
+            moonproof_ledger::base_crypto::hash::HashOutput(arr),
         ));
     }
     tagged_deserialize(&mut std::io::Cursor::new(bytes)).map_err(|e| RuntimeError::Runtime {
@@ -53,7 +53,7 @@ fn de_address(
 }
 
 fn ser_state(
-    state: &midnight_onchain_runtime::state::ContractState<midnight_storage::db::InMemoryDB>,
+    state: &moonproof_ledger::onchain_runtime::state::ContractState<moonproof_ledger::storage::db::InMemoryDB>,
 ) -> Result<Vec<u8>, RuntimeError> {
     let mut out = Vec::with_capacity(256);
     tagged_serialize(state, &mut out).map_err(|e| RuntimeError::Runtime {

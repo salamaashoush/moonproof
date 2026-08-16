@@ -17,7 +17,7 @@
 
 use std::sync::Arc;
 
-use midnight_base_crypto::time::Timestamp;
+use moonproof_ledger::base_crypto::time::Timestamp;
 use moonproof_contracts as host;
 use moonproof_contracts::Contract as HostContract;
 use moonproof_runtime::IrExecutable;
@@ -117,10 +117,10 @@ pub struct FinalizedCallTxData {
 
 fn ser_tagged<T>(value: &T, ctx: &'static str) -> Result<Vec<u8>, RuntimeError>
 where
-    T: midnight_serialize::Serializable + midnight_serialize::Tagged,
+    T: moonproof_ledger::serialize::Serializable + moonproof_ledger::serialize::Tagged,
 {
     let mut out = Vec::with_capacity(256);
-    midnight_serialize::tagged_serialize(value, &mut out).map_err(|e| {
+    moonproof_ledger::serialize::tagged_serialize(value, &mut out).map_err(|e| {
         RuntimeError::Runtime {
             details: format!("{ctx} serialize: {e}"),
         }
@@ -128,7 +128,7 @@ where
     Ok(out)
 }
 
-fn ser_aligned(av: &midnight_base_crypto::fab::AlignedValue) -> Result<Vec<u8>, RuntimeError> {
+fn ser_aligned(av: &moonproof_ledger::base_crypto::fab::AlignedValue) -> Result<Vec<u8>, RuntimeError> {
     ser_tagged(av, "AlignedValue")
 }
 

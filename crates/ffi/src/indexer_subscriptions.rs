@@ -30,6 +30,7 @@ use moonproof_indexer_client::subscription::{
 use moonproof_indexer_client::{
     BlockTickRaw as RustBlockTickRaw, BlockTickTransactionRef as RustBlockTickTransactionRef,
     ContractActionTickRaw as RustContractActionTickRaw,
+    DustGenerationDtimeUpdateRaw as RustDustGenerationDtimeUpdateRaw,
     DustGenerationsItemRaw as RustDustGenerationsItemRaw,
     DustGenerationsProgressRaw as RustDustGenerationsProgressRaw,
     DustGenerationsTickRaw as RustDustGenerationsTickRaw,
@@ -312,6 +313,7 @@ pub struct DustGenerationsItemRaw {
     pub backing_night: String,
     pub ctime: i64,
     pub transaction_id: i64,
+    pub transaction_hash: String,
     pub collapsed_merkle_tree: Option<MerkleTreeCollapsedUpdate>,
 }
 
@@ -326,7 +328,33 @@ impl From<RustDustGenerationsItemRaw> for DustGenerationsItemRaw {
             backing_night: v.backing_night,
             ctime: v.ctime,
             transaction_id: v.transaction_id,
+            transaction_hash: v.transaction_hash,
             collapsed_merkle_tree: v.collapsed_merkle_tree.map(Into::into),
+        }
+    }
+}
+
+#[derive(Clone, uniffi::Record)]
+pub struct DustGenerationDtimeUpdateRaw {
+    pub generation_mt_index: i64,
+    pub owner: String,
+    pub night_utxo_hash: String,
+    pub new_dtime: i64,
+    pub transaction_id: i64,
+    pub transaction_hash: String,
+    pub tree_insertion_path: String,
+}
+
+impl From<RustDustGenerationDtimeUpdateRaw> for DustGenerationDtimeUpdateRaw {
+    fn from(v: RustDustGenerationDtimeUpdateRaw) -> Self {
+        Self {
+            generation_mt_index: v.generation_mt_index,
+            owner: v.owner,
+            night_utxo_hash: v.night_utxo_hash,
+            new_dtime: v.new_dtime,
+            transaction_id: v.transaction_id,
+            transaction_hash: v.transaction_hash,
+            tree_insertion_path: v.tree_insertion_path,
         }
     }
 }
@@ -350,6 +378,7 @@ impl From<RustDustGenerationsProgressRaw> for DustGenerationsProgressRaw {
 pub struct DustGenerationsTickRaw {
     pub kind: String,
     pub item: Option<DustGenerationsItemRaw>,
+    pub dtime_update: Option<DustGenerationDtimeUpdateRaw>,
     pub progress: Option<DustGenerationsProgressRaw>,
 }
 
@@ -358,6 +387,7 @@ impl From<RustDustGenerationsTickRaw> for DustGenerationsTickRaw {
         Self {
             kind: v.kind,
             item: v.item.map(Into::into),
+            dtime_update: v.dtime_update.map(Into::into),
             progress: v.progress.map(Into::into),
         }
     }
@@ -365,9 +395,10 @@ impl From<RustDustGenerationsTickRaw> for DustGenerationsTickRaw {
 
 #[derive(Clone, uniffi::Record)]
 pub struct DustNullifierMatchRaw {
-    pub nullifier: String,
-    pub commitment: String,
+    pub nullifier_le_bytes: String,
+    pub commitment_le_bytes: String,
     pub transaction_id: i64,
+    pub transaction_hash: String,
     pub block_hash: String,
     pub block_height: i64,
 }
@@ -375,9 +406,10 @@ pub struct DustNullifierMatchRaw {
 impl From<RustDustNullifierMatchRaw> for DustNullifierMatchRaw {
     fn from(v: RustDustNullifierMatchRaw) -> Self {
         Self {
-            nullifier: v.nullifier,
-            commitment: v.commitment,
+            nullifier_le_bytes: v.nullifier_le_bytes,
+            commitment_le_bytes: v.commitment_le_bytes,
             transaction_id: v.transaction_id,
+            transaction_hash: v.transaction_hash,
             block_hash: v.block_hash,
             block_height: v.block_height,
         }
@@ -609,19 +641,23 @@ pub async fn open_zswap_ledger_event_subscription(
     }))
 }
 
-/// Open the `dustGenerations(dustAddress, startIndex, endIndex)`
+/// Open the `dustGenerations(dustAddress, blockHash, dtimeCutoffHeight)`
 /// subscription.
 #[uniffi::export(async_runtime = "tokio")]
 pub async fn open_dust_generations_subscription(
     indexer_http_url: String,
     dust_address: String,
-    start_index: i64,
-    end_index: i64,
+    block_hash: String,
+    dtime_cutoff_height: i64,
 ) -> Result<Arc<DustGenerationsStream>, IndexerError> {
-    let stream =
-        subscribe_dust_generations(&indexer_http_url, &dust_address, start_index, end_index)
-            .await
-            .map_err(sub_err_to_indexer)?;
+    let stream = subscribe_dust_generations(
+        &indexer_http_url,
+        &dust_address,
+        &block_hash,
+        dtime_cutoff_height,
+    )
+    .await
+    .map_err(sub_err_to_indexer)?;
     Ok(Arc::new(DustGenerationsStream {
         inner: AsyncMutex::new(stream),
     }))

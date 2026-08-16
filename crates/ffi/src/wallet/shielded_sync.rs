@@ -27,7 +27,7 @@ use crate::wallet::shielded::ShieldedState;
 pub fn decode_zswap_event(hex_event: String) -> Result<Vec<u8>, WalletError> {
     let event = rust_decode_zswap_event(&hex_event).map_err(WalletError::from)?;
     let mut buf = Vec::with_capacity(256);
-    midnight_serialize::tagged_serialize(&event, &mut buf).map_err(|e| {
+    moonproof_ledger::serialize::tagged_serialize(&event, &mut buf).map_err(|e| {
         WalletError::Serialization {
             details: format!("decode_zswap_event: re-serialize: {e}"),
         }

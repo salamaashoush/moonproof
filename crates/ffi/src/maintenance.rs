@@ -19,7 +19,7 @@
 
 use std::sync::Arc;
 
-use midnight_base_crypto::time::{Duration, Timestamp};
+use moonproof_ledger::base_crypto::time::{Duration, Timestamp};
 use moonproof_contracts::submit_insert_vk_tx::{
     submit_insert_verifier_key_tx as rust_submit_insert_vk,
     SubmitInsertVerifierKeyTxOptions as RustInsertOpts,

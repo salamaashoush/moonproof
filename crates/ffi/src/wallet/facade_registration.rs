@@ -7,7 +7,7 @@
 //! ## Register vs deregister
 //!
 //! - **Register** — `dust_address = Some(dust_pk)` on the
-//!   [`DustRegistration`](midnight_ledger::dust::DustRegistration). The
+//!   [`DustRegistration`](moonproof_ledger::ledger::dust::DustRegistration). The
 //!   registration authorises `allow_fee_payment` of dust against the
 //!   freshly-generated UTXOs.
 //! - **Deregister** — `dust_address = None`. Always `allow_fee_payment
@@ -25,9 +25,9 @@
 
 use std::sync::Arc;
 
-use midnight_base_crypto::signatures::{SigningKey, VerifyingKey};
-use midnight_base_crypto::time::Timestamp;
-use midnight_serialize::{tagged_deserialize, Tagged};
+use moonproof_ledger::signatures::{SigningKey, VerifyingKey};
+use moonproof_ledger::base_crypto::time::Timestamp;
+use moonproof_ledger::serialize::{tagged_deserialize, Tagged};
 use moonproof_wallet::facade::registration as rust;
 use moonproof_wallet::UtxoWithMeta as RustUtxoWithMeta;
 use rand::rngs::OsRng;
@@ -38,7 +38,7 @@ use crate::wallet::facade_transfer::UnprovenTransactionRecipe;
 use crate::wallet::midnight_keys::DustPublicKey;
 use crate::wallet::unshielded::UtxoWithMeta;
 
-fn de<T: midnight_serialize::Deserializable + Tagged>(
+fn de<T: moonproof_ledger::serialize::Deserializable + Tagged>(
     bytes: &[u8],
     context: &'static str,
 ) -> Result<T, WalletError> {
@@ -49,12 +49,12 @@ fn de<T: midnight_serialize::Deserializable + Tagged>(
     })
 }
 
-fn ser_tx<T: midnight_serialize::Serializable + Tagged>(
+fn ser_tx<T: moonproof_ledger::serialize::Serializable + Tagged>(
     value: &T,
     context: &'static str,
 ) -> Result<Vec<u8>, WalletError> {
     let mut buf = Vec::with_capacity(4096);
-    midnight_serialize::tagged_serialize(value, &mut buf).map_err(|e| {
+    moonproof_ledger::serialize::tagged_serialize(value, &mut buf).map_err(|e| {
         WalletError::Serialization {
             details: format!("{context}: {e}"),
         }
@@ -90,9 +90,9 @@ pub struct SignedRegistrationRecipe {
 /// [`build_deregistration_recipe`].
 #[derive(Clone, uniffi::Record)]
 pub struct RegistrationParams {
-    /// Tagged-serialized `midnight_base_crypto::signatures::SigningKey`.
+    /// Tagged-serialized `moonproof_ledger::signatures::SigningKey`.
     pub night_signing_key_bytes: Vec<u8>,
-    /// Tagged-serialized `midnight_base_crypto::signatures::VerifyingKey`.
+    /// Tagged-serialized `moonproof_ledger::signatures::VerifyingKey`.
     pub night_verifying_key_bytes: Vec<u8>,
     /// TTL stamped on the resulting intent (seconds since UNIX epoch).
     pub ttl_secs: u64,

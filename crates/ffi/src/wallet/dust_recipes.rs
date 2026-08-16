@@ -6,7 +6,7 @@
 //!
 //! ## Storage-bound types ride as bytes
 //!
-//! [`QualifiedDustOutput`](midnight_ledger::dust::QualifiedDustOutput)
+//! [`QualifiedDustOutput`](moonproof_ledger::ledger::dust::QualifiedDustOutput)
 //! is `Storable<Db>`-bound, so the [`CoinWithFee`] record carries it
 //! as a tagged-serialized `utxo_bytes` slot. This matches the
 //! convention `dust_balances` already uses for `DustFullInfo.token_bytes`.
@@ -20,9 +20,9 @@
 
 use std::sync::Arc;
 
-use midnight_base_crypto::time::Timestamp;
-use midnight_ledger::dust::QualifiedDustOutput;
-use midnight_serialize::{tagged_deserialize, tagged_serialize, Serializable, Tagged};
+use moonproof_ledger::base_crypto::time::Timestamp;
+use moonproof_ledger::ledger::dust::QualifiedDustOutput;
+use moonproof_ledger::serialize::{tagged_deserialize, tagged_serialize, Serializable, Tagged};
 use moonproof_wallet::dust::{
     build_dust_generation_recipe as rust_build_dust_generation_recipe,
     compute_fee_balancing_recipe as rust_compute_fee_balancing_recipe,
@@ -47,7 +47,7 @@ fn ser<T: Serializable + Tagged>(value: &T, context: &'static str) -> Result<Vec
     Ok(buf)
 }
 
-fn de<T: midnight_serialize::Deserializable + Tagged>(
+fn de<T: moonproof_ledger::serialize::Deserializable + Tagged>(
     bytes: &[u8],
     context: &'static str,
 ) -> Result<T, WalletError> {

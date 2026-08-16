@@ -34,14 +34,14 @@
 
 use std::sync::Arc;
 
-use midnight_base_crypto::signatures::{Signature, SigningKey, VerifyingKey};
-use midnight_base_crypto::time::Timestamp;
-use midnight_coin_structure::coin::ShieldedTokenType;
-use midnight_ledger::structure::{ProofPreimageMarker, Transaction};
-use midnight_serialize::{tagged_deserialize, tagged_serialize, Serializable, Tagged};
-use midnight_storage::db::InMemoryDB;
-use midnight_transient_crypto::commitment::PedersenRandomness;
-use midnight_transient_crypto::hash::HashOutput;
+use moonproof_ledger::signatures::{Signature, SigningKey, VerifyingKey};
+use moonproof_ledger::base_crypto::time::Timestamp;
+use moonproof_ledger::coin_structure::coin::ShieldedTokenType;
+use moonproof_ledger::ledger::structure::{ProofPreimageMarker, Transaction};
+use moonproof_ledger::serialize::{tagged_deserialize, tagged_serialize, Serializable, Tagged};
+use moonproof_ledger::storage::db::InMemoryDB;
+use moonproof_ledger::transient_crypto::commitment::PedersenRandomness;
+use moonproof_ledger::transient_crypto::hash::HashOutput;
 use moonproof_wallet::facade::transfer as rust;
 use rand::rngs::OsRng;
 
@@ -63,7 +63,7 @@ fn ser<T: Serializable + Tagged>(value: &T, context: &'static str) -> Result<Vec
     Ok(buf)
 }
 
-fn de<T: midnight_serialize::Deserializable + Tagged>(
+fn de<T: moonproof_ledger::serialize::Deserializable + Tagged>(
     bytes: &[u8],
     context: &'static str,
 ) -> Result<T, WalletError> {
@@ -157,9 +157,9 @@ pub enum CombinedTokenTransfer {
 pub struct TransferSigningKeys {
     pub shielded_secret_keys: Arc<ZswapSecretKeys>,
     pub dust_secret_key: Arc<DustSecretKey>,
-    /// Tagged-serialized `midnight_base_crypto::signatures::SigningKey`.
+    /// Tagged-serialized `moonproof_ledger::signatures::SigningKey`.
     pub night_signing_key_bytes: Vec<u8>,
-    /// Tagged-serialized `midnight_base_crypto::signatures::VerifyingKey`.
+    /// Tagged-serialized `moonproof_ledger::signatures::VerifyingKey`.
     pub night_verifying_key_bytes: Vec<u8>,
     /// 32-byte sender (change) address on the unshielded offer.
     pub sender_owner: Vec<u8>,

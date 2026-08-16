@@ -23,11 +23,11 @@
 
 use std::sync::Arc;
 
-use midnight_base_crypto::signatures::Signature;
-use midnight_ledger::structure::{ProofMarker, Transaction};
-use midnight_serialize::{tagged_deserialize, tagged_serialize, Serializable, Tagged};
-use midnight_storage::db::InMemoryDB;
-use midnight_transient_crypto::commitment::PureGeneratorPedersen;
+use moonproof_ledger::signatures::Signature;
+use moonproof_ledger::ledger::structure::{ProofMarker, Transaction};
+use moonproof_ledger::serialize::{tagged_deserialize, tagged_serialize, Serializable, Tagged};
+use moonproof_ledger::storage::db::InMemoryDB;
+use moonproof_ledger::transient_crypto::commitment::PureGeneratorPedersen;
 use moonproof_indexer_client::{HttpIndexerClient, PublicDataProvider};
 use moonproof_node_client::NodeClient as RustNodeClientTrait;
 
@@ -46,7 +46,7 @@ fn ser<T: Serializable + Tagged>(value: &T, context: &'static str) -> Result<Vec
     Ok(buf)
 }
 
-fn de<T: midnight_serialize::Deserializable + Tagged>(
+fn de<T: moonproof_ledger::serialize::Deserializable + Tagged>(
     bytes: &[u8],
     context: &'static str,
 ) -> Result<T, WalletError> {
@@ -66,7 +66,7 @@ fn de<T: midnight_serialize::Deserializable + Tagged>(
 /// `dust_parameters` is the per-network `DustParameters` Object the
 /// dust sub-wallet was constructed with. `cost_model_bytes` is a
 /// tagged-serialized
-/// `midnight_ledger::structure::TransactionCostModel` — moonproof's
+/// `moonproof_ledger::ledger::structure::TransactionCostModel` — moonproof's
 /// orphan-rule pattern, since the ledger's cost model isn't directly
 /// UniFFI-marshalable. `chain_time_secs` is the chain tip's block
 /// timestamp in whole seconds since UNIX epoch.
@@ -130,7 +130,7 @@ pub fn serialize_finalized_transaction(
 // fetch_chain_parameters.
 // =============================================================================
 
-/// Fetch [`midnight_ledger::structure::LedgerParameters`] from the
+/// Fetch [`moonproof_ledger::ledger::structure::LedgerParameters`] from the
 /// indexer's `block(None)` query and decode into the
 /// moonproof-facing [`ChainParameters`] shape.
 ///
@@ -153,7 +153,7 @@ pub async fn fetch_chain_parameters(indexer_url: String) -> Result<ChainParamete
     let bytes = hex::decode(&block.ledger_parameters).map_err(|e| WalletError::Serialization {
         details: format!("fetch_chain_parameters: ledger_parameters not valid hex: {e}"),
     })?;
-    let params: midnight_ledger::structure::LedgerParameters =
+    let params: moonproof_ledger::ledger::structure::LedgerParameters =
         de(bytes.as_slice(), "LedgerParameters")?;
     let chain_time_millis: i64 = block.timestamp;
     let chain_time_secs = u64::try_from(chain_time_millis.max(0) / 1000).unwrap_or(0);

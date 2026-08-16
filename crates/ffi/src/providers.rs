@@ -21,11 +21,11 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use midnight_base_crypto::signatures::SigningKey;
-use midnight_coin_structure::contract::ContractAddress;
-use midnight_onchain_runtime::state::ContractState;
-use midnight_serialize::{tagged_deserialize, tagged_serialize};
-use midnight_storage::db::InMemoryDB;
+use moonproof_ledger::signatures::SigningKey;
+use moonproof_ledger::coin_structure::contract::ContractAddress;
+use moonproof_ledger::onchain_runtime::state::ContractState;
+use moonproof_ledger::serialize::{tagged_deserialize, tagged_serialize};
+use moonproof_ledger::storage::db::InMemoryDB;
 use moonproof_contracts::error::{ContractRuntimeError, Result as RuntimeResult};
 use moonproof_contracts::providers as rt;
 use moonproof_contracts::providers::{
@@ -192,7 +192,7 @@ impl From<RuntimeError> for ContractRuntimeError {
     }
 }
 
-fn ser<T: midnight_serialize::Serializable + midnight_serialize::Tagged>(
+fn ser<T: moonproof_ledger::serialize::Serializable + moonproof_ledger::serialize::Tagged>(
     value: &T,
     context: &'static str,
 ) -> RuntimeResult<Vec<u8>> {
@@ -202,7 +202,7 @@ fn ser<T: midnight_serialize::Serializable + midnight_serialize::Tagged>(
     Ok(buf)
 }
 
-fn de<T: midnight_serialize::Deserializable + midnight_serialize::Tagged>(
+fn de<T: moonproof_ledger::serialize::Deserializable + moonproof_ledger::serialize::Tagged>(
     bytes: &[u8],
     context: &'static str,
 ) -> RuntimeResult<T> {

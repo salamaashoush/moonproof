@@ -88,7 +88,7 @@ impl From<rt_ct::ZswapCoinPublicKey> for CompactZswapCoinPublicKey {
 }
 
 /// Contract-address wrapper — the descriptor-projection shape; distinct
-/// from [`midnight_coin_structure::contract::ContractAddress`].
+/// from [`moonproof_ledger::coin_structure::contract::ContractAddress`].
 #[derive(Clone, uniffi::Record)]
 pub struct CompactContractAddress {
     pub bytes: Vec<u8>,

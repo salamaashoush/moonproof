@@ -24,8 +24,8 @@ use moonproof_wallet::shielded::{
 use moonproof_wallet::ProtocolVersion as RustProtocolVersion;
 use rand::rngs::OsRng;
 
-use midnight_coin_structure::coin::ShieldedTokenType as RustShieldedTokenType;
-use midnight_transient_crypto::hash::HashOutput;
+use moonproof_ledger::coin_structure::coin::ShieldedTokenType as RustShieldedTokenType;
+use moonproof_ledger::transient_crypto::hash::HashOutput;
 
 use crate::error::WalletError;
 use crate::wallet::abstractions::{NetworkId, ProtocolVersion, SyncProgress};
@@ -155,7 +155,7 @@ impl ShieldedState {
     /// True if `nullifier_bytes` (a tagged-serialized `Nullifier`) is
     /// in the local pending-spends set.
     pub fn is_pending_spend(&self, nullifier_bytes: Vec<u8>) -> Result<bool, WalletError> {
-        let n = de_tagged::<midnight_coin_structure::coin::Nullifier>(
+        let n = de_tagged::<moonproof_ledger::coin_structure::coin::Nullifier>(
             &nullifier_bytes,
             "is_pending_spend(nullifier)",
         )?;
@@ -167,7 +167,7 @@ impl ShieldedState {
     /// Returns the tagged-serialized `Commitment`.
     pub fn commitment_for(&self, coin_bytes: Vec<u8>) -> Result<Vec<u8>, WalletError> {
         let coin =
-            de_tagged::<midnight_coin_structure::coin::Info>(&coin_bytes, "commitment_for(coin)")?;
+            de_tagged::<moonproof_ledger::coin_structure::coin::Info>(&coin_bytes, "commitment_for(coin)")?;
         let c = self.read(|s| s.commitment_for(&coin));
         ser_tagged(&c, "commitment_for(commitment)")
     }
@@ -185,9 +185,9 @@ impl ShieldedState {
 
     /// Apply a collapsed Merkle-tree update.
     /// `update_bytes` is a tagged-serialized
-    /// `midnight_transient_crypto::merkle_tree::MerkleTreeCollapsedUpdate`.
+    /// `moonproof_ledger::transient_crypto::merkle_tree::MerkleTreeCollapsedUpdate`.
     pub fn apply_collapsed_update(&self, update_bytes: Vec<u8>) -> Result<(), WalletError> {
-        let update = de_tagged::<midnight_transient_crypto::merkle_tree::MerkleTreeCollapsedUpdate>(
+        let update = de_tagged::<moonproof_ledger::transient_crypto::merkle_tree::MerkleTreeCollapsedUpdate>(
             &update_bytes,
             "apply_collapsed_update(update)",
         )?;
@@ -204,7 +204,7 @@ impl ShieldedState {
 
     /// Apply a chain-confirmed [`ZswapOffer`] to the state. `offer_bytes`
     /// is a tagged-serialized
-    /// `midnight_zswap::Offer<P, InMemoryDB>` produced by the indexer
+    /// `moonproof_ledger::zswap::Offer<P, InMemoryDB>` produced by the indexer
     /// or extracted from a finalized transaction.
     pub fn apply_offer(
         &self,
@@ -212,9 +212,9 @@ impl ShieldedState {
         offer_bytes: Vec<u8>,
     ) -> Result<(), WalletError> {
         let offer = de_tagged::<
-            midnight_zswap::Offer<
-                midnight_transient_crypto::proofs::Proof,
-                midnight_storage::db::InMemoryDB,
+            moonproof_ledger::zswap::Offer<
+                moonproof_ledger::transient_crypto::proofs::Proof,
+                moonproof_ledger::storage::db::InMemoryDB,
             >,
         >(&offer_bytes, "apply_offer(offer)")?;
         let mut g = self.inner.lock().expect("ShieldedState mutex poisoned");
@@ -232,9 +232,9 @@ impl ShieldedState {
     /// and pending outputs that show up in the offer.
     pub fn apply_failed_offer(&self, offer_bytes: Vec<u8>) -> Result<(), WalletError> {
         let offer = de_tagged::<
-            midnight_zswap::Offer<
-                midnight_transient_crypto::proofs::Proof,
-                midnight_storage::db::InMemoryDB,
+            moonproof_ledger::zswap::Offer<
+                moonproof_ledger::transient_crypto::proofs::Proof,
+                moonproof_ledger::storage::db::InMemoryDB,
             >,
         >(&offer_bytes, "apply_failed_offer(offer)")?;
         let mut g = self.inner.lock().expect("ShieldedState mutex poisoned");
@@ -248,7 +248,7 @@ impl ShieldedState {
     /// serialized `Info`.
     pub fn watch_for(&self, coin_bytes: Vec<u8>) -> Result<(), WalletError> {
         let coin =
-            de_tagged::<midnight_coin_structure::coin::Info>(&coin_bytes, "watch_for(coin)")?;
+            de_tagged::<moonproof_ledger::coin_structure::coin::Info>(&coin_bytes, "watch_for(coin)")?;
         self.mutate(|s| s.watch_for(&coin));
         Ok(())
     }
@@ -262,7 +262,7 @@ pub fn shielded_nullifier_for(
     coin_bytes: Vec<u8>,
     secret_keys: Arc<ZswapSecretKeys>,
 ) -> Result<Vec<u8>, WalletError> {
-    let coin = de_tagged::<midnight_coin_structure::coin::Info>(
+    let coin = de_tagged::<moonproof_ledger::coin_structure::coin::Info>(
         &coin_bytes,
         "shielded_nullifier_for(coin)",
     )?;
@@ -275,12 +275,12 @@ pub fn shielded_nullifier_for(
 // stays self-contained.
 // =============================================================================
 
-fn ser_tagged<T: midnight_serialize::Serializable + midnight_serialize::Tagged>(
+fn ser_tagged<T: moonproof_ledger::serialize::Serializable + moonproof_ledger::serialize::Tagged>(
     value: &T,
     context: &'static str,
 ) -> Result<Vec<u8>, WalletError> {
     let mut buf = Vec::with_capacity(64);
-    midnight_serialize::tagged_serialize(value, &mut buf).map_err(|e| {
+    moonproof_ledger::serialize::tagged_serialize(value, &mut buf).map_err(|e| {
         WalletError::Serialization {
             details: format!("{context}: {e}"),
         }
@@ -288,11 +288,11 @@ fn ser_tagged<T: midnight_serialize::Serializable + midnight_serialize::Tagged>(
     Ok(buf)
 }
 
-fn de_tagged<T: midnight_serialize::Deserializable + midnight_serialize::Tagged>(
+fn de_tagged<T: moonproof_ledger::serialize::Deserializable + moonproof_ledger::serialize::Tagged>(
     bytes: &[u8],
     context: &'static str,
 ) -> Result<T, WalletError> {
-    midnight_serialize::tagged_deserialize::<T>(&mut std::io::Cursor::new(bytes)).map_err(|e| {
+    moonproof_ledger::serialize::tagged_deserialize::<T>(&mut std::io::Cursor::new(bytes)).map_err(|e| {
         WalletError::Serialization {
             details: format!("{context}: {e}"),
         }

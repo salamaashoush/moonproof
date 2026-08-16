@@ -13,8 +13,8 @@
 //! tagged-serialize bytes. Descriptors cross as JSON strings (same
 //! pattern as the napi side — keeps the bindgen surface narrow).
 
-use midnight_base_crypto::fab::{AlignedValue, ValueAtom};
-use midnight_serialize::{tagged_deserialize, tagged_serialize};
+use moonproof_ledger::base_crypto::fab::{AlignedValue, ValueAtom};
+use moonproof_ledger::serialize::{tagged_deserialize, tagged_serialize};
 use moonproof_runtime::ledger as rt_ledger;
 use moonproof_runtime::walker as rt_walker;
 use moonproof_runtime_ir::ir::TypeDescriptor;
@@ -28,7 +28,7 @@ use crate::runtime_value::RuntimeValue;
 // AtomBuffer wire shape
 // =====================================================================
 
-/// Sequence of [`midnight_base_crypto::fab::ValueAtom`] values surfaced
+/// Sequence of [`moonproof_ledger::base_crypto::fab::ValueAtom`] values surfaced
 /// to hosts as one `Vec<u8>` per atom. Empty buffer = canonical `Null`
 /// representation in inlined positions.
 #[derive(Clone, uniffi::Record)]

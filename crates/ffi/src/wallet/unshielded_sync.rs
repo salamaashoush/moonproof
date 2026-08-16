@@ -11,7 +11,7 @@
 
 use std::sync::Arc;
 
-use midnight_coin_structure::coin::UserAddress;
+use moonproof_ledger::coin_structure::coin::UserAddress;
 use moonproof_wallet::unshielded::sync::{
     decode_and_extract_for_owner as rust_decode_and_extract,
     decode_finalized_transaction as rust_decode_finalized_tx,
@@ -26,7 +26,7 @@ fn user_address_from_bytes(owner: &[u8]) -> Result<UserAddress, WalletError> {
     let arr: [u8; 32] = owner.try_into().map_err(|_| WalletError::InvalidSeed {
         details: format!("user_address: expected 32 bytes, got {}", owner.len()),
     })?;
-    Ok(UserAddress(midnight_base_crypto::hash::HashOutput(arr)))
+    Ok(UserAddress(moonproof_ledger::base_crypto::hash::HashOutput(arr)))
 }
 
 /// Decode tagged-serialized finalized-transaction bytes and extract

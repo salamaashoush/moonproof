@@ -9,12 +9,12 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use midnight_base_crypto::hash::HashOutput;
-use midnight_base_crypto::signatures::SigningKey;
-use midnight_base_crypto::time::Timestamp;
-use midnight_coin_structure::contract::ContractAddress;
-use midnight_ledger::structure::{LedgerParameters, INITIAL_PARAMETERS};
-use midnight_serialize::{tagged_deserialize, tagged_serialize};
+use moonproof_ledger::base_crypto::hash::HashOutput;
+use moonproof_ledger::signatures::SigningKey;
+use moonproof_ledger::base_crypto::time::Timestamp;
+use moonproof_ledger::coin_structure::contract::ContractAddress;
+use moonproof_ledger::ledger::structure::{LedgerParameters, INITIAL_PARAMETERS};
+use moonproof_ledger::serialize::{tagged_deserialize, tagged_serialize};
 use moonproof_runtime::executable::{
     CircuitCallContext, ConstructorContext as RtConstructorContext, ExecuteCircuitResult,
     InitializeResult,
@@ -170,7 +170,7 @@ impl IrExecutable {
         let coin_pk = de_coin_pk(&ctx.coin_public_key_bytes)?;
         let signing_key = match &ctx.signing_key_bytes {
             Some(b) => de_signing_key(b)?,
-            None => SigningKey::sample(OsRng),
+            None => moonproof_ledger::signatures::sample_signing_key(OsRng),
         };
         let initial_private_state =
             crate::runtime_value::into_ir_value(ctx.initial_private_state).map_err(
@@ -315,14 +315,14 @@ fn de_signing_key(bytes: &[u8]) -> Result<SigningKey, RuntimeError> {
 
 fn de_contract_state(
     bytes: &[u8],
-) -> Result<midnight_onchain_runtime::state::ContractState<midnight_storage::db::InMemoryDB>, RuntimeError>
+) -> Result<moonproof_ledger::onchain_runtime::state::ContractState<moonproof_ledger::storage::db::InMemoryDB>, RuntimeError>
 {
     tagged_deserialize(&mut std::io::Cursor::new(bytes))
         .map_err(|e| RuntimeError::runtime(format!("ContractState deserialize: {e}")))
 }
 
 fn ser_state(
-    state: &midnight_onchain_runtime::state::ContractState<midnight_storage::db::InMemoryDB>,
+    state: &moonproof_ledger::onchain_runtime::state::ContractState<moonproof_ledger::storage::db::InMemoryDB>,
 ) -> Result<Vec<u8>, RuntimeError> {
     let mut out = Vec::new();
     tagged_serialize(state, &mut out)
@@ -331,7 +331,7 @@ fn ser_state(
 }
 
 fn ser_aligned_value(
-    av: &midnight_base_crypto::fab::AlignedValue,
+    av: &moonproof_ledger::base_crypto::fab::AlignedValue,
 ) -> Result<Vec<u8>, RuntimeError> {
     let mut out = Vec::new();
     tagged_serialize(av, &mut out)

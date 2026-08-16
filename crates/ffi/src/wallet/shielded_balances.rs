@@ -10,7 +10,7 @@
 
 use std::sync::Arc;
 
-use midnight_serialize::{tagged_serialize, Serializable, Tagged};
+use moonproof_ledger::serialize::{tagged_serialize, Serializable, Tagged};
 use moonproof_wallet::shielded::balances as rust;
 
 use crate::error::WalletError;
@@ -77,7 +77,7 @@ pub struct ShieldedBalanceEntry {
     pub summary: ShieldedBalanceSummary,
 }
 
-fn token_type_hex(t: &midnight_coin_structure::coin::ShieldedTokenType) -> String {
+fn token_type_hex(t: &moonproof_ledger::coin_structure::coin::ShieldedTokenType) -> String {
     hex::encode(t.0 .0)
 }
 

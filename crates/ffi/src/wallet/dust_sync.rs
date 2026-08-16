@@ -22,10 +22,10 @@
 
 use std::sync::Arc;
 
-use midnight_base_crypto::time::Timestamp;
-use midnight_ledger::events::Event;
-use midnight_serialize::{tagged_serialize, Serializable, Tagged};
-use midnight_storage::db::InMemoryDB;
+use moonproof_ledger::base_crypto::time::Timestamp;
+use moonproof_ledger::ledger::events::Event;
+use moonproof_ledger::serialize::{tagged_serialize, Serializable, Tagged};
+use moonproof_ledger::storage::db::InMemoryDB;
 use moonproof_wallet::dust::sync as rust;
 
 use crate::error::WalletError;
@@ -63,7 +63,7 @@ pub fn decode_dust_event(hex_event: String) -> Result<Vec<u8>, WalletError> {
 // =============================================================================
 
 fn changes_to_bytes(
-    changes: Vec<midnight_ledger::dust::DustStateChanges>,
+    changes: Vec<moonproof_ledger::ledger::dust::DustStateChanges>,
 ) -> Result<Vec<DustStateChangesBytes>, WalletError> {
     changes
         .into_iter()

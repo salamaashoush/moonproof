@@ -8,9 +8,9 @@
 //! the bytes from the indexer or synthesise them via the wallet
 //! bindings (sdk-ffi).
 
-use midnight_coin_structure::coin::{Info as CoinInfo, QualifiedInfo as QualifiedCoinInfo};
-use midnight_coin_structure::transfer::Recipient;
-use midnight_serialize::{tagged_deserialize, tagged_serialize};
+use moonproof_ledger::coin_structure::coin::{Info as CoinInfo, QualifiedInfo as QualifiedCoinInfo};
+use moonproof_ledger::coin_structure::transfer::Recipient;
+use moonproof_ledger::serialize::{tagged_deserialize, tagged_serialize};
 use moonproof_runtime::types::CoinPublicKey as RtCoinPublicKey;
 use moonproof_runtime::zswap_local as rt_zswap;
 
@@ -128,7 +128,7 @@ pub fn empty_compact_zswap_local_state(
 
 fn ser<T>(v: &T, what: &'static str) -> Result<Vec<u8>, RuntimeError>
 where
-    T: midnight_serialize::Serializable + midnight_serialize::Tagged,
+    T: moonproof_ledger::serialize::Serializable + moonproof_ledger::serialize::Tagged,
 {
     let mut out = Vec::new();
     tagged_serialize(v, &mut out)
@@ -138,7 +138,7 @@ where
 
 fn de<T>(bytes: &[u8], what: &'static str) -> Result<T, RuntimeError>
 where
-    T: midnight_serialize::Deserializable + midnight_serialize::Tagged,
+    T: moonproof_ledger::serialize::Deserializable + moonproof_ledger::serialize::Tagged,
 {
     tagged_deserialize(&mut std::io::Cursor::new(bytes))
         .map_err(|e| RuntimeError::runtime(format!("{what} deserialize: {e}")))

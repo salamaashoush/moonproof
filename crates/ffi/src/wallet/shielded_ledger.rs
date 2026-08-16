@@ -59,7 +59,7 @@ pub fn build_shielded_offer(
         None => Ok(None),
         Some((offer, new_state)) => {
             let mut buf = Vec::with_capacity(1024);
-            midnight_serialize::tagged_serialize(&offer, &mut buf).map_err(|e| {
+            moonproof_ledger::serialize::tagged_serialize(&offer, &mut buf).map_err(|e| {
                 WalletError::Serialization {
                     details: format!("build_shielded_offer: serialize offer: {e}"),
                 }
@@ -83,19 +83,19 @@ pub fn build_shielded_transaction(
     offer_bytes: Vec<u8>,
     network_id: String,
 ) -> Result<Vec<u8>, WalletError> {
-    use midnight_storage::db::InMemoryDB;
-    use midnight_transient_crypto::proofs::ProofPreimage;
-    use midnight_zswap::Offer as ZswapOffer;
+    use moonproof_ledger::storage::db::InMemoryDB;
+    use moonproof_ledger::transient_crypto::proofs::ProofPreimage;
+    use moonproof_ledger::zswap::Offer as ZswapOffer;
 
     let offer: ZswapOffer<ProofPreimage, InMemoryDB> =
-        midnight_serialize::tagged_deserialize(&mut offer_bytes.as_slice()).map_err(|e| {
+        moonproof_ledger::serialize::tagged_deserialize(&mut offer_bytes.as_slice()).map_err(|e| {
             WalletError::Serialization {
                 details: format!("build_shielded_transaction: deserialize offer: {e}"),
             }
         })?;
     let tx = rust::build_shielded_transaction(offer, network_id);
     let mut buf = Vec::with_capacity(2048);
-    midnight_serialize::tagged_serialize(&tx, &mut buf).map_err(|e| {
+    moonproof_ledger::serialize::tagged_serialize(&tx, &mut buf).map_err(|e| {
         WalletError::Serialization {
             details: format!("build_shielded_transaction: serialize tx: {e}"),
         }
@@ -114,7 +114,7 @@ pub fn build_shielded_transaction(
 #[uniffi::export]
 pub fn serialize_finalized_shielded_transaction(tx_bytes: Vec<u8>) -> Result<Vec<u8>, WalletError> {
     let tx: rust::ShieldedFinalizedTransaction =
-        midnight_serialize::tagged_deserialize(&mut tx_bytes.as_slice()).map_err(|e| {
+        moonproof_ledger::serialize::tagged_deserialize(&mut tx_bytes.as_slice()).map_err(|e| {
             WalletError::Serialization {
                 details: format!("serialize_finalized_shielded_transaction: deserialize: {e}"),
             }

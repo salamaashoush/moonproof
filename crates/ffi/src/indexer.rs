@@ -10,6 +10,7 @@ use std::sync::Arc;
 
 use moonproof_indexer_client::{
     Block as RustBlock, BlockOffset as RustBlockOffset, BlockRef as RustBlockRef,
+    BridgeClaimTransactionData as RustBridgeClaimTransactionData,
     ContractAction as RustContractAction, ContractActionKind as RustContractActionKind,
     ContractActionOffset as RustContractActionOffset, ContractBalance as RustContractBalance,
     DustLedgerEventRaw as RustDustLedgerEventRaw, HttpIndexerClient as RustHttpIndexerClient,
@@ -88,6 +89,7 @@ impl From<RustContractActionKind> for ContractActionKind {
 pub enum TransactionKind {
     Regular,
     System,
+    BridgeClaim,
 }
 
 impl From<RustTransactionKind> for TransactionKind {
@@ -95,6 +97,7 @@ impl From<RustTransactionKind> for TransactionKind {
         match k {
             RustTransactionKind::Regular => Self::Regular,
             RustTransactionKind::System => Self::System,
+            RustTransactionKind::BridgeClaim => Self::BridgeClaim,
         }
     }
 }
@@ -210,6 +213,21 @@ impl From<RustRegularTransactionData> for RegularTransactionData {
 }
 
 #[derive(Debug, Clone, uniffi::Record)]
+pub struct BridgeClaimTransactionData {
+    pub recipient: String,
+    pub amount: String,
+}
+
+impl From<RustBridgeClaimTransactionData> for BridgeClaimTransactionData {
+    fn from(b: RustBridgeClaimTransactionData) -> Self {
+        Self {
+            recipient: b.recipient,
+            amount: b.amount,
+        }
+    }
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
 pub struct DustLedgerEventRaw {
     pub kind: String,
     pub id: i64,
@@ -237,6 +255,7 @@ pub struct Transaction {
     pub raw: String,
     pub block: BlockRef,
     pub regular: Option<RegularTransactionData>,
+    pub bridge_claim: Option<BridgeClaimTransactionData>,
     pub dust_ledger_events: Vec<DustLedgerEventRaw>,
 }
 
@@ -250,6 +269,7 @@ impl From<RustTransaction> for Transaction {
             raw: t.raw,
             block: t.block.into(),
             regular: t.regular.map(Into::into),
+            bridge_claim: t.bridge_claim.map(Into::into),
             dust_ledger_events: t.dust_ledger_events.into_iter().map(Into::into).collect(),
         }
     }

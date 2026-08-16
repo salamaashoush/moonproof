@@ -12,7 +12,7 @@
 
 use std::sync::{Arc, Mutex};
 
-use midnight_base_crypto::time::Timestamp;
+use moonproof_ledger::base_crypto::time::Timestamp;
 use moonproof_wallet::dust::{wallet_balance as rust_wallet_balance, DustState as RustDustState};
 use moonproof_wallet::{NetworkId as RustNetworkId, ProtocolVersion as RustProtocolVersion};
 
@@ -155,7 +155,7 @@ impl DustState {
     /// True if `nullifier_bytes` (a tagged-serialized `DustNullifier`)
     /// is in the local pending-spends set.
     pub fn is_pending(&self, nullifier_bytes: Vec<u8>) -> Result<bool, WalletError> {
-        let n: midnight_ledger::dust::DustNullifier = midnight_serialize::tagged_deserialize(
+        let n: moonproof_ledger::ledger::dust::DustNullifier = moonproof_ledger::serialize::tagged_deserialize(
             &mut nullifier_bytes.as_slice(),
         )
         .map_err(|e| WalletError::Serialization {
@@ -167,16 +167,16 @@ impl DustState {
     /// Apply the chain's "failed" verdict for a transaction whose dust
     /// spends originated from this wallet. `tx_bytes` is a
     /// tagged-serialized
-    /// `midnight_ledger::structure::Transaction<Signature, ProofMarker,
+    /// `moonproof_ledger::ledger::structure::Transaction<Signature, ProofMarker,
     ///  PureGeneratorPedersen, InMemoryDB>` — the wire form returned by
     /// the facade's submission pipeline.
     pub fn apply_failed(&self, tx_bytes: Vec<u8>) -> Result<(), WalletError> {
-        use midnight_base_crypto::signatures::Signature;
-        use midnight_ledger::structure::{ProofMarker, Transaction};
-        use midnight_storage::db::InMemoryDB;
-        use midnight_transient_crypto::commitment::PureGeneratorPedersen;
+        use moonproof_ledger::signatures::Signature;
+        use moonproof_ledger::ledger::structure::{ProofMarker, Transaction};
+        use moonproof_ledger::storage::db::InMemoryDB;
+        use moonproof_ledger::transient_crypto::commitment::PureGeneratorPedersen;
         let tx: Transaction<Signature, ProofMarker, PureGeneratorPedersen, InMemoryDB> =
-            midnight_serialize::tagged_deserialize(&mut tx_bytes.as_slice()).map_err(|e| {
+            moonproof_ledger::serialize::tagged_deserialize(&mut tx_bytes.as_slice()).map_err(|e| {
                 WalletError::Serialization {
                     details: format!("DustState.apply_failed: deserialize tx: {e}"),
                 }
@@ -217,13 +217,13 @@ pub fn dust_state_restore(
     is_connected: bool,
     network_id: NetworkId,
 ) -> Result<Arc<DustState>, WalletError> {
-    use midnight_ledger::dust::{DustLocalState, DustNullifier, QualifiedDustOutput};
-    use midnight_storage::db::InMemoryDB;
+    use moonproof_ledger::ledger::dust::{DustLocalState, DustNullifier, QualifiedDustOutput};
+    use moonproof_ledger::storage::db::InMemoryDB;
     use moonproof_wallet::dust::PendingDustSpend as RustPendingDustSpend;
     use moonproof_wallet::SyncProgress as RustSyncProgress;
 
     let local: DustLocalState<InMemoryDB> =
-        midnight_serialize::tagged_deserialize(&mut local_bytes.as_slice()).map_err(|e| {
+        moonproof_ledger::serialize::tagged_deserialize(&mut local_bytes.as_slice()).map_err(|e| {
             WalletError::Serialization {
                 details: format!("dust_state_restore: deserialize local: {e}"),
             }
@@ -232,12 +232,12 @@ pub fn dust_state_restore(
     let mut pending = Vec::with_capacity(pending_dust.len());
     for p in pending_dust {
         let utxo: QualifiedDustOutput =
-            midnight_serialize::tagged_deserialize(&mut p.utxo_bytes.as_slice()).map_err(|e| {
+            moonproof_ledger::serialize::tagged_deserialize(&mut p.utxo_bytes.as_slice()).map_err(|e| {
                 WalletError::Serialization {
                     details: format!("dust_state_restore: deserialize utxo: {e}"),
                 }
             })?;
-        let nullifier: DustNullifier = midnight_serialize::tagged_deserialize(
+        let nullifier: DustNullifier = moonproof_ledger::serialize::tagged_deserialize(
             &mut p.nullifier_bytes.as_slice(),
         )
         .map_err(|e| WalletError::Serialization {

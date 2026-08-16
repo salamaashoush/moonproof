@@ -21,14 +21,7 @@ moonproof-contracts = { workspace = true }
 moonproof-runtime-ir.workspace = true
 moonproof-indexer-client.workspace = true
 moonproof-node-client.workspace = true
-midnight-transient-crypto.workspace = true
-midnight-serialize.workspace = true
-midnight-base-crypto.workspace = true
-midnight-ledger.workspace = true
-midnight-zswap.workspace = true
-midnight-coin-structure.workspace = true
-midnight-onchain-runtime.workspace = true
-midnight-storage.workspace = true
+moonproof-ledger = { workspace = true }
 rand.workspace = true
 ethnum.workspace = true
 uniffi = { version = "0.31", features = ["tokio", "cli"] }
