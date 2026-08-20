@@ -96,6 +96,9 @@ stage_compactc() {
     fi
     ( cd "$COMPACTC_REPO" && ./scripts/build-compactc.sh )
     mkdir -p "$STAGING_DIR"
+    # The toolchain ships zkir / zkir-v3 read-only, so a plain `cp`
+    # over a previous staging copy fails with EACCES. Remove first.
+    rm -f "$STAGING_DIR/compactc.bin"
     cp "$COMPACTC_REPO/obj/compactc" "$STAGING_DIR/compactc.bin"
   fi
   # zkir + zkir-v3 from upstream installer — pick the latest version.
@@ -111,6 +114,7 @@ stage_compactc() {
   for tool in zkir zkir-v3; do
     if [ ! -x "$STAGING_DIR/$tool" ] \
         || [ "${triple_dir%/}/$tool" -nt "$STAGING_DIR/$tool" ]; then
+      rm -f "$STAGING_DIR/$tool"
       cp "${triple_dir%/}/$tool" "$STAGING_DIR/$tool"
     fi
   done

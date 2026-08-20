@@ -30,7 +30,7 @@ use super::paths;
 
 /// The compactc fork version moonproof pins by default when the fork
 /// source is requested without an explicit version.
-pub const DEFAULT_FORK_VERSION: &str = "0.33.122-runtime-ir.1";
+pub const DEFAULT_FORK_VERSION: &str = "0.34.100-runtime-ir.1";
 
 /// Where a compactc release is fetched from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -96,7 +96,7 @@ fn platform_substrings() -> &'static [&'static str] {
 
 /// Install a compactc toolchain.
 ///
-/// `version` is an exact tag (`0.31.0`, `0.33.122-runtime-ir.1`) or
+/// `version` is an exact tag (`0.31.0`, `0.34.100-runtime-ir.1`) or
 /// `latest`. `source` forces the release origin; when `None` it is
 /// inferred from the version. `from_url` skips GitHub discovery and
 /// downloads the given archive directly.

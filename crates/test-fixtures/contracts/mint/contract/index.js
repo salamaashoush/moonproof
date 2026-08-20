@@ -1,5 +1,5 @@
 import * as __compactRuntime from '@midnight-ntwrk/compact-runtime';
-__compactRuntime.checkRuntimeVersion('0.18.107');
+__compactRuntime.checkRuntimeVersion('0.19.100');
 
 const _descriptor_0 = new __compactRuntime.CompactTypeBytes(32);
 

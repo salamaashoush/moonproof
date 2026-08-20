@@ -1,5 +1,5 @@
 import * as __compactRuntime from '@midnight-ntwrk/compact-runtime';
-__compactRuntime.checkRuntimeVersion('0.18.107');
+__compactRuntime.checkRuntimeVersion('0.19.100');
 
 const _descriptor_0 = __compactRuntime.CompactTypeField;
 
@@ -227,14 +227,14 @@ export const pureCircuits = {
                                  'Vector<3, Field>',
                                  msg_0)
     }
-    if (!(typeof(sig_0) === 'object' && typeof(sig_0.announcement.x) === 'bigint' && typeof(sig_0.announcement.y) === 'bigint' && typeof(sig_0.response) === 'bigint' && sig_0.response >= 0 && sig_0.response <= __compactRuntime.MAX_FIELD)) {
+    if (!(typeof(sig_0) === 'object' && typeof(sig_0.announcement.x) === 'bigint' && sig_0.announcement.x >= 0n && sig_0.announcement.x <= __compactRuntime.MAX_FIELD && typeof(sig_0.announcement.y) === 'bigint' && sig_0.announcement.y >= 0n && sig_0.announcement.y <= __compactRuntime.MAX_FIELD && typeof(sig_0.response) === 'bigint' && sig_0.response >= 0 && sig_0.response <= __compactRuntime.MAX_FIELD)) {
       __compactRuntime.typeError('verifySchnorrN3',
                                  'argument 2',
                                  'schnorr.compact line 21 char 1',
                                  'struct JubjubSchnorrSignature<announcement: JubjubPoint, response: Field>',
                                  sig_0)
     }
-    if (!(typeof(pk_0.x) === 'bigint' && typeof(pk_0.y) === 'bigint')) {
+    if (!(typeof(pk_0.x) === 'bigint' && pk_0.x >= 0n && pk_0.x <= __compactRuntime.MAX_FIELD && typeof(pk_0.y) === 'bigint' && pk_0.y >= 0n && pk_0.y <= __compactRuntime.MAX_FIELD)) {
       __compactRuntime.typeError('verifySchnorrN3',
                                  'argument 3',
                                  'schnorr.compact line 21 char 1',

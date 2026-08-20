@@ -28,7 +28,7 @@ release-candidate.
 | indexer-standalone image | 4.3.5 | same | 4.4.0-rc.2 |
 | proof-server image | 8.1.0 | same | 9.0.0-rc.7 |
 | indexer GraphQL schema | v4.3.5 | `scripts/sync-indexer-schema.sh` → `crates/indexer-client/graphql/schema.graphql` | v4.4.0-rc.2 |
-| compactc fork | 0.33.122-runtime-ir.1 | `crates/cli/src/toolchain/install.rs` | same (rebased onto upstream `main`) |
+| compactc fork | 0.34.100-runtime-ir.1 | `crates/cli/src/toolchain/install.rs` | same (rebased onto upstream `main`) |
 
 The indexer image tag, the schema sync ref, and the vendored
 `harness/standalone.yml` must move together — a schema newer than the
