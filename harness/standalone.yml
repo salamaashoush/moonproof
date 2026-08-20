@@ -20,7 +20,7 @@ services:
 
   indexer:
     container_name: 'midnight-indexer'
-    image: 'midnightntwrk/indexer-standalone:4.3.5'
+    image: 'midnightntwrk/indexer-standalone:4.4.0-rc.2'
     env_file: standalone.env
     ports:
       - '127.0.0.1:8088:8088'

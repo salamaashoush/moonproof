@@ -112,15 +112,18 @@ pub fn default_proof_server_for(ledger: Ledger) -> ImagePin {
 }
 
 #[must_use]
-pub fn default_indexer_for(ledger: Ledger) -> ImagePin {
+pub fn default_indexer_for(_ledger: Ledger) -> ImagePin {
+    // One image serves both generations. 4.4.0 indexes the ledger 8->9
+    // hardfork crossing, so it reads pre-fork ledger-8 blocks and
+    // post-fork ledger-9 blocks alike, and its GraphQL schema is the one
+    // vendored under crates/indexer-client. The 4.3.x line carries the
+    // same dust tblock fix but only 68 of the schema's 104 definitions —
+    // it drops the bridge and contract-event types the client is built
+    // against.
     ImagePin {
         container_name: "midnight-indexer".to_owned(),
         image: "midnightntwrk/indexer-standalone".to_owned(),
-        tag: match ledger {
-            Ledger::V8 => "4.3.5",
-            Ledger::V9 => "4.4.0-rc.2",
-        }
-        .to_owned(),
+        tag: "4.4.0-rc.2".to_owned(),
         digest: None,
     }
 }
