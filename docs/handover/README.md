@@ -9,10 +9,11 @@ Open workstreams. Read [`../RULES.md`](../RULES.md) first.
    builds is not an acceptable outcome.
 
 2. **[midnight-ecosystem-backlog.md](midnight-ecosystem-backlog.md)** —
-   everything else upstream shipped that we do not have. The live one
-   is the wallet dust-spend staleness: `shielded_transfer_reaches_in_block`
-   passes alone and fails under back-to-back load with node error
-   **170**, `MalformedError::InvalidDustSpendProof`.
+   everything else upstream shipped that we do not have. The dust-spend
+   failure that headed this list (node error **170**,
+   `MalformedError::InvalidDustSpendProof`) now passes on indexer
+   4.4.0-rc.2 inside the full sweep; it needs a few more clean runs
+   before it can be closed.
 
 3. **[midnight-ecosystem-survey.md](midnight-ecosystem-survey.md)** —
    the ecosystem beyond the repos we track. All eight missing repos are

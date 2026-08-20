@@ -14,8 +14,8 @@ is everything else.
 |---|---|
 | ledger crates | crates.io `=8.1.1` (ledger 8) + git tag `crate-ledger-9.1.0.0-rc.4` (ledger 9), both in one graph |
 | midnight-node image | 1.0.0 → **1.0.1** |
-| indexer-standalone image | 4.2.1 → **4.3.5** |
-| indexer GraphQL schema | v4.2.1 → **v4.3.5** (1439 → 2531 lines) |
+| indexer-standalone image | 4.2.1 → **4.4.0-rc.2** (one image serves both ledger generations — it indexes the 8→9 crossing) |
+| indexer GraphQL schema | v4.2.1 → **v4.4.0-rc.2** (1439 → 2531 lines). What an earlier note called the 4.3.5 schema was always this one: re-vendoring from 4.4.0-rc.2 is byte-identical. The 4.3.x line carries only 68 of its 104 definitions |
 | `@midnight-ntwrk/ledger-v8` (npm) | 8.0.3 → **8.1.1** |
 | ZK stack | zk-stdlib 1.3, proofs 0.7.3, curves 0.2.1, circuits 6.3 |
 | `dustGenerations` subscription | rewritten for the 4.3.3 snapshot-at-block-hash API + `DustGenerationDtimeUpdateItem` |
@@ -35,7 +35,7 @@ is everything else.
 
 ### 1. MIP-0002 contract events — medium, partially unblocked
 
-The schema we already vendor (v4.3.5) **carries all eleven event types**;
+The schema we already vendor (v4.4.0-rc.2) **carries all eleven event types**;
 we query none. `grep -r contractEvents crates/ packages/` returns nothing.
 
 - Query + subscription: `contractEvents(filter, id)` with
@@ -95,18 +95,32 @@ Missing, from facade 4.0.1 + 4.1.0:
 - `rotateUtxos`, `splitNightUtxosForDustRegistration`,
   `attachDustRegistration`.
 
-**This is a live bug, and it is worse than the 138 that motivated the
-item.** `shielded_transfer_reaches_in_block` passes standalone (~42 s,
-lands in a block) and fails when it runs immediately after the other
-live suites. The rejection is `custom error: 170` —
-`MalformedError::InvalidDustSpendProof`, not `BalanceCheckOverspend`.
+**Status: probably fixed by the indexer bump, not yet proven.**
 
-A balance shortfall is fee arithmetic; an *invalid dust spend proof*
-means the proof is bound to dust state that moved underneath it between
-build and validation. So the fix is not only build-time fee estimation:
-the dust spend has to be anchored to a state the node will still accept,
-or the build has to fail fast when its snapshot goes stale. Reproduce by
-running the whole `-- --ignored` sweep rather than the suite alone.
+`shielded_transfer_reaches_in_block` used to pass standalone (~42 s) and
+fail when run immediately after the other live suites, rejected with
+`custom error: 170` — `MalformedError::InvalidDustSpendProof`, not the
+`BalanceCheckOverspend` (138) this item was written against. A balance
+shortfall is fee arithmetic; an invalid dust *spend proof* means the
+proof is bound to dust state that moved underneath it between build and
+validation.
+
+On indexer 4.4.0-rc.2 it passes inside the full back-to-back sweep — the
+exact condition that reproduced it twice before. That is evidence, not
+proof: the failure was always intermittent, so one green sweep is
+consistent with a fix rather than demonstrating one. Run the sweep a few
+more times before closing this.
+
+Correction to an earlier reading of the same failure: it was **not**
+caused by us pinning an indexer that predated the dust `tblock` fix. The
+indexer CHANGELOG puts that fix in **4.3.4 / 4.3.5**, and 4.3.5 is what
+we pinned — 4.3.7 merely backports it onto a clean v8 base. If 4.4.0 did
+fix this, the credit belongs to something else it carries, most likely
+#1346 (dispatch runtime API and storage calls by state runtime version
+at upgrade enactment blocks) or #1378 (`ledger-db get_root_count`).
+
+Reproduce by running the whole `-- --ignored` sweep, never the suite
+alone.
 
 ### 4. ZK artifact integrity verification — small, independent
 

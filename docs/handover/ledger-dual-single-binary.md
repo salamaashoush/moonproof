@@ -31,7 +31,7 @@ cargo check --workspace --all-targets --features moonproof-cli/ledger9   0 error
 cargo xtask check-ledger-boundary                                  clean
 ```
 
-Ledger 8, live devnet (node 1.0.1 / indexer 4.3.5 / proof-server 8.1.0),
+Ledger 8, live devnet (node 1.0.1 / indexer 4.4.0-rc.2 / proof-server 8.1.0),
 all green after the migration:
 
 | suite | result |
@@ -262,9 +262,10 @@ point.
 
 A ledger-9 stack **has** now been started and proved against, so this
 document's original "never been started" note is retired. What remains
-unconfirmed is narrower: the indexer schema we vendor is v4.3.5 while
-the ledger-9 harness pin is 4.4.0-rc.2. Both are 2531 lines, so they are
-probably compatible, but no one has diffed them.
+unconfirmed is narrower. The indexer question is settled: both
+generations now run 4.4.0-rc.2, which indexes the ledger 8->9 hardfork
+crossing and therefore reads either side. Verified against a ledger-8
+node — the 11 live indexer smoke tests pass and the full sweep is green.
 
 Ledger 9 still cannot transact against any *published* node — every
 published node builds against `crate-ledger-9.1.0.0-rc.3` and we need
