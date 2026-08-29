@@ -24,7 +24,7 @@ release-candidate.
 |---|---|---|---|
 | ledger crates | `branch = "ledger-8"` (8.2.0-rc.1) | `Cargo.toml` | `crate-ledger-9.1.0.0-rc.4` |
 | `@midnight-ntwrk/ledger-v8` | 8.1.1 | `packages/sdk/package.json` | `@midnightntwrk/ledger-v9` 1.0.0-rc.4 |
-| midnight-node image | 1.0.1 | `crates/harness/src/spec.rs`, `harness/standalone.yml` | 2.0.0-rc.4 |
+| midnight-node image | 1.0.1 (ledger 8) / 2.1.0-beta.1 (ledger 9) | `crates/harness/src/spec.rs`, `harness/standalone.yml` | same |
 | indexer-standalone image | 4.3.5 | same | 4.4.0-rc.2 |
 | proof-server image | 8.1.0 | same | 9.0.0-rc.7 |
 | indexer GraphQL schema | v4.3.5 | `scripts/sync-indexer-schema.sh` → `crates/indexer-client/graphql/schema.graphql` | v4.4.0-rc.2 |

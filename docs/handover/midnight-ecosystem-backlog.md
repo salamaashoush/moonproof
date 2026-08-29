@@ -164,7 +164,7 @@ run** (docs.midnight.network, checked 2026-08-16) and what docker
 `latest` points at for both proof-server (8.1.0) and indexer (4.3.5).
 Ledger 9 is release-candidate everywhere — `midnight-ledger-v9` is not on
 crates.io at all, npm `@midnightntwrk/ledger-v9` latest is `0.1.0-rc.1`,
-node is `2.0.0-rc.4`, proof-server `9.0.0-rc.7`. No hardfork announced.
+node is `2.1.0-beta.1`, proof-server `9.0.0-rc.7`. No hardfork announced.
 
 npm packages now dual-publish under **`@midnightntwrk`** (no hyphen) as
 well as the old `@midnight-ntwrk`. midnight-js 5.0-beta and wallet-sdk

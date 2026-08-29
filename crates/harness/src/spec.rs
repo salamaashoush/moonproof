@@ -135,7 +135,7 @@ pub fn default_node_for(ledger: Ledger) -> ImagePin {
         image: "midnightntwrk/midnight-node".to_owned(),
         tag: match ledger {
             Ledger::V8 => "1.0.1",
-            Ledger::V9 => "2.0.0-rc.4",
+            Ledger::V9 => "2.1.0-beta.1",
         }
         .to_owned(),
         digest: None,

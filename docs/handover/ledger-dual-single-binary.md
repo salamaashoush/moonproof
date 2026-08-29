@@ -242,7 +242,7 @@ cargo build --workspace                                    # ledger 8 (default t
 cargo build --workspace --features moonproof-cli/ledger9    # ledger 9
 cargo xtask check-ledger-boundary
 moonproof dev start                # pins follow the built generation
-moonproof dev start --ledger 9     # node 2.0.0-rc.4 / indexer 4.4.0-rc.2 / proof-server 9.0.0-rc.7
+moonproof dev start --ledger 9     # node 2.1.0-beta.1 / indexer 4.4.0-rc.2 / proof-server 9.0.0-rc.6
 ```
 
 Live suites need the harness up and `-- --ignored`:
