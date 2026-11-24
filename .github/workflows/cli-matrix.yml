@@ -15,8 +15,7 @@ env:
   CARGO_NET_RETRY: 10
   RUSTUP_MAX_RETRIES: 10
 
-# Platform matrix per RFC 0002 §"Cross-platform support".
-# Tier-1 targets: linux/macos/windows × x64/arm64. Each runner builds,
+# Platform matrix: linux/macos/windows × x64/arm64. Each runner builds,
 # tests, and clippies the workspace; Linux runners additionally
 # exercise `moonproof dev start / doctor / dev stop` against the
 # pre-installed Docker daemon. Container engines on macOS / Windows

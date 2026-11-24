@@ -1,4 +1,4 @@
-# Path B — loopback dApp
+# Loopback dApp
 
 dApp talks to the running Moonproof Wallet over loopback HTTP
 (`127.0.0.1:6301`). Demonstrates the full connect → read → sign →

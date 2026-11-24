@@ -10,16 +10,10 @@
 //!
 //! # Why this test exists alongside the live-harness one
 //!
-//! The live-harness test
-//! ([`shielded_submission_integration::shielded_transfer_reaches_in_block`])
-//! can't currently produce an `InBlock` because the harness has no
-//! mechanism to mint shielded coins to the genesis wallet. The only
-//! minting paths are (a) the `SystemTransaction::PayFromTreasuryShielded`
-//! system tx (currently commented out in
-//! `midnight-ledger/ledger/src/semantics.rs` pending governance) and
-//! (b) contract mints (which require the contract runtime port,
-//! forthcoming). Until one of those lands, the live test can only
-//! prove the read-side of the pipeline.
+//! On a live chain, shielded coins reach a wallet only through a contract
+//! mint (`crates/contracts/tests/mint_then_shielded_transfer_reaches_in_block.rs`
+//! covers that path end to end). This test exercises the shielded
+//! pipeline offline, without a node.
 //!
 //! This test covers the write-side. It uses
 //! [`TestState::rewards_shielded`] — which mints coins via an

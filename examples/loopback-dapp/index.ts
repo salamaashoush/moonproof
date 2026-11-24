@@ -1,5 +1,5 @@
 /**
- * Path B — dApp talks to the running Moonproof Wallet over the
+ * dApp that talks to the running Moonproof Wallet over the
  * loopback HTTP transport.
  *
  * Prerequisites:
@@ -19,7 +19,7 @@
 import { connectWallet } from "@moonproof/sdk";
 
 async function main() {
-  console.log("== Path B: loopback dApp ==");
+  console.log("== loopback dApp ==");
   console.log("Detecting wallet on 127.0.0.1:6301 …");
 
   const wallet = await connectWallet({

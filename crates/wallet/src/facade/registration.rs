@@ -32,8 +32,7 @@
 //!
 //! The TS facade accepts a `signDustRegistration(payload)` callback so
 //! hardware wallets can sign the registration without exposing the
-//! NIGHT signing key. Moonproof's Phase 5 builder accepts the signing
-//! key directly — matching the existing pattern in
+//! NIGHT signing key. This builder accepts the signing key directly — matching the existing pattern in
 //! [`crate::dust::sign_dust_intent`]. HSM integration is a future
 //! extension: split [`build_registration_recipe`] into a
 //! "build-unsigned" + "attach-signatures" pair, with the unsigned form

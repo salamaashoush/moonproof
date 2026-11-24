@@ -13,11 +13,9 @@
 //! 3. [`FinalizedTx`] — sealed wire form with `PureGeneratorPedersen`
 //!    randomness committed; this is what the consensus node accepts.
 //!
-//! Phase 1 + Phase 2 of the providers refactor passed the bytes
-//! between phases (`Vec<u8>` in / `Vec<u8>` out at every provider
-//! boundary). Phase 3 (this module) replaces those bytes with the
-//! typed values: wrong-phase tx is now a compile-time error rather
-//! than a runtime "`BAD_REQUEST`" from a downstream call.
+//! Providers exchange these typed values rather than tagged bytes, so
+//! handing a transaction of the wrong phase to a provider is a compile
+//! error rather than a runtime "`BAD_REQUEST`" from a downstream call.
 //!
 //! # Lazy bytes cache
 //!

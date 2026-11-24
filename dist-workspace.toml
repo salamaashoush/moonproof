@@ -1,8 +1,7 @@
 # cargo-dist configuration for the moonproof CLI binary release.
 #
 # Drives the GitHub Release pipeline: builds release-mode binaries for
-# every Tier 1 target listed in RFC 0002 §"Cross-platform support",
-# bundles them into platform-specific archives, generates checksums,
+# linux, macOS and Windows on x64 and arm64, bundles them into platform-specific archives, generates checksums,
 # and uploads the result to a GitHub Release.
 #
 # Signed-release flow on top of cargo-dist:

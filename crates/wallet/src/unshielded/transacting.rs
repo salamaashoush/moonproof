@@ -6,7 +6,7 @@
 //! and which outputs to produce, *including* change back to the sender. It's
 //! fully testable without any ledger or chain state.
 //!
-//! The separate `to_intent` adapter (forthcoming) consumes a [`TransferRecipe`]
+//! The ledger adapter ([`crate::unshielded::ledger_adapter`]) consumes a [`TransferRecipe`]
 //! and assembles a `moonproof_ledger::ledger::Intent<(), ProofPreimageMarker,
 //! PedersenRandomness, D>` — the unsigned Intent shape that the prover and
 //! signer work against. Splitting those two responsibilities keeps the core

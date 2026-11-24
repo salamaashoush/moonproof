@@ -19,10 +19,9 @@
 //! The TS SDK splits "compose sub-wallets into an API" (`wallet-sdk-facade`)
 //! from "manage protocol-version variants + long-lived sync coordination"
 //! (`wallet-sdk-runtime`). Moonproof draws the line the same way: this
-//! module owns composition; a future `runtime` module will own protocol
-//! version evolution + long-lived sync loops. The facade's sync
-//! helpers (forthcoming) run a single batched drain that a future
-//! runtime could invoke repeatedly — they don't own the "sync forever in
+//! module owns composition; [`crate::runtime`] owns the long-lived
+//! state cell and [`crate::session`] the sync loops. The facade's sync
+//! helpers fold one batch of ticks; they don't own the "sync forever in
 //! the background" loop themselves.
 
 pub mod capabilities;

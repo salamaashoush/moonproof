@@ -2,8 +2,7 @@
 //! `queryLedgerState` op-arrays inside a method body.
 //!
 //! The full circuit-body lift (statements, expressions, witnesses) is
-//! built on top of this; M1 only needs to reach the ledger op-arrays to
-//! prove they map 1:1 to the fork's `vm-ops`.
+//! built on top of this.
 
 use std::marker::PhantomData;
 

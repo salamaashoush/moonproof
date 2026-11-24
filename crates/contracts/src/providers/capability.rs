@@ -4,14 +4,10 @@
 //! Instead of taking `&ContractProviders` (the whole bag), call sites
 //! constrain on `impl HasProof + HasWallet + HasMidnight` (or whatever
 //! subset they actually use). Tests mock only the slice the
-//! system-under-test exercises; hot paths get static dispatch when the
-//! generic `ContractProviders<P, D, …>` (Phase 2) is in scope.
+//! system-under-test exercises.
 //!
-//! Phase 1 keeps the associated types as `dyn FooProvider` so the
-//! existing `Arc<dyn Trait>` storage in [`super::ContractProviders`]
-//! satisfies the trait. Phase 2 will swap the storage to typed
-//! generics; the associated types become the concrete generic
-//! parameters and dispatch becomes static.
+//! The associated types are `dyn FooProvider`, matching the
+//! `Arc<dyn Trait>` storage in [`super::ContractProviders`].
 
 use std::sync::Arc;
 

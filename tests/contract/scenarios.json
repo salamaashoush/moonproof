@@ -2,8 +2,8 @@
   "_doc": [
     "Cross-binding contract test scenarios. Every host-language harness ",
     "(Python / Kotlin / Swift / Go / .NET) loads this file and runs each ",
-    "scenario, asserting identical output. Per RFC 0001 §'Cross-binding ",
-    "contract tests': catches binding-specific drift (e.g. one runtime ",
+    "scenario, asserting identical output. This catches binding-specific ",
+    "drift (e.g. one runtime ",
     "rounds u32 differently, another decodes UTF-8 differently) that no ",
     "per-binding test could see.",
     "",

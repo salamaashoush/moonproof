@@ -658,7 +658,7 @@ fn split_fragment(line: &str, pos: usize) -> (usize, &str) {
 
 /// Detect dot-chain completion: a fragment of the form
 /// `<expr>.<partial>` where `<expr>` is a sequence of `.`-separated
-/// identifiers (no parens / brackets in v1). Returns
+/// identifiers (no parens or brackets). Returns
 /// `(expr_start_offset, expr_text, partial)` when the cursor is
 /// after a `.`; `None` for plain identifier completion.
 fn split_dot_chain(line: &str, pos: usize) -> Option<(usize, &str, &str)> {

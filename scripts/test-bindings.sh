@@ -5,15 +5,9 @@
 # regression. Each language reports its own pass/fail; the script
 # returns a non-zero exit code if any language fails.
 #
-# Language matrix:
-#   Python   ✓ (Phase B)
-#   Kotlin   ✓ (Phase C, also covers Java consumers via JVM)
-#   Swift    ✓ (Phase C, iOS coverage)
-#   Go       ✓ (Phase D, NordSecurity bindgen)
-#   C#       ◐ binding generated, runtime BLOCKED on uniffi-bindgen-cs
-#               catching up to UniFFI 0.31 — exits 0 with diagnostic
-#   Ruby     ◐ contract scenarios run; foreign callback traits still
-#               blocked upstream (uniffi-rs#3010), reported as skips
+# Languages: Python, Kotlin (also covers Java consumers), Swift, Go,
+# C# and Ruby. Ruby reports the foreign callback-trait cases as skips
+# while uniffi-rs#3010 blocks them upstream.
 
 set -euo pipefail
 

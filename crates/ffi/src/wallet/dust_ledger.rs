@@ -103,7 +103,7 @@ pub fn build_dust_generation_intent(
 ///
 /// `spends_bytes` is a list of tagged-serialized
 /// `moonproof_ledger::ledger::dust::DustSpend<ProofPreimageMarker, InMemoryDB>`
-/// — produced by `DustState::spend_coins` (forthcoming FFI surface).
+/// — produced by [`super::dust_sync::spend_coins`].
 #[uniffi::export]
 pub fn build_dust_balancing_intent(
     recipe: DustBalancingRecipe,

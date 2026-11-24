@@ -1,4 +1,4 @@
-//! M1 go/no-go gate: lift the descriptor table and a pure-read ledger
+//! Differential gate: lift the descriptor table and a pure-read ledger
 //! op-array from `predicate_registry/contract/index.js` (stock compactc
 //! emit) and assert they are byte-for-byte structurally equal to the
 //! patched fork's `runtime-ir.cbor` for the same contract.

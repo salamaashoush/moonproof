@@ -1,6 +1,6 @@
 # moonproof_wallet
 
-Moonproof reference wallet for Midnight — Flutter UI on the moonproof_sdk Rust core (RFC 0007).
+Moonproof reference wallet for Midnight — Flutter UI on the moonproof_sdk Rust core.
 
 ## Getting Started
 

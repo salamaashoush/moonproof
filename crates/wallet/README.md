@@ -13,26 +13,16 @@ This crate is the wallet for anything built on moonproof. The bar is high: every
 
 50 unit tests cover these paths. `cargo test -p moonproof-wallet` must stay green on every change.
 
-## Scope by phase
+## What it covers
 
-| Phase | Module | Status |
-|-------|--------|--------|
-| **1** | [`hd`] BIP32/BIP44 + Midnight role scheme | ✅ Shipped |
-| **1** | [`balancer`] greedy + counter-offer algorithm, pluggable selector | ✅ Shipped |
-| **1** | [`types`] TokenType, Amount (i128), CoinRecipe, cost model | ✅ Shipped |
-| **1** | [`error`] WalletError + Result | ✅ Shipped |
-| **1.5** | [`address`] Bech32m + shielded / unshielded / dust | ✅ Shipped |
-| **1.5** | [`abstractions`] NetworkId, ProtocolVersion, SyncProgress, WalletSeed | ✅ Shipped |
-| **2.1** | [`unshielded::state`] UTXO state machine (available / pending) | ✅ Shipped |
-| **2.1** | [`unshielded::balances`] per-token balance aggregation | ✅ Shipped |
-| **2.2** | [`unshielded::transacting`] transfer-recipe layer (balancer-driven input/output plan) | ✅ Shipped |
-| 2.3 | Ledger `Intent` / `UnshieldedOffer` / signing adapter (integration-test only) | ⏳ Next |
-| 3 | Shielded Zswap wallet (Zswap local state + sync + transacting) | ⏳ |
-| 4 | Dust wallet (fee accounting + generation registration + sync) | ⏳ |
-| 5 | `WalletFacade` orchestrator (transfer / swap / finalize flows) | ⏳ |
-| 6 | Integration tests against `midnight-local-dev` | ⏳ |
-
-Each phase lands with its own test matrix and documentation and can be reviewed in isolation. The current scope is the foundation the remaining phases build on.
+- [`hd`]: BIP32/BIP44 derivation with Midnight's role scheme.
+- [`balancer`]: greedy + counter-offer coin selection, pluggable selector.
+- [`address`]: Bech32m shielded, unshielded and dust addresses.
+- [`abstractions`] and [`types`]: network ids, protocol versions, sync progress, token types, amounts, cost model.
+- [`unshielded`], [`shielded`] and [`dust`]: the three sub-wallets, each with state, sync and transaction building.
+- [`facade`]: transfers, swaps, dust registration, fee balancing against the synced block's ledger parameters, submission, and releasing what rejected or partially successful transactions booked.
+- [`session`], [`runtime`], [`pending_tx`], [`tx_history`] and [`snapshot`]: the long-running wallet: indexer sync, submission tracking, history and persisted state.
+- [`signing`]: `signData` with the dApp connector's Schnorr and ECDSA schemes.
 
 ## Shipped pieces, in detail
 
@@ -142,7 +132,7 @@ DustAddresses use SCALE-compact big-integer encoding (4 length modes: 6-bit, 14-
 
 - `TokenType` — newtype over `String`, hash-keyable
 - `Amount` — `i128` alias; stack-allocated, range ±1.7·10³⁸
-- `CoinRecipe` — trait; forthcoming `ShieldedCoin` / `UnshieldedUtxo` / `DustCoin` will impl it
+- `CoinRecipe` — trait the coin types of every sub-wallet implement
 - `TransactionCostModel { input_fee_overhead, output_fee_overhead }` with `::ZERO`
 
 ### `error` — typed surface
@@ -201,12 +191,9 @@ let summary = state.balance_for(&native);
 let all = state.balances();
 ```
 
-### Transacting (Phase 2.2) — recipe layer
+### Transacting — recipe layer
 
-The transacting layer splits deliberately into two halves:
-
-1. **Recipe layer** (shipped): pure logic that consumes `UnshieldedState` + a transfer spec + a fee-token cost model, and produces a `TransferRecipe { inputs, recipient_outputs, change_outputs }`. Fully unit-tested against fee-accounting edge cases — the same coverage the TS reference's `Transacting.ts` relies on, ported to Rust.
-2. **Ledger `Intent` adapter** (Phase 2.3, next): thin adapter that converts a `TransferRecipe` + a `VerifyingKey` + a TTL into `midnight_ledger::Intent<(), ProofPreimageMarker, PedersenRandomness, D>`. This touches the midnight-ledger Rust generic-type system (`Intent`, `UnshieldedOffer`, `UtxoSpend`, `UtxoOutput`, signature phases) and is best validated against a real `midnight-local-dev` node rather than via unit tests — it's pure type-plumbing, so correctness lives at the integration level.
+The recipe layer is pure logic: it consumes `UnshieldedState`, a transfer spec and a fee-token cost model, and produces a `TransferRecipe { inputs, recipient_outputs, change_outputs }`. `unshielded::ledger_adapter` turns a recipe into the ledger's `Intent` and `UnshieldedOffer` and signs it.
 
 ```rust
 use moonproof_wallet::{
@@ -249,19 +236,13 @@ let recipe = build_transfer_recipe(
 - `CoinRecipe` conformance for `UnshieldedUtxo` and `UtxoWithMeta`.
 - Balance aggregation: empty, per-token sums, available vs pending separation, `balance_for` pairing, `balances()` map, filter by token, saturating total.
 
-## What's *not* in this crate yet
+## Key storage
 
-Being explicit about this because it's a critical component:
-
-- **No transaction building.** The balancer tells you which coins to consume and which outputs to produce; it does not construct signed Midnight transactions. That belongs to the shielded / unshielded / dust sub-wallets (Phases 2–4) that plug this crate into `midnight-zswap` / `midnight-ledger`.
-- **No chain sync.** `SyncProgress` is a data type, not a sync loop. The shielded wallet in Phase 2 is where an indexer-driven scanner lives.
-- **No fee estimation helper.** The balancer's output + cost model gives you enough to sum fees, but there's no wrapping "estimate this transfer" function — that's part of the facade (Phase 5).
-- **No key storage / encryption at rest.** Per the TS reference, key storage is the caller's concern (hardware wallet, KMS, encrypted local store). `SecretKey` zeroizes on drop; anything beyond that is the app's job.
-- **WebSocket subscriptions in `moonproof-indexer-client`** — deferred (see that crate's README).
+Key storage is the caller's concern (hardware wallet, KMS, encrypted local store), as in the TypeScript SDK. `SecretKey` zeroizes on drop; `moonproof-keystore` provides an encrypted file format and OS keychain bridges for hosts that want one.
 
 ## Performance philosophy
 
-- **Native compile, no WASM.** Rust consumers use this directly; JS consumers get it via NAPI-RS (forthcoming).
+- **Native compile, no WASM.** Rust consumers use this directly; JS consumers get it through `@moonproof/node-wallet` (NAPI-RS).
 - **Stack over heap.** `i128` for value math, `Copy` where possible, no `Box` unless ownership requires it.
 - **Deterministic iteration.** `IndexMap` for the imbalance map — tx building is reproducible across runs.
 - **Zero-alloc hot paths.** `Iterator::min_by_key` in the selector; `Vec::swap_remove` for coin removal.
@@ -284,7 +265,7 @@ cargo test -p moonproof-wallet
 - Unshielded balances (7): empty state, per-token sums, available/pending separation, `balance_for`, full `balances()` map, token filter, saturating overflow.
 - Unshielded transacting (14): single fee-token transfer, non-fee-token transfer with two input tokens, multi-token transfer, insufficient fee token, insufficient target token, empty list, inputs ⊆ wallet.available invariant, change always goes to sender, all-outputs ordering (recipients first then change), initial-imbalance accounting for fee-token/non-fee/multi/overflow.
 
-Property-based fuzzing (TS reference uses `fast-check`) will land alongside the shielded wallet in Phase 2, where we have an end-to-end tx path to drive it against.
+The TypeScript reference also fuzzes with `fast-check`; this crate has no property-based tests.
 
 ## Dependencies
 
@@ -294,26 +275,24 @@ Property-based fuzzing (TS reference uses `fast-check`) will land alongside the 
 - [`num-bigint`], [`num-traits`] — big integers for DustAddress
 - [`zeroize`] — secret-memory hygiene
 - [`indexmap`] — deterministic hash map
-- [`midnight-ledger`], [`midnight-zswap`], [`midnight-base-crypto`], [`midnight-transient-crypto`] — used in forthcoming phases
+- [`midnight-ledger`], [`midnight-zswap`], [`midnight-base-crypto`], [`midnight-transient-crypto`] — used by the sub-wallets and the facade
 
 ## Cross-reference with the TypeScript SDK
 
-| TS package | Rust module / crate | Status |
-|-----------|--------------------|--------|
-| `wallet-sdk-hd` | `moonproof_wallet::hd` | ✅ |
-| `wallet-sdk-capabilities/balancer` | `moonproof_wallet::balancer` | ✅ |
-| `wallet-sdk-address-format` | `moonproof_wallet::address` | ✅ |
-| `wallet-sdk-abstractions` (subset) | `moonproof_wallet::abstractions` | ✅ |
-| `wallet-sdk-indexer-client` | `moonproof-indexer-client` (sibling crate) | ✅ |
-| `wallet-sdk-prover-client` | `moonproof-prover` (sibling crate) | ✅ |
-| `wallet-sdk-unshielded-wallet/v1/UnshieldedState.ts` | `moonproof_wallet::unshielded::state` | ✅ |
-| `wallet-sdk-unshielded-wallet/v1/Transacting.ts` (recipe half) | `moonproof_wallet::unshielded::transacting` | ✅ |
-| `wallet-sdk-unshielded-wallet/v1/Transacting.ts` (Intent adapter) | (Phase 2.3) | ⏳ |
-| `wallet-sdk-shielded-wallet` | (Phase 3 — `shielded`) | ⏳ |
-| `wallet-sdk-dust-wallet` | (Phase 4 — `dust`) | ⏳ |
-| `wallet-sdk-runtime` | (Phase 5 — cost calc + builder) | ⏳ |
-| `wallet-sdk-node-client` | (Phase 5 — or a sibling `moonproof-node-client`) | ⏳ |
-| `wallet-sdk-facade` | (Phase 5 — `facade`) | ⏳ |
+| TS package | Rust module / crate |
+|-----------|--------------------|
+| `wallet-sdk-hd` | `moonproof_wallet::hd` |
+| `wallet-sdk-capabilities/balancer` | `moonproof_wallet::balancer` |
+| `wallet-sdk-address-format` | `moonproof_wallet::address` |
+| `wallet-sdk-abstractions` | `moonproof_wallet::abstractions` |
+| `wallet-sdk-indexer-client` | `moonproof-indexer-client` (sibling crate) |
+| `wallet-sdk-node-client` | `moonproof-node-client` (sibling crate) |
+| `wallet-sdk-prover-client` | `moonproof-prover` (sibling crate) |
+| `wallet-sdk-unshielded-wallet` | `moonproof_wallet::unshielded` |
+| `wallet-sdk-shielded-wallet` | `moonproof_wallet::shielded` |
+| `wallet-sdk-dust-wallet` | `moonproof_wallet::dust` |
+| `wallet-sdk-runtime` | `moonproof_wallet::runtime`, `moonproof_wallet::session` |
+| `wallet-sdk-facade` | `moonproof_wallet::facade` |
 
 [`bip32`]: https://crates.io/crates/bip32
 [`bip39`]: https://crates.io/crates/bip39

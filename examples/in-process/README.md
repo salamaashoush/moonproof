@@ -1,4 +1,4 @@
-# Path A — in-process dApp on `@moonproof/sdk`
+# In-process dApp on `@moonproof/sdk`
 
 Demonstrates the embed-the-wallet pattern: the dApp depends on
 `@moonproof/sdk` + `@moonproof/node-wallet` directly. No external

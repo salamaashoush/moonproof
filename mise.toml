@@ -1,9 +1,9 @@
 # Project toolchains for Moonproof.
 #
 # Existing Rust toolchain stays managed by `rust-toolchain.toml`.
-# Everything below is here to support RFC 0001 multi-language FFI
-# bindings — Python (UniFFI host + maturin), Node/Bun (NAPI-RS,
-# already shipped), JVM (Kotlin), Swift, Ruby, Go, .NET.
+# Everything below supports the multi-language bindings: Python (UniFFI
+# host + maturin), Node/Bun (NAPI-RS), JVM (Kotlin), Swift, Ruby, Go,
+# .NET.
 #
 # Versions track the latest stable release of each toolchain.
 #
@@ -69,5 +69,5 @@ description = "Run check-debug-secrets + cargo test + every binding test in dep 
 run = "cargo xtask test-all"
 
 [tasks."check:debug-secrets"]
-description = "RFC 0001 §'Send + Sync is load-bearing' gate — fail if any binding-facing type auto-derives Debug while holding a Secret<T> field."
+description = "Fail if any binding-facing type auto-derives Debug while holding a Secret<T> field."
 run = "cargo xtask check-debug-secrets"

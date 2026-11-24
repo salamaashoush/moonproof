@@ -153,8 +153,8 @@ impl CoinRecipe for ShieldedInputCoin {
 /// recipient outputs to produce, and what change outputs to emit.
 ///
 /// Mirrors [`crate::unshielded::TransferRecipe`] in layout — the
-/// ledger adapter (forthcoming) concatenates `recipient_outputs`
-/// followed by `change_outputs` when building the final zswap offer.
+/// ledger adapter concatenates `recipient_outputs` followed by
+/// `change_outputs` when building the final zswap offer.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ShieldedTransferRecipe {
     pub inputs: Vec<QualifiedInfo>,

@@ -162,11 +162,5 @@ Pending:
 - Integration test against a local indexer (`midnight-local-dev`)
 - Mock `PublicDataProvider` for unit-testing downstream crates
 
-> **NOTE — Subscriptions deferred.** The 6 `Subscription` operations require
-> a second transport (WebSocket + `graphql-ws` subprotocol) rather than HTTP
-> POST. They are intentionally deferred to a follow-up phase so we can
-> unblock the wallet crate first. When we come back: use
-> `tokio-tungstenite` for the WS layer and `async-graphql` or a custom
-> graphql-ws client impl; add a parallel `SubscriptionProvider` trait alongside
-> `PublicDataProvider`, and keep the same "one .graphql file per operation +
-> codegen derive" pattern documented above.
+Subscriptions run over `graphql-transport-ws` (with the `+deflate`
+variant when the indexer offers it) in `src/subscription.rs`.

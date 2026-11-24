@@ -1,5 +1,5 @@
 /**
- * Path A — in-process dApp on @moonproof/sdk.
+ * In-process dApp on @moonproof/sdk.
  *
  * dApp embeds the wallet primitives directly. No external wallet
  * process. Shows the full path: derive → addresses → signData →
@@ -18,7 +18,7 @@ import { FundedTestWallet, NetworkId } from "@moonproof/node-wallet";
 import { localProvingProvider, MoonproofProver } from "@moonproof/sdk";
 
 async function main() {
-  console.log("== Path A: in-process dApp ==");
+  console.log("== in-process dApp ==");
   console.log();
 
   // 1. Build a wallet. Either from a custom 32-byte hex seed, or

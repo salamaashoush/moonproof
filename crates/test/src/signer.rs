@@ -3,7 +3,7 @@
 //! Mirrors `ink_e2e::alice() / bob() / charlie() / dave() / eve() /
 //! ferdie()`. Names are stable across runs so tests are reproducible.
 //!
-//! In v1 of the harness all signers map to distinct *derivation
+//! All signers map to distinct *derivation
 //! indices* of the same genesis test wallet seed. The genesis seed
 //! pre-funds account index 0 with NIGHT; the harness funds higher
 //! indices on first use by submitting transfers from the genesis

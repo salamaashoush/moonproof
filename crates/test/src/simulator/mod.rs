@@ -9,7 +9,7 @@
 //! - Layer-2 only — does NOT exercise tx assembly, fee balancing,
 //!   indexer roundtrip, or proof generation. Use the sandbox layer
 //!   for "is this contract really deployable".
-//! - Multi-signer in v1 maps signer derivation indices to distinct
+//! - Multi-signer maps signer derivation indices to distinct
 //!   `CoinPublicKey`s via a deterministic byte pattern. Good enough
 //!   for circuits that branch on caller identity; not a real BIP44
 //!   derivation.

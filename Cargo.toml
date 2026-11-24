@@ -114,7 +114,7 @@ ferrijs = "0.10.1"
 
 # Typestate builder — compile-time required-field enforcement, field-order
 # independence, zero runtime cost. Drives the `ContractProviders::builder()`
-# entry point (RFC 0005).
+# entry point.
 bon = "3"
 
 # Error handling
@@ -244,8 +244,7 @@ clap_complete = "4"
 # changed shape between minor versions.
 vergen-gix = { version = "=9.1.0", features = ["build", "cargo", "rustc"] }
 
-# Benchmarking framework. Used by crates/cli/benches/ and any future
-# perf-budget gates per RFC 0002 §"Performance budget".
+# Benchmarking framework for the performance-budget benches.
 criterion = { version = "0.8", features = ["html_reports"] }
 
 # Source-code generation toolchain — used by `crates/codegen` to

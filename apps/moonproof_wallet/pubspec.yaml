@@ -1,5 +1,5 @@
 name: moonproof_wallet
-description: "Moonproof reference wallet for Midnight — Flutter UI on the moonproof_sdk Rust core (RFC 0007)."
+description: "Moonproof reference wallet for Midnight — Flutter UI on the moonproof_sdk Rust core."
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
