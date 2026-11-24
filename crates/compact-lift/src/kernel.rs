@@ -113,6 +113,30 @@ fn contract_address(desc: &Descriptors) -> TypeDescriptor {
     })
 }
 
+/// `Maybe<Either<ContractAddress, UserAddress>>`, what `kernel.caller`
+/// returns. Built field by field: the contract's table can hold other
+/// instantiations of `Maybe` and `Either` under the same names.
+fn maybe_public_address(desc: &Descriptors) -> TypeDescriptor {
+    use moonproof_runtime_ir::ir::StructField;
+    let field = |name: &str, field_type: TypeDescriptor| StructField { name: name.to_owned(), field_type };
+    let user_address = TypeDescriptor::Struct {
+        name: "UserAddress".to_owned(),
+        elements: vec![field("bytes", TypeDescriptor::Bytes { length: 32 })],
+    };
+    let either = TypeDescriptor::Struct {
+        name: "Either".to_owned(),
+        elements: vec![
+            field("is_left", TypeDescriptor::Boolean),
+            field("left", contract_address(desc)),
+            field("right", user_address),
+        ],
+    };
+    TypeDescriptor::Struct {
+        name: "Maybe".to_owned(),
+        elements: vec![field("is_some", TypeDescriptor::Boolean), field("value", either)],
+    }
+}
+
 /// The mint / inc family share one recipe modulo the kernel-slot index:
 /// `swap idx push-cell dup dup member push-cell swap neg branch dup dup
 /// idx-stack add ins swap`.
@@ -203,6 +227,9 @@ fn lookup(
     }
     if lit(&["push:cell", "dup:3", "idx:align5", "dup:0", "push:cell", "member", "branch:3", "pop", "push:cell", "jmp:1", "idx:ref", "lt", "popeq"]) {
         return Some(("balanceGreaterThan", "read", TypeDescriptor::Boolean));
+    }
+    if lit(&["dup:2", "idx:align6", "dup:0", "type", "push:cell", "eq", "branch:4", "push:cell", "swap:0", "concat:0", "jmp:2", "pop", "push:cell", "popeq"]) {
+        return Some(("caller", "read", maybe_public_address(desc)));
     }
     if lit(&["dup:2", "idx:align2", "push:cell", "lt", "popeq"]) {
         return Some(("blockTimeLessThan", "read", TypeDescriptor::Boolean));
