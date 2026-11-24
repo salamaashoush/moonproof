@@ -620,37 +620,32 @@ fn amounts(map: std::collections::BTreeMap<String, u128>) -> Value {
 impl DappSession for LiveDappSession {
     async fn configuration(&self) -> Result<SessionConfiguration, RpcError> {
         let state = self.inner.inner.read().await;
+        let config = connector::Configuration::of(&state.network, None);
         Ok(SessionConfiguration {
-            indexer_uri: state.network.indexer_http.clone(),
-            // Indexer WebSocket isn't tracked separately — derive
-            // from HTTP. dApps use this for subscription endpoints.
-            indexer_ws_uri: state
-                .network
-                .indexer_http
-                .replace("http://", "ws://")
-                .replace("https://", "wss://"),
-            substrate_node_uri: state.network.node_ws.clone(),
-            network_id: state.network.network_id.to_string(),
+            indexer_uri: config.indexer_uri,
+            indexer_ws_uri: config.indexer_ws_uri,
+            substrate_node_uri: config.substrate_node_uri,
+            network_id: config.network_id,
         })
     }
 
     async fn unshielded_address(&self) -> Result<Value, RpcError> {
-        let addrs = super::wallet::session_addresses(self.inner.as_ref()).await;
-        Ok(json!({ "unshieldedAddress": addrs.night_bech32 }))
+        let addrs = self.addresses().await?;
+        Ok(json!({ "unshieldedAddress": addrs.unshielded_address }))
     }
 
     async fn shielded_addresses(&self) -> Result<Value, RpcError> {
-        let addrs = super::wallet::session_addresses(self.inner.as_ref()).await;
+        let addrs = self.addresses().await?;
         Ok(json!({
-            "shieldedAddress": addrs.shielded_bech32,
-            "shieldedCoinPublicKey": addrs.coin_pk_hex,
-            "shieldedEncryptionPublicKey": addrs.enc_pk_hex,
+            "shieldedAddress": addrs.shielded_address,
+            "shieldedCoinPublicKey": addrs.shielded_coin_public_key,
+            "shieldedEncryptionPublicKey": addrs.shielded_encryption_public_key,
         }))
     }
 
     async fn dust_address(&self) -> Result<Value, RpcError> {
-        let addrs = super::wallet::session_addresses(self.inner.as_ref()).await;
-        Ok(json!({ "dustAddress": addrs.dust_bech32 }))
+        let addrs = self.addresses().await?;
+        Ok(json!({ "dustAddress": addrs.dust_address }))
     }
 
     async fn shielded_balances(&self) -> Result<Value, RpcError> {
@@ -869,6 +864,11 @@ impl DappSession for LiveDappSession {
 }
 
 impl LiveDappSession {
+    async fn addresses(&self) -> Result<connector::WalletAddresses, RpcError> {
+        let state = self.inner.inner.read().await;
+        connector::addresses(&state.wallet).map_err(|e| wallet_rpc_error("addresses", &e))
+    }
+
     /// Record a transaction a dApp submitted in the activity stores, so
     /// it shows in the wallet's history and `getTxHistory`.
     async fn record_submission(
@@ -956,71 +956,27 @@ async fn balance_unsealed_bytes(
     bytes: &[u8],
     pay_fees: bool,
 ) -> Result<Vec<u8>, RpcError> {
-    use moonproof_wallet::session::{build_engine_provider, ttl_from, ProvingBackend};
-    use moonproof_wallet::{
-        balance_unbound_transaction, serialize_finalized, FinalizedTransactionRecipe,
-        ProvenTransaction,
-    };
+    use moonproof_wallet::session::{seal_unbound, sealed_bytes};
 
-    let base: ProvenTransaction =
+    let base: moonproof_wallet::ProvenTransaction =
         moonproof_ledger::serialize::tagged_deserialize(bytes).map_err(|e| {
             RpcError::invalid_params(format!(
                 "balanceUnsealedTransaction: not an unsealed tx: {e}"
             ))
         })?;
-    let serialize = |transaction| {
-        serialize_finalized(&FinalizedTransactionRecipe { transaction })
-            .map_err(|e| RpcError::internal(format!("serialize balanced tx: {e}")))
-    };
-    if !pay_fees {
-        return serialize(base.seal(rand::rngs::OsRng));
-    }
-
     let backend = session.proving_backend().await;
     let (_spend_guard, facade) = session
         .begin_spend()
         .await
         .map_err(|e| RpcError::internal(e.to_string()))?;
-    let (dust_sk, network) = {
-        let state = session.inner.read().await;
-        (
-            state.wallet.dust_secret_key(),
-            state.network.network_id.as_str().to_owned(),
-        )
-    };
-    let now = facade.chain_tip_ts();
-    let balanced = match backend {
-        ProvingBackend::InProcess => {
-            let prover = build_engine_provider().map_err(|e| RpcError::internal(e.to_string()))?;
-            balance_unbound_transaction(
-                facade,
-                base,
-                &dust_sk,
-                now,
-                ttl_from(now),
-                &network,
-                prover,
-            )
-            .await
-        }
-        ProvingBackend::HttpServer { base_url } => {
-            let prover = moonproof_prover::HttpProvingProvider::new(base_url);
-            balance_unbound_transaction(
-                facade,
-                base,
-                &dust_sk,
-                now,
-                ttl_from(now),
-                &network,
-                prover,
-            )
-            .await
-        }
-    };
-    let (booked, finalized) =
-        balanced.map_err(|e| wallet_rpc_error("balanceUnsealedTransaction", &e))?;
-    let out = serialize(finalized)?;
-    session.book(booked).await;
+    let dust_sk = session.inner.read().await.wallet.dust_secret_key();
+    let (booked, sealed) = seal_unbound(facade, base, &dust_sk, pay_fees, &backend)
+        .await
+        .map_err(|e| anyhow_rpc_error("balanceUnsealedTransaction", &e))?;
+    let out = sealed_bytes(sealed).map_err(|e| RpcError::internal(format!("{e:#}")))?;
+    if let Some(booked) = booked {
+        session.book(booked).await;
+    }
     Ok(out)
 }
 
@@ -1032,63 +988,25 @@ async fn balance_sealed_bytes(
     bytes: &[u8],
     pay_fees: bool,
 ) -> Result<Vec<u8>, RpcError> {
-    use moonproof_wallet::session::{finalize_with_backend, ttl_from};
-    use moonproof_wallet::{
-        build_dust_balancing_tx, serialize_finalized, FeeContext, FinalizedTransaction,
-        FinalizedTransactionRecipe, UnprovenTransactionRecipe,
-    };
+    use moonproof_wallet::session::{pay_sealed, sealed_bytes};
 
-    let original: FinalizedTransaction = moonproof_ledger::serialize::tagged_deserialize(bytes)
-        .map_err(|e| {
+    let original: moonproof_wallet::FinalizedTransaction =
+        moonproof_ledger::serialize::tagged_deserialize(bytes).map_err(|e| {
             RpcError::invalid_params(format!("balanceSealedTransaction: not a sealed tx: {e}"))
         })?;
-    if !pay_fees {
-        return Ok(bytes.to_vec());
-    }
-
     let backend = session.proving_backend().await;
     let (_spend_guard, facade) = session
         .begin_spend()
         .await
         .map_err(|e| RpcError::internal(e.to_string()))?;
-    let (dust_sk, network) = {
-        let state = session.inner.read().await;
-        (
-            state.wallet.dust_secret_key(),
-            state.network.network_id.as_str().to_owned(),
-        )
-    };
-    let now = facade.chain_tip_ts();
-    let (booked_dust, leg) = build_dust_balancing_tx(
-        &mut rand::rngs::OsRng,
-        facade.dust.clone(),
-        &dust_sk,
-        &original,
-        &FeeContext {
-            current_time: now,
-            ttl: ttl_from(now),
-            network_id: &network,
-            ledger_parameters: facade.ledger_parameters(),
-        },
-    )
-    .map_err(|e| wallet_rpc_error("balanceSealedTransaction", &e))?;
-    let balanced = match leg {
-        None => original,
-        Some(leg) => {
-            let leg =
-                finalize_with_backend(UnprovenTransactionRecipe { transaction: leg }, &backend)
-                    .await
-                    .map_err(|e| RpcError::internal(format!("prove the fee leg: {e:#}")))?;
-            original
-                .merge(&leg.transaction)
-                .map_err(|e| RpcError::internal(format!("merge the fee leg: {e:?}")))?
-        }
-    };
-    let out = serialize_finalized(&FinalizedTransactionRecipe {
-        transaction: balanced,
-    })
-    .map_err(|e| RpcError::internal(format!("serialize balanced tx: {e}")))?;
-    session.book(facade.with_dust(booked_dust)).await;
+    let dust_sk = session.inner.read().await.wallet.dust_secret_key();
+    let (booked, paid) = pay_sealed(facade, original, &dust_sk, pay_fees, &backend)
+        .await
+        .map_err(|e| anyhow_rpc_error("balanceSealedTransaction", &e))?;
+    let out = sealed_bytes(paid).map_err(|e| RpcError::internal(format!("{e:#}")))?;
+    if let Some(booked) = booked {
+        session.book(booked).await;
+    }
     Ok(out)
 }
 
