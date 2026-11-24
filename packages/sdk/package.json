@@ -30,10 +30,12 @@
   },
   "dependencies": {
     "@moonproof/node-proof": "workspace:*",
-    "@midnight-ntwrk/ledger-v8": "8.1.1"
+    "@midnightntwrk/midnight-js-protocol": "5.0.3",
+    "@midnightntwrk/midnight-js-types": "5.0.3"
   },
   "devDependencies": {
-    "@types/node": "^25.5.0",
-    "typescript": "^5.9.3"
+    "@types/node": "^26.6.7",
+    "typescript": "^7.0.2",
+    "@midnightntwrk/midnight-js-node-zk-config-provider": "5.0.3"
   }
 }

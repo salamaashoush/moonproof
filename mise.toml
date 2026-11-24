@@ -5,15 +5,11 @@
 # bindings — Python (UniFFI host + maturin), Node/Bun (NAPI-RS,
 # already shipped), JVM (Kotlin), Swift, Ruby, Go, .NET.
 #
-# Versions chosen for: Node 24 LTS ("Jod", current at time of writing),
-# Java 21 LTS (Temurin), .NET 8 LTS, Go 1.23 (latest stable
-# uniffi-bindgen-go targets), Swift 6.1.3 (latest stable Linux tarball),
-# Ruby 3.3 (latest stable bundler-friendly), Kotlin 2.0.21 against the
-# Java 21 LTS.
+# Versions track the latest stable release of each toolchain.
 #
 # After running `mise install`, run `mise run setup-bindgens` once to
-# install the cargo-from-git bindgens (uniffi-bindgen-go and
-# uniffi-bindgen-cs from NordSecurity) that aren't on crates.io.
+# install the cargo-from-git UniFFI bindgens for Go and C#, which
+# aren't on crates.io.
 
 [tools]
 # Host languages that consume the cdylib via UniFFI bindings.
@@ -22,18 +18,22 @@
 # working system Python (3.14 at time of writing) that already has the
 # bindgen-friendly `lib/` layout mise's compile sometimes misses. Tests
 # pin the system `python3` directly.
-node = "24"             # current LTS (Jod, since 2025-10)
-go = "1.23"
-java = "temurin-21"     # current LTS
-kotlin = "2.0.21"
+node = "26"             # current LTS since 2026-10
+go = "1.27"
+java = "temurin-27"
+kotlin = "2.4.21"
 gradle = "latest"       # composite-build consumer for io.moonproof:runtime-ffi
-ruby = "3.3"
-dotnet = "8"            # current LTS
-swift = "6.1.3"         # see [settings] below for platform / experimental notes
+ruby = "4.0"
+# dotnet-install upgrades the shared `dotnet` launcher in place; macOS
+# then SIGKILLs it on launch (exit 137) because the rewritten file no
+# longer matches the kernel's cached code signature. Recover with
+# `D=$(mise which dotnet); cp "$D" "$D.new" && mv "$D.new" "$D"`.
+dotnet = "11"
+swift = "6.4.3"         # see [settings] below for platform / experimental notes
 
 # Cargo-installable tools the binding pipeline depends on.
 # Quoted key — TOML otherwise parses `cargo:maturin` as a sub-table.
-"cargo:maturin" = "1.7"
+"cargo:maturin" = "1.16"
 
 [settings]
 # Swift is gated behind mise's experimental flag.
@@ -49,31 +49,11 @@ experimental = true
 swift.platform = "ubuntu24.04"
 
 [tasks.setup-bindgens]
-description = "Install NordSecurity uniffi bindgens (Go + C#) from git — they aren't on crates.io."
-run = """
-set -euo pipefail
-
-# uniffi-bindgen-go's latest tag tracks UniFFI 0.31.0 — close enough to
-# our pinned 0.31.1 (the wire format is stable across patch releases).
-echo "Installing uniffi-bindgen-go (NordSecurity)..."
-cargo install --quiet --locked --git https://github.com/NordSecurity/uniffi-bindgen-go --tag v0.7.1+v0.31.0 uniffi-bindgen-go
-
-# uniffi-bindgen-cs upstream NordSecurity tags top out at UniFFI 0.29.4 —
-# too old for our 0.31 cdylib (the runtime version check rejects it).
-# Use our fork that carries jmbryan4's PR #163 bumping uniffi-rs to
-# 0.31. Switch back to upstream once NordSecurity merges a 0.31 release.
-echo "Installing uniffi-bindgen-cs (salamaashoush fork, branch uniffi-0.31)..."
-CARGO_NET_GIT_FETCH_WITH_CLI=true cargo install --quiet --locked \\
-  --git ssh://git@github.com/salamaashoush/uniffi-bindgen-cs \\
-  --branch uniffi-0.31 uniffi-bindgen-cs
-
-echo "Done. Verify:"
-uniffi-bindgen-go --version
-uniffi-bindgen-cs --version
-"""
+description = "Install the NordSecurity UniFFI bindgens (Go + C#) from git; they aren't on crates.io."
+run = "bash scripts/install-bindgens.sh"
 
 [tasks.bindings]
-description = "Regenerate every UniFFI host-language binding from the proc-macro-declared FFI surface in crates/sdk-ffi."
+description = "Generate the moonproof-ffi packages under bindings/ffi for the host platform."
 run = "cargo xtask gen-bindings"
 
 [tasks."bindings:test"]

@@ -1,7 +1,7 @@
 {
   "name": "@moonproof/runtime",
   "version": "0.1.0",
-  "description": "Wasm + NAPI bindings for moonproof-runtime — IR introspection, IR-driven circuit executor, RuntimeValue marshaling, contract state. Browser via wasm-bindgen, Node via NAPI.",
+  "description": "Wasm + NAPI bindings for moonproof-runtime \u2014 IR introspection, IR-driven circuit executor, RuntimeValue marshaling, contract state. Browser via wasm-bindgen, Node via NAPI.",
   "main": "index.js",
   "module": "index.mjs",
   "types": "index.d.ts",
@@ -57,7 +57,7 @@
     "node": ">= 18"
   },
   "scripts": {
-    "build": "napi build --platform --release && napi artifacts -o . --npm-dir npm",
+    "build": "napi build --platform --release",
     "build:debug": "napi build --platform && napi artifacts -o . --npm-dir npm",
     "build:wasm": "RUSTFLAGS='--cfg getrandom_backend=\"wasm_js\"' wasm-pack build --release --target bundler --out-dir wasm . -- --no-default-features --features backend-wasm",
     "artifacts": "napi artifacts -d ../../artifacts",
@@ -67,8 +67,8 @@
     "check": "tsc --noEmit"
   },
   "devDependencies": {
-    "@napi-rs/cli": "^3.5.1",
-    "@types/node": "^20",
-    "typescript": "^5.9.3"
+    "@napi-rs/cli": "^3.11.1",
+    "@types/node": "^26.6.7",
+    "typescript": "^7.0.2"
   }
 }

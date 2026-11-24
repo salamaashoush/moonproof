@@ -58,8 +58,8 @@ moonproof-server = { path = "crates/proof-server" }
 moonproof-indexer-client = { path = "crates/indexer-client" }
 moonproof-node-client = { path = "crates/node-client" }
 moonproof-wallet = { path = "crates/wallet" }
-# Defaults to `ledger8`. Cargo unifies features and the facade lets
-# ledger 9 win when both are on, so a top-level `--features ledger9`
+# Defaults to `ledger9`. Cargo unifies features and the facade lets
+# ledger 8 win when both are on, so a top-level `--features ledger8`
 # retargets the whole graph without every intermediate crate having
 # to forward the flag.
 moonproof-ledger = { path = "crates/ledger" }
@@ -86,30 +86,36 @@ moonproof-utils = { path = "crates/utils" }
 
 # Filesystem watcher used by `moonproof codegen --watch` to re-run
 # emission on .compact / runtime-ir.cbor edits.
-notify = "8"
+notify = "9"
 
 # Archive extraction for `moonproof toolchain install` — the fork ships
 # `.tar.gz`, the upstream Midnight compactc ships `.zip`.
 tar    = "0.4"
 flate2 = "1"
-zip = { version = "2", default-features = false, features = ["deflate"] }
+zip = { version = "9", default-features = false, features = ["deflate"] }
 moonproof-keystore = { path = "crates/keystore" }
 moonproof-test-fixtures = { path = "crates/test-fixtures" }
 
 # Serialization
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-bincode = "2"
+bincode = "3"
 
 # Async runtime
 tokio = { version = "1", features = ["full"] }
 futures = "0.3"
 async-trait = "0.1"
 
+# Embedded JavaScript runtime for `moonproof console`: QuickJS with the
+# Node and web standard library, a permission model, and the host-module
+# API the console registers its own surface through. Re-exports the
+# `rquickjs` it is built on, so no crate names `rquickjs` directly.
+ferrijs = "0.10.1"
+
 # Typestate builder — compile-time required-field enforcement, field-order
 # independence, zero runtime cost. Drives the `ContractProviders::builder()`
 # entry point (RFC 0005).
-bon = "2"
+bon = "3"
 
 # Error handling
 anyhow = "1"
@@ -118,10 +124,10 @@ thiserror = "2"
 # HTTP server
 axum = { version = "0.8", features = ["tokio", "http2", "macros"] }
 tower = "0.5"
-tower-http = { version = "0.6", features = ["cors", "trace"] }
+tower-http = { version = "0.7", features = ["cors", "trace"] }
 
 # Cryptography and encoding
-base64 = "0.22"
+base64 = "0.23"
 hex = "0.4"
 rand = "0.8"
 blake2b_simd = "1"
@@ -131,14 +137,15 @@ const-hex = "1"
 # byte-for-byte-compatible export/import implementation (matches the
 # TS @midnight-ntwrk/midnight-js-level-private-state-provider
 # encryption envelope).
-aes-gcm = "0.10"
-pbkdf2 = "0.12"
-hmac = "0.12"
-sha2 = "0.10"
+aes-gcm = "0.11"
+pbkdf2 = "0.13"
+hmac = "0.13"
+sha2 = "0.11"
+sha3 = "0.12"
 # Argon2id KDF for the moonproof keystore. RustCrypto's pure-Rust
 # implementation. Default-feature `password-hash` not needed here —
 # we use the raw `hash_password_into` key-derivation API.
-argon2 = { version = "0.5", default-features = false, features = ["alloc"] }
+argon2 = { version = "0.6", default-features = false, features = ["alloc"] }
 
 # Atomic-write helper for the keystore on-disk format.
 tempfile = "3"
@@ -149,7 +156,7 @@ tempfile = "3"
 # no native deps to bundle into NAPI/UniFFI artifacts. Layout: one
 # Database file per `(account)`, two static tables (`private_states`,
 # `signing_keys`) plus a `meta` table for the encryption salt.
-redb = "4"
+redb = "5"
 
 # Cross-platform OS keychain stack — `keyring-core` is the platform-
 # neutral API surface; the per-OS `*-keyring-store` crates implement
@@ -158,7 +165,7 @@ redb = "4"
 # Credential Store on Windows). The store crates are cfg-gated to
 # their targets in each consuming crate's Cargo.toml.
 keyring-core = "1"
-apple-native-keyring-store = "1"
+apple-native-keyring-store = { version = "1", features = ["keychain"] }
 dbus-secret-service-keyring-store = { version = "1", features = ["crypto-rust", "vendored"] }
 windows-native-keyring-store = "1"
 
@@ -170,12 +177,12 @@ bollard = { version = "=0.20.2", default-features = false, features = ["pipe", "
 regex = "1"
 
 # TOML parsing + format-preserving editor for moonproof.toml.
-toml = "0.9"
+toml = "1.2"
 toml_edit = "0.25"
 
 # XDG / Known Folder / macOS Standard Directories. Used by the
 # layered config resolver to locate the user-level config file.
-dirs = "6"
+dirs = "7"
 
 # Echo-suppressed password prompts.
 rpassword = "7"
@@ -184,25 +191,25 @@ rpassword = "7"
 
 
 # Utilities
-lru = "0.12"
-parking_lot = "0.12"
+lru = "0.19"
+parking_lot = "0.13"
 num_cpus = "1"
 chrono = { version = "0.4", features = ["serde"] }
 
 # HTTP client
-reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "http2", "charset"] }
+reqwest = { version = "0.13", default-features = false, features = ["json", "rustls", "http2", "charset"] }
 
 # GraphQL client
-graphql_client = { version = "0.14", default-features = false, features = ["reqwest-rustls", "graphql_query_derive"] }
+graphql_client = { version = "0.16", default-features = false, features = ["reqwest-rustls", "graphql_query_derive"] }
 url = "2"
 
 # Wallet / HD derivation / address encoding
-bip32 = { version = "0.5", features = ["alloc", "secp256k1"] }
-bip39 = { version = "2", features = ["rand"] }
-bech32 = "0.11"
-zeroize = { version = "1.8", features = ["zeroize_derive"] }
+bip32 = { version = "0.6", features = ["alloc", "secp256k1"] }
+bip39 = { version = "3", features = ["rand"] }
+bech32 = "0.12"
+zeroize = { version = "1.9", features = ["zeroize_derive"] }
 indexmap = { version = "2", features = ["serde"] }
-num-bigint = { version = "0.4", features = ["serde"] }
+num-bigint = { version = "0.5", features = ["serde"] }
 num-traits = "0.2"
 
 # 256-bit signed/unsigned integer arithmetic — used for `wallet::Amount`
@@ -214,12 +221,12 @@ ethnum = { version = "1.5", features = ["serde"] }
 # OXC — JS/TS parser used by moonproof-compact-lift to lift the stock
 # compactc `contract/index.js` emit into runtime-ir. Arena-allocated
 # AST (oxc_allocator); the parser is the fastest in the Rust ecosystem.
-oxc_parser = "0.135"
-oxc_ast = "0.135"
-oxc_ast_visit = "0.135"
-oxc_allocator = "0.135"
-oxc_span = "0.135"
-oxc_syntax = "0.135"
+oxc_parser = "0.160"
+oxc_ast = "0.160"
+oxc_ast_visit = "0.160"
+oxc_allocator = "0.160"
+oxc_span = "0.160"
+oxc_syntax = "0.160"
 
 # UUID v4 — used by the dApp bridge to mint per-request handles.
 uuid = { version = "1", features = ["v4", "serde"] }
@@ -239,7 +246,7 @@ vergen-gix = { version = "=9.1.0", features = ["build", "cargo", "rustc"] }
 
 # Benchmarking framework. Used by crates/cli/benches/ and any future
 # perf-budget gates per RFC 0002 §"Performance budget".
-criterion = { version = "0.5", features = ["html_reports"] }
+criterion = { version = "0.8", features = ["html_reports"] }
 
 # Source-code generation toolchain — used by `crates/codegen` to
 # emit per-contract typed bindings from runtime-ir.cbor.  `quote` +
@@ -249,8 +256,8 @@ criterion = { version = "0.5", features = ["html_reports"] }
 # output deterministically across hosts.
 quote        = "1"
 proc-macro2  = "1"
-syn          = { version = "2", features = ["full", "extra-traits", "parsing"] }
-prettyplease = "0.2"
+syn          = { version = "3", features = ["full", "extra-traits", "parsing"] }
+prettyplease = "0.3"
 
 # Snake-case / Camel-case transformations for method-name
 # generation from camelCase IR identifiers.
@@ -261,8 +268,8 @@ heck = "0.5"
 insta = { version = "1", features = ["yaml", "json"] }
 
 # NAPI
-napi = { version = "2", features = ["napi9", "async", "serde-json"] }
-napi-derive = "2"
+napi = { version = "3", features = ["napi9", "async", "serde-json"] }
+napi-derive = "3"
 
 # Rayon — CPU-pool dispatch for proof gen. Sized to num_cpus rather
 # than tokio's blocking pool (~512 threads), preventing thread blowup
@@ -283,27 +290,33 @@ rayon = "1"
 # and re-exports it. `cargo xtask check-ledger-boundary` enforces that.
 
 # Shared — one version satisfies both generations.
-midnight-base-crypto = { version = "^1.0.0", package = "midnight-base-crypto" }
-midnight-serialize = { version = "^1.0.0", package = "midnight-serialize" }
-midnight-storage = { version = "=2.0.2", package = "midnight-storage" }
+midnight-base-crypto = { version = "=1.1.1", package = "midnight-base-crypto" }
+midnight-serialize = { version = "=1.2.1", package = "midnight-serialize" }
 # zkir 2.2 carries the 3.x stack plus `transient-crypto-old` (2.x), so
 # one copy proves ledger 8 (v1 circuits) and ledger 9 (v1/v2) alike.
-midnight-zkir = { version = "^2.2.0", package = "midnight-zkir" }
-midnight-zkir-v3 = { version = "^3.0.0", package = "midnight-zkir-v3" }
+midnight-zkir = { version = "=2.2.0", package = "midnight-zkir" }
+# ZKIR v3 is published from its own repository under the same crate
+# name at major 3; proof-server 9.0.2 links it beside zkir 2.2 the same
+# way.
+midnight-zkir-v3 = { version = "=3.2.1", package = "midnight-zkir" }
 
-# Ledger 8 — what mainnet, preview and preprod run.
-midnight-ledger-8 = { version = "=8.1.1", package = "midnight-ledger" }
-midnight-zswap-8 = { version = "=8.1.1", package = "midnight-zswap" }
-midnight-coin-structure-8 = { version = "^2.0.0", package = "midnight-coin-structure" }
-midnight-transient-crypto-8 = { version = "^2.0.0", package = "midnight-transient-crypto", features = ["cli"] }
-midnight-onchain-runtime-8 = { version = "=3.1.0", package = "midnight-onchain-runtime" }
+# Ledger 8 — pre-fork history on mainnet and preprod. Pins match the
+# ledger-8 side of midnight-node 2.1.101.
+midnight-ledger-8 = { version = "=8.1.3", package = "midnight-ledger" }
+midnight-zswap-8 = { version = "=8.1.3", package = "midnight-zswap" }
+midnight-coin-structure-8 = { version = "=2.0.2", package = "midnight-coin-structure" }
+midnight-transient-crypto-8 = { version = "=2.2.0", package = "midnight-transient-crypto", features = ["cli"] }
+midnight-onchain-runtime-8 = { version = "=3.1.2", package = "midnight-onchain-runtime" }
+midnight-storage-8 = { version = "=2.0.5", package = "midnight-storage" }
 
-# Ledger 9 — release candidate; no live network runs it yet.
-midnight-ledger-9 = { version = "=1.0.0", package = "midnight-ledger-v9" }
-midnight-zswap-9 = { version = "=9.0.0", package = "midnight-zswap" }
-midnight-coin-structure-9 = { version = "=3.0.0", package = "midnight-coin-structure" }
-midnight-transient-crypto-9 = { version = "=3.0.0", package = "midnight-transient-crypto", features = ["cli"] }
-midnight-onchain-runtime-9 = { version = "=4.0.0", package = "midnight-onchain-runtime" }
+# Ledger 9 — what every live network runs since the November 2026
+# hard fork. Pins match the `ledger-9.1.0.2` release.
+midnight-ledger-9 = { version = "=1.0.2", package = "midnight-ledger-v9" }
+midnight-zswap-9 = { version = "=9.0.1", package = "midnight-zswap" }
+midnight-coin-structure-9 = { version = "=3.0.1", package = "midnight-coin-structure" }
+midnight-transient-crypto-9 = { version = "=3.1.0", package = "midnight-transient-crypto", features = ["cli"] }
+midnight-onchain-runtime-9 = { version = "=4.0.1", package = "midnight-onchain-runtime" }
+midnight-storage-9 = { version = "=3.1.0", package = "midnight-storage" }
 
 # Published Midnight ZK crates (pulled in transitively; ledger 9 wants
 # the 2.x / 0.8 / 0.3 / 7.x majors, ledger 8 the older ones — both
@@ -398,54 +411,3 @@ must_use_candidate = "allow"
 missing_errors_doc = "allow"
 missing_panics_doc = "allow"
 
-# Ledger 9 is unpublished, so its crates resolve from a release tag.
-# They must ALL come from the SAME tag: several of them (`zkir-v3`,
-# `zswap`, ...) reference their siblings by `path`, and a path
-# dependency inside a git checkout can only ever be that checkout's own
-# copy — patching siblings to different tags forks `serialize` and
-# `transient-crypto` into two incompatible instances.
-#
-# rc.4 is forced, and the reason is worth keeping: every published
-# midnight-node — including 2.1.0 and the repo's `main` — is built
-# against rc.3, so a ledger-9 transaction proved here is rejected by
-# every live node as `Malformed(InvalidDustSpendProof)` (the dust spend
-# circuit changed between the tags). Ledger 9 therefore compiles and
-# unit-tests here but cannot transact until upstream ships a node on
-# rc.4.
-#
-# Moving to rc.3 to match the node does not work: ledger 8.1.1 requires
-# `midnight-storage ^2.0.2` and rc.3 ships 2.0.1, and `storage` is one
-# of the crates both generations share in this single graph. Patching
-# storage alone cannot bridge it — rc.3's `zswap` and `onchain-state`
-# declare it by `path`, so they would keep their own 2.0.1 while ledger
-# 8 took 2.0.2, forking storage into two incompatible instances. Tried
-# 2026-08-16; the resolver rejects it outright.
-#
-# A patched version only wins where it satisfies the requirement, so
-# the ledger-8 pins above still resolve from crates.io wherever the two
-# generations disagree (coin-structure 2 vs 3, zswap 8 vs 9,
-# transient-crypto 2 vs 3, onchain-runtime 3 vs 4). Where they agree —
-# base-crypto, serialize, storage, zkir — both share this instance.
-[patch.crates-io]
-midnight-ledger-v9 = { git = "https://github.com/midnightntwrk/midnight-ledger.git", tag = "crate-ledger-9.1.0.0-rc.4" }
-midnight-ledger-static = { git = "https://github.com/midnightntwrk/midnight-ledger.git", tag = "crate-ledger-9.1.0.0-rc.4" }
-midnight-base-crypto = { git = "https://github.com/midnightntwrk/midnight-ledger.git", tag = "crate-ledger-9.1.0.0-rc.4" }
-midnight-base-crypto-derive = { git = "https://github.com/midnightntwrk/midnight-ledger.git", tag = "crate-ledger-9.1.0.0-rc.4" }
-midnight-serialize = { git = "https://github.com/midnightntwrk/midnight-ledger.git", tag = "crate-ledger-9.1.0.0-rc.4" }
-midnight-serialize-macros = { git = "https://github.com/midnightntwrk/midnight-ledger.git", tag = "crate-ledger-9.1.0.0-rc.4" }
-midnight-storage = { git = "https://github.com/midnightntwrk/midnight-ledger.git", tag = "crate-ledger-9.1.0.0-rc.4" }
-midnight-storage-core = { git = "https://github.com/midnightntwrk/midnight-ledger.git", tag = "crate-ledger-9.1.0.0-rc.4" }
-midnight-storage-macros = { git = "https://github.com/midnightntwrk/midnight-ledger.git", tag = "crate-ledger-9.1.0.0-rc.4" }
-midnight-coin-structure = { git = "https://github.com/midnightntwrk/midnight-ledger.git", tag = "crate-ledger-9.1.0.0-rc.4" }
-midnight-transient-crypto = { git = "https://github.com/midnightntwrk/midnight-ledger.git", tag = "crate-ledger-9.1.0.0-rc.4" }
-# zkir 2.2 needs transient-crypto ^2.2, which was never published; the
-# newest release on crates.io is 2.1.0. A second patch entry under an
-# alias registers 2.2 alongside the 3.0 above — this tag declares its
-# siblings by version rather than by path, so it does not fork them.
-midnight-transient-crypto-2 = { package = "midnight-transient-crypto", git = "https://github.com/midnightntwrk/midnight-ledger.git", tag = "transient-crypto-2.2.0-rc.1" }
-midnight-onchain-runtime = { git = "https://github.com/midnightntwrk/midnight-ledger.git", tag = "crate-ledger-9.1.0.0-rc.4" }
-midnight-onchain-state = { git = "https://github.com/midnightntwrk/midnight-ledger.git", tag = "crate-ledger-9.1.0.0-rc.4" }
-midnight-onchain-vm = { git = "https://github.com/midnightntwrk/midnight-ledger.git", tag = "crate-ledger-9.1.0.0-rc.4" }
-midnight-zswap = { git = "https://github.com/midnightntwrk/midnight-ledger.git", tag = "crate-ledger-9.1.0.0-rc.4" }
-midnight-zkir = { git = "https://github.com/midnightntwrk/midnight-ledger.git", tag = "crate-ledger-9.1.0.0-rc.4" }
-midnight-zkir-v3 = { git = "https://github.com/midnightntwrk/midnight-ledger.git", tag = "crate-ledger-9.1.0.0-rc.4" }
