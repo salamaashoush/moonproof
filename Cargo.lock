@@ -7250,6 +7250,7 @@ dependencies = [
  "moonproof-node-client",
  "moonproof-prover",
  "moonproof-runtime",
+ "moonproof-test-fixtures",
  "moonproof-wallet",
  "rand 0.8.8",
  "serde",

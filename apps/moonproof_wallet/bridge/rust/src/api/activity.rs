@@ -5,10 +5,10 @@
 //! pushes a fresh snapshot whenever the session records a new
 //! submission; consumers diff against their last view and re-render.
 //!
-//! The submit path inside `session_send_native` already records both
-//! the pending-tx and tx-history rows — this module is read-side and
-//! a small `clear` helper for the "Forget local activity" Settings
-//! button.
+//! The submit path inside `session_send_native` records the pending-tx
+//! row, and the history row once the chain's outcome for it is known —
+//! this module is read-side and a small `clear` helper for the "Forget
+//! local activity" Settings button.
 
 use flutter_rust_bridge::frb;
 use moonproof_wallet::pending_tx::{
@@ -108,9 +108,9 @@ pub async fn session_list_pending_txs(session: &Session) -> anyhow::Result<Vec<P
 // ---------------------------------------------------------------------------
 
 /// Push the current tx-history snapshot every time the session
-/// records a new submission. Yields one initial snapshot
-/// immediately, then re-emits whenever
-/// [`super::wallet::session_send_native`] writes a new row.
+/// records a transaction's outcome. Yields one initial snapshot
+/// immediately, then re-emits whenever a submission from
+/// [`super::wallet::session_send_native`] gets its row.
 ///
 /// The Dart side cancels by dropping its `Stream` subscription; the
 /// next `sink.add` call returns `Err` and this loop exits.
@@ -152,7 +152,7 @@ pub async fn session_subscribe_tx_history(
 }
 
 /// Push the current pending-tx snapshot every time the session
-/// records a new submission.
+/// records a new submission or its outcome.
 #[frb]
 pub async fn session_subscribe_pending_txs(
     session: &Session,

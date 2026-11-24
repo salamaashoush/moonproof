@@ -43,6 +43,6 @@ pub use submit::{
     TRANSACTION_TTL_SECS,
 };
 pub use sync::{
-    chain_instance_id, resolve_indexer_sync_timeout, sync_wallet_fresh, sync_wallet_resumable,
-    INDEXER_SYNC_TIMEOUT,
+    chain_instance_id, drain_wallet_sync, resolve_indexer_sync_timeout, sync_wallet_fresh,
+    sync_wallet_resumable, DrainedTicks, INDEXER_SYNC_TIMEOUT,
 };

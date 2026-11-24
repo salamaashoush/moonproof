@@ -15,6 +15,7 @@ use std::time::Duration as StdDuration;
 use anyhow::{anyhow, Context, Result};
 use futures::StreamExt;
 use moonproof_ledger::base_crypto::time::Timestamp;
+use moonproof_ledger::ledger::structure::LedgerParameters;
 use moonproof_indexer_client::{
     subscribe_dust_ledger_events, subscribe_shielded_transactions,
     subscribe_unshielded_transactions, HttpIndexerClient, PublicDataProvider, ShieldedTxRaw,
@@ -150,6 +151,18 @@ pub async fn sync_wallet_resumable(
     session: &WalletSession,
     prior: Option<FacadeState>,
 ) -> Result<FacadeState> {
+    let (start, drained) = Box::pin(drain_wallet_sync(session, prior)).await?;
+    drained.fold_into(start, &session.wallet)
+}
+
+/// Drain every tick past `prior`'s applied indexes (from genesis when
+/// `prior` is `None`) without folding any. Returns the facade the drain
+/// started from, which stands in for the host's state when it holds
+/// none, together with the ticks.
+pub async fn drain_wallet_sync(
+    session: &WalletSession,
+    prior: Option<FacadeState>,
+) -> Result<(FacadeState, DrainedTicks)> {
     tracing::info!(
         indexer = %moonproof_indexer_client::redact_project_id(&session.network.indexer_http),
         resume = prior.is_some(),
@@ -191,62 +204,146 @@ pub async fn sync_wallet_resumable(
     };
 
     tracing::info!(unshielded_start, "sync: drain_unshielded");
-    let unshielded_ticks = drain_unshielded_from(
+    let unshielded = drain_unshielded_from(
         &session.network.indexer_http,
         &session.wallet.bech32_address,
         unshielded_start,
     )
     .await?;
-    tracing::info!(ticks = unshielded_ticks.len(), "sync: unshielded_drained");
-    let facade = fold_unshielded_ticks(facade, session.wallet.owner_bytes(), unshielded_ticks)
-        .map_err(|e| anyhow!("fold unshielded ticks: {e}"))?;
+    tracing::info!(ticks = unshielded.len(), "sync: unshielded_drained");
 
     tracing::info!(shielded_start, "sync: drain_shielded");
-    let shielded_ticks = drain_shielded_from(
+    let shielded = drain_shielded_from(
         &session.network.indexer_http,
         &session.wallet,
         shielded_start,
     )
     .await
     .with_context(|| "draining shielded transaction subscription")?;
-    tracing::info!(ticks = shielded_ticks.len(), "sync: shielded_drained");
-    let facade = fold_shielded_ticks(facade, &zswap_keys, shielded_ticks)
-        .map_err(|e| anyhow!("fold shielded ticks: {e}"))?;
+    tracing::info!(ticks = shielded.len(), "sync: shielded_drained");
 
     tracing::info!(dust_start, "sync: drain_dust");
-    let (dust_blobs, dust_max_id) =
+    let (dust, dust_max_id) =
         drain_dust_from(&session.network.indexer_http, dust_start, dust_start).await?;
-    tracing::info!(
-        blobs = dust_blobs.len(),
+    tracing::info!(blobs = dust.len(), dust_max_id, "sync: dust_drained");
+
+    let drained = DrainedTicks {
+        started_at: AppliedIndexes::of(&facade),
+        unshielded,
+        shielded,
+        dust,
         dust_max_id,
-        "sync: dust_drained"
-    );
-    let (facade, _) = fold_dust_events(facade, &dust_sk, &dust_blobs, block_ts)
+        chain_time: block_ts,
+        ledger_parameters: params.ledger_parameters,
+    };
+    Ok((facade, drained))
+}
+
+/// Ticks [`drain_wallet_sync`] collected, to be folded into whatever
+/// state the host holds once the drain ends rather than the one it
+/// started from, so a spend booked or released meanwhile survives.
+pub struct DrainedTicks {
+    started_at: AppliedIndexes,
+    unshielded: Vec<UnshieldedTxRaw>,
+    shielded: Vec<ShieldedTxRaw>,
+    dust: Vec<(i64, String)>,
+    dust_max_id: i64,
+    chain_time: Timestamp,
+    ledger_parameters: LedgerParameters,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct AppliedIndexes {
+    unshielded: u64,
+    shielded: u64,
+    dust: u64,
+}
+
+impl AppliedIndexes {
+    fn of(facade: &FacadeState) -> Self {
+        Self {
+            unshielded: facade.unshielded_progress().applied_index,
+            shielded: facade.shielded.progress().applied_index,
+            dust: facade.dust.progress().applied_index,
+        }
+    }
+}
+
+/// Whether a tick at `index` was applied by a fold since the drain
+/// started at `started`, now that the state is at `now`. An index the
+/// state never moved past is not, so an unmoved state takes every tick.
+fn applied_since(index: Option<i64>, started: u64, now: u64) -> bool {
+    now > started && index.is_some_and(|index| u64::try_from(index).is_ok_and(|index| index <= now))
+}
+
+impl DrainedTicks {
+    /// Chain time at the tip the drain read, which dust folds against.
+    #[must_use]
+    pub fn chain_time(&self) -> Timestamp {
+        self.chain_time
+    }
+
+    /// Fold the drained ticks into `facade`, skipping those a fold since
+    /// the drain started already applied to it. Replaying one would
+    /// put a UTXO created there back among the available ones even
+    /// when `facade` books it, and break the shielded and dust trees.
+    pub fn fold_into(self, facade: FacadeState, wallet: &Wallet) -> Result<FacadeState> {
+        let now = AppliedIndexes::of(&facade);
+        let started = self.started_at;
+
+        let unshielded = self
+            .unshielded
+            .into_iter()
+            .filter(|t| !applied_since(t.transaction_id, started.unshielded, now.unshielded));
+        let facade = fold_unshielded_ticks(facade, wallet.owner_bytes(), unshielded)
+            .map_err(|e| anyhow!("fold unshielded ticks: {e}"))?;
+
+        let shielded = self
+            .shielded
+            .into_iter()
+            .filter(|t| !applied_since(t.zswap_end_index, started.shielded, now.shielded));
+        let facade = fold_shielded_ticks(facade, &wallet.zswap_secret_keys(), shielded)
+            .map_err(|e| anyhow!("fold shielded ticks: {e}"))?;
+
+        let dust_blobs: Vec<String> = self
+            .dust
+            .into_iter()
+            .filter(|(id, _)| !applied_since(Some(*id), started.dust, now.dust))
+            .map(|(_, raw)| raw)
+            .collect();
+        let (facade, _) = fold_dust_events(
+            facade,
+            &wallet.dust_secret_key(),
+            &dust_blobs,
+            self.chain_time,
+        )
         .map_err(|e| anyhow!("fold dust events: {e}"))?;
 
-    // Advance dust applied_index past everything we just folded so
-    // the next reactive-sync iteration resumes from `max_id + 1`
-    // rather than re-draining the same events. The dust state
-    // doesn't track ids itself — the indexer-side raw id is the
-    // authoritative cursor. The drain only returns once the stream
-    // confirmed `max_id` is the chain's highest dust event, so the
-    // relevant watermark equals the applied cursor — without it,
-    // `is_strictly_complete` reports a permanent phantom gap.
-    let facade = if dust_max_id >= 0 {
-        let dust_progress_update = crate::dust::SyncProgressUpdate::new()
-            .with_applied_index(dust_max_id as u64)
-            .with_highest_relevant_wallet_index(dust_max_id as u64)
-            .with_is_connected(true);
-        let next_dust = facade.dust.clone().update_progress(dust_progress_update);
-        facade.with_dust(next_dust)
-    } else {
-        facade
-    };
+        // Advance dust applied_index past everything we just folded so
+        // the next reactive-sync iteration resumes from `max_id + 1`
+        // rather than re-draining the same events. The dust state
+        // doesn't track ids itself — the indexer-side raw id is the
+        // authoritative cursor. The drain only returns once the stream
+        // confirmed `max_id` is the chain's highest dust event, so the
+        // relevant watermark equals the applied cursor — without it,
+        // `is_strictly_complete` reports a permanent phantom gap.
+        let facade = if let Ok(dust_max_id) = u64::try_from(self.dust_max_id) {
+            let applied = dust_max_id.max(now.dust);
+            let dust_progress_update = crate::dust::SyncProgressUpdate::new()
+                .with_applied_index(applied)
+                .with_highest_relevant_wallet_index(applied)
+                .with_is_connected(true);
+            let next_dust = facade.dust.clone().update_progress(dust_progress_update);
+            facade.with_dust(next_dust)
+        } else {
+            facade
+        };
 
-    tracing::info!("sync: done");
-    Ok(facade
-        .with_chain_tip_ts(block_ts)
-        .with_ledger_parameters(params.ledger_parameters))
+        tracing::info!("sync: done");
+        Ok(facade
+            .with_chain_tip_ts(self.chain_time)
+            .with_ledger_parameters(self.ledger_parameters))
+    }
 }
 
 /// Where a fresh dust sync starts. The ledger 8 -> 9 fork reset dust
@@ -614,7 +711,7 @@ async fn drain_dust_from(
     indexer_url: &str,
     start_id: i64,
     skip_below: i64,
-) -> Result<(Vec<String>, i64)> {
+) -> Result<(Vec<(i64, String)>, i64)> {
     let mut out = Vec::new();
     let mut max_id: i64 = skip_below.saturating_sub(1);
 
@@ -683,7 +780,7 @@ async fn drain_dust_from(
                     backoff.reset();
                     reconnects = 0;
                     if ev.id > max_id {
-                        out.push(ev.raw.clone());
+                        out.push((ev.id, ev.raw.clone()));
                         max_id = ev.id;
                     }
                     if ev.max_id <= ev.id {
@@ -694,4 +791,143 @@ async fn drain_dust_from(
         }
     }
     Ok((out, max_id))
+}
+
+#[cfg(test)]
+mod tests {
+    use moonproof_indexer_client::{BlockRef, UnshieldedUtxoRaw};
+    use moonproof_ledger::base_crypto::time::Duration;
+    use moonproof_ledger::ledger::dust::DustParameters;
+    use moonproof_ledger::ledger::structure::INITIAL_PARAMETERS;
+
+    use super::*;
+    use crate::abstractions::NetworkId;
+    use crate::unshielded::UtxoId;
+
+    fn wallet() -> Wallet {
+        Wallet::from_hex_seed(
+            "0000000000000000000000000000000000000000000000000000000000000007",
+            NetworkId::Undeployed,
+        )
+        .unwrap()
+    }
+
+    fn empty_facade(wallet: &Wallet) -> FacadeState {
+        FacadeState::new(
+            ShieldedState::init_empty(&wallet.zswap_secret_keys(), NetworkId::Undeployed),
+            UnshieldedState::empty(),
+            DustState::init_empty(
+                DustParameters {
+                    night_dust_ratio: 1_000,
+                    generation_decay_rate: 1,
+                    dust_grace_period: Duration::from_secs(60),
+                },
+                &wallet.dust_secret_key(),
+                NetworkId::Undeployed,
+            ),
+            NetworkId::Undeployed,
+        )
+    }
+
+    fn creating(id: i64, intent_byte: u8) -> UnshieldedTxRaw {
+        UnshieldedTxRaw {
+            kind: "UnshieldedTransaction".to_owned(),
+            status: Some("SUCCESS".to_owned()),
+            transaction_id: Some(id),
+            transaction_hash: Some(format!("{id:064x}")),
+            block: Some(BlockRef {
+                hash: "00".to_owned(),
+                height: id,
+            }),
+            block_time_secs: Some(1_700_000_000),
+            created_utxos: vec![UnshieldedUtxoRaw {
+                owner: String::new(),
+                token_type: "00".repeat(32),
+                value: "1000".to_owned(),
+                intent_hash: hex::encode([intent_byte; 32]),
+                output_index: 0,
+                ctime: Some(1_700_000_000),
+                initial_nonce: "cd".to_owned(),
+                registered_for_dust_generation: false,
+            }],
+            spent_utxos: Vec::new(),
+            highest_transaction_id: None,
+        }
+    }
+
+    fn utxo(intent_byte: u8) -> UtxoId {
+        UtxoId::new([intent_byte; 32], 0)
+    }
+
+    fn drained(started_from: &FacadeState, unshielded: Vec<UnshieldedTxRaw>) -> DrainedTicks {
+        DrainedTicks {
+            started_at: AppliedIndexes::of(started_from),
+            unshielded,
+            shielded: Vec::new(),
+            dust: Vec::new(),
+            dust_max_id: -1,
+            chain_time: Timestamp::from_secs(1_700_000_100),
+            ledger_parameters: INITIAL_PARAMETERS,
+        }
+    }
+
+    fn book(facade: FacadeState, id: UtxoId) -> FacadeState {
+        let unshielded = facade.unshielded.clone().spend_by_id(id).unwrap();
+        facade.with_unshielded(unshielded)
+    }
+
+    #[test]
+    fn a_spend_booked_while_draining_survives_the_fold() {
+        let wallet = wallet();
+        let start = fold_unshielded_ticks(
+            empty_facade(&wallet),
+            wallet.owner_bytes(),
+            [creating(1, 0xA1)],
+        )
+        .unwrap();
+        let ticks = drained(&start, vec![creating(2, 0xB2)]);
+        let booked = book(start, utxo(0xA1));
+
+        let folded = ticks.fold_into(booked, &wallet).unwrap();
+
+        assert!(folded.unshielded.has_pending(&utxo(0xA1)));
+        assert!(!folded.unshielded.has_available(&utxo(0xA1)));
+        assert!(folded.unshielded.has_available(&utxo(0xB2)));
+        assert_eq!(folded.unshielded_progress().applied_index, 2);
+        assert_eq!(folded.chain_tip_ts(), Timestamp::from_secs(1_700_000_100));
+    }
+
+    #[test]
+    fn ticks_a_fold_applied_while_draining_are_not_replayed() {
+        let wallet = wallet();
+        let start = fold_unshielded_ticks(
+            empty_facade(&wallet),
+            wallet.owner_bytes(),
+            [creating(1, 0xA1)],
+        )
+        .unwrap();
+        let ticks = drained(&start, vec![creating(2, 0xB2), creating(3, 0xC3)]);
+        let advanced =
+            fold_unshielded_ticks(start, wallet.owner_bytes(), [creating(2, 0xB2)]).unwrap();
+        let booked = book(advanced, utxo(0xB2));
+
+        let folded = ticks.fold_into(booked, &wallet).unwrap();
+
+        assert!(folded.unshielded.has_pending(&utxo(0xB2)));
+        assert!(!folded.unshielded.has_available(&utxo(0xB2)));
+        assert!(folded.unshielded.has_available(&utxo(0xC3)));
+        assert_eq!(folded.unshielded_progress().applied_index, 3);
+    }
+
+    #[test]
+    fn an_unmoved_state_takes_every_tick_including_the_first() {
+        let wallet = wallet();
+        let start = empty_facade(&wallet);
+        let ticks = drained(&start, vec![creating(0, 0xA0), creating(1, 0xA1)]);
+
+        let folded = ticks.fold_into(start, &wallet).unwrap();
+
+        assert!(folded.unshielded.has_available(&utxo(0xA0)));
+        assert!(folded.unshielded.has_available(&utxo(0xA1)));
+    }
 }

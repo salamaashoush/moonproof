@@ -33,9 +33,9 @@ use moonproof_wallet::pending_tx::{
     PendingTransactionsStorage,
 };
 use moonproof_wallet::session::{
-    self, connect_node, derive_wallet, prove_signed_recipe, sync_wallet_fresh,
-    sync_wallet_resumable, translate_submission_error, ttl_from, NetworkConfig,
-    ProvingBackend as SessionProvingBackend, WalletSession, TRANSACTION_TTL_SECS,
+    self, connect_node, derive_wallet, drain_wallet_sync, prove_signed_recipe, sync_wallet_fresh,
+    translate_submission_error, ttl_from, NetworkConfig, ProvingBackend as SessionProvingBackend,
+    WalletSession, TRANSACTION_TTL_SECS,
 };
 use moonproof_wallet::testing::Wallet;
 use moonproof_wallet::tx_history::{
@@ -246,7 +246,7 @@ pub struct Session {
     pub(crate) inner: Arc<RwLock<SessionState>>,
     /// Serializes build→submit→post-state-update of outgoing
     /// transactions against the background sync loop's facade writes
-    /// ([`Session::store_last_sync`] takes the same lock). Without it
+    /// ([`Session::fold_last_sync`] takes the same lock). Without it
     /// a facade snapshot taken for UTXO selection can go stale between
     /// build and submission — the sync loop folds new ticks
     /// concurrently and a second submit could select already-spent
@@ -357,21 +357,6 @@ impl Session {
         Some((session_view, prior))
     }
 
-    /// Persist the freshly-synced facade back into the session so
-    /// subsequent calls (UI reads + further sync iterations) can
-    /// resume from it. Also writes a serialized snapshot to the
-    /// on-disk store (throttled to [`SNAPSHOT_SAVE_THROTTLE`]) so the
-    /// next launch resumes from the saved cursor instead of genesis.
-    pub(crate) async fn store_last_sync(&self, facade: FacadeState, block_ts_secs: u64) {
-        // Serialize against an in-flight submit: a transfer holds
-        // `submit_lock` across build→submit→post-spend-store, and a
-        // sync tick must not interleave a facade write inside that
-        // critical section (the submit path re-reads `last_sync`
-        // under the same lock).
-        let _submit_guard = self.submit_lock.lock().await;
-        self.store_last_sync_locked(facade, block_ts_secs).await;
-    }
-
     /// Fold a sync tick into the facade the session holds now rather
     /// than the one the sync loop last stored: a booking or a release
     /// written between two ticks must survive the second. The loop's
@@ -396,8 +381,10 @@ impl Session {
         Ok(folded)
     }
 
-    /// [`Self::store_last_sync`] for a caller already holding
-    /// `submit_lock`.
+    /// Store the synced facade so UI reads and further syncs resume
+    /// from it, and write a snapshot to the on-disk store (throttled to
+    /// [`SNAPSHOT_SAVE_THROTTLE`]) so the next launch resumes from the
+    /// saved cursor instead of genesis. Call with `submit_lock` held.
     async fn store_last_sync_locked(&self, facade: FacadeState, block_ts_secs: u64) {
         // Decide (under a brief write lock) whether this tick is due to
         // persist, and grab the store handle. The actual save runs
@@ -537,9 +524,16 @@ impl Session {
     /// Follow a submitted transaction in the background until what it
     /// booked can be settled, then release what the chain did not
     /// spend: everything when no block can hold it, its failed
-    /// segments' bookings when it lands as a partial success. Holds
-    /// the session only weakly, so a closed session is not kept alive.
-    pub(crate) async fn follow(&self, tx: FinalizedTransaction, watch: SubmissionWatch) {
+    /// segments' bookings when it lands as a partial success. A
+    /// submission recorded in the activity stores gets the same
+    /// outcome. Holds the session only weakly, so a closed session is
+    /// not kept alive.
+    pub(crate) async fn follow(
+        &self,
+        tx: FinalizedTransaction,
+        watch: SubmissionWatch,
+        recorded: Option<RecordedSubmission>,
+    ) {
         let network = self.inner.read().await.network.clone();
         let inner = Arc::downgrade(&self.inner);
         let submit_lock = Arc::downgrade(&self.submit_lock);
@@ -560,19 +554,13 @@ impl Session {
                 tracing::warn!("no result for a submitted transaction; leaving its bookings");
                 return;
             };
-            if result.status == PendingTransactionStatus::Success {
-                return;
+            if result.status != PendingTransactionStatus::Success {
+                release_ended(&inner, &submit_lock, &network, &tx, &result).await;
             }
-            let (Some(inner), Some(submit_lock)) = (inner.upgrade(), submit_lock.upgrade()) else {
-                return;
-            };
-            let _guard = submit_lock.lock().await;
-            let mut s = inner.write().await;
-            if s.network.name != network.name || s.network.network_id != network.network_id {
-                return;
-            }
-            if let Some((facade, block_ts)) = s.last_sync.take() {
-                s.last_sync = Some((facade.release_ended(&tx, &result), block_ts));
+            if let Some(recorded) = recorded {
+                if let Err(e) = recorded.record_outcome(&result).await {
+                    tracing::warn!(error = %e, "recording a transaction's outcome failed");
+                }
             }
         });
     }
@@ -594,6 +582,29 @@ impl Session {
             };
             s.last_sync = Some((released, block_ts));
         }
+    }
+}
+
+/// Release what `tx` booked and the chain did not spend, in the
+/// session's current facade, unless the session has closed or moved to
+/// another network since `tx` was submitted.
+async fn release_ended(
+    inner: &std::sync::Weak<RwLock<SessionState>>,
+    submit_lock: &std::sync::Weak<tokio::sync::Mutex<()>>,
+    network: &NetworkConfig,
+    tx: &FinalizedTransaction,
+    result: &PendingTransactionResult,
+) {
+    let (Some(inner), Some(submit_lock)) = (inner.upgrade(), submit_lock.upgrade()) else {
+        return;
+    };
+    let _guard = submit_lock.lock().await;
+    let mut s = inner.write().await;
+    if s.network.name != network.name || s.network.network_id != network.network_id {
+        return;
+    }
+    if let Some((facade, block_ts)) = s.last_sync.take() {
+        s.last_sync = Some((facade.release_ended(tx, result), block_ts));
     }
 }
 
@@ -998,10 +1009,11 @@ pub async fn session_cached_balances(session: &Session) -> Option<WalletBalances
 }
 
 /// Force a one-shot sync against the indexer, resuming from the last
-/// synced facade (or persisted snapshot) so it folds only new ticks
-/// rather than replaying from genesis. Updates the cached facade and
-/// returns fresh balances. Errors with `wallet is offline` if
-/// [`session_connect`] hasn't run.
+/// synced facade so it folds only new ticks rather than replaying from
+/// genesis. The ticks fold into the facade the session holds once they
+/// are drained, so a spend booked or released during the drain
+/// survives. Returns fresh balances. Errors with `wallet is offline`
+/// if [`session_connect`] hasn't run.
 #[frb]
 pub async fn session_sync_now(session: &Session) -> anyhow::Result<WalletBalances> {
     let (session_view, prior) = {
@@ -1010,12 +1022,14 @@ pub async fn session_sync_now(session: &Session) -> anyhow::Result<WalletBalance
         let prior = state.last_sync.as_ref().map(|(f, _)| f.clone());
         (view, prior)
     };
-    let facade = sync_wallet_resumable(&session_view, prior).await?;
-    let block_ts_secs = facade.chain_tip_ts().to_secs();
-    let balances = balances_from_facade(&facade, block_ts_secs);
-    // Route through store_last_sync so the snapshot is persisted too.
-    session.store_last_sync(facade, block_ts_secs).await;
-    Ok(balances)
+    let (started_from, drained) = drain_wallet_sync(&session_view, prior).await?;
+    let block_ts_secs = drained.chain_time().to_secs();
+    let facade = session
+        .fold_last_sync(started_from, block_ts_secs, |current| {
+            drained.fold_into(current, &session_view.wallet)
+        })
+        .await?;
+    Ok(balances_from_facade(&facade, block_ts_secs))
 }
 
 // ---------------------------------------------------------------------------
@@ -1049,8 +1063,8 @@ pub async fn session_send_native(
     };
 
     // Critical section: hold the submit lock across facade snapshot →
-    // build → submit → post-spend store. `store_last_sync` (the sync
-    // loop's write path) takes the same lock, so the snapshot below
+    // build → submit → post-spend store. `fold_last_sync` (the sync
+    // write path) takes the same lock, so the snapshot below
     // cannot be invalidated by a concurrent fold between UTXO
     // selection and submission, and a second submit cannot build
     // against inputs this one is about to spend.
@@ -1105,47 +1119,20 @@ pub async fn session_send_native(
             .map_err(|e| anyhow::anyhow!("build transfer recipe: {e}"))?
     };
 
-    // Resolve the persisted proving backend for the active network
-    // (in-process by default; user can flip to a local or remote
-    // proof server in Settings → Configure Midnight Nodes).
-    let backend = {
-        let state = session.inner.read().await;
-        let net_id = state.network.network_id.to_string();
-        let data_dir = state.data_dir.clone();
-        match crate::api::prover::read_proving_backend(net_id, data_dir) {
-            Ok(b) => b.to_session(),
-            Err(e) => {
-                tracing::warn!(error = %e, "could not read proving backend; falling back to in-process");
-                SessionProvingBackend::InProcess
-            }
-        }
-    };
-    tracing::info!(?backend, "send: proving backend");
-    let (event, raw_tx_bytes) = submit_booking(
+    let event = submit_booking(
         session,
         &session_view,
         recipe,
         updated_facade,
         synced.chain_tip_ts().to_secs(),
         stage,
-        &backend,
+        Some(NativeSend {
+            recipient_bech32: to_bech32,
+            amount_atomic: amount,
+        }),
     )
     .await?;
     drop(_submit_guard);
-
-    let activity = {
-        let state = session.inner.read().await;
-        state.activity.clone()
-    };
-    if let Some(stores) = activity.as_ref() {
-        if let Err(e) = record_native_send(stores, &event, &raw_tx_bytes, &to_bech32, amount).await
-        {
-            tracing::warn!("recording submission to pending-tx + tx-history failed: {e}");
-        }
-    }
-    // No manual notify — the Watched* storage wrappers used inside
-    // the activity recorder broadcast Upserted events automatically
-    // after each pending/history write.
 
     let block = event.block().map(|(h, n)| (h.to_owned(), n as i64));
     Ok(TransferOutcome {
@@ -1258,26 +1245,14 @@ async fn dust_designation(session: &Session, register: bool) -> anyhow::Result<T
     // which submits and lets its reactive layer confirm rather than
     // blocking the UI on finalization.
     let stage = SubmissionStage::InBlock;
-    let backend = {
-        let state = session.inner.read().await;
-        let net_id = state.network.network_id.to_string();
-        let data_dir = state.data_dir.clone();
-        match crate::api::prover::read_proving_backend(net_id, data_dir) {
-            Ok(b) => b.to_session(),
-            Err(e) => {
-                tracing::warn!(error = %e, "could not read proving backend; falling back to in-process");
-                SessionProvingBackend::InProcess
-            }
-        }
-    };
-    let (event, _) = submit_booking(
+    let event = submit_booking(
         session,
         &session_view,
         recipe,
         updated_facade,
         synced.chain_tip_ts().to_secs(),
         stage,
-        &backend,
+        None,
     )
     .await?;
     drop(_submit_guard);
@@ -1294,10 +1269,11 @@ async fn dust_designation(session: &Session, register: bool) -> anyhow::Result<T
 /// Prove and submit `recipe`, wait for `stage`, and store `post_spend`
 /// so UI reads and the next build see its inputs as spent before the
 /// indexer confirms, unless the node refused the transaction so that no
-/// block can hold it. The session then follows the transaction until
-/// what it booked is settled. Call with `submit_lock` held; the store
-/// is a direct write, not `store_last_sync`, because that lock is not
-/// reentrant. Returns the event and the submitted bytes.
+/// block can hold it. A `send` that reaches `stage` is recorded as
+/// pending in the activity stores. The session then follows the
+/// transaction until what it booked is settled and its outcome known.
+/// Call with `submit_lock` held; the store is a direct write, not
+/// `fold_last_sync`, because that lock is not reentrant.
 async fn submit_booking(
     session: &Session,
     session_view: &WalletSession,
@@ -1305,9 +1281,25 @@ async fn submit_booking(
     post_spend: FacadeState,
     block_ts_secs: u64,
     stage: SubmissionStage,
-    backend: &SessionProvingBackend,
-) -> anyhow::Result<(moonproof_node_client::SubmissionEvent, Vec<u8>)> {
-    let finalized = prove_signed_recipe(session_view, recipe, backend).await?;
+    send: Option<NativeSend>,
+) -> anyhow::Result<moonproof_node_client::SubmissionEvent> {
+    // Resolve the persisted proving backend for the active network
+    // (in-process by default; user can flip to a local or remote
+    // proof server in Settings → Configure Midnight Nodes).
+    let backend = {
+        let state = session.inner.read().await;
+        let net_id = state.network.network_id.to_string();
+        let data_dir = state.data_dir.clone();
+        match crate::api::prover::read_proving_backend(net_id, data_dir) {
+            Ok(b) => b.to_session(),
+            Err(e) => {
+                tracing::warn!(error = %e, "could not read proving backend; falling back to in-process");
+                SessionProvingBackend::InProcess
+            }
+        }
+    };
+    tracing::info!(?backend, "submit: proving backend");
+    let finalized = prove_signed_recipe(session_view, recipe, &backend).await?;
     let bytes =
         serialize_finalized(&finalized).map_err(|e| anyhow::anyhow!("serialize_finalized: {e}"))?;
     let mut watch = SubmissionWatch::submit(session_view.node.as_ref(), bytes.clone()).await;
@@ -1317,113 +1309,163 @@ async fn submit_booking(
             let mut state = session.inner.write().await;
             state.last_sync = Some((post_spend, block_ts_secs));
         }
-        session.follow(finalized.transaction, watch).await;
+        let recorded = match (&reached, send, session.activity_stores_clone().await) {
+            (Ok(event), Some(send), Some(stores)) => {
+                match record_submitted(stores, event, &bytes, &send).await {
+                    Ok(recorded) => Some(recorded),
+                    Err(e) => {
+                        tracing::warn!("recording submission to pending-tx failed: {e}");
+                        None
+                    }
+                }
+            }
+            _ => None,
+        };
+        session.follow(finalized.transaction, watch, recorded).await;
     }
-    let event = reached.map_err(|e| translate_submission_error(e, &session_view.network.name))?;
-    Ok((event, bytes))
+    reached.map_err(|e| translate_submission_error(e, &session_view.network.name))
 }
 
-/// Persist the just-submitted native NIGHT transfer into the
-/// pending-tx + tx-history disk stores. Mirrors CLI's
-/// `record_submission` but adds the recipient + amount under the
-/// history entry's `unshielded` section so the Activity tab can
-/// render `Sent X NIGHT to <addr>` without re-deriving from raw
-/// bytes.
-async fn record_native_send(
-    stores: &ActivityStores,
+/// A native NIGHT transfer as the Activity tab shows it.
+struct NativeSend {
+    recipient_bech32: String,
+    amount_atomic: u128,
+}
+
+/// A submission recorded as pending, holding what its history row shows
+/// until the chain's outcome gives that row its status.
+pub(crate) struct RecordedSubmission {
+    stores: ActivityStores,
+    tx_hash: String,
+    submitted_at_ms: i64,
+    unshielded: serde_json::Value,
+    extra: serde_json::Map<String, serde_json::Value>,
+}
+
+impl RecordedSubmission {
+    /// Write the history row with the status the chain gave the
+    /// transaction, listing the segments that failed, then stamp
+    /// `result` on the pending entry. In that order a pending entry
+    /// that has left flight always has its history row.
+    async fn record_outcome(self, result: &PendingTransactionResult) -> anyhow::Result<()> {
+        let mut extra = self.extra;
+        let failed_segments: Vec<serde_json::Value> = result
+            .segments
+            .iter()
+            .filter(|segment| !segment.success)
+            .map(|segment| serde_json::Value::Number(segment.id.into()))
+            .collect();
+        if !failed_segments.is_empty() {
+            extra.insert(
+                "failed_segments".to_owned(),
+                serde_json::Value::Array(failed_segments),
+            );
+        }
+        let history_entry = TransactionHistoryEntry {
+            hash: self.tx_hash.clone(),
+            protocol_version: moonproof_wallet::ProtocolVersion(8),
+            status: match result.status {
+                PendingTransactionStatus::Success => TransactionHistoryStatus::Success,
+                PendingTransactionStatus::PartialSuccess => {
+                    TransactionHistoryStatus::PartialSuccess
+                }
+                PendingTransactionStatus::Failure => TransactionHistoryStatus::Failure,
+            },
+            identifiers: None,
+            timestamp_ms: Some(self.submitted_at_ms),
+            fees: None,
+            shielded: None,
+            unshielded: Some(self.unshielded),
+            dust: None,
+            extra: serde_json::Value::Object(extra),
+        };
+        self.stores
+            .history
+            .upsert(history_entry)
+            .await
+            .map_err(|e| anyhow::anyhow!("upsert tx-history: {e}"))?;
+        self.stores
+            .pending
+            .mark_result(&self.tx_hash, result.clone())
+            .await
+            .map_err(|e| anyhow::anyhow!("mark pending-tx result: {e}"))
+    }
+}
+
+/// Record the just-submitted native NIGHT transfer as pending, keeping
+/// the recipient and amount for the history row its outcome writes so
+/// the Activity tab can render `Sent X NIGHT to <addr>` without
+/// re-deriving them from raw bytes.
+async fn record_submitted(
+    stores: ActivityStores,
     event: &moonproof_node_client::SubmissionEvent,
     tx_bytes: &[u8],
-    recipient_bech32: &str,
-    amount_atomic: u128,
-) -> anyhow::Result<()> {
+    send: &NativeSend,
+) -> anyhow::Result<RecordedSubmission> {
     let now_ms = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_millis() as i64)
         .unwrap_or(0);
     let tx_hash = event.tx_hash().to_owned();
-    let stage = event.stage();
-    let block = event.block().map(|(h, n)| (h.to_owned(), n));
 
-    let pending_entry = PendingTransactionEntry {
-        hash: tx_hash.clone(),
-        creation_time_ms: now_ms,
-        segment_ids: Vec::new(),
-        ttl_secs: Some(TRANSACTION_TTL_SECS as i64),
-        raw_tx_hex: Some(hex::encode(tx_bytes)),
-        result: match stage {
-            SubmissionStage::Submitted => None,
-            SubmissionStage::InBlock | SubmissionStage::Finalized => {
-                Some(PendingTransactionResult {
-                    status: PendingTransactionStatus::Success,
-                    segments: Vec::new(),
-                })
-            }
-        },
-    };
     stores
         .pending
-        .upsert(pending_entry)
+        .upsert(PendingTransactionEntry {
+            hash: tx_hash.clone(),
+            creation_time_ms: now_ms,
+            segment_ids: Vec::new(),
+            ttl_secs: Some(TRANSACTION_TTL_SECS as i64),
+            raw_tx_hex: Some(hex::encode(tx_bytes)),
+            result: None,
+        })
         .await
         .map_err(|e| anyhow::anyhow!("upsert pending-tx: {e}"))?;
 
-    if matches!(stage, SubmissionStage::InBlock | SubmissionStage::Finalized) {
-        let mut unshielded = serde_json::Map::new();
-        unshielded.insert(
-            "direction".to_owned(),
-            serde_json::Value::String("sent".to_owned()),
-        );
-        unshielded.insert(
-            "recipient".to_owned(),
-            serde_json::Value::String(recipient_bech32.to_owned()),
-        );
-        unshielded.insert(
-            "amount_atomic".to_owned(),
-            serde_json::Value::String(amount_atomic.to_string()),
-        );
-        unshielded.insert(
-            "token".to_owned(),
-            serde_json::Value::String("native".to_owned()),
-        );
+    let mut unshielded = serde_json::Map::new();
+    unshielded.insert(
+        "direction".to_owned(),
+        serde_json::Value::String("sent".to_owned()),
+    );
+    unshielded.insert(
+        "recipient".to_owned(),
+        serde_json::Value::String(send.recipient_bech32.clone()),
+    );
+    unshielded.insert(
+        "amount_atomic".to_owned(),
+        serde_json::Value::String(send.amount_atomic.to_string()),
+    );
+    unshielded.insert(
+        "token".to_owned(),
+        serde_json::Value::String("native".to_owned()),
+    );
 
-        let mut extra = serde_json::Map::new();
+    let mut extra = serde_json::Map::new();
+    extra.insert(
+        "stage".to_owned(),
+        serde_json::Value::String(event.stage().as_tag().to_owned()),
+    );
+    if let Some((block_hash, block_height)) = event.block() {
         extra.insert(
-            "stage".to_owned(),
-            serde_json::Value::String(stage.as_tag().to_owned()),
+            "block_hash".to_owned(),
+            serde_json::Value::String(block_hash.to_owned()),
         );
-        if let Some((block_hash, block_height)) = block {
-            extra.insert(
-                "block_hash".to_owned(),
-                serde_json::Value::String(block_hash),
-            );
-            extra.insert(
-                "block_height".to_owned(),
-                serde_json::Value::Number(block_height.into()),
-            );
-        }
         extra.insert(
-            "submitted_at_unix_ms".to_owned(),
-            serde_json::Value::Number(now_ms.into()),
+            "block_height".to_owned(),
+            serde_json::Value::Number(block_height.into()),
         );
-
-        let history_entry = TransactionHistoryEntry {
-            hash: tx_hash,
-            protocol_version: moonproof_wallet::ProtocolVersion(8),
-            status: TransactionHistoryStatus::Success,
-            identifiers: None,
-            timestamp_ms: Some(now_ms),
-            fees: None,
-            shielded: None,
-            unshielded: Some(serde_json::Value::Object(unshielded)),
-            dust: None,
-            extra: serde_json::Value::Object(extra),
-        };
-        stores
-            .history
-            .upsert(history_entry)
-            .await
-            .map_err(|e| anyhow::anyhow!("upsert tx-history: {e}"))?;
     }
-    Ok(())
+    extra.insert(
+        "submitted_at_unix_ms".to_owned(),
+        serde_json::Value::Number(now_ms.into()),
+    );
+
+    Ok(RecordedSubmission {
+        stores,
+        tx_hash,
+        submitted_at_ms: now_ms,
+        unshielded: serde_json::Value::Object(unshielded),
+        extra,
+    })
 }
 
 // ---------------------------------------------------------------------------
@@ -1475,5 +1517,510 @@ fn balances_from_facade(facade: &FacadeState, block_ts_secs: u64) -> WalletBalan
             .unshielded
             .available()
             .any(|u| u.meta.registered_for_dust_generation),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use moonproof_contracts::providers::StaticPassword;
+    use moonproof_indexer_client::{BlockRef, UnshieldedTxRaw, UnshieldedUtxoRaw};
+    use moonproof_ledger::base_crypto::time::Duration;
+    use moonproof_ledger::ledger::dust::DustParameters;
+    use moonproof_node_client::SubmissionEvent;
+    use moonproof_wallet::pending_tx::SegmentResult;
+    use moonproof_wallet::shielded::ShieldedState;
+    use moonproof_wallet::{
+        fold_unshielded_ticks, DustState, UnshieldedState, UtxoId, GENESIS_MINT_WALLET_SEED_HEX,
+    };
+
+    use super::*;
+
+    const RECIPIENT: &str = "mn_addr_undeployed1recipient";
+
+    fn localdev() -> NetworkConfig {
+        session::preset_by_name("localdev").unwrap()
+    }
+
+    fn session_on(
+        network: NetworkConfig,
+        node: Option<StdArc<PolkadotNodeClient>>,
+        activity: Option<ActivityStores>,
+        data_dir: Option<String>,
+    ) -> Session {
+        let seed = hex::decode(GENESIS_MINT_WALLET_SEED_HEX).unwrap();
+        let wallet = Wallet::from_seed(&seed, network.network_id.clone()).unwrap();
+        let addresses = moonproof_wallet::derive_addresses(&seed, &network.network_id).unwrap();
+        Session {
+            inner: Arc::new(RwLock::new(SessionState {
+                network,
+                wallet,
+                seed: zeroize::Zeroizing::new(seed),
+                node,
+                addresses,
+                last_sync: None,
+                data_dir,
+                activity,
+                activity_quarantined: None,
+                snapshot_store: None,
+                last_snapshot_save: None,
+            })),
+            submit_lock: Arc::new(tokio::sync::Mutex::new(())),
+        }
+    }
+
+    fn activity_stores(dir: &tempfile::TempDir) -> ActivityStores {
+        try_open_activity_stores(
+            dir.path().join("wallet.redb"),
+            "salama:undeployed".to_owned(),
+            Arc::new(StaticPassword::new("TheQuickBrownFox-12345!")),
+        )
+        .expect("open the activity stores")
+    }
+
+    fn empty_facade(wallet: &Wallet) -> FacadeState {
+        FacadeState::new(
+            ShieldedState::init_empty(&wallet.zswap_secret_keys(), NetworkId::Undeployed),
+            UnshieldedState::empty(),
+            DustState::init_empty(
+                DustParameters {
+                    night_dust_ratio: 1_000,
+                    generation_decay_rate: 1,
+                    dust_grace_period: Duration::from_secs(60),
+                },
+                &wallet.dust_secret_key(),
+                NetworkId::Undeployed,
+            ),
+            NetworkId::Undeployed,
+        )
+    }
+
+    fn creating(id: i64, intent_byte: u8) -> UnshieldedTxRaw {
+        UnshieldedTxRaw {
+            kind: "UnshieldedTransaction".to_owned(),
+            status: Some("SUCCESS".to_owned()),
+            transaction_id: Some(id),
+            transaction_hash: Some(format!("{id:064x}")),
+            block: Some(BlockRef {
+                hash: "00".to_owned(),
+                height: id,
+            }),
+            block_time_secs: Some(1_700_000_000),
+            created_utxos: vec![UnshieldedUtxoRaw {
+                owner: String::new(),
+                token_type: "00".repeat(32),
+                value: "1000".to_owned(),
+                intent_hash: hex::encode([intent_byte; 32]),
+                output_index: 0,
+                ctime: Some(1_700_000_000),
+                initial_nonce: "cd".to_owned(),
+                registered_for_dust_generation: false,
+            }],
+            spent_utxos: Vec::new(),
+            highest_transaction_id: None,
+        }
+    }
+
+    fn in_block(tx_hash: &str) -> SubmissionEvent {
+        SubmissionEvent::InBlock {
+            tx: vec![],
+            block_hash: "0x02".into(),
+            block_height: 5,
+            tx_hash: tx_hash.into(),
+        }
+    }
+
+    fn send() -> NativeSend {
+        NativeSend {
+            recipient_bech32: RECIPIENT.to_owned(),
+            amount_atomic: 1_000,
+        }
+    }
+
+    #[tokio::test]
+    async fn a_spend_booked_during_a_sync_survives_it() {
+        let session = session_on(localdev(), None, None, None);
+        let wallet = session.inner.read().await.wallet.clone();
+        let owner = wallet.owner_bytes();
+        let synced =
+            fold_unshielded_ticks(empty_facade(&wallet), owner, [creating(1, 0xA1)]).unwrap();
+        session.inner.write().await.last_sync = Some((synced, 1_700_000_000));
+        let booked_utxo = UtxoId::new([0xA1; 32], 0);
+
+        let (started_from, _) = session.last_sync_clone().await.unwrap();
+        let (guard, facade) = session.begin_spend().await.unwrap();
+        let booked = facade.unshielded.clone().spend_by_id(booked_utxo).unwrap();
+        session.book(facade.with_unshielded(booked)).await;
+        drop(guard);
+        let folded = session
+            .fold_last_sync(started_from, 1_700_000_100, |current| {
+                fold_unshielded_ticks(current, owner, [creating(2, 0xB2)])
+                    .map_err(|e| anyhow::anyhow!("{e}"))
+            })
+            .await
+            .unwrap();
+
+        let (stored, block_ts) = session.last_sync_clone().await.unwrap();
+        assert_eq!(block_ts, 1_700_000_100);
+        for facade in [&folded, &stored] {
+            assert!(facade.unshielded.has_pending(&booked_utxo));
+            assert!(!facade.unshielded.has_available(&booked_utxo));
+            assert!(facade.unshielded.has_available(&UtxoId::new([0xB2; 32], 0)));
+        }
+    }
+
+    #[tokio::test]
+    async fn a_send_stays_pending_until_the_chain_reports_its_outcome() {
+        let dir = tempfile::tempdir().unwrap();
+        let stores = activity_stores(&dir);
+
+        record_submitted(stores.clone(), &in_block("0xaa"), &[1, 2, 3], &send())
+            .await
+            .unwrap();
+
+        let pending = stores.pending.get("0xaa").await.unwrap().unwrap();
+        assert_eq!(pending.result, None);
+        assert_eq!(pending.raw_tx_hex.as_deref(), Some("010203"));
+        assert!(stores.history.get("0xaa").await.unwrap().is_none());
+    }
+
+    #[tokio::test]
+    async fn each_outcome_is_recorded_with_its_status() {
+        let dir = tempfile::tempdir().unwrap();
+        let stores = activity_stores(&dir);
+        let session = session_on(localdev(), None, Some(stores.clone()), None);
+        let outcomes = [
+            ("0x01", PendingTransactionStatus::Success, "success"),
+            ("0x02", PendingTransactionStatus::Failure, "failure"),
+        ];
+
+        for (hash, status, _) in &outcomes {
+            let recorded = record_submitted(stores.clone(), &in_block(hash), &[], &send())
+                .await
+                .unwrap();
+            recorded
+                .record_outcome(&PendingTransactionResult {
+                    status: *status,
+                    segments: Vec::new(),
+                })
+                .await
+                .unwrap();
+        }
+
+        let history = crate::api::activity::session_list_tx_history(&session)
+            .await
+            .unwrap();
+        let pending = crate::api::activity::session_list_pending_txs(&session)
+            .await
+            .unwrap();
+        for (hash, _, label) in &outcomes {
+            let row = history.iter().find(|row| row.tx_hash == *hash).unwrap();
+            assert_eq!(row.status, *label);
+            assert_eq!(row.counterparty.as_deref(), Some(RECIPIENT));
+            assert_eq!(
+                row.stage.as_deref(),
+                Some(SubmissionStage::InBlock.as_tag())
+            );
+            let entry = pending.iter().find(|entry| entry.tx_hash == *hash).unwrap();
+            assert_eq!(entry.status, *label);
+            let stored = stores.history.get(hash).await.unwrap().unwrap();
+            assert!(stored.extra.get("failed_segments").is_none());
+        }
+    }
+
+    #[tokio::test]
+    async fn a_partial_success_records_the_segments_that_failed() {
+        let dir = tempfile::tempdir().unwrap();
+        let stores = activity_stores(&dir);
+        let result = PendingTransactionResult {
+            status: PendingTransactionStatus::PartialSuccess,
+            segments: vec![
+                SegmentResult {
+                    id: 0,
+                    success: true,
+                },
+                SegmentResult {
+                    id: 1,
+                    success: false,
+                },
+                SegmentResult {
+                    id: 2,
+                    success: false,
+                },
+            ],
+        };
+
+        let recorded = record_submitted(stores.clone(), &in_block("0xbb"), &[], &send())
+            .await
+            .unwrap();
+        recorded.record_outcome(&result).await.unwrap();
+
+        let pending = stores.pending.get("0xbb").await.unwrap().unwrap();
+        assert_eq!(pending.result, Some(result));
+        let history = stores.history.get("0xbb").await.unwrap().unwrap();
+        assert_eq!(history.status, TransactionHistoryStatus::PartialSuccess);
+        assert_eq!(
+            history.extra.get("failed_segments"),
+            Some(&serde_json::json!([1, 2]))
+        );
+    }
+
+    const LIVE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(180);
+
+    /// The genesis wallet on the local harness, proving through its
+    /// proof server, with activity stores under `dir`. `None` when the
+    /// harness is not running.
+    async fn live_session(dir: &tempfile::TempDir) -> Option<Session> {
+        moonproof_test_fixtures::require_local_dev().await?;
+        let network = localdev();
+        let node = connect_node(&network)
+            .await
+            .expect("connect the local node");
+        let data_dir = dir.path().display().to_string();
+        crate::api::prover::write_proving_backend(
+            network.network_id.to_string(),
+            crate::api::prover::ProvingBackend {
+                kind: "local_proof_server".to_owned(),
+                url: network.proof_server_url.clone(),
+            },
+            Some(data_dir.clone()),
+        )
+        .expect("select the local proof server");
+        let stores = activity_stores(dir);
+        Some(session_on(
+            network,
+            Some(node),
+            Some(stores),
+            Some(data_dir),
+        ))
+    }
+
+    /// Wait until the pending entry for `tx_hash` carries the chain's
+    /// result.
+    async fn outcome_of(stores: &ActivityStores, tx_hash: &str) -> PendingTransactionResult {
+        let deadline = tokio::time::Instant::now() + LIVE_TIMEOUT;
+        loop {
+            let entry = stores.pending.get(tx_hash).await.unwrap();
+            if let Some(result) = entry.and_then(|entry| entry.result) {
+                return result;
+            }
+            assert!(
+                tokio::time::Instant::now() < deadline,
+                "no outcome recorded for {tx_hash} within {LIVE_TIMEOUT:?}"
+            );
+            tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+        }
+    }
+
+    #[tokio::test]
+    #[ignore = "requires local midnight network + proof-server (see moonproof dev start)"]
+    async fn sync_now_keeps_a_spend_booked_while_it_drains() {
+        let dir = tempfile::tempdir().unwrap();
+        let Some(session) = live_session(&dir).await else {
+            return;
+        };
+        session_sync_now(&session).await.expect("first sync");
+
+        let sync_done = std::sync::atomic::AtomicBool::new(false);
+        let (synced, (booked_id, booked_mid_sync)) = tokio::join!(
+            async {
+                let synced = session_sync_now(&session).await;
+                sync_done.store(true, std::sync::atomic::Ordering::SeqCst);
+                synced
+            },
+            async {
+                tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+                let (guard, facade) = session.begin_spend().await.unwrap();
+                let utxo = facade
+                    .unshielded
+                    .available()
+                    .find(|u| u.utxo.token_type.as_str() == "native")
+                    .cloned()
+                    .expect("the genesis wallet holds NIGHT");
+                let booked = facade.unshielded.clone().spend(&utxo).unwrap();
+                session.book(facade.with_unshielded(booked)).await;
+                drop(guard);
+                (
+                    utxo.id(),
+                    !sync_done.load(std::sync::atomic::Ordering::SeqCst),
+                )
+            }
+        );
+        synced.expect("second sync");
+
+        assert!(
+            booked_mid_sync,
+            "the sync ended before the booking was made"
+        );
+        let (facade, _) = session.last_sync_clone().await.unwrap();
+        assert!(facade.unshielded.has_pending(&booked_id));
+        assert!(!facade.unshielded.has_available(&booked_id));
+    }
+
+    #[tokio::test]
+    #[ignore = "requires local midnight network + proof-server (see moonproof dev start)"]
+    async fn a_native_send_records_success_once_the_indexer_reports_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let Some(session) = live_session(&dir).await else {
+            return;
+        };
+        let stores = session.activity_stores_clone().await.unwrap();
+        session_sync_now(&session).await.expect("sync");
+        let recipient = Wallet::from_hex_seed(
+            "0000000000000000000000000000000000000000000000000000000000000007",
+            NetworkId::Undeployed,
+        )
+        .unwrap()
+        .bech32_address;
+
+        let outcome = session_send_native(
+            &session,
+            recipient.clone(),
+            "1000000".to_owned(),
+            "in-block".to_owned(),
+        )
+        .await
+        .expect("the transfer lands");
+
+        let result = outcome_of(&stores, &outcome.tx_hash).await;
+        assert_eq!(result.status, PendingTransactionStatus::Success);
+        let history = crate::api::activity::session_list_tx_history(&session)
+            .await
+            .unwrap();
+        let row = history
+            .iter()
+            .find(|row| row.tx_hash == outcome.tx_hash)
+            .expect("the outcome wrote a history row");
+        assert_eq!(row.status, "success");
+        assert_eq!(row.counterparty.as_deref(), Some(recipient.as_str()));
+    }
+
+    /// Books one of the genesis wallet's NIGHT UTXOs into the fallible
+    /// offer at segment 1 next to a UTXO that does not exist, so the
+    /// guaranteed segment pays the fee and segment 1 fails.
+    #[tokio::test]
+    #[ignore = "requires local midnight network + proof-server (see moonproof dev start)"]
+    async fn a_partial_success_is_recorded_and_releases_its_failed_segment() {
+        use moonproof_ledger::base_crypto::hash::HashOutput;
+        use moonproof_ledger::coin_structure::coin::{UserAddress, NIGHT};
+        use moonproof_ledger::ledger::structure::{
+            Intent, IntentHash, UnshieldedOffer, UtxoOutput, UtxoSpend,
+        };
+        use moonproof_ledger::signatures::Signature;
+        use moonproof_wallet::dust::ledger_adapter::sign_dust_intent;
+        use moonproof_wallet::unshielded::ledger_adapter::{
+            build_transaction, to_ledger_intent_hash,
+        };
+        use moonproof_wallet::{build_dust_balancing_tx, FeeContext};
+
+        let dir = tempfile::tempdir().unwrap();
+        let Some(session) = live_session(&dir).await else {
+            return;
+        };
+        let stores = session.activity_stores_clone().await.unwrap();
+        session_sync_now(&session).await.expect("sync");
+        let session_view = session.inner.read().await.require_session().unwrap();
+        let wallet = session_view.wallet.clone();
+
+        let (guard, synced) = session.begin_spend().await.unwrap();
+        let booked_utxo = synced
+            .unshielded
+            .available()
+            .filter(|u| u.utxo.token_type.as_str() == "native")
+            .min_by_key(|u| u.utxo.value)
+            .cloned()
+            .expect("the genesis wallet holds NIGHT");
+        let mut inputs = vec![
+            UtxoSpend {
+                value: booked_utxo.utxo.value,
+                owner: wallet.verifying_key.clone(),
+                type_: NIGHT,
+                intent_hash: to_ledger_intent_hash(booked_utxo.utxo.id.intent_hash),
+                output_no: booked_utxo.utxo.id.output_no,
+            },
+            UtxoSpend {
+                value: 1,
+                owner: wallet.verifying_key.clone(),
+                type_: NIGHT,
+                intent_hash: IntentHash(HashOutput([0xED; 32])),
+                output_no: 0,
+            },
+        ];
+        inputs.sort();
+        let fallible = UnshieldedOffer::<Signature, _> {
+            inputs: inputs.into(),
+            outputs: vec![UtxoOutput {
+                value: booked_utxo.utxo.value + 1,
+                owner: UserAddress::from(wallet.verifying_key.clone()),
+                type_: NIGHT,
+            }]
+            .into(),
+            signatures: Vec::<Signature>::new().into(),
+        };
+        let now = synced.chain_tip_ts();
+        let ttl = now + Duration::from_secs(600);
+        let mut rng = rand::rngs::OsRng;
+        let intent = Intent::new(
+            &mut rng,
+            None,
+            Some(fallible),
+            vec![],
+            vec![],
+            vec![],
+            None,
+            ttl,
+        );
+        let intent =
+            sign_dust_intent(intent, 1, &wallet.signing_key, &mut rng).expect("sign intent");
+        let network_id = synced.network_id().as_str().to_owned();
+        let base = build_transaction(intent, 1, network_id.clone());
+        let (dust_after, leg) = build_dust_balancing_tx(
+            &mut rng,
+            synced.dust.clone(),
+            &wallet.dust_secret_key(),
+            &base,
+            &FeeContext {
+                current_time: now,
+                ttl,
+                network_id: &network_id,
+                ledger_parameters: synced.ledger_parameters(),
+            },
+        )
+        .expect("the genesis wallet's Dust covers the fee");
+        let unproven = base
+            .merge(&leg.expect("a fallible offer pays a fee"))
+            .expect("merge the fee leg");
+        let booked_unshielded = synced.unshielded.clone().spend(&booked_utxo).unwrap();
+        let post_spend = synced
+            .clone()
+            .with_dust(dust_after)
+            .with_unshielded(booked_unshielded);
+
+        let event = submit_booking(
+            &session,
+            &session_view,
+            UnprovenTransactionRecipe {
+                transaction: unproven,
+            },
+            post_spend,
+            now.to_secs(),
+            SubmissionStage::InBlock,
+            Some(send()),
+        )
+        .await
+        .expect("the node includes a transaction whose guaranteed segment applies");
+        drop(guard);
+        let (booked, _) = session.last_sync_clone().await.unwrap();
+        assert!(booked.unshielded.has_pending(&booked_utxo.id()));
+
+        let result = outcome_of(&stores, event.tx_hash()).await;
+        assert_eq!(result.status, PendingTransactionStatus::PartialSuccess);
+        let history = stores.history.get(event.tx_hash()).await.unwrap().unwrap();
+        assert_eq!(history.status, TransactionHistoryStatus::PartialSuccess);
+        assert_eq!(
+            history.extra.get("failed_segments"),
+            Some(&serde_json::json!([1]))
+        );
+        let (released, _) = session.last_sync_clone().await.unwrap();
+        assert!(released.unshielded.has_available(&booked_utxo.id()));
     }
 }

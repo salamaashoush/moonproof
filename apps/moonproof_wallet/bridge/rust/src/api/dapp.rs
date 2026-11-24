@@ -815,7 +815,7 @@ impl DappSession for LiveDappSession {
         if watch.settled() == Some(moonproof_wallet::SubmissionEnd::Excluded) {
             self.inner.release(&bytes).await;
         } else if let Some(tx) = tx {
-            self.inner.follow(tx, watch).await;
+            self.inner.follow(tx, watch, None).await;
         }
         submitted.map_err(|e| RpcError::internal(e.to_string()))?;
         Ok(Value::Null)
