@@ -12,6 +12,7 @@ graphql_client.workspace = true
 # Async runtime
 tokio = { workspace = true, features = ["rt", "macros"] }
 async-trait.workspace = true
+flate2.workspace = true
 
 # HTTP
 reqwest = { workspace = true, features = ["json"] }
@@ -20,7 +21,7 @@ url.workspace = true
 # WebSocket (graphql-transport-ws subscriptions). `rustls-tls-webpki-roots`
 # enables `wss://` connections to public indexers (preprod / preview /
 # testnet) without pulling OpenSSL — local-dev only ever needs `ws://`.
-tokio-tungstenite = { version = "0.27", features = ["rustls-tls-webpki-roots"] }
+tokio-tungstenite = { version = "0.30", features = ["rustls-tls-webpki-roots"] }
 # The workspace links both rustls crypto backends (aws-lc-rs via reqwest,
 # ring transitively), so rustls can't auto-select a process default and
 # `wss://` connects would panic. We install the `ring` provider explicitly

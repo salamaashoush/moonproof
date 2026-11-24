@@ -24,11 +24,13 @@
 //! need it for integration points.
 
 pub mod capability;
+pub mod contract_module;
 pub mod disk_pending_tx;
 pub mod disk_private_state;
 pub mod disk_tx_history;
 pub mod facade_wallet;
 pub mod fs_zk_config;
+pub mod zk_manifest;
 pub mod in_memory_private_state;
 pub mod in_process_proof;
 pub mod indexer_public_data;
@@ -45,9 +47,10 @@ pub mod wallet_store;
 pub mod zk_config;
 
 pub use capability::{
-    HasLogger, HasMidnight, HasPrivateState, HasProof, HasPublicData, HasWallet, HasZkConfig,
-    Providers,
+    HasContractModules, HasLogger, HasMidnight, HasPrivateState, HasProof, HasPublicData,
+    HasWallet, HasZkConfig, Providers,
 };
+pub use contract_module::{ContractModule, ContractModuleProvider, ContractModuleRegistry};
 
 /// Convenience alias for the type-erased provider bundle. Stored
 /// long-lived in places that need a concrete (non-generic) type:
@@ -63,6 +66,7 @@ pub use disk_private_state::{
 pub use disk_tx_history::{DiskTransactionHistoryConfig, DiskTransactionHistoryStorage};
 pub use facade_wallet::FacadeWalletProvider;
 pub use fs_zk_config::FileSystemZkConfigProvider;
+pub use zk_manifest::{ZkArtifactIntegrityMode, ZkConfigIntegrityOptions};
 pub use in_memory_private_state::InMemoryPrivateStateProvider;
 pub use in_process_proof::InProcessProofProvider;
 pub use indexer_public_data::IndexerPublicDataProvider;
@@ -75,7 +79,10 @@ pub use private_state::{
     MAX_EXPORT_SIGNING_KEYS, MAX_EXPORT_STATES,
 };
 pub use proof::{ProofProvider, ProveTxConfig};
-pub use public_data::PublicDataProvider;
+pub use public_data::{
+    BlockInfo, ContractEvent, ContractEventFilter, ContractEventKind, ContractEventType,
+    ContractEventsPage, EventAddress, PublicDataProvider,
+};
 pub use wallet::WalletProvider;
 pub use wallet_disk::{default_session_account_id, derive_session_password, WALLET_DB_FILENAME};
 pub use wallet_store::{WalletStore, WalletStoreConfig};
@@ -111,6 +118,9 @@ pub struct ContractProviders<P, D, Z, F, W, M> {
     pub midnight: M,
     /// Optional — matches TS `loggerProvider?: LoggerProvider`.
     pub logger: Option<Arc<dyn LoggerProvider>>,
+    /// Optional — matches TS `contractModuleProvider?`. Calls to
+    /// circuits that call other contracts need it.
+    pub contract_modules: Option<Arc<dyn ContractModuleProvider>>,
 }
 
 impl<P, D, Z, F, W, M> ContractProviders<P, D, Z, F, W, M> {
@@ -147,6 +157,7 @@ where
             .wallet(Arc::new(self.wallet))
             .midnight(Arc::new(self.midnight))
             .maybe_logger(self.logger)
+            .maybe_contract_modules(self.contract_modules)
             .build()
     }
 }
@@ -270,6 +281,21 @@ where
     }
 }
 
+impl<P, D, Z, F, W, M> HasContractModules for ContractProviders<P, D, Z, F, W, M>
+where
+    P: Send + Sync,
+    D: Send + Sync,
+    Z: Send + Sync,
+    F: Send + Sync,
+    W: Send + Sync,
+    M: Send + Sync,
+{
+    type ContractModules = dyn ContractModuleProvider;
+    fn contract_modules(&self) -> Option<&Self::ContractModules> {
+        self.contract_modules.as_deref()
+    }
+}
+
 // -- ErasedProviders — FFI / dyn-storage shape --------------------------
 //
 // The concrete `Arc<dyn FooProvider>` bag. Construct via
@@ -286,6 +312,7 @@ pub struct ErasedProviders {
     pub wallet: Arc<dyn WalletProvider>,
     pub midnight: Arc<dyn MidnightProvider>,
     pub logger: Option<Arc<dyn LoggerProvider>>,
+    pub contract_modules: Option<Arc<dyn ContractModuleProvider>>,
 }
 
 impl ErasedProviders {
@@ -293,6 +320,12 @@ impl ErasedProviders {
     #[must_use]
     pub fn with_logger(mut self, logger: Arc<dyn LoggerProvider>) -> Self {
         self.logger = Some(logger);
+        self
+    }
+
+    #[must_use]
+    pub fn with_contract_modules(mut self, modules: Arc<dyn ContractModuleProvider>) -> Self {
+        self.contract_modules = Some(modules);
         self
     }
 }
@@ -351,5 +384,12 @@ impl HasLogger for ErasedProviders {
     type Logger = dyn LoggerProvider;
     fn logger(&self) -> Option<&Self::Logger> {
         self.logger.as_deref()
+    }
+}
+
+impl HasContractModules for ErasedProviders {
+    type ContractModules = dyn ContractModuleProvider;
+    fn contract_modules(&self) -> Option<&Self::ContractModules> {
+        self.contract_modules.as_deref()
     }
 }

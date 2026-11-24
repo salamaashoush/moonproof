@@ -165,7 +165,7 @@ async fn deposit_call_runs_end_to_end_and_tx_round_trips() {
         contract_state: initial_contract_state,
         initial_private_state: Value::Null,
         zswap_chain_state_bytes: Vec::new(),
-        ledger_parameters_bytes: Vec::new(),
+        ledger_parameters_bytes: initial_ledger_parameters_bytes(),
     };
 
     let options = BuildCallOptions {
@@ -184,6 +184,7 @@ async fn deposit_call_runs_end_to_end_and_tx_round_trips() {
         options,
         wallet_coin_public_key(),
         wallet_encryption_public_key(),
+        None,
     )
     .await
     .expect("vault deposit call tx pipeline should compose cleanly");
@@ -251,7 +252,7 @@ async fn withdraw_with_empty_chain_state_errors_with_contract_input_context_diag
         contract_state: initial_contract_state,
         initial_private_state: Value::Null,
         zswap_chain_state_bytes: Vec::new(),
-        ledger_parameters_bytes: Vec::new(),
+        ledger_parameters_bytes: initial_ledger_parameters_bytes(),
     };
 
     let qcoin_value: u128 = 1_500;
@@ -280,6 +281,7 @@ async fn withdraw_with_empty_chain_state_errors_with_contract_input_context_diag
         options,
         wallet_coin_public_key(),
         wallet_encryption_public_key(),
+        None,
     )
     .await
     .expect_err("withdraw with empty chain state must error");
@@ -407,4 +409,14 @@ async fn withdraw_partial_fires_extra_change_witness() {
         nonce_a.0 .0, nonce_b.0 .0,
         "recipient + change must use distinct nonces (different domain separators)"
     );
+}
+
+fn initial_ledger_parameters_bytes() -> Vec<u8> {
+    let mut bytes = Vec::new();
+    moonproof_ledger::serialize::tagged_serialize(
+        &moonproof_ledger::ledger::structure::INITIAL_PARAMETERS,
+        &mut bytes,
+    )
+    .expect("initial ledger parameters serialize");
+    bytes
 }

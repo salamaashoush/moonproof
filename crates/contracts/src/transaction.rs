@@ -493,6 +493,7 @@ mod tests {
                     ),
                     public_transcript: Vec::new(),
                     partitioned_transcript: (None, None),
+                    events: Vec::new(),
                 },
                 private: CallResultPrivate {
                     input: AlignedValue::concat(std::iter::empty::<&AlignedValue>()),
@@ -505,6 +506,7 @@ mod tests {
                             crate::types::CoinPublicKey([0u8; 32]),
                         ),
                 },
+                callees: Vec::new(),
             },
             tx: UnsubmittedTxData {
                 unproven_tx: empty_unproven_tx(),

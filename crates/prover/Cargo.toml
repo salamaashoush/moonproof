@@ -8,8 +8,8 @@ description = "Core ZK proof engine for Moonproof, dispatching across the Midnig
 [features]
 default = []
 # ZKIR v3 lives in the ledger-9 proof stack, so the v3 dispatch arm
-# compiles only when the facade is on that generation.
-ledger9 = ["moonproof-ledger/ledger9"]
+# drops out when the facade is switched to the pre-fork generation.
+ledger8 = ["moonproof-ledger/ledger8"]
 
 [dependencies]
 moonproof-ledger = { workspace = true }

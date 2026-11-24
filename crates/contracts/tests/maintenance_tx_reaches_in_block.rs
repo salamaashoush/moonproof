@@ -119,7 +119,7 @@ impl Harness {
         let facade = FacadeState::new(
             ShieldedState::init_empty(&zswap_keys, NetworkId::Undeployed),
             UnshieldedState::empty(),
-            DustState::init_empty(params.dust, &dust_sk, NetworkId::Undeployed),
+            DustState::init_empty(params.ledger_parameters.dust, &dust_sk, NetworkId::Undeployed),
             NetworkId::Undeployed,
         );
         let unshielded_ticks = drain_unshielded(&indexer_http, &sender.bech32_address).await;
@@ -166,7 +166,7 @@ impl Harness {
         );
 
         let ttl = block_ts + Duration::from_secs(3_600);
-        let fee_balancing = FeeBalancingConfig::new(facade.dust.clone(), dust_sk, block_ts, ttl);
+        let fee_balancing = FeeBalancingConfig::new(facade.dust.clone(), dust_sk, block_ts, ttl, params.ledger_parameters.clone());
 
         let seed: u64 = rand::thread_rng().r#gen();
         Ok(Self {
@@ -198,7 +198,7 @@ impl Harness {
         let facade = FacadeState::new(
             ShieldedState::init_empty(&zswap_keys, NetworkId::Undeployed),
             UnshieldedState::empty(),
-            DustState::init_empty(params.dust, &dust_sk, NetworkId::Undeployed),
+            DustState::init_empty(params.ledger_parameters.dust, &dust_sk, NetworkId::Undeployed),
             NetworkId::Undeployed,
         );
 
@@ -238,7 +238,13 @@ impl Harness {
         self.block_ts = block_ts;
         let ttl = self.block_ts + Duration::from_secs(3_600);
         self.fee_balancing =
-            FeeBalancingConfig::new(self.facade.dust.clone(), dust_sk, self.block_ts, ttl);
+            FeeBalancingConfig::new(
+                self.facade.dust.clone(),
+                dust_sk,
+                self.block_ts,
+                ttl,
+                params.ledger_parameters.clone(),
+            );
     }
 
     fn rng(&self) -> StdRng {

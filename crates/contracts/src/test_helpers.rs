@@ -277,7 +277,7 @@ impl moonproof_ledger::transient_crypto::proofs::ProvingProvider for NoopProver 
             "NoopProver::prove called — the test transaction unexpectedly contains a proof preimage"
         ))
     }
-    #[cfg(feature = "ledger9")]
+    #[cfg(not(feature = "ledger8"))]
     fn resolver(&self) -> &impl moonproof_ledger::transient_crypto::proofs::Resolver {
         static EMPTY: std::sync::OnceLock<moonproof_prover::ContractKeyResolver> =
             std::sync::OnceLock::new();
@@ -503,4 +503,17 @@ pub async fn counter_ir_executable(
     )
     .expect("counter runtime-ir.cbor loads")
     .with_verifier_key("increment", vk)
+}
+
+/// The ledger's initial parameters, tagged-serialized the way the
+/// indexer serves a block's `ledgerParameters`. Offline tests have no
+/// block to read them from, so they name the initial ones explicitly.
+pub(crate) fn initial_ledger_parameters_bytes() -> Vec<u8> {
+    let mut bytes = Vec::new();
+    moonproof_ledger::serialize::tagged_serialize(
+        &moonproof_ledger::ledger::structure::INITIAL_PARAMETERS,
+        &mut bytes,
+    )
+    .expect("initial ledger parameters serialize");
+    bytes
 }

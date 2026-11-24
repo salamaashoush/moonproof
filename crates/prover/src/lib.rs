@@ -51,5 +51,5 @@ pub use moonproof_ledger::transient_crypto::proofs::{
 pub use key_resolver::ContractKeyResolver;
 pub use offthread::prove_offthread;
 pub use moonproof_ledger::zkir::IrSource as IrSourceV2;
-#[cfg(feature = "ledger9")]
+#[cfg(not(feature = "ledger8"))]
 pub use moonproof_ledger::zkir_v3::IrSource as IrSourceV3;

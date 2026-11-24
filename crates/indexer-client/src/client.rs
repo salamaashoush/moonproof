@@ -39,9 +39,8 @@ use crate::{
     IndexerError, MerkleTreeCollapsedUpdate, PoolMetadata, PresenceEvent, PublicDataProvider,
     RegisteredStat, RegisteredTotals, RegularTransactionData, Spo, SpoComposite, SpoIdentity,
     StakeShare, TermsAndConditionsChange, Transaction, TransactionKind, TransactionOffset,
+    TransactionResult, TransactionResultStatus, TransactionSegment,
 };
-
-const DEFAULT_GRAPHQL_PATH: &str = "/api/v4/graphql";
 
 #[derive(Debug, Clone)]
 pub struct HttpIndexerClient {
@@ -50,14 +49,14 @@ pub struct HttpIndexerClient {
 }
 
 impl HttpIndexerClient {
-    /// Build a client from a base URL (e.g. `http://localhost:8088`).
-    /// The v4 GraphQL path is appended automatically.
+    /// Build a client from an endpoint URL. A bare host
+    /// (`http://localhost:8088`) gets the v4 GraphQL path; a Blockfrost
+    /// `project_id` in the query authenticates every request.
     pub fn new(base_url: &str) -> Result<Self, IndexerError> {
-        let mut endpoint = Url::parse(base_url)?;
-        endpoint.set_path(DEFAULT_GRAPHQL_PATH);
+        let endpoint = crate::IndexerEndpoint::parse(base_url)?;
         Ok(Self {
-            http: reqwest::Client::new(),
-            endpoint,
+            http: endpoint.http_client()?,
+            endpoint: endpoint.url,
         })
     }
 
@@ -158,6 +157,118 @@ fn map_transactions_offset(
     }
 }
 
+fn map_transactions(
+    data: transactions::transactions_query::ResponseData,
+) -> Result<Vec<Transaction>, IndexerError> {
+    use transactions::transactions_query::TransactionsQueryTransactionsOn as Inline;
+
+    data
+        .transactions
+        .into_iter()
+        .map(|t| {
+            let (kind, regular, bridge_claim) = match t.on {
+                Inline::RegularTransaction(r) => (
+                    TransactionKind::Regular,
+                    Some(RegularTransactionData {
+                        fee: r.fee,
+                        zswap_merkle_tree_root: r.zswap_merkle_tree_root,
+                        zswap_start_index: r.zswap_start_index,
+                        zswap_end_index: r.zswap_end_index,
+                        identifiers: r.identifiers,
+                        transaction_result: map_transaction_result(r.transaction_result)?,
+                    }),
+                    None,
+                ),
+                Inline::BridgeClaimTransaction(b) => (
+                    TransactionKind::BridgeClaim,
+                    None,
+                    Some(BridgeClaimTransactionData {
+                        recipient: b.recipient,
+                        amount: b.amount,
+                    }),
+                ),
+                Inline::SystemTransaction => (TransactionKind::System, None, None),
+            };
+            let dust_ledger_events = t
+                .dust_ledger_events
+                .into_iter()
+                .map(|e| {
+                    use transactions::transactions_query::TransactionsQueryTransactionsDustLedgerEventsOn as DustOn;
+                    // The graphql_client codegen surfaces the `__typename`
+                    // discriminator as the `on` enum variant, since the
+                    // GraphQL `DustLedgerEvent` is an interface. We map
+                    // it back to a stable string for downstream
+                    // diagnostics; the deserialized `Event<D>` carries
+                    // the same info more authoritatively.
+                    let kind = match e.on {
+                        DustOn::DustInitialUtxo => "DustInitialUtxo",
+                        DustOn::DustSpendProcessed => "DustSpendProcessed",
+                        DustOn::DustGenerationDtimeUpdate => {
+                            "DustGenerationDtimeUpdate"
+                        }
+                        DustOn::ParamChange => "ParamChange",
+                    };
+                    crate::types::DustLedgerEventRaw {
+                        kind: kind.to_owned(),
+                        id: e.id,
+                        raw: e.raw,
+                        max_id: e.max_id,
+                    }
+                })
+                .collect();
+            Ok(Transaction {
+                kind,
+                id: t.id,
+                hash: t.hash,
+                protocol_version: t.protocol_version,
+                raw: t.raw,
+                block: BlockRef {
+                    hash: t.block.hash,
+                    height: t.block.height,
+                },
+                regular,
+                bridge_claim,
+                dust_ledger_events,
+            })
+        })
+        .collect()
+}
+
+fn map_transaction_result(
+    result: transactions::transactions_query::TransactionsQueryTransactionsOnRegularTransactionTransactionResult,
+) -> Result<TransactionResult, IndexerError> {
+    use transactions::transactions_query::TransactionResultStatus as Status;
+
+    let status = match result.status {
+        Status::SUCCESS => TransactionResultStatus::Success,
+        Status::PARTIAL_SUCCESS => TransactionResultStatus::PartialSuccess,
+        Status::FAILURE => TransactionResultStatus::Failure,
+        Status::Other(other) => {
+            return Err(IndexerError::InvalidResponse(format!(
+                "unknown transaction result status `{other}`"
+            )))
+        }
+    };
+    let segments = result
+        .segments
+        .unwrap_or_default()
+        .into_iter()
+        .map(|segment| {
+            let id = u16::try_from(segment.id).map_err(|_| {
+                IndexerError::InvalidResponse(format!(
+                    "segment id {} is not a ledger segment id",
+                    segment.id
+                ))
+            })?;
+            Ok(TransactionSegment {
+                id,
+                success: segment.success,
+            })
+        })
+        .collect::<Result<_, IndexerError>>()?;
+    Ok(TransactionResult { status, segments })
+}
+
 // --- PublicDataProvider impl ----------------------------------------------
 
 #[async_trait]
@@ -227,82 +338,11 @@ impl PublicDataProvider for HttpIndexerClient {
         &self,
         offset: TransactionOffset,
     ) -> Result<Vec<Transaction>, IndexerError> {
-        use transactions::transactions_query::TransactionsQueryTransactionsOn as Inline;
-
         let variables = transactions::transactions_query::Variables {
             offset: map_transactions_offset(offset),
         };
 
-        let data = self.execute::<TransactionsQuery>(variables).await?;
-        Ok(data
-            .transactions
-            .into_iter()
-            .map(|t| {
-                let (kind, regular, bridge_claim) = match t.on {
-                    Inline::RegularTransaction(r) => (
-                        TransactionKind::Regular,
-                        Some(RegularTransactionData {
-                            fee: r.fee,
-                            zswap_merkle_tree_root: r.zswap_merkle_tree_root,
-                            zswap_start_index: r.zswap_start_index,
-                            zswap_end_index: r.zswap_end_index,
-                            identifiers: r.identifiers,
-                        }),
-                        None,
-                    ),
-                    Inline::BridgeClaimTransaction(b) => (
-                        TransactionKind::BridgeClaim,
-                        None,
-                        Some(BridgeClaimTransactionData {
-                            recipient: b.recipient,
-                            amount: b.amount,
-                        }),
-                    ),
-                    Inline::SystemTransaction => (TransactionKind::System, None, None),
-                };
-                let dust_ledger_events = t
-                    .dust_ledger_events
-                    .into_iter()
-                    .map(|e| {
-                        use transactions::transactions_query::TransactionsQueryTransactionsDustLedgerEventsOn as DustOn;
-                        // The graphql_client codegen surfaces the `__typename`
-                        // discriminator as the `on` enum variant, since the
-                        // GraphQL `DustLedgerEvent` is an interface. We map
-                        // it back to a stable string for downstream
-                        // diagnostics; the deserialized `Event<D>` carries
-                        // the same info more authoritatively.
-                        let kind = match e.on {
-                            DustOn::DustInitialUtxo => "DustInitialUtxo",
-                            DustOn::DustSpendProcessed => "DustSpendProcessed",
-                            DustOn::DustGenerationDtimeUpdate => {
-                                "DustGenerationDtimeUpdate"
-                            }
-                            DustOn::ParamChange => "ParamChange",
-                        };
-                        crate::types::DustLedgerEventRaw {
-                            kind: kind.to_owned(),
-                            id: e.id,
-                            raw: e.raw,
-                            max_id: e.max_id,
-                        }
-                    })
-                    .collect();
-                Transaction {
-                    kind,
-                    id: t.id,
-                    hash: t.hash,
-                    protocol_version: t.protocol_version,
-                    raw: t.raw,
-                    block: BlockRef {
-                        hash: t.block.hash,
-                        height: t.block.height,
-                    },
-                    regular,
-                    bridge_claim,
-                    dust_ledger_events,
-                }
-            })
-            .collect())
+        map_transactions(self.execute::<TransactionsQuery>(variables).await?)
     }
 
     async fn zswap_merkle_tree_collapsed_update(
@@ -920,5 +960,95 @@ impl PublicDataProvider for HttpIndexerClient {
         };
         let _ = self.execute::<DisconnectMutation>(variables).await?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn regular_transaction(transaction_result: &serde_json::Value) -> serde_json::Value {
+        serde_json::json!({
+            "transactions": [{
+                "__typename": "RegularTransaction",
+                "id": 7,
+                "hash": "aa",
+                "protocolVersion": 9000,
+                "raw": "00",
+                "block": { "hash": "bb", "height": 3 },
+                "dustLedgerEvents": [],
+                "fee": "100",
+                "zswapMerkleTreeRoot": "cc",
+                "zswapStartIndex": 0,
+                "zswapEndIndex": 1,
+                "identifiers": ["00dd"],
+                "transactionResult": transaction_result,
+            }]
+        })
+    }
+
+    fn mapped(transaction_result: &serde_json::Value) -> Result<Vec<Transaction>, IndexerError> {
+        let data: transactions::transactions_query::ResponseData =
+            serde_json::from_value(regular_transaction(transaction_result))
+                .expect("response matches the query's schema-derived shape");
+        map_transactions(data)
+    }
+
+    #[test]
+    fn a_partial_success_carries_each_segment_it_reported() {
+        let txs = mapped(&serde_json::json!({
+            "status": "PARTIAL_SUCCESS",
+            "segments": [
+                { "id": 0, "success": true },
+                { "id": 1, "success": true },
+                { "id": 2, "success": false },
+            ],
+        }))
+        .unwrap();
+        let regular = txs[0].regular.as_ref().expect("regular transaction data");
+        assert_eq!(
+            regular.transaction_result,
+            TransactionResult {
+                status: TransactionResultStatus::PartialSuccess,
+                segments: vec![
+                    TransactionSegment {
+                        id: 0,
+                        success: true
+                    },
+                    TransactionSegment {
+                        id: 1,
+                        success: true
+                    },
+                    TransactionSegment {
+                        id: 2,
+                        success: false
+                    },
+                ],
+            }
+        );
+    }
+
+    #[test]
+    fn a_success_without_segments_carries_none() {
+        let txs = mapped(&serde_json::json!({ "status": "SUCCESS", "segments": null })).unwrap();
+        let result = &txs[0].regular.as_ref().unwrap().transaction_result;
+        assert_eq!(result.status, TransactionResultStatus::Success);
+        assert_eq!(result.segments, Vec::new());
+    }
+
+    #[test]
+    fn a_status_the_schema_does_not_name_is_refused() {
+        let err = mapped(&serde_json::json!({ "status": "SOMETHING_NEW" })).unwrap_err();
+        assert!(matches!(err, IndexerError::InvalidResponse(_)), "{err}");
+    }
+
+    #[test]
+    fn a_segment_id_beyond_the_ledger_range_is_refused() {
+        let err = mapped(&serde_json::json!({
+            "status": "PARTIAL_SUCCESS",
+            "segments": [{ "id": 70000, "success": false }],
+        }))
+        .unwrap_err();
+        assert!(matches!(err, IndexerError::InvalidResponse(_)), "{err}");
     }
 }

@@ -21,6 +21,13 @@ query TransactionsQuery($offset: TransactionOffset!) {
       zswapStartIndex
       zswapEndIndex
       identifiers
+      transactionResult {
+        status
+        segments {
+          id
+          success
+        }
+      }
     }
     ... on BridgeClaimTransaction {
       recipient

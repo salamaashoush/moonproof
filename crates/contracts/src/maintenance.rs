@@ -192,7 +192,7 @@ mod tests {
         let state = contract_state_with_committee(vec![vk], 0);
         let updates = vec![SingleUpdate::VerifierKeyRemove(
             b"increment"[..].into(),
-            moonproof_ledger::ledger::structure::ContractOperationVersion::V3,
+            moonproof_ledger::contract_operation_version(),
         )];
         let mut rng = StdRng::seed_from_u64(0xBEEF);
         let unproven = build_unproven_maintenance_tx(
@@ -222,7 +222,7 @@ mod tests {
         );
         let updates = vec![SingleUpdate::VerifierKeyRemove(
             b"increment"[..].into(),
-            moonproof_ledger::ledger::structure::ContractOperationVersion::V3,
+            moonproof_ledger::contract_operation_version(),
         )];
         let mut rng = StdRng::seed_from_u64(1);
         let err = build_unproven_maintenance_tx(

@@ -161,11 +161,21 @@ pub enum ContractStateQueryAt {
 // Call result — output of executing a circuit off-chain
 // =====================================================================
 
+/// One event a call emitted, with the contract that emitted it.
+#[derive(Debug, Clone)]
+pub struct CallEvent {
+    pub contract_address: ContractAddress,
+    pub event: moonproof_runtime::ir::interp::EmittedEvent,
+}
+
 #[derive(Debug, Clone)]
 pub struct CallResultPublic {
     pub next_contract_state: ContractState<InMemoryDB>,
     pub public_transcript: PartitionedTranscriptWire,
     pub partitioned_transcript: PartitionedTranscript,
+    /// Every event the execution emitted, in emission order (midnight-js
+    /// 5's `CallResultPublic.events`).
+    pub events: Vec<CallEvent>,
 }
 
 #[derive(Debug, Clone)]
@@ -182,6 +192,10 @@ pub struct CallResultPrivate {
 pub struct CallResult {
     pub public: CallResultPublic,
     pub private: CallResultPrivate,
+    /// Every cross-contract call the circuit made, callees before their
+    /// callers (midnight-js 5's `calls`, less the root's own entry,
+    /// which `public` and `private` describe).
+    pub callees: Vec<moonproof_runtime::CalleeCall>,
 }
 
 pub type PartitionedTranscript = (

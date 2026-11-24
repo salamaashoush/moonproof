@@ -29,10 +29,15 @@
 //!   caching can wrap this provider in a memoising adapter layer.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use async_trait::async_trait;
 
 use crate::error::{ContractRuntimeError, Result};
+use crate::providers::zk_manifest::{
+    assert_manifest_hash, parse_zk_artifact_manifest, verify_zk_artifact_integrity,
+    ZkArtifactManifest, ZkConfigIntegrityOptions, ZK_MANIFEST_DIR, ZK_MANIFEST_FILE_NAME,
+};
 use crate::providers::ZkConfigProvider;
 use crate::types::{CircuitId, ProverKey, VerifierKey, Zkir};
 
@@ -56,15 +61,29 @@ use crate::types::{CircuitId, ProverKey, VerifierKey, Zkir};
 #[derive(Debug, Clone)]
 pub struct FileSystemZkConfigProvider {
     root: PathBuf,
+    integrity: ZkConfigIntegrityOptions,
+    manifest: Arc<tokio::sync::OnceCell<Option<ZkArtifactManifest>>>,
 }
 
 impl FileSystemZkConfigProvider {
     /// Construct a provider rooted at `root`. The directory must
     /// contain `zkir/` and `keys/` subdirectories laid out as
-    /// `compactc` emits them.
+    /// `compactc` emits them. Every artifact read is verified against
+    /// `compiler/contract-manifest.json`, which must exist; see
+    /// [`Self::with_integrity`] to relax that.
     #[must_use]
     pub fn new(root: impl Into<PathBuf>) -> Self {
-        Self { root: root.into() }
+        Self::with_integrity(root, ZkConfigIntegrityOptions::default())
+    }
+
+    /// Construct a provider with explicit integrity options.
+    #[must_use]
+    pub fn with_integrity(root: impl Into<PathBuf>, integrity: ZkConfigIntegrityOptions) -> Self {
+        Self {
+            root: root.into(),
+            integrity,
+            manifest: Arc::new(tokio::sync::OnceCell::new()),
+        }
     }
 
     /// The root directory this provider reads from.
@@ -74,72 +93,107 @@ impl FileSystemZkConfigProvider {
         &self.root
     }
 
-    /// Resolve an artifact path inside the provider's root.
+    /// The artifact's path relative to the root, as the manifest keys
+    /// it.
     ///
-    /// We centralise this so every method picks up the same relative
-    /// layout rules.
-    ///
-    /// A verifier key is tied to the proof stack that produced it —
-    /// ledger 8 reads `verifier-key[v6]`, ledger 9 `verifier-key[v7]` —
-    /// so a source tree that must serve both generations at once keeps
-    /// the ZKIR-v3 artifacts alongside in `<subdir>-v3/`. That sibling
-    /// wins when this build proves v3 and it exists; otherwise the
-    /// canonical directory is used, so a project compiled for a single
-    /// generation needs no extra layout.
-    fn artifact_path(&self, subdir: &str, circuit_id: &CircuitId, ext: &str) -> PathBuf {
+    /// A verifier key is tied to the proof stack that produced it:
+    /// ledger 9 reads `verifier-key[v7]`, ledger 8 `verifier-key[v6]`.
+    /// compactc 0.36 emits only the former into `keys/` and `zkir/`. A
+    /// tree that also serves the ledger-8 build keeps the older set in
+    /// `<subdir>-v2/`, which that build prefers when it exists.
+    fn artifact_relative_path(&self, subdir: &str, circuit_id: &CircuitId, ext: &str) -> String {
         let file = format!("{}{}", circuit_id.as_str(), ext);
-        if moonproof_ledger::HAS_ZKIR_V3 {
-            let v3 = self.root.join(format!("{subdir}-v3")).join(&file);
-            if v3.exists() {
-                return v3;
+        if !moonproof_ledger::HAS_ZKIR_V3 {
+            let v2 = format!("{subdir}-v2/{file}");
+            if self.root.join(&v2).exists() {
+                return v2;
             }
         }
-        let mut p = self.root.clone();
-        p.push(subdir);
-        p.push(file);
-        p
+        format!("{subdir}/{file}")
     }
 
-    fn read_artifact(
-        path: &Path,
+    async fn manifest(&self) -> Result<Option<&ZkArtifactManifest>> {
+        let loaded = self
+            .manifest
+            .get_or_try_init(|| async { self.read_manifest() })
+            .await?;
+        Ok(loaded.as_ref())
+    }
+
+    fn read_manifest(&self) -> Result<Option<ZkArtifactManifest>> {
+        let path = self.root.join(ZK_MANIFEST_DIR).join(ZK_MANIFEST_FILE_NAME);
+        let raw = match std::fs::read(&path) {
+            Ok(raw) => raw,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                if self.integrity.expected_manifest_hash.is_some() {
+                    return Err(ContractRuntimeError::ZkArtifactIntegrity(format!(
+                        "expected a ZK artifact manifest at {} but it was not found",
+                        path.display()
+                    )));
+                }
+                return Ok(None);
+            }
+            Err(e) => {
+                return Err(ContractRuntimeError::Io {
+                    context: "zk artifact manifest",
+                    source: e,
+                })
+            }
+        };
+        if let Some(expected) = &self.integrity.expected_manifest_hash {
+            assert_manifest_hash(&raw, expected)?;
+        }
+        parse_zk_artifact_manifest(&raw).map(Some)
+    }
+
+    async fn read_artifact(
+        &self,
+        relative_path: &str,
         artifact_kind: &'static str,
         circuit_id: &CircuitId,
     ) -> Result<Vec<u8>> {
-        match std::fs::read(path) {
-            Ok(bytes) => Ok(bytes),
+        let path = self.root.join(relative_path);
+        let bytes = match std::fs::read(&path) {
+            Ok(bytes) => bytes,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-                Err(ContractRuntimeError::NotFound(format!(
+                return Err(ContractRuntimeError::NotFound(format!(
                     "{artifact_kind} for circuit '{}' at {}",
                     circuit_id.as_str(),
                     path.display(),
-                )))
+                )));
             }
-            Err(e) => Err(ContractRuntimeError::Io {
-                context: artifact_kind,
-                source: e,
-            }),
+            Err(e) => {
+                return Err(ContractRuntimeError::Io {
+                    context: artifact_kind,
+                    source: e,
+                })
+            }
+        };
+        // compactc's manifest certifies only what compactc emitted. The
+        // ledger-8 `-v2` set predates 0.36 and no manifest covers it.
+        if !relative_path.contains("-v2/") {
+            let manifest = self.manifest().await?;
+            verify_zk_artifact_integrity(manifest, relative_path, &bytes, self.integrity.mode)?;
         }
+        Ok(bytes)
     }
 }
 
 #[async_trait]
 impl ZkConfigProvider for FileSystemZkConfigProvider {
     async fn get_zkir(&self, circuit_id: &CircuitId) -> Result<Zkir> {
-        let path = self.artifact_path("zkir", circuit_id, ".bzkir");
-        let bytes = Self::read_artifact(&path, "zkir", circuit_id)?;
-        Ok(Zkir::new(bytes))
+        let path = self.artifact_relative_path("zkir", circuit_id, ".bzkir");
+        Ok(Zkir::new(self.read_artifact(&path, "zkir", circuit_id).await?))
     }
 
     async fn get_prover_key(&self, circuit_id: &CircuitId) -> Result<ProverKey> {
-        let path = self.artifact_path("keys", circuit_id, ".prover");
-        let bytes = Self::read_artifact(&path, "prover-key", circuit_id)?;
-        Ok(ProverKey::new(bytes))
+        let path = self.artifact_relative_path("keys", circuit_id, ".prover");
+        Ok(ProverKey::new(self.read_artifact(&path, "prover-key", circuit_id).await?))
     }
 
     async fn get_verifier_key(&self, circuit_id: &CircuitId) -> Result<VerifierKey> {
-        let path = self.artifact_path("keys", circuit_id, ".verifier");
-        let bytes = Self::read_artifact(&path, "verifier-key", circuit_id)?;
-        Ok(VerifierKey::new(bytes))
+        let path = self.artifact_relative_path("keys", circuit_id, ".verifier");
+        Ok(VerifierKey::new(self.read_artifact(&path, "verifier-key", circuit_id).await?))
     }
 }
 
@@ -147,6 +201,7 @@ impl ZkConfigProvider for FileSystemZkConfigProvider {
 mod tests {
     use super::*;
     use crate::error::ContractRuntimeError;
+    use sha2::Digest;
 
     /// Path to the vendored counter fixture, relative to this crate's
     /// Cargo manifest.
@@ -308,16 +363,97 @@ mod tests {
     fn artifact_path_uses_expected_layout() {
         let p = FileSystemZkConfigProvider::new("/x");
         assert_eq!(
-            p.artifact_path("zkir", &CircuitId::new("foo"), ".bzkir"),
-            PathBuf::from("/x/zkir/foo.bzkir")
+            p.artifact_relative_path("zkir", &CircuitId::new("foo"), ".bzkir"),
+            "zkir/foo.bzkir"
         );
         assert_eq!(
-            p.artifact_path("keys", &CircuitId::new("foo"), ".prover"),
-            PathBuf::from("/x/keys/foo.prover")
+            p.artifact_relative_path("keys", &CircuitId::new("foo"), ".prover"),
+            "keys/foo.prover"
         );
         assert_eq!(
-            p.artifact_path("keys", &CircuitId::new("foo"), ".verifier"),
-            PathBuf::from("/x/keys/foo.verifier")
+            p.artifact_relative_path("keys", &CircuitId::new("foo"), ".verifier"),
+            "keys/foo.verifier"
         );
+    }
+
+    /// A key that does not match the manifest is refused, so a swapped
+    /// key cannot be proved against silently.
+    #[tokio::test]
+    async fn a_tampered_key_is_refused() {
+        let dir = canonical_counter_copy();
+        let ok = FileSystemZkConfigProvider::new(dir.path());
+        assert!(ok.get_verifier_key(&CircuitId::new("increment")).await.is_ok());
+
+        let vk = dir.path().join("keys/increment.verifier");
+        let mut bytes = std::fs::read(&vk).unwrap();
+        let last = bytes.len() - 1;
+        bytes[last] ^= 0x01;
+        std::fs::write(&vk, bytes).unwrap();
+        let tampered = FileSystemZkConfigProvider::new(dir.path());
+        assert!(matches!(
+            tampered.get_verifier_key(&CircuitId::new("increment")).await,
+            Err(ContractRuntimeError::ZkArtifactIntegrity(_))
+        ));
+    }
+
+    #[tokio::test]
+    async fn a_missing_manifest_is_refused_unless_relaxed() {
+        let dir = canonical_counter_copy();
+        std::fs::remove_file(dir.path().join("compiler/contract-manifest.json")).unwrap();
+        let strict = FileSystemZkConfigProvider::new(dir.path());
+        assert!(matches!(
+            strict.get_verifier_key(&CircuitId::new("increment")).await,
+            Err(ContractRuntimeError::ZkArtifactIntegrity(_))
+        ));
+        let relaxed = FileSystemZkConfigProvider::with_integrity(
+            dir.path(),
+            ZkConfigIntegrityOptions {
+                mode: crate::providers::ZkArtifactIntegrityMode::RequireIfPresent,
+                expected_manifest_hash: None,
+            },
+        );
+        assert!(relaxed.get_verifier_key(&CircuitId::new("increment")).await.is_ok());
+    }
+
+    #[tokio::test]
+    async fn a_pinned_manifest_hash_must_match() {
+        let dir = canonical_counter_copy();
+        let manifest = std::fs::read(dir.path().join("compiler/contract-manifest.json")).unwrap();
+        let good: [u8; 32] = sha2::Sha256::digest(&manifest).into();
+        let pinned = |hash| {
+            FileSystemZkConfigProvider::with_integrity(
+                dir.path(),
+                ZkConfigIntegrityOptions {
+                    mode: crate::providers::ZkArtifactIntegrityMode::Require,
+                    expected_manifest_hash: Some(hash),
+                },
+            )
+        };
+        assert!(pinned(good).get_verifier_key(&CircuitId::new("increment")).await.is_ok());
+        assert!(pinned([0u8; 32]).get_verifier_key(&CircuitId::new("increment")).await.is_err());
+    }
+
+    /// The counter fixture without its ledger-8 `-v2` set, so every
+    /// read goes through the manifest-certified layout on either build.
+    fn canonical_counter_copy() -> tempfile::TempDir {
+        let dir = tempfile::tempdir().unwrap();
+        copy_tree(&counter_fixture_root(), dir.path());
+        for v2 in ["keys-v2", "zkir-v2"] {
+            std::fs::remove_dir_all(dir.path().join(v2)).unwrap();
+        }
+        dir
+    }
+
+    fn copy_tree(from: &Path, to: &Path) {
+        for entry in std::fs::read_dir(from).unwrap() {
+            let entry = entry.unwrap();
+            let target = to.join(entry.file_name());
+            if entry.file_type().unwrap().is_dir() {
+                std::fs::create_dir_all(&target).unwrap();
+                copy_tree(&entry.path(), &target);
+            } else {
+                std::fs::copy(entry.path(), target).unwrap();
+            }
+        }
     }
 }

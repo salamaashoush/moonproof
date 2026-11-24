@@ -81,6 +81,9 @@ const PAYLOAD_FORMAT_VERSION: u32 = 1;
 const ACCOUNT_HASH_LEN: usize = 16;
 const META_TAG_SALT: u8 = 1;
 const META_TAG_FORMAT_VERSION: u8 = 2;
+const META_TAG_KEY_CHECK: u8 = 3;
+/// The plaintext the TS provider encrypts as its key check.
+const KEY_CHECK_PLAINTEXT: &str = "midnight-private-state-key-check";
 const STORE_FORMAT_VERSION: u32 = 1;
 
 /// Table definitions — names are static so `TableDefinition::new` is happy.
@@ -89,6 +92,16 @@ const PRIVATE_STATES_TABLE: TableDefinition<&[u8], &[u8]> =
     TableDefinition::new("moonproof:private_states");
 const SIGNING_KEYS_TABLE: TableDefinition<&[u8], &[u8]> =
     TableDefinition::new("moonproof:signing_keys");
+
+/// Every table whose rows are keyed by account and encrypted under the
+/// account's key, including the sibling stores sharing this database.
+const ACCOUNT_TABLES: [TableDefinition<&[u8], &[u8]>; 5] = [
+    PRIVATE_STATES_TABLE,
+    SIGNING_KEYS_TABLE,
+    crate::providers::disk_pending_tx::TABLE,
+    crate::providers::disk_tx_history::TABLE,
+    crate::providers::wallet_store::TABLE,
+];
 
 /// Source the disk provider consults whenever it needs to derive a
 /// fresh AES key (cold-start, password rotation). Implementations can
@@ -191,7 +204,7 @@ fn db_registry() -> &'static Mutex<HashMap<PathBuf, Weak<Database>>> {
 }
 
 pub(crate) fn open_or_share_database(path: &std::path::Path) -> Result<Arc<Database>> {
-    let canon = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
+    let canon = registry_key(path)?;
     let mut reg = db_registry().lock().expect("db_registry mutex poisoned");
     if let Some(weak) = reg.get(&canon) {
         if let Some(db) = weak.upgrade() {
@@ -204,15 +217,30 @@ pub(crate) fn open_or_share_database(path: &std::path::Path) -> Result<Arc<Datab
     Ok(arc)
 }
 
+/// The registry key for `path`: its canonical parent joined with the
+/// file name. The file itself cannot be canonicalised before its first
+/// open, and keying on the raw path instead makes a path through a
+/// symlinked directory (macOS's `/var` -> `/private/var`) register
+/// under two keys, so the second open hits redb's lock.
+fn registry_key(path: &std::path::Path) -> Result<PathBuf> {
+    let file = path
+        .file_name()
+        .ok_or_else(|| disk_error("open database", format!("{} names no file", path.display())))?;
+    let parent = match path.parent() {
+        Some(p) if !p.as_os_str().is_empty() => p,
+        _ => std::path::Path::new("."),
+    };
+    std::fs::create_dir_all(parent).map_err(|e| io_error("create_dir_all", e))?;
+    let parent = parent
+        .canonicalize()
+        .map_err(|e| io_error("canonicalize database directory", e))?;
+    Ok(parent.join(file))
+}
+
 impl DiskPrivateStateProvider {
     /// Open or create the database at `config.db_path`. Initialises
     /// the table schema on first run; idempotent on subsequent calls.
     pub fn open(config: DiskPrivateStateConfig) -> Result<Self> {
-        if let Some(parent) = config.db_path.parent() {
-            if !parent.as_os_str().is_empty() {
-                std::fs::create_dir_all(parent).map_err(|e| io_error("create_dir_all", e))?;
-            }
-        }
         let db = open_or_share_database(&config.db_path)?;
         // Ensure tables exist + write the format version on first
         // open. Cheap on subsequent opens (empty write tx).
@@ -291,30 +319,21 @@ impl DiskPrivateStateProvider {
                 .map_err(|e| disk_error("rotate begin_write", e))?;
             let mut migrated = 0usize;
             {
-                let mut ps_table = write
-                    .open_table(PRIVATE_STATES_TABLE)
-                    .map_err(|e| disk_error("rotate open private_states", e))?;
+                // Every table keyed by the account shares its salt, so
+                // all of them move to the new key in one transaction.
                 let prefix = inner.account_hash.to_vec();
-                let to_rewrite = collect_envelope_rows(&ps_table, &prefix)?;
-                for (key, envelope) in to_rewrite {
-                    let plain = decrypt_envelope_with_cipher(&inner, &old_cached, &envelope)?;
-                    let new_envelope = encrypt_value(&new_cipher, &plain);
-                    ps_table
-                        .insert(key.as_slice(), new_envelope.as_bytes())
-                        .map_err(|e| disk_error("rotate write private_states", e))?;
-                    migrated += 1;
-                }
-                let mut sk_table = write
-                    .open_table(SIGNING_KEYS_TABLE)
-                    .map_err(|e| disk_error("rotate open signing_keys", e))?;
-                let to_rewrite = collect_envelope_rows(&sk_table, &prefix)?;
-                for (key, envelope) in to_rewrite {
-                    let plain = decrypt_envelope_with_cipher(&inner, &old_cached, &envelope)?;
-                    let new_envelope = encrypt_value(&new_cipher, &plain);
-                    sk_table
-                        .insert(key.as_slice(), new_envelope.as_bytes())
-                        .map_err(|e| disk_error("rotate write signing_keys", e))?;
-                    migrated += 1;
+                for table_def in ACCOUNT_TABLES {
+                    let mut table = write
+                        .open_table(table_def)
+                        .map_err(|e| disk_error("rotate open table", e))?;
+                    for (key, envelope) in collect_envelope_rows(&table, &prefix)? {
+                        let plain = decrypt_envelope_with_cipher(&inner, &old_cached, &envelope)?;
+                        let new_envelope = encrypt_value(&new_cipher, &plain);
+                        table
+                            .insert(key.as_slice(), new_envelope.as_bytes())
+                            .map_err(|e| disk_error("rotate write table", e))?;
+                        migrated += 1;
+                    }
                 }
                 let mut meta = write
                     .open_table(META_TABLE)
@@ -324,6 +343,12 @@ impl DiskPrivateStateProvider {
                     new_salt.as_slice(),
                 )
                 .map_err(|e| disk_error("rotate write salt", e))?;
+                let key_check = new_cipher.encrypt(&mut rand::thread_rng(), KEY_CHECK_PLAINTEXT);
+                meta.insert(
+                    meta_key_check_key(&inner.account_hash).as_slice(),
+                    key_check.as_bytes(),
+                )
+                .map_err(|e| disk_error("rotate write key check", e))?;
             }
             write.commit().map_err(|e| disk_error("rotate commit", e))?;
             *cache = Some(CachedCipher {
@@ -356,11 +381,141 @@ impl DiskPrivateStateProvider {
     }
 }
 
+/// The cipher for `account_hash` under `password`, refusing a password
+/// that does not match the one the account's data was written with.
+///
+/// AES-GCM only notices a wrong password on the first read, so a write
+/// under the wrong one used to succeed and leave records no later
+/// session can open. A key check — a known plaintext encrypted under the
+/// account's key, as the TS provider stores since midnight-js 5.0.1 —
+/// catches it before anything is written. A store written before the
+/// check existed is verified against one of its records, then gets one.
+pub(crate) fn account_cipher(
+    db: &Database,
+    account_hash: &[u8; ACCOUNT_HASH_LEN],
+    password: &str,
+) -> Result<(Cipher, Salt)> {
+    let salt = load_or_init_salt_for_account(db, account_hash)?;
+    let cipher = Cipher::derive_with_salt(
+        password,
+        &salt,
+        crate::providers::storage_encryption::PBKDF2_ITERATIONS_V2,
+    );
+    let check_key = meta_key_check_key(account_hash);
+    let stored = {
+        let read = db
+            .begin_read()
+            .map_err(|e| disk_error("begin_read key check", e))?;
+        match read.open_table(META_TABLE) {
+            Ok(meta) => meta
+                .get(check_key.as_slice())
+                .map_err(|e| disk_error("read key check", e))?
+                .map(|v| String::from_utf8(v.value().to_vec()).map_err(|_| corruption_error()))
+                .transpose()?,
+            Err(redb::TableError::TableDoesNotExist(_)) => None,
+            Err(e) => return Err(disk_error("open meta", e)),
+        }
+    };
+    match stored {
+        Some(envelope) => {
+            if cipher.decrypt(&envelope).ok().as_deref() != Some(KEY_CHECK_PLAINTEXT) {
+                return Err(wrong_password_error());
+            }
+        }
+        None => {
+            if let Some(envelope) = first_account_envelope(db, account_hash)? {
+                if !envelope_opens(password, &envelope) {
+                    return Err(wrong_password_error());
+                }
+            }
+            let key_check = cipher.encrypt(&mut rand::thread_rng(), KEY_CHECK_PLAINTEXT);
+            let write = db
+                .begin_write()
+                .map_err(|e| disk_error("begin_write key check", e))?;
+            {
+                let mut meta = write
+                    .open_table(META_TABLE)
+                    .map_err(|e| disk_error("open meta", e))?;
+                meta.insert(check_key.as_slice(), key_check.as_bytes())
+                    .map_err(|e| disk_error("write key check", e))?;
+            }
+            write
+                .commit()
+                .map_err(|e| disk_error("commit key check", e))?;
+        }
+    }
+    Ok((cipher, salt))
+}
+
+fn wrong_password_error() -> ContractRuntimeError {
+    ContractRuntimeError::Provider {
+        provider: PROVIDER_NAME,
+        message: "the password does not match this store".to_owned(),
+    }
+}
+
+/// Any one encrypted record of the account, to verify a password
+/// against on a store that predates the key check.
+fn first_account_envelope(
+    db: &Database,
+    account_hash: &[u8; ACCOUNT_HASH_LEN],
+) -> Result<Option<String>> {
+    let read = db
+        .begin_read()
+        .map_err(|e| disk_error("begin_read records", e))?;
+    for table_def in [PRIVATE_STATES_TABLE, SIGNING_KEYS_TABLE] {
+        let table = match read.open_table(table_def) {
+            Ok(t) => t,
+            Err(redb::TableError::TableDoesNotExist(_)) => continue,
+            Err(e) => return Err(disk_error("open records", e)),
+        };
+        if let Some((_, envelope)) = collect_envelope_rows(&table, account_hash)?
+            .into_iter()
+            .next()
+        {
+            return Ok(Some(envelope));
+        }
+    }
+    Ok(None)
+}
+
+/// Whether `password` opens `envelope`, deriving the cipher from the
+/// envelope's own salt and version.
+fn envelope_opens(password: &str, envelope: &str) -> bool {
+    parse_envelope(envelope)
+        .and_then(|parts| Cipher::derive_for_version(password, &parts.salt, parts.version))
+        .is_ok_and(|cipher| cipher.decrypt(envelope).is_ok())
+}
+
 /// Read the per-account salt from the `meta` table, generating + writing
 /// a fresh salt on cold start. Exposed at crate scope so sibling modules
 /// (e.g. [`crate::providers::disk_tx_history`]) can share the same
 /// encryption salt namespace with the private-state provider — one
 /// PBKDF2 derivation per account per process.
+/// Whether `salt` is still the account's salt. Another provider over
+/// the same database may have rotated the password since a cipher was
+/// cached; writing under the stale key would leave rows no session can
+/// open, so a cache is only trusted while its salt is current.
+pub(crate) fn salt_is_current(
+    db: &Database,
+    account_hash: &[u8; ACCOUNT_HASH_LEN],
+    salt: &Salt,
+) -> Result<bool> {
+    let read = db
+        .begin_read()
+        .map_err(|e| disk_error("begin_read meta", e))?;
+    let meta = match read.open_table(META_TABLE) {
+        Ok(meta) => meta,
+        Err(redb::TableError::TableDoesNotExist(_)) => return Ok(false),
+        Err(e) => return Err(disk_error("open meta", e)),
+    };
+    let current = meta
+        .get(meta_salt_key(account_hash).as_slice())
+        .map_err(|e| disk_error("read salt", e))?
+        .is_some_and(|v| v.value() == salt.as_slice());
+    Ok(current)
+}
+
 pub(crate) fn load_or_init_salt_for_account(
     db: &Database,
     account_hash: &[u8; ACCOUNT_HASH_LEN],
@@ -425,17 +580,21 @@ impl Inner {
     /// on cold start.
     fn cipher_for_read_write(&self) -> Result<CachedCipher> {
         if let Some(c) = self.cipher_cache.blocking_read().as_ref() {
-            return Ok(CachedCipher {
-                cipher: c.cipher.clone(),
-                salt: c.salt,
-            });
+            if salt_is_current(&self.db, &self.account_hash, &c.salt)? {
+                return Ok(CachedCipher {
+                    cipher: c.cipher.clone(),
+                    salt: c.salt,
+                });
+            }
         }
         let mut cache = self.cipher_cache.blocking_write();
         if let Some(c) = cache.as_ref() {
-            return Ok(CachedCipher {
-                cipher: c.cipher.clone(),
-                salt: c.salt,
-            });
+            if salt_is_current(&self.db, &self.account_hash, &c.salt)? {
+                return Ok(CachedCipher {
+                    cipher: c.cipher.clone(),
+                    salt: c.salt,
+                });
+            }
         }
         let pw = self.password.password()?;
         let (cipher, salt) = Self::derive_or_init(&self.db, &self.account_hash, &pw)?;
@@ -456,13 +615,7 @@ impl Inner {
         account_hash: &[u8; ACCOUNT_HASH_LEN],
         password: &str,
     ) -> Result<(Cipher, Salt)> {
-        let salt = load_or_init_salt_for_account(db, account_hash)?;
-        let cipher = Cipher::derive_with_salt(
-            password,
-            &salt,
-            crate::providers::storage_encryption::PBKDF2_ITERATIONS_V2,
-        );
-        Ok((cipher, salt))
+        account_cipher(db, account_hash, password)
     }
 }
 
@@ -1167,6 +1320,13 @@ fn meta_salt_key(account_hash: &[u8; ACCOUNT_HASH_LEN]) -> Vec<u8> {
     k
 }
 
+fn meta_key_check_key(account_hash: &[u8; ACCOUNT_HASH_LEN]) -> Vec<u8> {
+    let mut k = Vec::with_capacity(1 + ACCOUNT_HASH_LEN);
+    k.push(META_TAG_KEY_CHECK);
+    k.extend_from_slice(account_hash);
+    k
+}
+
 fn meta_format_version_key() -> Vec<u8> {
     vec![META_TAG_FORMAT_VERSION]
 }
@@ -1387,6 +1547,28 @@ mod tests {
         ContractAddress(HashOutput([byte; 32]))
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn one_database_through_a_symlinked_directory() {
+        let dir = TempDir::new().unwrap();
+        let real = dir.path().join("real");
+        let link = dir.path().join("link");
+        std::fs::create_dir(&real).unwrap();
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+
+        let first = open_or_share_database(&link.join("db.redb")).expect("first open");
+        let second = open_or_share_database(&real.join("db.redb")).expect("second open");
+        assert!(Arc::ptr_eq(&first, &second));
+    }
+
+    #[test]
+    fn opening_creates_the_missing_directory() {
+        let dir = TempDir::new().unwrap();
+        let path = dir.path().join("a").join("b").join("db.redb");
+        open_or_share_database(&path).expect("open under a missing directory");
+        assert!(path.exists());
+    }
+
     fn signing_key_bytes(byte: u8) -> SigningKey {
         moonproof_ledger::signatures::schnorr_signing_key(&[byte; 32]).expect("32 bytes parse into SigningKey")
     }
@@ -1408,6 +1590,64 @@ mod tests {
         let id = PrivateStateId::new("ps");
         p.set(&id, vec![1, 2, 3, 4, 5]).await.unwrap();
         assert_eq!(p.get(&id).await.unwrap(), Some(vec![1, 2, 3, 4, 5]));
+    }
+
+    #[tokio::test]
+    async fn a_write_under_the_wrong_password_is_refused() {
+        let dir = TempDir::new().unwrap();
+        let right = make_provider(&dir, "alice", "TheQuickBrownFox-12345!");
+        right.set_contract_address(&addr(0xAA)).await.unwrap();
+        right
+            .set(&PrivateStateId::new("ps"), vec![1, 2, 3])
+            .await
+            .unwrap();
+
+        let wrong = make_provider(&dir, "alice", "NotTheSamePassword-999!");
+        wrong.set_contract_address(&addr(0xAA)).await.unwrap();
+        assert!(wrong
+            .set(&PrivateStateId::new("other"), vec![9])
+            .await
+            .is_err());
+        assert_eq!(
+            right.get(&PrivateStateId::new("other")).await.unwrap(),
+            None,
+            "nothing was written under the wrong password"
+        );
+    }
+
+    /// A store written before the key check existed has no check to
+    /// compare against, so the password is verified against one of its
+    /// records before a check is written.
+    #[tokio::test]
+    async fn a_store_without_a_key_check_is_verified_against_its_records() {
+        let dir = TempDir::new().unwrap();
+        let right = make_provider(&dir, "alice", "TheQuickBrownFox-12345!");
+        right.set_contract_address(&addr(0xAA)).await.unwrap();
+        right
+            .set(&PrivateStateId::new("ps"), vec![1, 2, 3])
+            .await
+            .unwrap();
+        {
+            let db = open_or_share_database(&dir.path().join("disk-private-state.redb")).unwrap();
+            let write = db.begin_write().unwrap();
+            {
+                let mut meta = write.open_table(META_TABLE).unwrap();
+                let hash = hash_account_id("alice");
+                meta.remove(meta_key_check_key(&hash).as_slice()).unwrap();
+            }
+            write.commit().unwrap();
+        }
+
+        let wrong = make_provider(&dir, "alice", "NotTheSamePassword-999!");
+        wrong.set_contract_address(&addr(0xAA)).await.unwrap();
+        assert!(wrong.get(&PrivateStateId::new("ps")).await.is_err());
+
+        let again = make_provider(&dir, "alice", "TheQuickBrownFox-12345!");
+        again.set_contract_address(&addr(0xAA)).await.unwrap();
+        assert_eq!(
+            again.get(&PrivateStateId::new("ps")).await.unwrap(),
+            Some(vec![1, 2, 3])
+        );
     }
 
     #[tokio::test]
@@ -1500,6 +1740,91 @@ mod tests {
             bob.get(&PrivateStateId::new("b")).await.unwrap(),
             Some(vec![2])
         );
+    }
+
+    /// The pending-transaction and history stores share the account's
+    /// salt and key; rotating only the private states left them under a
+    /// key no session could derive any more.
+    #[tokio::test]
+    async fn rotate_password_moves_every_store_of_the_account() {
+        use crate::providers::disk_pending_tx::{
+            DiskPendingTransactionsConfig, DiskPendingTransactionsStorage,
+        };
+        use crate::providers::disk_tx_history::{
+            DiskTransactionHistoryConfig, DiskTransactionHistoryStorage,
+        };
+        use moonproof_wallet::pending_tx::{PendingTransactionEntry, PendingTransactionsStorage};
+        use moonproof_wallet::tx_history::{
+            TransactionHistoryEntry, TransactionHistoryStatus, TransactionHistoryStorage,
+        };
+
+        const OLD: &str = "TheQuickBrownFox-12345!";
+        const NEW: &str = "AnotherStrongPassword!9999";
+        let dir = TempDir::new().unwrap();
+        let path = dir.path().join("wallet.redb");
+        let pending_at = |password: &str| {
+            DiskPendingTransactionsStorage::open(DiskPendingTransactionsConfig {
+                db_path: path.clone(),
+                account_id: "alice".to_owned(),
+                password: Arc::new(StaticPassword::new(password)),
+            })
+            .unwrap()
+        };
+        let history_at = |password: &str| {
+            DiskTransactionHistoryStorage::open(DiskTransactionHistoryConfig {
+                db_path: path.clone(),
+                account_id: "alice".to_owned(),
+                password: Arc::new(StaticPassword::new(password)),
+            })
+            .unwrap()
+        };
+        let pending_entry = |hash: &str| PendingTransactionEntry {
+            hash: hash.to_owned(),
+            creation_time_ms: 1_700_000_000_000,
+            segment_ids: vec![0],
+            ttl_secs: Some(3600),
+            raw_tx_hex: None,
+            result: None,
+        };
+
+        let states = DiskPrivateStateProvider::open(DiskPrivateStateConfig {
+            db_path: path.clone(),
+            account_id: "alice".to_owned(),
+            password: Arc::new(StaticPassword::new(OLD)),
+        })
+        .unwrap();
+        states.set_contract_address(&addr(0x01)).await.unwrap();
+        states
+            .set(&PrivateStateId::new("ps"), b"payload".to_vec())
+            .await
+            .unwrap();
+        let stale_pending = pending_at(OLD);
+        stale_pending.upsert(pending_entry("aa")).await.unwrap();
+        history_at(OLD)
+            .upsert(TransactionHistoryEntry {
+                hash: "aa".to_owned(),
+                protocol_version: moonproof_wallet::ProtocolVersion(9),
+                status: TransactionHistoryStatus::Success,
+                identifiers: None,
+                timestamp_ms: None,
+                fees: None,
+                shielded: None,
+                unshielded: None,
+                dust: None,
+                extra: serde_json::Value::Null,
+            })
+            .await
+            .unwrap();
+
+        let migrated = states.rotate_password(NEW).await.unwrap();
+        assert_eq!(migrated, 3);
+
+        assert!(pending_at(NEW).get("aa").await.unwrap().is_some());
+        assert!(history_at(NEW).get("aa").await.unwrap().is_some());
+        // An instance that cached the old key must not keep writing
+        // under it.
+        assert!(stale_pending.upsert(pending_entry("bb")).await.is_err());
+        assert!(pending_at(NEW).get("bb").await.unwrap().is_none());
     }
 
     #[tokio::test]

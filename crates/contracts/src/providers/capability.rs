@@ -16,8 +16,8 @@
 use std::sync::Arc;
 
 use super::{
-    LoggerProvider, MidnightProvider, PrivateStateProvider, ProofProvider, PublicDataProvider,
-    WalletProvider, ZkConfigProvider,
+    ContractModuleProvider, LoggerProvider, MidnightProvider, PrivateStateProvider, ProofProvider,
+    PublicDataProvider, WalletProvider, ZkConfigProvider,
 };
 
 /// Bundle exposes a [`ProofProvider`].
@@ -64,6 +64,11 @@ pub trait HasLogger: Send + Sync {
     fn logger(&self) -> Option<&Self::Logger>;
 }
 
+pub trait HasContractModules: Send + Sync {
+    type ContractModules: ContractModuleProvider + ?Sized;
+    fn contract_modules(&self) -> Option<&Self::ContractModules>;
+}
+
 /// Convenience super-trait for code paths that legitimately need every
 /// capability the runtime exposes — `submit_call_tx`, `submit_deploy_tx`,
 /// `find_deployed_contract`, etc. The slice traits above are still the
@@ -73,7 +78,14 @@ pub trait HasLogger: Send + Sync {
 /// Auto-blanket-implemented for any `T` that satisfies the seven
 /// member traits, so callers don't have to opt in.
 pub trait Providers:
-    HasProof + HasWallet + HasMidnight + HasPublicData + HasPrivateState + HasZkConfig + HasLogger
+    HasProof
+    + HasWallet
+    + HasMidnight
+    + HasPublicData
+    + HasPrivateState
+    + HasZkConfig
+    + HasLogger
+    + HasContractModules
 {
 }
 
@@ -85,6 +97,7 @@ impl<T> Providers for T where
         + HasPrivateState
         + HasZkConfig
         + HasLogger
+        + HasContractModules
         + ?Sized
 {
 }
@@ -132,3 +145,9 @@ capability_blanket!(
 );
 capability_blanket!(HasZkConfig, ZkConfig, zk_config, ret & Self::ZkConfig);
 capability_blanket!(HasLogger, Logger, logger, ret Option<&Self::Logger>);
+capability_blanket!(
+    HasContractModules,
+    ContractModules,
+    contract_modules,
+    ret Option<&Self::ContractModules>
+);

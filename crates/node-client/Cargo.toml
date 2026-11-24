@@ -18,7 +18,7 @@ tracing.workspace = true
 hex.workspace = true
 
 # Substrate client (optional — pure-logic layer is usable without)
-subxt = { version = "0.50", optional = true, default-features = false, features = ["jsonrpsee", "native"] }
+subxt = { version = "0.51", optional = true, default-features = false, features = ["jsonrpsee", "native"] }
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["full", "test-util"] }

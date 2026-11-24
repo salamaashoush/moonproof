@@ -86,7 +86,7 @@ async fn sync_driver_observes_state_advance() {
     let facade = FacadeState::new(
         ShieldedState::init_empty(&zswap_keys, NetworkId::Undeployed),
         UnshieldedState::empty(),
-        DustState::init_empty(params.dust, &dust_sk, NetworkId::Undeployed),
+        DustState::init_empty(params.ledger_parameters.dust, &dust_sk, NetworkId::Undeployed),
         NetworkId::Undeployed,
     );
     eprintln!("[2/8] genesis wallet derived");
@@ -144,7 +144,7 @@ async fn sync_driver_observes_state_advance() {
     );
 
     let ttl = block_ts + Duration::from_secs(3_600);
-    let fee_balancing = FeeBalancingConfig::new(facade.dust, dust_sk.clone(), block_ts, ttl);
+    let fee_balancing = FeeBalancingConfig::new(facade.dust, dust_sk.clone(), block_ts, ttl, params.ledger_parameters.clone());
     let seed: u64 = rand::thread_rng().r#gen();
     let mut rng = StdRng::seed_from_u64(seed);
     eprintln!("[4/8] deploying counter (rng seed {seed:#x})");
@@ -195,7 +195,7 @@ async fn sync_driver_observes_state_advance() {
     let facade2 = FacadeState::new(
         ShieldedState::init_empty(&zswap_keys, NetworkId::Undeployed),
         UnshieldedState::empty(),
-        DustState::init_empty(params2.dust, &dust_sk, NetworkId::Undeployed),
+        DustState::init_empty(params2.ledger_parameters.dust, &dust_sk, NetworkId::Undeployed),
         NetworkId::Undeployed,
     );
     let unshielded_ticks2 = drain_unshielded(&indexer_http, &sender.bech32_address).await;
@@ -205,7 +205,7 @@ async fn sync_driver_observes_state_advance() {
     let (facade2, _) = fold_dust_events(facade2, &dust_sk, &dust_blobs2, block_ts2)
         .expect("fold dust events post-deploy");
     let ttl2 = block_ts2 + Duration::from_secs(3_600);
-    let fee_balancing2 = FeeBalancingConfig::new(facade2.dust, dust_sk.clone(), block_ts2, ttl2);
+    let fee_balancing2 = FeeBalancingConfig::new(facade2.dust, dust_sk.clone(), block_ts2, ttl2, params2.ledger_parameters.clone());
 
     eprintln!("[7/8] submitting increment call");
     let call_result = deployed

@@ -75,6 +75,9 @@ pub enum ContractRuntimeError {
     #[error("proof generation failed: {0}")]
     Proving(String),
 
+    #[error("ZK artifact integrity: {0}")]
+    ZkArtifactIntegrity(String),
+
     #[error("provider error ({provider}): {message}")]
     Provider {
         provider: &'static str,

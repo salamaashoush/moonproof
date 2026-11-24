@@ -19,7 +19,8 @@ use tokio::sync::RwLock;
 use crate::providers::disk_private_state::{open_or_share_database, PrivateStoragePassword};
 use crate::providers::storage_encryption::{parse_envelope, Cipher, Salt};
 
-const TABLE: TableDefinition<&[u8], &[u8]> = TableDefinition::new("moonproof:pending_tx");
+pub(crate) const TABLE: TableDefinition<&[u8], &[u8]> =
+    TableDefinition::new("moonproof:pending_tx");
 
 /// Configuration for [`DiskPendingTransactionsStorage::open`].
 pub struct DiskPendingTransactionsConfig {
@@ -98,27 +99,32 @@ impl DiskPendingTransactionsStorage {
 
 impl Inner {
     fn cipher_for_read_write(&self) -> Result<CachedCipher, WalletError> {
+        let current = |c: &CachedCipher| {
+            crate::providers::disk_private_state::salt_is_current(
+                &self.db,
+                &self.account_hash,
+                &c.salt,
+            )
+            .map_err(|e| WalletError::Serialization(format!("account salt: {e}")))
+        };
         if let Some(c) = self.cipher_cache.blocking_read().as_ref() {
-            return Ok(c.clone());
+            if current(c)? {
+                return Ok(c.clone());
+            }
         }
         let mut cache = self.cipher_cache.blocking_write();
         if let Some(c) = cache.as_ref() {
-            return Ok(c.clone());
+            if current(c)? {
+                return Ok(c.clone());
+            }
         }
         let pw = self
             .password
             .password()
             .map_err(|e| WalletError::Serialization(format!("password provider: {e}")))?;
-        let salt = crate::providers::disk_private_state::load_or_init_salt_for_account(
-            &self.db,
-            &self.account_hash,
-        )
-        .map_err(|e| WalletError::Serialization(format!("load_or_init_salt: {e}")))?;
-        let cipher = Cipher::derive_with_salt(
-            &pw,
-            &salt,
-            crate::providers::storage_encryption::PBKDF2_ITERATIONS_V2,
-        );
+        let (cipher, salt) =
+            crate::providers::disk_private_state::account_cipher(&self.db, &self.account_hash, &pw)
+                .map_err(|e| WalletError::Serialization(format!("account cipher: {e}")))?;
         let copy = CachedCipher {
             cipher: cipher.clone(),
             salt,

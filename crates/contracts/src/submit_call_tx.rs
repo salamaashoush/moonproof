@@ -256,7 +256,7 @@ mod tests {
         let bundle = ZSwapAndContractState {
             zswap_chain_state_bytes: Vec::new(),
             contract_state: state.clone(),
-            ledger_parameters_bytes: Vec::new(),
+            ledger_parameters_bytes: crate::test_helpers::initial_ledger_parameters_bytes(),
         };
         let (providers, _) = scripted_providers_with_real_prover(
             None,
@@ -289,7 +289,7 @@ mod tests {
         let bundle = ZSwapAndContractState {
             zswap_chain_state_bytes: Vec::new(),
             contract_state: state.clone(),
-            ledger_parameters_bytes: Vec::new(),
+            ledger_parameters_bytes: crate::test_helpers::initial_ledger_parameters_bytes(),
         };
         let (providers, _) = scripted_providers_with_real_prover(
             None,
@@ -321,7 +321,7 @@ mod tests {
         let bundle = ZSwapAndContractState {
             zswap_chain_state_bytes: Vec::new(),
             contract_state: state.clone(),
-            ledger_parameters_bytes: Vec::new(),
+            ledger_parameters_bytes: crate::test_helpers::initial_ledger_parameters_bytes(),
         };
         let (providers, _) = scripted_providers_with_real_prover(
             None,
@@ -364,7 +364,7 @@ mod tests {
         let bundle = ZSwapAndContractState {
             zswap_chain_state_bytes: Vec::new(),
             contract_state: state.clone(),
-            ledger_parameters_bytes: Vec::new(),
+            ledger_parameters_bytes: crate::test_helpers::initial_ledger_parameters_bytes(),
         };
         let (providers, _) = scripted_providers_with_real_prover(
             None,

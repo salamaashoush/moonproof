@@ -10,7 +10,7 @@
 //! cleaner diagnostic).
 
 use moonproof_ledger::coin_structure::contract::ContractAddress;
-use moonproof_ledger::ledger::structure::{ContractOperationVersion, SingleUpdate};
+use moonproof_ledger::ledger::structure::SingleUpdate;
 use rand::{CryptoRng, Rng};
 
 use crate::error::{ContractRuntimeError, ContractsError, Result};
@@ -84,7 +84,7 @@ where
             signing_key: &signing_key,
             updates: vec![SingleUpdate::VerifierKeyRemove(
                 entry,
-                ContractOperationVersion::V3,
+                moonproof_ledger::contract_operation_version(),
             )],
             current_time: options.current_time,
             network_id: options.network_id,

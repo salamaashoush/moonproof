@@ -51,9 +51,73 @@ pub struct ZSwapAndContractState {
     pub ledger_parameters_bytes: Vec<u8>,
 }
 
+pub use moonproof_indexer_client::events::{
+    ContractEvent, ContractEventFilter, ContractEventKind, ContractEventType, EventAddress,
+};
+
+/// A block's identity and the protocol version it was produced under.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BlockInfo {
+    pub hash: String,
+    pub height: u64,
+    pub protocol_version: u32,
+}
+
+/// One page of a [`PublicDataProvider::query_contract_events`] result.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct ContractEventsPage {
+    pub limit: Option<u32>,
+    pub offset: Option<u32>,
+}
+
+/// The error a provider returns for a capability it does not serve,
+/// as midnight-js does for providers predating it.
+fn unserved(what: &str) -> crate::error::ContractRuntimeError {
+    crate::error::ContractRuntimeError::Provider {
+        provider: "public_data",
+        message: format!("this PublicDataProvider does not serve {what}"),
+    }
+}
+
 /// Rust port of TS `PublicDataProvider`.
+///
+/// The block and contract-event methods default to an "unserved"
+/// error, so providers implemented over host callbacks keep compiling
+/// and report the gap instead of a wrong answer.
 #[async_trait]
 pub trait PublicDataProvider: Send + Sync + std::fmt::Debug {
+    /// The block at `at`, or the latest when `None`.
+    async fn query_block(&self, at: Option<ContractStateQueryAt>) -> Result<Option<BlockInfo>> {
+        let _ = at;
+        Err(unserved("queryBlock"))
+    }
+
+    /// The protocol version of the latest block.
+    async fn query_latest_protocol_version(&self) -> Result<u32> {
+        Err(unserved("queryLatestProtocolVersion"))
+    }
+
+    /// Contract events matching `filter`, oldest first.
+    async fn query_contract_events(
+        &self,
+        filter: &ContractEventFilter,
+        page: ContractEventsPage,
+    ) -> Result<Vec<ContractEvent>> {
+        let _ = (filter, page);
+        Err(unserved("contract events"))
+    }
+
+    /// Live contract events matching `filter`, resuming after event
+    /// `after_id` when given.
+    async fn contract_events_stream(
+        &self,
+        filter: &ContractEventFilter,
+        after_id: Option<u64>,
+    ) -> Result<PublicDataStream<ContractEvent>> {
+        let _ = (filter, after_id);
+        Err(unserved("contract event subscriptions"))
+    }
+
     // --- One-shot queries -------------------------------------------
 
     /// Retrieves the on-chain state of the contract at `address`. If
@@ -141,6 +205,26 @@ pub trait PublicDataProvider: Send + Sync + std::fmt::Debug {
 
 #[async_trait]
 impl<T: PublicDataProvider + ?Sized> PublicDataProvider for std::sync::Arc<T> {
+    async fn query_block(&self, at: Option<ContractStateQueryAt>) -> Result<Option<BlockInfo>> {
+        (**self).query_block(at).await
+    }
+    async fn query_latest_protocol_version(&self) -> Result<u32> {
+        (**self).query_latest_protocol_version().await
+    }
+    async fn query_contract_events(
+        &self,
+        filter: &ContractEventFilter,
+        page: ContractEventsPage,
+    ) -> Result<Vec<ContractEvent>> {
+        (**self).query_contract_events(filter, page).await
+    }
+    async fn contract_events_stream(
+        &self,
+        filter: &ContractEventFilter,
+        after_id: Option<u64>,
+    ) -> Result<PublicDataStream<ContractEvent>> {
+        (**self).contract_events_stream(filter, after_id).await
+    }
     async fn query_contract_state(
         &self,
         address: &ContractAddress,
@@ -204,6 +288,26 @@ impl<T: PublicDataProvider + ?Sized> PublicDataProvider for std::sync::Arc<T> {
 
 #[async_trait]
 impl<T: PublicDataProvider + ?Sized> PublicDataProvider for Box<T> {
+    async fn query_block(&self, at: Option<ContractStateQueryAt>) -> Result<Option<BlockInfo>> {
+        (**self).query_block(at).await
+    }
+    async fn query_latest_protocol_version(&self) -> Result<u32> {
+        (**self).query_latest_protocol_version().await
+    }
+    async fn query_contract_events(
+        &self,
+        filter: &ContractEventFilter,
+        page: ContractEventsPage,
+    ) -> Result<Vec<ContractEvent>> {
+        (**self).query_contract_events(filter, page).await
+    }
+    async fn contract_events_stream(
+        &self,
+        filter: &ContractEventFilter,
+        after_id: Option<u64>,
+    ) -> Result<PublicDataStream<ContractEvent>> {
+        (**self).contract_events_stream(filter, after_id).await
+    }
     async fn query_contract_state(
         &self,
         address: &ContractAddress,

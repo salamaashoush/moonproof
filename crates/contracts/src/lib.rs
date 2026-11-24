@@ -9,12 +9,14 @@
 
 pub mod call;
 pub mod contract;
+pub mod cross_contract;
 pub mod deploy;
 pub mod error;
 pub mod chain_state;
 pub mod fee_balancing;
 pub mod get_unshielded_balances;
 pub mod incremental_deploy;
+pub mod key_location;
 pub mod maintenance;
 pub mod providers;
 pub mod state_fold;
@@ -53,7 +55,8 @@ pub use fee_balancing::{apply_fee_balancing, FeeBalancingConfig};
 pub use tx_phase::{FinalizedTx, ProvenTx, UnprovenTx};
 
 pub use providers::{
-    ContractProviders, ErasedProviders, FacadeWalletProvider, FileSystemZkConfigProvider,
+    ContractModule, ContractModuleProvider, ContractModuleRegistry, ContractProviders,
+    ErasedProviders, FacadeWalletProvider, FileSystemZkConfigProvider, HasContractModules,
     HasLogger, HasMidnight, HasPrivateState, HasProof, HasPublicData, HasWallet, HasZkConfig,
     InMemoryPrivateStateProvider, InProcessProofProvider, IndexerPublicDataProvider,
     LoggerProvider, MidnightProvider, NodeClientMidnightProvider,
@@ -114,8 +117,8 @@ pub use unproven_deploy_tx::{
 pub use sync::{spawn as spawn_sync, Watcher};
 
 pub use utils::ledger_utils::{
-    build_contract_call_prototype, build_contract_deploy, one_intent_at_segment_one, ttl_one_hour,
-    ContractCallPrototypeInputs,
+    build_contract_call_prototype, build_contract_call_prototypes, build_contract_deploy,
+    one_intent_at_segment_one, ttl_one_hour, ContractCallParts, ContractCallPrototypeInputs,
 };
 pub use utils::zswap_utils::{
     create_encryption_public_key_resolver, create_zswap_output,
@@ -124,4 +127,8 @@ pub use utils::zswap_utils::{
     DEFAULT_SEGMENT_NUMBER, SHIELDED_BURN_COIN_PUBLIC_KEY,
 };
 
-pub use chain_state::{query_full, query_public, query_with_private_state};
+pub use chain_state::{
+    query_full, query_public, query_public_at, query_with_private_state,
+    query_with_private_state_at,
+};
+pub use cross_contract::{CalleeResolver, ChainCallees, ResolvedCallee};

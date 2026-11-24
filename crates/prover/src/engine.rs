@@ -287,42 +287,48 @@ impl ProverEngine {
         &self,
         body: &[u8],
     ) -> Result<Vec<Option<String>>, ProverError> {
-        use crate::WrappedIr;
-
-        let parsed =
-            tagged_deserialize::<(crate::versioned::ProofPreimageVersioned, Option<WrappedIr>)>(body);
-        let (ppi_versioned, wrapped_ir) = match parsed {
-            Ok(v) => v,
-            Err(e) => {
-                return Err(ProverError::Proving(format!(
-                    "parse tagged check payload: {e}"
-                )))
-            }
-        };
-
-        let preimage = ppi_versioned.inner().clone();
-        let ir = if let Some(WrappedIr(ir_bytes)) = wrapped_ir {
-            crate::versioned_ir::parse_zkir_tagged(&ir_bytes)?
-        } else {
-            let builtin = BuiltinResolver::new()
-                .map_err(|e| ProverError::Proving(format!("init builtin resolver: {e}")))?;
-            let material = builtin
-                .resolve_key(preimage.key_location.clone())
-                .await
-                .map_err(|e| ProverError::Proving(format!("resolve key for check: {e}")))?
-                .ok_or_else(|| {
-                    ProverError::Proving(format!(
-                        "no IR / key material for key_location '{}'",
-                        preimage.key_location.0
-                    ))
-                })?;
-            crate::versioned_ir::parse_zkir_tagged(&material.ir_source)?
-        };
-        let inputs = Self::check_preimage(&ir, &preimage)?;
-        Ok(inputs
+        Ok(self
+            .check_payload(body)
+            .await?
             .into_iter()
             .map(|opt| opt.map(|n| n.to_string()))
             .collect())
+    }
+
+    /// A `POST /check` request body, checked: the tagged
+    /// `(ProofPreimageVersioned, Option<WrappedIr>)` pair, with the IR
+    /// of a built-in circuit (`midnight/...`) resolved when the caller
+    /// sends none, as the official proof server does.
+    pub async fn check_payload(&self, body: &[u8]) -> Result<Vec<Option<usize>>, ProverError> {
+        use crate::WrappedIr;
+
+        let (ppi_versioned, wrapped_ir) = tagged_deserialize::<(
+            crate::versioned::ProofPreimageVersioned,
+            Option<WrappedIr>,
+        )>(body)
+        .map_err(|e| ProverError::Deserialization(format!("check payload: {e}")))?;
+        let preimage = ppi_versioned.inner();
+        let ir = match wrapped_ir {
+            Some(WrappedIr(ir_bytes)) => crate::versioned_ir::parse_zkir_tagged(&ir_bytes)?,
+            None => Self::builtin_ir(preimage).await?,
+        };
+        Self::check_preimage(&ir, preimage)
+    }
+
+    async fn builtin_ir(preimage: &ProofPreimage) -> Result<VersionedIr, ProverError> {
+        let builtin = BuiltinResolver::new()
+            .map_err(|e| ProverError::Proving(format!("init builtin resolver: {e}")))?;
+        let material = builtin
+            .resolve_key(preimage.key_location.clone())
+            .await
+            .map_err(|e| ProverError::Proving(format!("resolve key for check: {e}")))?
+            .ok_or_else(|| {
+                ProverError::Proving(format!(
+                    "no IR / key material for key_location '{}'",
+                    preimage.key_location.0
+                ))
+            })?;
+        crate::versioned_ir::parse_zkir_tagged(&material.ir_source)
     }
 
     /// Like [`Self::prove_serialized_preimage`] but accepts an
@@ -376,19 +382,7 @@ impl ProverEngine {
         let ir = if let Some(km) = &key_material {
             crate::versioned_ir::parse_zkir_tagged(&km.ir_source)?
         } else {
-            let builtin = BuiltinResolver::new()
-                .map_err(|e| ProverError::Proving(format!("init builtin resolver: {e}")))?;
-            let material = builtin
-                .resolve_key(preimage.key_location.clone())
-                .await
-                .map_err(|e| ProverError::Proving(format!("resolve key for check: {e}")))?
-                .ok_or_else(|| {
-                    ProverError::Proving(format!(
-                        "no IR / key material for key_location '{}'",
-                        preimage.key_location.0
-                    ))
-                })?;
-            crate::versioned_ir::parse_zkir_tagged(&material.ir_source)?
+            Self::builtin_ir(&preimage).await?
         };
         let inputs = Self::check_preimage(&ir, &preimage)?;
         Ok(inputs.into_iter().map(|opt| opt.map(|n| n.to_string())).collect())

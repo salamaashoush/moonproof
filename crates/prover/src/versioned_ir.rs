@@ -24,12 +24,12 @@
 
 use std::io::Cursor;
 
-#[cfg(feature = "ledger9")]
+#[cfg(not(feature = "ledger8"))]
 use moonproof_ledger::serialize::tagged_deserialize;
 use moonproof_ledger::transient_crypto::curve::Fr;
 use moonproof_ledger::transient_crypto::proofs::{Proof, ProofPreimage, Resolver};
 use moonproof_ledger::zkir::IrSource as IrSourceV2;
-#[cfg(feature = "ledger9")]
+#[cfg(not(feature = "ledger8"))]
 use moonproof_ledger::zkir_v3::IrSource as IrSourceV3;
 use rand::rngs::OsRng;
 
@@ -40,7 +40,7 @@ use crate::error::ProverError;
 #[derive(Debug, Clone)]
 pub enum VersionedIr {
     V2(IrSourceV2),
-    #[cfg(feature = "ledger9")]
+    #[cfg(not(feature = "ledger8"))]
     V3(IrSourceV3),
 }
 
@@ -50,7 +50,7 @@ impl VersionedIr {
     pub fn major(&self) -> u8 {
         match self {
             VersionedIr::V2(_) => 2,
-            #[cfg(feature = "ledger9")]
+            #[cfg(not(feature = "ledger8"))]
             VersionedIr::V3(_) => 3,
         }
     }
@@ -63,7 +63,7 @@ impl VersionedIr {
             VersionedIr::V2(ir) => ir.model().k(),
             // `IrSource::k` became a `Zkir` trait method in zkir-v3
             // 3.0.0; `Model::k` stays inherent, and is the same number.
-            #[cfg(feature = "ledger9")]
+            #[cfg(not(feature = "ledger8"))]
             VersionedIr::V3(ir) => ir.model().k(),
         }
     }
@@ -73,7 +73,7 @@ impl VersionedIr {
     pub fn rows(&self) -> usize {
         match self {
             VersionedIr::V2(ir) => ir.model().rows(),
-            #[cfg(feature = "ledger9")]
+            #[cfg(not(feature = "ledger8"))]
             VersionedIr::V3(ir) => ir.model().rows(),
         }
     }
@@ -84,7 +84,7 @@ impl VersionedIr {
             VersionedIr::V2(ir) => preimage
                 .check(ir)
                 .map_err(|e| ProverError::InvalidWitness(format!("v2: {e}"))),
-            #[cfg(feature = "ledger9")]
+            #[cfg(not(feature = "ledger8"))]
             VersionedIr::V3(ir) => preimage
                 .check(ir)
                 .map_err(|e| ProverError::InvalidWitness(format!("v3: {e}"))),
@@ -99,7 +99,7 @@ pub fn parse_zkir_json(json: &str) -> Result<VersionedIr, ProverError> {
     if let Ok(ir) = IrSourceV2::load(Cursor::new(json.as_bytes())) {
         return Ok(VersionedIr::V2(ir));
     }
-    #[cfg(feature = "ledger9")]
+    #[cfg(not(feature = "ledger8"))]
     if let Ok(ir) = IrSourceV3::load(Cursor::new(json.as_bytes())) {
         return Ok(VersionedIr::V3(ir));
     }
@@ -114,7 +114,7 @@ pub fn parse_zkir_tagged(bytes: &[u8]) -> Result<VersionedIr, ProverError> {
     if let Ok(ir) = IrSourceV2::load_from_tagged(Cursor::new(bytes)) {
         return Ok(VersionedIr::V2(ir));
     }
-    #[cfg(feature = "ledger9")]
+    #[cfg(not(feature = "ledger8"))]
     if let Ok(ir) = tagged_deserialize::<IrSourceV3>(bytes) {
         return Ok(VersionedIr::V3(ir));
     }
@@ -158,7 +158,7 @@ pub async fn prove(
         // itself uses (`ledger/src/test_utilities.rs`'s
         // `CombinedProofProvider` routes `ir-source[v2]` through exactly
         // this type), so mirror it.
-        #[cfg(feature = "ledger9")]
+        #[cfg(not(feature = "ledger8"))]
         {
             use moonproof_ledger::transient_crypto::proofs::ProvingProvider as _;
             let local = moonproof_ledger::zkir::LocalProvingProvider {
@@ -178,13 +178,13 @@ pub async fn prove(
         }
         // Ledger 8 has a single transient-crypto, so the preimage and
         // the v2 key material already agree.
-        #[cfg(not(feature = "ledger9"))]
+        #[cfg(feature = "ledger8")]
         return preimage
             .prove::<IrSourceV2>(OsRng, params, resolver)
             .await
             .map_err(|e| ProverError::Proving(format!("v2: {e}")));
     }
-    #[cfg(feature = "ledger9")]
+    #[cfg(not(feature = "ledger8"))]
     if tagged_deserialize::<IrSourceV3>(version_probe_bytes).is_ok() {
         return preimage
             .prove::<IrSourceV3>(OsRng, params, resolver)
@@ -202,8 +202,8 @@ fn unrecognized_zkir(what: &str) -> String {
     } else {
         format!(
             "unrecognized ZKIR {what}: this build proves v2 only \
-             (ZKIR v3 needs the ledger-9 proof stack; rebuild with \
-             --features ledger9)"
+             (ZKIR v3 needs the ledger-9 proof stack; rebuild without \
+             the `ledger8` feature)"
         )
     }
 }

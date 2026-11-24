@@ -17,7 +17,8 @@ use moonproof_indexer_client::{
     subscribe_blocks, subscribe_contract_actions, subscribe_dust_generations,
     subscribe_dust_ledger_events, subscribe_dust_nullifier_transactions,
     subscribe_shielded_nullifier_transactions, subscribe_zswap_ledger_events, BlockOffset,
-    HttpIndexerClient, PublicDataProvider, SubscriptionError,
+    HttpIndexerClient, PublicDataProvider, SubscriptionError, TransactionKind, TransactionOffset,
+    TransactionResultStatus,
 };
 use moonproof_test_fixtures::require_local_dev;
 use std::time::Duration as StdDuration;
@@ -46,6 +47,54 @@ async fn latest_block_is_fetchable() {
             block.height
         );
     }
+}
+
+#[tokio::test]
+#[ignore = "requires local midnight network (see moonproof dev start)"]
+async fn a_regular_transaction_reports_its_result_by_identifier() {
+    let Some(eps) = require_local_dev().await else {
+        return;
+    };
+
+    // `BlockQuery` carries no transactions, so the genesis block's regular
+    // transaction is found with a direct query.
+    let genesis: serde_json::Value = reqwest::Client::new()
+        .post(eps.indexer_graphql_url())
+        .json(&serde_json::json!({
+            "query": "{ block(offset: {height: 0}) { transactions { \
+                      ... on RegularTransaction { identifiers } } } }"
+        }))
+        .send()
+        .await
+        .expect("indexer answers")
+        .json()
+        .await
+        .expect("indexer answers with JSON");
+    let identifier = genesis["data"]["block"]["transactions"]
+        .as_array()
+        .expect("genesis block lists its transactions")
+        .iter()
+        .find_map(|tx| tx["identifiers"][0].as_str())
+        .expect("genesis holds a regular transaction")
+        .to_owned();
+
+    let client = HttpIndexerClient::new(&eps.indexer_url).expect("indexer url parses");
+    let txs = client
+        .transactions(TransactionOffset::Identifier(identifier.clone()))
+        .await
+        .expect("transactions query succeeds against the live schema");
+    let regular = txs
+        .iter()
+        .filter(|tx| tx.kind == TransactionKind::Regular)
+        .find_map(|tx| tx.regular.as_ref())
+        .expect("the identifier names a regular transaction");
+    assert!(regular.identifiers.contains(&identifier));
+    assert_eq!(
+        regular.transaction_result.status,
+        TransactionResultStatus::Success,
+        "genesis applied whole"
+    );
+    assert_eq!(regular.transaction_result.segments, Vec::new());
 }
 
 #[tokio::test]
@@ -332,5 +381,51 @@ async fn shielded_nullifier_transactions_subscription_handshake_succeeds() {
             assert!(!m.nullifier.is_empty());
         }
         Ok(Some(Err(e))) => panic!("shieldedNullifierTransactions subscription error: {e}"),
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires local midnight network (see moonproof dev start)"]
+async fn a_chain_born_on_ledger_9_has_no_dust_boundary_to_skip() {
+    let Some(eps) = require_local_dev().await else {
+        return;
+    };
+    let first =
+        moonproof_indexer_client::subscription::first_dust_event_from(&eps.indexer_url, None)
+            .await
+            .expect("the genesis dust events");
+    assert!(first.protocol_version >= 2_000_000, "{first:?}");
+    let start = moonproof_indexer_client::subscription::find_dust_timeline_start(
+        &eps.indexer_url,
+        2_000_000,
+    )
+    .await
+    .expect("probe the dust timeline");
+    assert_eq!(start, None);
+}
+
+/// The indexer answers the client's keepalive pings, so a subscription
+/// with nothing to deliver stays open past two keepalive intervals.
+#[tokio::test]
+#[ignore = "requires local midnight network (see moonproof dev start); waits 35s"]
+async fn an_idle_subscription_survives_keepalive() {
+    let Some(eps) = require_local_dev().await else {
+        return;
+    };
+    let tip = moonproof_indexer_client::subscription::first_dust_event_from(&eps.indexer_url, None)
+        .await
+        .expect("the genesis dust events")
+        .max_id;
+    let mut stream = moonproof_indexer_client::subscription::subscribe_dust_ledger_events(
+        &eps.indexer_url,
+        Some(tip + 1_000_000),
+    )
+    .await
+    .expect("open an idle subscription");
+    let next = tokio::time::timeout(StdDuration::from_secs(35), stream.next()).await;
+    match next {
+        Err(_) => {}
+        Ok(Some(Ok(_))) => {}
+        Ok(other) => panic!("idle subscription ended: {other:?}"),
     }
 }

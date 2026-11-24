@@ -20,8 +20,9 @@
 use std::collections::HashMap;
 
 use moonproof_ledger::base_crypto::time::Timestamp;
-use moonproof_ledger::ledger::structure::Transaction;
+use moonproof_ledger::ledger::structure::{LedgerParameters, Transaction};
 use moonproof_ledger::onchain_runtime::state::ContractState;
+use moonproof_ledger::serialize::tagged_deserialize;
 use moonproof_ledger::storage::db::InMemoryDB;
 use rand::{CryptoRng, Rng};
 
@@ -29,18 +30,21 @@ use crate::error::{ContractRuntimeError, ContractsError, Result};
 use moonproof_runtime::executable::CircuitCallContext;
 use moonproof_runtime_ir::RuntimeValue;
 use crate::fee_balancing::{apply_fee_balancing, FeeBalancingConfig};
-use crate::chain_state::{query_public, query_with_private_state};
+use crate::chain_state::{query_public_at, query_with_private_state_at};
+use crate::cross_contract::{CalleeResolver, ChainCallees};
 use moonproof_runtime::ir::witnesses::Witnesses;
 use moonproof_runtime::ir_executable::IrExecutable;
 use crate::providers::{
-    HasPrivateState, HasPublicData, HasWallet, PrivateStateProvider, WalletProvider,
+    HasContractModules, HasPrivateState, HasPublicData, HasWallet, PrivateStateProvider,
+    PublicDataProvider, WalletProvider,
 };
 use crate::tx_model::{UnsubmittedCallTxData, UnsubmittedTxData};
 use crate::types::{
-    CallResult, CallResultPrivate, CallResultPublic, CircuitId, CoinPublicKey, EncPublicKey,
-    PrivateStateId,
+    BlockHash, CallEvent, CallResult, CallResultPrivate, CallResultPublic, CircuitId,
+    CoinPublicKey, ContractStateQueryAt, EncPublicKey, PrivateStateId,
 };
-use crate::utils::ledger_utils::{build_contract_call_prototype, ContractCallPrototypeInputs};
+use crate::utils::ledger_utils::{build_contract_call_prototypes, ContractCallParts};
+use moonproof_runtime::CalleeCall;
 use crate::utils::zswap_utils::{
     create_encryption_public_key_resolver, zswap_state_to_new_coins, zswap_state_to_offer,
 };
@@ -137,16 +141,23 @@ pub struct InitialStates {
     /// Private state to run the circuit against. Use [`RuntimeValue::Null`]
     /// for stateless contracts.
     pub initial_private_state: RuntimeValue,
-    /// Tagged-serialized zswap chain state + ledger parameters —
-    /// passed through to future port slices that need them (e.g. the
-    /// full `zswap_state_to_offer` translator). For the counter-
-    /// style no-zswap-coin circuits, these aren't consulted.
+    /// Tagged-serialized zswap chain state, passed through to the
+    /// `zswap_state_to_offer` translator. For the counter-style
+    /// no-zswap-coin circuits it isn't consulted.
     pub zswap_chain_state_bytes: Vec<u8>,
+    /// Tagged-serialized ledger parameters of the block the call is
+    /// built against. Required: the circuit runs and its transcript is
+    /// priced against them.
     pub ledger_parameters_bytes: Vec<u8>,
 }
 
 /// Build an unproven call tx from already-fetched initial states.
 /// Port of TS `createUnprovenCallTxFromInitialStates`.
+///
+/// `callees` binds the contracts the circuit calls (TS `crossContract`).
+/// With it the transaction carries one call per call in the tree, each
+/// callee claimed by its caller; without it a circuit that calls another
+/// contract fails.
 ///
 /// # Errors
 ///
@@ -162,6 +173,7 @@ pub async fn create_unproven_call_tx_from_initial_states<W, R>(
     options: BuildCallOptions,
     coin_public_key: CoinPublicKey,
     encryption_public_key: EncPublicKey,
+    callees: Option<&dyn CalleeResolver>,
 ) -> Result<UnsubmittedCallTxData>
 where
     W: Witnesses + 'static,
@@ -184,53 +196,95 @@ where
         });
     }
 
+    let ledger_parameters: LedgerParameters =
+        tagged_deserialize(&mut initial.ledger_parameters_bytes.as_slice()).map_err(|source| {
+            ContractRuntimeError::Deserialize {
+                context: "ledger parameters of the block the call is built against",
+                source,
+            }
+        })?;
+
     // Clone the initial contract state before handing it to the
     // circuit — we need it later to populate the
     // `ContractCallPrototype::op` field.
     let initial_contract_state = initial.contract_state.clone();
 
-    // (1) Run the circuit — this drives the real onchain-runtime VM.
+    // (1) Run the circuit — this drives the real onchain-runtime VM —
+    // and every call it makes.
     let ctx = CircuitCallContext {
         contract_address: options.contract_address,
         contract_state: initial.contract_state,
         private_state: initial.initial_private_state,
-        ledger_parameters: moonproof_ledger::ledger::structure::INITIAL_PARAMETERS.clone(),
+        ledger_parameters: ledger_parameters.clone(),
         coin_public_key,
         tblock: options.current_time,
     };
-    let exec = executable
-        .execute_circuit(options.circuit_id.as_str(), ctx, options.args)
-        .await?;
+    let (exec, callee_calls, callee_chain_states) = match callees {
+        None => (
+            executable
+                .execute_circuit(options.circuit_id.as_str(), ctx, options.args)
+                .await?,
+            Vec::new(),
+            HashMap::new(),
+        ),
+        Some(resolver) => {
+            let (tree, chain_states) = crate::cross_contract::execute_call_tree(
+                rng,
+                executable,
+                options.circuit_id.as_str(),
+                ctx,
+                options.args,
+                resolver,
+            )
+            .await?;
+            (tree.root, tree.callees, chain_states)
+        }
+    };
 
-    // (2) Build the ContractCallPrototype. Clone the fields we'll
-    // also need in the returned CallResult below — the prototype
-    // consumes `input`, `output`, and `private_transcript_outputs`
-    // by value.
+    // (2) Build one ContractCallPrototype per call, callees first in
+    // the order they returned and the root last, as midnight-js 5
+    // orders them. A callee reuses the randomness its caller committed
+    // to it with; the root, no one's callee, samples its own.
     let input_for_result = exec.input.clone();
     let output_for_result = exec.output.clone();
     let priv_outputs_for_result = exec.private_transcript_outputs.clone();
     let public_transcript_for_result = exec.public_transcript.clone();
-    // `build_contract_call_prototype` partitions the gather-mode
-    // transcript into guaranteed + fallible halves internally via
-    // [`partition_transcripts`] — counter-style circuits with no
-    // `Op::Ckpt` land entirely in the guaranteed half.
-    let inputs = ContractCallPrototypeInputs {
+    let mut calls: Vec<ContractCallParts> = callee_calls
+        .iter()
+        .map(|call| ContractCallParts {
+            contract_address: call.contract_address,
+            circuit_id: CircuitId::new(call.circuit_id.clone()),
+            initial_contract_state: call.initial_contract_state.clone(),
+            caller: Some(call.caller),
+            input: call.input.clone(),
+            output: call.output.clone(),
+            public_transcript_ops: call.public_transcript.clone(),
+            private_transcript_outputs: call.private_transcript_outputs.clone(),
+            communication_commitment_rand: call.communication_commitment_rand,
+            popeq_read_results: call.popeq_read_results.clone(),
+        })
+        .collect();
+    calls.push(ContractCallParts {
         contract_address: options.contract_address,
         circuit_id: options.circuit_id.clone(),
         initial_contract_state,
+        caller: None,
         input: exec.input,
         output: exec.output,
         public_transcript_ops: exec.public_transcript,
         private_transcript_outputs: exec.private_transcript_outputs,
         communication_commitment_rand: rng.r#gen(),
         popeq_read_results: exec.popeq_read_results,
-    };
-    let prototype = build_contract_call_prototype(inputs)?;
+    });
+    // `Intent::add_call` places each call before the first call it
+    // claims, so adding callees first leaves every caller ahead of its
+    // callees, the order the ledger's sequencing check demands.
+    let prototypes = build_contract_call_prototypes(calls, &ledger_parameters)?;
 
     // (3) Build the Intent via the ledger helper.
     let intents = crate::utils::ledger_utils::one_intent_at_segment_one(
         rng,
-        vec![prototype],
+        prototypes,
         Vec::new(),
         Vec::new(),
         options.current_time,
@@ -289,12 +343,49 @@ where
             zswap_chain_state: st,
         }
     });
-    let offer = zswap_state_to_offer(
+    let mut offer = zswap_state_to_offer(
         rng,
         &exec.next_zswap_local_state,
         &resolver,
         contract_input_ctx,
     )?;
+    // A callee's coins reach the offer too: a coin sent to a contract is
+    // credited only if that contract claims it in the same transaction,
+    // and a contract-owned input is bound to the contract that spent it.
+    for call in latest_call_per_callee(&callee_calls) {
+        let state = &call.zswap_local_state;
+        if state.outputs.is_empty() && state.inputs.is_empty() {
+            continue;
+        }
+        let chain_state: Option<moonproof_ledger::zswap::ledger::State<InMemoryDB>> =
+            match callee_chain_states.get(&call.contract_address) {
+                Some(bytes) if !state.inputs.is_empty() && !bytes.is_empty() => Some(
+                    moonproof_ledger::serialize::tagged_deserialize(&mut bytes.as_slice())
+                        .map_err(|e| ContractRuntimeError::Deserialize {
+                            context: "unproven_call_tx::tagged_deserialize(callee ZswapChainState)",
+                            source: e,
+                        })?,
+                ),
+                _ => None,
+            };
+        let input_ctx =
+            chain_state
+                .as_ref()
+                .map(|st| crate::utils::zswap_utils::ContractInputContext {
+                    contract_address: call.contract_address,
+                    zswap_chain_state: st,
+                });
+        let callee_offer = zswap_state_to_offer(rng, state, &resolver, input_ctx)?;
+        offer = match (offer, callee_offer) {
+            (Some(a), Some(b)) => {
+                Some(a.merge(&b).map_err(|e| ContractRuntimeError::Provider {
+                    provider: "unproven_call_tx",
+                    message: format!("merging a callee's coins into the transaction: {e:?}"),
+                })?)
+            }
+            (a, b) => a.or(b),
+        };
+    }
 
     // Wrap the intents (and contract-emitted offer, if any) into a
     // Transaction. The result is intentionally **unbalanced** when
@@ -335,7 +426,13 @@ where
     // The wallet uses this list to start watching for the produced
     // coins on the next sync — the indexer's
     // `shieldedTransactions` stream surfaces them once the tx lands.
-    let new_coins = zswap_state_to_new_coins(&coin_public_key, &exec.next_zswap_local_state);
+    let mut new_coins = zswap_state_to_new_coins(&coin_public_key, &exec.next_zswap_local_state);
+    for call in latest_call_per_callee(&callee_calls) {
+        new_coins.extend(zswap_state_to_new_coins(
+            &coin_public_key,
+            &call.zswap_local_state,
+        ));
+    }
 
     Ok(UnsubmittedCallTxData {
         result: CallResult {
@@ -343,6 +440,14 @@ where
                 next_contract_state: exec.next_contract_state,
                 public_transcript: public_transcript_for_result,
                 partitioned_transcript: (None, None),
+                events: exec
+                    .emitted_events
+                    .into_iter()
+                    .map(|event| CallEvent {
+                        contract_address: event.contract_address,
+                        event,
+                    })
+                    .collect(),
             },
             private: CallResultPrivate {
                 input: input_for_result,
@@ -352,12 +457,26 @@ where
                 next_private_state: exec.next_private_state,
                 next_zswap_local_state: exec.next_zswap_local_state,
             },
+            callees: callee_calls,
         },
         tx: UnsubmittedTxData {
             unproven_tx,
             new_coins,
         },
     })
+}
+
+/// Each callee's last call: its zswap state accumulates across every
+/// call to the same address, so the last one holds them all.
+fn latest_call_per_callee(calls: &[CalleeCall]) -> Vec<&CalleeCall> {
+    let mut seen = std::collections::HashSet::new();
+    let mut latest: Vec<&CalleeCall> = calls
+        .iter()
+        .rev()
+        .filter(|call| seen.insert(call.contract_address))
+        .collect();
+    latest.reverse();
+    latest
 }
 
 /// High-level entry — fetches the current on-chain states via the
@@ -383,7 +502,7 @@ pub async fn create_unproven_call_tx<W, R, C>(
 where
     W: Witnesses + 'static,
     R: Rng + CryptoRng,
-    C: HasWallet + HasPrivateState + HasPublicData + ?Sized,
+    C: HasWallet + HasPrivateState + HasPublicData + HasContractModules + ?Sized,
 {
     let coin_pk = providers.wallet().coin_public_key();
     let enc_pk = providers.wallet().encryption_public_key();
@@ -395,14 +514,34 @@ where
         .set_contract_address(&options.contract_address)
         .await?;
 
+    // With callees to resolve, every state in the tree is read at one
+    // block: the latest when the call is built (midnight-js 5 pins the
+    // same way).
+    let pinned = match providers.contract_modules() {
+        None => None,
+        Some(_) => {
+            let block = providers
+                .public_data()
+                .query_block(None)
+                .await?
+                .ok_or_else(|| {
+                    ContractRuntimeError::NotFound(
+                        "the indexer reports no block to read the call tree at".to_owned(),
+                    )
+                })?;
+            Some(ContractStateQueryAt::BlockHash(BlockHash::new(block.hash)))
+        }
+    };
+
     // Fetch current states. Two paths: with or without private state.
     let fetched_initial: InitialStates = if let Some(psi) = &options.private_state_id {
         // Public + private path.
-        let states = query_with_private_state(
+        let states = query_with_private_state_at(
             providers.public_data(),
             providers.private_state(),
             &options.contract_address,
             psi,
+            pinned.clone(),
         )
         .await?;
         // The provider stores opaque bytes; deserialization back
@@ -430,8 +569,12 @@ where
         }
     } else {
         // Public-only path.
-        let pub_states =
-            query_public(providers.public_data(), &options.contract_address).await?;
+        let pub_states = query_public_at(
+            providers.public_data(),
+            &options.contract_address,
+            pinned.clone(),
+        )
+        .await?;
         // Stateless contracts pass `RuntimeValue::Null`; stateful
         // contracts without a `private_state_id` must still
         // supply an explicit `initial_private_state`. Anything
@@ -457,6 +600,14 @@ where
         ..options
     };
 
+    let callees = match (providers.contract_modules(), pinned) {
+        (Some(modules), Some(at)) => Some(ChainCallees {
+            modules,
+            public_data: providers.public_data(),
+            at,
+        }),
+        _ => None,
+    };
     create_unproven_call_tx_from_initial_states(
         rng,
         executable,
@@ -464,6 +615,7 @@ where
         inner_options,
         coin_pk,
         enc_pk,
+        callees.as_ref().map(|c| c as &dyn CalleeResolver),
     )
     .await
 }
@@ -504,6 +656,41 @@ mod tests {
         ))
     }
 
+    /// A call built without its block's ledger parameters is refused
+    /// rather than priced against the initial ones, which the node
+    /// rejects for running out of gas once fee prices have moved.
+    #[tokio::test]
+    async fn missing_ledger_parameters_are_refused() {
+        let (executable, state) = counter_executable_and_state().await;
+        let initial = InitialStates {
+            contract_state: state,
+            initial_private_state: RuntimeValue::Null,
+            zswap_chain_state_bytes: Vec::new(),
+            ledger_parameters_bytes: Vec::new(),
+        };
+        let options = BuildCallOptions {
+            contract_address: dummy_address(),
+            circuit_id: CircuitId::new("increment"),
+            network_id: "local-test".to_owned(),
+            ..BuildCallOptions::default()
+        };
+        let err = create_unproven_call_tx_from_initial_states(
+            &mut StdRng::seed_from_u64(7),
+            &executable,
+            initial,
+            options,
+            CoinPublicKey([0u8; 32]),
+            EncPublicKey([0u8; 32]),
+            None,
+        )
+        .await
+        .unwrap_err();
+        assert!(
+            matches!(err, ContractRuntimeError::Deserialize { .. }),
+            "{err}"
+        );
+    }
+
     /// ports: unproven-call-tx.test.ts::createUnprovenCallTxFromInitialStates::should create unproven call tx from initial states without private state
     #[tokio::test]
     async fn build_unproven_call_tx_for_counter_increment() {
@@ -512,7 +699,7 @@ mod tests {
             contract_state: state,
             initial_private_state: RuntimeValue::Null,
             zswap_chain_state_bytes: Vec::new(),
-            ledger_parameters_bytes: Vec::new(),
+            ledger_parameters_bytes: crate::test_helpers::initial_ledger_parameters_bytes(),
         };
         let options = BuildCallOptions {
             contract_address: dummy_address(),
@@ -528,6 +715,7 @@ mod tests {
             options,
             CoinPublicKey([0u8; 32]),
             EncPublicKey([0u8; 32]),
+            None,
         )
         .await
         .expect("call tx build should succeed");
@@ -552,7 +740,7 @@ mod tests {
             contract_state: state,
             initial_private_state: RuntimeValue::Null,
             zswap_chain_state_bytes: Vec::new(),
-            ledger_parameters_bytes: Vec::new(),
+            ledger_parameters_bytes: crate::test_helpers::initial_ledger_parameters_bytes(),
         };
         let options = BuildCallOptions {
             contract_address: dummy_address(),
@@ -568,6 +756,7 @@ mod tests {
             options,
             CoinPublicKey([0u8; 32]),
             EncPublicKey([0u8; 32]),
+            None,
         )
         .await
         .unwrap_err();
@@ -582,7 +771,7 @@ mod tests {
             contract_state: state,
             initial_private_state: RuntimeValue::Null,
             zswap_chain_state_bytes: Vec::new(),
-            ledger_parameters_bytes: Vec::new(),
+            ledger_parameters_bytes: crate::test_helpers::initial_ledger_parameters_bytes(),
         };
         let options = BuildCallOptions {
             contract_address: dummy_address(),
@@ -598,6 +787,7 @@ mod tests {
             options,
             CoinPublicKey([0u8; 32]),
             EncPublicKey([0u8; 32]),
+            None,
         )
         .await
         .unwrap();

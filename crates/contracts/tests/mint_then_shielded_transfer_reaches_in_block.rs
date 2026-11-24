@@ -147,7 +147,7 @@ async fn mint_then_genesis_wallet_observes_shielded_coin() {
     let facade = FacadeState::new(
         ShieldedState::init_empty(&zswap_keys, NetworkId::Undeployed),
         UnshieldedState::empty(),
-        DustState::init_empty(params.dust, &dust_sk, NetworkId::Undeployed),
+        DustState::init_empty(params.ledger_parameters.dust, &dust_sk, NetworkId::Undeployed),
         NetworkId::Undeployed,
     );
     let unshielded_ticks = drain_unshielded(&indexer_http, &sender.bech32_address).await;
@@ -223,7 +223,7 @@ async fn mint_then_genesis_wallet_observes_shielded_coin() {
     );
 
     let ttl = block_ts + Duration::from_secs(3_600);
-    let fee_balancing = FeeBalancingConfig::new(facade.dust, dust_sk.clone(), block_ts, ttl);
+    let fee_balancing = FeeBalancingConfig::new(facade.dust, dust_sk.clone(), block_ts, ttl, params.ledger_parameters.clone());
 
     let seed: u64 = rand::thread_rng().r#gen();
     eprintln!("[4/9] submitting mint deploy tx — rng seed={seed:#x}");
@@ -260,7 +260,7 @@ async fn mint_then_genesis_wallet_observes_shielded_coin() {
     let facade2 = FacadeState::new(
         ShieldedState::init_empty(&zswap_keys, NetworkId::Undeployed),
         UnshieldedState::empty(),
-        DustState::init_empty(params2.dust, &dust_sk, NetworkId::Undeployed),
+        DustState::init_empty(params2.ledger_parameters.dust, &dust_sk, NetworkId::Undeployed),
         NetworkId::Undeployed,
     );
     let unshielded_ticks2 = drain_unshielded(&indexer_http, &sender.bech32_address).await;
@@ -270,7 +270,7 @@ async fn mint_then_genesis_wallet_observes_shielded_coin() {
     let (facade2, _) =
         fold_dust_events(facade2, &dust_sk, &dust_blobs2, block_ts2).expect("fold dust2");
     let ttl2 = block_ts2 + Duration::from_secs(3_600);
-    let fee_balancing2 = FeeBalancingConfig::new(facade2.dust, dust_sk.clone(), block_ts2, ttl2);
+    let fee_balancing2 = FeeBalancingConfig::new(facade2.dust, dust_sk.clone(), block_ts2, ttl2, params2.ledger_parameters.clone());
 
     let mint_value: u64 = 1_000_000;
     let domain_sep = HashOutput([0xA1; 32]);
@@ -339,7 +339,7 @@ async fn mint_then_genesis_wallet_observes_shielded_coin() {
     let post_facade = FacadeState::new(
         ShieldedState::init_empty(&zswap_keys, NetworkId::Undeployed),
         UnshieldedState::empty(),
-        DustState::init_empty(params2.dust, &dust_sk, NetworkId::Undeployed),
+        DustState::init_empty(params2.ledger_parameters.dust, &dust_sk, NetworkId::Undeployed),
         NetworkId::Undeployed,
     );
     let post_facade =
@@ -380,7 +380,7 @@ async fn mint_then_genesis_wallet_observes_shielded_coin() {
         let dust_only = FacadeState::new(
             ShieldedState::init_empty(&zswap_keys, NetworkId::Undeployed),
             UnshieldedState::empty(),
-            DustState::init_empty(params3.dust, &dust_sk, NetworkId::Undeployed),
+            DustState::init_empty(params3.ledger_parameters.dust, &dust_sk, NetworkId::Undeployed),
             NetworkId::Undeployed,
         );
         let (dust_only, _) =

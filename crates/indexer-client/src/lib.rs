@@ -10,6 +10,8 @@
 //! crate (`moonproof-node-client`).
 
 mod client;
+pub mod endpoint;
+pub mod events;
 mod error;
 pub mod pagination;
 mod provider;
@@ -18,6 +20,7 @@ pub mod subscription;
 mod types;
 
 pub use client::HttpIndexerClient;
+pub use endpoint::{redact_project_id, IndexerEndpoint};
 pub use error::IndexerError;
 pub use provider::PublicDataProvider;
 pub use subscription::{
@@ -41,5 +44,6 @@ pub use types::{
     FirstValidEpoch, MerkleTreeCollapsedUpdate, PoolMetadata, PresenceEvent, RegisteredStat,
     RegisteredTotals, RegularTransactionData, ShieldedNullifierMatchRaw, ShieldedTxRaw, Spo,
     SpoComposite, SpoIdentity, StakeShare, TermsAndConditionsChange, Transaction, TransactionKind,
-    TransactionOffset, UnshieldedTxRaw, UnshieldedUtxoRaw, ZswapLedgerEventRaw,
+    TransactionOffset, TransactionResult, TransactionResultStatus, TransactionSegment,
+    UnshieldedTxRaw, UnshieldedUtxoRaw, ZswapLedgerEventRaw,
 };

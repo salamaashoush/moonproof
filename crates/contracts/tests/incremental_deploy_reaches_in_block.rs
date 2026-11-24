@@ -122,7 +122,7 @@ async fn sync_genesis_fees(
     let facade = FacadeState::new(
         ShieldedState::init_empty(&zswap_keys, NetworkId::Undeployed),
         UnshieldedState::empty(),
-        DustState::init_empty(params.dust, &dust_sk, NetworkId::Undeployed),
+        DustState::init_empty(params.ledger_parameters.dust, &dust_sk, NetworkId::Undeployed),
         NetworkId::Undeployed,
     );
     let unshielded_ticks = try_drain_unshielded(indexer_http, &sender.bech32_address).await?;
@@ -136,7 +136,7 @@ async fn sync_genesis_fees(
         .map_err(|e| format!("fold dust: {e}"))?;
 
     let ttl = block_ts + Duration::from_secs(3_600);
-    let fee = FeeBalancingConfig::new(facade.dust.clone(), dust_sk, block_ts, ttl);
+    let fee = FeeBalancingConfig::new(facade.dust.clone(), dust_sk, block_ts, ttl, params.ledger_parameters.clone());
     Ok((sender, block_ts, fee))
 }
 

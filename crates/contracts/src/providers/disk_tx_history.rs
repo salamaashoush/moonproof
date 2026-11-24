@@ -25,7 +25,8 @@ use tokio::sync::RwLock;
 use crate::providers::disk_private_state::{open_or_share_database, PrivateStoragePassword};
 use crate::providers::storage_encryption::{parse_envelope, Cipher, Salt};
 
-const TABLE: TableDefinition<&[u8], &[u8]> = TableDefinition::new("moonproof:tx_history");
+pub(crate) const TABLE: TableDefinition<&[u8], &[u8]> =
+    TableDefinition::new("moonproof:tx_history");
 
 /// Configuration for [`DiskTransactionHistoryStorage::open`].
 pub struct DiskTransactionHistoryConfig {
@@ -105,20 +106,29 @@ impl DiskTransactionHistoryStorage {
 
 impl Inner {
     fn cipher_for_read_write(&self) -> Result<CachedCipher, WalletError> {
+        let current = |c: &CachedCipher| {
+            crate::providers::disk_private_state::salt_is_current(
+                &self.db,
+                &self.account_hash,
+                &c.salt,
+            )
+            .map_err(|e| WalletError::Serialization(format!("account salt: {e}")))
+        };
         if let Some(c) = self.cipher_cache.blocking_read().as_ref() {
-            return Ok(c.clone());
+            if current(c)? {
+                return Ok(c.clone());
+            }
         }
         let mut cache = self.cipher_cache.blocking_write();
         if let Some(c) = cache.as_ref() {
-            return Ok(c.clone());
+            if current(c)? {
+                return Ok(c.clone());
+            }
         }
         let pw = self.password.password().map_err(into_wallet_err)?;
-        let salt = load_or_init_salt(&self.db, &self.account_hash).map_err(into_wallet_err)?;
-        let cipher = Cipher::derive_with_salt(
-            &pw,
-            &salt,
-            crate::providers::storage_encryption::PBKDF2_ITERATIONS_V2,
-        );
+        let (cipher, salt) =
+            crate::providers::disk_private_state::account_cipher(&self.db, &self.account_hash, &pw)
+                .map_err(into_wallet_err)?;
         let copy = CachedCipher {
             cipher: cipher.clone(),
             salt,
@@ -343,17 +353,6 @@ fn decrypt(cached: &CachedCipher, envelope: &str) -> Result<Vec<u8>, WalletError
         .decrypt(envelope)
         .map_err(|e| WalletError::Serialization(format!("decrypt: {e}")))?;
     hex::decode(&plain_hex).map_err(|_| WalletError::Serialization("non-hex plaintext".to_owned()))
-}
-
-fn load_or_init_salt(
-    db: &Database,
-    account_hash: &[u8; 16],
-) -> Result<Salt, crate::error::ContractRuntimeError> {
-    // Re-use the salt managed by the disk_private_state module via a
-    // compatible meta key. Two stores in the same DB file therefore
-    // share one cipher per account, making cross-table reads cheap.
-    use crate::providers::disk_private_state as dps;
-    dps::load_or_init_salt_for_account(db, account_hash)
 }
 
 fn into_wallet_err(e: crate::error::ContractRuntimeError) -> WalletError {

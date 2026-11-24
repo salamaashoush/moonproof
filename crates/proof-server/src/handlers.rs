@@ -6,7 +6,7 @@
 use axum::{body::Bytes, extract::State, http::StatusCode, response::IntoResponse, Json};
 use moonproof_prover::{
     parse_zkir_tagged, tagged_deserialize, tagged_serialize, Fr, Proof, ProofPreimageVersioned,
-    ProofVersioned, ProverEngine, ProvingKeyMaterial, WrappedIr,
+    ProofVersioned, ProverEngine, ProverError, ProvingKeyMaterial,
 };
 use serde::Deserialize;
 use tracing::{error, info};
@@ -81,54 +81,25 @@ pub async fn extract_k(body: Bytes) -> impl IntoResponse {
 
 /// POST /check — Verify a proof preimage (check constraints without proving).
 ///
-/// Request: binary tagged `(ProofPreimageVersioned, Option<WrappedIr>)`
+/// Request: binary tagged `(ProofPreimageVersioned, Option<WrappedIr>)`;
+/// a built-in circuit's IR is resolved when none is sent.
 /// Response: binary tagged `Vec<Option<u64>>`
-pub async fn check_proof(body: Bytes) -> impl IntoResponse {
-    let result = tagged_deserialize::<(ProofPreimageVersioned, Option<WrappedIr>)>(&body[..]);
-
-    let (ppi_versioned, wrapped_ir) = match result {
+pub async fn check_proof(State(state): State<AppState>, body: Bytes) -> impl IntoResponse {
+    let pi_skips = match state.engine.check_payload(&body).await {
         Ok(v) => v,
+        Err(e @ (ProverError::SrsLoad(_) | ProverError::Io(_))) => {
+            return (StatusCode::INTERNAL_SERVER_ERROR, format!("{e}")).into_response();
+        }
+        Err(e) => return (StatusCode::BAD_REQUEST, format!("{e}")).into_response(),
+    };
+    let result: Vec<Option<u64>> = pi_skips.into_iter().map(|i| i.map(|v| v as u64)).collect();
+    let mut response = Vec::new();
+    match tagged_serialize(&result, &mut response) {
+        Ok(()) => (StatusCode::OK, response).into_response(),
         Err(e) => {
-            return (StatusCode::BAD_REQUEST, format!("{e}")).into_response();
+            error!("Failed to serialize check result: {e}");
+            (StatusCode::INTERNAL_SERVER_ERROR, format!("{e}")).into_response()
         }
-    };
-
-    let preimage = ppi_versioned.inner();
-
-    // Resolve IR: use provided IR or return error
-    // (official server resolves from built-in keys; we require it to be provided)
-    let ir_data = match wrapped_ir {
-        Some(WrappedIr(data)) => data,
-        None => {
-            return (
-                StatusCode::BAD_REQUEST,
-                "IR source required (no built-in key resolver available)".to_string(),
-            )
-                .into_response();
-        }
-    };
-
-    let ir = match parse_zkir_tagged(&ir_data[..]) {
-        Ok(ir) => ir,
-        Err(e) => {
-            return (StatusCode::BAD_REQUEST, format!("Failed to parse IR: {e}")).into_response();
-        }
-    };
-
-    match ir.check(preimage) {
-        Ok(pi_skips) => {
-            let result: Vec<Option<u64>> =
-                pi_skips.into_iter().map(|i| i.map(|v| v as u64)).collect();
-            let mut response = Vec::new();
-            match tagged_serialize(&result, &mut response) {
-                Ok(()) => (StatusCode::OK, response).into_response(),
-                Err(e) => {
-                    error!("Failed to serialize check result: {e}");
-                    (StatusCode::INTERNAL_SERVER_ERROR, format!("{e}")).into_response()
-                }
-            }
-        }
-        Err(e) => (StatusCode::BAD_REQUEST, format!("{e}")).into_response(),
     }
 }
 

@@ -101,6 +101,31 @@ pub struct RegularTransactionData {
     pub zswap_start_index: i64,
     pub zswap_end_index: i64,
     pub identifiers: Vec<String>,
+    pub transaction_result: TransactionResult,
+}
+
+/// What applying a regular transaction did to the ledger.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TransactionResult {
+    pub status: TransactionResultStatus,
+    /// Each segment the ledger reported, with whether it applied. The
+    /// indexer lists them only for a partial success; empty otherwise.
+    pub segments: Vec<TransactionSegment>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum TransactionResultStatus {
+    Success,
+    PartialSuccess,
+    Failure,
+}
+
+/// One segment of a [`TransactionResult`]. Segment 0 is the guaranteed
+/// segment; every other id is a fallible one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TransactionSegment {
+    pub id: u16,
+    pub success: bool,
 }
 
 /// Fields exclusive to `BridgeClaimTransaction`. `amount` is a

@@ -34,9 +34,25 @@ use tokio_tungstenite::tungstenite::protocol::Message;
 /// supports both this and the legacy `graphql-ws`; we pick the modern one.
 const WS_PROTOCOL: &str = "graphql-transport-ws";
 
+/// The same message format with large server messages zlib-compressed
+/// (RFC 1950) into binary frames; messages under 256 bytes stay plain
+/// text frames. Indexers from 4.4 prefer it when offered; older ones
+/// pick [`WS_PROTOCOL`] from the same offer.
+const WS_PROTOCOL_DEFLATE: &str = "graphql-transport-ws+deflate";
+
+/// Ceiling on one inflated message, as midnight-js sets it: a frame that
+/// inflates past it is treated as a compression bomb, not data.
+pub const MAX_INFLATED_BYTES: u64 = 16 * 1024 * 1024;
+
 /// Default connection-init timeout. After this we stop waiting for the
 /// server's `connection_ack`.
 const CONNECTION_INIT_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// Silence after which the client pings; a second interval with
+/// nothing received fails the stream. A half-open connection (a proxy
+/// that dropped it without a close) otherwise hangs a subscription
+/// forever. midnight-wallet keeps alive at the same interval.
+const KEEPALIVE_INTERVAL: Duration = Duration::from_secs(15);
 
 /// Errors that can surface while running a subscription.
 ///
@@ -63,6 +79,12 @@ pub enum SubscriptionError {
 
     #[error("malformed server message: {0}")]
     MalformedMessage(String),
+
+    #[error("inflated subscription message exceeds {MAX_INFLATED_BYTES} bytes")]
+    PayloadTooLarge,
+
+    #[error("indexer connection went silent: no reply to a keepalive ping within {0:?}")]
+    KeepaliveTimeout(Duration),
 }
 
 impl From<tokio_tungstenite::tungstenite::Error> for SubscriptionError {
@@ -102,6 +124,15 @@ pub async fn run_subscription(
     query: &str,
     variables: Value,
 ) -> Result<SubscriptionStream, SubscriptionError> {
+    run_subscription_with_keepalive(ws_url, query, variables, KEEPALIVE_INTERVAL).await
+}
+
+async fn run_subscription_with_keepalive(
+    ws_url: &str,
+    query: &str,
+    variables: Value,
+    keepalive: Duration,
+) -> Result<SubscriptionStream, SubscriptionError> {
     ensure_tls_provider();
 
     let mut request = ws_url
@@ -109,10 +140,16 @@ pub async fn run_subscription(
         .map_err(|e| SubscriptionError::InvalidUrl(format!("{e}")))?;
     request.headers_mut().insert(
         "Sec-WebSocket-Protocol",
-        HeaderValue::from_static(WS_PROTOCOL),
+        HeaderValue::from_str(&format!("{WS_PROTOCOL_DEFLATE}, {WS_PROTOCOL}"))
+            .map_err(|e| SubscriptionError::InvalidUrl(format!("{e}")))?,
     );
 
-    let (mut ws, _resp) = tokio_tungstenite::connect_async(request).await?;
+    let (mut ws, resp) = tokio_tungstenite::connect_async(request).await?;
+    let deflate = resp
+        .headers()
+        .get("Sec-WebSocket-Protocol")
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|p| p.trim() == WS_PROTOCOL_DEFLATE);
 
     // 1. Send connection_init.
     ws.send(Message::Text(
@@ -130,7 +167,7 @@ pub async fn run_subscription(
         .ok_or_else(|| {
             SubscriptionError::UnexpectedFirstMessage("stream closed before ack".to_owned())
         })??;
-    expect_connection_ack(&ack_msg)?;
+    expect_connection_ack(&ack_msg, deflate)?;
 
     // 3. Send subscribe with a fixed id ("1") — single subscription per
     //    connection means we don't need to multiplex.
@@ -153,58 +190,68 @@ pub async fn run_subscription(
     // and re-emits the socket each iteration.
     let stream = futures_util::stream::unfold(Some(ws), move |state| async move {
         let mut ws = state?;
+        let mut pinged = false;
         loop {
-            let msg = match ws.next().await {
-                Some(Ok(m)) => m,
-                Some(Err(e)) => return Some((Err(SubscriptionError::from(e)), None)),
-                None => return None, // server closed
-            };
-            match msg {
-                Message::Text(text) => match parse_server_message(&text) {
-                    Ok(ServerMessage::Next { id, data }) if id == "1" => {
-                        return Some((Ok(SubscriptionItem::Next(data)), Some(ws)));
+            let msg = match tokio::time::timeout(keepalive, ws.next()).await {
+                Ok(Some(Ok(m))) => m,
+                Ok(Some(Err(e))) => return Some((Err(SubscriptionError::from(e)), None)),
+                Ok(None) => return None, // server closed
+                Err(_) if pinged => {
+                    return Some((Err(SubscriptionError::KeepaliveTimeout(keepalive)), None));
+                }
+                Err(_) => {
+                    let ping = Message::Text(json!({ "type": "ping" }).to_string().into());
+                    if let Err(e) = ws.send(ping).await {
+                        return Some((Err(SubscriptionError::from(e)), None));
                     }
-                    Ok(ServerMessage::Complete { id }) if id == "1" => {
-                        // Surface the Complete tick, then end the stream.
-                        return Some((Ok(SubscriptionItem::Complete), None));
-                    }
-                    Ok(ServerMessage::Error { id, payload }) if id == "1" => {
-                        return Some((
-                            Err(SubscriptionError::ServerError(payload.to_string())),
-                            None,
-                        ));
-                    }
-                    Ok(ServerMessage::Ping) => {
-                        if let Err(e) = ws
-                            .send(Message::Text(json!({ "type": "pong" }).to_string().into()))
-                            .await
-                        {
-                            return Some((Err(SubscriptionError::from(e)), None));
-                        }
-                        continue;
-                    }
-                    Ok(ServerMessage::Pong | ServerMessage::Other) => {
-                        // Server-side keepalive or unrelated message; ignore.
-                        continue;
-                    }
-                    Ok(
-                        ServerMessage::Next { .. }
-                        | ServerMessage::Complete { .. }
-                        | ServerMessage::Error { .. },
-                    ) => {
-                        // Different subscription id (we never multiplex,
-                        // so this is unexpected — log and continue).
-                        continue;
-                    }
-                    Err(e) => return Some((Err(e), None)),
-                },
-                Message::Ping(_p) => {
-                    // tungstenite handles control-frame Pong reply automatically
-                    // via the auto_pong feature, but be defensive.
+                    pinged = true;
                     continue;
                 }
-                Message::Close(_) => return None,
-                Message::Binary(_) | Message::Pong(_) | Message::Frame(_) => continue,
+            };
+            pinged = false;
+            let text = match frame_text(msg, deflate) {
+                Ok(Frame::Text(text)) => text,
+                Ok(Frame::Control) => continue,
+                Ok(Frame::Closed) => return None,
+                Err(e) => return Some((Err(e), None)),
+            };
+            match parse_server_message(&text) {
+                Ok(ServerMessage::Next { id, data }) if id == "1" => {
+                    return Some((Ok(SubscriptionItem::Next(data)), Some(ws)));
+                }
+                Ok(ServerMessage::Complete { id }) if id == "1" => {
+                    // Surface the Complete tick, then end the stream.
+                    return Some((Ok(SubscriptionItem::Complete), None));
+                }
+                Ok(ServerMessage::Error { id, payload }) if id == "1" => {
+                    return Some((
+                        Err(SubscriptionError::ServerError(payload.to_string())),
+                        None,
+                    ));
+                }
+                Ok(ServerMessage::Ping) => {
+                    if let Err(e) = ws
+                        .send(Message::Text(json!({ "type": "pong" }).to_string().into()))
+                        .await
+                    {
+                        return Some((Err(SubscriptionError::from(e)), None));
+                    }
+                    continue;
+                }
+                Ok(ServerMessage::Pong | ServerMessage::Other) => {
+                    // Server-side keepalive or unrelated message; ignore.
+                    continue;
+                }
+                Ok(
+                    ServerMessage::Next { .. }
+                    | ServerMessage::Complete { .. }
+                    | ServerMessage::Error { .. },
+                ) => {
+                    // Different subscription id (we never multiplex,
+                    // so this is unexpected — log and continue).
+                    continue;
+                }
+                Err(e) => return Some((Err(e), None)),
             }
         }
     });
@@ -229,17 +276,54 @@ fn ensure_tls_provider() {
     });
 }
 
+/// What one WebSocket frame carries for the subscription.
+enum Frame {
+    /// A `graphql-transport-ws` message, inflated if it came compressed.
+    Text(String),
+    /// Ping/pong and raw frames; tungstenite answers pings itself.
+    Control,
+    Closed,
+}
+
+fn frame_text(msg: Message, deflate: bool) -> Result<Frame, SubscriptionError> {
+    match msg {
+        Message::Text(text) => Ok(Frame::Text(text.as_str().to_owned())),
+        Message::Binary(bytes) if deflate => inflate_message(&bytes).map(Frame::Text),
+        Message::Close(_) => Ok(Frame::Closed),
+        Message::Binary(_) | Message::Ping(_) | Message::Pong(_) | Message::Frame(_) => {
+            Ok(Frame::Control)
+        }
+    }
+}
+
+/// Inflate one zlib-compressed message, refusing to grow it past
+/// [`MAX_INFLATED_BYTES`].
+fn inflate_message(compressed: &[u8]) -> Result<String, SubscriptionError> {
+    use std::io::Read;
+    let mut out = Vec::new();
+    flate2::read::ZlibDecoder::new(compressed)
+        .take(MAX_INFLATED_BYTES + 1)
+        .read_to_end(&mut out)
+        .map_err(|e| SubscriptionError::MalformedMessage(format!("inflate: {e}")))?;
+    if out.len() as u64 > MAX_INFLATED_BYTES {
+        return Err(SubscriptionError::PayloadTooLarge);
+    }
+    String::from_utf8(out).map_err(|e| {
+        SubscriptionError::MalformedMessage(format!("inflated message is not UTF-8: {e}"))
+    })
+}
+
 /// Inspect the first server message — must be `connection_ack`.
-fn expect_connection_ack(msg: &Message) -> Result<(), SubscriptionError> {
-    let text = match msg {
-        Message::Text(t) => t.as_str(),
-        other => {
+fn expect_connection_ack(msg: &Message, deflate: bool) -> Result<(), SubscriptionError> {
+    let text = match frame_text(msg.clone(), deflate)? {
+        Frame::Text(t) => t,
+        Frame::Control | Frame::Closed => {
             return Err(SubscriptionError::UnexpectedFirstMessage(format!(
-                "non-text first message: {other:?}"
+                "non-text first message: {msg:?}"
             )));
         }
     };
-    let v: Value = serde_json::from_str(text)
+    let v: Value = serde_json::from_str(&text)
         .map_err(|e| SubscriptionError::MalformedMessage(format!("ack json: {e}")))?;
     match v.get("type").and_then(|t| t.as_str()) {
         Some("connection_ack") => Ok(()),
@@ -331,21 +415,140 @@ fn parse_server_message(text: &str) -> Result<ServerMessage, SubscriptionError> 
 /// caller probably already passed a `ws://` URL).
 #[must_use]
 pub fn graphql_ws_url(http_url: &str) -> String {
-    let with_ws_scheme = if let Some(rest) = http_url.strip_prefix("https://") {
-        format!("wss://{rest}")
-    } else if let Some(rest) = http_url.strip_prefix("http://") {
-        format!("ws://{rest}")
-    } else {
-        http_url.to_owned()
+    let Ok(mut url) = url::Url::parse(http_url) else {
+        return http_url.to_owned();
     };
-    if with_ws_scheme.ends_with("/graphql") {
-        format!("{with_ws_scheme}/ws")
-    } else if with_ws_scheme.contains("/graphql/") || with_ws_scheme.ends_with("/graphql/ws") {
-        with_ws_scheme
-    } else {
-        // Fallback: assume the caller already wrote a fully-qualified ws path.
-        with_ws_scheme
+    let ws_scheme = match url.scheme() {
+        "https" => Some("wss"),
+        "http" => Some("ws"),
+        _ => None,
+    };
+    if let Some(scheme) = ws_scheme {
+        // `set_scheme` refuses only special-to-non-special switches;
+        // http(s) to ws(s) is special to special, so this holds.
+        if url.set_scheme(scheme).is_err() {
+            return http_url.to_owned();
+        }
     }
+    // The WebSocket endpoint sits at `<graphql path>/ws` on every
+    // indexer: `/api/v4/graphql/ws` self-hosted, `/api/v0/ws` on
+    // Blockfrost. The query (a Blockfrost `project_id`) carries over.
+    if url.path().is_empty() || url.path() == "/" {
+        url.set_path(crate::endpoint::DEFAULT_GRAPHQL_PATH);
+    }
+    let path = url.path().trim_end_matches('/').to_owned();
+    if !path.ends_with("/ws") {
+        url.set_path(&format!("{path}/ws"));
+    }
+    url.to_string()
+}
+
+// --- Dust timeline probes ----------------------------------------------
+
+/// How long one probe waits for the indexer's first dust event.
+const DUST_PROBE_TIMEOUT: Duration = Duration::from_secs(15);
+
+/// Where a dust event sits in the timeline and the protocol version
+/// that emitted it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DustEventPosition {
+    pub id: i64,
+    pub protocol_version: u32,
+    /// The highest dust event id the indexer held at the time.
+    pub max_id: i64,
+}
+
+/// The first dust event at or after `id` (the very first when `None`).
+pub async fn first_dust_event_from(
+    http_url: &str,
+    id: Option<i64>,
+) -> Result<DustEventPosition, SubscriptionError> {
+    const QUERY: &str = r"
+        subscription DustEventPosition($id: Int) {
+            dustLedgerEvents(id: $id) { id maxId protocolVersion }
+        }
+    ";
+    let mut stream =
+        run_subscription(&graphql_ws_url(http_url), QUERY, json!({ "id": id })).await?;
+    let first = tokio::time::timeout(DUST_PROBE_TIMEOUT, stream.next())
+        .await
+        .map_err(|_| {
+            SubscriptionError::MalformedMessage("no dust event within the probe timeout".into())
+        })?;
+    let data = match first {
+        Some(Ok(SubscriptionItem::Next(data))) => data,
+        Some(Ok(SubscriptionItem::Complete)) | None => {
+            return Err(SubscriptionError::MalformedMessage(
+                "the dust event stream closed".into(),
+            ));
+        }
+        Some(Err(e)) => return Err(e),
+    };
+    let event = &data["dustLedgerEvents"];
+    let field = |name: &str| {
+        event[name].as_i64().ok_or_else(|| {
+            SubscriptionError::MalformedMessage(format!("dust event `{name}` missing"))
+        })
+    };
+    Ok(DustEventPosition {
+        id: field("id")?,
+        protocol_version: u32::try_from(field("protocolVersion")?).map_err(|_| {
+            SubscriptionError::MalformedMessage("protocolVersion out of range".into())
+        })?,
+        max_id: field("maxId")?,
+    })
+}
+
+/// The first dust event id emitted at or past `boundary`, on a chain
+/// that crossed it; `None` on a chain born past it or not yet there.
+///
+/// A ledger-9 dust wallet starts there: the ledger 8 -> 9 fork reset
+/// dust state and re-emitted it as ledger-9 events, so the history
+/// before is neither needed nor readable by ledger 9. Mirrors
+/// midnight-wallet's `findDustTimelineStart`: a binary search over
+/// event ids, probing the protocol version of each.
+pub async fn find_dust_timeline_start(
+    http_url: &str,
+    boundary: u32,
+) -> Result<Option<i64>, SubscriptionError> {
+    search_dust_boundary(boundary, |id| first_dust_event_from(http_url, id)).await
+}
+
+/// [`find_dust_timeline_start`] over any probe that answers "the first
+/// event at or after `id`". Event ids can have gaps, so a probe at
+/// `middle` may answer a later event.
+async fn search_dust_boundary<F, Fut>(
+    boundary: u32,
+    mut probe: F,
+) -> Result<Option<i64>, SubscriptionError>
+where
+    F: FnMut(Option<i64>) -> Fut,
+    Fut: std::future::Future<Output = Result<DustEventPosition, SubscriptionError>>,
+{
+    let first = probe(None).await?;
+    let last = probe(Some(first.max_id)).await?;
+    if first.protocol_version >= boundary || last.protocol_version < boundary {
+        return Ok(None);
+    }
+    // `best` is the earliest event known to be at or past the boundary;
+    // `low..=high` are the ids below it not yet ruled out. Every step
+    // shrinks that range.
+    let mut best = last.id;
+    let (mut low, mut high) = (first.id + 1, last.id - 1);
+    while low <= high {
+        let middle = low + (high - low) / 2;
+        let probed = probe(Some(middle)).await?;
+        if probed.id > high {
+            // No event in `middle..=high`.
+            high = middle - 1;
+        } else if probed.protocol_version >= boundary {
+            best = probed.id;
+            high = middle - 1;
+        } else {
+            low = probed.id + 1;
+        }
+    }
+    Ok(Some(best))
 }
 
 // --- Typed dust subscription helper ----------------------------------
@@ -1708,6 +1911,204 @@ fn parse_dust_ledger_event(data: &Value) -> Result<crate::DustLedgerEventRaw, Su
 mod tests {
     use super::*;
 
+    struct SelectsGraphqlTransportWs;
+
+    impl tokio_tungstenite::tungstenite::handshake::server::Callback for SelectsGraphqlTransportWs {
+        fn on_request(
+            self,
+            _: &tokio_tungstenite::tungstenite::handshake::server::Request,
+            mut response: tokio_tungstenite::tungstenite::handshake::server::Response,
+        ) -> Result<
+            tokio_tungstenite::tungstenite::handshake::server::Response,
+            tokio_tungstenite::tungstenite::handshake::server::ErrorResponse,
+        > {
+            response
+                .headers_mut()
+                .insert("Sec-WebSocket-Protocol", HeaderValue::from_static(WS_PROTOCOL));
+            Ok(response)
+        }
+    }
+
+    /// A graphql-transport-ws server that acknowledges, then answers
+    /// pings only when `answer_pings`; it never sends data.
+    async fn quiet_server(answer_pings: bool) -> String {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let (tcp, _) = listener.accept().await.unwrap();
+            let mut ws = tokio_tungstenite::accept_hdr_async(tcp, SelectsGraphqlTransportWs)
+                .await
+                .unwrap();
+            while let Some(Ok(msg)) = ws.next().await {
+                let Message::Text(text) = msg else { continue };
+                let kind = serde_json::from_str::<Value>(&text).unwrap()["type"].clone();
+                let reply = match kind.as_str() {
+                    Some("connection_init") => json!({ "type": "connection_ack" }),
+                    Some("ping") if answer_pings => json!({ "type": "pong" }),
+                    _ => continue,
+                };
+                ws.send(Message::Text(reply.to_string().into()))
+                    .await
+                    .unwrap();
+            }
+        });
+        format!("ws://{addr}")
+    }
+
+    #[tokio::test]
+    async fn a_silent_connection_fails_after_an_unanswered_ping() {
+        let url = quiet_server(false).await;
+        let keepalive = Duration::from_millis(100);
+        let mut stream =
+            run_subscription_with_keepalive(&url, "subscription { x }", json!({}), keepalive)
+                .await
+                .unwrap();
+        let next = tokio::time::timeout(Duration::from_secs(5), stream.next())
+            .await
+            .unwrap();
+        assert!(
+            matches!(next, Some(Err(SubscriptionError::KeepaliveTimeout(_)))),
+            "{next:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn an_answered_ping_keeps_a_quiet_subscription_open() {
+        let url = quiet_server(true).await;
+        let keepalive = Duration::from_millis(100);
+        let mut stream =
+            run_subscription_with_keepalive(&url, "subscription { x }", json!({}), keepalive)
+                .await
+                .unwrap();
+        let next = tokio::time::timeout(Duration::from_millis(800), stream.next()).await;
+        assert!(
+            next.is_err(),
+            "the stream stayed open with nothing to deliver: {next:?}"
+        );
+    }
+
+    /// A timeline with id gaps that crosses the boundary at id 40.
+    fn timeline() -> Vec<(i64, u32)> {
+        let mut events: Vec<(i64, u32)> = (0..40).step_by(3).map(|id| (id, 1_000_400)).collect();
+        events.extend((40..90).step_by(7).map(|id| (id, 2_001_100)));
+        events
+    }
+
+    fn probe_on(
+        events: &[(i64, u32)],
+    ) -> impl FnMut(Option<i64>) -> std::future::Ready<Result<DustEventPosition, SubscriptionError>> + '_
+    {
+        let max_id = events.last().unwrap().0;
+        move |from| {
+            let from = from.unwrap_or(0);
+            let found =
+                events
+                    .iter()
+                    .find(|(id, _)| *id >= from)
+                    .map(|&(id, pv)| DustEventPosition {
+                        id,
+                        protocol_version: pv,
+                        max_id,
+                    });
+            std::future::ready(
+                found.ok_or_else(|| SubscriptionError::MalformedMessage("past the end".into())),
+            )
+        }
+    }
+
+    #[tokio::test]
+    async fn the_boundary_is_the_first_event_past_it() {
+        let events = timeline();
+        let start = search_dust_boundary(2_000_000, probe_on(&events))
+            .await
+            .unwrap();
+        assert_eq!(start, Some(40));
+    }
+
+    #[tokio::test]
+    async fn a_chain_born_past_the_boundary_starts_at_the_beginning() {
+        let events: Vec<(i64, u32)> = (0..20).map(|id| (id, 2_001_100)).collect();
+        assert_eq!(
+            search_dust_boundary(2_000_000, probe_on(&events))
+                .await
+                .unwrap(),
+            None
+        );
+    }
+
+    #[tokio::test]
+    async fn a_chain_not_yet_past_the_boundary_has_no_start() {
+        let events: Vec<(i64, u32)> = (0..20).map(|id| (id, 1_000_400)).collect();
+        assert_eq!(
+            search_dust_boundary(2_000_000, probe_on(&events))
+                .await
+                .unwrap(),
+            None
+        );
+    }
+
+    #[tokio::test]
+    async fn every_crossing_point_is_found() {
+        for cross in 1..30 {
+            let events: Vec<(i64, u32)> = (0..30)
+                .map(|id| (id * 2, if id >= cross { 2_001_100 } else { 1_000_400 }))
+                .collect();
+            let start = search_dust_boundary(2_000_000, probe_on(&events))
+                .await
+                .unwrap();
+            assert_eq!(start, Some(cross * 2), "crossing at event {cross}");
+        }
+    }
+
+    fn zlib(bytes: &[u8]) -> Vec<u8> {
+        use std::io::Write;
+        let mut enc = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::default());
+        enc.write_all(bytes).unwrap();
+        enc.finish().unwrap()
+    }
+
+    #[test]
+    fn a_binary_frame_inflates_under_deflate() {
+        let json = r#"{"type":"next","id":"1","payload":{"data":{}}}"#;
+        let msg = Message::Binary(zlib(json.as_bytes()).into());
+        match frame_text(msg, true).unwrap() {
+            Frame::Text(t) => assert_eq!(t, json),
+            _ => panic!("expected a text message"),
+        }
+    }
+
+    #[test]
+    fn a_binary_frame_is_ignored_without_deflate() {
+        let msg = Message::Binary(zlib(b"{}").into());
+        assert!(matches!(frame_text(msg, false).unwrap(), Frame::Control));
+    }
+
+    #[test]
+    fn small_messages_stay_text_under_deflate() {
+        let msg = Message::Text(r#"{"type":"ping"}"#.into());
+        assert!(matches!(frame_text(msg, true).unwrap(), Frame::Text(_)));
+    }
+
+    #[test]
+    fn an_inflation_past_the_cap_is_refused() {
+        let bomb = zlib(&vec![
+            b' ';
+            usize::try_from(MAX_INFLATED_BYTES).unwrap() + 1
+        ]);
+        assert!(matches!(
+            inflate_message(&bomb),
+            Err(SubscriptionError::PayloadTooLarge)
+        ));
+    }
+
+    #[test]
+    fn garbage_is_a_malformed_message() {
+        assert!(matches!(
+            inflate_message(b"not zlib"),
+            Err(SubscriptionError::MalformedMessage(_))
+        ));
+    }
+
     #[test]
     fn http_to_ws_url_keeps_path() {
         assert_eq!(
@@ -1717,6 +2118,32 @@ mod tests {
         assert_eq!(
             graphql_ws_url("https://indexer.example.com/api/v4/graphql"),
             "wss://indexer.example.com/api/v4/graphql/ws"
+        );
+    }
+
+    #[test]
+    fn blockfrost_url_keeps_its_project_id() {
+        assert_eq!(
+            graphql_ws_url(
+                "https://midnight-preprod.blockfrost.io/api/v0?project_id=nightpreprodX"
+            ),
+            "wss://midnight-preprod.blockfrost.io/api/v0/ws?project_id=nightpreprodX"
+        );
+    }
+
+    #[test]
+    fn a_bare_host_gets_the_self_hosted_path() {
+        assert_eq!(
+            graphql_ws_url("http://127.0.0.1:8088"),
+            "ws://127.0.0.1:8088/api/v4/graphql/ws"
+        );
+    }
+
+    #[test]
+    fn trailing_slash_does_not_double() {
+        assert_eq!(
+            graphql_ws_url("http://127.0.0.1:8088/api/v4/graphql/"),
+            "ws://127.0.0.1:8088/api/v4/graphql/ws"
         );
     }
 

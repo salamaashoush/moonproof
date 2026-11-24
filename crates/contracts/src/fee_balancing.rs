@@ -24,7 +24,8 @@
 
 use moonproof_ledger::base_crypto::time::Timestamp;
 use moonproof_ledger::ledger::dust::DustSecretKey;
-use moonproof_wallet::DustState;
+use moonproof_ledger::ledger::structure::LedgerParameters;
+use moonproof_wallet::{DustState, FacadeState};
 
 use crate::error::{ContractRuntimeError, Result};
 
@@ -49,12 +50,16 @@ use crate::error::{ContractRuntimeError, Result};
 /// - `ttl` — TTL stamped on the dust-balancing intent. Typically
 ///   `current_time + Duration::from_secs(3_600)` to align with
 ///   `ttl_one_hour`.
+/// - `ledger_parameters` — the parameters of the block `current_time`
+///   comes from. The fee is priced against their fee prices, which move
+///   per block.
 #[derive(Debug, Clone)]
 pub struct FeeBalancingConfig {
     pub dust_state: DustState,
     pub dust_secret_key: DustSecretKey,
     pub current_time: Timestamp,
     pub ttl: Timestamp,
+    pub ledger_parameters: LedgerParameters,
 }
 
 impl FeeBalancingConfig {
@@ -67,13 +72,28 @@ impl FeeBalancingConfig {
         dust_secret_key: DustSecretKey,
         current_time: Timestamp,
         ttl: Timestamp,
+        ledger_parameters: LedgerParameters,
     ) -> Self {
         Self {
             dust_state,
             dust_secret_key,
             current_time,
             ttl,
+            ledger_parameters,
         }
+    }
+
+    /// The config for a wallet state the sync driver produced, which
+    /// carries the tip time and ledger parameters of one block.
+    #[must_use]
+    pub fn from_synced(synced: &FacadeState, dust_secret_key: DustSecretKey, ttl: Timestamp) -> Self {
+        Self::new(
+            synced.dust.clone(),
+            dust_secret_key,
+            synced.chain_tip_ts(),
+            ttl,
+            synced.ledger_parameters().clone(),
+        )
     }
 }
 
@@ -100,9 +120,12 @@ where
         config.dust_state.clone(),
         &config.dust_secret_key,
         &tx,
-        config.current_time,
-        config.ttl,
-        network_id,
+        &moonproof_wallet::FeeContext {
+            current_time: config.current_time,
+            ttl: config.ttl,
+            network_id,
+            ledger_parameters: &config.ledger_parameters,
+        },
     )
     .map_err(ContractRuntimeError::Wallet)?;
     Ok(merged)

@@ -139,7 +139,7 @@ async fn registry_two_calls_round_trip_private_state() {
         &sender,
         &dust_sk,
         &zswap_keys,
-        params.dust,
+        params.ledger_parameters.dust,
         block_ts,
     )
     .await;
@@ -192,7 +192,13 @@ async fn registry_two_calls_round_trip_private_state() {
     let initial_state: u64 = 0;
     let ttl = block_ts + Duration::from_secs(3_600);
     let fee_balancing =
-        FeeBalancingConfig::new(facade.dust.clone(), dust_sk.clone(), block_ts, ttl);
+        FeeBalancingConfig::new(
+            facade.dust.clone(),
+            dust_sk.clone(),
+            block_ts,
+            ttl,
+            params.ledger_parameters.clone(),
+        );
     let seed: u64 = rand::thread_rng().r#gen();
     eprintln!("[3/9] deploying registry (rng seed {seed:#x})");
     let mut rng = StdRng::seed_from_u64(seed);
@@ -208,7 +214,7 @@ async fn registry_two_calls_round_trip_private_state() {
         &sender,
         &dust_sk,
         &zswap_keys,
-        params.dust,
+        params.ledger_parameters.dust,
     )
     .await;
     let contract_address = *deployed.contract_address();
@@ -228,19 +234,19 @@ async fn registry_two_calls_round_trip_private_state() {
         .expect("initial state must be persisted at deploy time");
     assert_eq!(decode_state(&stored), initial_state);
 
-    let block_ts2 = refresh_block_ts(&indexer_http).await;
+    let (block_ts2, ledger_parameters2) = refresh_chain(&indexer_http).await;
     let facade2 = sync_genesis_wallet(
         &indexer_http,
         &sender,
         &dust_sk,
         &zswap_keys,
-        params.dust,
+        params.ledger_parameters.dust,
         block_ts2,
     )
     .await;
     let ttl2 = block_ts2 + Duration::from_secs(3_600);
     let fee_balancing2 =
-        FeeBalancingConfig::new(facade2.dust.clone(), dust_sk.clone(), block_ts2, ttl2);
+        FeeBalancingConfig::new(facade2.dust.clone(), dust_sk.clone(), block_ts2, ttl2, ledger_parameters2);
 
     eprintln!("[5/9] submitting incrementBy(amount=3) — call 1");
     let call1 = deployed
@@ -270,19 +276,19 @@ async fn registry_two_calls_round_trip_private_state() {
     assert_eq!(decode_state(&post1), 1);
 
     let observed_into_call2 = decode_state(&post1);
-    let block_ts3 = refresh_block_ts(&indexer_http).await;
+    let (block_ts3, ledger_parameters3) = refresh_chain(&indexer_http).await;
     let facade3 = sync_genesis_wallet(
         &indexer_http,
         &sender,
         &dust_sk,
         &zswap_keys,
-        params.dust,
+        params.ledger_parameters.dust,
         block_ts3,
     )
     .await;
     let ttl3 = block_ts3 + Duration::from_secs(3_600);
     let fee_balancing3 =
-        FeeBalancingConfig::new(facade3.dust.clone(), dust_sk.clone(), block_ts3, ttl3);
+        FeeBalancingConfig::new(facade3.dust.clone(), dust_sk.clone(), block_ts3, ttl3, ledger_parameters3);
 
     eprintln!(
         "[7/9] submitting incrementBy(amount=5) — call 2 (initial_private_state={observed_into_call2})"
@@ -332,11 +338,16 @@ async fn registry_two_calls_round_trip_private_state() {
     assert_ne!(deploy_bytes, post_bytes);
 }
 
-async fn refresh_block_ts(indexer_url: &str) -> Timestamp {
+async fn refresh_chain(
+    indexer_url: &str,
+) -> (Timestamp, moonproof_ledger::ledger::structure::LedgerParameters) {
     let params = fetch_chain_parameters(indexer_url)
         .await
         .expect("fetch chain parameters");
-    Timestamp::from_secs(params.chain_time_secs)
+    (
+        Timestamp::from_secs(params.chain_time_secs),
+        params.ledger_parameters,
+    )
 }
 
 async fn sync_genesis_wallet(
@@ -410,7 +421,8 @@ async fn deploy_registry_with_dust_retry(
                      InsufficientFunds(dust); waiting {DEPLOY_RETRY_DELAY_SECS}s"
                 );
                 tokio::time::sleep(StdDuration::from_secs(DEPLOY_RETRY_DELAY_SECS)).await;
-                block_ts = refresh_block_ts(indexer_url).await;
+                let (refreshed_ts, ledger_parameters) = refresh_chain(indexer_url).await;
+                block_ts = refreshed_ts;
                 let facade = sync_genesis_wallet(
                     indexer_url,
                     sender,
@@ -421,7 +433,13 @@ async fn deploy_registry_with_dust_retry(
                 )
                 .await;
                 let ttl = block_ts + Duration::from_secs(3_600);
-                fee = FeeBalancingConfig::new(facade.dust.clone(), dust_sk.clone(), block_ts, ttl);
+                fee = FeeBalancingConfig::new(
+                    facade.dust.clone(),
+                    dust_sk.clone(),
+                    block_ts,
+                    ttl,
+                    ledger_parameters,
+                );
             }
             Err(other) => panic!("deploy_contract: {other:?}"),
         }

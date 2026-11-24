@@ -14,7 +14,7 @@ use moonproof_ledger::storage::db::InMemoryDB;
 
 use crate::error::{ContractRuntimeError, Result};
 use crate::providers::{HasPublicData, PrivateStateProvider, PublicDataProvider};
-use crate::types::PrivateStateId;
+use crate::types::{ContractStateQueryAt, PrivateStateId};
 
 /// Fetch the contract's current on-chain `ContractState` in one
 /// async round-trip. Use the runtime's sync `walker::*` +
@@ -88,8 +88,18 @@ pub async fn query_public<D: PublicDataProvider + ?Sized>(
     public_data: &D,
     contract_address: &ContractAddress,
 ) -> Result<PublicContractStates> {
+    query_public_at(public_data, contract_address, None).await
+}
+
+/// [`query_public`] at a given block, or the latest when `at` is `None`.
+/// TS `getPublicStates` takes the block as an optional argument.
+pub async fn query_public_at<D: PublicDataProvider + ?Sized>(
+    public_data: &D,
+    contract_address: &ContractAddress,
+    at: Option<ContractStateQueryAt>,
+) -> Result<PublicContractStates> {
     let bundle = public_data
-        .query_zswap_and_contract_state(contract_address, None)
+        .query_zswap_and_contract_state(contract_address, at)
         .await?
         .ok_or_else(|| {
             ContractRuntimeError::NotFound(format!(
@@ -126,7 +136,30 @@ where
     D: PublicDataProvider + ?Sized,
     P: PrivateStateProvider + ?Sized,
 {
-    let public = query_public(public_data, contract_address).await?;
+    query_with_private_state_at(
+        public_data,
+        private_state,
+        contract_address,
+        private_state_id,
+        None,
+    )
+    .await
+}
+
+/// [`query_with_private_state`] with the public states read at a given
+/// block, or the latest when `at` is `None`.
+pub async fn query_with_private_state_at<D, P>(
+    public_data: &D,
+    private_state: &P,
+    contract_address: &ContractAddress,
+    private_state_id: &PrivateStateId,
+    at: Option<ContractStateQueryAt>,
+) -> Result<ContractStates<Vec<u8>>>
+where
+    D: PublicDataProvider + ?Sized,
+    P: PrivateStateProvider + ?Sized,
+{
+    let public = query_public_at(public_data, contract_address, at).await?;
     let ps_bytes = private_state.get(private_state_id).await?.ok_or_else(|| {
         ContractRuntimeError::NotFound(format!(
             "No private state found at private state ID '{private_state_id}'"

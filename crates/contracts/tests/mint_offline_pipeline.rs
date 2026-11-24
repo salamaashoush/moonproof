@@ -146,7 +146,7 @@ async fn mint_call_composes_into_round_trippable_tx() {
         contract_state: initial_contract_state,
         initial_private_state: Value::Null,
         zswap_chain_state_bytes: Vec::new(),
-        ledger_parameters_bytes: Vec::new(),
+        ledger_parameters_bytes: initial_ledger_parameters_bytes(),
     };
 
     let data = create_unproven_call_tx_from_initial_states(
@@ -156,6 +156,7 @@ async fn mint_call_composes_into_round_trippable_tx() {
         options,
         wallet_coin_public_key(),
         wallet_encryption_public_key(),
+        None,
     )
     .await
     .expect("mint call tx pipeline should produce a serialized tx");
@@ -257,7 +258,7 @@ async fn mint_call_output_ciphertext_decrypts_with_wallet_keys() {
         contract_state: initial_state,
         initial_private_state: Value::Null,
         zswap_chain_state_bytes: Vec::new(),
-        ledger_parameters_bytes: Vec::new(),
+        ledger_parameters_bytes: initial_ledger_parameters_bytes(),
     };
 
     let data = create_unproven_call_tx_from_initial_states(
@@ -267,6 +268,7 @@ async fn mint_call_output_ciphertext_decrypts_with_wallet_keys() {
         options,
         real_wallet_cpk,
         real_wallet_epk,
+        None,
     )
     .await
     .expect("offline mint call");
@@ -330,7 +332,7 @@ async fn mint_to_unknown_recipient_errors_with_resolver_diagnostic() {
         contract_state: initial_state,
         initial_private_state: Value::Null,
         zswap_chain_state_bytes: Vec::new(),
-        ledger_parameters_bytes: Vec::new(),
+        ledger_parameters_bytes: initial_ledger_parameters_bytes(),
     };
 
     let err = create_unproven_call_tx_from_initial_states(
@@ -340,6 +342,7 @@ async fn mint_to_unknown_recipient_errors_with_resolver_diagnostic() {
         opts,
         wallet_coin_public_key(),
         wallet_encryption_public_key(),
+        None,
     )
     .await
     .expect_err("mint to unknown recipient must error");
@@ -369,7 +372,7 @@ async fn two_independent_mint_calls_produce_distinct_tx_bytes() {
         contract_state: initial_state.clone(),
         initial_private_state: Value::Null,
         zswap_chain_state_bytes: Vec::new(),
-        ledger_parameters_bytes: Vec::new(),
+        ledger_parameters_bytes: initial_ledger_parameters_bytes(),
     };
 
     let mut rng1 = StdRng::seed_from_u64(11);
@@ -382,6 +385,7 @@ async fn two_independent_mint_calls_produce_distinct_tx_bytes() {
         mint_call_options(contract_address),
         wallet_coin_public_key(),
         wallet_encryption_public_key(),
+        None,
     )
     .await
     .unwrap();
@@ -392,6 +396,7 @@ async fn two_independent_mint_calls_produce_distinct_tx_bytes() {
         mint_call_options(contract_address),
         wallet_coin_public_key(),
         wallet_encryption_public_key(),
+        None,
     )
     .await
     .unwrap();
@@ -441,4 +446,14 @@ async fn mint_executable_fires_create_zswap_output_witness() {
         !result.public_transcript.is_empty(),
         "kernel mint+claim ops must produce a non-empty transcript",
     );
+}
+
+fn initial_ledger_parameters_bytes() -> Vec<u8> {
+    let mut bytes = Vec::new();
+    moonproof_ledger::serialize::tagged_serialize(
+        &moonproof_ledger::ledger::structure::INITIAL_PARAMETERS,
+        &mut bytes,
+    )
+    .expect("initial ledger parameters serialize");
+    bytes
 }

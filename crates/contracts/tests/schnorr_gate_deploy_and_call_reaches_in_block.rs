@@ -94,7 +94,7 @@ async fn schnorr_gate_deploy_and_call_reaches_in_block() {
     let facade = FacadeState::new(
         ShieldedState::init_empty(&zswap_keys, NetworkId::Undeployed),
         UnshieldedState::empty(),
-        DustState::init_empty(params.dust, &dust_sk, NetworkId::Undeployed),
+        DustState::init_empty(params.ledger_parameters.dust, &dust_sk, NetworkId::Undeployed),
         NetworkId::Undeployed,
     );
 
@@ -161,7 +161,7 @@ async fn schnorr_gate_deploy_and_call_reaches_in_block() {
     );
 
     let ttl = block_ts + Duration::from_secs(3_600);
-    let fee_balancing = FeeBalancingConfig::new(facade.dust, dust_sk.clone(), block_ts, ttl);
+    let fee_balancing = FeeBalancingConfig::new(facade.dust, dust_sk.clone(), block_ts, ttl, params.ledger_parameters.clone());
 
     let seed: u64 = rand::thread_rng().r#gen();
     eprintln!("[7/9] submitting deploy tx — rng seed={seed:#x}");
@@ -199,7 +199,7 @@ async fn schnorr_gate_deploy_and_call_reaches_in_block() {
     let facade2 = FacadeState::new(
         ShieldedState::init_empty(&zswap_keys, NetworkId::Undeployed),
         UnshieldedState::empty(),
-        DustState::init_empty(params2.dust, &dust_sk, NetworkId::Undeployed),
+        DustState::init_empty(params2.ledger_parameters.dust, &dust_sk, NetworkId::Undeployed),
         NetworkId::Undeployed,
     );
     let unshielded_ticks2 = drain_unshielded(&indexer_http, &sender.bech32_address).await;
@@ -210,7 +210,7 @@ async fn schnorr_gate_deploy_and_call_reaches_in_block() {
         .expect("fold dust events post-deploy");
 
     let ttl2 = block_ts2 + Duration::from_secs(3_600);
-    let fee_balancing2 = FeeBalancingConfig::new(facade2.dust, dust_sk.clone(), block_ts2, ttl2);
+    let fee_balancing2 = FeeBalancingConfig::new(facade2.dust, dust_sk.clone(), block_ts2, ttl2, params2.ledger_parameters.clone());
 
     // Pick a non-zero scalar so `ecMulGenerator(s)` produces a non-identity
     // point — the contract's `assert(jubjubPointX(reconstructed) == x)`

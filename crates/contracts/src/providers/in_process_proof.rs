@@ -35,7 +35,6 @@ use rand::rngs::OsRng;
 use crate::error::{ContractRuntimeError, Result};
 use crate::providers::proof::{ProofProvider, ProveTxConfig};
 use crate::providers::zk_config::ZkConfigProvider;
-use crate::types::CircuitId;
 
 /// Concrete [`ProofProvider`] backed by [`EngineProvingProvider`].
 ///
@@ -45,17 +44,20 @@ use crate::types::CircuitId;
 ///
 /// When `prove_tx` receives a transaction that contains
 /// contract-call preimages, the prover needs the target circuits'
-/// ZKIR + prover/verifier keys. If a `ZkConfigProvider` was attached
-/// via [`Self::with_zk_config`], the provider scans each
-/// `ContractCallPrototype` in the tx, loads the circuit's key
-/// material from the provider, and attaches it to the underlying
-/// [`EngineProvingProvider`] before proving. Deploys and
-/// maintenance-only txs without call prototypes skip this step.
+/// ZKIR + prover/verifier keys. For each `ContractCallPrototype` in
+/// the tx, the provider loads the circuit's key material from the
+/// first source attached via [`Self::with_zk_config`] whose verifier
+/// key matches the call's key location (midnight-js 5's
+/// `ZKConfigRegistry`), and attaches it to the underlying
+/// [`EngineProvingProvider`] before proving. A transaction whose calls
+/// span several contracts, as a cross-contract call tree does, needs
+/// each contract's artifacts attached. Deploys and maintenance-only
+/// txs without call prototypes skip this step.
 #[derive(Clone)]
 pub struct InProcessProofProvider {
     engine: EngineProvingProvider,
     cost_model: Arc<CostModel>,
-    zk_config: Option<Arc<dyn ZkConfigProvider>>,
+    zk_configs: Vec<Arc<dyn ZkConfigProvider>>,
 }
 
 impl std::fmt::Debug for InProcessProofProvider {
@@ -75,7 +77,7 @@ impl InProcessProofProvider {
         Self {
             engine,
             cost_model: Arc::new(INITIAL_COST_MODEL.clone()),
-            zk_config: None,
+            zk_configs: Vec::new(),
         }
     }
 
@@ -88,15 +90,16 @@ impl InProcessProofProvider {
         Self {
             engine,
             cost_model: Arc::new(cost_model),
-            zk_config: None,
+            zk_configs: Vec::new(),
         }
     }
 
-    /// Attach a [`ZkConfigProvider`] so `prove_tx` can load
-    /// contract-circuit keys on demand. Required for call txs.
+    /// Add a [`ZkConfigProvider`] `prove_tx` loads contract-circuit
+    /// keys from. Required for call txs; sources are tried in the order
+    /// they were added.
     #[must_use]
     pub fn with_zk_config(mut self, zk_config: Arc<dyn ZkConfigProvider>) -> Self {
-        self.zk_config = Some(zk_config);
+        self.zk_configs.push(zk_config);
         self
     }
 
@@ -136,8 +139,7 @@ impl InProcessProofProvider {
                 }
             })?;
 
-        let contract_keys =
-            collect_contract_key_materials(&unproven, self.zk_config.as_deref()).await?;
+        let contract_keys = collect_contract_key_materials(&unproven, &self.zk_configs).await?;
         let engine_with_keys = self.engine.clone().with_contract_keys(contract_keys);
 
         // Off the async runtime: proving is CPU-bound, and on ledger 9
@@ -176,8 +178,7 @@ impl ProofProvider for InProcessProofProvider {
         // proving engine's combined resolver can serve them up during
         // `check` / `prove`. Deploys + maintenance-only txs contain
         // no call prototypes and skip this entirely.
-        let contract_keys =
-            collect_contract_key_materials(&unproven, self.zk_config.as_deref()).await?;
+        let contract_keys = collect_contract_key_materials(&unproven, &self.zk_configs).await?;
         let engine_with_keys = self.engine.clone().with_contract_keys(contract_keys);
 
         // Off the async runtime: proving is CPU-bound, and on ledger 9
@@ -194,45 +195,36 @@ impl ProofProvider for InProcessProofProvider {
     }
 }
 
-/// Walk every contract-call prototype in `tx`, collect the unique
-/// circuit ids it references, and load each circuit's ZK key material
-/// (ZKIR + prover key + verifier key) from `zk_config`. Returns an
-/// empty map when the tx has no call prototypes OR when `zk_config`
-/// is `None` (deploy / maintenance-only paths).
-///
-/// The map's key is `KeyLocation::0` as a `String` — i.e. the circuit
-/// id, matching what `ContractCallPrototype` installs on each
-/// preimage.
+/// The proving keys of every contract call in `tx`, keyed by the key
+/// location its preimage names, resolved from `zk_configs` with
+/// [`crate::key_location::resolve_key_location`]. Empty when the tx
+/// makes no calls or there are no sources (deploy and maintenance).
 async fn collect_contract_key_materials(
     tx: &Transaction<Signature, ProofPreimageMarker, PedersenRandomness, InMemoryDB>,
-    zk_config: Option<&dyn ZkConfigProvider>,
+    zk_configs: &[Arc<dyn ZkConfigProvider>],
 ) -> Result<HashMap<String, ProvingKeyMaterial>> {
-    let Some(zk_config) = zk_config else {
+    if zk_configs.is_empty() {
         return Ok(HashMap::new());
-    };
-    let circuit_ids = extract_contract_call_circuit_ids(tx);
-    let mut out = HashMap::with_capacity(circuit_ids.len());
-    for id in circuit_ids {
-        let bundle = zk_config.get(&id).await?;
-        out.insert(
-            id.as_str().to_owned(),
-            ProvingKeyMaterial {
-                prover_key: bundle.prover_key.0,
-                verifier_key: bundle.verifier_key.0,
-                ir_source: bundle.zkir.0,
-            },
-        );
+    }
+    let sources: Vec<&dyn ZkConfigProvider> = zk_configs.iter().map(AsRef::as_ref).collect();
+    let mut out = HashMap::new();
+    for location in contract_call_key_locations(tx) {
+        if let Some(material) =
+            crate::key_location::resolve_key_location(&location, &sources).await?
+        {
+            out.insert(location, material);
+        }
     }
     Ok(out)
 }
 
-/// Pull the unique circuit ids from every `ContractCallPrototype`
-/// inside a `Transaction::Standard`. `ClaimRewards` transactions have
-/// no calls, so return `Vec::new()` there.
-fn extract_contract_call_circuit_ids(
+/// The unique key locations named by the contract calls in `tx`.
+fn contract_call_key_locations(
     tx: &Transaction<Signature, ProofPreimageMarker, PedersenRandomness, InMemoryDB>,
-) -> Vec<CircuitId> {
-    use moonproof_ledger::ledger::structure::{ContractAction, Transaction as LedgerTx};
+) -> Vec<String> {
+    use moonproof_ledger::ledger::structure::{
+        ContractAction, ProofPreimageVersioned, Transaction as LedgerTx,
+    };
     let mut seen = std::collections::HashSet::<String>::new();
     let mut out = Vec::new();
     if let LedgerTx::Standard(stx) = tx {
@@ -240,14 +232,14 @@ fn extract_contract_call_circuit_ids(
             let (_seg, intent) = &*pair;
             for action in intent.actions.iter_deref() {
                 if let ContractAction::Call(call) = action {
-                    // `ContractCall.entry_point` is the canonical
-                    // circuit id ByteBuf. Decode to UTF-8 — Midnight
-                    // contract entry points are always valid UTF-8.
-                    let id_bytes = call.entry_point.0.as_slice();
-                    if let Ok(id_str) = std::str::from_utf8(id_bytes) {
-                        if seen.insert(id_str.to_owned()) {
-                            out.push(CircuitId::new(id_str.to_owned()));
-                        }
+                    // A preimage version this build cannot read has no
+                    // keys to preload; proving it fails naming the location.
+                    let ProofPreimageVersioned::V2(preimage) = &call.proof else {
+                        continue;
+                    };
+                    let location = preimage.key_location.0.to_string();
+                    if seen.insert(location.clone()) {
+                        out.push(location);
                     }
                 }
             }

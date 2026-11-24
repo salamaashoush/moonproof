@@ -42,7 +42,10 @@ use moonproof_ledger::storage::db::InMemoryDB;
 use moonproof_indexer_client::{subscribe_contract_actions, BlockOffset, ContractActionTickRaw};
 
 use crate::error::{ContractRuntimeError, Result};
-use crate::providers::public_data::{PublicDataProvider, PublicDataStream, ZSwapAndContractState};
+use crate::providers::public_data::{
+    BlockInfo, ContractEvent, ContractEventFilter, ContractEventsPage, PublicDataProvider,
+    PublicDataStream, ZSwapAndContractState,
+};
 use moonproof_runtime::state::{contract_address_to_hex, decode_contract_state};
 use crate::types::{
     BlockHash as MoonBlockHash, ContractStateQueryAt, ContractStateStreamStart, Fees,
@@ -50,9 +53,6 @@ use crate::types::{
     UnshieldedBalances, UnshieldedUtxo, UnshieldedUtxos,
 };
 
-/// Path appended to the base URL when the caller passes a
-/// `http://host:port` base rather than a full GraphQL URL.
-const DEFAULT_GRAPHQL_PATH: &str = "/api/v4/graphql";
 
 /// Milliseconds between poll attempts in the `watch_for_*` methods.
 /// Matches the TS reference's `DEFAULT_POLL_INTERVAL`.
@@ -98,19 +98,22 @@ impl IndexerPublicDataProvider {
     /// Returns [`ContractRuntimeError::Provider`] if `base_url` is not
     /// a parseable URL.
     pub fn new(base_url: &str) -> Result<Self> {
-        let mut url = url::Url::parse(base_url).map_err(|e| ContractRuntimeError::Provider {
+        let invalid = |e: moonproof_indexer_client::IndexerError| ContractRuntimeError::Provider {
             provider: "public_data",
-            message: format!("invalid indexer URL `{base_url}`: {e}"),
-        })?;
-        if !url.path().contains("/graphql") {
-            url.set_path(DEFAULT_GRAPHQL_PATH);
-        }
-        let graphql_url = url.to_string();
+            message: format!(
+                "invalid indexer URL `{}`: {e}",
+                moonproof_indexer_client::redact_project_id(base_url)
+            ),
+        };
+        let endpoint = moonproof_indexer_client::IndexerEndpoint::parse(base_url).map_err(invalid)?;
+        let http = endpoint.http_client().map_err(invalid)?;
         Ok(Self {
             inner: Arc::new(Inner {
-                graphql_url: graphql_url.clone(),
-                subscription_http_url: graphql_url,
-                http: reqwest::Client::new(),
+                graphql_url: endpoint.url.to_string(),
+                // The WebSocket handshake carries the project id in the
+                // URL; HTTP requests carry it as a header.
+                subscription_http_url: endpoint.url_with_project_id().to_string(),
+                http,
                 poll_interval_ms: DEFAULT_POLL_INTERVAL_MS,
             }),
         })
@@ -186,16 +189,30 @@ const CONTRACT_STATE_QUERY: &str = r"
     }
 ";
 
+// All three read from one block, as the indexer schema prescribes for
+// building a transaction. The parameters carry the fee prices the
+// transcript's gas budget is partitioned against, and they move per
+// block, so the block of the contract's last action is the wrong one;
+// the zswap tree from that block can also have aged out of the root
+// window.
 const CONTRACT_AND_ZSWAP_STATE_QUERY: &str = r"
-    query ZSwapAndContractStateQuery($address: HexEncoded!, $offset: ContractActionOffset) {
-        contractAction(address: $address, offset: $offset) {
+    query ZSwapAndContractStateQuery($address: HexEncoded!, $offset: BlockOffset) {
+        block(offset: $offset) {
+            ledgerParameters
+            contractZswapState(address: $address)
+        }
+        contract(address: $address, offset: $offset) {
             state
-            zswapState
-            transaction {
-                block {
-                    ledgerParameters
-                }
-            }
+        }
+    }
+";
+
+const BLOCK_INFO_QUERY: &str = r"
+    query BlockInfoQuery($offset: BlockOffset) {
+        block(offset: $offset) {
+            hash
+            height
+            protocolVersion
         }
     }
 ";
@@ -290,6 +307,64 @@ const DEPLOY_TX_QUERY: &str = r"
 
 #[async_trait]
 impl PublicDataProvider for IndexerPublicDataProvider {
+    async fn query_block(&self, at: Option<ContractStateQueryAt>) -> Result<Option<BlockInfo>> {
+        let data = self
+            .execute(BLOCK_INFO_QUERY, json!({ "offset": block_offset_variable(at.as_ref()) }))
+            .await?;
+        match data.get("block") {
+            None | Some(Value::Null) => Ok(None),
+            Some(block) => Ok(Some(parse_block_info(block)?)),
+        }
+    }
+
+    async fn query_latest_protocol_version(&self) -> Result<u32> {
+        self.query_block(None)
+            .await?
+            .map(|b| b.protocol_version)
+            .ok_or_else(|| ContractRuntimeError::Indexer("the indexer reported no block".to_owned()))
+    }
+
+    async fn query_contract_events(
+        &self,
+        filter: &ContractEventFilter,
+        page: ContractEventsPage,
+    ) -> Result<Vec<ContractEvent>> {
+        let data = self
+            .execute(
+                &moonproof_indexer_client::events::contract_events_query(),
+                json!({ "filter": filter.to_graphql(), "limit": page.limit, "offset": page.offset }),
+            )
+            .await?;
+        data.get("contractEvents")
+            .and_then(Value::as_array)
+            .ok_or_else(|| {
+                ContractRuntimeError::Indexer("response field `contractEvents` missing".to_owned())
+            })?
+            .iter()
+            .map(|e| {
+                moonproof_indexer_client::events::parse_contract_event(e)
+                    .map_err(|err| ContractRuntimeError::Indexer(err.to_string()))
+            })
+            .collect()
+    }
+
+    async fn contract_events_stream(
+        &self,
+        filter: &ContractEventFilter,
+        after_id: Option<u64>,
+    ) -> Result<PublicDataStream<ContractEvent>> {
+        let stream = moonproof_indexer_client::events::subscribe_contract_events(
+            &self.inner.subscription_http_url,
+            filter,
+            after_id,
+        )
+        .await
+        .map_err(|e| ContractRuntimeError::Indexer(format!("open contractEvents subscription: {e}")))?;
+        Ok(Box::pin(stream.map(|item| {
+            item.map_err(|e| ContractRuntimeError::Indexer(format!("contractEvents stream error: {e}")))
+        })))
+    }
+
     async fn query_contract_state(
         &self,
         address: &ContractAddress,
@@ -323,14 +398,11 @@ impl PublicDataProvider for IndexerPublicDataProvider {
                 CONTRACT_AND_ZSWAP_STATE_QUERY,
                 json!({
                     "address": contract_address_to_hex(address),
-                    "offset": contract_action_offset_variable(at.as_ref()),
+                    "offset": block_offset_variable(at.as_ref()),
                 }),
             )
             .await?;
-        match data.get("contractAction") {
-            None | Some(Value::Null) => Ok(None),
-            Some(action) => Ok(Some(parse_zswap_and_contract_state(action)?)),
-        }
+        parse_zswap_and_contract_state(&data)
     }
 
     async fn query_deploy_contract_state(
@@ -640,6 +712,28 @@ fn contract_action_offset_variable(at: Option<&ContractStateQueryAt>) -> Value {
     }
 }
 
+fn block_offset_variable(at: Option<&ContractStateQueryAt>) -> Value {
+    match at {
+        None => Value::Null,
+        Some(ContractStateQueryAt::BlockHeight(h)) => {
+            json!({ "height": i64::try_from(*h).unwrap_or(i64::MAX) })
+        }
+        Some(ContractStateQueryAt::BlockHash(h)) => json!({ "hash": h.as_str() }),
+    }
+}
+
+fn parse_block_info(block: &Value) -> Result<BlockInfo> {
+    let height = u64::try_from(required_i64(block, "height")?)
+        .map_err(|_| ContractRuntimeError::Indexer("block height is negative".to_owned()))?;
+    let protocol_version = u32::try_from(required_i64(block, "protocolVersion")?)
+        .map_err(|_| ContractRuntimeError::Indexer("protocolVersion out of range".to_owned()))?;
+    Ok(BlockInfo {
+        hash: required_str(block, "hash")?,
+        height,
+        protocol_version,
+    })
+}
+
 fn required_str(obj: &Value, field: &str) -> Result<String> {
     obj.get(field)
         .and_then(|v| v.as_str())
@@ -659,26 +753,31 @@ fn required_i64(obj: &Value, field: &str) -> Result<i64> {
         })
 }
 
-fn parse_zswap_and_contract_state(action: &Value) -> Result<ZSwapAndContractState> {
-    let state_hex = required_str(action, "state")?;
-    let zswap_hex = required_str(action, "zswapState")?;
-    let ledger_params_hex = action
-        .get("transaction")
-        .and_then(|tx| tx.get("block"))
-        .and_then(|b| b.get("ledgerParameters"))
-        .and_then(|v| v.as_str())
-        .map(ToOwned::to_owned);
-    let contract_state = decode_contract_state(&state_hex)?;
-    let zswap_bytes = hex::decode(&zswap_hex)?;
-    let ledger_parameters_bytes = match ledger_params_hex {
-        Some(h) => hex::decode(h)?,
-        None => Vec::new(),
+/// `None` when the contract does not exist at the queried block, which
+/// the indexer reports as a null `contract` and a null
+/// `contractZswapState`.
+fn parse_zswap_and_contract_state(data: &Value) -> Result<Option<ZSwapAndContractState>> {
+    let contract = match data.get("contract") {
+        None | Some(Value::Null) => return Ok(None),
+        Some(c) => c,
     };
-    Ok(ZSwapAndContractState {
-        zswap_chain_state_bytes: zswap_bytes,
+    let block = match data.get("block") {
+        None | Some(Value::Null) => {
+            return Err(ContractRuntimeError::Indexer(
+                "response field `block` missing for an existing contract".to_owned(),
+            ));
+        }
+        Some(b) => b,
+    };
+    let Some(zswap_hex) = block.get("contractZswapState").and_then(Value::as_str) else {
+        return Ok(None);
+    };
+    let contract_state = decode_contract_state(&required_str(contract, "state")?)?;
+    Ok(Some(ZSwapAndContractState {
+        zswap_chain_state_bytes: hex::decode(zswap_hex)?,
         contract_state,
-        ledger_parameters_bytes,
-    })
+        ledger_parameters_bytes: hex::decode(required_str(block, "ledgerParameters")?)?,
+    }))
 }
 
 fn parse_deploy_contract_state_action(
@@ -1089,24 +1188,32 @@ mod tests {
     // --- zswap + contract state + ledger params -------------------
 
     #[test]
-    fn parse_zswap_and_contract_state_with_ledger_parameters() {
-        let state_hex = dummy_contract_state_hex();
-        let action = json!({
-            "state": state_hex,
-            "zswapState": "aabb",
-            "transaction": { "block": { "ledgerParameters": "ccdd" } },
+    fn parse_zswap_and_contract_state_reads_one_block() {
+        let data = json!({
+            "block": { "ledgerParameters": "ccdd", "contractZswapState": "aabb" },
+            "contract": { "state": dummy_contract_state_hex() },
         });
-        let out = parse_zswap_and_contract_state(&action).unwrap();
+        let out = parse_zswap_and_contract_state(&data).unwrap().unwrap();
         assert_eq!(out.zswap_chain_state_bytes, vec![0xaa, 0xbb]);
         assert_eq!(out.ledger_parameters_bytes, vec![0xcc, 0xdd]);
     }
 
     #[test]
-    fn parse_zswap_and_contract_state_missing_ledger_parameters_uses_empty() {
-        let state_hex = dummy_contract_state_hex();
-        let action = json!({ "state": state_hex, "zswapState": "01" });
-        let out = parse_zswap_and_contract_state(&action).unwrap();
-        assert!(out.ledger_parameters_bytes.is_empty());
+    fn parse_zswap_and_contract_state_missing_ledger_parameters_is_an_error() {
+        let data = json!({
+            "block": { "contractZswapState": "01" },
+            "contract": { "state": dummy_contract_state_hex() },
+        });
+        assert!(parse_zswap_and_contract_state(&data).is_err());
+    }
+
+    #[test]
+    fn parse_zswap_and_contract_state_absent_contract_is_none() {
+        let data = json!({
+            "block": { "ledgerParameters": "ccdd", "contractZswapState": null },
+            "contract": null,
+        });
+        assert!(parse_zswap_and_contract_state(&data).unwrap().is_none());
     }
 
     // --- deploy-contract-state action parsing ----------------------
