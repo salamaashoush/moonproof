@@ -134,6 +134,17 @@ impl PermissionStore {
         Self::write_through(&self.path, &store).await
     }
 
+    /// The network `origin` last connected against, `None` when it never
+    /// connected.
+    pub async fn network_id(&self, origin: &str) -> Option<String> {
+        self.inner
+            .lock()
+            .await
+            .by_origin
+            .get(origin)
+            .map(|entry| entry.network_id.clone())
+    }
+
     /// Drop every permission for `origin`. Used by the Settings
     /// "Connected dApps" tile's revoke button.
     pub async fn revoke_origin(&self, origin: &str) -> std::io::Result<()> {

@@ -127,6 +127,11 @@ impl Bridge {
         self.state.session.read().await.clone()
     }
 
+    /// `hintUsage(methodNames)` from `origin`. See [`hint_usage`].
+    pub async fn hint_usage(&self, origin: &str, params: Value) -> Result<Value, RpcError> {
+        hint_usage(&self.state, origin, params).await
+    }
+
     /// Build the axum Router. Useful for in-process test harnesses
     /// that want to drive the server via `axum::Router::oneshot`.
     pub fn router(&self) -> Router {
@@ -239,7 +244,72 @@ async fn dispatch(state: &BridgeState, origin: &str, env: RpcEnvelope) -> RpcRep
     }
 
     // Already-allowed path — direct call into the session.
-    invoke_session(state, &id, method, env.params).await
+    invoke_session(state, origin, &id, method, env.params).await
+}
+
+/// `hintUsage(methodNames)`: ask the user once, in a single prompt, for
+/// every read method in `methodNames` the connected `origin` has not
+/// been allowed yet, and resolve only after they answer. The methods
+/// they approve are allowed from then on. Privileged methods ask on
+/// every call whatever the hint, so they are not part of the prompt.
+async fn hint_usage(state: &BridgeState, origin: &str, params: Value) -> Result<Value, RpcError> {
+    let names = params
+        .get("methodNames")
+        .cloned()
+        .ok_or_else(|| RpcError::invalid_params("methodNames[] is required"))?;
+    let methods: Vec<Method> = serde_json::from_value(names)
+        .map_err(|e| RpcError::invalid_params(format!("methodNames: {e}")))?;
+    let Some(network_id) = state.permissions.network_id(origin).await else {
+        return Err(RpcError::origin_not_connected(origin));
+    };
+    let mut unasked = Vec::new();
+    for method in methods {
+        if method.is_public() || method.requires_per_call_approval() || unasked.contains(&method) {
+            continue;
+        }
+        if state.permissions.check(origin, method).await == PermissionVerdict::NeedsConfirmation {
+            unasked.push(method);
+        }
+    }
+    if unasked.is_empty() {
+        return Ok(Value::Null);
+    }
+
+    let response = state
+        .approvals
+        .enqueue(
+            origin.to_owned(),
+            Method::HintUsage,
+            json!({ "methodNames": unasked }),
+        )
+        .await?;
+    let approved = match response {
+        DappResponse::Approve { params } => params,
+        DappResponse::Reject { reason } => {
+            let mut err = RpcError::user_rejected();
+            if let Some(reason) = reason {
+                err = err.with_data(json!({ "reason": reason }));
+            }
+            return Err(err);
+        }
+    };
+    // The user may narrow the list in the prompt; only what was asked
+    // for can be allowed.
+    let granted: Vec<Method> = approved
+        .get("methodNames")
+        .cloned()
+        .map(serde_json::from_value)
+        .transpose()
+        .map_err(|e| RpcError::invalid_params(format!("approved methodNames: {e}")))?
+        .unwrap_or_else(|| unasked.clone());
+    for method in granted.into_iter().filter(|m| unasked.contains(m)) {
+        state
+            .permissions
+            .allow(origin, method, &network_id)
+            .await
+            .map_err(|e| RpcError::internal(format!("persist permission: {e}")))?;
+    }
+    Ok(Value::Null)
 }
 
 async fn route_via_approval(
@@ -280,10 +350,16 @@ async fn route_via_approval(
         }
     }
 
-    invoke_session(state, &id, method, params).await
+    invoke_session(state, origin, &id, method, params).await
 }
 
-async fn invoke_session(state: &BridgeState, id: &str, method: Method, params: Value) -> RpcReply {
+async fn invoke_session(
+    state: &BridgeState,
+    origin: &str,
+    id: &str,
+    method: Method,
+    params: Value,
+) -> RpcReply {
     let session = state.session.read().await.clone();
     let result: Result<Value, RpcError> = match method {
         Method::Connect => match session.configuration().await {
@@ -330,7 +406,7 @@ async fn invoke_session(state: &BridgeState, id: &str, method: Method, params: V
         Method::GetProvingProvider => session.proving_provider(params).await,
         Method::ProvingProviderProve => session.proving_provider_prove(params).await,
         Method::ProvingProviderCheck => session.proving_provider_check(params).await,
-        Method::HintUsage => Ok(json!({})),
+        Method::HintUsage => hint_usage(state, origin, params).await,
     };
     match result {
         Ok(v) => RpcReply::ok(id, v),

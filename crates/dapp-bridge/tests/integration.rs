@@ -268,3 +268,160 @@ async fn no_session_locks_privileged_methods_with_clear_error() {
     let err = r.error.expect("connect against NoSession should error");
     assert_eq!(err.code, code::NO_SESSION);
 }
+
+async fn call(port: u16, method: Method, params: Value) -> RpcReply {
+    reqwest::Client::new()
+        .post(format!("http://127.0.0.1:{port}/rpc"))
+        .header(ORIGIN_HEADER, "https://hint.test")
+        .json(&RpcEnvelope {
+            id: "h".into(),
+            method,
+            params,
+            origin: None,
+        })
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn hint_usage_asks_once_for_the_reads_not_yet_allowed() {
+    let (port, approvals, permissions) = boot_with(Arc::new(StubSession)).await;
+    permissions
+        .allow("https://hint.test", Method::Connect, "undeployed")
+        .await
+        .unwrap();
+    let mut sub = approvals.subscribe();
+    let asked = tokio::spawn({
+        let approvals = approvals.clone();
+        async move {
+            let req = sub.recv().await.unwrap();
+            approvals
+                .resolve(
+                    &req.pending_id,
+                    DappResponse::Approve {
+                        params: json!({ "methodNames": ["getUnshieldedAddress"] }),
+                    },
+                )
+                .await
+                .unwrap();
+            (req.method, req.params)
+        }
+    });
+
+    let reply = call(
+        port,
+        Method::HintUsage,
+        json!({ "methodNames": [
+            "getUnshieldedAddress", "getDustBalance", "makeTransfer", "getConfiguration"
+        ] }),
+    )
+    .await;
+
+    assert!(reply.error.is_none(), "{:?}", reply.error);
+    assert!(
+        reply.result.unwrap_or(Value::Null).is_null(),
+        "hintUsage resolves to void"
+    );
+    let (method, params) = asked.await.unwrap();
+    assert_eq!(method, Method::HintUsage);
+    assert_eq!(
+        params,
+        json!({ "methodNames": ["getUnshieldedAddress", "getDustBalance"] }),
+        "privileged and public methods are not part of the prompt"
+    );
+    assert_eq!(
+        permissions
+            .check("https://hint.test", Method::GetUnshieldedAddress)
+            .await,
+        moonproof_dapp_bridge::PermissionVerdict::Allowed
+    );
+    assert_eq!(
+        permissions
+            .check("https://hint.test", Method::GetDustBalance)
+            .await,
+        moonproof_dapp_bridge::PermissionVerdict::NeedsConfirmation,
+        "the user narrowed the grant to one method"
+    );
+}
+
+#[tokio::test]
+async fn hint_usage_for_allowed_reads_resolves_without_a_prompt() {
+    let (port, approvals, permissions) = boot_with(Arc::new(StubSession)).await;
+    for method in [Method::Connect, Method::GetDustBalance] {
+        permissions
+            .allow("https://hint.test", method, "undeployed")
+            .await
+            .unwrap();
+    }
+    let mut sub = approvals.subscribe();
+
+    let reply = call(
+        port,
+        Method::HintUsage,
+        json!({ "methodNames": ["getDustBalance", "signData"] }),
+    )
+    .await;
+
+    assert!(reply.error.is_none(), "{:?}", reply.error);
+    assert!(sub.try_recv().is_err(), "nothing was left to ask");
+}
+
+#[tokio::test]
+async fn hint_usage_needs_a_connected_origin_and_known_method_names() {
+    let (port, _, permissions) = boot_with(Arc::new(StubSession)).await;
+    let reply = call(
+        port,
+        Method::HintUsage,
+        json!({ "methodNames": ["getDustBalance"] }),
+    )
+    .await;
+    assert_eq!(reply.error.unwrap().code, code::ORIGIN_NOT_CONNECTED);
+
+    permissions
+        .allow("https://hint.test", Method::Connect, "undeployed")
+        .await
+        .unwrap();
+    let reply = call(
+        port,
+        Method::HintUsage,
+        json!({ "methodNames": ["mintTokens"] }),
+    )
+    .await;
+    assert_eq!(reply.error.unwrap().code, code::INVALID_PARAMS);
+}
+
+#[tokio::test]
+async fn a_rejected_hint_rejects_the_promise() {
+    let (port, approvals, permissions) = boot_with(Arc::new(StubSession)).await;
+    permissions
+        .allow("https://hint.test", Method::Connect, "undeployed")
+        .await
+        .unwrap();
+    let mut sub = approvals.subscribe();
+    tokio::spawn({
+        let approvals = approvals.clone();
+        async move {
+            let req = sub.recv().await.unwrap();
+            approvals.reject(&req.pending_id, None).await.unwrap();
+        }
+    });
+
+    let reply = call(
+        port,
+        Method::HintUsage,
+        json!({ "methodNames": ["getShieldedBalances"] }),
+    )
+    .await;
+
+    assert_eq!(reply.error.unwrap().code, code::USER_REJECTED);
+    assert_eq!(
+        permissions
+            .check("https://hint.test", Method::GetShieldedBalances)
+            .await,
+        moonproof_dapp_bridge::PermissionVerdict::NeedsConfirmation
+    );
+}
