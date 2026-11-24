@@ -1,0 +1,162 @@
+{
+  "compiler-version": "0.36.1-dev",
+  "compiler-commit": "",
+  "language-version": "0.28.0",
+  "runtime-version": "0.21.0",
+  "circuits": [
+    {
+      "name": "setAdder",
+      "pure": false,
+      "proof": true,
+      "arguments": [
+        {
+          "name": "a",
+          "type": {
+            "type-name": "Contract",
+            "name": "Adder",
+            "circuits": [
+              {
+                "name": "add",
+                "argument-types": [
+                  {
+                    "type-name": "Field"
+                  }
+                ],
+                "result-type": {
+                  "type-name": "Field"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "Tuple",
+        "types": [
+        ]
+      }
+    },
+    {
+      "name": "add",
+      "pure": false,
+      "proof": true,
+      "arguments": [
+        {
+          "name": "value",
+          "type": {
+            "type-name": "Field"
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "Field"
+      }
+    },
+    {
+      "name": "addTwice",
+      "pure": false,
+      "proof": true,
+      "arguments": [
+        {
+          "name": "value",
+          "type": {
+            "type-name": "Field"
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "Field"
+      }
+    },
+    {
+      "name": "addVia",
+      "pure": false,
+      "proof": true,
+      "arguments": [
+        {
+          "name": "a",
+          "type": {
+            "type-name": "Contract",
+            "name": "Adder",
+            "circuits": [
+              {
+                "name": "add",
+                "argument-types": [
+                  {
+                    "type-name": "Field"
+                  }
+                ],
+                "result-type": {
+                  "type-name": "Field"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "value",
+          "type": {
+            "type-name": "Field"
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "Field"
+      }
+    }
+  ],
+  "witnesses": [
+  ],
+  "contracts": [
+    {
+      "name": "Adder",
+      "circuits": [
+        {
+          "name": "add",
+          "argument-types": [
+            {
+              "type-name": "Field"
+            }
+          ],
+          "result-type": {
+            "type-name": "Field"
+          }
+        }
+      ]
+    }
+  ],
+  "ledger": [
+    {
+      "name": "adder",
+      "index": 0,
+      "exported": true,
+      "storage": "Cell",
+      "type": {
+        "type-name": "Contract",
+        "name": "Adder",
+        "circuits": [
+          {
+            "name": "add",
+            "argument-types": [
+              {
+                "type-name": "Field"
+              }
+            ],
+            "result-type": {
+              "type-name": "Field"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "last",
+      "index": 1,
+      "exported": true,
+      "storage": "Cell",
+      "type": {
+        "type-name": "Field"
+      }
+    }
+  ]
+}

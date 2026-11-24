@@ -1,0 +1,1095 @@
+{
+ "circuits": [
+  {
+   "circuit": "k1BaseOps",
+   "args": [
+    "2cfcfffffeffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+    "3930000000000000000000000000000000000000000000000001000000000000"
+   ],
+   "result": [
+    "3630000000000000000000000000000000000000000000000001000000000000",
+    "f3cbfffffefffffffffffffffffffffffffffffffffffffffffeffffffffffff",
+    "846bfffffefffffffffffffffffffffffffffffffffffffffffcffffffffffff",
+    "0300000000000000000000000000000000000000000000000000000000000000",
+    "ff4d58c94c2a67ab13e6ce477e81f17a22e6580da89b1d175b677471796291e6"
+   ]
+  },
+  {
+   "circuit": "k1BaseOps",
+   "args": [
+    "0000000000000000000000000000000000000000000000000000000000000000",
+    "3930000000000000000000000000000000000000000000000001000000000000"
+   ],
+   "result": [
+    "3930000000000000000000000000000000000000000000000001000000000000",
+    "f6cbfffffefffffffffffffffffffffffffffffffffffffffffeffffffffffff",
+    "0000000000000000000000000000000000000000000000000000000000000000",
+    "0000000000000000000000000000000000000000000000000000000000000000",
+    "ff4d58c94c2a67ab13e6ce477e81f17a22e6580da89b1d175b677471796291e6"
+   ]
+  },
+  {
+   "circuit": "k1BaseOps",
+   "args": [
+    "0700000000000000000000000000000000000000000000000000000000000000",
+    "0000000000000000000000000000000000000000000000000000000000000000"
+   ],
+   "error": "secp256k1 base field has no inverse for 0"
+  },
+  {
+   "circuit": "k1ScalarOps",
+   "args": [
+    "3e4136d08c5ed2bf3ba048afe6dcaebafeffffffffffffffffffffffffffffff",
+    "3930000000000000000000000000000000000000000000000001000000000000"
+   ],
+   "result": [
+    "3630000000000000000000000000000000000000000000000001000000000000",
+    "051136d08c5ed2bf3ba048afe6dcaebafefffffffffffffffffeffffffffffff",
+    "96b035d08c5ed2bf3ba048afe6dcaebafefffffffffffffffffcffffffffffff",
+    "0300000000000000000000000000000000000000000000000000000000000000",
+    "473ff253e1d4296c6405058a196820a6f74d1d8312c7cb195c4dee4dfbc10284"
+   ]
+  },
+  {
+   "circuit": "k1ScalarOps",
+   "args": [
+    "0000000000000000000000000000000000000000000000000000000000000000",
+    "3930000000000000000000000000000000000000000000000001000000000000"
+   ],
+   "result": [
+    "3930000000000000000000000000000000000000000000000001000000000000",
+    "081136d08c5ed2bf3ba048afe6dcaebafefffffffffffffffffeffffffffffff",
+    "0000000000000000000000000000000000000000000000000000000000000000",
+    "0000000000000000000000000000000000000000000000000000000000000000",
+    "473ff253e1d4296c6405058a196820a6f74d1d8312c7cb195c4dee4dfbc10284"
+   ]
+  },
+  {
+   "circuit": "k1ScalarOps",
+   "args": [
+    "0700000000000000000000000000000000000000000000000000000000000000",
+    "0000000000000000000000000000000000000000000000000000000000000000"
+   ],
+   "error": "secp256k1 scalar field has no inverse for 0"
+  },
+  {
+   "circuit": "r1BaseOps",
+   "args": [
+    "fcffffffffffffffffffffff00000000000000000000000001000000ffffffff",
+    "3930000000000000000000000000000000000000000000000001000000000000"
+   ],
+   "result": [
+    "3630000000000000000000000000000000000000000000000001000000000000",
+    "c3cfffffffffffffffffffff00000000000000000000000001fffffffeffffff",
+    "546fffffffffffffffffffff00000000000000000000000001fdfffffeffffff",
+    "0300000000000000000000000000000000000000000000000000000000000000",
+    "ce1359fedd8701e0fd1d495590979637e85aac826a7ec869be02455799c027ea"
+   ]
+  },
+  {
+   "circuit": "r1BaseOps",
+   "args": [
+    "0000000000000000000000000000000000000000000000000000000000000000",
+    "3930000000000000000000000000000000000000000000000001000000000000"
+   ],
+   "result": [
+    "3930000000000000000000000000000000000000000000000001000000000000",
+    "c6cfffffffffffffffffffff00000000000000000000000001fffffffeffffff",
+    "0000000000000000000000000000000000000000000000000000000000000000",
+    "0000000000000000000000000000000000000000000000000000000000000000",
+    "ce1359fedd8701e0fd1d495590979637e85aac826a7ec869be02455799c027ea"
+   ]
+  },
+  {
+   "circuit": "r1BaseOps",
+   "args": [
+    "0700000000000000000000000000000000000000000000000000000000000000",
+    "0000000000000000000000000000000000000000000000000000000000000000"
+   ],
+   "error": "secp256r1 base field has no inverse for 0"
+  },
+  {
+   "circuit": "r1ScalarOps",
+   "args": [
+    "4e2563fcc2cab9f3849e17a7adfae6bcffffffffffffffff00000000ffffffff",
+    "3930000000000000000000000000000000000000000000000001000000000000"
+   ],
+   "result": [
+    "3630000000000000000000000000000000000000000000000001000000000000",
+    "15f562fcc2cab9f3849e17a7adfae6bcffffffffffffffff00fffffffeffffff",
+    "a69462fcc2cab9f3849e17a7adfae6bcffffffffffffffff00fdfffffeffffff",
+    "0300000000000000000000000000000000000000000000000000000000000000",
+    "8b4f149946b3b68db5348503e561ba235b4f5302946a83df360f55f02ed0357c"
+   ]
+  },
+  {
+   "circuit": "r1ScalarOps",
+   "args": [
+    "0000000000000000000000000000000000000000000000000000000000000000",
+    "3930000000000000000000000000000000000000000000000001000000000000"
+   ],
+   "result": [
+    "3930000000000000000000000000000000000000000000000001000000000000",
+    "18f562fcc2cab9f3849e17a7adfae6bcffffffffffffffff00fffffffeffffff",
+    "0000000000000000000000000000000000000000000000000000000000000000",
+    "0000000000000000000000000000000000000000000000000000000000000000",
+    "8b4f149946b3b68db5348503e561ba235b4f5302946a83df360f55f02ed0357c"
+   ]
+  },
+  {
+   "circuit": "r1ScalarOps",
+   "args": [
+    "0700000000000000000000000000000000000000000000000000000000000000",
+    "0000000000000000000000000000000000000000000000000000000000000000"
+   ],
+   "error": "secp256r1 scalar field has no inverse for 0"
+  },
+  {
+   "circuit": "c25519BaseOps",
+   "args": [
+    "eaffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f",
+    "3930000000000000000000000000000000000000000000000001000000000000"
+   ],
+   "result": [
+    "3630000000000000000000000000000000000000000000000001000000000000",
+    "b1cffffffffffffffffffffffffffffffffffffffffffffffffeffffffffff7f",
+    "426ffffffffffffffffffffffffffffffffffffffffffffffffcffffffffff7f",
+    "0300000000000000000000000000000000000000000000000000000000000000",
+    "57e3317bf434ccbec2669c10da6fb73bb35d721623b73e1a762147a862261071"
+   ]
+  },
+  {
+   "circuit": "c25519BaseOps",
+   "args": [
+    "0000000000000000000000000000000000000000000000000000000000000000",
+    "3930000000000000000000000000000000000000000000000001000000000000"
+   ],
+   "result": [
+    "3930000000000000000000000000000000000000000000000001000000000000",
+    "b4cffffffffffffffffffffffffffffffffffffffffffffffffeffffffffff7f",
+    "0000000000000000000000000000000000000000000000000000000000000000",
+    "0000000000000000000000000000000000000000000000000000000000000000",
+    "57e3317bf434ccbec2669c10da6fb73bb35d721623b73e1a762147a862261071"
+   ]
+  },
+  {
+   "circuit": "c25519BaseOps",
+   "args": [
+    "0700000000000000000000000000000000000000000000000000000000000000",
+    "0000000000000000000000000000000000000000000000000000000000000000"
+   ],
+   "error": "Curve25519 base field has no inverse for 0"
+  },
+  {
+   "circuit": "c25519ScalarOps",
+   "args": [
+    "ead3f55c1a631258d69cf7a2def9de1400000000000000000000000000000010",
+    "3930000000000000000000000000000000000000000000000001000000000000"
+   ],
+   "result": [
+    "3630000000000000000000000000000000000000000000000001000000000000",
+    "b1a3f55c1a631258d69cf7a2def9de14000000000000000000ffffffffffff0f",
+    "4243f55c1a631258d69cf7a2def9de14000000000000000000fdffffffffff0f",
+    "0300000000000000000000000000000000000000000000000000000000000000",
+    "c16e5d85e595a5463eb68125105ecce7bce523dfd58a1ce8bcf7369ca894ca0b"
+   ]
+  },
+  {
+   "circuit": "c25519ScalarOps",
+   "args": [
+    "0000000000000000000000000000000000000000000000000000000000000000",
+    "3930000000000000000000000000000000000000000000000001000000000000"
+   ],
+   "result": [
+    "3930000000000000000000000000000000000000000000000001000000000000",
+    "b4a3f55c1a631258d69cf7a2def9de14000000000000000000ffffffffffff0f",
+    "0000000000000000000000000000000000000000000000000000000000000000",
+    "0000000000000000000000000000000000000000000000000000000000000000",
+    "c16e5d85e595a5463eb68125105ecce7bce523dfd58a1ce8bcf7369ca894ca0b"
+   ]
+  },
+  {
+   "circuit": "c25519ScalarOps",
+   "args": [
+    "0700000000000000000000000000000000000000000000000000000000000000",
+    "0000000000000000000000000000000000000000000000000000000000000000"
+   ],
+   "error": "Curve25519 scalar field has no inverse for 0"
+  },
+  {
+   "circuit": "k1Points",
+   "args": [
+    "0e0f1e2d3c4b5a69788796a5b4c3d2e1f0e0d1c2b3a495867768594a3b2c1d00",
+    "191817161514131211100f0e0d0c0b0a09080706050403020100000000000000"
+   ],
+   "result": [
+    {
+     "x": "8c4ceaac57b29c21dcf765dd1f46cdabfaa9727ba07f4880ad70047fda37adb0",
+     "y": "d30bca77f6aa35e43452aa5692a4aaf461ca35fe026ef80e898080571428963b",
+     "identity": false
+    },
+    {
+     "x": "d0b6279eeebbb173f421b97727dabf41644cef7207bc613b55560d05b1ab38d6",
+     "y": "9ceec675cbad811994aca04f060b6620e1491108f72c5f43b26624834f32cdad",
+     "identity": false
+    },
+    "d0b6279eeebbb173f421b97727dabf41644cef7207bc613b55560d05b1ab38d6",
+    "9ceec675cbad811994aca04f060b6620e1491108f72c5f43b26624834f32cdad"
+   ]
+  },
+  {
+   "circuit": "k1Points",
+   "args": [
+    "0e0f1e2d3c4b5a69788796a5b4c3d2e1f0e0d1c2b3a495867768594a3b2c1d00",
+    "0000000000000000000000000000000000000000000000000000000000000000"
+   ],
+   "result": [
+    {
+     "x": "0000000000000000000000000000000000000000000000000000000000000000",
+     "y": "0000000000000000000000000000000000000000000000000000000000000000",
+     "identity": true
+    },
+    {
+     "x": "5e8a78985372946f36243c5484946b285f439c48f5002d32c5be5653610a0d49",
+     "y": "1cfb88ee414e751a495d3a4c23666f8c41a82954745eb3d647029418fb5c617a",
+     "identity": false
+    },
+    "5e8a78985372946f36243c5484946b285f439c48f5002d32c5be5653610a0d49",
+    "1cfb88ee414e751a495d3a4c23666f8c41a82954745eb3d647029418fb5c617a"
+   ]
+  },
+  {
+   "circuit": "k1Identity",
+   "args": [
+    "0e0f1e2d3c4b5a69788796a5b4c3d2e1f0e0d1c2b3a495867768594a3b2c1d00"
+   ],
+   "result": {
+    "x": "0000000000000000000000000000000000000000000000000000000000000000",
+    "y": "0000000000000000000000000000000000000000000000000000000000000000",
+    "identity": true
+   }
+  },
+  {
+   "circuit": "r1Points",
+   "args": [
+    "0e0f1e2d3c4b5a69788796a5b4c3d2e1f0e0d1c2b3a495867768594a3b2c1d00",
+    "191817161514131211100f0e0d0c0b0a09080706050403020100000000000000"
+   ],
+   "result": [
+    {
+     "x": "3bfcd2459ca00b45ef65a7cd2b3772c0cba1d07308ea2ddf61385cbd8b5c3f4c",
+     "y": "46ac5e4bb8c86cfc87934a693282c99c2fca80ea4133b1e6215b8f87fbd66d1e",
+     "identity": false
+    },
+    {
+     "x": "4c57a4ad87f641838ef683836f32892afa349481a6ca9e6dac63462c1e9c89ba",
+     "y": "c963c7fb5319d7b99f3eac74d6c99a1018e53af41efdae568fad1824f701d51b",
+     "identity": false
+    },
+    "4c57a4ad87f641838ef683836f32892afa349481a6ca9e6dac63462c1e9c89ba",
+    "c963c7fb5319d7b99f3eac74d6c99a1018e53af41efdae568fad1824f701d51b"
+   ]
+  },
+  {
+   "circuit": "r1Identity",
+   "args": [
+    "0e0f1e2d3c4b5a69788796a5b4c3d2e1f0e0d1c2b3a495867768594a3b2c1d00"
+   ],
+   "result": {
+    "x": "0000000000000000000000000000000000000000000000000000000000000000",
+    "y": "0000000000000000000000000000000000000000000000000000000000000000",
+    "identity": true
+   }
+  },
+  {
+   "circuit": "c25519Points",
+   "args": [
+    "0e0f1e2d3c4b5a69788796a5b4c3d2e1f0e0d1c2b3a495867768594a3b2c1d00",
+    "191817161514131211100f0e0d0c0b0a09080706050403020100000000000000"
+   ],
+   "result": [
+    {
+     "x": "04b40a3a6efe8e1bb7cea59f62aff4bb01191a347694582e848f723308643b41",
+     "y": "9ffd9882a5a950f96f2c117216485b20e7138b210e9e871a03d30ebb035c465d"
+    },
+    {
+     "x": "60859a7d4a86381512df1738bc8ca95bfc967a7f2739b2db2c5d2db0b86b6f5e",
+     "y": "29f3abfddd27b16f65f52335cce9b106a0c5ae48971122a2d1a1b04c865a6129"
+    },
+    "60859a7d4a86381512df1738bc8ca95bfc967a7f2739b2db2c5d2db0b86b6f5e",
+    "29f3abfddd27b16f65f52335cce9b106a0c5ae48971122a2d1a1b04c865a6129"
+   ]
+  },
+  {
+   "circuit": "c25519Points",
+   "args": [
+    "0000000000000000000000000000000000000000000000000000000000000000",
+    "191817161514131211100f0e0d0c0b0a09080706050403020100000000000000"
+   ],
+   "result": [
+    {
+     "x": "0000000000000000000000000000000000000000000000000000000000000000",
+     "y": "0100000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+     "x": "0000000000000000000000000000000000000000000000000000000000000000",
+     "y": "0100000000000000000000000000000000000000000000000000000000000000"
+    },
+    "0000000000000000000000000000000000000000000000000000000000000000",
+    "0100000000000000000000000000000000000000000000000000000000000000"
+   ]
+  },
+  {
+   "circuit": "c25519Identity",
+   "args": [
+    "0e0f1e2d3c4b5a69788796a5b4c3d2e1f0e0d1c2b3a495867768594a3b2c1d00"
+   ],
+   "result": {
+    "x": "0000000000000000000000000000000000000000000000000000000000000000",
+    "y": "0100000000000000000000000000000000000000000000000000000000000000"
+   }
+  },
+  {
+   "circuit": "jubjubNeg",
+   "args": [
+    "15cd5b0700000000000000000000000000000000000000000000000000000000"
+   ],
+   "result": {
+    "x": "528b48d51eea26724e9dd75f3cffd02a2a438b9f8042e153ec786ec4ad274873",
+    "y": "6fc19ec2bbccc39865771e1d04765202a06161bfe9edb55d715a82d85534f263"
+   }
+  },
+  {
+   "circuit": "hashes",
+   "args": [
+    [
+     "0100000000000000000000000000000000000000000000000000000000000000",
+     "00000000fffffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
+     "15cd5b0700000000000000000000000000000000000000000000000000000000"
+    ],
+    "0102030405"
+   ],
+   "result": [
+    "d8da6be4b3f775f839a70fcd7e02404edda3992f721c8212a6b4085528a0adcf",
+    "50540bc4ae31875fceb3829434c55e3c2b66ddd7227a883a3b4cc8f6cda965ad1712b3ee0008f9cee08da93f5234c1a7bf0e2570ef56d65280ffea691b953efe"
+   ]
+  },
+  {
+   "circuit": "casts",
+   "args": [
+    "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+    "0b30557a9fc4e90e33587da2c7ec11365b80a5caef14395e83a8cdf2173c6186abd0f51a3f6489aed3f81d42678cb1d6fb20456a8fb4d9fe23486d92b7dc0126",
+    "6300000000000000000000000000000000000000000000000000000000000000"
+   ],
+   "result": [
+    "bebec92f73a12d40c45fb7501923514501000000000000000000000000000000",
+    "000000000000000000000000fffffffffffffffffffffffffeffffff00000000",
+    "e4bd7e91ae5bc31c71141e4ec81f5f7f93ee3d65da95bfe3d45af0f452e56808",
+    "2500000000000000000000000000000000000000000000000000000000000000",
+    "6300000000000000000000000000000000000000000000000000000000000000"
+   ]
+  },
+  {
+   "circuit": "casts",
+   "args": [
+    "0101010101010101010101010101010101010101010101010101010101010101",
+    "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+    "feffffffffffffffffffffff00000000000000000000000001000000ffffffff"
+   ],
+   "result": [
+    "0101010101010101010101010101010101010101010101010101010101010101",
+    "0101010101010101010101010101010101010101010101010101010101010101",
+    "0000000000000000000000000000000000000000000000000000000000000000",
+    "0101010101010101010101010101010101010101010101010101010101010101",
+    "feffffffffffffffffffffff00000000000000000000000001000000ffffffff"
+   ]
+  },
+  {
+   "circuit": "verifyK1",
+   "args": [
+    "659d9d3714b9f53e62eee53ef7f4d13409154775137599fa10fcde8015a361fd",
+    {
+     "r": "3b0923d4256dba9533255b5e279382fed0dc6768ff1d30159ba3317f57570cd7",
+     "s": "a611ed999f1c01ac32accfd297f59131f9ce4c7ab691b9c849748fe72e7e1d56"
+    },
+    {
+     "x": "fdcf13a936693230e038a4fa3c86574fc80a5d5fa253c3065799102e622c2069",
+     "y": "9d3d291efc3f5b2cede314db850102c2bbdb4e469b363204341b92b3b3ec3088",
+     "identity": false
+    }
+   ],
+   "result": true
+  },
+  {
+   "circuit": "verifyK1",
+   "args": [
+    "659d9d3714b9f53e62eee53ef7f4d13409154775137599fa10fcde8015a361fd",
+    {
+     "r": "3b0923d4256dba9533255b5e279382fed0dc6768ff1d30159ba3317f57570cd7",
+     "s": "a711ed999f1c01ac32accfd297f59131f9ce4c7ab691b9c849748fe72e7e1d56"
+    },
+    {
+     "x": "fdcf13a936693230e038a4fa3c86574fc80a5d5fa253c3065799102e622c2069",
+     "y": "9d3d291efc3f5b2cede314db850102c2bbdb4e469b363204341b92b3b3ec3088",
+     "identity": false
+    }
+   ],
+   "result": false
+  },
+  {
+   "circuit": "verifyR1",
+   "args": [
+    "659d9d3714b9f53e62eee53ef7f4d13409154775137599fa10fcde8015a361fd",
+    {
+     "r": "13894382a347ce7015fa95d14ef6f05294a38d3b753842ce2c19f1512391c52c",
+     "s": "a7ca1e6a1c31cccea7f4bbb5fc51eb9d1e51bfcb82eb33a5a63c9baf3094d165"
+    },
+    {
+     "x": "cbe23b27f954847ecc522dcb77dd4af7670027a03ebd2d040415a70319e8881e",
+     "y": "aa09932a32f450395db8503ad06e28a5a93f2969ab9dccfce12c8ae853be37f1",
+     "identity": false
+    }
+   ],
+   "result": true
+  },
+  {
+   "circuit": "verifyR1",
+   "args": [
+    "659d9d3714b9f53e62eee53ef7f4d13409154775137599fa10fcde8015a361fd",
+    {
+     "r": "13894382a347ce7015fa95d14ef6f05294a38d3b753842ce2c19f1512391c52c",
+     "s": "a8ca1e6a1c31cccea7f4bbb5fc51eb9d1e51bfcb82eb33a5a63c9baf3094d165"
+    },
+    {
+     "x": "cbe23b27f954847ecc522dcb77dd4af7670027a03ebd2d040415a70319e8881e",
+     "y": "aa09932a32f450395db8503ad06e28a5a93f2969ab9dccfce12c8ae853be37f1",
+     "identity": false
+    }
+   ],
+   "result": false
+  },
+  {
+   "circuit": "verifyK1",
+   "args": [
+    "659d9d3714b9f53e62eee53ef7f4d13409154775137599fa10fcde8015a361fd",
+    {
+     "r": "0100000000000000000000000000000000000000000000000000000000000000",
+     "s": "0100000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+     "x": "0000000000000000000000000000000000000000000000000000000000000000",
+     "y": "0000000000000000000000000000000000000000000000000000000000000000",
+     "identity": true
+    }
+   ],
+   "error": "failed assert: Secp256k1Point identity is not a permitted secp256k1EcdsaVerify verification key"
+  },
+  {
+   "circuit": "ethAddress",
+   "args": [
+    {
+     "x": "fdcf13a936693230e038a4fa3c86574fc80a5d5fa253c3065799102e622c2069",
+     "y": "9d3d291efc3f5b2cede314db850102c2bbdb4e469b363204341b92b3b3ec3088",
+     "identity": false
+    }
+   ],
+   "result": "638aa558278230b2fa8a6b2b02bbaa77fd77ef3a"
+  },
+  {
+   "circuit": "verifyEd",
+   "args": [
+    "68656c6c6f",
+    {
+     "r": {
+      "x": "35b28dc9ea9e4029cfe79a2d5e93645a7478e97cda6a600af341cf5d48615801",
+      "y": "dda10b8520692e92d9a56dd20d1f2f3fafd5f54e5226285e066c28dc7b8a740a"
+     },
+     "s": "f895253321f76f5b15d3400871f9a8560da5b90f5966fd7e1db5c6a648ade100"
+    },
+    {
+     "x": "46db90c2088d9b4d8d8e4ad6e67b6d351e8425316a311b5dc5ee17773c585a41",
+     "y": "6685f5a45a52b7781acade6537622fc2b98057daadf7056946cd60f18966a147"
+    }
+   ],
+   "result": true
+  },
+  {
+   "circuit": "verifyEd",
+   "args": [
+    "68656c6c70",
+    {
+     "r": {
+      "x": "35b28dc9ea9e4029cfe79a2d5e93645a7478e97cda6a600af341cf5d48615801",
+      "y": "dda10b8520692e92d9a56dd20d1f2f3fafd5f54e5226285e066c28dc7b8a740a"
+     },
+     "s": "f895253321f76f5b15d3400871f9a8560da5b90f5966fd7e1db5c6a648ade100"
+    },
+    {
+     "x": "46db90c2088d9b4d8d8e4ad6e67b6d351e8425316a311b5dc5ee17773c585a41",
+     "y": "6685f5a45a52b7781acade6537622fc2b98057daadf7056946cd60f18966a147"
+    }
+   ],
+   "result": false
+  }
+ ],
+ "encodings": [
+  {
+   "type": "Secp256k1Base",
+   "value": "0000000000000000000000000000000000000000000000000000000000000000",
+   "atoms": [
+    "2efcfffffeffffffffffffffffffffffffffffffffffffff",
+    "ffffffffffffffff"
+   ],
+   "alignment": [
+    "bytes:24",
+    "bytes:8"
+   ]
+  },
+  {
+   "type": "Secp256k1Base",
+   "value": "0100000000000000000000000000000000000000000000000000000000000000",
+   "atoms": [
+    "",
+    ""
+   ],
+   "alignment": [
+    "bytes:24",
+    "bytes:8"
+   ]
+  },
+  {
+   "type": "Secp256k1Base",
+   "value": "ffffffffffffffffffffffffffffffffffffffffffffffff0000000000000000",
+   "atoms": [
+    "feffffffffffffffffffffffffffffffffffffffffffffff",
+    ""
+   ],
+   "alignment": [
+    "bytes:24",
+    "bytes:8"
+   ]
+  },
+  {
+   "type": "Secp256k1Base",
+   "value": "0000000000000000000000000000000000000000000000000010000000000000",
+   "atoms": [
+    "ffffffffffffffffffffffffffffffffffffffffffffffff",
+    "ff0f"
+   ],
+   "alignment": [
+    "bytes:24",
+    "bytes:8"
+   ]
+  },
+  {
+   "type": "Secp256k1Base",
+   "value": "2efcfffffeffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+   "atoms": [
+    "2dfcfffffeffffffffffffffffffffffffffffffffffffff",
+    "ffffffffffffffff"
+   ],
+   "alignment": [
+    "bytes:24",
+    "bytes:8"
+   ]
+  },
+  {
+   "type": "Secp256k1Base",
+   "value": "0e0f1e2d3c4b5a69788796a5b4c3d2e1f0e0d1c2b3a495867768594a3b2c1d00",
+   "atoms": [
+    "0d0f1e2d3c4b5a69788796a5b4c3d2e1f0e0d1c2b3a49586",
+    "7768594a3b2c1d"
+   ],
+   "alignment": [
+    "bytes:24",
+    "bytes:8"
+   ]
+  },
+  {
+   "type": "Secp256k1Scalar",
+   "value": "0000000000000000000000000000000000000000000000000000000000000000",
+   "atoms": [
+    "404136d08c5ed2bf3ba048afe6dcaebafeffffffffffffff",
+    "ffffffffffffffff"
+   ],
+   "alignment": [
+    "bytes:24",
+    "bytes:8"
+   ]
+  },
+  {
+   "type": "Secp256k1Scalar",
+   "value": "0100000000000000000000000000000000000000000000000000000000000000",
+   "atoms": [
+    "",
+    ""
+   ],
+   "alignment": [
+    "bytes:24",
+    "bytes:8"
+   ]
+  },
+  {
+   "type": "Secp256k1Scalar",
+   "value": "ffffffffffffffffffffffffffffffffffffffffffffffff0000000000000000",
+   "atoms": [
+    "feffffffffffffffffffffffffffffffffffffffffffffff",
+    ""
+   ],
+   "alignment": [
+    "bytes:24",
+    "bytes:8"
+   ]
+  },
+  {
+   "type": "Secp256k1Scalar",
+   "value": "0000000000000000000000000000000000000000000000000010000000000000",
+   "atoms": [
+    "ffffffffffffffffffffffffffffffffffffffffffffffff",
+    "ff0f"
+   ],
+   "alignment": [
+    "bytes:24",
+    "bytes:8"
+   ]
+  },
+  {
+   "type": "Secp256k1Scalar",
+   "value": "404136d08c5ed2bf3ba048afe6dcaebafeffffffffffffffffffffffffffffff",
+   "atoms": [
+    "3f4136d08c5ed2bf3ba048afe6dcaebafeffffffffffffff",
+    "ffffffffffffffff"
+   ],
+   "alignment": [
+    "bytes:24",
+    "bytes:8"
+   ]
+  },
+  {
+   "type": "Secp256k1Scalar",
+   "value": "0e0f1e2d3c4b5a69788796a5b4c3d2e1f0e0d1c2b3a495867768594a3b2c1d00",
+   "atoms": [
+    "0d0f1e2d3c4b5a69788796a5b4c3d2e1f0e0d1c2b3a49586",
+    "7768594a3b2c1d"
+   ],
+   "alignment": [
+    "bytes:24",
+    "bytes:8"
+   ]
+  },
+  {
+   "type": "Secp256r1Base",
+   "value": "0000000000000000000000000000000000000000000000000000000000000000",
+   "atoms": [
+    "feffffffffffffffffffffff",
+    "01000000ffffffff"
+   ],
+   "alignment": [
+    "bytes:24",
+    "bytes:8"
+   ]
+  },
+  {
+   "type": "Secp256r1Base",
+   "value": "0100000000000000000000000000000000000000000000000000000000000000",
+   "atoms": [
+    "",
+    ""
+   ],
+   "alignment": [
+    "bytes:24",
+    "bytes:8"
+   ]
+  },
+  {
+   "type": "Secp256r1Base",
+   "value": "ffffffffffffffffffffffffffffffffffffffffffffffff0000000000000000",
+   "atoms": [
+    "feffffffffffffffffffffffffffffffffffffffffffffff",
+    ""
+   ],
+   "alignment": [
+    "bytes:24",
+    "bytes:8"
+   ]
+  },
+  {
+   "type": "Secp256r1Base",
+   "value": "0000000000000000000000000000000000000000000000000010000000000000",
+   "atoms": [
+    "ffffffffffffffffffffffffffffffffffffffffffffffff",
+    "ff0f"
+   ],
+   "alignment": [
+    "bytes:24",
+    "bytes:8"
+   ]
+  },
+  {
+   "type": "Secp256r1Base",
+   "value": "feffffffffffffffffffffff00000000000000000000000001000000ffffffff",
+   "atoms": [
+    "fdffffffffffffffffffffff",
+    "01000000ffffffff"
+   ],
+   "alignment": [
+    "bytes:24",
+    "bytes:8"
+   ]
+  },
+  {
+   "type": "Secp256r1Base",
+   "value": "0e0f1e2d3c4b5a69788796a5b4c3d2e1f0e0d1c2b3a495867768594a3b2c1d00",
+   "atoms": [
+    "0d0f1e2d3c4b5a69788796a5b4c3d2e1f0e0d1c2b3a49586",
+    "7768594a3b2c1d"
+   ],
+   "alignment": [
+    "bytes:24",
+    "bytes:8"
+   ]
+  },
+  {
+   "type": "Secp256r1Scalar",
+   "value": "0000000000000000000000000000000000000000000000000000000000000000",
+   "atoms": [
+    "502563fcc2cab9f3849e17a7adfae6bcffffffffffffffff",
+    "00000000ffffffff"
+   ],
+   "alignment": [
+    "bytes:24",
+    "bytes:8"
+   ]
+  },
+  {
+   "type": "Secp256r1Scalar",
+   "value": "0100000000000000000000000000000000000000000000000000000000000000",
+   "atoms": [
+    "",
+    ""
+   ],
+   "alignment": [
+    "bytes:24",
+    "bytes:8"
+   ]
+  },
+  {
+   "type": "Secp256r1Scalar",
+   "value": "ffffffffffffffffffffffffffffffffffffffffffffffff0000000000000000",
+   "atoms": [
+    "feffffffffffffffffffffffffffffffffffffffffffffff",
+    ""
+   ],
+   "alignment": [
+    "bytes:24",
+    "bytes:8"
+   ]
+  },
+  {
+   "type": "Secp256r1Scalar",
+   "value": "0000000000000000000000000000000000000000000000000010000000000000",
+   "atoms": [
+    "ffffffffffffffffffffffffffffffffffffffffffffffff",
+    "ff0f"
+   ],
+   "alignment": [
+    "bytes:24",
+    "bytes:8"
+   ]
+  },
+  {
+   "type": "Secp256r1Scalar",
+   "value": "502563fcc2cab9f3849e17a7adfae6bcffffffffffffffff00000000ffffffff",
+   "atoms": [
+    "4f2563fcc2cab9f3849e17a7adfae6bcffffffffffffffff",
+    "00000000ffffffff"
+   ],
+   "alignment": [
+    "bytes:24",
+    "bytes:8"
+   ]
+  },
+  {
+   "type": "Secp256r1Scalar",
+   "value": "0e0f1e2d3c4b5a69788796a5b4c3d2e1f0e0d1c2b3a495867768594a3b2c1d00",
+   "atoms": [
+    "0d0f1e2d3c4b5a69788796a5b4c3d2e1f0e0d1c2b3a49586",
+    "7768594a3b2c1d"
+   ],
+   "alignment": [
+    "bytes:24",
+    "bytes:8"
+   ]
+  },
+  {
+   "type": "Curve25519Base",
+   "value": "0000000000000000000000000000000000000000000000000000000000000000",
+   "atoms": [
+    "ecffffffffffffffffffffffffffffffffffffffffffffff",
+    "ffffffffffffff7f"
+   ],
+   "alignment": [
+    "bytes:24",
+    "bytes:8"
+   ]
+  },
+  {
+   "type": "Curve25519Base",
+   "value": "0100000000000000000000000000000000000000000000000000000000000000",
+   "atoms": [
+    "",
+    ""
+   ],
+   "alignment": [
+    "bytes:24",
+    "bytes:8"
+   ]
+  },
+  {
+   "type": "Curve25519Base",
+   "value": "ffffffffffffffffffffffffffffffffffffffffffffffff0000000000000000",
+   "atoms": [
+    "feffffffffffffffffffffffffffffffffffffffffffffff",
+    ""
+   ],
+   "alignment": [
+    "bytes:24",
+    "bytes:8"
+   ]
+  },
+  {
+   "type": "Curve25519Base",
+   "value": "0000000000000000000000000000000000000000000000000010000000000000",
+   "atoms": [
+    "ffffffffffffffffffffffffffffffffffffffffffffffff",
+    "ff0f"
+   ],
+   "alignment": [
+    "bytes:24",
+    "bytes:8"
+   ]
+  },
+  {
+   "type": "Curve25519Base",
+   "value": "ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f",
+   "atoms": [
+    "ebffffffffffffffffffffffffffffffffffffffffffffff",
+    "ffffffffffffff7f"
+   ],
+   "alignment": [
+    "bytes:24",
+    "bytes:8"
+   ]
+  },
+  {
+   "type": "Curve25519Base",
+   "value": "0e0f1e2d3c4b5a69788796a5b4c3d2e1f0e0d1c2b3a495867768594a3b2c1d00",
+   "atoms": [
+    "0d0f1e2d3c4b5a69788796a5b4c3d2e1f0e0d1c2b3a49586",
+    "7768594a3b2c1d"
+   ],
+   "alignment": [
+    "bytes:24",
+    "bytes:8"
+   ]
+  },
+  {
+   "type": "Curve25519Scalar",
+   "value": "0000000000000000000000000000000000000000000000000000000000000000",
+   "atoms": [
+    "ecd3f55c1a631258d69cf7a2def9de14",
+    "00000000000001"
+   ],
+   "alignment": [
+    "bytes:26",
+    "bytes:7"
+   ]
+  },
+  {
+   "type": "Curve25519Scalar",
+   "value": "0100000000000000000000000000000000000000000000000000000000000000",
+   "atoms": [
+    "",
+    ""
+   ],
+   "alignment": [
+    "bytes:26",
+    "bytes:7"
+   ]
+  },
+  {
+   "type": "Curve25519Scalar",
+   "value": "ffffffffffffffffffffffffffffffffffffffffffffffff0000000000000000",
+   "atoms": [
+    "feffffffffffffffffffffffffffffffffffffffffffffff",
+    ""
+   ],
+   "alignment": [
+    "bytes:26",
+    "bytes:7"
+   ]
+  },
+  {
+   "type": "Curve25519Scalar",
+   "value": "0000000000000000000000000000000000000000000000000010000000000000",
+   "atoms": [
+    "ffffffffffffffffffffffffffffffffffffffffffffffffff0f",
+    ""
+   ],
+   "alignment": [
+    "bytes:26",
+    "bytes:7"
+   ]
+  },
+  {
+   "type": "Curve25519Scalar",
+   "value": "ecd3f55c1a631258d69cf7a2def9de1400000000000000000000000000000010",
+   "atoms": [
+    "ebd3f55c1a631258d69cf7a2def9de14",
+    "00000000000001"
+   ],
+   "alignment": [
+    "bytes:26",
+    "bytes:7"
+   ]
+  },
+  {
+   "type": "Curve25519Scalar",
+   "value": "0e0f1e2d3c4b5a69788796a5b4c3d2e1f0e0d1c2b3a495867768594a3b2c1d00",
+   "atoms": [
+    "0d0f1e2d3c4b5a69788796a5b4c3d2e1f0e0d1c2b3a495867708",
+    "96a5b4c3d201"
+   ],
+   "alignment": [
+    "bytes:26",
+    "bytes:7"
+   ]
+  },
+  {
+   "type": "Secp256k1Point",
+   "value": {
+    "x": "5e8a78985372946f36243c5484946b285f439c48f5002d32c5be5653610a0d49",
+    "y": "1cfb88ee414e751a495d3a4c23666f8c41a82954745eb3d647029418fb5c617a",
+    "identity": false
+   },
+   "atoms": [
+    "5d8a78985372946f36243c5484946b285f439c48f5002d32",
+    "c5be5653610a0d49",
+    "1bfb88ee414e751a495d3a4c23666f8c41a82954745eb3d6",
+    "47029418fb5c617a",
+    ""
+   ],
+   "alignment": [
+    "bytes:24",
+    "bytes:8",
+    "bytes:24",
+    "bytes:8",
+    "field"
+   ]
+  },
+  {
+   "type": "Secp256k1Point",
+   "value": {
+    "x": "0000000000000000000000000000000000000000000000000000000000000000",
+    "y": "0000000000000000000000000000000000000000000000000000000000000000",
+    "identity": true
+   },
+   "atoms": [
+    "2efcfffffeffffffffffffffffffffffffffffffffffffff",
+    "ffffffffffffffff",
+    "2efcfffffeffffffffffffffffffffffffffffffffffffff",
+    "ffffffffffffffff",
+    "01"
+   ],
+   "alignment": [
+    "bytes:24",
+    "bytes:8",
+    "bytes:24",
+    "bytes:8",
+    "field"
+   ]
+  },
+  {
+   "type": "Secp256r1Point",
+   "value": {
+    "x": "8b57e760f8fd0729db53f2f08caa51f80bb9d9a9bc6505a3f8e9deb05d998b0b",
+    "y": "67ced5f77f995289301eb4cc47caaaa4d13c3feee3be013392ce102b2723f53e",
+    "identity": false
+   },
+   "atoms": [
+    "8a57e760f8fd0729db53f2f08caa51f80bb9d9a9bc6505a3",
+    "f8e9deb05d998b0b",
+    "66ced5f77f995289301eb4cc47caaaa4d13c3feee3be0133",
+    "92ce102b2723f53e",
+    ""
+   ],
+   "alignment": [
+    "bytes:24",
+    "bytes:8",
+    "bytes:24",
+    "bytes:8",
+    "field"
+   ]
+  },
+  {
+   "type": "Secp256r1Point",
+   "value": {
+    "x": "0000000000000000000000000000000000000000000000000000000000000000",
+    "y": "0000000000000000000000000000000000000000000000000000000000000000",
+    "identity": true
+   },
+   "atoms": [
+    "feffffffffffffffffffffff",
+    "01000000ffffffff",
+    "feffffffffffffffffffffff",
+    "01000000ffffffff",
+    "01"
+   ],
+   "alignment": [
+    "bytes:24",
+    "bytes:8",
+    "bytes:24",
+    "bytes:8",
+    "field"
+   ]
+  },
+  {
+   "type": "Curve25519Point",
+   "value": {
+    "x": "49dc213ba5b12cb89ec305a7b30b6f8c8e53009c2b49f351bca04f0265a5395c",
+    "y": "b19a120c647cd20b78cc88a420e8228470d6fa0bbcf9dea15d30da5dca3c7938"
+   },
+   "atoms": [
+    "48dc213ba5b12cb89ec305a7b30b6f8c8e53009c2b49f351",
+    "bca04f0265a5395c",
+    "b09a120c647cd20b78cc88a420e8228470d6fa0bbcf9dea1",
+    "5d30da5dca3c7938"
+   ],
+   "alignment": [
+    "bytes:24",
+    "bytes:8",
+    "bytes:24",
+    "bytes:8"
+   ]
+  },
+  {
+   "type": "Curve25519Point",
+   "value": {
+    "x": "0000000000000000000000000000000000000000000000000000000000000000",
+    "y": "0100000000000000000000000000000000000000000000000000000000000000"
+   },
+   "atoms": [
+    "ecffffffffffffffffffffffffffffffffffffffffffffff",
+    "ffffffffffffff7f",
+    "",
+    ""
+   ],
+   "alignment": [
+    "bytes:24",
+    "bytes:8",
+    "bytes:24",
+    "bytes:8"
+   ]
+  }
+ ]
+}

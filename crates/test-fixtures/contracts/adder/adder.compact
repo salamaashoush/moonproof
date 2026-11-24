@@ -1,0 +1,11 @@
+// The callee of the cross-contract fixtures: a running total any
+// contract may add to.
+
+import CompactStandardLibrary;
+
+export ledger total: Field;
+
+export circuit add(value: Field): Field {
+  total = total + disclose(value);
+  return total;
+}

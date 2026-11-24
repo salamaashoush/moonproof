@@ -1,0 +1,5 @@
+import CompactStandardLibrary;
+
+export circuit spend(n: Bytes<32>): [] {
+  emit(ShieldedSpend { nullifier: disclose(n) });
+}

@@ -1,0 +1,180 @@
+{
+  "compiler-version": "0.36.1",
+  "compiler-commit": "46b9f97976ab86dcc43ff33a7bc79275996e5703",
+  "language-version": "0.28.0",
+  "runtime-version": "0.21.0",
+  "circuits": [
+    {
+      "name": "swapJubjub",
+      "pure": false,
+      "proof": true,
+      "arguments": [
+        {
+          "name": "p",
+          "type": {
+            "type-name": "JubjubPoint"
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "JubjubPoint"
+      }
+    },
+    {
+      "name": "swapK1",
+      "pure": false,
+      "proof": true,
+      "arguments": [
+        {
+          "name": "p",
+          "type": {
+            "type-name": "Secp256k1Point"
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "Secp256k1Point"
+      }
+    },
+    {
+      "name": "swapR1",
+      "pure": false,
+      "proof": true,
+      "arguments": [
+        {
+          "name": "p",
+          "type": {
+            "type-name": "Secp256r1Point"
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "Secp256r1Point"
+      }
+    },
+    {
+      "name": "swapEd",
+      "pure": false,
+      "proof": true,
+      "arguments": [
+        {
+          "name": "p",
+          "type": {
+            "type-name": "Curve25519Point"
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "Curve25519Point"
+      }
+    },
+    {
+      "name": "setEdFromSignature",
+      "pure": false,
+      "proof": true,
+      "arguments": [
+        {
+          "name": "sig",
+          "type": {
+            "type-name": "Struct",
+            "name": "Ed25519Signature",
+            "elements": [
+              {
+                "name": "r",
+                "type": {
+                  "type-name": "Curve25519Point"
+                }
+              },
+              {
+                "name": "s",
+                "type": {
+                  "type-name": "Curve25519Scalar"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "Tuple",
+        "types": [
+        ]
+      }
+    },
+    {
+      "name": "setWeierstrass",
+      "pure": false,
+      "proof": true,
+      "arguments": [
+        {
+          "name": "keys",
+          "type": {
+            "type-name": "Struct",
+            "name": "WeierstrassKeys",
+            "elements": [
+              {
+                "name": "jubjub",
+                "type": {
+                  "type-name": "JubjubPoint"
+                }
+              },
+              {
+                "name": "k1",
+                "type": {
+                  "type-name": "Secp256k1Point"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "Tuple",
+        "types": [
+        ]
+      }
+    }
+  ],
+  "witnesses": [
+  ],
+  "contracts": [
+  ],
+  "ledger": [
+    {
+      "name": "jubjub",
+      "index": 0,
+      "exported": true,
+      "storage": "Cell",
+      "type": {
+        "type-name": "JubjubPoint"
+      }
+    },
+    {
+      "name": "k1",
+      "index": 1,
+      "exported": true,
+      "storage": "Cell",
+      "type": {
+        "type-name": "Secp256k1Point"
+      }
+    },
+    {
+      "name": "r1",
+      "index": 2,
+      "exported": true,
+      "storage": "Cell",
+      "type": {
+        "type-name": "Secp256r1Point"
+      }
+    },
+    {
+      "name": "ed",
+      "index": 3,
+      "exported": true,
+      "storage": "Cell",
+      "type": {
+        "type-name": "Curve25519Point"
+      }
+    }
+  ]
+}

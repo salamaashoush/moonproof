@@ -7,7 +7,7 @@ export circuit test(): [] {
   assert(partial.isFull() == false, "fresh partial tree not full");
 
   for (const i of 0..4) {
-    tree.insert(i);
+    tree.insert(i as Field);
   }
   assert(tree.isFull() == true, "filled depth-2 tree is full");
 
@@ -15,9 +15,9 @@ export circuit test(): [] {
   tree.resetToDefault();
   assert(tree.isFull() == false, "reset clears the full flag");
 
-  tree.insert(99);
+  tree.insert(99 as Field);
 
-  partial.insertIndex(13, 1);
+  partial.insertIndex(13 as Field, 1);
   partial.insertIndexDefault(3);
   const h = pad(32, "histleaf");
   partial.insertHash(h);

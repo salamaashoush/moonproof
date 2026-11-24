@@ -1,0 +1,22 @@
+{
+  "version": { "major": 3, "minor": 1 },
+  "do_communications_commitment": true,
+  "inputs": [
+    { "name": "%p.0", "type": "Point<Curve25519>" }
+  ],
+  "outputs": [
+    "Point<Curve25519>"
+  ],
+  "instructions": [
+    { "op": "public_input", "type": "Point<Curve25519>", "output": "%old.1", "guard": null },
+    { "op": "encode", "outputs": ["%fld.2", "%fld.3", "%fld.4", "%fld.5"], "input": "%old.1" },
+    { "op": "impact", "guard": "0x01", "inputs": ["0x30"] },
+    { "op": "impact", "guard": "0x01", "inputs": ["0x50", "0x01", "0x01", "0x03"] },
+    { "op": "impact", "guard": "0x01", "inputs": ["0x0c", "0x04", "0x18", "0x08", "0x18", "0x08", "%fld.2", "%fld.3", "%fld.4", "%fld.5"] },
+    { "op": "encode", "outputs": ["%fld.6", "%fld.7", "%fld.8", "%fld.9"], "input": "%p.0" },
+    { "op": "impact", "guard": "0x01", "inputs": ["0x10", "0x01", "0x01", "0x01", "0x03"] },
+    { "op": "impact", "guard": "0x01", "inputs": ["0x11", "0x01", "0x04", "0x18", "0x08", "0x18", "0x08", "%fld.6", "%fld.7", "%fld.8", "%fld.9"] },
+    { "op": "impact", "guard": "0x01", "inputs": ["0x91"] },
+    { "op": "output", "vals": ["%old.1"] }
+  ]
+}

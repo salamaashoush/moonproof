@@ -1,7 +1,7 @@
 import * as __compactRuntime from '@midnight-ntwrk/compact-runtime';
-__compactRuntime.checkRuntimeVersion('0.19.100');
+__compactRuntime.checkRuntimeVersion('0.21.0');
 
-const _descriptor_0 = __compactRuntime.CompactTypeField;
+const _descriptor_0 = __compactRuntime.CompactTypeJubjubScalar;
 
 const _descriptor_1 = __compactRuntime.CompactTypeJubjubPoint;
 
@@ -88,9 +88,60 @@ class _ContractAddress_0 {
 
 const _descriptor_11 = new _ContractAddress_0();
 
-const _descriptor_12 = new __compactRuntime.CompactTypeUnsignedInteger(255n, 1);
+class _UserAddress_0 {
+  alignment() {
+    return _descriptor_8.alignment();
+  }
+  fromValue(value_0) {
+    return {
+      bytes: _descriptor_8.fromValue(value_0)
+    }
+  }
+  toValue(value_0) {
+    return _descriptor_8.toValue(value_0.bytes);
+  }
+}
 
-const _descriptor_13 = new __compactRuntime.CompactTypeUnsignedInteger(4294967295n, 4);
+const _descriptor_12 = new _UserAddress_0();
+
+class _Either_1 {
+  alignment() {
+    return _descriptor_5.alignment().concat(_descriptor_11.alignment().concat(_descriptor_12.alignment()));
+  }
+  fromValue(value_0) {
+    return {
+      is_left: _descriptor_5.fromValue(value_0),
+      left: _descriptor_11.fromValue(value_0),
+      right: _descriptor_12.fromValue(value_0)
+    }
+  }
+  toValue(value_0) {
+    return _descriptor_5.toValue(value_0.is_left).concat(_descriptor_11.toValue(value_0.left).concat(_descriptor_12.toValue(value_0.right)));
+  }
+}
+
+const _descriptor_13 = new _Either_1();
+
+class _Maybe_0 {
+  alignment() {
+    return _descriptor_5.alignment().concat(_descriptor_13.alignment());
+  }
+  fromValue(value_0) {
+    return {
+      is_some: _descriptor_5.fromValue(value_0),
+      value: _descriptor_13.fromValue(value_0)
+    }
+  }
+  toValue(value_0) {
+    return _descriptor_5.toValue(value_0.is_some).concat(_descriptor_13.toValue(value_0.value));
+  }
+}
+
+const _descriptor_14 = new _Maybe_0();
+
+const _descriptor_15 = new __compactRuntime.CompactTypeUnsignedInteger(255n, 1);
+
+const _descriptor_16 = new __compactRuntime.CompactTypeUnsignedInteger(4294967295n, 4);
 
 export class Contract {
   witnesses;
@@ -128,7 +179,7 @@ export class Contract {
     const state_0 = new __compactRuntime.ContractState();
     let stateValue_0 = __compactRuntime.StateValue.newArray();
     state_0.data = new __compactRuntime.ChargedState(stateValue_0);
-    const context = __compactRuntime.createCircuitContext('constructor', __compactRuntime.dummyContractAddress(), constructorContext_0.initialZswapLocalState.coinPublicKey, state_0.data, constructorContext_0.initialPrivateState);
+    const context = __compactRuntime.createCircuitContext({circuitId: 'constructor', contractAddress: __compactRuntime.dummyContractAddress(), coinPublicKeyOrZswapState: constructorContext_0.initialZswapLocalState.coinPublicKey, contractState: state_0.data, privateState: constructorContext_0.initialPrivateState});
     const partialProofData = {
       input: { value: [], alignment: [] },
       output: undefined,
@@ -143,6 +194,8 @@ export class Contract {
     }
   }
   _jubjubSchnorrVerify_0(msg_0, signature_0, pk_0) {
+    __compactRuntime.assert(!this._equal_0(pk_0, ({x: 0n, y: 1n})),
+                            'JubjubPoint identity is not a permitted jubjubSchnorrVerify verification key');
     const __compact_pattern_tmp1_0 = signature_0;
     const announcement_0 = __compact_pattern_tmp1_0.announcement;
     const response_0 = __compact_pattern_tmp1_0.response;
@@ -153,10 +206,10 @@ export class Contract {
                                               pkX: this._jubjubPointX_0(pk_0),
                                               pkY: this._jubjubPointY_0(pk_0),
                                               msg: msg_0 });
-    const c_0 = cNative_0;
-    const lhs_0 = this._ecMulGenerator_0(response_0);
+    const c_0 = __compactRuntime.convertNumericToJubjubScalar(cNative_0);
+    const lhs_0 = this._ecMulGenerator_0(__compactRuntime.convertNumericToJubjubScalar(response_0));
     const rhs_0 = this._ecAdd_0(announcement_0, this._ecMul_0(pk_0, c_0));
-    return this._equal_0(lhs_0, rhs_0);
+    return this._equal_1(lhs_0, rhs_0);
   }
   _transientHash_0(value_0) {
     const result_0 = __compactRuntime.transientHash(_descriptor_6, value_0);
@@ -186,6 +239,12 @@ export class Contract {
     return this._jubjubSchnorrVerify_0(msg_0, sig_0, pk_0);
   }
   _equal_0(x0, y0) {
+    if (x0.x != y0.x || x0.y != y0.y) {
+      return false;
+    }
+    return true;
+  }
+  _equal_1(x0, y0) {
     if (x0.x != y0.x || x0.y != y0.y) {
       return false;
     }
@@ -244,8 +303,12 @@ export const pureCircuits = {
     return _dummyContract._verifySchnorrN3_0(msg_0, sig_0, pk_0);
   }
 };
-export const contractReferenceLocations =
-  { tag: 'publicLedgerArray', indices: { } };
 export const expectedVk = {};
+
+export const circuitSignatures = {
+  'verifySchnorrN3': {pure: true, provable: false, argumentTypes: [{tag: 'Vector', length: 3, type: {tag: 'Field'}}, {tag: 'Struct', name: 'JubjubSchnorrSignature', elements: [{name: 'announcement', type: {tag: 'JubjubPoint'}}, {name: 'response', type: {tag: 'Field'}}]}, {tag: 'JubjubPoint'}], resultType: {tag: 'Boolean'}},
+};
+
+export const declaredInterfaces = {};
 
 //# sourceMappingURL=index.js.map

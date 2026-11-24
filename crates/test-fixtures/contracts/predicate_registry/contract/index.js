@@ -1,5 +1,5 @@
 import * as __compactRuntime from '@midnight-ntwrk/compact-runtime';
-__compactRuntime.checkRuntimeVersion('0.19.100');
+__compactRuntime.checkRuntimeVersion('0.21.0');
 
 const _descriptor_0 = __compactRuntime.CompactTypeBoolean;
 
@@ -146,7 +146,58 @@ const _descriptor_18 = new _Either_1();
 
 const _descriptor_19 = new __compactRuntime.CompactTypeUnsignedInteger(340282366920938463463374607431768211455n, 16);
 
-const _descriptor_20 = new __compactRuntime.CompactTypeUnsignedInteger(4294967295n, 4);
+class _UserAddress_0 {
+  alignment() {
+    return _descriptor_1.alignment();
+  }
+  fromValue(value_0) {
+    return {
+      bytes: _descriptor_1.fromValue(value_0)
+    }
+  }
+  toValue(value_0) {
+    return _descriptor_1.toValue(value_0.bytes);
+  }
+}
+
+const _descriptor_20 = new _UserAddress_0();
+
+class _Either_2 {
+  alignment() {
+    return _descriptor_0.alignment().concat(_descriptor_2.alignment().concat(_descriptor_20.alignment()));
+  }
+  fromValue(value_0) {
+    return {
+      is_left: _descriptor_0.fromValue(value_0),
+      left: _descriptor_2.fromValue(value_0),
+      right: _descriptor_20.fromValue(value_0)
+    }
+  }
+  toValue(value_0) {
+    return _descriptor_0.toValue(value_0.is_left).concat(_descriptor_2.toValue(value_0.left).concat(_descriptor_20.toValue(value_0.right)));
+  }
+}
+
+const _descriptor_21 = new _Either_2();
+
+class _Maybe_0 {
+  alignment() {
+    return _descriptor_0.alignment().concat(_descriptor_21.alignment());
+  }
+  fromValue(value_0) {
+    return {
+      is_some: _descriptor_0.fromValue(value_0),
+      value: _descriptor_21.fromValue(value_0)
+    }
+  }
+  toValue(value_0) {
+    return _descriptor_0.toValue(value_0.is_some).concat(_descriptor_21.toValue(value_0.value));
+  }
+}
+
+const _descriptor_22 = new _Maybe_0();
+
+const _descriptor_23 = new __compactRuntime.CompactTypeUnsignedInteger(4294967295n, 4);
 
 export class Contract {
   witnesses;
@@ -768,7 +819,7 @@ export class Contract {
     state_0.setOperation('transferOwnership', new __compactRuntime.ContractOperation());
     state_0.setOperation('owner', new __compactRuntime.ContractOperation());
     state_0.setOperation('isPaused', new __compactRuntime.ContractOperation());
-    const context = __compactRuntime.createCircuitContext('constructor', __compactRuntime.dummyContractAddress(), constructorContext_0.initialZswapLocalState.coinPublicKey, state_0.data, constructorContext_0.initialPrivateState);
+    const context = __compactRuntime.createCircuitContext({circuitId: 'constructor', contractAddress: __compactRuntime.dummyContractAddress(), coinPublicKeyOrZswapState: constructorContext_0.initialZswapLocalState.coinPublicKey, contractState: state_0.data, privateState: constructorContext_0.initialPrivateState});
     const partialProofData = {
       input: { value: [], alignment: [] },
       output: undefined,
@@ -2072,22 +2123,38 @@ const _dummyContract = new Contract({
   allowedCountryPath: (...args) => undefined
 });
 export const pureCircuits = {};
-export const contractReferenceLocations =
-  { tag: 'publicLedgerArray', indices: { } };
 export const expectedVk = {
-  'attestAgeGte': 'f7b68eaae86e5e6ec51aee6f372d94cc1690698f0fe51a9f4173bbd3875a1d65',
-  'attestAgeRange': 'ed0c0dfe0afca8aa158418a4d5d4ad53e2f092ca1e270a193ab32b28309413fd',
-  'attestEmailVerified': 'f9dfe98fa1a8898f0d6423df241addc45858cbb4d29bea0c13f6658f6ed9d796',
-  'attestKycGte': 'd9f18705fd1b943a27784be51003b9ed9fff752b86a51f30fe13a51683854d44',
-  'attestNationalityIn': '921aa7ee34c719ac61f57a4f9acc5dd0b95b69ffced68121e1242a80ab600659',
-  'attestResidencyIn': '3905fdd6d5e4bb2e648fe975659652560fe8985d28349266525f31d39f9e91fa',
-  'attestUniquePersonhood': 'ebe7c0aa4b8d936c6b3226facea9341940d9b1d8c47d1138a2f92e65f15d4081',
-  'isAttested': '772810b6459ed318ffcc24c23f10800d16405f23990b7f444154b0cc9db2cb92',
-  'isPaused': '244f09da9dddb38058c5fcb70394b3722de68535738a66480e31f2c912bb949f',
-  'owner': '71163db75381f5d7129972e87c2ca6e84a316edcb0a0d31e45eff93aa1b01a9a',
-  'pause': '5042f77a85b10099442bc50a5252c81fb3f76b7017917803413b513a5b54da55',
-  'transferOwnership': 'd5e3e80e53e5a6073dbf5b2cea0bd45ba567fb486bb5af51619aa7235b6cff54',
-  'unpause': 'df4acbd5243eeec652bd6b18f8d5611575b81df97c53c348ffdfee86ae4cbb55',
+  'attestAgeGte': '26ae5cc7959f57ed381ca6416a3f1aaa8f47ecc5b5a87ec5d7ed3e158f4162ee',
+  'attestAgeRange': 'e0dd011d9275b0d87c25b65d9f727549d3853c445ff12e8fcb55c0ebb4cbd6ca',
+  'attestEmailVerified': '26765ec950f0ce9e69e1d3ac2837d5fbc8a46f718e4014a1614a3ec341c65461',
+  'attestKycGte': 'a9ef6be5c0a1933624d8f5ac2bb3ade0758eb3dbc2eb7186aab79ca7f83ac79e',
+  'attestNationalityIn': '9cca28f0c02cdd68335055e2b825430c88cff592c98b86bd34245ce4996cfc87',
+  'attestResidencyIn': 'f5c01dee5bcc9f646c4dea1486c690b6fcd370bd7662f7199b6c0775b996bb37',
+  'attestUniquePersonhood': '5a847e15cd3921c0c92dcaee259c97b69f614f5c5f8a2bdf90768fef877132d6',
+  'isAttested': 'd17ea69f6afa19d3f74f1c6f5c104beaa2de90ec2dc5bd0953422104033a4468',
+  'isPaused': '930a6d06bad7d335071d0c126259ee3da1ceb0834ea367dc61bc2e7c93de5369',
+  'owner': '8245aeaaab501e8b6b52e5c23b60dbfded572a4e1c328bb35c3ec19be904c3ed',
+  'pause': '99e1b584b21c508c97e7526ca8faee81105a3ce0c235c2bafc8a0862788237cf',
+  'transferOwnership': '35458efde40c6097db4224ea323e9bf6e8d31433c244b666dc910d54d582dbe4',
+  'unpause': '8ed443c69d056fb9104b6f52a7b81e9963426104106c70225b5c932656903c54',
 };
+
+export const circuitSignatures = {
+  'attestAgeGte': {pure: false, provable: true, argumentTypes: [{tag: 'Bytes', length: 32}, {tag: 'Uint', maxval: '65535'}], resultType: {tag: 'Tuple', types: []}},
+  'attestAgeRange': {pure: false, provable: true, argumentTypes: [{tag: 'Bytes', length: 32}, {tag: 'Uint', maxval: '65535'}, {tag: 'Uint', maxval: '65535'}], resultType: {tag: 'Tuple', types: []}},
+  'attestEmailVerified': {pure: false, provable: true, argumentTypes: [{tag: 'Bytes', length: 32}], resultType: {tag: 'Tuple', types: []}},
+  'attestKycGte': {pure: false, provable: true, argumentTypes: [{tag: 'Bytes', length: 32}, {tag: 'Uint', maxval: '255'}], resultType: {tag: 'Tuple', types: []}},
+  'attestUniquePersonhood': {pure: false, provable: true, argumentTypes: [{tag: 'Bytes', length: 32}, {tag: 'Bytes', length: 32}, {tag: 'Bytes', length: 32}], resultType: {tag: 'Tuple', types: []}},
+  'attestResidencyIn': {pure: false, provable: true, argumentTypes: [{tag: 'Bytes', length: 32}, {tag: 'Bytes', length: 32}], resultType: {tag: 'Tuple', types: []}},
+  'attestNationalityIn': {pure: false, provable: true, argumentTypes: [{tag: 'Bytes', length: 32}, {tag: 'Bytes', length: 32}], resultType: {tag: 'Tuple', types: []}},
+  'isAttested': {pure: false, provable: true, argumentTypes: [{tag: 'Bytes', length: 32}], resultType: {tag: 'Boolean'}},
+  'pause': {pure: false, provable: true, argumentTypes: [], resultType: {tag: 'Tuple', types: []}},
+  'unpause': {pure: false, provable: true, argumentTypes: [], resultType: {tag: 'Tuple', types: []}},
+  'transferOwnership': {pure: false, provable: true, argumentTypes: [{tag: 'Struct', name: 'Either', elements: [{name: 'is_left', type: {tag: 'Boolean'}}, {name: 'left', type: {tag: 'Bytes', length: 32}}, {name: 'right', type: {tag: 'Struct', name: 'ContractAddress', elements: [{name: 'bytes', type: {tag: 'Bytes', length: 32}}]}}]}], resultType: {tag: 'Tuple', types: []}},
+  'owner': {pure: false, provable: true, argumentTypes: [], resultType: {tag: 'Struct', name: 'Either', elements: [{name: 'is_left', type: {tag: 'Boolean'}}, {name: 'left', type: {tag: 'Bytes', length: 32}}, {name: 'right', type: {tag: 'Struct', name: 'ContractAddress', elements: [{name: 'bytes', type: {tag: 'Bytes', length: 32}}]}}]}},
+  'isPaused': {pure: false, provable: true, argumentTypes: [], resultType: {tag: 'Boolean'}},
+};
+
+export const declaredInterfaces = {};
 
 //# sourceMappingURL=index.js.map

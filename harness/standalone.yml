@@ -1,12 +1,9 @@
-# Vendored from midnightntwrk/midnight-local-dev main:standalone.yml
+# Vendored from midnightntwrk/midnight-examples 953f8648b20d82bf5ebf486381f62a1aa2d22d3c:examples/calculator/compose.yml
 # Keep in sync via: scripts/sync-local-dev.sh [ref]
-# Local modifications: env_file points at the vendored `standalone.env`.
-
 services:
   proof-server:
-    container_name: 'midnight-proof-server'
-    image: 'midnightntwrk/proof-server:8.1.0'
-    command: ['midnight-proof-server', '-v']
+    image: 'midnightntwrk/proof-server:9.0.2'
+    command: ['midnight-proof-server']
     ports:
       - '127.0.0.1:6300:6300'
     environment:
@@ -19,14 +16,22 @@ services:
       start_period: 10s
 
   indexer:
-    container_name: 'midnight-indexer'
-    image: 'midnightntwrk/indexer-standalone:4.4.0-rc.2'
-    env_file: standalone.env
+    image: 'midnightntwrk/indexer-standalone:4.4.101'
+    # Backstop for the node healthcheck below: retry a startup crash instead of
+    # failing `docker compose up --wait`.
+    restart: on-failure
     ports:
       - '127.0.0.1:8088:8088'
     environment:
       RUST_LOG: 'indexer=info,chain_indexer=info,indexer_api=info,wallet_indexer=info,indexer_common=info,fastrace_opentelemetry=off,info'
+      APP__INFRA__NODE__URL: 'ws://node:9944'
       APP__APPLICATION__NETWORK_ID: 'undeployed'
+      APP__INFRA__STORAGE__PASSWORD: 'indexer'
+      APP__INFRA__PUB_SUB__PASSWORD: 'indexer'
+      APP__INFRA__LEDGER_STATE_STORAGE__PASSWORD: 'indexer'
+      APP__INFRA__SECRET: '303132333435363738393031323334353637383930313233343536373839303132'
+      APP__INFRA__SPO_NODE__URL: 'ws://node:9944'
+      APP__INFRA__SPO_NODE__BLOCKFROST_ID: 'e2e-test-dummy-id'
     healthcheck:
       test: ['CMD-SHELL', 'cat /var/run/indexer-standalone/running']
       interval: 10s
@@ -38,16 +43,23 @@ services:
         condition: service_healthy
 
   node:
-    image: 'midnightntwrk/midnight-node:1.0.1'
-    container_name: 'midnight-node'
+    image: 'midnightntwrk/midnight-node:2.1.101'
     ports:
       - '127.0.0.1:9944:9944'
+    # Healthy only once block 1 exists, not just once /health answers. The
+    # indexer's SPO indexer exits with "Cannot construct OnlineClientAtBlock:
+    # block number 1 not found" if it starts while the chain is at block 0.
     healthcheck:
-      test: ['CMD', 'curl', '-f', 'http://localhost:9944/health']
+      test:
+        - 'CMD-SHELL'
+        - >-
+          curl -sf -H 'Content-Type: application/json'
+          -d '{"id":1,"jsonrpc":"2.0","method":"chain_getHeader","params":[]}'
+          http://localhost:9944 | grep -q '"number":"0x[1-9a-f]'
       interval: 2s
       timeout: 5s
-      retries: 20
-      start_period: 20s
+      retries: 30
+      start_period: 5s
     environment:
       CFG_PRESET: 'dev'
       SIDECHAIN_BLOCK_BENEFICIARY: '04bcf7ad3be7a5c790460be82a713af570f22e0f801f6659ab8e84a52be6969e'

@@ -1,0 +1,32 @@
+{
+  "version": { "major": 3, "minor": 1 },
+  "do_communications_commitment": true,
+  "inputs": [
+    { "name": "%a.0", "type": "Scalar<BLS12-381>" },
+    { "name": "%a.1", "type": "Scalar<BLS12-381>" },
+    { "name": "%value.2", "type": "Scalar<BLS12-381>" }
+  ],
+  "outputs": [
+    "Scalar<BLS12-381>"
+  ],
+  "instructions": [
+    { "op": "constrain_bits", "val": "%a.0", "bits": 8 },
+    { "op": "constrain_bits", "val": "%a.1", "bits": 248 },
+    { "op": "private_input", "type": "Scalar<BLS12-381>", "output": "%sum.3", "guard": null },
+    { "op": "private_input", "type": "Scalar<BLS12-381>", "output": "%cc-rand.4", "guard": null },
+    { "op": "transient_hash", "output": "%comm.5", "inputs": ["%cc-rand.4", "%value.2", "%sum.3"] },
+    { "op": "impact", "guard": "0x01", "inputs": ["0x40"] },
+    { "op": "impact", "guard": "0x01", "inputs": ["0x80", "0x01", "0x01", "0x03"] },
+    { "op": "impact", "guard": "0x01", "inputs": ["0x30"] },
+    { "op": "impact", "guard": "0x01", "inputs": ["0x04"] },
+    { "op": "impact", "guard": "0x01", "inputs": ["0x10", "0x01", "0x03", "0x20", "0x20", "-0x02", "%a.0", "%a.1", "0x09", "0x825fb739fa394b48682db8f0add427f5dc4519e7fcd055651170aa35458d69", "%comm.5"] },
+    { "op": "impact", "guard": "0x01", "inputs": ["0x17", "0xa0"] },
+    { "op": "impact", "guard": "0x01", "inputs": ["0x10", "0x00"] },
+    { "op": "impact", "guard": "0x01", "inputs": ["0xa2"] },
+    { "op": "impact", "guard": "0x01", "inputs": ["0x40"] },
+    { "op": "impact", "guard": "0x01", "inputs": ["0x10", "0x01", "0x01", "0x01", "0x01"] },
+    { "op": "impact", "guard": "0x01", "inputs": ["0x11", "0x01", "0x01", "-0x02", "%sum.3"] },
+    { "op": "impact", "guard": "0x01", "inputs": ["0x91"] },
+    { "op": "output", "vals": ["%sum.3"] }
+  ]
+}

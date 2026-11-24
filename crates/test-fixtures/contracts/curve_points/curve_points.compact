@@ -1,0 +1,48 @@
+// Every curve point type crossing provable circuit signatures: as an
+// argument, a result, a ledger cell and a struct field.
+pragma language_version >= 0.28;
+
+import CompactStandardLibrary;
+
+export struct WeierstrassKeys {
+  jubjub: JubjubPoint;
+  k1: Secp256k1Point;
+}
+
+export ledger jubjub: JubjubPoint;
+export ledger k1: Secp256k1Point;
+export ledger r1: Secp256r1Point;
+export ledger ed: Curve25519Point;
+
+export circuit swapJubjub(p: JubjubPoint): JubjubPoint {
+  const old = jubjub;
+  jubjub = disclose(p);
+  return old;
+}
+
+export circuit swapK1(p: Secp256k1Point): Secp256k1Point {
+  const old = k1;
+  k1 = disclose(p);
+  return old;
+}
+
+export circuit swapR1(p: Secp256r1Point): Secp256r1Point {
+  const old = r1;
+  r1 = disclose(p);
+  return old;
+}
+
+export circuit swapEd(p: Curve25519Point): Curve25519Point {
+  const old = ed;
+  ed = disclose(p);
+  return old;
+}
+
+export circuit setEdFromSignature(sig: Ed25519Signature): [] {
+  ed = disclose(sig.r);
+}
+
+export circuit setWeierstrass(keys: WeierstrassKeys): [] {
+  jubjub = disclose(keys.jubjub);
+  k1 = disclose(keys.k1);
+}

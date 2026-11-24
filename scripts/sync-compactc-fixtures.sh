@@ -14,16 +14,18 @@
 #   - The patched fork checkout at $COMPACTC_REPO (default
 #     /home/sashoush/Workspace/compact). Must contain
 #     scripts/build-compactc.sh and the Scheme sources.
-#   - Upstream zkir + zkir-v3 from $HOME/.compact/versions/*/*/
-#     (the official compactc installer drops them there). Required
-#     because the patched compactc shells out to zkir for proof-key
-#     generation.
+#   - Upstream zkir-v3 from $HOME/.compact/versions/*/*/ (the official
+#     compactc installer drops it there). Required because the patched
+#     compactc shells out to it for proof-key generation; compactc 0.36
+#     removed the ZKIR v2 backend, so there is no `zkir` to stage.
 #
 # Output
 # ------
 #   - For each entry in the FIXTURES array below: copies the
 #     `.compact` source AND the compiler-emitted `runtime-ir.json`
 #     into `crates/runtime-ir/tests/fixtures/extracted_<name>.{compact,json}`.
+#   - For each entry in PROVABLE_FIXTURES, also the ZKIR, verifier keys
+#     and manifest under `extracted_<name>/`.
 #   - Logs each fixture's status. Compactc rejection is logged + skipped
 #     (NOT fatal) so a fixture-list expansion can be developed
 #     incrementally.
@@ -56,7 +58,9 @@ FIXTURES=(
   # parse with any released compactc and is excluded.
   "examples/zerocash.compact:zerocash"
   "examples/casts/advanced_casts.compact:advanced_casts"
-  "examples/bytes/test_basic_bytes.compact:basic_bytes"
+  # Upstream split examples/bytes/test_basic_bytes.compact into per-case
+  # test contracts and deleted it, so the source is kept in-tree.
+  "local:basic_bytes.compact:basic_bytes"
   # Pre-populates a Map<Field, Field> with 100 entries in its
   # constructor — exercises Map.insert at construction time.
   "examples/composable/direct/Calculator.compact:calculator"
@@ -73,6 +77,14 @@ FIXTURES=(
   # `Unknown` type-name for the degenerate element type. Covers the
   # TypeDescriptor::Unknown deserialiser arm.
   "examples/multiconst/multiconst.compact:empty_vector"
+  # `blockTimeGt` / `blockTimeLt` read the block time
+  # from the VM's call context.
+  "local:block_time.compact:block_time"
+  # `emit` of a standard MIP-0002 event.
+  "local:events.compact:events"
+  # The secp256k1, secp256r1 and Curve25519 fields and points, their
+  # natives, and the standard library's signature checks over them.
+  "local:foreign_curves.compact:foreign_curves"
 )
 
 # OwlID contracts. Sources live under `sources/` so the script is the
@@ -81,6 +93,19 @@ OWLID_FIXTURES=(
   "local:identity_registry.compact:identity_registry"
   "local:issuer_registry.compact:issuer_registry"
   "local:revocation_registry.compact:revocation_registry"
+)
+
+# Contracts whose preimages the tests check and prove, so beside the IR
+# they keep compactc's `compiler/contract-manifest.json`,
+# `zkir/*.bzkir` and `keys/*.verifier` under
+# `$FIXTURES_DIR/extracted_<name>/`, the layout
+# `FileSystemZkConfigProvider` reads. Prover keys stay out: a
+# foreign-curve circuit's runs to hundreds of megabytes, and the
+# manifest-certified verifier key pins the one a test regenerates from
+# the IR and the SRS.
+PROVABLE_FIXTURES=(
+  # Every foreign-curve native in a circuit that writes the ledger.
+  "local:foreign_curves_provable.compact:foreign_curves_provable"
 )
 
 log() { printf '==> %s\n' "$*" >&2; }
@@ -96,29 +121,29 @@ stage_compactc() {
     fi
     ( cd "$COMPACTC_REPO" && ./scripts/build-compactc.sh )
     mkdir -p "$STAGING_DIR"
-    # The toolchain ships zkir / zkir-v3 read-only, so a plain `cp`
-    # over a previous staging copy fails with EACCES. Remove first.
+    # The toolchain ships zkir-v3 read-only, so a plain `cp` over a
+    # previous staging copy fails with EACCES. Remove first.
     rm -f "$STAGING_DIR/compactc.bin"
     cp "$COMPACTC_REPO/obj/compactc" "$STAGING_DIR/compactc.bin"
   fi
-  # zkir + zkir-v3 from upstream installer — pick the latest version.
+  # zkir-v3 from upstream installer — pick the latest version.
   local versions_root="$HOME/.compact/versions"
   if [ ! -d "$versions_root" ]; then
-    echo "error: $versions_root not found; install upstream compactc to populate zkir/zkir-v3" >&2
+    echo "error: $versions_root not found; install upstream compactc to populate zkir-v3" >&2
     exit 1
   fi
   local latest
   latest="$(ls -1 "$versions_root" | sort -V | tail -n 1)"
   local triple_dir
   triple_dir="$(ls -1d "$versions_root/$latest"/*/ | tail -n 1)"
-  for tool in zkir zkir-v3; do
+  for tool in zkir-v3; do
     if [ ! -x "$STAGING_DIR/$tool" ] \
         || [ "${triple_dir%/}/$tool" -nt "$STAGING_DIR/$tool" ]; then
       rm -f "$STAGING_DIR/$tool"
       cp "${triple_dir%/}/$tool" "$STAGING_DIR/$tool"
     fi
   done
-  log "staged: $STAGING_DIR/{compactc.bin,zkir,zkir-v3}"
+  log "staged: $STAGING_DIR/{compactc.bin,zkir-v3}"
 }
 
 compile_one() {
@@ -162,6 +187,24 @@ compile_one() {
   log "  wrote $FIXTURES_DIR/$out_basename.{compact,cbor}"
 }
 
+copy_zk_artifacts() {
+  local fixture_name="$1"
+  local out_basename="$2"
+  local out_dir="$WORK_DIR/$fixture_name"
+  local zk_dir="$FIXTURES_DIR/$out_basename"
+
+  if [ -z "$(ls -A "$out_dir/keys" 2>/dev/null)" ]; then
+    echo "error: $fixture_name: compactc emitted no keys; see $out_dir/compile.log" >&2
+    exit 1
+  fi
+  rm -rf "$zk_dir"
+  mkdir -p "$zk_dir/compiler" "$zk_dir/zkir" "$zk_dir/keys"
+  cp "$out_dir/compiler/contract-manifest.json" "$zk_dir/compiler/"
+  cp "$out_dir"/zkir/*.bzkir "$zk_dir/zkir/"
+  cp "$out_dir"/keys/*.verifier "$zk_dir/keys/"
+  log "  wrote $zk_dir/{compiler,zkir,keys}"
+}
+
 # ---------------------------------------------------------------------
 
 mkdir -p "$FIXTURES_DIR" "$WORK_DIR"
@@ -180,5 +223,12 @@ for entry in "${OWLID_FIXTURES[@]}"; do
   compile_one "$rel" "$name" "$name"
 done
 
-total=$((${#FIXTURES[@]} + ${#OWLID_FIXTURES[@]}))
+for entry in "${PROVABLE_FIXTURES[@]}"; do
+  rel="${entry%:*}"
+  name="${entry##*:}"
+  compile_one "$rel" "$name" "extracted_$name"
+  copy_zk_artifacts "$name" "extracted_$name"
+done
+
+total=$((${#FIXTURES[@]} + ${#OWLID_FIXTURES[@]} + ${#PROVABLE_FIXTURES[@]}))
 log "done. $total fixtures attempted; check $FIXTURES_DIR for results."

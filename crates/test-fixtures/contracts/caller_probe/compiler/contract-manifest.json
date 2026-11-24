@@ -1,0 +1,79 @@
+{
+  "manifest-version": "1",
+  "compiler-version": "0.36.1",
+  "compiler-commit": "46b9f97976ab86dcc43ff33a7bc79275996e5703",
+  "language-version": "0.28.0",
+  "runtime-version": "0.21.0",
+  "compiler": {
+    "type": "directory",
+    "contract-info.json": {
+      "type": "file",
+      "size": 5402,
+      "hash": "ecc7c021285cad0fc914eb9b03349229843d319a1cb7caa2b4f0d0126c758003"
+    }
+  },
+  "contract": {
+    "type": "directory",
+    "index.d.ts": {
+      "type": "file",
+      "size": 7115,
+      "hash": "45ebce4599af1a530db9c52cd563b9fff240f4185b9c81ab1dbbfbeacccf79ef"
+    },
+    "index.js": {
+      "type": "file",
+      "size": 20176,
+      "hash": "0f744ea4718b6135cc4368185f8ff0385ab6edff8caf87c969fdfa32d8f8744c"
+    },
+    "index.js.map": {
+      "type": "file",
+      "size": 770,
+      "hash": "ec585c43cee2c10c8cbdd2c655a008935bde426dae506d0156544717e6783192"
+    }
+  },
+  "zkir": {
+    "type": "directory",
+    "capture.bzkir": {
+      "type": "file",
+      "size": 684,
+      "hash": "43c8b757575eb5ee5000de105f77372afef0f708b30993c3e9c319a33df1e27f"
+    },
+    "capture.zkir": {
+      "type": "file",
+      "size": 2391,
+      "hash": "76eabee37219d69b7aa1a8f5ce536341414e1fec8886740dd4c5967211ca4689"
+    },
+    "get.bzkir": {
+      "type": "file",
+      "size": 254,
+      "hash": "2bb3855a3bfc3a5bf58e88b063c7776551ad810b9ff6d4b765bb2376f3212069"
+    },
+    "get.zkir": {
+      "type": "file",
+      "size": 1225,
+      "hash": "53d945a5c08a0cddb249e5a182ba70d7400e4bc2b286c3319be2f17008de11c7"
+    }
+  },
+  "keys": {
+    "type": "directory",
+    "capture.prover": {
+      "type": "file",
+      "size": 224636,
+      "hash": "20d5c781ea370ddde80811fcf05c25db19cb486afb4bfb1ebb2969de00fe5c9e"
+    },
+    "capture.verifier": {
+      "type": "file",
+      "size": 1353,
+      "hash": "db15a19334184f459aa79e49247384229e1e035634c9f37dbb8c541a01bf29a3"
+    },
+    "get.prover": {
+      "type": "file",
+      "size": 113614,
+      "hash": "ba733a22c11f804b07138725f06a965c8f36f77a6d0970e8b1d4918d6c18a327"
+    },
+    "get.verifier": {
+      "type": "file",
+      "size": 1353,
+      "hash": "8f3535d4c5da44b9d5e9faa1cd6b81cb077e2c51eddcd0413e9334dcb0b905be"
+    }
+  }
+}

@@ -1,58 +1,59 @@
 {
   "manifest-version": "1",
-  "compiler-version": "0.34.100",
-  "language-version": "0.26.0",
-  "runtime-version": "0.19.100",
+  "compiler-version": "0.36.1",
+  "compiler-commit": "46b9f97976ab86dcc43ff33a7bc79275996e5703",
+  "language-version": "0.28.0",
+  "runtime-version": "0.21.0",
   "compiler": {
     "type": "directory",
     "contract-info.json": {
       "type": "file",
-      "size": 812,
-      "hash": "6c91f0e28ff9d16545439d96ac4247b5b938b5c08f695e3f35d6012e65a0b350"
+      "size": 873,
+      "hash": "9fe85dd5b9ea2f7bedbc07943d6510f0558a9cb2e2d649fbd5643c9f760c0c20"
     }
   },
   "contract": {
     "type": "directory",
     "index.d.ts": {
       "type": "file",
-      "size": 1475,
-      "hash": "819140d2cc1393cee482830be9323c7a45c2147d315497e058a3a46acd1b2380"
+      "size": 1503,
+      "hash": "1811e6e964f7668275ae9ab1ab6486c8ab68c756b9d5f9dc6926abb386a13441"
     },
     "index.js": {
       "type": "file",
-      "size": 12422,
-      "hash": "74c3b0b3f47e445d8ab524a7e5042f04bc334d4d0bae24382e9252e99a7b519f"
+      "size": 13907,
+      "hash": "9febc8a82966f78d534797bf1d0964cf65376884c07edcdf8f6d67a3c47a3591"
     },
     "index.js.map": {
       "type": "file",
-      "size": 571,
-      "hash": "eb9898209fc8ee089ad9c4245e8954d8f9702a11b5d5dda9ceeb532c4e5423ba"
+      "size": 719,
+      "hash": "b57a2666da8fd53938e99d080cc89697239991e177fb117a126c9a6b8e40f40a"
     }
   },
   "zkir": {
     "type": "directory",
     "incrementBy.bzkir": {
       "type": "file",
-      "size": 75,
-      "hash": "7dde9c55d089c506638fae93eb47862cf124765791fa9a708b2aa350492f6656"
+      "size": 178,
+      "hash": "e1347751c25e1606ec6693229c3553aa23ea654ccd2326aadeb411ecadd717cd"
     },
     "incrementBy.zkir": {
       "type": "file",
-      "size": 972,
-      "hash": "e8b1d5c111a63954e636b97b9e3597c9b483e1aa1207c0267f05b69e3cb12306"
+      "size": 727,
+      "hash": "82db7cb7954037408a40e0468621cd8eb4828d5ffba7bd9a11efe00653c387ab"
     }
   },
   "keys": {
     "type": "directory",
     "incrementBy.prover": {
       "type": "file",
-      "size": 74615,
-      "hash": "c7de7dff2a912921725ae0368aef73bd76bc8663c8e28105453c9fc3b16cb355"
+      "size": 113538,
+      "hash": "3216eacc0a0a7f7661228cd63dbebfcdbc05d07d9e5ecb7cd5dca99238d424cc"
     },
     "incrementBy.verifier": {
       "type": "file",
-      "size": 1351,
-      "hash": "eab4d89d759faeff38a0a0ab5df75c40a769f1020048a1d379bbb93970a635d1"
+      "size": 1353,
+      "hash": "63bb885edc2ee03acde9234df171af113e67245b7920113d84d893321c26e9b1"
     }
   }
 }

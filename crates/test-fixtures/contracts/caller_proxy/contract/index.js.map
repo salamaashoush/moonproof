@@ -1,0 +1,8 @@
+{
+  "version": 3,
+  "file": "index.js",
+  "sourceRoot": "",
+  "sources": ["crates/test-fixtures/contracts/caller_proxy/caller_proxy.compact"],
+  "names": [],
+  "mappings": ";;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;EAmBA;;;;;;;;;;MAIA,AAAA,OAEC;;;;;;;;;;;;;;;;;;;;;;;OAAA;;;;GAJA;EAFD;;;;;UAAY,GAAS;;;;;;;;;;;;;;;;;;;;;;;;;;;;;IAFrB;;;;;;;;;yEAA6B;IAG3B;;;;;;;2HAAyB,GAAC;;yEAAb;;;;;;;GACd;EAED,AAAA,gBAEC;;;;;;2FADQ;;;;;;;;;;;gKAAa;;;;GACrB;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;"
+}

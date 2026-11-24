@@ -1,0 +1,8 @@
+{
+  "version": 3,
+  "file": "index.js",
+  "sourceRoot": "",
+  "sources": ["crates/test-fixtures/contracts/caller_probe/caller_probe.compact", "compiler/standard-library.compact"],
+  "names": [],
+  "mappings": ";;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;EAkBA;;;;;;;;;;MAIA,AAAA,OAIC;;;;;;;;;;;;;;;;;;;;;;;OAAA;MAED,AAAA,GAEC;;;;;;;;;;;;;;;;;;;;;;;OAAA;;;;;;;;;;GAVA;EAFD;;;;;;;;;;;;;;;;;;;;;;;;;;;IAFA;;;;;;;;;yEAAuE;UAGrE,KAAW;IAAX;;;;;;;2HAAA,KAAW;;yEAAA;;;;;;;GACZ;ECOD,AAAA;;;;;EDLA,AAAA,gBAIC;UAHO,GAAmB,2BAAf;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;6GAAM;IAChB;;;;;;;2HAAc,GAAC;;yEAAJ;WACJ,GAAC;GACT;EAED,AAAA,YAEC;mCADQ;;;;;;;;;;;wGAAW;GACnB;;;;;;;;;;;;;;;;IAdD;qCAAA;;;;;;;;;;;0GAAuE;KAAA;;;;;;;;;;;;;;;;;;;;"
+}

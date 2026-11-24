@@ -1,58 +1,59 @@
 {
   "manifest-version": "1",
-  "compiler-version": "0.34.100",
-  "language-version": "0.26.0",
-  "runtime-version": "0.19.100",
+  "compiler-version": "0.36.1",
+  "compiler-commit": "46b9f97976ab86dcc43ff33a7bc79275996e5703",
+  "language-version": "0.28.0",
+  "runtime-version": "0.21.0",
   "compiler": {
     "type": "directory",
     "contract-info.json": {
       "type": "file",
-      "size": 571,
-      "hash": "5a57ffb5f026960dfad8fb728c82ee96fb2943df562f8c614e894d98202a0f04"
+      "size": 632,
+      "hash": "fe4c751e2d7ee7522ff76038a4aae7a38f0e1804a2ef647489bcd64ecdcb6961"
     }
   },
   "contract": {
     "type": "directory",
     "index.d.ts": {
       "type": "file",
-      "size": 1375,
-      "hash": "3109ddc4100e2fdfe3b39aee5bc42c4602d7d186e574b34ea47c8ad5a30f0b23"
+      "size": 1403,
+      "hash": "8e46ee2754a7dd273c3a8fe7580e48f696e87f5d7bafd388bf7fb4e218df1b93"
     },
     "index.js": {
       "type": "file",
-      "size": 11924,
-      "hash": "1ea8569264398ae2c941aa81442b5ed838f25f4ba5620fa1d6bb5ede039ffe0c"
+      "size": 13417,
+      "hash": "917e4baeff228808af26818e8703c41f439da52e09a74d05f3114ca0acec7f8f"
     },
     "index.js.map": {
       "type": "file",
-      "size": 871,
-      "hash": "9fb8a60ea155fb0af5fc941f3c3e93cbe0ddf3a58e5d58297642d639769ee644"
+      "size": 1023,
+      "hash": "92166577566a58ec0f99e884f2c9d0b719d1db78d366a25ec3dc4fd92f8ccba7"
     }
   },
   "zkir": {
     "type": "directory",
     "gatedBump.bzkir": {
       "type": "file",
-      "size": 80,
-      "hash": "e09a96ddde134bfd2203b19a7772e934cdba309f62923c5eeaf01dfec8ed4e11"
+      "size": 275,
+      "hash": "8e383d54f889ef0a29b8bbcd257818709c3279424b34493190b73862797d4efa"
     },
     "gatedBump.zkir": {
       "type": "file",
-      "size": 1039,
-      "hash": "eaa7076c6bcdbe31daed473411d27a125ad504f24d3d22ab005458a242d86f0f"
+      "size": 1145,
+      "hash": "1ff0706e4ac00a2cbd5c5ec08a84dec90a9ebce4f9fcbe35941577b98932caf3"
     }
   },
   "keys": {
     "type": "directory",
     "gatedBump.prover": {
       "type": "file",
-      "size": 353411,
-      "hash": "8324a727bdbcc68109909be9c4ed44f8c92b0ec7978f865c81c0d89ec367cbc1"
+      "size": 1052119,
+      "hash": "48c706a26b9e0d1052ae86c9442f42f57ae07e3bfdfdd1c9ab3f3fd6bef27af0"
     },
     "gatedBump.verifier": {
       "type": "file",
-      "size": 1591,
-      "hash": "d6231e1ff6dd02a913ec2d4620b08560fdb4d66dbbbc23e7698506caf5c1596c"
+      "size": 1593,
+      "hash": "e903d93a9dbc2d1be4d76190809e62c9c87a04467c819813520f8044d18f2617"
     }
   }
 }

@@ -1,0 +1,38 @@
+// The caller of the cross-contract fixtures. It conforms to `Adder`
+// itself, so one instance can call another and make a three-deep tree.
+
+import CompactStandardLibrary;
+
+contract Adder {
+  circuit add(value: Field): Field;
+}
+
+export ledger adder: Adder;
+export ledger last: Field;
+
+constructor(a: Adder) {
+  setAdder(a);
+}
+
+export circuit setAdder(a: Adder): [] {
+  adder = disclose(a);
+}
+
+export circuit add(value: Field): Field {
+  const sum = adder.add(disclose(value));
+  last = sum;
+  return sum;
+}
+
+export circuit addTwice(value: Field): Field {
+  adder.add(disclose(value));
+  const sum = adder.add(disclose(value));
+  last = sum;
+  return sum;
+}
+
+export circuit addVia(a: Adder, value: Field): Field {
+  const sum = disclose(a).add(disclose(value));
+  last = sum;
+  return sum;
+}

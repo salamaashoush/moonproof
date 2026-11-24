@@ -1,0 +1,9 @@
+import CompactStandardLibrary;
+
+export circuit after(t: Uint<64>): Boolean {
+  return blockTimeGt(disclose(t));
+}
+
+export circuit before(t: Uint<64>): Boolean {
+  return blockTimeLt(disclose(t));
+}

@@ -1,5 +1,5 @@
 import * as __compactRuntime from '@midnight-ntwrk/compact-runtime';
-__compactRuntime.checkRuntimeVersion('0.19.100');
+__compactRuntime.checkRuntimeVersion('0.21.0');
 
 const _descriptor_0 = __compactRuntime.CompactTypeField;
 
@@ -9,7 +9,7 @@ const _descriptor_2 = new __compactRuntime.CompactTypeUnsignedInteger(65535n, 2)
 
 const _descriptor_3 = __compactRuntime.CompactTypeBoolean;
 
-const _descriptor_4 = __compactRuntime.CompactTypeField;
+const _descriptor_4 = __compactRuntime.CompactTypeJubjubScalar;
 
 const _descriptor_5 = new __compactRuntime.CompactTypeUnsignedInteger(18446744073709551615n, 8);
 
@@ -51,9 +51,60 @@ class _ContractAddress_0 {
 
 const _descriptor_9 = new _ContractAddress_0();
 
-const _descriptor_10 = new __compactRuntime.CompactTypeUnsignedInteger(255n, 1);
+class _UserAddress_0 {
+  alignment() {
+    return _descriptor_6.alignment();
+  }
+  fromValue(value_0) {
+    return {
+      bytes: _descriptor_6.fromValue(value_0)
+    }
+  }
+  toValue(value_0) {
+    return _descriptor_6.toValue(value_0.bytes);
+  }
+}
 
-const _descriptor_11 = new __compactRuntime.CompactTypeUnsignedInteger(4294967295n, 4);
+const _descriptor_10 = new _UserAddress_0();
+
+class _Either_1 {
+  alignment() {
+    return _descriptor_3.alignment().concat(_descriptor_9.alignment().concat(_descriptor_10.alignment()));
+  }
+  fromValue(value_0) {
+    return {
+      is_left: _descriptor_3.fromValue(value_0),
+      left: _descriptor_9.fromValue(value_0),
+      right: _descriptor_10.fromValue(value_0)
+    }
+  }
+  toValue(value_0) {
+    return _descriptor_3.toValue(value_0.is_left).concat(_descriptor_9.toValue(value_0.left).concat(_descriptor_10.toValue(value_0.right)));
+  }
+}
+
+const _descriptor_11 = new _Either_1();
+
+class _Maybe_0 {
+  alignment() {
+    return _descriptor_3.alignment().concat(_descriptor_11.alignment());
+  }
+  fromValue(value_0) {
+    return {
+      is_some: _descriptor_3.fromValue(value_0),
+      value: _descriptor_11.fromValue(value_0)
+    }
+  }
+  toValue(value_0) {
+    return _descriptor_3.toValue(value_0.is_some).concat(_descriptor_11.toValue(value_0.value));
+  }
+}
+
+const _descriptor_12 = new _Maybe_0();
+
+const _descriptor_13 = new __compactRuntime.CompactTypeUnsignedInteger(255n, 1);
+
+const _descriptor_14 = new __compactRuntime.CompactTypeUnsignedInteger(4294967295n, 4);
 
 export class Contract {
   witnesses;
@@ -125,7 +176,7 @@ export class Contract {
     stateValue_0 = stateValue_0.arrayPush(__compactRuntime.StateValue.newNull());
     state_0.data = new __compactRuntime.ChargedState(stateValue_0);
     state_0.setOperation('gatedBump', new __compactRuntime.ContractOperation());
-    const context = __compactRuntime.createCircuitContext('constructor', __compactRuntime.dummyContractAddress(), constructorContext_0.initialZswapLocalState.coinPublicKey, state_0.data, constructorContext_0.initialPrivateState);
+    const context = __compactRuntime.createCircuitContext({circuitId: 'constructor', contractAddress: __compactRuntime.dummyContractAddress(), coinPublicKeyOrZswapState: constructorContext_0.initialZswapLocalState.coinPublicKey, contractState: state_0.data, privateState: constructorContext_0.initialPrivateState});
     const partialProofData = {
       input: { value: [], alignment: [] },
       output: undefined,
@@ -136,8 +187,8 @@ export class Contract {
                                       partialProofData,
                                       [
                                        { push: { storage: false,
-                                                 value: __compactRuntime.StateValue.newCell({ value: _descriptor_10.toValue(0n),
-                                                                                              alignment: _descriptor_10.alignment() }).encode() } },
+                                                 value: __compactRuntime.StateValue.newCell({ value: _descriptor_13.toValue(0n),
+                                                                                              alignment: _descriptor_13.alignment() }).encode() } },
                                        { push: { storage: true,
                                                  value: __compactRuntime.StateValue.newCell({ value: _descriptor_5.toValue(0n),
                                                                                               alignment: _descriptor_5.alignment() }).encode() } },
@@ -170,7 +221,7 @@ export class Contract {
     return result_0;
   }
   async _gatedBump_0(context, partialProofData, s_0) {
-    const p_0 = this._ecMulGenerator_0(s_0);
+    const p_0 = this._ecMulGenerator_0(__compactRuntime.convertNumericToJubjubScalar(s_0));
     const q_0 = this._ecAdd_0(p_0, p_0);
     const x_0 = this._jubjubPointX_0(q_0);
     const y_0 = this._jubjubPointY_0(q_0);
@@ -186,8 +237,8 @@ export class Contract {
                                                 pushPath: true,
                                                 path: [
                                                        { tag: 'value',
-                                                         value: { value: _descriptor_10.toValue(0n),
-                                                                  alignment: _descriptor_10.alignment() } }] } },
+                                                         value: { value: _descriptor_13.toValue(0n),
+                                                                  alignment: _descriptor_13.alignment() } }] } },
                                        { addi: { immediate: parseInt(__compactRuntime.valueToBigInt(
                                                               { value: _descriptor_2.toValue(tmp_0),
                                                                 alignment: _descriptor_2.alignment() }
@@ -220,8 +271,8 @@ export function ledger(stateOrChargedState) {
                                                                                  pushPath: false,
                                                                                  path: [
                                                                                         { tag: 'value',
-                                                                                          value: { value: _descriptor_10.toValue(0n),
-                                                                                                   alignment: _descriptor_10.alignment() } }] } },
+                                                                                          value: { value: _descriptor_13.toValue(0n),
+                                                                                                   alignment: _descriptor_13.alignment() } }] } },
                                                                         { popeq: { cached: true,
                                                                                    result: undefined } }]).value);
     }
@@ -232,10 +283,14 @@ const _emptyContext = {
 };
 const _dummyContract = new Contract({ });
 export const pureCircuits = {};
-export const contractReferenceLocations =
-  { tag: 'publicLedgerArray', indices: { } };
 export const expectedVk = {
-  'gatedBump': 'd6231e1ff6dd02a913ec2d4620b08560fdb4d66dbbbc23e7698506caf5c1596c',
+  'gatedBump': 'e903d93a9dbc2d1be4d76190809e62c9c87a04467c819813520f8044d18f2617',
 };
+
+export const circuitSignatures = {
+  'gatedBump': {pure: false, provable: true, argumentTypes: [{tag: 'Field'}], resultType: {tag: 'Boolean'}},
+};
+
+export const declaredInterfaces = {};
 
 //# sourceMappingURL=index.js.map

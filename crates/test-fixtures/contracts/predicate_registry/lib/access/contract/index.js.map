@@ -1,8 +1,8 @@
 {
   "version": 3,
   "file": "index.js",
-  "sourceRoot": "../",
+  "sourceRoot": "../../../../../../../Users/sashoush/Workspace/moonproof/crates/test-fixtures/contracts/predicate_registry/lib/access/",
   "sources": ["Ownable.compact"],
   "names": [],
-  "mappings": ";;;;;;;;;;;;;EAKA;;;;;;;;;;;;;GAiVC;EAjVD;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;GAiVC;;;;;;;;;;;;;;;;;;;;;;;;;;;"
+  "mappings": ";;;;;;;;;;;;;EAKA;;;;;;;;;;;;;GAiVC;EAjVD;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;GAiVC;;;;;;;;;;;;;;;;;;;;;;;;;;;;;"
 }

@@ -7,16 +7,16 @@ export circuit test(): [] {
   assert(partial.isFull() == false, "fresh partial tree not full");
 
   for (const i of 0..4) {
-    small.insert(i);
+    small.insert(i as Field);
   }
   assert(small.isFull() == true, "filled depth-2 tree is full");
 
   small.resetToDefault();
   assert(small.isFull() == false, "reset clears the full flag");
 
-  small.insert(7);
+  small.insert(7 as Field);
 
-  partial.insertIndex(11, 1);
+  partial.insertIndex(11 as Field, 1);
   partial.insertIndexDefault(2);
   const h = pad(32, "leaf");
   partial.insertHash(h);

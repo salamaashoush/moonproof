@@ -1,0 +1,22 @@
+{
+  "version": { "major": 3, "minor": 1 },
+  "do_communications_commitment": true,
+  "inputs": [
+    { "name": "%p.0", "type": "Point<Jubjub>" }
+  ],
+  "outputs": [
+    "Point<Jubjub>"
+  ],
+  "instructions": [
+    { "op": "public_input", "type": "Point<Jubjub>", "output": "%old.1", "guard": null },
+    { "op": "encode", "outputs": ["%pt.2", "%pt.3"], "input": "%old.1" },
+    { "op": "impact", "guard": "0x01", "inputs": ["0x30"] },
+    { "op": "impact", "guard": "0x01", "inputs": ["0x50", "0x01", "0x01", "0x00"] },
+    { "op": "impact", "guard": "0x01", "inputs": ["0x0c", "0x02", "-0x02", "-0x02", "%pt.2", "%pt.3"] },
+    { "op": "encode", "outputs": ["%pt.4", "%pt.5"], "input": "%p.0" },
+    { "op": "impact", "guard": "0x01", "inputs": ["0x10", "0x01", "0x01", "0x01", "0x00"] },
+    { "op": "impact", "guard": "0x01", "inputs": ["0x11", "0x01", "0x02", "-0x02", "-0x02", "%pt.4", "%pt.5"] },
+    { "op": "impact", "guard": "0x01", "inputs": ["0x91"] },
+    { "op": "output", "vals": ["%old.1"] }
+  ]
+}

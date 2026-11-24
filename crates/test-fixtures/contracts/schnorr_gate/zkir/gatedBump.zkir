@@ -1,28 +1,25 @@
 {
-  "version": { "major": 2, "minor": 0 },
+  "version": { "major": 3, "minor": 1 },
   "do_communications_commitment": true,
-  "num_inputs": 1,
+  "inputs": [
+    { "name": "%s.0", "type": "Scalar<BLS12-381>" }
+  ],
+  "outputs": [
+    "Scalar<BLS12-381>"
+  ],
   "instructions": [
-    { "op": "load_imm", "imm": "01" },
-    { "op": "copy", "var": 0 },
-    { "op": "ec_mul_generator", "scalar": 2 },
-    { "op": "ec_add", "a_x": 3, "a_y": 4, "b_x": 3, "b_y": 4 },
-    { "op": "test_eq", "a": 5, "b": 5 },
-    { "op": "assert", "cond": 7 },
-    { "op": "load_imm", "imm": "70" },
-    { "op": "load_imm", "imm": "00" },
-    { "op": "declare_pub_input", "var": 8 },
-    { "op": "declare_pub_input", "var": 1 },
-    { "op": "declare_pub_input", "var": 1 },
-    { "op": "declare_pub_input", "var": 9 },
-    { "op": "pi_skip", "guard": 1, "count": 4 },
-    { "op": "load_imm", "imm": "0E" },
-    { "op": "declare_pub_input", "var": 10 },
-    { "op": "declare_pub_input", "var": 1 },
-    { "op": "pi_skip", "guard": 1, "count": 2 },
-    { "op": "load_imm", "imm": "A1" },
-    { "op": "declare_pub_input", "var": 11 },
-    { "op": "pi_skip", "guard": 1, "count": 1 },
-    { "op": "output", "var": 7 }
+    { "op": "jubjub_scalar_from_native", "output": "%t.1", "native": "%s.0" },
+    { "op": "ec_mul_generator", "output": "%p.2", "scalar": "%t.1" },
+    { "op": "add", "output": "%q.3", "a": "%p.2", "b": "%p.2" },
+    { "op": "into_coordinates", "outputs": ["%x.4", "%ignore.5"], "point": "%q.3" },
+    { "op": "into_coordinates", "outputs": ["%ignore.6", "%y.7"], "point": "%q.3" },
+    { "op": "from_coordinates", "output": "%r.8", "inputs": ["%x.4", "%y.7"] },
+    { "op": "into_coordinates", "outputs": ["%t.9", "%ignore.10"], "point": "%r.8" },
+    { "op": "test_eq", "output": "%ok.11", "a": "%t.9", "b": "%x.4" },
+    { "op": "assert", "cond": "%ok.11" },
+    { "op": "impact", "guard": "0x01", "inputs": ["0x70", "0x01", "0x01", "0x00"] },
+    { "op": "impact", "guard": "0x01", "inputs": ["0x0e", "0x01"] },
+    { "op": "impact", "guard": "0x01", "inputs": ["0xa1"] },
+    { "op": "output", "vals": ["%ok.11"] }
   ]
 }
