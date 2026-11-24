@@ -27,6 +27,8 @@ use serde_json::{json, Value};
 use tokio::sync::{Mutex, OnceCell};
 
 use crate::frb_generated::StreamSink;
+use moonproof_wallet::connector;
+use moonproof_wallet::pending_tx::PendingTransactionsStorage as _;
 use moonproof_wallet::TransactionHistoryStorage as _;
 
 /// Singleton server state. Held inside a tokio Mutex so calls from
@@ -330,7 +332,7 @@ pub async fn dapp_handle_deep_link(url: String) -> anyhow::Result<DeepLinkOutcom
             Err(RpcError::origin_not_connected(&origin))
         }
         moonproof_dapp_bridge::permissions::PermissionVerdict::Allowed => {
-            invoke_method_via_bridge(&bridge, method, params).await
+            invoke_method_via_bridge(&bridge, &origin, method, params).await
         }
         moonproof_dapp_bridge::permissions::PermissionVerdict::NeedsConfirmation => {
             // Reuse the approval queue so the deep-link path shows
@@ -361,7 +363,7 @@ pub async fn dapp_handle_deep_link(url: String) -> anyhow::Result<DeepLinkOutcom
                             .unwrap_or("undeployed");
                         let _ = permissions.allow(&origin, method, network_id).await;
                     }
-                    invoke_method_via_bridge(&bridge, method, params).await
+                    invoke_method_via_bridge(&bridge, &origin, method, params).await
                 }
             }
         }
@@ -468,6 +470,7 @@ fn parse_deep_link(input: &str) -> Result<ParsedDeepLink, String> {
 
 async fn invoke_method_via_bridge(
     bridge: &Arc<Bridge>,
+    origin: &str,
     method: moonproof_dapp_bridge::rpc::Method,
     params: Value,
 ) -> Result<Value, RpcError> {
@@ -511,7 +514,7 @@ async fn invoke_method_via_bridge(
         Method::GetProvingProvider => session.proving_provider(params).await,
         Method::ProvingProviderProve => session.proving_provider_prove(params).await,
         Method::ProvingProviderCheck => session.proving_provider_check(params).await,
-        Method::HintUsage => Ok(json!({})),
+        Method::HintUsage => bridge.hint_usage(origin, params).await,
     }
 }
 
@@ -549,12 +552,68 @@ mod deep_link_tests {
 // Live session adapter
 // ---------------------------------------------------------------------------
 
-/// Bridge `DappSession` impl backed by the active wallet. Methods
-/// not yet implemented return [`RpcError::internal`] with a clear
-/// `"not yet implemented in moonproof v1"` message — dApps see a
-/// sensible error rather than a hang.
+/// Bridge `DappSession` impl backed by the active wallet. The 4.1 wire
+/// shapes are decoded by [`connector`]; this adapter reads the session
+/// and builds, proves and books transactions.
 struct LiveDappSession {
     inner: Arc<super::wallet::Session>,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PayFeesOption {
+    pay_fees: Option<bool>,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct MakeTransferParams {
+    desired_outputs: Vec<connector::DesiredOutput>,
+    options: Option<PayFeesOption>,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct MakeIntentParams {
+    desired_inputs: Vec<connector::DesiredInput>,
+    desired_outputs: Vec<connector::DesiredOutput>,
+    options: connector::MakeIntentOptions,
+}
+
+#[derive(serde::Deserialize)]
+struct BalanceParams {
+    tx: String,
+    options: Option<PayFeesOption>,
+}
+
+#[derive(serde::Deserialize)]
+struct SignDataParams {
+    data: String,
+    options: connector::SignDataOptions,
+}
+
+fn decode<T: serde::de::DeserializeOwned>(method: &str, params: Value) -> Result<T, RpcError> {
+    serde_json::from_value(params)
+        .map_err(|e| RpcError::invalid_params(format!("{method} params: {e}")))
+}
+
+/// A request the wallet cannot act on as given: a malformed amount,
+/// token type or recipient.
+fn request_error(method: &str, e: &moonproof_wallet::WalletError) -> RpcError {
+    RpcError::invalid_params(format!("{method}: {e}"))
+}
+
+fn hex_bytes(method: &str, tx: &str) -> Result<Vec<u8>, RpcError> {
+    hex::decode(tx.strip_prefix("0x").unwrap_or(tx))
+        .map_err(|e| RpcError::invalid_params(format!("{method}: tx is not hex: {e}")))
+}
+
+fn amounts(map: std::collections::BTreeMap<String, u128>) -> Value {
+    Value::Object(
+        map.into_iter()
+            .map(|(token, amount)| (token, Value::String(amount.to_string())))
+            .collect(),
+    )
 }
 
 #[async_trait]
@@ -595,191 +654,116 @@ impl DappSession for LiveDappSession {
     }
 
     async fn shielded_balances(&self) -> Result<Value, RpcError> {
-        let last = self.inner.last_sync_clone().await;
-        let Some((facade, _)) = last else {
+        let Some((facade, _)) = self.inner.last_sync_clone().await else {
             return Ok(json!({}));
         };
         let zswap = self.inner.zswap_keys().await;
-        let summary = moonproof_wallet::shielded::wallet_balance(&facade.shielded, &zswap);
-        let mut out = serde_json::Map::new();
-        for (token, s) in summary {
-            // Token type is a 32-byte raw id; serialize as hex per
-            // Midnight wire format.
-            let key = hex::encode((token.0).0);
-            out.insert(key, Value::String(s.available.to_string()));
-        }
-        Ok(Value::Object(out))
+        Ok(amounts(connector::shielded_balances(&facade, &zswap)))
     }
 
     async fn unshielded_balances(&self) -> Result<Value, RpcError> {
-        // Walk every UTXO in the cached unshielded sub-wallet so
-        // dApps see their full balance map (NIGHT + any token the
-        // wallet's been credited). Token-type label is what
-        // `TokenType::new` accepted at facade-build time — the
-        // wire format mirrors Midnight's per-token map.
-        let last = self.inner.last_sync_clone().await;
-        let Some((facade, _)) = last else {
+        let Some((facade, _)) = self.inner.last_sync_clone().await else {
             return Ok(json!({}));
         };
-        let mut by_token: std::collections::BTreeMap<String, u128> = Default::default();
-        for utxo in facade.unshielded.available() {
-            let key = match utxo.utxo.token_type.0.as_str() {
-                "native" => {
-                    "0000000000000000000000000000000000000000000000000000000000000000".to_owned()
-                }
-                other => other.to_owned(),
-            };
-            *by_token.entry(key).or_insert(0) =
-                by_token.get(&utxo.utxo.token_type.0).copied().unwrap_or(0) + utxo.utxo.value;
-        }
-        let mut out = serde_json::Map::new();
-        for (k, v) in by_token {
-            out.insert(k, Value::String(v.to_string()));
-        }
-        Ok(Value::Object(out))
+        connector::unshielded_balances(&facade)
+            .map(amounts)
+            .map_err(|e| wallet_rpc_error("getUnshieldedBalances", &e))
     }
 
     async fn dust_balance(&self) -> Result<Value, RpcError> {
-        let dust = super::wallet::session_cached_balances(self.inner.as_ref())
-            .await
-            .map(|b| b.dust_available_atomic)
-            .unwrap_or_else(|| "0".to_string());
-        Ok(json!({ "cap": dust, "balance": dust }))
+        let Some((facade, block_ts)) = self.inner.last_sync_clone().await else {
+            return Ok(json!({ "cap": "0", "balance": "0" }));
+        };
+        let dust = connector::dust_balance(
+            &facade,
+            moonproof_ledger::base_crypto::time::Timestamp::from_secs(block_ts),
+        );
+        Ok(json!({ "cap": dust.cap.to_string(), "balance": dust.balance.to_string() }))
     }
 
     async fn tx_history(&self, page: u32, page_size: u32) -> Result<Value, RpcError> {
-        let stores = self.inner.activity_stores_clone().await;
-        let Some(stores) = stores else {
-            // No on-disk activity store wired up — return empty list
-            // rather than an error so dApps don't crash.
+        let Some(stores) = self.inner.activity_stores_clone().await else {
             return Ok(json!([]));
         };
-        let entries = stores
+        let pending = stores
+            .pending
+            .get_all()
+            .await
+            .map_err(|e| RpcError::internal(format!("read pending transactions: {e}")))?;
+        let history = stores
             .history
             .get_all()
             .await
             .map_err(|e| RpcError::internal(format!("read tx history: {e}")))?;
-        // Page in (page * size .. (page + 1) * size).
-        let start = (page as usize).saturating_mul(page_size as usize);
-        let end = start.saturating_add(page_size as usize);
-        let slice: Vec<_> = entries
-            .into_iter()
-            .skip(start)
-            .take(end.saturating_sub(start))
-            .collect();
-        let out: Vec<Value> = slice
-            .into_iter()
-            .map(|e| {
-                let status_label = match e.status {
-                    moonproof_wallet::TransactionHistoryStatus::Success => "finalized",
-                    moonproof_wallet::TransactionHistoryStatus::PartialSuccess => "finalized",
-                    moonproof_wallet::TransactionHistoryStatus::Failure => "discarded",
-                };
-                json!({
-                    "txHash": e.hash,
-                    "txStatus": { "status": status_label },
-                })
-            })
-            .collect();
-        Ok(Value::Array(out))
+        serde_json::to_value(connector::history_page(&pending, &history, page, page_size))
+            .map_err(|e| RpcError::internal(format!("encode tx history: {e}")))
     }
 
     async fn make_transfer(&self, params: Value) -> Result<Value, RpcError> {
-        // dApp-supplied desiredOutputs[] → build a transfer recipe,
-        // sign it, finalize via the in-process prover, return the
-        // serialized finalized tx as hex. dApp pairs with
-        // `submitTransaction`. Supports mixed shielded + unshielded
-        // outputs (matches midnight-wallet's combined transfer
-        // builder).
-        let pay_fees = params
-            .get("options")
-            .and_then(|o| o.get("payFees"))
-            .and_then(|v| v.as_bool())
-            .unwrap_or(true);
-        let desired = parse_desired_outputs(&params)?;
-        let bytes = build_combined_transfer_bytes(self.inner.as_ref(), &desired, pay_fees)
+        let request: MakeTransferParams = decode("makeTransfer", params)?;
+        if request.desired_outputs.is_empty() {
+            return Err(RpcError::invalid_params(
+                "makeTransfer needs a desired output",
+            ));
+        }
+        let network = self.inner.inner.read().await.network.network_id.clone();
+        let outputs = connector::transfer_outputs(&request.desired_outputs, &network)
+            .map_err(|e| request_error("makeTransfer", &e))?;
+        let pay_fees = request.options.and_then(|o| o.pay_fees).unwrap_or(true);
+        let bytes = build_transfer_bytes(self.inner.as_ref(), &outputs, pay_fees)
             .await
             .map_err(|e| anyhow_rpc_error("makeTransfer", &e))?;
         Ok(json!({ "tx": hex::encode(bytes) }))
     }
 
     async fn make_intent(&self, params: Value) -> Result<Value, RpcError> {
-        // Build a swap-style intent. When `desiredInputs` is set,
-        // the wallet commits matching amounts as inputs (the
-        // contract counterparty fills the output side); otherwise
-        // we fall back to a regular combined transfer where the
-        // wallet picks inputs to cover the outputs.
-        let pay_fees = params
-            .get("options")
-            .and_then(|o| o.get("payFees"))
-            .and_then(|v| v.as_bool())
-            .unwrap_or(false);
-        let desired_outputs = parse_desired_outputs(&params)?;
-        let desired_inputs = parse_desired_inputs(&params)?;
-        let bytes = if desired_inputs.is_empty() {
-            build_combined_transfer_bytes(self.inner.as_ref(), &desired_outputs, pay_fees)
-                .await
-        } else {
-            build_init_swap_bytes(
-                self.inner.as_ref(),
-                &desired_inputs,
-                &desired_outputs,
-                pay_fees,
-            )
-            .await
+        let request: MakeIntentParams = decode("makeIntent", params)?;
+        let network = self.inner.inner.read().await.network.network_id.clone();
+        let inputs = connector::swap_inputs(&request.desired_inputs)
+            .map_err(|e| request_error("makeIntent", &e))?;
+        let outputs = connector::transfer_outputs(&request.desired_outputs, &network)
+            .map_err(|e| request_error("makeIntent", &e))?;
+        if inputs.shielded.is_empty() && inputs.unshielded.is_empty() && outputs.is_empty() {
+            return Err(RpcError::invalid_params(
+                "makeIntent needs a desired input or output",
+            ));
         }
+        let segment = request.options.intent_id.resolve(&mut rand::rngs::OsRng);
+        let bytes = build_intent_bytes(
+            self.inner.as_ref(),
+            &inputs,
+            &outputs,
+            request.options.pay_fees,
+            segment,
+        )
+        .await
         .map_err(|e| anyhow_rpc_error("makeIntent", &e))?;
         Ok(json!({ "tx": hex::encode(bytes) }))
     }
 
     async fn balance_unsealed(&self, params: Value) -> Result<Value, RpcError> {
-        // Accept a tagged-serialized UnprovenTransactionRecipe (the
-        // wire shape midnight-wallet uses for unsealed txs), pay fees
-        // via the wallet's dust balancer if `payFees` is true, return
-        // the rebalanced bytes. Caller proves + signs separately.
-        balance_serialized_tx(self.inner.as_ref(), params, /*sealed=*/ false)
+        let request: BalanceParams = decode("balanceUnsealedTransaction", params)?;
+        let pay_fees = request.options.and_then(|o| o.pay_fees).unwrap_or(true);
+        let bytes = hex_bytes("balanceUnsealedTransaction", &request.tx)?;
+        balance_unsealed_bytes(self.inner.as_ref(), &bytes, pay_fees)
             .await
-            .map(|bytes| json!({ "tx": hex::encode(bytes) }))
+            .map(|tx| json!({ "tx": hex::encode(tx) }))
     }
 
     async fn balance_sealed(&self, params: Value) -> Result<Value, RpcError> {
-        // Sealed (post-prove) balancing. The wallet appends a fully
-        // proved dust-fee intent and re-finalizes. Wire shape mirrors
-        // `balance_unsealed`.
-        balance_serialized_tx(self.inner.as_ref(), params, /*sealed=*/ true)
+        let request: BalanceParams = decode("balanceSealedTransaction", params)?;
+        let pay_fees = request.options.and_then(|o| o.pay_fees).unwrap_or(true);
+        let bytes = hex_bytes("balanceSealedTransaction", &request.tx)?;
+        balance_sealed_bytes(self.inner.as_ref(), &bytes, pay_fees)
             .await
-            .map(|bytes| json!({ "tx": hex::encode(bytes) }))
+            .map(|tx| json!({ "tx": hex::encode(tx) }))
     }
 
     async fn sign_data(&self, params: Value) -> Result<Value, RpcError> {
-        // Mirrors @midnight-ntwrk/dapp-connector-api `signData(data,
-        // {encoding,keyType})`. We sign with the unshielded signing
-        // key; `keyType` other than "unshielded" is rejected since
-        // moonproof v1 doesn't expose other key types via this RPC.
-        let data = params
-            .get("data")
-            .and_then(|v| v.as_str())
-            .ok_or_else(|| RpcError::invalid_params("data is required"))?;
-        let options = params.get("options").cloned().unwrap_or(json!({}));
-        let encoding = options
-            .get("encoding")
-            .and_then(|v| v.as_str())
-            .unwrap_or("text");
-        let key_type = options
-            .get("keyType")
-            .and_then(|v| v.as_str())
-            .unwrap_or("unshielded");
-        if key_type != "unshielded" {
-            return Err(RpcError::invalid_params(format!(
-                "unsupported keyType `{key_type}` (only `unshielded` is supported in v1)"
-            )));
-        }
-        let decoded = moonproof_wallet::DataEncoding::from_label(encoding)
-            .decode(data)
-            .map_err(|e| RpcError::invalid_params(format!("decode signData payload: {e}")))?;
+        let request: SignDataParams = decode("signData", params)?;
         let signing_key = self.inner.signing_key().await;
-        let out = moonproof_wallet::sign_data(&signing_key, &decoded)
-            .map_err(|e| RpcError::internal(format!("sign_data: {e}")))?;
+        let out = connector::sign_data(&signing_key, &request.data, &request.options)
+            .map_err(|e| request_error("signData", &e))?;
         Ok(json!({
             "data": out.data_hex,
             "signature": out.signature_hex,
@@ -789,15 +773,11 @@ impl DappSession for LiveDappSession {
     }
 
     async fn submit_transaction(&self, params: Value) -> Result<Value, RpcError> {
-        // dApp-supplied tx is a hex-encoded tagged-serialized
-        // FinalizedTransaction. We feed it directly to the node via
-        // the shared submit_finalized pipeline.
         let tx_hex = params
             .get("tx")
             .and_then(|v| v.as_str())
             .ok_or_else(|| RpcError::invalid_params("tx is required"))?;
-        let bytes = hex::decode(tx_hex.strip_prefix("0x").unwrap_or(tx_hex))
-            .map_err(|e| RpcError::invalid_params(format!("tx hex decode: {e}")))?;
+        let bytes = hex_bytes("submitTransaction", tx_hex)?;
         let node = self
             .inner
             .node_client()
@@ -815,24 +795,22 @@ impl DappSession for LiveDappSession {
         if watch.settled() == Some(moonproof_wallet::SubmissionEnd::Excluded) {
             self.inner.release(&bytes).await;
         } else if let Some(tx) = tx {
-            self.inner.follow(tx, watch, None).await;
+            let recorded = match &submitted {
+                Ok(event) => self.record_submission(event, &bytes, &tx).await,
+                Err(_) => None,
+            };
+            self.inner.follow(tx, watch, recorded).await;
         }
         submitted.map_err(|e| RpcError::internal(e.to_string()))?;
         Ok(Value::Null)
     }
 
     async fn proving_provider(&self, _params: Value) -> Result<Value, RpcError> {
-        // The dApp passes a `keyMaterialProvider` callback in the
-        // standard API; over IPC we can't faithfully proxy a JS
-        // callback. v1 returns a sentinel handle id and routes
-        // subsequent prove/check via `proving_provider_prove` /
-        // `proving_provider_check`. Built-in ZSwap/Dust circuit
-        // keys are auto-resolved by the wallet's `BuiltinResolver`;
-        // contract-specific keys must be uploaded by the dApp via
-        // `params.keys` (a map from key location to base64-encoded
-        // prover/verifier/zkir bytes). For circuits the wallet
-        // doesn't have keys for, prove/check returns
-        // `MISSING_KEYS`.
+        // The dApp's `keyMaterialProvider` is a JS callback the bridge
+        // cannot call back into, so the handle stands for the wallet's
+        // prover and each `prove` / `check` carries the key material
+        // inline (see `proving_provider_prove`). Built-in zswap and dust
+        // keys resolve without it.
         Ok(json!({ "handleId": "moonproof-wallet-prover" }))
     }
 
@@ -890,6 +868,33 @@ impl DappSession for LiveDappSession {
     }
 }
 
+impl LiveDappSession {
+    /// Record a transaction a dApp submitted in the activity stores, so
+    /// it shows in the wallet's history and `getTxHistory`.
+    async fn record_submission(
+        &self,
+        event: &moonproof_node_client::SubmissionEvent,
+        bytes: &[u8],
+        tx: &moonproof_wallet::FinalizedTransaction,
+    ) -> Option<super::wallet::RecordedSubmission> {
+        let (own, network) = {
+            let state = self.inner.inner.read().await;
+            (state.wallet.owner_bytes(), state.network.network_id.clone())
+        };
+        let version = match self.inner.protocol_version().await {
+            Ok(version) => version,
+            Err(e) => {
+                tracing::warn!(error = %e, "no protocol version for a dApp submission; not recorded");
+                return None;
+            }
+        };
+        let send = super::wallet::NativeSend::of(tx, own, &network);
+        self.inner
+            .record(event, bytes, send.as_ref(), version)
+            .await
+    }
+}
+
 fn decode_optional_proving_key_material(
     params: &Value,
 ) -> Result<Option<moonproof_ledger::transient_crypto::proofs::ProvingKeyMaterial>, RpcError> {
@@ -942,530 +947,248 @@ fn decode_optional_fr_le_hex(
 }
 
 
-/// Pay fees on a serialized tx the dApp built. The wallet
-/// appends a dust-fee balancing intent and reserializes. Used by
-/// both `balanceUnsealedTransaction` (pre-prove) and
-/// `balanceSealedTransaction` (post-prove); `sealed` selects the
-/// right transaction type variant.
-///
-/// v1 implementation: deserializes as `UnprovenTransactionRecipe`
-/// (unsealed) or `FinalizedTransactionRecipe` (sealed) wire shape,
-/// pulls the wallet's dust state from the most recent sync, calls
-/// [`moonproof_wallet::balance_dust_fee`] on the inner tx, and
-/// reserializes. When the dApp's tx already has a fee-balancing
-/// intent the wallet leaves it untouched and reserializes as-is.
-async fn balance_serialized_tx(
+/// `balanceUnsealedTransaction`: seal a proven, unbound transaction
+/// (`Transaction<SignatureEnabled, Proof, PreBinding>`) into one ready
+/// for submission, merging in a proven Dust leg that pays its fee when
+/// `pay_fees` is set.
+async fn balance_unsealed_bytes(
     session: &super::wallet::Session,
-    params: Value,
-    sealed: bool,
+    bytes: &[u8],
+    pay_fees: bool,
 ) -> Result<Vec<u8>, RpcError> {
-    use moonproof_wallet::session::submit::ttl_from;
+    use moonproof_wallet::session::{build_engine_provider, ttl_from, ProvingBackend};
     use moonproof_wallet::{
-        balance_dust_fee, finalize_recipe, serialize_finalized,
-        FinalizedTransactionRecipe, UnprovenTransactionRecipe,
+        balance_unbound_transaction, serialize_finalized, FinalizedTransactionRecipe,
+        ProvenTransaction,
     };
 
-    let tx_hex = params
-        .get("tx")
-        .and_then(|v| v.as_str())
-        .ok_or_else(|| RpcError::invalid_params("tx required"))?;
-    let pay_fees = params
-        .get("options")
-        .and_then(|o| o.get("payFees"))
-        .and_then(|v| v.as_bool())
-        .unwrap_or(true);
-    let bytes = hex::decode(tx_hex.strip_prefix("0x").unwrap_or(tx_hex))
-        .map_err(|e| RpcError::invalid_params(format!("tx hex decode: {e}")))?;
-
+    let base: ProvenTransaction =
+        moonproof_ledger::serialize::tagged_deserialize(bytes).map_err(|e| {
+            RpcError::invalid_params(format!(
+                "balanceUnsealedTransaction: not an unsealed tx: {e}"
+            ))
+        })?;
+    let serialize = |transaction| {
+        serialize_finalized(&FinalizedTransactionRecipe { transaction })
+            .map_err(|e| RpcError::internal(format!("serialize balanced tx: {e}")))
+    };
     if !pay_fees {
-        // Pass-through: the dApp doesn't want fees added. Round-trip
-        // the bytes after a deserialize / reserialize so the wallet
-        // still validates the wire shape.
-        return Ok(bytes);
+        return serialize(base.seal(rand::rngs::OsRng));
     }
 
+    let backend = session.proving_backend().await;
     let (_spend_guard, facade) = session
         .begin_spend()
         .await
         .map_err(|e| RpcError::internal(e.to_string()))?;
-    let block_ts = facade.chain_tip_ts();
-    let mut rng = rand::rngs::OsRng;
-
-    let state = session.inner.read().await;
-    let dust_sk = state.wallet.dust_secret_key();
-    let network_label = state.network.network_id.as_str().to_owned();
-    drop(state);
-
-    if sealed {
-        // Sealed shape: tagged-serialized FinalizedTransaction
-        // (Transaction<SignatureEnabled, ProofMarker, Binding>).
-        // We append a separate UnprovenTransaction containing the
-        // dust-fee balancing intent — mirrors midnight-wallet's
-        // `FinalizedTransactionRecipe { originalTransaction,
-        // balancingTransaction }`. Caller proves the balancing tx,
-        // submits both as a pair.
-        use moonproof_wallet::{
-            build_dust_balancing_tx,
-            facade::FinalizedTransaction as FinalizedTxAlias,
-        };
-        let original: FinalizedTxAlias =
-            moonproof_ledger::serialize::tagged_deserialize(&bytes[..])
-                .map_err(|e| RpcError::invalid_params(format!("deserialize sealed tx: {e}")))?;
-        let (booked_dust, balancing) = build_dust_balancing_tx(
-            &mut rng,
-            facade.dust.clone(),
-            &dust_sk,
-            &original,
-            &moonproof_wallet::FeeContext {
-                current_time: block_ts,
-                ttl: ttl_from(block_ts),
-                network_id: &network_label,
-                ledger_parameters: facade.ledger_parameters(),
-            },
+    let (dust_sk, network) = {
+        let state = session.inner.read().await;
+        (
+            state.wallet.dust_secret_key(),
+            state.network.network_id.as_str().to_owned(),
         )
-        .map_err(|e| wallet_rpc_error("build_dust_balancing_tx", &e))?;
-        // Wire shape: tagged-serialized
-        // `(FinalizedTransaction, Option<UnprovenTransaction>)`.
-        let mut out = Vec::with_capacity(bytes.len() + 1024);
-        moonproof_ledger::serialize::tagged_serialize(&(original, balancing), &mut out)
-            .map_err(|e| RpcError::internal(format!("reserialize sealed recipe: {e}")))?;
-        session.book(facade.with_dust(booked_dust)).await;
-        return Ok(out);
+    };
+    let now = facade.chain_tip_ts();
+    let balanced = match backend {
+        ProvingBackend::InProcess => {
+            let prover = build_engine_provider().map_err(|e| RpcError::internal(e.to_string()))?;
+            balance_unbound_transaction(
+                facade,
+                base,
+                &dust_sk,
+                now,
+                ttl_from(now),
+                &network,
+                prover,
+            )
+            .await
+        }
+        ProvingBackend::HttpServer { base_url } => {
+            let prover = moonproof_prover::HttpProvingProvider::new(base_url);
+            balance_unbound_transaction(
+                facade,
+                base,
+                &dust_sk,
+                now,
+                ttl_from(now),
+                &network,
+                prover,
+            )
+            .await
+        }
+    };
+    let (booked, finalized) =
+        balanced.map_err(|e| wallet_rpc_error("balanceUnsealedTransaction", &e))?;
+    let out = serialize(finalized)?;
+    session.book(booked).await;
+    Ok(out)
+}
+
+/// `balanceSealedTransaction`: merge a proven, sealed Dust leg that pays
+/// the fee of a sealed transaction into it when `pay_fees` is set. The
+/// result is ready for submission.
+async fn balance_sealed_bytes(
+    session: &super::wallet::Session,
+    bytes: &[u8],
+    pay_fees: bool,
+) -> Result<Vec<u8>, RpcError> {
+    use moonproof_wallet::session::{finalize_with_backend, ttl_from};
+    use moonproof_wallet::{
+        build_dust_balancing_tx, serialize_finalized, FeeContext, FinalizedTransaction,
+        FinalizedTransactionRecipe, UnprovenTransactionRecipe,
+    };
+
+    let original: FinalizedTransaction = moonproof_ledger::serialize::tagged_deserialize(bytes)
+        .map_err(|e| {
+            RpcError::invalid_params(format!("balanceSealedTransaction: not a sealed tx: {e}"))
+        })?;
+    if !pay_fees {
+        return Ok(bytes.to_vec());
     }
 
-    // Unsealed: deserialize as an UnprovenTransactionRecipe-shaped
-    // payload — same wire format midnight-wallet uses for
-    // `Transaction<SignatureEnabled, ProofPreimageMarker, PreBinding>`.
-    let recipe: UnprovenTransactionRecipe =
-        moonproof_ledger::serialize::tagged_deserialize(&bytes[..])
-            .map(|tx| UnprovenTransactionRecipe { transaction: tx })
-            .map_err(|e| RpcError::invalid_params(format!("deserialize unsealed tx: {e}")))?;
-
-    let (booked_dust, balanced) = balance_dust_fee(
-        &mut rng,
+    let backend = session.proving_backend().await;
+    let (_spend_guard, facade) = session
+        .begin_spend()
+        .await
+        .map_err(|e| RpcError::internal(e.to_string()))?;
+    let (dust_sk, network) = {
+        let state = session.inner.read().await;
+        (
+            state.wallet.dust_secret_key(),
+            state.network.network_id.as_str().to_owned(),
+        )
+    };
+    let now = facade.chain_tip_ts();
+    let (booked_dust, leg) = build_dust_balancing_tx(
+        &mut rand::rngs::OsRng,
         facade.dust.clone(),
         &dust_sk,
-        &recipe.transaction,
-        &moonproof_wallet::FeeContext {
-            current_time: block_ts,
-            ttl: ttl_from(block_ts),
-            network_id: &network_label,
+        &original,
+        &FeeContext {
+            current_time: now,
+            ttl: ttl_from(now),
+            network_id: &network,
             ledger_parameters: facade.ledger_parameters(),
         },
     )
-    .map_err(|e| wallet_rpc_error("balance_dust_fee", &e))?;
-
-    let _finalized: Option<FinalizedTransactionRecipe> = None; // type-affix
-    let mut out = Vec::with_capacity(bytes.len() + 1024);
-    moonproof_ledger::serialize::tagged_serialize(&balanced, &mut out)
-        .map_err(|e| RpcError::internal(format!("reserialize balanced tx: {e}")))?;
+    .map_err(|e| wallet_rpc_error("balanceSealedTransaction", &e))?;
+    let balanced = match leg {
+        None => original,
+        Some(leg) => {
+            let leg =
+                finalize_with_backend(UnprovenTransactionRecipe { transaction: leg }, &backend)
+                    .await
+                    .map_err(|e| RpcError::internal(format!("prove the fee leg: {e:#}")))?;
+            original
+                .merge(&leg.transaction)
+                .map_err(|e| RpcError::internal(format!("merge the fee leg: {e:?}")))?
+        }
+    };
+    let out = serialize_finalized(&FinalizedTransactionRecipe {
+        transaction: balanced,
+    })
+    .map_err(|e| RpcError::internal(format!("serialize balanced tx: {e}")))?;
     session.book(facade.with_dust(booked_dust)).await;
-    let _ = finalize_recipe::<moonproof_prover::EngineProvingProvider>; // silence unused
-    let _ = serialize_finalized; // silence unused
     Ok(out)
 }
 
-/// One desired input from the dApp connector — `(token_label,
-/// amount)` for unshielded only in v1. Shielded inputs map to
-/// 32-byte raw token type hex but require the shielded
-/// initSwap-style builder which lands separately.
-#[derive(Debug, Clone)]
-struct DesiredInput {
-    token_label: String,
-    amount: u128,
-}
-
-/// Decode `desiredInputs[]` matching the dApp-connector-api shape
-/// `Array<{ kind, type, value }>`. Returns only unshielded inputs;
-/// shielded inputs (kind === "shielded") trigger an explicit
-/// invalid-params error so dApps see why the call was rejected.
-fn parse_desired_inputs(params: &Value) -> Result<Vec<DesiredInput>, RpcError> {
-    let arr = match params.get("desiredInputs") {
-        None => return Ok(Vec::new()),
-        Some(v) => match v.as_array() {
-            None => {
-                return Err(RpcError::invalid_params(
-                    "desiredInputs must be an array",
-                ))
-            }
-            Some(arr) => arr.clone(),
-        },
-    };
-    let mut out = Vec::with_capacity(arr.len());
-    for input in arr {
-        let kind = input
-            .get("kind")
-            .and_then(|v| v.as_str())
-            .ok_or_else(|| RpcError::invalid_params("input.kind required"))?;
-        if kind == "shielded" {
-            return Err(RpcError::invalid_params(
-                "shielded swap inputs require the shielded initSwap builder, \
-                 which is not yet wired in moonproof v1",
-            ));
-        }
-        if kind != "unshielded" {
-            return Err(RpcError::invalid_params(format!(
-                "unknown input kind `{kind}`"
-            )));
-        }
-        let token_label = input
-            .get("type")
-            .and_then(|v| v.as_str())
-            .unwrap_or("native")
-            .to_owned();
-        let value_str = input
-            .get("value")
-            .and_then(|v| {
-                v.as_str()
-                    .map(str::to_owned)
-                    .or_else(|| v.as_u64().map(|n| n.to_string()))
-            })
-            .ok_or_else(|| RpcError::invalid_params("input.value required"))?;
-        let amount: u128 = value_str
-            .parse()
-            .map_err(|e| RpcError::invalid_params(format!("input.value parse: {e}")))?;
-        out.push(DesiredInput { token_label, amount });
-    }
-    Ok(out)
-}
-
-/// Decode the dApp-supplied `desiredOutputs[]` array into the
-/// internal [`DesiredOutput`] enum. Validates kind, recipient,
-/// value, and (for shielded) the 32-byte token type hex.
-fn parse_desired_outputs(params: &Value) -> Result<Vec<DesiredOutput>, RpcError> {
-    let arr = params
-        .get("desiredOutputs")
-        .and_then(|v| v.as_array())
-        .ok_or_else(|| RpcError::invalid_params("desiredOutputs[] required"))?;
-    if arr.is_empty() {
-        return Err(RpcError::invalid_params("desiredOutputs must be non-empty"));
-    }
-    let mut out = Vec::with_capacity(arr.len());
-    for o in arr {
-        let kind = o
-            .get("kind")
-            .and_then(|v| v.as_str())
-            .ok_or_else(|| RpcError::invalid_params("output.kind required"))?;
-        let recipient = o
-            .get("recipient")
-            .and_then(|v| v.as_str())
-            .ok_or_else(|| RpcError::invalid_params("output.recipient required"))?
-            .to_owned();
-        let value_str = o
-            .get("value")
-            .and_then(|v| {
-                v.as_str()
-                    .map(str::to_owned)
-                    .or_else(|| v.as_u64().map(|n| n.to_string()))
-            })
-            .ok_or_else(|| RpcError::invalid_params("output.value required"))?;
-        let value: u128 = value_str.parse().map_err(|e| {
-            RpcError::invalid_params(format!("output.value parse: {e}"))
-        })?;
-        let token_label = o
-            .get("type")
-            .and_then(|v| v.as_str())
-            .unwrap_or("native")
-            .to_owned();
-        match kind {
-            "unshielded" => {
-                use moonproof_wallet::address::UnshieldedAddress;
-                let parsed = UnshieldedAddress::parse(&recipient).map_err(|e| {
-                    RpcError::invalid_params(format!("parse unshielded recipient: {e}"))
-                })?;
-                out.push(DesiredOutput::Unshielded {
-                    token_type_label: token_label,
-                    recipient_bytes: parsed.0,
-                    amount: value,
-                });
-            }
-            "shielded" => {
-                let raw_hex = token_label.strip_prefix("0x").unwrap_or(&token_label);
-                let raw_bytes = hex::decode(raw_hex).map_err(|e| {
-                    RpcError::invalid_params(format!("shielded type hex decode: {e}"))
-                })?;
-                let mut token_type_raw = [0u8; 32];
-                if raw_bytes.len() != 32 {
-                    return Err(RpcError::invalid_params(format!(
-                        "shielded token type must be 32 bytes hex, got {}",
-                        raw_bytes.len()
-                    )));
-                }
-                token_type_raw.copy_from_slice(&raw_bytes);
-                out.push(DesiredOutput::Shielded {
-                    token_type_raw,
-                    recipient_bech32: recipient,
-                    amount: value,
-                });
-            }
-            other => {
-                return Err(RpcError::invalid_params(format!(
-                    "unknown output kind `{other}` (expected `shielded` or `unshielded`)"
-                )));
-            }
-        }
-    }
-    Ok(out)
-}
-
-/// One desired output coming from the dApp. The wallet builds an
-/// appropriate `CombinedTokenTransfer` from this depending on the
-/// `kind` field — shielded outputs go through the shielded leg
-/// builder, unshielded through the unshielded leg builder. Both
-/// legs are merged + dust-balanced inside
-/// `build_facade_transfer_recipe`.
-#[derive(Debug, Clone)]
-enum DesiredOutput {
-    Unshielded {
-        token_type_label: String,
-        recipient_bytes: [u8; 32],
-        amount: u128,
-    },
-    Shielded {
-        /// 32-byte raw token type (hex).
-        token_type_raw: [u8; 32],
-        recipient_bech32: String,
-        amount: u128,
-    },
-}
-
-/// Build an unshielded swap-init intent — wallet commits inputs
-/// matching `desired_inputs` (counterparty fills the output side
-/// via their own intent), recipient outputs come from
-/// `desired_outputs`. Mirrors midnight-wallet's
-/// `unshielded.initSwap` exactly. Shielded swap inputs are
-/// rejected at the params layer.
-async fn build_init_swap_bytes(
+/// Sign `recipe`, prove it through the session's proving backend, and
+/// book `booked`. Call with the guard from `begin_spend` held.
+async fn prove_and_book(
     session: &super::wallet::Session,
-    desired_inputs: &[DesiredInput],
-    desired_outputs: &[DesiredOutput],
-    pay_fees: bool,
+    recipe: moonproof_wallet::UnprovenTransactionRecipe,
+    booked: moonproof_wallet::FacadeState,
 ) -> anyhow::Result<Vec<u8>> {
-    use moonproof_wallet::session::submit::{build_engine_provider, ttl_from};
-    use moonproof_wallet::types::TransactionCostModel;
-    use moonproof_wallet::unshielded::ledger_adapter::{
-        build_intent, build_transaction, IntentParams,
-    };
-    use moonproof_wallet::{
-        balance_dust_fee, build_init_swap_unshielded_recipe, finalize_recipe,
-        serialize_finalized, sign_recipe, TokenType, UnshieldedTransfer,
-        UnprovenTransactionRecipe,
-    };
+    use moonproof_wallet::session::finalize_with_backend;
+    use moonproof_wallet::{serialize_finalized, sign_recipe};
 
-    // Convert the connector-api shapes into wallet types.
-    let mut inputs: Vec<(TokenType, u128)> = Vec::with_capacity(desired_inputs.len());
-    for di in desired_inputs {
-        inputs.push((TokenType::new(di.token_label.clone()), di.amount));
-    }
-    let mut outputs: Vec<UnshieldedTransfer> = Vec::with_capacity(desired_outputs.len());
-    for d in desired_outputs {
-        match d {
-            DesiredOutput::Unshielded {
-                token_type_label,
-                recipient_bytes,
-                amount,
-            } => {
-                outputs.push(UnshieldedTransfer::new(
-                    *amount,
-                    TokenType::new(token_type_label.clone()),
-                    *recipient_bytes,
-                ));
-            }
-            DesiredOutput::Shielded { .. } => {
-                anyhow::bail!(
-                    "shielded outputs in initSwap-style makeIntent require \
-                     the shielded initSwap builder, which is not yet wired"
-                );
-            }
-        }
-    }
+    let signing_key = session.signing_key().await;
+    let signed = sign_recipe(recipe, &signing_key, &mut rand::rngs::OsRng)
+        .map_err(|e| anyhow::anyhow!("sign_recipe: {e}"))?;
+    let finalized = finalize_with_backend(signed, &session.proving_backend().await).await?;
+    let bytes =
+        serialize_finalized(&finalized).map_err(|e| anyhow::anyhow!("serialize_finalized: {e}"))?;
+    session.book(booked).await;
+    Ok(bytes)
+}
+
+/// `makeIntent`: this wallet's half of a swap, with its unshielded
+/// intent at `segment`, proven and ready to merge with the
+/// counterparty's.
+async fn build_intent_bytes(
+    session: &super::wallet::Session,
+    inputs: &moonproof_wallet::SwapInputs,
+    outputs: &[moonproof_wallet::CombinedTokenTransfer],
+    pay_fees: bool,
+    segment: u16,
+) -> anyhow::Result<Vec<u8>> {
+    use moonproof_wallet::session::ttl_from;
+    use moonproof_wallet::{init_swap, SwapOptions, TransferSigningKeys};
 
     let (_spend_guard, synced) = session.begin_spend().await?;
-
-    let state = session.inner.read().await;
-    let signing_key = state.wallet.signing_key.clone();
-    let verifying_key = state.wallet.verifying_key.clone();
-    let owner_bytes = state.wallet.owner_bytes();
-    let dust_sk = state.wallet.dust_secret_key();
-    let network_label = state.network.network_id.as_str().to_owned();
-    drop(state);
-
-    let recipe = build_init_swap_unshielded_recipe(
-        &synced.unshielded,
-        owner_bytes,
-        &inputs,
-        &outputs,
-        TokenType::new("native"),
-        TransactionCostModel::ZERO,
-    )
-    .map_err(|e| anyhow::anyhow!("build_init_swap_unshielded_recipe: {e}"))?;
-
-    let mut rng = rand::rngs::OsRng;
-    let intent_params = IntentParams {
-        spender_verifying_key: verifying_key.clone(),
-        ttl: ttl_from(synced.chain_tip_ts()),
-    };
-    let intent = build_intent(&recipe, &intent_params, &mut rng)
-        .map_err(|e| anyhow::anyhow!("build_intent: {e}"))?
-        .ok_or_else(|| anyhow::anyhow!("init-swap recipe produced no intent"))?;
-    // Pick an unused segment id. Default 1 is fine for the first
-    // intent in the tx.
-    let segment_id: u16 = 1;
-    let signed_intent = moonproof_wallet::unshielded::ledger_adapter::sign_intent(
-        intent,
-        segment_id,
-        &vec![signing_key.clone(); recipe.inputs.len()],
-        &mut rng,
-    )
-    .map_err(|e| anyhow::anyhow!("sign_intent: {e}"))?;
-    let signed_tx = build_transaction(signed_intent, segment_id, network_label.clone());
-
-    // Convert SignedTransaction → unproven Transaction the
-    // facade's finalize/sign pipeline expects. The shape of
-    // `signed_tx` is `SignedTransaction = Transaction<Signature,
-    // ProofPreimageMarker, PedersenRandomness>` — same as
-    // UnprovenTransaction in our crate. Wrap as recipe.
-    let unproven: moonproof_wallet::UnprovenTransaction = signed_tx;
-    let mut tx = unproven;
-    let mut booked = synced.clone();
-    for utxo in &recipe.inputs {
-        booked.unshielded = booked
-            .unshielded
-            .spend(utxo)
-            .map_err(|e| anyhow::anyhow!("book init-swap input: {e}"))?;
-    }
-    if pay_fees {
-        let (booked_dust, balanced) = balance_dust_fee(
-            &mut rng,
-            synced.dust.clone(),
-            &dust_sk,
-            &tx,
-            &moonproof_wallet::FeeContext {
-                current_time: synced.chain_tip_ts(),
-                ttl: ttl_from(synced.chain_tip_ts()),
-                network_id: &network_label,
-                ledger_parameters: synced.ledger_parameters(),
-            },
+    let (recipe, booked) = {
+        let state = session.inner.read().await;
+        let zswap = state.wallet.zswap_secret_keys();
+        let dust_sk = state.wallet.dust_secret_key();
+        let keys = TransferSigningKeys {
+            shielded_secret_keys: &zswap,
+            dust_secret_key: &dust_sk,
+            night_signing_key: &state.wallet.signing_key,
+            night_verifying_key: &state.wallet.verifying_key,
+            sender_owner: state.wallet.owner_bytes(),
+        };
+        let now = synced.chain_tip_ts();
+        let options = SwapOptions {
+            ttl: ttl_from(now),
+            current_time: now,
+            pay_fees,
+        };
+        init_swap(
+            &mut rand::rngs::OsRng,
+            synced,
+            inputs,
+            outputs,
+            &keys,
+            &options,
+            segment,
         )
-        .map_err(|e| anyhow::anyhow!("balance_dust_fee: {e}"))?;
-        booked = booked.with_dust(booked_dust);
-        tx = balanced;
-    }
-    // Already signed inputs above; sign_recipe is idempotent.
-    let recipe = UnprovenTransactionRecipe { transaction: tx };
-    let signed = sign_recipe(recipe, &signing_key, &mut rng)
-        .map_err(|e| anyhow::anyhow!("sign_recipe: {e}"))?;
-    let prover = build_engine_provider().map_err(|e| anyhow::anyhow!("build_engine_provider: {e}"))?;
-    let finalized = finalize_recipe(&signed, prover)
-        .await
-        .map_err(|e| anyhow::anyhow!("finalize_recipe: {e}"))?;
-    let bytes = serialize_finalized(&finalized)
-        .map_err(|e| anyhow::anyhow!("serialize_finalized: {e}"))?;
-    session.book(booked).await;
-    Ok(bytes)
+        .map_err(|e| anyhow::Error::new(e).context("init_swap"))?
+    };
+    prove_and_book(session, recipe, booked).await
 }
 
-/// Mirrors [`super::wallet::session_send_native`] except that it
-/// stops at finalization — the caller (the dApp adapter) returns
-/// the serialized finalized tx hex to the dApp. The dApp pairs
-/// this with [`DappSession::submit_transaction`] when ready.
-///
-/// Supports mixed shielded + unshielded outputs in one call. The
-/// wallet's facade merges both legs + dust-balances when
-/// `pay_fees=true`.
-async fn build_combined_transfer_bytes(
+/// `makeTransfer`: a transfer of `outputs`, proven and ready to submit.
+/// Mixed shielded and unshielded outputs go into one transaction.
+async fn build_transfer_bytes(
     session: &super::wallet::Session,
-    desired: &[DesiredOutput],
+    outputs: &[moonproof_wallet::CombinedTokenTransfer],
     pay_fees: bool,
 ) -> anyhow::Result<Vec<u8>> {
-    use moonproof_ledger::coin_structure::coin::ShieldedTokenType;
-    use moonproof_wallet::address::ShieldedAddress;
-    use moonproof_wallet::session::submit::{build_engine_provider, ttl_from};
-    use moonproof_wallet::{
-        build_facade_transfer_recipe, finalize_recipe, serialize_finalized, sign_recipe,
-        CombinedTokenTransfer, ShieldedTokenTransfer, TokenType, TransferOptions,
-        TransferSigningKeys, UnshieldedTokenTransfer,
-    };
+    use moonproof_wallet::session::ttl_from;
+    use moonproof_wallet::{build_facade_transfer_recipe, TransferOptions, TransferSigningKeys};
 
     let (_spend_guard, synced) = session.begin_spend().await?;
-
-    let mut shielded: Vec<ShieldedTokenTransfer> = Vec::new();
-    let mut unshielded: Vec<UnshieldedTokenTransfer> = Vec::new();
-    for d in desired {
-        match d {
-            DesiredOutput::Unshielded {
-                token_type_label,
-                recipient_bytes,
-                amount,
-            } => {
-                unshielded.push(UnshieldedTokenTransfer {
-                    token_type: TokenType::new(token_type_label.clone()),
-                    recipient: *recipient_bytes,
-                    amount: *amount,
-                });
-            }
-            DesiredOutput::Shielded {
-                token_type_raw,
-                recipient_bech32,
-                amount,
-            } => {
-                let recipient = ShieldedAddress::parse(recipient_bech32).map_err(|e| {
-                    anyhow::anyhow!("parse shielded recipient {recipient_bech32}: {e}")
-                })?;
-                shielded.push(ShieldedTokenTransfer {
-                    token_type: ShieldedTokenType(moonproof_ledger::base_crypto::hash::HashOutput(
-                        *token_type_raw,
-                    )),
-                    recipient,
-                    amount: *amount,
-                });
-            }
-        }
-    }
-    let mut outputs: Vec<CombinedTokenTransfer> = Vec::new();
-    if !shielded.is_empty() {
-        outputs.push(CombinedTokenTransfer::Shielded(shielded));
-    }
-    if !unshielded.is_empty() {
-        outputs.push(CombinedTokenTransfer::Unshielded(unshielded));
-    }
-    if outputs.is_empty() {
-        anyhow::bail!("at least one output required");
-    }
-
-    let mut rng = rand::rngs::OsRng;
-    let state = session.inner.read().await;
-    let zswap = state.wallet.zswap_secret_keys();
-    let dust_sk = state.wallet.dust_secret_key();
-    let signing_key = state.wallet.signing_key.clone();
-    let verifying_key = state.wallet.verifying_key.clone();
-    let owner_bytes = state.wallet.owner_bytes();
-    let keys = TransferSigningKeys {
-        shielded_secret_keys: &zswap,
-        dust_secret_key: &dust_sk,
-        night_signing_key: &signing_key,
-        night_verifying_key: &verifying_key,
-        sender_owner: owner_bytes,
+    let (recipe, booked) = {
+        let state = session.inner.read().await;
+        let zswap = state.wallet.zswap_secret_keys();
+        let dust_sk = state.wallet.dust_secret_key();
+        let keys = TransferSigningKeys {
+            shielded_secret_keys: &zswap,
+            dust_secret_key: &dust_sk,
+            night_signing_key: &state.wallet.signing_key,
+            night_verifying_key: &state.wallet.verifying_key,
+            sender_owner: state.wallet.owner_bytes(),
+        };
+        let now = synced.chain_tip_ts();
+        let options = TransferOptions {
+            ttl: ttl_from(now),
+            current_time: now,
+            pay_fees,
+        };
+        build_facade_transfer_recipe(&mut rand::rngs::OsRng, synced, outputs, &keys, &options)
+            .map_err(|e| anyhow::Error::new(e).context("build_facade_transfer_recipe"))?
     };
-    let options = TransferOptions {
-        ttl: ttl_from(synced.chain_tip_ts()),
-        current_time: synced.chain_tip_ts(),
-        pay_fees,
-    };
-    let (recipe, booked) =
-        build_facade_transfer_recipe(&mut rng, synced, &outputs, &keys, &options)
-            .map_err(|e| anyhow::Error::new(e).context("build_facade_transfer_recipe"))?;
-    drop(state);
-    let signed = sign_recipe(recipe, &signing_key, &mut rng)
-        .map_err(|e| anyhow::anyhow!("sign_recipe: {e}"))?;
-    let prover = build_engine_provider().map_err(|e| anyhow::anyhow!("build_engine_provider: {e}"))?;
-    let finalized = finalize_recipe(&signed, prover)
-        .await
-        .map_err(|e| anyhow::anyhow!("finalize_recipe: {e}"))?;
-    let bytes = serialize_finalized(&finalized)
-        .map_err(|e| anyhow::anyhow!("serialize_finalized: {e}"))?;
-    session.book(booked).await;
-    Ok(bytes)
+    prove_and_book(session, recipe, booked).await
 }
 
 /// dapp-connector-api 4.1 gives an unaffordable request its own error
@@ -1512,6 +1235,314 @@ mod rpc_error_tests {
         assert_eq!(
             anyhow_rpc_error("makeTransfer", &other).code,
             moonproof_dapp_bridge::RpcErrorCode::INTERNAL_ERROR
+        );
+    }
+}
+
+#[cfg(test)]
+mod live_session_tests {
+    use super::*;
+    use crate::api::wallet::tests::{activity_stores, live_session, localdev, session_on, version};
+    use moonproof_wallet::pending_tx::{
+        PendingTransactionEntry, PendingTransactionResult, PendingTransactionStatus,
+    };
+    use moonproof_wallet::tx_history::{TransactionHistoryEntry, TransactionHistoryStatus};
+
+    fn dapp(session: super::super::wallet::Session) -> LiveDappSession {
+        LiveDappSession {
+            inner: Arc::new(session),
+        }
+    }
+
+    #[tokio::test]
+    async fn sign_data_signs_with_the_unshielded_key_and_refuses_other_key_types() {
+        let session = dapp(session_on(localdev(), None, None, None));
+        let signed = session
+            .sign_data(json!({
+                "data": "hello",
+                "options": { "encoding": "text", "keyType": "unshielded" },
+            }))
+            .await
+            .unwrap();
+        let wallet_key = session.inner.signing_key().await;
+        let expected_vk = moonproof_wallet::sign_data(&wallet_key, b"hello")
+            .unwrap()
+            .verifying_key_hex;
+        assert_eq!(signed["verifyingKey"], json!(expected_vk));
+        assert!(moonproof_wallet::verify_data(
+            signed["verifyingKey"].as_str().unwrap(),
+            b"hello",
+            signed["signature"].as_str().unwrap(),
+            signed["scheme"].as_str(),
+        )
+        .unwrap());
+
+        for options in [
+            json!({ "encoding": "text", "keyType": "shielded" }),
+            json!({ "encoding": "utf16", "keyType": "unshielded" }),
+            json!({ "encoding": "text" }),
+        ] {
+            let err = session
+                .sign_data(json!({ "data": "hello", "options": options }))
+                .await
+                .unwrap_err();
+            assert_eq!(
+                err.code,
+                moonproof_dapp_bridge::RpcErrorCode::INVALID_PARAMS
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn make_intent_refuses_malformed_requests_before_building() {
+        let session = dapp(session_on(localdev(), None, None, None));
+        for params in [
+            json!({ "desiredInputs": [], "desiredOutputs": [] }),
+            json!({ "desiredInputs": [], "desiredOutputs": [],
+                    "options": { "intentId": 1, "payFees": false } }),
+            json!({ "desiredInputs": [{ "kind": "shielded", "type": "ab", "value": "1" }],
+                    "desiredOutputs": [], "options": { "intentId": 1, "payFees": false } }),
+            json!({ "desiredInputs": [], "desiredOutputs": [],
+                    "options": { "intentId": 0, "payFees": false } }),
+        ] {
+            let err = session.make_intent(params.clone()).await.unwrap_err();
+            assert_eq!(
+                err.code,
+                moonproof_dapp_bridge::RpcErrorCode::INVALID_PARAMS,
+                "{params}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn tx_history_pages_the_activity_stores() {
+        let dir = tempfile::tempdir().unwrap();
+        let stores = activity_stores(&dir);
+        stores
+            .pending
+            .upsert(PendingTransactionEntry {
+                hash: "aa".to_owned(),
+                creation_time_ms: 10,
+                segment_ids: vec![1],
+                ttl_secs: None,
+                raw_tx_hex: None,
+                result: None,
+            })
+            .await
+            .unwrap();
+        stores
+            .history
+            .upsert(TransactionHistoryEntry {
+                hash: "bb".to_owned(),
+                protocol_version: version(),
+                status: TransactionHistoryStatus::Success,
+                identifiers: None,
+                timestamp_ms: Some(5),
+                fees: None,
+                shielded: None,
+                unshielded: None,
+                dust: None,
+                extra: json!({ "execution_status": { "0": "Success", "1": "Success" } }),
+            })
+            .await
+            .unwrap();
+        let session = dapp(session_on(localdev(), None, Some(stores), None));
+
+        let page = session.tx_history(0, 10).await.unwrap();
+
+        assert_eq!(
+            page,
+            json!([
+                { "txHash": "aa", "txStatus": { "status": "pending" } },
+                { "txHash": "bb", "txStatus": { "status": "finalized",
+                    "executionStatus": { "0": "Success", "1": "Success" } } },
+            ])
+        );
+        assert_eq!(session.tx_history(1, 1).await.unwrap(), json!([page[1]]));
+    }
+
+    /// Poll `getTxHistory` until the one transaction in fresh stores has
+    /// an outcome.
+    async fn settled_history(session: &LiveDappSession) -> Value {
+        let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(180);
+        loop {
+            let page = session.tx_history(0, 10).await.unwrap();
+            if page[0]["txStatus"]["status"] != json!("pending") && page[0] != Value::Null {
+                return page;
+            }
+            assert!(
+                tokio::time::Instant::now() < deadline,
+                "no outcome in {page}"
+            );
+            tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+        }
+    }
+
+    #[tokio::test]
+    #[ignore = "requires local midnight network + proof-server (see moonproof dev start)"]
+    async fn a_dapp_transfer_lands_and_shows_in_its_history() {
+        let dir = tempfile::tempdir().unwrap();
+        let Some(session) = live_session(&dir).await else {
+            return;
+        };
+        crate::api::wallet::session_sync_now(&session)
+            .await
+            .expect("sync");
+        let session = dapp(session);
+        let recipient = moonproof_wallet::Wallet::from_hex_seed(
+            "000000000000000000000000000000000000000000000000000000000000000b",
+            moonproof_wallet::NetworkId::Undeployed,
+        )
+        .unwrap()
+        .bech32_address;
+
+        let made = session
+            .make_transfer(json!({
+                "desiredOutputs": [{
+                    "kind": "unshielded",
+                    "type": "00".repeat(32),
+                    "value": "1000000",
+                    "recipient": recipient,
+                }],
+            }))
+            .await
+            .expect("makeTransfer");
+        session
+            .submit_transaction(json!({ "tx": made["tx"] }))
+            .await
+            .expect("submitTransaction");
+
+        let page = settled_history(&session).await;
+        assert_eq!(page[0]["txStatus"]["status"], json!("finalized"), "{page}");
+        assert!(page[0]["txStatus"]["executionStatus"]
+            .as_object()
+            .unwrap()
+            .values()
+            .all(|s| s == "Success"));
+    }
+
+    /// The wallet offers a shielded token with `makeIntent`; a fresh
+    /// wallet's half asks for it. The merged halves are paid for with
+    /// `balanceSealedTransaction` and sent with `submitTransaction`.
+    #[tokio::test]
+    #[ignore = "requires local midnight network + proof-server (see moonproof dev start)"]
+    async fn a_shielded_make_intent_settles_once_merged_and_balanced() {
+        use moonproof_wallet::session::{build_engine_provider, ttl_from};
+        use moonproof_wallet::shielded::{own_shielded_address, wallet_balance, ShieldedState};
+        use moonproof_wallet::{
+            finalize_recipe, init_swap, CombinedTokenTransfer, DustState, FacadeState,
+            FinalizedTransaction, ShieldedTokenTransfer, SwapInputs, SwapOptions,
+            TransferSigningKeys, UnshieldedState,
+        };
+
+        let dir = tempfile::tempdir().unwrap();
+        let Some(session) = live_session(&dir).await else {
+            return;
+        };
+        crate::api::wallet::session_sync_now(&session)
+            .await
+            .expect("sync");
+        let session = dapp(session);
+        let (synced, _) = session.inner.last_sync_clone().await.unwrap();
+        let (token, held) = wallet_balance(&synced.shielded, &session.inner.zswap_keys().await)
+            .into_iter()
+            .map(|(token, summary)| (token, summary.available))
+            .max_by_key(|(_, available)| *available)
+            .expect("the genesis wallet holds shielded tokens");
+        let amount = held.min(500);
+
+        let offer = session
+            .make_intent(json!({
+                "desiredInputs": [{
+                    "kind": "shielded",
+                    "type": hex::encode(token.0 .0),
+                    "value": amount.to_string(),
+                }],
+                "desiredOutputs": [],
+                "options": { "intentId": "random", "payFees": false },
+            }))
+            .await
+            .expect("makeIntent");
+        let offer: FinalizedTransaction = moonproof_ledger::serialize::tagged_deserialize(
+            hex::decode(offer["tx"].as_str().unwrap())
+                .unwrap()
+                .as_slice(),
+        )
+        .unwrap();
+
+        let taker =
+            moonproof_wallet::Wallet::from_seed(&[0x5A; 32], synced.network_id().clone()).unwrap();
+        let taker_keys = taker.zswap_secret_keys();
+        let taker_dust = taker.dust_secret_key();
+        let network = synced.network_id().clone();
+        let taker_state = FacadeState::new(
+            ShieldedState::init_empty(&taker_keys, network.clone()),
+            UnshieldedState::empty(),
+            DustState::init_empty(
+                synced.ledger_parameters().dust,
+                &taker_dust,
+                network.clone(),
+            ),
+            network.clone(),
+        );
+        let now = synced.chain_tip_ts();
+        let (take, _) = init_swap(
+            &mut rand::rngs::OsRng,
+            taker_state,
+            &SwapInputs::default(),
+            &[CombinedTokenTransfer::Shielded(vec![
+                ShieldedTokenTransfer {
+                    token_type: token,
+                    recipient: own_shielded_address(&ShieldedState::init_empty(
+                        &taker_keys,
+                        network.clone(),
+                    ))
+                    .unwrap(),
+                    amount,
+                },
+            ])],
+            &TransferSigningKeys {
+                shielded_secret_keys: &taker_keys,
+                dust_secret_key: &taker_dust,
+                night_signing_key: &taker.signing_key,
+                night_verifying_key: &taker.verifying_key,
+                sender_owner: taker.owner_bytes(),
+            },
+            &SwapOptions {
+                ttl: ttl_from(now),
+                current_time: now,
+                pay_fees: false,
+            },
+            2,
+        )
+        .expect("the taker's half");
+        let take = finalize_recipe(&take, build_engine_provider().unwrap())
+            .await
+            .expect("prove the taker's half")
+            .transaction;
+        let merged = offer.merge(&take).expect("the halves merge");
+        let mut merged_bytes = Vec::new();
+        moonproof_ledger::serialize::tagged_serialize(&merged, &mut merged_bytes).unwrap();
+
+        let paid = session
+            .balance_sealed(json!({ "tx": hex::encode(merged_bytes) }))
+            .await
+            .expect("balanceSealedTransaction");
+        session
+            .submit_transaction(json!({ "tx": paid["tx"] }))
+            .await
+            .expect("submitTransaction");
+
+        let page = settled_history(&session).await;
+        assert_eq!(page[0]["txStatus"]["status"], json!("finalized"), "{page}");
+        let stores = session.inner.activity_stores_clone().await.unwrap();
+        let pending = stores.pending.get_all().await.unwrap();
+        assert_eq!(
+            pending[0].result,
+            Some(PendingTransactionResult {
+                status: PendingTransactionStatus::Success,
+                segments: Vec::new(),
+            })
         );
     }
 }
