@@ -13,55 +13,49 @@
 //! `OsRng` directly and are **not** affected by this seed. Only the
 //! console-host RNG sites (transaction-level randomness) are
 //! seeded. See the security comment in `crates/console/src/session.rs`.
+//!
+//! Not `crypto.getRandomValues`: that draws from the OS and cannot be
+//! seeded, while this is the stream the session's own transaction
+//! randomness comes from.
 
-use anyhow::{anyhow, Context as _, Result};
-use rquickjs::{Ctx, Function, TypedArray};
-
-use crate::session::ReplSession;
+use anyhow::{anyhow, Result};
+use ferrijs::rquickjs::{self, Ctx, Function, TypedArray};
 
 use super::{install_namespace, throw};
 
-pub fn install<'js>(ctx: &Ctx<'js>, session: ReplSession) -> Result<()> {
-    let seed = {
-        let session = session.clone();
-        Function::new(
-            ctx.clone(),
-            move |ctx: Ctx<'js>, value: rquickjs::Value<'js>| -> rquickjs::Result<u64> {
-                let s = match coerce_u64(&value) {
-                    Ok(n) => n,
-                    Err(e) => return Err(throw(&ctx, e)),
-                };
-                session.seed_rng(s);
-                Ok(s)
-            },
-        )?
-    };
+pub fn install<'js>(ctx: &Ctx<'js>) -> rquickjs::Result<()> {
+    let seed = Function::new(
+        ctx.clone(),
+        move |ctx: Ctx<'js>, value: rquickjs::Value<'js>| -> rquickjs::Result<u64> {
+            let s = match coerce_u64(&value) {
+                Ok(n) => n,
+                Err(e) => return Err(throw(&ctx, e)),
+            };
+            super::session(&ctx)?.seed_rng(s);
+            Ok(s)
+        },
+    )?;
 
-    let reset = {
-        let session = session.clone();
-        Function::new(ctx.clone(), move || -> rquickjs::Result<bool> {
-            session.reset_rng();
+    let reset = Function::new(
+        ctx.clone(),
+        move |ctx: Ctx<'js>| -> rquickjs::Result<bool> {
+            super::session(&ctx)?.reset_rng();
             Ok(true)
-        })?
-    };
+        },
+    )?;
 
-    let seeded = {
-        let session = session.clone();
-        Function::new(ctx.clone(), move || -> rquickjs::Result<bool> {
-            Ok(session.rng_seeded())
-        })?
-    };
+    let seeded = Function::new(
+        ctx.clone(),
+        move |ctx: Ctx<'js>| -> rquickjs::Result<bool> { Ok(super::session(&ctx)?.rng_seeded()) },
+    )?;
 
-    let bytes = {
-        let session = session.clone();
-        Function::new(
-            ctx.clone(),
-            move |ctx: Ctx<'js>, n: u32| -> rquickjs::Result<TypedArray<'js, u8>> {
-                let buf = session.rng_bytes(n as usize);
-                TypedArray::new(ctx, buf.as_slice())
-            },
-        )?
-    };
+    let bytes = Function::new(
+        ctx.clone(),
+        move |ctx: Ctx<'js>, n: u32| -> rquickjs::Result<TypedArray<'js, u8>> {
+            let buf = super::session(&ctx)?.rng_bytes(n as usize);
+            TypedArray::new(ctx, buf.as_slice())
+        },
+    )?;
 
     install_namespace(
         ctx,
@@ -73,8 +67,6 @@ pub fn install<'js>(ctx: &Ctx<'js>, session: ReplSession) -> Result<()> {
             ("bytes", bytes),
         ],
     )
-    .context("binding rng host fns")?;
-    Ok(())
 }
 
 /// Accept a JS `number`, `bigint`, or decimal-string seed and reduce
@@ -82,7 +74,7 @@ pub fn install<'js>(ctx: &Ctx<'js>, session: ReplSession) -> Result<()> {
 /// are reduced modulo 2^64 — explicit truncation, not rejection,
 /// matches what most "set seed" UIs do.
 fn coerce_u64(v: &rquickjs::Value<'_>) -> Result<u64> {
-    use rquickjs::{Coerced, FromJs};
+    use ferrijs::rquickjs::{Coerced, FromJs};
     let coerced = Coerced::<String>::from_js(v.ctx(), v.clone())
         .map_err(|e| anyhow!("coerce seed to string: {e}"))?;
     let raw = coerced.0;

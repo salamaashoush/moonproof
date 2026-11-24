@@ -7,9 +7,10 @@
 //! indexer.
 //!
 //! The state is shared between every host function via `Arc<…>`. A
-//! single [`std::sync::Mutex`] guards mutations: host fns are called
-//! from the REPL's eval thread and never from a tokio worker, so
-//! contention is naturally serialised.
+//! [`std::sync::Mutex`] guards the plain state and is never held across
+//! an await; wallet initialisation, which prompts for the keystore
+//! passphrase and connects to the node, is serialised by its own async
+//! lock so two concurrent host fns cannot unlock twice.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -28,8 +29,6 @@ use moonproof_session::wallet::{
     chain::{self, FacadeState, NetworkConfig, WalletSession},
     unlock::{self as ks_unlock, UnlockedKeystore},
 };
-use tokio::runtime::Handle;
-
 use crate::ConsoleArgs;
 
 /// State shared between host fns. Cheap to clone (`Arc`).
@@ -40,8 +39,8 @@ pub struct ReplSession {
 
 struct Inner {
     args: ConsoleArgs,
-    runtime: Handle,
     state: Mutex<SessionState>,
+    wallet_init: tokio::sync::Mutex<()>,
     /// Session RNG strategy. `Entropy` (the default) draws fresh
     /// randomness from `OsRng` for every new sub-RNG; `Seeded`
     /// derives every sub-RNG from a single user-provided seed so a
@@ -112,17 +111,13 @@ pub struct DeployedEntry {
 }
 
 impl ReplSession {
-    /// Construct a session bound to the parent tokio runtime. The
-    /// runtime handle is used by host fns to drive async work
-    /// (`connect_node`, `sync_wallet`, …) without exposing the
-    /// runtime to JS.
     #[must_use]
-    pub fn new(args: ConsoleArgs, runtime: Handle) -> Self {
+    pub fn new(args: ConsoleArgs) -> Self {
         Self {
             inner: Arc::new(Inner {
                 args,
-                runtime,
                 state: Mutex::new(SessionState::default()),
+                wallet_init: tokio::sync::Mutex::new(()),
                 rng: Mutex::new(RngMode::Entropy),
             }),
         }
@@ -177,18 +172,13 @@ impl ReplSession {
     /// Forces a fresh sync against the indexer so the chain-tip
     /// timestamp + dust state are up-to-date. Centralized here so
     /// host fns don't duplicate the build pattern.
-    pub fn submit_context(&self) -> Result<SubmitContext> {
-        let session = self.ensure_wallet()?;
-        let synced = self.refresh_sync()?;
+    pub async fn submit_context(&self) -> Result<SubmitContext> {
+        let session = self.ensure_wallet().await?;
+        let synced = self.refresh_sync().await?;
         let dust_sk = session.wallet.dust_secret_key();
         let block_ts = synced.chain_tip_ts();
         let ttl = chain::ttl_from(block_ts);
-        let fee_balancing = moonproof_contracts::FeeBalancingConfig::new(
-            synced.dust.clone(),
-            dust_sk,
-            block_ts,
-            ttl,
-        );
+        let fee_balancing = moonproof_contracts::FeeBalancingConfig::from_synced(&synced, dust_sk, ttl);
         Ok(SubmitContext {
             current_time: block_ts,
             network_id: session.network.network_id.to_string(),
@@ -220,8 +210,10 @@ impl ReplSession {
     /// default), prompting the user when no OS-keychain entry is
     /// available. Returns a shared handle so host fns can read the
     /// session fields without re-deriving the wallet on every call.
-    pub fn ensure_wallet(&self) -> Result<Arc<WalletSession>> {
-        if let Some(ws) = self.inner.state.lock().unwrap().wallet_session.clone() {
+    pub async fn ensure_wallet(&self) -> Result<Arc<WalletSession>> {
+        let _init = self.inner.wallet_init.lock().await;
+        let cached = self.inner.state.lock().unwrap().wallet_session.clone();
+        if let Some(ws) = cached {
             return Ok(ws);
         }
         let net = self.ensure_network()?;
@@ -231,16 +223,22 @@ impl ReplSession {
             .wallet
             .clone()
             .ok_or_else(|| anyhow!("no --wallet given; pass `--wallet <wallet-name>`"))?;
-        let unlocked = ks_unlock::unlock_keystore(&wallet_name, false)
-            .with_context(|| format!("unlocking wallet `{wallet_name}`"))?;
-        let wallet = ks_unlock::with_seed_bytes(&unlocked, |seed| {
-            chain::derive_wallet(seed, &net)
+        // The unlock may prompt on the terminal, and both it and the key
+        // derivation are CPU-bound, so neither runs on the event loop.
+        let derive_net = net.clone();
+        let (unlocked, wallet) = tokio::task::spawn_blocking(move || -> Result<_> {
+            let unlocked = ks_unlock::unlock_keystore(&wallet_name, false)
+                .with_context(|| format!("unlocking wallet `{wallet_name}`"))?;
+            let wallet = ks_unlock::with_seed_bytes(&unlocked, |seed| {
+                chain::derive_wallet(seed, &derive_net)
+            })
+            .context("deriving wallet from seed")?;
+            Ok((unlocked, wallet))
         })
-        .context("deriving wallet from seed")?;
-        let node = self
-            .inner
-            .runtime
-            .block_on(chain::connect_node(&net))
+        .await
+        .context("keystore unlock task")??;
+        let node = chain::connect_node(&net)
+            .await
             .context("connecting to node")?;
         let session = Arc::new(WalletSession {
             network: net,
@@ -255,12 +253,10 @@ impl ReplSession {
 
     /// Drive a fresh sync against the indexer. Updates the cached
     /// snapshot and returns the new state.
-    pub fn refresh_sync(&self) -> Result<FacadeState> {
-        let session = self.ensure_wallet()?;
-        let synced = self
-            .inner
-            .runtime
-            .block_on(chain::sync_wallet(&session))
+    pub async fn refresh_sync(&self) -> Result<FacadeState> {
+        let session = self.ensure_wallet().await?;
+        let synced = chain::sync_wallet(&session)
+            .await
             .context("syncing wallet against indexer")?;
         self.inner.state.lock().unwrap().synced = Some(synced.clone());
         Ok(synced)
@@ -268,30 +264,12 @@ impl ReplSession {
 
     /// Cached sync — runs [`refresh_sync`](Self::refresh_sync) only
     /// when no prior snapshot is available.
-    pub fn ensure_synced(&self) -> Result<FacadeState> {
-        if let Some(s) = self.inner.state.lock().unwrap().synced.clone() {
+    pub async fn ensure_synced(&self) -> Result<FacadeState> {
+        let cached = self.inner.state.lock().unwrap().synced.clone();
+        if let Some(s) = cached {
             return Ok(s);
         }
-        self.refresh_sync()
-    }
-
-    /// Borrow the parent tokio runtime handle. Used by host fns
-    /// that need to drive their own async work outside the cached
-    /// session helpers.
-    pub fn runtime(&self) -> &Handle {
-        &self.inner.runtime
-    }
-
-    /// Path of the script the REPL was invoked against
-    /// (`--exec script.js`). `None` in interactive mode.
-    pub fn exec_path(&self) -> Option<&std::path::Path> {
-        self.inner.args.exec.as_deref()
-    }
-
-    /// Trailing positional arguments forwarded to the script. Empty
-    /// when running interactively.
-    pub fn script_args(&self) -> &[String] {
-        &self.inner.args.script_args
+        self.refresh_sync().await
     }
 
     /// Borrow the unlocked seed bytes long enough to derive a key

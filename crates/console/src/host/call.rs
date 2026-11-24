@@ -3,69 +3,70 @@
 //! These two host functions are the dispatch targets the JS Proxy
 //! wrapping a `DeployedContract` calls into:
 //!
-//! - `__callCircuit(deployedId, circuitName, argsJson)` — block on
-//!   `find_deployed_contract` + `CallTx::call`, return the resulting
-//!   tx hash + block height.
-//! - `__readLedger(deployedId, fieldName)` — read a single ledger
-//!   field via the indexer-backed contract state.
+//! - `__callCircuit(deployedId, circuitName, argsJson)` — resolves
+//!   once `find_deployed_contract` + `CallTx::call` finish, with the
+//!   resulting tx hash + block height.
+//! - `__readLedger(deployedId, fieldName)` — resolves to a single
+//!   ledger field read from the indexer-backed contract state.
 //!
-//! Returned values are JS objects, never JSON strings.
-
-use std::sync::Arc;
+//! Both answer promises; resolved values are JS objects, never JSON
+//! strings.
 
 use anyhow::{anyhow, Context as _, Result};
+use ferrijs::rquickjs::{self, Ctx, Function, Promise};
 use moonproof_contracts::tx_interfaces::CallOptions;
 use moonproof_contracts::types::CircuitId;
 use moonproof_contracts::{find_deployed_contract, FindDeployedContractOptions};
 use moonproof_session::contract_args::{encode_arguments, EncodeOptions, NoSentinels};
-use rquickjs::{Ctx, Function, Object};
+use serde::Serialize;
 
 use crate::session::ReplSession;
 use crate::witnesses::ctx_tls;
 
-use super::scoped::with_current_scope;
-use super::throw;
+use super::scoped::{current_scope, ConsoleScopedCtx};
 
-pub fn install<'js>(ctx: &Ctx<'js>, session: ReplSession) -> Result<()> {
-    let session_call = session.clone();
-    let call = Function::new(
-        ctx.clone(),
-        move |ctx: Ctx<'js>,
-              deployed_id: String,
-              circuit_name: String,
-              args_json: String|
-              -> rquickjs::Result<Object<'js>> {
-            let _guard = ctx_tls::install(&ctx);
-            let result = match invoke_circuit(&session_call, &deployed_id, &circuit_name, &args_json) {
-                Ok(r) => r,
-                Err(e) => return Err(throw(&ctx, e)),
-            };
-            let obj = Object::new(ctx.clone())?;
-            obj.set("circuit", circuit_name)?;
-            obj.set("address", result.address_hex)?;
-            obj.set("txHash", result.tx_hash)?;
-            obj.set("blockHeight", result.block_height)?;
-            Ok(obj)
-        },
-    )?;
-    ctx.globals().set("__callCircuit", call)?;
-
-    let session_read = session.clone();
-    let read_ledger = Function::new(
-        ctx.clone(),
-        move |ctx: Ctx<'js>, deployed_id: String, field: String| -> rquickjs::Result<String> {
-            let raw = match read_ledger_field(&session_read, &deployed_id, &field) {
-                Ok(v) => v,
-                Err(e) => return Err(throw(&ctx, e)),
-            };
-            Ok(raw)
-        },
-    )?;
-    ctx.globals().set("__readLedger", read_ledger)?;
-    Ok(())
+pub fn install(ctx: &Ctx<'_>) -> rquickjs::Result<()> {
+    ctx.globals()
+        .set("__callCircuit", Function::new(ctx.clone(), call_circuit)?)?;
+    ctx.globals()
+        .set("__readLedger", Function::new(ctx.clone(), read_ledger)?)
 }
 
-fn read_ledger_field(session: &ReplSession, deployed_id: &str, field: &str) -> Result<String> {
+fn call_circuit<'js>(
+    ctx: Ctx<'js>,
+    deployed_id: String,
+    circuit_name: String,
+    args_json: String,
+) -> rquickjs::Result<Promise<'js>> {
+    let session = super::session(&ctx)?;
+    // The scope is the one active when script made the call, not when
+    // the future next runs: a `scopedTx` callback's later calls are
+    // still made while its scope is open.
+    let scope = current_scope(&ctx);
+    let work = ctx_tls::scoped(&ctx, async move {
+        invoke_circuit(&session, &deployed_id, &circuit_name, &args_json, scope).await
+    });
+    super::promise(&ctx, work, |ctx, outcome| super::to_js(ctx, &outcome))
+}
+
+fn read_ledger<'js>(
+    ctx: Ctx<'js>,
+    deployed_id: String,
+    field: String,
+) -> rquickjs::Result<Promise<'js>> {
+    let session = super::session(&ctx)?;
+    super::promise(
+        &ctx,
+        async move { read_ledger_field(&session, &deployed_id, &field).await },
+        |ctx, value| ferrijs::value::json_to_js(ctx, &value),
+    )
+}
+
+async fn read_ledger_field(
+    session: &ReplSession,
+    deployed_id: &str,
+    field: &str,
+) -> Result<serde_json::Value> {
     use moonproof_codegen_core::load_typed_contract_ir;
     use moonproof_contracts::query_full;
     use moonproof_runtime::ledger;
@@ -100,7 +101,7 @@ fn read_ledger_field(session: &ReplSession, deployed_id: &str, field: &str) -> R
     let providers = deployed.providers.clone();
     let address = deployed.address;
 
-    let value: serde_json::Value = session.runtime().block_on(async move {
+    {
         let state = query_full(&*providers, &address)
             .await
             .map_err(|e| anyhow!("fetch contract state for `{field}`: {e}"))?;
@@ -193,8 +194,7 @@ fn read_ledger_field(session: &ReplSession, deployed_id: &str, field: &str) -> R
             }
         };
         result
-    })?;
-    Ok(value.to_string())
+    }
 }
 
 fn counter_descriptor() -> moonproof_runtime_ir::ir::TypeDescriptor {
@@ -204,17 +204,21 @@ fn counter_descriptor() -> moonproof_runtime_ir::ir::TypeDescriptor {
     }
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 struct CircuitOutcome {
-    address_hex: String,
+    circuit: String,
+    address: String,
     tx_hash: String,
     block_height: u64,
 }
 
-fn invoke_circuit(
+async fn invoke_circuit(
     session: &ReplSession,
     deployed_id: &str,
     circuit_name: &str,
     args_json: &str,
+    scope_ctx: Option<ConsoleScopedCtx>,
 ) -> Result<CircuitOutcome> {
     let deployed = session
         .deployed(deployed_id)
@@ -267,15 +271,14 @@ fn invoke_circuit(
     let providers = deployed.providers.clone();
     let exec = deployed.executable.clone();
     let address = deployed.address;
-    let submit_ctx = session.submit_context()?;
+    let submit_ctx = session.submit_context().await?;
 
     let mut rng = session.next_rng();
     let mut rng2 = session.next_rng();
-    // If a `scopedTx` is active on this thread, route this circuit
-    // call through `call_with_optional_scope` so the unproven tx
-    // merges into the scope's queue instead of submitting directly.
-    let scope_ctx = with_current_scope(|s| s.cloned());
-    let outcome = session.runtime().block_on(async move {
+    // If a `scopedTx` was active when script made this call, route it
+    // through `call_with_optional_scope` so the unproven tx merges into
+    // the scope's queue instead of submitting directly.
+    let outcome = {
         let found = find_deployed_contract(
             &mut rng,
             exec,
@@ -322,7 +325,7 @@ fn invoke_circuit(
             // fn signature stays uniform — the real submission +
             // tx-hash come from the scope's submit() at scope exit.
             // Surface tx hash from outcome.unproven if available.
-            Ok::<_, anyhow::Error>(outcome)
+            outcome
         } else {
             // Non-scoped path: submit + wait, return finalized data.
             let outcome = found
@@ -336,11 +339,10 @@ fn invoke_circuit(
                 )
                 .await
                 .with_context(|| format!("call `{circuit_name}`"))?;
-            Ok(outcome)
+            outcome
         }
-    })?;
+    };
 
-    let _ = Arc::strong_count(&deployed.executable); // silence unused
     // Inside a scope, `outcome.finalized` is `None` until the scope
     // exit submits the merged batch. Surface placeholder values so
     // the JS surface stays uniform; the real tx hash returns from
@@ -353,9 +355,9 @@ fn invoke_circuit(
         None => (String::new(), 0u64),
     };
     Ok(CircuitOutcome {
-        address_hex: format!("0x{}", hex::encode(address.0 .0)),
+        circuit: circuit_name.to_owned(),
+        address: format!("0x{}", hex::encode(address.0 .0)),
         tx_hash,
         block_height,
     })
 }
-

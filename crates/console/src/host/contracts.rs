@@ -31,84 +31,81 @@ use moonproof_session::deployments::{
     self, DeploymentEntry, JournalEntry, JournalState,
 };
 
-use crate::witnesses::{collect_js_witnesses, ctx_tls, DynamicWitnesses, JsWitnesses};
-use rquickjs::{Array, Ctx, Function, Object};
+use ferrijs::rquickjs::{self, function::Opt, Array, Ctx, Function, Object, Promise, Value};
 
 use crate::session::{DeployedEntry, ReplSession};
+use crate::witnesses::{collect_js_witnesses, ctx_tls, DynamicWitnesses, JsWitnesses};
 
 use super::{install_namespace, throw};
 
 const REGISTER_DUST_RETRIES: u32 = 5;
 const REGISTER_DUST_BACKOFF: Duration = Duration::from_secs(6);
 
-pub fn install<'js>(ctx: &Ctx<'js>, session: ReplSession) -> Result<()> {
-    install_load(ctx, session.clone())?;
-    install_deploy(ctx, session.clone())?;
-    install_join(ctx, session.clone())?;
-    install_contracts_namespace(ctx, session)?;
-    Ok(())
+pub fn install<'js>(ctx: &Ctx<'js>) -> rquickjs::Result<()> {
+    let globals = ctx.globals();
+    globals.set("load", Function::new(ctx.clone(), load)?)?;
+    globals.set("deploy", Function::new(ctx.clone(), deploy)?)?;
+    globals.set("join", Function::new(ctx.clone(), join)?)?;
+    install_contracts_namespace(ctx)
 }
 
-fn install_load<'js>(ctx: &Ctx<'js>, session: ReplSession) -> Result<()> {
-    let session_cap = session.clone();
-    let load = Function::new(
-        ctx.clone(),
-        move |ctx: Ctx<'js>, path: String| -> rquickjs::Result<Object<'js>> {
-            let (id, entry) = match resolve_and_load(&session_cap, &path) {
-                Ok(o) => o,
-                Err(e) => return Err(throw(&ctx, e)),
-            };
-            ir_handle_object(ctx, &id, &entry)
-        },
-    )?;
-    ctx.globals().set("load", load)?;
-    Ok(())
+fn load<'js>(ctx: Ctx<'js>, path: String) -> rquickjs::Result<Object<'js>> {
+    ferrijs::std::permissions::check_read(&ctx, Path::new(&path))?;
+    let session = super::session(&ctx)?;
+    let (id, entry) = resolve_and_load(&session, &path).map_err(|e| throw(&ctx, e))?;
+    ir_handle_object(ctx, &id, &entry)
 }
 
-fn install_deploy<'js>(ctx: &Ctx<'js>, session: ReplSession) -> Result<()> {
-    let session_cap = session.clone();
-    let deploy = Function::new(
-        ctx.clone(),
-        move |ctx: Ctx<'js>,
-              handle: Object<'js>,
-              args: rquickjs::function::Opt<rquickjs::Value<'js>>,
-              opts: rquickjs::function::Opt<Object<'js>>|
-              -> rquickjs::Result<Object<'js>> {
-            let id: String = handle.get("id")?;
-            let constructor_args = match args.0 {
-                Some(v) => match crate::host::json_bridge::js_to_runtime(&ctx, v) {
-                    Ok(rv) => rv,
-                    Err(e) => return Err(throw(&ctx, e)),
-                },
-                None => moonproof_runtime_ir::RuntimeValue::Null,
-            };
-            let witnesses = match build_witnesses(&ctx, opts.0.as_ref())? {
-                Some(w) => w,
-                None => Arc::new(DynamicWitnesses(Arc::new(NoWitnesses))),
-            };
-            let initial_state = match read_initial_state(&ctx, opts.0.as_ref()) {
-                Ok(Some(v)) => v,
-                Ok(None) => moonproof_runtime_ir::RuntimeValue::Null,
-                Err(e) => return Err(throw(&ctx, e)),
-            };
-            let _guard = ctx_tls::install(&ctx);
-            let (deployed_id, entry) = match deploy_handle(
-                &session_cap,
-                &id,
-                constructor_args,
-                witnesses,
-                initial_state,
-            ) {
-                Ok(e) => e,
-                Err(e) => return Err(throw(&ctx, e)),
-            };
-            let raw = deployed_handle_object(ctx.clone(), &deployed_id, &entry, &session_cap)?;
-            let wrapper: Function<'js> = ctx.globals().get("__wrapDeployed")?;
-            wrapper.call((raw,))
-        },
-    )?;
-    ctx.globals().set("deploy", deploy)?;
-    Ok(())
+fn deploy<'js>(
+    ctx: Ctx<'js>,
+    handle: Object<'js>,
+    args: Opt<Value<'js>>,
+    opts: Opt<Object<'js>>,
+) -> rquickjs::Result<Promise<'js>> {
+    let id: String = handle.get("id")?;
+    let constructor_args = match args.0 {
+        Some(v) => crate::host::json_bridge::js_to_runtime(&ctx, v).map_err(|e| throw(&ctx, e))?,
+        None => moonproof_runtime_ir::RuntimeValue::Null,
+    };
+    let witnesses = build_witnesses(&ctx, opts.0.as_ref())?
+        .unwrap_or_else(|| Arc::new(DynamicWitnesses(Arc::new(NoWitnesses))));
+    let initial_state = read_initial_state(&ctx, opts.0.as_ref())
+        .map_err(|e| throw(&ctx, e))?
+        .unwrap_or(moonproof_runtime_ir::RuntimeValue::Null);
+    let session = super::session(&ctx)?;
+    let work = ctx_tls::scoped(&ctx, async move {
+        let (deployed_id, entry) =
+            deploy_handle(&session, &id, constructor_args, witnesses, initial_state).await?;
+        Ok((session, deployed_id, entry))
+    });
+    super::promise(&ctx, work, wrap_deployed)
+}
+
+fn join<'js>(
+    ctx: Ctx<'js>,
+    handle: Object<'js>,
+    addr: String,
+    opts: Opt<Object<'js>>,
+) -> rquickjs::Result<Promise<'js>> {
+    let id: String = handle.get("id")?;
+    let witnesses = build_witnesses(&ctx, opts.0.as_ref())?
+        .unwrap_or_else(|| Arc::new(DynamicWitnesses(Arc::new(NoWitnesses))));
+    let session = super::session(&ctx)?;
+    let work = ctx_tls::scoped(&ctx, async move {
+        let (deployed_id, entry) = join_handle(&session, &id, &addr, witnesses).await?;
+        Ok((session, deployed_id, entry))
+    });
+    super::promise(&ctx, work, wrap_deployed)
+}
+
+/// The deployed-contract handle, wrapped in the preamble's Proxy.
+fn wrap_deployed<'js>(
+    ctx: &Ctx<'js>,
+    (session, deployed_id, entry): (ReplSession, String, DeployedEntry),
+) -> rquickjs::Result<Value<'js>> {
+    let raw = deployed_handle_object(ctx.clone(), &deployed_id, &entry, &session)?;
+    let wrapper: Function<'js> = ctx.globals().get("__wrapDeployed")?;
+    wrapper.call((raw,))
 }
 
 /// Pull `{initialState}` off the deploy/join options object. Returns
@@ -121,7 +118,7 @@ fn read_initial_state<'js>(
     let Some(opts) = opts else {
         return Ok(None);
     };
-    let raw: rquickjs::Value<'js> = opts.get("initialState")?;
+    let raw: Value<'js> = opts.get("initialState")?;
     if raw.is_undefined() {
         return Ok(None);
     }
@@ -139,7 +136,7 @@ fn build_witnesses<'js>(
     let Some(opts) = opts else {
         return Ok(None);
     };
-    let raw: rquickjs::Value<'js> = opts.get("witnesses")?;
+    let raw: Value<'js> = opts.get("witnesses")?;
     if raw.is_undefined() || raw.is_null() {
         return Ok(None);
     }
@@ -157,34 +154,6 @@ fn build_witnesses<'js>(
     Ok(Some(Arc::new(DynamicWitnesses(bundle))))
 }
 
-fn install_join<'js>(ctx: &Ctx<'js>, session: ReplSession) -> Result<()> {
-    let session_cap = session.clone();
-    let join = Function::new(
-        ctx.clone(),
-        move |ctx: Ctx<'js>,
-              handle: Object<'js>,
-              addr: String,
-              opts: rquickjs::function::Opt<Object<'js>>|
-              -> rquickjs::Result<Object<'js>> {
-            let id: String = handle.get("id")?;
-            let witnesses = match build_witnesses(&ctx, opts.0.as_ref())? {
-                Some(w) => w,
-                None => Arc::new(DynamicWitnesses(Arc::new(NoWitnesses))),
-            };
-            let _guard = ctx_tls::install(&ctx);
-            let (deployed_id, entry) = match join_handle(&session_cap, &id, &addr, witnesses) {
-                Ok(e) => e,
-                Err(e) => return Err(throw(&ctx, e)),
-            };
-            let raw = deployed_handle_object(ctx.clone(), &deployed_id, &entry, &session_cap)?;
-            let wrapper: Function<'js> = ctx.globals().get("__wrapDeployed")?;
-            wrapper.call((raw,))
-        },
-    )?;
-    ctx.globals().set("join", join)?;
-    Ok(())
-}
-
 fn parse_address(s: &str) -> Result<moonproof_ledger::coin_structure::contract::ContractAddress> {
     let trimmed = s.trim_start_matches("0x");
     let bytes = hex::decode(trimmed)
@@ -198,7 +167,7 @@ fn parse_address(s: &str) -> Result<moonproof_ledger::coin_structure::contract::
     ))
 }
 
-fn join_handle(
+async fn join_handle(
     session: &ReplSession,
     ir_id: &str,
     addr: &str,
@@ -208,17 +177,13 @@ fn join_handle(
         .ir(ir_id)
         .ok_or_else(|| anyhow!("unknown IR handle id `{ir_id}` (did it expire?)"))?;
     let address = parse_address(addr)?;
-    let providers = build_providers_for_ir(session, &ir_entry.contract_dir)?;
+    let providers = build_providers_for_ir(session, &ir_entry.contract_dir).await?;
     let typed = load_typed_contract_ir(&ir_entry.name, &ir_entry.contract_dir)
         .with_context(|| format!("loading typed IR for `{}`", ir_entry.name))?;
 
     let exec = IrExecutable::from_path(ir_path_for(&ir_entry.contract_dir), witnesses)
         .with_context(|| format!("loading IrExecutable for `{}`", ir_entry.name))?;
-    let exec = session.runtime().block_on(attach_verifier_keys(
-        exec,
-        &typed,
-        providers.as_ref(),
-    ))?;
+    let exec = attach_verifier_keys(exec, &typed, providers.as_ref()).await?;
     let exec = Arc::new(exec);
 
     let entry = DeployedEntry {
@@ -231,9 +196,8 @@ fn join_handle(
     Ok((id, entry))
 }
 
-fn install_contracts_namespace<'js>(ctx: &Ctx<'js>, session: ReplSession) -> Result<()> {
+fn install_contracts_namespace<'js>(ctx: &Ctx<'js>) -> rquickjs::Result<()> {
     let list = {
-        let _session = session.clone();
         Function::new(
             ctx.clone(),
             move |ctx: Ctx<'js>| -> rquickjs::Result<rquickjs::Array<'js>> {
@@ -261,7 +225,6 @@ fn install_contracts_namespace<'js>(ctx: &Ctx<'js>, session: ReplSession) -> Res
     };
 
     let deployed = {
-        let _session = session.clone();
         Function::new(
             ctx.clone(),
             move |ctx: Ctx<'js>, name: String| -> rquickjs::Result<rquickjs::Value<'js>> {
@@ -316,7 +279,7 @@ fn install_contracts_namespace<'js>(ctx: &Ctx<'js>, session: ReplSession) -> Res
     };
 
     let inspect = build_inspect(ctx)?;
-    let verify = build_verify(ctx, session.clone())?;
+    let verify = Function::new(ctx.clone(), verify)?;
 
     install_namespace(
         ctx,
@@ -327,11 +290,10 @@ fn install_contracts_namespace<'js>(ctx: &Ctx<'js>, session: ReplSession) -> Res
             ("inspect", inspect),
             ("verify", verify),
         ],
-    )?;
-    Ok(())
+    )
 }
 
-fn build_inspect<'js>(ctx: &Ctx<'js>) -> Result<Function<'js>> {
+fn build_inspect<'js>(ctx: &Ctx<'js>) -> rquickjs::Result<Function<'js>> {
     use moonproof_runtime_ir::TypeDescriptor;
 
     fn descriptor_summary(d: &TypeDescriptor) -> String {
@@ -341,8 +303,14 @@ fn build_inspect<'js>(ctx: &Ctx<'js>) -> Result<Function<'js>> {
             TypeDescriptor::JubjubScalar => "JubjubScalar".into(),
             TypeDescriptor::Secp256k1Base => "Secp256k1Base".into(),
             TypeDescriptor::Secp256k1Scalar => "Secp256k1Scalar".into(),
+            TypeDescriptor::Secp256r1Base => "Secp256r1Base".into(),
+            TypeDescriptor::Secp256r1Scalar => "Secp256r1Scalar".into(),
+            TypeDescriptor::Curve25519Base => "Curve25519Base".into(),
+            TypeDescriptor::Curve25519Scalar => "Curve25519Scalar".into(),
             TypeDescriptor::JubjubPoint => "JubjubPoint".into(),
             TypeDescriptor::Secp256k1Point => "Secp256k1Point".into(),
+            TypeDescriptor::Secp256r1Point => "Secp256r1Point".into(),
+            TypeDescriptor::Curve25519Point => "Curve25519Point".into(),
             TypeDescriptor::Uint { maxval, .. } => format!("Uint<0..{maxval}>"),
             TypeDescriptor::Bytes { length } => format!("Bytes<{length}>"),
             TypeDescriptor::Opaque { ts_type } => format!("Opaque<{ts_type}>"),
@@ -376,7 +344,7 @@ fn build_inspect<'js>(ctx: &Ctx<'js>) -> Result<Function<'js>> {
         }
     }
 
-    Ok(Function::new(
+    Function::new(
         ctx.clone(),
         move |ctx: Ctx<'js>, name: String| -> rquickjs::Result<Object<'js>> {
             let cfg = match moonproof_config::resolver::resolve() {
@@ -477,182 +445,128 @@ fn build_inspect<'js>(ctx: &Ctx<'js>) -> Result<Function<'js>> {
             obj.set("witnesses", witnesses_arr)?;
             Ok(obj)
         },
-    )?)
+    )
 }
 
-fn build_verify<'js>(ctx: &Ctx<'js>, session: ReplSession) -> Result<Function<'js>> {
+#[derive(serde::Serialize)]
+struct VerifyReport {
+    name: String,
+    network: String,
+    address: String,
+    matched: Vec<String>,
+    mismatched: Vec<String>,
+    ok: bool,
+}
+
+fn verify<'js>(
+    ctx: Ctx<'js>,
+    name: String,
+    address_override: Opt<String>,
+) -> rquickjs::Result<Promise<'js>> {
+    let session = super::session(&ctx)?;
+    super::promise(
+        &ctx,
+        async move { verify_deployment(&session, name, address_override.0).await },
+        |ctx, report| super::to_js(ctx, &report),
+    )
+}
+
+async fn verify_deployment(
+    session: &ReplSession,
+    name: String,
+    address_override: Option<String>,
+) -> Result<VerifyReport> {
+    use moonproof_contracts::providers::{PublicDataProvider, ZkConfigProvider};
+    use moonproof_contracts::types::VerifierKey;
+    use moonproof_contracts::verify_contract_state;
     use moonproof_ledger::base_crypto::hash::HashOutput;
     use moonproof_ledger::coin_structure::contract::ContractAddress;
-    use moonproof_contracts::verify_contract_state;
-    use moonproof_contracts::providers::{PublicDataProvider, ZkConfigProvider};
-    use moonproof_contracts::types::{CircuitId, VerifierKey};
 
-    Ok(Function::new(
-        ctx.clone(),
-        move |ctx: Ctx<'js>,
-              name: String,
-              address_override: rquickjs::function::Opt<String>|
-              -> rquickjs::Result<Object<'js>> {
-            let cfg = match moonproof_config::resolver::resolve() {
-                Ok(c) => c,
-                Err(e) => return Err(throw(&ctx, anyhow!("loading config: {e}"))),
-            };
-            let project_root = cfg
-                .project_path
-                .as_ref()
-                .and_then(|p| p.parent().map(Path::to_path_buf))
-                .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| ".".into()));
-            let section = match cfg.merged.contracts.get(&name) {
-                Some(s) => s,
-                None => {
-                    return Err(throw(
-                        &ctx,
-                        anyhow!("no [contracts.{name}] in moonproof.toml"),
-                    ))
-                }
-            };
-            let contract_dir = if let Some(d) = &section.output_dir {
-                project_root.join(d)
-            } else {
-                moonproof_config::paths::managed_dir(&project_root, &name)
-            };
+    let cfg = moonproof_config::resolver::resolve().map_err(|e| anyhow!("loading config: {e}"))?;
+    let project_root = cfg
+        .project_path
+        .as_ref()
+        .and_then(|p| p.parent().map(Path::to_path_buf))
+        .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| ".".into()));
+    let section = cfg
+        .merged
+        .contracts
+        .get(&name)
+        .ok_or_else(|| anyhow!("no [contracts.{name}] in moonproof.toml"))?;
+    let contract_dir = if let Some(d) = &section.output_dir {
+        project_root.join(d)
+    } else {
+        moonproof_config::paths::managed_dir(&project_root, &name)
+    };
 
-            let net = match session.ensure_network() {
-                Ok(n) => n,
-                Err(e) => return Err(throw(&ctx, e)),
-            };
-            let address_hex = match address_override.0 {
-                Some(s) => s,
-                None => {
-                    let cache_path = project_root
-                        .join(".moonproof/deployments")
-                        .join(format!("{}.toml", net.name));
-                    if !cache_path.exists() {
-                        return Err(throw(
-                            &ctx,
-                            anyhow!(
-                                "no deployment cache for network `{}`; deploy first or pass an address",
-                                net.name
-                            ),
-                        ));
-                    }
-                    let raw = match std::fs::read_to_string(&cache_path) {
-                        Ok(s) => s,
-                        Err(e) => {
-                            return Err(throw(
-                                &ctx,
-                                anyhow!("reading {}: {e}", cache_path.display()),
-                            ))
-                        }
-                    };
-                    let parsed: serde_json::Value = match toml::from_str(&raw) {
-                        Ok(v) => v,
-                        Err(e) => {
-                            return Err(throw(
-                                &ctx,
-                                anyhow!("parsing {}: {e}", cache_path.display()),
-                            ))
-                        }
-                    };
-                    match parsed
-                        .get("contracts")
-                        .and_then(|c| c.get(&name))
-                        .and_then(|e| e.get("address"))
-                        .and_then(|a| a.as_str())
-                    {
-                        Some(s) => s.to_owned(),
-                        None => {
-                            return Err(throw(
-                                &ctx,
-                                anyhow!(
-                                    "no deployment entry for `{name}` on `{}`",
-                                    net.name
-                                ),
-                            ))
-                        }
-                    }
-                }
-            };
-            let trimmed = address_hex.trim_start_matches("0x");
-            let bytes = match hex::decode(trimmed) {
-                Ok(b) => b,
-                Err(e) => return Err(throw(&ctx, anyhow!("address hex: {e}"))),
-            };
-            let arr32: [u8; 32] = match bytes.as_slice().try_into() {
-                Ok(a) => a,
-                Err(_) => {
-                    return Err(throw(&ctx, anyhow!("address must be 32 bytes")))
-                }
-            };
-            let address = ContractAddress(HashOutput(arr32));
-
-            let typed = match load_typed_contract_ir(&name, &contract_dir) {
-                Ok(t) => t,
-                Err(e) => return Err(throw(&ctx, anyhow!("loading typed IR: {e}"))),
-            };
-            let zk_config = FileSystemZkConfigProvider::new(contract_dir.clone());
-            let public_data = match IndexerPublicDataProvider::new(&net.indexer_http) {
-                Ok(p) => Arc::new(p),
-                Err(e) => {
-                    return Err(throw(
-                        &ctx,
-                        anyhow!("build IndexerPublicDataProvider: {e}"),
-                    ))
-                }
-            };
-
-            let verify_result: anyhow::Result<(Vec<String>, Vec<String>)> =
-                session.runtime().block_on(async {
-                    let mut local_keys: Vec<(CircuitId, VerifierKey)> = Vec::new();
-                    for circuit in &typed.runtime_ir.constructor.register_operations {
-                        let id = CircuitId::new(circuit.clone());
-                        let vk = zk_config
-                            .get_verifier_key(&id)
-                            .await
-                            .with_context(|| format!("loading verifier key `{circuit}`"))?;
-                        local_keys.push((id, vk));
-                    }
-                    let on_chain = public_data
-                        .query_contract_state(&address, None)
-                        .await
-                        .context("query_contract_state")?
-                        .ok_or_else(|| anyhow!("no contract deployed at {address_hex}"))?;
-                    let mut matched = Vec::new();
-                    let mut mismatched = Vec::new();
-                    for (id, vk) in &local_keys {
-                        match verify_contract_state(
-                            std::slice::from_ref(&(id.clone(), vk.clone())),
-                            &on_chain,
-                        ) {
-                            Ok(()) => matched.push(id.as_str().to_owned()),
-                            Err(_) => mismatched.push(id.as_str().to_owned()),
-                        }
-                    }
-                    Ok((matched, mismatched))
-                });
-            let (matched, mismatched) = match verify_result {
-                Ok(v) => v,
-                Err(e) => return Err(throw(&ctx, e)),
-            };
-
-            let obj = Object::new(ctx.clone())?;
-            obj.set("name", name)?;
-            obj.set("network", net.name.clone())?;
-            obj.set("address", address_hex)?;
-            let m_arr = Array::new(ctx.clone())?;
-            for (i, s) in matched.iter().enumerate() {
-                m_arr.set(i, s.clone())?;
+    let net = session.ensure_network()?;
+    let address_hex = match address_override {
+        Some(s) => s,
+        None => {
+            let cache_path = project_root
+                .join(".moonproof/deployments")
+                .join(format!("{}.toml", net.name));
+            if !cache_path.exists() {
+                bail!(
+                    "no deployment cache for network `{}`; deploy first or pass an address",
+                    net.name
+                );
             }
-            obj.set("matched", m_arr)?;
-            let mm_arr = Array::new(ctx.clone())?;
-            for (i, s) in mismatched.iter().enumerate() {
-                mm_arr.set(i, s.clone())?;
-            }
-            obj.set("mismatched", mm_arr)?;
-            obj.set("ok", mismatched.is_empty())?;
-            Ok(obj)
-        },
-    )?)
+            let raw = std::fs::read_to_string(&cache_path)
+                .with_context(|| format!("reading {}", cache_path.display()))?;
+            let parsed: serde_json::Value = toml::from_str(&raw)
+                .with_context(|| format!("parsing {}", cache_path.display()))?;
+            parsed
+                .get("contracts")
+                .and_then(|c| c.get(&name))
+                .and_then(|e| e.get("address"))
+                .and_then(|a| a.as_str())
+                .map(str::to_owned)
+                .ok_or_else(|| anyhow!("no deployment entry for `{name}` on `{}`", net.name))?
+        }
+    };
+    let bytes = hex::decode(address_hex.trim_start_matches("0x")).context("address hex")?;
+    let arr32: [u8; 32] = bytes
+        .as_slice()
+        .try_into()
+        .map_err(|_| anyhow!("address must be 32 bytes"))?;
+    let address = ContractAddress(HashOutput(arr32));
+
+    let typed = load_typed_contract_ir(&name, &contract_dir).context("loading typed IR")?;
+    let zk_config = FileSystemZkConfigProvider::new(contract_dir.clone());
+    let public_data = IndexerPublicDataProvider::new(&net.indexer_http)
+        .map_err(|e| anyhow!("build IndexerPublicDataProvider: {e}"))?;
+
+    let mut local_keys: Vec<(CircuitId, VerifierKey)> = Vec::new();
+    for circuit in &typed.runtime_ir.constructor.register_operations {
+        let id = CircuitId::new(circuit.clone());
+        let vk = zk_config
+            .get_verifier_key(&id)
+            .await
+            .with_context(|| format!("loading verifier key `{circuit}`"))?;
+        local_keys.push((id, vk));
+    }
+    let on_chain = public_data
+        .query_contract_state(&address, None)
+        .await
+        .context("query_contract_state")?
+        .ok_or_else(|| anyhow!("no contract deployed at {address_hex}"))?;
+    let mut matched = Vec::new();
+    let mut mismatched = Vec::new();
+    for (id, vk) in &local_keys {
+        match verify_contract_state(std::slice::from_ref(&(id.clone(), vk.clone())), &on_chain) {
+            Ok(()) => matched.push(id.as_str().to_owned()),
+            Err(_) => mismatched.push(id.as_str().to_owned()),
+        }
+    }
+    Ok(VerifyReport {
+        name,
+        network: net.name.clone(),
+        address: address_hex,
+        ok: mismatched.is_empty(),
+        matched,
+        mismatched,
+    })
 }
 
 /// Convert any path-shaped input the user might pass into `load()`
@@ -921,7 +835,7 @@ fn hex_address(addr: &moonproof_ledger::coin_structure::contract::ContractAddres
     format!("0x{}", hex::encode(addr.0 .0))
 }
 
-fn deploy_handle(
+async fn deploy_handle(
     session: &ReplSession,
     ir_id: &str,
     constructor_args: moonproof_runtime_ir::RuntimeValue,
@@ -931,26 +845,22 @@ fn deploy_handle(
     let ir_entry = session
         .ir(ir_id)
         .ok_or_else(|| anyhow!("unknown IR handle id `{ir_id}` (did it expire?)"))?;
-    let providers = build_providers_for_ir(session, &ir_entry.contract_dir)?;
+    let providers = build_providers_for_ir(session, &ir_entry.contract_dir).await?;
     let typed = load_typed_contract_ir(&ir_entry.name, &ir_entry.contract_dir)
         .with_context(|| format!("loading typed IR for `{}`", ir_entry.name))?;
 
     let exec = IrExecutable::from_path(ir_path_for(&ir_entry.contract_dir), witnesses)
         .with_context(|| format!("loading IrExecutable for `{}`", ir_entry.name))?;
-    let exec = session.runtime().block_on(attach_verifier_keys(
-        exec,
-        &typed,
-        providers.as_ref(),
-    ))?;
+    let exec = attach_verifier_keys(exec, &typed, providers.as_ref()).await?;
     let exec = Arc::new(exec);
 
-    let session_handle = session.ensure_wallet()?;
-    let synced = session.ensure_synced()?;
+    let session_handle = session.ensure_wallet().await?;
+    let synced = session.ensure_synced().await?;
     let dust_sk = session_handle.wallet.dust_secret_key();
     let block_ts = synced.chain_tip_ts();
     let ttl = moonproof_session::wallet::chain::ttl_from(block_ts);
     let fee_balancing =
-        FeeBalancingConfig::new(synced.dust.clone(), dust_sk, block_ts, ttl);
+        FeeBalancingConfig::from_synced(&synced, dust_sk, ttl);
 
     let opts = DeployOptions {
         constructor_args,
@@ -964,16 +874,13 @@ fn deploy_handle(
         register_circuits: None,
     };
 
-    let runtime = session.runtime().clone();
     let mut last_err: Option<anyhow::Error> = None;
     for attempt in 0..=REGISTER_DUST_RETRIES {
         let exec_clone = exec.clone();
         let providers_clone = providers.clone();
         let opts_clone = clone_deploy_opts(&opts);
         let mut rng = session.next_rng();
-        let result = runtime.block_on(async move {
-            deploy_contract(&mut rng, exec_clone, providers_clone, opts_clone).await
-        });
+        let result = deploy_contract(&mut rng, exec_clone, providers_clone, opts_clone).await;
         match result {
             Ok(deployed) => {
                 let entry = DeployedEntry {
@@ -1008,7 +915,7 @@ fn deploy_handle(
                         attempt + 1,
                         REGISTER_DUST_BACKOFF.as_secs(),
                     );
-                    std::thread::sleep(REGISTER_DUST_BACKOFF);
+                    tokio::time::sleep(REGISTER_DUST_BACKOFF).await;
                     last_err = Some(anyhow!(e));
                     continue;
                 }
@@ -1127,14 +1034,14 @@ async fn attach_verifier_keys(
     Ok(exec)
 }
 
-fn build_providers_for_ir(
+async fn build_providers_for_ir(
     session: &ReplSession,
     contract_dir: &Path,
 ) -> Result<Arc<ErasedProviders>> {
     use moonproof_ledger::serialize::Serializable;
     use url::Url;
 
-    let session_handle = session.ensure_wallet()?;
+    let session_handle = session.ensure_wallet().await?;
     let private_state = Arc::new(
         moonproof_contracts::providers::InMemoryPrivateStateProvider::new(),
     );

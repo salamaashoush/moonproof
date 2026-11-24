@@ -8,31 +8,31 @@
 //!   be swapped per-deploy without making `IrExecutable` itself
 //!   dynamic.
 //!
-//! - [`JsWitnesses`] — holds `Persistent<Function>` callbacks per
-//!   witness name. Synchronous `Witnesses::invoke` reaches back into
-//!   the QuickJS context via a thread-local `JSContext` pointer
-//!   ([`ctx_tls`]) the host fn sets before driving
-//!   `block_on(deploy_contract)`. The contract: every code path that
-//!   may call into a witness must wrap its `block_on` in a
-//!   [`ctx_tls::install`] guard so the thread-local is live for the
-//!   duration.
+//! - [`JsWitnesses`] — holds a saved script function per witness
+//!   name. Synchronous `Witnesses::invoke` reaches back into the
+//!   QuickJS context via a thread-local `JSContext` pointer
+//!   ([`ctx_tls`]). A host fn whose future may call into a witness
+//!   (deploy, call, scoped tx) wraps it in [`ctx_tls::scoped`], which
+//!   sets the pointer for the duration of each poll and clears it
+//!   before the poll returns.
 //!
 //! The thread-local pointer is unsafe in isolation but safe under
-//! the invariant above: the host fn holds a `Ctx<'js>` on its stack
-//! frame above the `block_on`, the guard scope is strictly nested
-//! inside that frame, and `Witnesses::invoke` only fires
-//! synchronously from the runtime interpreter (never from a tokio
-//! worker; see CLAUDE.md note in this file's audit).
+//! that invariant: the realm's event loop polls the future with the
+//! runtime lock held and the `Ctx` alive in the future itself, the
+//! pointer is only set while that poll runs on this thread, and
+//! `Witnesses::invoke` only fires synchronously from the runtime
+//! interpreter inside the poll, never from a task of its own.
 
 use std::cell::Cell;
 use std::collections::HashMap;
 use std::ptr::NonNull;
 use std::sync::Arc;
 
+use ferrijs::host::Callback;
+use ferrijs::rquickjs::{self, qjs::JSContext, CatchResultExt as _, Ctx, Function, Object, Value};
 use moonproof_runtime::ir::error::{IrDriverError, Result as IrResult};
 use moonproof_runtime::witnesses::{WitnessResult, Witnesses};
 use moonproof_runtime_ir::RuntimeValue;
-use rquickjs::{qjs::JSContext, CatchResultExt as _, Ctx, Function, Object, Persistent, Value};
 
 use crate::host::json_bridge::{js_to_runtime, runtime_to_js};
 
@@ -61,27 +61,28 @@ impl Witnesses for DynamicWitnesses {
 }
 
 /// JS-callback-backed witness implementation. Each registered
-/// callback is a `Persistent<Function>` taking `(privateState, args)`
-/// and returning `{observed, next}`. Calls back into JS via the
-/// thread-local `Ctx` set by the surrounding host fn.
+/// callback takes `(privateState, args)` and returns `{observed,
+/// next}`. Calls back into JS via the thread-local `Ctx` set by the
+/// surrounding host fn.
 ///
-/// `Persistent` doesn't implement `Send + Sync` even with rquickjs's
-/// `parallel` feature, but the runtime requires the witnesses bundle
-/// to be both. The wrapper makes that promise explicit: every read
-/// of the inner `Persistent` happens on the REPL's single eval
-/// thread, the same thread that built it. The `Witnesses` trait's
-/// `Send + Sync` bound is for trait-object compatibility, not for
-/// genuine cross-thread invocation in this binding.
-struct SendPersistent(Persistent<Function<'static>>);
+/// A saved script function (`Persistent` underneath) doesn't
+/// implement `Send + Sync` even with rquickjs's `parallel` feature,
+/// but the runtime requires the witnesses bundle to be both. The
+/// wrapper makes that promise explicit: the callback is only restored
+/// and called inside a poll of the realm's event loop, under the
+/// runtime lock, which is what serialises every access to it. The
+/// `Witnesses` trait's `Send + Sync` bound is for trait-object
+/// compatibility, not for genuine concurrent invocation.
+struct SendCallback(Callback);
 
-// SAFETY: see [`SendPersistent`]. The REPL's eval thread is the only
-// caller of `JsWitnesses::invoke`, and the same thread constructs
-// every `Persistent` stored here.
-unsafe impl Send for SendPersistent {}
-unsafe impl Sync for SendPersistent {}
+// SAFETY: see [`SendCallback`]. Every restore and call happens with
+// the realm's runtime lock held, inside a poll [`ctx_tls::scoped`]
+// set the context pointer for.
+unsafe impl Send for SendCallback {}
+unsafe impl Sync for SendCallback {}
 
 pub struct JsWitnesses {
-    callbacks: HashMap<String, SendPersistent>,
+    callbacks: HashMap<String, SendCallback>,
 }
 
 impl std::fmt::Debug for JsWitnesses {
@@ -94,11 +95,11 @@ impl std::fmt::Debug for JsWitnesses {
 
 impl JsWitnesses {
     /// Build a witnesses bundle from a `{name: Function}` map.
-    pub fn new(callbacks: HashMap<String, Persistent<Function<'static>>>) -> Self {
+    pub fn new(callbacks: HashMap<String, Callback>) -> Self {
         Self {
             callbacks: callbacks
                 .into_iter()
-                .map(|(k, v)| (k, SendPersistent(v)))
+                .map(|(k, v)| (k, SendCallback(v)))
                 .collect(),
         }
     }
@@ -124,17 +125,16 @@ impl Witnesses for JsWitnesses {
             ))
         })?;
         // SAFETY: `raw` was set by [`ctx_tls::install`] from a live
-        // `Ctx<'_>` on the calling thread's stack and is cleared by
-        // the guard's `Drop`. The runtime interpreter is the only
-        // synchronous caller of `invoke`, and it runs on the same
-        // thread that drives `block_on`, so the pointer is valid for
-        // the duration of this call.
+        // `Ctx<'_>` for the duration of the poll this call runs in, and
+        // is cleared by the guard's `Drop` when the poll returns. The
+        // runtime interpreter is the only synchronous caller of
+        // `invoke`, and it runs inside that poll, so the pointer is
+        // valid for the duration of this call.
         let ctx: Ctx<'_> = unsafe { Ctx::from_raw(raw) };
         let func = cb
             .0
-            .clone()
             .restore(&ctx)
-            .map_err(|e| IrDriverError::Witness(format!("restore Persistent fn: {e}")))?;
+            .map_err(|e| IrDriverError::Witness(format!("restore witness fn: {e}")))?;
         let ps_js = runtime_to_js(&ctx, private_state)
             .map_err(|e| IrDriverError::Witness(format!("encode private_state: {e}")))?;
         let args_js = runtime_to_js(&ctx, args)
@@ -176,21 +176,20 @@ impl Witnesses for JsWitnesses {
 }
 
 /// Convenience: collect a `{name: Function}` JS object into the
-/// `Persistent`-keyed map [`JsWitnesses::new`] expects. Returns
-/// `Ok(None)` when `obj` is undefined / missing so callers can
-/// passthrough to `NoWitnesses` cleanly.
+/// callback map [`JsWitnesses::new`] expects. Returns `Ok(None)` when
+/// `obj` is undefined / missing so callers can passthrough to
+/// `NoWitnesses` cleanly.
 pub fn collect_js_witnesses<'js>(
     ctx: &Ctx<'js>,
     obj: Option<Object<'js>>,
-) -> rquickjs::Result<Option<HashMap<String, Persistent<Function<'static>>>>> {
+) -> rquickjs::Result<Option<HashMap<String, Callback>>> {
     let Some(obj) = obj else {
         return Ok(None);
     };
     let mut out = HashMap::new();
     for entry in obj.props::<String, Function>() {
         let (name, func) = entry?;
-        let persistent = Persistent::save(ctx, func);
-        out.insert(name, persistent);
+        out.insert(name, Callback::save(ctx, func));
     }
     if out.is_empty() {
         return Ok(None);
@@ -200,10 +199,28 @@ pub fn collect_js_witnesses<'js>(
 
 /// Thread-local QuickJS context pointer used by [`JsWitnesses`] to
 /// reach JS from the synchronous `Witnesses::invoke` callback. Set
-/// by [`install`] before `block_on`, cleared by the returned guard's
-/// `Drop`.
+/// by [`install`] (per poll, through [`scoped`]), cleared by the
+/// returned guard's `Drop`.
 pub mod ctx_tls {
+    use std::future::Future;
+
     use super::*;
+
+    /// `future`, with the context pointer set for the duration of
+    /// every poll. Per poll rather than once around the whole future:
+    /// between polls the event loop runs other jobs, and the task that
+    /// owns the loop may resume on another worker thread.
+    pub fn scoped<'js, F>(ctx: &Ctx<'js>, future: F) -> impl Future<Output = F::Output> + 'js
+    where
+        F: Future + 'js,
+    {
+        let ctx = ctx.clone();
+        let mut future = Box::pin(future);
+        std::future::poll_fn(move |cx| {
+            let _guard = install(&ctx);
+            future.as_mut().poll(cx)
+        })
+    }
 
     thread_local! {
         static CURRENT: Cell<Option<NonNull<JSContext>>> = const { Cell::new(None) };
@@ -257,7 +274,8 @@ mod tests {
     }
 
     fn build_witnesses(engine: &Engine, source: &str) -> JsWitnesses {
-        engine.with_ctx(|ctx| {
+        let source = source.to_owned();
+        engine.with_ctx(move |ctx| {
             let obj: rquickjs::Object = ctx.eval(source).unwrap();
             let collected = collect_js_witnesses(ctx, Some(obj)).unwrap().unwrap();
             JsWitnesses::new(collected)
@@ -271,7 +289,7 @@ mod tests {
             &engine,
             "({ localCount: (ps, args) => ({observed: (ps ?? 0) + 1, next: (ps ?? 0) + 1}) })",
         );
-        engine.with_ctx(|ctx| {
+        engine.with_ctx(move |ctx| {
             let _guard = ctx_tls::install(ctx);
             let result = witnesses
                 .invoke("localCount", &rv!([]), &rv!(7))
@@ -292,7 +310,7 @@ mod tests {
             &engine,
             "({ big: (_ps, _a) => ({observed: 1234567890123456789n, next: null}) })",
         );
-        engine.with_ctx(|ctx| {
+        engine.with_ctx(move |ctx| {
             let _guard = ctx_tls::install(ctx);
             let result = witnesses
                 .invoke("big", &rv!([]), &rv!(null))
@@ -308,7 +326,7 @@ mod tests {
     fn missing_witness_callback_surfaces_clear_error() {
         let engine = Engine::new(ConsoleArgs::default()).unwrap();
         let witnesses = build_witnesses(&engine, "({ existing: () => ({observed: 1, next: null}) })");
-        engine.with_ctx(|ctx| {
+        engine.with_ctx(move |ctx| {
             let _guard = ctx_tls::install(ctx);
             let err = witnesses
                 .invoke("missing", &rv!([]), &rv!(null))
@@ -325,7 +343,7 @@ mod tests {
             &engine,
             "({ boom: () => { throw new Error('kaboom') } })",
         );
-        engine.with_ctx(|ctx| {
+        engine.with_ctx(move |ctx| {
             let _guard = ctx_tls::install(ctx);
             let err = witnesses
                 .invoke("boom", &rv!([]), &rv!(null))
@@ -349,7 +367,7 @@ mod tests {
     #[test]
     fn ctx_tls_guard_clears_on_drop() {
         let engine = Engine::new(ConsoleArgs::default()).unwrap();
-        engine.with_ctx(|ctx| {
+        engine.with_ctx(move |ctx| {
             assert!(ctx_tls::current().is_none());
             {
                 let _guard = ctx_tls::install(ctx);

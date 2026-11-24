@@ -12,7 +12,7 @@ use std::sync::{Arc, OnceLock};
 
 use anyhow::{Context as _, Result};
 use rustyline::completion::{Completer, Pair};
-use rustyline::highlight::Highlighter;
+use rustyline::highlight::{CmdKind, Highlighter};
 use rustyline::hint::Hinter;
 use rustyline::history::DefaultHistory;
 use rustyline::validate::Validator;
@@ -45,8 +45,11 @@ const ROOT_GLOBALS: &[&str] = &[
     "prove",
     "address",
     "process",
+    "require",
     "fs",
     "path",
+    "fetch",
+    "Buffer",
     "bytes",
     "rng",
     "hex",
@@ -252,14 +255,14 @@ fn print_help() {
     println!("  bigints round-trip via JSON.stringify replacer → decimal strings");
     println!();
     println!("wallet:");
-    println!("  wallet.address()                 NIGHT bech32");
-    println!("  wallet.balance()                 NIGHT/DUST/shielded summary");
-    println!("  wallet.sync()                    force a fresh indexer drain");
-    println!("  wallet.coins()                   live shielded coins");
+    println!("  await wallet.address()           NIGHT bech32");
+    println!("  await wallet.balance()           NIGHT/DUST/shielded summary");
+    println!("  await wallet.sync()              force a fresh indexer drain");
+    println!("  await wallet.coins()             live shielded coins");
     println!("  await wallet.transfer(addr, amt)");
     println!("  await wallet.faucet(amt?)        50000 NIGHT default");
     println!("  await wallet.registerDust()");
-    println!("  wallet.sign(msg, encoding?)      encoding: text|hex|base64|file");
+    println!("  await wallet.sign(msg, encoding?)  encoding: text|hex|base64|file");
     println!("  wallet.verify(msg, sigHex, vkHex, encoding?)");
     println!("  await wallet.history()           on-disk tx history");
     println!();
@@ -269,7 +272,7 @@ fn print_help() {
     println!("contracts:");
     println!("  contracts.list() / contracts.deployed(name)");
     println!("  contracts.inspect(name)            -> {{compactcVersion, circuits, ledger, witnesses, …}}");
-    println!("  contracts.verify(name, address?)   -> {{matched, mismatched, ok}}");
+    println!("  await contracts.verify(name, address?)  -> {{matched, mismatched, ok}}");
     println!();
     println!("transactions:");
     println!("  await tx(hash)                                    fetch + decode finalized tx");
@@ -289,9 +292,10 @@ fn print_help() {
     println!("  address.parseShielded(bech32)     -> {{kind, coinPublicKeyHex, encryptionPublicKeyHex}}");
     println!();
     println!("scripting:");
-    println!("  process.argv / process.env(name) / process.exit(code) / process.cwd()");
-    println!("  fs.readFile / fs.writeFile / fs.readJson / fs.writeJson / fs.exists");
-    println!("  path.join(..) / path.basename / path.dirname / path.extname / path.resolve");
+    println!("  process.argv (script args from argv[2]) / process.env.NAME / process.exit(code) / process.cwd()");
+    println!("  fs / path                        node:fs and node:path, bound globally");
+    println!("  require('node:…') / await import('…')   the Node modules, and 'moonproof' for this surface");
+    println!("  fetch / Buffer / TextEncoder / crypto.getRandomValues / setTimeout");
     println!("  bytes.utf8Encode / utf8Decode / sha256 / blake2b / base64Encode / base64Decode");
     println!("  hex.encode(bytes) / hex.decode(str)");
     println!("  rng.seed(n) / rng.reset() / rng.seeded() / rng.bytes(n)");
@@ -441,10 +445,11 @@ impl Highlighter for ConsoleHelper {
         Cow::Owned(format!("\x1b[2m{hint}\x1b[0m"))
     }
 
-    fn highlight_char(&self, _line: &str, _pos: usize, _forced: bool) -> bool {
-        // Re-render on every edit so colours track the current line
-        // state without waiting for submit.
-        true
+    fn highlight_char(&self, _line: &str, _pos: usize, kind: CmdKind) -> bool {
+        // Re-render on every edit (and the final refresh on submit) so
+        // colours track the current line state; moving the cursor
+        // changes no colour.
+        kind != CmdKind::MoveCursor
     }
 }
 
@@ -499,17 +504,16 @@ const HINTS: &[(&str, &str)] = &[
     ("bytes.blake2b", "(input, outBytes?)"),
     ("bytes.base64Encode", "(input)"),
     ("bytes.base64Decode", "(str)"),
-    ("fs.readFile", "(path)"),
-    ("fs.writeFile", "(path, body)"),
-    ("fs.readJson", "(path)"),
-    ("fs.writeJson", "(path, value)"),
-    ("fs.exists", "(path)"),
+    ("fs.readFileSync", "(path, encoding?)"),
+    ("fs.writeFileSync", "(path, data)"),
+    ("fs.existsSync", "(path)"),
     ("path.join", "(...segments)"),
-    ("path.basename", "(path)"),
+    ("path.basename", "(path, suffix?)"),
     ("path.dirname", "(path)"),
     ("path.extname", "(path)"),
-    ("path.resolve", "(path)"),
-    ("process.env", "(name)"),
+    ("path.resolve", "(...segments)"),
+    ("fetch", "(url, init?)"),
+    ("require", "(specifier)"),
     ("process.exit", "(code?)"),
     ("process.cwd", "()"),
     ("rng.seed", "(n)"),

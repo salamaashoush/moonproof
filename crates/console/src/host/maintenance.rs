@@ -13,89 +13,81 @@
 use std::sync::Arc;
 
 use anyhow::{anyhow, Context as _, Result};
+use ferrijs::rquickjs::{self, Ctx, Function, Promise, Value};
 use moonproof_contracts::tx_interfaces::{
     CircuitMaintenanceTx, ContractMaintenanceTx, MaintenanceOptions,
 };
 use moonproof_contracts::types::{CircuitId, FinalizedTxData, VerifierKey};
-use rquickjs::{Ctx, Function, Object};
 
 use crate::session::{ReplSession, SubmitContext};
 
-use super::throw;
+use super::FinalizedView;
 
-pub fn install<'js>(ctx: &Ctx<'js>, session: ReplSession) -> Result<()> {
-    let session_remove = session.clone();
-    let remove_vk = Function::new(
-        ctx.clone(),
-        move |ctx: Ctx<'js>,
-              deployed_id: String,
-              circuit_name: String|
-              -> rquickjs::Result<Object<'js>> {
-            let outcome = match remove_verifier_key(&session_remove, &deployed_id, &circuit_name) {
-                Ok(o) => o,
-                Err(e) => return Err(throw(&ctx, e)),
-            };
-            finalized_to_js(ctx, outcome)
-        },
+pub fn install(ctx: &Ctx<'_>) -> rquickjs::Result<()> {
+    let globals = ctx.globals();
+    globals.set(
+        "__circuitMaintenanceRemoveVk",
+        Function::new(ctx.clone(), remove_vk)?,
     )?;
-    ctx.globals().set("__circuitMaintenanceRemoveVk", remove_vk)?;
-
-    let session_insert = session.clone();
-    let insert_vk = Function::new(
-        ctx.clone(),
-        move |ctx: Ctx<'js>,
-              deployed_id: String,
-              circuit_name: String,
-              vk_input: rquickjs::Value<'js>|
-              -> rquickjs::Result<Object<'js>> {
-            let bytes = match super::prove::value_to_bytes_pub(&vk_input) {
-                Ok(b) => b,
-                Err(e) => return Err(throw(&ctx, e)),
-            };
-            let outcome = match insert_verifier_key(
-                &session_insert,
-                &deployed_id,
-                &circuit_name,
-                &bytes,
-            ) {
-                Ok(o) => o,
-                Err(e) => return Err(throw(&ctx, e)),
-            };
-            finalized_to_js(ctx, outcome)
-        },
+    globals.set(
+        "__circuitMaintenanceInsertVk",
+        Function::new(ctx.clone(), insert_vk)?,
     )?;
-    ctx.globals().set("__circuitMaintenanceInsertVk", insert_vk)?;
-
-    let session_authority = session.clone();
-    let replace_authority = Function::new(
-        ctx.clone(),
-        move |ctx: Ctx<'js>,
-              deployed_id: String,
-              key_input: rquickjs::Value<'js>|
-              -> rquickjs::Result<Object<'js>> {
-            let bytes = match super::prove::value_to_bytes_pub(&key_input) {
-                Ok(b) => b,
-                Err(e) => return Err(throw(&ctx, e)),
-            };
-            let outcome = match replace_authority_op(&session_authority, &deployed_id, &bytes) {
-                Ok(o) => o,
-                Err(e) => return Err(throw(&ctx, e)),
-            };
-            finalized_to_js(ctx, outcome)
-        },
-    )?;
-    ctx.globals()
-        .set("__contractMaintenanceReplaceAuthority", replace_authority)?;
-    Ok(())
+    globals.set(
+        "__contractMaintenanceReplaceAuthority",
+        Function::new(ctx.clone(), replace_authority)?,
+    )
 }
 
-fn build_maintenance_options(session: &ReplSession) -> Result<MaintenanceOptions> {
+fn remove_vk<'js>(
+    ctx: Ctx<'js>,
+    deployed_id: String,
+    circuit_name: String,
+) -> rquickjs::Result<Promise<'js>> {
+    let session = super::session(&ctx)?;
+    super::promise(
+        &ctx,
+        async move { remove_verifier_key(&session, &deployed_id, &circuit_name).await },
+        finalized_to_js,
+    )
+}
+
+fn insert_vk<'js>(
+    ctx: Ctx<'js>,
+    deployed_id: String,
+    circuit_name: String,
+    vk_input: Value<'js>,
+) -> rquickjs::Result<Promise<'js>> {
+    let session = super::session(&ctx)?;
+    let bytes = super::prove::value_to_bytes(&ctx, &vk_input)?;
+    super::promise(
+        &ctx,
+        async move { insert_verifier_key(&session, &deployed_id, &circuit_name, &bytes).await },
+        finalized_to_js,
+    )
+}
+
+fn replace_authority<'js>(
+    ctx: Ctx<'js>,
+    deployed_id: String,
+    key_input: Value<'js>,
+) -> rquickjs::Result<Promise<'js>> {
+    let session = super::session(&ctx)?;
+    let bytes = super::prove::value_to_bytes(&ctx, &key_input)?;
+    super::promise(
+        &ctx,
+        async move { replace_authority_op(&session, &deployed_id, &bytes).await },
+        finalized_to_js,
+    )
+}
+
+async fn build_maintenance_options(session: &ReplSession) -> Result<MaintenanceOptions> {
     let SubmitContext {
         current_time,
         network_id,
         fee_balancing,
         ..
-    } = session.submit_context()?;
+    } = session.submit_context().await?;
     Ok(MaintenanceOptions {
         current_time,
         network_id,
@@ -103,7 +95,7 @@ fn build_maintenance_options(session: &ReplSession) -> Result<MaintenanceOptions
     })
 }
 
-fn remove_verifier_key(
+async fn remove_verifier_key(
     session: &ReplSession,
     deployed_id: &str,
     circuit_name: &str,
@@ -114,16 +106,15 @@ fn remove_verifier_key(
     let providers: Arc<_> = deployed.providers.clone();
     let address = deployed.address;
     let circuit_id = CircuitId::new(circuit_name.to_owned());
-    let opts = build_maintenance_options(session)?;
+    let opts = build_maintenance_options(session).await?;
     let mut rng = session.next_rng();
     let tx = CircuitMaintenanceTx::new(providers, address, circuit_id);
-    session
-        .runtime()
-        .block_on(async move { tx.remove_verifier_key(&mut rng, opts).await })
+    tx.remove_verifier_key(&mut rng, opts)
+        .await
         .with_context(|| format!("removeVerifierKey({circuit_name})"))
 }
 
-fn insert_verifier_key(
+async fn insert_verifier_key(
     session: &ReplSession,
     deployed_id: &str,
     circuit_name: &str,
@@ -138,16 +129,15 @@ fn insert_verifier_key(
     // VerifierKey is the tagged-serialized byte form; the runtime
     // deserializes it internally inside `submit_insert_verifier_key_tx`.
     let new_vk = VerifierKey(vk_bytes.to_vec());
-    let opts = build_maintenance_options(session)?;
+    let opts = build_maintenance_options(session).await?;
     let mut rng = session.next_rng();
     let tx = CircuitMaintenanceTx::new(providers, address, circuit_id);
-    session
-        .runtime()
-        .block_on(async move { tx.insert_verifier_key(&mut rng, new_vk, opts).await })
+    tx.insert_verifier_key(&mut rng, new_vk, opts)
+        .await
         .with_context(|| format!("insertVerifierKey({circuit_name})"))
 }
 
-fn replace_authority_op(
+async fn replace_authority_op(
     session: &ReplSession,
     deployed_id: &str,
     sk_bytes: &[u8],
@@ -165,22 +155,14 @@ fn replace_authority_op(
     }
     let new_authority = moonproof_ledger::signatures::schnorr_signing_key(sk_bytes)
         .map_err(|e| anyhow!("SigningKey::from_bytes: {e}"))?;
-    let opts = build_maintenance_options(session)?;
+    let opts = build_maintenance_options(session).await?;
     let mut rng = session.next_rng();
     let tx = ContractMaintenanceTx::new(providers, address);
-    session
-        .runtime()
-        .block_on(async move { tx.replace_authority(&mut rng, new_authority, opts).await })
+    tx.replace_authority(&mut rng, new_authority, opts)
+        .await
         .context("replaceAuthority")
 }
 
-fn finalized_to_js<'js>(
-    ctx: Ctx<'js>,
-    data: FinalizedTxData,
-) -> rquickjs::Result<Object<'js>> {
-    let obj = Object::new(ctx.clone())?;
-    obj.set("txHash", data.tx_hash.as_str().to_owned())?;
-    obj.set("blockHash", data.block_hash.as_str().to_owned())?;
-    obj.set("blockHeight", data.block_height)?;
-    Ok(obj)
+fn finalized_to_js<'js>(ctx: &Ctx<'js>, data: FinalizedTxData) -> rquickjs::Result<Value<'js>> {
+    super::to_js(ctx, &FinalizedView::from(&data))
 }

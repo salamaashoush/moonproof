@@ -1,29 +1,36 @@
-//! QuickJS engine wiring: builds the runtime + context, installs the
-//! console.log shim from `preamble.js`, evaluates user-typed source.
+//! The console's JavaScript realm: one ferrijs [`Runtime`] carrying
+//! moonproof's host surface, its policy, and the tokio runtime its
+//! event loop and every async host fn run on.
 //!
-//! The Day 1-2 scaffold runs the engine in synchronous mode — every
-//! expression is evaluated to completion on the calling thread. The
-//! async bridge (`AsyncRuntime`/`AsyncContext`) is wired in once the
-//! first host function that returns a `Promise` lands.
+//! Every REPL input is one run of the realm. `globalThis` state, and
+//! the lexical declarations of earlier inputs, persist between runs.
+
+use std::io::IsTerminal as _;
+use std::sync::Arc;
+use std::time::Duration;
 
 use anyhow::{anyhow, Context as _, Result};
-use rquickjs::{CatchResultExt as _, Context, Function, Object, Runtime};
+use ferrijs::rquickjs::{self, CatchResultExt as _, CaughtError, Ctx, Function, Value};
+use ferrijs::{
+    ConsoleEntry, ConsoleLevel, ConsoleOptions, ConsoleSink, Identity, Limits, Permissions,
+    ProcessOptions, RunOptions, Runtime, ScriptError,
+};
 
-use crate::host;
+use crate::host::MoonproofExtension;
 use crate::session::ReplSession;
 use crate::ConsoleArgs;
 
-const PREAMBLE: &str = include_str!("preamble.js");
+/// The realm's per-run deadline. ferrijs bounds every run; a REPL input
+/// that deploys a contract or waits on `until(...)` legitimately runs
+/// for minutes, so the bound is a day rather than ferrijs's default.
+const EVAL_TIMEOUT: Duration = Duration::from_secs(24 * 60 * 60);
 
-/// Owned QuickJS runtime + context plus the parent tokio runtime that
-/// drives host-fn async work. Single-threaded; the REPL serialises
-/// every eval through the same context so global state (declarations,
-/// loaded IRs, deployed contracts) persists between prompts.
+/// One realm plus the tokio runtime that drives it. The realm is
+/// declared first so it is dropped first, while the runtime that owns
+/// its event loop is still alive.
 pub struct Engine {
-    _runtime: Runtime,
-    context: Context,
-    _tokio: tokio::runtime::Runtime,
-    _session: ReplSession,
+    realm: Runtime,
+    tokio: tokio::runtime::Runtime,
 }
 
 impl Engine {
@@ -36,38 +43,25 @@ impl Engine {
             .thread_name("moonproof-console")
             .build()
             .context("building tokio runtime")?;
-        let session = ReplSession::new(args, tokio.handle().clone());
-
-        let runtime = Runtime::new().context("creating QuickJS runtime")?;
-        let context = Context::full(&runtime).context("creating QuickJS context")?;
-
-        context.with(|ctx| -> Result<()> {
-            install_console(&ctx).context("installing console shim")?;
-            host::install(&ctx, session.clone()).context("installing host fns")?;
-            ctx.eval::<(), _>(PREAMBLE)
-                .catch(&ctx)
-                .map_err(|e| anyhow!("evaluating preamble.js: {e}"))?;
-            Ok(())
-        })?;
-
-        Ok(Self {
-            _runtime: runtime,
-            context,
-            _tokio: tokio,
-            _session: session,
-        })
+        let realm = tokio
+            .block_on(build_realm(args))
+            .map_err(|e| anyhow!("building the JavaScript realm: {}", e.message))?;
+        Ok(Self { realm, tokio })
     }
 
-    /// Evaluate a single REPL input line. Returns the JS value of the
-    /// last expression, formatted via the preamble's `__format`
-    /// helper. `None` means the result was `undefined` — typical for
+    /// Evaluate a single REPL input. Returns the JS value of the last
+    /// expression, formatted via the preamble's `__format` helper.
+    /// `None` means the result was `undefined` — typical for
     /// statements like `let x = 1`.
-    /// Enumerate own-property names of a JS expression. Used by the
-    /// REPL's tab-completion helper: `c.<TAB>` evaluates
-    /// `Object.keys(c)` to enumerate the deployed-contract Proxy's
-    /// circuit + ledger field names. A failed eval (undefined
-    /// expression, parse error) returns an empty list rather than
-    /// surfacing — the caller falls back to its static keyword set.
+    pub fn eval(&self, source: &str) -> Result<Option<String>> {
+        let source = source.to_owned();
+        let run = self.tokio.block_on(self.realm.run(
+            RunOptions::default(),
+            Box::new(move |ctx| Box::pin(async move { eval_body(&ctx, &source).await })),
+        ));
+        run.result.map_err(|e| anyhow!("{}", e.message))
+    }
+
     /// Return the JS `typeof` of `expr`. Falls back to `"undefined"`
     /// when `expr` fails to parse / is undefined / throws — keeps the
     /// completer non-fatal for half-typed expressions.
@@ -76,356 +70,170 @@ impl Engine {
             "(()=>{{try{{return typeof ({});}}catch{{return 'undefined';}}}})()",
             expr
         );
-        self.context
-            .with(|ctx| -> rquickjs::Result<String> {
-                ctx.eval::<String, _>(snippet.as_bytes())
-            })
-            .unwrap_or_else(|_| "undefined".to_owned())
+        self.inspect(snippet)
+            .unwrap_or_else(|| "undefined".to_owned())
     }
 
+    /// Enumerate own-property names of a JS expression. Used by the
+    /// REPL's tab-completion helper: `c.<TAB>` evaluates
+    /// `Object.keys(c)` to enumerate the deployed-contract Proxy's
+    /// circuit + ledger field names. A failed eval (undefined
+    /// expression, parse error) returns an empty list rather than
+    /// surfacing — the caller falls back to its static keyword set.
     pub fn keys_of(&self, expr: &str) -> Vec<String> {
         let snippet = format!("(()=>{{try{{return Object.keys(({}));}}catch{{return [];}}}})()", expr);
-        let result: Result<Vec<String>> = self.context.with(|ctx| -> Result<Vec<String>> {
-            let arr: rquickjs::Array = ctx
-                .eval(snippet.as_bytes())
-                .catch(&ctx)
-                .map_err(|e| format_caught_error(&e))?;
-            let mut out = Vec::with_capacity(arr.len());
-            for i in 0..arr.len() {
-                if let Ok(s) = arr.get::<String>(i) {
-                    out.push(s);
-                }
-            }
-            Ok(out)
-        });
-        result.unwrap_or_default()
+        self.inspect(snippet).unwrap_or_default()
     }
 
-    /// Test-only escape hatch that runs `f` inside a QuickJS context
-    /// scope. Used by the witness-bridge tests that need direct
-    /// access to a `Ctx<'js>` to manufacture a `Persistent<Function>`
-    /// without going through a full deploy round-trip.
+    /// Evaluate a completer probe on the realm's loop, outside the run
+    /// bracket: a keystroke must never arm (or trip) the run deadline.
+    fn inspect<T>(&self, snippet: String) -> Option<T>
+    where
+        T: for<'js> rquickjs::FromJs<'js> + Send + 'static,
+    {
+        self.tokio
+            .block_on(self.realm.with(move |ctx| {
+                Box::pin(async move { ctx.eval::<T, _>(snippet).catch(&ctx).ok() })
+            }))
+            .ok()
+            .flatten()
+    }
+
+    /// Test-only escape hatch that runs `f` on the realm's event loop
+    /// with its context. Used by the witness-bridge tests that need a
+    /// `Ctx<'js>` to save script functions without a full deploy
+    /// round-trip. A panic inside `f` is carried back to the caller.
     #[cfg(test)]
-    pub fn with_ctx<R>(&self, f: impl FnOnce(&rquickjs::Ctx<'_>) -> R) -> R {
-        self.context.with(|ctx| f(&ctx))
+    pub fn with_ctx<R, F>(&self, f: F) -> R
+    where
+        R: Send + 'static,
+        F: for<'js> FnOnce(&Ctx<'js>) -> R + Send + 'static,
+    {
+        let outcome = self
+            .tokio
+            .block_on(self.realm.with(move |ctx| {
+                Box::pin(async move {
+                    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(&ctx)))
+                })
+            }))
+            .expect("the realm's event loop is running");
+        match outcome {
+            Ok(value) => value,
+            Err(panic) => std::panic::resume_unwind(panic),
+        }
     }
+}
 
-    pub fn eval(&self, source: &str) -> Result<Option<String>> {
-        self.context.with(|ctx| -> Result<Option<String>> {
-            // Evaluate in promise mode so top-level `await` parses
-            // and so any host fn that returns a Promise (or a sync
-            // value the user `await`s) finishes here on the calling
-            // thread. `Promise::finish` pumps the QuickJS job queue
-            // until the promise settles — adequate for the REPL's
-            // sync/blocking host fns. Futures-driven host fns will
-            // move to `AsyncContext` when they land.
-            //
-            // QuickJS's async eval wraps the result as `{value: X}`
-            // (or `{}` for statements that produce no value), so
-            // unwrap to the inner field before handing it to the
-            // preamble's `__format` helper.
-            let promise = ctx
-                .eval_promise(source)
-                .catch(&ctx)
-                .map_err(|e| format_caught_error(&e))?;
-            let wrapped: rquickjs::Value = promise
-                .finish()
-                .catch(&ctx)
-                .map_err(|e| format_caught_error(&e))?;
-            let value = unwrap_async_eval_result(&ctx, wrapped)?;
-            if value.is_undefined() {
-                return Ok(None);
-            }
-            let globals = ctx.globals();
-            let formatter: Function = globals
-                .get("__format")
-                .context("preamble missing __format")?;
-            let rendered: String = formatter
-                .call((value,))
-                .catch(&ctx)
-                .map_err(|e| format_caught_error(&e))?;
-            Ok(Some(rendered))
-        })
+/// The realm the console runs in. The grants reproduce what the
+/// console's scripts could always reach: the whole filesystem for read
+/// and write, the whole environment, and (new with `fetch`) any host.
+/// Nothing else: no `child_process`, no `os` facts.
+async fn build_realm(args: ConsoleArgs) -> Result<Runtime, ScriptError> {
+    let permissions = Permissions::none()
+        .allow_all_read()
+        .allow_all_write()
+        .allow_all_env()
+        .allow_all_net();
+    let mut argv = Vec::new();
+    if let Some(exec) = &args.exec {
+        argv.push(exec.display().to_string());
+        argv.extend(args.script_args.iter().cloned());
     }
+    let session = ReplSession::new(args);
+    Runtime::builder()
+        .permissions(permissions)
+        .limits(Limits {
+            timeout: EVAL_TIMEOUT,
+            ..Limits::default()
+        })
+        .identity(Identity::new("moonproof", env!("CARGO_PKG_VERSION")))
+        .process(ProcessOptions { cwd: None, argv })
+        .console(ConsoleOptions {
+            sink: Some(Arc::new(TerminalConsole)),
+            ..ConsoleOptions::default()
+        })
+        .fs_global(true)
+        .on_uncaught(|error| eprintln!("uncaught {}", error.message))
+        .extension(MoonproofExtension::new(session))
+        .build()
+        .await
+}
+
+/// One REPL input. Evaluated as global code in promise mode so
+/// top-level `await` parses and top-level `let` / `const` persist
+/// into the next input, the way they do at Node's prompt.
+async fn eval_body(ctx: &Ctx<'_>, source: &str) -> Result<Option<String>, ScriptError> {
+    let caught =
+        |e: rquickjs::Error| ScriptError::from_caught(ctx, CaughtError::from_error(ctx, e), source);
+    let promise = ctx.eval_promise(source).map_err(caught)?;
+    let wrapped: Value<'_> = promise.into_future().await.map_err(caught)?;
+    let value = unwrap_async_eval_result(ctx, wrapped).map_err(caught)?;
+    if value.is_undefined() {
+        return Ok(None);
+    }
+    let formatter: Function<'_> = ctx.globals().get("__format").map_err(caught)?;
+    let rendered: String = formatter.call((value,)).map_err(caught)?;
+    Ok(Some(rendered))
 }
 
 /// QuickJS's `JS_EVAL_FLAG_ASYNC` always resolves with an object
 /// `{value: X}` (or `{}` for statements). Strip that wrapper so the
 /// REPL's pretty-printer sees the original last-expression value.
 fn unwrap_async_eval_result<'js>(
-    ctx: &rquickjs::Ctx<'js>,
-    value: rquickjs::Value<'js>,
-) -> Result<rquickjs::Value<'js>> {
+    ctx: &Ctx<'js>,
+    value: Value<'js>,
+) -> rquickjs::Result<Value<'js>> {
     if let Some(obj) = value.as_object() {
         if obj.contains_key("value")? {
-            return Ok(obj.get("value")?);
+            return obj.get("value");
         }
         // Empty wrapper object — script produced no value (statement
         // like `let x = 1`). Surface as undefined so the REPL omits
         // the print.
-        return Ok(rquickjs::Value::new_undefined(ctx.clone()));
+        return Ok(Value::new_undefined(ctx.clone()));
     }
     Ok(value)
 }
 
-/// Render a `CaughtError` so REPL output shows the JS exception
-/// message directly instead of rquickjs's debug-printed
-/// `String(Ok("…"))` wrapper. Falls back to the catch-all Display
-/// for non-string exceptions (Error objects already format
-/// readably; raw values render via JSON.stringify).
-fn format_caught_error(err: &rquickjs::CaughtError<'_>) -> anyhow::Error {
-    use rquickjs::CaughtError;
+/// `console.*` straight to the terminal as each call happens, on the
+/// stream Node would use. `info`, `warn` and `error` are mirrored into
+/// `tracing` so REPL output and harness logs share a sink.
+#[derive(Debug)]
+struct TerminalConsole;
 
-    match err {
-        CaughtError::Exception(exc) => {
-            let message = exc.message();
-            let body = match message {
-                Some(m) if !m.is_empty() => m,
-                _ => exc.to_string(),
-            };
-            anyhow!("{body}")
+impl ConsoleSink for TerminalConsole {
+    fn emit(&self, entry: &ConsoleEntry) {
+        use std::io::Write as _;
+        let message = &entry.message;
+        match entry.level {
+            ConsoleLevel::Info => tracing::info!(target: "moonproof::console", "{message}"),
+            ConsoleLevel::Warn => tracing::warn!(target: "moonproof::console", "{message}"),
+            ConsoleLevel::Error => tracing::error!(target: "moonproof::console", "{message}"),
+            _ => {}
         }
-        CaughtError::Value(v) => {
-            if let Some(s) = v.as_string() {
-                if let Ok(rendered) = s.to_string() {
-                    return anyhow!("{rendered}");
-                }
-            }
-            anyhow!("{err}")
-        }
-        other => anyhow!("{other}"),
-    }
-}
-
-/// Install a minimal `console` object exposing `log`, `error`, `warn`,
-/// `info`. Each routes through `tracing` so REPL output and harness
-/// logs share a sink.
-fn install_console(ctx: &rquickjs::Ctx<'_>) -> Result<()> {
-    let console = Object::new(ctx.clone()).context("constructing console object")?;
-
-    let log = Function::new(ctx.clone(), |args: rquickjs::function::Rest<rquickjs::Value>| {
-        let msg = render_args(&args);
-        println!("{msg}");
-    })
-    .context("creating console.log fn")?;
-
-    let info = Function::new(
-        ctx.clone(),
-        |args: rquickjs::function::Rest<rquickjs::Value>| {
-            let msg = render_args(&args);
-            tracing::info!(target: "moonproof::console", "{msg}");
-            println!("{msg}");
-        },
-    )
-    .context("creating console.info fn")?;
-
-    let warn = Function::new(
-        ctx.clone(),
-        |args: rquickjs::function::Rest<rquickjs::Value>| {
-            let msg = render_args(&args);
-            tracing::warn!(target: "moonproof::console", "{msg}");
-            eprintln!("{msg}");
-        },
-    )
-    .context("creating console.warn fn")?;
-
-    let error = Function::new(
-        ctx.clone(),
-        |args: rquickjs::function::Rest<rquickjs::Value>| {
-            let msg = render_args(&args);
-            tracing::error!(target: "moonproof::console", "{msg}");
-            eprintln!("{msg}");
-        },
-    )
-    .context("creating console.error fn")?;
-
-    let table = Function::new(
-        ctx.clone(),
-        |args: rquickjs::function::Rest<rquickjs::Value>| {
-            let msg = render_table(&args);
-            println!("{msg}");
-        },
-    )
-    .context("creating console.table fn")?;
-
-    let dir = Function::new(
-        ctx.clone(),
-        |args: rquickjs::function::Rest<rquickjs::Value>| {
-            let msg = render_dir(&args);
-            println!("{msg}");
-        },
-    )
-    .context("creating console.dir fn")?;
-
-    console.set("log", log).context("installing console.log")?;
-    console.set("info", info).context("installing console.info")?;
-    console.set("warn", warn).context("installing console.warn")?;
-    console.set("error", error).context("installing console.error")?;
-    console.set("table", table).context("installing console.table")?;
-    console.set("dir", dir).context("installing console.dir")?;
-
-    ctx.globals()
-        .set("console", console)
-        .context("binding console global")?;
-    Ok(())
-}
-
-fn render_args(args: &rquickjs::function::Rest<rquickjs::Value>) -> String {
-    args.iter()
-        .map(value_to_display)
-        .collect::<Vec<_>>()
-        .join(" ")
-}
-
-fn value_to_display(v: &rquickjs::Value) -> String {
-    if let Some(s) = v.as_string() {
-        return s.to_string().unwrap_or_default();
-    }
-    if let Some(n) = v.as_number() {
-        return format_number(n);
-    }
-    if let Some(b) = v.as_bool() {
-        return b.to_string();
-    }
-    if v.is_null() {
-        return "null".to_owned();
-    }
-    if v.is_undefined() {
-        return "undefined".to_owned();
-    }
-    if let Some(big) = v.as_big_int() {
-        return match big.clone().to_i64() {
-            Ok(n) => format!("{n}n"),
-            Err(_) => "<bigint>".to_owned(),
+        let _ = if to_stderr(entry.level) {
+            writeln!(std::io::stderr(), "{message}")
+        } else {
+            writeln!(std::io::stdout(), "{message}")
         };
     }
-    // Fall back to JSON stringify for arrays/objects when possible;
-    // otherwise show the type tag. Real pretty-printing comes later.
-    match v.ctx().json_stringify(v.clone()) {
-        Ok(Some(s)) => s.to_string().unwrap_or_default(),
-        _ => format!("[{:?}]", v.type_of()),
-    }
-}
 
-fn format_number(n: f64) -> String {
-    if n.fract() == 0.0 && n.is_finite() && n.abs() < 1e16 {
-        format!("{}", n as i64)
-    } else {
-        format!("{n}")
-    }
-}
-
-/// Minimal `console.table` — accepts an array of objects (or a single
-/// object) and prints a header + row layout. Falls back to
-/// `value_to_display` when the input doesn't match the expected
-/// shape, so passing a string / number / null still produces output
-/// rather than a panic.
-fn render_table(args: &rquickjs::function::Rest<rquickjs::Value>) -> String {
-    let Some(first) = args.iter().next() else {
-        return String::new();
-    };
-
-    let rows: Vec<rquickjs::Object> = if let Some(arr) = first.as_object().and_then(|o| {
-        if o.contains_key("length").unwrap_or(false) {
-            Some(o.clone())
+    fn styled_for(&self, level: ConsoleLevel) -> bool {
+        if to_stderr(level) {
+            std::io::stderr().is_terminal()
         } else {
-            None
-        }
-    }) {
-        let len = arr.get::<_, u32>("length").unwrap_or(0);
-        let mut out = Vec::with_capacity(len as usize);
-        for i in 0..len {
-            if let Ok(item) = arr.get::<_, rquickjs::Object>(i) {
-                out.push(item);
-            }
-        }
-        out
-    } else if let Some(obj) = first.as_object() {
-        vec![obj.clone()]
-    } else {
-        return value_to_display(first);
-    };
-
-    let mut columns: Vec<String> = Vec::new();
-    for row in &rows {
-        if let Ok(keys) = row.keys::<String>().collect::<Result<Vec<_>, _>>() {
-            for k in keys {
-                if !columns.iter().any(|c| c == &k) {
-                    columns.push(k);
-                }
-            }
+            std::io::stdout().is_terminal()
         }
     }
-    if columns.is_empty() {
-        return value_to_display(first);
-    }
-
-    let mut grid: Vec<Vec<String>> = Vec::with_capacity(rows.len() + 1);
-    grid.push(columns.clone());
-    for row in &rows {
-        let mut cells = Vec::with_capacity(columns.len());
-        for col in &columns {
-            let cell = match row.get::<_, rquickjs::Value>(col.as_str()) {
-                Ok(v) => value_to_display(&v),
-                Err(_) => String::new(),
-            };
-            cells.push(cell);
-        }
-        grid.push(cells);
-    }
-
-    let widths: Vec<usize> = (0..columns.len())
-        .map(|i| grid.iter().map(|row| row[i].chars().count()).max().unwrap_or(0))
-        .collect();
-
-    let mut out = String::new();
-    for (ri, row) in grid.iter().enumerate() {
-        for (ci, cell) in row.iter().enumerate() {
-            if ci > 0 {
-                out.push_str("  ");
-            }
-            out.push_str(cell);
-            let pad = widths[ci].saturating_sub(cell.chars().count());
-            for _ in 0..pad {
-                out.push(' ');
-            }
-        }
-        out.push('\n');
-        if ri == 0 {
-            for (ci, w) in widths.iter().enumerate() {
-                if ci > 0 {
-                    out.push_str("  ");
-                }
-                for _ in 0..*w {
-                    out.push('-');
-                }
-            }
-            out.push('\n');
-        }
-    }
-    out.trim_end().to_owned()
 }
 
-/// `console.dir` — pretty-printed JSON dump of every argument.
-/// `value_to_display` already routes objects through
-/// `JSON.stringify` — `dir` adds whitespace via `JSON.stringify(_, _,
-/// 2)` for readability.
-fn render_dir(args: &rquickjs::function::Rest<rquickjs::Value>) -> String {
-    args.iter()
-        .map(|v| {
-            v.ctx()
-                .json_stringify_replacer_space(
-                    v.clone(),
-                    rquickjs::Value::new_undefined(v.ctx().clone()),
-                    rquickjs::Value::new_int(v.ctx().clone(), 2),
-                )
-                .ok()
-                .flatten()
-                .and_then(|s| s.to_string().ok())
-                .unwrap_or_else(|| value_to_display(v))
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
+fn to_stderr(level: ConsoleLevel) -> bool {
+    match level {
+        ConsoleLevel::Warn | ConsoleLevel::Error | ConsoleLevel::Trace | ConsoleLevel::System => {
+            true
+        }
+        ConsoleLevel::Log | ConsoleLevel::Info | ConsoleLevel::Debug => false,
+    }
 }
 
 #[cfg(test)]
@@ -539,10 +347,10 @@ mod tests {
         let path_str = path.to_str().unwrap().replace('\\', "/");
         let engine = Engine::new(ConsoleArgs::default()).unwrap();
         engine
-            .eval(&format!("fs.writeFile({:?}, 'hi')", path_str))
+            .eval(&format!("fs.writeFileSync({:?}, 'hi')", path_str))
             .unwrap();
         let out = engine
-            .eval(&format!("fs.readFile({:?})", path_str))
+            .eval(&format!("fs.readFileSync({:?}, 'utf8')", path_str))
             .unwrap();
         assert_eq!(out.as_deref(), Some("\"hi\""));
     }
@@ -580,7 +388,7 @@ mod tests {
     #[test]
     fn process_argv_starts_empty_in_repl_mode() {
         let engine = Engine::new(ConsoleArgs::default()).unwrap();
-        let out = engine.eval("process.argv.length").unwrap();
+        let out = engine.eval("process.argv.slice(2).length").unwrap();
         assert_eq!(out.as_deref(), Some("0"));
     }
 
@@ -588,7 +396,7 @@ mod tests {
     fn process_env_returns_undefined_for_missing() {
         let engine = Engine::new(ConsoleArgs::default()).unwrap();
         let out = engine
-            .eval("process.env('THIS_DOES_NOT_EXIST_XYZ')")
+            .eval("process.env.THIS_DOES_NOT_EXIST_XYZ")
             .unwrap();
         assert_eq!(out, None);
     }

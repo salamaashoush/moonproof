@@ -7,16 +7,16 @@
 //! using the canonical labels (`mainnet` / `testnet` / `devnet` /
 //! `undeployed` / `preview` / `preprod`).
 
-use anyhow::{anyhow, Context as _, Result};
+use anyhow::{anyhow, Result};
+use ferrijs::rquickjs::{self, function::Opt, Ctx, Function, Object};
 use moonproof_wallet::abstractions::NetworkId;
 use moonproof_wallet::address::{ShieldedAddress, UnshieldedAddress};
-use rquickjs::{function::Opt, Ctx, Function, Object};
 
 use crate::session::ReplSession;
 
 use super::{install_namespace, throw};
 
-pub fn install<'js>(ctx: &Ctx<'js>, session: ReplSession) -> Result<()> {
+pub fn install<'js>(ctx: &Ctx<'js>) -> rquickjs::Result<()> {
     let parse_unshielded = Function::new(
         ctx.clone(),
         |ctx: Ctx<'js>, addr: String| -> rquickjs::Result<Object<'js>> {
@@ -32,10 +32,10 @@ pub fn install<'js>(ctx: &Ctx<'js>, session: ReplSession) -> Result<()> {
     )?;
 
     let format_unshielded = {
-        let session = session.clone();
         Function::new(
             ctx.clone(),
             move |ctx: Ctx<'js>, hex_str: String, network: Opt<String>| -> rquickjs::Result<String> {
+                let session = super::session(&ctx)?;
                 let net = match resolve_network(&session, network.0.as_deref()) {
                     Ok(n) => n,
                     Err(e) => return Err(throw(&ctx, e)),
@@ -81,8 +81,6 @@ pub fn install<'js>(ctx: &Ctx<'js>, session: ReplSession) -> Result<()> {
             ("parseShielded", parse_shielded),
         ],
     )
-    .context("binding address host fns")?;
-    Ok(())
 }
 
 fn resolve_network(session: &ReplSession, override_label: Option<&str>) -> Result<NetworkId> {

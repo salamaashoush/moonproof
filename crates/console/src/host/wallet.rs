@@ -1,161 +1,152 @@
-//! `wallet.*` host functions: address, balance, sync.
+//! `wallet.*` host functions: address, balances, coins, transfers,
+//! the local-chain faucet, DUST registration, message signing and the
+//! on-disk tx history.
 //!
-//! Closures returning `Object<'js>` bind their input `Ctx<'js>` and
-//! return value to the **same** named lifetime so rquickjs's
-//! `IntoJsFunc<'js, _>` impl resolves cleanly. Mirrors the pattern
-//! the rquickjs `iterable.rs` source uses for nested object-returning
-//! closures: introduce `'js` on the surrounding fn and write the
-//! closure as `move |ctx: Ctx<'js>| -> Result<Object<'js>>`.
+//! Everything that needs the unlocked wallet, the node or the indexer
+//! answers a `Promise`; `wallet.verify` is pure and answers directly.
 
 use anyhow::{anyhow, Context as _, Result};
+use ferrijs::rquickjs::{self, function::Opt, Ctx, Function, Object, Promise, Value};
 use moonproof_wallet::TokenType;
-use rquickjs::function::Opt;
-use rquickjs::{BigInt, Ctx, Function, Object};
 
 use crate::session::ReplSession;
 
-use super::{install_namespace, throw};
+use super::{install_namespace, throw, u128_to_bigint};
 
-pub fn install<'js>(ctx: &Ctx<'js>, session: ReplSession) -> Result<()> {
-    let address = {
-        let session = session.clone();
-        Function::new(
-            ctx.clone(),
-            move |ctx: Ctx<'js>| -> rquickjs::Result<String> {
-                let s = session.ensure_wallet().map_err(|e| throw(&ctx, e))?;
-                Ok(s.wallet.bech32_address.clone())
-            },
-        )?
-    };
-
-    let balance = {
-        let session = session.clone();
-        Function::new(
-            ctx.clone(),
-            move |ctx: Ctx<'js>| -> rquickjs::Result<Object<'js>> {
-                let wallet = session.ensure_wallet().map_err(|e| throw(&ctx, e))?;
-                let synced = session.ensure_synced().map_err(|e| throw(&ctx, e))?;
-                let native = TokenType::new("native");
-                let night = synced.unshielded.balance_for(&native);
-                let dust = moonproof_wallet::dust_wallet_balance(
-                    &synced.dust,
-                    synced.chain_tip_ts(),
-                );
-                let shielded = moonproof_wallet::shielded::wallet_balance(
-                    &synced.shielded,
-                    &wallet.wallet.zswap_secret_keys(),
-                );
-
-                let obj = Object::new(ctx.clone())?;
-                obj.set("address", wallet.wallet.bech32_address.clone())?;
-                obj.set("network", wallet.network.name.clone())?;
-                obj.set("nightAvailable", u128_to_bigint(&ctx, night.available)?)?;
-                obj.set("nightPending", u128_to_bigint(&ctx, night.pending)?)?;
-                obj.set("dustAvailable", u128_to_bigint(&ctx, dust)?)?;
-
-                let shielded_obj = Object::new(ctx.clone())?;
-                for (token, summary) in &shielded {
-                    let entry = Object::new(ctx.clone())?;
-                    entry.set("available", u128_to_bigint(&ctx, summary.available)?)?;
-                    entry.set("pending", u128_to_bigint(&ctx, summary.pending)?)?;
-                    shielded_obj.set(hex::encode(token.0 .0).as_str(), entry)?;
-                }
-                obj.set("shielded", shielded_obj)?;
-                Ok(obj)
-            },
-        )?
-    };
-
-    let sync = {
-        let session = session.clone();
-        Function::new(ctx.clone(), move |ctx: Ctx<'js>| {
-            session.refresh_sync().map_err(|e| throw(&ctx, e))?;
-            Ok::<bool, rquickjs::Error>(true)
-        })?
-    };
-
-    let coins = build_coins(ctx, session.clone())?;
-    let transfer = build_transfer(ctx, session.clone())?;
-    let faucet = build_faucet(ctx, session.clone())?;
-    let register_dust = build_register_dust(ctx, session.clone())?;
-    let sign = build_sign(ctx, session.clone())?;
-    let verify = build_verify(ctx)?;
-    let history = build_history(ctx, session)?;
-
+pub fn install<'js>(ctx: &Ctx<'js>) -> rquickjs::Result<()> {
     install_namespace(
         ctx,
         "wallet",
         &[
-            ("address", address),
-            ("balance", balance),
-            ("sync", sync),
-            ("coins", coins),
-            ("transfer", transfer),
-            ("faucet", faucet),
-            ("registerDust", register_dust),
-            ("sign", sign),
-            ("verify", verify),
-            ("history", history),
+            ("address", Function::new(ctx.clone(), address)?),
+            ("balance", Function::new(ctx.clone(), balance)?),
+            ("sync", Function::new(ctx.clone(), sync)?),
+            ("coins", Function::new(ctx.clone(), coins)?),
+            ("transfer", Function::new(ctx.clone(), transfer)?),
+            ("faucet", Function::new(ctx.clone(), faucet)?),
+            ("registerDust", Function::new(ctx.clone(), register_dust)?),
+            ("sign", Function::new(ctx.clone(), sign)?),
+            ("verify", Function::new(ctx.clone(), verify)?),
+            ("history", Function::new(ctx.clone(), history)?),
         ],
     )
-    .context("binding wallet host fns")?;
-    Ok(())
 }
 
-fn build_sign<'js>(ctx: &Ctx<'js>, session: ReplSession) -> Result<Function<'js>> {
+fn address(ctx: Ctx<'_>) -> rquickjs::Result<Promise<'_>> {
+    let session = super::session(&ctx)?;
+    super::promise(
+        &ctx,
+        async move { Ok(session.ensure_wallet().await?.wallet.bech32_address.clone()) },
+        |ctx, address| super::to_js(ctx, &address),
+    )
+}
+
+fn balance(ctx: Ctx<'_>) -> rquickjs::Result<Promise<'_>> {
+    let session = super::session(&ctx)?;
+    super::promise(
+        &ctx,
+        async move {
+            let wallet = session.ensure_wallet().await?;
+            let synced = session.ensure_synced().await?;
+            Ok((wallet, synced))
+        },
+        |ctx, (wallet, synced)| {
+            let native = TokenType::new("native");
+            let night = synced.unshielded.balance_for(&native);
+            let dust = moonproof_wallet::dust_wallet_balance(&synced.dust, synced.chain_tip_ts());
+            let shielded = moonproof_wallet::shielded::wallet_balance(
+                &synced.shielded,
+                &wallet.wallet.zswap_secret_keys(),
+            );
+
+            let obj = Object::new(ctx.clone())?;
+            obj.set("address", wallet.wallet.bech32_address.clone())?;
+            obj.set("network", wallet.network.name.clone())?;
+            obj.set("nightAvailable", u128_to_bigint(ctx, night.available)?)?;
+            obj.set("nightPending", u128_to_bigint(ctx, night.pending)?)?;
+            obj.set("dustAvailable", u128_to_bigint(ctx, dust)?)?;
+
+            let shielded_obj = Object::new(ctx.clone())?;
+            for (token, summary) in &shielded {
+                let entry = Object::new(ctx.clone())?;
+                entry.set("available", u128_to_bigint(ctx, summary.available)?)?;
+                entry.set("pending", u128_to_bigint(ctx, summary.pending)?)?;
+                shielded_obj.set(hex::encode(token.0 .0).as_str(), entry)?;
+            }
+            obj.set("shielded", shielded_obj)?;
+            Ok(obj.into_value())
+        },
+    )
+}
+
+fn sync(ctx: Ctx<'_>) -> rquickjs::Result<Promise<'_>> {
+    let session = super::session(&ctx)?;
+    super::promise(
+        &ctx,
+        async move { session.refresh_sync().await.map(drop) },
+        |ctx, ()| Ok(Value::new_bool(ctx.clone(), true)),
+    )
+}
+
+fn sign<'js>(
+    ctx: Ctx<'js>,
+    message: String,
+    encoding: Opt<String>,
+) -> rquickjs::Result<Promise<'js>> {
     use moonproof_wallet::signing::{sign_data, signing_key_from_seed};
-    Ok(Function::new(
-        ctx.clone(),
-        move |ctx: Ctx<'js>,
-              message: String,
-              encoding: Opt<String>|
-              -> rquickjs::Result<Object<'js>> {
-            let payload = match decode_payload(&message, encoding.0.as_deref()) {
-                Ok(p) => p,
-                Err(e) => return Err(throw(&ctx, e)),
-            };
-            let _ = session.ensure_wallet().map_err(|e| throw(&ctx, e))?;
-            let signed_result = session.with_seed_bytes(|seed| {
+
+    let payload = decode_payload(&ctx, &message, encoding.0.as_deref())?;
+    let session = super::session(&ctx)?;
+    super::promise(
+        &ctx,
+        async move {
+            session.ensure_wallet().await?;
+            session.with_seed_bytes(|seed| {
                 let sk = signing_key_from_seed(seed, 0, 0)
                     .map_err(|e| anyhow!("derive signing key: {e}"))?;
                 sign_data(&sk, &payload).map_err(|e| anyhow!("sign_data: {e}"))
-            });
-            let signed = match signed_result.and_then(|r| r) {
-                Ok(s) => s,
-                Err(e) => return Err(throw(&ctx, e)),
-            };
+            })?
+        },
+        |ctx, signed| {
             let obj = Object::new(ctx.clone())?;
             obj.set("dataHex", signed.data_hex)?;
             obj.set("signatureHex", signed.signature_hex)?;
             obj.set("verifyingKeyHex", signed.verifying_key_hex)?;
-            Ok(obj)
+            obj.set("scheme", signed.scheme)?;
+            Ok(obj.into_value())
         },
-    )?)
+    )
 }
 
-fn build_verify<'js>(ctx: &Ctx<'js>) -> Result<Function<'js>> {
+fn verify<'js>(
+    ctx: Ctx<'js>,
+    message: String,
+    signature_hex: String,
+    verifying_key_hex: String,
+    encoding: Opt<String>,
+    scheme: Opt<String>,
+) -> rquickjs::Result<bool> {
     use moonproof_wallet::signing::verify_data;
-    Ok(Function::new(
-        ctx.clone(),
-        move |ctx: Ctx<'js>,
-              message: String,
-              signature_hex: String,
-              verifying_key_hex: String,
-              encoding: Opt<String>|
-              -> rquickjs::Result<bool> {
-            let payload = match decode_payload(&message, encoding.0.as_deref()) {
-                Ok(p) => p,
-                Err(e) => return Err(throw(&ctx, e)),
-            };
-            verify_data(&verifying_key_hex, &payload, &signature_hex)
-                .map_err(|e| throw(&ctx, anyhow!("verify_data: {e}")))
-        },
-    )?)
+
+    let payload = decode_payload(&ctx, &message, encoding.0.as_deref())?;
+    verify_data(
+        &verifying_key_hex,
+        &payload,
+        &signature_hex,
+        scheme.0.as_deref(),
+    )
+    .map_err(|e| throw(&ctx, anyhow!("verify_data: {e}")))
 }
 
-fn decode_payload(message: &str, encoding: Option<&str>) -> Result<Vec<u8>> {
+/// The bytes a `sign` / `verify` message stands for. A `file` message
+/// is a path, read under the realm's `read` grant.
+fn decode_payload(
+    ctx: &Ctx<'_>,
+    message: &str,
+    encoding: Option<&str>,
+) -> rquickjs::Result<Vec<u8>> {
     use moonproof_wallet::signing::DataEncoding;
-    match encoding.unwrap_or("text") {
+    let decoded = match encoding.unwrap_or("text") {
         "text" | "Text" | "utf8" => Ok(message.as_bytes().to_vec()),
         "hex" | "Hex" => DataEncoding::Hex
             .decode(message)
@@ -163,25 +154,27 @@ fn decode_payload(message: &str, encoding: Option<&str>) -> Result<Vec<u8>> {
         "base64" | "Base64" => DataEncoding::Base64
             .decode(message)
             .map_err(|e| anyhow!("base64 decode: {e}")),
-        "file" | "File" => std::fs::read(message)
-            .with_context(|| format!("read message file {message}")),
+        "file" | "File" => {
+            ferrijs::std::permissions::check_read(ctx, std::path::Path::new(message))?;
+            std::fs::read(message).with_context(|| format!("read message file {message}"))
+        }
         other => Err(anyhow!("unknown encoding `{other}` (expected text/hex/base64/file)")),
-    }
+    };
+    decoded.map_err(|e| throw(ctx, e))
 }
 
-fn build_history<'js>(ctx: &Ctx<'js>, session: ReplSession) -> Result<Function<'js>> {
+fn history(ctx: Ctx<'_>) -> rquickjs::Result<Promise<'_>> {
     use moonproof_contracts::providers::{DiskTransactionHistoryConfig, DiskTransactionHistoryStorage};
     use moonproof_session::wallet::private_state as wallet_private_state;
     use moonproof_wallet::tx_history::TransactionHistoryStorage;
 
-    Ok(Function::new(
-        ctx.clone(),
-        move |ctx: Ctx<'js>| -> rquickjs::Result<rquickjs::Array<'js>> {
-            let s = session.ensure_wallet().map_err(|e| throw(&ctx, e))?;
-            let cfg = match moonproof_config::resolver::resolve() {
-                Ok(c) => c,
-                Err(e) => return Err(throw(&ctx, anyhow!("loading config: {e}"))),
-            };
+    let session = super::session(&ctx)?;
+    super::promise(
+        &ctx,
+        async move {
+            let s = session.ensure_wallet().await?;
+            let cfg = moonproof_config::resolver::resolve()
+                .map_err(|e| anyhow!("loading config: {e}"))?;
             let project_root = cfg
                 .project_path
                 .as_ref()
@@ -197,22 +190,17 @@ fn build_history<'js>(ctx: &Ctx<'js>, session: ReplSession) -> Result<Function<'
                 private_state_cfg.as_ref(),
                 &account_id,
             );
-            let password = match wallet_private_state::session_password(&s) {
-                Ok(p) => p,
-                Err(e) => return Err(throw(&ctx, anyhow!("derive session password: {e}"))),
-            };
-            let store = match DiskTransactionHistoryStorage::open(DiskTransactionHistoryConfig {
-                db_path: db_path.clone(),
+            let password = wallet_private_state::session_password(&s)
+                .map_err(|e| anyhow!("derive session password: {e}"))?;
+            let store = DiskTransactionHistoryStorage::open(DiskTransactionHistoryConfig {
+                db_path,
                 account_id,
                 password,
-            }) {
-                Ok(s) => s,
-                Err(e) => return Err(throw(&ctx, anyhow!("open tx-history store: {e}"))),
-            };
-            let entries = match session.runtime().block_on(store.get_all()) {
-                Ok(v) => v,
-                Err(e) => return Err(throw(&ctx, anyhow!("get_all: {e}"))),
-            };
+            })
+            .map_err(|e| anyhow!("open tx-history store: {e}"))?;
+            store.get_all().await.map_err(|e| anyhow!("get_all: {e}"))
+        },
+        |ctx, entries| {
             let arr = rquickjs::Array::new(ctx.clone())?;
             for (i, entry) in entries.into_iter().enumerate() {
                 let obj = Object::new(ctx.clone())?;
@@ -222,96 +210,77 @@ fn build_history<'js>(ctx: &Ctx<'js>, session: ReplSession) -> Result<Function<'
                     obj.set("timestampMs", ts)?;
                 }
                 if let Some(fees) = entry.fees {
-                    obj.set("fees", u128_to_bigint(&ctx, fees)?)?;
+                    obj.set("fees", u128_to_bigint(ctx, fees)?)?;
                 }
                 arr.set(i, obj)?;
             }
-            Ok(arr)
+            Ok(arr.into_value())
         },
-    )?)
+    )
 }
 
-fn build_coins<'js>(ctx: &Ctx<'js>, session: ReplSession) -> Result<Function<'js>> {
-    Ok(Function::new(
-        ctx.clone(),
-        move |ctx: Ctx<'js>| -> rquickjs::Result<rquickjs::Array<'js>> {
-            let synced = session.ensure_synced().map_err(|e| throw(&ctx, e))?;
+fn coins(ctx: Ctx<'_>) -> rquickjs::Result<Promise<'_>> {
+    let session = super::session(&ctx)?;
+    super::promise(
+        &ctx,
+        async move { session.ensure_synced().await },
+        |ctx, synced| {
             let arr = rquickjs::Array::new(ctx.clone())?;
-            let mut idx = 0;
-            for (_nullifier, qcoin) in synced.shielded.local().coins.iter() {
+            for (idx, (_nullifier, qcoin)) in synced.shielded.local().coins.iter().enumerate() {
                 let entry = Object::new(ctx.clone())?;
                 entry.set("color", hex::encode(qcoin.type_.0 .0))?;
-                entry.set("value", u128_to_bigint(&ctx, qcoin.value)?)?;
+                entry.set("value", u128_to_bigint(ctx, qcoin.value)?)?;
                 entry.set("nonce", hex::encode(qcoin.nonce.0 .0))?;
                 entry.set("mtIndex", qcoin.mt_index)?;
                 arr.set(idx, entry)?;
-                idx += 1;
             }
-            Ok(arr)
+            Ok(arr.into_value())
         },
-    )?)
+    )
 }
 
-fn build_transfer<'js>(ctx: &Ctx<'js>, session: ReplSession) -> Result<Function<'js>> {
-    Ok(Function::new(
-        ctx.clone(),
-        move |ctx: Ctx<'js>,
-              addr: String,
-              amount: rquickjs::Value<'js>,
-              token: Opt<String>|
-              -> rquickjs::Result<Object<'js>> {
-            let amount_u128 = match value_to_u128(&amount) {
-                Ok(v) => v,
-                Err(e) => return Err(throw(&ctx, e)),
-            };
-            let token_label = token.0.unwrap_or_else(|| "NIGHT".to_owned());
-            let event =
-                match submit_transfer(&session, &addr, amount_u128, &token_label) {
-                    Ok(e) => e,
-                    Err(e) => return Err(throw(&ctx, e)),
-                };
-            submission_to_js(ctx, &event)
-        },
-    )?)
+fn transfer<'js>(
+    ctx: Ctx<'js>,
+    addr: String,
+    amount: Value<'js>,
+    token: Opt<String>,
+) -> rquickjs::Result<Promise<'js>> {
+    let amount = value_to_u128(&amount).map_err(|e| throw(&ctx, e))?;
+    let token_label = token.0.unwrap_or_else(|| "NIGHT".to_owned());
+    let session = super::session(&ctx)?;
+    super::promise(
+        &ctx,
+        async move { submit_transfer(&session, &addr, amount, &token_label).await },
+        submission_to_js,
+    )
 }
 
-fn build_faucet<'js>(ctx: &Ctx<'js>, session: ReplSession) -> Result<Function<'js>> {
-    Ok(Function::new(
-        ctx.clone(),
-        move |ctx: Ctx<'js>, amount: Opt<rquickjs::Value<'js>>| -> rquickjs::Result<Object<'js>> {
-            let amount_u128 = match amount.0 {
-                Some(v) => match value_to_u128(&v) {
-                    Ok(n) => n,
-                    Err(e) => return Err(throw(&ctx, e)),
-                },
-                None => DEFAULT_FAUCET_AMOUNT,
-            };
-            let event = match submit_faucet(&session, amount_u128) {
-                Ok(e) => e,
-                Err(e) => return Err(throw(&ctx, e)),
-            };
-            submission_to_js(ctx, &event)
-        },
-    )?)
+fn faucet<'js>(ctx: Ctx<'js>, amount: Opt<Value<'js>>) -> rquickjs::Result<Promise<'js>> {
+    let amount = match amount.0 {
+        Some(v) => value_to_u128(&v).map_err(|e| throw(&ctx, e))?,
+        None => DEFAULT_FAUCET_AMOUNT,
+    };
+    let session = super::session(&ctx)?;
+    super::promise(
+        &ctx,
+        async move { submit_faucet(&session, amount).await },
+        submission_to_js,
+    )
 }
 
-fn build_register_dust<'js>(ctx: &Ctx<'js>, session: ReplSession) -> Result<Function<'js>> {
-    Ok(Function::new(
-        ctx.clone(),
-        move |ctx: Ctx<'js>| -> rquickjs::Result<Object<'js>> {
-            let event = match submit_register_dust(&session) {
-                Ok(e) => e,
-                Err(e) => return Err(throw(&ctx, e)),
-            };
-            submission_to_js(ctx, &event)
-        },
-    )?)
+fn register_dust(ctx: Ctx<'_>) -> rquickjs::Result<Promise<'_>> {
+    let session = super::session(&ctx)?;
+    super::promise(
+        &ctx,
+        async move { submit_register_dust(&session).await },
+        submission_to_js,
+    )
 }
 
 const DEFAULT_FAUCET_AMOUNT: u128 = 50_000 * 1_000_000;
 
 fn value_to_u128(v: &rquickjs::Value<'_>) -> Result<u128> {
-    use rquickjs::{Coerced, FromJs};
+    use ferrijs::rquickjs::{Coerced, FromJs};
     // `Coerced<String>` invokes JS `String(value)` conversion, which
     // handles bigint / number / string uniformly. The decimal output
     // strips the trailing `n` bigint literal suffix when present.
@@ -324,7 +293,7 @@ fn value_to_u128(v: &rquickjs::Value<'_>) -> Result<u128> {
         .with_context(|| format!("amount `{raw}` is not a valid u128"))
 }
 
-fn submit_transfer(
+async fn submit_transfer(
     session: &ReplSession,
     addr: &str,
     amount: u128,
@@ -336,8 +305,8 @@ fn submit_transfer(
         TransferSigningKeys,
     };
 
-    let s = session.ensure_wallet()?;
-    let synced = session.refresh_sync()?;
+    let s = session.ensure_wallet().await?;
+    let synced = session.refresh_sync().await?;
     let zswap_keys = s.wallet.zswap_secret_keys();
     let dust_sk = s.wallet.dust_secret_key();
     let keys = TransferSigningKeys {
@@ -363,13 +332,11 @@ fn submit_transfer(
         .map_err(|e| anyhow!("build_facade_transfer_recipe: {e}"))?;
 
     let stage = moonproof_node_client::SubmissionStage::InBlock;
-    let event = session
-        .runtime()
-        .block_on(chain::submit_signed_recipe(&s, recipe, stage))?;
+    let event = chain::submit_signed_recipe(&s, recipe, stage).await?;
     Ok(event)
 }
 
-fn submit_faucet(
+async fn submit_faucet(
     session: &ReplSession,
     amount: u128,
 ) -> Result<moonproof_node_client::SubmissionEvent> {
@@ -379,23 +346,19 @@ fn submit_faucet(
         TransferSigningKeys, UnshieldedTokenTransfer, GENESIS_MINT_WALLET_SEED_HEX,
     };
 
-    let s = session.ensure_wallet()?;
+    let s = session.ensure_wallet().await?;
     let recipient = s.wallet.owner_bytes();
 
     let sender_seed = hex::decode(GENESIS_MINT_WALLET_SEED_HEX)
         .context("decoding GENESIS_MINT_WALLET_SEED_HEX")?;
     let sender_wallet = chain::derive_wallet(&sender_seed, &s.network)?;
-    let sender_node = session
-        .runtime()
-        .block_on(chain::connect_node(&s.network))?;
+    let sender_node = chain::connect_node(&s.network).await?;
     let sender_session = chain::WalletSession {
         network: s.network.clone(),
         wallet: sender_wallet,
         node: sender_node,
     };
-    let synced = session
-        .runtime()
-        .block_on(chain::sync_wallet(&sender_session))?;
+    let synced = chain::sync_wallet(&sender_session).await?;
 
     let zswap_keys = sender_session.wallet.zswap_secret_keys();
     let dust_sk = sender_session.wallet.dust_secret_key();
@@ -427,21 +390,19 @@ fn submit_faucet(
         .map_err(|e| anyhow!("build_facade_transfer_recipe: {e}"))?;
 
     let stage = moonproof_node_client::SubmissionStage::InBlock;
-    let event = session
-        .runtime()
-        .block_on(chain::submit_signed_recipe(&sender_session, recipe, stage))?;
+    let event = chain::submit_signed_recipe(&sender_session, recipe, stage).await?;
     Ok(event)
 }
 
-fn submit_register_dust(
+async fn submit_register_dust(
     session: &ReplSession,
 ) -> Result<moonproof_node_client::SubmissionEvent> {
     use moonproof_ledger::ledger::dust::DustPublicKey;
     use moonproof_session::wallet::chain;
     use moonproof_wallet::{build_registration_recipe, RegistrationParams};
 
-    let s = session.ensure_wallet()?;
-    let synced = session.refresh_sync()?;
+    let s = session.ensure_wallet().await?;
+    let synced = session.refresh_sync().await?;
 
     let candidates: Vec<_> = synced
         .unshielded
@@ -477,60 +438,61 @@ fn submit_register_dust(
     )
     .map_err(|e| anyhow!("build_registration_recipe: {e}"))?;
 
-    let event = session
-        .runtime()
-        .block_on(chain::submit_signed_recipe(
-            &s,
-            signed.recipe,
-            moonproof_node_client::SubmissionStage::InBlock,
-        ))?;
+    let event = chain::submit_signed_recipe(
+        &s,
+        signed.recipe,
+        moonproof_node_client::SubmissionStage::InBlock,
+    )
+    .await?;
     Ok(event)
 }
 
+#[derive(serde::Serialize)]
+#[serde(tag = "stage", rename_all_fields = "camelCase")]
+enum SubmissionView {
+    #[serde(rename = "submitted")]
+    Submitted { tx_hash: String },
+    #[serde(rename = "in-block")]
+    InBlock {
+        tx_hash: String,
+        block_hash: String,
+        block_height: u64,
+    },
+    #[serde(rename = "finalized")]
+    Finalized {
+        tx_hash: String,
+        block_hash: String,
+        block_height: u64,
+    },
+}
+
 fn submission_to_js<'js>(
-    ctx: Ctx<'js>,
-    event: &moonproof_node_client::SubmissionEvent,
-) -> rquickjs::Result<Object<'js>> {
+    ctx: &Ctx<'js>,
+    event: moonproof_node_client::SubmissionEvent,
+) -> rquickjs::Result<Value<'js>> {
     use moonproof_node_client::SubmissionEvent;
-    let obj = Object::new(ctx.clone())?;
-    match event {
-        SubmissionEvent::Submitted { tx_hash, .. } => {
-            obj.set("stage", "submitted")?;
-            obj.set("txHash", tx_hash.clone())?;
-        }
+    let view = match event {
+        SubmissionEvent::Submitted { tx_hash, .. } => SubmissionView::Submitted { tx_hash },
         SubmissionEvent::InBlock {
             tx_hash,
             block_hash,
             block_height,
             ..
-        } => {
-            obj.set("stage", "in-block")?;
-            obj.set("txHash", tx_hash.clone())?;
-            obj.set("blockHash", block_hash.clone())?;
-            obj.set("blockHeight", *block_height)?;
-        }
+        } => SubmissionView::InBlock {
+            tx_hash,
+            block_hash,
+            block_height,
+        },
         SubmissionEvent::Finalized {
             tx_hash,
             block_hash,
             block_height,
             ..
-        } => {
-            obj.set("stage", "finalized")?;
-            obj.set("txHash", tx_hash.clone())?;
-            obj.set("blockHash", block_hash.clone())?;
-            obj.set("blockHeight", *block_height)?;
-        }
-    }
-    Ok(obj)
-}
-
-/// `u128 → bigint`. Native wallet amounts (NIGHT, DUST, shielded
-/// coin values) routinely exceed `Number.MAX_SAFE_INTEGER`, so the
-/// REPL surfaces them as `bigint` to keep arithmetic precise.
-/// rquickjs's `BigInt::from_*` only takes 64-bit ints, so we route
-/// through the JS `BigInt(decimalString)` constructor for the full
-/// 128-bit range.
-fn u128_to_bigint<'js>(ctx: &Ctx<'js>, n: u128) -> rquickjs::Result<BigInt<'js>> {
-    let ctor: Function<'js> = ctx.globals().get("BigInt")?;
-    ctor.call((n.to_string(),))
+        } => SubmissionView::Finalized {
+            tx_hash,
+            block_hash,
+            block_height,
+        },
+    };
+    super::to_js(ctx, &view)
 }

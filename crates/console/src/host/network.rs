@@ -1,22 +1,20 @@
-//! `network.*` host functions: current network identity.
+//! `network.*` host functions: the Midnight network preset the
+//! session talks to (indexer, node, proof server), and switching it.
 //!
-//! Same `'js`-binding shape as [`crate::host::wallet`] — closure
-//! input `Ctx<'js>` and return `Object<'js>` thread the surrounding
-//! fn's named lifetime so rquickjs's `IntoJsFunc<'js, _>` resolves.
+//! Closure input `Ctx<'js>` and return `Object<'js>` thread the
+//! surrounding fn's named lifetime so rquickjs's `IntoJsFunc<'js, _>`
+//! resolves.
 
-use anyhow::{Context as _, Result};
-use rquickjs::{Ctx, Function, Object};
-
-use crate::session::ReplSession;
+use ferrijs::rquickjs::{self, Ctx, Function, Object};
 
 use super::{install_namespace, throw};
 
-pub fn install<'js>(ctx: &Ctx<'js>, session: ReplSession) -> Result<()> {
+pub fn install<'js>(ctx: &Ctx<'js>) -> rquickjs::Result<()> {
     let current = {
-        let session = session.clone();
         Function::new(
             ctx.clone(),
             move |ctx: Ctx<'js>| -> rquickjs::Result<Object<'js>> {
+                let session = super::session(&ctx)?;
                 let net = session.ensure_network().map_err(|e| throw(&ctx, e))?;
                 let obj = Object::new(ctx.clone())?;
                 obj.set("name", net.name.clone())?;
@@ -63,10 +61,10 @@ pub fn install<'js>(ctx: &Ctx<'js>, session: ReplSession) -> Result<()> {
     };
 
     let use_net = {
-        let session = session.clone();
         Function::new(
             ctx.clone(),
             move |ctx: Ctx<'js>, name: String| -> rquickjs::Result<Object<'js>> {
+                let session = super::session(&ctx)?;
                 let net = session.use_network(&name).map_err(|e| throw(&ctx, e))?;
                 let obj = Object::new(ctx.clone())?;
                 obj.set("name", net.name.clone())?;
@@ -83,6 +81,4 @@ pub fn install<'js>(ctx: &Ctx<'js>, session: ReplSession) -> Result<()> {
         "network",
         &[("current", current), ("list", list), ("use", use_net)],
     )
-    .context("binding network host fns")?;
-    Ok(())
 }

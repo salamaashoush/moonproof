@@ -83,11 +83,8 @@ globalThis.time = {
   now() {
     return Date.now();
   },
-  // Async sleep — backed by `tokio::time::sleep` in `__sleepMs`. The
-  // returned Promise resolves on the same QuickJS context the eval
-  // started on; safe to `await` from top-level REPL input or scripts.
   sleep(ms) {
-    return __sleepMs(ms);
+    return new Promise((resolve) => setTimeout(resolve, ms));
   },
 };
 
@@ -107,7 +104,7 @@ globalThis.until = async function (predicate, opts = {}) {
     if (Date.now() >= deadline) {
       throw new Error(`until() timed out after ${timeout}ms`);
     }
-    await __sleepMs(interval);
+    await time.sleep(interval);
   }
 };
 
@@ -132,82 +129,38 @@ globalThis.assertEq = function (a, b, msg) {
   }
 };
 
-// `bytes` namespace — wraps the host-side __bytes module plus pure-JS
-// utf8 helpers. Hex stays on its own top-level global (`hex.encode`,
-// `hex.decode`) for backward compat.
-globalThis.bytes = {
-  utf8Encode(str) {
-    const out = [];
-    for (let i = 0; i < str.length; i++) {
-      let cp = str.charCodeAt(i);
-      if (cp >= 0xd800 && cp <= 0xdbff && i + 1 < str.length) {
-        const next = str.charCodeAt(i + 1);
-        if (next >= 0xdc00 && next <= 0xdfff) {
-          cp = 0x10000 + ((cp - 0xd800) << 10) + (next - 0xdc00);
-          i++;
-        }
-      }
-      if (cp < 0x80) {
-        out.push(cp);
-      } else if (cp < 0x800) {
-        out.push(0xc0 | (cp >> 6), 0x80 | (cp & 0x3f));
-      } else if (cp < 0x10000) {
-        out.push(0xe0 | (cp >> 12), 0x80 | ((cp >> 6) & 0x3f), 0x80 | (cp & 0x3f));
-      } else {
-        out.push(
-          0xf0 | (cp >> 18),
-          0x80 | ((cp >> 12) & 0x3f),
-          0x80 | ((cp >> 6) & 0x3f),
-          0x80 | (cp & 0x3f),
-        );
-      }
-    }
-    return new Uint8Array(out);
-  },
-  utf8Decode(bytes) {
-    const arr = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
-    let out = "";
-    let i = 0;
-    while (i < arr.length) {
-      const b = arr[i++];
-      let cp;
-      if (b < 0x80) {
-        cp = b;
-      } else if (b < 0xc0) {
-        throw new Error(`invalid utf8 leading byte 0x${b.toString(16)} at ${i - 1}`);
-      } else if (b < 0xe0) {
-        cp = ((b & 0x1f) << 6) | (arr[i++] & 0x3f);
-      } else if (b < 0xf0) {
-        cp = ((b & 0x0f) << 12) | ((arr[i++] & 0x3f) << 6) | (arr[i++] & 0x3f);
-      } else {
-        cp =
-          ((b & 0x07) << 18) |
-          ((arr[i++] & 0x3f) << 12) |
-          ((arr[i++] & 0x3f) << 6) |
-          (arr[i++] & 0x3f);
-      }
-      if (cp >= 0x10000) {
-        cp -= 0x10000;
-        out += String.fromCharCode(0xd800 + (cp >> 10), 0xdc00 + (cp & 0x3ff));
-      } else {
-        out += String.fromCharCode(cp);
-      }
-    }
-    return out;
-  },
-  sha256(input) {
-    return __bytes.sha256(input);
-  },
-  blake2b(input, outBytes) {
-    return __bytes.blake2b(input, outBytes);
-  },
-  base64Encode(input) {
-    return __bytes.base64Encode(input);
-  },
-  base64Decode(s) {
-    return __bytes.base64Decode(s);
-  },
-};
+// `bytes` namespace over the standard library: UTF-8 through
+// TextEncoder / TextDecoder, SHA-256 through `node:crypto`, base64
+// through Buffer. BLAKE2b at an arbitrary digest length is native
+// (`__blake2b`). Hex stays on its own top-level global (`hex.encode`,
+// `hex.decode`) for backward compat. Every byte result is a plain
+// Uint8Array, as it was before these moved onto the standard library.
+{
+  const { createHash } = require("node:crypto");
+  const utf8 = new TextEncoder();
+  const strictUtf8 = new TextDecoder("utf-8", { fatal: true });
+  const plain = (buf) => new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
+  globalThis.bytes = {
+    utf8Encode(str) {
+      return utf8.encode(str);
+    },
+    utf8Decode(bytes) {
+      return strictUtf8.decode(bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes));
+    },
+    sha256(input) {
+      return plain(createHash("sha256").update(input).digest());
+    },
+    blake2b(input, outBytes) {
+      return __blake2b(input, outBytes);
+    },
+    base64Encode(input) {
+      return Buffer.from(input).toString("base64");
+    },
+    base64Decode(s) {
+      return plain(Buffer.from(s, "base64"));
+    },
+  };
+}
 
 // Attach `tx.wait(hash, opts?)` to the bound `tx` function so scripts
 // can poll the indexer until a hash shows up. Defers to the
@@ -287,10 +240,7 @@ globalThis.__wrapDeployed = function (meta) {
       get(_t, field) {
         if (typeof field === "symbol") return undefined;
         if (ledgerSet.has(field)) {
-          // Host fn returns the field as a JSON string so amounts /
-          // bytes / nested storage shapes survive the boundary
-          // intact. Lift back into a real JS value here.
-          return () => JSON.parse(__readLedger(meta.id, field));
+          return () => __readLedger(meta.id, field);
         }
         return undefined;
       },

@@ -19,11 +19,13 @@
 //!
 //! The legacy module name (`json_bridge`) is preserved to avoid
 //! churn on the host-fn import sites; the bridge itself no longer
-//! uses serde_json.
+//! uses serde_json. ferrijs-serde cannot carry this mapping: it has no
+//! byte-string form (`Bytes` must land as a `Uint8Array`) and lowers
+//! 64-bit integers to `f64`, where `Int` needs `bigint` past 2^53.
 
 use anyhow::{anyhow, Context as _, Result};
+use ferrijs::rquickjs::{self, Array, Ctx, Function, Object, TypedArray};
 use moonproof_runtime_ir::RuntimeValue;
-use rquickjs::{Array, Ctx, Function, Object, TypedArray};
 
 const SAFE_INT_LIMIT: i128 = 1i128 << 53;
 
@@ -108,11 +110,10 @@ pub(crate) fn js_to_runtime<'js>(
         return Ok(RuntimeValue::String(s));
     }
     // Try Uint8Array first (specialised typed array view).
-    if let Ok(arr) = TypedArray::<u8>::from_value(value.clone()) {
-        let bytes = arr.as_bytes().ok_or_else(|| {
-            anyhow!("Uint8Array backing buffer was detached / unreachable")
-        })?;
-        return Ok(RuntimeValue::Bytes(bytes.to_vec()));
+    if TypedArray::<u8>::from_value(value.clone()).is_ok() {
+        let bytes = ferrijs::value::buffer_source_bytes(ctx, &value)
+            .map_err(|e| anyhow!("reading Uint8Array: {e}"))?;
+        return Ok(RuntimeValue::Bytes(bytes));
     }
     if let Some(obj) = value.as_object() {
         // Distinguish array-shaped objects from plain objects via the
