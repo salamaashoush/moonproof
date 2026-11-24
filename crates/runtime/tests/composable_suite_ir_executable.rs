@@ -196,7 +196,7 @@ async fn ir_composable_inner_set_advances_state_with_matching_authority() {
     use moonproof_ledger::onchain_runtime::cost_model::INITIAL_COST_MODEL;
     use moonproof_ledger::onchain_runtime::ops::Op;
     use moonproof_ledger::onchain_runtime::result_mode::ResultModeGather;
-    use moonproof_ledger::onchain_runtime::state::StateValue;
+    use moonproof_ledger::onchain_runtime::state::{AlignedValueChecked, StateValue};
     use moonproof_ledger::storage::arena::Sp;
     use moonproof_ledger::storage::db::InMemoryDB;
     use moonproof_ledger::transient_crypto::fab::ValueReprAlignedValue;
@@ -224,12 +224,13 @@ async fn ir_composable_inner_set_advances_state_with_matching_authority() {
     let patch_ops: Vec<Op<ResultModeGather, InMemoryDB>> = vec![
         Op::Push {
             storage: false,
-            value: StateValue::Cell(Sp::new(AlignedValue::from(0u8))),
+            value: StateValue::Cell(Sp::new(AlignedValueChecked::from(0u8))),
         },
         Op::Push {
             storage: true,
             value: StateValue::Cell(Sp::new(
-                AlignedValue::from(expected_authority),
+                AlignedValueChecked::try_from(AlignedValue::from(expected_authority))
+                    .expect("bytes atoms are always canonical"),
             )),
         },
         Op::Ins {

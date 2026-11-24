@@ -11,26 +11,25 @@
 //! use moonproof_ledger::{ledger, zswap, base_crypto};
 //! ```
 //!
-//! `ledger8` is the default because it is the only generation any live
-//! network runs. Build the other side with
-//! `--no-default-features --features ledger9`; with both enabled ledger
-//! 9 wins, so `--all-features` stays coherent.
+//! `ledger9` is the default because every live network has run it since
+//! the November 2026 hard fork. `ledger8` is the explicit opt-in for the
+//! pre-fork generation, and it wins when both are enabled: cargo unifies
+//! features, so a default can never be switched off from below, and
+//! `--all-features` stays coherent.
 //!
 //! Where the two generations diverge in *behaviour* rather than in
 //! types, branch on [`ERA`] rather than on a `cfg`, so the divergence
 //! stays visible to both compilations.
 
 #[cfg(not(any(feature = "ledger8", feature = "ledger9")))]
-compile_error!(
-    "moonproof-ledger needs one of `ledger8` / `ledger9`; the workspace default is `ledger8`"
-);
+compile_error!("moonproof-ledger needs one of `ledger8` / `ledger9`; the default is `ledger9`");
 
 /// Which ledger generation this build targets.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum LedgerEra {
-    /// Ledger 8 — mainnet, preview and preprod.
+    /// Ledger 8 — pre-fork history on mainnet and preprod.
     V8,
-    /// Ledger 9 — release candidate, no live network yet.
+    /// Ledger 9 — every live network since the November 2026 hard fork.
     V9,
 }
 
@@ -52,11 +51,12 @@ impl std::fmt::Display for LedgerEra {
     }
 }
 
-#[cfg(feature = "ledger9")]
+#[cfg(not(feature = "ledger8"))]
 mod selected {
     pub use midnight_coin_structure_9 as coin_structure;
     pub use midnight_ledger_9 as ledger;
     pub use midnight_onchain_runtime_9 as onchain_runtime;
+    pub use midnight_storage_9 as storage;
     pub use midnight_transient_crypto_9 as transient_crypto;
     pub use midnight_zswap_9 as zswap;
 
@@ -67,30 +67,52 @@ mod selected {
     pub const ERA: super::LedgerEra = super::LedgerEra::V9;
 }
 
-#[cfg(all(feature = "ledger8", not(feature = "ledger9")))]
+#[cfg(feature = "ledger8")]
 mod selected {
     pub use midnight_coin_structure_8 as coin_structure;
     pub use midnight_ledger_8 as ledger;
     pub use midnight_onchain_runtime_8 as onchain_runtime;
+    pub use midnight_storage_8 as storage;
     pub use midnight_transient_crypto_8 as transient_crypto;
     pub use midnight_zswap_8 as zswap;
 
     pub const ERA: super::LedgerEra = super::LedgerEra::V8;
 }
 
-pub use selected::{coin_structure, ledger, onchain_runtime, transient_crypto, zswap, ERA};
+pub use selected::{
+    coin_structure, ledger, onchain_runtime, storage, transient_crypto, zswap, ERA,
+};
 
-#[cfg(feature = "ledger9")]
+#[cfg(not(feature = "ledger8"))]
 pub use selected::zkir_v3;
+
+/// The most operations one contract may hold, or `None` where the
+/// generation sets no cap. Ledger 9 refuses a deploy over it
+/// (`TooManyOperations`, node error 146) and a maintenance update that
+/// grows a contract past it (node error 252).
+#[cfg(not(feature = "ledger8"))]
+pub const MAX_CONTRACT_OPERATIONS: Option<u64> =
+    Some(selected::ledger::structure::MAX_CONTRACT_OPERATIONS);
+
+/// See the ledger-9 definition.
+#[cfg(feature = "ledger8")]
+pub const MAX_CONTRACT_OPERATIONS: Option<u64> = None;
+
+/// The lowest protocol version a chain reports once it runs ledger 9:
+/// midnight-node 2.x reports its runtime version scaled, from
+/// `2_000_000`, where the 1.x line stayed below. Measured upstream
+/// (midnight-wallet's `V9NativeForkVersion`).
+pub const LEDGER_9_PROTOCOL_VERSION: u32 = 2_000_000;
+
+pub mod foreign_curve;
 
 /// Whether this build can prove ZKIR v3 circuits. False on ledger 8,
 /// which has no ZKIR v3 in its stack.
-pub const HAS_ZKIR_V3: bool = cfg!(feature = "ledger9");
+pub const HAS_ZKIR_V3: bool = cfg!(not(feature = "ledger8"));
 
 // Same version serves both generations.
 pub use midnight_base_crypto as base_crypto;
 pub use midnight_serialize as serialize;
-pub use midnight_storage as storage;
 pub use midnight_zkir as zkir;
 
 /// The in-memory storage backend every moonproof call site uses.
@@ -104,22 +126,22 @@ pub type Db = storage::db::InMemoryDB;
 /// and type — the MIP-0002 shape, modelled at the ledger layer rather
 /// than reconstructed by the caller. [`log_item_state`] projects out the
 /// state value both generations agree on.
-#[cfg(feature = "ledger9")]
+#[cfg(not(feature = "ledger8"))]
 pub type VmLogItem = onchain_runtime::ops::VersionedLogItem<Db>;
 
 /// See [`VmLogItem`].
-#[cfg(not(feature = "ledger9"))]
+#[cfg(feature = "ledger8")]
 pub type VmLogItem = onchain_runtime::state::StateValue<Db>;
 
 /// The logged state value, whichever shape the generation wraps it in.
-#[cfg(feature = "ledger9")]
+#[cfg(not(feature = "ledger8"))]
 #[must_use]
 pub fn log_item_state(item: &VmLogItem) -> &onchain_runtime::state::StateValue<Db> {
     &item.data
 }
 
 /// See [`log_item_state`].
-#[cfg(not(feature = "ledger9"))]
+#[cfg(feature = "ledger8")]
 #[must_use]
 pub fn log_item_state(item: &VmLogItem) -> &onchain_runtime::state::StateValue<Db> {
     item
@@ -137,14 +159,38 @@ pub fn log_item_state(item: &VmLogItem) -> &onchain_runtime::state::StateValue<D
 pub fn contract_operation(
     vk: Option<transient_crypto::proofs::VerifierKey>,
 ) -> onchain_runtime::state::ContractOperation {
-    #[cfg(feature = "ledger9")]
+    #[cfg(not(feature = "ledger8"))]
     {
         onchain_runtime::state::ContractOperation::new(vk, None)
     }
-    #[cfg(all(feature = "ledger8", not(feature = "ledger9")))]
+    #[cfg(feature = "ledger8")]
     {
         onchain_runtime::state::ContractOperation::new(vk)
     }
+}
+
+/// The deployed verifier key of `op`, tagged-serialized: the latest
+/// slot that holds one (ledger 9's `v3`, else its zk-stdlib-v1 `v2`),
+/// matching what the ledger's JS `ContractOperation.verifierKey`
+/// returns, so a digest of these bytes agrees with one taken in JS.
+#[must_use]
+pub fn operation_verifier_key_bytes(
+    op: &onchain_runtime::state::ContractOperation,
+) -> Option<Vec<u8>> {
+    let mut out = Vec::new();
+    #[cfg(not(feature = "ledger8"))]
+    {
+        if let Some(vk) = &op.v3 {
+            serialize::tagged_serialize(vk, &mut out).ok()?;
+        } else {
+            serialize::tagged_serialize(op.v2.as_ref()?, &mut out).ok()?;
+        }
+    }
+    #[cfg(feature = "ledger8")]
+    {
+        serialize::tagged_serialize(op.v2.as_ref()?, &mut out).ok()?;
+    }
+    Some(out)
 }
 
 /// Top up the reserve pool — the first half of seeding NIGHT at
@@ -154,11 +200,11 @@ pub fn contract_operation(
 /// 8 and a struct variant on ledger 9.
 #[must_use]
 pub fn system_distribute_reserve(amount: u128) -> ledger::structure::SystemTransaction {
-    #[cfg(feature = "ledger9")]
+    #[cfg(not(feature = "ledger8"))]
     {
         ledger::structure::SystemTransaction::DistributeReserve { amount }
     }
-    #[cfg(all(feature = "ledger8", not(feature = "ledger9")))]
+    #[cfg(feature = "ledger8")]
     {
         ledger::structure::SystemTransaction::DistributeReserve(amount)
     }
@@ -175,13 +221,32 @@ pub fn system_distribute_reserve(amount: u128) -> ledger::structure::SystemTrans
 pub fn versioned_verifier_key(
     vk: transient_crypto::proofs::VerifierKey,
 ) -> ledger::structure::ContractOperationVersionedVerifierKey {
-    #[cfg(feature = "ledger9")]
+    #[cfg(not(feature = "ledger8"))]
     {
         ledger::structure::ContractOperationVersionedVerifierKey::V4(vk)
     }
-    #[cfg(all(feature = "ledger8", not(feature = "ledger9")))]
+    #[cfg(feature = "ledger8")]
     {
         ledger::structure::ContractOperationVersionedVerifierKey::V3(vk)
+    }
+}
+
+/// The version slot [`contract_operation`] and [`versioned_verifier_key`]
+/// put a key in, which a maintenance `VerifierKeyRemove` has to name.
+///
+/// Ledger 9 stores a zk-stdlib-v2 key in the operation's `v3` field,
+/// which `V4` names; `V3` names the zk-stdlib-v1 slot, empty for any
+/// key moonproof installs, and removing from it fails with
+/// `VerifierKeyNotFound`. Ledger 8 has the one slot.
+#[must_use]
+pub fn contract_operation_version() -> ledger::structure::ContractOperationVersion {
+    #[cfg(not(feature = "ledger8"))]
+    {
+        ledger::structure::ContractOperationVersion::V4
+    }
+    #[cfg(feature = "ledger8")]
+    {
+        ledger::structure::ContractOperationVersion::V3
     }
 }
 
@@ -198,11 +263,11 @@ pub fn zswap_post_block_update(
     state: &zswap::ledger::State<Db>,
     tblock: base_crypto::time::Timestamp,
 ) -> zswap::ledger::State<Db> {
-    #[cfg(feature = "ledger9")]
+    #[cfg(not(feature = "ledger8"))]
     {
         state.post_block_update(tblock, ledger::structure::INITIAL_PARAMETERS.global_ttl)
     }
-    #[cfg(all(feature = "ledger8", not(feature = "ledger9")))]
+    #[cfg(feature = "ledger8")]
     {
         state.post_block_update(tblock)
     }
@@ -220,35 +285,35 @@ pub fn zswap_post_block_update(
 /// that survive the change; construction differs, so build keys through
 /// [`signatures::schnorr_signing_key`].
 pub mod signatures {
-    #[cfg(feature = "ledger9")]
+    #[cfg(not(feature = "ledger8"))]
     pub use super::ledger::structure::{
         Signature, SignatureVerifyingKey as VerifyingKey, SigningKey,
     };
 
-    #[cfg(all(feature = "ledger8", not(feature = "ledger9")))]
+    #[cfg(feature = "ledger8")]
     pub use super::base_crypto::signatures::{Signature, SigningKey, VerifyingKey};
 
     use rand::{CryptoRng, Rng};
 
     /// Parse a schnorr signing key from its 32 raw bytes — the scheme
     /// both generations support, and the only one ledger 8 has.
-    #[cfg(feature = "ledger9")]
+    #[cfg(not(feature = "ledger8"))]
     pub fn schnorr_signing_key(bytes: &[u8]) -> Result<SigningKey, Box<dyn std::error::Error>> {
         super::base_crypto::schnorr::SigningKey::from_bytes(bytes).map(SigningKey::Schnorr)
     }
 
-    #[cfg(all(feature = "ledger8", not(feature = "ledger9")))]
+    #[cfg(feature = "ledger8")]
     pub fn schnorr_signing_key(bytes: &[u8]) -> Result<SigningKey, Box<dyn std::error::Error>> {
         SigningKey::from_bytes(bytes)
     }
 
     /// Draw a fresh schnorr signing key.
-    #[cfg(feature = "ledger9")]
+    #[cfg(not(feature = "ledger8"))]
     pub fn sample_signing_key<R: Rng + CryptoRng>(rng: R) -> SigningKey {
         SigningKey::Schnorr(super::base_crypto::schnorr::SigningKey::sample(rng))
     }
 
-    #[cfg(all(feature = "ledger8", not(feature = "ledger9")))]
+    #[cfg(feature = "ledger8")]
     pub fn sample_signing_key<R: Rng + CryptoRng>(rng: R) -> SigningKey {
         SigningKey::sample(rng)
     }
@@ -256,11 +321,11 @@ pub mod signatures {
     /// The key type a contract's maintenance committee holds. Ledger 9
     /// gives the committee its own scheme enum; ledger 8 reuses the
     /// transaction verifying key.
-    #[cfg(feature = "ledger9")]
+    #[cfg(not(feature = "ledger8"))]
     pub type MaintenanceVerifyingKey =
         super::onchain_runtime::state::ContractMaintenanceVerifyingKey;
 
-    #[cfg(all(feature = "ledger8", not(feature = "ledger9")))]
+    #[cfg(feature = "ledger8")]
     pub type MaintenanceVerifyingKey = VerifyingKey;
 
     /// The key that names `sk` on a contract's maintenance committee.
@@ -269,7 +334,7 @@ pub mod signatures {
     /// the committee its own scheme enum, distinct from the one used
     /// for transaction signatures, so an ECDSA authority can be
     /// expressed.
-    #[cfg(feature = "ledger9")]
+    #[cfg(not(feature = "ledger8"))]
     #[must_use]
     pub fn maintenance_verifying_key(sk: &SigningKey) -> MaintenanceVerifyingKey {
         match sk {
@@ -278,10 +343,122 @@ pub mod signatures {
         }
     }
 
-    #[cfg(all(feature = "ledger8", not(feature = "ledger9")))]
+    #[cfg(feature = "ledger8")]
     #[must_use]
     pub fn maintenance_verifying_key(sk: &SigningKey) -> MaintenanceVerifyingKey {
         sk.verifying_key()
+    }
+
+    /// A signature scheme, spelled as the dapp-connector API's
+    /// `Signature.scheme` spells it.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum SignatureScheme {
+        SchnorrBip340,
+        EcdsaSecp256k1Sha256,
+    }
+
+    impl SignatureScheme {
+        #[must_use]
+        pub const fn as_str(self) -> &'static str {
+            match self {
+                Self::SchnorrBip340 => "schnorr_bip340",
+                Self::EcdsaSecp256k1Sha256 => "ecdsa_secp256k1_sha256",
+            }
+        }
+
+        #[must_use]
+        pub fn parse(name: &str) -> Option<Self> {
+            match name {
+                "schnorr_bip340" => Some(Self::SchnorrBip340),
+                "ecdsa_secp256k1_sha256" => Some(Self::EcdsaSecp256k1Sha256),
+                _ => None,
+            }
+        }
+    }
+
+    fn de_exact<T: super::serialize::Deserializable>(bytes: &[u8]) -> std::io::Result<T> {
+        let mut rest = bytes;
+        let value = T::deserialize(&mut rest, 0)?;
+        if !rest.is_empty() {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                format!("{} trailing bytes", rest.len()),
+            ));
+        }
+        Ok(value)
+    }
+
+    /// Verify a bare-encoded signature (see [`RawSignature`]) over `msg`.
+    /// Both schemes live in the base-crypto version the generations
+    /// share.
+    pub fn verify_raw(
+        scheme: SignatureScheme,
+        verifying_key: &[u8],
+        msg: &[u8],
+        signature: &[u8],
+    ) -> std::io::Result<bool> {
+        use super::base_crypto::{ecdsa, schnorr};
+        Ok(match scheme {
+            SignatureScheme::SchnorrBip340 => de_exact::<schnorr::VerifyingKey>(verifying_key)?
+                .verify(msg, &de_exact::<schnorr::Signature>(signature)?),
+            SignatureScheme::EcdsaSecp256k1Sha256 => {
+                de_exact::<ecdsa::VerifyingKey>(verifying_key)?
+                    .verify(msg, &de_exact::<ecdsa::Signature>(signature)?)
+            }
+        })
+    }
+
+    /// A signature over raw bytes with the bare scheme encodings: a
+    /// 64-byte `r || s` signature, and a 32-byte x-only (schnorr) or
+    /// 33-byte SEC1-compressed (ECDSA) verifying key. Ledger 9's
+    /// serialization of its scheme enums adds framing a verifier outside
+    /// the ledger does not expect.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct RawSignature {
+        pub scheme: SignatureScheme,
+        pub signature: Vec<u8>,
+        pub verifying_key: Vec<u8>,
+    }
+
+    fn ser(value: &impl super::serialize::Serializable) -> std::io::Result<Vec<u8>> {
+        let mut out = Vec::new();
+        value.serialize(&mut out)?;
+        Ok(out)
+    }
+
+    /// Sign `msg` with `sk`.
+    #[cfg(not(feature = "ledger8"))]
+    pub fn sign_raw<R: Rng + CryptoRng>(
+        sk: &SigningKey,
+        rng: &mut R,
+        msg: &[u8],
+    ) -> std::io::Result<RawSignature> {
+        Ok(match sk {
+            SigningKey::Schnorr(k) => RawSignature {
+                scheme: SignatureScheme::SchnorrBip340,
+                signature: ser(&k.sign(rng, msg))?,
+                verifying_key: ser(&k.verifying_key())?,
+            },
+            SigningKey::ECDSA(k) => RawSignature {
+                scheme: SignatureScheme::EcdsaSecp256k1Sha256,
+                signature: ser(&k.sign(msg))?,
+                verifying_key: ser(&k.verifying_key())?,
+            },
+        })
+    }
+
+    /// Sign `msg` with `sk`.
+    #[cfg(feature = "ledger8")]
+    pub fn sign_raw<R: Rng + CryptoRng>(
+        sk: &SigningKey,
+        rng: &mut R,
+        msg: &[u8],
+    ) -> std::io::Result<RawSignature> {
+        Ok(RawSignature {
+            scheme: SignatureScheme::SchnorrBip340,
+            signature: ser(&sk.sign(rng, msg))?,
+            verifying_key: ser(&sk.verifying_key())?,
+        })
     }
 
     /// Where `sk`'s key sits on `committee`, if at all.
@@ -304,14 +481,14 @@ pub mod signatures {
     /// method private and routes verification through the
     /// `SignatureKind` trait instead, since the key and the signature
     /// have to agree on a scheme.
-    #[cfg(feature = "ledger9")]
+    #[cfg(not(feature = "ledger8"))]
     #[must_use]
     pub fn verify(vk: &VerifyingKey, msg: &[u8], sig: &Signature) -> bool {
         use super::ledger::structure::SignatureKind;
         <Signature as SignatureKind<super::Db>>::signature_verify::<()>(msg, vk.clone(), sig)
     }
 
-    #[cfg(all(feature = "ledger8", not(feature = "ledger9")))]
+    #[cfg(feature = "ledger8")]
     #[must_use]
     pub fn verify(vk: &VerifyingKey, msg: &[u8], sig: &Signature) -> bool {
         vk.verify(msg, sig)
@@ -324,10 +501,10 @@ mod tests {
 
     #[test]
     fn era_matches_the_enabled_feature() {
-        if cfg!(feature = "ledger9") {
-            assert_eq!(ERA, LedgerEra::V9);
-        } else {
+        if cfg!(feature = "ledger8") {
             assert_eq!(ERA, LedgerEra::V8);
+        } else {
+            assert_eq!(ERA, LedgerEra::V9);
         }
     }
 

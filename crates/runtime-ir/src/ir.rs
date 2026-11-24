@@ -187,6 +187,10 @@ pub enum FieldType {
     JubjubScalar,
     Secp256k1Base,
     Secp256k1Scalar,
+    Secp256r1Base,
+    Secp256r1Scalar,
+    Curve25519Base,
+    Curve25519Scalar,
 }
 
 impl FieldType {
@@ -198,7 +202,29 @@ impl FieldType {
             FieldType::JubjubScalar => TypeDescriptor::JubjubScalar,
             FieldType::Secp256k1Base => TypeDescriptor::Secp256k1Base,
             FieldType::Secp256k1Scalar => TypeDescriptor::Secp256k1Scalar,
+            FieldType::Secp256r1Base => TypeDescriptor::Secp256r1Base,
+            FieldType::Secp256r1Scalar => TypeDescriptor::Secp256r1Scalar,
+            FieldType::Curve25519Base => TypeDescriptor::Curve25519Base,
+            FieldType::Curve25519Scalar => TypeDescriptor::Curve25519Scalar,
         }
+    }
+
+    /// The field a descriptor's values live in, the inverse of
+    /// [`FieldType::descriptor`]. `None` for anything that is not a
+    /// field.
+    #[must_use]
+    pub fn of_descriptor(descriptor: &TypeDescriptor) -> Option<FieldType> {
+        Some(match descriptor {
+            TypeDescriptor::Field => FieldType::Field,
+            TypeDescriptor::JubjubScalar => FieldType::JubjubScalar,
+            TypeDescriptor::Secp256k1Base => FieldType::Secp256k1Base,
+            TypeDescriptor::Secp256k1Scalar => FieldType::Secp256k1Scalar,
+            TypeDescriptor::Secp256r1Base => FieldType::Secp256r1Base,
+            TypeDescriptor::Secp256r1Scalar => FieldType::Secp256r1Scalar,
+            TypeDescriptor::Curve25519Base => FieldType::Curve25519Base,
+            TypeDescriptor::Curve25519Scalar => FieldType::Curve25519Scalar,
+            _ => return None,
+        })
     }
 }
 
@@ -220,11 +246,29 @@ pub enum TypeDescriptor {
     /// Scalar field of secp256k1. Same two-atom layout and rotation as
     /// [`TypeDescriptor::Secp256k1Base`], different modulus.
     Secp256k1Scalar,
+    /// Base field of secp256r1 (P-256). Same two-atom layout and
+    /// rotation as [`TypeDescriptor::Secp256k1Base`].
+    Secp256r1Base,
+    /// Scalar field of secp256r1. Same layout as
+    /// [`TypeDescriptor::Secp256k1Base`].
+    Secp256r1Scalar,
+    /// Base field of Curve25519. Same layout as
+    /// [`TypeDescriptor::Secp256k1Base`].
+    Curve25519Base,
+    /// Scalar field of Curve25519. Two atoms split at bit 204 rather
+    /// than 192 — `bytes:26` then `bytes:7` — with the same rotation.
+    Curve25519Scalar,
     /// Point on the Jubjub curve: two native field atoms, `x` then `y`.
     JubjubPoint,
     /// Point on secp256k1: `x` and `y` each as a `Secp256k1Base` pair,
     /// then a native field atom holding the identity flag.
     Secp256k1Point,
+    /// Point on secp256r1, laid out as [`TypeDescriptor::Secp256k1Point`]
+    /// over `Secp256r1Base`.
+    Secp256r1Point,
+    /// Point on Curve25519 in Edwards form: `x` then `y`, each a
+    /// `Curve25519Base` pair. No identity flag; the identity is `(0, 1)`.
+    Curve25519Point,
     /// Element type of an empty vector literal (`[]`). The compact
     /// fork emits `{"type-name": "Unknown"}` here, mirroring the
     /// TypeScript emitter's `format-type`. Never reaches the
@@ -296,6 +340,23 @@ pub enum TypeDescriptor {
     },
 }
 
+impl TypeDescriptor {
+    /// The standard library's `ContractAddress` struct. A value of a
+    /// contract type is the address of a contract implementing it, and
+    /// compactc stores and passes it as this struct (`subst-tcontract`
+    /// in print-typescript.ss).
+    #[must_use]
+    pub fn contract_address() -> Self {
+        TypeDescriptor::Struct {
+            name: "ContractAddress".to_owned(),
+            elements: vec![StructField {
+                name: "bytes".to_owned(),
+                field_type: TypeDescriptor::Bytes { length: 32 },
+            }],
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct StructField {
     pub name: String,
@@ -306,7 +367,6 @@ pub struct StructField {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ContractCircuitSig {
     pub name: String,
-    pub pure: bool,
     #[serde(rename = "argument-types")]
     pub argument_types: Vec<TypeDescriptor>,
     #[serde(rename = "result-type")]
@@ -483,6 +543,11 @@ pub struct Witness {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Native {
     pub name: String,
+    /// Which of the natives sharing `name` this is (`ecAdd` on each
+    /// curve, each instantiation of a generic), matched against
+    /// `Expression::Call::function_uniq`. Absent in older fixtures.
+    #[serde(rename = "internal-uniq", default)]
+    pub internal_uniq: Option<u64>,
     #[serde(rename = "host-symbol")]
     pub host_symbol: String,
     pub class: String,

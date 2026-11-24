@@ -38,6 +38,9 @@ pub enum IrDriverError {
 
     #[error("invalid IR shape: {0}")]
     InvalidIr(String),
+
+    #[error("cross-contract call failed: {0}")]
+    CrossContract(String),
 }
 
 pub type Result<T> = std::result::Result<T, IrDriverError>;

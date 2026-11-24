@@ -15,7 +15,7 @@ use std::sync::Arc;
 
 use moonproof_ledger::base_crypto::hash::HashOutput;
 use moonproof_ledger::coin_structure::contract::ContractAddress;
-use moonproof_ledger::onchain_runtime::context::QueryContext;
+use moonproof_ledger::base_crypto::time::Timestamp;
 use moonproof_ledger::onchain_runtime::cost_model::INITIAL_COST_MODEL;
 use moonproof_ledger::onchain_runtime::ops::Op;
 use moonproof_ledger::onchain_runtime::result_mode::ResultModeGather;
@@ -27,6 +27,10 @@ use moonproof_ledger::storage::storage::HashMap as StorageHashMap;
 use moonproof_runtime_ir::ir::{Argument, RuntimeIr};
 use moonproof_runtime_ir::RuntimeValue as Value;
 
+use rand::rngs::StdRng;
+use rand::{CryptoRng, Rng, SeedableRng};
+
+use crate::cross_contract::{CallTreeOutcome, CallTreeResult, CallTreeRun, CrossContractSession};
 use crate::error::{ContractRuntimeError, Result as RuntimeResult};
 use crate::executable::{
     CircuitCallContext, ConstructorContext, ExecuteCircuitResult, InitializeResult,
@@ -266,6 +270,17 @@ impl<W: Witnesses + 'static> IrExecutable<W> {
         // Use a dummy contract address — these run pre-deploy so there
         // is no real address yet.
         let dummy_address = ContractAddress(HashOutput([0u8; 32]));
+        // compact-runtime runs a constructor at wall-clock time: the
+        // emitted `createCircuitContext` call passes no `time`, which
+        // falls back to `Date.now()`.
+        let constructor_time = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| Timestamp::from_secs(d.as_secs()))
+            .map_err(|e| {
+                driver_to_runtime_err(IrDriverError::VmOp(format!(
+                    "system clock is before the UNIX epoch: {e}"
+                )))
+            })?;
         for invocation in &self.ir.constructor.init_ops {
             let invocation = match invocation {
                 moonproof_runtime_ir::ir::Expression::AdtOp(inv) => inv,
@@ -287,7 +302,13 @@ impl<W: Witnesses + 'static> IrExecutable<W> {
                     .map(|i| decode_op(i, &scope))
                     .collect();
             let ops = ops.map_err(driver_to_runtime_err)?;
-            let qctx = QueryContext::new(contract_state.data.clone(), dummy_address);
+            let qctx = crate::ir::interp::query_context(
+                &contract_state,
+                dummy_address,
+                constructor_time,
+                &[],
+                None,
+            );
             let result = qctx
                 .query::<ResultModeGather>(&ops, None, &INITIAL_COST_MODEL)
                 .map_err(|e| {
@@ -318,7 +339,10 @@ impl<W: Witnesses + 'static> IrExecutable<W> {
                 witnesses: self.witnesses.clone() as Arc<dyn crate::witnesses::Witnesses>,
                 coin_commitments: Vec::new(),
                 next_zswap_local_state: zswap_state,
-            emitted_events: Vec::new(),
+                emitted_events: Vec::new(),
+                tblock: constructor_time,
+                caller: None,
+                call_tree: None,
             };
             crate::ir::interp::run_statement(&mut state, body).map_err(driver_to_runtime_err)?;
             contract_state = state.contract_state;
@@ -336,23 +360,86 @@ impl<W: Witnesses + 'static> IrExecutable<W> {
     /// circuit's argument signature: a single value for 1-arg, an
     /// Array for positional, or an Object keyed by argument name for
     /// named.
+    ///
+    /// A circuit that calls another contract fails here; run it with
+    /// [`execute_call_tree`](Self::execute_call_tree).
     pub async fn execute_circuit(
         &self,
         circuit_name: &str,
         ctx: CircuitCallContext,
         args: Value,
     ) -> RuntimeResult<ExecuteCircuitResult> {
+        self.run_circuit(
+            circuit_name,
+            ctx,
+            args,
+            self.witnesses.clone() as Arc<dyn Witnesses>,
+            None,
+        )
+        .map_err(driver_to_runtime_err)
+    }
+
+    /// Run a provable circuit together with every cross-contract call
+    /// it makes.
+    ///
+    /// The callees' code and deployed state come from `session`. A run
+    /// that reaches an address `session` has no binding for returns
+    /// [`CallTreeOutcome::CalleeRequired`]; bind it with
+    /// [`CrossContractSession::bind_callee`] and call this again with
+    /// the same `ctx` and `args`. Witness results observed by an earlier
+    /// run are replayed rather than asked for again.
+    pub async fn execute_call_tree<R: Rng + CryptoRng>(
+        &self,
+        rng: &mut R,
+        circuit_name: &str,
+        ctx: CircuitCallContext,
+        args: Value,
+        session: &mut CrossContractSession,
+    ) -> RuntimeResult<CallTreeOutcome> {
+        let seed = StdRng::from_rng(rng).map_err(|e| {
+            driver_to_runtime_err(IrDriverError::CrossContract(format!(
+                "seeding the call tree's randomness: {e}"
+            )))
+        })?;
+        let (mut run, witnesses) =
+            session.start_run(self.witnesses.clone() as Arc<dyn Witnesses>, seed);
+        run.active.push(ctx.contract_address);
+        let outcome = self.run_circuit(
+            circuit_name,
+            ctx,
+            args,
+            witnesses.clone() as Arc<dyn Witnesses>,
+            Some(&mut run),
+        );
+        session
+            .finish_run(&witnesses)
+            .map_err(driver_to_runtime_err)?;
+        if let Some(address) = run.required {
+            return Ok(CallTreeOutcome::CalleeRequired(address));
+        }
+        let root = outcome.map_err(driver_to_runtime_err)?;
+        Ok(CallTreeOutcome::Executed(Box::new(CallTreeResult {
+            root,
+            callees: run.calls,
+        })))
+    }
+
+    fn run_circuit(
+        &self,
+        circuit_name: &str,
+        ctx: CircuitCallContext,
+        args: Value,
+        witnesses: Arc<dyn Witnesses>,
+        call_tree: Option<&mut CallTreeRun>,
+    ) -> Result<ExecuteCircuitResult> {
         let circuit = self
             .ir
             .circuits
             .iter()
             .find(|c| c.name == circuit_name)
-            .ok_or_else(|| {
-                driver_to_runtime_err(IrDriverError::UnknownCircuit(circuit_name.to_string()))
-            })?;
+            .ok_or_else(|| IrDriverError::UnknownCircuit(circuit_name.to_string()))?;
 
-        let args_map =
-            bind_args(&circuit.arguments, &args, &circuit.name).map_err(driver_to_runtime_err)?;
+        let args_map = bind_args(&circuit.arguments, &args, &circuit.name)?;
 
         let mut state = InterpState {
             ir: &self.ir,
@@ -366,18 +453,19 @@ impl<W: Witnesses + 'static> IrExecutable<W> {
             public_transcript: Vec::new(),
             private_transcript_outputs: Vec::new(),
             popeq_read_results: Vec::new(),
-            witnesses: self.witnesses.clone() as Arc<dyn Witnesses>,
+            witnesses,
             coin_commitments: self.coin_commitments.clone(),
             next_zswap_local_state: CompactZswapLocalState::empty(ctx.coin_public_key),
             emitted_events: Vec::new(),
+            tblock: ctx.tblock,
+            caller: None,
+            call_tree,
         };
 
-        let result_value =
-            run_statement(&mut state, &circuit.body).map_err(driver_to_runtime_err)?;
+        let result_value = run_statement(&mut state, &circuit.body)?;
 
-        let input_av = encode_input(circuit, &state.args).map_err(driver_to_runtime_err)?;
-        let output_av =
-            encode_output(&circuit.result_type, &result_value).map_err(driver_to_runtime_err)?;
+        let input_av = encode_input(circuit, &state.args)?;
+        let output_av = encode_output(&circuit.result_type, &result_value)?;
 
         Ok(ExecuteCircuitResult {
             next_contract_state: state.contract_state,

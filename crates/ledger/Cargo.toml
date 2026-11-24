@@ -8,13 +8,14 @@ repository.workspace = true
 description = "Ledger facade — selects the Midnight ledger generation moonproof builds against"
 
 [features]
-default = ["ledger8"]
+default = ["ledger9"]
 ledger8 = [
     "dep:midnight-ledger-8",
     "dep:midnight-zswap-8",
     "dep:midnight-coin-structure-8",
     "dep:midnight-transient-crypto-8",
     "dep:midnight-onchain-runtime-8",
+    "dep:midnight-storage-8",
 ]
 ledger9 = [
     "dep:midnight-ledger-9",
@@ -22,6 +23,7 @@ ledger9 = [
     "dep:midnight-coin-structure-9",
     "dep:midnight-transient-crypto-9",
     "dep:midnight-onchain-runtime-9",
+    "dep:midnight-storage-9",
     "dep:midnight-zkir-v3",
 ]
 # Forwarded to whichever ledger generation is selected. Enabling one
@@ -41,7 +43,6 @@ test-utilities = [
 rand = { workspace = true }
 midnight-base-crypto = { workspace = true }
 midnight-serialize = { workspace = true }
-midnight-storage = { workspace = true }
 midnight-zkir = { workspace = true }
 # Proving-stack crates. No moonproof source names them; they are held
 # here so the version span stays with the rest of the ledger stack —
@@ -60,12 +61,14 @@ midnight-zswap-8 = { workspace = true, optional = true }
 midnight-coin-structure-8 = { workspace = true, optional = true }
 midnight-transient-crypto-8 = { workspace = true, optional = true }
 midnight-onchain-runtime-8 = { workspace = true, optional = true }
+midnight-storage-8 = { workspace = true, optional = true }
 
 midnight-ledger-9 = { workspace = true, optional = true }
 midnight-zswap-9 = { workspace = true, optional = true }
 midnight-coin-structure-9 = { workspace = true, optional = true }
 midnight-transient-crypto-9 = { workspace = true, optional = true }
 midnight-onchain-runtime-9 = { workspace = true, optional = true }
+midnight-storage-9 = { workspace = true, optional = true }
 
 [lints]
 workspace = true

@@ -12,6 +12,8 @@
 //! - [`walker`] — storage-shape readers (Cell / Map / Set / List /
 //!   `MerkleTree` / `HistoricMerkleTree`).
 //! - [`ir_executable`] — IR-driven circuit executor.
+//! - [`cross_contract`] — call trees: circuits that call circuits of
+//!   other deployed contracts.
 //! - [`executable`] — executor inputs/outputs (`CircuitCallContext`,
 //!   `ConstructorContext`, `ExecuteCircuitResult`, `InitializeResult`).
 //! - [`state`] — [`state::ContractRuntimeState`] struct + accessors.
@@ -26,6 +28,7 @@
 //!   codegen-emitted contract bindings.
 
 pub mod compact_types;
+pub mod cross_contract;
 pub mod error;
 pub mod executable;
 // Re-export `hex` so generated code can reach for `moonproof_runtime::hex`
@@ -57,7 +60,7 @@ pub use types::{
 
 // Stdlib opaque-projection shapes — codegen targets these for
 // `Opaque<'JubjubPoint'>`, `Opaque<'MerkleTreeDigest'>`, etc.
-pub use compact_types::JubjubPoint;
+pub use compact_types::{Curve25519Point, JubjubPoint, Secp256k1Point, Secp256r1Point};
 
 pub use executable::{
     CircuitCallContext, ConstructorContext, ExecuteCircuitResult, InitializeResult,
@@ -66,6 +69,10 @@ pub use ir::descriptor::{decode_aligned_value_full, encode_literal};
 pub use ir::error::{IrDriverError, Result as IrResult};
 pub use ir::witnesses::{self, NoWitnesses, Witnesses};
 pub use ir_executable::{IrExecutable, LedgerFieldSchema};
+
+pub use cross_contract::{
+    CallTreeOutcome, CallTreeResult, CalleeCall, CalleeContract, CrossContractSession,
+};
 
 pub use state::{contract_address_to_hex, ContractRuntimeState};
 

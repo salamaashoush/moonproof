@@ -45,11 +45,6 @@ impl Witnesses for MicroDaoWitnesses {
                 obj.insert("value".to_string(), Value::Bool(false));
                 Value::Object(obj)
             }
-            "ownPublicKey" => {
-                let mut obj = BTreeMap::new();
-                obj.insert("bytes".to_string(), Value::Bytes(vec![0u8; 32]));
-                Value::Object(obj)
-            }
             "createZswapOutput" | "createZswapInput" => Value::Array(Vec::new()),
             "localPathOfPk" | "localPathOfCm" => {
                 let mut obj = BTreeMap::new();
@@ -99,11 +94,6 @@ impl Witnesses for AuthorizedWitnesses {
             "localSecretKey" => Value::Bytes(self.secret_key.to_vec()),
             "localState" => Value::String("initial".to_string()),
             "localAdvanceState" | "localRecordVote" => Value::Array(Vec::new()),
-            "ownPublicKey" => {
-                let mut obj = BTreeMap::new();
-                obj.insert("bytes".to_string(), Value::Bytes(vec![0u8; 32]));
-                Value::Object(obj)
-            }
             other => {
                 return Err(IrDriverError::Witness(format!(
                     "witness '{other}' not provided"
@@ -118,13 +108,10 @@ impl Witnesses for AuthorizedWitnesses {
 }
 
 /// Witnesses that satisfy cashOut's auth chain: localSecretKey is a
-/// known SK (matches the organizer the test patches in), ownPublicKey
-/// returns a specific 32-byte public key (matches the beneficiary
-/// passed to setTopic so the cashOut assert passes).
+/// known SK (matches the organizer the test patches in).
 #[derive(Debug)]
 struct CashOutWitnesses {
     secret_key: [u8; 32],
-    own_public_key: [u8; 32],
 }
 
 impl Witnesses for CashOutWitnesses {
@@ -136,14 +123,6 @@ impl Witnesses for CashOutWitnesses {
     ) -> Result<moonproof_runtime::witnesses::WitnessResult, IrDriverError> {
         let observed = match name {
             "localSecretKey" => Value::Bytes(self.secret_key.to_vec()),
-            "ownPublicKey" => {
-                let mut obj = BTreeMap::new();
-                obj.insert(
-                    "bytes".to_string(),
-                    Value::Bytes(self.own_public_key.to_vec()),
-                );
-                Value::Object(obj)
-            }
             "createZswapOutput" | "createZswapInput" => Value::Array(Vec::new()),
             "localState" => Value::String("initial".to_string()),
             "localAdvanceState" | "localRecordVote" => Value::Array(Vec::new()),
@@ -307,7 +286,7 @@ fn patch_organizer(
     use moonproof_ledger::onchain_runtime::cost_model::INITIAL_COST_MODEL;
     use moonproof_ledger::onchain_runtime::ops::Op;
     use moonproof_ledger::onchain_runtime::result_mode::ResultModeGather;
-    use moonproof_ledger::onchain_runtime::state::StateValue;
+    use moonproof_ledger::onchain_runtime::state::{AlignedValueChecked, StateValue};
     use moonproof_ledger::storage::arena::Sp;
     use moonproof_ledger::storage::db::InMemoryDB;
 
@@ -316,11 +295,14 @@ fn patch_organizer(
     let ops: Vec<Op<ResultModeGather, InMemoryDB>> = vec![
         Op::Push {
             storage: false,
-            value: StateValue::Cell(Sp::new(AlignedValue::from(0u8))),
+            value: StateValue::Cell(Sp::new(AlignedValueChecked::from(0u8))),
         },
         Op::Push {
             storage: true,
-            value: StateValue::Cell(Sp::new(AlignedValue::from(pk))),
+            value: StateValue::Cell(Sp::new(
+                AlignedValueChecked::try_from(AlignedValue::from(pk))
+                    .expect("bytes atoms are always canonical"),
+            )),
         },
         Op::Ins {
             cached: false,
@@ -645,7 +627,6 @@ async fn ir_micro_dao_cash_out_succeeds_end_to_end() {
 
     let witnesses = Arc::new(CashOutWitnesses {
         secret_key: known_sk,
-        own_public_key: beneficiary_pk,
     });
     let exec = IrExecutable::from_path(ir_path(), witnesses)
         .expect("loads")
@@ -677,9 +658,12 @@ async fn ir_micro_dao_cash_out_succeeds_end_to_end() {
     }
 
     // Step 3: cashOut. State should now be final, beneficiary=beneficiary_pk,
-    // ownPublicKey=beneficiary_pk → assert passes.
+    // and the beneficiary is the caller, so ownPublicKey=beneficiary_pk and
+    // the assert passes.
+    let mut cash_out_ctx = fresh_call_ctx(current);
+    cash_out_ctx.coin_public_key = CoinPublicKey(beneficiary_pk);
     let result = exec
-        .execute_circuit("cashOut", fresh_call_ctx(current), Value::Null)
+        .execute_circuit("cashOut", cash_out_ctx, Value::Null)
         .await
         .expect(
             "cashOut at final state with matching beneficiary must run end-to-end \

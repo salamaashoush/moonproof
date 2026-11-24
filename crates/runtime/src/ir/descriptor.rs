@@ -38,8 +38,30 @@ pub fn encode_literal(descriptor: &TypeDescriptor, value: &Value) -> Result<Alig
         TypeDescriptor::Secp256k1Scalar => {
             super::curve::encode_field_type(FieldType::Secp256k1Scalar, value)
         }
+        TypeDescriptor::Secp256r1Base => {
+            super::curve::encode_field_type(FieldType::Secp256r1Base, value)
+        }
+        TypeDescriptor::Secp256r1Scalar => {
+            super::curve::encode_field_type(FieldType::Secp256r1Scalar, value)
+        }
+        TypeDescriptor::Curve25519Base => {
+            super::curve::encode_field_type(FieldType::Curve25519Base, value)
+        }
+        TypeDescriptor::Curve25519Scalar => {
+            super::curve::encode_field_type(FieldType::Curve25519Scalar, value)
+        }
         TypeDescriptor::JubjubPoint => super::curve::encode_jubjub_point(value),
-        TypeDescriptor::Secp256k1Point => super::curve::encode_secp256k1_point(value),
+        TypeDescriptor::Secp256k1Point => super::curve::encode_weierstrass_point(
+            FieldType::Secp256k1Base,
+            value,
+            "Secp256k1Point",
+        ),
+        TypeDescriptor::Secp256r1Point => super::curve::encode_weierstrass_point(
+            FieldType::Secp256r1Base,
+            value,
+            "Secp256r1Point",
+        ),
+        TypeDescriptor::Curve25519Point => super::curve::encode_curve25519_point(value),
         TypeDescriptor::Alias { of, .. } => encode_literal(of, value),
         TypeDescriptor::Counter => encode_uint(
             &moonproof_runtime_ir::ir::IntLit::from_u128(u128::from(u64::MAX)),
@@ -51,12 +73,14 @@ pub fn encode_literal(descriptor: &TypeDescriptor, value: &Value) -> Result<Alig
         TypeDescriptor::Vector { elt_type, length } => encode_vector(elt_type, *length, value),
         TypeDescriptor::Enum { elements, name } => encode_enum(name, elements, value),
         TypeDescriptor::Opaque { ts_type } => encode_opaque(ts_type, value),
+        TypeDescriptor::Contract { .. } => {
+            encode_literal(&TypeDescriptor::contract_address(), value)
+        }
         TypeDescriptor::Map { .. }
         | TypeDescriptor::Set { .. }
         | TypeDescriptor::List { .. }
         | TypeDescriptor::MerkleTree { .. }
         | TypeDescriptor::HistoricMerkleTree { .. }
-        | TypeDescriptor::Contract { .. }
         | TypeDescriptor::Unknown => Err(IrDriverError::unimplemented(format!(
             "encode_literal not implemented for descriptor {descriptor:?}"
         ))),
@@ -251,7 +275,11 @@ pub fn encode_default(descriptor: &TypeDescriptor) -> Result<AlignedValue> {
         // `modulus - 1` on the wire, which is what upstream writes.
         TypeDescriptor::JubjubScalar
         | TypeDescriptor::Secp256k1Base
-        | TypeDescriptor::Secp256k1Scalar => encode_literal(descriptor, &Value::Int(0)),
+        | TypeDescriptor::Secp256k1Scalar
+        | TypeDescriptor::Secp256r1Base
+        | TypeDescriptor::Secp256r1Scalar
+        | TypeDescriptor::Curve25519Base
+        | TypeDescriptor::Curve25519Scalar => encode_literal(descriptor, &Value::Int(0)),
         // The Edwards identity is (0, 1), per `EmbeddedGroupAffine::identity`
         // in transient-crypto and `print-typescript.ss`'s default. (0, 0) is
         // not a curve point at all.
@@ -260,21 +288,28 @@ pub fn encode_default(descriptor: &TypeDescriptor) -> Result<AlignedValue> {
             let y = encode_field(&Value::Int(1))?;
             Ok(AlignedValue::concat([&x, &y]))
         }
-        // secp256k1's identity is the point at infinity, flagged rather
+        // A Weierstrass identity is the point at infinity, flagged rather
         // than coordinate-encoded.
-        TypeDescriptor::Secp256k1Point => {
+        TypeDescriptor::Secp256k1Point | TypeDescriptor::Secp256r1Point => {
             let mut obj = std::collections::BTreeMap::new();
             obj.insert("x".to_owned(), Value::Int(0));
             obj.insert("y".to_owned(), Value::Int(0));
             obj.insert("identity".to_owned(), Value::Bool(true));
-            super::curve::encode_secp256k1_point(&Value::Object(obj))
+            encode_literal(descriptor, &Value::Object(obj))
         }
+        // Curve25519 is an Edwards curve: the identity is (0, 1).
+        TypeDescriptor::Curve25519Point => {
+            let mut obj = std::collections::BTreeMap::new();
+            obj.insert("x".to_owned(), Value::Int(0));
+            obj.insert("y".to_owned(), Value::Int(1));
+            super::curve::encode_curve25519_point(&Value::Object(obj))
+        }
+        TypeDescriptor::Contract { .. } => encode_default(&TypeDescriptor::contract_address()),
         TypeDescriptor::Map { .. }
         | TypeDescriptor::Set { .. }
         | TypeDescriptor::List { .. }
         | TypeDescriptor::MerkleTree { .. }
         | TypeDescriptor::HistoricMerkleTree { .. }
-        | TypeDescriptor::Contract { .. }
         | TypeDescriptor::Unknown => Err(IrDriverError::unimplemented(format!(
             "encode_default for descriptor {descriptor:?} (container types have no flat default)"
         ))),
@@ -566,17 +601,25 @@ pub fn decode_aligned_value(
             buf.resize(32, 0);
             Ok(Value::Bytes(buf))
         }
-        // A secp field element spans two atoms and is stored rotated;
-        // `decode_secp_field` undoes both.
-        TypeDescriptor::Secp256k1Base | TypeDescriptor::Secp256k1Scalar => {
-            let modulus = if matches!(descriptor, TypeDescriptor::Secp256k1Base) {
-                super::curve::SECP256K1_BASE_MODULUS
-            } else {
-                super::curve::SECP256K1_SCALAR_MODULUS
-            };
+        // A foreign field element spans two atoms and is stored rotated;
+        // `decode_foreign_field` undoes both.
+        TypeDescriptor::Secp256k1Base
+        | TypeDescriptor::Secp256k1Scalar
+        | TypeDescriptor::Secp256r1Base
+        | TypeDescriptor::Secp256r1Scalar
+        | TypeDescriptor::Curve25519Base
+        | TypeDescriptor::Curve25519Scalar => {
+            let field_type = FieldType::of_descriptor(descriptor).ok_or_else(|| {
+                IrDriverError::TypeMismatch(format!("{descriptor:?} is not a foreign field"))
+            })?;
             let low = consume(atoms, cursor, descriptor)?.clone();
             let high = consume(atoms, cursor, descriptor)?.clone();
-            let v = super::curve::decode_secp_field(modulus, &low, &high, "secp256k1 field")?;
+            let v = super::curve::decode_foreign_field(
+                field_type,
+                &low,
+                &high,
+                &format!("{field_type:?}"),
+            )?;
             Ok(Value::Bytes(v.to_le_bytes().to_vec()))
         }
         TypeDescriptor::JubjubPoint => {
@@ -587,12 +630,25 @@ pub fn decode_aligned_value(
             obj.insert("y".to_owned(), y);
             Ok(Value::Object(obj))
         }
-        TypeDescriptor::Secp256k1Point => {
-            let x = decode_aligned_value(&TypeDescriptor::Secp256k1Base, atoms, cursor)?;
-            let y = decode_aligned_value(&TypeDescriptor::Secp256k1Base, atoms, cursor)?;
+        TypeDescriptor::Curve25519Point => {
+            let x = decode_aligned_value(&TypeDescriptor::Curve25519Base, atoms, cursor)?;
+            let y = decode_aligned_value(&TypeDescriptor::Curve25519Base, atoms, cursor)?;
+            let mut obj = std::collections::BTreeMap::new();
+            obj.insert("x".to_owned(), x);
+            obj.insert("y".to_owned(), y);
+            Ok(Value::Object(obj))
+        }
+        TypeDescriptor::Secp256k1Point | TypeDescriptor::Secp256r1Point => {
+            let base = if matches!(descriptor, TypeDescriptor::Secp256k1Point) {
+                TypeDescriptor::Secp256k1Base
+            } else {
+                TypeDescriptor::Secp256r1Base
+            };
+            let x = decode_aligned_value(&base, atoms, cursor)?;
+            let y = decode_aligned_value(&base, atoms, cursor)?;
             let flag = consume(atoms, cursor, descriptor)?;
             let identity = u8::try_from(flag).map_err(|e| {
-                IrDriverError::TypeMismatch(format!("Secp256k1Point identity decode: {e:?}"))
+                IrDriverError::TypeMismatch(format!("{descriptor:?} identity decode: {e:?}"))
             })? != 0;
             let mut obj = std::collections::BTreeMap::new();
             obj.insert("x".to_owned(), x);
@@ -600,12 +656,14 @@ pub fn decode_aligned_value(
             obj.insert("identity".to_owned(), Value::Bool(identity));
             Ok(Value::Object(obj))
         }
+        TypeDescriptor::Contract { .. } => {
+            decode_aligned_value(&TypeDescriptor::contract_address(), atoms, cursor)
+        }
         TypeDescriptor::Map { .. }
         | TypeDescriptor::Set { .. }
         | TypeDescriptor::List { .. }
         | TypeDescriptor::MerkleTree { .. }
         | TypeDescriptor::HistoricMerkleTree { .. }
-        | TypeDescriptor::Contract { .. }
         | TypeDescriptor::Unknown => Err(IrDriverError::unimplemented(format!(
             "decode_aligned_value for descriptor {descriptor:?}"
         ))),

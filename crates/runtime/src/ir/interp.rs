@@ -16,6 +16,7 @@ use std::sync::Arc;
 
 use moonproof_ledger::base_crypto::fab::AlignedValue;
 use moonproof_ledger::base_crypto::hash::HashOutput;
+use moonproof_ledger::base_crypto::time::Timestamp;
 use moonproof_ledger::coin_structure::contract::ContractAddress;
 use moonproof_ledger::onchain_runtime::context::QueryContext;
 use moonproof_ledger::onchain_runtime::cost_model::INITIAL_COST_MODEL;
@@ -32,6 +33,7 @@ use super::descriptor::{decode_aligned_value_full, encode_literal};
 use super::error::{IrDriverError, Result};
 use super::vm_decode::{decode_op, EvalScope};
 use super::witnesses::Witnesses;
+use crate::cross_contract::CallTreeRun;
 use crate::zswap_local::{CompactZswapLocalState, CompactZswapOutput};
 
 /// Mutable state the interpreter maintains during a single circuit
@@ -65,12 +67,47 @@ pub struct InterpState<'a> {
     /// The on-chain VM surfaces each as a `GatherEvent::Log`; the
     /// indexer exposes the same values through `contractEvents`.
     pub emitted_events: Vec<EmittedEvent>,
+    /// Block time the circuit runs at, read by `blockTime*` kernel
+    /// calls through the query context.
+    pub tblock: Timestamp,
+    /// The contract that called this one, for a cross-contract callee.
+    pub caller: Option<ContractAddress>,
+    /// The call tree this circuit runs in. `None` when the host ran it
+    /// on its own, which refuses cross-contract calls.
+    pub call_tree: Option<&'a mut CallTreeRun>,
+}
+
+/// The query context VM ops run in, filled the way compact-runtime's
+/// `createInitialQueryContext` fills it: the contract's own address and
+/// token balance and the block time. The coin commitments let
+/// `update-with-coin-check` op-classes (e.g. `Cell.writeCoin`) resolve
+/// their merkle-tree index; without them the VM raises
+/// `ExpectedCell(null)` walking `context[1]`.
+pub(crate) fn query_context(
+    contract_state: &ContractState<InMemoryDB>,
+    address: ContractAddress,
+    tblock: Timestamp,
+    coin_commitments: &[(moonproof_ledger::coin_structure::coin::Commitment, u64)],
+    caller: Option<ContractAddress>,
+) -> QueryContext<InMemoryDB> {
+    let mut qctx = QueryContext::new(contract_state.data.clone(), address);
+    qctx.call_context.own_address = address;
+    qctx.call_context.tblock = tblock;
+    qctx.call_context.balance = contract_state.balance.clone();
+    qctx.call_context.caller =
+        caller.map(moonproof_ledger::coin_structure::coin::PublicAddress::Contract);
+    for (commitment, mt_index) in coin_commitments {
+        qctx.call_context.com_indices = qctx.call_context.com_indices.insert(*commitment, *mt_index);
+    }
+    qctx
 }
 
 /// One `emit` occurrence: the tag and version the contract declared,
 /// plus the state value the VM logged.
 #[derive(Debug, Clone)]
 pub struct EmittedEvent {
+    /// The contract whose circuit emitted the event.
+    pub contract_address: ContractAddress,
     pub version: u32,
     pub tag: u32,
     pub value: moonproof_ledger::onchain_runtime::state::StateValue<InMemoryDB>,
@@ -457,22 +494,14 @@ pub fn eval_expression(state: &mut InterpState<'_>, expr: &Expression) -> Result
             out[..copy_len].copy_from_slice(&bytes[..copy_len]);
             Ok(Value::Bytes(out))
         }
-        // Widen a value into a field element. The operand is already a
-        // number in range (the compiler proved it), so this is a
-        // representation change: carry it as the canonical 32-byte LE
+        // Move a value into a field, carried as the canonical 32-byte LE
         // form the field encoders expect.
         Expression::CastToField {
             field_type, value, ..
         } => {
             let v = eval_expression(state, value)?;
             let n = super::curve::value_as_u256(&v, "cast-to-field operand")?;
-            if let Some(modulus) = super::curve::modulus_of(*field_type) {
-                if n >= modulus {
-                    return Err(IrDriverError::VmOp(format!(
-                        "cast-to-field: {n} is not a member of {field_type:?}"
-                    )));
-                }
-            }
+            let n = super::curve::cast_to_field(*field_type, n)?;
             Ok(Value::Bytes(n.to_le_bytes().to_vec()))
         }
         // Narrow a field element to a `Uint` bounded by `maxval`.
@@ -538,6 +567,7 @@ pub fn eval_expression(state: &mut InterpState<'_>, expr: &Expression) -> Result
                     // `VersionedLogItem`; the facade projects out the
                     // state value both generations agree on.
                     state.emitted_events.push(EmittedEvent {
+                        contract_address: state.contract_address,
                         version: *event_version,
                         tag: *event_tag,
                         value: moonproof_ledger::log_item_state(&item).clone(),
@@ -718,6 +748,12 @@ pub fn eval_expression(state: &mut InterpState<'_>, expr: &Expression) -> Result
                 ))),
             }
         }
+        Expression::ContractCall {
+            circuit,
+            address,
+            address_type,
+            arguments,
+        } => eval_contract_call(state, circuit, address, address_type, arguments),
         other => Err(IrDriverError::unimplemented(format!(
             "Expression variant: {other:?}"
         ))),
@@ -805,9 +841,20 @@ fn eval_cast_from_bytes(
             Ok(v)
         }
         TypeDescriptor::Alias { of, .. } => eval_cast_from_bytes(state, of, length, value),
-        other => Err(IrDriverError::unimplemented(format!(
-            "cast-from-bytes target type {other:?}"
-        ))),
+        // `convertBytesToField`: a byte vector of any length, read
+        // little-endian and reduced modulo the field. Only `Field`
+        // itself refuses an out-of-range value, above.
+        other => {
+            let modulus = FieldType::of_descriptor(other)
+                .and_then(super::curve::modulus_of)
+                .ok_or_else(|| {
+                    IrDriverError::unimplemented(format!("cast-from-bytes target type {other:?}"))
+                })?;
+            let m = num_bigint::BigUint::from_bytes_le(&modulus.to_le_bytes());
+            let mut reduced = (num_bigint::BigUint::from_bytes_le(&bytes) % m).to_bytes_le();
+            reduced.resize(32, 0);
+            Ok(Value::Bytes(reduced))
+        }
     }
 }
 
@@ -889,14 +936,7 @@ fn eval_binop(
     // Since 0.33 the arithmetic ops carry their operand type. When it
     // names a field, the operation is modular in that field.
     if let Some(t) = of_type {
-        let field = match t {
-            TypeDescriptor::Field => Some(FieldType::Field),
-            TypeDescriptor::JubjubScalar => Some(FieldType::JubjubScalar),
-            TypeDescriptor::Secp256k1Base => Some(FieldType::Secp256k1Base),
-            TypeDescriptor::Secp256k1Scalar => Some(FieldType::Secp256k1Scalar),
-            _ => None,
-        };
-        if let Some(field) = field {
+        if let Some(field) = FieldType::of_descriptor(t) {
             return eval_field_binop(field, op, left, right);
         }
     }
@@ -980,6 +1020,23 @@ fn default_value_for_descriptor(descriptor: &TypeDescriptor) -> Result<Value> {
                 "default_value for Opaque<{other}>"
             ))),
         },
+        // Curve fields and points: the decoded wire default, so the
+        // value is whatever `encode_default` puts on the wire (zero, and
+        // each curve's identity point).
+        TypeDescriptor::JubjubScalar
+        | TypeDescriptor::Secp256k1Base
+        | TypeDescriptor::Secp256k1Scalar
+        | TypeDescriptor::Secp256r1Base
+        | TypeDescriptor::Secp256r1Scalar
+        | TypeDescriptor::Curve25519Base
+        | TypeDescriptor::Curve25519Scalar
+        | TypeDescriptor::JubjubPoint
+        | TypeDescriptor::Secp256k1Point
+        | TypeDescriptor::Secp256r1Point
+        | TypeDescriptor::Curve25519Point => {
+            let av = super::descriptor::encode_default(descriptor)?;
+            super::descriptor::decode_aligned_value(descriptor, &av.value.0, &mut 0)
+        }
         other => Err(IrDriverError::unimplemented(format!(
             "default_value for descriptor {other:?}"
         ))),
@@ -995,11 +1052,16 @@ fn eval_new(
     of_type: &TypeDescriptor,
     arguments: &[Expression],
 ) -> Result<Value> {
-    let arg_values: Result<Vec<Value>> = arguments
+    let arg_values = arguments
         .iter()
         .map(|e| eval_expression(state, e))
-        .collect();
-    let arg_values = arg_values?;
+        .collect::<Result<Vec<Value>>>()?;
+    construct(of_type, arg_values)
+}
+
+/// The value `new T(args)` builds from already-evaluated arguments: a
+/// struct is an object keyed by field name, a tuple or vector an array.
+pub(crate) fn construct(of_type: &TypeDescriptor, arg_values: Vec<Value>) -> Result<Value> {
     match of_type {
         TypeDescriptor::Struct { elements, name } => {
             if arg_values.len() != elements.len() {
@@ -1035,7 +1097,7 @@ fn eval_new(
             }
             Ok(Value::Array(arg_values))
         }
-        TypeDescriptor::Alias { of, .. } => eval_new(state, of, arguments),
+        TypeDescriptor::Alias { of, .. } => construct(of, arg_values),
         other => Err(IrDriverError::unimplemented(format!(
             "Expression::New for descriptor {other:?}"
         ))),
@@ -1301,7 +1363,15 @@ fn eval_call(
         .filter(|n| n.name == function)
         .collect();
     if !native_candidates.is_empty() {
-        let native_def = if native_candidates.len() == 1 {
+        let by_uniq = function_uniq.and_then(|uniq| {
+            native_candidates
+                .iter()
+                .copied()
+                .find(|n| n.internal_uniq == Some(uniq))
+        });
+        let native_def = if let Some(def) = by_uniq {
+            def
+        } else if native_candidates.len() == 1 {
             native_candidates[0]
         } else {
             // Multiple monomorphized entries — pick the one whose
@@ -1328,6 +1398,20 @@ fn eval_call(
         };
         match native_def.class.as_str() {
             "witness" => {
+                // `ownPublicKey` reads the caller's coin public key from
+                // the call context, as compact-runtime's does; the
+                // contract's witnesses have no say in it.
+                if native_def.host_symbol == "__compactRuntime.ownPublicKey" {
+                    let mut key = std::collections::BTreeMap::new();
+                    key.insert(
+                        "bytes".to_owned(),
+                        Value::Bytes(state.next_zswap_local_state.coin_public_key.0.to_vec()),
+                    );
+                    let observed = Value::Object(key);
+                    let observed_av = encode_literal(&native_def.result_type, &observed)?;
+                    state.private_transcript_outputs.push(observed_av);
+                    return Ok(observed);
+                }
                 // Kernel witnesses (`createZswapOutput` /
                 // `createZswapInput`) are runtime-side primitives: they
                 // observe `[]` (empty tuple), the host side-effect is
@@ -1359,8 +1443,15 @@ fn eval_call(
                 return Ok(result.observed);
             }
             "circuit" => {
+                // Dispatch on the host symbol: one source name covers a
+                // native per curve or field (`ecAdd`, `neg`), each its own
+                // compact-runtime function.
+                let host = native_def
+                    .host_symbol
+                    .strip_prefix("__compactRuntime.")
+                    .unwrap_or(function);
                 return eval_native_circuit(
-                    function,
+                    host,
                     &arg_values,
                     &native_def.arguments,
                     &native_def.result_type,
@@ -1482,8 +1573,11 @@ fn eval_circuit_call(
             // same list: upstream's event list is execution-wide and
             // ordered by emission, not grouped per contract.
             emitted_events: std::mem::take(&mut caller.emitted_events),
+            tblock: caller.tblock,
             witnesses: caller.witnesses.clone(),
             coin_commitments: caller.coin_commitments.clone(),
+            caller: caller.caller,
+            call_tree: caller.call_tree.as_deref_mut(),
             next_zswap_local_state: {
                 let cpk = caller.next_zswap_local_state.coin_public_key;
                 std::mem::replace(
@@ -1512,6 +1606,257 @@ fn eval_circuit_call(
     caller.next_zswap_local_state = next_zswap_local_state;
     caller.emitted_events = emitted_events;
     Ok(result)
+}
+
+/// A call to a circuit of another contract, made as compact-runtime's
+/// `crossContractCall` makes it: the callee runs against its own state
+/// with no witnesses, then the caller takes the callee's result and a
+/// fresh commitment randomness as private transcript outputs and claims
+/// the call.
+fn eval_contract_call(
+    state: &mut InterpState<'_>,
+    circuit: &str,
+    address: &Expression,
+    address_type: &TypeDescriptor,
+    arguments: &[Expression],
+) -> Result<Value> {
+    let address_value = eval_expression(state, address)?;
+    let arg_values = arguments
+        .iter()
+        .map(|e| eval_expression(state, e))
+        .collect::<Result<Vec<_>>>()?;
+    let callee_address = contract_address_of(&address_value)?;
+    let caller_address = state.contract_address;
+    let mut declared_type = address_type;
+    while let TypeDescriptor::Alias { of, .. } = declared_type {
+        declared_type = of;
+    }
+    let TypeDescriptor::Contract {
+        name: interface,
+        circuits: declared,
+    } = declared_type
+    else {
+        return Err(IrDriverError::InvalidIr(format!(
+            "contract-call through a value of type {address_type:?}"
+        )));
+    };
+    let describe = || {
+        format!(
+            "call from {} to '{circuit}' at {} through contract type '{interface}'",
+            crate::state::contract_address_to_hex(&caller_address),
+            crate::state::contract_address_to_hex(&callee_address),
+        )
+    };
+    if moonproof_ledger::ERA != moonproof_ledger::LedgerEra::V9 {
+        return Err(IrDriverError::CrossContract(format!(
+            "{}: cross-contract calls need ledger 9; this build targets {}",
+            describe(),
+            moonproof_ledger::ERA.as_str()
+        )));
+    }
+    if !declared.iter().any(|c| c.name == circuit) {
+        return Err(IrDriverError::InvalidIr(format!(
+            "{}: the contract type declares no such circuit",
+            describe()
+        )));
+    }
+    if callee_address == ContractAddress::default() {
+        return Err(IrDriverError::CrossContract(format!(
+            "{}: the callee is the default contract address",
+            describe()
+        )));
+    }
+    let Some(run) = state.call_tree.as_deref_mut() else {
+        return Err(IrDriverError::CrossContract(format!(
+            "{}: the circuit was run on its own; run it with \
+             IrExecutable::execute_call_tree so its callees can be resolved",
+            describe()
+        )));
+    };
+    if run.active.contains(&callee_address) {
+        return Err(IrDriverError::CrossContract(format!(
+            "{}: the callee is already executing on the call stack, and re-entrant \
+             cross-contract calls are not supported",
+            describe()
+        )));
+    }
+    let Some(callee) = run.callees.get(&callee_address).cloned() else {
+        run.required = Some(callee_address);
+        return Err(IrDriverError::CrossContract(format!(
+            "{}: the callee is not bound yet",
+            describe()
+        )));
+    };
+    crate::cross_contract::check_conformance(declared, &callee.ir, &describe)?;
+    crate::cross_contract::check_implementation(&callee, circuit, &describe)?;
+    let body = callee
+        .ir
+        .circuits
+        .iter()
+        .find(|c| c.exported && c.name == circuit)
+        .ok_or_else(|| IrDriverError::UnknownCircuit(circuit.to_owned()))?;
+    let args: HashMap<String, Value> = body
+        .arguments
+        .iter()
+        .map(|a| a.name.clone())
+        .zip(arg_values)
+        .collect();
+    if args.len() != body.arguments.len() {
+        return Err(IrDriverError::ArgCount {
+            context: describe(),
+            expected: body.arguments.len(),
+            got: arguments.len(),
+        });
+    }
+
+    // A second call to the same callee sees what the first left behind.
+    let initial_contract_state = run
+        .states
+        .get(&callee_address)
+        .cloned()
+        .unwrap_or_else(|| callee.state.clone());
+    let coin_public_key = state.next_zswap_local_state.coin_public_key;
+    let zswap = run
+        .zswap
+        .remove(&callee_address)
+        .unwrap_or_else(|| CompactZswapLocalState::empty(coin_public_key));
+    run.active.push(callee_address);
+    let mut callee_state = InterpState {
+        ir: &callee.ir,
+        contract_state: initial_contract_state.clone(),
+        contract_address: callee_address,
+        private_state: Value::Null,
+        locals: HashMap::new(),
+        args,
+        public_transcript: Vec::new(),
+        private_transcript_outputs: Vec::new(),
+        popeq_read_results: Vec::new(),
+        witnesses: Arc::new(crate::cross_contract::CalleeWitnesses {
+            callee: callee_address,
+        }),
+        coin_commitments: Vec::new(),
+        next_zswap_local_state: zswap,
+        emitted_events: std::mem::take(&mut state.emitted_events),
+        tblock: state.tblock,
+        caller: Some(caller_address),
+        call_tree: Some(run),
+    };
+    let result = run_statement(&mut callee_state, &body.body)?;
+    let input = encode_input(body, &callee_state.args)?;
+    let output = encode_output(&body.result_type, &result)?;
+    let InterpState {
+        contract_state: next_contract_state,
+        public_transcript,
+        popeq_read_results,
+        private_transcript_outputs,
+        next_zswap_local_state,
+        emitted_events,
+        call_tree,
+        ..
+    } = callee_state;
+    let run = call_tree.ok_or_else(|| {
+        IrDriverError::CrossContract(format!("{}: the call tree was lost", describe()))
+    })?;
+    run.active.pop();
+    let rand: moonproof_ledger::transient_crypto::curve::Fr = rand::Rng::r#gen(&mut run.rng);
+    run.states
+        .insert(callee_address, next_contract_state.clone());
+    run.zswap
+        .insert(callee_address, next_zswap_local_state.clone());
+    let comm = moonproof_ledger::onchain_runtime::communication_commitment(
+        input.clone(),
+        output.clone(),
+        rand,
+    );
+    run.calls.push(crate::cross_contract::CalleeCall {
+        contract_address: callee_address,
+        caller: caller_address,
+        circuit_id: circuit.to_owned(),
+        initial_contract_state,
+        next_contract_state,
+        input,
+        output: output.clone(),
+        public_transcript,
+        popeq_read_results,
+        private_transcript_outputs,
+        zswap_local_state: next_zswap_local_state,
+        communication_commitment_rand: rand,
+    });
+    state.emitted_events = emitted_events;
+    state.private_transcript_outputs.push(output);
+    state
+        .private_transcript_outputs
+        .push(AlignedValue::from(rand));
+    run_ops(
+        state,
+        claim_contract_call_ops(callee_address, circuit, comm)?,
+    )
+    .map_err(|e| IrDriverError::CrossContract(format!("{}: claiming the call: {e}", describe())))?;
+    Ok(result)
+}
+
+/// The address a value of a contract type holds.
+fn contract_address_of(value: &Value) -> Result<ContractAddress> {
+    let bytes = value
+        .as_object()
+        .and_then(|obj| obj.get("bytes"))
+        .and_then(Value::as_bytes)
+        .ok_or_else(|| {
+            IrDriverError::TypeMismatch(format!("contract value is not a ContractAddress: {value}"))
+        })?;
+    let bytes: [u8; 32] = bytes.try_into().map_err(|_| {
+        IrDriverError::TypeMismatch(format!(
+            "contract address has {} bytes, not 32",
+            bytes.len()
+        ))
+    })?;
+    Ok(ContractAddress(HashOutput(bytes)))
+}
+
+/// `kernel.claimContractCall(address, entryPointHash, commitment)`, as
+/// compactc emits it and compact-runtime's `kernelClaimContractCall`
+/// spells it by hand: insert `(seq, address, ep_hash, comm)` into the
+/// claimed-calls set, `seq` being the set's size.
+fn claim_contract_call_ops(
+    callee: ContractAddress,
+    circuit: &str,
+    comm: moonproof_ledger::transient_crypto::curve::Fr,
+) -> Result<Vec<Op<ResultModeGather, InMemoryDB>>> {
+    use moonproof_ledger::onchain_runtime::ops::Key;
+    use moonproof_ledger::onchain_runtime::state::{EntryPointBuf, StateValue};
+    use moonproof_ledger::storage::arena::Sp;
+    use moonproof_ledger::storage::storage::Array as StorageArray;
+
+    let bytes32 = TypeDescriptor::Bytes { length: 32 };
+    let entry_point: EntryPointBuf = circuit.as_bytes().into();
+    let address = encode_literal(&bytes32, &Value::Bytes(callee.0 .0.to_vec()))?;
+    let ep_hash = encode_literal(&bytes32, &Value::Bytes(entry_point.ep_hash().0.to_vec()))?;
+    let claim = AlignedValue::concat([&address, &ep_hash, &AlignedValue::from(comm)]);
+    let claimed_contract_calls = super::vm_decode::checked_key(AlignedValue::from(3u8))?;
+    Ok(vec![
+        Op::Swap { n: 0 },
+        Op::Idx {
+            cached: true,
+            push_path: true,
+            path: StorageArray::from(vec![Key::Value(claimed_contract_calls)]),
+        },
+        Op::Dup { n: 0 },
+        Op::Size,
+        Op::Push {
+            storage: false,
+            value: super::vm_decode::checked_state_value(&StateValue::Cell(Sp::new(claim)))?,
+        },
+        Op::Concat {
+            cached: true,
+            n: 160,
+        },
+        Op::Push {
+            storage: false,
+            value: super::vm_decode::checked_state_value(&StateValue::Null)?,
+        },
+        Op::Ins { cached: true, n: 2 },
+        Op::Swap { n: 0 },
+    ])
 }
 
 /// Implement the host-side natives Compact contracts call directly.
@@ -1874,7 +2219,9 @@ fn eval_native_circuit(
                 moonproof_ledger::transient_crypto::hash::hash_to_curve(&ValueReprAlignedValue(av));
             Ok(encode_jubjub_point(&p))
         }
-        "jubjubScalarFromNative" => {
+        // compact-runtime's host function is `reduceModJubjubOrder`;
+        // IR lifted from emitted JS names it by its Compact name.
+        "jubjubScalarFromNative" | "reduceModJubjubOrder" => {
             // Reduce a base-field element (Fr) modulo the embedded scalar field
             // order. Mirrors upstream `runtime/src/built-ins.ts::reduceModJubjubOrder`
             // — `EmbeddedFr::from_le_bytes_wide` performs the modular reduction;
@@ -1905,10 +2252,178 @@ fn eval_native_circuit(
                     })?;
             Ok(encode_fr_value(&reduced))
         }
-        other => Err(IrDriverError::unimplemented(format!(
-            "native circuit '{other}'"
-        ))),
+        "keccak256" | "sha512" => {
+            if arg_values.len() != 1 || arg_defs.len() != 1 {
+                return Err(IrDriverError::ArgCount {
+                    context: function.into(),
+                    expected: 1,
+                    got: arg_values.len(),
+                });
+            }
+            let av = encode_literal(&arg_defs[0].arg_type, &arg_values[0])?;
+            let bytes = super::curve::binary_repr(&av)?;
+            Ok(Value::Bytes(if function == "keccak256" {
+                use sha3::Digest;
+                sha3::Keccak256::digest(&bytes).to_vec()
+            } else {
+                use sha2::Digest;
+                sha2::Sha512::digest(&bytes).to_vec()
+            }))
+        }
+        // Jubjub is a twisted Edwards curve, so `-(x, y) = (-x, y)`.
+        // compact-runtime negates the coordinate without checking the
+        // point, and so does this.
+        "ecNeg" => {
+            if arg_values.len() != 1 {
+                return Err(IrDriverError::ArgCount {
+                    context: "ecNeg".into(),
+                    expected: 1,
+                    got: arg_values.len(),
+                });
+            }
+            let obj = arg_values[0].as_object().ok_or_else(|| {
+                IrDriverError::TypeMismatch(format!(
+                    "expected object {{ x, y }} for JubjubPoint, got {}",
+                    arg_values[0]
+                ))
+            })?;
+            let coordinate = |name: &str| {
+                obj.get(name).ok_or_else(|| {
+                    IrDriverError::TypeMismatch(format!("JubjubPoint missing field '{name}'"))
+                })
+            };
+            let x = decode_fr_value("ecNeg.x", coordinate("x")?)?;
+            let y = decode_fr_value("ecNeg.y", coordinate("y")?)?;
+            let mut out = std::collections::BTreeMap::new();
+            out.insert("x".to_owned(), encode_fr_value(&-x));
+            out.insert("y".to_owned(), encode_fr_value(&y));
+            Ok(Value::Object(out))
+        }
+        other => {
+            if let Some((field_type, op)) = foreign_field_native(other) {
+                return eval_foreign_field_native(other, field_type, op, arg_values);
+            }
+            if let Some((curve, op)) = foreign_curve_native(other) {
+                return eval_foreign_curve_native(other, curve, op, arg_values);
+            }
+            Err(IrDriverError::unimplemented(format!(
+                "native circuit '{other}'"
+            )))
+        }
     }
+}
+
+/// `<curve><Base|Scalar><Neg|Inv>`, compact-runtime's per-field
+/// negation and inversion.
+fn foreign_field_native(host: &str) -> Option<(FieldType, &'static str)> {
+    let fields = [
+        ("secp256k1Base", FieldType::Secp256k1Base),
+        ("secp256k1Scalar", FieldType::Secp256k1Scalar),
+        ("secp256r1Base", FieldType::Secp256r1Base),
+        ("secp256r1Scalar", FieldType::Secp256r1Scalar),
+        ("curve25519Base", FieldType::Curve25519Base),
+        ("curve25519Scalar", FieldType::Curve25519Scalar),
+    ];
+    fields
+        .iter()
+        .find_map(|(prefix, field_type)| match host.strip_prefix(prefix)? {
+            "Neg" => Some((*field_type, "Neg")),
+            "Inv" => Some((*field_type, "Inv")),
+            _ => None,
+        })
+}
+
+fn eval_foreign_field_native(
+    host: &str,
+    field_type: FieldType,
+    op: &str,
+    arg_values: &[Value],
+) -> Result<Value> {
+    let [x] = arg_values else {
+        return Err(IrDriverError::ArgCount {
+            context: host.into(),
+            expected: 1,
+            got: arg_values.len(),
+        });
+    };
+    let x = super::curve::value_as_u256(x, host)?;
+    let out = if op == "Neg" {
+        super::curve::field_neg(field_type, x)?
+    } else {
+        super::curve::field_inv(field_type, x)?
+    };
+    Ok(Value::Bytes(out.to_le_bytes().to_vec()))
+}
+
+/// `<curve>{PointX,PointY,Add,Mul,MulGenerator}`, compact-runtime's
+/// per-curve point natives.
+fn foreign_curve_native(
+    host: &str,
+) -> Option<(moonproof_ledger::foreign_curve::ForeignCurve, &str)> {
+    use moonproof_ledger::foreign_curve::ForeignCurve;
+    let curves = [
+        ("secp256k1", ForeignCurve::Secp256k1),
+        ("secp256r1", ForeignCurve::Secp256r1),
+        ("curve25519", ForeignCurve::Curve25519),
+    ];
+    curves.iter().find_map(|(prefix, curve)| {
+        let op = host.strip_prefix(prefix)?;
+        matches!(op, "PointX" | "PointY" | "Add" | "Mul" | "MulGenerator").then_some((*curve, op))
+    })
+}
+
+fn eval_foreign_curve_native(
+    host: &str,
+    curve: moonproof_ledger::foreign_curve::ForeignCurve,
+    op: &str,
+    arg_values: &[Value],
+) -> Result<Value> {
+    use super::curve::{affine_to_value, point_to_affine, value_as_u256};
+    use moonproof_ledger::foreign_curve as fc;
+
+    let expected = match op {
+        "Add" | "Mul" => 2,
+        _ => 1,
+    };
+    if arg_values.len() != expected {
+        return Err(IrDriverError::ArgCount {
+            context: host.into(),
+            expected,
+            got: arg_values.len(),
+        });
+    }
+    let curve_err = |e: fc::ForeignCurveError| IrDriverError::VmOp(format!("{host}: {e}"));
+    let scalar = |v: &Value| value_as_u256(v, host).map(ethnum::U256::to_le_bytes);
+    let point = match op {
+        "PointX" | "PointY" => {
+            let p = point_to_affine(curve, &arg_values[0], host)?;
+            let Some((x, y)) = p else {
+                return Err(IrDriverError::VmOp(format!(
+                    "cannot extract the {} of the {curve:?} identity point",
+                    if op == "PointX" {
+                        "x-coordinate"
+                    } else {
+                        "y-coordinate"
+                    }
+                )));
+            };
+            return Ok(Value::Bytes(if op == "PointX" { x } else { y }.to_vec()));
+        }
+        "Add" => fc::add(
+            curve,
+            &point_to_affine(curve, &arg_values[0], host)?,
+            &point_to_affine(curve, &arg_values[1], host)?,
+        )
+        .map_err(curve_err)?,
+        "Mul" => fc::mul(
+            curve,
+            &point_to_affine(curve, &arg_values[0], host)?,
+            &scalar(&arg_values[1])?,
+        )
+        .map_err(curve_err)?,
+        _ => fc::mul_generator(curve, &scalar(&arg_values[0])?).map_err(curve_err)?,
+    };
+    Ok(affine_to_value(curve, &point))
 }
 
 /// Decode a `RuntimeValue::Bytes` (or numeric form) into a base-field `Fr`.
@@ -2094,7 +2609,20 @@ fn run_vm_ops(
         .iter()
         .map(|i| decode_op(i, &scope))
         .collect::<Result<Vec<_>>>()?;
-    let qctx = QueryContext::new(state.contract_state.data.clone(), state.contract_address);
+    run_ops(state, ops)
+}
+
+fn run_ops(
+    state: &mut InterpState<'_>,
+    ops: Vec<Op<ResultModeGather, InMemoryDB>>,
+) -> Result<Vec<GatherEvent<InMemoryDB>>> {
+    let qctx = query_context(
+        &state.contract_state,
+        state.contract_address,
+        state.tblock,
+        &state.coin_commitments,
+        state.caller,
+    );
     let result = qctx
         .query::<ResultModeGather>(&ops, None, &INITIAL_COST_MODEL)
         .map_err(|e| IrDriverError::VmOp(format!("vm-op exec: {e:?}")))?;
@@ -2114,20 +2642,13 @@ fn execute_adt_op(state: &mut InterpState<'_>, invocation: &AdtOpInvocation) -> 
         .iter()
         .map(|i| decode_op(i, &scope))
         .collect::<Result<Vec<_>>>()?;
-    let mut qctx = QueryContext::new(state.contract_state.data.clone(), state.contract_address);
-    // Pre-register coin commitments into call_context.com_indices so
-    // `update-with-coin-check` op-classes (e.g. `Cell.writeCoin`) can
-    // resolve their merkle-tree index lookup. Without this, the
-    // upstream VM raises `ExpectedCell(null)` when walking
-    // `context[1] (com_indices)` for an unregistered coin.
-    if !state.coin_commitments.is_empty() {
-        for (commitment, mt_index) in &state.coin_commitments {
-            // `Map::insert` returns the new map (functional update)
-            // rather than mutating in place — assign back.
-            qctx.call_context.com_indices =
-                qctx.call_context.com_indices.insert(*commitment, *mt_index);
-        }
-    }
+    let qctx = query_context(
+        &state.contract_state,
+        state.contract_address,
+        state.tblock,
+        &state.coin_commitments,
+        state.caller,
+    );
     let result = qctx
         .query::<ResultModeGather>(&ops, None, &INITIAL_COST_MODEL)
         .map_err(|e| {

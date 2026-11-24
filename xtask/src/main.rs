@@ -3,7 +3,7 @@
 //! Run via `cargo xtask <subcommand>` — the alias is wired up in
 //! `.cargo/config.toml`. Subcommands:
 //!
-//! - `gen-bindings` — regenerate every `UniFFI` host-language binding
+//! - `gen-bindings` — generate the moonproof-ffi packages under `bindings/ffi/`
 //! - `test-bindings` — run per-binding smoke + concurrent-signing +
 //!   cross-binding contract suite
 //! - `test` — `cargo test --workspace --lib`
@@ -38,10 +38,14 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Cmd {
-    /// Regenerate every `UniFFI` host-language binding (Python /
-    /// Kotlin / Swift / Go / .NET). Wraps
-    /// `scripts/generate-bindings.sh`.
-    GenBindings,
+    /// Generate the moonproof-ffi packages (Python / Kotlin / Swift /
+    /// Go / Ruby / C#) under `bindings/ffi/` for the host platform.
+    /// Wraps `scripts/generate-ffi-packages.sh`; arguments such as
+    /// `--target <triple>` or `--strict` pass through.
+    GenBindings {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
 
     /// Run per-binding smoke + concurrent-signing + cross-binding
     /// contract suite. Wraps `scripts/test-bindings.sh`. .NET exits 0
@@ -90,9 +94,9 @@ enum Cmd {
     /// are picked up by the same path.
     AuditSurfaceList,
 
-    /// Build the Python wheel under `bindings/python/dist/`.
-    /// Regenerates the bindings + cdylib first, then invokes
-    /// `python3 -m build --wheel` against the bindings/python pyproject.
+    /// Build the Python wheel for the host platform under
+    /// `bindings/ffi/python/dist/`. Generates the packages first, then
+    /// invokes `python3 -m build --wheel` against bindings/ffi/python.
     /// Requires `python3 -m build` and `setuptools>=68` — install with
     /// `python3 -m pip install --user build` (or `mise install python:3.12 + pip install build` if running in a sandbox).
     BuildPythonWheel,
@@ -106,8 +110,9 @@ enum Cmd {
     ///   cargo xtask release-bindings --dry-run 0.3.0
     ///
     /// The resulting tag triggers every publish workflow that keys
-    /// off `tags: ['v*']` (npm / `PyPI` / Maven Central / `SwiftPM` /
-    /// GitHub Releases for Go).
+    /// off `tags: ['v*']` (npm, plus `PyPI` / Maven Central / `NuGet` /
+    /// `RubyGems` / the Go and Swift package repositories through
+    /// `publish-ffi.yml`).
     ReleaseBindings {
         /// Pass-through args forwarded verbatim to
         /// `scripts/release-bindings.sh` (typically the version,
@@ -120,15 +125,15 @@ enum Cmd {
 fn main() -> Result<()> {
     let cli = Cli::parse();
     match cli.command {
-        Cmd::GenBindings => run_script("scripts/generate-bindings.sh"),
-        Cmd::TestBindings => run_script("scripts/test-bindings.sh"),
+        Cmd::GenBindings { args } => run_script("scripts/generate-ffi-packages.sh", &args),
+        Cmd::TestBindings => run_script("scripts/test-bindings.sh", &[]),
         Cmd::Test => cargo_test_workspace(),
         Cmd::TestAll => {
             // Order: cheapest gate first (lint) → Rust tests → bindings.
             // Lint failure aborts before we burn time on the slower tests.
             check_debug_secrets::run(&workspace_root()?)?;
             cargo_test_workspace()?;
-            run_script("scripts/test-bindings.sh")
+            run_script("scripts/test-bindings.sh", &[])
         }
         Cmd::CheckDebugSecrets => check_debug_secrets::run(&workspace_root()?),
         Cmd::CheckLedgerBoundary => check_ledger_boundary::run(&workspace_root()?),
@@ -157,9 +162,9 @@ fn release_bindings(args: Vec<String>) -> Result<()> {
 fn build_python_wheel() -> Result<()> {
     let root = workspace_root()?;
     // 1. Regenerate bindings + cdylib so the wheel pulls in fresh artifacts.
-    run_script("scripts/generate-bindings.sh")?;
-    // 2. Invoke `python3 -m build --wheel` from bindings/python.
-    let bindings_dir = root.join("bindings/python");
+    run_script("scripts/generate-ffi-packages.sh", &[])?;
+    // 2. Invoke `python3 -m build --wheel` from bindings/ffi/python.
+    let bindings_dir = root.join("bindings/ffi/python");
     let status = Command::new("python3")
         .args(["-m", "build", "--wheel", "--no-isolation"])
         .current_dir(&bindings_dir)
@@ -186,7 +191,7 @@ fn workspace_root() -> Result<PathBuf> {
     Ok(path)
 }
 
-fn run_script(rel_path: &str) -> Result<()> {
+fn run_script(rel_path: &str, args: &[String]) -> Result<()> {
     let root = workspace_root()?;
     let script = root.join(rel_path);
     if !script.exists() {
@@ -194,6 +199,7 @@ fn run_script(rel_path: &str) -> Result<()> {
     }
     let status = Command::new("bash")
         .arg(&script)
+        .args(args)
         .current_dir(&root)
         .status()
         .with_context(|| format!("failed to spawn bash {}", script.display()))?;

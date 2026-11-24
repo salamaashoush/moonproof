@@ -62,7 +62,7 @@ fn owner_either() -> Value {
     };
     let mut o = std::collections::BTreeMap::new();
     o.insert("is_left".to_string(), Value::Bool(true));
-    o.insert("left".to_string(), b(vec![1u8; 32]));
+    o.insert("left".to_string(), Value::Bytes(vec![1u8; 32]));
     o.insert("right".to_string(), b(vec![0u8; 32]));
     Value::Object(o)
 }

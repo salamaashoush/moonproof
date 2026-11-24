@@ -10,6 +10,10 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use moonproof_runtime_ir::value::ValueProjectionError;
+use moonproof_runtime_ir::RuntimeValue;
+use serde::{Deserialize, Serialize};
+
 // ---------------------------------------------------------------------------
 // Multi-element storage views
 // ---------------------------------------------------------------------------
@@ -132,7 +136,7 @@ impl<T> CompactList<T> {
 
 /// Point in the embedded elliptic curve. Field elements are little-
 /// endian 32-byte BLS-scalar repr.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct JubjubPoint {
     pub x: [u8; 32],
     pub y: [u8; 32],
@@ -141,12 +145,116 @@ pub struct JubjubPoint {
 /// Point on secp256k1. `x` and `y` are little-endian 32-byte values in
 /// the secp256k1 base field; `identity` flags the point at infinity,
 /// which has no coordinate representation.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Secp256k1Point {
     pub x: [u8; 32],
     pub y: [u8; 32],
     pub identity: bool,
 }
+
+/// Point on secp256r1 (P-256), laid out as [`Secp256k1Point`]: `x` and
+/// `y` little-endian in the secp256r1 base field, `identity` flagging
+/// the point at infinity.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Secp256r1Point {
+    pub x: [u8; 32],
+    pub y: [u8; 32],
+    pub identity: bool,
+}
+
+/// Point on Curve25519 in twisted-Edwards form. `x` and `y` are
+/// little-endian 32-byte values in the Curve25519 base field. Unlike
+/// the secp curves there is no identity flag: the identity is the
+/// ordinary point `(0, 1)`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Curve25519Point {
+    pub x: [u8; 32],
+    pub y: [u8; 32],
+}
+
+// The `RuntimeValue` shape of each point is the object
+// `ir::descriptor::encode_literal` accepts for its descriptor and
+// `decode_aligned_value_full` produces: coordinates as 32-byte
+// little-endian `Bytes`, the secp identity flag as a `Bool`.
+
+fn point_object(
+    value: RuntimeValue,
+    what: &str,
+) -> Result<BTreeMap<String, RuntimeValue>, ValueProjectionError> {
+    match value {
+        RuntimeValue::Object(o) => Ok(o),
+        other => Err(ValueProjectionError::new(format!(
+            "expected Object for {what}, got {}",
+            other.type_label()
+        ))),
+    }
+}
+
+fn point_entry(
+    obj: &mut BTreeMap<String, RuntimeValue>,
+    key: &str,
+    what: &str,
+) -> Result<RuntimeValue, ValueProjectionError> {
+    obj.remove(key)
+        .ok_or_else(|| ValueProjectionError::new(format!("{what} missing field `{key}`")))
+}
+
+macro_rules! edwards_point_value {
+    ($ty:ident) => {
+        impl From<$ty> for RuntimeValue {
+            fn from(p: $ty) -> Self {
+                RuntimeValue::Object(BTreeMap::from([
+                    ("x".to_owned(), RuntimeValue::from(p.x)),
+                    ("y".to_owned(), RuntimeValue::from(p.y)),
+                ]))
+            }
+        }
+
+        impl TryFrom<RuntimeValue> for $ty {
+            type Error = ValueProjectionError;
+            fn try_from(value: RuntimeValue) -> Result<Self, Self::Error> {
+                let what = stringify!($ty);
+                let mut obj = point_object(value, what)?;
+                Ok(Self {
+                    x: point_entry(&mut obj, "x", what)?.try_into()?,
+                    y: point_entry(&mut obj, "y", what)?.try_into()?,
+                })
+            }
+        }
+    };
+}
+
+macro_rules! weierstrass_point_value {
+    ($ty:ident) => {
+        impl From<$ty> for RuntimeValue {
+            fn from(p: $ty) -> Self {
+                RuntimeValue::Object(BTreeMap::from([
+                    ("x".to_owned(), RuntimeValue::from(p.x)),
+                    ("y".to_owned(), RuntimeValue::from(p.y)),
+                    ("identity".to_owned(), RuntimeValue::Bool(p.identity)),
+                ]))
+            }
+        }
+
+        impl TryFrom<RuntimeValue> for $ty {
+            type Error = ValueProjectionError;
+            fn try_from(value: RuntimeValue) -> Result<Self, Self::Error> {
+                let what = stringify!($ty);
+                let mut obj = point_object(value, what)?;
+                Ok(Self {
+                    x: point_entry(&mut obj, "x", what)?.try_into()?,
+                    y: point_entry(&mut obj, "y", what)?.try_into()?,
+                    identity: point_entry(&mut obj, "identity", what)?.try_into()?,
+                })
+            }
+        }
+    };
+}
+
+edwards_point_value!(JubjubPoint);
+edwards_point_value!(Curve25519Point);
+weierstrass_point_value!(Secp256k1Point);
+weierstrass_point_value!(Secp256r1Point);
 
 /// Hash value of a Merkle tree.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -217,6 +325,45 @@ mod tests {
         assert_eq!(m.lookup(&"a".to_owned()).copied(), Some(1));
         assert!(m.member(&"b".to_owned()));
         assert!(!m.member(&"missing".to_owned()));
+    }
+
+    #[test]
+    fn points_round_trip_through_runtime_value() {
+        let (x, y) = ([1u8; 32], [2u8; 32]);
+        for p in [
+            Secp256k1Point {
+                x,
+                y,
+                identity: false,
+            },
+            Secp256k1Point {
+                x,
+                y,
+                identity: true,
+            },
+        ] {
+            assert_eq!(Secp256k1Point::try_from(RuntimeValue::from(p)).unwrap(), p);
+        }
+        let p = Secp256r1Point {
+            x,
+            y,
+            identity: true,
+        };
+        assert_eq!(Secp256r1Point::try_from(RuntimeValue::from(p)).unwrap(), p);
+        let p = Curve25519Point { x, y };
+        assert_eq!(Curve25519Point::try_from(RuntimeValue::from(p)).unwrap(), p);
+        let p = JubjubPoint { x, y };
+        assert_eq!(JubjubPoint::try_from(RuntimeValue::from(p)).unwrap(), p);
+    }
+
+    #[test]
+    fn weierstrass_point_without_identity_flag_is_rejected() {
+        let edwards = RuntimeValue::from(Curve25519Point {
+            x: [1; 32],
+            y: [2; 32],
+        });
+        let err = Secp256r1Point::try_from(edwards).unwrap_err();
+        assert!(err.0.contains("identity"), "{err}");
     }
 
     #[test]

@@ -13,40 +13,8 @@ use moonproof_ledger::base_crypto::time::Timestamp;
 use moonproof_ledger::coin_structure::contract::ContractAddress;
 use moonproof_runtime::executable::{CircuitCallContext, ConstructorContext};
 use moonproof_runtime::CompactZswapLocalState;
-use moonproof_runtime::{IrDriverError, IrExecutable, Witnesses};
+use moonproof_runtime::{IrExecutable, NoWitnesses};
 use moonproof_runtime_ir::RuntimeValue as Value;
-
-/// Witness provider for issuer_registry. The contract has no entries
-/// in `witnesses[]`, but the IR has `natives[]` with class=witness
-/// (`ownPublicKey`) — host-injected at call-time.
-#[derive(Debug)]
-struct IssuerRegistryWitnesses {
-    /// 32-byte caller public key (raw bytes).
-    own_pk: Vec<u8>,
-}
-
-impl Witnesses for IssuerRegistryWitnesses {
-    fn invoke(
-        &self,
-        witness_name: &str,
-        _args: &Value,
-        private_state: &Value,
-    ) -> Result<moonproof_runtime::witnesses::WitnessResult, IrDriverError> {
-        match witness_name {
-            "ownPublicKey" => {
-                let mut obj = std::collections::BTreeMap::new();
-                obj.insert("bytes".to_string(), Value::Bytes(self.own_pk.clone()));
-                Ok(moonproof_runtime::witnesses::WitnessResult {
-                    observed: Value::Object(obj),
-                    next_private_state: private_state.clone(),
-                })
-            }
-            other => Err(IrDriverError::Witness(format!(
-                "unexpected witness '{other}' (issuer_registry only uses ownPublicKey)"
-            ))),
-        }
-    }
-}
 
 fn fixture_path() -> std::path::PathBuf {
     let mut p = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
@@ -60,25 +28,22 @@ fn caller_pk_bytes() -> Vec<u8> {
     vec![0x01u8; 32]
 }
 
-fn make_executable() -> IrExecutable<IssuerRegistryWitnesses> {
-    IrExecutable::from_path(
-        fixture_path(),
-        Arc::new(IssuerRegistryWitnesses {
-            own_pk: caller_pk_bytes(),
-        }),
-    )
-    .expect("issuer_registry IR loads")
+fn make_executable() -> IrExecutable<NoWitnesses> {
+    IrExecutable::from_path(fixture_path(), Arc::new(NoWitnesses))
+        .expect("issuer_registry IR loads")
 }
 
-fn zero_zswap_pk() -> moonproof_runtime::types::CoinPublicKey {
-    moonproof_runtime::types::CoinPublicKey([0u8; 32])
+/// The caller's coin public key, which `ownPublicKey()` reads from
+/// the call context.
+fn caller_zswap_pk() -> moonproof_runtime::types::CoinPublicKey {
+    moonproof_runtime::types::CoinPublicKey([0x01u8; 32])
 }
 
 fn ctor_ctx() -> ConstructorContext {
     ConstructorContext {
         initial_private_state: Value::Null,
-        initial_zswap_local_state: CompactZswapLocalState::empty(zero_zswap_pk()),
-        coin_public_key: zero_zswap_pk(),
+        initial_zswap_local_state: CompactZswapLocalState::empty(caller_zswap_pk()),
+        coin_public_key: caller_zswap_pk(),
         signing_key: moonproof_ledger::signatures::schnorr_signing_key(&[0x42u8; 32]).expect("32 bytes parse"),
     }
 }
@@ -153,7 +118,7 @@ async fn ir_executable_pause_advances_state() {
         contract_state: init.initial_contract_state.clone(),
         private_state: Value::Null,
         ledger_parameters: moonproof_ledger::ledger::structure::INITIAL_PARAMETERS.clone(),
-        coin_public_key: zero_zswap_pk(),
+        coin_public_key: caller_zswap_pk(),
         tblock: Timestamp::from_secs(0),
     };
     let result = exec
@@ -193,7 +158,7 @@ async fn ir_executable_register_issuer_inserts_into_map() {
         contract_state: init.initial_contract_state.clone(),
         private_state: Value::Null,
         ledger_parameters: moonproof_ledger::ledger::structure::INITIAL_PARAMETERS.clone(),
-        coin_public_key: zero_zswap_pk(),
+        coin_public_key: caller_zswap_pk(),
         tblock: Timestamp::from_secs(0),
     };
     let result = exec
@@ -245,7 +210,7 @@ async fn ir_executable_get_issuer_status_returns_inactive_for_unknown_key() {
         contract_state: init.initial_contract_state.clone(),
         private_state: Value::Null,
         ledger_parameters: moonproof_ledger::ledger::structure::INITIAL_PARAMETERS.clone(),
-        coin_public_key: zero_zswap_pk(),
+        coin_public_key: caller_zswap_pk(),
         tblock: Timestamp::from_secs(0),
     };
     let result = exec

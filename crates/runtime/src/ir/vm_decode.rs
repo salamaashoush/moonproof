@@ -13,7 +13,7 @@ use std::collections::HashMap;
 use moonproof_ledger::base_crypto::fab::AlignedValue;
 use moonproof_ledger::onchain_runtime::ops::{Key, Op};
 use moonproof_ledger::onchain_runtime::result_mode::ResultModeGather;
-use moonproof_ledger::onchain_runtime::state::StateValue;
+use moonproof_ledger::onchain_runtime::state::{AlignedValueChecked, StateValue};
 use moonproof_ledger::storage::arena::Sp;
 use moonproof_ledger::storage::db::InMemoryDB;
 use moonproof_ledger::storage::storage::Array as StorageArray;
@@ -86,6 +86,23 @@ impl EvalScope<'_> {
                 let av = super::descriptor::encode_default(of_type)?;
                 super::descriptor::decode_aligned_value_full(of_type, &av)
             }
+            // `emit(ShieldedSpend { nullifier: n })` lowers to vm-ops
+            // whose refs project fields out of the event value.
+            E::New { of_type, arguments } => {
+                let values = arguments
+                    .iter()
+                    .map(|a| self.resolve_expr(a))
+                    .collect::<Result<Vec<_>>>()?;
+                super::interp::construct(of_type, values)
+            }
+            E::EltRef { value, field, .. } => {
+                let v = self.resolve_expr(value)?;
+                v.as_object()
+                    .and_then(|obj| obj.get(field).cloned())
+                    .ok_or_else(|| {
+                        IrDriverError::TypeMismatch(format!("field '{field}' not in struct {v}"))
+                    })
+            }
             other => Err(IrDriverError::unimplemented(format!(
                 "expression in vm-op ref position: {other:?}"
             ))),
@@ -105,7 +122,7 @@ pub fn decode_op(
         "push" => {
             let storage = instr_field_bool(instr, "storage")?;
             let value = instr_field(instr, "value")?;
-            let state_value = decode_state_value(value, scope)?;
+            let state_value = checked_state_value(&decode_state_value(value, scope)?)?;
             Ok(Op::Push {
                 storage,
                 value: state_value,
@@ -359,7 +376,7 @@ fn decode_path_elt(value: &Value, scope: &EvalScope<'_>) -> Result<Key> {
                 let bytes = obj.get("bytes").and_then(Value::as_u64).unwrap_or(1);
                 let n = json_as_u128(v)?;
                 let av = align_value_with_bytes(n, bytes as u8)?;
-                Ok(Key::Value(av))
+                Ok(Key::Value(checked_key(av)?))
             }
             "stack" => Ok(Key::Stack),
             "ref" => {
@@ -381,10 +398,11 @@ fn decode_path_elt(value: &Value, scope: &EvalScope<'_>) -> Result<Key> {
                                 "path ref.type not a TypeDescriptor: {e}"
                             ))
                         })?;
-                    Ok(Key::Value(encode_literal(&descriptor, &resolved)?))
+                    let av = encode_literal(&descriptor, &resolved)?;
+                    Ok(Key::Value(checked_key(av)?))
                 } else {
                     let n = json_as_u128(&resolved)?;
-                    Ok(Key::Value(align_value_with_bytes(n, 1)?))
+                    Ok(Key::Value(checked_key(align_value_with_bytes(n, 1)?)?))
                 }
             }
             other => Err(IrDriverError::unimplemented(format!(
@@ -634,6 +652,32 @@ fn decode_aligned_value(value: &Value, scope: &EvalScope<'_>) -> Result<AlignedV
     }
 }
 
+/// The VM only pushes canonical values: every field atom below the
+/// field modulus and every Merkle tree blank. A freshly decoded value
+/// shares no children, so the tree walk in `try_into_checked` stays
+/// linear in its size.
+pub(crate) fn checked_state_value(
+    value: &StateValue<InMemoryDB>,
+) -> Result<StateValue<InMemoryDB, AlignedValueChecked>> {
+    value.try_into_checked().map_err(|()| {
+        IrDriverError::InvalidIr(
+            "push value is not canonical: a field atom is not below the field modulus, \
+             or a Merkle tree is not blank"
+                .into(),
+        )
+    })
+}
+
+/// The VM only indexes by canonical values, so a key whose field atom
+/// would alias another key through modular reduction is refused here.
+pub(crate) fn checked_key(av: AlignedValue) -> Result<AlignedValueChecked> {
+    AlignedValueChecked::try_from(av).map_err(|()| {
+        IrDriverError::InvalidIr(
+            "path key has a field atom that is not below the field modulus".into(),
+        )
+    })
+}
+
 /// Build an `AlignedValue` from a u128 with a specific byte width.
 fn align_value_with_bytes(value: u128, bytes: u8) -> Result<AlignedValue> {
     match bytes {
@@ -645,5 +689,51 @@ fn align_value_with_bytes(value: u128, bytes: u8) -> Result<AlignedValue> {
         other => Err(IrDriverError::unimplemented(format!(
             "align width {other} bytes"
         ))),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use moonproof_ledger::base_crypto::fab::{
+        Alignment, AlignmentAtom, Value as FabValue, ValueAtom,
+    };
+
+    /// A `Field` atom of 32 `0xff` bytes, far above the field modulus,
+    /// so it aliases a smaller value under modular reduction.
+    fn oversized_field() -> AlignedValue {
+        AlignedValue::new(
+            FabValue(vec![ValueAtom(vec![0xff; 32])]),
+            Alignment::singleton(AlignmentAtom::Field),
+        )
+        .expect("32 bytes fit a field atom's alignment")
+    }
+
+    #[test]
+    fn checked_key_accepts_a_canonical_value() {
+        assert!(checked_key(AlignedValue::from(7u8)).is_ok());
+    }
+
+    #[test]
+    fn checked_key_refuses_a_field_atom_above_the_modulus() {
+        assert!(matches!(
+            checked_key(oversized_field()),
+            Err(IrDriverError::InvalidIr(_))
+        ));
+    }
+
+    #[test]
+    fn checked_state_value_accepts_a_canonical_cell() {
+        let cell = StateValue::Cell(Sp::new(AlignedValue::from(7u8)));
+        assert!(checked_state_value(&cell).is_ok());
+    }
+
+    #[test]
+    fn checked_state_value_refuses_a_non_canonical_cell() {
+        let cell = StateValue::Cell(Sp::new(oversized_field()));
+        assert!(matches!(
+            checked_state_value(&cell),
+            Err(IrDriverError::InvalidIr(_))
+        ));
     }
 }
