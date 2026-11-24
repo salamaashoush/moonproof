@@ -1,0 +1,7 @@
+source "https://rubygems.org"
+
+gem "moonproof", path: "../../../bindings/ffi/ruby"
+
+# contract_test.rb decodes scenario bytes with it; Ruby 3.4 moved it
+# out of the default gems.
+gem "base64"
