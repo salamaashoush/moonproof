@@ -18,15 +18,7 @@ LIB_DIR="$BINDINGS/moonproofFFI/lib"
 TEST_DIR="$REPO_ROOT/tests/bindings/swift"
 WORK_DIR="$REPO_ROOT/target/swift-smoke"
 
-# Swift install via mise was forced to use the Ubuntu 24.04 tarball; it
-# needs `libncurses.so.6` which CachyOS / Arch ships only as
-# `libncursesw.so.6`. Both symlink and `ld.so.cache` lookups are
-# user-controllable via LD_LIBRARY_PATH.
-SWIFT_SHIMS="$HOME/.local/lib/swift-shims"
-if [[ ! -e "$SWIFT_SHIMS/libncurses.so.6" ]]; then
-  mkdir -p "$SWIFT_SHIMS"
-  ln -sf /usr/lib/libncursesw.so.6 "$SWIFT_SHIMS/libncurses.so.6"
-fi
+source "$REPO_ROOT/tests/bindings/swift/toolchain.sh"
 
 mkdir -p "$WORK_DIR"
 
@@ -47,25 +39,26 @@ module moonproofFFI {
 }
 EOF
 
-# Compile the binding + test together as a single executable. Linking
-# the cdylib via -l + -L is enough; the runtime locates it via
-# LD_LIBRARY_PATH (we set that on `swift run`).
+# Compile the binding into a library, then the test against it. Both
+# embed rpaths to the libraries they link, so the executable finds them
+# at run time on either platform without a loader path variable.
 echo "==> Compiling Swift smoke test"
 LD_LIBRARY_PATH="$SWIFT_SHIMS:${LD_LIBRARY_PATH:-}" \
-mise exec -- swiftc \
+"${SWIFTC[@]}" \
   -module-name moonproof \
   -emit-module-path "$WORK_DIR/moonproof.swiftmodule" \
   -emit-library \
-  -o "$WORK_DIR/libmoonproof.so" \
+  -o "$WORK_DIR/libmoonproof.$SHLIB_EXT" \
   -I "$MODULES_DIR/moonproofFFI" \
   -L "$LIB_DIR" \
   -lmoonproof_ffi \
+  -Xlinker -rpath -Xlinker "$LIB_DIR" \
   -Xcc -fmodule-map-file="$MODULES_DIR/moonproofFFI/module.modulemap" \
   "$BINDINGS/Moonproof/Moonproof.swift"
 
 echo "==> Compiling test executable"
 LD_LIBRARY_PATH="$SWIFT_SHIMS:${LD_LIBRARY_PATH:-}" \
-mise exec -- swiftc \
+"${SWIFTC[@]}" \
   -o "$WORK_DIR/smoke" \
   -I "$WORK_DIR" \
   -I "$MODULES_DIR/moonproofFFI" \
@@ -73,6 +66,8 @@ mise exec -- swiftc \
   -L "$LIB_DIR" \
   -lmoonproof \
   -lmoonproof_ffi \
+  -Xlinker -rpath -Xlinker "$WORK_DIR" \
+  -Xlinker -rpath -Xlinker "$LIB_DIR" \
   -Xcc -fmodule-map-file="$MODULES_DIR/moonproofFFI/module.modulemap" \
   "$TEST_DIR/SmokeTest.swift"
 

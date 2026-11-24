@@ -8,20 +8,15 @@ BINDINGS="$REPO_ROOT/bindings/ffi/swift/Sources"
 LIB_DIR="$BINDINGS/moonproofFFI/lib"
 TEST_DIR="$REPO_ROOT/tests/contract/swift"
 WORK_DIR="$REPO_ROOT/target/swift-contract"
-SMOKE_WORK="$REPO_ROOT/target/swift-smoke"  # reuse moonproof.swiftmodule + libmoonproof.so
+SMOKE_WORK="$REPO_ROOT/target/swift-smoke"  # reuse moonproof.swiftmodule + libmoonproof
 
-# ncurses shim (see tests/bindings/swift/run.sh for context).
-SWIFT_SHIMS="$HOME/.local/lib/swift-shims"
-if [[ ! -e "$SWIFT_SHIMS/libncurses.so.6" ]]; then
-  mkdir -p "$SWIFT_SHIMS"
-  ln -sf /usr/lib/libncursesw.so.6 "$SWIFT_SHIMS/libncurses.so.6"
-fi
+source "$REPO_ROOT/tests/bindings/swift/toolchain.sh"
 
 mkdir -p "$WORK_DIR"
 
-# Bootstrap the smoke build so `moonproof.swiftmodule` + `libmoonproof.so`
+# Bootstrap the smoke build so `moonproof.swiftmodule` + `libmoonproof`
 # exist for us to link against.
-if [[ ! -f "$SMOKE_WORK/moonproof.swiftmodule" || ! -f "$SMOKE_WORK/libmoonproof.so" ]]; then
+if [[ ! -f "$SMOKE_WORK/moonproof.swiftmodule" || ! -f "$SMOKE_WORK/libmoonproof.$SHLIB_EXT" ]]; then
   "$REPO_ROOT/tests/bindings/swift/run.sh" >/dev/null
 fi
 
@@ -38,7 +33,7 @@ sed -i.orig 's/^import Moonproof$/import moonproof/' "$FACADES/counter.swift" &&
 
 echo "==> Compiling Swift contract harness"
 LD_LIBRARY_PATH="$SWIFT_SHIMS:${LD_LIBRARY_PATH:-}" \
-mise exec -- swiftc \
+"${SWIFTC[@]}" \
   -o "$WORK_DIR/contract" \
   -I "$SMOKE_WORK" \
   -I "$MODULES_DIR/moonproofFFI" \
@@ -46,6 +41,8 @@ mise exec -- swiftc \
   -L "$LIB_DIR" \
   -lmoonproof \
   -lmoonproof_ffi \
+  -Xlinker -rpath -Xlinker "$SMOKE_WORK" \
+  -Xlinker -rpath -Xlinker "$LIB_DIR" \
   -Xcc -fmodule-map-file="$MODULES_DIR/moonproofFFI/module.modulemap" \
   -parse-as-library \
   "$FACADES/counter.swift" \
