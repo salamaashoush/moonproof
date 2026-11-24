@@ -67,12 +67,15 @@ def snake(name: str) -> str:
 
 
 def napi_methods(dts: str, cls: str) -> set[str]:
+    # An opaque class renders as `{}` on its declaration line; without
+    # the first alternative the lazy body would run on into the next
+    # class and inherit its methods.
     m = re.search(
-        rf"export declare class {cls} \{{(.*?)^\}}", dts, re.S | re.M
+        rf"export declare class {cls}\b[^{{\n]*\{{(?:\}}|(.*?)^\}})", dts, re.S | re.M
     )
     if not m:
         sys.exit(f"napi: class {cls} not found in index.d.ts")
-    body = m.group(1)
+    body = m.group(1) or ""
     out = set()
     for line in body.splitlines():
         mm = re.match(r"\s*(?:static\s+)?(?:get\s+)?([a-zA-Z][a-zA-Z0-9]*)\s*[(<]", line)
