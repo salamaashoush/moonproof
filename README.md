@@ -2,7 +2,7 @@
 
 Third-party ZK proof generation toolkit for the [Midnight](https://midnight.network) blockchain.
 
-Drop-in replacement for the official Midnight proof server and `@midnight-ntwrk/midnight-js-http-client-proof-provider`. Supports both remote (HTTP) and local (native) proof generation.
+Drop-in replacement for the official Midnight proof server and `@midnightntwrk/midnight-js-http-client-proof-provider`. Supports both remote (HTTP) and local (native) proof generation.
 
 > **Note:** This is an independent, community project — not affiliated with or endorsed by Midnight Network.
 
@@ -14,15 +14,15 @@ Drop-in replacement for the official Midnight proof server and `@midnight-ntwrk/
 | `crates/prover` | Core proof engine (`moonproof-prover`) — ZKIR v2 pipeline, built-in ZSwap/Dust key resolution, `EngineProvingProvider` adapter |
 | `crates/proof-backend` | `ProverBackend` trait with local and remote implementations |
 | `crates/proof-server` | HTTP proof server (port 6300), 100% compatible with the Midnight proof-server protocol |
-| `crates/indexer-client` | Rust port of `@midnight-ntwrk/midnight-js-indexer-public-data-provider` — GraphQL v4 (28 queries + 2 mutations) + 9 WebSocket subscriptions |
-| `crates/node-client` | Rust port of `@midnight-ntwrk/wallet-sdk-node-client` — Substrate RPC submission to midnight-node |
-| `crates/wallet` | Native Rust port of `@midnight-ntwrk/wallet-sdk-*` — HD derivation, balancer, Bech32m addresses, unshielded + shielded + dust sub-wallets, facade orchestrator |
-| `crates/runtime` | Rust port of `@midnight-ntwrk/midnight-js-contracts` — Compact contract deploy/call/maintenance + sync driver, ships hand-written executables for counter / mint / vault / registry contracts |
+| `crates/indexer-client` | Rust port of `@midnightntwrk/midnight-js-indexer-public-data-provider` — GraphQL v4 (28 queries + 2 mutations) + 9 WebSocket subscriptions |
+| `crates/node-client` | Rust port of `@midnightntwrk/wallet-sdk-node-client` — Substrate RPC submission to midnight-node |
+| `crates/wallet` | Native Rust port of `@midnightntwrk/wallet-sdk-*` — HD derivation, balancer, Bech32m addresses, unshielded + shielded + dust sub-wallets, facade orchestrator |
+| `crates/runtime` | Rust port of `@midnightntwrk/midnight-js-contracts` — Compact contract deploy/call/maintenance + sync driver, ships hand-written executables for counter / mint / vault / registry contracts |
 | `crates/keystore` | Argon2id + AES-256-GCM keystore format with OS-keychain bridges (macOS Keychain Access / Linux Secret Service / Windows Credential Manager) |
 | `crates/test-fixtures` | Shared integration-test helpers (endpoint resolution + reachability gating) + vendored Compact contract fixtures (counter, mint, vault, registry) |
 | `crates/app` | Dioxus desktop GUI for the proof server (history, requests, settings) |
 | `packages/node-proof` | `@moonproof/node-proof` — NAPI-RS native bindings + WASM (wasm32-wasip1-threads) |
-| `packages/sdk` | `@moonproof/sdk` — TypeScript SDK, drop-in for `@midnight-ntwrk/midnight-js-http-client-proof-provider` |
+| `packages/sdk` | `@moonproof/sdk` — TypeScript SDK, drop-in for `@midnightntwrk/midnight-js-http-client-proof-provider` |
 
 ## 60-second story
 
@@ -55,7 +55,7 @@ The `@moonproof/sdk` exports drop-in factory functions matching the official Mid
 
 ```typescript
 // Drop-in replacement — just change the import
-// Before: import { httpClientProofProvider } from "@midnight-ntwrk/midnight-js-http-client-proof-provider";
+// Before: import { httpClientProofProvider } from "@midnightntwrk/midnight-js-http-client-proof-provider";
 import { httpClientProofProvider } from "@moonproof/sdk";
 
 // Transaction-level proving (used by deployContract / findDeployedContract)

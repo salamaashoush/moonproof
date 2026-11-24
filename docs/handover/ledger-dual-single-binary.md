@@ -2,7 +2,14 @@
 
 **Written**: 2026-08-16. **Status**: facade landed, both generations
 compile *and* pass identical suites; the single-binary work has not
-started. This is now the only large workstream outstanding.
+started.
+
+**Update 2026-11-24**: every network now runs ledger 9 and ledger 9 is
+the default build (`ledger8` is the opt-in feature). Ledger 8 is needed
+only to read pre-fork history on mainnet and preprod, the way the wallet
+SDK's v1 variant does before migrating to v2 at the fork block. Pins,
+feature names and the RC-tag traps below are superseded by
+[`ledger9-ga-revival.md`](ledger9-ga-revival.md).
 
 Read [`RULES.md`](../RULES.md) first, then the ledger section of
 [`CLAUDE.md`](../../CLAUDE.md). The fixture prerequisite is **done** —

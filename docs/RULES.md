@@ -112,9 +112,9 @@ Code in `moonproof/` must build with no other directories cloned. External artif
 
 ## 9. Pin upstream versions. Update deliberately.
 
-- Cargo deps on `midnight-ledger.git` are pinned to `branch = "ledger-8"`. **Never switch to `main`** — `main` may have breaking changes ahead of the version line moonproof targets.
-- Harness images are pinned to specific tags in `harness/standalone.yml`. Don't use `:latest`.
-- Refresh upstream caches deliberately, in lockstep: `scripts/sync-local-dev.sh` + `scripts/sync-indexer-schema.sh` + `cargo update -p midnight-ledger` together, then run the full test suite.
+- Midnight ledger crates come from crates.io and are pinned exactly (`=x.y.z`) in the root `Cargo.toml`, matching a ledger release and the midnight-node build that ships it. **Never depend on a git branch** — `main` may have breaking changes ahead of the version line moonproof targets.
+- Harness images are pinned to specific tags in `crates/harness/src/spec.rs`, checked against the vendored `harness/standalone.yml`. Don't use `:latest`.
+- Refresh upstream caches deliberately, in lockstep: `scripts/sync-local-dev.sh` + `scripts/sync-indexer-schema.sh` + the ledger pins together, then run the full test suite.
 
 When upstream bumps a version, the version bump is its own commit (or PR), not bundled with feature work.
 

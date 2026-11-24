@@ -14,7 +14,7 @@ Rust workspace with multiple crates + npm packages:
 - `crates/indexer-client`, `crates/node-client` — GraphQL/RPC clients to the Midnight indexer + node
 - `crates/app` — `moonproof-app`: Dioxus desktop/web GUI
 - `packages/node-proof` — `@moonproof/node-proof`: NAPI-RS v3 bindings (MoonproofProver class), supports native + WASM
-- `packages/sdk` — `@moonproof/sdk`: TypeScript SDK, drop-in replacement for `@midnight-ntwrk/midnight-js-http-client-proof-provider`
+- `packages/sdk` — `@moonproof/sdk`: TypeScript SDK, drop-in replacement for `@midnightntwrk/midnight-js-http-client-proof-provider` (midnight-js 5)
 
 ## CLI workflow
 
@@ -35,7 +35,7 @@ Layered config: project `moonproof.toml` → user `~/.config/moonproof/config.to
 
 ## Key Dependencies
 
-- Midnight ledger crates from `github.com/midnightntwrk/midnight-ledger.git` (branch: main)
+- Midnight ledger crates from crates.io, pinned exactly (`=x.y.z`) to the ledger release and the midnight-node build they ship with; see the ledger section below
 - `midnight-zswap` and `midnight-ledger` for built-in key resolution (ZSWAP_EXPECTED_FILES, DUST_EXPECTED_FILES)
 - SRS files: downloaded on demand from Midnight S3 bucket, cached locally
 - NAPI-RS v3 with `tokio_rt` feature for shared async runtime
@@ -53,44 +53,17 @@ cd packages/sdk && bun run build                   # TypeScript SDK
 cargo bench -p moonproof-cli --bench cli_perf      # Performance budget benches
 ```
 
-## SDK — Drop-in API
+## SDK — plugging into midnight-js
 
-The SDK exports factory functions that match the official `@midnight-ntwrk/midnight-js-http-client-proof-provider` API:
+`packages/sdk` plugs Moonproof proving into midnight-js 5; `src/index.ts` lists the exports. Three rules hold it to upstream's seams:
 
-```typescript
-// Drop-in replacement — just change the import
-import { httpClientProofProvider, httpClientProvingProvider } from "@moonproof/sdk";
+- Payload helpers, `Transaction` and `CostModel` come from `@midnightntwrk/midnight-js-protocol/v9`, the same ledger copy midnight-js decodes with. A second copy of `@midnightntwrk/ledger-v9` would hand midnight-js objects of a foreign class.
+- `createProofProvider` builds on `createProofProviderFromHandlers` (`v8` + `v9`), so one circuit-level provider serves both eras and a per-call `proveTx` timeout reaches every circuit; `createProofProviderFromProvingProviders` refuses timeouts.
+- Keys resolve through `keyMaterialResolver`, a `ZKConfigRegistry` over the caller's `ZKConfigProvider`s. Integrity and fetch failures propagate; only absence becomes "no keys".
 
-// Transaction-level (used by deployContract / findDeployedContract)
-const proofProvider = httpClientProofProvider(url, zkConfigProvider);
+## Contract key locations
 
-// Circuit-level
-const provingProvider = httpClientProvingProvider(url, zkConfigProvider);
-```
-
-### Factory functions
-
-| Function | Returns | Description |
-|---|---|---|
-| `httpClientProvingProvider(url, zkConfigProvider, config?)` | `ProvingProvider` | Circuit-level, drop-in for official |
-| `httpClientProofProvider(url, zkConfigProvider, config?)` | `ProofProvider` | Transaction-level, drop-in for official |
-| `localProvingProvider(zkConfigProvider?, config?)` | `ProvingProvider` | Native in-process proving |
-| `localProofProvider(zkConfigProvider?, config?)` | `ProofProvider` | Native in-process, transaction-level |
-
-### Classes (advanced use)
-
-| Class | Description |
-|---|---|
-| `HttpProofProvider` | HTTP proving with retry logic, timeout, health/ready checks |
-| `LocalProofProvider` | Native proving with SRS pre-fetch, circuit info helpers |
-| `FallbackProofProvider` | Tries primary provider, falls back to secondary on failure |
-| `createProofProvider(provingProvider)` | Wraps circuit-level `ProvingProvider` into transaction-level `ProofProvider` |
-
-### Two-layer proving architecture
-
-- `ProvingProvider` — circuit-level: `prove()`, `check()` (operates on binary payloads)
-- `ProofProvider` — transaction-level: `proveTx()` (used by midnight-js-contracts)
-- `createProofProvider()` bridges the two using `CostModel.initialCostModel()` from `@midnight-ntwrk/ledger-v7`
+On ledger 9 a contract call's preimage names its keys `contract:<address hex>/<circuit>?vk=<sha256 of the tagged deployed verifier key>`, the midnight-js 5 grammar. Rust (`crates/contracts/src/key_location.rs`) and the SDK both resolve by matching the verifier key, never by circuit name alone; the ledger-8 build keeps bare circuit ids. `midnight/...` locations are built-ins the prover resolves itself.
 
 ## Built-in Key Resolution
 
@@ -110,7 +83,7 @@ This is shared between the proof server and native-proof — both use `ProverEng
 All endpoints match the official Midnight proof-server binary protocol:
 
 - `POST /prove` — Generate proof (binary `ProofPreimageVersioned` + optional `ProvingKeyMaterial` + optional `Fr`)
-- `POST /check` — Check proof preimage (binary `ProofPreimageVersioned` + optional IR)
+- `POST /check` — Check proof preimage (binary `ProofPreimageVersioned` + optional IR; a built-in's IR is resolved when absent)
 - `POST /k` — Extract circuit k from ZKIR
 - `GET /health` — `{"status":"ok","timestamp":"..."}`
 - `GET /version` — Plain text version string
@@ -124,29 +97,32 @@ All endpoints match the official Midnight proof-server binary protocol:
 - Request: tagged serialization with `midnight-serialize` (`"midnight:<tag>:"` prefix)
 - `ProofPreimageVersioned` (tag: `"proof-preimage-versioned"`, discriminant `1u8` = V2)
 - `ProofVersioned` (tag: `"proof-versioned"`, discriminant `1u8` = V2)
-- SDK uses `createProvingPayload`, `createCheckPayload`, `parseCheckResult` from `@midnight-ntwrk/ledger-v7`
+- SDK uses `createProvingPayload`, `createCheckPayload`, `parseCheckResult` from `@midnightntwrk/midnight-js-protocol/v9`
 
 ## Ledger crates go through `crates/ledger` — never directly
 
 moonproof builds against **two** Midnight ledger generations. They are
 separate crate graphs (`midnight-ledger` vs `midnight-ledger-v9`, plus
-five siblings that went semver-major between them), and which one a
-build targets is a feature on `moonproof-ledger`:
+five siblings that went semver-major between them, `midnight-storage`
+among them), and which one a build targets is a feature on
+`moonproof-ledger`:
 
 ```bash
-cargo build --workspace                                  # ledger 8 (default)
-cargo build --workspace --features moonproof-cli/ledger9  # ledger 9
+cargo build --workspace                                  # ledger 9 (default)
+cargo build --workspace --features moonproof-cli/ledger8  # ledger 8
 ```
 
 `moonproof-cli` sits above every crate that needs a generation-specific
-`cfg`, and cargo unifies features across the graph, so its `ledger9`
-feature retargets the whole workspace. A crate that gains such a `cfg`
-must add its own `ledger9 = ["moonproof-ledger/ledger9", ...]` and be
-listed in the CLI's.
+`cfg`, and cargo unifies features across the graph, so its `ledger8`
+feature retargets the whole workspace. `ledger8` wins when both are on,
+because a default can never be switched off from below. A crate that
+gains such a `cfg` must add its own `ledger8 = ["moonproof-ledger/ledger8", ...]`
+and be listed in the CLI's.
 
-Ledger 8 is the default because it is the only generation any live
-network runs — mainnet, preview and preprod are all on it. Ledger 9 is
-release-candidate everywhere.
+Ledger 9 is the default because every live network has run it since the
+November 2026 hard fork (mainnet 6 Nov, preview relaunched 7 Nov,
+preprod 9 Nov); ledger 8 transactions are rejected. Ledger 8 stays for
+reading pre-fork history on mainnet and preprod.
 
 **Only `crates/ledger` may name a `midnight-*` package.** Everything
 else imports from the facade:
@@ -170,7 +146,8 @@ to `LEDGER_CRATES` in `xtask/src/check_ledger_boundary.rs`.
 
 Where the generations differ in *behaviour* rather than in types,
 branch on `moonproof_ledger::ERA` (or `HAS_ZKIR_V3`) rather than on a
-`cfg`, so both compilations still see the divergence.
+`cfg`, so both compilations still see the divergence. In a `cfg`, spell
+ledger 9 as `not(feature = "ledger8")`.
 
 ## Code Standards
 
